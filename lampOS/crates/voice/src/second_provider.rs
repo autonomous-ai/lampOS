@@ -7063,10 +7063,9 @@ impl Engine {
         }
         if let Ok(mut asked) = self.shared.look_asked.lock()
             && let Some(ask) = asked.take()
+            && let Ok(mut thread) = crate::thread::THREAD.lock()
         {
-            if let Ok(mut thread) = crate::thread::THREAD.lock() {
-                thread.look_let_go(ask.request);
-            }
+            thread.look_let_go(ask.request);
         }
         if let Ok(mut note) = self.shared.look_note.lock()
             && let Some((of, _)) = note.take()
@@ -7389,10 +7388,7 @@ impl Engine {
         loop {
             let event = match self.urgent.pop_front() {
                 Some(event) => event,
-                None => {
-                    let event = self.output.recv().await.expect("the engine holds a sender");
-                    event
-                }
+                None => self.output.recv().await.expect("the engine holds a sender"),
             };
             if self.current_output(&event) {
                 return event;
@@ -12528,8 +12524,7 @@ fn look_asked_at_once(
         return;
     };
     eprintln!(
-        "lamp-voice second: request {request}: the look's ask is kept as its phrase is said, the line's words its question, before any call ({})",
-        "look opener"
+        "lamp-voice second: request {request}: the look's ask is kept as its phrase is said, the line's words its question, before any call (look opener)"
     );
     keep_look_ask(
         shared,
@@ -12682,13 +12677,12 @@ fn let_go_said_at_once(shared: &Shared, request: u64, asked: bool) {
     }
     *said = None;
     eprintln!(
-        "lamp-voice second: request {request}: request {asker}'s look phrase said at once is let go: {} ({})",
+        "lamp-voice second: request {request}: request {asker}'s look phrase said at once is let go: {} (look opener)",
         if asked {
             "a look of its own is asked"
         } else {
             "a later line began with its look no longer to come"
-        },
-        "look opener"
+        }
     );
 }
 
@@ -12712,13 +12706,12 @@ async fn look_after_its_phrase(
 ) -> Result<(), Stop> {
     let asked_look = ask_look(shared, request, heard, (LOOK_CALL, Value::Null), None).await?;
     eprintln!(
-        "lamp-voice second: request {request} chat round 1 {why} after its look phrase was said at once: {} ({})",
+        "lamp-voice second: request {request} chat round 1 {why} after its look phrase was said at once: {} (look opener)",
         if asked_look {
             "the look is asked as its call would ask it"
         } else {
             "the look could not be asked; the lamp says it could not look"
-        },
-        "look opener"
+        }
     );
     if asked_look {
         look_asked_by_call(shared, request, scope, args, heard_words);
@@ -16672,8 +16665,7 @@ async fn answer(
         let mut look_said = at_once_look.then(crate::look_at_once::LookSaid::default);
         if at_once_look {
             eprintln!(
-                "lamp-voice second: request {request}: the look turn after a look phrase said at once: its own leading look phrase is not said, and it never ends in silence ({})",
-                "look opener"
+                "lamp-voice second: request {request}: the look turn after a look phrase said at once: its own leading look phrase is not said, and it never ends in silence (look opener)"
             );
         }
         let mut round = 0;
@@ -16792,8 +16784,7 @@ async fn answer(
                 if forces_look && shared.down.as_ref().is_some_and(|down| down.limit_known()) {
                     forces_look = false;
                     eprintln!(
-                        "lamp-voice second: request {request} chat round 1: the force makes it call {LOOK_CALL}, but the usage limit is known: no look phrase said at once ({})",
-                        "look opener"
+                        "lamp-voice second: request {request} chat round 1: the force makes it call {LOOK_CALL}, but the usage limit is known: no look phrase said at once (look opener)"
                     );
                 }
                 // Which check refused a reminders line its force (#8181).
@@ -16829,14 +16820,13 @@ async fn answer(
                     let line = shared.fixed(LOOKING);
                     let clip = shared.fixed_clips.kept(LOOKING);
                     eprintln!(
-                        "lamp-voice second: request {request} chat round 1: the force makes it call {LOOK_CALL}: \"{LOOKING}\" said as the round is asked, {} ms after the words were heard{} ({})",
+                        "lamp-voice second: request {request} chat round 1: the force makes it call {LOOK_CALL}: \"{LOOKING}\" said as the round is asked, {} ms after the words were heard{} (look opener)",
                         heard_at.elapsed().as_millis(),
                         if clip.is_some() {
                             ", from its clip rendered ahead"
                         } else {
                             ""
-                        },
-                        "look opener"
+                        }
                     );
                     // The look's ask kept now, before the phrase is pushed:
                     // a line that cuts in before the call parks it as it
@@ -16992,8 +16982,7 @@ async fn answer(
                         // still is sent for a refused round.
                         if refused_at_once {
                             eprintln!(
-                                "lamp-voice second: request {request} chat round 1 was refused after its look phrase was said at once: no look is asked for it ({})",
-                                "look opener"
+                                "lamp-voice second: request {request} chat round 1 was refused after its look phrase was said at once: no look is asked for it (look opener)"
                             );
                             look_ask_taken_back(shared, request);
                             let taken_back = ProviderOutput::LookAtOnce {
@@ -17076,8 +17065,7 @@ async fn answer(
                         // review's P2: "Let me look." and then silence).
                         if refused_at_once && !refusal_said {
                             eprintln!(
-                                "lamp-voice second: request {request} chat round 1 was refused after its look phrase with no line of its own said; the lamp says it could not look ({})",
-                                "look opener"
+                                "lamp-voice second: request {request} chat round 1 was refused after its look phrase with no line of its own said; the lamp says it could not look (look opener)"
                             );
                             queue.push(shared.fixed(COULD_NOT_LOOK).to_owned()).await?;
                             return Ok(());
@@ -17088,8 +17076,7 @@ async fn answer(
                         // not begun in time does: never silence after it.
                         if at_once_look && !queue.started {
                             eprintln!(
-                                "lamp-voice second: request {request} look round failed before any of its answer was said; the lamp says it could not look ({})",
-                                "look opener"
+                                "lamp-voice second: request {request} look round failed before any of its answer was said; the lamp says it could not look (look opener)"
                             );
                             queue.push(shared.fixed(COULD_NOT_LOOK).to_owned()).await?;
                             return Ok(());
@@ -17209,8 +17196,7 @@ async fn answer(
                                 let piece = said.piece(piece);
                                 if !before && said.dropped() {
                                     eprintln!(
-                                        "lamp-voice second: request {request} chat round {round}: its answer's own look phrase is not said again ({})",
-                                        "look opener"
+                                        "lamp-voice second: request {request} chat round {round}: its answer's own look phrase is not said again (look opener)"
                                     );
                                 }
                                 match piece {
@@ -17339,8 +17325,7 @@ async fn answer(
                 kept.push_str(&said.finish());
                 if !before && said.dropped() {
                     eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: its answer's own look phrase is not said again ({})",
-                        "look opener"
+                        "lamp-voice second: request {request} chat round {round}: its answer's own look phrase is not said again (look opener)"
                     );
                 }
                 rest = kept;
@@ -17619,8 +17604,7 @@ async fn answer(
                     // own turn cannot take, with nothing said: it says it
                     // could not look, never silence after the phrase.
                     eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: the look turn called {LOOK_CALL} with nothing said; the lamp says it could not look ({})",
-                        "look opener"
+                        "lamp-voice second: request {request} chat round {round}: the look turn called {LOOK_CALL} with nothing said; the lamp says it could not look (look opener)"
                     );
                     queue.push(shared.fixed(COULD_NOT_LOOK).to_owned()).await?;
                 }
@@ -17733,8 +17717,7 @@ async fn answer(
                     // look phrase of its own, not said again): it says it
                     // could not look, never silence after the phrase.
                     eprintln!(
-                        "lamp-voice second: request {request} chat round {round}: the look turn said nothing; the lamp says it could not look ({})",
-                        "look opener"
+                        "lamp-voice second: request {request} chat round {round}: the look turn said nothing; the lamp says it could not look (look opener)"
                     );
                     queue.push(shared.fixed(COULD_NOT_LOOK).to_owned()).await?;
                 }
