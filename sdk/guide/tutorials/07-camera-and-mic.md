@@ -52,7 +52,12 @@ with pai.connect(timeout=5):
 
 ## Check
 
-The full virtual lamp sends `mic1/audio`. The program tries that topic if `mic2/audio` is silent.
+With `pai sim`, expect a positive JPEG byte count followed by
+`No microphone samples. Check your input or use the full virtual lamp.`
+That is a successful run. The simulator supplies a sample image and no audio.
+
+With live audio, expect a positive PCM byte count. The full virtual lamp sends `mic1/audio`
+when microphone input is enabled. The program tries it if `mic2/audio` is silent.
 
 ```text
 JPEG bytes: <positive count>

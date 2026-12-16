@@ -441,8 +441,12 @@ lock: the robot's door asks no password, and a program you let the agent deploy 
 
 ## `deploy` · Put a program on the lamp
 
-Copies a file, or a folder with `main.py`, to the lamp and starts it: at most 5 MiB.
-It runs with Python's standard library and `lamp` only, not what you pip-installed on your laptop.
+Deploy a single Python file or a folder with `main.py` (up to 5 MiB) to your robot or
+to `pai sim`. For the simulator, keep it running and copy its `export ROBOT=…` line
+into the terminal you use below. The full virtual lamp bundle does not host programs.
+
+On the robot, your program can use Python’s standard library and `pai`.
+Packages installed on your laptop are not copied.
 To call a web API, use `urllib.request`.
 An app's folder (`app.json` and `src/`) is not a program: it goes with [`lamp app push`](ship.md).
 `--name` and `--entry` change its name and the file to run. Save this as `heartbeat.py`:
@@ -473,7 +477,7 @@ pai deploy heartbeat.py
 It prints:
 
 ```text
-deployed heartbeat: 1 file, 188 bytes, runs heartbeat.py
+deployed heartbeat: 1 file, 187 bytes, runs heartbeat.py
 started heartbeat; pai logs heartbeat -f shows what it says
 ```
 
@@ -581,6 +585,12 @@ It prints:
 ```text
 pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model may call it in a conversation, as its function pep_talk.
 ```
+
+With `pai sim`, the second line of the push output explains that the simulator stores the skill but cannot run it.
+You can list or remove the skill, but trying to run it returns `ok: false`.
+An exit code of zero means the service replied. Check `ok` to see whether it accepted
+the request. Use a real robot or the [full virtual lamp](../../os/crates/sim/README.md#without-a-build-or-docker)
+to run the skill. After pushing, wait for `pep_talk` to appear in `pai call skills/tools`.
 
 ```sh
 pai skill push pep-talk

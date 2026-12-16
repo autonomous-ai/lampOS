@@ -10,7 +10,9 @@ In each new terminal, set `ROBOT` again (and activate `.venv` if you installed s
 
 Use the name returned by `pai robots` or the address your simulator prints.
 Here `ROBOT` is already set. A lamp named `lamp-1a2b.local` is the example.
-Your address will differ.
+With `pai sim`, expect a loopback address instead of a hostname and a separate IP.
+Keep the simulator running. In each client terminal, activate the same environment
+and copy the exact `export ROBOT=…` line it printed. The port can change if 8765 is busy.
 
 ```sh
 pai find
