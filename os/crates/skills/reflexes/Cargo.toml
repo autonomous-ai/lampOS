@@ -1,0 +1,13 @@
+[package]
+name = "pai-skills-reflexes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+
+[lints]
+workspace = true

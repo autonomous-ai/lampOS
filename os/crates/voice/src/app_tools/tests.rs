@@ -92,7 +92,7 @@ fn alone<T>(apps: Vec<AppsTools>, f: impl FnOnce(&Fake) -> T) -> T {
 
 /// The owner's turn, nothing held.
 fn owners_turn(request: u64, now_ms: u64) -> Vec<String> {
-    let notes = notes_for(request, "", now_ms, false, false, false, Some("owner-1"));
+    let notes = notes_for(request, "", now_ms, false, false, Some("owner-1"));
     // The turn's functions declared, as each chat request does.
     declared(lamps(), 64, now_ms);
     notes
@@ -152,20 +152,17 @@ fn an_apps_tools_are_functions_of_their_own_on_the_owners_turn() {
     });
 }
 
-/// A guest's turn, the room's, while private, in the care hold or for a
-/// line let in only as the conversation going on: no section, no function,
-/// and a call is refused with nothing sent.
+/// A guest, an unknown speaker, privacy and care each preclude an offer.
 #[test]
 fn no_tool_is_offered_or_run_off_the_owners_plain_turn() {
-    for (private, care, alone_line, person) in [
-        (false, false, false, Some("guest-7")),
-        (false, false, false, None),
-        (true, false, false, Some("owner-1")),
-        (false, true, false, Some("owner-1")),
-        (false, false, true, Some("owner-1")),
+    for (private, care, person) in [
+        (false, false, Some("guest-7")),
+        (false, false, None),
+        (true, false, Some("owner-1")),
+        (false, true, Some("owner-1")),
     ] {
         alone(vec![coach()], |fake| {
-            let notes = notes_for(1, "", 1_000, private, care, alone_line, person);
+            let notes = notes_for(1, "", 1_000, private, care, person);
             assert!(notes.is_empty(), "{notes:?}");
             assert_eq!(
                 names(&declared(lamps(), 64, 1_000)),
@@ -669,7 +666,6 @@ fn a_line_told_to_an_app_as_a_phrase_offers_none_of_its_tools() {
             1_000,
             false,
             false,
-            false,
             Some("owner-1"),
         );
         assert_eq!(notes.len(), 1, "{notes:?}");
@@ -693,7 +689,6 @@ fn a_line_told_to_an_app_as_a_phrase_offers_none_of_its_tools() {
             2,
             "How did my training go?",
             2_000,
-            false,
             false,
             false,
             Some("owner-1"),

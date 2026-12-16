@@ -37,9 +37,8 @@ usage: pai-setup COMMAND [OPTIONS]
   check --plan FILE
       Check a reset plan and print it. Touches nothing.
   watch-reset --plan FILE [--bus-root PATH] [--clock-id ID] [--seconds N] [--enable]
-      Watch controls/touch for the reset button held 5 s and released (and,
-      with PAI_RESET_OPENS_SETUP=on, pressed 1 to 4 s: recover is asked for
-      setup's hotspot). With
+      Watch controls/touch for the reset button held 5 s and released.
+      A press of 1 to under 4 s asks recover for setup's hotspot. With
       --enable: stop the lamp, wipe the person's data, remove the setup
       marker, and start setup in place (a product lamp) or reboot. Without
       it, a valid reset is only logged.
@@ -398,7 +397,7 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
                 pai_ipc::monotonic_us,
                 |line| eprintln!("pai-setup: {line}"),
                 shutdown_watch(&mut requests, &mut start, &mut running),
-                setup_press(&mut open_setup),
+                Some(&mut open_setup),
                 act,
             )?;
             println!(
@@ -1189,7 +1188,7 @@ fn watch_refused(
         pai_ipc::monotonic_us,
         |line| eprintln!("pai-setup: {line}"),
         shutdown_watch(&mut requests, &mut start, &mut running),
-        setup_press(&mut open_setup),
+        Some(&mut open_setup),
         || mouth.say_as("reset", reset::SAY_REFUSED),
     )?;
     println!(
@@ -1228,9 +1227,7 @@ fn shutdown_requests(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     )
 }
 
-/// The watcher's shutdown (#3697): the requests always watched, and `start`
-/// only with `PAI_SHUTDOWN` on in this process's environment; off, a valid
-/// request is only logged.
+/// Watch for power requests on the same enabled path as the reset.
 fn shutdown_watch<'a>(
     requests: &'a mut pai_bus::Subscriber,
     start: &'a mut dyn FnMut() -> io::Result<()>,
@@ -1238,16 +1235,9 @@ fn shutdown_watch<'a>(
 ) -> pai_setup::Shutdown<'a> {
     Some(pai_setup::ShutdownWatch {
         requests,
-        start: pai_msgs::shutdown_switched_on().then_some(start),
+        start,
         running,
     })
-}
-
-/// The watcher's part in the reset pinhole's short press (docs/setup.md,
-/// "Setting the Wi-Fi again"): `open` only with `PAI_RESET_OPENS_SETUP` on
-/// in this process's environment; off, a valid press is only logged.
-fn setup_press<'a>(open: &'a mut dyn FnMut() -> io::Result<()>) -> pai_setup::SetupPress<'a> {
-    pai_msgs::setup_press_switched_on().then_some(open)
 }
 
 /// The press, accepted: `pai-setup recover`, which owns the hotspot on a

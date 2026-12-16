@@ -126,6 +126,9 @@ async fn run_all(
     let release = Arc::new(tokio::sync::Notify::new());
     let (forgets, released) = (forgot.clone(), release.clone());
     let runner: ScopedToolRunner = Arc::new(move |_, _, name, args, _| {
+        if name == crate::remember::FORGET {
+            assert_eq!(args["source_id"], 7);
+        }
         // A forget is done here; with a cut, its answer waits to be let go.
         let held = crate::remember::is_forget(&name) && cut != Cut::None;
         if crate::remember::is_forget(&name) {
@@ -170,6 +173,10 @@ async fn run_all(
         .announcing(false)
         .reading_said_from(Arc::new(move || reading.lock().unwrap().clone()))
         .confirming_forgets_by_sight(eyes.clone(), path.clone())
+        .targeting_one_face_forgets(Arc::new(|call, _, _, _| {
+            assert_eq!(call.args["about"], "Marisol");
+            Ok((7, "Marisol".to_owned()))
+        }))
         .holding_renames_for_yes(on)
         .learning_names(cut_ask.is_some_and(|(_, fix)| fix))
         .reading_cut_from(Arc::new(move |request| {
@@ -249,6 +256,14 @@ async fn run_all(
         };
         let _ = first_look.recv_timeout(Duration::from_secs(10));
         engine.submit(start(request));
+        // The direct-dispatch case starts at the boundary after confirmation.
+        // The held case below exercises the actual question and spoken yes.
+        if matches!(lamp, Lamp::Calls(crate::remember::FORGET, args, _) if args["source_id"] == 7) {
+            engine
+                .memory_lease()
+                .unwrap()
+                .mark_forget_agreed(&one_face_forget_yes_for_test(), 7);
+        }
         engine.submit(audio(request, 1));
         tokio::time::sleep(Duration::from_millis(40)).await;
         engine.submit(end(request));
@@ -344,12 +359,10 @@ fn last_notes(ran: &Ran) -> Vec<String> {
         .collect()
 }
 
-/// The 29e7 yeses, replayed: the rename asked by the eyes' `known_as`
-/// (request 18), or by a `replace` before the yes (request 61, when the
-/// model then made no call), runs on the yes with no model call, once, and
-/// the model is told it is done.
+/// A reply agreeing to the rename runs it once. A request to repeat a
+/// name is a question, even if the speaker opens with "Okay".
 #[tokio::test]
-async fn the_29e7_yeses_run_the_held_rename_with_no_call() {
+async fn a_rename_runs_on_agreement_but_not_a_question() {
     let request_18: [Turn; 2] = [
         ASKS,
         (
@@ -382,7 +395,7 @@ async fn the_29e7_yeses_run_the_held_rename_with_no_call() {
             &["f1"],
         ),
     ];
-    assert_eq!(run(&request_61, true).await.sent, renamed());
+    assert!(run(&request_61, true).await.sent.is_empty());
 }
 
 /// `PAI_SAID_TO_ME` (#7442): the rule judging the yes to a held rename is
@@ -595,57 +608,6 @@ async fn an_unproven_askers_turn_is_told_no_rename_ran_without_the_old_name() {
 #[tokio::test]
 async fn a_rename_the_trigger_asks_is_held_and_a_yes_renames_and_a_no_does_not() {
     const GIVES: &str = "Call me Marisol.";
-    let root = std::env::temp_dir().join(format!("lvr-asked-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    let bus = pai_bus::Bus::new(&root).unwrap();
-    let mut eyes = bus
-        .publisher_declared(
-            pai_msgs::Faces::TOPIC,
-            &pai_msgs::Faces::declaration(),
-            "eyes",
-        )
-        .unwrap();
-    let face = pai_msgs::Face {
-        pitch: None,
-        looking: None,
-        id: "f1".into(),
-        xmin: 0.4,
-        ymin: 0.0,
-        xmax: 0.7,
-        ymax: 0.3,
-        confidence: 0.9,
-        yaw: None,
-        facing: None,
-        speaking: None,
-        follows: None,
-    };
-    eyes.publish_json(
-        crate::scenario_clock::monotonic_us(),
-        &pai_msgs::Faces { faces: vec![face] },
-    )
-    .unwrap();
-    let known = crate::known_faces::known_file_of(&root.join("who.sock"));
-    std::fs::write(&known, "Tove\n").unwrap();
-    let declared = crate::known_faces::tools_checked(true);
-    let chat = crate::second_provider::net::Chat::deepseek(
-        "deepseek-chat",
-        "k",
-        Arc::new(move || declared.clone()),
-        false,
-    )
-    .unwrap();
-    chat.forcing(crate::second_provider::worker::rename_asks(
-        known,
-        pai_bus::Bus::new(&root).unwrap(),
-    ));
-    let line = [Message::system("You are a lamp."), Message::user(GIVES)];
-    assert_eq!(
-        chat.wire(&line).2.get("tool_choice").cloned(),
-        Some(json!({"type": "function", "function": {"name": REMEMBER}}))
-    );
-    std::fs::remove_dir_all(root).unwrap();
-    // The forced call, run through the held rename.
     let asks: Turn = (GIVES, Lamp::Saves(Value::Null, ASKED), &["f1"]);
     let yes: [Turn; 2] = [asks.clone(), ("Yes, please.", Lamp::Says("Okay."), &["f1"])];
     assert_eq!(run(&yes, true).await.sent, renamed());
@@ -663,7 +625,7 @@ fn held_forget() -> [Turn; 4] {
     [
         ASKS,
         (
-            "I no longer want that new name.",
+            "Please forget the proposed name Marisol.",
             Lamp::Calls(
                 crate::remember::FORGET,
                 json!({"about": "Marisol"}),
@@ -676,9 +638,7 @@ fn held_forget() -> [Turn; 4] {
     ]
 }
 
-/// The rename asked, then a turn whose own words ask to forget the
-/// proposed name: the model's forget runs on that call, and the session's
-/// next turn asks their name.
+/// A dispatch whose ID has already been confirmed on the lease.
 fn called_forget() -> [Turn; 3] {
     [
         ASKS,
@@ -686,7 +646,7 @@ fn called_forget() -> [Turn; 3] {
             "Please forget the name Marisol.",
             Lamp::Calls(
                 crate::remember::FORGET,
-                json!({"about": "Marisol"}),
+                json!({"source_id": 7}),
                 "Forgotten.",
             ),
             &["f1"],

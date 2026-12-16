@@ -214,9 +214,8 @@ pai-voice directed /absolute/private/provider.json 40 /new/private/run \
 | `--turn-taking` | `vad-only`, `v1-baseline`, `duplex` | `vad-only` | `duplex` is `v1-baseline` with hearing |
 | `--reference-clock` | `fixed`, `capture` | `fixed` | `capture` makes the echo reference follow the microphone's clock |
 
-`PAI_FIRST_WORDS=kept` in the voice's environment: a yield's request
-begins at the person's first words, as far back as 1.6 s ("First words
-kept", below). Off by default; not on any lamp.
+The [sentence detector](sentence.md) keeps up to 1.6 s of continuous
+audio in duplex mode.
 
 `PAI_STOP_WORDS=heard` in the voice's environment, with the second voice's
 configuration: the words said in a yield are heard, and a stop phrase
@@ -1116,154 +1115,10 @@ and it selects nothing.
 
 ## First words kept (#828)
 
-Off unless `PAI_FIRST_WORDS=kept` in the voice's environment, and nothing
-without `--turn-taking duplex` (built by the fourth builder on 16 October
-2026, for #828 step 2; no worker flag).
-
-The rule yields only once a run of blocks is plainly someone over the lamp.
-Before that, under the lamp's voice, a person's first words are taken for
-the lamp's own sound, and the request began 300 ms before the onset
-(`PRE_ROLL_BLOCKS`). So those words were never sent. On lamp-4ace on
-16 October, "Lamp, stop. What is two plus two?" was sent as its tail and
-heard as "vestido". In the first builder's two recordings of 01:51, five
-requests said over a story began 1.2 to 2.5 s into what was said.
-
-With the switch, a yield's request begins at the person's first words:
-- While the lamp speaks, the detector keeps 1.6 s of blocks
-  (`REACH_BACK_BLOCKS`), each with its own detector score before any mask.
-- When the rule yields, the request begins 200 ms (`REACH_LEAD_BLOCKS`)
-  before the earliest block of that 1.6 s the detector scores 0.35 or more
-  (`SILENCE_PROBABILITY`).
-- It never begins earlier than a block heard without echo evidence, because
-  every block of a candidate is checked against what was heard before it is
-  let through. It never begins later than without the switch.
-- The hold's decision deadline is still counted from the trigger, and its
-  retained age from the usual pre-roll. The lead is room the hold keeps
-  besides them (`Hold::keeping_first_words`).
-- At the commit, first words older than 2.0 s (`FIRST_WORDS_AGE_US`) are
-  dropped from the front, and the drop is recorded as
-  `input_prefix_sanitized`, reason `first_words_too_old`. The provider
-  refuses audio older than 2.5 s (`pai_gemini::MAX_INPUT_AGE`), which
-  leaves 0.5 s for the handoff. Only the lead is dropped, never the usual
-  pre-roll or the onset, and what is sent keeps its own capture times. The
-  reviewer on #936 found a late but legal decision committing a lead 2.52 s
-  old, on which the provider worker ended.
-- The mask remembers 320 blocks of hearing instead of 128, and the provider
-  queue's bound grows by the lead.
-- Every other start, and every start without the switch, is as before.
-- `duplex_policy` records `first_words_kept_blocks` (160). Each
-  `input_candidate`'s `first_read_at_us` shows where its audio began.
-
-### A line begun as the lamp's sound ends (#1722)
-
-Always active in duplex with
-`PAI_FIRST_WORDS=kept` (built by the fourth builder on 20 October 2026,
-for the first builder's 06:56 on #1722).
-
-- **The fault:** a person who starts as the lamp's reply ends, and leads
-  with the name, lost the name. Under the lamp's last words the rule takes
-  their voice for the lamp's own sound and doesn't yield. The line starts
-  only once the lamp has been quiet 300 ms (`clear_after_blocks`), with the
-  usual 300 ms before its onset, after the name. On lamp-4ace on 20 October,
-  "Hey Lamp, ask Codex to write a haiku about coffee.", said as the
-  lighthouse story ended, reached speech to text as its last 8 words. It was
-  held for no name in 3 of the last 4 hourly hand-overs. pai-name heard
-  nothing under the story's end, so the name's own hit can't anchor it.
-- **With first words kept,** a start while the lamp's sound has been quiet under
-  640 ms (`QUIET_BLOCKS_CEILING`, which the duplex rule's 300 ms falls
-  inside) begins 200 ms (`REACH_LEAD_BLOCKS`) before the earliest onset of
-  the kept 1.6 s. An onset here is the detector's own: a run of six blocks
-  (`START_BLOCKS`), each scored 0.8 or more (`START_PROBABILITY`) by its own
-  score. So the line begins where it would have, had the lamp not been
-  sounding (`TurnDetector::reach_back_to_onset`, `reaches_past_reply`).
-- **The lamp's own last words aren't taken.** The canceller leaves them
-  scored under the onset's bar, so they never make a run, even scored where
-  a yield's reach (0.35) would take them. At most the 200 ms lead before the
-  person's onset goes with the line.
-- **And only within the line's own stretch.** The onset is looked for back
-  from the usual start, as far as a pause as long as the one that ends a
-  line (the end-of-speech wait, 600 ms on lamp-4ace). Now and then the
-  canceller leaves the lamp's last words scored as an onset (#828's replay),
-  and words before such a pause aren't this line's (the reviewer's P3 on
-  #2096).
-- **The rest is as for a yield's first words:** never past a block heard
-  without echo evidence, never later than the usual start, the same 2.0 s
-  first-words age at the commit, and the same hold. A line begun 640 ms or
-  more after the lamp's sound uses the usual start unless it has a soft lead.
-- `duplex_policy` records `reply_end_reach_within_blocks` (64) with first words kept.
-  As before, `input_candidate`'s `first_read_at_us` shows where the audio
-  began.
-
-Measured on the first builder's two recordings of 01:51, replayed with
-`pai-audio replay-aec` ([the evidence](verification/first-words-20261016/README.md)):
-of six yields over a story, four requests that began 1.2 to 1.7 s late
-would begin within 0.43 s of the line's start, and a fifth gains 0.7 s.
-Its cost is up to 1.6 s of the lamp's own suppressed voice at the front of
-a request: the sixth, which was not late, would begin 0.9 s early, on the
-lamp's own voice.
-
-What it does not do: tell the person's first words from the lamp's own
-sound. It reaches back over whatever the detector scores as speech, and
-the canceller takes out much of a person's speech under the lamp's voice.
-A start found after the 1.6 s is still late.
-
-### A line's sound begins before its first word (24 Oct)
-
-Always active in duplex with `PAI_FIRST_WORDS=kept`
-(the first builder, 24 October 2026, for the lost first word after a pause
-on #3126). It became product behavior on 25 October after
-lamp-4ace's third A/B (#3411).
-
-- **The fault:** "Lamp, what time is it in London?", said with a pause after
-  the name, was heard as "Time is it in London?". The owner's own lines lost
-  their first word the same way. A line starts on six blocks scored 0.8 or
-  more over the faint floor and keeps the 300 ms before that. The detector
-  can take longer than that to be sure of a word. q03's "what", at -11 dBFS
-  within 50 ms of its onset, started its line 278 ms in. So the line's sound
-  began 12 ms before the word, and speech to text dropped it ("Did I just
-  ask you?", four times of four that evening). With 171 ms of quiet before
-  the "what", the same kind of line was heard whole.
-- **With first words kept,** an ordinary start (not a yield's, nor a line begun as
-  the lamp's sound ends) keeps 300 ms more than the usual 300 ms
-  (`SOFT_START_LEAD_BLOCKS`, `TurnDetector::soft_begin`). That's 600 ms before
-  the start's sixth block.
-  - **Why 300 ms:** in 60 lines recorded on lamp-4ace on 24 and 25 October,
-    a start came 58 to 458 ms after its speech began. Every line with 100 ms
-    or more of its sound before the word was heard whole.
-  - **Why a fixed lead, not the detector's scores:** they dip inside such a
-    word, so they are no guide to where it began. A first version reached
-    back along them, 200 ms more and through gaps under 100 ms. It stopped
-    short on q03 and q08, which lost their "what" again (the first builder's
-    A/B, 25 Oct, 01:58).
-- **Bounds:**
-  - Additional lead never crosses a block the coordinator marks as not
-    silent (`lamp_silent`). A block is silent only when the echo evidence
-    does not say the lamp is sounding, no busy answer is kept, and
-    `reply_sounding` is false: no reply audio still to hand over, accepted,
-    queued or within the playback mask's tail. With echo evidence, the
-    sounding guard requires 30 quiet 10 ms blocks (300 ms). Without it,
-    the mask's existing fallback tail is 100 ms (`TAIL_US`), not 300 ms.
-    These are software evidence bounds, not a measured acoustic tail.
-  - The reply's playback token alone is not the test. It remains held until
-    audio is retired, even after that audio is handed over and quiet, and
-    on 25 October it kept every line begun after an answer, or after a bare
-    "Lamp." whose answer waited, from a soft start.
-  - It never begins later than the usual start. If pending reply PCM still
-    makes the onset's block not silent, it keeps the ordinary prefix rather
-    than returning empty audio, which admission refuses and which ended the
-    conversation (the reviewer's P2 on #3392). Once the PCM is handed over
-    and the mask and echo guards are clear, a retained playback token does
-    not prevent the extra lead. The ordinary 300 ms prefix is never
-    shortened by these guards, so it can still contain samples that would
-    block additional lead.
-  - What it costs: 300 ms more of the room before each line goes to speech
-    to text. The lead does not stop at a pause, so a name said less than
-    about half a second before the question may come with it ("Lamp. What
-    time…"), which the second route reads as a call with its line.
-- `input_candidate`'s `first_read_at_us` shows where each line's sound began.
-  With `mic2/audio` recorded off the bus, which is on the voice's clock, the
-  line's onset can be set against it.
-
+The [sentence detector](sentence.md) chooses a continuous suffix for every
+start, including quiet speech and interruptions near the end of playback.
+Matched render becomes silence before transcription. The separate stop
+listener retains its own input to hear a stop that the render masks.
 ## Listening gaps (#828)
 
 Off unless `PAI_LISTEN_GAPS=on` in the voice's environment, and nothing
@@ -1419,10 +1274,10 @@ functions:
 | `a_microphone_that_stops_arriving_does_not_hold_the_reply_back` | Dispatch resumes after 100 ms without a block |
 | `a_person_who_speaks_once_the_lamp_is_silent_is_an_ordinary_turn` | Six blocks and admitted, as ever |
 | `first_words_older_than_the_provider_takes_are_dropped_before_the_commit` | Paced on the scenario clock, 40 ms a block: first words 2.5 s before the commit are trimmed to 2.0 s; the onset and what followed are kept, in one run; the drop is recorded |
-| `with_first_words_kept_a_yields_request_begins_at_the_words_said_under_the_lamp` | With `PAI_FIRST_WORDS=kept`, the request begins 20 blocks before the first words said under the lamp's voice, through the same yield and commit; without it, 30 blocks before the onset |
-| `with_the_reply_end_reach_a_line_begun_under_the_lamps_last_words_keeps_its_name` | With `PAI_FIRST_WORDS=kept`, the line begins 20 blocks before the name's onset under the end of the reply. Without first-word retention it begins 300 ms before the trigger. Neither case includes the lamp's last words scored 0.6. |
-| `with_the_reply_end_reach_the_lamps_words_before_a_pause_are_not_taken` | The lamp's last words scored 0.9, then a 610 ms pause with a 600 ms end-of-speech wait, then the name: the line begins at the name, not in them |
-| `with_the_reply_end_reach_a_line_long_after_the_lamps_sound_starts_as_before` | At 640 ms of quiet, the line keeps the usual 300 ms in both first-word settings even with earlier speech in the buffer. |
+| `with_first_words_kept_a_yields_request_begins_at_the_words_said_under_the_lamp` | Includes quiet speech before interruption. |
+| `duplex_history_a_line_begun_under_the_lamps_last_words_keeps_its_name` | Extension stops at matched playback. |
+| `duplex_history_the_lamps_words_before_a_pause_are_not_taken` | A pause separates the previous line. |
+| `duplex_history_a_line_long_after_the_lamps_sound_starts_as_before` | No extension through the preceding reply. |
 | `a_start_reaches_past_the_reply_only_as_the_lamps_sound_ends` | Reaching into the reply requires first-word retention, echo evidence and fewer than 64 quiet blocks. |
 
 ## Verification

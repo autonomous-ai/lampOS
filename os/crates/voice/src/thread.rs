@@ -868,18 +868,9 @@ impl Thread {
 
     /// The line of `request`'s words are told (`second_provider`, before
     /// they go out as the person's): a write waiting for its "send" counts
-    /// it with its request, the only kind of line it takes off when held as
-    /// the lamp's echo ([`Self::own_echo_held`]).
+    /// it once per request.
     pub fn line_heard(&mut self, request: u64, now: Instant) {
         crate::services::line_began(Some(request), now);
-    }
-
-    /// The line of `request` was held as the lamp's own words heard back
-    /// (`second_provider`, `own_echo`): a write waiting for its "send" does
-    /// not count it as the person's (`crate::services`), if it counted it
-    /// with its request ([`Self::line_heard`]).
-    pub fn own_echo_held(&mut self, request: u64) {
-        crate::services::own_echo_held(request);
     }
 
     /// The words heard in the line `request` answers, as far as the thread
@@ -3252,8 +3243,7 @@ mod tests {
         );
         // Neither `go_to_sleep` nor `prepare_to_unplug` is declared: how
         // instead is told after the skills (#4595).
-        let none =
-            crate::without_a_tool::told(false, false, false, crate::without_a_tool::Head::None);
+        let none = crate::without_a_tool::told(false, false, crate::without_a_tool::Head::None);
         let recalling = Recalling::new(config.clone()).tools(settings.clone());
         let equipped = recalling.equipped(config.clone());
         assert_eq!(
@@ -3322,8 +3312,7 @@ mod tests {
         };
         // Neither `go_to_sleep` nor `prepare_to_unplug` is declared: how
         // instead is told after it (#4595).
-        let none =
-            crate::without_a_tool::told(false, false, false, crate::without_a_tool::Head::None);
+        let none = crate::without_a_tool::told(false, false, crate::without_a_tool::Head::None);
         catalog(&["volume_up"]);
         assert_eq!(
             told(&recalling),
@@ -3498,7 +3487,7 @@ mod tests {
         assert!(open(&recalling, &thread).ends_with(&format!(
             "{}{}",
             crate::session_tools::NO_LIGHT,
-            crate::without_a_tool::told(false, false, false, crate::without_a_tool::Head::None)
+            crate::without_a_tool::told(false, false, crate::without_a_tool::Head::None)
         )));
         assert!(!has_light());
         // Asked, and the lamp said it can't.

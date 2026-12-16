@@ -132,7 +132,9 @@ impl Store {
                 }).clone()
             }
             "kept" => json!({"ok":true,"entries":[{"text":self.kept}]}),
-            "forget_last" => {
+            "forget" => {
+                assert_eq!(request["id"], 7);
+                assert_eq!(request["person"].as_str(), self.person.as_deref());
                 let removed = u64::from(!self.kept.is_empty());
                 self.kept.clear();
                 json!({"ok":true,"removed":removed})
@@ -290,6 +292,10 @@ fn scope(request: u64, snapshot: ScopeSnapshot) -> RequestScope {
 fn keep(memory: &Memory, scope: &RequestScope, text: &str) -> Value {
     let runner = super::scoped_tool_runner(memory.settings(), None, None, false);
     let lease = scope.lease();
+    crate::thread::THREAD
+        .lock()
+        .unwrap()
+        .line_of(lease.key().request, &format!("Please remember that {text}"));
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -303,21 +309,20 @@ fn keep(memory: &Memory, scope: &RequestScope, text: &str) -> Value {
         ))
 }
 
-/// A forget that reaches the store (`forget_last`): not a spoken one, whose
-/// line no test here holds, and which with no line held asks which instead
-/// of taking the newest keep (C134).
+/// The callback sees the exact ID confirmed on this request's lease.
 fn forget(memory: &Memory, scope: &RequestScope) -> Value {
     let runner = super::scoped_tool_runner(memory.settings(), None, None, false);
     let lease = scope.lease();
+    lease.mark_forget_agreed(&crate::second_provider::one_face_forget_yes_for_test(), 7);
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap()
         .block_on(runner(
             lease.key().request,
-            false,
+            true,
             crate::remember::FORGET.into(),
-            json!({}),
+            json!({"source_id":7}),
             lease,
         ))
 }

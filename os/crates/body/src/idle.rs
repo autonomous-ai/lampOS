@@ -13,14 +13,10 @@
 use crate::clips::{self, Clip};
 use std::time::Duration;
 
-/// The shortest and the longest wait drawn.
-pub const GAP_LEAST: Duration = Duration::from_secs(40);
-pub const GAP_MOST: Duration = Duration::from_secs(180);
-
-/// The same under presence (#7301): someone at the desk sees
-/// a lamp that is alive move at least about once a minute.
-pub const ALIVE_GAP_LEAST: Duration = Duration::from_secs(20);
-pub const ALIVE_GAP_MOST: Duration = Duration::from_secs(60);
+#[cfg(test)]
+pub(crate) const GAP_LEAST: Duration = Duration::from_secs(40);
+#[cfg(test)]
+pub(crate) const GAP_MOST: Duration = Duration::from_secs(180);
 
 /// The small moves a lamp at rest shifts by: the old runtime's idle sway,
 /// and four moves of the head alone inside the reach of a glance at rest
@@ -35,9 +31,6 @@ pub const MOVES: [&Clip; 6] = [
     &clips::SETTLE,
 ];
 
-/// How much likelier each other move is than the one made last.
-const OTHERS_WEIGH: u64 = 3;
-
 /// Whether this clip is one of the shifts at rest.
 pub fn is_move(clip: &Clip) -> bool {
     is_move_name(clip.name)
@@ -51,13 +44,12 @@ pub fn is_move_name(name: &str) -> bool {
 /// Draws the waits and the moves, from a seed.
 #[derive(Clone, Copy, Debug)]
 pub struct Idler {
-    state: u64,
-    last: Option<&'static str>,
+    sequence: crate::reflexes::Sequence,
     /// Each wait drawn is scaled by this: 1 is today, an energy level's
     /// `idle_share` shortens them (`crate::energy`, #6893).
     pub share: f64,
     /// Under presence (#7301): waits drawn from
-    /// [`ALIVE_GAP_LEAST`] to [`ALIVE_GAP_MOST`], and [`clips::SETTLE`]
+    /// the body-idle skill’s shorter range, and [`clips::SETTLE`]
     /// among the moves. Off: as before.
     pub alive: bool,
 }
@@ -65,32 +57,14 @@ pub struct Idler {
 impl Idler {
     pub fn new(seed: u64) -> Self {
         Self {
-            state: seed,
-            last: None,
+            sequence: crate::reflexes::Sequence::new(seed),
             share: 1.0,
             alive: false,
         }
     }
 
-    /// splitmix64: any seed, zero too, gives a full-period stream.
-    fn next(&mut self) -> u64 {
-        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// The wait before the next shift.
     pub fn gap(&mut self) -> Duration {
-        let share = (self.next() >> 11) as f64 / (1u64 << 53) as f64;
-        let (least, most) = if self.alive {
-            (ALIVE_GAP_LEAST, ALIVE_GAP_MOST)
-        } else {
-            (GAP_LEAST, GAP_MOST)
-        };
-        let drawn = least.as_secs_f64() + (most - least).as_secs_f64() * share;
-        Duration::from_secs_f64(drawn * self.share)
+        self.sequence.gap(self.alive, self.share)
     }
 
     /// The next move, the last one a third as likely as each other. The two
@@ -110,26 +84,7 @@ impl Idler {
     }
 
     fn pick_from(&mut self, open: &[&'static Clip]) -> &'static Clip {
-        let last = self.last;
-        let weight = |shift: &Clip| {
-            if Some(shift.name) == last {
-                1
-            } else {
-                OTHERS_WEIGH
-            }
-        };
-        let total: u64 = open.iter().map(|shift| weight(shift)).sum();
-        let mut left = self.next() % total;
-        let mut chosen = open[0];
-        for shift in open {
-            if left < weight(shift) {
-                chosen = shift;
-                break;
-            }
-            left -= weight(shift);
-        }
-        self.last = Some(chosen.name);
-        chosen
+        open[self.sequence.choose(open, |clip| clip.name)]
     }
 }
 
@@ -149,6 +104,33 @@ fn is_tilt(clip: &Clip) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Seed 5 from the pre-skill reader (8b8a146f06). Preserve the draw
+    /// order even when the body excludes arm and tilt clips.
+    #[test]
+    fn the_skill_preserves_the_seeded_waits_and_moves() {
+        let mut idler = Idler::new(5);
+        for (i, (nanos, name)) in [
+            (94_147_526_438, "dip"),
+            (14_654_183_314, "tilt_left"),
+            (16_511_042_921, "tilt_right"),
+            (44_566_905_716, "dip"),
+            (37_058_053_563, "tilt_left"),
+            (19_009_501_828, "dip"),
+            (32_982_014_344, "settle"),
+            (43_640_363_631, "dip"),
+            (53_244_082_962, "look_up"),
+            (13_146_298_327, "tilt_right"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            idler.alive = i != 0;
+            idler.share = [1., 0.5, 0.6, 0.75][i % 4];
+            assert_eq!(idler.gap(), Duration::from_nanos(nanos));
+            assert_eq!(idler.pick(i != 0, i % 7 != 0).name, name);
+        }
+    }
 
     #[test]
     fn waits_are_irregular_and_inside_their_bounds() {
@@ -283,12 +265,12 @@ mod tests {
             let toward = if folded < stood { -1.0 } else { 1.0 };
             for _ in 0..200 {
                 let clip = idler.pick(true, true);
-                let size = [1.0, 1.05, 1.1, 1.15, 1.2][(idler.next() % 5) as usize];
+                let size = [1.0, 1.05, 1.1, 1.15, 1.2][(idler.sequence.draw() % 5) as usize];
                 // Anywhere on the way, the stand itself most often.
-                let goal = if idler.next().is_multiple_of(2) {
+                let goal = if idler.sequence.draw().is_multiple_of(2) {
                     stood
                 } else {
-                    folded + (stood - folded) * (idler.next() % 100) as f32 / 100.0
+                    folded + (stood - folded) * (idler.sequence.draw() % 100) as f32 / 100.0
                 };
                 for frame in clip.frames {
                     for offset in &frame[3..] {

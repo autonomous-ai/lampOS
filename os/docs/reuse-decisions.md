@@ -2635,6 +2635,14 @@ The example uses bounded fixed-property systemctl reads plus a documented
 outer timeout. Synthetic tests establish parser and observation behavior;
 target collection latency, acoustics and complete recovery remain unmeasured.
 
+## Turn output (#10529)
+
+Keep the existing sentence splitter, bounded synthesis channels, typed
+recording lease and turn-owner authority. One output module uses these
+for streamed replies and handoffs. Reuse the existing controller on stop
+and reject stale output even after a new turn begins. Keep synthesis and
+speaker control separate so a stalled voice cannot delay cancellation.
+
 ## Bus actions and the product socket count (#10152, 2026-12-15)
 
 The two services already supply one server per name, kernel identity,

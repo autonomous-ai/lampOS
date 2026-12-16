@@ -499,22 +499,20 @@ const OWN_LONG: &str =
     "Hey Lamp, tell me a story about a clever fox, at least eight sentences long.";
 
 /// The answer the voice would give to `name`, made up, of the same shape
-/// as the real one and with the same `next` (with the lead-in or without,
-/// [`crate::agent_tasks::LEAD_IN_FLAG`]), so that what the model says after
-/// it costs what it would on the lamp.
-pub fn stand_in(name: &str, args: &Value, lead_in: bool) -> Value {
+/// as the real one and with the same `next`.
+pub fn stand_in(name: &str, args: &Value) -> Value {
     match name {
         crate::tools::NOT_FOR_ME => crate::tools::declined(),
         crate::agent_tasks::START => json!({
             "prepared": true,
             "task": args.get("task").cloned().unwrap_or(Value::Null),
             "where": "Claude Code on the office computer",
-            "next": crate::agent_tasks::prepared_next(lead_in, false, "Claude Code")
+            "next": crate::agent_tasks::prepared_next(false, "Claude Code")
         }),
         crate::agent_tasks::CONFIRM => json!({
             "handing_over": true,
             "who": "Claude Code",
-            "next": crate::agent_tasks::handing_over_next(lead_in, "Claude Code")
+            "next": crate::agent_tasks::handing_over_next("Claude Code")
         }),
         crate::agent_tasks::CHECK => json!({
             "who": "Claude Code",
@@ -914,11 +912,7 @@ mod tests {
 
     #[test]
     fn every_stand_in_answer_has_the_shape_of_the_real_one_and_reaches_nothing() {
-        let start = stand_in(
-            crate::agent_tasks::START,
-            &json!({"task":"Write a poem"}),
-            false,
-        );
+        let start = stand_in(crate::agent_tasks::START, &json!({"task":"Write a poem"}));
         assert_eq!(
             (start["prepared"].clone(), start["task"].clone()),
             (json!(true), json!("Write a poem"))
@@ -930,39 +924,24 @@ mod tests {
                 .starts_with("Say the task back")
         );
         assert_eq!(
-            stand_in(crate::agent_tasks::CONFIRM, &json!({}), false)["handing_over"],
+            stand_in(crate::agent_tasks::CONFIRM, &json!({}))["handing_over"],
             true
         );
         assert_eq!(
-            stand_in(crate::agent_tasks::CHECK, &json!({}), false)["state"],
+            stand_in(crate::agent_tasks::CHECK, &json!({}))["state"],
             "working"
         );
         assert_eq!(
-            stand_in(crate::tools::NOT_FOR_ME, &json!({}), false),
+            stand_in(crate::tools::NOT_FOR_ME, &json!({})),
             crate::tools::declined()
         );
-        assert_eq!(
-            stand_in("light_colour", &json!({}), false),
-            json!({"done": true})
-        );
-        // With the lead-in, the `next` the voice itself gives.
-        assert_eq!(
-            stand_in(crate::agent_tasks::CONFIRM, &json!({}), true)["next"],
-            crate::agent_tasks::handing_over_next(true, "Claude Code")
-        );
-        assert!(
-            stand_in(crate::agent_tasks::START, &json!({}), true)["next"]
-                .as_str()
-                .unwrap()
-                .starts_with("If you already said the task back, naming each name it has")
-        );
+        assert_eq!(stand_in("light_colour", &json!({})), json!({"done": true}));
         // Every function the script expects is one the voice declares.
         let place = crate::agent_tasks::Place {
             directory: "/nonexistent".into(),
             target: crate::agent_tasks::DEFAULT_TARGET.into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,

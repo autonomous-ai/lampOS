@@ -858,22 +858,8 @@ const GESTURE_COOL_STEPS: u16 = 25;
 /// somebody is taken to be in front of the lamp: it stands up for them and
 /// stays up while they are there.
 const COMPANY_SIGHTS: u8 = 6;
-/// Under `Limits::look_at_name`: a call is taken as being spoken to for
-/// this long, which the voice's own listening takes over if the person
-/// goes on; and a call this soon after the last one is let go.
-const CALLED_FOR: Duration = Duration::from_secs(2);
-const CALLED_EVERY: Duration = Duration::from_secs(10);
-/// Under presence (#7301): someone at the lamp keeps a
-/// standing lamp up only this long after the last talk or arrival. After
-/// it the lamp folds calmly at the end of its window, the person still
-/// there, and stands again when spoken to: a sway for hours at the edge of
-/// someone's sight is a reason to turn it off (the first builder, 15:42).
-/// lamp-74ff's elbow took 30 to 40 minutes to heat standing (#7289).
-pub const QUIET_STAND: Duration = Duration::from_secs(15 * 60);
-/// Under presence: for this long after an arrival or the end
-/// of talk the shifts at rest come at two energy levels above the owner's,
-/// for this long again at one above, then at the owner's own.
-pub const LIVELY_FOR: Duration = Duration::from_secs(2 * 60);
+#[cfg(test)]
+const QUIET_STAND: Duration = Duration::from_secs(15 * 60);
 
 /// A gesture asked on the mood socket, not one the body makes of itself:
 /// a shift at rest (`crate::idle`, `IDLE` among them) or the turn to a call.
@@ -987,7 +973,7 @@ pub struct Asked {
     /// 1 for today. Only with the energy level; taken only once the
     /// lamp is settled (no gesture, the pose and the arm still).
     pub energy: u8,
-    /// Someone is at the lamp, or was within `presence_in::GRACE_S`
+    /// Someone is at the lamp, or was within the body-presence grace period
     /// (`room/presence`, `crate::presence_in`, #7301). Only with
     /// presence; taken only under [`Limits::presence`].
     pub present: bool,
@@ -6210,7 +6196,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let found_pose = COMMANDED.map(|joint| found[joint.index()].position);
     // Only a home that was given is one to wake to: without it, the home is
     // wherever the lamp was found.
-    let may_wake = limits.wake && home.is_some();
+    let skills = crate::reflexes::program();
+    let may_wake = limits.wake && skills.wake(home.is_some());
     // A let-go run (#1682): --let-go-at-stop with no --home (so no stand,
     // which needs one) and no --torque on, as the factory's that lets a
     // held lamp go. All it ever writes is torque off, so the start window
@@ -7242,14 +7229,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut faces_running = 0u8;
     // When a lamp standing at rest next shifts by itself, what draws when
     // and how.
-    let mut idle_due: Option<Duration> = None;
+    let mut reflexes = crate::reflexes::Session::default();
     let mut idler = idle::Idler::new(standing.map_or(0, |up| up.idle_seed));
     idler.alive = limits.presence;
-    // Under `Limits::presence` (#7301): when the lamp was last talked with
-    // or someone last arrived, whether someone was there the step before,
-    // and how much a shift's arm offsets are scaled (`energy::idle_size`).
-    let mut stirred_at: Option<Duration> = None;
-    let mut was_present = false;
     // The window presence last renewed, if it still is the lamp's (#7313).
     let mut presence_until: Option<Duration> = None;
     let mut idle_size = 1.0f32;
@@ -7284,8 +7266,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut written = found_pose;
     let mut hot = [0u8; 3];
     let mut heard: Option<(Mood, u8, Duration)> = None;
-    // Under `Limits::look_at_name`: when the last call was taken.
-    let mut called_at: Option<Duration> = None;
     // The last step's mood was a conversation's (listening, thinking or
     // speaking): one beginning ends an unprompted gesture.
     let mut talked = false;
@@ -7630,7 +7610,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             heard = None;
             awake_until = None;
             pending_window = None;
-            called_at = None;
+            reflexes.forget_call();
             if pending.is_some_and(|(clip, _)| !from_outside(clip)) {
                 pending = None;
             }
@@ -7670,13 +7650,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Called by its name, and not speaking: spoken to, for a moment.
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
-        if limits.look_at_name
-            && asked_now.called
-            && leaving.is_none()
-            && mood != Mood::Speaking
-            && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
-        {
-            called_at = Some(now);
+        if reflexes.call(
+            now,
+            limits.look_at_name && asked_now.called && leaving.is_none() && mood != Mood::Speaking,
+        ) {
             report.calls += 1;
             // Not over a gesture under way; over shifting at rest, yes.
             if faces_running == 0
@@ -7688,19 +7665,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let by_name = mood == Mood::Resting;
-        let mood = match called_at {
-            Some(at) if mood == Mood::Resting && now.saturating_sub(at) < CALLED_FOR => {
-                Mood::Listening
-            }
-            _ => mood,
+        let mood = if by_name && reflexes.listening(now) {
+            Mood::Listening
+        } else {
+            mood
         };
-        // Talk, a call, or someone arriving (#7301): the lively minutes and
-        // the quiet ones count from the last of them.
         let present = limits.presence && asked_now.present;
-        if mood != Mood::Resting || (present && !was_present) {
-            stirred_at = Some(now);
-        }
-        was_present = present;
+        reflexes.observe(now, present, mood != Mood::Resting);
         let Pose { pitch, roll, yaw } =
             gestures.target(mood, level, now.as_micros().try_into().unwrap_or(u64::MAX));
         let mut goals = written;
@@ -7711,17 +7682,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             0
         };
-        // Under `--rest-glance`, what Expression asks of a lamp at rest
-        // takes its head out of rest for as long as it is asked.
-        // Not while kept still for someone (#7689).
+        // An explicit look already has the head. Do not override its aim.
         let glance = limits.rest_glance
-            && mood == Mood::Resting
-            && leaving.is_none()
-            && !asked_now.quiet
-            && asked_now.expression.is_some()
-            // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
-            // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
-            && !(asked_now.held && asked_now.aim.is_some());
+            && skills.glance(
+                mood == Mood::Resting && leaving.is_none(),
+                asked_now.expression.is_some(),
+                asked_now.quiet || (asked_now.held && asked_now.aim.is_some()),
+            );
         if glance {
             // Where it rests: a rest that has lasted, or, as a glance
             // begins, a head already still at rest that has not relaxed yet
@@ -7964,7 +7931,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if present
                 && stand > 0.0
                 && !kept_down
-                && stirred_at.is_some_and(|at| now.saturating_sub(at) < QUIET_STAND)
+                && reflexes.keep_standing(now)
                 && report.last.is_none_or(|last| {
                     ARM.iter()
                         .all(|joint| last[joint.index()].temperature < crate::bus_out::WARM)
@@ -7973,7 +7940,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             {
                 // Someone at the lamp (#7301): a lamp that is up stays up
                 // for them, as with the lease never standing a folded one,
-                // for no more than `QUIET_STAND` after the last talk or
+                // for the quiet stand window after the last talk or
                 // arrival, never once an arm
                 // joint is warm: it folds calmly at the window's end,
                 // before the strain guard's hot sit-down.
@@ -8223,15 +8190,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // With the energy level off the owner's level is 1, and these
         // minutes still come.
         if limits.presence {
-            let since = stirred_at.map_or(Duration::MAX, |at| now.saturating_sub(at));
-            let boost = if since < LIVELY_FOR {
-                2
-            } else if since < LIVELY_FOR * 2 {
-                1
-            } else {
-                0
-            };
-            let lively = crate::energy::of((energy + boost).min(5));
+            let lively = crate::energy::of(reflexes.lively(now, energy));
             idler.share = lively.idle_share;
             idle_size = lively.idle_size;
         }
@@ -8247,30 +8206,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && !(limits.presence && asked_now.held)
             // Kept still for someone (#7689): no shift at rest.
             && !asked_now.quiet;
-        if !quiet {
-            idle_due = None;
-            if idling {
-                playing = None;
+        match reflexes.shift(
+            now,
+            quiet,
+            playing.is_some(),
+            settled && !level_waits && standing.is_some_and(|up| up.idle),
+            || idler.gap(),
+        ) {
+            crate::reflexes::Shift::Stop if idling => playing = None,
+            crate::reflexes::Shift::Start => {
+                // A hand on the arm excludes every move that sways it.
+                let arm_free = stalls[3..].iter().all(|stall| stall.hold.is_none());
+                let tilts = limits.stand_roll > limits.roll;
+                playing = Some((idler.pick(tilts, arm_free), now));
+                report.idles += 1;
             }
-        } else if playing.is_none() {
-            match idle_due {
-                None => idle_due = Some(now + idler.gap()),
-                // #7749: none begins while a new energy level waits.
-                Some(due)
-                    if now >= due
-                        && settled
-                        && !level_waits
-                        && standing.is_some_and(|up| up.idle) =>
-                {
-                    // An arm a hand holds is not swayed into the hand.
-                    let arm_free = stalls[3..].iter().all(|stall| stall.hold.is_none());
-                    let tilts = limits.stand_roll > limits.roll;
-                    playing = Some((idler.pick(tilts, arm_free), now));
-                    report.idles += 1;
-                    idle_due = None;
-                }
-                Some(_) => {}
-            }
+            _ => {}
         }
         if let Some(clip) = asked_now.gesture {
             // Why it is dropped, if it is, and who holds the body then: a
@@ -10854,7 +10805,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             contact = [0; 3];
             (resting_steps, relaxed, still_steps, down_steps) = (0, false, 0, 0);
             arm_rests = stand <= 0.0;
-            (playing, pending, idle_due) = (None, None, None);
+            (playing, pending) = (None, None);
+            reflexes.cancel_shift();
             (gesture_now, gesture_cooling) = ([0.0; 5], 0);
             // An ease back the slump cut short ends with it, or it would
             // replay the old gesture's offsets on the lamp just taken up.

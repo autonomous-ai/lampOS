@@ -1,5 +1,5 @@
 //! A stop said over the lamp's answer ends it with one fixed line, never a
-//! question to the model (#3985), off unless `PAI_SPOKEN_STOP_ENDS=on`.
+//! question to the model (#3985), off unless voice stop.
 //!
 //! On lamp-29e7 (stable 8001, 28 Oct 09:05) a person cut a long story with
 //! "Stop" (heard as "Stop them."): the cut-in committed and the line went to
@@ -29,10 +29,6 @@
 //! fixed line as any stop does (the Reviewer-lead's P2 on #8996): the
 //! model would have nothing to stop it with.
 
-/// Where the coordinator reads the switch.
-pub const ENVIRONMENT: &str = "PAI_SPOKEN_STOP_ENDS";
-/// The provider worker's flag for it, right after `--cut-in-told`.
-pub const FLAG: &str = "--spoken-stop-ends";
 /// What the lamp says to a stop said over its answer.
 pub const LINE: &str = "Okay, I'll stop there.";
 /// How long after the lamp's answer ended a stop said is still said to
@@ -174,42 +170,9 @@ pub fn just_after(began_us: u64, until_us: u64) -> bool {
         && began_us <= until_us.saturating_add(JUST_AFTER.as_micros() as u64)
 }
 
-/// The worker's flags for the switch, from the coordinator's environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
-}
-
-pub(crate) fn arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
-/// Take a leading [`FLAG`] off a worker's flags.
-pub fn take(flags: &[String]) -> (bool, &[String]) {
-    match flags {
-        [flag, rest @ ..] if flag == FLAG => (true, rest),
-        _ => (false, flags),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_switch_is_on_only_for_on_and_its_flag_is_taken_first() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        for off in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert!(arguments(off).is_empty(), "{off:?}");
-        }
-        let flags = [FLAG.to_owned(), "x".to_owned()];
-        assert_eq!(take(&flags), (true, &flags[1..]));
-        let other = ["x".to_owned()];
-        assert_eq!(take(&other), (false, &other[..]));
-    }
 
     #[test]
     fn a_stop_just_after_the_answer_is_within_three_seconds_of_its_end() {

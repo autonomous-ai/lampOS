@@ -337,7 +337,7 @@ impl BaseRecognizer {
             return None;
         }
         let duration_us = released_us - contact.pressed_us;
-        let kind = if duration_us >= LONG_PRESS_US {
+        let kind = if crate::gesture::released(duration_us) != crate::gesture::Gesture::Tap {
             self.previous_tap_us = None;
             BaseGestureKind::LongPress
         } else if self.previous_tap_us.is_some_and(|previous| {

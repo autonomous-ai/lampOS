@@ -286,7 +286,7 @@ impl Search {
 /// DeepSeek's fetch answer as the model is told it: the page's title and
 /// text cut short, or what went wrong. A page status of 400 or more that
 /// the answer gives (`status`, `status_code`) goes with them, so a 404 page
-/// is told as one and backs no live figure (`crate::live_fact::found`).
+/// is reported as such.
 fn fetch_told(fetched: std::result::Result<Result<Value>, tokio::time::error::Elapsed>) -> Value {
     match fetched {
         Ok(Ok(answer)) => {
@@ -992,13 +992,12 @@ mod tests {
             missing,
             json!({"title": "Gold", "content": "Gone.", "status": 404})
         );
-        assert!(!crate::live_fact::found(&missing));
+
         let came = page(json!({"title": "Gold", "content": "$4,061 an ounce.", "status": 200}));
         assert_eq!(
             came,
             json!({"title": "Gold", "content": "$4,061 an ounce."})
         );
-        assert!(crate::live_fact::found(&came));
     }
 
     /// One answer from a local server, and the request it got.

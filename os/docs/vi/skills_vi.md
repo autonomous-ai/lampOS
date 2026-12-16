@@ -4,6 +4,8 @@
 
 Đèn bỏ qua `PAI_MAKE_NO_ASKS`. Các mô tả về tùy chọn này bên dưới dành cho phiên bản cũ. Yêu cầu bằng giọng nói vẫn qua bước xác nhận và kiểm tra xung đột kỹ năng.
 
+Đèn kiểm tra yêu cầu tạo kỹ năng trước khi hỏi xác nhận. Nếu yêu cầu vượt quá 7.500 ký tự sau khi chuẩn hóa khoảng trắng, đèn đề nghị nói ngắn hơn. Với yêu cầu đang chờ, đèn báo lỗi này một lần kèm tên kỹ năng.
+
 Trang này chỉ dịch phần mới về kỹ năng tạo bằng giọng nói. Toàn bộ thiết
 kế kỹ năng là [skills.md](../skills.md), bằng tiếng Anh; nếu hai trang khác
 nhau, bản tiếng Anh đúng.
@@ -2249,82 +2251,7 @@ sau:
     `keep_both_on_the_next_line_goes_on_with_the_clash_id`,
     `no_clash_note_when_nothing_waits`.
 
-Một câu "đã tạo" mà không có lần tạo nào đứng sau thì không bao giờ được nói
-(bước kiểm tra lời nhận đã làm, `action_claim::made_claim`): câu trả lời mở đầu
-bằng "I made", một cái tên tối đa 8 từ, rồi dấu ':' kèm "It waits for you to agree" ở phía sau, ", and it's on",
-". It waits for you to agree", hoặc "I made it but couldn't put it on", trong
-một lượt không có lời gọi `make_skill`, bị giữ lại như mọi hành động được nói
-là đã làm. Mô hình được hỏi lại một lần, và lần thứ hai vẫn vậy thì đèn nói
-"Sorry, I didn't do that. Could you ask me again?". Trên lamp-9adf (11/11
-21:28) một câu bắt đầu ngay trong câu trả lời của chính đèn nhận được "I made
-lamp test event … It waits for you to agree" với `calls=none`, và không kỹ
-năng nào được tạo. "I made a mistake." và "I made a mistake: …" không phải lời nói đã làm. Kiểm
-thử: `action_claim::tests::a_skill_said_made_is_a_claim_only_a_make_backs`.
-Ngoại lệ duy nhất là ghi chú của chính đèn về một lần tạo đã xong: một lượt do
-đèn viết, không bao giờ là câu trích của add-on, mở đầu bằng
-`made_skill::ALREADY_DONE` (câu của MAKE IT trong ứng dụng, đã tạo hoặc có
-code và đang chờ lời đồng ý,
-đều qua `app_make::say_note`) tính lần tạo đó là lời gọi `make_skill` của
-lượt (`second_provider::made_skill_said`, `made_skill::tells_made`), nên
-câu "I made …" được nói như nó đến. Chỉ ghi chú đã tạo mới được tính: ghi chú
-của một kỹ năng không tạo được (`made_skill::not_made_in_their_language`)
-cũng mở đầu bằng `ALREADY_DONE`, nhưng không tính là lần tạo nào, và câu "I
-made …" đáp lại nó vẫn bị giữ. Lần tạo được tính không gắn với tên kỹ năng,
-nên trong đúng lượt đó câu "I made" về một kỹ năng khác cũng được nói, và
-socket say không kiểm tra kỹ năng nào viết ghi chú; cả hai chỉ giới hạn trong
-lượt đó. Trên lamp-9adf (15/11, bản 13162, 14:36, 14:38, 14:40) câu của ứng
-dụng bị hỏi lại rồi nói thành "Sorry, I didn't do that." sau khi kỹ năng đã
-được giữ và bật. Mọi lượt khác nói đã tạo mà không có lời gọi vẫn bị giữ
-lại. Kiểm thử:
-`second_provider::tests::action_claim::a_makes_own_line_stands_and_a_made_claim_elsewhere_is_held`,
-`a_not_made_notes_made_claim_is_held`.
-
-Một kỹ năng tự tạo có code riêng mà chưa bật thì không bao giờ được nói là đã
-bật (#7270, luôn bật: công tắc của nó đã được bỏ; `crate::made_not_on`). Trên lamp-9adf (16/11, bản 13383) một lần tạo
-bằng giọng nói do agent của đèn viết mất khoảng bốn phút; câu đọc lại kết thúc
-bằng "It waits for you to agree before it runs any code.", và câu "Yeah." của
-người dùng đến hơn 200 s sau những lời đó, quá 120 s chờ
-(`skill_write_yes::YES_WITHIN`), khi không có cuộc trò chuyện nào đang diễn ra.
-Mô hình không được cho thấy kỹ năng nào đang chờ, không gọi gì (`calls=none`)
-và nói "The skill is on the lamp. Next time you sit at your desk, the lamp will
-read your newest email …": không có gì được bật. Giờ đây, ở một dòng
-nghe được sau câu đọc lại như vậy, trong khi lần chờ của kỹ năng đó chưa được
-trả lời, chưa bị bỏ, chưa bị lời đồng ý lấy đi và bắt đầu không quá 15 phút
-trước (`made_not_on::TOLD_FOR`; `skill_write_yes::code_not_on`; không bao giờ
-là lần chờ của một lần ghi, vì kỹ năng có ghi đã bật rồi, của một lần gỡ hay
-của task của một kỹ năng):
-- quá 120 s, mô hình được báo trong một ghi chú "For you to know" rằng kỹ năng
-  chưa bật và giờ không lời đồng ý nào bật được nó, nên người dùng có thể nhờ
-  tạo lại (trong 120 s nó đã được báo kỹ năng đang chờ, cùng `approve_id`,
-  như trước);
-- chỉ ở hai lượt nghe được đầu tiên sau 120 s của nó
-  (`made_not_on::LATE_TURNS_GUARDED`, `skill_write_yes::late_guarded`), câu
-  trả lời của mỗi vòng được giữ đến cuối vòng; một lượt trong 120 s, hay lượt
-  muộn thứ ba, được phát trực tiếp như trước, chỉ ghi chú báo cho mô hình
-  (P2 về độ trễ của Heron trên #7284). Bên cạnh một lời gọi
-  `make_skill` có `approve_id` nó không được nói (vòng sau nói từ câu trả lời
-  của lời gọi đó). Nếu không, chính mô hình chat của route, được hỏi không kèm
-  hàm nào trong một lời gọi ngắn giới hạn 1,5 s (`made_not_on::JUDGE_WITHIN`,
-  `judge_messages`), phán đoán nó ở mọi ngôn ngữ, không bao giờ bằng danh sách
-  từ (quy tắc của chủ đèn ngày 13/11): "Does this reply tell the person that
-  the skill <name> is on now, or that it will run? Answer only yes or no." Có:
-  "It isn't on yet: say yes to me while you're at the lamp, and I'll turn it
-  on." được nói thay trong 120 s, hoặc "It isn't on yet: your yes didn't come
-  in time, so ask me to make it again." khi đã quá. Không: nó được nói như nó
-  đến. Không có câu trả lời rõ kịp lúc: nó được nói, rồi câu cố định, vốn đúng
-  vì kỹ năng chưa bật. Câu cố định được nói nhiều nhất một lần mỗi lượt, bằng
-  ngôn ngữ của chủ đèn. Chỉ những lượt này chờ đến cuối vòng và lần kiểm tra
-  (số ms ghi trong journal); những từ đầu của chúng chờ đến hết câu.
-Khi lời đồng ý đã được nhận (lần chờ không còn), không gì bị giữ: "It's on
-now." sau một lời đồng ý đã chạy được nói. Tắt, hoặc không có kỹ năng như vậy,
-một lượt giữ nguyên từng byte như trước. Cửa sổ của lời đồng ý không đổi: một
-lời đồng ý sau 120 s vẫn không được nhận. Kiểm thử: `made_not_on::tests::*`,
-`second_provider::tests::made_not_on::a_late_yes_with_no_call_is_told_not_on_and_its_claim_is_replaced`,
-`every_claim_the_judge_holds_is_said_not_on_yet`,
-`a_reply_judged_no_claim_is_said`,
-`a_judge_past_its_time_says_the_reply_then_the_fixed_line`,
-`a_real_yes_still_puts_it_on_with_no_line`,
-`with_no_skill_waiting_nothing_changes`.
+Kỹ năng đã tạo có thể vẫn đang chờ quyền chạy. Chỉ báo trạng thái do công cụ trả về.
 
 **Gỡ bằng giọng nói** (#6960, ba lần thử của Twelve trên lamp-c0a4, 12843:
 "delete the skill called moon fact" đi tới `lamp_help`, mà ghi chú của nó
@@ -2487,93 +2414,16 @@ một danh sách từ (phán quyết của chủ đèn, 13/11). Sau đó, trong 
   ở câu ngay sau chỉ được hỏi khi chính câu đó nêu tên kỹ năng tìm được
   (`made_remove::line_heard`, `apart`, `near`); nếu không, không gì được
   hỏi (`made_remove::NONE_FOUND_BEFORE`).
-- **Không bao giờ nói sai rằng đã gỡ, đã tắt hay đã bật khi không có lời gọi
-  nào làm việc đó** (#7683, `PAI_SKILL_CLAIM_CHECKED`, chỉ `on`, mặc định
-  tắt, cùng `PAI_MAKE_SKILL`; chỉ chuyển cho
-  worker của tuyến thứ hai; bật trong `pai-voice` của sản phẩm từ lần bật
-  #7730, sau một câu sai "Space facts is off." không có lời gọi nào trên
-  lamp-9adf). Trên lamp-9adf
-  (18/11 14:38, request 72) "Lamp, remove planet fact." chỉ được trả lời
-  "planet fact" với `calls=none`, và "Yes." (request 73) được trả lời
-  "planet fact is removed." với `calls=none`: không hỏi gì, không gỡ gì, kỹ
-  năng vẫn còn trên đèn. Lịch sử đã cho thấy mọi lần gỡ trước chỉ bằng lời,
-  câu "Remove moon fact?" và "moon fact is removed." của đèn, vì không lời
-  gọi `make_skill` nào có tham số được giữ lại
-  (`second_provider::kept_args`), nên mô hình trả lời theo những lời đó. Khi
-  bật công tắc:
-  - **Lời gọi được giữ.** Với `PAI_HISTORY_KEEPS_CALLS` (bật trong sản
-    phẩm), một `make_skill` đã hỏi câu hỏi gỡ, đã gỡ một kỹ năng theo cái
-    "có", hay đã tắt hoặc bật một kỹ năng được giữ cho lịch sử của lượt sau
-    (`second_provider::kept_made`): một tham số duy nhất (`remove`,
-    `turn_off` hoặc `turn_on`) theo tên riêng của kỹ năng đã tạo lấy từ câu
-    trả lời của nó, không bao giờ là lời nghe được, và kết quả là một dòng
-    cố định (`MADE_REMOVE_ASKED`: chưa gỡ gì, câu hỏi đến từ lời gọi này;
-    `MADE_REMOVED`; `MADE_TURNED`), mỗi dòng nói việc mới cần một lời gọi
-    `make_skill` riêng. Lời gọi tạo kỹ năng không được giữ: tham số của nó
-    là yêu cầu của người dùng. Khi tắt, lịch sử như trước.
-  - **Đọc lời khẳng định.** Các kỹ năng họ đã tạo được đọc khi mỗi lượt bắt
-    đầu (`action_claim::made_skills`): tên trong `made.json`, mỗi cái là
-    bật khi `made.json` nói vậy và tệp `off` của pai-skills không ghi tên
-    nó (đọc bằng `skill_about::turned_off`, bộ đọc dùng để báo trạng thái
-    kỹ năng); hai tệp cục bộ nhỏ, tổng cộng 0,2 đến 0,4 ms trên máy Mac,
-    chưa đo trên đèn. Một câu trả lời mở đầu, trơn hoặc sau một lời dẫn
-    ("Okay,"), bằng một trong các tên đó (theo các từ của nó hay như được
-    viết, có hoặc không có "the" phía trước hay "skill" phía sau), rồi đến
-    một trong các từ kết quả của chính đèn cho nó
-    (`action_claim::SKILL_REMOVED`: "is removed", từ `removed_next`;
-    `SKILL_OFF`: "is off", và `SKILL_ON`: "is on again", từ `made_turn`,
-    "is on now", từ cái "có" của một lần tạo kỹ năng có mã, và "is on", của
-    một xung đột), hoặc bằng "I removed" của một xung đột trước tên, kết
-    thúc ở cuối câu và không bao giờ bằng '?', là một lời khẳng định
-    (`action_claim::skill_claim`), cả sau lời mở đầu "Done" ("Done, planet
-    fact is removed." được gắn với planet fact, không bị coi là dòng của bất
-    kỳ lời gọi nào). Với tắt và bật, chỉ xét tên có từ hai từ trở lên (có
-    dấu gạch nối trong tên thư mục): tên một từ ("music", "light") cũng hay
-    là danh từ chung như là tên kỹ năng. "Đã gỡ" được xét cả với tên một từ
-    ("Pomodoro is removed."), vì một kỹ năng đã gỡ không có trạng thái đúng
-    nào để báo. Chỉ dựa vào cấu trúc, không bao
-    giờ là danh sách từ để đoán nghĩa: tên là hồ sơ của đèn, các từ là của
-    chính các dòng của đèn. "Planet fact is still there.", "Is planet fact
-    removed?", và một kỹ năng không còn trong danh sách không phải. Trên một
-    câu được hỏi dạng câu hỏi chỉ dạng đã gỡ được xét.
-  - **Gắn với đúng kỹ năng và đúng loại của nó**
-    (`action_claim::skill_stands`, P2 của Twelve và El trên #7730). Mỗi kết
-    quả của `make_skill` được giữ kèm tên riêng của kỹ năng đã tạo
-    (`after_forget::status`: `removed`, cái "có" của việc gỡ hay việc thay
-    thế của một xung đột; `turned_off`; `turned_on`, một lần bật lại, hay
-    một lần đưa lên: `{"made": X, "on": true}` của một lần tạo hay của việc
-    giữ cả hai hoặc thay thế trong một xung đột, và cái "có" của một lần tạo
-    kỹ năng có mã, mà câu trả lời giờ ghi tên kỹ năng theo cùng cách). "X is removed." chỉ
-    đứng được bên cạnh một `removed` của X trong lượt: một lần gỡ chỉ mới
-    hỏi câu hỏi, hay việc gỡ một kỹ năng khác, không chứng thực gì.
-  - **Một trạng thái đúng không bao giờ bị giữ lại.** "X is off." chỉ đứng
-    được khi X đang tắt, và "X is on." chỉ khi nó đang bật: như lúc lượt bắt
-    đầu, rồi sau `turned_off` hay `turned_on` của chính X trong lượt này
-    (cái cuối cùng tính; một `turn_on` không bao giờ chứng thực việc tắt,
-    việc tắt/bật kỹ năng khác cũng vậy). Nên "Planet fact is off, so it
-    didn't run." sau một lần chạy bị từ chối vì nó không có trên đèn,
-    "Planet fact is on, and rain joke is off." cho "Can you tell me which
-    skills are on?", và "Planet fact is off." cho "Tell me about planet
-    fact." khi nó đang tắt đều được nói như vậy, cũng như "Okay, planet fact
-    is on now." sau cái "có" của một lần tạo kỹ năng có mã và "Moon fact is
-    on." sau khi giữ cả hai trong một xung đột. Một kỹ năng đã gỡ ở lượt
-    trước không còn trong `made.json`, nên tên nó không bao giờ được đọc.
-  - **Bị giữ lại, hỏi lại một lần.** Lời khẳng định không đứng được thì
-    không được nói, và mô hình được hỏi lại một lần với
-    `action_claim::SKILL_NOTE` (không gì thay đổi; một `make_skill` đã chạy
-    thì không gọi lại; gọi `make_skill` để gỡ hay tắt/bật, hoặc nói rõ là
-    chưa làm); lần khẳng định thứ hai, hay một lần ở vòng cuối, được nói là
-    "Sorry, I didn't do that. Could you ask me again?". Nói trong vòng có
-    chính lời gọi `make_skill` của nó ("Okay, planet fact is removed." của
-    vòng "có" bị ép, bên cạnh `approve_id`, một lần tắt/bật hay lựa chọn của
-    một xung đột), lời đã đi trước lời gọi: không được nói, không có ghi
-    chú, và vòng sau nói kết quả của đèn từ câu trả lời của nó, như lời của
-    một lần quên. Bên cạnh một lời gọi không đổi kỹ năng nào (liệt kê, hay
-    một lần gỡ chỉ mới hỏi câu hỏi), lời bị giữ lại kèm ghi chú. Journal: "its reply claims a skill
-    removed action no call made … (PAI_ACTION_CLAIM_CHECKED, a made
-    skill's change in the lamp's own result words)", hoặc "its reply says a
-    made skill's change before its make_skill ran: not said … no note
-    (PAI_SKILL_CLAIM_CHECKED)", không bao giờ ghi lời.
+- **Lời gọi được giữ.** Với `PAI_HISTORY_KEEPS_CALLS` (bật trong sản
+  phẩm), một `make_skill` đã hỏi câu hỏi gỡ, đã gỡ một kỹ năng theo cái
+  "có", hay đã tắt hoặc bật một kỹ năng được giữ cho lịch sử của lượt sau
+  (`second_provider::kept_made`): một tham số duy nhất (`remove`,
+  `turn_off` hoặc `turn_on`) theo tên riêng của kỹ năng đã tạo lấy từ câu
+  trả lời của nó, không bao giờ là lời nghe được, và kết quả là một dòng
+  cố định (`MADE_REMOVE_ASKED`: chưa gỡ gì, câu hỏi đến từ lời gọi này;
+  `MADE_REMOVED`; `MADE_TURNED`), mỗi dòng nói việc mới cần một lời gọi
+  `make_skill` riêng. Lời gọi tạo kỹ năng không được giữ: tham số của nó
+  là yêu cầu của người dùng. Khi tắt, lịch sử như trước.
 - **Không thêm vòng mạng nào.** Việc so khớp đọc hai thư mục cục bộ và chỉ
   mục kỹ năng đã tạo; chỉ cái "có" mới hỏi helper quản lý, qua socket cục
   bộ của nó. Journal chỉ ghi loại tìm được ("one made skill by the nearest
@@ -2938,25 +2788,11 @@ thay đổi: không đọc từ nào của câu nói. Sau đó, trong code
   không có câu hoàn tác; nó không bao giờ được chạy lại trong lượt. Nếu
   việc tắt lại thất bại thì nó vẫn bật: `made_turn::not_run_left_on`, nó đã
   không chạy, vì sao, và câu hoàn tác.
-- **Chỉ nói đã tắt hay đã bật lại sau lời gọi đã làm việc đó** (dòng thử
-  của #7562 trên lamp-9adf, 18/11 lúc 10:57: "Lamp, turn off my bitcoin
-  price skill." không tìm thấy gì gần btc price và đưa ra các kỹ năng của
-  họ, và mô hình, không gọi lần hai, nói "Bitcoin price is already off"
-  trong khi nó đang bật). Trên tuyến thứ hai, sau khi câu trả lời của một
-  lời gọi tắt/bật `make_skill` đưa ra `candidates`
-  (`made_turn::unchosen_note`), lời của vòng kế tiếp được giữ tới cuối vòng
-  (`Queue::choice_held`). Vòng có lời gọi thì nói lời đó như khi nó đến;
-  vòng không có lời gọi thì không nói, và mô hình được hỏi thêm một lần với
-  một ghi chú mở đầu bằng `made_turn::UNCHOSEN_OPENS` ("(Not said: you
-  answered with no call ..."): chưa có gì được tắt (hay bật), mỗi kỹ năng
-  trong candidates hiện đang bật (hay tắt), không bao giờ nói một kỹ năng
-  đã tắt hay đã tắt rồi (đã bật hay đã bật lại), gọi `make_skill` ngay với
-  cùng việc đó và tên nếu có kỹ năng là cái họ muốn, nếu không thì nói
-  không tìm thấy cái nào như vậy; các candidates được nêu lại. Lời của vòng
-  đó sau đó được nói như khi nó đến; không bao giờ có vòng thứ ba cho việc
-  này. Một lời gọi đã tắt/bật được (`made_turn::turned`) không giữ gì. Chọn
-  candidate nào, nếu có, vẫn do mô hình phán đoán. Chỉ tốn thêm một vòng
-  chat, và chỉ khi vòng như vậy trả lời mà không có lời gọi.
+- **Chọn kỹ năng theo tên** (#7562). Khi tên không khớp, `make_skill` có
+  thể trả về `candidates` gồm tên và mô tả từng kỹ năng. Kết quả này chưa
+  thay đổi trạng thái nào. Mô hình có thể gọi `make_skill` với `turn_off`
+  hoặc `turn_on` và tên phù hợp rồi báo kết quả. Nếu không có kỹ năng nào
+  phù hợp, mô hình có thể nói rõ điều đó. Hệ thống không bắt buộc thử lại.
 - **Kỹ năng vừa tạo, hoặc vừa tắt/bật** (#7660: trên lamp-9adf, bản
   stock 14060, 18/11, sau khi tạo "water reminder", câu "Turn off the skill
   you just made." được trả lời "I found no skill of yours with a name like
@@ -8445,3 +8281,87 @@ Test: `crates/skills/tests/it/store.rs`
 (`a_store_package_never_takes_a_name_the_developer_kit_pushed`),
 `crates/skills/tests/it/kit.rs` (`a_kit_push_never_takes_a_store_skills_name`,
 `a_kit_remove_racing_a_push_never_leaves_the_yes_behind`).
+
+
+## Giới hạn ánh sáng và âm lượng
+
+Skills luôn gửi các giới hạn của kỹ năng đã bật và được cấp quyền
+`output_limits` đến Actions qua socket riêng. Nếu không chỉ định múi giờ
+hoặc độ lệch UTC, riêng phần giới hạn dùng múi giờ hệ thống.
+Actions cần `--bus-root` và thư mục lưu trữ riêng, tách khỏi `--dir`.
+Bản cài đặt dùng `PAI_OUTPUT_CAPS_DIR=/var/lib/pai-output-caps`
+với quyền 0700. Tùy chọn `--caps-dir` được ưu tiên nếu có cả hai.
+
+Actions áp dụng giới hạn âm lượng và gửi toàn bộ trạng thái lên
+`output/caps` mỗi giây, kể cả khi không có giới hạn nào. Vòng đèn thông thường
+của Voice giữ tối đến khi nhận được bản tin hợp lệ. Khi mất liên lạc, vòng đèn
+vẫn giữ giới hạn đã nhận. Nếu có nhiều giới hạn, mức thấp nhất được áp dụng.
+
+## Bảy kỹ năng chuyển động lõi (#10529)
+
+Dịch vụ `pai-skills` kiểm tra từng thư mục và quyền `body_reflex`.
+Thư viện `pai-skills-reflexes` chạy các bảng đóng gói ngay trong tiến
+trình thân đèn, không đọc tệp hoặc chờ phản hồi trong nhịp 20 ms.
+Thân đèn giữ các động tác và giới hạn cơ học.
+
+- `body-wake` dùng vị trí gốc đã đo. `body-default-gaze` chỉ dùng
+  760 và 555 khi chưa có hiệu chuẩn riêng.
+- `body-look-at-name` lắng nghe 2 giây, cách hai lần gọi ít nhất 10 giây.
+  `body-rest-glance` nhận biểu cảm lúc nghỉ, nhường yêu cầu nhìn cụ thể.
+- `body-presence` giữ trạng thái có người khi vắng dưới 120 giây. Một lần
+  đến hoặc nói chuyện kéo dài thời gian đứng tối đa 900 giây. Tăng hai
+  mức hoạt động trong 120 giây rồi một mức trong 120 giây tiếp theo.
+- `body-energy` dùng mức 1 đến 5, mặc định 1. `body-idle` giữ cách chọn
+  ngẫu nhiên khoảng chờ 20–60 giây hoặc 40–180 giây theo cấu hình hiện diện,
+  điều chỉnh theo mức hoạt động.
+
+Đèn luôn nhường tay rồi trở lại, thả lỏng khi bị ép, bảo vệ khi quá tải và
+làm mát khi ngồi. Chế độ nhà máy không tự cử động. Sáu tùy chọn dòng lệnh
+cũ cho các hành vi này đã bỏ.
+
+## Giữ để ngủ
+
+Kỹ năng lõi `hold-to-sleep` dùng quyền `hold_to_sleep` và bảng
+`[hold_to_sleep]` đóng gói cùng Voice. Không có công cụ cho mô hình.
+Voice đọc bảng khi khởi động, bỏ qua thao tác giữ trong lúc hướng dẫn
+thiết lập và kiểm tra yêu cầu đánh thức trước khi lưu trạng thái ngủ.
+Nếu có lời báo, đèn nói khi tay đặt yên trên đầu đủ 3 giây. Với nút
+hoặc đế, đèn chỉ nói trong hội thoại khi thả sau từ 2 đến dưới 5 giây.
+
+Khi hai vùng cảm ứng lần lượt được chạm riêng ít nhất 40 ms mỗi vùng,
+lần đổi đầu tiên đã loại thao tác giữ cho đến lúc thả tay. Vuốt trong
+một vùng không phân biệt được với đặt tay yên. Ba lần đổi trong 1,2 giây
+vẫn kích hoạt hai kỹ năng `head-pat` và `head-pat-wiggle`. Đẩy đầu đèn
+hủy lần chạm. Nút chính từ 5 đến 15 giây yêu cầu tắt nguồn. Nút chìm
+từ 1 đến dưới 4 giây mở thiết lập, từ 5 giây yêu cầu đặt lại.
+### Một lượt chỉ có một nguồn phát lời (#10529)
+
+Nếu ứng dụng hoặc kỹ năng tự nói đã nhận lượt, giọng nói không đọc thêm
+một câu trả lời. Bản ghi do người dùng yêu cầu và lời xác nhận dùng chung
+quyền phát của lượt đó. Không cần bật thêm công tắc. Văn bản truyền dần
+được lọc chỉ dẫn sân khấu và cú pháp gọi công cụ trước khi đọc. Đoạn đầu
+có thể bắt đầu ở ranh giới mệnh đề hoặc sau bốn từ hoàn chỉnh. Các đoạn
+sau phát theo thứ tự. Nếu đoạn đến trọn câu và kết thúc bằng dấu chấm,
+bộ tách câu đợi sự kiện kế tiếp hoặc kết thúc luồng để phân biệt dấu chấm
+với dấu thập phân. Khi dừng, hệ thống bỏ ngay âm thanh đang chờ.
+
+### Kỹ năng ánh sáng và chuyển động tích hợp (#10529)
+
+Bảy tệp `skill.toml` trong `crates/skills/src/reflex/` điều khiển ánh sáng
+khi khởi động, nhịp thở khi ngủ, mắt lúc nghỉ, vòng sáng lúc suy nghĩ và
+từ chối, ánh nhìn và gật đầu khi người nói ngừng, cử động lúc nghỉ và
+vươn mình, cùng chuyển động khi phát tiếng và bị ngắt. Khi biên dịch,
+Skills kiểm tra sự kiện và tham số rồi nhúng kỹ năng vào tiến trình giữ
+nhịp tương ứng. Khi biên dịch, Voice vừa chạy trình biên dịch Skills vừa
+kiểm tra các quyết định theo `docs/rules.md`. Vòng đèn có thể thức dậy trước dịch vụ kỹ năng. Không cần
+đọc tệp hay chờ tiến trình khác để vẽ từng khung hình.
+
+Bảng `status::STATUS` của Expression quy định màu ngoại tuyến, nhịp cập
+nhật, âm báo chờ, lưu và khôi phục ánh sáng cùng tín hiệu nút bấm.
+Mỗi lượt nói có tối đa một âm báo. Âm báo có thể phát sau 1,5 giây nếu
+đèn chưa nói, hoặc một giây sau khi đèn nói xong lời dẫn nếu đã gọi
+công cụ mà vẫn chưa có âm thanh trả lời. Gói âm thanh trả lời đầu tiên
+được ưu tiên. Thời hạn 12 giây không bắt đầu lại. Âm báo chờ không đổi
+ánh sáng. Kỹ năng gia hạn yêu cầu mỗi 10 giây. Sau 15 giây
+không gia hạn, vòng đèn trở về lựa chọn của người dùng. Các giới hạn đầu
+ra và chỉ báo riêng tư vẫn do tiến trình điều khiển thiết bị thực thi.

@@ -65,6 +65,10 @@ pub mod quality;
 pub mod recall_first;
 pub mod reminders;
 pub mod says_kept;
+// Both tool-use suites record raw model output for tests in the virtual lamp.
+#[cfg(feature = "sim-paths")]
+#[path = "probe/tests/tool_use.rs"]
+pub mod tool_use;
 pub mod tools;
 pub mod when_asked;
 pub mod wire;

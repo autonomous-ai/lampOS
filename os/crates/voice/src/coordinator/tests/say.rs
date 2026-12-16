@@ -55,6 +55,26 @@ impl Test {
 
     /// As [`Self::writing`], the say asked by `skill`.
     fn writing_for(skill: &str, written: &str) -> Self {
+        Self::writing_origin(
+            skill,
+            written,
+            (crate::speak_now::Source::Answer, "skill_says"),
+        )
+    }
+
+    fn writing_origin(
+        skill: &str,
+        written: &str,
+        (source, basis): (crate::speak_now::Source, &'static str),
+    ) -> Self {
+        Self::writing_ticket(written, (source, basis), crate::say::ticket_for_test(skill))
+    }
+
+    fn writing_ticket(
+        written: &str,
+        (source, basis): (crate::speak_now::Source, &'static str),
+        (ticket, answered): (crate::say::Ticket, mpsc::Receiver<Answer>),
+    ) -> Self {
         let directory = SessionDirectory::create().unwrap();
         let (channels, peer) = pair(&directory, "speaker");
         let (mut provider, mut provider_peer) = pair(&directory, "provider");
@@ -70,17 +90,17 @@ impl Test {
         owner
             .set_admission(now(), AdmissionState::OpenUntil(until))
             .unwrap();
-        let (ticket, answered) = crate::say::ticket_for_test(skill);
         let mut reply = None;
         let mut queue = VecDeque::new();
         let mut trace = SessionState::default();
         let snapshot = commit_written_turn(
+            source,
             &mut owner,
             &mut reply,
             &mut queue,
             written,
             false,
-            "skill_says",
+            basis,
             1,
             PlayoutStart::default(),
             &mut trace,
@@ -155,8 +175,7 @@ impl Test {
         .unwrap();
     }
 
-    /// One generation of the model's audio, handed to the speaker.
-    fn generation(&mut self, value: i16) -> SpeakerChunk {
+    fn queue_generation(&mut self, value: i16) {
         self.renew_input_evidence();
         let request = self.reply.as_ref().unwrap().owner.turn();
         let received_at = monotonic_us();
@@ -184,6 +203,11 @@ impl Test {
             &ProviderOutput::GenerationComplete { request },
         )
         .unwrap();
+    }
+
+    /// One generation of the model's audio, handed to the speaker.
+    fn generation(&mut self, value: i16) -> SpeakerChunk {
+        self.queue_generation(value);
         dispatch_speaker_chunk(
             &mut self.owner,
             &mut self.reply,
@@ -289,16 +313,11 @@ fn only_the_stuffy_air_skills_line_said_whole_tells_the_air_told() {
         assert_eq!(test.answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
         assert_eq!(test.spoken.as_deref(), Some(skill));
         assert_eq!(
-            tells_air_said(true, true, test.spoken.as_deref()),
+            tells_air_said(true, test.spoken.as_deref()),
             tells,
             "{skill}"
         );
-        for (air_facts, skill_say_waits) in [(true, false), (false, true), (false, false)] {
-            assert!(
-                !tells_air_said(air_facts, skill_say_waits, test.spoken.as_deref()),
-                "{skill}: {air_facts} {skill_say_waits}"
-            );
-        }
+        assert!(!tells_air_said(false, test.spoken.as_deref()));
     }
     let mut cut = Test::writing_for(crate::air_told::SKILL, "Suggest a window.");
     let first = cut.generation(17);
@@ -315,7 +334,7 @@ fn only_the_stuffy_air_skills_line_said_whole_tells_the_air_told() {
         Ok(Answer::Done(Outcome::Dropped(_)))
     ));
     assert_eq!(cut.spoken, None, "cut short: nothing to tell");
-    assert!(!tells_air_said(true, true, None));
+    assert!(!tells_air_said(true, None));
 }
 
 /// Two generations, each accepted and retired, then the provider's
@@ -1770,6 +1789,7 @@ fn a_skill_sound_is_refused_while_a_reply_or_a_candidate_is_open() {
     let mut reply = None;
     let mut queue = VecDeque::new();
     commit_written_turn(
+        crate::speak_now::Source::Answer,
         &mut owner,
         &mut reply,
         &mut queue,
@@ -1882,6 +1902,7 @@ fn the_shutdowns_last_words_play_where_another_sound_is_refused() {
     let mut owner = resting_owner();
     let mut reply = None;
     commit_written_turn(
+        crate::speak_now::Source::Answer,
         &mut owner,
         &mut reply,
         &mut VecDeque::new(),
@@ -2592,17 +2613,21 @@ fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
 }
 
 /// #10162: a task's news committed as a written turn
-/// ([`crate::task_news::BASIS`]) is queued marked as news, so the second
-/// route gives its first round `WRITTEN_NEWS_BEGIN_WITHIN` with no switch; a
+/// ([`crate::task_news::BASIS`]) keeps its news marker. A
 /// turn on any other basis, a skill's say here, is queued unmarked.
 #[test]
 fn only_a_tasks_news_turn_is_queued_marked_as_news() {
-    for (basis, marked) in [(crate::task_news::BASIS, true), ("skill_says", false)] {
+    use crate::speak_now::Source;
+    for (source, basis, marked) in [
+        (Source::News, crate::task_news::BASIS, true),
+        (Source::Answer, "skill_says", false),
+    ] {
         let mut owner = resting_owner();
         let mut trace = SessionState::default();
         let mut reply = None;
         let mut queue = VecDeque::new();
         commit_written_turn(
+            source,
             &mut owner,
             &mut reply,
             &mut queue,
@@ -2622,5 +2647,207 @@ fn only_a_tasks_news_turn_is_queued_marked_as_news() {
             ),
             "{basis}: {queue:?}"
         );
+    }
+}
+
+#[test]
+fn speak_now_rechecks_photo_and_onboarding_when_night_begins_before_playback() {
+    use crate::speak_now::{Arbiter, Source};
+    use pai_msgs::OnboardingStep;
+    let arbiter = Arbiter::default();
+    for origin in [
+        PHOTO_PROMPT,
+        invitation_origin(OnboardingStep::Privacy),
+        invitation_origin(OnboardingStep::HowYouSound),
+        invitation_origin(OnboardingStep::GivingWay),
+        invitation_origin(OnboardingStep::Unknown),
+    ] {
+        let mut test = Test::writing_origin("onboarding", "Invitation", origin);
+        let reply = test.reply.as_mut().unwrap();
+        if origin == PHOTO_PROMPT {
+            reply.say = None;
+        } else {
+            assert!(!reply.say.as_ref().unwrap().unasked());
+        }
+        assert!(reply.awaiting_start());
+        assert!(reply.may_begin(&arbiter, test.snapshot).is_ok());
+        TEST_QUIET_HOURS.with(|hours| hours.set(true));
+        let night = reply.may_begin(&arbiter, test.snapshot);
+        TEST_QUIET_HOURS.with(|hours| hours.set(false));
+        assert_eq!(night, Err("quiet_hours"), "{origin:?}");
+    }
+    for source in [Source::Answer, Source::Reminder] {
+        let test = Test::writing_origin("reminders", "Requested", (source, "skill_says"));
+        TEST_QUIET_HOURS.with(|hours| hours.set(true));
+        let night = test
+            .reply
+            .as_ref()
+            .unwrap()
+            .may_begin(&arbiter, test.snapshot);
+        TEST_QUIET_HOURS.with(|hours| hours.set(false));
+        assert_eq!(night, Ok(()));
+    }
+}
+
+/// Use the shipped trigger and words. The skill waits before submitting its
+/// say, but a person can still start talking while the audio is being made.
+fn skill_yields_before_first_packet(skill: &str, manifest: &str, wait: &str, cooldown: &str) {
+    use crate::say::{NORMAL_PRIORITY, Says};
+    use crate::speak_now::{Arbiter, Source};
+
+    let file: toml::Table = toml::from_str(manifest).unwrap();
+    let trigger = &file["trigger"][0];
+    assert_eq!(trigger["wait"].as_str(), Some(wait));
+    assert_eq!(trigger["cooldown"].as_str(), Some(cooldown));
+    let say = file["do"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|action| action.get("say"))
+        .unwrap();
+    let note = say.as_str().or_else(|| say["note"].as_str()).unwrap();
+    let (mut says, answered) = Says::note_for_test(skill, note, NORMAL_PRIORITY);
+    let (written, _, ticket, _) = says.take(0).unwrap();
+    assert_eq!(ticket.skill(), skill);
+    assert!(ticket.unasked());
+    let mut test =
+        Test::writing_ticket(&written, (Source::Answer, "skill_says"), (ticket, answered));
+    test.queue_generation(17);
+    let mut arbiter = Arbiter::default();
+    let current = test.reply.as_ref().unwrap();
+    assert!(current.awaiting_start() && current.has_speaker_chunk());
+    assert_eq!(current.may_begin(&arbiter, test.snapshot), Ok(()));
+    arbiter.observe(0, true, Some(current.owner.turn()));
+    assert!(
+        arbiter
+            .cancel_denied(
+                &mut test.owner,
+                &mut test.reply,
+                &mut test.trace,
+                test.snapshot,
+                test.pending.is_some()
+            )
+            .unwrap()
+    );
+    assert_eq!(
+        test.answered.try_recv(),
+        Ok(Answer::Done(Outcome::Dropped("person_speaking".into())))
+    );
+    assert!(test.reply.is_none());
+    assert!(test.peer.data.receive::<SpeakerChunk>().unwrap().is_none());
+}
+
+#[test]
+fn speak_now_welcome_back_yields_to_a_person() {
+    skill_yields_before_first_packet(
+        "welcome-back",
+        include_str!("../../../../../../skills/welcome-back/skill.toml"),
+        "60s",
+        "20m",
+    );
+}
+
+#[test]
+fn speak_now_sit_back_yields_to_a_person() {
+    skill_yields_before_first_packet(
+        "sit-back",
+        include_str!("../../../../../../skills/sit-back/skill.toml"),
+        "10m",
+        "30m",
+    );
+}
+
+#[test]
+fn speak_now_due_audio_survives_speech_and_starts_once_after_a_full_pause() {
+    use crate::speak_now::{Arbiter, Source};
+    use crate::task_news::PAUSE_US;
+    for source in [Source::Reminder, Source::News] {
+        let mut test = Test::writing_origin("reminders", "Requested", (source, "skill_says"));
+        test.queue_generation(17);
+        let mut arbiter = Arbiter::default();
+        let turn = test.reply.as_ref().unwrap().owner.turn();
+        arbiter.observe(0, true, Some(turn));
+        assert!(arbiter.hold(test.reply.as_ref(), false, PAUSE_US));
+        arbiter.observe(PAUSE_US, true, Some(turn));
+        arbiter.observe(PAUSE_US + 1, false, None);
+        assert!(arbiter.hold(test.reply.as_ref(), false, 2 * PAUSE_US - 1));
+        assert!(!arbiter.hold(test.reply.as_ref(), false, 2 * PAUSE_US));
+        assert!(test.peer.data.receive::<SpeakerChunk>().unwrap().is_none());
+        assert_eq!(
+            test.reply
+                .as_ref()
+                .unwrap()
+                .may_begin(&arbiter, test.snapshot),
+            Ok(())
+        );
+        dispatch_speaker_chunk(
+            &mut test.owner,
+            &mut test.reply,
+            &mut test.speaker.channels.data,
+            &mut test.pending,
+            &mut test.sequence,
+            &mut test.snapshot,
+            &mut test.mask,
+        )
+        .unwrap();
+        assert!(test.peer.data.receive::<SpeakerChunk>().unwrap().is_some());
+        assert!(test.peer.data.receive::<SpeakerChunk>().unwrap().is_none());
+    }
+}
+
+#[test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+fn skill_quiet() {
+    use pai_msgs::Voice;
+    for (conversation, limit) in [(false, 15_000_000), (true, 60_000_000)] {
+        let clock =
+            crate::scenario_clock::Scope::enter_at(Duration::from_secs(24), 2_000_000).unwrap();
+        clock.set_pump(|_| Ok(())).unwrap();
+        let (mut says, answered) = crate::say::Says::quiet_exact_for_test(
+            "dusty-air",
+            vec![400; 480],
+            crate::say::NORMAL_PRIORITY,
+        );
+        let mut talk = crate::say::Talk::default();
+        let start = monotonic_us();
+        talk.voice(Voice::Listening, conversation, start);
+        for (speaking, elapsed) in [
+            (true, 0),
+            (false, 0),
+            (false, 14_999_999),
+            (false, limit - 1),
+            (false, limit),
+        ] {
+            crate::scenario_clock::elapse_in_pass(Duration::from_micros(
+                start + elapsed - monotonic_us(),
+            ))
+            .unwrap();
+            let at = monotonic_us();
+            if !speaking {
+                talk.voice(Voice::Resting, false, at);
+            }
+            says.hold_for_talk(talk.holds(at), at);
+            let mut owner = resting_owner();
+            let (mut reply, mut trace) = (None, SessionState::default());
+            let rest = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
+            let now = crate::say::SoundNow {
+                listening: speaking || !reminder_quiet(at, start, start, Some(at)),
+                conversing: talk.open(),
+                since_turn_us: if speaking { limit } else { elapsed },
+                ..rest
+            };
+            let began = take_exact(&mut says, &now, &mut owner, &mut reply, &mut trace);
+            assert_eq!(
+                began,
+                elapsed == limit,
+                "conversation={conversation} speaking={speaking} quiet_us={elapsed}"
+            );
+            if elapsed < limit {
+                assert!(reply.is_none());
+                assert!(answered.try_recv().is_err());
+            } else {
+                assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
+            }
+        }
     }
 }

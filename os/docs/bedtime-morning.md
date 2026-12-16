@@ -29,24 +29,19 @@ hours, movements, sound and ceilings are authored defaults awaiting a lamp
 comparison. Host validation does not authorize an installation or establish
 physical, optical or acoustic behavior.
 
-## Default-off controls and ownership
+## Ownership and configuration
 
-Three independent process switches accept exactly `on`; every other value
-leaves that feature off.
-
-| Switch | Owner and effect |
+| Component | Behavior |
 |---|---|
 | (Expression, always) | Expression accepts leased rest intents. While pai-skills claims the night (`expression/sleep_claim`, renewed every 60 s, gone after 180 s), its automatic night/absence decision is the skill's; with no fresh claim it keeps its own schedule, the fallback for one release (#940). Its existing `--enable` remains necessary for actuator requests. |
-| `PAI_OUTPUT_CAPS` | Actions serves durable private cap operations; Voice applies their snapshots in the ordinary ring worker. Skills starts its limits client only when this switch is on. Skills always admits routine definitions and runs their rest manager. |
+| Output limits (always) | Skills reconciles authorized limits with Actions over its private socket. Actions stores them and the ordinary Voice ring worker applies the snapshots. For limits alone, Skills uses the system zone if no zone or offset is supplied. |
 
-These controls and the manifest's `enabled` field must be coordinated during
-a separately approved rollout. Turning on Expression's request intake alone
-removes the old autonomous schedule without creating a skill run. Timed
+Timed
 Skills behavior also needs a configured local zone or offset, a synchronized
 clock, and a durable daily file (`PAI_SKILLS_DAILY_FILE` or
 `--daily-state`). Actions requires an explicit persistent caps directory
 (`PAI_OUTPUT_CAPS_DIR` or `--caps-dir`; the option wins when both are given)
-and `--bus-root` when caps are enabled; these are absolute paths without dot
+and `--bus-root`; these are absolute paths without dot
 components. Its caps directory is separate from the volatile runtime
 `--dir` and from other stores.
 
@@ -61,7 +56,6 @@ these durable directories when the services start. The paths do not enable
 the new features. Since #940 Expression takes the
 rest asked for Night sleep, with
 Expression's built-in sleep as the fallback for one release. Since #5753
-they also turn on `PAI_OUTPUT_CAPS` in Actions, Skills and the voice, and
 the manifest is enabled: the evening glow, the morning hum and the night's
 ceilings run on a product lamp. It still advertises no tool.
 
@@ -544,8 +538,7 @@ Storage uncertainty requires reopening the owner before further success.
 A concurrent stop cannot turn a recorded storage failure into a successful
 exit; shutdown checks that state without additional storage or output work.
 
-Actions clears its `ready` marker before startup recovery. With caps
-enabled, readiness requires the exact current snapshot to be kept on the
+Actions clears its `ready` marker before startup recovery. Readiness requires the exact current snapshot to be kept on the
 bus and any required volume clamp to be confirmed. Failed ordinary volume
 operations invalidate that confirmation. Snapshot publication, expiry and
 failed-clamp retries use the existing service loop at most once per second.
@@ -554,7 +547,7 @@ private request is not a claim that the lamp is ready.
 
 ## Ring startup and retained limits
 
-With output caps enabled, the ordinary ring starts dark until it accepts a
+The ordinary ring starts dark until it accepts a
 valid complete `output/caps` snapshot from Actions. The snapshot binds the
 host boot, publisher session, sequence, monotonic stamp and durable
 revision. Wrong identities, stale or future observations, lower revisions,

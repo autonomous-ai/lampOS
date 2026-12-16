@@ -48,8 +48,8 @@ UMask=0077
 # camera/image's folder (/run/pai-eyes-image) is not hidden here, as it is from every other part but the eyes and
 # pai-seen: take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
 # this unit, its workers included, can read every frame while the camera is open; it subscribes only while a look waits.
-ExecStart=/opt/pai/voice/current/pai-voice serve /etc/pai/voice/provider.json /var/lib/pai/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast --call-wait-ms 2000 --controls-mute /var/lib/pai/voice/mute/record.json --failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US
-# The lines recorded in the lamp's own voice, loaded once at start (lampOS/docs/failure-notices.md): the offline line,
+ExecStart=/opt/pai/voice/current/pai-voice serve /etc/pai/voice/provider.json /var/lib/pai/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --controls-stop --controls-mute /var/lib/pai/voice/mute/record.json --failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US
+# The lines recorded in the lamp's own voice, loaded once at start (os/docs/failure-notices.md): the offline line,
 # back online, the voice service's line and the Wi-Fi helper's no-Wi-Fi line, placed by lamp-update install from
 # deploy/product/models.json (#1844). With no directory or no manifest every notice stays silent, and
 # failure_notice_capability says why.
@@ -108,7 +108,6 @@ Environment=PAI_AIR_FACTS=on
 # Asked how it is, the lamp names its unwell parts and keeps quiet about them otherwise (#1681, docs/health.md).
 # On lamp-06c1 on 13 Nov (12587, #6860): three parts stopped, "How are you?" named all three, the time question none.
 Environment=PAI_HEALTH_FACTS=on
-Environment=PAI_RING_EYE=strong
 Environment=PAI_SHORT_SOUNDS=quiet-room-checked
 Environment=PAI_FIRST_OUTPUT=/var/lib/pai/voice/first-output
 # The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (PAI_OWN_KEYS above); needs second.json and the relay key, never falls back to Live.
@@ -121,41 +120,13 @@ Environment=PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo
 Environment=PAI_SECOND_LOOK=on
 # A skill's look on this route (Look for things, in the Skills Store): without it the lamp says it will look and never
 # does. On lamp-9adf on 3 Nov "can you find my glasses?" looked five places and said what it saw at each (#4710).
-Environment=PAI_SECOND_SKILL_LOOK=on
-# PAI_SECOND_NAME_CARRIES: its why and rules are its row in docs/switches.md.
-Environment=PAI_SECOND_NAME_CARRIES=on
-# PAI_FIRST_SECONDS_QUIET: its why and rules are its row in docs/switches.md (#3711).
-Environment=PAI_FIRST_SECONDS_QUIET=on
 # Off until each sensor is 95%+ on the body (owner, 26 Nov): PAI_ROOM_HELD_TALK, PAI_EYES_SPEAKING.
-# PAI_SIMPLE_CALL accepts a detector wake or a direct "Hey Lamp" greeting.
-Environment=PAI_SIMPLE_CALL=on
 Environment=PAI_JOIN_CUT_WORDS=on
 # An ask cut short by a line let out that the model only declines is answered in its place (#5961).
-Environment=PAI_CUT_ASK_ANSWERED=on
-# Its own voice heard back, a cut-in told as one, words said once, and a reply that is not for it.
-Environment=PAI_SECOND_OWN_ECHO=on
-Environment=PAI_CUT_IN_TOLD=on
-# A stop said over the lamp's answer, or within 3 s after it ended ("Stop", "Stop Lamp", "That's enough."), is
-# answered "Okay, I'll stop there." and kept in the thread, never asked of the model (#3985, #4710).
-Environment=PAI_SPOKEN_STOP_ENDS=on
 # A short spoken stop over the answer stops it as the hand does (#5032, #5905; stop-word.md).
 # PARKED (#5905): off in the product; turning it on waits for the stop keyword spotted by pai-name's on-mic
 # model (the first builder's ruling on #5905, 15 Nov). To turn it on, uncomment the next line.
 #Environment=PAI_STOP_WORDS=heard-always
-# A wordless cut-in is asked "did anyone say something?" (#4710); known gap: the lamp's own echo (#4938).
-Environment=PAI_CUT_IN_WORDLESS_ASKS=on
-# Each turn is told the light as light/state says it now: on lamp-52e6 at 9928 (4 Nov), "what colour is the light?"
-# was answered "White" three times while the light was warm at level 1, as the voice could not read it.
-Environment=PAI_LIGHT_TOLD=on
-# #7730, docs/switches.md; first builder, 18 Nov ("Space facts is off." with no call on lamp-9adf)
-Environment=PAI_SKILL_CLAIM_CHECKED=on
-# PAI_LIVE_FACT_CHECKED: its why and rules are its row in docs/switches.md (#7605, #7719). A live figure (a price,
-# a rate, a score, the weather) said with no lookup in its turn is asked again with the lookup required.
-Environment=PAI_LIVE_FACT_CHECKED=on
-# The owner's line is told which services are linked in the app, so "what can you do with my calendar?"
-# is answered from it, not as the app's job (#5523).
-Environment=PAI_SERVICES_TOLD=on
-Environment=PAI_NOT_FOR_ME_WORDS=on
 # PAI_SECOND_MEMORY_HITS: its why and rules are its row in docs/switches.md (#2176, #3371).
 Environment=PAI_SECOND_MEMORY_HITS=on
 # The owner's approximate place from the app, city level (#4333): told only beside a line that needs a place
@@ -177,25 +148,7 @@ Environment=PAI_TIME_PLACES=on
 # Tell the time only once the kernel says the clock is set: no battery clock (#811, #830).
 Environment=PAI_KERNEL_CLOCK=on
 Environment=PAI_SESSION_FACT=on
-# A heard request answered only "One moment." or "Let me check." with nothing called is asked once to go on
-# (holding-answer.md, #4711), on Live and the second route alike: the coordinator passes `--holding-answer` to its
-# provider and second workers. The safety net for the "Let me check." dead-end (#7458); on in the product (17 Nov).
-Environment=PAI_HOLDING_ANSWER=on
-Environment=PAI_NAMES=checked
-# A known face giving another name is asked before a rename, old name kept as alias (#5485, #6594, docs/eyes.md); needs PAI_NAMES=checked.
-Environment=PAI_NAMES_RENAME_ASKED=on
-Environment=PAI_NAMES_RENAME_YES=on
-# PAI_NAME_LEARN_FIX: its why and rules are its row in docs/switches.md (#7331).
-Environment=PAI_NAME_LEARN_FIX=on
-# PAI_FACE_QUESTION_NOT_ASK: "Do you remember my face?" is answered, not a face save, and a face already known by
-# the name asked for is told so (lamp-74ff, 19 Nov); its row in docs/switches.md.
-Environment=PAI_FACE_QUESTION_NOT_ASK=on
-Environment=PAI_TASK_NEWS_AT_PAUSE=on
 Environment=PAI_MEMORY_RULES=on
-Environment=PAI_LIGHT_REQUESTS=on
-# Bedtime and Morning's night caps (#5753, #1732): the ring keeps under Actions' output caps, light 24 from 21:00
-# to 06:00; all night under the caps on lamp-06c1 through restarts and silence (#2804, 22-23 Oct).
-Environment=PAI_OUTPUT_CAPS=on
 # A silent service costs no connection and no line waiting on it: the provider file's unset
 # waits become assume_over, 8 s with no output = unanswered, 12 s for a first output (#705).
 Environment=PAI_PROVIDER_PATIENCE=on
@@ -203,21 +156,11 @@ Environment=PAI_START_OFFLINE=on
 # PAI_OFFLINE_RINGS: with no link, a due timer or reminder rings on time from its clip; read by the voice and
 # its Schedule consumer, a child with this unit's environment. Its why and rules are its row in docs/switches.md (#8632, #8708).
 Environment=PAI_OFFLINE_RINGS=on
-Environment=PAI_RING_ASLEEP=on
-# PAI_LIGHT_KEEP: the person's light kept in /var/lib/pai/light across a restart, so sleep keeps following the
-# app's "Keep a light on while resting" switch after one (#8634, #1464); its row in docs/switches.md.
-Environment=PAI_LIGHT_KEEP=on
-# PAI_RING_UPDATE: its why and rules are its row in docs/switches.md (#7516); on with Auto update (#8769), nothing on the ring in the quiet hours.
-Environment=PAI_RING_UPDATE=on
-# PAI_HEAD_TOUCH: its why and rules are its row in docs/switches.md (#711, #1798).
-Environment=PAI_HEAD_TOUCH=on
+X-LampOS-HeadReader=1
 # A hand's 3 s hold says "Going to sleep. Tap my head to wake me." in the owner's language before the mute (#3748,
 # #6028): the speech cache's kept line at the hold's 2 s mark, the breath in the quiet hours (22:00 to 07:00) or
 # while the line is not kept yet. The mute comes once the cue has played, at most 6 s after the hold.
 Environment=PAI_SLEEP_LINE=on
-# "Lamp, go to sleep" asks the same sleep the 3 s hold asks, with the same kept line (#3748, controls.md): played on
-# lamp-52e6 on 2 Nov 09:18-09:24, PASS, and the one-breath fix 4/4 there (#4886). On in the product for #6853.
-Environment=PAI_SLEEP_ASKED=on
 # PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-skills. On after
 # row-7694s on lamp-52e6, the first builder's DEFAULT-ON given on #7694.
 Environment=PAI_DESK_TIME=on
@@ -228,10 +171,6 @@ Environment=PAI_RESTORED_MUTE=on
 # The privacy slide is the lamp's sleep and wake (migrate-P4, #5182): closing it lays the lamp down, and open for 1 s
 # it wakes as at a tap, with no touch; a POWER mute stays. The lead's yes on 6 Nov, after lamp-e82d's row at 10441.
 Environment=PAI_SLIDE_WAKES=on
-# On after the checks: the button and the app on lamp-52e6 (#3697, 2 Nov), the app's power-off on lamp-0c89 (#3698, 30 Oct).
-Environment=PAI_SHUTDOWN=on
-# The reset pinhole's short press (1 to 4 s) opens setup's hotspot, nothing wiped (Queue #9075, 4 Dec; docs/setup.md).
-Environment=PAI_RESET_OPENS_SETUP=on
 # "I'm unplugging you" folds the arm first (#1674, unplug.md): set on Body, Expression, Skills and Voice together
 # (#5747); lamp-52e6 20 Oct, #1699 row 1: ask, fold 6.7 s, head and base home, ready, Expression asleep.
 Environment=PAI_UNPLUG=on
@@ -254,16 +193,11 @@ Environment=PAI_FOLLOW_UPS=on
 Environment=PAI_SPEAKING_READ_LOOKS=on
 # PAI_ONE_AS_LAMP: its why and rules are its row in docs/switches.md (#4710).
 Environment=PAI_ONE_AS_LAMP=on
-Environment=PAI_FIRST_WORDS=kept
-# PAI_TASKS_AFTER_NEWS: new work asked right after the lamp's news is handed over in code, not left to the model (#8701).
-# Its why and rules are its row in docs/switches.md.
-Environment=PAI_TASKS_AFTER_NEWS=on
 # PAI_TASKS_SIGN_IN: its why and rules are its row in docs/switches.md (#5198, #1676).
 Environment=PAI_TASKS_SIGN_IN=on
 Environment=PAI_TASKS_SIGN_IN_APP=on
 # PAI_TASKS_HARNESS_STATUS: its why and rules are its row in docs/switches.md (#6061, #6222).
 Environment=PAI_TASKS_HARNESS_STATUS=on
-Environment=PAI_CUT_KEEPS_NAME=on
 Environment=PAI_SELFTEST_SPEAKER=on
 # Each stall of 50 ms or more in the voice's loops, with what held it, in /run/pai-voice (#1179): cheap, and
 # what support reads first after a voice ends (#1178).
@@ -273,9 +207,6 @@ Environment=PAI_ROOM_FACTS=on
 # through the say service below.
 Environment=PAI_SAY=on
 Environment=PAI_SAY_GROUP=pai
-# A skill's unasked line waits while a person talks with the lamp and a minute after (#8773, #9078 ROW PASS 3 Dec;
-# docs/switches.md PAI_SKILL_SAY_WAITS); a reminder and priority 8 are not held.
-Environment=PAI_SKILL_SAY_WAITS=on
 Environment=PAI_ACTIONS_DIR=/run/pai-actions
 # The skills' functions, in pai-skills' own folder; the old one inside the actions part's is still
 # read after it for one release.
@@ -284,12 +215,8 @@ Environment=PAI_SKILLS_DIR=/run/pai-skills
 # installed skills no longer push the lamp's own past the chat route's 48 (lamp-9adf, 6 Nov, on 10441: the_time,
 # reports_state and fetch_page left out). Who was here and Guard mode answered through it there by drop-in (#1685).
 Environment=PAI_USE_SKILL=on
-# #7335, docs/skills.md; owner, 16 Nov
-Environment=PAI_SKILL_STATE_TOLD=on
 # #5207, with the line above; as in pai-skills
 Environment=PAI_NUDGES_PRESENT=on
-# Music to relax: a skill's checked recording plays on request (#1685, #5749, requested-audio.md); same line in pai-skills, pai-actions.
-Environment=PAI_REQUESTED_AUDIO=on
 # "Stop sending reports" and asking whether they're sent (#2862, reports_stop.rs): the voice can only
 # turn them off, never on.
 Environment=PAI_REPORTS=on
@@ -318,8 +245,6 @@ Environment=PAI_SERVICES=on
 # PAI_SAME_VOICE_MODEL: its why and rules are its row in docs/switches.md.
 Environment=PAI_SAME_VOICE_MODEL=/opt/pai/voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx
 Environment=PAI_SAME_VOICE_FOR=services
-# The cut-words join also reads the voice, so one person's pieces join with no face in view (#8003); needs PAI_SAME_VOICE_FOR=services.
-Environment=PAI_JOIN_SAME_VOICE=on
 # A made skill reads a linked service to its owner alone (#5288, #5303): the made-skill brief lets one read
 # through, passed to the provider and second routes. Played on lamp-9adf 5 Nov.
 Environment=PAI_SKILL_READS=on
@@ -328,9 +253,6 @@ Environment=PAI_SKILL_WRITES=on
 # A skill's keys given in the app (#6686, docs/skills.md "Its keys, given in the app"): an agent skill's tool says to add a
 # missing key in the app, never by voice; passed to the provider and second routes.
 Environment=PAI_SKILL_SECRETS=on
-# A voice web make routed by meaning (#10046): a failed watch draft judged a watch is the middle form's
-# watch; on a net_code_by agent a lookup (shape, copied grant, a phrase's bare line, a web fixed say) is its net code.
-Environment=PAI_MAKE_WEB_JUDGED=on
 # A made skill's code of its own (#6307, docs/skills.md "Made by voice"): the making model may write up to 4
 # scripts/ files run by one task step, said back with its grants; on only at the person's later yes to that package's
 # SHA-256, never at once; passed to both routes. The same line in pai-skills and lamp-skills-manage@.
@@ -343,38 +265,15 @@ Environment=PAI_AGENT_SERVICES=on
 Environment=PAI_MADE_SKILL_LOOSE=on
 # #7233, docs/skills.md; also in pai-skills, -manage@, -cloud, -control, -tasks
 Environment=PAI_MADE_SKILL_ASKS=on
-# #6526, docs/skills.md; first builder, 17 Nov
-Environment=PAI_MADE_SKILL_SAID=on
-# #7445, docs/skills.md "Turned off and on by voice": a turn-off by voice is never a remove
-Environment=PAI_MADE_SKILL_OFF_SAID=on
-# The make flow's five switches (#7814, #7234, #8180; docs/switches.md); grants line also in pai-control.
-Environment=PAI_MAKE_NO_CANNOT=on
 Environment=PAI_MADE_CODE_ON_AT_ONCE=on
-Environment=PAI_MAKE_CORE_OFFER=on
 Environment=PAI_SKILL_KEYTERM=on
-Environment=PAI_SKILL_RECURRING_TOLD=on
-# #10046: a standing ask ("when I say X, …", "tell me if …") told a make in four functions' words; second worker only; no reply is read.
-Environment=PAI_MAKE_STANDING_TOLD=on
-# #10266: a one-sentence standing ask ("when I say urgent, read urgent emails") forces make_skill; second worker only (docs/switches.md).
-Environment=PAI_STANDING_MAKE_ASKED=on
-# A due reminder is timed by the Reminders skill (lampOS/skills/reminders): the voice keeps its words and
+# A due reminder is timed by the Reminders skill (skills/reminders): the voice keeps its words and
 # its acknowledgement, and says it itself when no ask has come within 10 s, so none is lost (#939).
 Environment=PAI_SCHEDULE_SPEAK=skill
 Environment=PAI_SCHEDULE_SOCKET=/run/pai-schedule/call.sock
 Environment=PAI_SCHEDULE_DELIVERY_DIR=/var/lib/pai/voice/schedule-delivery
 Environment=PAI_MEMORY_SOCKET=/run/pai-memory/memory.sock
 Environment=PAI_MEMORY_DAYS=on
-# PAI_MEMORY_PERSONAL_NEEDS_FACE: its why and rules are its row in docs/switches.md.
-Environment=PAI_MEMORY_PERSONAL_NEEDS_FACE=on
-# A line that plainly asks the lamp to keep something calls remember in its first round, so the lamp never says
-# it kept what it didn't (lamp-4ace, 25 Oct: "remember that I take my coffee black" got "Noted" and no call).
-Environment=PAI_MEMORY_KEEP_ASKED=on
-# A timer or reminder with no heard length or time is asked, never set (#8182); same line in pai-actions.
-Environment=PAI_TIMER_ASKS_HOW_LONG=on
-# An installed skill's name said plainly calls it as round 1, for a non-core skill with no choice or yes-or-no (#6772, #6782, docs/skills.md); second route only.
-Environment=PAI_SKILL_NAMED=on
-# #7180, docs/skills.md; first builder, 16 Nov
-Environment=PAI_TOLD_WHEN_ASKED=on
 # PAI_ONE_FACE_REMINDERS: its why and rules are its row in docs/switches.md.
 Environment=PAI_ONE_FACE_REMINDERS=on
 # The memory a friend has (#1693, #3127): OBSERVE (a pass at each conversation's end), EVENTS, THREADS (docs/memory-days.md).
@@ -396,10 +295,6 @@ Environment=PAI_CONVERSATION_SUMMARY=on
 # (build 8163, the product unit) "remember the meeting room is called orange" said again kept it twice (Friday's
 # run on #3504). A correction (`replaces`) always writes, and the room's scope is told as a first keep (#2176).
 Environment=PAI_MEMORY_REMEMBER_ONCE=on
-# A known person's own plain facts kept quietly; an offer to keep at most once a conversation (#5053).
-Environment=PAI_KEEP_QUIETLY=on
-# PAI_KEEP_QUIETLY_ONE_FACE: its why and rules are its row in docs/switches.md (#7495).
-Environment=PAI_KEEP_QUIETLY_ONE_FACE=on
 # What the room kept is never answered as the asker's own (#2176).
 Environment=PAI_MEMORY_ROOM_NOT_ASKER=on
 # PAI_MEMORY_FOLLOWS_FACE: its why and rules are its row in docs/switches.md (#2176).
@@ -412,8 +307,6 @@ Environment=PAI_FACE_NO_FACE_HOLD=on
 Environment=PAI_SESSION_PERSON=on
 # PAI_MEMORY_STABLE_ID: its why and rules are its row in docs/switches.md (#2176, #4710).
 Environment=PAI_MEMORY_STABLE_ID=on
-# PAI_MEMORY_KEEP_HEARD: its why and rules are its row in docs/switches.md (#2176, #5276).
-Environment=PAI_MEMORY_KEEP_HEARD=on
 # An ask about the asker as a whole ("what do you know about me?") told their own summary, kept things, preferences and profile lines beside the
 # turn's search, never on a greeting (#9774; memory-builder score-v2/BOUNDS-AUDIT-1208.md:25). Each row in docs/switches.md. To turn one off,
 # delete its line here.
@@ -424,10 +317,6 @@ Environment=PAI_MEMORY_ABOUT_ME_NARROW=on
 Environment=PAI_MEMORY_REPLACES=on
 # PAI_MEMORY_DAY_LINES_NO_WORD: its why and rules are its row in docs/switches.md (#9674).
 Environment=PAI_MEMORY_DAY_LINES_NO_WORD=on
-# A keep the next round doubts is taken back (C37, docs/memory.md); needs the Days memory.
-Environment=PAI_MEMORY_DOUBT_UNDOES=on
-# An unsure line is not kept and nothing is asked (#7739, the owner's no-asks rule, 18 Nov).
-Environment=PAI_MEMORY_UNSURE_NOT_KEPT=on
 # PAI_MEMORY_GUEST_MARKED (#8639): a guest's words kept marked as a guest's, expiring after 30 days.
 Environment=PAI_MEMORY_GUEST_MARKED=on
 # Tiers' ideas in Days (docs/memory-days.md): PROFILE first (#5464, #5331), STRENGTH marks a maybe (#5503).
@@ -454,7 +343,6 @@ Environment=PAI_LAMP_LINES_OWNER=on
 Environment=PAI_NIGHTLY_RETRY_ONCE=on
 Environment=PAI_REFUSED_KEEP_KEEPS_EXCHANGE=on
 Environment=PAI_MEMORY_OBSERVE_FOLDS=on
-Environment=PAI_MEMORY_DONE_YES_AGAIN=on
 # PAI_TOLD_DATES: its why and rules are its row in docs/switches.md (#9390).
 Environment=PAI_TOLD_DATES=on
 # PAI_NEXT_WEEKDAY_NEXT_WEEK: its why and rules are its row in docs/switches.md (#9674).
@@ -521,24 +409,6 @@ Environment=PAI_PERSON_NAME_OWNER_ONLY=on
 Environment=PAI_PRIVATE_ROOM=on
 # PAI_FACES_AT_DESK_ONLY: its why and rules are its row in docs/switches.md.
 Environment=PAI_FACES_AT_DESK_ONLY=on
-# Take a look (#9680, #10030): their rows in docs/switches.md. Its picture is the first camera/image frame after the
-# head settles, kept in /run/pai-voice/look.jpg (#10152): no file of the eyes' is read, and with the eyes' socket
-# above nothing more is needed.
-Environment=PAI_LOOK_ASKED_ABOUT=on
-Environment=PAI_LOOK_ASKED_FORCED=on
-Environment=PAI_LOOK_BEFORE_WORDS=on
-Environment=PAI_LOOK_OUTLASTS_WORDLESS=on
-Environment=PAI_LOOK_CARRIES_STILL=on
-Environment=PAI_LOOK_ANSWER_OUTLASTS=on
-Environment=PAI_LOOK_SAYS_CANT_TELL=on
-Environment=PAI_LOOK_FIGURES_SEEN=on
-Environment=PAI_LOOK_WAITS_LONGER=on
-# PAI_LOOK_ODD_WORDS: a question about this or these that the ears garbled still calls the look. PAI_LOOK_SAYS_AT_ONCE:
-# a line the look's force makes look hears "Let me look." as its round is asked, not after the call (#9680). Shown on
-# lamp-6baf's look runs of 11 Dec (04:37 with ODD_WORDS; 06:11 with both), in docs/verification/; their rows
-# in docs/switches.md.
-Environment=PAI_LOOK_ODD_WORDS=on
-Environment=PAI_LOOK_SAYS_AT_ONCE=on
 # Only the body opens the servo port. Defence in depth, not a mechanical stop.
 # With '-', a servo port that isn't there when the voice starts (a boot race: it comes up after the
 # unit starts; the body unplugged; a lamp without one) is passed over, and then not hidden for that run:

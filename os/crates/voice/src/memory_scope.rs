@@ -167,6 +167,11 @@ impl ScopeSnapshot {
     pub fn person(&self) -> Option<&str> {
         self.person.as_deref()
     }
+    /// A private read or a lamp-initiated line can carry the owner's ID
+    /// without a face match. It must never supply a name to the prompt.
+    pub(crate) fn face_person(&self) -> Option<&str> {
+        self.person().filter(|_| !self.sticky())
+    }
     /// Whether this scope is a known face's held only through its gap.
     pub fn held(&self) -> bool {
         self.held
@@ -841,10 +846,7 @@ struct RequestContext {
     /// This request's own ask for everything was shown for its
     /// `forget_everything` ([`ScopeLease::mark_everything_asked`]).
     everything: AtomicBool,
-    /// The id of this request's own new keep that the second route takes
-    /// back on its own doubt (`PAI_MEMORY_DOUBT_UNDOES`, C37), 0 for none
-    /// ([`ScopeLease::mark_own_keep_undone`]).
-    own_keep_undone: AtomicU64,
+
     /// The id of the named forget a one-face line's person agreed to on this
     /// line, the lamp having asked them once (#5627), 0 for none
     /// ([`ScopeLease::mark_forget_agreed`]).
@@ -863,10 +865,7 @@ struct RequestContext {
     /// theirs, by sight or by one face (the memory owner's call of 30 Nov on
     /// #8654), none for none ([`ScopeLease::mark_held_yes`]).
     forget_held: OnceLock<serde_json::Value>,
-    /// The words that held forget was about when the lamp asked
-    /// ([`ScopeLease::agreed_about`]), from the heard line, never the
-    /// model's on the yes.
-    forget_agreed_about: Mutex<Option<String>>,
+
     /// Narrowed to the room, its reply still told the admitted person's
     /// name ([`ScopeLease::name_for_reply`]).
     named: AtomicBool,
@@ -919,6 +918,8 @@ struct RequestContext {
     /// [`Self::one_face`] and [`Self::one_face_reads`], so no forget, yes or
     /// correction runs on it. Any narrow after it wins.
     carried_reads: OnceLock<ScopeSnapshot>,
+    /// Private-room context without evidence of presence or consent.
+    private_reads: OnceLock<ScopeSnapshot>,
     /// The owner (a memory id) a room's line with no face named is kept for,
     /// named at the desk within 5 min and no other face seen since
     /// (`PAI_OWNER_AWAY_KEEP`, #9374, [`ScopeLease::keep_for_owner_away`]):
@@ -1118,16 +1119,17 @@ impl RequestScope {
                 released_keep: OnceLock::new(),
                 one_face: Mutex::new(one_face),
                 one_face_reads: AtomicBool::new(one_face_reads),
+                private_reads: OnceLock::new(),
                 carried_reads: OnceLock::new(),
                 owner_away: OnceLock::new(),
                 narrowed: AtomicBool::new(false),
                 everything: AtomicBool::new(false),
-                own_keep_undone: AtomicU64::new(0),
+
                 forget_agreed: AtomicU64::new(0),
                 held_yes: std::sync::atomic::AtomicU8::new(0),
                 correction_agreed: AtomicU64::new(0),
                 forget_held: OnceLock::new(),
-                forget_agreed_about: Mutex::new(None),
+
                 named: AtomicBool::new(false),
                 named_by_one_face: AtomicBool::new(false),
                 named_conversation: AtomicBool::new(false),
@@ -1180,16 +1182,17 @@ impl RequestScope {
                 released_keep: OnceLock::new(),
                 one_face: Mutex::new(one_face),
                 one_face_reads: AtomicBool::new(one_face_reads),
+                private_reads: OnceLock::new(),
                 carried_reads: OnceLock::new(),
                 owner_away: OnceLock::new(),
                 narrowed: AtomicBool::new(false),
                 everything: AtomicBool::new(false),
-                own_keep_undone: AtomicU64::new(0),
+
                 forget_agreed: AtomicU64::new(0),
                 held_yes: std::sync::atomic::AtomicU8::new(0),
                 correction_agreed: AtomicU64::new(0),
                 forget_held: OnceLock::new(),
-                forget_agreed_about: Mutex::new(None),
+
                 named: AtomicBool::new(false),
                 named_by_one_face: AtomicBool::new(false),
                 named_conversation: AtomicBool::new(false),
@@ -1234,6 +1237,8 @@ impl ScopeLease {
         self.is_current().then(|| {
             if self.context.narrowed.load(Ordering::Acquire) {
                 &self.context.room
+            } else if let Some(reads) = self.context.private_reads.get() {
+                reads
             } else if let Some(reads) = self.context.carried_reads.get() {
                 reads
             } else if let Some(carried) = self.context.carried.get() {
@@ -1243,6 +1248,16 @@ impl ScopeLease {
             }
         })
     }
+    /// Keep the admitted private-room context without certifying presence.
+    /// A revoked or narrowed lease stays revoked or narrowed.
+    pub(crate) fn keep_private_context(&self) {
+        if let Some(person) = self.scope().and_then(ScopeSnapshot::person) {
+            self.context
+                .private_reads
+                .get_or_init(|| ScopeSnapshot::lamp_line_of(person));
+        }
+    }
+
     /// The line turned out to be someone else's (a face seen speaking
     /// through it that is not the known person's, `crate::speaking_faces`):
     /// every later boundary reads the room. One way only; nothing widens a
@@ -1670,7 +1685,8 @@ impl ScopeLease {
             .one_face
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        one_face.is_some() && self.context.one_face_reads.load(Ordering::Acquire)
+        self.context.private_reads.get().is_some()
+            || (one_face.is_some() && self.context.one_face_reads.load(Ordering::Acquire))
     }
 
     /// Whether this line is its person's by their own known face alone in
@@ -1725,7 +1741,7 @@ impl ScopeLease {
     pub fn sticky_held(&self) -> bool {
         self.is_current()
             && !self.context.narrowed.load(Ordering::Acquire)
-            && self.context.scope.sticky
+            && (self.context.scope.sticky || self.context.private_reads.get().is_some())
     }
 
     /// Whose scope this line's `remember` goes to by the one-face rule
@@ -1871,7 +1887,7 @@ impl ScopeLease {
         (self.is_current()
             && self.context.narrowed.load(Ordering::Acquire)
             && self.context.named.load(Ordering::Acquire))
-        .then(|| self.context.scope.person())
+        .then(|| self.context.scope.face_person())
         .flatten()
     }
 
@@ -1905,30 +1921,6 @@ impl ScopeLease {
         self.context.everything.store(true, Ordering::Release);
     }
 
-    /// The forget by id `id` that takes back this request's own new keep,
-    /// which this request's next round doubted (`PAI_MEMORY_DOUBT_UNDOES`,
-    /// C37): run on a line its person's by their face alone in view too
-    /// ([`Self::forgets_need_mouth`]), as it only undoes what the lamp kept
-    /// for them a moment ago. Only the second route makes the
-    /// [`crate::second_provider::OwnKeepUndone`] it needs, and only for the
-    /// id of the keep it just ran. It lives with the request.
-    pub(crate) fn mark_own_keep_undone(
-        &self,
-        _undone: &crate::second_provider::OwnKeepUndone,
-        id: u64,
-    ) {
-        self.context.own_keep_undone.store(id, Ordering::Release);
-    }
-
-    /// Whether `args`, a `forget`'s, takes back exactly the keep marked by
-    /// [`Self::mark_own_keep_undone`]: its `source_id` alone.
-    pub(crate) fn undoes_own_keep(&self, args: &serde_json::Value) -> bool {
-        let marked = self.context.own_keep_undone.load(Ordering::Acquire);
-        marked != 0
-            && args["source_id"].as_u64() == Some(marked)
-            && args.as_object().is_some_and(|args| args.len() == 1)
-    }
-
     /// The forget by id `id` their yes on this line agreed to, the lamp
     /// having asked them once about it on a line theirs only by their face
     /// alone in view (`PAI_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost
@@ -1936,30 +1928,13 @@ impl ScopeLease {
     /// face too ([`Self::forgets_need_mouth`]), where the yes was the
     /// private room's. Only the second route makes the
     /// [`crate::second_provider::OneFaceForgetYes`] it needs, and only for
-    /// the held call's own id and the words it was about (`about`, as the
-    /// lamp held them when it asked). It lives with the request.
+    /// the held ID. It lives with this request.
     pub(crate) fn mark_forget_agreed(
         &self,
         _agreed: &crate::second_provider::OneFaceForgetYes,
         id: u64,
-        about: Option<&str>,
     ) {
-        if let Ok(mut held) = self.context.forget_agreed_about.lock() {
-            *held = about.map(str::to_owned);
-        }
         self.context.forget_agreed.store(id, Ordering::Release);
-    }
-
-    /// The words the forget marked by [`Self::mark_forget_agreed`] was about
-    /// when the lamp asked: all its yes widens by (their exchanges, the
-    /// observations and the app's facts naming it), never the `about` the
-    /// model's call carries on the yes (the Reviewer-lead's P2-a on #8300).
-    pub(crate) fn agreed_about(&self) -> Option<String> {
-        self.context
-            .forget_agreed_about
-            .lock()
-            .ok()
-            .and_then(|held| held.clone())
     }
 
     /// Whether `args`, a `forget`'s, is exactly the forget marked by
@@ -2261,32 +2236,6 @@ mod tests {
     /// room's, keeps and forgets alike. A carried, held, revoked or
     /// nobody's line takes none. Without it (`take_by_one_face`) no forget
     /// is refused by this, as before.
-    /// C37, the memory owner's call A (11 Nov): only the forget by id of
-    /// the keep the second route marked as its own, taken back on its own
-    /// doubt, is that keep's undo; any other forget, or one with more than
-    /// that id, is not. Nothing is marked at first.
-    #[test]
-    fn only_the_marked_own_keeps_forget_undoes_it() {
-        let key = RequestKey {
-            worker: pai_turn_owner::BootId::new([56; 16]).unwrap(),
-            session: 1,
-            request: 1,
-        };
-        let scope = RequestScope::new(key, ScopeSnapshot::of("A"));
-        let lease = scope.lease();
-        let own = serde_json::json!({"source_id": 391});
-        assert!(!lease.undoes_own_keep(&own), "nothing marked");
-        lease.mark_own_keep_undone(&crate::second_provider::own_keep_undone_for_test(), 391);
-        assert!(lease.undoes_own_keep(&own));
-        for other in [
-            serde_json::json!({"source_id": 390}),
-            serde_json::json!({"source_id": 391, "about": "flowers"}),
-            serde_json::json!({"about": "flowers"}),
-            serde_json::json!({}),
-        ] {
-            assert!(!lease.undoes_own_keep(&other), "{other}");
-        }
-    }
 
     #[test]
     fn a_one_face_line_with_reads_is_read_as_its_persons_and_forgets_need_the_mouth() {

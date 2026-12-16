@@ -109,7 +109,6 @@ fn busy() -> (crate::room_told::Room, bool) {
 fn in_a_busy_room() -> Options {
     Options {
         reporting: Reporting::Typed,
-        holding_answer: false,
         tools: crate::tools::Settings::default(),
         attention: Some(busy),
         sounds_checked: false,
@@ -712,7 +711,6 @@ impl DeclineMusic {
         typed_with(crate::tools::Settings {
             decline: true,
             skills: Some(self.home.path.clone()),
-            requested_audio: true,
             use_skill: wrapped,
             ..Default::default()
         })
@@ -1044,7 +1042,6 @@ async fn an_accepted_decline_allows_reports_withdrawal_without_reviving_speech()
         let mut options = typed_with(crate::tools::Settings {
             decline: true,
             reports_stop: true,
-            requested_audio: true,
             ..Default::default()
         });
         // ReportsStop is excluded from Policy's parked-action set. Keep that

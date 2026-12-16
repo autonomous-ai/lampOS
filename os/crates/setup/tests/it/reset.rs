@@ -2142,10 +2142,8 @@ fn only_an_enabled_fresh_short_press_of_one_to_four_seconds_asks_for_setup() {
     assert!(reset::accept_setup_press(&event(at, 5_000_000), CLOCK, at).is_err());
 }
 
-/// The watcher with the press's switch on (`opens`) or off: the press asks
-/// for setup's hotspot once for each valid one, never the reset, and
-/// watching goes on.
-fn press_and_watch(opens: bool, events: Vec<TouchEvent>) -> (Watched, usize, usize, Vec<String>) {
+/// The short press opens the hotspot only when the watcher is enabled.
+fn press_and_watch(enabled: bool, events: Vec<TouchEvent>) -> (Watched, usize, usize, Vec<String>) {
     let root = PathBuf::from(format!(
         "/tmp/ls-{}-{}",
         std::process::id(),
@@ -2173,12 +2171,12 @@ fn press_and_watch(opens: bool, events: Vec<TouchEvent>) -> (Watched, usize, usi
     let watched = pai_setup::watch(
         &mut touch,
         CLOCK,
-        true,
+        enabled,
         Some(Instant::now() + Duration::from_millis(600)),
         || now,
         |line: &str| logged.borrow_mut().push(line.to_owned()),
         None,
-        opens.then_some(&mut open as &mut dyn FnMut() -> io::Result<()>),
+        Some(&mut open),
         || {
             reset.set(reset.get() + 1);
             Ok(())
@@ -2202,7 +2200,7 @@ fn the_watcher_opens_setup_for_each_short_press_and_never_resets_for_one() {
     assert!(
         logged
             .iter()
-            .any(|line| line.contains("PAI_RESET_OPENS_SETUP is not on")),
+            .any(|line| line.contains("--enable is not set")),
         "{logged:?}"
     );
 }
@@ -2699,21 +2697,19 @@ fn request(at_us: u64, source: pai_msgs::ShutdownSource) -> pai_msgs::ShutdownRe
 }
 
 /// Publish `requests` (each under its bus publisher name) on the shutdown's
-/// topic, and watch with the switch `on` or off and `--enable`: how many
+/// topic, and watch with or without `--enable`: how many
 /// shutdowns were started, and the log. The runner takes each start and is
 /// still at work after it.
 fn watch_requests(
-    on: bool,
     enabled: bool,
     requests: Vec<(&str, pai_msgs::ShutdownRequest)>,
 ) -> (usize, Vec<String>) {
-    watch_requests_taken(on, enabled, true, requests)
+    watch_requests_taken(enabled, true, requests)
 }
 
 /// As [`watch_requests`], the runner `taken`: still at work after a start,
 /// or (false) refused at once, as while an update installs, and gone.
 fn watch_requests_taken(
-    on: bool,
     enabled: bool,
     taken: bool,
     requests: Vec<(&str, pai_msgs::ShutdownRequest)>,
@@ -2764,7 +2760,7 @@ fn watch_requests_taken(
         |line: &str| logged.borrow_mut().push(line.to_owned()),
         Some(pai_setup::ShutdownWatch {
             requests: &mut asked,
-            start: on.then_some(&mut start as &mut dyn FnMut() -> io::Result<()>),
+            start: &mut start,
             running: &mut running,
         }),
         None,
@@ -2782,7 +2778,6 @@ fn the_watcher_starts_the_shutdown_once_for_two_valid_requests() {
     let at = 50_000_000;
     let (started, log) = watch_requests(
         true,
-        true,
         vec![
             ("controls", request(at - 1_000, Button)),
             ("controls", request(at, Button)),
@@ -2796,19 +2791,14 @@ fn the_watcher_starts_the_shutdown_once_for_two_valid_requests() {
 }
 
 #[test]
-fn the_watcher_only_logs_a_request_with_the_switch_off_or_without_enable() {
+fn the_watcher_only_logs_a_request_without_enable() {
     use pai_msgs::ShutdownSource::Button;
     let at = 50_000_000;
-    let (started, log) = watch_requests(false, true, vec![("controls", request(at, Button))]);
+    let (started, log) = watch_requests(false, vec![("controls", request(at, Button))]);
     assert_eq!(started, 0);
     assert!(
-        log.iter()
-            .any(|line| line.contains("PAI_SHUTDOWN is not on")),
+        log.iter().any(|line| line.contains("--enable is not set")),
         "{log:?}"
-    );
-    assert_eq!(
-        watch_requests(true, false, vec![("controls", request(at, Button))]).0,
-        0
     );
 }
 
@@ -2817,7 +2807,6 @@ fn the_watcher_starts_no_shutdown_for_a_stale_request_or_one_from_another_boot()
     use pai_msgs::ShutdownSource::Button;
     let at = 50_000_000;
     let (started, log) = watch_requests(
-        true,
         true,
         // The second, never taken, sets the watcher's clock to `at`.
         vec![
@@ -2829,14 +2818,14 @@ fn the_watcher_starts_no_shutdown_for_a_stale_request_or_one_from_another_boot()
     assert!(log.iter().any(|line| line.contains("stale")), "{log:?}");
     let mut foreign = request(at, Button);
     foreign.stamp.clock_id = "another-boot".into();
-    assert_eq!(watch_requests(true, true, vec![("controls", foreign)]).0, 0);
+    assert_eq!(watch_requests(true, vec![("controls", foreign)]).0, 0);
 }
 
 #[test]
 fn the_watcher_starts_no_shutdown_for_a_request_not_from_its_sources_publisher() {
     use pai_msgs::ShutdownSource::Button;
     let at = 50_000_000;
-    let (started, log) = watch_requests(true, true, vec![("cloud", request(at, Button))]);
+    let (started, log) = watch_requests(true, vec![("cloud", request(at, Button))]);
     assert_eq!(started, 0);
     assert!(
         log.iter()
@@ -2844,7 +2833,7 @@ fn the_watcher_starts_no_shutdown_for_a_request_not_from_its_sources_publisher()
         "{log:?}"
     );
     assert_eq!(
-        watch_requests(true, true, vec![("voice", request(at, Button))]).0,
+        watch_requests(true, vec![("voice", request(at, Button))]).0,
         0
     );
 }
@@ -2860,7 +2849,6 @@ fn a_refused_shutdown_leaves_the_next_hold_acted_on() {
     let at = 50_000_000;
     let (started, log) = watch_requests_taken(
         true,
-        true,
         false,
         vec![
             ("controls", request(at - 1_000, Button)),
@@ -2871,105 +2859,6 @@ fn a_refused_shutdown_leaves_the_next_hold_acted_on() {
     assert!(
         !log.iter().any(|line| line.contains("already turning off")),
         "{log:?}"
-    );
-}
-
-/// The parts whose code reads `PAI_SHUTDOWN`, each with the product units
-/// that run it: setup's reader is `watch-reset` only, not `serve` or the
-/// change helper (the app's request is pai-cloud's to refuse).
-const SHUTDOWN_READERS: &[(&str, &[&str])] = &[
-    ("cloud", &["pai-cloud.service"]),
-    ("controls", &["pai-controls.service"]),
-    ("setup", &["pai-setup-reset.service"]),
-    ("voice", &["pai-voice.service"]),
-];
-
-/// The switch census for `PAI_SHUTDOWN` (the first builder, 22:1x on 30
-/// Oct): on in the product, it must be on in every unit whose part reads it,
-/// or one way to turn the lamp off would be silently missing (the app's
-/// Turn off with no amber hold, or a hold that's never acted on). On in all
-/// of them since the button's check on a product lamp (#3697, 2 Nov;
-/// #4867). The readers are found in the source at
-/// test time, past comments, so a part that starts reading it fails here
-/// until its unit is listed.
-#[test]
-fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_none() {
-    fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
-        for entry in fs::read_dir(folder).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                sources(&path, found);
-            } else if path.extension().is_some_and(|kind| kind == "rs") {
-                found.push(path);
-            }
-        }
-    }
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    // The kit's crates under `sdk/` (pai-bridge) are parts too.
-    let kit = fs::read_dir(crates.join("../../sdk"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.path().join("Cargo.toml").is_file());
-    let mut readers = Vec::new();
-    for entry in fs::read_dir(&crates).unwrap().flatten().chain(kit) {
-        let folder = entry.path();
-        let name = folder.file_name().unwrap().to_str().unwrap().to_owned();
-        // lamp-msgs only names it, for the others to read.
-        if name == "msgs" || !folder.join("src").is_dir() {
-            continue;
-        }
-        let mut files = Vec::new();
-        sources(&folder.join("src"), &mut files);
-        let reads = files.iter().any(|file| {
-            fs::read_to_string(file).unwrap().lines().any(|line| {
-                let line = line.trim_start();
-                !line.starts_with("//")
-                    && [
-                        "SHUTDOWN_SWITCH",
-                        "shutdown_switched_on",
-                        "shutdown::SWITCH",
-                        "SHUTDOWN_ENVIRONMENT",
-                        "\"PAI_SHUTDOWN\"",
-                    ]
-                    .iter()
-                    .any(|name| line.contains(name))
-            })
-        });
-        if reads {
-            readers.push(name);
-        }
-    }
-    readers.sort();
-    let listed: Vec<&str> = SHUTDOWN_READERS.iter().map(|(name, _)| *name).collect();
-    assert_eq!(readers, listed, "a part reads PAI_SHUTDOWN: list its units");
-
-    let product = crates.join("../deploy/product");
-    let mut on = Vec::new();
-    for entry in fs::read_dir(&product).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            continue;
-        }
-        let unit = fs::read_to_string(&path).unwrap();
-        let set: Vec<&str> = unit
-            .lines()
-            .filter(|line| line.starts_with("Environment=PAI_SHUTDOWN="))
-            .collect();
-        if !set.is_empty() {
-            assert_eq!(set, ["Environment=PAI_SHUTDOWN=on"], "{}", path.display());
-            on.push(path.file_name().unwrap().to_str().unwrap().to_owned());
-        }
-    }
-    on.sort();
-    let mut units: Vec<&str> = SHUTDOWN_READERS
-        .iter()
-        .flat_map(|(_, units)| units.iter().copied())
-        .collect();
-    units.sort();
-    assert!(
-        on.is_empty() || on == units,
-        "PAI_SHUTDOWN is set in {on:?}: set it in all of {units:?} or in none"
     );
 }
 

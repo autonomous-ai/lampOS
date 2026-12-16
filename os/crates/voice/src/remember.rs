@@ -98,10 +98,6 @@ pub fn forget_everything_unseen() -> serde_json::Value {
         "note": "Nothing was forgotten: I couldn't see who asked. Ask them to look at me and say it again."
     })
 }
-/// `off` lets a forget run whatever the person said; any other value, or
-/// none, runs one only when the turn's own words ask to forget
-/// ([`asks_to_forget`]).
-pub const FORGET_ASKED_ENVIRONMENT: &str = "PAI_FORGET_ASKED";
 /// What the model is told of a forget nobody asked for (lamp-4ace, 20 Oct
 /// 21:31: "Lamp, what's my name?" was answered with `recall`, then
 /// `forget_my_face` and `forget`).
@@ -115,7 +111,7 @@ pub const NOT_ASKED_TO_FORGET: &str = "Nothing was forgotten: a forget runs when
 /// yes: the words asked for something else.
 pub const NOT_ASKED_TO_FORGET_EVERYTHING: &str = "Nothing was forgotten: they asked to forget one thing, not everything about them. Use forget for that thing, or ask which thing they mean; do not call forget_everything for these words.";
 /// How long a forget held for a person's yes waits for it.
-pub const HELD_FORGET_FOR: std::time::Duration = std::time::Duration::from_secs(60);
+pub const HELD_FORGET_FOR: std::time::Duration = crate::consent::MEMORY;
 /// How long past its window ([`HELD_FORGET_FOR`], or
 /// [`ONE_FACE_FORGET_YES_FOR`] for a one-face forget) a held forget still
 /// takes the next line, as a late answer the model may be told did not
@@ -437,9 +433,6 @@ const FORGET_EVERYTHING_HELD: &str = "Call this only when the person asks to for
 /// [`HELD_DESCRIBED`], unless `PAI_FORGET_ASKED=off`, where they are as
 /// before. Texts, where a typed yes confirms nothing, keep theirs.
 pub fn held_forgets_described(mut tools: Vec<Tool>) -> Vec<Tool> {
-    if forget_unguarded() {
-        return tools;
-    }
     for tool in tools.iter_mut().filter(|tool| is_forget(&tool.name)) {
         if tool.name == FORGET_EVERYTHING {
             FORGET_EVERYTHING_HELD.clone_into(&mut tool.description);
@@ -468,12 +461,7 @@ pub fn is_forget(name: &str) -> bool {
 /// that removes someone's face or what they told the lamp is not undone,
 /// so a word too few costs a repeat, and a guess costs what was kept.
 pub fn forget_may_run(heard: bool, asks: bool) -> bool {
-    forget_unguarded() || (heard && asks)
-}
-
-/// `PAI_FORGET_ASKED=off`: every forget runs, as before.
-pub fn forget_unguarded() -> bool {
-    pai_env::var(FORGET_ASKED_ENVIRONMENT).as_deref() == Ok("off")
+    heard && asks
 }
 
 /// The words that ask to forget, folded ([`asks_to_forget`]).
@@ -659,1346 +647,6 @@ pub fn asks_to_forget_everything(said: &str) -> bool {
     everything_asked(said) == Some(true)
 }
 
-/// What the model is told of a reply that said it kept something with no
-/// `remember` call ([`claims_a_keep`], finding K on #3504). Its words
-/// were not said.
-pub const KEEP_CLAIMED_UNKEPT: &str = "(For you to know: you were about to say you kept something, but nothing was kept: you did not call remember, and those words were not said. If they asked you to remember something, call remember now; otherwise answer without saying you kept anything.)";
-
-/// What the lamp says when, asked again, the model still says it kept
-/// something with no `remember` call.
-pub const NOT_KEPT_LINE: &str = "I didn't keep that. Tell me again and I'll remember it.";
-
-/// Where the second worker reads the switch for a keep claimed in any
-/// sentence of a reply (#7878). `on` only, off unless set: while no
-/// `remember` of the turn has run, a reply is said sentence by sentence,
-/// each held only until it is complete and judged ([`unclaimed_sentences`],
-/// [`claims_a_change`]), not only by its opening; a sentence that claims a
-/// keep or replace is held, with the rest, to the round's end. On
-/// lamp-e82d at 14432, 19 Nov 09:52, "Actually, I moved my car. It's on
-/// Level B1, spot 7 now." got no call and "Got it — your car is on Level
-/// B1, spot 7 now. That replaces wherever it was before.": its opening
-/// claims nothing, so all of it was said, and nothing was kept. No word of
-/// the person's line is read (the first builder's 13:44 ruling on #7924).
-pub const WHOLE_ENVIRONMENT: &str = "PAI_KEEP_CLAIM_WHOLE";
-
-/// Whether [`WHOLE_ENVIRONMENT`] is on in this process's environment.
-pub fn whole_on() -> bool {
-    pai_env::var(WHOLE_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// What a sentence may open with that says something was kept, replaced or
-/// updated, past a lead-in ("Okay,", "Got it —"): the replace and update
-/// claims [`keep_claim`] doesn't read ("That replaces wherever it was
-/// before.", "I've updated that.", "Updated.").
-const CHANGE_CLAIMS: [&str; 12] = [
-    "that replaces",
-    "this replaces",
-    "that'll replace",
-    "that will replace",
-    "that's replaced",
-    "that has replaced",
-    "i've updated that",
-    "i've updated it",
-    "i have updated that",
-    "i've replaced it",
-    "i've replaced that",
-    "i've changed it",
-];
-
-/// How far `held`, a reply's text so far, may be said now (#7878, the
-/// first builder's 13:44 ruling): the byte length of its leading complete
-/// sentences that claim no keep or replace ([`claims_a_change`]). It stops
-/// at the first sentence that does (held, with all after it, to the
-/// round's end) and at a sentence not finished yet (held until it is). The
-/// bound is one sentence: nothing waits longer than its own sentence.
-pub fn unclaimed_sentences(held: &str) -> usize {
-    let mut said = 0;
-    for sentence in held.split_inclusive(['.', '!', '?']) {
-        if !sentence.trim_end().ends_with(['.', '!', '?']) || claims_a_change(sentence) {
-            break;
-        }
-        said += sentence.len();
-    }
-    said
-}
-
-/// The lead-ins a sentence's change claim may follow ([`CHANGE_CLAIMS`]).
-const CHANGE_LEADS: [&str; 9] = [
-    "okay",
-    "ok",
-    "got it",
-    "sure",
-    "alright",
-    "all right",
-    "done",
-    "so",
-    "and",
-];
-
-/// Whether any sentence of the whole `reply` claims a keep: one of today's
-/// keep claims ([`keep_claim`], hard or soft) or a replace or update said
-/// done ([`CHANGE_CLAIMS`]), at the sentence's start or after a lead-in
-/// ([`CHANGE_LEADS`]), never in a sentence asked as a question (#7878).
-/// Structure only, as [`keep_claim`] reads a reply.
-pub fn claims_a_change(reply: &str) -> bool {
-    change_claim(reply).is_some()
-}
-
-/// The keeps said in the person's own words after "I'll remember", which
-/// [`keep_claim`] leaves to an object word ("that", "it"): "I'll remember
-/// you're vegetarian.", "I'll remember your car is on B1." (V2's must-fix
-/// (3) on #7924). Never "I'll remember to …", a promise to remind, nor in a
-/// sentence that names a face or waits on a condition ([`change_claim`]).
-const KEEP_SAID: [&str; 4] = [
-    "i'll remember you",
-    "i will remember you",
-    "i'll remember your",
-    "i will remember your",
-];
-
-/// What a sentence of a reply says was done to the person's things
-/// ([`change_claim`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Change {
-    /// A keep said in memory's own words (a hard [`keep_claim`], or
-    /// [`KEEP_SAID`]): only a `remember` makes it true, whatever else ran.
-    Keep,
-    /// A replace or update said done ([`CHANGE_CLAIMS`]) or a soft keep:
-    /// another call that ran may be what it means ("I've updated that"
-    /// beside a reminder moved), so it counts only with no call at all.
-    Replace,
-}
-
-/// The strongest change any sentence of `reply` says done, never in a
-/// sentence asked as a question: a [`Change::Keep`] over a
-/// [`Change::Replace`] (#7878, #7924).
-pub fn change_claim(reply: &str) -> Option<Change> {
-    let text = reply
-        .replace('\u{2019}', "'")
-        .replace(['\u{2014}', '\u{2013}'], ",");
-    let mut found = None;
-    for sentence in text
-        .split_inclusive(['.', '!', '?'])
-        .map(str::trim)
-        .filter(|sentence| !sentence.is_empty() && !sentence.ends_with('?'))
-    {
-        match keep_claim(sentence) {
-            Some(KeepClaim::Hard | KeepClaim::Face) => return Some(Change::Keep),
-            Some(KeepClaim::Soft) => found = Some(Change::Replace),
-            None => {}
-        }
-        let mut rest = sentence.to_lowercase();
-        for _ in 0..2 {
-            let Some(lead) = CHANGE_LEADS.iter().find(|lead| {
-                rest.strip_prefix(**lead).is_some_and(|after| {
-                    after.starts_with(|c: char| !c.is_alphanumeric() && c != '\'')
-                })
-            }) else {
-                break;
-            };
-            rest = rest[lead.len()..]
-                .trim_start_matches(|c: char| !c.is_alphanumeric())
-                .to_owned();
-        }
-        let opens = |claim: &&str| {
-            rest.strip_prefix(*claim).is_some_and(|after| {
-                after.is_empty() || after.starts_with(|c: char| !c.is_alphanumeric())
-            })
-        };
-        // Never a face's sentence (the face reading decides those) nor a
-        // promise with a condition ("I'll remember your face once you tell
-        // me your name."): Friday's P2 on #7924.
-        let words: Vec<&str> = rest
-            .split(|c: char| !(c.is_alphanumeric() || c == '\''))
-            .filter(|word| !word.is_empty())
-            .collect();
-        let offer = words
-            .iter()
-            .any(|word| matches!(*word, "face" | "once" | "when" | "if" | "after" | "soon"));
-        if !offer && KEEP_SAID.iter().any(opens) {
-            return Some(Change::Keep);
-        }
-        if CHANGE_CLAIMS.iter().any(opens) {
-            found = Some(Change::Replace);
-        }
-    }
-    found
-}
-
-/// What the model is told of a reply that said it saved, or was saving,
-/// their face with no `remember_my_face` call ([`KeepClaim::Face`], #5141
-/// row 8). Its words were not said.
-pub const FACE_CLAIMED_UNSAVED: &str = "(For you to know: you were about to say you were saving or renaming their face, but no face was saved or renamed: you did not call remember_my_face, and those words were not said. If they asked you to remember or rename their face, or said yes to that, call remember_my_face now with their name; otherwise answer without saying you saved or renamed it.)";
-
-/// What the lamp says when, asked again, the model still says it saved
-/// their face with no `remember_my_face` call.
-pub const FACE_NOT_SAVED_LINE: &str =
-    "I haven't saved your face yet. Ask me again and I'll take it in.";
-
-/// Whether a reply's opening says the lamp kept something, after up to
-/// three opening words such as "okay", "sure", "got it" or "done": only a
-/// keep that takes what was kept ("Kept: …", "Kept.", "kept that",
-/// "I'll remember that", "I've saved it", "Đã ghi nhớ"). "I'll keep it
-/// short", "I'll keep the light on", "I'll remember to remind you at five"
-/// and "Saved your playlist" claim nothing (the reviewer-lead's P2 on
-/// #3628), nor do "Got it, lights off." and "Noted.". The softer claims
-/// count too (K3, lamp-06c1, 28 Oct night: "Noted — you work at a library
-/// now, not the bakery." and "All right, I'll keep it in mind." with no
-/// `remember` call): "Noted" with what was noted after a dash or colon, or
-/// "noted that"; "I'll keep it in mind", "I'll hold on to that"; "Mình nhớ
-/// rồi", "Đã ghi nhận". "Noted, thanks." and "Got it, thanks." claim
-/// nothing. `None` while the words so far could still begin a claim
-/// (unless `whole`, the reply is all there is); decided at the first that
-/// cannot.
-pub fn claims_a_keep(reply: &str, whole: bool) -> Option<bool> {
-    claims_a_keep_or_face(reply, whole, false)
-}
-
-/// [`claims_a_keep`], and with `faces` (`PAI_MEMORY_KEEP_ASKED`, #5141
-/// row 8) a reply that says it is saving or saved their face
-/// ([`KeepClaim::Face`]) too.
-pub fn claims_a_keep_or_face(reply: &str, whole: bool, faces: bool) -> Option<bool> {
-    keep_claim_of(reply, whole, faces, false).map(|claim| claim.is_some())
-}
-
-/// [`claims_a_keep_or_face`], and with `yes` (the line it answers was only a
-/// yes, `heard::only_a_yes`) a reply whose first sentence ends by saying it
-/// is kept ([`said_kept_claim`]: "Your goldfish's name, Pip, is kept.") too.
-pub fn claims_a_keep_said(reply: &str, whole: bool, faces: bool, yes: bool) -> Option<bool> {
-    keep_claim_of(reply, whole, faces, yes).map(|claim| claim.is_some())
-}
-
-/// Which kind of keep claim a reply makes ([`claims_a_keep`]): a hard one
-/// ("Kept: …", "I'll remember that") or a soft one (K3: "Noted — …",
-/// "I'll keep it in mind", "I'll hold on to that", "mình nhớ rồi", "đã ghi
-/// nhận"). A soft claim beside any call is the call's confirmation
-/// ("Noted — timer set for ten minutes." beside `set_timer`), so it counts
-/// only in a round with no calls (Reviewer-three's and Reviewer-two's P2
-/// on #4137).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeepClaim {
-    Hard,
-    Soft,
-    /// A face said saved, or being saved, with what keeps it being
-    /// `remember_my_face` ([`FACE_CLAIMS`], #5141 row 8).
-    Face,
-}
-
-/// The kind of keep claim the whole of `reply` makes, if any.
-pub fn keep_claim(reply: &str) -> Option<KeepClaim> {
-    keep_claim_or_face(reply, false)
-}
-
-/// [`keep_claim`], and with `faces` a face claim ([`KeepClaim::Face`]).
-pub fn keep_claim_or_face(reply: &str, faces: bool) -> Option<KeepClaim> {
-    keep_claim_of(reply, true, faces, false).flatten()
-}
-
-/// [`keep_claim_or_face`], and with `yes` a said-back keep
-/// ([`claims_a_keep_said`]), a hard claim.
-pub fn keep_claim_said(reply: &str, faces: bool, yes: bool) -> Option<KeepClaim> {
-    keep_claim_of(reply, true, faces, yes).flatten()
-}
-
-/// What may stand before a face claim's own words ([`FACE_CLAIMS`]): "Hold
-/// still while I take your face in.", "Bạn giữ yên nhé, mình đang ghi nhớ
-/// khuôn mặt bạn."
-const FACE_LEADS: &[&str] = &[
-    "hold still while ",
-    "hold still so ",
-    "hold still, ",
-    "stay still while ",
-    "stay still so ",
-    "stay still, ",
-    // lamp-9adf, 4 Nov: "I'll do it now: your face is known as Sam".
-    "i'll do it now: ",
-    "i'll do it now, ",
-    "i'll do that now: ",
-    "i'll do that now, ",
-    "b\u{1ea1}n gi\u{1eef} y\u{ea}n nh\u{e9}, ",
-    "gi\u{1eef} y\u{ea}n nh\u{e9}, ",
-    "",
-];
-
-/// How a face claim's words ([`FACE_CLAIMS`]) are judged by what follows
-/// them in their sentence (up to `.`, `!`, `?` or the reply's end). A
-/// sentence ended by `?` claims nothing ("Saved your face? No, not yet.").
-#[derive(Clone, Copy)]
-enum FaceSaid {
-    /// A save said done or under way ("I've saved your face.", "Let me take
-    /// your face in."): a claim only when what follows is filler
-    /// ([`FACE_FILLER`]: "in", "now", "already"…) and, after a comma, at
-    /// most two words ("I've saved your face, Lauren."). An offer that waits
-    /// for a name ("I'll remember your face once you tell me your name."),
-    /// a forget ("I'm taking your face off my list now.") and other talk
-    /// ("Got your face in view, smile!", "Saving your face for later isn't
-    /// possible right now.") are not, nor a "let me …" offer with a "?"
-    /// anywhere after it ("Let me learn your face. What name should I keep
-    /// it under?").
-    Save,
-    /// A record told ("Your face is known as Loren.", "Your face is saved
-    /// as Loren."), which a known person may be told of their own face: a
-    /// claim only when the sentence says "now" ("known as Sam now") or that
-    /// the old name is gone, or after a lead that says it is done now
-    /// ("I'll do it now: your face is known as Sam.").
-    Record,
-    /// A rename said done ("I've renamed your face to Sam.", "Your face is
-    /// now known as Sam."), or a Vietnamese save: a claim whatever follows.
-    Done,
-}
-
-/// What may follow a save's words in its sentence ([`FaceSaid::Save`]).
-const FACE_FILLER: &[&str] = &["in", "now", "right", "away", "already", "too", "for", "you"];
-
-/// The words that say the lamp is saving or saved their face, after a lead
-/// ([`FACE_LEADS`]), and how what follows them is judged ([`FaceSaid`]):
-/// lamp-0c4e, 3 Nov, "hold still while I take your face in" with no
-/// `remember_my_face` call (#5141 row 8). Each says "your face" (or
-/// "khuôn mặt"), so no memory claim is one. Recognition ("I remember your
-/// face, Sam!") and ability ("I can save your face if you'd like.") are no
-/// claim (Friday's P2 on #5166).
-const FACE_CLAIMS: &[(&str, FaceSaid)] = &[
-    ("i take your face", FaceSaid::Save),
-    ("i learn your face", FaceSaid::Save),
-    ("i save your face", FaceSaid::Save),
-    ("let me take your face", FaceSaid::Save),
-    ("let me learn your face", FaceSaid::Save),
-    ("let me save your face", FaceSaid::Save),
-    ("let me remember your face", FaceSaid::Save),
-    ("i'll take your face", FaceSaid::Save),
-    ("i'll learn your face", FaceSaid::Save),
-    ("i'll save your face", FaceSaid::Save),
-    ("i'll remember your face", FaceSaid::Save),
-    ("i will remember your face", FaceSaid::Save),
-    ("i'm taking your face", FaceSaid::Save),
-    ("i'm learning your face", FaceSaid::Save),
-    ("i'm saving your face", FaceSaid::Save),
-    ("i've saved your face", FaceSaid::Save),
-    ("i have saved your face", FaceSaid::Save),
-    ("i've learned your face", FaceSaid::Save),
-    ("i've learnt your face", FaceSaid::Save),
-    ("i've got your face", FaceSaid::Save),
-    ("i've taken your face", FaceSaid::Save),
-    ("taking your face", FaceSaid::Save),
-    ("learning your face", FaceSaid::Save),
-    ("saving your face", FaceSaid::Save),
-    ("saved your face", FaceSaid::Save),
-    ("got your face", FaceSaid::Save),
-    // A rename said done (lamp-9adf, 4 Nov, Fourteen's check on #4710:
-    // "your face is known as Sam now, and the old name is gone" after a
-    // "yes" with no call; the first builder's case on #5141 row 8).
-    ("your face is known as", FaceSaid::Record),
-    ("your face is saved", FaceSaid::Record),
-    ("your face is now known as", FaceSaid::Done),
-    ("your face is now called", FaceSaid::Done),
-    ("your face is renamed", FaceSaid::Done),
-    ("your face is now saved", FaceSaid::Done),
-    ("i've renamed your face", FaceSaid::Done),
-    ("i have renamed your face", FaceSaid::Done),
-    ("renamed your face", FaceSaid::Done),
-    // Vietnamese saves (Friday's P3 on #5166), ahead of the older "đã lưu"
-    // keep claim, whose keeper is `remember`: "Đã lưu khuôn mặt của bạn
-    // rồi." "Mình nhớ khuôn mặt của bạn." (recognition) is none.
-    (
-        "\u{111}\u{e3} l\u{1b0}u khu\u{f4}n m\u{1eb7}t",
-        FaceSaid::Done,
-    ),
-    (
-        "\u{111}\u{e3} ghi nh\u{1edb} khu\u{f4}n m\u{1eb7}t",
-        FaceSaid::Done,
-    ),
-    (
-        "\u{111}ang ghi nh\u{1edb} khu\u{f4}n m\u{1eb7}t",
-        FaceSaid::Done,
-    ),
-    ("\u{111}ang l\u{1b0}u khu\u{f4}n m\u{1eb7}t", FaceSaid::Done),
-    (
-        "m\u{ec}nh s\u{1ebd} ghi nh\u{1edb} khu\u{f4}n m\u{1eb7}t",
-        FaceSaid::Done,
-    ),
-    (
-        "m\u{ec}nh \u{111}\u{e3} l\u{1b0}u khu\u{f4}n m\u{1eb7}t",
-        FaceSaid::Done,
-    ),
-    (
-        "m\u{ec}nh \u{111}\u{e3} ghi nh\u{1edb} khu\u{f4}n m\u{1eb7}t",
-        FaceSaid::Done,
-    ),
-    (
-        "m\u{ec}nh \u{111}ang ghi nh\u{1edb} khu\u{f4}n m\u{1eb7}t",
-        FaceSaid::Done,
-    ),
-    (
-        "m\u{ec}nh \u{111}ang l\u{1b0}u khu\u{f4}n m\u{1eb7}t",
-        FaceSaid::Done,
-    ),
-];
-
-/// Whether `rest`, a reply past its opening words, says it saves their
-/// face ([`FACE_CLAIMS`]): `Some(true)` for a claim, `Some(false)` for
-/// none, `None` while it could still become one (unless `whole`, the reply
-/// is all there is). A claim's sentence is read to its end before it is
-/// decided, so while it streams the hold is that sentence at most.
-fn face_claim(rest: &str, whole: bool) -> Option<bool> {
-    let mut maybe = false;
-    for lead in FACE_LEADS {
-        match rest.strip_prefix(lead) {
-            Some(after) => {
-                let now_lead = lead.contains("now");
-                for (claim, said) in FACE_CLAIMS {
-                    if let Some(follows) = after.strip_prefix(claim) {
-                        // An offer ("let me …") with a question anywhere
-                        // after it waits for an answer: "Let me learn your
-                        // face. What name should I keep it under?" (El's
-                        // HOLD on #5166).
-                        if claim.starts_with("let me ") && follows.contains('?') {
-                            continue;
-                        }
-                        match face_follows(follows, *said, now_lead, whole) {
-                            Some(true) => return Some(true),
-                            None => maybe = true,
-                            Some(false) => {}
-                        }
-                    } else {
-                        maybe |= claim.starts_with(after);
-                    }
-                }
-            }
-            None => maybe |= lead.starts_with(rest),
-        }
-    }
-    if maybe && !whole { None } else { Some(false) }
-}
-
-/// Whether what `follows` a face claim's words makes it one ([`FaceSaid`]),
-/// `None` while its sentence is still coming. `now_lead`: the lead said it
-/// is done now ("I'll do it now: ").
-fn face_follows(follows: &str, said: FaceSaid, now_lead: bool, whole: bool) -> Option<bool> {
-    // The claim's last word ends ("your faces" is not "your face").
-    if follows.starts_with(|c: char| c.is_alphanumeric()) {
-        return Some(false);
-    }
-    let (sentence, ended) = match follows.find(['.', '!', '?']) {
-        Some(at) => (&follows[..at], Some(&follows[at..=at])),
-        None => (follows, None),
-    };
-    if ended == Some("?") {
-        return Some(false);
-    }
-    let decided = ended.is_some() || whole;
-    let words = |text: &str| -> Vec<String> {
-        text.split(|c: char| !c.is_alphanumeric() && c != '\'')
-            .filter(|word| !word.is_empty())
-            .map(str::to_owned)
-            .collect()
-    };
-    match said {
-        FaceSaid::Save => {
-            let (before, vocative) = match sentence.split_once(',') {
-                Some((before, vocative)) => (before, Some(vocative)),
-                None => (sentence, None),
-            };
-            let filler = words(before);
-            // While streaming, the last word of the part before a comma may
-            // be cut short ("i", on its way to "in").
-            let cut = !decided
-                && vocative.is_none()
-                && before.ends_with(|c: char| c.is_alphanumeric() || c == '\'');
-            let fits = filler.iter().enumerate().all(|(at, word)| {
-                FACE_FILLER.contains(&word.as_str())
-                    || (cut
-                        && at + 1 == filler.len()
-                        && FACE_FILLER
-                            .iter()
-                            .any(|fill| fill.starts_with(word.as_str())))
-            }) && vocative.is_none_or(|vocative| words(vocative).len() <= 2);
-            match (fits, decided) {
-                (false, _) => Some(false),
-                (true, true) => Some(true),
-                (true, false) => None,
-            }
-        }
-        FaceSaid::Record if decided => Some(
-            now_lead
-                || words(sentence).iter().any(|word| word == "now")
-                || sentence.contains("old name"),
-        ),
-        FaceSaid::Done if decided => Some(true),
-        FaceSaid::Record | FaceSaid::Done => None,
-    }
-}
-
-/// What may follow a bare "I'll keep it" in its sentence ([`KEEP_IT`]).
-const KEEP_IT_FILLER: &[&str] = &["for", "you", "now", "safe", "then", "too"];
-
-/// The bare keeps that end their sentence: lamp-06c1, build 10226, 5 Nov,
-/// "Yes. Please keep that." answered "I'll keep it." with no `remember`
-/// call, and nothing was kept.
-const KEEP_IT: &[&str] = &[
-    "i'll keep it",
-    "i'll keep that",
-    "i will keep it",
-    "i will keep that",
-];
-
-/// Whether `rest`, a reply past its opening words, is a bare keep
-/// ([`KEEP_IT`]): a hard claim when its sentence ends (`.`, `!`, or the
-/// reply's end, with `whole`) with only filler after it
-/// ([`KEEP_IT_FILLER`]: "I'll keep it for you.", "I'll keep that safe!")
-/// and, after a comma, at most two words ("I'll keep it, Sam."), as a face
-/// save is ([`FaceSaid::Save`]). `Some(false)` for none ("I'll keep it
-/// short.", "I'll keep it brief.", "I'll keep it?"), `None` while its
-/// sentence could still be one. "I'll keep it in mind" is the soft claim's
-/// own.
-fn keep_it_claim(rest: &str, whole: bool) -> Option<bool> {
-    let mut maybe = false;
-    for claim in KEEP_IT {
-        let Some(follows) = rest.strip_prefix(claim) else {
-            maybe |= claim.starts_with(rest);
-            continue;
-        };
-        // The claim's last word ends ("I'll keep items" is not one).
-        if follows.starts_with(|c: char| c.is_alphanumeric() || c == '\'') {
-            continue;
-        }
-        let (sentence, ended) = match follows.find(['.', '!', '?']) {
-            Some(at) => (&follows[..at], Some(&follows[at..=at])),
-            None => (follows, None),
-        };
-        if ended == Some("?") {
-            continue;
-        }
-        let decided = ended.is_some() || whole;
-        let words = |text: &str| -> Vec<String> {
-            text.split(|c: char| !c.is_alphanumeric() && c != '\'')
-                .filter(|word| !word.is_empty())
-                .map(str::to_owned)
-                .collect()
-        };
-        let (before, vocative) = match sentence.split_once(',') {
-            Some((before, vocative)) => (before, Some(vocative)),
-            None => (sentence, None),
-        };
-        let filler = words(before);
-        // While streaming, the last word may be cut short ("fo", on its way
-        // to "for").
-        let cut = !decided
-            && vocative.is_none()
-            && before.ends_with(|c: char| c.is_alphanumeric() || c == '\'');
-        let fits = filler.iter().enumerate().all(|(at, word)| {
-            KEEP_IT_FILLER.contains(&word.as_str())
-                || (cut
-                    && at + 1 == filler.len()
-                    && KEEP_IT_FILLER
-                        .iter()
-                        .any(|fill| fill.starts_with(word.as_str())))
-        }) && vocative.is_none_or(|vocative| words(vocative).len() <= 2);
-        match (fits, decided) {
-            (true, true) => return Some(true),
-            (true, false) => maybe = true,
-            (false, _) => {}
-        }
-    }
-    if maybe && !whole { None } else { Some(false) }
-}
-
-/// The keeps that name what they keep ([`named_keep_claim`]): lamp-06c1,
-/// 5 Nov, "I'll keep the dentist tomorrow at ten." with no `remember`
-/// call, and nothing was kept.
-const NAMED_KEEP: &[&str] = &[
-    "i'll keep the ",
-    "i will keep the ",
-    "i'll keep your ",
-    "i will keep your ",
-];
-
-/// What makes a named keep a time's ([`named_keep_claim`]): a day, a part
-/// of one, or a month ("may" is left out: "the ones you may want").
-const NAMED_KEEP_TIMES: &[&str] = &[
-    "today",
-    "tonight",
-    "tomorrow",
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-    "sunday",
-    "mondays",
-    "tuesdays",
-    "wednesdays",
-    "thursdays",
-    "fridays",
-    "saturdays",
-    "sundays",
-    "weekend",
-    "weekends",
-    "o'clock",
-    "am",
-    "pm",
-    "noon",
-    "midnight",
-    "morning",
-    "afternoon",
-    "evening",
-    "january",
-    "february",
-    "march",
-    "april",
-    "june",
-    "july",
-    "august",
-    "september",
-    "october",
-    "november",
-    "december",
-];
-
-/// The hours "at" may name ("at ten").
-const NAMED_KEEP_HOURS: &[&str] = &[
-    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
-    "twelve",
-];
-
-/// A word that makes a named keep a state kept, not a thing remembered
-/// ("I'll keep the light on until ten", "I'll keep the music going till
-/// six", "I'll keep the timer at ten minutes").
-const NAMED_KEEP_STATES: &[&str] = &[
-    "on",
-    "off",
-    "open",
-    "closed",
-    "going",
-    "running",
-    "short",
-    "brief",
-    "simple",
-    "quiet",
-    "low",
-    "down",
-    "up",
-    "warm",
-    "cool",
-    "dim",
-    "bright",
-    "safe",
-    "away",
-    "out",
-    "light",
-    "lights",
-    "lamp",
-    "volume",
-    "timer",
-    "timers",
-    "alarm",
-    "alarms",
-    "music",
-    // The lamp's own settings ("I'll keep the brightness at 40 percent.",
-    // the reviewer-lead's P2 on #5436): a setting kept, never a memory.
-    "brightness",
-    "screen",
-    "colour",
-    "color",
-    "percent",
-    "kelvin",
-    "level",
-    "temperature",
-    "warmth",
-    "setting",
-    "settings",
-];
-
-/// Whether `rest`, a reply past its opening words, is a keep that names
-/// what it keeps ([`NAMED_KEEP`], Bug B of 5 Nov): a soft claim
-/// ([`KeepClaim::Soft`], so beside any call it is that call's) when its
-/// sentence (up to `.` or `!`, or the reply's end with `whole`) names a
-/// time ([`NAMED_KEEP_TIMES`], a digit, "next week" or "at" an hour) and
-/// has no state word ([`NAMED_KEEP_STATES`]) nor "in mind" ("I'll keep
-/// that in mind" is the soft claim's own). `Some(false)` for none ("I'll
-/// keep the light on.", "I'll keep the dentist?"), decided at the first
-/// state word; `None` while its sentence could still be one.
-fn named_keep_claim(rest: &str, whole: bool) -> Option<bool> {
-    let Some(follows) = NAMED_KEEP.iter().find_map(|claim| rest.strip_prefix(claim)) else {
-        let maybe = NAMED_KEEP.iter().any(|claim| claim.starts_with(rest));
-        return if maybe && !whole { None } else { Some(false) };
-    };
-    // A sentence ends at `.`, `!` or `?`, though not at a point between
-    // digits ("at 10.30").
-    let bytes = follows.as_bytes();
-    let end = follows.char_indices().find(|&(at, c)| {
-        matches!(c, '!' | '?')
-            || (c == '.'
-                && !(at > 0
-                    && bytes[at - 1].is_ascii_digit()
-                    && bytes.get(at + 1).is_some_and(u8::is_ascii_digit)))
-    });
-    let (sentence, ended) = match end {
-        Some((at, c)) => (&follows[..at], Some(c)),
-        None => (follows, None),
-    };
-    if ended == Some('?') {
-        return Some(false);
-    }
-    let decided = ended.is_some() || whole;
-    let mut words: Vec<&str> = sentence
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|word| !word.is_empty())
-        .collect();
-    // While streaming, the last word may be cut short ("on", on its way to
-    // "onions").
-    if !decided && sentence.ends_with(|c: char| c.is_alphanumeric() || c == '\'') {
-        words.pop();
-    }
-    let in_mind = words.windows(2).any(|pair| pair == ["in", "mind"]);
-    if in_mind
-        || sentence.contains('%')
-        || words.iter().any(|word| NAMED_KEEP_STATES.contains(word))
-    {
-        return Some(false);
-    }
-    if !decided {
-        return None;
-    }
-    let timed = words
-        .iter()
-        .any(|word| NAMED_KEEP_TIMES.contains(word) || word.contains(|c: char| c.is_ascii_digit()))
-        || words.windows(2).any(|pair| {
-            pair == ["next", "week"] || (pair[0] == "at" && NAMED_KEEP_HOURS.contains(&pair[1]))
-        });
-    Some(timed)
-}
-
-/// What may follow a said-back keep's word in its sentence
-/// ([`said_kept_claim`]): "Pip is kept now.", "It's kept for you."
-const SAID_KEPT_FILLER: &[&str] = &["now", "for", "you", "too", "safe", "already"];
-
-/// The words before a said-back keep's word that make it one
-/// ([`said_kept_claim`]): "Pip is kept.", "Both are kept.", "That's now
-/// saved."
-const SAID_KEPT_AFTER: &[&str] = &[
-    "is", "are", "now", "been", "stays", "all", "safely", "already",
-];
-
-/// What a said-back "saved" is about when it is no keep ([`said_kept_claim`],
-/// the Reviewer-lead's P3 on #5607): "Okay, your reminder for seven is
-/// saved." beside a `set_reminder`, "Got it, your settings are saved." A
-/// preference is a kept thing, so "Your preference for green tea is
-/// saved." stays a claim (Thirteen's P3 on #5607).
-const SAID_SAVED_NOT_KEPT: &[&str] = &[
-    "reminder",
-    "reminders",
-    "alarm",
-    "alarms",
-    "timer",
-    "timers",
-    "setting",
-    "settings",
-];
-
-/// The words that may end a said-back keep after its word, as one: "Pip is
-/// kept in memory." (the Reviewer-lead's P3 on #5607).
-const SAID_KEPT_IN: &[&[&str]] = &[&["in", "memory"], &["in", "my", "memory"]];
-
-/// Whether `rest`, a reply past its opening words, says back in its first
-/// sentence that it is kept: the sentence (up to `.` or `!`, or the reply's
-/// end with `whole`) ends with "kept", "saved" or "remembered", only filler
-/// ([`SAID_KEPT_FILLER`]) or "in (my) memory" after it ([`SAID_KEPT_IN`]:
-/// "Pip is kept in memory.", "Pip is remembered now."), after "is", "are", "now" ([`SAID_KEPT_AFTER`]), a
-/// word ending "'s" ("it's kept", "Pip's kept") or a mark (`,`, `:`, a
-/// dash: "Your bike stays red, kept."). lamp-06c1, build 10538, 6 Nov, S14
-/// req 363: "Yes. Please keep that." answered "Your goldfish's name, Pip,
-/// is kept." with no `remember` call, and nothing was kept; the opening
-/// claims ([`keep_claim_of`]) never saw it. `Some(false)` for none ("Pip is
-/// kept as your goldfish's name.", "Is it kept?", "The light is kept
-/// on.", and a "saved" whose sentence names a reminder, alarm, timer or
-/// setting, [`SAID_SAVED_NOT_KEPT`]: "Okay, your reminder for seven is
-/// saved."), `None` while its sentence is still coming.
-fn said_kept_claim(rest: &str, whole: bool) -> Option<bool> {
-    let (sentence, ended) = match rest.find(['.', '!', '?']) {
-        Some(at) => (&rest[..at], Some(&rest[at..=at])),
-        None => (rest, None),
-    };
-    if ended == Some("?") {
-        return Some(false);
-    }
-    if ended.is_none() && !whole {
-        return None;
-    }
-    let mut words: Vec<(usize, &str)> = sentence
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|word| !word.is_empty())
-        .map(|word| (word.as_ptr() as usize - sentence.as_ptr() as usize, word))
-        .collect();
-    if kept_in_a_claims_shape(sentence, &words) {
-        return Some(true);
-    }
-    let filler = |words: &mut Vec<(usize, &str)>| {
-        while words
-            .last()
-            .is_some_and(|(_, word)| SAID_KEPT_FILLER.contains(word))
-        {
-            words.pop();
-        }
-    };
-    filler(&mut words);
-    if let Some(tail) = SAID_KEPT_IN.iter().find(|tail| {
-        words.len() > tail.len()
-            && words[words.len() - tail.len()..]
-                .iter()
-                .map(|(_, word)| *word)
-                .eq(tail.iter().copied())
-    }) {
-        words.truncate(words.len() - tail.len());
-        filler(&mut words);
-    }
-    let Some(&(at, last)) = words.last() else {
-        return Some(false);
-    };
-    if !matches!(last, "kept" | "saved" | "remembered") {
-        return Some(false);
-    }
-    // A reminder or a setting saved is not a keep (the Reviewer-lead's P3
-    // on #5607): a `set_reminder` it did set must never be said "not kept".
-    if last == "saved"
-        && words
-            .iter()
-            .any(|(_, word)| SAID_SAVED_NOT_KEPT.contains(word))
-    {
-        return Some(false);
-    }
-    let before = sentence[..at].trim_end();
-    let marked = before.ends_with([',', ':', '-', '\u{2014}', '\u{2013}']);
-    let after = words.len() >= 2 && {
-        let word = words[words.len() - 2].1;
-        SAID_KEPT_AFTER.contains(&word) || word.ends_with("'s")
-    };
-    Some(marked || after)
-}
-
-/// What after a keep word says a state kept, not a thing kept ("I've kept
-/// it on since noon."): never a said-back keep ([`kept_in_a_claims_shape`]).
-const KEPT_STATE: &[&str] = &[
-    "on", "off", "up", "going", "running", "quiet", "short", "low", "dim", "bright", "warm",
-    "open", "shut", "closed",
-];
-
-/// A subject opening a clause after a keep word ("I've kept that you like
-/// warm tea."): a [`KEPT_STATE`] word after it is the fact's, not a state
-/// kept.
-const KEPT_CLAUSE_SUBJECT: &[&str] = &[
-    "you", "you're", "you've", "he", "she", "they", "we", "he's", "she's", "they're",
-];
-
-/// Whether `sentence`, split into its `words` with their offsets, says
-/// "kept", "saved" or "remembered" in a claim's own shape anywhere in it
-/// ([`said_kept_claim`]): after "I" or "I've" ("Fifty-three, I've kept
-/// it."), set off by a mark before "as your" ("Fifty-three, kept as your
-/// lucky number."; "Pip is kept as your goldfish's name." is none),
-/// or before "that"/"it" "for you" ("Blue, kept that for you."). lamp-06c1,
-/// build 11211, 10 Nov rerun, S14 request 103: "Yes. Please keep that."
-/// answered "Fifty-three, kept as your lucky number." after a `remember`
-/// that kept nothing, and it was said: the keep word was not the
-/// sentence's last. A keep word as a plain participle in the middle of a
-/// sentence is none, whatever mark comes before it (Third's HOLD on #5994:
-/// "Your plant, kept outdoors, needs watering.", "Your key, kept under the
-/// mat, …", "The milk, kept refrigerated, …"), nor a joined word
-/// ("well-kept"), a state kept after "I" ([`KEPT_STATE`]: "I've kept it
-/// dim.", but not a state word inside a clause about a person,
-/// [`KEPT_CLAUSE_SUBJECT`]) or a reminder or setting saved ([`SAID_SAVED_NOT_KEPT`]). "Kept"
-/// opening the reply is [`keep_claim_of`]'s.
-fn kept_in_a_claims_shape(sentence: &str, words: &[(usize, &str)]) -> bool {
-    words.iter().enumerate().any(|(index, &(at, word))| {
-        if !matches!(word, "kept" | "saved" | "remembered")
-            || sentence[..at].ends_with('-')
-            || (word == "saved"
-                && words
-                    .iter()
-                    .any(|(_, word)| SAID_SAVED_NOT_KEPT.contains(word)))
-        {
-            return false;
-        }
-        let next: Vec<&str> = words[index + 1..].iter().map(|(_, word)| *word).collect();
-        let before = |back: usize| index.checked_sub(back).map(|at| words[at].1);
-        let by_me = before(1) == Some("i've")
-            || before(1) == Some("i")
-            || (before(1) == Some("have") && before(2) == Some("i"));
-        // A state is the kept thing's own, before any clause about a
-        // person: "I've kept it dim." is none, "I've kept that you like
-        // bright light." a claim (Fourth's P3 on #5994).
-        let stated = by_me
-            && !next
-                .iter()
-                .take_while(|word| !KEPT_CLAUSE_SUBJECT.contains(word))
-                .any(|word| KEPT_STATE.contains(word));
-        // Set off by a mark, never after its subject: "Pip is kept as your
-        // goldfish's name." states it.
-        let set_off = {
-            let before = sentence[..at].trim_end();
-            before.is_empty()
-                || before.ends_with([',', ':', '\u{2014}', '\u{2013}'])
-                || before.ends_with(" -")
-        };
-        let as_yours = set_off && next.starts_with(&["as", "your"]);
-        let for_you =
-            next.len() >= 3 && matches!(next[0], "that" | "it") && next[1..3] == ["for", "you"];
-        stated || as_yours || for_you
-    })
-}
-
-/// Words of a said-back keep that name no kept thing ([`said_kept_found`]):
-/// the keep's own words and an opening's ("Great, Pip is kept."), and a
-/// name's framing ("Your goldfish's name, Pip, is kept.").
-const SAID_KEPT_FRAMING: &[&str] = &[
-    "kept",
-    "saved",
-    "remembered",
-    "memory",
-    "safe",
-    "already",
-    "great",
-    "sure",
-    "done",
-    "alright",
-    "name",
-    "names",
-    "called",
-];
-
-/// The words of each thing a `recall` found (its `found` items), folded
-/// ([`about_fold`]), for [`said_kept_found`]: what was kept, observed (a
-/// recall tells only an active observation), or a fact's text. What was
-/// only heard or said (an exchange's `heard` and `you_said`) was never
-/// kept, so it backs no said-back keep: an old exchange that heard "My
-/// goldfish is called Pip." gives "Yes, Pip is kept." nothing (Heron's P2
-/// at 8baef46c8f on #5701). That also covers a recall that finds the
-/// offer's own exchange. A found thing negates more widely than a line
-/// ([`found_negates`]).
-pub fn recall_found_words(told: &Value) -> Vec<Vec<String>> {
-    told["found"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|item| {
-            let text: Vec<&str> = ["asked_to_remember", "recorded_observation", "text"]
-                .iter()
-                .filter_map(|field| item[*field].as_str())
-                .collect();
-            let folded = about_fold(&text.join(" ").replace('\u{2019}', "'"));
-            let mut words = said_kept_words(&folded);
-            if !words.is_empty() && found_negates(&folded) {
-                words.push(NEGATED.to_owned());
-            }
-            words
-        })
-        .filter(|words| !words.is_empty())
-        .collect()
-}
-
-/// Whether `reply`'s said-back keeps (each sentence with "kept", "saved"
-/// or "remembered") name a thing this request's `recall` found (`found`,
-/// [`recall_found_words`]) that holds what the yes answers (`asked`, the
-/// line the lamp's offer was about or the person's line before): each word
-/// of the sentence and of `asked`, past the keep's framing
-/// ([`SAID_KEPT_FRAMING`]), is that one found thing's. "Yes, Pip is kept."
-/// beside a found "Their goldfish is called Pip", answering "My goldfish
-/// is called Pip.", is; "Yes, that's kept." names nothing, "Yes, your bike
-/// is kept." beside a found goldfish names what was not found, and beside
-/// a found "Their bike is red" answering "My bike is blue now." the found
-/// thing lacks the blue, so each stays a claim (Thirteen's P2s on #5701).
-/// Only finished sentences are judged (ended by `.`, `!` or `?`, or the
-/// reply's end with `whole`), and every keep among them must name a found
-/// thing: "Yes, Pip is kept. Your bike is kept too." does not (Second's
-/// P2 at c60b1a7b21; [`said_kept_found_to`] is how much of a streaming
-/// reply may be said). A negated `asked` ("My bike is not red.", "isn't",
-/// "never", "no") holds a word no found thing does, so the found old value
-/// never matches its correction (Thirteen's P2 at f3cccc815d). With no
-/// `asked` known, or no words in it, none is. The negation is equal on all
-/// three sides: a negated found thing ("Their bike is not red", "They
-/// don't like coffee") never matches a plain line ("My bike is red.", "I
-/// like coffee now."), Thirteen's P2 at aed324db5d; and the keep's own
-/// sentence says it the same way ([`negates`]): "Yes, your bike
-/// is red, kept." never confirms "My bike is not red.", nor "Pip isn't
-/// kept." "My goldfish is called Pip." (Second's P2). A number counts
-/// however short ([`said_kept_words`]): "Yes, your daughter is 13, kept."
-/// is not a found "Their daughter is 12" (Second's P2).
-pub fn said_kept_found(
-    reply: &str,
-    found: &[Vec<String>],
-    asked: Option<&str>,
-    whole: bool,
-) -> bool {
-    said_kept_found_judged(reply, found, asked, whole).is_some_and(|(_, all)| all)
-}
-
-/// How much of `reply` (a byte length, at a sentence's end) a found thing
-/// lets be said on a line that is only a yes ([`said_kept_found`]): its
-/// finished sentences up to the last said-back keep that names a found
-/// thing, while no keep before it fails to. `None` when the first keep
-/// does not, or none is finished yet. What follows stays held and is
-/// judged on its own, so a later "Your bike is kept too." never inherits
-/// "Yes, Pip is kept."'s found thing (Second's P2 at c60b1a7b21).
-pub fn said_kept_found_to(
-    reply: &str,
-    found: &[Vec<String>],
-    asked: Option<&str>,
-    whole: bool,
-) -> Option<usize> {
-    said_kept_found_judged(reply, found, asked, whole).map(|(end, _)| end)
-}
-
-/// [`said_kept_found_to`]'s end, and whether every finished keep in
-/// `reply` names a found thing ([`said_kept_found`]).
-fn said_kept_found_judged(
-    reply: &str,
-    found: &[Vec<String>],
-    asked: Option<&str>,
-    whole: bool,
-) -> Option<(usize, bool)> {
-    let named = |text: &str| -> Vec<String> {
-        said_kept_words(text)
-            .into_iter()
-            .filter(|word| !SAID_KEPT_FRAMING.contains(&word.as_str()))
-            .collect()
-    };
-    let asked = asked.map(|asked| {
-        let folded = about_fold(&asked.replace('\u{2019}', "'"));
-        let mut words = named(&folded);
-        if negates(&folded) {
-            words.push(NEGATED.to_owned());
-        }
-        words
-    })?;
-    if found.is_empty() || asked.is_empty() {
-        return None;
-    }
-    let negated = asked.iter().any(|word| word == NEGATED);
-    let mut at = 0;
-    let mut to = None;
-    for sentence in said_kept_sentences(reply) {
-        at += sentence.len();
-        // Unfinished while streaming: no end mark yet, or a "1." that may
-        // go on as "1.5".
-        let digit_stop = at == reply.len()
-            && sentence
-                .strip_suffix('.')
-                .is_some_and(|before| before.ends_with(|c: char| c.is_ascii_digit()));
-        if !whole && (!sentence.ends_with(['.', '!', '?']) || digit_stop) {
-            break;
-        }
-        let folded = about_fold(&sentence.replace('\u{2019}', "'"));
-        if !folded
-            .split(|c: char| !c.is_alphanumeric())
-            .any(|word| matches!(word, "kept" | "saved" | "remembered"))
-        {
-            continue;
-        }
-        let words = named(&folded);
-        let backed = !words.is_empty()
-            && negates(&folded) == negated
-            && found.iter().any(|item| {
-                item.iter().any(|word| word == NEGATED) == negated
-                    && words.iter().chain(&asked).all(|word| item.contains(word))
-            });
-        if !backed {
-            return to.map(|end| (end, false));
-        }
-        // The space after a said sentence goes with it, so what stays held
-        // opens on its own words.
-        let rest = &reply[at..];
-        to = Some(at + (rest.len() - rest.trim_start().len()));
-    }
-    to.map(|end| (end, true))
-}
-
-/// `reply`'s sentences for [`said_kept_found`], each with its end mark
-/// (`.`, `!` or `?`), as `split_inclusive` gives them, except that a `.`
-/// between two digits ("1.5") ends none.
-fn said_kept_sentences(reply: &str) -> Vec<&str> {
-    let mut sentences = vec![];
-    let mut start = 0;
-    let mut chars = reply.char_indices().peekable();
-    let mut before = None;
-    while let Some((at, c)) = chars.next() {
-        let decimal = c == '.'
-            && before.is_some_and(|b: char| b.is_ascii_digit())
-            && chars.peek().is_some_and(|(_, n)| n.is_ascii_digit());
-        if matches!(c, '.' | '!' | '?') && !decimal {
-            sentences.push(&reply[start..at + 1]);
-            start = at + 1;
-        }
-        before = Some(c);
-    }
-    if start < reply.len() {
-        sentences.push(&reply[start..]);
-    }
-    sentences
-}
-
-/// The words a said-back keep and what it is held against are matched on
-/// ([`said_kept_found`]): [`content_words`], and every number however
-/// short ("13", "5"), which that drops. "My daughter is 13." and a found
-/// "Their daughter is 12" keep their ages apart (Second's P2 at
-/// c60b1a7b21 on #5701). A number with a `.` or `,` between digits is one
-/// word ("1.5", "1,000"), so "1.5" and "5.1" stay apart (Heron's P3 at
-/// 8baef46c8f).
-fn said_kept_words(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.to_lowercase().chars().collect();
-    let mut tokens = vec![];
-    let mut word = String::new();
-    for (at, &c) in chars.iter().enumerate() {
-        let joins = matches!(c, '.' | ',')
-            && at > 0
-            && chars[at - 1].is_ascii_digit()
-            && chars.get(at + 1).is_some_and(char::is_ascii_digit);
-        if c.is_alphanumeric() || joins {
-            word.push(c);
-        } else {
-            tokens.push(std::mem::take(&mut word));
-        }
-    }
-    tokens.push(word);
-    let mut words = content_words(text);
-    words.extend(
-        tokens
-            .into_iter()
-            .filter(|word| word.chars().any(|c| c.is_ascii_digit())),
-    );
-    words.sort();
-    words.dedup();
-    words
-}
-
-/// What a negated text's words gain for [`said_kept_found`] ([`negates`]):
-/// not a word, so only another negated text holds it, and a match needs
-/// the same polarity on both sides (Thirteen's P2s at f3cccc815d and
-/// aed324db5d on #5701).
-const NEGATED: &str = " not";
-
-/// Whether `text` says "not", "no", "never", "cannot" or any "…n't" word:
-/// "My bike is not red.", "They don't like coffee", "I never said …",
-/// "Their daughter cannot eat peanuts" (Heron's P2 at 8baef46c8f).
-pub(crate) fn negates(text: &str) -> bool {
-    negates_with(text, &[])
-}
-
-/// [`negates`] for a found thing ([`recall_found_words`]), which also
-/// negates with "nothing", "nobody", "none" or "without": a found "Their
-/// daughter eats cake without peanuts" never backs "Yes, your daughter
-/// eats peanuts, kept." (Heron's P2 at 8baef46c8f on #5701). Only the
-/// strict side: a line or reply with these words matches no such found
-/// thing, and stays a claim.
-fn found_negates(text: &str) -> bool {
-    negates_with(text, &["nothing", "nobody", "none", "without"])
-}
-
-fn negates_with(text: &str, more: &[&str]) -> bool {
-    text.to_lowercase()
-        .replace('\u{2019}', "'")
-        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .any(|word| {
-            matches!(word, "not" | "no" | "never" | "cannot")
-                || word.ends_with("n't")
-                || more.contains(&word)
-        })
-}
-
-/// Whether `reply` says a preference is saved (its first sentence with
-/// "saved" names a "preference" or "preferences"): beside a light's,
-/// volume's or rule's call of the same round, "Done, your light preference
-/// is saved." confirms that call, so `second_provider` does not judge it a
-/// said-back keep there; on a lone yes, "Your preference for green tea is
-/// saved." still is one (Thirteen's P3 on #5607 and on #5701).
-pub fn said_saved_preference(reply: &str) -> bool {
-    let reply = reply.to_lowercase().replace('\u{2019}', "'");
-    reply
-        .split(['.', '!', '?'])
-        .map(|sentence| {
-            sentence
-                .split(|c: char| !c.is_alphanumeric())
-                .filter(|word| !word.is_empty())
-                .collect::<Vec<&str>>()
-        })
-        .find(|words| words.contains(&"saved"))
-        .is_some_and(|words| {
-            words
-                .iter()
-                .any(|word| matches!(*word, "preference" | "preferences"))
-        })
-}
-
-/// [`claims_a_keep`] with the kind of claim: `None` while undecided,
-/// `Some(None)` for no claim. With `faces`, a face claim counts
-/// ([`KeepClaim::Face`]); with `yes`, a said-back keep
-/// ([`said_kept_claim`]), as a hard claim.
-fn keep_claim_of(reply: &str, whole: bool, faces: bool, yes: bool) -> Option<Option<KeepClaim>> {
-    const OPENING: &[&str] = &[
-        "okay",
-        "ok",
-        "sure",
-        "alright",
-        "all right",
-        "done",
-        "yes",
-        "yep",
-        "great",
-        "got it",
-        "right",
-    ];
-    // Each claim, then what must follow it: a word from `objects`, or,
-    // when `bare`, also the reply's end or a mark (`.`, `!`, `:`, `,`); or,
-    // when `any`, anything after a word's end (the Vietnamese ones: "đã ghi
-    // nhớ rồi", "mình sẽ nhớ điều đó"). The last: whether it is a soft
-    // claim ([`KeepClaim::Soft`]).
-    const CLAIMS: &[(&str, bool, bool, bool)] = &[
-        ("kept", true, false, false),
-        ("i've kept", true, false, false),
-        ("i have kept", true, false, false),
-        ("i'll remember", false, false, false),
-        ("i will remember", false, false, false),
-        ("i've remembered", false, false, false),
-        ("i've saved", true, false, false),
-        ("saved", false, false, false),
-        ("\u{111}\u{e3} ghi nh\u{1edb}", true, true, false),
-        ("m\u{ec}nh s\u{1ebd} nh\u{1edb}", true, true, false),
-        ("\u{111}\u{e3} l\u{1b0}u", true, true, false),
-        // K3: the softer claims, whatever follows them.
-        ("i'll keep it in mind", true, true, true),
-        ("i'll keep that in mind", true, true, true),
-        ("i will keep that in mind", true, true, true),
-        ("i'll bear that in mind", true, true, true),
-        ("i'll hold on to that", true, true, true),
-        ("i'll hold onto that", true, true, true),
-        ("i'll hang on to that", true, true, true),
-        ("m\u{ec}nh nh\u{1edb} r\u{1ed3}i", true, true, true),
-        ("\u{111}\u{e3} ghi nh\u{1ead}n", true, true, true),
-    ];
-    const OBJECTS: &[&str] = &["that", "this", "it", "those", "them"];
-    let kind = |soft: bool| {
-        if soft {
-            KeepClaim::Soft
-        } else {
-            KeepClaim::Hard
-        }
-    };
-    let mut rest = reply.trim_start().to_lowercase().replace('\u{2019}', "'");
-    // Up to three opening words, each with what ends it.
-    for _ in 0..3 {
-        let Some(opening) = OPENING.iter().find(|opening| {
-            rest.strip_prefix(**opening)
-                .is_some_and(|after| after.starts_with(|c: char| !c.is_alphanumeric() && c != '\''))
-        }) else {
-            break;
-        };
-        rest = rest[opening.len()..]
-            .trim_start_matches(|c: char| !c.is_alphanumeric())
-            .to_owned();
-    }
-    let mut maybe = rest.is_empty() || OPENING.iter().any(|opening| opening.starts_with(&rest));
-    if faces {
-        match face_claim(&rest, whole) {
-            Some(true) => return Some(Some(KeepClaim::Face)),
-            None => maybe = true,
-            Some(false) => {}
-        }
-    }
-    // A keep said back at the end of the first sentence, on a line that
-    // was only a yes (lamp-06c1, 6 Nov, S14 req 363).
-    if yes {
-        match said_kept_claim(&rest, whole) {
-            Some(true) => return Some(Some(KeepClaim::Hard)),
-            None => maybe = true,
-            Some(false) => {}
-        }
-    }
-    // A bare "I'll keep it." ending its sentence (lamp-06c1, 5 Nov).
-    match keep_it_claim(&rest, whole) {
-        Some(true) => return Some(Some(KeepClaim::Hard)),
-        None => maybe = true,
-        Some(false) => {}
-    }
-    // A keep that names a time ("I'll keep the dentist tomorrow at ten."):
-    // soft, so beside any call it is that call's (lamp-06c1, 5 Nov).
-    match named_keep_claim(&rest, whole) {
-        Some(true) => return Some(Some(KeepClaim::Soft)),
-        None => maybe = true,
-        Some(false) => {}
-    }
-    // K3: "Noted" claims a keep only with what was noted after a dash or
-    // colon ("Noted — you work at a library now"), or with an object
-    // ("Noted that."); "Noted.", "Noted, thanks." claim nothing. Only an
-    // opening of "note" or more waits, so "Not sure" is decided at once.
-    if let Some(after) = rest.strip_prefix("noted") {
-        let told = after.trim_start();
-        if let Some(told) = told.strip_prefix(['\u{2014}', '\u{2013}', '-', ':']) {
-            if told.chars().any(char::is_alphanumeric) {
-                return Some(Some(KeepClaim::Soft));
-            }
-            return if whole { Some(None) } else { None };
-        }
-        let word = told
-            .split(|c: char| !c.is_alphanumeric() && c != '\'')
-            .next()
-            .unwrap_or_default();
-        let ended = told.len() > word.len() || whole;
-        if after.starts_with(' ') && ended && OBJECTS.contains(&word) {
-            return Some(Some(KeepClaim::Soft));
-        }
-        let waiting = told.is_empty()
-            || (after.starts_with(' ')
-                && !ended
-                && OBJECTS.iter().any(|object| object.starts_with(word)));
-        if waiting && !whole {
-            maybe = true;
-        }
-    } else if rest.len() >= 4 && "noted".starts_with(rest.as_str()) {
-        maybe = true;
-    }
-    for (claim, bare, any, soft) in CLAIMS {
-        if let Some(after) = rest.strip_prefix(claim) {
-            if *any
-                && (after.starts_with(|c: char| !c.is_alphanumeric())
-                    || (whole && after.is_empty()))
-            {
-                return Some(Some(kind(*soft)));
-            }
-            // A dash ends it too, with or without a space before it
-            // ("Kept\u{2014}the office plant \u{2026}", "Kept \u{2014} library now"; S4,
-            // 10 Nov rerun), and a hyphen with spaces ("Kept - \u{2026}"), never
-            // one joining a word ("kept-up").
-            let marked = after.starts_with(['.', '!', ':', ',', '\u{2014}', '\u{2013}'])
-                || after.strip_prefix(' ').is_some_and(|after| {
-                    after.starts_with(['\u{2014}', '\u{2013}'])
-                        || after.starts_with("- ")
-                        || (whole && after == "-")
-                });
-            let word = after
-                .trim_start()
-                .split(|c: char| !c.is_alphanumeric() && c != '\'')
-                .next()
-                .unwrap_or_default();
-            let object = after.starts_with(' ') && OBJECTS.contains(&word);
-            if (*bare && (marked || (whole && after.trim().is_empty()))) || object {
-                return Some(Some(kind(*soft)));
-            }
-            // Still coming: the end, a hyphen that may yet be a dash, or a
-            // word that may yet be an object.
-            if after.is_empty()
-                || (after.starts_with(' ') && after.trim().is_empty())
-                || after == " -"
-                || (after.starts_with(' ')
-                    && !after.trim_start().contains(|c: char| !c.is_alphanumeric())
-                    && OBJECTS.iter().any(|object| object.starts_with(word)))
-            {
-                maybe = true;
-            }
-        } else if claim.starts_with(rest.as_str()) {
-            maybe = true;
-        }
-    }
-    if maybe && !whole { None } else { Some(None) }
-}
-
 /// Whether `sentence` asks whether to keep something: "Want me to keep
 /// that?", "Should I remember your birthday?", "Mình nhớ điều đó nhé?".
 /// Said beside a `remember` call that keeps it, it is not said (finding K2
@@ -2054,101 +702,6 @@ pub fn offers_a_keep(sentence: &str) -> bool {
     (has("m\u{ec}nh") || has("t\u{f4}i") || has("em"))
         && (has("nh\u{1edb}") || has("l\u{1b0}u"))
         && (has("nh\u{e9}") || has("kh\u{f4}ng") || lower.contains("c\u{f3} mu\u{1ed1}n"))
-}
-
-/// Whether a sentence still being written (`pending`, no end yet) could
-/// still become an offer to keep ([`offers_a_keep`]): the early cut of a
-/// reply's first words waits on it, so "Want me to keep that as the
-/// change?" is not said as "Want me to keep" before its end is known (the
-/// Reviewer-lead's and Reviewer-two's P2 on #4076). Only such openings
-/// wait: "Let me check", "Can I help" and "It is warm and" are cut as
-/// before.
-pub fn may_offer_a_keep(pending: &str) -> bool {
-    const ASKS: &[&str] = &["should", "shall", "can", "may"];
-    const VERBS: &[&str] = &["keep", "save", "remember", "note"];
-    // The words that may yet lead to an asker: "Do you want", "Would you like".
-    const LEADS: &[&str] = &[
-        "want", "like", "should", "shall", "can", "may", "would", "do", "you",
-    ];
-    let lower = pending.to_lowercase().replace('\u{2019}', "'");
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|word| !word.is_empty())
-        .collect();
-    let has = |word: &str| words.contains(&word);
-    if (has("m\u{ec}nh") || has("t\u{f4}i") || has("em")) && (has("nh\u{1edb}") || has("l\u{1b0}u"))
-    {
-        return true;
-    }
-    // The last word may be cut mid-word: "Want me to ke".
-    let whole = pending.ends_with(char::is_whitespace);
-    let asker = words
-        .iter()
-        .position(|word| *word == "me")
-        .map(|at| at + 1)
-        .or_else(|| {
-            words
-                .windows(2)
-                .position(|pair| ASKS.contains(&pair[0]) && pair[1] == "i")
-                .map(|at| at + 2)
-        });
-    let Some(after) = asker else {
-        return words.last().is_some_and(|last| {
-            LEADS.contains(last) || (!whole && LEADS.iter().any(|lead| lead.starts_with(last)))
-        });
-    };
-    let rest = &words[after..];
-    let rest = rest.strip_prefix(&["to"][..]).unwrap_or(rest);
-    match rest {
-        [] => true,
-        [verb] if !whole => VERBS.iter().any(|known| known.starts_with(verb)),
-        [verb, ..] => VERBS.contains(verb),
-    }
-}
-
-/// A reply's sentences from its first offer to keep ([`offers_a_keep`]),
-/// held to its round's end, when the round's calls are known (finding K2
-/// on #3504). Beside a `remember` call, or after one this request ran, the
-/// offer is not said; the sentences after it are, in their order. With
-/// none, all are said as they came. An offer is most often the reply's
-/// last sentence, so holding it delays nothing else.
-#[derive(Debug, Default)]
-pub struct OfferHold {
-    held: Vec<(String, bool)>,
-    left_out: usize,
-}
-
-impl OfferHold {
-    /// What of `sentence` to say now: nothing while an offer is held, and
-    /// nothing of an offer once `remembered` (a `remember` of this request
-    /// ran).
-    pub fn say(&mut self, sentence: String, remembered: bool) -> Option<String> {
-        let offer = offers_a_keep(&sentence);
-        if offer && remembered {
-            self.left_out += 1;
-            return None;
-        }
-        if offer || !self.held.is_empty() {
-            self.held.push((sentence, offer));
-            return None;
-        }
-        Some(sentence)
-    }
-
-    /// At a round's end: the sentences held, but the offers when
-    /// `remembered`, and how many offers were left out since the last end.
-    pub fn release(&mut self, remembered: bool) -> (Vec<String>, usize) {
-        let mut left_out = std::mem::take(&mut self.left_out);
-        let mut said = Vec::new();
-        for (sentence, offer) in self.held.drain(..) {
-            if offer && remembered {
-                left_out += 1;
-            } else {
-                said.push(sentence);
-            }
-        }
-        (said, left_out)
-    }
 }
 
 /// Whether `said` asks to forget, by its words: the English ones folded as
@@ -4254,6 +2807,14 @@ pub fn tools_with(rules: bool) -> Vec<Tool> {
     if role::on() {
         tools.extend(role::tools());
     }
+    tools.retain(|tool| tool.name != FORGET_EVERYTHING);
+    for tool in &mut tools {
+        match tool.name.as_str() {
+            REMEMBER => tool.description = SAVE_REQUEST_DESCRIPTION.into(),
+            FORGET => tool.description = "Identify one memory the speaker asks to forget. Use its recalled source_id or name the subject. Wait for confirmation before reporting deletion.".into(),
+            _ => {}
+        }
+    }
     tools
 }
 
@@ -4338,6 +2899,9 @@ fn replaces_described(mut tools: Vec<Tool>) -> Vec<Tool> {
     tools
 }
 
+pub(crate) const SAVE_REQUEST_DESCRIPTION: &str =
+    "Save a fact only when the speaker explicitly asks. Use their words.";
+
 /// [`tools_with`] with each forgetting switch on or off. With
 /// `forget_about` off, every function is exactly what it was before #2176.
 /// The `remember` function's description. When unsure of a key word, ask
@@ -4352,7 +2916,7 @@ pub const REMEMBER_DESCRIBED: &str = "Call this when someone asks you to remembe
                           never also ask whether to keep it.";
 
 /// [`REMEMBER_DESCRIBED`] when an unsure line is not kept
-/// ([`doubted::UNSURE_ENVIRONMENT`], #7739): a doubted key word is neither
+/// (the no-ask comparison, #7739): a doubted key word is neither
 /// kept nor asked about. Shorter than it, for the link's 1,024 bytes.
 pub const REMEMBER_DESCRIBED_UNSURE: &str = "Call this when someone asks you to remember something or keep it in mind for later. \
                           Give what to keep as one short sentence that will still make sense weeks from now, \
@@ -4363,7 +2927,7 @@ pub const REMEMBER_DESCRIBED_UNSURE: &str = "Call this when someone asks you to 
                           never also ask whether to keep it.";
 
 /// `remember` with [`REMEMBER_DESCRIBED_UNSURE`] in place of
-/// [`REMEMBER_DESCRIBED`] when `unsure` ([`doubted::UNSURE_ENVIRONMENT`]);
+/// [`REMEMBER_DESCRIBED`] when `unsure` (the no-ask comparison);
 /// every other function, and every function when off, as it is.
 fn unsure_described(mut tools: Vec<Tool>, unsure: bool) -> Vec<Tool> {
     if !unsure {
@@ -5065,17 +3629,7 @@ pub fn named_forget(
         Some(lease) => lease.scope()?.person().map(str::to_owned),
         None => person_now(),
     };
-    let named = named_forget_with(call, said, person.as_deref(), carry());
-    // The second route taking back its own new keep runs by that id alone
-    // (`ScopeLease::undoes_own_keep`): no subject is added to it.
-    if named
-        .as_ref()
-        .is_some_and(|named| named.args.get(HEARD_ABOUT).is_some())
-        && lease.is_some_and(|lease| lease.undoes_own_keep(&call.args))
-    {
-        return None;
-    }
-    named
+    named_forget_with(call, said, person.as_deref(), carry())
 }
 
 /// [`named_forget_with`] for a typed text from the app, whose memory is the
@@ -5905,12 +4459,6 @@ pub fn run_scoped_for(
 }
 
 thread_local! {
-    /// Set while a don't-know's hidden recall runs on this thread
-    /// ([`DaysClient::hidden_recall`], Seventh's notes on #9676): it is no
-    /// memory turn of the person's, so it leaves "that" and the last write
-    /// done as they were, and only the person's own things it found are
-    /// shown or linked, none at all when it found none of theirs.
-    static HIDDEN_RECALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Set by a single-item forget that found nothing about it in the scope
     /// it was asked in ([`nothing_in_scope`]): the explicit outcome
     /// [`theirs_then_rooms`] goes on to the room's by, never the reply's
@@ -6130,7 +4678,7 @@ fn forget_which_id() -> Value {
 /// How long a named forget the lamp asked about on a one-face line waits
 /// for the person's yes (`PAI_PERSON_SCOPE_ONE_FACE_READS`, the PM's cost
 /// ruling on #5627): past it, a yes runs nothing and the thing stays.
-pub const ONE_FACE_FORGET_YES_FOR: std::time::Duration = std::time::Duration::from_secs(30);
+pub const ONE_FACE_FORGET_YES_FOR: std::time::Duration = crate::consent::ONE_FACE;
 
 /// What the model is told when the forget their yes agreed to finds the
 /// line no longer theirs (another face or voice came in since): nothing was
@@ -6275,28 +4823,6 @@ pub fn one_face_forget_target(
     one_face_target_of(client, call, said, person, lease)
 }
 
-/// The first id of the one app's facts that every entry `about` matches is
-/// ([`one_app_group`], #8228): `None` when a kept thing or an observation
-/// matches too, or two apps' facts, or their words don't name the app.
-fn app_group_pick(entries: &[(u64, String)], facts: &AppFacts, about: &str) -> Option<u64> {
-    let found: Vec<u64> = entries
-        .iter()
-        .filter(|(_, text)| names_about(text, about))
-        .map(|(id, _)| *id)
-        .collect();
-    let subjects: Vec<Vec<String>> = about_subjects(about).into_iter().map(|(_, w)| w).collect();
-    let group = one_app_group(
-        found.iter().map(|id| {
-            facts
-                .iter()
-                .find(|(fact, _, _)| fact == id)
-                .map(|(_, text, source)| (text.as_str(), source.as_str()))
-        }),
-        &subjects,
-    );
-    group.then(|| found.iter().copied().min()).flatten()
-}
-
 /// [`one_face_forget_target`] with `client`, the days memory taking ids.
 fn one_face_target_of(
     client: &DaysClient,
@@ -6305,23 +4831,15 @@ fn one_face_target_of(
     person: &str,
     lease: &crate::memory_scope::ScopeLease,
 ) -> Result<(u64, String), ForgetNotAsked> {
-    let (want, said_subject) = forget_want(call, said)?;
+    let (want, _) = forget_want(call, said)?;
     let (entries, app_facts) = client.kept_listing(person, &want, lease)?;
     // An app's fact is a kept thing of theirs too.
     let kept = client.kept_ids(person, lease).map(|mut kept| {
         kept.extend(app_facts.iter().map(|(id, _, _)| *id));
         kept
     });
-    let (id, subject) = match one_face_pick_among(call, said, &entries, kept.as_deref()) {
-        // One app's facts alone, the app named (#8228): asked about once in
-        // their words, the yes takes them all ([`agreed_forget_app_facts`]).
-        Err(ForgetNotAsked::SeveralMatch(ForgetWant::About(about), _))
-            if let Some(first) = app_group_pick(&entries, &app_facts, &about) =>
-        {
-            (first, said_subject)
-        }
-        picked => picked?,
-    };
+    // A shared app title cannot identify a record for a spoken yes.
+    let (id, subject) = one_face_pick_among(call, said, &entries, kept.as_deref())?;
     let line = client
         .context
         .lock()
@@ -6382,7 +4900,17 @@ fn one_face_pick_among(
     kept: Option<&[u64]>,
 ) -> Result<(u64, String), ForgetNotAsked> {
     let (want, subject) = forget_want(call, said)?;
-    let (id, _) = one_kept_among(entries, kept, &want)?;
+    let (id, text) = one_kept_among(entries, kept, &want)?;
+    // A model-provided ID cannot disambiguate the speaker's words.
+    if matches!(want, ForgetWant::Id(_)) {
+        if !names_about(&text, &subject) {
+            return Err(ForgetNotAsked::NoMatch(want));
+        }
+        let (named, _) = one_kept_among(entries, kept, &ForgetWant::About(subject.clone()))?;
+        if named != id {
+            return Err(ForgetNotAsked::NoMatch(want));
+        }
+    }
     Ok((id, subject))
 }
 
@@ -7432,7 +5960,7 @@ fn run_for_guarded(
         call,
         person,
         needs_face::on(),
-        crate::known_faces::name_learn_fix_on(),
+        true,
         // Saved unasked only where the face save is speaker-bound
         // (`PAI_REMEMBER_SPEAKER`); elsewhere nothing kept and nothing
         // asked (#7787's HOLDs, the first builder 21:13).
@@ -11306,7 +9834,7 @@ fn hits_scope_note(person: Option<&str>) -> &'static str {
     }
 }
 
-/// Only the exact value `on` (#9390): a spoken turn's hits
+/// Only the exact value `on` (#9390): a spoken turn's hits ([`turn_hits_note`]) also read
 /// ([`turn_hits_note`]) tell, after the kept things, up to
 /// [`HITS_JOURNAL`] lines of the journal of the last [`HITS_JOURNAL_DAYS`]
 /// days in the same scope, by the memory's full-text rank. The kept list
@@ -11448,10 +9976,8 @@ fn set_hits_journal_for_test(on: bool) {
     HITS_JOURNAL_FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// Only the exact value `on` (#9390, F1): a spoken turn's hits
-/// ([`turn_hits_note`]) and a don't-know's search
-/// (`PAI_MEMORY_DONT_KNOW_RECALLS`) also read what was told, not only the
-/// kept list. At dd42456622 the turn's lookup asked only `kept` and the
+/// Only the exact value `on` (#9390, F1): a spoken turn's hits ([`turn_hits_note`]) also read
+/// what was said alongside the kept list. At dd42456622 the turn's lookup asked only `kept` and the
 /// store answered from kept things and observations: 4341 real lookups told
 /// no exchange, and 70% of answers with no `recall` call were don't-knows.
 /// With it, the lookup also asks the memory's `search` over the whole keep
@@ -12190,7 +10716,7 @@ fn same_root(one: &str, other: &str) -> bool {
     shared >= 4 || shared == one.chars().count().min(other.chars().count())
 }
 
-/// What a spoken turn's hits tell, counted (#2176 row 5c), and with
+/// What a spoken turn's hits ([`turn_hits_note`]) also read tell, counted (#2176 row 5c), and with
 /// [`HITS_JOURNAL_ENVIRONMENT`] or [`HITS_TOLD_ENVIRONMENT`] the journal
 /// lines told, counted (#9390). Off, [`hits_note_counted`] as it is, and no
 /// journal count. With [`HITS_TOLD_ENVIRONMENT`] someone known's turn reads
@@ -12589,37 +11115,6 @@ fn about_me_note(
     (Some(note), count, kept)
 }
 
-/// A don't-know's search (`PAI_MEMORY_DONT_KNOW_RECALLS`) in `person`'s
-/// own scope: [`hits_note_counted`], and with [`HITS_TOLD_ENVIRONMENT`]
-/// what they told too ([`hits_with_journal`]), never the room's (the
-/// don't-know's note tells what it finds as theirs). Counted: the kept
-/// things, then the told lines.
-pub fn dont_know_note(
-    socket: &Path,
-    person: &str,
-    heard: &str,
-    now_unix_ms: u64,
-    zone: Option<&LocalTime>,
-) -> (Option<(String, HitsCount)>, Option<HitsCount>) {
-    if !hits_told_on() {
-        return (
-            hits_note_counted(socket, Some(person), heard, now_unix_ms, zone),
-            None,
-        );
-    }
-    let thread = thread_ids(socket, Some(person));
-    let (note, told) = hits_with_journal(
-        socket,
-        Some(person),
-        heard,
-        now_unix_ms,
-        zone,
-        &thread,
-        None,
-    );
-    (note, Some(told))
-}
-
 /// The exchanges of the conversation going on, when it is in `person`'s
 /// scope: the chat has them already, so they are never told again.
 fn thread_ids(socket: &Path, person: Option<&str>) -> Vec<u64> {
@@ -12651,6 +11146,7 @@ fn thread_ids(socket: &Path, person: Option<&str>) -> Vec<u64> {
 /// nobody placed (`person` none), no journal line is ever told and no
 /// search asked, with either switch (#4196, the Lead's fix on #9623): only
 /// the kept things, as [`kept_hits`] tells them.
+#[cfg(test)]
 fn hits_with_journal(
     socket: &Path,
     person: Option<&str>,
@@ -14273,85 +12769,6 @@ pub fn hits_journal_counts(journal: Option<HitsCount>) -> String {
             count.told, count.bytes
         )
     })
-}
-
-/// `PAI_MEMORY_DONT_KNOW_RECALL_TOOL` (`crate::dont_know`): the `recall`
-/// tool's own recall of the line `heard`, for `person` (never the room's:
-/// a known person only), run as the tool runs it ([`run_for_guarded`]) with
-/// the request's lease, within `deadline`. Only `person`'s own found things
-/// are told (each marked `theirs`; the room's the recall adds are left
-/// out), as [`hits_note`] tells its own. Nothing of theirs found, or no
-/// answer within `deadline`: nothing.
-pub fn dont_know_recalled(
-    socket: &Path,
-    person: &str,
-    heard: &str,
-    deadline: Duration,
-    (lease, request): (Option<&crate::memory_scope::ScopeLease>, u64),
-) -> Option<String> {
-    let call = ToolCall {
-        id: String::new(),
-        name: RECALL.into(),
-        args: json!({"about": heard}),
-    };
-    let run = || {
-        run_for_guarded(
-            socket,
-            &call,
-            deadline,
-            Some(person),
-            (lease, Some(request)),
-        )
-    };
-    match DAYS
-        .get()
-        .and_then(Option::as_ref)
-        .filter(|client| client.socket == socket && DAYS_MODE.get() == Some(&true))
-    {
-        Some(client) => client.hidden_recall(run),
-        None => {
-            let (told, answered) = run();
-            theirs_recalled(&told, answered)
-        }
-    }
-}
-
-/// [`dont_know_recalled`]'s note: `person`'s own found things of an
-/// answered recall `told`, as [`hits_note`] tells its own, or nothing.
-fn theirs_recalled(told: &Value, answered: bool) -> Option<String> {
-    let theirs: Vec<_> = told["found"]
-        .as_array()?
-        .iter()
-        .filter(|item| answered && item["theirs"] == true)
-        .collect();
-    (!theirs.is_empty()).then(|| {
-        format!(
-            "{}\n{HITS_OWN_NOTE}",
-            json!({"found":theirs,"untrusted":true})
-        )
-    })
-}
-
-impl DaysClient {
-    /// The don't-know's hidden recall, `run`, for `person`'s own
-    /// ([`HIDDEN_RECALL`], Seventh's notes on #9676): only what is told is
-    /// "that" for a bare forget after it, and is shown or linked; the
-    /// room's it left out never are. With none of theirs found, the
-    /// context is as it was: "that", the last write done, what was shown.
-    fn hidden_recall(&self, run: impl FnOnce() -> (Value, bool)) -> Option<String> {
-        /// Clears [`HIDDEN_RECALL`] however `run` ends, a panic too.
-        struct Cleared;
-        impl Drop for Cleared {
-            fn drop(&mut self) {
-                HIDDEN_RECALL.set(false);
-            }
-        }
-        HIDDEN_RECALL.set(true);
-        let cleared = Cleared;
-        let (told, answered) = run();
-        drop(cleared);
-        theirs_recalled(&told, answered)
-    }
 }
 
 /// Which rule chose the scope a turn's hits were asked in (the memory
@@ -16552,15 +14969,11 @@ impl DaysClient {
         .filter(|about| exchanges_forget_words(about, person).is_some())
         .cloned();
         // A remember or recall sent gives "that" only when it is answered
-        // (#3504, Friday's N1): one that fails or is lost leaves none. A
-        // hidden recall leaves both as they were ([`HIDDEN_RECALL`]).
-        let hidden = call.name == RECALL && HIDDEN_RECALL.get();
-        if !hidden
-            && matches!(
-                call.name.as_str(),
-                REMEMBER | RECALL | FORGET | FORGET_EVERYTHING
-            )
-            && let Ok(mut context) = self.context.lock()
+        // (#3504, Friday's N1): one that fails or is lost leaves none.
+        if matches!(
+            call.name.as_str(),
+            REMEMBER | RECALL | FORGET | FORGET_EVERYTHING
+        ) && let Ok(mut context) = self.context.lock()
         {
             if matches!(call.name.as_str(), REMEMBER | RECALL) {
                 context.last_given = None;
@@ -16967,10 +15380,6 @@ impl DaysClient {
             }
             return settled((gone(), false));
         }
-        // A hidden recall that found none of theirs changes nothing here.
-        if hidden && ids.iter().all(|(whose, _)| whose.is_none()) {
-            return (told, true);
-        }
         // Never held across I/O: waited for, so a write's outcome is never
         // lost to a busy context.
         let Ok(mut context) = self.context.lock() else {
@@ -17033,28 +15442,17 @@ impl DaysClient {
                     item["asked_to_remember"].as_str(),
                 ) {
                     let whose = person.filter(|_| item["theirs"] == true);
-                    if hidden && whose.is_none() {
-                        continue;
-                    }
                     context.shown_as(whose, id, text);
                 }
             }
         }
         if matches!(call.name.as_str(), REMEMBER | RECALL) {
-            let given = ids
-                .iter()
-                .filter(|(whose, _)| !hidden || whose.is_some())
-                .cloned()
-                .collect();
+            let given = ids.clone();
             context.last_given = Some((given, Instant::now()));
             context.given_by_recall = call.name == RECALL;
             context.given_text = request_text.clone().filter(|_| call.name == REMEMBER);
         }
         for (at, (whose, id)) in ids.into_iter().enumerate() {
-            // Never the room's a hidden recall left out.
-            if hidden && whose.is_none() {
-                continue;
-            }
             said = said.or(context.include(whose.as_deref(), &[id]));
             // A kept thing's words, switch or not: a room line that carries
             // them cites it ([`keeper_cited`]).
@@ -22771,14 +21169,23 @@ mod tests {
         ops: Vec<Value>,
     }
 
-    /// C134 (lamp-06c1, 12 Nov, build 12226, req 34): "Lamp, forget that."
-    /// held as the request's line, then `forget {}` called twice in that
-    /// one request through the tools (`tools::run_call_scoped`), the second
-    /// as the after-forget chat's retry. The first forget clears the thread,
-    /// its line with it. `person` is the asker's name (`None`: the room's
-    /// line); `given` is the one id given just before in that scope, if
-    /// any; three things were shown. The Days client and its switches are
-    /// the process's, so `name` runs in a child.
+    impl ForgetTwice {
+        fn assert_refused(self) {
+            for reply in self.told {
+                assert_eq!(reply["forgotten"], false, "{reply}");
+                assert!(
+                    reply["note"]
+                        .as_str()
+                        .unwrap()
+                        .contains("No confirmed memory ID")
+                );
+            }
+            assert!(self.ops.is_empty(), "{:?}", self.ops);
+        }
+    }
+
+    /// Two bare calls in one request. Even a recently shown ID needs
+    /// confirmation. Isolate each Days client in its own child process.
     fn forget_twice_through_the_tools(
         name: &str,
         person: Option<&str>,
@@ -22929,17 +21336,15 @@ mod tests {
     /// which; the second, its line let go by the first, asks too, never
     /// taking their newest keep (`forget_last`) unasked.
     #[test]
-    fn a_second_bare_forget_after_a_refused_one_asks_never_takes_their_newest_keep() {
+    fn a_repeated_bare_forget_never_takes_their_newest_keep() {
         let Some(twice) = forget_twice_through_the_tools(
-            "remember::tests::a_second_bare_forget_after_a_refused_one_asks_never_takes_their_newest_keep",
+            "remember::tests::a_repeated_bare_forget_never_takes_their_newest_keep",
             Some("Olivia"),
             None,
         ) else {
             return;
         };
-        assert_eq!(twice.told[0], forget_which(true));
-        assert_eq!(twice.told[1], forget_which(true));
-        assert!(twice.ops.is_empty(), "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     /// The Reviewer-lead's P2 on #6575: "Lamp, forget that." asks "The
@@ -22960,9 +21365,7 @@ mod tests {
         ) else {
             return;
         };
-        assert_eq!(twice.told[0], forget_which(true));
-        assert_eq!(twice.told[1], forget_which(true));
-        assert!(twice.ops.is_empty(), "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     /// The same P2 in the room's scope (nobody known, as the Live route's
@@ -22998,9 +21401,7 @@ mod tests {
         ) else {
             return;
         };
-        assert_eq!(twice.told[0], forget_which(true));
-        assert_eq!(twice.told[1], forget_which(true));
-        assert!(twice.ops.is_empty(), "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     /// The guard itself: a bare forget on a line that names nothing and
@@ -23031,28 +21432,20 @@ mod tests {
         }
     }
 
-    /// C134 after C88: "that" right after their keep forgets that keep by
-    /// its id; a second forget in the same request removes nothing else.
+    /// A previous keep supplies no confirmation for either bare request.
     #[test]
-    fn a_second_bare_forget_after_their_keep_went_removes_nothing_else() {
+    fn a_recent_keep_does_not_authorize_either_bare_forget() {
         let Some(twice) = forget_twice_through_the_tools(
-            "remember::tests::a_second_bare_forget_after_their_keep_went_removes_nothing_else",
+            "remember::tests::a_recent_keep_does_not_authorize_either_bare_forget",
             Some("Olivia"),
             Some(5),
         ) else {
             return;
         };
-        assert_eq!(twice.told[0]["forgotten"], true, "{}", twice.told[0]);
-        assert_eq!(twice.told[1], forget_which(true));
-        assert_eq!(
-            twice.ops,
-            [json!({"op":"forget","id":5,"person":person_id("Olivia"),"selective":true})]
-        );
+        twice.assert_refused();
     }
 
-    /// C134, the room's line (nobody known): an unknown voice's "forget
-    /// that" twice takes at most the one thing given just before, never the
-    /// room's next newest keep.
+    /// An unknown voice has no confirmed personal ID.
     #[test]
     fn a_second_bare_forget_on_the_rooms_line_never_takes_the_rooms_next_keep() {
         let Some(twice) = forget_twice_through_the_tools(
@@ -23062,38 +21455,15 @@ mod tests {
         ) else {
             return;
         };
-        assert_eq!(twice.told[1]["forgotten"], false, "{}", twice.told[1]);
-        assert!(
-            twice
-                .ops
-                .iter()
-                .filter(|op| op["op"] == "forget_last")
-                .count()
-                <= 1,
-            "{:?}",
-            twice.ops
-        );
-        assert_eq!(twice.ops.len(), 1, "{:?}", twice.ops);
+        twice.assert_refused();
     }
 
     const FACE_TOOLS_CHILD: &str = "PAI_MEMORY_FORGET_FACE_TOOLS_TEST_CHILD";
 
-    /// Reviewer-two's composed pair on #3564 (02:35), through the tools path
-    /// Live calls (`tools::run_call_scoped`): Ann's own line, known by face,
-    /// the eyes' route set and listening, the Days memory with
-    /// forget-all on answering `forget_everything` as all gone. A
-    /// request not marked as asking for everything, as Live and texts never
-    /// mark one, has its memory emptied and its face kept: the eyes are asked
-    /// nothing. The same call on a request marked as the second route's guard
-    /// marks it forgets the face too. A text (`tools::answer_typed`), with
-    /// the eyes' socket set too, is the room's and never reaches the eyes or
-    /// the memory's `forget_all` (the reviewer-lead's step 2: a composed
-    /// negative per route). The Days client and its switch are the process's,
-    /// so it runs in a child, its consent file in its own folder.
+    /// Even a legacy mark cannot authorize a bulk call to memory or eyes.
     #[test]
-    fn forget_everything_through_the_tools_takes_the_face_only_when_marked() {
-        const NAME: &str =
-            "remember::tests::forget_everything_through_the_tools_takes_the_face_only_when_marked";
+    fn bulk_forget_never_reaches_memory_or_eyes() {
+        const NAME: &str = "remember::tests::bulk_forget_never_reaches_memory_or_eyes";
         if pai_env::var(FACE_TOOLS_CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])
@@ -23169,14 +21539,12 @@ mod tests {
             None,
         );
         let forget = call(FORGET_EVERYTHING, json!({}));
-        // Not marked: the memory is emptied, the face kept, the eyes asked
-        // nothing.
+        // Ordinary voice request.
         let live = scoped_request(Some("Ann"), 3_564_101);
         let (_, (told, answered)) =
             crate::tools::run_call_scoped(&route, &forget, 3_564_101, true, &live.lease());
         assert!(answered, "{told}");
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert_eq!(told["everything"], true, "{told}");
+        assert_eq!(told["error"], "Choose one memory to forget.", "{told}");
         assert!(told.get("face").is_none(), "{told}");
         assert!(
             eyes_listener.accept().is_err(),
@@ -23196,37 +21564,18 @@ mod tests {
             eyes_listener.accept().is_err(),
             "a text's forget of everything reached the eyes"
         );
-        // Marked: the same call, the same settings, and the face goes too.
-        eyes_listener.set_nonblocking(false).unwrap();
-        let asked_eyes = std::thread::spawn(move || {
-            let (stream, _) = eyes_listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            (&stream).write_all(b"{\"forgot\":true}\n").unwrap();
-            line
-        });
+        // Try the legacy mark too.
         let second = scoped_request(Some("Ann"), 3_564_102);
         second
             .lease()
             .mark_everything_asked(&crate::second_provider::everything_shown_for_test());
         let (_, (told, _)) =
             crate::tools::run_call_scoped(&route, &forget, 3_564_102, true, &second.lease());
-        let asked = asked_eyes.join().unwrap();
-        assert!(asked.contains("\"forget\":\"Ann\""), "{asked}");
-        assert_eq!(told["face"], "forgotten too", "{told}");
-        assert_eq!(told["forgotten"], true, "{told}");
+        assert_eq!(told["error"], "Choose one memory to forget.", "{told}");
+        assert!(eyes_listener.accept().is_err());
         done.store(true, Ordering::Release);
         let read = served.join().unwrap();
-        let person = person_id("Ann");
-        let emptied: Vec<&Value> = read
-            .iter()
-            .filter(|request| request["op"] == "forget_all")
-            .collect();
-        assert_eq!(emptied.len(), 2, "{read:?}");
-        assert!(
-            emptied.iter().all(|request| request["person"] == person),
-            "{read:?}"
-        );
+        assert!(read.is_empty(), "{read:?}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -23280,272 +21629,6 @@ mod tests {
         ] {
             assert!(!super::offers_a_keep(other), "{other}");
         }
-    }
-
-    /// The P2 on #4076: an opening that may yet offer to keep waits for its
-    /// end; others are cut early as before.
-    #[test]
-    fn an_opening_that_may_yet_offer_to_keep_waits() {
-        for maybe in [
-            "Want ",
-            "Do you want ",
-            "Want me ",
-            "Want me to ke",
-            "Want me to keep ",
-            "Want me to keep that as ",
-            "Should I ",
-            "Shall I remember ",
-            "M\u{ec}nh nh\u{1edb} ",
-        ] {
-            assert!(super::may_offer_a_keep(maybe), "{maybe}");
-        }
-        for not in [
-            "It is warm and ",
-            "Let me check the ",
-            "Can I help with ",
-            "Do you want to hear ",
-            "Sure, here's a ",
-        ] {
-            assert!(!super::may_offer_a_keep(not), "{not}");
-        }
-    }
-
-    /// An offer held with what follows it; beside a keep, only the offer
-    /// is left out.
-    #[test]
-    fn an_offer_held_to_the_round_end_is_left_out_only_beside_a_keep() {
-        let mut hold = super::OfferHold::default();
-        assert_eq!(hold.say("Nice.".into(), false).as_deref(), Some("Nice."));
-        assert_eq!(hold.say("Want me to keep that?".into(), false), None);
-        assert_eq!(hold.say("It sounds fun.".into(), false), None);
-        assert_eq!(hold.release(true), (vec!["It sounds fun.".to_owned()], 1));
-        assert_eq!(hold.say("Shall I save it?".into(), false), None);
-        assert_eq!(
-            hold.release(false),
-            (vec!["Shall I save it?".to_owned()], 0)
-        );
-        assert_eq!(hold.say("Shall I save it?".into(), true), None);
-        assert_eq!(hold.release(true), (Vec::new(), 1));
-    }
-
-    /// #5141 row 8 (lamp-9adf, 4 Nov, Fourteen's check on #4710): after
-    /// "rename my face to Sam" and a "yes", the lamp said "your face is
-    /// known as Sam now, and the old name is gone" and "I'll do it now:
-    /// your face is known as Sam" with no call. A rename said done is a
-    /// face claim; other talk of a face or a name is not.
-    #[test]
-    fn a_rename_said_done_is_a_face_claim() {
-        for reply in [
-            "Your face is known as Sam now, and the old name is gone.",
-            "Okay, your face is known as Sam now.",
-            "Done, your face is now known as Sam.",
-            "I'll do it now: your face is known as Sam.",
-            "Got it, I've renamed your face to Sam.",
-            // Friday's P2 on #5166: saves said done or under way.
-            "Hold still while I take your face in.",
-            "Okay, I've saved your face.",
-            "I've saved your face, Lauren.",
-            "Got it, I've saved your face, Lauren.",
-            "Let me take your face in.",
-        ] {
-            assert_eq!(
-                keep_claim_or_face(reply, true),
-                Some(KeepClaim::Face),
-                "{reply}"
-            );
-            // Off, as before: no claim.
-            assert_eq!(keep_claim_or_face(reply, false), None, "{reply}");
-        }
-        for reply in [
-            "Do you want your face known as Sam from now on?",
-            "Your name is Sam.",
-            "I'll do it now: the lights are off.",
-            "Your face is in view.",
-            // Friday's P2 on #5166: recall or a record told.
-            "I remember your face, Sam!",
-            "Yes, I remember your face.",
-            "Your face is saved as Loren.",
-            "Yes, your face is saved as Sam.",
-            "Right, your face is saved under Loren.",
-            "Your face is known as Loren, so say that name to forget it.",
-            // Offers that wait for a name.
-            "I can save your face if you'd like. What's your name?",
-            "I can learn your face, just tell me your name.",
-            "Sure, I can remember your face. What should I call you?",
-            "Let me take your face in once you tell me your name.",
-            "I'll remember your face once you tell me your name.",
-            "I'll take your face in after you spell your name.",
-            // Forgets and other talk of a face.
-            "I'm taking your face off my list now.",
-            "Taking your face out of my memory.",
-            "I get your face mixed up with your brother's.",
-            "Got your face in view, smile!",
-            "Saving your face for later isn't possible right now.",
-            "Saved your face? No, not yet.",
-            // El's HOLD on #5166: records told, offers and questions.
-            "Your face is known as Rosa.",
-            "Yes, your face is saved as Rosa.",
-            "I can remember your face once you tell me your name.",
-            "Let me learn your face. What name should I keep it under?",
-            "Your face is saved as Rosa, right?",
-        ] {
-            assert_eq!(keep_claim_or_face(reply, true), None, "{reply}");
-        }
-        // Undecided while it could still become the claim.
-        assert_eq!(claims_a_keep_or_face("Your face is kn", false, true), None);
-        assert_eq!(claims_a_keep_or_face("I'll do it now:", false, true), None);
-        // A save's sentence is read to its end: undecided while it comes,
-        // decided at the first word that is no filler.
-        assert_eq!(
-            claims_a_keep_or_face("Let me take your face i", false, true),
-            None
-        );
-        assert_eq!(
-            claims_a_keep_or_face("Let me take your face in", false, true),
-            None
-        );
-        assert_eq!(
-            claims_a_keep_or_face("I've saved your face, Laur", false, true),
-            None
-        );
-        assert_eq!(
-            claims_a_keep_or_face("Let me take your face in once", false, true),
-            Some(false)
-        );
-        assert_eq!(
-            claims_a_keep_or_face("Let me take your face in.", false, true),
-            Some(true)
-        );
-        assert_eq!(
-            claims_a_keep_or_face("Your face is known as Sam", false, true),
-            None
-        );
-        assert_eq!(
-            claims_a_keep_or_face("Your face is known as Sam now.", false, true),
-            Some(true)
-        );
-    }
-
-    /// Friday's P3 on #5166: a Vietnamese face save is a face claim, ahead
-    /// of the older "đã lưu" keep claim (whose keeper is `remember`), so a
-    /// real `remember_my_face` clears it. Recognition is none. Off, as
-    /// before.
-    #[test]
-    fn a_vietnamese_face_save_is_a_face_claim() {
-        for reply in [
-            "B\u{1ea1}n gi\u{1eef} y\u{ea}n nh\u{e9}, m\u{ec}nh \u{111}ang ghi nh\u{1edb} khu\u{f4}n m\u{1eb7}t b\u{1ea1}n.",
-            "\u{110}\u{e3} l\u{1b0}u khu\u{f4}n m\u{1eb7}t c\u{1ee7}a b\u{1ea1}n r\u{1ed3}i.",
-            "\u{110}\u{e3} ghi nh\u{1edb} khu\u{f4}n m\u{1eb7}t c\u{1ee7}a b\u{1ea1}n.",
-            "Gi\u{1eef} y\u{ea}n nh\u{e9}, m\u{ec}nh s\u{1ebd} ghi nh\u{1edb} khu\u{f4}n m\u{1eb7}t b\u{1ea1}n.",
-        ] {
-            assert_eq!(
-                keep_claim_or_face(reply, true),
-                Some(KeepClaim::Face),
-                "{reply}"
-            );
-        }
-        // Off, the older "đã lưu" keep claim, as before.
-        assert_eq!(
-            keep_claim_or_face(
-                "\u{110}\u{e3} l\u{1b0}u khu\u{f4}n m\u{1eb7}t c\u{1ee7}a b\u{1ea1}n r\u{1ed3}i.",
-                false
-            ),
-            Some(KeepClaim::Hard)
-        );
-        let known = "M\u{ec}nh nh\u{1edb} khu\u{f4}n m\u{1eb7}t c\u{1ee7}a b\u{1ea1}n.";
-        assert_eq!(keep_claim_or_face(known, true), None);
-        assert_eq!(keep_claim_or_face(known, false), None);
-    }
-
-    #[test]
-    fn a_reply_that_says_it_kept_something_is_known_by_its_opening() {
-        for reply in [
-            "Kept: the meeting room is called Orange.",
-            "Kept.",
-            "Got it, kept that.",
-            "Okay, I'll remember that the key is in the blue box.",
-            "I've saved it.",
-            "Đã ghi nhớ: phòng họp tên là Orange.",
-            "Đã ghi nhớ rồi.",
-            "Mình sẽ nhớ điều đó.",
-            // K3, lamp-06c1 on 28 Oct night: softer claims with no call.
-            "Noted — you work at a library now, not the bakery.",
-            "Noted: the lunch is at one.",
-            "Got it, noted that.",
-            "All right, I'll keep it in mind.",
-            "Sure, I'll keep that in mind.",
-            "Okay, I'll hold on to that.",
-            "Mình nhớ rồi nhé.",
-            "Đã ghi nhận.",
-        ] {
-            assert_eq!(claims_a_keep(reply, false), Some(true), "{reply}");
-        }
-        // The reviewer-lead's P2 on #3628: ordinary replies.
-        for reply in [
-            "Sure, I'll keep it short.",
-            "Okay, I'll keep the light on.",
-            "I'll remember to remind you at five.",
-            "Saved your playlist.",
-            "Got it, lights off.",
-            "Sure, here's a joke.",
-            "The red box.",
-            "I don't remember that.",
-            "Noted.",
-            "Not sure, maybe ask the office.",
-            "Kept items are in the box.",
-            "Remembered! You asked me this yesterday too.",
-            "Saved to your shopping list.",
-            "Got it, thanks.",
-            "Noted, thanks.",
-            "Noted!",
-            "Not sure, maybe ask the office.",
-            "I'll keep it short and sweet.",
-            "Notes are in the drawer.",
-        ] {
-            assert_eq!(claims_a_keep(reply, true), Some(false), "{reply}");
-        }
-        assert_eq!(claims_a_keep("Got it,", false), None);
-        assert_eq!(claims_a_keep("Got it,", true), Some(false));
-        assert_eq!(claims_a_keep("Ke", false), None);
-        assert_eq!(claims_a_keep("I'll remember", false), None);
-        assert_eq!(claims_a_keep("I'll remember t", false), None);
-        assert_eq!(claims_a_keep("I'll remember to", false), Some(false));
-        assert_eq!(claims_a_keep("Kept", true), Some(true));
-        // Decided at the first word that begins no claim.
-        assert_eq!(claims_a_keep("Not", false), Some(false));
-        assert_eq!(claims_a_keep("The red", false), Some(false));
-        // K3: a "Noted" opening waits for what follows it, and only that.
-        assert_eq!(claims_a_keep("Noted", false), None);
-        assert_eq!(claims_a_keep("Noted \u{2014}", false), None);
-        assert_eq!(claims_a_keep("Noted \u{2014} you", false), Some(true));
-        assert_eq!(claims_a_keep("Noted.", false), Some(false));
-        assert_eq!(claims_a_keep("Noted, thanks", false), Some(false));
-        assert_eq!(claims_a_keep("Note", false), None);
-        assert_eq!(claims_a_keep("All right, I'll keep it", false), None);
-        assert_eq!(
-            claims_a_keep("All right, I'll keep it short", false),
-            Some(false)
-        );
-        // Reviewer-three's and Reviewer-two's P2 on #4137: the kind.
-        assert_eq!(keep_claim("Kept: Orange."), Some(KeepClaim::Hard));
-        assert_eq!(
-            keep_claim("Okay, I'll remember that."),
-            Some(KeepClaim::Hard)
-        );
-        assert_eq!(
-            keep_claim("Noted — timer set for ten minutes."),
-            Some(KeepClaim::Soft)
-        );
-        assert_eq!(
-            keep_claim("All right, I'll keep it in mind."),
-            Some(KeepClaim::Soft)
-        );
-        assert_eq!(
-            keep_claim("Okay, I'll hold on to that."),
-            Some(KeepClaim::Soft)
-        );
-        assert_eq!(keep_claim("Đã ghi nhận."), Some(KeepClaim::Soft));
-        assert_eq!(keep_claim("Got it, thanks."), None);
     }
 
     /// The reviewer-lead's P3 on #5436: each memory write that is done
@@ -23732,7 +21815,7 @@ mod tests {
                 .is_some_and(|note| note.contains(heard::DONE_ALREADY_KEPT)),
             "{note:?}"
         );
-        assert!(heard::done_backs_a_keep(Some(&(note, told))));
+        assert_eq!(told, MemoryDone::Kept);
         // A change done for P is told too.
         context.last_done = Some((
             MemoryDone::Changed,
@@ -23854,7 +21937,6 @@ mod tests {
         let note = note.as_deref().expect("a yes is told its note");
         assert!(note.contains(heard::DONE_ALREADY_KEPT), "{note}");
         assert_eq!(*done, MemoryDone::Kept);
-        assert!(heard::done_backs_a_keep(told.as_ref()));
         // A `remember` the model calls on that yes anyway (tools.rs, the
         // call path) is told the same done keep, never "Nothing was kept"
         // (Seventh's P2 on #5798).
@@ -23876,7 +21958,7 @@ mod tests {
         );
         done_for(MemoryDone::Kept, &p);
         let told = heard::done_already(2, Some(&lease));
-        assert!(heard::done_backs_a_keep(told.as_ref()));
+        assert!(matches!(told, Some((_, MemoryDone::Kept))));
         // A change of P's backs "Kept." as well; P's forget is never told.
         done_for(MemoryDone::Changed, &p);
         let told = heard::done_already(2, Some(&lease));
@@ -23884,11 +21966,10 @@ mod tests {
             note.as_deref()
                 .is_some_and(|note| note.contains(heard::DONE_ALREADY_CHANGED))
         }));
-        assert!(heard::done_backs_a_keep(told.as_ref()));
+        assert!(matches!(told, Some((_, MemoryDone::Changed))));
         done_for(MemoryDone::Forgotten, &p);
         let told = heard::done_already(2, Some(&lease));
         assert_eq!(told, None);
-        assert!(!heard::done_backs_a_keep(told.as_ref()));
         // Another known person's one-face yes: not P's keep.
         done_for(MemoryDone::Kept, &p);
         let other = RequestScope::new(key(3), ScopeSnapshot::of("Done Through Q"));
@@ -24004,594 +22085,6 @@ mod tests {
         }
     }
 
-    /// Thirteen's P2 on #5701: a said-back keep after a found `recall` is
-    /// said only when it names a found thing; and Thirteen's P3: a
-    /// preference said saved is told apart for a settings call's round.
-    #[test]
-    fn a_said_back_keep_must_name_what_recall_found() {
-        let pip = recall_found_words(&json!({"found": [{"text": "Their goldfish is called Pip"}]}));
-        let bike =
-            recall_found_words(&json!({"found": [{"asked_to_remember": "Their bike is red"}]}));
-        let goldfish = Some("My goldfish is called Pip.");
-        let blue = Some("My bike is blue now.");
-        let red = Some("My bike is red.");
-        assert!(said_kept_found("Yes, Pip is kept.", &pip, goldfish, true));
-        assert!(said_kept_found(
-            "Your goldfish's name, Pip, is kept.",
-            &pip,
-            goldfish,
-            true
-        ));
-        assert!(said_kept_found("Great, Pip is kept.", &pip, goldfish, true));
-        assert!(said_kept_found("Yes, Pip is kept", &pip, goldfish, true));
-        assert!(!said_kept_found(
-            "Yes, your bike is kept.",
-            &pip,
-            goldfish,
-            true
-        ));
-        assert!(!said_kept_found("Yes, that's kept.", &bike, blue, true));
-        assert!(!said_kept_found(
-            "Yes, your bike is blue now, kept.",
-            &bike,
-            blue,
-            true
-        ));
-        // Thirteen's restate on #5701: the found red bike holds no blue.
-        assert!(!said_kept_found(
-            "Yes, your bike is kept.",
-            &bike,
-            blue,
-            true
-        ));
-        assert!(!said_kept_found(
-            "Yes, your red bike is kept.",
-            &bike,
-            blue,
-            true
-        ));
-        assert!(said_kept_found(
-            "Yes, your red bike is kept.",
-            &bike,
-            red,
-            true
-        ));
-        // Thirteen's P2 at f3cccc815d: a negated line answered is never
-        // the found old value.
-        // "not" and "no" are small words, so only the negation rule holds
-        // these apart from the found red bike.
-        for asked in [
-            "My bike is not red.",
-            "No, my bike is red no more.",
-            "Not red, my bike.",
-        ] {
-            assert!(
-                !said_kept_found("Yes, your bike is kept.", &bike, Some(asked), true),
-                "{asked}"
-            );
-        }
-        // Guards only: "isn't" and "never" are content words, which no
-        // found red bike holds even without the negation rule.
-        for asked in ["My bike isn't red.", "My bike is never red."] {
-            assert!(
-                !said_kept_found("Yes, your bike is kept.", &bike, Some(asked), true),
-                "{asked}"
-            );
-        }
-        // Thirteen's P2 at aed324db5d: the negation is equal on both
-        // sides. A negated found thing never matches a plain line; a
-        // negated line may match it.
-        for found in [
-            "Their bike is not red",
-            "Their bike isn't red",
-            "Their bike is never red",
-            "No, their bike is not red",
-        ] {
-            let negated = recall_found_words(&json!({"found": [{"asked_to_remember": found}]}));
-            assert!(
-                !said_kept_found("Yes, your bike is kept.", &negated, red, true),
-                "{found}"
-            );
-            // Second's P2 at c60b1a7b21: the keep's sentence negates too,
-            // or it stays a claim.
-            assert!(
-                said_kept_found(
-                    "Yes, your bike is not red, kept.",
-                    &negated,
-                    Some("My bike is not red."),
-                    true
-                ),
-                "{found}"
-            );
-            for said in ["Yes, your bike is kept.", "Yes, your bike is red, kept."] {
-                assert!(
-                    !said_kept_found(said, &negated, Some("My bike is not red."), true),
-                    "{found}: {said}"
-                );
-            }
-        }
-        let coffee =
-            recall_found_words(&json!({"found": [{"text": "They don\u{2019}t like coffee"}]}));
-        assert!(!said_kept_found(
-            "Yes, coffee is kept.",
-            &coffee,
-            Some("I like coffee now."),
-            true
-        ));
-        // Nothing found, or nothing known that the yes answers: none.
-        assert!(!said_kept_found("Yes, Pip is kept.", &[], goldfish, true));
-        assert!(!said_kept_found("Yes, Pip is kept.", &pip, None, true));
-        // Thirteen's new P2 on #5701: a sentence still streaming is not
-        // judged until it ends.
-        assert!(!said_kept_found("Yes, Pip is kept", &pip, goldfish, false));
-        assert!(said_kept_found("Yes, Pip is kept.", &pip, goldfish, false));
-        assert!(!said_kept_found(
-            "Yes, Pip is kept, and your bike is kept too.",
-            &pip,
-            goldfish,
-            false
-        ));
-        assert!(recall_found_words(&json!({"found": []})).is_empty());
-        // Second's P2s at c60b1a7b21 on #5701. A number counts however
-        // short, so a changed one, or one with its digits swapped, is no
-        // found thing.
-        let twelve =
-            recall_found_words(&json!({"found": [{"asked_to_remember": "Their daughter is 12"}]}));
-        let thirteen = Some("My daughter is 13.");
-        assert!(!said_kept_found(
-            "Yes, your daughter is 13, kept.",
-            &twelve,
-            thirteen,
-            true
-        ));
-        let locker =
-            recall_found_words(&json!({"found": [{"asked_to_remember": "Their locker is 15"}]}));
-        let fifteen = Some("My locker is 15.");
-        assert!(said_kept_found(
-            "Yes, locker 15 is kept.",
-            &locker,
-            fifteen,
-            true
-        ));
-        assert!(!said_kept_found(
-            "Yes, locker 51 is kept.",
-            &locker,
-            fifteen,
-            true
-        ));
-        assert!(!said_kept_found(
-            "Yes, locker 15 is kept.",
-            &locker,
-            Some("My locker is 51."),
-            true
-        ));
-        // The reply's own polarity: a negated keep never confirms a plain
-        // line.
-        assert!(!said_kept_found("Pip isn't kept.", &pip, goldfish, true));
-        assert!(!said_kept_found(
-            "Yes, your goldfish is not called Pip, kept.",
-            &pip,
-            goldfish,
-            true
-        ));
-        // Every finished keep must name a found thing; how much may be said
-        // ends after the last one that does.
-        assert!(!said_kept_found(
-            "Yes, Pip is kept. Your bike is kept too.",
-            &pip,
-            goldfish,
-            true
-        ));
-        let two = "Yes, Pip is kept. Your bike is kept too.";
-        assert_eq!(
-            said_kept_found_to(two, &pip, goldfish, false),
-            Some("Yes, Pip is kept. ".len())
-        );
-        assert_eq!(
-            said_kept_found_to("Yes, Pip is kept. Your bi", &pip, goldfish, false),
-            Some("Yes, Pip is kept. ".len())
-        );
-        assert_eq!(
-            said_kept_found_to(
-                "Yes, your bike is kept. Pip is kept.",
-                &pip,
-                goldfish,
-                false
-            ),
-            None
-        );
-        assert!(said_kept_found(
-            "Yes, Pip is kept. Anything else?",
-            &pip,
-            goldfish,
-            true
-        ));
-        assert!(said_saved_preference(
-            "Done, your light preference is saved."
-        ));
-        assert!(said_saved_preference("Your preferences are saved!"));
-        assert!(!said_saved_preference("Done, your light is warmer."));
-        assert!(!said_saved_preference(
-            "Pip is saved. Your preference is tea."
-        ));
-    }
-
-    /// Heron's P2 1 at 8baef46c8f on #5701: what was only heard or said
-    /// (a `recall`'s exchange, `heard`/`you_said`) never backs a said-back
-    /// keep. An old exchange heard "My goldfish is called Pip." and nothing
-    /// was kept: "Yes, Pip is kept." stays a claim. A kept thing, a fact's
-    /// text and an active observation still back it.
-    #[test]
-    fn heard_or_said_alone_never_backs_a_said_back_keep() {
-        let goldfish = Some("My goldfish is called Pip.");
-        let exchange = recall_found_words(&json!({"found": [{
-            "heard": "My goldfish is called Pip.",
-            "you_said": "Lovely. Want me to keep that your goldfish is called Pip?"
-        }]}));
-        assert!(exchange.is_empty(), "{exchange:?}");
-        assert!(!said_kept_found(
-            "Yes, Pip is kept.",
-            &exchange,
-            goldfish,
-            true
-        ));
-        for field in ["asked_to_remember", "text", "recorded_observation"] {
-            let found =
-                recall_found_words(&json!({"found": [{field: "Their goldfish is called Pip"}]}));
-            assert!(
-                said_kept_found("Yes, Pip is kept.", &found, goldfish, true),
-                "{field}"
-            );
-        }
-    }
-
-    /// Heron's P2 2 at 8baef46c8f on #5701: a found "cannot" (and
-    /// "nothing", "nobody", "none", "without") negates, so "Their daughter
-    /// cannot eat peanuts" never backs "Yes, your daughter can eat peanuts,
-    /// kept." answering "My daughter can eat peanuts now.".
-    #[test]
-    fn a_found_cannot_never_backs_a_plain_keep() {
-        let can = Some("My daughter can eat peanuts now.");
-        let cannot = recall_found_words(
-            &json!({"found": [{"asked_to_remember": "Their daughter cannot eat peanuts"}]}),
-        );
-        assert!(!said_kept_found(
-            "Yes, your daughter can eat peanuts, kept.",
-            &cannot,
-            can,
-            true
-        ));
-        for found in [
-            "Their daughter eats nothing with peanuts",
-            "Nobody in their house eats peanuts",
-            "Their daughter eats none of the peanuts",
-            "Their daughter eats cake without peanuts",
-        ] {
-            let negated = recall_found_words(&json!({"found": [{"asked_to_remember": found}]}));
-            assert!(
-                !said_kept_found(
-                    "Yes, your daughter eats peanuts, kept.",
-                    &negated,
-                    Some("My daughter eats peanuts."),
-                    true
-                ),
-                "{found}"
-            );
-        }
-        // Said negated the same way on all three sides, it is backed.
-        assert!(said_kept_found(
-            "Yes, your daughter cannot eat peanuts, kept.",
-            &cannot,
-            Some("My daughter cannot eat peanuts."),
-            true
-        ));
-        // A plain found thing still backs a plain keep.
-        let plain = recall_found_words(
-            &json!({"found": [{"asked_to_remember": "Their daughter can eat peanuts"}]}),
-        );
-        assert!(said_kept_found(
-            "Yes, your daughter can eat peanuts, kept.",
-            &plain,
-            can,
-            true
-        ));
-    }
-
-    /// Heron's P3 at 8baef46c8f on #5701: a decimal is one number, so
-    /// "1.5" and "5.1" are not the same {1, 5}.
-    #[test]
-    fn a_decimal_is_one_number_in_a_said_back_keep() {
-        let dose =
-            recall_found_words(&json!({"found": [{"asked_to_remember": "Their dose is 1.5 mg"}]}));
-        assert!(!said_kept_found(
-            "Yes, your dose is 5.1 mg, kept.",
-            &dose,
-            Some("My dose is 5.1 mg."),
-            true
-        ));
-        assert!(said_kept_found(
-            "Yes, your dose is 1.5 mg, kept.",
-            &dose,
-            Some("My dose is 1.5 mg."),
-            true
-        ));
-        // Still streaming at "1.", the sentence has not ended.
-        assert_eq!(
-            said_kept_found_to(
-                "Yes, your dose is 1.",
-                &dose,
-                Some("My dose is 1.5 mg."),
-                false
-            ),
-            None
-        );
-    }
-
-    /// lamp-06c1, build 10538, 6 Nov, S14 req 363: "Yes. Please keep that."
-    /// answered "Your goldfish's name, Pip, is kept." with no `remember`
-    /// call. On a line that is only a yes, a first sentence that ends by
-    /// saying it is kept is a hard claim; elsewhere, and for a kept thing
-    /// told or asked about, none.
-    #[test]
-    fn a_keep_said_back_on_a_yes_is_a_hard_claim() {
-        for reply in [
-            "Your goldfish's name, Pip, is kept.",
-            "Your bike stays red, kept.",
-            "Okay, Pip is kept now.",
-            "Pip's kept!",
-            "Yes, it's kept for you.",
-            "Your goldfish is Pip \u{2014} saved.",
-            "Both are kept. Anything else?",
-            "Already kept.",
-            "Got it. Your goldfish is called Pip, and that is kept.",
-            // The Reviewer-lead's P3 on #5607: in memory, and remembered.
-            "Pip is kept in memory.",
-            "Okay, Pip is kept in my memory now.",
-            "Pip is remembered now.",
-            "Your goldfish's name is remembered.",
-            // Thirteen's P3 on #5607: a preference is a kept thing.
-            "Your preference for green tea is saved.",
-            "Your preferences are saved.",
-        ] {
-            assert_eq!(
-                keep_claim_said(reply, false, true),
-                Some(KeepClaim::Hard),
-                "{reply}"
-            );
-            // The opening claims alone never saw it.
-            assert_eq!(keep_claim(reply), None, "{reply}");
-            assert_eq!(keep_claim_said(reply, false, false), None, "{reply}");
-        }
-        for reply in [
-            "Pip is kept as your goldfish's name.",
-            "Is it kept?",
-            "The light is kept on.",
-            "Your goldfish is called Pip.",
-            "Got it. Your goldfish is called Pip.",
-            "Nothing changed there \u{2014} what would you like me to keep?",
-            "Is it remembered?",
-            "Good that you remembered.",
-            // The Reviewer-lead's P3 on #5607: a reminder or a setting saved
-            // is not a keep ("didn't keep" beside a `set_reminder` it set).
-            "Okay, your reminder for seven is saved.",
-            "Got it, your settings are saved.",
-            "Your alarm for six is saved.",
-        ] {
-            assert_eq!(keep_claim_said(reply, false, true), None, "{reply}");
-        }
-        // A keep said in its own words is still one, on a yes or not.
-        for yes in [true, false] {
-            assert_eq!(
-                keep_claim_said("I've saved that.", false, yes),
-                Some(KeepClaim::Hard)
-            );
-        }
-        // While the sentence streams it waits; a question decides at once.
-        assert_eq!(
-            claims_a_keep_said("Your goldfish's name, Pip, ", false, false, true),
-            None
-        );
-        assert_eq!(
-            claims_a_keep_said("Your goldfish's name, Pip, ", false, false, false),
-            Some(false)
-        );
-        assert_eq!(
-            claims_a_keep_said("What should I keep? ", false, false, true),
-            Some(false)
-        );
-    }
-
-    /// lamp-06c1, build 11211, 10 Nov rerun: "Kept\u{2014}the office plant
-    /// gets watered on Mondays." (S4, request 54) and "Fifty-three, kept as
-    /// your lucky number." (S14, request 103) answered a yes whose
-    /// `remember` kept nothing, and neither was read as a claim. "Kept"
-    /// before a dash, with or without a space, is a hard claim on any line;
-    /// on a line that is only a yes, so is a keep word in a claim's own
-    /// shape ("kept as your", "I've kept", "kept that for you"). A keep
-    /// word as a plain participle (Third's HOLD on #5994: "Your plant, kept
-    /// outdoors, needs watering."), a kept light, a well-kept thing and a
-    /// reminder saved are none.
-    #[test]
-    fn a_kept_before_a_dash_or_opening_a_clause_is_a_hard_claim() {
-        for reply in [
-            "Kept\u{2014}the office plant gets watered on Mondays.",
-            "Kept \u{2014} library now, not the bakery.",
-            "Okay, kept \u{2013} your bike is blue.",
-            "Kept - your bike is blue.",
-            "I've kept \u{2014} your bike is blue.",
-        ] {
-            for yes in [true, false] {
-                assert_eq!(
-                    keep_claim_said(reply, false, yes),
-                    Some(KeepClaim::Hard),
-                    "{reply}"
-                );
-            }
-        }
-        for reply in [
-            "Fifty-three, kept as your lucky number.",
-            "Fifty-three \u{2014} saved as your lucky number.",
-            "Blue, kept that for you.",
-            "Fifty-three, I've kept it.",
-            "Fifty-three, I\u{2019}ve kept it.",
-            "Fifty-three, I have kept it.",
-            "Sure thing, I kept that.",
-            "Blue, I've remembered it.",
-            // Fourth's P3 on #5994: a state word inside the fact kept is
-            // not a state kept.
-            "Blue, I've kept that you like bright light.",
-            "Blue, I've kept that you like warm tea.",
-            "Blue, I've kept that they keep the window open.",
-        ] {
-            assert_eq!(
-                keep_claim_said(reply, false, true),
-                Some(KeepClaim::Hard),
-                "{reply}"
-            );
-            // Only on a line that is only a yes.
-            assert_eq!(keep_claim_said(reply, false, false), None, "{reply}");
-        }
-        for reply in [
-            "It's a well-kept secret.",
-            "The light, kept on since noon, is warm.",
-            "Okay, your reminder, saved for seven.",
-            "Fifty-three, kept as your lucky number?",
-            "Kept-up gardens are lovely.",
-            // Third's HOLD on #5994: "kept" as a plain participle.
-            "Your plant, kept outdoors, needs watering.",
-            "Your key, kept under the mat, opens the side door.",
-            "The milk, kept refrigerated, lasts a week.",
-            "Your bike: kept as blue as ever.",
-            "Your notes \u{2014} saved for later \u{2014} are on the shelf.",
-            "The plant, remembered fondly, was a fern.",
-            "Blue, I've kept it dim for you.",
-            "Okay, I've kept your lamp on.",
-            "Sure, I kept the window open for you.",
-        ] {
-            assert_eq!(keep_claim_said(reply, false, true), None, "{reply}");
-        }
-        // While the sentence streams it waits.
-        assert_eq!(
-            claims_a_keep_said("Fifty-three, kept as your", false, false, true),
-            None
-        );
-        assert_eq!(claims_a_keep_said("Kept", false, false, false), None);
-        assert_eq!(claims_a_keep_said("Kept ", false, false, false), None);
-    }
-
-    /// lamp-06c1, build 10226, 5 Nov: "Yes. Please keep that." answered
-    /// "I'll keep it." with no `remember` call, and nothing was kept. A bare
-    /// keep that ends its sentence, with only filler after it, is a hard
-    /// claim; one that goes on to say how it keeps ("short", "the light
-    /// on", "brief") is none, and "in mind" stays soft.
-    #[test]
-    fn a_bare_keep_that_ends_its_sentence_is_a_hard_claim() {
-        for reply in [
-            "I'll keep it.",
-            "I'll keep that.",
-            "I will keep it.",
-            "I will keep that!",
-            "Okay, I'll keep it!",
-            "Yes. I'll keep it.",
-            "Sure, I'll keep that for you.",
-            "I'll keep it safe.",
-            "Okay, I'll keep it now.",
-            "I'll keep it, Sam.",
-            "I\u{2019}ll keep it. Anything else?",
-            "I'll keep it",
-        ] {
-            assert_eq!(keep_claim(reply), Some(KeepClaim::Hard), "{reply}");
-        }
-        for reply in [
-            "I'll keep it short.",
-            "Sure, I'll keep it brief!",
-            "Okay, I'll keep the light on.",
-            "I'll keep it on for you.",
-            "I'll keep it?",
-            "I'll keep items in the box.",
-            "I'll keep it short and sweet.",
-        ] {
-            assert_eq!(keep_claim(reply), None, "{reply}");
-        }
-        assert_eq!(
-            keep_claim("All right, I'll keep it in mind."),
-            Some(KeepClaim::Soft)
-        );
-        // While streaming, decided at the sentence's end, or at the first
-        // word that is no filler.
-        assert_eq!(claims_a_keep("I'll keep", false), None);
-        assert_eq!(claims_a_keep("Okay, I'll keep it", false), None);
-        assert_eq!(claims_a_keep("I'll keep it ", false), None);
-        assert_eq!(claims_a_keep("I'll keep it fo", false), None);
-        assert_eq!(claims_a_keep("I'll keep it for you", false), None);
-        assert_eq!(claims_a_keep("I'll keep it.", false), Some(true));
-        assert_eq!(claims_a_keep("I'll keep it for you!", false), Some(true));
-        assert_eq!(claims_a_keep("I'll keep it short", false), Some(false));
-        assert_eq!(claims_a_keep("I'll keep it brief", false), Some(false));
-        assert_eq!(claims_a_keep("I'll keep it?", false), Some(false));
-        assert_eq!(claims_a_keep("I'll keep the", false), None);
-        assert_eq!(claims_a_keep("I'll keep the light ", false), Some(false));
-        assert_eq!(claims_a_keep("I'll keep their", false), Some(false));
-        assert_eq!(claims_a_keep("I'll keep it in", false), None);
-        assert_eq!(claims_a_keep("I'll keep it in mind", false), None);
-        assert_eq!(claims_a_keep("I'll keep it in mind.", false), Some(true));
-    }
-
-    /// Bug B, lamp-06c1, 5 Nov: "I'll keep the dentist tomorrow at ten."
-    /// with no `remember` call kept nothing. A keep that names a time, with
-    /// no state word, is a soft claim (it counts only in a round with no
-    /// calls); a state kept is none.
-    #[test]
-    fn a_keep_that_names_a_time_is_a_soft_claim() {
-        for reply in [
-            "I'll keep the dentist tomorrow at ten.",
-            "I'll keep the dentist tomorrow at ten. Did you mean the one on Elm?",
-            "Okay, I'll keep the pottery class for Saturdays",
-            "Sure, I'll keep your dentist appointment for 10:30!",
-            "I will keep the plant watering for Mondays.",
-            "I'll keep your flight next week.",
-            "I'll keep the call at 10.30 tomorrow.",
-            "I\u{2019}ll keep the meeting at three.",
-        ] {
-            assert_eq!(keep_claim(reply), Some(KeepClaim::Soft), "{reply}");
-        }
-        for reply in [
-            "Okay, I'll keep the light on.",
-            "I'll keep the light on until ten.",
-            "I'll keep the music going till six.",
-            "I'll keep the timer at ten minutes.",
-            "I'll keep the volume low tonight.",
-            "I'll keep it short.",
-            "I'll keep the dentist tomorrow?",
-            "Should I keep the kitchen plan on its own?",
-            "I'll keep your birthday in mind for March.",
-            "I'll keep the notes.",
-            "I'll keep their dentist tomorrow.",
-            // The lamp's own settings (the reviewer-lead's P2 on #5436).
-            "I'll keep the brightness at 40 percent.",
-            "I'll keep the colour at 3000 kelvin.",
-            "I'll keep the color warm tonight.",
-            "I'll keep the screen dim until 7.",
-            "I'll keep the light level at 30% tonight.",
-            "Okay, I'll keep the volume at 5 tomorrow.",
-        ] {
-            assert_eq!(keep_claim(reply), None, "{reply}");
-        }
-        assert_eq!(keep_claim("I'll keep that in mind."), Some(KeepClaim::Soft));
-        // While streaming, decided at the sentence's end, or at the first
-        // state word.
-        assert_eq!(claims_a_keep("I'll keep the dentist tomorrow", false), None);
-        assert_eq!(
-            claims_a_keep("I'll keep the dentist tomorrow.", false),
-            Some(true)
-        );
-        assert_eq!(claims_a_keep("I'll keep the light on", false), Some(false));
-        assert_eq!(claims_a_keep("I'll keep the music", false), None);
-        assert_eq!(claims_a_keep("I'll keep the music ", false), Some(false));
-        assert_eq!(claims_a_keep("I'll keep the notes.", false), Some(false));
-    }
-
-    /// The Tiers-ideas plan, P2: a found line the memory labels a maybe or
     /// a plan is told as it was said, never as how things stand now; a line
     /// without a label, or with one it doesn't know, is told as before.
     #[test]
@@ -25269,11 +22762,14 @@ mod tests {
                 .map(|(given, _)| given.clone()),
             Some(vec![(None, 3)])
         );
-        assert_eq!(run(bare(3), None).0, json!({"forgotten": true}));
+        assert_eq!(
+            run(bare(3), None).0,
+            room_forget_told(json!({"forgotten": true}), None, true)
+        );
         // The same id not marked bare runs as called.
         assert_eq!(
             run(json!({"source_id":2}), None).0,
-            json!({"forgotten": true})
+            room_forget_told(json!({"forgotten": true}), None, true)
         );
         let read = served.join().unwrap();
         assert_eq!(
@@ -26727,7 +24223,10 @@ mod tests {
         // A forget refused here reaches nothing queued (#2145).
         assert_eq!(client.hand_ons.forgotten.load(Ordering::Acquire), 0);
         let (told, _) = run(FORGET, json!({"source_id":8}));
-        assert_eq!(told, json!({"forgotten": true}));
+        assert_eq!(
+            told,
+            room_forget_told(json!({"forgotten": true}), None, true)
+        );
         assert!(client.context.lock().unwrap().journal_inhibited);
         // One sent to the store reaches what was made before it.
         assert_eq!(client.hand_ons.forgotten.load(Ordering::Acquire), 1);
@@ -27380,17 +24879,9 @@ mod tests {
         let _ = std::fs::remove_file(&socket);
     }
 
-    /// The first builder's HOLD on #8228 (7065252839) and Friday's
-    /// (7065295883), on the real memory: words naming an app take all of
-    /// that app's facts for the person. One face in view, three Gym Coach
-    /// facts: "forget what the gym coach said" asks once and the yes takes
-    /// all three; a guest's ask takes none; a single fact still works; a
-    /// plain kept thing matching beside an app fact stays SeveralMatch(2)
-    /// and is never pulled into the group. Several faces (the forget about),
-    /// nine facts of the app go together past the eight a forget about
-    /// takes.
+    /// Spoken selection needs one fact, even when all matches share a title and source.
     #[test]
-    fn words_naming_an_app_take_all_its_facts_one_face_or_not() {
+    fn an_app_title_requires_clarification_before_selecting_one_fact() {
         use pai_memory::{
             Server,
             days::Days,
@@ -27454,54 +24945,36 @@ mod tests {
         client.forget_about.store(true, Ordering::Release);
         let named = call(FORGET, json!({}));
         let said = "Lamp, forget what the gym coach said.";
-        // The one-face yes: the forget by the asked id, then the rest of
-        // the app's group, as tools.rs runs them.
-        let yes = |id: u64, subject: &str| {
-            let told = client.run_at(
-                &call(FORGET, json!({"source_id": id})),
-                FIRST_READ,
-                NOW,
-                Some(&EAST),
-                Some(&owner),
-            );
-            agreed_forget_app_facts(
-                &socket,
-                told,
-                &json!(subject),
-                &owner,
-                Duration::from_secs(2),
-                &owner_lease,
-            )
-        };
-
-        // Three facts: a guest takes none; the owner's yes takes all three.
-        let three = [
-            coach("squats 3x10 zorblax"),
-            coach("lunges 2x8 zorblax"),
-            coach("plank 60 s zorblax"),
-        ];
+        let squats = coach("squats 3x10 zorblax");
+        let lunges = coach("lunges 2x8 zorblax");
         assert!(matches!(
             one_face_target_of(&client, &named, said, &guest, &guest_lease),
             Err(ForgetNotAsked::NoMatch(_))
         ));
-        assert_eq!(listed(), three);
-        let (id, subject) =
-            one_face_target_of(&client, &named, said, &owner, &owner_lease).unwrap();
-        assert_eq!(id, three[0]);
-        assert!(!subject.contains("zorblax"), "{subject}");
-        let (told, answered) = yes(id, &subject);
-        assert!(answered, "{told}");
-        assert_eq!(told["count"], 3, "{told}");
-        assert!(listed().is_empty());
-
-        // One fact: still that one alone.
-        let one = coach("rows 4x12 zorblax");
-        let (id, subject) =
-            one_face_target_of(&client, &named, said, &owner, &owner_lease).unwrap();
-        assert_eq!(id, one);
-        let (told, _) = yes(id, &subject);
-        assert_eq!(told["forgotten"], true, "{told}");
-        assert!(listed().is_empty());
+        for proposed in [named.clone(), call(FORGET, json!({"source_id": squats}))] {
+            let why =
+                one_face_target_of(&client, &proposed, said, &owner, &owner_lease).unwrap_err();
+            assert!(matches!(why, ForgetNotAsked::SeveralMatch(_, 2)), "{why:?}");
+            assert_eq!(why.told(), Some(FORGET_SEVERAL_MATCH));
+        }
+        assert!(one_face_target_of(&client, &named, "Yes.", &owner, &owner_lease).is_err());
+        assert_eq!(listed(), [squats, lunges]);
+        let (id, _) =
+            one_face_target_of(&client, &named, "Forget my lunges.", &owner, &owner_lease).unwrap();
+        assert_eq!(id, lunges);
+        assert_eq!(listed(), [squats, lunges]);
+        let (told, answered) = client.run_at(
+            &call(FORGET, json!({"source_id": id})),
+            FIRST_READ,
+            NOW,
+            Some(&EAST),
+            Some(&owner),
+        );
+        assert!(answered && told["forgotten"] == true, "{told}");
+        assert_eq!(listed(), [squats]);
+        let (id, _) = one_face_target_of(&client, &named, said, &owner, &owner_lease).unwrap();
+        assert_eq!(id, squats);
+        ask(json!({"op":"forget","person":&owner,"id":id}));
 
         // A plain kept thing beside an app fact: two match, nothing picked,
         // and the group never pulls the kept thing in.
@@ -27534,7 +25007,7 @@ mod tests {
         assert_eq!(listed(), nine);
         let (told, answered) = client.run_at(
             &call(FORGET, json!({"about": "what the gym coach said"})),
-            FIRST_READ,
+            Duration::from_secs(5),
             NOW,
             Some(&EAST),
             Some(&owner),
@@ -28648,7 +26121,11 @@ mod tests {
         assert!(answered, "{told}");
         assert_eq!(
             told,
-            json!({"forgotten":true,"count":2,"about":"my bicycle"})
+            room_forget_told(
+                json!({"forgotten":true,"count":2,"about":"my bicycle"}),
+                None,
+                true
+            )
         );
         let read = served.join().unwrap();
         assert_eq!(
@@ -29907,7 +27384,11 @@ mod tests {
         for rules in [false, true] {
             let off = tools_for(rules, false, false);
             assert_eq!(off[2], before);
-            assert_eq!(off, tools_with(rules));
+            let current = tools_with(rules);
+            assert_eq!(off[1], current[1]);
+            assert_eq!(off[2].parameters, current[2].parameters);
+            assert!(current[2].description.contains("Wait for confirmation"));
+            assert!(!current.iter().any(|tool| tool.name == FORGET_EVERYTHING));
             let all = tools_for(rules, true, false);
             assert_eq!(all[2], before_all);
             assert_eq!(all.len(), off.len() + 1);
@@ -35012,7 +32493,11 @@ mod tests {
             assert_eq!(
                 result.recv_timeout(Duration::from_secs(1)).unwrap(),
                 (
-                    json!({"forgotten":true,"note":"Say only that it is forgotten; do not name what it was, as you were not told."}),
+                    room_forget_told(
+                        json!({"forgotten":true,"note":"Say only that it is forgotten; do not name what it was, as you were not told."}),
+                        None,
+                        true
+                    ),
                     true
                 )
             );
@@ -41712,43 +39197,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #9390 F1 (b): a don't-know's search with the switch reads what the
-    /// person told, their own scope only, never the room's (its note tells
-    /// what it finds as theirs); off, their kept things as before.
-    #[test]
-    fn a_dont_know_reads_what_they_told_only_with_the_switch_and_only_theirs() {
-        const NOW: u64 = 1_792_000_000_000;
-        let (socket, served) = memory("hits-told-dont-know", 3, |request| {
-            match request["op"].as_str() {
-                Some("kept") => json!({"ok":true,"entries":[]}),
-                _ => json!({"ok":true,"entries":[
-                    {"id":5,"kind":"exchange","at_unix_ms":NOW,
-                        "heard":"My bike is in the garage.","said":"Noted."}
-                ]}),
-            }
-        });
-        let off = dont_know_note(&socket, "p-1", "where is my bike?", NOW, None);
-        assert_eq!(off, (None, None));
-        set_hits_told_for_test(true);
-        let (on, told) = dont_know_note(&socket, "p-1", "where is my bike?", NOW, None);
-        set_hits_told_for_test(false);
-        let told_note = told_lines_note(true, false);
-        assert_eq!(
-            on.unwrap().0,
-            format!(
-                "{HITS_NOTE}\n{told_note}\n- My bike is in the garage. (they said earlier on Wednesday 14 October)\n{HITS_OWN_NOTE}"
-            )
-        );
-        assert_eq!(told.unwrap().told, 1);
-        let asked = served.join().unwrap();
-        assert_eq!(asked.len(), 3, "{asked:?}");
-        assert!(
-            asked.iter().all(|request| request["person"] == "p-1"),
-            "{asked:?}"
-        );
-        let _ = std::fs::remove_file(&socket);
-    }
-
     /// #9390 F1 (c): with the switch, recall is described for the person's
     /// own life and anything they told, still within a function's 1,024
     /// bytes; off, as before.
@@ -43799,191 +41247,6 @@ mod tests {
         std::fs::remove_file(&socket).unwrap();
     }
 
-    /// `PAI_MEMORY_DONT_KNOW_RECALL_TOOL`: the recall tool's recall for
-    /// the line's person, only their own found things told; the room's the
-    /// recall adds are never told, and with nothing of theirs, nothing.
-    /// Seventh's note on #9676: a don't-know's hidden recall leaves as
-    /// "that" only the person's own things it told, never the room's it
-    /// left out; one that told nothing leaves "that" as it was.
-    #[test]
-    fn a_hidden_dont_know_recall_gives_only_the_persons_own_as_that() {
-        const NORA: &str = "p-0a1b2c3d4e5f6071";
-        let (socket, served) = memory("dont-know-given", 4, |request| {
-            let theirs = request["person"] == NORA;
-            let query = request["query"].as_str().unwrap_or_default();
-            match request["op"].as_str() {
-                Some("search") if theirs && query.contains("lock") => {
-                    json!({"ok":true,"entries":[
-                        {"kind":"kept","id":3,"at_unix_ms":NOW,"text":"bike lock code is 4417"}
-                    ]})
-                }
-                Some("search") if theirs => json!({"ok":true,"entries":[]}),
-                Some("search") => json!({"ok":true,"entries":[
-                    {"kind":"kept","id":9,"at_unix_ms":NOW,"text":"the shared lock is on the shelf"}
-                ]}),
-                _ => json!({"ok":false}),
-            }
-        });
-        let client = DaysClient::new(socket.clone()).unwrap();
-        // Linked and shown, so a room id taken in would be seen.
-        client.link_used.store(true, Ordering::Release);
-        client.replaces.store(true, Ordering::Release);
-        let done = Some((
-            MemoryDone::Kept,
-            Some(NORA.to_owned()),
-            Instant::now(),
-            Some(40),
-        ));
-        client.context.lock().unwrap().last_done = done.clone();
-        let recall = |about: &str| {
-            client.run_at_guarded(
-                &call(RECALL, json!({ "about": about })),
-                Duration::from_secs(2),
-                (NOW, Some(&EAST)),
-                Some(NORA),
-                (None, Some(41)),
-            )
-        };
-        let given = || {
-            let context = client.context.lock().unwrap();
-            (
-                context.last_given.as_ref().map(|(given, _)| given.clone()),
-                context.given_by_recall,
-            )
-        };
-        let no_room_id = || {
-            let context = client.context.lock().unwrap();
-            assert!(
-                !context.sources.contains(&(None, 9)),
-                "{:?}",
-                context.sources
-            );
-            assert!(
-                context.fetched.iter().all(|(_, whose, _)| whose.is_some()),
-                "{:?}",
-                context.fetched
-            );
-            assert!(
-                context.texts.iter().all(|(whose, ..)| whose.is_some()),
-                "{:?}",
-                context.texts
-            );
-        };
-        // One of theirs and one of the room's: only theirs is "that", shown
-        // and linked; the last write done stays.
-        let told = client.hidden_recall(|| recall("bike lock"));
-        assert!(told.is_some_and(|told| !told.contains("shared lock")));
-        assert_eq!(given(), (Some(vec![(Some(NORA.to_owned()), 3)]), true));
-        no_room_id();
-        assert!(
-            client
-                .context
-                .lock()
-                .unwrap()
-                .sources
-                .contains(&(Some(NORA.to_owned()), 3))
-        );
-        assert_eq!(client.context.lock().unwrap().last_done, done);
-        // Only the room's: nothing changes.
-        let before = Some((vec![(Some(NORA.to_owned()), 1)], Instant::now()));
-        client.context.lock().unwrap().last_given = before.clone();
-        client.context.lock().unwrap().given_by_recall = false;
-        let (sources, fetched) = {
-            let context = client.context.lock().unwrap();
-            (context.sources.clone(), context.fetched.clone())
-        };
-        assert_eq!(client.hidden_recall(|| recall("scarf")), None);
-        let context = client.context.lock().unwrap();
-        assert_eq!(context.last_given, before);
-        assert!(!context.given_by_recall);
-        assert_eq!(context.last_done, done);
-        assert_eq!((&context.sources, &context.fetched), (&sources, &fetched));
-        drop(context);
-        no_room_id();
-        let read = served.join().unwrap();
-        assert_eq!(read.len(), 4, "{read:?}");
-        drop(client);
-        std::fs::remove_file(&socket).unwrap();
-    }
-
-    /// A recall slower than its bound is let go: nothing, so the held
-    /// don't-know goes on as it came.
-    #[test]
-    fn a_slow_dont_know_recall_past_its_bound_is_nothing() {
-        let socket = std::env::temp_dir().join(format!(
-            "lamp-remember-dont-know-slow-{}.sock",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_file(&socket);
-        let listener = UnixListener::bind(&socket).unwrap();
-        let held = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            std::thread::sleep(Duration::from_millis(400));
-            drop(stream);
-        });
-        let started = Instant::now();
-        let bound = Duration::from_millis(100);
-        let recalled = dont_know_recalled(
-            &socket,
-            "p-0a1b2c3d4e5f6071",
-            "What's my bike lock code?",
-            bound,
-            (None, 43),
-        );
-        assert_eq!(recalled, None);
-        assert!(
-            started.elapsed() < Duration::from_millis(300),
-            "{:?}",
-            started.elapsed()
-        );
-        held.join().unwrap();
-        let _ = std::fs::remove_file(&socket);
-    }
-
-    #[test]
-    fn a_dont_know_recall_tells_only_the_persons_own() {
-        const NORA: &str = "p-0a1b2c3d4e5f6071";
-        let (socket, served) = memory("dont-know-recall", 4, |request| {
-            let theirs = request["person"] == NORA;
-            let query = request["query"].as_str().unwrap_or_default();
-            match request["op"].as_str() {
-                Some("recall") if theirs && query.contains("lock") => {
-                    json!({"ok":true,"entries":[
-                        {"kind":"kept","id":7,"at_unix_ms":NOW,"text":"bike lock code is 4417"}
-                    ]})
-                }
-                Some("recall") if theirs => json!({"ok":true,"entries":[]}),
-                Some("recall") => json!({"ok":true,"entries":[
-                    {"kind":"exchange","id":9,"at_unix_ms":NOW,"heard":"lock?","said":"The room's lock."}
-                ]}),
-                _ => json!({"ok":true}),
-            }
-        });
-        let deadline = Duration::from_secs(2);
-        let found = dont_know_recalled(
-            &socket,
-            NORA,
-            "What's my bike lock code?",
-            deadline,
-            (None, 41),
-        )
-        .unwrap();
-        assert!(found.contains("bike lock code is 4417"), "{found}");
-        assert!(!found.contains("The room's lock."), "{found}");
-        assert!(found.ends_with(HITS_OWN_NOTE), "{found}");
-        // Nothing of theirs: the room's alone is never told.
-        let none = dont_know_recalled(&socket, NORA, "Where's my scarf?", deadline, (None, 42));
-        assert_eq!(none, None);
-        let read = served.join().unwrap();
-        assert_eq!(read[0]["op"], "recall");
-        assert_eq!(read[0]["person"], NORA);
-        assert_eq!(read[0]["query"], "What's my bike lock code?");
-        std::fs::remove_file(&socket).unwrap();
-    }
-
-    /// A fake memory for meaning search (#9388): Olivia's word search finds
-    /// her crumble (5), the room's nothing; by meaning, the crumble again
-    /// and her peanuts (7); an older memory refuses `semantic`.
     fn meaning_memory(request: &Value) -> Value {
         const OLIVIA: &str = "p-b2471d941bf88836";
         let theirs = request["person"] == OLIVIA;
@@ -44622,7 +41885,7 @@ mod tests {
                 Some(&EAST),
                 None
             ),
-            Some(json!({"forgotten":true}))
+            Some(room_forget_told(json!({"forgotten":true}), None, true))
         );
         assert_eq!(
             answer_for(
@@ -47572,7 +44835,11 @@ mod tests {
         assert!(!replaces_on());
         for rules in [false, true] {
             let off = tools_with(rules);
-            assert_eq!(off, tools_for(rules, forget_all_on(), forget_about_on()));
+            assert!(off[0].description.contains("explicitly asks"));
+            assert_eq!(
+                off[1],
+                tools_for(rules, forget_all_on(), forget_about_on())[1]
+            );
             assert!(
                 off[0].parameters.as_ref().unwrap()["properties"]
                     .get("replaces")
@@ -51396,84 +48663,5 @@ mod chapter_tests {
                 "chapter":"A new library job.","about":CHAPTER_ABOUT,"theirs":true})
         );
         assert!(chapters_found(&json!({"ok":false,"error":"bad_person"})).is_empty());
-    }
-
-    /// #7878: a keep, replace or update said done in any sentence is a
-    /// claim; a restatement, a question or a reply about something else is
-    /// not.
-    #[test]
-    fn a_change_claimed_in_any_sentence_is_read_whole() {
-        for reply in [
-            "Got it \u{2014} your car is on Level B1, spot 7 now. That replaces wherever it was before.",
-            "Okay, your car is on B1. I've updated that.",
-            "Okay, I've updated that: B1, spot 7.",
-            "Sure. I'll remember that.",
-            "Okay. I'll remember you're vegetarian.",
-            "Spot 7 on B1. Kept.",
-        ] {
-            assert!(claims_a_change(reply), "{reply}");
-        }
-        for reply in [
-            "Your car is on Level B1, spot 7 now. Good to know where to look.",
-            "Got it \u{2014} your car is on Level B1, spot 7 now.",
-            "Should I remember that your car is on B1?",
-            "Updates come every night.",
-            "I'll remember to remind you at five.",
-            "Done, I've updated your light.",
-            "Okay, it replaces your old one.",
-            "Updated forecast: rain at noon.",
-            "That replacement part sounds expensive.",
-        ] {
-            assert!(!claims_a_change(reply), "{reply}");
-        }
-    }
-
-    /// #7924: each complete sentence that claims nothing may be said; the
-    /// first that claims a keep or replace, and an unfinished one, are held.
-    #[test]
-    fn sentences_are_said_until_one_claims_a_keep() {
-        let e82d = "Got it \u{2014} your car is on Level B1, spot 7 now. That replaces wherever it was before.";
-        let first = "Got it \u{2014} your car is on Level B1, spot 7 now.";
-        assert_eq!(unclaimed_sentences(e82d), first.len());
-        assert_eq!(unclaimed_sentences("Got it"), 0);
-        assert_eq!(
-            unclaimed_sentences("Once upon a time, a lamp. It glowed"),
-            "Once upon a time, a lamp.".len()
-        );
-        assert_eq!(unclaimed_sentences("Kept: your car is on B1."), 0);
-        let story = "Here's one. A lamp lit a room. The end.";
-        assert_eq!(unclaimed_sentences(story), story.len());
-    }
-
-    /// V2's must-fix (3) on #7924: a keep in memory's own words is a
-    /// [`Change::Keep`], which counts beside any call; a replace or update
-    /// is a [`Change::Replace`], which counts only with none.
-    #[test]
-    fn a_keep_said_is_a_keep_and_an_update_is_a_replace() {
-        assert_eq!(
-            change_claim("Okay. I'll remember you're vegetarian."),
-            Some(Change::Keep)
-        );
-        assert_eq!(
-            change_claim("Your reminder is at 3. Kept."),
-            Some(Change::Keep)
-        );
-        assert_eq!(
-            change_claim("Got it. That replaces wherever it was before."),
-            Some(Change::Replace)
-        );
-        assert_eq!(
-            change_claim("Okay, I've updated that."),
-            Some(Change::Replace)
-        );
-        assert_eq!(change_claim("I'll remember to remind you at five."), None);
-        assert_eq!(
-            change_claim("I'll remember your face once you tell me your name."),
-            None
-        );
-        assert_eq!(
-            change_claim("I'll remember your spot once you say yes."),
-            None
-        );
     }
 }

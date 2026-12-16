@@ -1958,18 +1958,7 @@ fn a_ledger_that_cannot_ring_refuses_a_new_timer_and_says_it_is_not_set() {
 
     let told = crate::reminders::cannot_ring("set_timer", env()).unwrap();
     assert_eq!(told["error"], crate::reminders::CANNOT_RING);
-    let calls = [crate::second_provider::net::ToolCall {
-        id: "c0".into(),
-        name: "set_timer".into(),
-        args: json!({}),
-        extra: None,
-    }];
-    for reminded in [false, true] {
-        assert_eq!(
-            crate::second_provider::timer_line(&calls, std::slice::from_ref(&told), reminded),
-            None
-        );
-    }
+    assert!(told.get("clock").is_none());
     assert!(crate::reminders::cannot_ring("set_reminder", env()).is_some());
     assert!(crate::reminders::cannot_ring("repeat_reminder", env()).is_some());
     // Reads and cancels go on; with no delivery directory, so do sets.

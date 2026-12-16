@@ -288,9 +288,9 @@ fn run() -> Result<()> {
             let rounds:usize=rounds.parse().ok().filter(|rounds|(1..=20).contains(rounds)).ok_or("ROUNDS is a number from 1 to 20")?;
             let thinking:Option<u32>=match rest { [flag,tokens] if flag=="--thinking"=>Some(tokens.parse().map_err(|_|"--thinking takes a number of tokens")?), []=>None, _=>return Err("provider-check CONFIG --tool-turns|--hand-overs ROUNDS [--thinking TOKENS]".into()) };
             // The functions and their answers as with the lead-in (#799) and with work asked of the staff handed over every time (#854), as always.
-            let place=pai_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:pai_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in:true,asked:true,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions:false,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
+            let place=pai_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:pai_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions:false,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
             // With the switch, each session is told after the persona what a lamp's would be (#854).
-            let note=pai_voice::agent_tasks::session_note(&place).unwrap_or_default();
+            let note=String::new();
             // The lamp's own light functions, as the actions part declares them, so a step warmer is told apart from the colour warm (#6456).
             let light=pai_actions::catalog(false,true).into_iter().map(|function|pai_gemini::Tool{name:function.name.into(),description:function.description.into(),parameters:function.parameters,silent:false});
             let (tools,note,computer)=if flag=="--hand-overs" {
@@ -309,7 +309,7 @@ fn run() -> Result<()> {
                 let light:Vec<pai_gemini::Tool>=light.filter(|tool|!tools.iter().any(|known|known.name==tool.name)).collect();
                 tools.extend(light);
                 let after=pai_voice::session_tools::told_after(&tools,&settings).unwrap_or_default();
-                let note=format!("{}{after}",pai_voice::agent_tasks::session_note(&place).unwrap_or_default());
+                let note=after;
                 (tools,note,computer)
             } else {
                 (pai_voice::tools::declared(&pai_voice::tools::Settings{decline:true,exec:None,memory:None,clock:false,..Default::default()}).into_iter().chain(light).chain(pai_voice::agent_tasks::tools(&place)).collect(),note,"")
@@ -356,7 +356,7 @@ fn run() -> Result<()> {
                                 match tokio::time::timeout_at(deadline,connection.next_event()).await {
                                     Ok(Some(Event::ToolCall{call,..})) => {
                                         if timed { timeline.call(&call.name,&call.args,since()); }
-                                        let answer=stand_in(&call.name,&call.args,true);
+                                        let answer=stand_in(&call.name,&call.args);
                                         if input.try_tool_response(&call.id,&call.name,&answer).is_ok() && timed { timeline.answered(since()); }
                                     }
                                     Ok(Some(Event::Audio{pcm,..})) => if timed { timeline.audio(pcm.len(),since()); },
@@ -381,9 +381,8 @@ fn run() -> Result<()> {
                 Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
             })?;
             let mut summary=summary_of(&results,script);
-            summary["asked_switch"]=serde_json::json!(true);
             summary["thinking_budget"]=serde_json::json!(thinking.map_or("as in CONFIG".to_owned(),|tokens|tokens.to_string()));
-            summary["lead_in"]=serde_json::json!(true);
+
             println!("{summary}");
             // #6547: the routes as a table, a line a request, then the totals by class.
             print!("{}",pai_voice::tool_turns::table(&summary,script));
@@ -754,6 +753,25 @@ fn run() -> Result<()> {
                 pai_voice::second_provider::probe::cut_in::run(Path::new(provider_config), Path::new(second_config), runs),
             )?;
         }
+        // The virtual lamp has no mixer. Declare the product functions for
+        // the non-dispatching tool-use probe without changing its live services.
+        #[cfg(feature = "sim-paths")]
+        [command] if command == "probe-tool-catalog" => {
+            let mut offered = pai_actions::catalog(true, true);
+            offered.extend(pai_actions::schedule::catalog());
+            println!("{}", pai_actions::catalog_file(&offered));
+        }
+        #[cfg(feature = "sim-paths")]
+        [command, provider, second, output, mode @ ..] if command == "probe-tool-use" => {
+            let history = match mode {
+                [] => false,
+                [flag] if flag == "--history" => true,
+                _ => return Err(io::Error::other("expected only optional --history").into()),
+            };
+            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
+                pai_voice::second_provider::probe::tool_use::run(Path::new(provider), Path::new(second), Path::new(output), history),
+            )?;
+        }
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--recall | --when | --nightly | --keep [--keep-said] | --face]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --doubt [--wording new|old|off] [--times N]
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG --make [--times N] < RELAY.key
@@ -904,7 +922,7 @@ fn run() -> Result<()> {
             }
         }
         #[cfg(target_os = "linux")]
-        [command, role, dir, parent, worker, mode, flags @ ..] if command == "worker" && role == "ring" && mode == pai_voice::ring_caps::FLAG => {
+        [command, role, dir, parent, worker, flags @ ..] if command == "worker" && role == "ring" && flags.first().is_some_and(|flag| flag == pai_voice::bus_out::ROOT_FLAG) => {
             let parent = parse_boot(parent)?;
             let worker = parse_boot(worker)?;
             let (bus_root, flags) = pai_voice::bus_out::take_root(flags)?;
@@ -913,9 +931,9 @@ fn run() -> Result<()> {
             }
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
             channels.connect(Path::new(dir), role, true)?;
-            pai_voice::ring_worker::run_with_caps(channels, parent, bus_root.as_deref())?;
+            pai_voice::ring_worker::run(channels, parent, bus_root.as_deref())?;
         }
-        // worker ring DIR PARENT WORKER --continuous [--resting CEILING] [--bus-root DIR] [--eye] [--head-touch] [--light-requests] [--output-caps]
+        // worker ring DIR PARENT WORKER --continuous [--resting CEILING] [--bus-root DIR] [--eye] [--head-touch] [--light-requests]
         #[cfg(target_os = "linux")]
         [command, role, dir, parent, worker, mode, flags @ ..] if command == "worker" && role == "ring" && mode == "--continuous" => {
             let parent = parse_boot(parent)?;
@@ -933,7 +951,6 @@ fn run() -> Result<()> {
             let (head_touch, flags) = pai_voice::ring_head::take(flags);
             let (light_requests, flags) = pai_voice::ring_light::take(flags);
             let (light_keep, flags) = pai_voice::ring_light::take_keep(flags);
-            let (output_caps, flags) = pai_voice::ring_caps::take(flags);
             if !flags.is_empty() {
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, "unknown ring worker option").into());
             }
@@ -950,7 +967,6 @@ fn run() -> Result<()> {
                     head_touch,
                     light_requests,
                     light_keep,
-                    output_caps,
                 },
             )?;
         }
@@ -995,7 +1011,7 @@ fn run() -> Result<()> {
                 #[cfg(target_os="linux")]
                 "privacy"=>pai_voice::physical_privacy::run(channels)?,
                 #[cfg(target_os="linux")]
-                "ring"=>pai_voice::ring_worker::run(channels,parent)?,
+                "ring"=>pai_voice::ring_worker::run(channels,parent,None)?,
                 "probe"=>probe(channels)?,
                 _=>return Err(io::Error::other("worker is not integrated yet").into()),
             }

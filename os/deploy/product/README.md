@@ -21,9 +21,7 @@ The voice's folder holds two more binaries the voice starts from its own
 folder: `pai-turn-end`, always, and `pai-same-voice` when the build
 carries it ([same-voice.md](../../docs/same-voice.md)). The latter runs
 only when `PAI_SAME_VOICE_MODEL` is set, which `pai-voice.service` sets
-since 4 November with `PAI_SAME_VOICE_FOR=services`: the prints are for
-the linked services alone, and no conversation rule reads them but the join
-of cut words, which `PAI_JOIN_SAME_VOICE=on` lets read them (#8003).
+with `PAI_SAME_VOICE_FOR=services`. Only linked services use these prints.
 
 | File | What |
 |---|---|

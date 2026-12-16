@@ -2947,7 +2947,10 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   `pai.conf` it writes; on a lamp installed before that, a
   `pai.conf` with no record that is one install ever shipped
   (`apply::TMPFILES_SHIPPED`) is the build's before, and any other is the
-  lamp's own. The round looks at this at step 4. A build whose only change is its settings is switched too.
+  lamp's own. Even a comment changes the SHA-256. When editing
+  `deploy/product/pai.conf`, append the new digest to
+  `apply::TMPFILES_SHIPPED` and keep all earlier entries.
+  The round looks at this at step 4. A build whose only change is its settings is switched too.
 - **The Store's switch file.** `/etc/pai/skills/store.env`
   (`manifest::STORE_ENV`) is install's, recorded as the other settings are,
   and from updater 10 a build carries it too (`install::product_settings`),
@@ -3759,8 +3762,7 @@ own unit, and the first stand's record, read so a lamp that stood never asks
 again. Not kept, and why: setup's reset plan is a build's own setting, and
 install keeps every SHA-256 it has had (`install::RESET_PLAN`);
 pai-policy's `--log-dir` is written and never read back; the output caps
-are on in the product (`PAI_OUTPUT_CAPS` in the `pai-actions`,
-`pai-skills` and `pai-voice` units), and their fixture is still owed. The other parts follow,
+run in Actions, Skills and Voice, and their fixture is still owed. The other parts follow,
 by harm.
 
 **Published Controls single-implementation replay check** (#2809): the

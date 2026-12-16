@@ -1442,9 +1442,10 @@ mod tests {
             "/var/lib/pai-eyes ",
         ];
         // Today's: the module, its declaration, its callers in the voice,
-        // and the reset test's comment.
+        // the reset test's comment and the rule inventory's source filename.
         let callers = [
             "crates/setup/tests/it/reset.rs",
+            "crates/voice/rule-check/legacy.txt",
             "crates/voice/src/lib.rs",
             "crates/voice/src/owner_voice.rs",
             "crates/voice/src/second_provider/worker.rs",

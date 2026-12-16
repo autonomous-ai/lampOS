@@ -54,7 +54,7 @@ COPY os/vendor ./vendor
 COPY os/third_party ./third_party
 COPY os/deploy ./deploy
 COPY skills /src/skills
-COPY os/docs/lamp.model.json os/docs/skill-format.md ./docs/
+COPY os/docs/lamp.model.json os/docs/skill-format.md os/docs/rules.md ./docs/
 COPY os/crates ./crates
 # lamp-policy includes its checked-in local weights (include_bytes!).
 COPY models/policy/local-weights.json /src/models/policy/local-weights.json

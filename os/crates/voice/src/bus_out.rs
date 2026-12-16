@@ -346,6 +346,13 @@ impl MicOut {
         })
     }
 
+    /// A microphone gap must be visible even across a quick reopen. Never
+    /// combine ten milliseconds from each side in a single message.
+    pub(crate) fn cut(&mut self) {
+        self.held.clear();
+        self.sequence = self.sequence.wrapping_add(1);
+    }
+
     /// One block the voice was given, 10 ms of it. Every second block
     /// makes a message. Nothing waits for a listener, and a bus that
     /// fails costs the sound of that message and nothing else.
@@ -2821,6 +2828,24 @@ mod tests {
         out.block(&[7; 160], 60_000);
         let third = hears.recv(WAIT).unwrap().expect("the third");
         assert_eq!(Audio::split(&third.payload).unwrap().0.sequence, 2);
+        // A short capture gap discards the incomplete pair. The next
+        // publication must have a sequence hole and only new samples.
+        out.block(&[9; 160], 70_000);
+        out.cut();
+        out.block(&[10; 160], 80_000);
+        out.block(&[11; 160], 90_000);
+        let after = hears.recv(WAIT).unwrap().expect("after the cut");
+        let (header, samples) = Audio::split(&after.payload).unwrap();
+        assert_eq!(header.sequence, 4);
+        assert_eq!(after.header.at_us, 90_000);
+        assert_eq!(
+            samples,
+            [10i16; 160]
+                .into_iter()
+                .chain([11; 160])
+                .flat_map(i16::to_le_bytes)
+                .collect::<Vec<_>>()
+        );
         // A microphone the bus has no topic for is refused, and with the
         // bus gone nothing fails.
         assert!(MicOut::on(&bus, "mic3").is_err());

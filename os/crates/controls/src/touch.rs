@@ -10,25 +10,21 @@
 //!
 //! The head (#711, `docs/creature.md` "Touch"): a touch qualified at 20 ms
 //! asks a talking lamp to stop and a quiet one nothing; a tap let go before
-//! 0.5 s asks it to listen, or to wake; a hand kept 1 s is a stroke and 3 s
+//! 1 s asks it to listen, or to wake; a hand kept 1 s is a stroke and 3 s
 //! sleep. Released gaps shorter than the configured gap join one hand. A
 //! contact the body felt as a push on the head asks nothing more from then on.
 //! The qualification, the shortest tap and the gap are settings
 //! ([`HeadTiming`]), to be sized from a recording of the lamp's own pads.
 //!
-//! With pets told apart ([`TouchEngine::set_head_pet`], #3997, Part of
-//! #4133), a hand petting the head, its pads taking turns alone, is told
-//! apart and said on `controls/pet` ([`HeadPet`]), never as a gesture of
-//! `controls/touch`. That contact asks no sleep and holds nothing from then
-//! on ([`HoldSleeps`]). Off, nothing here changes.
+use crate::gesture::{self, Gesture};
 use crate::{
     base::strip::{StripDirection, StripEffectKind, StripError, StripRecognizer, StripTiming},
     input::{InputError, Level, check_name},
 };
 use pai_msgs::{
-    ClockStamp, ControlFault, HEAD_PET_MOST_PER_SECOND, HEAD_PET_SWAPS, HEAD_PET_WITHIN_US,
-    HeadPet, ShutdownRequest, ShutdownSource, TOUCH_INPUT_TTL_US, TouchEvent, TouchGesture,
-    TouchIntent, TouchSource, TouchSourceState, TouchState,
+    ClockStamp, ControlFault, HEAD_PET_MOST_PER_SECOND, HeadPet, ShutdownRequest, ShutdownSource,
+    TOUCH_INPUT_TTL_US, TouchEvent, TouchGesture, TouchIntent, TouchSource, TouchSourceState,
+    TouchState,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -68,20 +64,6 @@ pub const PET_RESTING_US: u64 = 400_000;
 /// While a pet lasts, it is said again at most this often (ten a second).
 pub const PET_EVERY_US: u64 = 100_000;
 
-/// What a head hand kept [`HEAD_SLEEP_US`] asks with pets told apart
-/// (#3997, #4133).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HoldSleeps {
-    /// Sleep, as today, unless the contact was told apart as a pet.
-    PetOnly,
-    /// No head contact asks sleep: #4133's design, once its owners say yes.
-    Never,
-}
-
-/// The head's sleep with pets told apart: one line to change when
-/// #4133's design is agreed on a lamp.
-pub const HEAD_PET_HOLD: HoldSleeps = HoldSleeps::PetOnly;
-
 /// The head's timing, from the touch pins file (`head_qualify_ms`,
 /// `head_tap_min_ms`, `head_gap_ms`), each defaulting to the constants above.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,7 +87,7 @@ impl Default for HeadTiming {
 }
 pub const BUTTON_DEBOUNCE_US: u64 = 200_000;
 pub const PRIMARY_HOLD_US: u64 = 2_000_000;
-pub const RESET_HOLD_US: u64 = 5_000_000;
+pub use pai_msgs::RESET_HOLD_US;
 /// The reset button arms only after it has read released this long running:
 /// a line that rests pressed (a pad driving it low) and lifts briefly never
 /// arms, so two short lifts 5 s apart are never a reset (the reviewer on
@@ -558,30 +540,10 @@ struct Head {
     hold_sent: bool,
     /// The body is feeling the head pushed by hand now ([`TouchEngine::set_head_pushed`]).
     pushed: bool,
-    /// This contact overlapped a push: it asks nothing more.
-    spoiled: bool,
     timing: HeadTiming,
-    /// Pets: none when not told apart ([`TouchEngine::set_head_pet`]).
-    pet: Option<HoldSleeps>,
-    /// This contact's pet, as [`Pet`] counts it.
-    petting: Pet,
+    reader: gesture::Head,
     /// What the pet says from the last acquisition, for the engine to take.
     pet_due: Option<PetNote>,
-}
-
-/// One contact's pads taking turns (#3997).
-#[derive(Clone, Copy, Default)]
-struct Pet {
-    /// The pad touched alone now, and since when.
-    alone: Option<(u16, u64)>,
-    /// The last pad counted alone.
-    last_alone: Option<u16>,
-    swaps: u32,
-    /// The last [`HEAD_PET_SWAPS`] swaps' times, the oldest first.
-    recent: [u64; HEAD_PET_SWAPS as usize],
-    /// When it was told apart as a pet, and when last said.
-    petted: Option<u64>,
-    said: u64,
 }
 
 /// What the pet says of one acquisition.
@@ -606,57 +568,13 @@ impl Head {
             pushed: self.pushed,
             timing: self.timing,
             all: self.all,
-            pet: self.pet,
             ..Self::default()
         };
-    }
-    /// Whether a hand kept [`HEAD_SLEEP_US`] asks sleep: always with the pet
-    /// off, as before.
-    fn hold_sleeps(&self) -> bool {
-        match self.pet {
-            None => true,
-            Some(HoldSleeps::PetOnly) => self.petting.petted.is_none(),
-            Some(HoldSleeps::Never) => false,
-        }
-    }
-    /// Counts the pads taking turns alone in this contact, once a pad has
-    /// been alone [`PET_ALONE_MIN_US`]; released and both-pad acquisitions
-    /// between them do not break a turn (A, both, B is one swap). A pet is
-    /// [`HEAD_PET_SWAPS`] of them within [`HEAD_PET_WITHIN_US`] of a contact
-    /// whose touch counted.
-    fn count_turns(&mut self, mask: u16, at: u64) {
-        let pet = &mut self.petting;
-        match (mask.is_power_of_two().then_some(mask), pet.alone) {
-            (Some(bit), Some((alone, _))) if alone == bit => {}
-            (Some(bit), _) => pet.alone = Some((bit, at)),
-            (None, _) => pet.alone = None,
-        }
-        let Some((bit, since)) = pet.alone else {
-            return;
-        };
-        if at - since < PET_ALONE_MIN_US || pet.last_alone == Some(bit) {
-            return;
-        }
-        let swapped = pet.last_alone.is_some();
-        pet.last_alone = Some(bit);
-        if !swapped {
-            return;
-        }
-        pet.swaps = pet.swaps.saturating_add(1);
-        pet.recent.rotate_left(1);
-        pet.recent[pet.recent.len() - 1] = at;
-        if pet.petted.is_none()
-            && self.touch_sent
-            && pet.swaps >= HEAD_PET_SWAPS
-            && at - pet.recent[0] <= HEAD_PET_WITHIN_US
-        {
-            pet.petted = Some(at);
-        }
     }
     /// What the pet says at `at`: when it is told apart, at most every
     /// [`PET_EVERY_US`] while it lasts, and `ended` once let go.
     fn say_pet(&mut self, contact: Contact, at: u64, ended: bool) {
-        let pet = &mut self.petting;
+        let pet = &mut self.reader;
         let Some(petted) = pet.petted else {
             return;
         };
@@ -664,7 +582,7 @@ impl Head {
             return;
         }
         pet.said = at;
-        let last = pet.recent[pet.recent.len() - 1];
+        let last = pet.last_turn();
         let seconds = (at - contact.began) as f32 / 1e6;
         self.pet_due = Some(PetNote {
             contact,
@@ -706,13 +624,13 @@ impl Head {
                 began: at,
             });
             (self.touch_sent, self.stroke_sent, self.hold_sent) = (false, false, false);
-            self.petting = Pet::default();
-            self.spoiled = self.pushed;
+            self.reader = gesture::Head::default();
+            self.reader.observe(mask, at, self.pushed);
             self.run_began = Some(at);
             self.last_active = at;
             return Ok(Vec::new());
         };
-        self.spoiled |= self.pushed;
+        self.reader.observe(mask, at, self.pushed);
         if mask == 0 {
             self.run_began = None;
             let released = *self.released.get_or_insert(at);
@@ -724,9 +642,10 @@ impl Head {
             // and never a pet, however quick.
             let tap = self.touch_sent
                 && !self.stroke_sent
-                && !self.spoiled
-                && self.petting.petted.is_none()
-                && (self.timing.tap_min_us..HEAD_TAP_US).contains(&(released - contact.began));
+                && self
+                    .reader
+                    .classify(released - contact.began, true, self.timing.tap_min_us)
+                    == Some(Gesture::Tap);
             self.say_pet(contact, at, true);
             self.end();
             return Ok(if tap {
@@ -739,23 +658,21 @@ impl Head {
         self.last_active = at;
         self.released = None;
         let mut effects = Vec::with_capacity(3);
-        if self.spoiled {
+        if self.reader.spoiled() {
             return Ok(effects);
         }
         if !self.touch_sent && at - run_began >= self.timing.qualify_us {
             self.touch_sent = true;
             effects.push((contact, TouchGesture::Touch, None));
         }
-        if self.pet.is_some() {
-            self.count_turns(mask, at);
-            self.say_pet(contact, at, false);
-        }
+        self.say_pet(contact, at, false);
         let held = at - contact.began;
+        let gesture = self.reader.classify(held, false, self.timing.tap_min_us);
         if self.touch_sent && !self.stroke_sent && held >= HEAD_STROKE_US {
             self.stroke_sent = true;
             effects.push((contact, TouchGesture::Stroke, None));
         }
-        if self.touch_sent && !self.hold_sent && held >= HEAD_SLEEP_US && self.hold_sleeps() {
+        if self.touch_sent && !self.hold_sent && gesture == Some(Gesture::Hold) {
             self.hold_sent = true;
             effects.push((contact, TouchGesture::Hold, None));
         }
@@ -767,7 +684,7 @@ impl Head {
     /// breath).
     fn held(&self, observed: u64) -> Option<u64> {
         let contact = self.contact?;
-        (!self.spoiled && self.touch_sent && self.petting.petted.is_none())
+        (!self.reader.spoiled() && self.touch_sent && self.reader.swaps == 0)
             .then(|| observed - contact.began)
     }
 }
@@ -825,12 +742,6 @@ pub struct TouchEngine {
     pet_sequence: u64,
     state_sequence: u64,
     rejected_inputs: u64,
-    /// [`pai_msgs::SHUTDOWN_SWITCH`] on: the primary button held 5 s or
-    /// more asks to turn the lamp off, not for the mute ([`Self::set_shutdown`]).
-    shutdown: bool,
-    /// [`pai_msgs::SETUP_PRESS_SWITCH`] on: the reset pinhole let go after 1
-    /// to 4 s asks for setup's hotspot ([`Self::set_setup_press`]).
-    setup_press: bool,
     head_evidence: pai_ipc::action_evidence::Reporter,
     strip_evidence: pai_ipc::action_evidence::Reporter,
 }
@@ -894,38 +805,14 @@ impl TouchEngine {
             pet_sequence: 0,
             state_sequence: 0,
             rejected_inputs: 0,
-            shutdown: false,
-            setup_press: false,
             head_evidence: Default::default(),
             strip_evidence: Default::default(),
         })
-    }
-    /// With the shutdown switch on (#3697, `docs/shutdown.md`), the primary
-    /// button released after [`pai_msgs::SHUTDOWN_HOLD_US`] to
-    /// [`pai_msgs::SHUTDOWN_HOLD_MOST_US`] asks for [`TouchIntent::Shutdown`];
-    /// one released later asks for nothing (cancelled). From 2 s to 5 s it is
-    /// the mute, as with the switch off.
-    pub fn set_shutdown(&mut self, on: bool) {
-        self.shutdown = on;
-    }
-    /// With the setup press's switch on (`docs/setup.md`), the reset pinhole
-    /// let go after [`pai_msgs::SETUP_PRESS_FROM_US`], before
-    /// [`pai_msgs::SETUP_PRESS_UNDER_US`], asks for
-    /// [`TouchIntent::OpenSetup`]: a tap of the reset. Off, as any release
-    /// under 5 s, it asks for nothing.
-    pub fn set_setup_press(&mut self, on: bool) {
-        self.setup_press = on;
     }
     /// Whether the body feels the head being pushed by hand now. A head
     /// contact that overlaps a push asks for nothing more (#711).
     pub fn set_head_pushed(&mut self, pushed: bool) {
         self.head.pushed = pushed;
-    }
-    /// Pets (#3997): with `Some`, a hand petting the head is said
-    /// on `controls/pet`, and a kept hand's sleep is as `hold` says. With
-    /// `None`, the default, the head is exactly as before.
-    pub fn set_head_pet(&mut self, hold: Option<HoldSleeps>) {
-        self.head.pet = hold;
     }
     /// Whether the reset line read pressed through all of its first second,
     /// so never arms until Controls starts again: a line that rests pressed
@@ -1084,35 +971,36 @@ impl TouchEngine {
                 && let Some(contact) = button.observe(active, at)?
             {
                 let held = at - contact.began;
-                let setup_press =
-                    source == TouchSource::Reset && self.setup_press && pai_msgs::setup_press(held);
-                if source == TouchSource::Reset && held < RESET_HOLD_US && !setup_press {
-                    continue;
-                }
+                let kind = if source == TouchSource::Reset {
+                    gesture::reset(held)
+                } else {
+                    Some(gesture::released(held))
+                };
+                // Preserve the installed touch event wire format. The long
+                // hold has no short-hold fallback after its release window.
+                let (wire, intent) = match (source, kind) {
+                    (TouchSource::Reset, Some(Gesture::Tap)) => {
+                        (TouchGesture::Tap, TouchIntent::OpenSetup)
+                    }
+                    (TouchSource::Reset, Some(Gesture::LongHold)) => {
+                        (TouchGesture::Hold, TouchIntent::FactoryReset)
+                    }
+                    (TouchSource::Primary, Some(Gesture::Tap)) => {
+                        (TouchGesture::Tap, TouchIntent::Stop)
+                    }
+                    (TouchSource::Primary, Some(Gesture::Hold)) => {
+                        (TouchGesture::Hold, TouchIntent::SoftwareMute)
+                    }
+                    (TouchSource::Primary, Some(Gesture::LongHold))
+                        if pai_msgs::shutdown_hold(held) =>
+                    {
+                        (TouchGesture::Hold, TouchIntent::Shutdown)
+                    }
+                    _ => continue,
+                };
                 let mut event = self.event_for(source, contact, at, now);
                 event.released_us = Some(at);
-                event.gesture = if setup_press {
-                    TouchGesture::Tap
-                } else if source == TouchSource::Reset || held >= PRIMARY_HOLD_US {
-                    TouchGesture::Hold
-                } else {
-                    TouchGesture::Tap
-                };
-                let intent = if setup_press {
-                    TouchIntent::OpenSetup
-                } else if source == TouchSource::Reset {
-                    TouchIntent::FactoryReset
-                } else if self.shutdown && held >= pai_msgs::SHUTDOWN_HOLD_US {
-                    if !pai_msgs::shutdown_hold(held) {
-                        // Held past the window: the shutdown is cancelled.
-                        continue;
-                    }
-                    TouchIntent::Shutdown
-                } else if held >= PRIMARY_HOLD_US {
-                    TouchIntent::SoftwareMute
-                } else {
-                    TouchIntent::Stop
-                };
+                event.gesture = wire;
                 event.when_speaking = intent;
                 event.when_quiet = intent;
                 event.when_asleep = Some(intent);
@@ -1245,7 +1133,7 @@ impl TouchEngine {
                 StripEffectKind::Touch => (TouchGesture::Touch, None),
                 StripEffectKind::Slide => (TouchGesture::Slide, Some(TouchIntent::Slide)),
                 StripEffectKind::Stroke => (TouchGesture::Stroke, Some(TouchIntent::Stroke)),
-                StripEffectKind::Sleep => (TouchGesture::Hold, Some(TouchIntent::Sleep)),
+                StripEffectKind::Hold => (TouchGesture::Hold, Some(TouchIntent::Sleep)),
             };
             event.gesture = gesture;
             if let Some(intent) = intent {
@@ -1395,6 +1283,7 @@ impl TouchEngine {
             contact_id: None,
             began_us: None,
             held_us: None,
+            reset_phase: None,
             active_mask: None,
             active_names: Vec::new(),
             position: None,
@@ -1454,6 +1343,9 @@ impl TouchEngine {
                 .observed_us
                 .filter(|_| state.armed)
                 .and_then(|at| self.head.held(at));
+        }
+        if source == TouchSource::Reset {
+            state.reset_phase = state.held_us.and_then(pai_msgs::reset_phase);
         }
         state
     }

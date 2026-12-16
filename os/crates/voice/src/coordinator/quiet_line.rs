@@ -1,4 +1,4 @@
-//! `PAI_SIMPLE_CALL` (#8875): a person's line the voice detector opened is
+//! the call rule (#8875): a person's line the voice detector opened is
 //! shown on the ring and said on `voice/state` only once the one rule could
 //! take it as the lamp's.
 //!
@@ -24,9 +24,9 @@
 //! Expression acts on `voice/timing`, and its `voice/state` reading only
 //! says "legacy voice state differs" while a line is held.
 
-/// [`crate::second_provider::worker::CALL_CARRIES_FOR`], in microseconds:
+/// [`crate::for_me::CALL_CARRIES_FOR`], in microseconds:
 /// a line begun this soon after a call is the call's.
-const CALL_CARRIES_US: u64 = crate::second_provider::worker::CALL_CARRIES_FOR.as_micros() as u64;
+const CALL_CARRIES_US: u64 = crate::for_me::CALL_CARRIES_FOR.as_micros() as u64;
 
 /// What the coordinator knows, this tick, of the rule's signs.
 #[derive(Clone, Copy, Debug, Default)]
@@ -106,15 +106,15 @@ impl QuietLine {
             .called_us
             .is_some_and(|at| at.saturating_add(CALL_CARRIES_US) >= line.began_us);
         let called = called(line.began_us, signs);
-        if called {
-            self.called_us = Some(now_us);
+        if called && !line.shown {
+            self.called_us = Some(line.began_us);
         }
         if !line.shown && (called || after_the_call || followed_on(line.began_us, signs)) {
             line.shown = true;
             self.shown_late = line.held_said;
             if line.held_said {
                 eprintln!(
-                    "pai-voice: request {}: a call came {} ms into the line: said on voice/state (PAI_SIMPLE_CALL, #8875)",
+                    "pai-voice: request {}: a call came {} ms into the line: said on voice/state (the call rule, #8875)",
                     line.turn,
                     now_us.saturating_sub(line.began_us) / 1_000
                 );
@@ -123,7 +123,7 @@ impl QuietLine {
         if !line.shown && !line.held_said {
             line.held_said = true;
             eprintln!(
-                "pai-voice: request {}: a line with no call yet: not said on voice/state (PAI_SIMPLE_CALL, #8875)",
+                "pai-voice: request {}: a line with no call yet: not said on voice/state (the call rule, #8875)",
                 line.turn
             );
         }
@@ -133,7 +133,7 @@ impl QuietLine {
 
 /// Whether a call covers a line begun at `began_us`: the name, or a tap
 /// just before it. A name heard further into the line than "Hey Lamp" at
-/// its start is none, as `Attention::simple_called` judges it.
+/// its start is none, as crate::for_me::admit judges it.
 fn called(began_us: u64, signs: Signs) -> bool {
     signs.name_began_us.is_some_and(|at| {
         at.saturating_add(CALL_CARRIES_US) >= began_us

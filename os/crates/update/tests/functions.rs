@@ -86,7 +86,7 @@ const SERVICES: &str = "services";
 /// `photo_face_yes` and `photo_face_no` since `PAI_PHOTO_FACES` is on in
 /// the product, #5750, and Harness's `harness_status` since
 /// `PAI_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
-/// sleep's `go_to_sleep` since `PAI_SLEEP_ASKED` is on in the product,
+/// sleep's `go_to_sleep` with head touch and a durable mute record,
 /// #6853, and `stop_agent_task` since stopping work by voice is always on
 /// with the tasks part, #8995), the
 /// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
@@ -145,22 +145,46 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     }
     // The language asked out loud: declared on a set-up lamp, where the
     // change helper's socket is, which no build machine has. Passed where
-    // `take` reads it, right after the sleep's flag.
+    // `take` reads it, before noticing, services and desk time.
     if !flags
         .iter()
         .any(|flag| flag == pai_voice::language_asked::FLAG)
     {
         let at = flags
             .iter()
-            .position(|flag| flag == pai_voice::sleep_asked::FLAG)
-            .expect("the product's sleep flag");
-        flags.insert(at + 1, pai_voice::language_asked::FLAG.to_owned());
+            .position(|flag| {
+                matches!(
+                    flag.as_str(),
+                    pai_voice::seen_yes::FLAG
+                        | pai_voice::seen_yes::POSTURE_FLAG
+                        | pai_voice::seen_yes::OFFER_FLAG
+                        | pai_voice::services::FLAG
+                        | pai_voice::desk_time::FLAG
+                )
+            })
+            .unwrap_or(flags.len());
+        flags.insert(at, pai_voice::language_asked::FLAG.to_owned());
         // The voice's beside it, as the product's chosen-voice switch says.
         if std::env::var(pai_msgs::chosen_voice::ENVIRONMENT).as_deref() == Ok("on") {
-            flags.insert(at + 2, pai_voice::language_asked::VOICE_FLAG.to_owned());
+            flags.insert(at + 1, pai_voice::language_asked::VOICE_FLAG.to_owned());
         }
     }
-    let (settings, rest) = pai_voice::tools::take(&flags).unwrap();
+    let (mut settings, rest) = pai_voice::tools::take(&flags).unwrap();
+    // The coordinator passes head controls separately from the tools.
+    let controls = pai_voice::hand_controls::ControlsOptions {
+        // SessionOptions::prepare_serve always enables the head reader.
+        head_touch: true,
+        mute_record: VOICE
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("ExecStart="))
+            .and_then(|line| {
+                let mut args = line.split_whitespace();
+                args.find(|arg| *arg == "--controls-mute")?;
+                args.next().map(Into::into)
+            }),
+        ..Default::default()
+    };
+    settings.head = pai_voice::without_a_tool::Head::of(controls.head_touch, controls.head_sleep());
     assert!(rest.is_empty(), "{rest:?}");
     if let Some(socket) = &settings.memory {
         pai_voice::remember::start(socket.clone(), None);
@@ -242,12 +266,9 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
         pai_voice::use_skill::section(offered, &core).len(),
         pai_voice::use_skill::SECTION_MOST_BYTES
     );
-    let told =
-        pai_voice::without_a_tool::for_declared(&chat, settings.shutdown_from_app, settings.head);
+    let told = pai_voice::without_a_tool::for_declared(&chat, settings.head);
     let unplug = if told.contains(pai_voice::without_a_tool::NO_UNPLUG_APP) {
         "app"
-    } else if told.contains(pai_voice::without_a_tool::NO_UNPLUG) {
-        "plug"
     } else {
         "none"
     };
@@ -490,13 +511,8 @@ fn every_product_skill_s_line_is_whole_in_use_skill_s_section() {
     );
 }
 
-/// Migrate's #4595, option (b) (the first builder, 22:1x on 30 Oct): a lamp
-/// with no `prepare_to_unplug` (`PAI_UNPLUG` unset), told "I'm unplugging
-/// you", says to turn it off from the app first (`PAI_SHUTDOWN` on, as in
-/// the product since #3697), or with that switch off, that pulling the plug
-/// is the only way for now, naming no app. Since #5747 the product's skills
-/// set `PAI_UNPLUG=on`, so a product lamp offers the tool and is told
-/// neither: it folds first.
+/// With the product unplug skill available, the session offers the tool
+/// and omits the fallback prompt to turn the lamp off from the app.
 #[test]
 fn a_product_lamp_told_it_is_being_unplugged_folds_first() {
     let Product { chat, unplug, .. } = product_with(&[]);
@@ -505,10 +521,6 @@ fn a_product_lamp_told_it_is_being_unplugged_folds_first() {
         "{chat:?}"
     );
     assert_eq!(unplug, ["none"]);
-    assert_eq!(
-        product_with(&[(pai_msgs::SHUTDOWN_SWITCH, "off")]).unplug,
-        ["none"]
-    );
 }
 
 /// A product lamp's chat request (lamp-0c89, 21 Oct: "Lamp. Please dance
@@ -594,8 +606,7 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// (22 Oct) its chat request leaves none of them out; a Live session still
 /// leaves out `reports_state`, and since the memory profile (#9933) its
 /// link refuses `recall` too, since `PAI_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
-/// `remember` as well, and since `PAI_MAKE_STANDING_TOLD` (#10046)
-/// `make_skill`, each with the product unit's whole environment. Since #2826 Dance's is reached through
+/// `remember` as well with the product unit's whole environment. Since #2826 Dance's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
 fn with_reports_on_dance_stays_at_the_bound() {
@@ -648,30 +659,16 @@ fn with_reports_on_dance_stays_at_the_bound() {
     }
 
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
-    // On a Live drop-in (not the product's route, #8785) Live's link refuses
-    // recall, remember and make_skill: with the product's memory profile
-    // recall's description is 1,056 bytes (`PAI_MEMORY_HITS_TOLD`'s
-    // opening, `remember::recall_tool`, beside the span and `history`),
-    // remember's 1,097 (`PAI_NEXT_WEEKDAY_NEXT_WEEK`'s
-    // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
-    // make_skill's 2,225. Restoring skill questions (#10529) removes the
-    // 93-byte immediate-action instruction and adds 23 bytes to explain
-    // script consent. The full unit environment includes `PAI_MAKE_STANDING_TOLD`
-    // (#10046), which the Live provider worker never receives. See
-    // `a_standing_ask_told_make_skill_is_past_live_alone`.
-    // All three exceed Live's 1,024-byte limit. The product's
-    // route holds its own 16,384 (`second_provider::MOST_DESCRIPTION_BYTES`)
-    // and leaves none out (above), so a Live session has three fewer than
-    // its bound. Said here so a change on Live is seen.
+    // Only the memory descriptions exceed the Live limit. The shorter
+    // skill definition is available on both routes.
     assert_eq!(
         live_refused,
         [
             format!("{} (1097 bytes described)", pai_voice::remember::REMEMBER),
             format!("{} (1056 bytes described)", pai_voice::remember::RECALL),
-            format!("{} (2225 bytes described)", pai_voice::made_skill::MAKE),
         ],
     );
-    assert_eq!(declared.len(), pai_gemini::MAX_TOOLS - 3, "{declared:?}");
+    assert_eq!(declared.len(), pai_gemini::MAX_TOOLS - 2, "{declared:?}");
     assert!(
         declared
             .iter()
@@ -697,30 +694,16 @@ fn with_reports_on_dance_stays_at_the_bound() {
     );
 }
 
-/// #10046: `PAI_MAKE_STANDING_TOLD` (on in the product) tells `make_skill`
-/// a standing ask past Live's 1,024 bytes. With the product unit's whole
-/// environment, as for recall, Live's link refuses it and never declares
-/// it: counted as Live-refused, not a product failure (the provider worker,
-/// which declares a Live session, never gets the switch). The product's route keeps it
-/// within its own description bound (16,384, `MOST_DESCRIPTION_BYTES`),
-/// never left out.
 #[test]
-fn a_standing_ask_told_make_skill_is_past_live_alone() {
+fn the_product_offers_skill_creation_on_both_routes() {
     let Product {
         declared,
-        left_out,
-        live_refused,
         chat,
+        left_out,
         ..
     } = product_with(&[]);
     let make = pai_voice::made_skill::MAKE;
-    assert!(
-        live_refused
-            .iter()
-            .any(|why| why.starts_with(&format!("{make} ("))),
-        "{live_refused:?}"
-    );
-    assert!(!declared.iter().any(|told| told == make), "{declared:?}");
+    assert!(declared.iter().any(|told| told == make), "{declared:?}");
     assert!(chat.iter().any(|told| told == make), "{chat:?}");
     assert!(left_out.is_empty(), "left out by the route: {left_out:?}");
 }

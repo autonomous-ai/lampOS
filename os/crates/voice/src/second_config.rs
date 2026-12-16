@@ -2424,10 +2424,6 @@ mod tests {
             assert_eq!(spoken.tts_model.as_deref(), Some(model), "{code}");
             assert_eq!(spoken.tts_voice.as_deref(), Some(voice), "{code}");
         }
-        assert!(crate::second_provider::speech_tags::read_by(
-            "eleven_v4_turbo",
-            None
-        ));
         // OpenAI's voice keeps its own model and voice; only the hearing changes.
         let (_, openai) = written("language-openai", "");
         fs::write(&file, "ja").unwrap();

@@ -262,8 +262,8 @@ part, and the light back after; it adds no function. Prepare-to-unplug is
 enabled but stays hidden and inactive unless `PAI_UNPLUG=on`, which the
 product's Skills, Body, Expression and Voice units set since #5747.
 Bedtime and Morning is included enabled since #5753, after its nights on
-lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the Actions, Skills
-and voice units for its night ceilings; it adds no advertised tool. Watches
+lamp-06c1 (#2803, #2804), with Actions, Skills and Voice enforcing
+its night ceilings by default; it adds no advertised tool. Watches
 you leave (#1669) is on in the product since #2834, with
 the eyes' `PAI_ACTIVITY=place`, and Music sway (#1669) since #5770, with
 the ears' sound classes (since #5748, YAMNet's files
@@ -388,9 +388,8 @@ not the runtime journals. The paths do not enable a feature.
 Expression takes
 rest requests for Night sleep (#940): its rest leased to Expression
 and its claim on the night, with Expression's built-in sleep as the
-fallback for one release; `PAI_OUTPUT_CAPS=on` in the same units since
-#5753, for Bedtime and Morning's night caps. Actions
-requires its caps directory only when `PAI_OUTPUT_CAPS=on`.
+fallback for one release. Actions requires its caps directory and bus root
+at startup, including when no skill currently imposes a limit.
 The paths come as `Environment=` lines, not as the binaries' `--daily-state`
 and `--caps-dir` options, so an older Actions or Skills from the channel
 ignores them and starts as before (#2157). Factory reset empties both durable directories, including
@@ -4273,8 +4272,8 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
 - Bedtime and Morning (#1672): an installed skill, enabled since #5753.
   Host installation tests check that it is live with no function of its
   own, that the Skills and Actions units declare their private durable
-  paths, and that `PAI_OUTPUT_CAPS=on` is in the Actions, Skills and voice
-  units (`the_product_runs_bedtime_and_morning_with_its_night_caps`). Its
+  paths, and that the units supply the bus root, Actions socket and local
+  zone (`the_product_runs_bedtime_and_morning_with_its_night_caps`). Its
   nights on lamp-06c1 are #2803 and #2804; a played row on the product
   build is still owed (#5753).
 

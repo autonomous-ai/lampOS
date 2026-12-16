@@ -13,10 +13,6 @@ pub(super) fn is_memory_forget(name: &str) -> bool {
 /// Only outcome fields, never a tool's arbitrary strings, arguments or ids.
 /// Earlier actions remain accounted for without retaining what they read.
 pub(super) fn status(name: &str, result: &Value) -> Value {
-    // A make that waited its turn (`PAI_MAKE_QUEUE`, #7679): kept by its
-    // name and `queued`, so `PAI_ACTION_CLAIM_CHECKED` never takes it as a
-    // skill made (`action_claim::stands_on`). Only with the switch on can a
-    // result say `queued`, so off every status is as before.
     let queued = name == crate::made_skill::MAKE && result["queued"] == true;
     // A hallucinated or user-defined function name can itself hold private
     // words. Only built-in names survive the boundary.
@@ -30,8 +26,10 @@ pub(super) fn status(name: &str, result: &Value) -> Value {
         || crate::agent_tasks::is_tool(name)
         || crate::known_faces::is_tool(name)
         || crate::rules::is_tool(name)
-        || crate::action_claim::unplug_tool(name, &Value::Null).is_some()
-        || crate::action_claim::nudge_tool(name, &Value::Null).is_some()
+        || matches!(
+            name,
+            crate::without_a_tool::UNPLUG_TOOL | "stay_plugged_in" | "wellbeing_nudges"
+        )
         || name == crate::made_skill::MAKE
         || matches!(
             name,
@@ -82,12 +80,6 @@ pub(super) fn status(name: &str, result: &Value) -> Value {
     if result.get("error").is_some() {
         outcome.insert("error".into(), json!(true));
     }
-    // What `make_skill` did to a skill the person made (#7683): removed (a
-    // remove's yes, or a clash's replace that took others off), turned off
-    // or turned on (put on included), each by the made skill's own name
-    // from `made.json` as its answer gives it, never the words heard, so a
-    // claim is bound to its own skill and kind
-    // (`action_claim::skill_stands`).
     if name == crate::made_skill::MAKE {
         // A skill's name as pai-skills writes one, nothing else.
         fn made(value: &Value) -> Option<&str> {
@@ -240,30 +232,12 @@ pub(super) fn status(name: &str, result: &Value) -> Value {
     json!({"tool": name, "outcome": outcome})
 }
 
-/// The status a done forget told on a yes adds to the turn's calls
-/// (`PAI_MEMORY_DONE_YES_AGAIN`, #8570): it backs the turn's "Forgotten."
-/// in the claim check (`action_claim::forgot_in`), and `already` marks it as
-/// no call of this turn, so [`context`] leaves it out.
-pub(super) fn done_already() -> Value {
-    json!({
-        "tool": crate::remember::FORGET,
-        "outcome": {"forgotten": true, "already": true},
-    })
-}
-
-/// Whether `status` is [`done_already`]'s: no [`status`] keeps `already`.
-fn is_done_already(status: &Value) -> bool {
-    status["outcome"]["already"] == true
-}
-
 pub(super) fn context(
     instruction: &str,
     question: &Message,
     calls: &[Value],
     left: usize,
 ) -> Vec<Message> {
-    // Only the calls run in this turn: a done forget's backing ran none.
-    let calls: Vec<&Value> = calls.iter().filter(|call| !is_done_already(call)).collect();
     let kind = if calls
         .last()
         .is_some_and(|call| call["tool"] == crate::known_faces::FORGET)
@@ -287,7 +261,7 @@ pub(super) fn context(
         Message::system(
             format!(
                 "A {kind} forget call has run in this turn. The earlier conversation, recalled memory, pictures and tool payloads have been discarded. Answer only the person's current words and these content-free call outcomes: {}. Do not repeat any of these calls or reconstruct what was forgotten. Only confirm deletion when the outcome confirms it; an error or missing confirmation means the result is uncertain, not success. forgotten reports memory items only; false means none were removed. face_forgotten is independent and true confirms the face was forgotten, not that memory or every related record was removed. primary_memory_result=forgotten confirms primary memory only; uncertain means it could not be confirmed. old_face_records_kept_apart means old face records remain, and face_cleanup_uncertain means another face cleanup warning could not be interpreted. Neither is complete deletion. setup_name_result, place_result and reminders_result report those steps: forgotten/cancelled confirms that step, kept means it could not be cleared, uncertain means it was not confirmed. room_memory_result, sound_consent_result and face_expression_consent_result report cleanup of the room lines and the two household consents: cleared confirms that step, kept means it was refused, uncertain means completion was not confirmed. A missing step is unreported, never a confirmation. everything=false, all=false, some_subjects_not_found or some_items_left means do not claim complete deletion; distinguish a known kept part from an uncertain outcome. scope=room means only what this room remembers, never a person's private memory. asked_which=true means nothing was removed because it was not clear which thing: ask them which in a few words, and do not call forget again in this turn. Say briefly if a face, old face records, setup name, place, reminders, room lines or household consents could not be cleared. {left} later calls from the old round were not run; if the current words still ask for other work, plan it afresh without the discarded context. Never invent a fact or a reason that the status does not give.",
-                serde_json::to_string(&calls).expect("JSON values serialize"),
+                serde_json::to_string(calls).expect("JSON values serialize"),
             ) + never_kept,
         ),
         question.clone(),
@@ -298,9 +272,6 @@ pub(super) fn context(
 mod tests {
     use super::*;
 
-    /// Thirteen's P2-1 on #5942: a rule's and a face's forget keep their
-    /// built-in names and outcomes, which alone back a forget said done
-    /// (`action_claim::forgot_in`).
     #[test]
     fn a_rule_or_face_forget_keeps_its_name_and_outcome() {
         let kept = status(
@@ -321,42 +292,23 @@ mod tests {
         );
     }
 
-    /// The Reviewer-lead's and Jarvis's P3s on #8680: a done forget's
-    /// backing keeps `already` and backs the claim check, and a forget run
-    /// later in the turn starts its chat without it, since no forget ran on
-    /// the yes; `status` never keeps `already` from a call's own answer.
     #[test]
-    fn a_done_forgets_backing_is_no_call_of_the_turn() {
-        let backing = done_already();
-        assert_eq!(
-            backing,
-            json!({"tool": crate::remember::FORGET,
-                "outcome": {"forgotten": true, "already": true}})
-        );
-        assert!(crate::action_claim::forgot_in(std::slice::from_ref(
-            &backing
-        )));
+    fn a_forget_keeps_only_this_calls_outcome() {
         let ran = status(
             crate::remember::FORGET,
             &json!({"forgotten": false, "already": true}),
         );
         assert!(ran["outcome"].get("already").is_none(), "{ran}");
         let question = Message::user("Yes. Forget the red bike too.");
-        let chat = context(
-            "instructions",
-            &question,
-            &[backing.clone(), ran.clone()],
-            0,
-        );
+        let chat = context("instructions", &question, std::slice::from_ref(&ran), 0);
         let said = chat[1].content.as_ref().and_then(Value::as_str).unwrap();
         assert!(!said.contains("already"), "{said}");
         assert!(
             said.contains(&serde_json::to_string(&[&ran]).unwrap()),
             "{said}"
         );
-        // A face forget after the backing is still told as the face's.
         let face = status(crate::known_faces::FORGET, &json!({"ok": true}));
-        let chat = context("instructions", &question, &[face, backing], 0);
+        let chat = context("instructions", &question, &[face], 0);
         let said = chat[1].content.as_ref().and_then(Value::as_str).unwrap();
         assert!(said.starts_with("A face forget call"), "{said}");
     }

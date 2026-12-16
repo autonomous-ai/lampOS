@@ -105,9 +105,6 @@ pub const FUNCTION_OFF: &str = "That skill is turned off, so it did nothing. Say
 /// [`FUNCTION_OFF`] after a `turn_on` turned that skill on in the same turn.
 pub const JUST_ON: &str = "it was turned on just now and runs from their next ask";
 
-/// How the note of a forced round after a turn's candidates opens.
-pub const UNCHOSEN_OPENS: &str = "(Not said: you answered with no call";
-
 /// The answer's key for the person's own skills offered when none is near
 /// the name asked ([`offered`]).
 pub const CANDIDATES: &str = "candidates";
@@ -691,50 +688,6 @@ pub fn turned(name: &str, args: &Value, told: &Value) -> bool {
         && (args[TURN_OFF].is_string() || args[TURN_ON].is_string())
         && told["off"].is_boolean()
         && (told[TURN_OFF].is_string() || told[TURN_ON].is_string())
-}
-
-/// The note of a round asked once more when the model answered with no call
-/// after a `make_skill` turn (`name`, `args`) found no skill by the name and
-/// offered theirs ([`CANDIDATES`] in its answer `told`); none for any other
-/// answer. #7562's row on lamp-9adf, 18 Nov 10:57: "turn off my bitcoin
-/// price skill" offered btc price (on), and the model, with no second call,
-/// said "Bitcoin price is already off" while it was on. A skill is said off
-/// (or back on) only after the turn that turned it; which of the offered,
-/// if any, they meant stays the model's to judge, the candidates named
-/// again.
-pub fn unchosen_note(name: &str, args: &Value, told: &Value) -> Option<String> {
-    if name != made_skill::MAKE {
-        return None;
-    }
-    let off = args[TURN_OFF].is_string();
-    if !off && !args[TURN_ON].is_string() {
-        return None;
-    }
-    let offered: Vec<&str> = told
-        .get(CANDIDATES)?
-        .as_array()?
-        .iter()
-        .filter_map(|offered| offered["name"].as_str())
-        .collect();
-    if offered.is_empty() {
-        return None;
-    }
-    let (call, way, still) = if off {
-        (TURN_OFF, "off", "on")
-    } else {
-        (TURN_ON, "on", "off")
-    };
-    let back = if off { "" } else { " or back on" };
-    Some(format!(
-        "{UNCHOSEN_OPENS} after make_skill's {call} found no skill by that name and offered \
-         theirs in candidates. Nothing was turned {way}: each in candidates is {still} now, \
-         whatever was said before, so never say one is {way}{back} or already {way}. If one of \
-         them is the skill they mean, by its name or what it does, call make_skill now with \
-         {call} and that name alone, saying nothing first. Only if none is, say plainly, in a \
-         few words, that you found no skill they made or added like that, and call nothing. \
-         Candidates: {}.)",
-        offered.join(", ")
-    ))
 }
 
 /// [`asked`] on the lamp, by `make_skill`'s call: the made skills' own
@@ -1394,51 +1347,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The words of a remove, word for word, as they are with the switch
-    /// off: the function's last sentence and the remove's parameter.
-    const REMOVE_SAID: &str = "Only when the person asks to delete or remove a skill: its name \
-         as they said it, given alone with no request.";
-
-    /// Switch off (unset or anything but `on`): `make_skill`'s description
-    /// and parameters are byte for byte as before #7445, and a call that
-    /// carries a turn-off is not taken as one: alone, it makes nothing, as
-    /// any call with no request did.
+    /// Disabling a skill is reversible. The default tool must also keep
+    /// permanent removal available as a separate argument.
     #[test]
-    fn switch_off_is_byte_for_byte_as_before() {
+    fn reversible_controls_and_removal_are_available_by_default() {
         made_skill::set_off_said_here(None);
-        let unset = crate::make_skill_local::tool();
-        made_skill::set_off_said_here(Some(false));
-        let off = crate::make_skill_local::tool();
-        assert_eq!(unset.description, off.description);
-        assert_eq!(unset.parameters, off.parameters);
-        assert!(
-            off.description
-                .ends_with(crate::make_skill_local::REMOVE_TOLD),
-            "{}",
-            off.description
-        );
-        assert!(!off.description.contains(TURN_OFF), "{}", off.description);
-        let parameters = off.parameters.unwrap();
-        assert!(parameters["properties"].get(TURN_OFF).is_none());
-        assert!(parameters["properties"].get(TURN_ON).is_none());
-        assert_eq!(
-            parameters["properties"][made_remove::REMOVE]["description"],
-            REMOVE_SAID
-        );
-        for (key, name) in [(TURN_OFF, "coffee time"), (TURN_ON, "coffee time")] {
-            let call = pai_gemini::ToolCall {
-                id: "1".into(),
-                name: made_skill::MAKE.into(),
-                args: json!({ key: name }),
-            };
-            let told = crate::make_skill_local::answer(&call, 82, true, None, None);
-            assert_eq!(
-                told["error"],
-                crate::make_skill_local::NO_REQUEST,
-                "{key}: {told}"
-            );
+        let tool = crate::make_skill_local::tool();
+        let parameters = tool.parameters.unwrap();
+        for key in [TURN_OFF, TURN_ON, made_remove::REMOVE] {
+            assert_eq!(parameters["properties"][key]["type"], "string", "{key}");
         }
-        made_skill::set_off_said_here(None);
+        assert!(
+            tool.description
+                .contains(crate::make_skill_local::TURN_OFF_TOLD)
+        );
+        let remove = &parameters["properties"][made_remove::REMOVE]["description"];
+        assert!(remove.as_str().unwrap().contains("never to turn one off"));
     }
 
     /// Switch on: the function's description tells a turn-off, a pause or

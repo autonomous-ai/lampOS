@@ -713,15 +713,8 @@ prints for the services alone:
   (`Voices::asking_only_while`), so the line said right after a link, the
   one a write is prepared in, is printed, with no restart; after the last
   unlink, the next line is not. The journal says each change once. The
-  owner's enrolled print and its forgetting are as before. With
-  `PAI_JOIN_SAME_VOICE` (#8003) or the same-caller gate, which read
-  these prints, every heard line is printed, linked or not. In the private
-  room (`PAI_PRIVATE_ROOM=on`) or with no services the child is not
-  started, as no line is held to a voice there; with `PAI_JOIN_SAME_VOICE`
-  (on in the product unit) one starts for the join of cut words alone (`Printing::ForTheJoin`): its
-  prints are in RAM only, never written, and the services' judge, the
-  owner's enrolled print and a write's wait see none of them
-  (`Heeding::join_prints_only`).
+  owner's enrolled print and its forgetting are as before. The voice does
+  not start a separate child to join cut words.
 - **What is fed.** The prints are kept apart from the rules'
   (`Heeding::for_services`, beside `Heeding::voices`, which stays empty).
   Each line's sound and each verdict feed them as before
@@ -736,14 +729,7 @@ prints for the services alone:
 - **What reads nothing.** Every conversation decision reads
   `Heeding::voices`, and so sees no print, exactly as without a model:
   #829's conversation check (`voice_going_on_in`, `PAI_SPOKEN_TO`),
-  joining a cut line (`same_speaker`, `PAI_JOIN_CUT_WORDS`; with
-  `PAI_JOIN_SAME_VOICE=on` the join reads the services' prints, and with
-  `PAI_FOLLOW_UPS=on` so does `PAI_SAID_TO_ME`'s window, for another voice
-  than the conversation's (`Heeding::window_voices`, Twelve's P2 on #8656):
-  the two conversation decisions that do, every heard line then printed, linked or
-  not, so those prints also reach the services' judge and the owner's
-  enrolled print (`owner_voice::offer`); in the private
-  room the join's own prints reach neither, #8003), a line
+  joining a cut line (`same_speaker`, `PAI_JOIN_CUT_WORDS`), a line
   kept unjudged, the Policy's `like_asker` (`addressed.rs`),
   the memory that follows a face (`PAI_MEMORY_FOLLOWS_FACE`), and
   `PAI_CONVERSATION_CARRIES_PAST_SILENT`'s voice heard.

@@ -229,3 +229,61 @@ fn a_worker_the_voice_starts_inherits_scheduling_on_every_thread() {
         "off, from {from}: {off:?}"
     );
 }
+
+/// A virtual lamp has no mixer. Exercise both real CLI paths without
+/// credentials. A directory in place of provider.json stops the probe
+/// immediately after all 200 requests have passed declaration checks.
+#[cfg(feature = "sim-paths")]
+#[test]
+fn tool_probe_covers_every_case_without_a_mixer() {
+    use std::{fs, process::Command};
+    let _spawning = crate::spawns::spawning();
+    let binary = env!("CARGO_BIN_EXE_pai-voice");
+    let actions = SessionDirectory::create().unwrap();
+    let skills = SessionDirectory::create().unwrap();
+    let catalog = actions.path.join("tools.json");
+    let installed = skills.path.join("tools.json");
+    fs::write(
+        &installed,
+        r#"{"tools":[{"name":"dance","description":"Dance."}]}"#,
+    )
+    .unwrap();
+    let check = |data: &[u8]| {
+        fs::write(&catalog, data).unwrap();
+        let output = Command::new(binary)
+            .env_clear()
+            .env("PAI_TOOLS", "on")
+            .env("PAI_CLOCK", "on")
+            .env("PAI_TIME_PLACES", "on")
+            .env("PAI_SKILLS_DIR", &skills.path)
+            .env("PAI_USE_SKILL", "on")
+            .env("PAI_ACTIONS_DIR", &actions.path)
+            .env("PAI_MEMORY_SOCKET", actions.path.join("memory.sock"))
+            .env("PAI_SCHEDULE_TOOLS", "on")
+            .env("PAI_TASKS_DIR", actions.path.join("tasks"))
+            .env("PAI_TASKS_TARGET", "lamp")
+            .arg("probe-tool-use")
+            .arg(&actions.path)
+            .arg(&actions.path)
+            .arg(actions.path.join("run"))
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let mut mixerless = pai_actions::catalog(false, true);
+    mixerless.extend(pai_actions::schedule::catalog());
+    let error = check(pai_actions::catalog_file(&mixerless).as_bytes());
+    assert!(error.contains("missing declaration volume_up"), "{error}");
+    let simulated = Command::new(binary)
+        .env_clear()
+        .arg("probe-tool-catalog")
+        .output()
+        .unwrap();
+    assert!(simulated.status.success());
+    let error = check(&simulated.stdout);
+    assert!(error.contains("bounded private regular file"), "{error}");
+    assert!(!actions.path.join("run").exists());
+    fs::remove_file(catalog).unwrap();
+    fs::remove_file(installed).unwrap();
+}

@@ -63,7 +63,7 @@ fn retained_stop_covers_lost_event_and_does_not_repeat_on_heartbeats() {
     sample.event_sequence = 1;
     let effect = receiver.observe(3_000_000, &sample).unwrap();
     assert!(effect.stop && effect.stop_requested);
-    assert!(effect.sleep_asked.is_none() && !effect.wake_requested);
+    assert!(effect.released_hold.is_none() && !effect.wake_requested);
     assert!(!receiver.observe(3_000_001, &sample).unwrap().stop);
     sample.stamp.sequence += 1;
     sample.stamp.at_us += 100_000;
@@ -81,7 +81,7 @@ fn delayed_stop_and_delayed_hold_both_expire() {
     sample.event_sequence = 2;
     let effect = receiver.observe(4_000_000, &sample).unwrap();
     assert!(!effect.stop && !effect.stop_requested && !effect.software_muted);
-    assert_eq!(effect.sleep_asked, None);
+    assert_eq!(effect.released_hold, None);
     assert!(!receiver.mute_record().muted);
 }
 
@@ -265,7 +265,7 @@ fn delayed_publication_of_a_hold_released_before_clear_cannot_sleep_it() {
     let effect = receiver.observe(3_100_000, &sample).unwrap();
     assert!(!effect.software_muted);
     // Asked, the sleep is refused behind the clear's watermark (#9036).
-    let (began, released) = effect.sleep_asked.unwrap();
+    let (_, began, released) = effect.released_hold.unwrap();
     assert!(!receiver.request_sleep(3_100_000, began, released).unwrap());
     assert!(!receiver.mute_record().muted);
 }

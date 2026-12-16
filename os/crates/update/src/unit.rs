@@ -353,7 +353,7 @@ mod tests {
     /// lamp moved from V1 answers only when spoken to (Migrate on #2602,
     /// 22 Oct). Not `PAI_NAMES`: it needs the eyes' who socket, which the
     /// generic eyes unit does not serve.
-    const WHO_IT_ANSWERS: [&str; 11] = [
+    const WHO_IT_ANSWERS: [&str; 10] = [
         "PAI_BUS",
         "PAI_BUS_AUDIO",
         "PAI_ATTENTION",
@@ -363,7 +363,6 @@ mod tests {
         "PAI_NAME_IN_PASSING",
         "PAI_NAME_NOTE",
         "PAI_NAME_NOTE_BUSY",
-        "PAI_CUT_KEEPS_NAME",
         "PAI_SHORT_SOUNDS",
     ];
 
@@ -407,9 +406,7 @@ mod tests {
         // whom the voice answers reads it but `PAI_FOLLOW_UPS`'s window, inert without
         // `PAI_SAID_TO_ME`, which a moved lamp's voice does not carry (docs/same-voice.md,
         // "For the services only").
-        // `PAI_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
-        // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 10] = [
+        const NOT_THE_GROUP: [&str; 9] = [
             "PAI_FIRST_OUTPUT",
             "PAI_HEAD_TOUCH",
             "PAI_PROVIDER_PATIENCE",
@@ -417,16 +414,10 @@ mod tests {
             "PAI_SAME_VOICE_FOR",
             "PAI_SAME_VOICE_MODEL",
             "PAI_SECOND_LOOK",
-            "PAI_TASKS_AFTER_NEWS",
             "PAI_THREAD_FILE",
             "PAI_VOICE_ROUTE",
         ];
         let attention = include_str!("../../../docs/attention.md");
-        // The one simple rule (`PAI_SIMPLE_CALL`) is the second route's, which a moved lamp's
-        // voice does not run (`PAI_VOICE_ROUTE` is left out: no second.json there). On its route
-        // the switch would only lift the coordinator's floor hold, short-sound drop and talk over
-        // the lamp's own line, with no rule to judge the lines they let through (#8892).
-        const SECOND_ROUTE_ONLY: [&str; 1] = ["PAI_SIMPLE_CALL"];
         for line in product.lines() {
             let Some(name) = line
                 .strip_prefix("Environment=")
@@ -443,8 +434,7 @@ mod tests {
                 assert!(
                     WHO_IT_ANSWERS.contains(&name)
                         || CLOCK_AND_SESSION.contains(&name)
-                        || NOT_THE_GROUP.contains(&name)
-                        || SECOND_ROUTE_ONLY.contains(&name),
+                        || NOT_THE_GROUP.contains(&name),
                     "{name} is named in attention.md and set in the product voice: add it to the group or leave it out on purpose"
                 );
             }

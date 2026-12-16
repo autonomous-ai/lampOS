@@ -22,10 +22,7 @@ pub const ENVIRONMENT: &str = "PAI_EYES_WHO_SOCKET";
 pub const FLAG: &str = "--who-socket";
 pub const REMEMBER: &str = "remember_my_face";
 pub const FORGET: &str = "forget_my_face";
-/// Where the coordinator reads whether a name is checked before it is
-/// kept (#829's names, the first builder at 13:24 on 16 October). `checked`
-/// only.
-pub const NAMES_ENVIRONMENT: &str = "PAI_NAMES";
+/// The coordinator always requests checked names.
 /// The provider worker's flag for it, right after the eyes' socket.
 pub const NAMES_FLAG: &str = "--names-checked";
 /// Legacy tool names remain reserved so unsolicited calls are refused as before.
@@ -44,11 +41,11 @@ pub struct FaceSwitches {
     pub at_setup: bool,
     /// With names checked, a rename's yes is judged by its guards
     /// ([`rename_agreed`]), not by [`agreed_to`]'s word list
-    /// ([`RENAME_YES_ENVIRONMENT`], #5485).
+    /// (#5485).
     pub rename_yes: bool,
     /// With names checked, a name spelled after the lamp asked for it is
     /// taken on a rename as at setup, two letters joined as a word
-    /// ([`NAME_LEARN_FIX_ENVIRONMENT`], #7331).
+    /// (#7331).
     pub name_learn_fix: bool,
     /// With names checked, a new face is kept with nothing asked, past
     /// setup and at setup's first save, only on speaking-face proof
@@ -62,34 +59,8 @@ pub struct FaceSwitches {
     /// A question whether the lamp knows them ("Do you remember my
     /// face?") is no ask to remember them, and a face already known by the
     /// name asked for is told so with no look and no save
-    /// ([`FACE_QUESTION_NOT_ASK_ENVIRONMENT`]).
+    /// when testing the former face-question behavior.
     pub face_question: bool,
-}
-
-/// A rename's yes is judged by its guards ([`rename_agreed`]), not by a
-/// word list, and the voice runs a rename held for that yes itself
-/// (`second_provider::HeldRename`): lamp-29e7, 6 Nov (#5485), where every
-/// yes to "Do you want me to know you as A instead?" was refused for a
-/// word outside [`BESIDE_A_YES`]. Only with `PAI_NAMES=checked`; the
-/// second route only; `on` only, off unless set.
-pub const RENAME_YES_ENVIRONMENT: &str = "PAI_NAMES_RENAME_YES";
-
-/// Whether [`RENAME_YES_ENVIRONMENT`] is on.
-pub fn rename_yes_on() -> bool {
-    pai_env::var(RENAME_YES_ENVIRONMENT).ok().as_deref() == Some("on")
-}
-
-/// The owner's name learned on the paths that lost it on lamp-74ff (#7331):
-/// a rename question cut before its name was heard is asked again
-/// (`second_provider::held_rename`), a name given while nobody is known
-/// goes to the face save (`remember::needs_face`), and a name spelled after
-/// the lamp asked for it is taken on a rename too, two letters joined
-/// ([`run_switched`]). `on` only; off unless set.
-pub const NAME_LEARN_FIX_ENVIRONMENT: &str = "PAI_NAME_LEARN_FIX";
-
-/// Whether [`NAME_LEARN_FIX_ENVIRONMENT`] is exactly `on`.
-pub fn name_learn_fix_on() -> bool {
-    pai_env::var(NAME_LEARN_FIX_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Live face saves still require confirmation.
@@ -117,26 +88,6 @@ pub fn face_save_known_only_on() -> bool {
     true
 }
 
-/// A question whether the lamp knows or remembers them ("Do you remember
-/// me?", "Did you remember my face?", "Do you know my face?") is no ask to
-/// remember them (lamp-74ff, 19 Nov: two such questions, right after the
-/// face was kept, called `remember_my_face`, and the name checks answered
-/// that the lamp could not take the look). The model is told so in the
-/// tool's description ([`QUESTION_NOT_ASK`]); its call still stands, never
-/// judged by words here. A call for the face in view under the name the
-/// eyes already know it by, a fresh real match, is told so
-/// ([`already_known`]), with no look and nothing saved. `on` only, off
-/// unless set.
-pub const FACE_QUESTION_NOT_ASK_ENVIRONMENT: &str = "PAI_FACE_QUESTION_NOT_ASK";
-
-/// Whether [`FACE_QUESTION_NOT_ASK_ENVIRONMENT`] is exactly `on`.
-pub fn face_question_not_ask_on() -> bool {
-    pai_env::var(FACE_QUESTION_NOT_ASK_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-}
-
 /// The exchanges before the turn in hand that a name may have been said
 /// in, to be kept once the lamp has said it back and the person agreed
 /// ([`name_heard`]).
@@ -161,53 +112,12 @@ impl Said {
     }
 }
 
-/// What agrees to what the lamp said back, a word or words in a row:
-/// "Yes.", "That's right.", "Of course.", "Go ahead.", "Uh-huh.", and the
-/// Vietnamese "Vâng.", "Dạ.", "Đúng rồi." (the reviewer on #1057).
-const AGREE: &[&[&str]] = &[
-    &["yes"],
-    &["yeah"],
-    &["yep"],
-    &["yup"],
-    &["correct"],
-    &["right"],
-    &["exactly"],
-    &["sure"],
-    &["ok"],
-    &["okay"],
-    &["absolutely"],
-    &["definitely"],
-    &["certainly"],
-    &["of", "course"],
-    &["please", "do"],
-    &["go", "ahead"],
-    &["uh", "huh"],
-    &["mm", "hmm"],
-    &["that's", "it"],
-    &["vâng"],
-    &["dạ"],
-    &["ừ"],
-    &["có"],
-    &["được"],
-    &["đúng", "rồi"],
-];
-/// Words that take a turn's agreement back, anywhere in it: "No, it's…",
-/// "Yeah, no, it's Kim.", "Of course not.", "Dạ không." (Ten and the
-/// reviewer on #1208: a correction mostly comes right after the yes word).
-const DISAGREE: &[&str] = &[
-    "no", "nope", "not", "wrong", "don't", "dont", "isn't", "isnt", "nah", "không", "chưa", "sai",
-];
-/// Yeses that hold a word that would take one back: "Sure, no problem!",
-/// "Yes, I don't mind.", "Sure, why not?". Its words take nothing back.
-const AGREE_WITH_A_NO: &[&[&str]] = &[
-    &["no", "problem"],
-    &["no", "worries"],
-    &["why", "not"],
-    &["don't", "mind"],
-    &["dont", "mind"],
-    &["do", "not", "mind"],
-];
-
+use crate::consent::face::{
+    BESIDE_THE_SAVE, DISAGREE, agrees, plain_yes, plain_yes_beside, pleasantries, takes_back,
+};
+pub(crate) use crate::consent::face::{
+    plain_agreement, plain_agreement_to_keep, unclear_answer_to_keep,
+};
 pub(crate) fn lower_words(text: &str) -> Vec<String> {
     text.replace('\u{2019}', "'")
         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
@@ -215,51 +125,6 @@ pub(crate) fn lower_words(text: &str) -> Vec<String> {
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
         .collect()
-}
-
-/// Whether the turn agrees to what the lamp said back: something that
-/// agrees ([`AGREE`]), and nothing anywhere in it that takes it back
-/// ([`DISAGREE`]) but in a yes that holds one ([`AGREE_WITH_A_NO`]).
-/// Refusing a yes costs a turn; keeping a wrong name does not fail safe.
-fn agrees(said: &str) -> bool {
-    let words = lower_words(said);
-    let pleasantry = pleasantries(&words);
-    let agreeing = (0..words.len())
-        .any(|at| pleasantry[at] || AGREE.iter().any(|phrase| phrase_at(&words, at, phrase)));
-    agreeing && !takes_back(&words, &pleasantry)
-}
-
-/// Whether `phrase` is said in `words` from `at`.
-fn phrase_at(words: &[String], at: usize, phrase: &[&str]) -> bool {
-    phrase
-        .iter()
-        .enumerate()
-        .all(|(next, word)| words.get(at + next).is_some_and(|said| said == word))
-}
-
-/// Which of `words` are in a yes that holds a no word ([`AGREE_WITH_A_NO`]:
-/// "No problem", "why not").
-fn pleasantries(words: &[String]) -> Vec<bool> {
-    let mut pleasantry = vec![false; words.len()];
-    for at in 0..words.len() {
-        if let Some(phrase) = AGREE_WITH_A_NO
-            .iter()
-            .find(|phrase| phrase_at(words, at, phrase))
-        {
-            pleasantry[at..at + phrase.len()].fill(true);
-        }
-    }
-    pleasantry
-}
-
-/// Whether a [`DISAGREE`] word stands in `words` outside a pleasantry
-/// (`pleasantry`, [`pleasantries`]): the half of [`agrees`] that takes a
-/// yes back, and of [`refuses`].
-fn takes_back(words: &[String], pleasantry: &[bool]) -> bool {
-    words
-        .iter()
-        .zip(pleasantry)
-        .any(|(word, kept)| !kept && DISAGREE.contains(&word.as_str()))
 }
 
 /// Whether the turn says no to the lamp's question and nothing that
@@ -422,160 +287,6 @@ fn heard_for_rename(name: &str, said: &Said) -> bool {
             && said_before(name, said))
 }
 
-/// Words that may stand beside a yes to the lamp's read-back without
-/// changing it: "Yes, please.", "Sure, that's fine.", "Yeah, call me
-/// Kesh.", "Vâng ạ.".
-const BESIDE_A_YES: &[&str] = &[
-    "please", "call", "me", "that's", "that", "is", "it", "it's", "fine", "good", "great",
-    "perfect", "i", "i'd", "my", "name", "thanks", "thank", "you", "lamp", "do", "go", "for",
-    "like", "would", "be", "ạ", "gọi", "tôi", "là", "tên",
-];
-
-/// Whether `turn` is a plain yes to the lamp's saying `name` back: an
-/// agreeing turn ([`agrees`]) holding nothing but yeses, the name itself and
-/// words that stand beside a yes ([`BESIDE_A_YES`]). Anything else, a
-/// correction with no "no" in it among them ("Yes, but it's Kess.", "Sure,
-/// why not Kess?", "Yes, K, E, S, S.") or "Có lẽ." ("maybe"), is asked
-/// about again (the reviewer on #1208): that costs a turn, and a misheard
-/// name put in place costs the right one. So is a yes said as a question:
-/// "Yes?", "Right?", and "Dạ?", which in Vietnamese is "sorry, what?".
-fn plain_yes(name: &str, turn: &str) -> bool {
-    plain_yes_beside(name, turn, &[])
-}
-
-/// The save's own ask, said with the yes to the read-back at setup: "Yes.
-/// That's right. Please remember my face." (lamp-52e6 on stable 10226, 5
-/// Nov, R1 and the walk's face step: the yes went past [`BESIDE_A_YES`],
-/// so the face was never kept and the walk ended with the name only).
-/// Only for the first save at setup ([`said_back_and_agreed`]); a rename's
-/// yes and a held forget's keep [`plain_yes`].
-const BESIDE_THE_SAVE: &[&str] = &[
-    "remember", "face", "save", "keep", "and", "now", "go", "ahead", "can", "you",
-];
-
-/// Which of `words` are a yes's own ([`AGREE`], [`AGREE_WITH_A_NO`]).
-fn agreeing_words(words: &[String]) -> Vec<bool> {
-    let phrase_at = |at: usize, phrase: &[&str]| {
-        phrase
-            .iter()
-            .enumerate()
-            .all(|(next, word)| words.get(at + next).is_some_and(|said| said == word))
-    };
-    let mut covered = vec![false; words.len()];
-    for at in 0..words.len() {
-        for phrase in AGREE.iter().chain(AGREE_WITH_A_NO) {
-            if phrase_at(at, phrase) {
-                covered[at..at + phrase.len()].fill(true);
-            }
-        }
-    }
-    covered
-}
-
-/// [`plain_yes`], with `beside` also standing beside the yes.
-fn plain_yes_beside(name: &str, turn: &str, beside: &[&str]) -> bool {
-    if turn.trim_end().ends_with('?') {
-        return false;
-    }
-    let words = lower_words(turn);
-    let name = folded_words(name);
-    let covered = agreeing_words(&words);
-    agrees(turn)
-        && words.iter().zip(&covered).all(|(word, covered)| {
-            *covered
-                || BESIDE_A_YES.contains(&word.as_str())
-                || beside.contains(&word.as_str())
-                || name.contains(&folded_words(word).concat())
-        })
-}
-
-/// Whether `turn` is a plain yes and nothing else ([`plain_yes`] with no
-/// name): "Yes.", "OK.", "Vâng ạ.", never "OK, what's my name?" or "Yes?".
-/// What runs a forget held for a person's yes on the second route.
-pub(crate) fn plain_agreement(turn: &str) -> bool {
-    plain_yes("", turn)
-}
-
-/// What a yes to a held keep may say it keeps, right after "keep"
-/// ([`plain_agreement_to_keep`]): "keep that", "keep it".
-const KEEP_WHAT: &[&str] = &["that", "it", "this", "those", "them"];
-
-/// [`plain_agreement`], or a plain yes that also says to keep it: "Yes,
-/// please keep that.", "Yes, keep it." (lamp-06c1, 5 Nov, S4: the held
-/// keep was dropped as not a plain yes). Also, with no yes word, the keep
-/// said back alone, "Please keep that.", "Keep it.", and, beside a yes,
-/// "keep off", which is how speech to text heard "keep that" on lamp-06c1
-/// (5 Nov, S14 run 14:21, request 424: "Yes. Please keep off.", and the
-/// brother fact was never kept). "Off" only right after "keep", and never
-/// without a yes word: "Keep off." alone, or "Yes, keep it off.", is not
-/// one ([`unclear_answer_to_keep`]). Any no ([`DISAGREE`]) refuses. Only
-/// for a keep held for the person's yes; a held forget, and every other
-/// ask, takes [`plain_agreement`].
-pub(crate) fn plain_agreement_to_keep(turn: &str) -> bool {
-    if turn.trim_end().ends_with('?') {
-        return false;
-    }
-    let words = lower_words(turn);
-    let after_keep = |at: usize, these: &[&str]| {
-        at > 0 && words[at - 1] == "keep" && these.contains(&words[at].as_str())
-    };
-    let agreeing = agrees(turn);
-    let keeps_it = (1..words.len()).any(|at| after_keep(at, KEEP_WHAT))
-        && !words.iter().any(|word| DISAGREE.contains(&word.as_str()));
-    if !agreeing {
-        // The keep said back with no yes word: only "please", "lamp", "for",
-        // "me" and a thanks may stand around it, never a word that makes it a
-        // question whose "?" was lost ("Do you keep that", "I'd keep it";
-        // #5572's privacy read, Jarvis, 18:41).
-        return keeps_it
-            && (0..words.len()).all(|at| {
-                words[at] == "keep"
-                    || after_keep(at, KEEP_WHAT)
-                    || BESIDE_A_KEEP_ALONE.contains(&words[at].as_str())
-                    || (words[at] == "you" && at > 0 && words[at - 1] == "thank")
-            });
-    }
-    let covered = agreeing_words(&words);
-    (0..words.len()).all(|at| {
-        covered[at]
-            || BESIDE_A_YES.contains(&words[at].as_str())
-            || words[at] == "keep"
-            || after_keep(at, KEEP_WHAT)
-            || after_keep(at, &["off"])
-    })
-}
-
-/// What may stand around a keep said back with no yes word
-/// ([`plain_agreement_to_keep`]): "Please keep that for me, thanks.", "Lamp,
-/// keep it.". Not [`BESIDE_A_YES`]'s "do", "would", "i", "i'd" or a "you" of
-/// its own, which make the keep a question: "Do you keep that" is asked about
-/// once more ([`unclear_answer_to_keep`]).
-const BESIDE_A_KEEP_ALONE: &[&str] = &["please", "lamp", "for", "me", "thanks", "thank"];
-
-/// The most words an answer to a held keep is asked about again in
-/// ([`unclear_answer_to_keep`]): a line that says more says something else.
-const UNCLEAR_MOST: usize = 6;
-
-/// Whether `turn`, the person's answer to the lamp's offer to keep a held
-/// keep, is neither a yes to it ([`plain_agreement_to_keep`]) nor a no: a
-/// yes or a keep with a word misheard ("Yes. Please key that.", "Please
-/// keep of."), "Keep off." with no yes, or a yes asked back ("Yes?"). At
-/// most [`UNCLEAR_MOST`] words, a yes word or "keep"/"save" among them,
-/// and no word of a no ([`DISAGREE`]). The lamp asks once more, "Should I
-/// keep that?", rather than dropping the keep unsaid
-/// (`second_provider::take_held_forget`).
-pub(crate) fn unclear_answer_to_keep(turn: &str) -> bool {
-    let words = lower_words(turn);
-    !words.is_empty()
-        && words.len() <= UNCLEAR_MOST
-        && !plain_agreement_to_keep(turn)
-        && !words.iter().any(|word| DISAGREE.contains(&word.as_str()))
-        && (agrees(turn)
-            || words
-                .iter()
-                .any(|word| matches!(word.as_str(), "keep" | "save")))
-}
-
 /// Whether the lamp said `name` back in the exchange just before the turn
 /// in hand, and the person said a plain yes to it now ([`plain_yes`]):
 /// what `replace` needs, and a name kept from an earlier exchange.
@@ -586,31 +297,6 @@ pub(crate) fn agreed_to(name: &str, said: &Said) -> bool {
             .last()
             .is_some_and(|(_, lamp)| said_by_them(name, lamp))
 }
-
-/// Words that take a rename's yes back besides [`DISAGREE`]: "Yes, but
-/// it's Kess.", "Okay, actually it's Kess.", "Sure, it's Kess though." (the
-/// reviewer on #1208), and a maybe: "Có lẽ." ("maybe", whose "có" is a
-/// yes word), "Yes, maybe.", "Perhaps."; a hesitant yes, asked once more
-/// as #5572 asks an unclear one: "Okay, wait.", "Yes, hold on.", "Okay,
-/// let me think."; and the Vietnamese "nhưng" (but) and "khoan" (wait):
-/// "Ừ, nhưng thôi.", "Khoan đã." (Thirteen on #5586). Whole words or
-/// phrases of them in a row ([`lower_words`], accents kept, so "nhưng" is
-/// not "nhung"), never part of a word: "holding" or "think" alone take
-/// nothing back.
-const TAKE_BACK: &[&[&str]] = &[
-    &["but"],
-    &["actually"],
-    &["though"],
-    &["maybe"],
-    &["perhaps"],
-    &["lẽ"],
-    &["wait"],
-    &["hold", "on"],
-    &["hang", "on"],
-    &["let", "me", "think"],
-    &["nhưng"],
-    &["khoan"],
-];
 
 /// Whether the lamp said `name` back in its last answer and the turn in
 /// hand agrees to it, judged by its guards, not by a word list
@@ -635,19 +321,10 @@ pub(crate) fn rename_agreed(name: &str, said: &Said) -> bool {
         .split_inclusive(['.', '!', '?'])
         .filter(|sentence| !sentence.trim_end().ends_with('?'))
         .any(agrees);
-    let words = lower_words(turn);
-    let taken_back = (0..words.len()).any(|at| {
-        TAKE_BACK.iter().any(|phrase| {
-            phrase
-                .iter()
-                .enumerate()
-                .all(|(next, word)| words.get(at + next).is_some_and(|said| said == word))
-        })
-    });
     said_back
         && agrees(turn)
         && a_statement_agrees
-        && !taken_back
+        && !crate::consent::face::takes_rename_back(turn)
         && !names_someone_else(name, turn)
 }
 
@@ -1563,97 +1240,13 @@ const QUESTION: &[&str] = &[
     "when", "where",
 ];
 
-/// What the person says just before their name, as a line's last words:
-/// the name still to come, in English and Vietnamese ("tên tôi là", "tôi
-/// tên là", "gọi tôi là", with "mình" or "em" for "tôi"; the reviewer's P3
-/// on #2355). Not "I'm" or "I am" alone: "Yes, I am." ends a line.
-const OPENS_A_NAME: &[&[&str]] = &[
-    &["my", "name", "is"],
-    &["my", "name's"],
-    &["call", "me"],
-    &["i'm", "called"],
-    &["i", "am", "called"],
-    &["the", "name", "is"],
-    &["the", "name's"],
-    &["tên", "tôi", "là"],
-    &["tôi", "tên", "là"],
-    &["gọi", "tôi", "là"],
-    &["tên", "mình", "là"],
-    &["mình", "tên", "là"],
-    &["gọi", "mình", "là"],
-    &["tên", "em", "là"],
-    &["em", "tên", "là"],
-    &["gọi", "em", "là"],
-];
-
-/// Said while a name is found: "My name is, um,", "Tên tôi là, ờ,".
-const FILLERS: &[&str] = &["um", "uh", "er", "erm", "ah", "eh", "hmm", "ờ", "ừm"];
-
 /// Words that, just before an opening, mean no name follows: "Don't call
 /// me.", "Never call me."
 const NO_NAME_AFTER: &[&str] = &["don't", "dont", "never", "not"];
 
-/// Words a line opens with that make "call me" a request to call them,
-/// whose "?" speech to text often drops: "Can you call me", "Please call
-/// me" (the reviewer's P3 on #2355). "You can call me" still opens a name.
-const CALL_ME_ASKS: &[&str] = &["can", "could", "will", "would", "please"];
-
 /// Words before what a line says: a greeting and the lamp's name, skipped
 /// to find the word it opens with ("Hey Lamp, can you call me").
 const BEFORE_A_LINE: &[&str] = &["hey", "hi", "hello", "ok", "okay", "lamp", "so"];
-
-/// Whether what the person said ends opening their name, the name still to
-/// come: "Hey Lamp, my name is", "You can call me, um,". A line the
-/// turn-end model ends there is cut before the name: on lamp-4ace "my name
-/// is" and 400 ms of quiet was `model_complete` (0.933), and the name came
-/// as the next line (#2135, the first builder on #1722 at 01:58). Never a
-/// question ("Do you know what my name is?", "Can you call me?"), one asking
-/// what it is ("Tell me what my name is."), "Don't call me.", or a line that
-/// opens with "can", "could" or "please" before "call me" ("Can you call
-/// me", a call asked for with its "?" lost).
-pub fn opens_a_name(said: &str) -> bool {
-    let said = said.replace('\u{2019}', "'");
-    if said.trim_end().ends_with('?') {
-        return false;
-    }
-    let mut words: Vec<String> = said
-        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect();
-    while words
-        .last()
-        .is_some_and(|word| FILLERS.contains(&word.as_str()))
-    {
-        words.pop();
-    }
-    // The word the last sentence opens with, past a greeting and the name.
-    let last_sentence = said
-        .split(['.', '!', '?'])
-        .rfind(|sentence| sentence.chars().any(char::is_alphanumeric))
-        .unwrap_or_default()
-        .to_lowercase();
-    let opens_with = last_sentence
-        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .find(|word| !word.is_empty() && !BEFORE_A_LINE.contains(word))
-        .unwrap_or_default()
-        .to_owned();
-    OPENS_A_NAME.iter().any(|opening| {
-        if *opening == ["call", "me"] && CALL_ME_ASKS.contains(&opens_with.as_str()) {
-            return false;
-        }
-        let Some(at) = words.len().checked_sub(opening.len()) else {
-            return false;
-        };
-        let before = at.checked_sub(1).map(|before| words[before].as_str());
-        words[at..]
-            .iter()
-            .zip(opening.iter())
-            .all(|(word, open)| word == open)
-            && !before
-                .is_some_and(|before| ASKING.contains(&before) || NO_NAME_AFTER.contains(&before))
-    })
-}
 
 /// Whether what the person said gives their name: "my name is Jim", "my
 /// name's Jim", "call me Jim", "I am called Jim", "I'm Jim" or "I am Jim",
@@ -2177,16 +1770,6 @@ fn already_known_marked(socket: &Path, name: &str, marks: bool) -> Option<String
         return None;
     }
     known_now(&known).filter(|known| folded_words(known) == asked)
-}
-
-/// Where the second route reads whether a known face giving another name
-/// must call [`REMEMBER`], so the lamp asks before renaming them (`on`
-/// only; [`gives_another_name`], #5485).
-pub const RENAME_ASKED_ENVIRONMENT: &str = "PAI_NAMES_RENAME_ASKED";
-
-/// Whether [`RENAME_ASKED_ENVIRONMENT`] is exactly `on`.
-pub fn rename_asked_on() -> bool {
-    pai_env::var(RENAME_ASKED_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// Whether what the person said gives a name ([`gives_a_name`]) that is not
@@ -5982,53 +5565,8 @@ mod tests {
         }
     }
 
-    /// #2135: a line that ends opening a name, the name still to come, is
-    /// told from one that gives it, asks about it, or ends.
     #[test]
-    fn a_line_ending_before_its_name_is_told_apart() {
-        for open in [
-            "Hey Lamp, my name is",
-            "Hey Lamp, my name is.",
-            "Hey, Lamp. My name is",
-            "My name's",
-            "Hi, my name is, um,",
-            "You can call me",
-            "Lamp, just call me uh",
-            "I'm called",
-            "I am called",
-            "The name is",
-            "My name\u{2019}s",
-            "Chào Lamp, tên tôi là",
-            "Tôi tên là, ờ,",
-            "Lamp ơi, gọi em là",
-            "Hey Lamp, you can call me",
-            "Can you remember? Call me",
-        ] {
-            assert!(opens_a_name(open), "{open}");
-            assert!(!gives_a_name(open), "{open}");
-        }
-        for not in [
-            "Hey Lamp, my name is Jim.",
-            "Call me Jim.",
-            "Do you know what my name is?",
-            "Tell me what my name is.",
-            "Can you call me?",
-            "Don't call me.",
-            "Yes, I am.",
-            "I'm",
-            "What's my name",
-            "Remember my name.",
-            "My name is Jim, and I'm",
-            "Tên tôi là Lan.",
-            "Tên bạn là gì?",
-            "Can you call me",
-            "Hey Lamp, could you call me.",
-            "Please call me",
-            "Lamp, will you call me",
-            "",
-        ] {
-            assert!(!opens_a_name(not), "{not}");
-        }
+    fn the_name_tool_describes_explicit_introductions() {
         assert!(
             tools_checked(true)[0]
                 .description

@@ -1695,7 +1695,19 @@ mod duplex_through_the_worker {
         assert_eq!(finished[0]["outcome"], "user_interrupted");
         let question = h.old().turn();
         assert!(question > old);
-        let opening: Vec<String> = accepted.audio.iter().map(u64::to_string).collect();
+        // The first 20 blocks match playback. Their slots stay on the
+        // capture clock, but only the overlapping person's PCM goes out.
+        let opening: Vec<String> = accepted
+            .audio
+            .iter()
+            .map(|&sequence| {
+                if sequence <= 20 {
+                    "0".to_owned()
+                } else {
+                    sequence.to_string()
+                }
+            })
+            .collect();
         assert!(opening.len() > 6, "{opening:?}");
         // They go on without a pause: capture is continuous, and each
         // further block goes straight into the request.

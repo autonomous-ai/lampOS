@@ -24,8 +24,8 @@
 //! - **Asked once, removed on the yes.** One short question by its spoken
 //!   name, "Remove moon fact?" ([`question`]), and the yes waits as a made
 //!   skill's does (`crate::skill_write_yes`, with every guard there: the
-//!   question said whole and uncut first, a later heard line, the echo
-//!   held, the route with the echo judge, the owner's yes only,
+//!   question said whole and uncut first, a later heard line on the
+//!   second route, the owner's yes only,
 //!   `make_skill_local::not_owners_yes_refused`). The person's next line
 //!   is made to call `make_skill` with its `approve_id` and their
 //!   `answer` (`skill_write_yes::approve_force`); yes, no or unclear is the
@@ -56,7 +56,7 @@ pub const NO_MADE: &str = "no skill the person made has a name like that";
 /// What the model is told of a remove asked in a turn nobody spoke.
 pub const NOT_ASKED_ALOUD: &str = "a skill is removed only when the person asks for it out loud";
 /// What the model is told of a remove asked where no answer can be taken
-/// (the Live route has no echo judge).
+/// (the Live route).
 pub const NOT_HERE: &str = "this voice can't take the answer to a remove";
 
 /// What the model is told of a remove asked by anyone but the owner while
@@ -67,8 +67,8 @@ pub const ANOTHER_WAITS: &str = "another answer is awaited from the lamp's owner
 const NAMED_MOST: usize = 3;
 
 /// A remove asked by the model's `make_skill` call: the name as heard, in
-/// the voice's request `request` (`heard`: someone spoke it), on the route
-/// with the echo judge or not (`sends_here`, `services::sends_here`).
+/// the voice's request `request` (`heard`: someone spoke it), on the
+/// second route or not (`sends_here`, `services::sends_here`).
 #[derive(Clone, Copy, Debug)]
 pub struct Ask<'a> {
     pub name: &'a str,
@@ -660,7 +660,7 @@ pub fn asked(
 
 /// [`asked`] on the lamp, by `make_skill`'s call: the made skills' own
 /// folder (`PAI_MAKE_SKILL`), the owner's hearing as a read-back's
-/// (`services::owner_hears`), the route's echo judge.
+/// (`services::owner_hears`), the route eligibility check.
 pub fn asked_here(
     name: &str,
     request: u64,
@@ -989,6 +989,7 @@ pub(crate) mod tests {
             None
         );
         let mut helper = Vec::new();
+        crate::consent::exchange(1, 2, "Yes, remove it.");
         let told = yes::approve(&id, 2, true, true, now, |asks| {
             removed(&keeping, asks, |name| {
                 helper.push(name.to_owned());
@@ -1260,6 +1261,8 @@ pub(crate) mod tests {
         // helper has nothing to take off.
         let id = id_of(&asked(ask("noon fact", 2), &keeping, owner, now));
         yes::lamp_said(2, "Remove noon fact?");
+        crate::consent::exchange(2, 3, "Yes.");
+        yes::line_heard(3, false, "Yes.");
         let told = yes::approve(&id, 3, true, true, now, |asks| {
             removed(&keeping, asks, |_| panic!("asked the helper"))
         });
@@ -1268,7 +1271,7 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Unheard, or on the Live route (no echo judge to take the answer),
+    /// Unheard, or on the Live route,
     /// nothing is asked and nothing waits.
     #[test]
     fn nothing_is_asked_unheard_or_on_the_live_route() {
@@ -1585,6 +1588,8 @@ pub(crate) mod tests {
         let now = Instant::now();
         let id = id_of(&asked(ask("moon fact", 1), &keeping, owner, now));
         yes::lamp_said(1, "Remove moon fact?");
+        crate::consent::exchange(1, 2, "Yes.");
+        yes::line_heard(2, false, "Yes.");
         let told = yes::approve(&id, 2, true, true, now, |asks| {
             removed(&keeping, asks, |_| panic!("asked the helper"))
         });
@@ -1605,6 +1610,8 @@ pub(crate) mod tests {
         let now = Instant::now();
         let id = id_of(&asked(ask("moon fact", 1), &keeping, owner, now));
         yes::lamp_said(1, "Remove moon fact?");
+        crate::consent::exchange(1, 2, "Yes.");
+        yes::line_heard(2, false, "Yes.");
         let told = yes::approve(&id, 2, true, true, now, |asks| {
             removed(&keeping, asks, |_| panic!("asked the helper"))
         });
@@ -1626,6 +1633,8 @@ pub(crate) mod tests {
         let shut = std::fs::Permissions::from_mode(0o555);
         std::fs::set_permissions(&keeping.directory, shut).unwrap();
         let mut helper = Vec::new();
+        crate::consent::exchange(1, 2, "Yes.");
+        yes::line_heard(2, false, "Yes.");
         let told = yes::approve(&id, 2, true, true, now, |asks| {
             removed(&keeping, asks, |name| {
                 helper.push(name.to_owned());

@@ -1,16 +1,14 @@
-//! Opt-in speaker observations from the existing, sole mixer owner.
+//! Speaker observations from the existing, sole mixer owner.
 use crate::sound::{Mixer, Observation, Volume};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{ClockStamp, SpeakerState};
 use serde_json::Value;
 use std::{
-    ffi::OsStr,
     io,
     path::Path,
     time::{Duration, Instant},
 };
 
-pub const ENVIRONMENT: &str = "PAI_REQUESTED_AUDIO";
 pub const REFRESH: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy)]
@@ -103,23 +101,12 @@ impl Service {
         })
     }
 
-    /// Inexact or absent switches do not inspect the root or the host clock.
-    pub fn configured(switch: Option<&OsStr>, root: Option<&Path>) -> io::Result<Option<Self>> {
-        if switch != Some(OsStr::new("on")) {
+    /// Without a bus or boot clock there is no verifiable playback lease.
+    pub fn on_bus(root: Option<&Path>) -> io::Result<Option<Self>> {
+        let (Some(root), Some(id)) = (root, pai_bus::kernel_boot_id()) else {
             return Ok(None);
-        }
-        let root = root.ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "PAI_REQUESTED_AUDIO=on requires --bus-root",
-            )
-        })?;
-        let clock_id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
-        Self::new(Bus::new(root)?, clock_id.trim().to_owned()).map(Some)
-    }
-
-    pub fn from_environment(root: Option<&Path>) -> io::Result<Option<Self>> {
-        Self::configured(pai_env::var_os(ENVIRONMENT).as_deref(), root)
+        };
+        Self::new(Bus::new(root)?, id.to_owned()).map(Some)
     }
 
     pub(crate) fn start(&mut self) -> io::Result<()> {
@@ -355,21 +342,8 @@ mod tests {
     }
 
     #[test]
-    fn only_exact_on_inspects_configuration() {
-        let unusable = Path::new("relative");
-        for switch in [
-            None,
-            Some(OsStr::new("off")),
-            Some(OsStr::new("ON")),
-            Some(OsStr::new("true")),
-        ] {
-            assert!(
-                Service::configured(switch, Some(unusable))
-                    .unwrap()
-                    .is_none()
-            );
-        }
-        assert!(Service::configured(Some(OsStr::new("on")), None).is_err());
+    fn no_bus_means_no_speaker_observations() {
+        assert!(Service::on_bus(None).unwrap().is_none());
     }
 
     #[test]

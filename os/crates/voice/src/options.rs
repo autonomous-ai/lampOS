@@ -455,12 +455,6 @@ pub struct DirectedOptions {
     /// second or less, a second above it. It must be shorter than the
     /// end-of-speech wait in force, and needs an end-of-turn model.
     pub endpoint_commit_blocks: Option<u16>,
-    /// How long an utterance that is only the lamp's name ("Hey Lamp,")
-    /// waits for the rest before it ends (`--call-wait-ms`), in 10 ms
-    /// blocks (#782). None, the default: it ends as any other. Longer than
-    /// the end-of-speech wait, 3 s at most; it needs the bus, where the
-    /// lamp's name is heard (`PAI_BUS=on` and `pai-name`).
-    pub call_wait_blocks: Option<u16>,
     /// Optional diagnostic reference for room and sent-audio statistics.
     /// Retained for existing service command lines. Never gates speech.
     pub faint_level: Option<u8>,
@@ -600,15 +594,6 @@ impl DirectedOptions {
                     }
                     options.endpoint_commit_blocks = Some(value / 10);
                 }
-                "--call-wait-ms" if options.call_wait_blocks.is_none() => {
-                    let value = required_value(&mut arguments)?
-                        .parse::<u16>()
-                        .map_err(|_| invalid_options())?;
-                    if value == 0 || value % 10 != 0 {
-                        return Err(invalid_options());
-                    }
-                    options.call_wait_blocks = Some(value / 10);
-                }
                 EARLY_END_FLAG if options.early_end_blocks.is_none() => {
                     let value = required_value(&mut arguments)?
                         .parse::<u16>()
@@ -653,13 +638,6 @@ impl DirectedOptions {
         if let Some(early) = options.early_end_blocks
             && (early >= options.end_silence_window_blocks()
                 || options.provider_continuation != Continuation::KeptStart)
-        {
-            return Err(invalid_options());
-        }
-        // A call waits longer than any other utterance, and not for long.
-        if let Some(wait) = options.call_wait_blocks
-            && (wait <= options.end_silence_window_blocks()
-                || wait > crate::activity::MAX_CALL_WAIT_BLOCKS)
         {
             return Err(invalid_options());
         }
@@ -749,6 +727,17 @@ pub struct SessionOptions {
     pub controls: crate::hand_controls::ControlsOptions,
 }
 impl SessionOptions {
+    /// The service always reads head touches. Finite directed runs and
+    /// reply fixtures leave input ownership unchanged.
+    pub(crate) fn prepare_serve(&mut self) -> io::Result<()> {
+        self.validate_serve()?;
+        // Validate the tap cue at startup, before the first tap.
+        crate::head_cue::level_from_environment()
+            .map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))?;
+        self.controls.head_touch = true;
+        Ok(())
+    }
+
     pub fn validate_serve(&self) -> io::Result<()> {
         self.controls.validate()?;
         if self.directed.diagnostics || self.motor.as_ref().is_some_and(|m| m.head.is_some()) {
@@ -770,16 +759,7 @@ impl SessionOptions {
         let mut head_channel = None;
         let mut notice_directory = None;
         let mut notice_language = None;
-        let mut controls = crate::hand_controls::ControlsOptions {
-            head_touch: crate::hand_controls::head_touch_from_environment(),
-            ..Default::default()
-        };
-        // The head tap's "hm?" level, tuned by ear (#711): refused at start
-        // when wrong, never found wrong at the first tap.
-        if controls.head_touch {
-            crate::head_cue::level_from_environment()
-                .map_err(|why| io::Error::new(io::ErrorKind::InvalidInput, why))?;
-        }
+        let mut controls = crate::hand_controls::ControlsOptions::default();
         let mut arguments = arguments.iter();
         while let Some(argument) = arguments.next() {
             if matches!(
@@ -1022,6 +1002,17 @@ mod hand_option_tests {
                 .collect::<Vec<_>>(),
         )
     }
+    #[test]
+    fn service_reads_head_taps_but_sleep_needs_the_durable_mute() {
+        for flags in [vec![], vec!["--controls-mute", "/private/voice/mute.json"]] {
+            let mut options = parse(&flags).unwrap();
+            assert!(!options.controls.head_touch);
+            options.prepare_serve().unwrap();
+            assert!(options.controls.head_touch);
+            assert_eq!(options.controls.head_sleep(), !flags.is_empty());
+        }
+    }
+
     #[test]
     fn hand_actions_require_independent_explicit_switches() {
         assert!(!parse(&[]).unwrap().controls.enabled());
@@ -1381,33 +1372,6 @@ mod tests {
                 "600",
             ],
             vec!["--endpoint", "smart-turn-fast", "--endpoint-commit-ms"],
-        ] {
-            assert!(parse(&wrong).is_err(), "{wrong:?}");
-        }
-    }
-
-    #[test]
-    fn a_call_waits_only_when_chosen_and_longer_than_the_end_of_speech_wait() {
-        let parse = |extra: &[&str]| {
-            let mut all = vec!["--turn-taking", "duplex", "--end-silence-ms", "600"];
-            all.extend_from_slice(extra);
-            SessionOptions::parse(&args(&all))
-        };
-        assert_eq!(parse(&[]).unwrap().directed.call_wait_blocks, None);
-        assert_eq!(
-            parse(&["--call-wait-ms", "2000"])
-                .unwrap()
-                .directed
-                .call_wait_blocks,
-            Some(200)
-        );
-        for wrong in [
-            vec!["--call-wait-ms", "600"],
-            vec!["--call-wait-ms", "3010"],
-            vec!["--call-wait-ms", "2005"],
-            vec!["--call-wait-ms", "0"],
-            vec!["--call-wait-ms"],
-            vec!["--call-wait-ms", "2000", "--call-wait-ms", "2000"],
         ] {
             assert!(parse(&wrong).is_err(), "{wrong:?}");
         }
@@ -2027,7 +1991,6 @@ mod tests {
                         end_silence_blocks: None,
                         early_end_blocks: None,
                         endpoint_commit_blocks: None,
-                        call_wait_blocks: None,
                         faint_level: None,
                         microphone: Microphone::Mic2,
                         microphone_device: MicrophoneDevice::Board,

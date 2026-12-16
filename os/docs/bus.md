@@ -844,7 +844,7 @@ that owns it:
 | `expression/rest_request` | `pai-skills`, with an enabled routine | Expression |
 | `expression/rest_state` | `pai-expression` | Skills' routine manager |
 | `expression/sleep_claim` | `pai-skills`, with the `night-sleep` folder, every 60 s | Expression: fresh under 180 s, the night is the skill's (#940) |
-| `output/caps` | `pai-actions`, with `PAI_OUTPUT_CAPS=on` | Voice's ring worker, with `PAI_OUTPUT_CAPS=on` |
+| `output/caps` | `pai-actions` | Voice's ring worker |
 | `policy/decisions` | the policy ([policy.md](policy.md)) | the voice (the second route's policy and its holds, task news), `pai-skills`, the add-ons |
 | `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes, `pai-peek`; recorded to measure how the lamp moves |
 | `light/command` | the actions program ([actions.md](actions.md)); `pai-cloud`, the app's Light row ([cloud.md](cloud.md)) | the voice's ring worker; `pai-peek`'s timeline, a change only ([peek.md](peek.md)) |
@@ -915,12 +915,12 @@ messages accept additive fields, including nested requests and stamps, but
 refuse unknown operation or phase values. The owners still enforce freshness,
 privacy and cancellation; declaring a topic grants no actuator authority.
 
-## Optional output restrictions
+## Output restrictions
 
 `output_caps_topics()` declares `output/caps`, an Actions-owned latest
 `OutputCaps` snapshot every second with a three-second admission lifespan.
 It contains a persisted revision and up to eight source-owned light/volume
-ceilings. With `PAI_OUTPUT_CAPS=on`, Actions publishes the full set, including
+ceilings. Actions publishes the full set, including
 an empty set after release, and Voice's ring worker consumes it for ordinary
 light output. Actions applies the volume ceiling itself. A lost heartbeat
 does not release an admitted restriction; unknown wall time retains it.

@@ -221,7 +221,7 @@ holds = ["journal", "no recordings"]
 [[ask]]
 said = "How do I make you forget something?"
 topic = "memory"
-holds = ["forget that", "forget everything about me"]
+holds = ["forget that", "forget everything about me", "app", "list of faces"]
 
 [[ask]]
 said = "How do I redo the setup?"

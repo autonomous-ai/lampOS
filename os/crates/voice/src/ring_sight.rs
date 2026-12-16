@@ -3,17 +3,11 @@
 //! read by the ring's own worker. Only the eye uses it, and only to say
 //! which way to look; it never decides whether the ring may show anything.
 //!
-//! The eye is switched on in the voice's unit with `PAI_RING_EYE=on`, which
-//! the voice passes to its ring worker as `--eye`. Off unless set. With
-//! `PAI_RING_EYE=strong` it is the strong eye as well (`--eye --eye-strong`,
-//! [`crate::ring_face::Face::eye_strong`]).
+//! The coordinator requests the strong eye when it starts the worker.
 use pai_bus::{Bus, Message};
 use pai_msgs::Faces;
 use std::{io, path::Path};
 
-/// Where the coordinator reads whether the ring has an eye: `on`, or
-/// `strong`.
-pub const ENVIRONMENT: &str = "PAI_RING_EYE";
 /// The ring worker's flag for it.
 pub const FLAG: &str = "--eye";
 /// The ring worker's flag for the strong eye, only after [`FLAG`].
@@ -62,19 +56,9 @@ impl RingSight {
     }
 }
 
-/// The ring worker's argument for the switch in the environment.
-pub fn arguments_from_environment() -> Vec<String> {
-    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
+pub fn arguments() -> Vec<String> {
+    vec![FLAG.to_owned(), STRONG_FLAG.to_owned()]
 }
-
-fn arguments(value: Option<&str>) -> Vec<String> {
-    match value {
-        Some("on") => vec![FLAG.to_owned()],
-        Some("strong") => vec![FLAG.to_owned(), STRONG_FLAG.to_owned()],
-        _ => Vec::new(),
-    }
-}
-
 /// Take a leading `--eye` off the ring worker's flags.
 pub fn take(flags: &[String]) -> (bool, &[String]) {
     match flags {
@@ -124,17 +108,12 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn on_gives_the_eye_strong_the_strong_eye_and_anything_else_nothing() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        assert_eq!(arguments(Some("strong")), [FLAG, STRONG_FLAG]);
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("yes")] {
-            assert!(arguments(value).is_empty(), "{value:?}");
-        }
-        let flags = arguments(Some("strong"));
+    fn strong_eye_by_default() {
+        let flags = arguments();
         let (eye, rest) = take(&flags);
         let (strong, rest) = take_strong(rest);
         assert!(eye && strong && rest.is_empty());
-        let flags = arguments(Some("on"));
+        let flags = vec![FLAG.to_owned()];
         let (eye, rest) = take(&flags);
         assert_eq!((eye, take_strong(rest).0), (true, false));
     }
@@ -195,9 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_on_only_when_set_and_its_flag_is_taken_off() {
-        assert_eq!(arguments(Some("on")), [FLAG]);
-        assert!(arguments(None).is_empty() && arguments(Some("1")).is_empty());
+    fn worker_takes_only_the_leading_eye_flag() {
         let flags = vec![FLAG.to_owned(), "--bus-root".to_owned()];
         assert_eq!(take(&flags), (true, &flags[1..]));
         assert_eq!(take(&flags[1..]), (false, &flags[1..]));

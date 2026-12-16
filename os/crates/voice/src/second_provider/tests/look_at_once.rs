@@ -239,12 +239,9 @@ async fn a_round_with_no_look_call_still_looks_after_the_phrase() {
     }
 }
 
-/// The forced round not begun in time, or failed before any word: after the
-/// phrase it ends in the look, asked as the call would ask it, never in
-/// silence or a failed turn. Off, the turn ends unanswered or failed, with
-/// nothing said, as before.
+/// A timeout cannot authorize a new look after the response budget.
 #[tokio::test(start_paused = true)]
-async fn a_round_that_fails_or_never_begins_ends_in_the_look() {
+async fn a_forced_look_stops_at_the_deadline_but_can_start_on_an_early_failure() {
     let late = || {
         script_first_after(
             true,
@@ -253,13 +250,22 @@ async fn a_round_that_fails_or_never_begins_ends_in_the_look() {
         )
     };
     let failed = || script(true, vec![vec![Err(net::Error::Status(503))]]);
-    for (name, script) in [("late", late()), ("failed", failed())] {
-        let mut engine = engine_with(script, true, true);
-        let went = spoken(&mut engine, 1).await;
-        assert_eq!(went.words(), [PHRASE], "{name}: {went:?}");
-        assert_eq!(went.looked, Some(None), "{name}: the look is asked");
-        assert!(!went.failed, "{name}");
-    }
+    let mut engine = engine_with(late(), true, true);
+    let start = tokio::time::Instant::now();
+    let went = spoken(&mut engine, 1).await;
+    assert_eq!(went.words(), [PHRASE]);
+    assert_eq!(went.looked, None);
+    assert!(!went.failed);
+    assert!(
+        (response_policy::BUDGET..response_policy::BUDGET + Duration::from_millis(100))
+            .contains(&start.elapsed())
+    );
+
+    let mut engine = engine_with(failed(), true, true);
+    let went = spoken(&mut engine, 1).await;
+    assert_eq!(went.words(), [PHRASE]);
+    assert_eq!(went.looked, Some(None));
+    assert!(!went.failed);
     for (name, script) in [("late", late()), ("failed", failed())] {
         let mut engine = engine_with(script, false, true);
         let went = spoken(&mut engine, 1).await;
@@ -354,183 +360,6 @@ async fn a_newer_line_after_the_phrase_is_answered() {
     assert_eq!(said, [(2, "It's noon.".to_owned())]);
 }
 
-/// What `request`'s turn said, piece by piece, and the look it carried
-/// (`LookCarried`), through its end.
-async fn carried_and_said(
-    engine: &mut Engine,
-    request: u64,
-) -> (Option<(u64, u64, u64)>, Vec<String>) {
-    let (mut carried, mut said) = (None, Vec::new());
-    loop {
-        match tokio::time::timeout(Duration::from_secs(60), engine.next())
-            .await
-            .expect("the turn ends")
-        {
-            ProviderOutput::LookCarried {
-                request,
-                session,
-                look,
-            } => carried = Some((request, session, look)),
-            ProviderOutput::Transcript {
-                request: Some(of),
-                text,
-                ..
-            } if of == request && !text.is_empty() => said.push(text.trim().to_owned()),
-            ProviderOutput::TurnComplete { request: of, .. }
-            | ProviderOutput::TurnFailed { request: of, .. }
-                if of == request =>
-            {
-                return (carried, said);
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Waits for `request`'s look phrase, said at once.
-async fn phrase_of(engine: &mut Engine, request: u64) {
-    loop {
-        match tokio::time::timeout(Duration::from_secs(5), engine.next())
-            .await
-            .expect("the phrase comes")
-        {
-            ProviderOutput::Transcript {
-                request: Some(of),
-                text,
-                ..
-            } if of == request && !text.is_empty() => {
-                assert_eq!(text, PHRASE);
-                return;
-            }
-            _ => {}
-        }
-    }
-}
-
-/// An engine as [`engine_with`], the switch on, keeping the look's ask
-/// (`PAI_LOOK_TOLD`, on in the product) and parking a look a newer line
-/// begins over (`PAI_LOOK_OUTLASTS_WORDLESS`).
-fn engine_parking(script: Arc<Script>) -> Engine {
-    engine_with(script, true, true)
-        .telling_looks_what_was_said(true)
-        .parking_looks_for_wordless_lines(true)
-}
-
-/// The independent review's P2, its sequence: A ("Hey Lamp, what is
-/// this?") hears its phrase; 0.8 s on, before A's round 1 has called, B
-/// ("What time is it?") begins, and the coordinator, which took the phrase
-/// as a look its words asked and parked it, holds it for B (`LookHeld`). A's
-/// ask was kept as its phrase was said, so B's begin parks it in the route
-/// too, and with `PAI_LOOK_CARRIES_STILL` B carries A's still, A's words
-/// its question, and answers both. Before, the route had nothing parked: A
-/// was dropped and B answered alone.
-#[tokio::test(start_paused = true)]
-async fn a_line_that_cuts_in_before_the_call_carries_the_look() {
-    const B: &str = "What time is it?";
-    let script = script_first_after(
-        true,
-        Duration::from_secs(30),
-        vec![
-            vec![look_call(), Ok(ChatEvent::Done)],
-            vec![text("It's a red mug, and it's noon."), Ok(ChatEvent::Done)],
-        ],
-    );
-    let mut engine = engine_parking(script.clone())
-        .carrying_parked_looks(carried_still(Arc::new(Mutex::new(77))));
-    engine.submit(start(1));
-    engine.submit(audio(1, 1));
-    engine.submit(end(1));
-    phrase_of(&mut engine, 1).await;
-    tokio::time::sleep(Duration::from_millis(800)).await;
-    engine.retire_through(1);
-    engine.submit(start(2));
-    engine.submit(held(2, 1, 77));
-    engine.submit(audio(2, 1));
-    engine.submit(end(2));
-    let (carried, said) = carried_and_said(&mut engine, 2).await;
-    assert_eq!(carried, Some((2, 1, 1)), "B carries A's look");
-    assert_eq!(
-        said.join(" "),
-        "It's a red mug, and it's noon.",
-        "both answered"
-    );
-    let asked = script.asked.lock().unwrap();
-    assert_eq!(asked.len(), 2, "A's round 1, then B's");
-    let last = format!("{:?}", asked.last().unwrap());
-    assert!(last.contains("image"), "B goes with A's still: {last}");
-    assert!(last.contains(B), "{last}");
-    assert!(
-        last.contains("what is this?"),
-        "A's words its question: {last}"
-    );
-    drop(asked);
-    assert!(engine.shared.look_parked.lock().unwrap().is_none());
-}
-
-/// A wordless line (room sound) begun during the forced round 1, with
-/// `PAI_LOOK_OUTLASTS_WORDLESS`: A's look is parked, not let go, and once
-/// the line came to no words the coordinator sends A's look turn on
-/// (`look_of`): it takes A's ask, says no look phrase of its own, and
-/// answers.
-#[tokio::test(start_paused = true)]
-async fn a_wordless_line_during_round_1_parks_the_look_and_it_resumes() {
-    let script = Arc::new(Script {
-        heard: Mutex::new([Ok(LINE.to_owned()), Ok(String::new())].into()),
-        chats: Mutex::new(
-            [
-                vec![look_call(), Ok(ChatEvent::Done)],
-                vec![
-                    text("Let me look. "),
-                    text("It's a red mug."),
-                    Ok(ChatEvent::Done),
-                ],
-            ]
-            .into(),
-        ),
-        round_after: Mutex::new([Duration::from_secs(30)].into()),
-        forced: Some(("what is this", LOOK_CALL)),
-        ..Script::default()
-    });
-    let mut engine = engine_parking(script.clone());
-    engine.submit(start(1));
-    engine.submit(audio(1, 1));
-    engine.submit(end(1));
-    phrase_of(&mut engine, 1).await;
-    tokio::time::sleep(Duration::from_millis(800)).await;
-    engine.retire_through(1);
-    engine.submit(start(2));
-    engine.submit(audio(2, 1));
-    engine.submit(end(2));
-    let (_, said) = carried_and_said(&mut engine, 2).await;
-    assert!(said.is_empty(), "room sound says nothing: {said:?}");
-    assert!(
-        engine
-            .shared
-            .look_parked
-            .lock()
-            .unwrap()
-            .as_ref()
-            .is_some_and(|(ask, _)| ask.request == 1),
-        "A's look is parked"
-    );
-    engine.retire_through(2);
-    engine.submit(ProviderInput::Written {
-        search: false,
-        request: 3,
-        session: 1,
-        privacy_generation: 1,
-        text: crate::speak_up::LOOK_FULL_NOTE.into(),
-        look: true,
-        quoted: false,
-        news: false,
-        look_of: Some(1),
-    });
-    let went = turn_went(&mut engine).await;
-    assert_eq!(went.words(), ["It's a red mug."], "{went:?}");
-    assert!(engine.shared.look_parked.lock().unwrap().is_none(), "taken");
-    assert_eq!(script.asked.lock().unwrap().len(), 2);
-}
-
 /// How a refused turn went: its words, whether it asked a look, said the
 /// down line (`DownLineSaid`) and failed.
 #[derive(Debug, Default)]
@@ -556,7 +385,7 @@ async fn engine_down(script: Arc<Script>) -> Engine {
             .down
             .as_ref()
             .unwrap()
-            .limit
+            .cannot
             .lock()
             .unwrap()
             .is_none()

@@ -18,9 +18,6 @@ enum Lamp {
     /// A `remember` of this text with a line in the same round, then the
     /// line again.
     KeepsAsking(&'static str, &'static str),
-    /// A call, then a line, then another round's line: the round asked
-    /// again.
-    CallsAskedAgain(&'static str, &'static str, &'static str),
 }
 
 impl Lamp {
@@ -28,9 +25,7 @@ impl Lamp {
     fn name(&self) -> &'static str {
         match self {
             Lamp::Says(_) => "",
-            Lamp::Calls(name, _)
-            | Lamp::CallsWithStale(name, _)
-            | Lamp::CallsAskedAgain(name, ..) => name,
+            Lamp::Calls(name, _) | Lamp::CallsWithStale(name, _) => name,
             Lamp::Keeps(..) | Lamp::KeepsAsking(..) => crate::remember::REMEMBER,
         }
     }
@@ -46,6 +41,7 @@ const WROTE: &str = "(the lamp wrote) ";
 
 /// What the engine ran and what the model was told over `turns`.
 struct Ran {
+    events: Vec<String>,
     /// Each forget run, by name and arguments.
     forgets: Vec<(String, Value)>,
     /// What each chat round was asked.
@@ -62,8 +58,6 @@ struct Ran {
     /// For each `remember` run, the words its scope was marked as a yes to
     /// a held keep about ([`crate::memory_scope::ScopeLease::released_keep`]).
     released: Vec<Option<String>>,
-    /// What each turn's events were, as [`turn`] labels them ("said:…").
-    events: Vec<String>,
 }
 
 async fn run(turns: &[Turn]) -> Ran {
@@ -121,7 +115,10 @@ async fn run_full(
     use crate::speaking_faces::{SpeakingFaces, known_face_of};
     use std::sync::atomic::{AtomicBool, Ordering};
     let mut chats = VecDeque::new();
-    for (who, _, lamp, _) in turns {
+    for (who, said, lamp, _) in turns {
+        if !said.starts_with(WROTE) && crate::remember::everything_asked(said) == Some(true) {
+            continue;
+        }
         match lamp {
             Lamp::Says(line) => chats.push_back(vec![text(line), Ok(ChatEvent::Done)]),
             Lamp::Keeps(kept, line) => {
@@ -137,12 +134,6 @@ async fn run_full(
                     Ok(ChatEvent::Done),
                 ]);
                 chats.push_back(vec![text(line), Ok(ChatEvent::Done)]);
-            }
-            Lamp::CallsAskedAgain(name, line, again) => {
-                let calls = vec![call("c1", name, json!({"name": who}))];
-                chats.push_back(vec![Ok(ChatEvent::ToolCalls(calls)), Ok(ChatEvent::Done)]);
-                chats.push_back(vec![text(line), Ok(ChatEvent::Done)]);
-                chats.push_back(vec![text(again), Ok(ChatEvent::Done)]);
             }
             Lamp::Calls(name, line) | Lamp::CallsWithStale(name, line) => {
                 let mut calls = vec![call("c1", name, json!({"name": who}))];
@@ -211,7 +202,6 @@ async fn run_full(
     let cache = Arc::new(FaceCache::default());
     let (engine, _, now) = scripted(script.clone());
     let eyes = Arc::new(SpeakingFaces::default());
-    let carries = CARRIES.with(|on| on.replace(false));
     let mut engine = engine
         .with_memory_scope(
             pai_turn_owner::BootId::new([12; 16]).unwrap(),
@@ -223,15 +213,9 @@ async fn run_full(
                 history: vec![Message::assistant("old private context")],
             })),
         )
-        .announcing(false)
-        .undoing_doubted_keeps(doubt_undoes)
-        .not_keeping_unsure(UNSURE.with(|on| on.replace(false)))
-        .judging_call_words(CALL_WORDS.with(|on| on.replace(false)))
-        .checking_live_facts(LIVE.with(|on| on.replace(false)))
-        .carrying_the_name(carries);
+        .announcing(false);
     let called_at = CALLED_AT.with(|at| at.replace(None));
-    // A line begun with the name waits up to 2.5 s with the name's carry.
-    let each_event = Duration::from_secs(if carries { 4 } else { 2 });
+    let each_event = Duration::from_secs(2);
     if sight.is_some() {
         engine = engine.confirming_forgets_by_sight(eyes.clone(), path.clone());
     }
@@ -244,8 +228,8 @@ async fn run_full(
     );
     // Strictly after it, beyond a coarse file clock's tick.
     std::thread::sleep(Duration::from_millis(20));
+    let mut events = Vec::new();
     let mut frame = 0u64;
-    let mut events: Vec<String> = Vec::new();
     for (at, (who, said, _, after)) in turns.iter().enumerate() {
         let request = at as u64 + first;
         *now.lock().unwrap() += Duration::from_secs(*after);
@@ -354,32 +338,21 @@ async fn run_full(
     let marked = marked.lock().unwrap().clone();
     let released = released.lock().unwrap().clone();
     Ran {
+        events,
         forgets,
         asked,
         lines,
         marked,
         calls,
         released,
-        events,
     }
 }
 
 thread_local! {
-    /// `PAI_MEMORY_UNSURE_NOT_KEPT` ([`Engine::not_keeping_unsure`], #7739)
-    /// for the next [`run_full`] on this thread, once.
-    static UNSURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `PAI_CALL_WORDS_OVER_WAIT` ([`Engine::judging_call_words`], #8073)
-    /// for the next [`run_full`] on this thread, once.
-    static CALL_WORDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `PAI_SECOND_NAME_CARRIES` ([`Engine::carrying_the_name`]), on in
-    /// the product, for the next [`run_full`] on this thread, once.
-    static CARRIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
     /// The turn, by its place in the next [`run_full`]'s turns, that the
     /// coordinator ends as only the lamp's name (`Called`), once.
     static CALLED_AT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
-    /// `PAI_LIVE_FACT_CHECKED` ([`Engine::checking_live_facts`], #7605)
-    /// for the next [`run_full`] on this thread, once.
-    static LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 const FACE: &str = crate::known_faces::FORGET;
@@ -534,12 +507,7 @@ async fn a_forget_asked_for_in_words_runs_at_once() {
         );
     }
 }
-
-/// lamp-06c1, 26 Oct: a `forget_everything` called for words that ask to
-/// forget one thing ("forget that"), or say not to forget everything, is
-/// refused, never run and never held for the yes that follows; also after
-/// a follow-up the lamp offered (Reviewer-two's composed negative on
-/// #3564). Each case's positive stays: the explicit ask runs at once.
+/// Neither a bare request nor an explicit bulk request authorizes a wipe.
 #[tokio::test]
 async fn a_bare_forget_never_runs_or_holds_forget_everything() {
     let follow_up = (
@@ -565,13 +533,13 @@ async fn a_bare_forget_never_runs_or_holds_forget_everything() {
                 ran.asked
                     .iter()
                     .any(|messages| messages.iter().any(|message| {
-                        format!("{message:?}").contains("not everything about them")
+                        format!("{message:?}").contains("Choose one memory to forget.")
                     })),
                 "{said}"
             );
         }
     }
-    // The explicit ask is held and asked about (#3504, N3); their yes runs it.
+    // Even explicit bulk requests cannot be confirmed.
     let asks = Lamp::Calls(EVERYTHING, "Shall I forget everything about you?");
     for said in ["Forget everything about me.", "Xóa tất cả về tôi."] {
         let ran = run(&[follow_up, ("A", said, asks, 5)]).await;
@@ -582,24 +550,13 @@ async fn a_bare_forget_never_runs_or_holds_forget_everything() {
             ("A", "Yes.", Lamp::Says("Done."), 5),
         ])
         .await;
-        assert_eq!(
-            ran.forgets,
-            [(EVERYTHING.to_owned(), json!({"name": "A"}))],
-            "{said}"
-        );
+        assert!(ran.forgets.is_empty(), "{said}");
     }
 }
 
-/// #3564 on #3608's guard: a `forget_everything` the guard runs marks its
-/// request as asking for everything, and only then is the face forgotten
-/// too (`remember::forget_everything_face`): their yes to one held, whether
-/// their words asked for it or not (#3504, N3: a spoken `forget_everything`
-/// is always held first), never an ask just before. A forget of one thing,
-/// a face forget, and a later request never carry the mark; a bare "forget
-/// that" never runs `forget_everything` at all (Reviewer-two's P2s, 01:12
-/// and 02:20).
+/// A refused bulk call cannot mark a face for deletion.
 #[tokio::test]
-async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
+async fn a_bulk_call_never_marks_the_face() {
     // A forget run, by name, and whether its request was marked.
     type Marked = (&'static str, bool);
     let held = (
@@ -614,7 +571,7 @@ async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
             .collect()
     };
     let cases: &[(&[Turn], &[Marked])] = &[
-        // Their words now: held all the same (N3), and their yes runs it.
+        // Their words now: even their yes cannot authorize a wipe.
         (
             &[
                 (
@@ -625,7 +582,7 @@ async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
                 ),
                 ("A", "Yes.", Lamp::Says("Done."), 5),
             ],
-            &[(EVERYTHING, true)],
+            &[],
         ),
         // Their own ask just before, the call at their yes: held, not run
         // (N3, the reviewer-lead's P2 on #3706), so nothing marked.
@@ -642,10 +599,7 @@ async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
             &[],
         ),
         // Their yes to one held.
-        (
-            &[held, ("A", "Yes.", Lamp::Says("Done."), 5)],
-            &[(EVERYTHING, true)],
-        ),
+        (&[held, ("A", "Yes.", Lamp::Says("Done."), 5)], &[]),
         // A face forget, asked for in words: not everything.
         (
             &[("A", "delete my face", Lamp::Calls(FACE, "Done."), 0)],
@@ -663,7 +617,7 @@ async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
                 ("A", "Yes.", Lamp::Says("Done."), 5),
                 ("A", "delete my face", Lamp::Calls(FACE, "Done."), 10),
             ],
-            &[(EVERYTHING, true), (FACE, false)],
+            &[(FACE, false)],
         ),
         // A bare forget: `forget_everything` refused, nothing run, nothing
         // marked.
@@ -691,14 +645,26 @@ async fn only_an_ask_the_guard_showed_marks_everything_for_the_face() {
     }
 }
 
-/// #3504, N3 (the person's decision, 27 Oct): on lamp-06c1 speech to text
-/// heard "except my name" as "accept my name", and one person's whole
-/// memory went. A spoken `forget_everything` never runs on the turn that
-/// asks for it: the lamp asks once, and only the same person's plain yes on
-/// the next turn runs it. A no, another person's yes, another line or
-/// nothing at all forgets nothing.
 #[tokio::test]
-async fn a_spoken_forget_everything_always_asks_first() {
+async fn forget_everything_directs_the_speaker_to_the_app_in_one_sentence() {
+    let ran = run(&[("A", "Forget everything.", Lamp::Says("Done."), 0)]).await;
+    assert!(ran.calls.is_empty() && ran.asked.is_empty());
+    let spoken: Vec<_> = ran
+        .events
+        .iter()
+        .filter_map(|e| e.strip_prefix("said:"))
+        .collect();
+    assert_eq!(
+        spoken,
+        [
+            "In the app, open the lamp's list of faces, choose your name, and remove both your face and your memories."
+        ]
+    );
+}
+
+/// A misheard exception must never turn into a wipe.
+#[tokio::test]
+async fn a_spoken_forget_everything_never_runs() {
     let asks = Lamp::Calls(
         EVERYTHING,
         "Shall I forget everything I know about you, including your name?",
@@ -709,12 +675,12 @@ async fn a_spoken_forget_everything_always_asks_first() {
         // Asked: nothing deleted on the turn itself.
         (&[ask], 0),
         (&[misheard], 0),
-        // Their plain yes next runs it, once.
+        // Their plain yes next still cannot authorize it.
         (
             &[ask, ("A", "Yes.", Lamp::Says("Done, it's all gone."), 5)],
-            1,
+            0,
         ),
-        (&[misheard, ("A", "Vâng.", Lamp::Says("Xong."), 5)], 1),
+        (&[misheard, ("A", "Vâng.", Lamp::Says("Xong."), 5)], 0),
         // A no, anything else, another person's yes, or nobody's.
         (
             // Not "Okay, I'll keep it.": a bare keep is a keep claim now
@@ -729,10 +695,10 @@ async fn a_spoken_forget_everything_always_asks_first() {
         (&[ask, ("A", "Forget everything about me.", asks, 5)], 0),
         // A yes too late.
         (&[ask, ("A", "Yes.", Lamp::Says("Okay."), 61)], 0),
-        // Called again on the yes: run once, never twice.
+        // Called again on the yes: refuse both calls.
         (
             &[ask, ("A", "Yes.", Lamp::Calls(EVERYTHING, "Done."), 5)],
-            1,
+            0,
         ),
     ];
     for (turns, runs) in cases {
@@ -747,15 +713,8 @@ async fn a_spoken_forget_everything_always_asks_first() {
                 .collect::<Vec<_>>()
         );
     }
-    // The model is told to ask, naming the name as well.
     let ran = run(&[ask]).await;
-    assert_eq!(
-        ran.asked[1].last().cloned().unwrap(),
-        Message::tool(
-            "c1",
-            json!({"held": crate::remember::FORGET_EVERYTHING_ASKS}).to_string()
-        )
-    );
+    assert!(ran.asked.is_empty() && ran.calls.is_empty());
     assert!(crate::remember::asks_about_forgetting(
         "Shall I forget everything I know about you, including your name?",
         EVERYTHING
@@ -875,7 +834,7 @@ async fn a_refusal_now_outweighs_an_ask_before_and_a_held_yes() {
             ],
             0,
         ),
-        (&[held, ("A", "Yes.", Lamp::Says("Done."), 5)], 1),
+        (&[held, ("A", "Yes.", Lamp::Says("Done."), 5)], 0),
     ];
     // Something kept back or taken back after "everything", in a later
     // clause, with a wrong All and a yes after it (Reviewer-two, 01:59).
@@ -921,9 +880,7 @@ async fn a_refusal_now_outweighs_an_ask_before_and_a_held_yes() {
     }
 }
 
-/// The forget functions say what the engine does (the reviewer on #2334):
-/// one called unasked is held, the model asks once, and their yes runs it,
-/// with the model told it ran and not to call it again.
+/// Even a stale client offering a bulk tool cannot get it held or run.
 #[tokio::test]
 async fn the_forget_descriptions_and_the_hold_agree() {
     let face = pai_gemini::Tool {
@@ -970,28 +927,19 @@ async fn the_forget_descriptions_and_the_hold_agree() {
         ("A", "Yes.", Lamp::Says("Done, it's all gone."), 10),
     ])
     .await;
-    assert_eq!(ran.forgets, [(EVERYTHING.to_owned(), json!({"name": "A"}))]);
-    // Round 2 of the first turn was told it is held, to ask once.
-    let held = ran.asked[1].last().cloned().unwrap();
+    assert!(ran.forgets.is_empty());
     assert_eq!(
-        held,
-        Message::tool(
+        ran.asked[1].last(),
+        Some(&Message::tool(
             "c1",
-            crate::remember::held_forget_told(EVERYTHING).to_string()
-        )
+            json!({"error":"Choose one memory to forget."}).to_string()
+        ))
     );
-    // The yes turn was told it ran.
     let yes = &ran.asked[2];
-    assert!(
-        !serde_json::to_string(yes)
-            .unwrap()
-            .contains("old private context")
-    );
     assert_eq!(yes.last(), Some(&Message::user("Yes.")));
     assert!(
-        yes.iter()
-            .any(|message| format!("{message:?}").contains("has run")),
-        "the yes turn is told the forget ran"
+        !yes.iter()
+            .any(|message| format!("{message:?}").contains("has run"))
     );
 }
 
@@ -1100,22 +1048,19 @@ async fn a_forget_they_asked_for_just_before_runs_on_the_call() {
     let ran = run(&[asked, held]).await;
     assert!(ran.forgets.is_empty());
     assert_eq!(
-        ran.asked[2].last().cloned().unwrap(),
+        ran.asked[1].last().cloned().unwrap(),
         Message::tool(
             "c1",
-            json!({"held": crate::remember::FORGET_EVERYTHING_ASKS}).to_string()
+            json!({"error":"Choose one memory to forget."}).to_string()
         )
     );
     let ran = run(&[asked, held, ("A", "Yes.", Lamp::Says("Done."), 5)]).await;
-    assert_eq!(ran.forgets, [(EVERYTHING.to_owned(), json!({"name": "A"}))]);
+    assert!(ran.forgets.is_empty());
 }
 
-/// The reviewer-lead's P2 on #3706: A asks in words, the model asks in
-/// prose, and a yes comes while A's face holds the scope. Where the eyes
-/// read speaking, only A's face seen saying the yes to the hold runs the
-/// wipe; someone else's yes under A's face forgets nothing.
+/// The appearance of a known speaker cannot authorize a bulk wipe.
 #[tokio::test]
-async fn a_wipe_after_a_prose_question_needs_their_face_seen_saying_yes() {
+async fn a_prose_question_and_visible_yes_cannot_authorize_a_wipe() {
     let turns: &[Turn] = &[
         (
             "A",
@@ -1137,8 +1082,8 @@ async fn a_wipe_after_a_prose_question_needs_their_face_seen_saying_yes() {
         (&[a, (&["B"], true), (&["B"], true)], 0, "B's yes"),
         (&[a, (&[], true), (&[], true)], 0, "nobody seen"),
         // A seen saying the yes to the hold.
-        (&[a, (&["B"], true), a], 1, "A's yes to the hold"),
-        (&[a, a, a], 1, "A throughout"),
+        (&[a, (&["B"], true), a], 0, "A's yes to the hold"),
+        (&[a, a, a], 0, "A throughout"),
     ];
     for (sight, runs, case) in cases {
         let ran = run_seen(turns, Some(sight)).await;
@@ -1306,15 +1251,15 @@ async fn a_held_forget_stands_only_on_a_question_that_names_it() {
         (Lamp::Calls(FACE, "Shall I forget your face?"), 1),
         (
             Lamp::Calls(EVERYTHING, "Shall I forget everything about you?"),
-            1,
+            0,
         ),
-        (Lamp::Calls(EVERYTHING, "Mình xóa tất cả về bạn nhé?"), 1),
-        (Lamp::Calls(KEPT, "Should I forget that?"), 1),
+        (Lamp::Calls(EVERYTHING, "Mình xóa tất cả về bạn nhé?"), 0),
+        (Lamp::Calls(KEPT, "Should I forget that?"), 0),
         (
             Lamp::Calls(KEPT, "Do you want me to delete what you told me?"),
-            1,
+            0,
         ),
-        (Lamp::Calls(KEPT, "Tôi có nên quên điều đó không?"), 1),
+        (Lamp::Calls(KEPT, "Tôi có nên quên điều đó không?"), 0),
     ];
     for (lamp, runs) in cases {
         let Lamp::Calls(name, line) = lamp else {
@@ -1465,7 +1410,7 @@ async fn a_spelling_question_drops_the_held_face_forget() {
 }
 
 #[tokio::test]
-async fn a_held_memory_forgets_uncertain_result_cannot_copy_old_context() {
+async fn a_refused_wipe_never_creates_an_uncertain_result() {
     let ran = run_seen_from_result(
         &[
             (
@@ -1481,11 +1426,10 @@ async fn a_held_memory_forgets_uncertain_result_cannot_copy_old_context() {
         json!({"error": "old private context"}),
     )
     .await;
-    assert_eq!(ran.forgets.len(), 1);
+    assert!(ran.forgets.is_empty());
     let yes = ran.asked.last().unwrap();
     let encoded = serde_json::to_string(yes).unwrap();
-    assert!(!encoded.contains("old private context"), "{encoded}");
-    assert!(encoded.contains("uncertain"));
+    assert!(!encoded.contains("uncertain"));
     assert_eq!(yes.last(), Some(&Message::user("Yes.")));
 }
 
@@ -1544,268 +1488,39 @@ async fn a_face_forgets_partial_cleanup_reaches_the_next_model_request() {
     );
 }
 
-/// C37 (lamp-06c1, 5 Nov): round 1 was a bare `remember`, and round 2 said
-/// "Was that 'rhinodulus' right? I want to be sure", the word already
-/// kept. With `PAI_MEMORY_DOUBT_UNDOES` that keep is forgotten by its id
-/// at once and held for their yes, which keeps it again as called.
+/// An answer can ask a question without issuing a second write.
 #[tokio::test]
-async fn a_keep_the_next_round_doubts_is_taken_back_until_their_yes() {
-    const REMEMBER: &str = crate::remember::REMEMBER;
-    const FORGET: &str = crate::remember::FORGET;
-    let doubted = Lamp::Calls(
-        REMEMBER,
-        "Kept. Was that 'rhinodulus' right? I want to be sure.",
-    );
-    let a: Sight = (&["A"], true);
-    let kept_again = [
-        (REMEMBER.to_owned(), json!({"name": "A"})),
-        (FORGET.to_owned(), json!({"source_id": 391})),
-        (REMEMBER.to_owned(), json!({"name": "A"})),
-    ];
-    let undone = &kept_again[..2];
-    let kept = &kept_again[..1];
-    let flower = "My favorite flower is a ranunculus.";
-    /// The turns, their eyes, the switch, the calls run, and the case.
-    type Case<'a> = (
-        &'a [Turn],
-        &'a [Sight],
-        bool,
-        &'a [(String, Value)],
-        &'a str,
-    );
-    let cases: &[Case] = &[
-        (
-            &[
-                ("A", flower, doubted, 0),
-                ("A", "Yes.", Lamp::Says("Kept."), 5),
-            ],
-            &[a, a],
-            true,
-            &kept_again,
-            "their yes keeps it again",
-        ),
-        (
-            &[
-                ("A", flower, doubted, 0),
-                ("A", "No, ranunculus.", Lamp::Says("Ranunculus, got it."), 5),
-            ],
-            &[a, a],
-            true,
-            undone,
-            "no yes: stays taken back",
-        ),
-        (
-            &[
-                ("A", flower, doubted, 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[a, (&["B"], true)],
-            true,
-            undone,
-            "someone else's yes",
-        ),
-        (
-            &[
-                ("A", flower, doubted, 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 90),
-            ],
-            &[a, a],
-            true,
-            undone,
-            "a yes too late",
-        ),
-        (
-            &[
-                ("A", flower, doubted, 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[a, a],
-            false,
-            kept,
-            "switch off: as before",
-        ),
-        (
-            &[
-                (
-                    "A",
-                    flower,
-                    Lamp::Calls(REMEMBER, "Kept: your favorite flower is the ranunculus."),
-                    0,
-                ),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[a, a],
-            true,
-            kept,
-            "a plain say-back",
-        ),
-        (
-            &[
-                (
-                    "A",
-                    flower,
-                    Lamp::Calls(
-                        REMEMBER,
-                        "Kept. Was that the day you went to Hanoi? Right, the trip.",
-                    ),
-                    0,
-                ),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[a, a],
-            true,
-            kept,
-            "a question about something else",
-        ),
-        (
-            &[
-                ("", flower, doubted, 0),
-                ("", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[(&[], false), (&[], false)],
-            true,
-            &[(REMEMBER.to_owned(), json!({"name": ""}))],
-            "nobody known: the room's keep stays",
-        ),
-    ];
-    for (at, (turns, sight, on, calls, case)) in cases.iter().enumerate() {
+async fn a_follow_up_question_never_undoes_a_save() {
+    for (index, lamp) in [
+        Lamp::Keeps("ranunculus", "Was that rhinodulus right?"),
+        Lamp::KeepsAsking("ranunculus", "Did you mean ranunculus?"),
+        Lamp::Keeps("ranunculus", "Saved."),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let ran = run_full(
-            turns,
-            Some(sight),
-            9101 + 10 * at as u64,
-            *on,
-            json!({"ok": true}),
+            &[(
+                "A",
+                "Remember that my favorite flower is a ranunculus.",
+                lamp,
+                0,
+            )],
+            Some(&[(&["A"], true)]),
+            9300 + index as u64,
+            true,
+            json!({"remembered":true}),
         )
         .await;
-        assert_eq!(ran.calls, *calls, "{case}");
+        assert_eq!(
+            ran.calls,
+            [(
+                crate::remember::REMEMBER.to_owned(),
+                json!({"text":"ranunculus"})
+            )]
+        );
+        assert!(ran.released.iter().all(Option::is_none));
     }
-}
-
-/// C37, the memory owner's call A (11 Nov). On lamp-06c1 on 10 Nov, twice,
-/// "ranunculus" was heard as "renunctinus", kept in round 1, and round 2
-/// asked "Kept as you said it … is that ranunculus?". That keep is taken
-/// back at once, nothing of the misheard word stays kept, and their yes
-/// keeps the word asked. A no keeps nothing; a reply asking nothing, or a
-/// keep someone else made, is never taken back.
-#[tokio::test]
-async fn a_keep_its_next_round_offers_another_word_for_waits_for_their_yes_to_that_word() {
-    const REMEMBER: &str = crate::remember::REMEMBER;
-    const FORGET: &str = crate::remember::FORGET;
-    const MISHEARD: &str = "Their favorite flower is a renunctinus.";
-    const SAID: &str = "Remember that my favorite flower is a renunctinus.";
-    let asks = Lamp::Keeps(MISHEARD, "Kept as you said it \u{2026} is that ranunculus?");
-    let a: Sight = (&["A"], true);
-    let b: Sight = (&["B"], true);
-    let keep = |text: &str| (REMEMBER.to_owned(), json!({ "text": text }));
-    let undo = (FORGET.to_owned(), json!({"source_id": 391}));
-    let kept_misheard = vec![keep(MISHEARD)];
-    let undone = vec![keep(MISHEARD), undo.clone()];
-    let kept_asked = vec![
-        keep(MISHEARD),
-        undo,
-        keep("Their favorite flower is a ranunculus."),
-    ];
-    /// The turns, their eyes, the calls run, and the case.
-    type Case<'a> = (&'a [Turn], &'a [Sight], &'a [(String, Value)], &'a str);
-    let cases: &[Case] = &[
-        (
-            &[("A", SAID, asks, 0)],
-            &[a],
-            &undone,
-            "the 06c1 sequence: renunctinus is not left kept",
-        ),
-        (
-            &[("A", SAID, asks, 0), ("A", "Yes.", Lamp::Says("Kept."), 5)],
-            &[a, a],
-            &kept_asked,
-            "their yes keeps ranunculus",
-        ),
-        (
-            &[
-                ("A", SAID, asks, 0),
-                ("A", "No.", Lamp::Says("Okay, how is it said?"), 5),
-            ],
-            &[a, a],
-            &undone,
-            "their no keeps nothing",
-        ),
-        (
-            &[
-                (
-                    "A",
-                    SAID,
-                    Lamp::Keeps(MISHEARD, "Kept: your favorite flower is a renunctinus."),
-                    0,
-                ),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[a, a],
-            &kept_misheard,
-            "no confirm question: nothing undone",
-        ),
-        (
-            &[
-                ("B", SAID, Lamp::Keeps(MISHEARD, "Kept."), 0),
-                (
-                    "A",
-                    "What's my favorite flower?",
-                    Lamp::Says("Is that ranunculus?"),
-                    5,
-                ),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            &[b, a, a],
-            &kept_misheard,
-            "another person's keep is never undone",
-        ),
-    ];
-    for (at, (turns, sight, calls, case)) in cases.iter().enumerate() {
-        let ran = run_full(
-            turns,
-            Some(sight),
-            9501 + 10 * at as u64,
-            true,
-            json!({"ok": true}),
-        )
-        .await;
-        assert_eq!(ran.calls, *calls, "{case}");
-        // Their yes is a yes to the lamp's question about those words, so
-        // the memory's route keeps them for a line that is only "Yes."
-        // (`remember::heard::yes_alone`, `PAI_MEMORY_KEEP_HEARD`).
-        if *calls == kept_asked {
-            assert_eq!(
-                ran.released,
-                [
-                    None,
-                    Some("Their favorite flower is a ranunculus.".to_owned())
-                ],
-                "{case}"
-            );
-        }
-    }
-}
-
-/// The same question beside the keep, in its own round: the keep is not
-/// run (#3504 finding N5), so nothing misheard is kept.
-#[tokio::test]
-async fn a_keep_beside_a_question_offering_another_word_is_not_run() {
-    let ran = run_full(
-        &[(
-            "A",
-            "Remember that my favorite flower is a renunctinus.",
-            Lamp::KeepsAsking(
-                "Their favorite flower is a renunctinus.",
-                "Is that ranunculus?",
-            ),
-            0,
-        )],
-        Some(&[(&["A"], true)]),
-        9601,
-        true,
-        json!({"ok": true}),
-    )
-    .await;
-    assert_eq!(ran.calls, []);
 }
 
 /// Without the eyes' sight no yes could keep it again, so nothing is taken
@@ -1910,7 +1625,7 @@ async fn face_forget_context_held_yes_discards_the_entire_next_request() {
 }
 
 /// Cutting an admitted forget while its runner waits must not carry an
-/// earlier recall round into the empty line's resumed model request.
+/// earlier recall round into a fresh request after the cut.
 async fn cut_during_forget_discards_recalled_round(name: &'static str, held: bool) {
     let question = if held {
         "What do you know about me?"
@@ -1923,7 +1638,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
     if held {
         heard.push(Ok("Yes.".to_owned()));
     }
-    heard.push(Ok(String::new()));
+    heard.push(Ok("What time is it now?".to_owned()));
     let mut chats = vec![
         vec![
             Ok(ChatEvent::ToolCalls(vec![call(
@@ -2002,6 +1717,28 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
     engine.submit(start(request));
     engine.submit(audio(request, 1));
     engine.submit(end(request));
+    if name == crate::remember::FORGET {
+        loop {
+            let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
+                .await
+                .expect("the unconfirmed request finishes");
+            assert!(
+                waiting.try_recv().is_err(),
+                "unconfirmed delete reached the runner"
+            );
+            if matches!(event, ProviderOutput::TurnComplete { request: done, .. } if done == request)
+            {
+                break;
+            }
+        }
+        let asked = script.asked.lock().unwrap();
+        assert!(
+            serde_json::to_string(&*asked)
+                .unwrap()
+                .contains("No confirmed memory ID")
+        );
+        return;
+    }
     let forgetting = if held {
         loop {
             let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
@@ -2045,7 +1782,7 @@ async fn cut_during_forget_discards_recalled_round(name: &'static str, held: boo
     loop {
         let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
             .await
-            .expect("the empty line's resumed turn finishes");
+            .expect("the new spoken request finishes");
         if matches!(event, ProviderOutput::TurnComplete { request: done, .. } if done == resumed) {
             break;
         }
@@ -2072,7 +1809,7 @@ async fn cut_during_held_face_forget_drops_prior_recall_from_resumed_request() {
 }
 
 #[tokio::test]
-async fn cut_during_plain_forget_drops_prior_recall_from_resumed_request() {
+async fn recall_does_not_authorize_a_plain_forget() {
     cut_during_forget_discards_recalled_round(crate::remember::FORGET, false).await;
 }
 
@@ -2128,232 +1865,6 @@ fn a_late_one_face_yes_reads_too_late_whoever_says_it() {
     }
 }
 
-/// #7739, the product owner's no-asks rule (18 Nov): "An unsure line is
-/// simply not acted on, with no 'did you say…?'". With
-/// `PAI_MEMORY_UNSURE_NOT_KEPT` a doubted keep is not kept and nothing is
-/// asked: a keep its own round doubts, a keep the round right after it
-/// doubts (taken back, never held for a yes, with or without the eyes).
-/// The model is told never to say it was. A clear keep is kept as
-/// before, and "forget everything" still asks "sure?" first. Off, each asks
-/// as before.
-#[tokio::test]
-async fn an_unsure_line_is_not_kept_and_nothing_is_asked() {
-    const REMEMBER: &str = crate::remember::REMEMBER;
-    const FORGET: &str = crate::remember::FORGET;
-    const NEAR_SAID: &str = "Remember that my favourite flower is a renunculus.";
-    const CODE_SAID: &str = "Remember my code is 4417.";
-    const CODE: &str = "Their code is 4417.";
-    const A: Sight = (&["A"], true);
-    let keep = |text: &str| (REMEMBER.to_owned(), json!({ "text": text }));
-    const DOUBTED: Lamp = Lamp::Calls(
-        REMEMBER,
-        "Kept. Was that 'rhinodulus' right? I want to be sure.",
-    );
-    const NAME_SAID: &str = "Remember that my friend's name is Ngok.";
-    const NAME: &str = "Their friend's name is Ngoc.";
-    // What the lamp said, piece by piece, as [`turn`] labels it ("said:…",
-    // a piece after the first led by a space).
-    let said = |events: &[String]| -> Vec<String> {
-        events
-            .iter()
-            .filter_map(|event| event.strip_prefix("said:"))
-            .map(|piece| piece.trim().to_owned())
-            .collect()
-    };
-    let taken_back = crate::remember::doubted::TAKEN_BACK_LINE;
-    let undone = vec![
-        (REMEMBER.to_owned(), json!({"name": "A"})),
-        (FORGET.to_owned(), json!({"source_id": 391})),
-    ];
-    /// The turns, their eyes, (doubt undoes, unsure), the calls
-    /// run, what the model must be told (empty: nothing checked), and the
-    /// case.
-    type Case<'a> = (
-        &'a [Turn],
-        Option<&'a [Sight]>,
-        (bool, bool),
-        Vec<(String, Value)>,
-        &'a str,
-        &'a str,
-    );
-    let cases: Vec<Case> = vec![
-        (
-            &[(
-                "A",
-                NAME_SAID,
-                Lamp::Keeps(NAME, "Kept: your friend is Ngoc."),
-                0,
-            )],
-            Some(&[A]),
-            (false, true),
-            vec![keep(NAME)],
-            "",
-            "a near-spelled name is kept as before (Twelve’s P2)",
-        ),
-        (
-            &[
-                (
-                    "A",
-                    NEAR_SAID,
-                    Lamp::KeepsAsking(
-                        "Their favorite flower is a renunculus.",
-                        "I may have misheard that.",
-                    ),
-                    0,
-                ),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            Some(&[A, A]),
-            (false, true),
-            vec![],
-            "with no question",
-            "its own round doubts: not run, not asked",
-        ),
-        (
-            &[(
-                "A",
-                NEAR_SAID,
-                Lamp::KeepsAsking(
-                    "Their favorite flower is a renunculus.",
-                    "I may have misheard that.",
-                ),
-                0,
-            )],
-            Some(&[A]),
-            (false, false),
-            vec![],
-            "Ask them, in a few words, to say it again",
-            "off: its own round doubts and asks again, as before",
-        ),
-        (
-            &[
-                ("A", "My favorite flower is a rhinodulus.", DOUBTED, 0),
-                ("A", "Yes.", Lamp::Says("Okay."), 5),
-            ],
-            Some(&[A, A]),
-            (true, true),
-            undone.clone(),
-            "",
-            "the round after doubts: taken back, and a yes keeps nothing",
-        ),
-        (
-            &[("A", "My favorite flower is a rhinodulus.", DOUBTED, 0)],
-            None,
-            (true, true),
-            undone.clone(),
-            "",
-            "the round after doubts, without the eyes: taken back too",
-        ),
-        (
-            &[
-                (
-                    "A",
-                    CODE_SAID,
-                    Lamp::Keeps(CODE, "Kept: your code is 4417."),
-                    0,
-                ),
-                ("A", "Thanks.", Lamp::Says("Anytime."), 5),
-            ],
-            Some(&[A, A]),
-            (false, true),
-            vec![keep(CODE)],
-            "",
-            "a clear keep is kept as before",
-        ),
-    ];
-    for (at, (turns, sight, (undoes, unsure), calls, told, case)) in cases.into_iter().enumerate() {
-        UNSURE.with(|on| on.set(unsure));
-        let ran = run_full(
-            turns,
-            sight,
-            9801 + 10 * at as u64,
-            undoes,
-            json!({"remembered": true}),
-        )
-        .await;
-        assert_eq!(ran.calls, calls, "{case}");
-        let asked = format!("{:?}", ran.asked);
-        if !told.is_empty() {
-            assert!(asked.contains(told), "{case}: {asked}");
-        }
-        if unsure && told == "with no question" {
-            // The person hears it wasn't kept, in a line that asks nothing
-            // (Twelve's P1 on #7966).
-            assert!(
-                asked.contains(crate::remember::doubted::NOT_CAUGHT_LINE),
-                "{case}"
-            );
-        }
-        let pieces = said(&ran.events);
-        if case.starts_with("the round after") {
-            // Its keep was said back: the lamp says plainly it isn't kept,
-            // as the first turn's last line, after the round's own words.
-            let first: Vec<&String> = ran
-                .events
-                .iter()
-                .take_while(|event| *event != "complete")
-                .collect();
-            let last = first
-                .iter()
-                .rev()
-                .find_map(|event| event.strip_prefix("said:"))
-                .map(str::trim);
-            assert_eq!(last, Some(taken_back), "{case}: {:?}", ran.events);
-            assert_eq!(
-                pieces.iter().filter(|piece| *piece == taken_back).count(),
-                1,
-                "{case}"
-            );
-        } else {
-            assert!(!pieces.iter().any(|piece| piece == taken_back), "{case}");
-        }
-        if unsure {
-            // Never told to ask, and told never to say it was kept.
-            for ask in ["Not kept yet", "Ask them", "kept again only"] {
-                assert!(!asked.contains(ask), "{case}: {ask}");
-            }
-            if !told.is_empty() {
-                assert!(
-                    asked.contains("never say it was kept")
-                        || asked.contains("never say it is kept"),
-                    "{case}"
-                );
-            }
-            // Nothing held: no yes releases a keep.
-            assert!(ran.released.iter().all(Option::is_none), "{case}");
-        }
-    }
-    // The one carve-out: "forget everything" is still held for their yes.
-    let asks = Lamp::Calls(EVERYTHING, "Sure? Shall I forget everything about you?");
-    UNSURE.with(|on| on.set(true));
-    let ran = run_full(
-        &[("A", "Forget everything about me.", asks, 0)],
-        Some(&[A]),
-        9901,
-        false,
-        json!({"ok": true}),
-    )
-    .await;
-    assert!(ran.forgets.is_empty(), "held for their yes");
-    UNSURE.with(|on| on.set(true));
-    let ran = run_full(
-        &[
-            ("A", "Forget everything about me.", asks, 0),
-            ("A", "Yes.", Lamp::Says("Done."), 5),
-        ],
-        Some(&[A, A]),
-        9911,
-        false,
-        json!({"ok": true}),
-    )
-    .await;
-    assert_eq!(
-        ran.forgets,
-        [(EVERYTHING.to_owned(), json!({"name": "A"}))],
-        "their yes runs it"
-    );
-}
-
 /// #7478: `take_held_forget` on "Yes.", with a held `name` forget asked of
 /// A in session 3, one-face as given, and the line `line`'s
 /// (both the session's asker and the line's person) `after` the hold.
@@ -2385,6 +1896,7 @@ fn taken_said(
             offered_alone: false,
             face_yes: false,
         });
+        crate::consent::exchange(1, 2, said);
     }
     take_held_forget(
         &engine.shared,
@@ -2629,90 +2141,30 @@ fn another_persons_yes_note_never_names_the_held_thing() {
     }
 }
 
-/// #8073: "Lamp, yes." while a held forget waits for its yes, its comma
-/// gap under the call's 200 ms pause, so the coordinator ends it as only
-/// the lamp's name (`Called`), with the name's carry on as in the product.
-/// With `PAI_CALL_WORDS_OVER_WAIT` its words past the name are the
-/// answer: asked as they are, never told `CALLED_NOTE`; the yes runs the
-/// forget once, "Lamp, no." runs none. A bare "Lamp." is still a call.
-/// With the switch off, "Lamp, no." is told the model as a call (the fix's
-/// bite); "Lamp, yes." off still runs the forget in code, as a plain yes
-/// does, and the model is then told the forget's outcome, not the call.
+/// A wake event alone grants nothing. The final words after the name
+/// can answer the pending face question, even when the event came first (#10887).
 #[tokio::test]
 async fn a_called_lines_words_past_the_name_answer_a_held_forget() {
     let called = Message::system(crate::provider_worker::CALLED_NOTE);
-    let asks = Lamp::Calls(EVERYTHING, "Shall I forget everything about you?");
-    let ask = ("A", "Forget everything about me.", asks, 0);
-    for (said, on, told_a_call, runs) in [
+    let asks = Lamp::Calls(FACE, "Shall I forget your face?");
+    let ask = ("A", "Who am I?", asks, 0);
+    for (said, marked, told_a_call, runs) in [
+        ("Lamp, yes.", false, false, 1),
         ("Lamp, yes.", true, false, 1),
         ("Lamp, no.", true, false, 0),
         ("Lamp.", true, true, 0),
-        ("Lamp, no.", false, true, 0),
-        ("Lamp, yes.", false, false, 1),
     ] {
-        CALL_WORDS.with(|switch| switch.set(on));
-        CALLED_AT.with(|at| at.set(Some(1)));
-        CARRIES.with(|carries| carries.set(true));
+        CALLED_AT.with(|at| at.set(marked.then_some(1)));
         let ran = run(&[ask, ("A", said, Lamp::Says("Okay."), 5)]).await;
         let answer = ran.asked.last().unwrap();
         assert_eq!(
             answer.last(),
             Some(&Message::user(said)),
-            "{said} {on}: asked with its words"
+            "{said}: asked with its words"
         );
-        assert_eq!(
-            answer.contains(&called),
-            told_a_call,
-            "{said} {on}: {answer:?}"
-        );
-        assert_eq!(ran.forgets.len(), runs, "{said} {on}");
+        assert_eq!(answer.contains(&called), told_a_call, "{said}: {answer:?}");
+        assert_eq!(ran.forgets.len(), runs, "{said}");
     }
-}
-
-/// #7605's order: the take-back is said before a held live figure's
-/// block, which asks again (`continue`) or ends the turn. A round that
-/// doubts the keep just before it and also gives a made-up price says the
-/// take-back, then the round asked again; the price is never said. Were
-/// the live block first, its ask again would skip the take-back.
-#[tokio::test]
-async fn a_take_back_is_said_before_a_held_live_figure_asks_again() {
-    let taken_back = crate::remember::doubted::TAKEN_BACK_LINE;
-    let again = "Sorry, I couldn't find the gold price.";
-    let lamp = Lamp::CallsAskedAgain(
-        crate::remember::REMEMBER,
-        "Was that 'rhinodulus' right? Gold is around $4,050 an ounce today.",
-        again,
-    );
-    UNSURE.with(|on| on.set(true));
-    LIVE.with(|on| on.set(true));
-    let ran = run_full(
-        &[("A", "My favorite flower is a rhinodulus.", lamp, 0)],
-        Some(&[(&["A"], true)]),
-        9951,
-        true,
-        json!({"remembered": true}),
-    )
-    .await;
-    let said: Vec<&str> = ran
-        .events
-        .iter()
-        .filter_map(|event| event.strip_prefix("said:"))
-        .map(str::trim)
-        .collect();
-    assert!(
-        !said.iter().any(|piece| piece.contains("4,050")),
-        "{said:?}"
-    );
-    let back = said.iter().position(|piece| *piece == taken_back);
-    let after = said.iter().position(|piece| *piece == again);
-    assert!(
-        back.is_some() && after.is_some() && back < after,
-        "{said:?}"
-    );
-    assert!(
-        format!("{:?}", ran.asked).contains(crate::live_fact::NOTE_OPENS),
-        "asked again for the figure"
-    );
 }
 
 /// A single face never authorizes a forget in the product.
@@ -2722,14 +2174,9 @@ fn one_face_forgets_on_yes_unset_is_off() {
     assert!(!one_face_forgets_on_yes());
 }
 
-/// #10166: "Lamp, please forget everything
-/// about me.", A's face seen saying it, is held for their yes; their "Yes."
-/// comes with no face seen speaking it (`PAI_EYES_SPEAKING`), so it is
-/// dropped as unseen (`Taken::Unseen`) and nothing is forgotten. They asked
-/// for it: the talk goes once, by the next line's start at the latest (no
-/// call ends the yes's round), the earlier line with it.
+/// A refused bulk call creates no hold for an unseen yes to release.
 #[tokio::test]
-async fn an_unseen_yes_to_a_held_wipe_drops_the_talk() {
+async fn an_unseen_yes_cannot_release_a_refused_wipe() {
     let _thread = crate::provider_worker::tests::one_thread();
     use crate::second_provider::REFUSED_FORGET_TALK_DROPS;
     let turns: &[Turn] = &[
@@ -2745,30 +2192,13 @@ async fn an_unseen_yes_to_a_held_wipe_drops_the_talk() {
     let seen: Sight = (&["A"], true);
     let quiet: Sight = (&[], true);
     let _ = take_refused_forget_wait();
-    let mark = "zq10166unseen";
-    {
-        let mut thread = crate::thread::THREAD.lock().unwrap();
-        let said = format!("My locker number is 4512, {mark}.");
-        thread.person(&said, true, Instant::now());
-        thread.lamp(9_310_168, "Kept.", Instant::now());
-    }
     let before = REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire);
     let ran = run_seen(turns, Some(&[seen, quiet, seen])).await;
     assert_eq!(ran.forgets, [], "nothing forgotten");
     let told = Message::system(crate::remember::unseen_yes_told(EVERYTHING));
-    assert!(
-        ran.asked.iter().any(|asked| asked.contains(&told)),
-        "told the yes did not count: {:?}",
-        ran.asked
-    );
+    assert!(!ran.asked.iter().any(|asked| asked.contains(&told)));
     assert_eq!(
         REFUSED_FORGET_TALK_DROPS.load(std::sync::atomic::Ordering::Acquire) - before,
-        1
+        0
     );
-    let kept = crate::thread::THREAD
-        .lock()
-        .unwrap()
-        .recall(Instant::now(), 8_000)
-        .unwrap_or_default();
-    assert!(!kept.contains(mark), "the earlier line");
 }

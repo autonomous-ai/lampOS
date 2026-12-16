@@ -153,12 +153,57 @@ json.dump(files, sys.stdout)
 // original and the reviewed installed bytes independently of the live tree.
 fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
     match name {
-        // #11137 and the FAQ rename change 46 of 84 bundled skill files.
-        // #10682 changes only the FAQ when line in that installed bundle.
+        // #10529 moves the voice rules and core skills into code. Pin the
+        // mapped 21233 originals and the reviewed rebuild outputs separately.
+        "sdk-python/lampos/skill-format.schema.json" => Some((
+            "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
+            "f4dbc0795e93c7ee844c2e4ec45dd1cbe4df4b8dc4fc27faa808ef78f725b1cd",
+        )),
+        "lamp-4ace/pai-voice.service" => Some((
+            "8fb512a48975ebf68ff943838fe0cd02b1409e0a488b29f8d89e3d011fb04ebe",
+            "819cd70bf83ff4607b26bbc3cc59148de956b90414f03cab6622faa4bc5d1c8c",
+        )),
+        "product/pai-actions.service" => Some((
+            "6e680acdbf38ab313139f60e7cc0c88bea51c25b050c7c72c5ccc049478ab5dc",
+            "a79faa3852d2990aefcaba5a265a7ff8cbac324ef3b334ad974949c505ef1645",
+        )),
+        "product/pai-body.service" => Some((
+            "30702fce15eb61073e619e9135de521ef2eb9c7e82c04ed2b251e219d8d8d73d",
+            "3af00e83641f979e0646c9eebedb03748b47a14432213b11d8c08339c792363b",
+        )),
+        "product/pai-cloud.service" => Some((
+            "5bda57c15022d0d8127bb74bb277ce3e1dfad0fc98b0f7b7087f46e7f96e866c",
+            "405c28cab4b99ed58b14967a8d89ed1e15bbb8d11967e724161b9d85337e8a8e",
+        )),
+        "product/pai-controls.service" => Some((
+            "70ef69217a0a47127799487dc0921ae8045b0850b7de72591491f777471a7127",
+            "52d39d2989447202e976cab8856c3c4b63f933f589b60ebcded3c111afca9d58",
+        )),
+        "product/pai-setup-reset.service" => Some((
+            "deaec2a10e74971cb3576aaf42355e1e0f178036324143788d8af8a787cc0faa",
+            "a4be927532be38d6e779ccf2ce6d09b746977cb13050ecb179830545b9b42950",
+        )),
+        "product/pai-skills-manage@.service" => Some((
+            "2db06d2395e44b84050ef7aba8e9ea7690bffffabedf6dceb54e07263e02e29c",
+            "a44450ddc11421cc3d201fbbafd3c21346452f12ef012dc94132145a5d0e828e",
+        )),
+        "product/pai-skills.service" => Some((
+            "2585c6d10978bcfba318296a2a9db21086e13b0d0d13367b68e60f764d583613",
+            "46c4c0ff7aff436ea35835c696f45ae29accc1f634e1199823c728fd9af3a967",
+        )),
+        "product/pai-voice.service" => Some((
+            "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
+            "3ea858383e1001e2214cd57fbf79d039b05bf70243c10c562abcac85e40cbe7c",
+        )),
+        "pai.conf" => Some((
+            "6ae21dd9f62113adc56bb1ec936634fe92b00692e8c38dcdd533e8ad0f757b49",
+            "5a79f261252a006c2790c6054a7e08cb6cd583b333d16eb02150f4f001ebda0d",
+        )),
+        // Eight new definitions and the revised FAQ bring the bundle to 100 files.
         // Pin both bundles so another edit, even in a comment, still fails.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "5858227ec8df1a60ff29ce166bc35c06aa208ad66aa6164aacf2d6b60d5109f3",
+            "510bf5021380efa147672c22939d95b8aeef09ba258f33a670add52d6f6e2c0f",
         )),
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
         "sdk-python/lampos/client.py" => Some((
@@ -242,12 +287,6 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 1,
             )
             .replacen("$PAI_EYES_VISITS", "--visits environment", 1),
-        // #10971 deliberately synchronized the title across the three schema copies.
-        "sdk-python/lampos/skill-format.schema.json" => text.replacen(
-            r#""title": "lampOS skill.toml, format 1""#,
-            r#""title": "PhysicalAI skill.toml, format 1""#,
-            1,
-        ),
         _ => text.clone(),
     }
     .into_bytes();

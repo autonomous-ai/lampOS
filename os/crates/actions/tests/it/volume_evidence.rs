@@ -27,6 +27,7 @@ fn startup_restores_volume_without_an_evidence_probe() {
     let runtime = root.path().join("run");
     fs::create_dir(&bin).unwrap();
     fs::create_dir(&caps).unwrap();
+    fs::set_permissions(&caps, fs::Permissions::from_mode(0o700)).unwrap();
     fs::write(caps.join("kept-volume"), "40\n").unwrap();
     fs::write(root.path().join("raw"), "80\n").unwrap();
     let script = bin.join("amixer");
@@ -71,11 +72,9 @@ fi
             .env("MIXER_LOG", root.path().join("log"))
             .env("SET_STARTED", root.path().join("set-started"))
             .env("SLOW_PROBE", "off")
-            .env("PAI_OUTPUT_CAPS", "off")
-            .env("PAI_REQUESTED_AUDIO", "off")
             .env("PAI_SCHEDULE_TOOLS", "off")
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::inherit())
             .spawn()
             .unwrap(),
     );
@@ -93,7 +92,12 @@ fi
         "40"
     );
     let reads = fs::read_to_string(root.path().join("log")).unwrap();
-    // Legacy startup reads once for restore readback and once for
+    assert!(
+        !bus.publishers(pai_msgs::OutputCaps::TOPIC)
+            .unwrap()
+            .is_empty()
+    );
+    // Startup reads once for restore readback and once for
     // speaker/volume publication before ready (server.rs).
     let read_count = reads.lines().filter(|line| *line == "sget").count();
     assert_eq!(read_count, 2, "off adds no probe: {reads}");

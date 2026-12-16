@@ -47,9 +47,6 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "PAI_SKILL_STATE_TOLD";
-
 /// `pai-skills`' own switch for a skill's `[present]` values, read here
 /// from the voice's environment so a skill is told on or off as
 /// `pai-skills` runs it.
@@ -67,7 +64,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    true
 }
 
 /// The switch for this test's thread alone.
@@ -166,7 +163,7 @@ pub enum State {
 
 impl State {
     /// In one or two words, for a skill's line.
-    fn short(&self) -> &'static str {
+    pub(crate) fn short(&self) -> &'static str {
         match self {
             Self::On => "on",
             Self::OnRestUnknown => "on, its snooze can't be checked right now",
@@ -1274,12 +1271,10 @@ mod tests {
         }
     }
 
-    /// `use_skill` takes `about` with the switch alone; off, it is as
-    /// before, byte for byte, and on, the rest is as before but `skill` is
-    /// no longer required, within the link's bounds, and as many skills are
-    /// offered as before.
+    /// The product offers about alone. Compare with the historical skill-only
+    /// schema to check that the other arguments and the capacity are intact.
     #[test]
-    fn use_skill_takes_about_with_the_switch_alone() {
+    fn use_skill_takes_about_alone_by_default() {
         let skills: Vec<pai_gemini::Tool> = (0..40)
             .map(|n| skill_tool(&format!("a_product_skill_{n}")))
             .collect();
@@ -1287,19 +1282,11 @@ mod tests {
         let before = crate::use_skill::function(&skills).unwrap();
         let offered_before = crate::use_skill::offered(&skills).len();
         set_on_here(None);
-        let unset = crate::use_skill::function(&skills).unwrap();
-        assert_eq!(
-            serde_json::to_string(&before.parameters).unwrap(),
-            serde_json::to_string(&unset.parameters).unwrap()
-        );
-        assert_eq!(before.description, unset.description);
         let parameters = before.parameters.clone().unwrap();
         assert!(parameters["properties"].get(ABOUT).is_none());
         assert_eq!(parameters["required"], json!(["skill"]));
-        set_on_here(Some(true));
         let tool = crate::use_skill::function(&skills).unwrap();
         let offered_on = crate::use_skill::offered(&skills).len();
-        set_on_here(None);
         assert_eq!(tool.name, crate::use_skill::NAME);
         assert_eq!(offered_on, offered_before);
         assert!(

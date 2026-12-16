@@ -196,6 +196,7 @@ pub(super) fn commit_sound_turn(
             "boundary":boundary}),
     )?;
     let current = Reply {
+        source: crate::speak_now::Source::Answer,
         owner: turn,
         // Complete from the start: no request was or will be made, so no
         // link change can abandon it and no failure notice can follow it.
@@ -218,7 +219,6 @@ pub(super) fn commit_sound_turn(
         input_sequence: 0,
         setup_input: None,
         had_audio: false,
-        unspoken_lead: 0,
         voice_level: 0,
         told_stop: None,
         final_chunk: None,

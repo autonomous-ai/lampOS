@@ -15,8 +15,9 @@ not an all-day device release. Physical mute is supervised as described in
 [service privacy](service-privacy.md).
 
 The ordinary `SessionOptions` flags remain explicit. No camera or ring is opened
-by default; no motor is opened by this coordinator. Existing noise suppression,
-turn-taking, endpoint and playout defaults are unchanged. For example:
+by default; no motor is opened by this coordinator. Duplex service sessions use the
+[sentence detector](sentence.md) for onset, echo and the end of each line.
+The baseline can still be run explicitly.
 
 ```text
 pai-voice serve /etc/pai/gemini.json /var/lib/pai/sessions/NEW_ID \

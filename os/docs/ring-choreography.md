@@ -194,11 +194,7 @@ to Expression.
 
 ### The eye (task 34, #712)
 
-Off unless set: `PAI_RING_EYE=on` (or `strong`, below) in the voice's unit, which the voice
-passes to its all-day ring worker as `--eye` (`crates/voice/src/ring_sight.rs`).
-Without it every frame is what it was (a test renders every mood with and
-without the switch, with a face seen, and compares them pixel for pixel). With
-it the face is the lamp's eye in two ways:
+The coordinator passes `--eye --eye-strong` to the ring worker. The eye has two jobs.
 
 - **It looks at the person while it listens.** The ring worker reads the
   eyes' newest look (`humans/faces/tracked`) ten times a second, takes the
@@ -213,7 +209,7 @@ it the face is the lamp's eye in two ways:
 - **It blinks at rest,** now and then: every 7 to 16 s, not on a beat, the
   resting face dims to a quarter for 150 ms, eased in and out.
 
-**The strong eye** (`PAI_RING_EYE=strong`, passed as `--eye --eye-strong`;
+**The strong eye** (passed as `--eye --eye-strong`,
 first builder, 2026-10-16). On lamp-4ace on 15 Oct the owner found the eye too
 subtle: the body turns the head to a face, so the face sits near the middle of
 the picture, inside the 6 %, and the eye rarely leant. The strong eye is the
@@ -301,7 +297,7 @@ Not done, from the task: the mood's pace and warmth (from the inner state,
 #713, when it publishes). The muted look is the asleep face, below.
 With the Controls privacy route on (`PAI_PRIVACY_CONTROLS=on`), the muted
 look is the physical-mute indication below instead, and the asleep face stays
-off whatever `PAI_RING_ASLEEP` says: the ring has one writer at a time (the
+off: the ring has one writer at a time (the
 first builder on #795, 2026-10-16 13:50). So with the route on, the red breath
 (or the person's dimmer or dark look, "The person's look" below) is the
 hardware switch and a software mute leaves the ring dark; the warm
@@ -427,7 +423,7 @@ taken by another, or its presentation changed, fades out over 200 ms instead
 of going black in one frame (#8615). The resting frame, or the next cue,
 paints over the fade, so a turn ends with no dark frame. A stop, privacy,
 input loss, a fault or lost authority still blanks at once. An output cap
-(`PAI_OUTPUT_CAPS`) that changes is eased over 200 ms, and a tighter one dims
+from `output/caps` that changes is eased over 200 ms, and a tighter one dims
 the frame already shown instead of blanking it.
 
 pai-voice journals each black and each cap change, at most 20 lines in 10 s
@@ -449,7 +445,7 @@ dark when the privacy switch is closed.
 
 A lamp that cannot hear, because it is muted or its privacy switch is
 closed, has no ring worker, so without this its ring is dark, which reads as
-off or broken. With `PAI_RING_ASLEEP=on` in the voice's unit, the service
+off or broken. The service
 shows the asleep face while it waits for the lamp to hear again: a faint warm
 glow on the five pixels at the bottom of the ring (at most 12, 5, 1 of 255,
 and never over the resting ceiling), breathing once every 6 s between three
@@ -472,8 +468,7 @@ every light stays off while the lamp sleeps (the Controls route's privacy
 slide still paints its own indication). The restart guard's sign also
 stays off because it needs the asleep face. Off
 is read when the wait begins: the ring's last `light/state`, else the light
-last asked for on the bus, else the one kept on disk (`PAI_LIGHT_KEEP=on`,
-on in the product), so a restart keeps the choice. Never set: the face as
+last asked for on the bus, else the one kept on disk, so a restart keeps the choice. Never set: the face as
 before. A tap on the head of a muted lamp still answers with the face for a
 second.
 
@@ -491,7 +486,7 @@ look (`Owed::guard`); from the look where the mute is no longer the guard's,
 lifted or chosen by the person, it tells none, and the pulse stops. A
 person's own mute, a hand's sleep and a lamp asleep when the voice faulted
 (which comes back asleep, since no run arms the guard while muted) never
-show it. It needs `PAI_RING_ASLEEP=on`; nothing is said aloud.
+show it. Nothing is said aloud.
 
 **A tap on the head while muted (#711, First on #711, 17 Oct 10:18).** A
 tap still gets an answer, but nothing moves and nothing is heard: the ring
@@ -510,7 +505,7 @@ reviewer on #1288). The face is drawn only where it is the muted look:
   switch's own indication and has one writer (#755): there a software mute
   stays dark, rather than show a look that claims the switch (with
   `no-slide` the face shows, as with the route off);
-- not `PAI_RING_ASLEEP=on`, which shows the face the whole time already;
+- only when the asleep face is absent;
 - not while a hand's sleep's face shows (below).
 
 **A hand's sleep (#1362, the first builder on #1362, 21 Oct 09:21).** A
@@ -526,7 +521,7 @@ that wakes the lamp ends the wait, and the cycle's ring worker takes over
 (`ring_asleep::SleepFace`; `sleep_face_allowed` says whether it is drawn
 and whether it yields to the slide). It is drawn:
 - with head touch (`PAI_HEAD_TOUCH=on`), where the face is not shown the
-  whole time already by `PAI_RING_ASLEEP=on`;
+  whole time already by the muted face;
 - on the Controls privacy route with a slide too, while the slide is open.
   The slide's own dark-red whole-ring breath is unlike it, so the two never
   look alike. When the wait reads the slide closed, the face stops there
@@ -631,8 +626,7 @@ light on); Expression's
 ### An update on the ring (#7516)
 
 Whenever the lamp updates, before or after onboarding, the person can see it
-on the ring. With `PAI_RING_UPDATE=on` in the voice's unit (passed to its
-ring worker only; off unless set), the ring worker reads lamp-update's
+on the ring. The ring worker reads lamp-update's
 `update/status` (fresh, not stale) and Expression's `expression/state` four
 times a second, on a thread of its own (`ring_update::RingUpdate`), and
 shapes **only the resting frame**, as the night's sleep does. So what
@@ -870,8 +864,7 @@ that takes the light (`src/ring_light.rs`). Started with
   seconds. A frame the ring refused (the privacy switch closed, a turn
   owning the lamp) says nothing, so `light/drawn` is what was on the ring,
   where `light/state` is what was taken;
-- with `--light-requests` (the coordinator adds it when the voice's unit
-  has `PAI_LIGHT_REQUESTS=on`, #940) takes lights asked for that lapse on
+- with `--light-requests` (always supplied by the coordinator) takes temporary lights on
   `light/request` (`pai_msgs/LightRequest`, `src/ring_requests.rs`): a
   skill's glow, or anything else that must not leave the person's light
   changed. Each asker (`claim.source`) has one request, its newest. The
@@ -947,7 +940,7 @@ that takes the light (`src/ring_light.rs`). Started with
   person asked for, as a person would dim the lights for a party, never a
   light the lamp chooses. A scene (Light scenes) is not
   a request at all: it is the person's own light, set through the actions
-  part as they asked, and so kept with `PAI_LIGHT_KEEP=on`.
+  part as they asked, and so kept.
   A turn's faces, a tap's, an ember and a self-test never move with it.
   A ring without patterns shows the light steady: the field is optional.
   A request may also carry a `fade_ms` (#1677, 1 to 60 s; past either end
@@ -968,8 +961,7 @@ Whoever asks never writes the ring: the actions program publishes the
 light wanted and reads the state back ([actions.md](actions.md)). A bus
 that cannot be used is said once in the voice's log and the ring runs as
 it did, in its first light. The light is kept by the bus, which lives in
-memory: after the board restarts the lamp is back in its first light,
-unless `PAI_LIGHT_KEEP=on` (#1468). Then the ring also keeps the person's
+memory. The ring also keeps the person's
 light in `/var/lib/pai/light/person.json`, written when it changes
 (whole, beside it and renamed; at most once a second, the last change of
 a burst written a second after the one before), and begins with it after
@@ -978,9 +970,7 @@ first, and a file that is not a light the ring has is passed over for
 the first light. Only the person's light is kept, never a test's colour,
 a request or a turn's face. Sleep reads the same file too, when neither
 the ring nor the bus says the light, to know whether the person turned
-it off (`ring_asleep.rs`, #8634). That holds with `PAI_LIGHT_REQUESTS=on` in
-both the voice's unit and `pai-skills`', as the product has them:
-without it a skill's light goes through the actions part on
+it off (`ring_asleep.rs`, #8634). A developer host without a ring clock sends a skill’s light through the actions part on
 `light/command` ([skills.md](skills.md)), and a light a skill dims and
 would give back is kept as the person's if the board restarts before it
 is given back. A write that fails is said once and tried again each
@@ -995,8 +985,7 @@ privacy switch, no session runs, so nothing said `light/state` or took
 `light/command`, and the app's light row found "the lamp's light is not
 running" (mobile on lamp-0c89, #1396).
 - **While muted** a lamp with a ring and a bus stays connected. The
-  muted wait opens the same light, with `PAI_LIGHT_KEEP`'s file if that's
-  on. It ticks it at each look of the wait, about every 2 ms, and the
+  muted wait opens the same light and file. It ticks every 2 ms, and the
   light looks for commands at each of those ticks (#1806; every 50 ms
   before).
 - **What it says and takes:** the person's light is said once a second and
@@ -1040,10 +1029,7 @@ request the lamp has acted on ([tools.md](tools.md)).
 
 Not shown: a person asking. How the levels look to someone in the room,
 and whether level 5 is a useful light under a ceiling of 24, a camera
-cannot say: it saturates on the ring. The light is not restored after the
-board restarts, unless `PAI_LIGHT_KEEP=on` (above; on in the product
-since #8634; #8747 leg C showed the light kept over a voice restart, and
-a set colour over a board restart is not shown yet).
+cannot say because it saturates on the ring. The light is kept over restarts (#8634).
 
 Seen through the office iMac's camera on lamp-4ace on 2026-10-12 with a
 ceiling of 40: across eight stills of the resting face the dark centre of
@@ -1334,7 +1320,7 @@ pass, a millisecond or so after `service_stop_requested`; that
 the stop ending the ring (lamp-52e6, 19 Oct 2026, #1620). The stop still fails
 on the missing black-write receipt: a ring that ended on its own never said
 the strip went black. The ring's shutdown path is the same with or without the
-eye (`PAI_RING_EYE=on` or `strong`), host-tested in
+eye (strong), host-tested in
 `every_eye_mode_writes_and_says_the_shutdown_black_at_a_service_stop`.
 
 SPI I/O remains in the child. Linux cannot promise a userspace deadline for a

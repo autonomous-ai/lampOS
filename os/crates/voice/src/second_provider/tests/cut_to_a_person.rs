@@ -116,21 +116,12 @@ async fn cut_words_in_talk_between_people_are_not_answered_in_a_held_lines_place
         let (_, unsaid) = chats_and_unsaid(cut, held_line, false).await;
         assert_eq!(unsaid, [1], "{cut:?} then {held_line:?}");
         let before = chats_after(cut, held_line, false).await;
-        assert_eq!(before.len(), 2, "{cut:?} then {held_line:?}: {before:?}");
-        assert_eq!(
-            before.last().unwrap().last().unwrap(),
-            &Message::user(cut),
-            "answered in the held line's place: {before:?}"
-        );
+        assert_eq!(before.len(), 1);
     }
 }
 
-/// Neither opening with a word said to a person, or the cut words calling
-/// the lamp by name whoever the held line was said to (Reviewer-three on
-/// #4507): the switch changes nothing, the cut words are answered in the
-/// held line's place.
 #[tokio::test]
-async fn other_cut_words_are_still_answered_in_a_held_lines_place() {
+async fn a_held_line_never_restarts_a_call() {
     for (cut, held_line) in [
         (LONDON, SAIGON),
         ("Lamp, what time is it in London right now?", SIR),
@@ -142,11 +133,6 @@ async fn other_cut_words_are_still_answered_in_a_held_lines_place() {
         ("What time is it in London, sir?", SAIGON),
     ] {
         let chats = chats_after(cut, held_line, true).await;
-        assert_eq!(chats.len(), 2, "{cut:?} then {held_line:?}: {chats:?}");
-        assert_eq!(
-            chats.last().unwrap().last().unwrap(),
-            &Message::user(cut),
-            "{chats:?}"
-        );
+        assert_eq!(chats.len(), 1);
     }
 }

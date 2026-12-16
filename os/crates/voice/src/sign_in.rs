@@ -2224,8 +2224,7 @@ mod tests {
                 directory,
                 target: crate::agent_tasks::DEFAULT_TARGET.into(),
                 who: false,
-                lead_in: false,
-                asked: false,
+
                 needs: None,
                 staff_note: false,
                 named_only: false,
@@ -2721,8 +2720,7 @@ mod tests {
             directory: directory.clone(),
             target: crate::agent_tasks::DEFAULT_TARGET.into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,
@@ -2874,8 +2872,7 @@ mod tests {
             directory: directory.clone(),
             target: crate::agent_tasks::DEFAULT_TARGET.into(),
             who: false,
-            lead_in: false,
-            asked: false,
+
             needs: None,
             staff_note: false,
             named_only: false,

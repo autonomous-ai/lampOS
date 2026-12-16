@@ -193,7 +193,7 @@ fn a_description_before_its_own_look_call_is_not_said() {
         ]]
     };
     let on = spoken_turn(true, true, round());
-    assert_eq!(on.said, ["Let me take a look —"]);
+    assert_eq!(on.said, ["Let me take a", " look —"]);
     assert_eq!(on.looked, Some(None));
     let off = spoken_turn(false, true, round());
     assert!(off.said.concat().contains("green teapot"), "{off:?}");
@@ -440,7 +440,7 @@ fn a_plain_let_me_look_gets_the_look_calls_head_still_note() {
     let asked = script.asked.lock().unwrap();
     assert_eq!(
         asked[1].last(),
-        Some(&Message::user_seeing(
+        Some(&look_with_guidance(
             format!(
                 "{}{}",
                 crate::speak_up::LOOK_FULL_NOTE,

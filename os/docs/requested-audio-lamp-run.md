@@ -39,15 +39,10 @@ that effective directory and the transferred package path. Verify the package
 and installed WAV hashes against the host record. Preserve an existing skill
 with the same name before any replacement.
 
-**Enable only for the allocated check:**
+**Check the voice route and Skills directory**
 
-| Process | Required setting |
-|---|---|
-| `pai-voice` | `PAI_REQUESTED_AUDIO=on`; `PAI_VOICE_ROUTE=second`; absolute `PAI_SKILLS_DIR=/run/pai-skills` matching Skills' effective `--tools-dir` |
-| `pai-skills` | `PAI_REQUESTED_AUDIO=on` |
-| `pai-actions` | `PAI_REQUESTED_AUDIO=on` |
-
-Only the exact value `on` enables the feature. Keep the existing second-route
+Verify `PAI_VOICE_ROUTE=second` and an absolute `PAI_SKILLS_DIR` matching
+the Skills service’s `--tools-dir`. Keep the existing second-route
 configuration, privacy controls and output caps. Confirm all three use the
 same bus: Voice's `PAI_BUS_ROOT` defaults to `/run/pai-bus`, matching the
 other services' `--bus-root`. Restart the affected services through the normal
@@ -81,12 +76,9 @@ requesting Music. Installing the package alone does not enable playback.
 4. Check a normal spoken interruption replaces Music and is answered, with no
    later resumption of the old recording. Record owner/request identities and
    whether cancellation interrupted either the confirmation or the recording.
-5. Check the disabled path with the switch unset in all three processes,
-   then with each required process disabled individually while the other two
-   are enabled. Start each configuration cleanly so stale state cannot count
-   as readiness. The recording must never start; ordinary spoken answers and
-   existing short Say cues must still work. Restore the enabled test
-   configuration only when another planned case requires it.
+5. Repeat the request through Messages, including with `speak=true`.
+   Confirm that no recording starts. Check that ordinary spoken answers
+   and short Say cues still work afterward.
 
 During the authorized lamp run, record Skills CPU usage and ordinary tool-call
 IPC latency while full-content reloads run, along with inventory size,

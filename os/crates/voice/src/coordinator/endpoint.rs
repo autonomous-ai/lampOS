@@ -20,50 +20,11 @@ use pai_turn_end_wire::{
 use serde_json::{Value, json};
 use std::{io, path::Path, time::Duration};
 
-/// Speech blocks a line under the commit's floor needs to be sent to the
-/// end-of-turn model too (`ConfirmPolicy::short_verdict_blocks`, #2135):
-/// 0.2 s, so a word ("Yes.") is asked, and a click or a cough's scrap is
-/// not.
-pub const SHORT_VERDICT_BLOCKS: u16 = 20;
-
-/// The short lines' floor under the profile's own `least`: none with no
-/// floor to go under.
-fn short_verdict_blocks(least: u16) -> u16 {
-    if least > SHORT_VERDICT_BLOCKS {
-        SHORT_VERDICT_BLOCKS
-    } else {
-        0
-    }
-}
-
-/// The commit's floor (`ConfirmPolicy::least_speech_blocks`) in ms of
-/// speech, the line's start counted toward it (`ConfirmPolicy::count_start`).
-/// On lamp-4ace a third of whole played day lines ended as
-/// `silence_fallback: short`, never asked, at 600 ms, not the 400 ms commit
-/// (the first builder on #2602, 22 Oct 04:28). At 400 ms the replay
-/// committed "Hey Lamp," said alone (about 0.6 s of speech, the start
-/// counted), the very line the 0.8 s floor was set for on 14 Oct (#2751, 22
-/// Oct 06:10); at 500 that name alone is held by the call's wait
-/// (`--call-wait-ms`, #782), not by the floor.
-pub const LEAST_SPEECH_MS: u16 = 500;
-
-/// [`LEAST_SPEECH_MS`] under the profile's own floor of `least` blocks;
-/// none for a profile with no floor or a lower one.
-fn least_speech_ms(least: u16) -> Option<u16> {
-    (LEAST_SPEECH_MS <= least.saturating_mul(10)).then_some(LEAST_SPEECH_MS)
-}
-
-/// Under this verdict probability the line is held to the unfinished window
-/// (`ConfirmPolicy::incomplete_probability`, `incomplete_blocks`, 1.5 s). The
-/// first builder's night A/B on lamp-4ace (22 Oct): of 110 Ends, 36 were
-/// uncertain verdicts ended at the 600 ms window, 17 of them at p 0.2 or
-/// under, while people's lines split into 2 to 4 pieces at natural pauses of
-/// 0.6 to 1.4 s.
-pub const UNFINISHED_BELOW: f32 = 0.5;
-
-/// The silence an uncertain verdict waits before the line ends
-/// (`ConfirmPolicy::uncertain_blocks`), from the same night's A/B.
-pub const UNSURE_MS: u16 = 1200;
+use crate::sentence::with_product_dials;
+#[cfg(test)]
+use crate::sentence::{
+    SHORT_VERDICT_BLOCKS, UNFINISHED_BELOW, least_speech_ms, short_verdict_blocks,
+};
 
 /// The end-of-turn worker's real-time priority, below the voice's own
 /// round-robin 20 (#1608): the voice's capture, playback and coordinator
@@ -72,16 +33,6 @@ pub const UNSURE_MS: u16 = 1200;
 /// they wait for work: at the voice's priority a spinning thread held its
 /// core from everything ordinary there, `pai-name` among them.
 pub const WORKER_PRIORITY: u8 = 10;
-
-/// `policy` with the product's floor, short lines, unfinished bar and
-/// uncertain wait.
-fn with_product_dials(mut policy: ConfirmPolicy) -> ConfirmPolicy {
-    if let Some(ms) = least_speech_ms(policy.least_speech_blocks) {
-        policy = policy.with_floor_ms(ms);
-    }
-    policy.short_verdict_blocks = short_verdict_blocks(policy.least_speech_blocks);
-    policy.with_dials(Some(UNFINISHED_BELOW), Some(UNSURE_MS))
-}
 
 /// The worker's command for `endpoint`, its threads not spinning (the fast
 /// worker only: the exact model has one thread and no pool) and lowered to
@@ -419,7 +370,7 @@ mod tests {
             (100, 120, 150)
         );
         // 700 ms chosen: a confident verdict ends at 400 ms, an unfinished one
-        // holds to 1.5 s, and everything else ends on the 700 ms chosen.
+        // holds to 1.2 s, and everything else ends on the 700 ms chosen.
         let quick = attached(TurnDetector::v1_baseline().with_end_silence(70).unwrap()).unwrap();
         assert_eq!(
             (
@@ -427,7 +378,7 @@ mod tests {
                 quick.fallback_blocks,
                 quick.incomplete_blocks
             ),
-            (40, 70, 150)
+            (40, 70, 120)
         );
         assert_eq!(quick.complete_probability, parity.complete_probability);
         // A window no longer than the quick commit leaves nothing to confirm.

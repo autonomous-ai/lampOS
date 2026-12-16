@@ -61,13 +61,7 @@ const MAX_MESSAGE: usize = 1 << 20;
 /// Lamp" came back as "Palin", "Palan" and "Len", and the model took the
 /// question for other people's talk.
 /// The unit's own key terms follow the name ([`SecondConfig::stt_key_terms`]).
-/// With `fillers`, the service keeps "um" and "uh" in its words
-/// ([`SttStream::connect_hearing_fillers`]).
-fn query<'a>(
-    language: Option<&'a str>,
-    key_terms: &'a [String],
-    fillers: bool,
-) -> Vec<(&'static str, &'a str)> {
+fn query<'a>(language: Option<&'a str>, key_terms: &'a [String]) -> Vec<(&'static str, &'a str)> {
     let mut query = vec![
         ("model", MODEL),
         ("encoding", "linear16"),
@@ -82,9 +76,6 @@ fn query<'a>(
         ("endpointing", "300"),
         ("vad_events", "true"),
     ];
-    if fillers {
-        query.push(("filler_words", "true"));
-    }
     query.push(("keyterm", crate::call_name::name()));
     query.extend(key_terms.iter().map(|term| ("keyterm", term.as_str())));
     query
@@ -95,9 +86,8 @@ pub(crate) fn url(
     proxy: Option<&str>,
     language: Option<&str>,
     key_terms: &[String],
-    fillers: bool,
 ) -> Result<reqwest::Url> {
-    secure(built_url(proxy, language, key_terms, fillers)?)
+    secure(built_url(proxy, language, key_terms)?)
 }
 
 /// The socket's URL with the route's own query, before it is checked.
@@ -105,11 +95,9 @@ fn built_url(
     proxy: Option<&str>,
     language: Option<&str>,
     key_terms: &[String],
-    fillers: bool,
 ) -> Result<reqwest::Url> {
     let base = proxy.map_or_else(|| DEEPGRAM.to_owned(), proxied);
-    reqwest::Url::parse_with_params(&base, query(language, key_terms, fillers))
-        .map_err(|_| Error::Url)
+    reqwest::Url::parse_with_params(&base, query(language, key_terms)).map_err(|_| Error::Url)
 }
 
 /// Below this, a word's confidence marks it as one to doubt (Deepgram's
@@ -857,43 +845,21 @@ impl PauseChat {
 
 impl SttStream {
     pub async fn connect(config: &SecondConfig) -> Result<Self> {
-        Self::connect_hearing_fillers(config, false).await
-    }
-
-    /// [`Self::connect`], with `fillers` the service's words keep "um" and
-    /// "uh" (Deepgram's `filler_words`), which it drops by default: for a
-    /// request's line with `PAI_SECOND_UNFINISHED_WAIT=on`, so that a line
-    /// ending on one waits ([`crate::unfinished_words`]).
-    pub async fn connect_hearing_fillers(config: &SecondConfig, fillers: bool) -> Result<Self> {
-        Self::connect_with_terms(
-            config,
-            fillers,
-            super::key_terms::listening(&config.stt_key_terms),
-        )
-        .await
+        Self::connect_with_terms(config, super::key_terms::listening(&config.stt_key_terms)).await
     }
 
     pub(crate) async fn connect_for_stops(config: &SecondConfig) -> Result<Self> {
-        Self::connect_with_terms(
-            config,
-            false,
-            super::key_terms::for_stops(&config.stt_key_terms),
-        )
-        .await
+        Self::connect_with_terms(config, super::key_terms::for_stops(&config.stt_key_terms)).await
     }
 
-    async fn connect_with_terms(
-        config: &SecondConfig,
-        fillers: bool,
-        terms: Vec<String>,
-    ) -> Result<Self> {
+    async fn connect_with_terms(config: &SecondConfig, terms: Vec<String>) -> Result<Self> {
         let (proxy, key) = match &config.stt {
             Stt::Deepgram { key } => (None, key),
             Stt::Autonomous { base_url, key } => (Some(base_url.as_str()), key),
         };
         let key_terms = super::key_terms::with_current_catalog(terms).await;
         Self::open(
-            url(proxy, config.stt_language.as_deref(), &key_terms, fillers)?,
+            url(proxy, config.stt_language.as_deref(), &key_terms)?,
             key.expose(),
         )
         .await
@@ -1170,7 +1136,7 @@ pub async fn check(config: &SecondConfig, samples: &[i16]) -> Result<()> {
         super::key_terms::with_current_catalog(super::key_terms::listening(&config.stt_key_terms))
             .await;
     let (address, (asking, ask)) = (
-        url(proxy, config.stt_language.as_deref(), &key_terms, false)?,
+        url(proxy, config.stt_language.as_deref(), &key_terms)?,
         ("Finalize", r#"{"type":"Finalize"}"#),
     );
     let counts = Replies::for_url(&address);
@@ -1761,7 +1727,7 @@ mod tests {
 
     #[test]
     fn ordinary_lines_do_not_request_phrase_search() {
-        let none = built_url(None, None, &[], false).unwrap();
+        let none = built_url(None, None, &[]).unwrap();
         assert!(!none.query_pairs().any(|(name, _)| name == "search"));
     }
 
@@ -1874,7 +1840,7 @@ mod tests {
     #[test]
     fn robot_call_name_is_the_first_speech_hint() {
         crate::call_name::reachy();
-        let query = query(None, &[], false);
+        let query = query(None, &[]);
         assert_eq!(
             query.iter().find(|(key, _)| *key == "keyterm"),
             Some(&("keyterm", "Reachy Mini"))
@@ -1891,7 +1857,7 @@ mod tests {
     /// does not (the first build of this check refused the query).
     #[test]
     fn a_plain_socket_passes_only_to_a_loopback_address_with_the_switch_on() {
-        let built = |proxy: &str| built_url(Some(proxy), None, &[], false).unwrap();
+        let built = |proxy: &str| built_url(Some(proxy), None, &[]).unwrap();
         for local in ["http://127.0.0.1:7733", "http://[::1]:7733"] {
             let url = built(local);
             assert_eq!(url.scheme(), "ws", "{url}");
@@ -1921,7 +1887,6 @@ mod tests {
             Some("https://campaign-api.autonomous.ai/api/v1/ai/"),
             None,
             &[],
-            false,
         )
         .unwrap();
         assert_eq!(
@@ -1938,35 +1903,17 @@ mod tests {
     fn the_units_key_terms_follow_the_name() {
         let terms = ["Hanoi".to_owned(), "Ho Chi Minh City".to_owned()];
         assert_eq!(
-            url(None, None, &terms, false).unwrap().as_str(),
+            url(None, None, &terms).unwrap().as_str(),
             format!(
                 "wss://api.deepgram.com/v1/listen?{QUERY}&keyterm=Hanoi&keyterm=Ho+Chi+Minh+City"
             )
         );
     }
 
-    /// #3126: with `PAI_SECOND_UNFINISHED_WAIT=on` a request's line asks
-    /// for the service's fillers, so a line ending on "um" is heard to; with
-    /// it off the query is as before.
-    #[test]
-    fn fillers_are_asked_for_only_with_the_unfinished_wait() {
-        assert_eq!(
-            url(None, None, &[], true).unwrap().as_str(),
-            format!(
-                "wss://api.deepgram.com/v1/listen?{}",
-                QUERY.replace("&keyterm=Lamp", "&filler_words=true&keyterm=Lamp")
-            )
-        );
-        assert_eq!(
-            url(None, None, &[], false).unwrap().as_str(),
-            format!("wss://api.deepgram.com/v1/listen?{QUERY}")
-        );
-    }
-
     #[test]
     fn deepgram_is_called_directly_in_the_language_asked() {
         assert_eq!(
-            url(None, Some("vi"), &[], false).unwrap().as_str(),
+            url(None, Some("vi"), &[]).unwrap().as_str(),
             format!(
                 "wss://api.deepgram.com/v1/listen?{}",
                 QUERY.replace("language=en", "language=vi")
@@ -2194,7 +2141,6 @@ mod tests {
             Some(base_url),
             config.stt_language.as_deref(),
             &super::super::key_terms::listening(&config.stt_key_terms),
-            false,
         )
         .unwrap()
         .query_pairs()
@@ -2206,7 +2152,7 @@ mod tests {
     #[test]
     fn a_service_that_is_not_a_websocket_is_refused() {
         assert_eq!(
-            url(Some("ftp://example.com"), None, &[], false).unwrap_err(),
+            url(Some("ftp://example.com"), None, &[]).unwrap_err(),
             Error::Url
         );
     }
@@ -3852,7 +3798,7 @@ mod tests {
     #[test]
     fn the_owners_language_is_the_streams() {
         let asked = |language: Option<&str>| {
-            let url = url(None, language, &[], false).unwrap();
+            let url = url(None, language, &[]).unwrap();
             url.query_pairs()
                 .find(|(name, _)| name == "language")
                 .map(|(_, value)| value.into_owned())
@@ -3862,7 +3808,7 @@ mod tests {
             let language = crate::language::Language::parse(code).unwrap().unwrap();
             assert_eq!(asked(Some(language.stt())).as_deref(), Some(code));
             assert!(
-                url(None, Some(code), &[], false)
+                url(None, Some(code), &[])
                     .unwrap()
                     .as_str()
                     .contains("model=nova-3-general")

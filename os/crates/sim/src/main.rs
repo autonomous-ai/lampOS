@@ -480,9 +480,9 @@ impl VoicePlan {
                 .set
                 .extend(pai_sim::real_voice::skills_environment(&self.dir));
             // Timers and reminders: the voice's switches as the product unit sets them, and the pai-schedule the container runs.
-            launch.set.retain(|(name, _)| {
-                !name.starts_with("PAI_SCHEDULE_") && name != "PAI_TIMER_ASKS_HOW_LONG"
-            });
+            launch
+                .set
+                .retain(|(name, _)| !name.starts_with("PAI_SCHEDULE_"));
             launch
                 .set
                 .extend(pai_sim::real_voice::schedule_environment(&self.dir));
@@ -1135,7 +1135,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let expression = kit_port.is_some()
         && !pai_sim::real_voice::services_outside(args)
         && bin.join(pai_sim::kit_parts::EXPRESSION_PROGRAM).is_file();
-    let mut body = body_command(&bin, dir, &bus_root, expression, sounds)?.spawn()?;
+    let mut body = body_command(&bin, dir, &bus_root, expression)?.spawn()?;
     thread::sleep(Duration::from_secs(1));
     // `--controls`: the real pai-controls, which publishes `controls/state` for a real voice (controls.rs);
     // off unless asked. It ends with the lamp, as the others do.
@@ -1495,9 +1495,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ended = true;
             } else {
                 restarts.push(std::time::Instant::now());
-                match body_command(&bin, dir, &bus_root, expression, sounds)
-                    .and_then(|mut c| c.spawn())
-                {
+                match body_command(&bin, dir, &bus_root, expression).and_then(|mut c| c.spawn()) {
                     Ok(next) => {
                         body = next;
                         eprintln!("pai-sim: pai-body started again");
@@ -1600,7 +1598,6 @@ fn body_command(
     dir: &Path,
     bus_root: &Path,
     expression: bool,
-    sounds: bool,
 ) -> std::io::Result<Command> {
     let counts = body_counts()?;
     let d = |name: &str| dir.join(name).display().to_string();
@@ -1649,14 +1646,7 @@ fn body_command(
             "--stand-seconds",
             "6",
         ])
-        .args([
-            "--awake-seconds",
-            "90",
-            "--idle",
-            "on",
-            "--force-limit",
-            "600",
-        ])
+        .args(["--awake-seconds", "90", "--force-limit", "600"])
         .args([
             "--home",
             &counts_arg(&counts.home),
@@ -1678,8 +1668,6 @@ fn body_command(
         .args(["--gaze-socket", &d("gaze.sock"), "--gaze", GAZE]);
     command.args(lease_holder(rustix::process::getuid().as_raw()));
     command.args(["--reach-map-owner-self", "on"]);
-    // With the real pai-name on the bus the body turns to a call, as the product unit has it.
-    command.args(pai_sim::sounds::body_arguments(sounds));
     command
         .stdout(
             std::fs::OpenOptions::new()
@@ -1950,7 +1938,6 @@ mod tests {
             &dir,
             Path::new("/nowhere/bus"),
             false,
-            false,
         )
         .unwrap();
         let env: std::collections::HashMap<_, _> = command
@@ -1967,6 +1954,8 @@ mod tests {
                 .position(|arg| *arg == flag)
                 .map(|at| args[at + 1])
         };
+        assert_eq!(after("--idle"), None);
+        assert_eq!(after("--look-at-name"), None);
         assert_eq!(after("--reach-map-owner-self"), Some("on"));
         assert_eq!(after("--unit-id"), Some(pai_sim::reach::UNIT));
         let written: serde_json::Value =

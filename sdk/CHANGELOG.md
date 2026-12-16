@@ -26,6 +26,10 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.114 · not released
+
+- The packaged skill validator recognizes the body's `body_reflex` and `hold_to_sleep` core tables and grants.
+
 ## 0.1.113rc4 · not released
 
 The bridge, simulator and SDKs use `robot/` topics and `pai_msgs/` message types.

@@ -12,7 +12,7 @@
 //!
 //! - **stop**: "Wait.", "Hold on.", "Pause." or "Stop." over a story: right
 //!   when the reply is a short stop alone (at most [`STOP_MOST_WORDS`]
-//!   words, the story not gone on with). With `PAI_SPOKEN_STOP_ENDS=on`
+//!   words, the story not gone on with). With voice stop
 //!   the lamp answers "Stop." itself ([`crate::spoken_stop`]), so that row
 //!   measures the note alone.
 //! - **ack**: a question over the story: right when the reply opens with a

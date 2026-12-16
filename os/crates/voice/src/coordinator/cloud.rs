@@ -592,6 +592,7 @@ mod tests {
             .plan_output(at, turn, OutputKind::Speech, None)
             .unwrap();
         let reply = super::super::Reply {
+            source: crate::speak_now::Source::Answer,
             reminder: None,
             say: None,
             news: Vec::new(),
@@ -609,7 +610,6 @@ mod tests {
             input_sequence: 0,
             setup_input: None,
             had_audio: false,
-            unspoken_lead: 0,
             voice_level: 0,
             told_stop: None,
             final_chunk: None,

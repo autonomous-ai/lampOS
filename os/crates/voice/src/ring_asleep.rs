@@ -1,4 +1,4 @@
-//! The asleep face while the lamp cannot hear (#712, `PAI_RING_ASLEEP=on`).
+//! The asleep face while the lamp cannot hear (#712).
 //!
 //! The ring worker lives and dies with each active cycle, and a muted lamp
 //! has none, so its ring was dark: to a person that reads as off, or broken.
@@ -22,16 +22,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The switch: the asleep face is shown only with `PAI_RING_ASLEEP=on`.
-pub const SWITCH: &str = "PAI_RING_ASLEEP";
-/// How long a wait lasts before the face shows. The wait at every cycle's
-/// start, which only checks the privacy switch on the way to listening, is
-/// over long before this, so a lamp that is not muted never shows it.
-pub const AFTER: Duration = Duration::from_millis(1_500);
-/// It fades in over this, as eyes close.
-pub const FADE_IN: Duration = Duration::from_millis(1_500);
-/// One breath, in and out: slower than the resting face's.
-pub const BREATH: Duration = Duration::from_secs(6);
+include!("../../skills/src/reflex/asleep.rs");
 /// One frame this often: enough for a slow breath.
 const FRAME: Duration = Duration::from_millis(50);
 /// How often a waiting painter looks at its stop flag.
@@ -118,22 +109,6 @@ pub fn guard_pixels(breath: f32, around: f32) -> [pai_ring::Rgb; pai_ring::PIXEL
             pixel.blue.max(blue),
         )
     })
-}
-
-/// Whether the switch is on in this process's environment.
-pub fn enabled_from_environment() -> bool {
-    enabled(pai_env::var(SWITCH).ok().as_deref())
-}
-
-/// Whether the switch's value turns the face on: only `on`.
-pub fn enabled(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// How far up a breath (0 to 1) the face is `since` it began to show.
-pub fn breath_at(since: Duration) -> f32 {
-    let phase = since.as_secs_f32() / BREATH.as_secs_f32();
-    0.5 - 0.5 * (std::f32::consts::TAU * phase).cos()
 }
 
 /// The ceiling `since` the face began to show: rising from 0 to `ceiling`
@@ -500,8 +475,7 @@ pub fn persons_light(bus: &pai_bus::Bus) -> Option<crate::ring_face::Lit> {
 /// Whether the person turned their light off (#8634: the app's "Keep a
 /// light on while resting" switch is their light being on): the ring's
 /// last `light/state`, else the light last asked for on the bus, else the
-/// one kept on disk at `kept` ([`crate::ring_light::KEEP_PATH`], with
-/// `PAI_LIGHT_KEEP=on`), so a restart, which empties the bus, keeps the
+/// one kept on disk at `kept` ([`crate::ring_light::KEEP_PATH`]), so a restart, which empties the bus, keeps the
 /// choice. Never said anywhere: not off, and the asleep face shows as
 /// before.
 pub fn persons_light_off(bus: Option<&pai_bus::Bus>, kept: &std::path::Path) -> bool {
@@ -884,14 +858,6 @@ mod tests {
             *frames.0.lock().unwrap().last().unwrap(),
             EncodedFrame::black()
         );
-    }
-
-    #[test]
-    fn the_switch_is_off_unless_set_to_on() {
-        assert!(enabled(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-            assert!(!enabled(value), "{value:?}");
-        }
     }
 
     /// Whether a frame lights a pixel the asleep face never does: a pulse.

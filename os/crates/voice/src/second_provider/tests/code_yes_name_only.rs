@@ -47,8 +47,20 @@ fn went(
     called: bool,
     rounds: Vec<Vec<net::Result<ChatEvent>>>,
 ) -> (Vec<Value>, usize) {
+    conversation(&[(heard, request, called)], rounds)
+}
+
+fn conversation(
+    lines: &[(&str, u64, bool)],
+    rounds: Vec<Vec<net::Result<ChatEvent>>>,
+) -> (Vec<Value>, usize) {
     let script = Arc::new(Script {
-        heard: Mutex::new([Ok(heard.to_owned())].into()),
+        heard: Mutex::new(
+            lines
+                .iter()
+                .map(|(line, ..)| Ok((*line).to_owned()))
+                .collect(),
+        ),
         chats: Mutex::new(rounds.into()),
         ..Script::default()
     });
@@ -81,21 +93,25 @@ fn went(
         Arc::new(Instant::now),
     )
     .announcing(false);
+    // The fixture prepared the question before constructing this worker.
+    crate::consent::skill_prompt(0, 1, None, Instant::now());
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap()
         .block_on(async {
-            engine.submit(start(request));
-            engine.submit(audio(request, 1));
-            if called {
-                engine.submit(ProviderInput::Called {
-                    request,
-                    privacy_generation: 1,
-                });
+            for &(_, request, called) in lines {
+                engine.submit(start(request));
+                engine.submit(audio(request, 1));
+                if called {
+                    engine.submit(ProviderInput::Called {
+                        request,
+                        privacy_generation: 1,
+                    });
+                }
+                engine.submit(end(request));
+                turn(&mut engine).await;
             }
-            engine.submit(end(request));
-            turn(&mut engine).await
         });
     let told = told.lock().unwrap().clone();
     let on = *on.lock().unwrap();
@@ -229,4 +245,25 @@ fn a_line_with_words_still_carries_the_yes() {
         assert_eq!(on, 1, "{heard}: {told:?}");
         assert_eq!(told[0]["approved"], true, "{heard}: {told:?}");
     }
+}
+
+/// The two replies share a worker. Only the second is an answer, and a
+/// model prediction on the first cannot spend the read-back.
+#[test]
+fn greeting_then_yes_releases_one_code_skill_in_the_same_worker() {
+    let id = said_back();
+    let (told, on) = conversation(
+        &[("Hi Lamp", 1, true), ("Yes.", 2, false)],
+        vec![
+            answers(&id, "yes"),
+            said("I'm here."),
+            answers(&id, "yes"),
+            said("Done."),
+        ],
+    );
+    assert_eq!(told.len(), 2);
+    assert_eq!(told[0]["error"], yes::NAME_ONLY_NOT_TAKEN);
+    assert_eq!(told[1]["approved"], true);
+    assert_eq!(on, 1);
+    assert!(!yes::waits(&id));
 }

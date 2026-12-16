@@ -1010,32 +1010,19 @@ mod run {
                 "60",
                 "--force-limit",
                 "600",
-                "--rest-glance",
-                "off",
-                "--look-at-name",
-                "off",
                 "--let-go-at-stop",
                 "on",
             ]);
-        match share {
-            Some((share, poses)) => {
-                command.args([
-                    "--wake",
-                    "on",
-                    "--stand-share",
-                    &share.to_string(),
-                    "--stand-seconds",
-                    "6",
-                    "--awake-seconds",
-                    "20",
-                    "--idle",
-                    "off",
-                ]);
-                command.args(poses.split_whitespace());
-            }
-            None => {
-                command.args(["--wake", "off"]);
-            }
+        if let Some((share, poses)) = share {
+            command.args([
+                "--stand-share",
+                &share.to_string(),
+                "--stand-seconds",
+                "6",
+                "--awake-seconds",
+                "20",
+            ]);
+            command.args(poses.split_whitespace());
         }
         let mut body = HandRun(
             command

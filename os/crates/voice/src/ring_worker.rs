@@ -75,15 +75,14 @@ pub struct Senses {
     /// Expression's night sleep, for the asleep face at rest (#3748) ([`crate::ring_night`]).
     pub night: Option<crate::ring_night::RingNight>,
     /// An update's breath and its one look after (#7516): only with
-    /// `PAI_RING_UPDATE=on` ([`crate::ring_update`]).
+    /// Update progress ([`crate::ring_update`]).
     pub update: Option<crate::ring_update::RingUpdate>,
     /// The primary button held: from 2 s to 5 s the face's sleep cue
-    /// ([`crate::ring_face::Face::button`], #9208); with `PAI_SHUTDOWN=on`,
+    /// ([`crate::ring_face::Face::button`], #9208);
     /// held 5 to 15 s ([`pai_msgs::shutdown_hold`]), the ring shows
     /// [`shutdown_warning`] in place of its face (#3697).
     pub button: Option<crate::ring_head::RingHead>,
-    /// The reset button held, for the reset's red (#5929): from 2 s it
-    /// blinks, from 5 s it stays ([`reset_warning`]), in place of the face.
+    /// The reset pinhole's setup or reset cue ([`reset_warning`]).
     pub reset: Option<crate::ring_head::RingHead>,
     /// A computer seeing or hearing through the lamp (`light/mark`): its
     /// mark over every frame drawn ([`crate::ring_mark`]).
@@ -107,20 +106,6 @@ pub fn reset_warning_lit() -> [pai_ring::Rgb; PIXEL_COUNT] {
     [pai_ring::Rgb::new(pai_ring::setup::PEAK_CHANNEL, 0, 0); PIXEL_COUNT]
 }
 
-/// From the reset hold's 2 s the red blinks, this long lit then this long
-/// dark, counted on Controls' own `held_us`, so it needs no clock of its own.
-const RESET_BLINK_US: u64 = 500_000;
-/// When the red begins: the hold is counting toward a reset.
-const RESET_WARN_FROM_US: u64 = 2_000_000;
-
-/// While the reset button is held (`held`, as Controls last said; #5929):
-/// nothing under 2 s; from 2 s the red blinks, counting; from 5 s
-/// ([`pai_controls::touch::RESET_HOLD_US`]) it stays lit: let go now and
-/// the lamp resets. Let go before, the red goes and nothing happens.
-pub fn reset_warning(held: Option<u64>) -> Option<[pai_ring::Rgb; PIXEL_COUNT]> {
-    reset_cue(held, false)
-}
-
 /// The reset pinhole's short press (`docs/setup.md`, "Setting the Wi-Fi
 /// again"): let go from 1 s and before 4 s, setup's hotspot opens. While it
 /// is held there the whole ring shows setup's own soft white
@@ -130,26 +115,14 @@ pub fn setup_press_cue() -> [pai_ring::Rgb; PIXEL_COUNT] {
     [pai_ring::setup::SetupLook::Waiting.colour(); PIXEL_COUNT]
 }
 
-/// [`reset_warning`], and with `setup_press` (its switch,
-/// [`pai_msgs::SETUP_PRESS_SWITCH`], on) the press's window first: from 1 s
-/// to 4 s [`setup_press_cue`]; the red then blinks from 4 s, not 2 s, and
-/// stays lit from 5 s as before.
-pub fn reset_cue(held: Option<u64>, setup_press: bool) -> Option<[pai_ring::Rgb; PIXEL_COUNT]> {
-    if setup_press && held.is_some_and(pai_msgs::setup_press) {
-        return Some(setup_press_cue());
-    }
-    let from = if setup_press {
-        pai_msgs::SETUP_PRESS_UNDER_US
-    } else {
-        RESET_WARN_FROM_US
-    };
-    let held = held.filter(|&held| held >= from)?;
-    let lit = held >= pai_controls::touch::RESET_HOLD_US
-        || ((held - from) / RESET_BLINK_US).is_multiple_of(2);
-    Some(if lit {
-        reset_warning_lit()
-    } else {
-        [pai_ring::Rgb::new(0, 0, 0); PIXEL_COUNT]
+/// While held, show setup's white from 1 s to under 4 s, then blink
+/// red until the 5 s factory reset threshold and stay red thereafter.
+pub fn reset_warning(phase: Option<pai_msgs::ResetPhase>) -> Option<[pai_ring::Rgb; PIXEL_COUNT]> {
+    use pai_expression::status::{Reset, STATUS};
+    Some(match STATUS.reset(phase?) {
+        Reset::Setup => setup_press_cue(),
+        Reset::Red => reset_warning_lit(),
+        Reset::Dark => [pai_ring::Rgb::new(0, 0, 0); PIXEL_COUNT],
     })
 }
 
@@ -160,11 +133,13 @@ pub fn reset_cue(held: Option<u64>, setup_press: bool) -> Option<[pai_ring::Rgb;
 /// and the lamp sleeps. It is drawn under the ring's hard cap only (120 on
 /// lamp-52e6), past the ambient ceiling (30 there). Leo saw (15, 45, 120)
 /// and found it too bright, so it is half that. Blue is no colour of the reset's red or the shutdown's amber. Past
-/// 5 s it goes: the hold no longer sleeps (the shutdown's amber, with its
-/// switch, from 5 s).
-pub const SLEEP_CUE: pai_ring::Rgb = pai_ring::Rgb::new(8, 24, 64);
-const SLEEP_CUE_FROM_US: u64 = 2_000_000;
-const SLEEP_CUE_TO_US: u64 = 5_000_000;
+/// 5 s the shutdown's amber replaces the sleep cue.
+pub const SLEEP_CUE: pai_ring::Rgb = {
+    let [r, g, b] = pai_expression::status::STATUS.sleep_rgb;
+    pai_ring::Rgb::new(r, g, b)
+};
+const SLEEP_CUE_FROM_US: u64 = pai_expression::status::STATUS.sleep_window_us.0;
+const SLEEP_CUE_TO_US: u64 = pai_expression::status::STATUS.sleep_window_us.1;
 
 /// [`SLEEP_CUE`] over the whole ring while the primary button is held
 /// `held` in the sleep hold's window, else `None`.
@@ -210,19 +185,9 @@ pub fn run_with_sink_resting(
     }
 }
 
-#[cfg(target_os = "linux")]
-pub fn run(mut link: WorkerChannels, controller_boot: BootId) -> io::Result<()> {
-    match pai_ring::linux::open(controller_boot) {
-        Ok((ring, _configuration)) => {
-            run_guarded(link, controller_boot, ring, false, None, Senses::default())
-        }
-        Err(error) => report_start_failure(&mut link, error),
-    }
-}
-
 /// The bounded directed worker uses the same caps as the continuous worker.
 #[cfg(target_os = "linux")]
-pub fn run_with_caps(
+pub fn run(
     mut link: WorkerChannels,
     controller_boot: BootId,
     bus_root: Option<&std::path::Path>,
@@ -266,7 +231,6 @@ pub struct RingOptions<'a> {
     pub head_touch: bool,
     pub light_requests: bool,
     pub light_keep: Option<&'a std::path::Path>,
-    pub output_caps: bool,
 }
 
 /// Supervisor-only lifetime selection. This removes the finite test ceiling,
@@ -296,9 +260,8 @@ pub fn run_continuous(
         head_touch,
         light_requests,
         light_keep,
-        output_caps,
     } = options;
-    let caps = output_caps.then(|| open_caps(bus_root));
+    let caps = Some(open_caps(bus_root));
     let light = bus_root.and_then(|root| match RingLight::on_keeping(root, light_keep) {
         Ok((mut light, begins)) => {
             // Without them the ring still shows the person's light.
@@ -347,12 +310,9 @@ pub fn run_continuous(
         .transpose()?;
     let night = bus_root.map(crate::ring_night::RingNight::on).transpose()?;
     let update = bus_root
-        .filter(|_| crate::ring_update::enabled())
         .map(crate::ring_update::RingUpdate::on)
         .transpose()?;
-    // Whenever there is a bus: the button's sleep hold has no switch
-    // (#9036), so its cue reads the button whatever the shutdown's (#9208);
-    // the shutdown's warning stays behind its switch (#3697), in the loop.
+    // The primary button supplies the sleep and shutdown cues.
     let button = bus_root
         .map(|root| crate::ring_head::RingHead::on_source(root, pai_msgs::TouchSource::Primary))
         .transpose()?;
@@ -720,14 +680,9 @@ fn service(
         mut night,
         mut update,
         mut button,
-        mut reset,
+        reset,
         mut marks,
     } = senses;
-    // The shutdown's warning only with its switch (#3697); the button's
-    // sleep cue whatever it is (#9208).
-    let shutdown = pai_msgs::shutdown_switched_on();
-    // The reset pinhole's short press and its cue only with its switch.
-    let setup_press = pai_msgs::setup_press_switched_on();
     // How far the button's sleep cue has been said for this hold (#9208).
     let mut cue_said = 0u8;
     let mut light = light.map(|(light, begins)| {
@@ -912,10 +867,9 @@ fn service(
                         if let Some(line) = button_cue_line(&mut cue_said, pressed) {
                             say(line);
                         }
-                        let warning = warning_with(
-                            pressed.filter(|_| shutdown),
-                            reset.as_mut().and_then(|reset| reset.tick(at)),
-                            setup_press,
+                        let warning = warning(
+                            pressed,
+                            reset.as_ref().and_then(|reset| reset.reset_phase(at)),
                         );
                         // The sleep cue under the ring's hard cap only, past
                         // the ambient ceiling, to be seen in room light.
@@ -1036,10 +990,9 @@ fn service(
             if let Some(line) = button_cue_line(&mut cue_said, pressed) {
                 say(line);
             }
-            let warning = warning_with(
-                pressed.filter(|_| shutdown),
-                reset.as_mut().and_then(|reset| reset.tick(at)),
-                setup_press,
+            let warning = warning(
+                pressed,
+                reset.as_ref().and_then(|reset| reset.reset_phase(at)),
             );
             // The sleep cue under the ring's hard cap only (as above).
             let (warning, ceiling) = match (warning, pressed.and_then(sleep_cue)) {
@@ -1180,19 +1133,11 @@ fn rest_wins(warning: Option<[pai_ring::Rgb; PIXEL_COUNT]>, unplugging: bool) ->
 /// [`reset_warning`] while the reset button is held (`reset`), else
 /// [`shutdown_warning`] while the primary button is held (`held`, as
 /// Controls last said) in the shutdown's window, or `None`.
-#[cfg(test)]
-fn warning(held: Option<u64>, reset: Option<u64>) -> Option<[pai_ring::Rgb; PIXEL_COUNT]> {
-    warning_with(held, reset, false)
-}
-
-/// [`warning`], the reset's cue with the setup press's switch as given
-/// ([`reset_cue`]).
-fn warning_with(
+fn warning(
     held: Option<u64>,
-    reset: Option<u64>,
-    setup_press: bool,
+    reset: Option<pai_msgs::ResetPhase>,
 ) -> Option<[pai_ring::Rgb; PIXEL_COUNT]> {
-    reset_cue(reset, setup_press).or_else(|| {
+    reset_warning(reset).or_else(|| {
         held.filter(|&held| pai_msgs::shutdown_hold(held))
             .map(|_| shutdown_warning())
     })
@@ -1897,12 +1842,12 @@ mod reset_warning_tests {
             "above the ambient ceiling of 30, so it is seen"
         );
         // As the loop takes them: the reset's red first, then the sleep cue.
-        let reset = warning(None, Some(5_000_000));
+        let reset = warning(None, pai_msgs::reset_phase(5_000_000));
         assert_eq!(
-            warning(None, Some(5_000_000)).or_else(|| sleep_cue(3_000_000)),
+            warning(None, pai_msgs::reset_phase(5_000_000)).or_else(|| sleep_cue(3_000_000)),
             reset
         );
-        // With the shutdown's switch, 5 s and on is its amber, not blue.
+        // At 5 s the amber shutdown warning takes priority.
         assert_eq!(
             warning(Some(6_000_000), None).or_else(|| sleep_cue(6_000_000)),
             Some(shutdown_warning())
@@ -1928,63 +1873,41 @@ mod reset_warning_tests {
         );
     }
     use pai_controls::{input::Level, touch::*};
-    use pai_msgs::{ClockStamp, TouchSource, TouchState};
+    use pai_msgs::{ClockStamp, TouchState};
 
-    /// Nothing under 2 s; from 2 s the red blinks, half a second lit and half
-    /// dark by Controls' own count; from 5 s it stays lit, however long.
-    #[test]
-    fn the_reset_hold_blinks_red_from_two_seconds_and_holds_from_five() {
-        let red = reset_warning_lit();
-        assert!(
-            red.iter()
-                .all(|pixel| *pixel == pai_ring::Rgb::new(24, 0, 0)),
-            "{:?}",
-            red[0]
-        );
-        let dark = [pai_ring::Rgb::new(0, 0, 0); PIXEL_COUNT];
-        for (held, shown) in [
-            (None, None),
-            (Some(0), None),
-            (Some(1_999_999), None),
-            (Some(2_000_000), Some(red)),
-            (Some(2_499_999), Some(red)),
-            (Some(2_500_000), Some(dark)),
-            (Some(2_999_999), Some(dark)),
-            (Some(3_000_000), Some(red)),
-            (Some(4_999_999), Some(dark)),
-            (Some(5_000_000), Some(red)),
-            (Some(5_600_000), Some(red)),
-            (Some(60_000_000), Some(red)),
-        ] {
-            assert_eq!(warning(None, held), shown, "{held:?}");
-        }
-    }
-
-    /// With the setup press's switch: setup's white from 1 s to 4 s, the red
-    /// blinking from 4 s and lit from 5 s; nothing under 1 s.
+    /// Setup's white from 1 s to 4 s, the red blinking from 4 s and
+    /// lit from 5 s; nothing under 1 s.
     #[test]
     fn with_the_setup_press_the_pinhole_shows_white_then_red() {
         let white = setup_press_cue();
         let red = reset_warning_lit();
         let dark = [pai_ring::Rgb::new(0, 0, 0); PIXEL_COUNT];
+        assert!(
+            red.iter()
+                .all(|pixel| *pixel == pai_ring::Rgb::new(24, 0, 0))
+        );
         assert_ne!(white, red);
         assert_ne!(white[0], SLEEP_CUE);
         assert_ne!(white, shutdown_warning());
         for (held, shown) in [
+            (Some(990_000), None),
             (Some(999_999), None),
             (Some(1_000_000), Some(white)),
             (Some(2_500_000), Some(white)),
+            (Some(3_990_000), Some(white)),
             (Some(3_999_999), Some(white)),
             (Some(4_000_000), Some(red)),
             (Some(4_500_000), Some(dark)),
+            (Some(4_990_000), Some(dark)),
             (Some(5_000_000), Some(red)),
             (Some(60_000_000), Some(red)),
         ] {
-            assert_eq!(warning_with(None, held, true), shown, "{held:?}");
+            assert_eq!(
+                warning(None, held.and_then(pai_msgs::reset_phase)),
+                shown,
+                "{held:?}"
+            );
         }
-        // Off, as before: the red from 2 s.
-        assert_eq!(warning_with(None, Some(2_000_000), false), Some(red));
-        assert_eq!(warning_with(None, Some(1_500_000), false), None);
     }
 
     /// Only one button is held at a time in practice; if both read held,
@@ -1992,15 +1915,15 @@ mod reset_warning_tests {
     #[test]
     fn the_reset_red_wins_over_the_shutdown_amber() {
         assert_eq!(
-            warning(Some(6_000_000), Some(6_000_000)),
+            warning(Some(6_000_000), pai_msgs::reset_phase(6_000_000)),
             Some(reset_warning_lit())
         );
         assert_eq!(
-            warning(Some(6_000_000), Some(1_000_000)),
-            Some(shutdown_warning())
+            warning(Some(6_000_000), pai_msgs::reset_phase(1_000_000)),
+            Some(setup_press_cue())
         );
         assert_eq!(
-            rest_wins(warning(None, Some(5_000_000)), true),
+            rest_wins(warning(None, pai_msgs::reset_phase(5_000_000)), true),
             RestWins::Warning(reset_warning_lit())
         );
     }
@@ -2035,7 +1958,7 @@ mod reset_warning_tests {
         state.unwrap()
     }
 
-    fn reset_held(state: &TouchState, tag: &str) -> Option<u64> {
+    fn reset_held(state: &TouchState, tag: &str) -> Option<pai_msgs::ResetPhase> {
         let root = std::path::PathBuf::from(format!("/tmp/lrr-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = pai_bus::Bus::new(&root).unwrap();
@@ -2044,7 +1967,7 @@ mod reset_warning_tests {
             .unwrap();
         said.publish_json(1, state).unwrap();
         let message = bus.latest(TouchState::TOPIC).unwrap().unwrap();
-        let held = crate::ring_head::held_of(&message, TouchSource::Reset).map(|(held, _)| held);
+        let held = crate::ring_head::published_phase(&message);
         drop(said);
         std::fs::remove_dir_all(root).unwrap();
         held
@@ -2056,7 +1979,7 @@ mod reset_warning_tests {
         // Released 1.5 s (armed), then held 3 s.
         let state = reset_state(|at| at >= 1_500_000, 4_500_000);
         let held = reset_held(&state, "held");
-        assert_eq!(held, Some(3_000_000));
+        assert_eq!(held, Some(pai_msgs::ResetPhase::Setup));
         assert!(warning(None, held).is_some());
     }
 

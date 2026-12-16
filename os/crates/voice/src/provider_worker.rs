@@ -327,10 +327,6 @@ pub struct Files {
     /// Whether a spoken cut-in over the lamp's answer is told to the model
     /// (`--cut-in-told`, `PAI_CUT_IN_TOLD`, [`crate::cut_in_told`], #828).
     pub cut_in_told: bool,
-    /// Whether a stop said over the lamp's answer is answered with one fixed
-    /// line, not asked of the model (`--spoken-stop-ends`,
-    /// `PAI_SPOKEN_STOP_ENDS`, [`crate::spoken_stop`], #3985).
-    pub spoken_stop_ends: bool,
     /// Whether a misheard cut-in gets the lamp's "hm?" rather than a model
     /// turn, and the model is told with the next request (`--misheard-hum`,
     /// `PAI_MISHEARD_HUM`, [`crate::misheard_hum`], #828).
@@ -421,7 +417,6 @@ pub struct Files {
     /// [`ProviderConfig::with_patience`]).
     pub provider_patience: bool,
     /// Whether a holding-only answer is reported for one continuation.
-    pub holding_answer: bool,
     /// Whether a line goes only into a session opened for the person it was
     /// admitted for (`--live-scoped-session`, [`crate::scoped_session`]).
     pub scoped_session: bool,
@@ -507,10 +502,7 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (follows_run, flags) = crate::policy_holds::take_follows(flags);
     let (staff_note, flags) = crate::staff_note::take(flags);
     let (provider_patience, flags) = crate::config::take_patience(flags);
-    let (cut_in_told, flags) = crate::cut_in_told::take(flags);
-    let (spoken_stop_ends, flags) = crate::spoken_stop::take(flags);
     let (misheard_hum, flags) = crate::misheard_hum::take(flags);
-    let (holding_answer, flags) = crate::holding_answer::take(flags);
     let (messages, flags) = crate::messages::take(flags);
     let (going_on_same_one, flags) = crate::going_on_same_one::take(flags);
     let (turned_away, flags) = crate::turned_away::take(flags);
@@ -560,10 +552,8 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         follows_run,
         staff_note,
         provider_patience,
-        cut_in_told,
-        spoken_stop_ends,
+        cut_in_told: true,
         misheard_hum,
-        holding_answer,
         messages,
         going_on_same_one,
         turned_away,
@@ -806,7 +796,7 @@ pub enum ProviderInput {
     /// (`PAI_STOP_WORDS_COMMIT_WAITS=on`, #5076), sent before its End,
     /// only then: the second route takes `words` as the line's when its own
     /// are no stop, and ends it with the stop line
-    /// (`PAI_SPOKEN_STOP_ENDS`). The Live worker takes nothing from it.
+    /// (`voice stop`). The Live worker takes nothing from it.
     StopWords {
         request: u64,
         privacy_generation: u64,
@@ -943,11 +933,8 @@ pub enum ProviderInput {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         quoted: bool,
         /// A finished task's news, the lamp telling it (`lamp_tells_news`):
-        /// the second route waits [`crate::second_provider::WRITTEN_NEWS_BEGIN_WITHIN`]
-        /// for its first round, with no switch; given up, the news is lost
-        /// (#10162, lamp-b028 on 11 Dec: task 70's news ended unanswered at
-        /// 3006 ms). The Live worker reads nothing from it. Sent only when
-        /// true.
+        /// this marker survives transport. On the second route task news
+        /// shares the response budget with other turns. Sent only when true.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         news: bool,
     },
@@ -1167,7 +1154,6 @@ pub enum ProviderOutput {
         proofs: Vec<pai_msgs::doctor::Proof>,
     },
     /// A holding answer (a short wait phrase, or a last sentence promising
-    /// a check, `holding_answer::holding_only`) with no function call.
     /// Observed before its idle TurnComplete; no input or speech is granted.
     HoldingAnswer {
         request: u64,
@@ -1262,7 +1248,7 @@ pub enum ProviderOutput {
         key: String,
     },
     /// The second route answered `request` as a stop said over, or just
-    /// after, the lamp's answer (`PAI_SPOKEN_STOP_ENDS`): a reminder's ring
+    /// after, the lamp's answer (`voice stop`): a reminder's ring
     /// that line cut is held, not rung once more (always, the
     /// Reviewer-lead's P2 on #5351).
     StopAnswered {
@@ -1365,16 +1351,6 @@ pub enum ProviderOutput {
         audio_ms: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         provider_clocks: Option<ProviderStageClocks>,
-    },
-    /// The second route only ([`crate::unfinished_words`]), while
-    /// `request`'s line is still heard: its words so far now end on an
-    /// unfinished word of this class, or no longer do (`None`)
-    /// ([`crate::unfinished_words`]). Sent only when that changes; the
-    /// words themselves never go. The coordinator's detector holds a due
-    /// end while they do.
-    WordsEnd {
-        request: u64,
-        unfinished: Option<crate::unfinished_words::Trailing>,
     },
     TurnFailed {
         request: u64,
@@ -1607,7 +1583,6 @@ pub enum Reporting {
 
 pub(crate) struct Options {
     pub(crate) reporting: Reporting,
-    pub(crate) holding_answer: bool,
     /// What the model may do other than speak.
     pub(crate) tools: crate::tools::Settings,
     /// The lamp's own rule for whom it answers ([`crate::attention`]), with
@@ -1681,7 +1656,6 @@ impl Options {
     pub(crate) fn reporting(reporting: Reporting) -> Self {
         Self {
             reporting,
-            holding_answer: false,
             tools: crate::tools::Settings::default(),
             attention: None,
             sounds_checked: false,
@@ -1752,7 +1726,6 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
-        | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         };
         request.is_none_or(|request| request > retired_through)
@@ -2019,7 +1992,6 @@ pub async fn run_with_continuation(
     });
     let options = Options {
         reporting,
-        holding_answer: files.holding_answer,
         tools: files.tools,
         attention: files.attention.then_some(attention_now),
         sounds_checked: files.attention && files.sounds_checked,
@@ -2136,9 +2108,6 @@ async fn serve_with_visual<C: Connect>(
     let mut urgent: VecDeque<Outbound> = VecDeque::with_capacity(4);
     let mut output = VecDeque::with_capacity(MAX_QUEUED_OUTPUT);
     let mut output_sequence = 0u64;
-    let mut holding_answer = options
-        .holding_answer
-        .then(crate::holding_answer::Tracker::default);
     let mut discards = DiscardLog::default();
     let mut renewed_at = Instant::now();
     // Until when a skill tool's look may still be owed (#941).
@@ -2180,13 +2149,7 @@ async fn serve_with_visual<C: Connect>(
         .tools
         .services
         .clone()
-        .filter(|_| crate::services_told::on_from_environment())
-        .map(|folder| {
-            eprintln!(
-                "pai-voice provider: the owner's line is told what is linked in the app's Connectors, once a session, in the private room only; no other line is (PAI_SERVICES_TOLD)"
-            );
-            crate::services::Linked::new(folder)
-        });
+        .map(crate::services::Linked::new);
     let mut services_told = crate::services_told::LiveTold::default();
     let mut services_read_at: Option<Instant> = None;
     // The typed name, with PAI_PERSON_NAME_OWNER_ONLY=on (#2602): out of
@@ -2368,10 +2331,7 @@ async fn serve_with_visual<C: Connect>(
     // What was heard of the newest request, for the desk noticing's state.
     let mut desk_heard = crate::seen_yes::LiveState::default();
     let mut desk = ToolDesk::new(options.tools.clone());
-    desk.worker_boot = options
-        .tools
-        .requested_audio
-        .then(|| crate::process::boot_text(boot));
+    desk.worker_boot = Some(crate::process::boot_text(boot));
     // The lamp's actions wait for the Policy's decision (#800).
     desk.verdicts = options.policy_holds.as_deref().and_then(|root| {
         crate::policy_holds::Verdicts::on(root)
@@ -2450,9 +2410,6 @@ async fn serve_with_visual<C: Connect>(
                 // while no provider event is being taken.
                 service_link(&mut provider, link_clock.as_mut(), &mut link_status, |link|
                     channels.control.send(WorkerEvent::ProviderLink { link }))?;
-                if !provider.is_connected() && let Some(answer) = holding_answer.as_mut() {
-                    answer.clear();
-                }
                 // The lamp's actions kept for the Policy's decision (#800),
                 // each let go if its turn was retired meanwhile.
                 desk.spoken = intake.handoff.requested_audio_origin(monotonic_us());
@@ -3190,13 +3147,6 @@ async fn serve_with_visual<C: Connect>(
                 {
                     crate::person::live_answered(lineage.session.get(), lineage.request.get());
                 }
-                // Count even silent or withheld functions before any policy
-                // can consume them. A kept notice may repeat this mark safely.
-                if let (Some(answer), Ok(Notice::Event(Event::ToolCall { lineage, .. }))) =
-                    (holding_answer.as_mut(), &notice)
-                {
-                    answer.called(*lineage);
-                }
                 if let Ok(notice) = &notice
                     && reminder_notice(&intake.handoff, notice, &provider)
                 {
@@ -3205,26 +3155,6 @@ async fn serve_with_visual<C: Connect>(
                 let reminder_origin = notice.as_ref().ok()
                     .and_then(reminder_policy::lineage)
                     .is_some_and(|lineage| intake.handoff.reminders.is_reminder(lineage));
-                if let Some(answer) = holding_answer.as_mut() {
-                    match &notice {
-                        Ok(notice) => {
-                            if let Some(lineage) = answer.observe(notice)
-                                && !reminder_origin
-                                && provider.live_session() == Some(lineage.session)
-                                && !intake.handoff.retired(lineage.request.get())
-                                && !desk.declined(lineage.request)
-                                && !desk.quieted(lineage.request)
-                                && !attention.holds(lineage.request.get())
-                            {
-                                output.push_back(Outbound::Output(ProviderOutput::HoldingAnswer {
-                                    request: lineage.request.get(),
-                                    session: lineage.session.get(),
-                                }));
-                            }
-                        }
-                        Err(_) => answer.clear(),
-                    }
-                }
                 // A request whose words name the staff: the model is told so
                 // beside its sound while its input is open, the note changed
                 // if a later piece names more (`crate::staff_note`). One that
@@ -3908,8 +3838,7 @@ struct Asked {
     took: Duration,
     /// When the call reached the worker.
     called_us: u64,
-    /// Done though its line's answer is held, as a call that withdraws
-    /// consent ([`crate::attention::DONE_THOUGH_HELD`]).
+    /// Keep held replies out of requested audio even if a tool returns an offer.
     held: bool,
     /// The news key a `check_agent_task` answer held, taken out of what the
     /// model is told (#1390).
@@ -3990,27 +3919,11 @@ impl ToolDesk {
                 .is_ok();
             (sent, monotonic_us())
         };
-        // A call that withdraws consent is done though its line's answer
-        // is held: stopping what leaves the lamp never waits for the room
-        // (the first builder on #1722, 16:44). Its answer stays held: the
-        // model is told, and nothing it says is played.
-        if held
-            && crate::attention::done_though_held(&call.name)
-            && self.waiting < pai_gemini::MAX_TOOL_CALLS
-            && let Route::ReportsStop(_) = crate::tools::route(&self.settings, &call.name)
-        {
-            // Kept by `pai-cloud` as a held line's stop, shown in the app
-            // and told when asked (the first builder on #1722, 18:44).
-            let route = Route::ReportsStop(true);
-            self.run(provider, lineage, call, route, called_us, memory, true);
-            return;
-        }
         // Requested recordings never run after the model declined their
-        // spoken request. Keep the existing non-recording behavior when off;
+        // spoken request.
         // report-consent withdrawal retains its separate route, and so does
         // seen activity's (the Reviewer-lead's P3 on #6912).
-        if (self.settings.requested_audio
-            && self.declined == Some(request)
+        if (self.declined == Some(request)
             && !withdraws(&crate::tools::route(&self.settings, &call.name), &call.name))
             || (held
                 && matches!(
@@ -4270,7 +4183,7 @@ impl ToolDesk {
             | Route::SeenActivity(..))
                 if self.waiting < pai_gemini::MAX_TOOL_CALLS =>
             {
-                self.run(provider, lineage, call, route, called_us, memory, false);
+                self.run(provider, lineage, call, route, called_us, memory, held);
             }
             Route::Executive(_)
             | Route::Services(_)
@@ -4500,8 +4413,7 @@ impl ToolDesk {
                 );
                 continue;
             }
-            if self.settings.requested_audio
-                && self.declined == Some(request)
+            if self.declined == Some(request)
                 && !matches!(
                     crate::tools::route(&self.settings, &parked.call.name),
                     crate::tools::Route::ReportsStop(_)
@@ -4678,22 +4590,6 @@ impl ToolDesk {
                         "not sent: its connection has gone"
                     }
                 );
-                if done.held {
-                    if done.answered {
-                        let line = format!(
-                            "request {}: {} done though the answer was held (consent withdrawn)",
-                            done.request, done.call.name
-                        );
-                        eprintln!("pai-voice provider: {line}");
-                        #[cfg(test)]
-                        seen_in_tests::held_done(&done.call.id, line);
-                    } else {
-                        eprintln!(
-                            "pai-voice provider: request {}: {} asked though the answer was held (consent withdrawn); not shown done",
-                            done.request, done.call.name
-                        );
-                    }
-                }
             },
         );
     }
@@ -6838,17 +6734,10 @@ pub(crate) mod seen_in_tests {
     use std::sync::Mutex;
 
     static TOLD_ANSWERED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    static HELD_DONE: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
     pub(super) fn told_answered(id: &str) {
         if let Ok(mut ids) = TOLD_ANSWERED.lock() {
             ids.push(id.to_owned());
-        }
-    }
-
-    pub(super) fn held_done(id: &str, line: String) {
-        if let Ok(mut lines) = HELD_DONE.lock() {
-            lines.push((id.to_owned(), line));
         }
     }
 
@@ -6858,25 +6747,10 @@ pub(crate) mod seen_in_tests {
             .lock()
             .is_ok_and(|ids| ids.iter().any(|told| told == id))
     }
-
-    /// The journal lines for a held call with this id.
-    pub(crate) fn held_done_lines(id: &str) -> Vec<String> {
-        HELD_DONE.lock().map_or_else(
-            |_| Vec::new(),
-            |lines| {
-                lines
-                    .iter()
-                    .filter(|(of, _)| of == id)
-                    .map(|(_, line)| line.clone())
-                    .collect()
-            },
-        )
-    }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
-    mod holding_answer;
     mod reminders;
 
     use super::*;
@@ -10779,7 +10653,6 @@ pub(crate) mod tests {
     fn typed_with(tools: crate::tools::Settings) -> Options {
         Options {
             reporting: Reporting::Typed,
-            holding_answer: false,
             tools,
             attention: None,
             sounds_checked: false,
@@ -10816,7 +10689,6 @@ pub(crate) mod tests {
             quick_policy(),
             Options {
                 reporting: Reporting::Typed,
-                holding_answer: false,
                 tools: crate::tools::Settings::default(),
                 attention: Some(busy),
                 sounds_checked: false,
@@ -10972,8 +10844,7 @@ pub(crate) mod tests {
                 directory: home.path.clone(),
                 target: crate::agent_tasks::DEFAULT_TARGET.into(),
                 who: false,
-                lead_in: false,
-                asked: false,
+
                 needs: None,
                 staff_note: noted,
                 named_only: false,
@@ -11124,8 +10995,7 @@ pub(crate) mod tests {
                 directory: home.path.clone(),
                 target: crate::agent_tasks::DEFAULT_TARGET.into(),
                 who: false,
-                lead_in: false,
-                asked: false,
+
                 needs: None,
                 staff_note: true,
                 named_only: false,
@@ -11794,6 +11664,14 @@ pub(crate) mod tests {
         let mut dial = rig.ready().await;
         let request = rig.speak(&mut dial, false, true).await;
         dial.service
+            .send(json!({"serverContent":{"inputTranscription":{"text":"Please remember that I take coffee black.","finished":true}}}))
+            .await;
+        assert!(matches!(
+            rig.output().await,
+            ProviderOutput::Transcript { request: None, text, .. }
+                if text == "Please remember that I take coffee black."
+        ));
+        dial.service
             .send(json!({"toolCall":{"functionCalls":[
                 {"id":"m1","name":"remember","args":{"text":"takes coffee black"}}
             ]}}))
@@ -11842,7 +11720,6 @@ pub(crate) mod tests {
             quick_policy(),
             Options {
                 reporting: Reporting::Typed,
-                holding_answer: false,
                 tools: crate::tools::Settings {
                     decline: false,
                     exec: Some(home.path.clone()),
@@ -11995,7 +11872,6 @@ pub(crate) mod tests {
                 quick_policy(),
                 typed_with(crate::tools::Settings {
                     skills: Some(home.path.clone()),
-                    requested_audio: true,
                     use_skill: wrapped,
                     ..Default::default()
                 }),
@@ -12178,6 +12054,7 @@ pub(crate) mod tests {
         );
         let mut dial = rig.ready().await;
         let request = rig.speak(&mut dial, false, true).await;
+        let sent_us = monotonic_us();
         dial.service
             .send(json!({"toolCall":{"functionCalls":[{"id":"c8","name":"use_skill","args":{"skill":"check_my_work"}}]}}))
             .await;
@@ -12189,9 +12066,25 @@ pub(crate) mod tests {
                     crate::use_skill::RAN: "This call has already run check_my_work. Do not call use_skill for check_my_work again in this turn."}}
             ]}})
         );
+        // The skill receives the spoken request context even when it
+        // asks for a look. Only its response reaches the model above.
+        let wire = skill.join().unwrap();
+        let context: pai_msgs::RequestedAudioContext =
+            serde_json::from_value(wire["requested_audio_context"].clone()).unwrap();
+        context.check().unwrap();
+        assert!((sent_us..=monotonic_us()).contains(&context.issued_us));
+        let expected = pai_msgs::RequestedAudioContext {
+            worker_boot: crate::process::boot_text(BootId::new([9; 16]).unwrap()),
+            provider_session: dial.session.get(),
+            request,
+            privacy_generation: rig.snapshot.microphone_generation(),
+            call_id: "c8".into(),
+            issued_us: context.issued_us,
+        };
         assert_eq!(
-            skill.join().unwrap(),
-            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{}})
+            wire,
+            json!({"op":"call","spoken_ask":false,"name":"check_my_work","args":{},
+                "requested_audio_context":expected})
         );
         let asked = loop {
             match rig.output().await {
@@ -15430,7 +15323,6 @@ pub(crate) mod tests {
                 quick_policy(),
                 Options {
                     reporting: Reporting::Typed,
-                    holding_answer: false,
                     tools: crate::tools::Settings::default(),
                     attention: Some(busy),
                     sounds_checked: false,
@@ -15505,7 +15397,6 @@ pub(crate) mod tests {
                 quick_policy(),
                 Options {
                     reporting: Reporting::Typed,
-                    holding_answer: false,
                     tools: crate::tools::Settings::default(),
                     attention: Some(busy),
                     sounds_checked: false,

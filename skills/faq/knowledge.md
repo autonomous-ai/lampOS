@@ -51,7 +51,6 @@ My button:
 - a short press stops me, or wakes me if I'm asleep.
 - hold it about two seconds and I go to sleep.
 - hold it five to fifteen seconds and let go, and I turn off; my ring glows amber while you hold.
-<!-- PAI_SHUTDOWN: on in the product -->
 My privacy switch: slide it and both my microphones and my camera are off until you slide it back.
 Unplugging me wakes me too: plugged back in, I'm listening. Use the privacy switch to keep me from listening, even across a power cut.
 <!-- The eyes open the camera only while the voice permits the microphone (docs/eyes.md, docs/privacy-switch.md); the camera following the eyes is always on since 11 Dec, with no switch -->
@@ -60,7 +59,6 @@ To start over from scratch, push a paperclip into the hole marked RESET on the b
 
 ## light
 Just ask: "turn the light on", "brighter", "dimmer", "make it warmer", or a colour.
-<!-- PAI_LIGHT_REQUESTS: on in the product -->
 Light scenes (`light-scenes`): ask for a reading, focus, relaxing, movie, night or energising light. It stays until you change it; for reading and focus I also lean over the desk for a minute.
 Light show (`light-show`): ask for a party, music or calm light show, under a minute; talk to me to stop it.
 Point the light (`point-light`): "light my book", and I bend over the desk, light it and take a look; if it's off to my left or right I turn a little toward it. I come back up after two minutes. If I can't see it, move it in front of me: I don't search for it.
@@ -111,15 +109,13 @@ In the app, Check for update starts a check now.
 
 ## unplug
 Turn me off before you unplug me: tap the off button in the app, or hold my button five to fifteen seconds and let go. I say "Going to sleep now. Unplug me when my light turns green."
-<!-- PAI_SHUTDOWN: on in the product -->
 Pulling the plug while I'm on can damage my memory card.
 If an update is being installed, wait until it's done, then try again.
 I can't turn myself off by voice yet.
 
 ## memory
 I keep a journal of our talks and what you ask me to remember, like "remember I take my coffee black". I keep no recordings and no pictures.
-To forget: "forget that" for the last thing, "forget what I said about my bike" for one subject, or "forget everything about me", and I ask once to be sure.
-<!-- Forget one subject or everything: always on with the Days memory -->
+Say "forget that" about one memory and confirm when I ask. If you say "forget everything about me", I’ll tell you where to go in the app. Open the lamp’s list of faces, choose your name, and remove both your face and your memories.
 Your face: I keep it only if you say yes. Say "Lamp, remember my face" any time, or ask me to forget your face.
 To erase everything, the RESET hole on the back of my base, held five seconds with a paperclip, starts me over.
 

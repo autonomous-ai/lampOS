@@ -1185,7 +1185,7 @@ impl Peers {
             self.capture_sequence_base = schedule.next_sequence - 1;
             return;
         }
-        let bound = crate::unstarted_frames::RECOVER_US;
+        let bound = crate::sentence::capture::RECOVER_US;
         if !late.recovered && now >= late.reopen_at + bound {
             late.recovered = true;
             late.reopen_at = now;
@@ -1193,14 +1193,14 @@ impl Peers {
             gap(
                 &mut self.peers,
                 epoch,
-                crate::unstarted_frames::CLOCK_NOT_STARTED,
+                crate::sentence::capture::CLOCK_NOT_STARTED,
             );
             self.capture_epoch += 1;
             self.send_capture_started(index);
         } else if late.recovered && now >= late.reopen_at + bound {
             self.clock_late = None;
             let _ = self.peers[index].channels.control.send(WorkerEvent::Fault {
-                code: crate::unstarted_frames::UNSTARTED_ERROR.to_owned(),
+                code: crate::sentence::capture::UNSTARTED_ERROR.to_owned(),
             });
         }
     }
@@ -1672,9 +1672,6 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         end_silence_blocks: None,
         early_end_blocks: None,
         early_finalize: false,
-        open_name: false,
-        call_takes_next: false,
-        unfinished_wait: false,
         faint_level: None,
         speaker: spawn("speaker"),
         capture: spawn("capture"),
@@ -1693,8 +1690,6 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         playout_start: PlayoutStart::default(),
         fixture_at_ms: None,
         endpoint: None,
-        call_wait_blocks: None,
-        cut_keeps_name: false,
         asker_first: crate::asker_first::Mode::Off,
         follows_on: false,
         paused: Box::new({
@@ -2425,7 +2420,7 @@ fn a_clock_that_never_starts_after_a_reopen_ends_in_the_holds_exit() {
     assert!(
         run.result.as_ref().is_err_and(|error| error
             .to_string()
-            .contains(crate::unstarted_frames::UNSTARTED_ERROR)),
+            .contains(crate::sentence::capture::UNSTARTED_ERROR)),
         "{:?}",
         run.result
     );

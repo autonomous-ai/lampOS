@@ -1,8 +1,4 @@
-//! #5826: a turn whose [`MAX_ROUNDS`] rounds all ended in calls is asked
-//! once more, told no function ([`WORDS_AFTER_CAP_NOTE`]), so the person
-//! hears what the calls found; with no words then either, the plain
-//! [`UNFINISHED_LINE`]. A round with words and no call still ends the turn
-//! with no round added.
+//! Reserve the last model round for words even when all earlier rounds used tools.
 use super::*;
 
 /// One turn as it went.
@@ -89,40 +85,39 @@ fn noted(messages: &[Message]) -> bool {
         .any(|message| *message == Message::system(WORDS_AFTER_CAP_NOTE))
 }
 
-/// The lamp's request 17 on build 11830: four rounds of reads, the first
-/// after "I'll check your mail.", and nothing more said. Now a fifth round,
-/// declaring no function, says what was read.
 #[test]
-fn four_rounds_of_calls_are_answered_in_words_by_one_more_round_with_no_function() {
+fn the_last_round_is_words_only_and_inside_the_cap() {
     let answer = "Its attachment is the invoice for order 2420783.";
     let went = asked(vec![
         reading("c1", Some("I'll check your mail.")),
         reading("c2", None),
         reading("c3", None),
-        reading("c4", None),
         vec![text(answer), Ok(ChatEvent::Done)],
     ]);
-    assert_eq!(went.ran, MAX_ROUNDS);
+    assert_eq!(went.ran, MAX_ROUNDS - 1);
     assert_eq!(went.said, ["I'll check your mail.", answer]);
-    // Only the round past the cap is told no function, and told why.
+    // Only the last round is told no function, and told why.
     assert_eq!(went.told_only, [&[] as &[&str]]);
-    assert_eq!(went.asked.len(), MAX_ROUNDS + 1);
-    assert!(noted(&went.asked[MAX_ROUNDS]));
-    assert!(!went.asked[..MAX_ROUNDS].iter().any(|asked| noted(asked)));
+    assert_eq!(went.asked.len(), MAX_ROUNDS);
+    assert!(noted(&went.asked[MAX_ROUNDS - 1]));
+    assert!(
+        !went.asked[..MAX_ROUNDS - 1]
+            .iter()
+            .any(|asked| noted(asked))
+    );
 }
 
 /// That round with no words, and a call it was never offered: the call is
 /// not run, and the plain line is said rather than nothing.
 #[test]
-fn a_round_past_the_cap_with_no_words_says_the_plain_line_and_runs_no_call() {
+fn the_final_round_with_no_words_says_the_plain_line_and_runs_no_call() {
     let went = asked(vec![
         reading("c1", Some("I'll check your mail.")),
         reading("c2", None),
         reading("c3", None),
-        reading("c4", None),
         reading("c5", None),
     ]);
-    assert_eq!(went.ran, MAX_ROUNDS);
+    assert_eq!(went.ran, MAX_ROUNDS - 1);
     assert_eq!(went.said, ["I'll check your mail.", UNFINISHED_LINE]);
 }
 

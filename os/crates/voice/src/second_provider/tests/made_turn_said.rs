@@ -9,12 +9,8 @@
 //!   turned off turns it on and runs it in that turn, said with one line
 //!   and its undo; a guest's is refused. Whether a line asks a skill on is
 //!   the model's, by the call it makes: no words are read for it.
-//! - "Lamp, turn off my bitcoin price skill." found no skill by that name
-//!   and offered theirs (btc price among them, on); the model made no
-//!   second call and said "Bitcoin price is already off …" while it was on.
-//!   A round with no call after such candidates is not said: the model is
-//!   asked once more, told that nothing was turned off and which are
-//!   offered.
+//! - An unmatched name returns candidates. Only the model can choose a
+//!   candidate with another call. A no-match answer ends the turn.
 use super::*;
 
 /// The function of the skill the person added, btc price.
@@ -25,8 +21,7 @@ const FUNCTION: &str = "btc_price";
 struct Went {
     /// What was said, as `said:` labels.
     said: Vec<String>,
-    /// The forced rounds' notes the chats were asked with.
-    notes: Vec<String>,
+    chats: usize,
     /// The calls run: name and arguments.
     ran: Vec<(String, Value)>,
     /// What each refused or answered call told the model, by call id.
@@ -228,16 +223,6 @@ fn went_as(
     crate::made_skill::set_off_said_here(None);
     let _ = std::fs::remove_dir_all(&root);
     let asked = script.asked.lock().unwrap();
-    let notes = asked
-        .iter()
-        .flatten()
-        .filter(|message| message.role == "system")
-        .filter_map(|message| message.content.as_ref().and_then(Value::as_str))
-        .filter(|content| content.starts_with(crate::made_turn::UNCHOSEN_OPENS))
-        .map(str::to_owned)
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .collect();
     let told = asked
         .last()
         .into_iter()
@@ -255,7 +240,7 @@ fn went_as(
             .into_iter()
             .filter(|label| label.starts_with("said:"))
             .collect(),
-        notes,
+        chats: asked.len(),
         ran: ran.lock().unwrap().clone(),
         told,
     }
@@ -363,7 +348,7 @@ fn a_turn_on_asked_is_run_as_before() {
     );
     assert_eq!(names(&went), [crate::made_skill::MAKE], "{went:?}");
     assert_eq!(went.said, said(&["Btc price is on again."]));
-    assert!(went.notes.is_empty(), "{went:?}");
+    assert_eq!(went.chats, 2, "{went:?}");
 }
 
 /// What the call `id` told the model in the turn's last chat.
@@ -447,77 +432,62 @@ fn turn_on_and_run_it_turns_it_on_in_either_order() {
     );
 }
 
-/// lamp-9adf, 18 Nov 10:57, pass 2: "Lamp, turn off my bitcoin price
-/// skill." found none by that name and offered theirs; the model made no
-/// second call and said "Bitcoin price is already off" while it was on.
-/// That round is not said: asked once more, told nothing was turned off
-/// and which are offered, the model turns btc price off, and only then is
-/// it said off.
-#[test]
-fn already_off_with_no_turn_off_is_not_said_and_the_candidates_are_asked_again() {
-    let went = went(
-        "Lamp, turn off my bitcoin price skill.",
-        vec![
-            calls(
-                "c1",
-                crate::made_skill::MAKE,
-                json!({ crate::made_turn::TURN_OFF: "bitcoin price" }),
-            ),
-            saying("Bitcoin price is already off as of a moment ago."),
-            calls(
-                "c2",
-                crate::made_skill::MAKE,
-                json!({ crate::made_turn::TURN_OFF: "btc price" }),
-            ),
-            saying("Btc price is off."),
-        ],
-    );
-    assert_eq!(went.said, said(&["Btc price is off."]), "{went:?}");
-    assert_eq!(
-        names(&went),
-        [crate::made_skill::MAKE, crate::made_skill::MAKE]
-    );
-    assert_eq!(went.notes.len(), 1, "{went:?}");
-    let note = &went.notes[0];
-    assert!(note.contains("Nothing was turned off"), "{note}");
-    assert!(
-        note.contains("never say one is off or already off"),
-        "{note}"
-    );
-    assert!(note.contains("btc price, moon fact"), "{note}");
-    assert!(note.contains("turn_off"), "{note}");
+fn offered_candidates(went: &Went) {
+    let first: Value = serde_json::from_str(&told_for(went, "c1")).unwrap();
+    assert_eq!(first["error"], crate::made_remove::NO_MADE);
+    assert!(first.get("off").is_none());
+    let offered = &first[crate::made_turn::CANDIDATES];
+    assert_eq!(offered[0]["name"], "btc price");
+    assert_eq!(offered[1]["name"], "moon fact");
 }
 
-/// The same for a turn back on by another name: never said on before a
-/// `turn_on` turned it.
-#[test]
-fn back_on_with_no_turn_on_is_not_said_and_the_candidates_are_asked_again() {
+fn choose_candidate(line: &str, key: &str, off: bool, answer: &str) {
+    let make = crate::made_skill::MAKE;
+    let asked = json!({ (key): "bitcoin price" });
+    let chosen = json!({ (key): "btc price" });
     let went = went(
+        line,
+        vec![
+            calls("c1", make, asked.clone()),
+            calls("c2", make, chosen.clone()),
+            saying(answer),
+        ],
+    );
+    offered_candidates(&went);
+    assert_eq!(
+        went.ran,
+        [(make.to_owned(), asked), (make.to_owned(), chosen)]
+    );
+    let result: Value = serde_json::from_str(&told_for(&went, "c2")).unwrap();
+    assert_eq!(result[key], "btc-price");
+    assert_eq!(result["off"], off);
+    assert_eq!(went.chats, 3);
+    assert_eq!(went.said, said(&[answer]));
+}
+
+#[test]
+fn the_model_can_choose_a_candidate_to_turn_off() {
+    choose_candidate(
+        "Lamp, turn off my bitcoin price skill.",
+        crate::made_turn::TURN_OFF,
+        true,
+        "Btc price is off.",
+    );
+}
+
+#[test]
+fn the_model_can_choose_a_candidate_to_turn_back_on() {
+    choose_candidate(
         "Lamp, turn my bitcoin price skill back on.",
-        vec![
-            calls(
-                "c1",
-                crate::made_skill::MAKE,
-                json!({ crate::made_turn::TURN_ON: "bitcoin price" }),
-            ),
-            saying("Bitcoin price is back on."),
-            calls(
-                "c2",
-                crate::made_skill::MAKE,
-                json!({ crate::made_turn::TURN_ON: "btc price" }),
-            ),
-            saying("Btc price is on again."),
-        ],
+        crate::made_turn::TURN_ON,
+        false,
+        "Btc price is on again.",
     );
-    assert_eq!(went.said, said(&["Btc price is on again."]), "{went:?}");
-    assert_eq!(went.notes.len(), 1, "{went:?}");
-    assert!(went.notes[0].contains("Nothing was turned on"), "{went:?}");
 }
 
-/// None of the candidates is the skill they mean: asked once more, the
-/// model says so again, and that is said; never a third round.
 #[test]
-fn none_of_the_candidates_is_said_after_one_ask_again() {
+fn no_matching_candidate_ends_the_turn_without_a_retry() {
+    let answer = "I found no skill like that.";
     let went = went(
         "Lamp, turn off my bitcoin price skill.",
         vec![
@@ -526,17 +496,12 @@ fn none_of_the_candidates_is_said_after_one_ask_again() {
                 crate::made_skill::MAKE,
                 json!({ crate::made_turn::TURN_OFF: "bitcoin price" }),
             ),
-            saying("I found no skill like that."),
-            saying("I found no skill you made or added like that."),
-            saying("A third round is never asked."),
+            saying(answer),
         ],
     );
-    assert_eq!(
-        went.said,
-        said(&["I found no skill you made or added like that."]),
-        "{went:?}"
-    );
-    assert_eq!(went.notes.len(), 1, "{went:?}");
+    offered_candidates(&went);
+    assert_eq!(went.chats, 2);
+    assert_eq!(went.said, said(&[answer]));
     assert_eq!(names(&went), [crate::made_skill::MAKE]);
 }
 
@@ -556,7 +521,7 @@ fn a_turn_off_found_by_its_name_is_said_as_before() {
         ],
     );
     assert_eq!(went.said, said(&["Btc price is off."]), "{went:?}");
-    assert!(went.notes.is_empty(), "{went:?}");
+    assert_eq!(went.chats, 2, "{went:?}");
 }
 
 /// #7562's rows on lamp-9adf, 18 Nov: "Lamp, turn off my space facts
@@ -596,7 +561,7 @@ fn a_turn_off_of_one_started_by_its_words_acts_at_once_in_one_line() {
         "{went:?}"
     );
     assert!(went.said.iter().all(|line| !line.contains('?')), "{went:?}");
-    assert!(went.notes.is_empty(), "{went:?}");
+    assert_eq!(went.chats, 2, "{went:?}");
     assert!(told_for(&went, "c1").contains("space-facts"), "{went:?}");
 }
 

@@ -481,7 +481,10 @@ fn primary_short_release_is_immediate_stop_with_no_double_tap_wait() {
 }
 #[test]
 fn primary_hold_never_commits_before_release_and_never_factory_resets() {
-    for duration in [2_000_000, 5_000_000] {
+    for (duration, intent) in [
+        (2_000_000, TouchIntent::SoftwareMute),
+        (5_000_000, TouchIntent::Shutdown),
+    ] {
         let mut rig = Rig::new(buttons());
         rig.gpio(0, false, false, 0);
         assert!(
@@ -491,7 +494,7 @@ fn primary_hold_never_commits_before_release_and_never_factory_resets() {
         let at = duration + 50_001;
         let events = rig.gpio(at, false, false, 0);
         assert_eq!(events.len(), 1);
-        assert_eq!(events[0].when_quiet, TouchIntent::SoftwareMute);
+        assert_eq!(events[0].when_quiet, intent);
     }
 }
 #[test]
@@ -508,15 +511,14 @@ fn reset_short_release_does_nothing_and_exact_five_seconds_is_reset_only() {
     assert_eq!(e.when_speaking, TouchIntent::FactoryReset);
     assert_eq!(e.observed_us - e.began_us, RESET_HOLD_US);
 }
-/// docs/setup.md, "Setting the Wi-Fi again": with the setup press's switch,
+/// docs/setup.md, "Setting the Wi-Fi again": on the recessed button,
 /// the reset let go after 1 s and before 4 s is a tap of the reset asking
 /// for setup's hotspot; under 1 s and from 4 s to 5 s nothing; from 5 s the
-/// factory reset as before. Off, nothing under 5 s.
+/// factory reset as before.
 #[test]
-fn the_reset_pinhole_short_press_asks_for_setup_only_with_its_switch() {
-    let press = |on: bool, held: u64| {
+fn the_reset_pinhole_short_press_asks_for_setup_in_its_window() {
+    let press = |held: u64| {
         let mut rig = Rig::new(buttons());
-        rig.engine.set_setup_press(on);
         // Released a full second first: the reset arms (RESET_ARM_US).
         rig.hold(0, 1_000_000, false, false, 0);
         let down = 1_050_000;
@@ -527,7 +529,7 @@ fn the_reset_pinhole_short_press_asks_for_setup_only_with_its_switch() {
         rig.gpio(down + held, false, false, 0)
     };
     for held in [1_000_000, 2_000_000, 3_999_999] {
-        let events = press(true, held);
+        let events = press(held);
         assert_eq!(events.len(), 1, "{held}");
         let e = &events[0];
         assert_eq!(e.source, TouchSource::Reset);
@@ -535,12 +537,11 @@ fn the_reset_pinhole_short_press_asks_for_setup_only_with_its_switch() {
         assert_eq!(e.when_quiet, TouchIntent::OpenSetup);
         assert_eq!(e.when_asleep, Some(TouchIntent::OpenSetup));
         assert_eq!(e.observed_us - e.began_us, held);
-        assert!(press(false, held).is_empty(), "off: {held}");
     }
     for held in [999_999, 4_000_000, 4_999_999] {
-        assert!(press(true, held).is_empty(), "{held}");
+        assert!(press(held).is_empty(), "{held}");
     }
-    let reset = press(true, 5_000_000);
+    let reset = press(5_000_000);
     assert_eq!(reset.len(), 1);
     assert_eq!(reset[0].when_quiet, TouchIntent::FactoryReset);
     assert_eq!(reset[0].gesture, TouchGesture::Hold);
@@ -1227,7 +1228,7 @@ fn gpio_fault_preserves_independent_strip_request_identity() {
 }
 
 #[test]
-fn physical_button_events_preserve_stop_mute_and_reset_asleep() {
+fn physical_button_events_preserve_stop_shutdown_and_reset_asleep() {
     let mut rig = Rig::new(buttons());
     rig.hold(0, 1_000_000, false, false, 0);
     rig.gpio(1_010_000, true, false, 0);
@@ -1238,10 +1239,7 @@ fn physical_button_events_preserve_stop_mute_and_reset_asleep() {
     let events = rig.gpio(6_320_001, false, false, 0);
     assert_eq!(events.len(), 2);
     assert_eq!(events[0].source, TouchSource::Primary);
-    assert_eq!(
-        events[0].intent(false, true),
-        Some(TouchIntent::SoftwareMute)
-    );
+    assert_eq!(events[0].intent(false, true), Some(TouchIntent::Shutdown));
     assert_eq!(events[1].source, TouchSource::Reset);
     assert_eq!(
         events[1].intent(false, true),
@@ -1315,12 +1313,11 @@ fn a_reset_line_released_once_in_its_first_second_still_arms() {
     assert_eq!(e.when_speaking, TouchIntent::FactoryReset);
 }
 
-/// The primary button held `held` µs and released, on an engine with the
-/// shutdown switch `on`: what it asks, and whether its state said the hold
+/// The primary button held `held` µs and released. Return the events
+/// and whether the state reported the hold
 /// past 5 s while it lasted (the ring's warning reads that `held_us`).
-fn primary_hold(on: bool, held: u64) -> (Vec<TouchEvent>, bool) {
+fn primary_hold(held: u64) -> (Vec<TouchEvent>, bool) {
     let mut rig = Rig::new(buttons());
-    rig.engine.set_shutdown(on);
     rig.gpio(0, false, false, 0);
     let mut warned = false;
     for at in (50_000..=50_000 + held).step_by(50_000) {
@@ -1339,33 +1336,25 @@ fn primary_hold(on: bool, held: u64) -> (Vec<TouchEvent>, bool) {
     (rig.gpio(50_000 + held + 1, false, false, 0), warned)
 }
 
-/// #3697: 1 s is Stop, 3 s the mute, either way; with the switch on 6 s is
-/// one shutdown and 20 s nothing (cancelled); off, both are the mute, as
-/// before.
+/// A long hold belongs to the power path, even when cancelled.
 #[test]
-fn a_primary_hold_turns_off_in_its_window_only_with_the_switch_on() {
-    for (on, held, wanted, warned) in [
-        (false, 1_000_000, Some(TouchIntent::Stop), false),
-        (false, 3_000_000, Some(TouchIntent::SoftwareMute), false),
-        (false, 6_000_000, Some(TouchIntent::SoftwareMute), true),
-        (false, 20_000_000, Some(TouchIntent::SoftwareMute), true),
-        (true, 1_000_000, Some(TouchIntent::Stop), false),
-        (true, 3_000_000, Some(TouchIntent::SoftwareMute), false),
-        (true, 6_000_000, Some(TouchIntent::Shutdown), true),
-        (true, 20_000_000, None, true),
+fn a_primary_hold_turns_off_in_its_window_only_on_release() {
+    for (held, wanted, warned) in [
+        (1_000_000, Some(TouchIntent::Stop), false),
+        (3_000_000, Some(TouchIntent::SoftwareMute), false),
+        (6_000_000, Some(TouchIntent::Shutdown), true),
+        (20_000_000, None, true),
     ] {
-        let (events, saw_window) = primary_hold(on, held);
+        let (events, saw_window) = primary_hold(held);
         assert_eq!(
             events
                 .iter()
                 .map(|event| event.when_quiet)
                 .collect::<Vec<_>>(),
             wanted.into_iter().collect::<Vec<_>>(),
-            "on {on}, held {held}"
+            "held {held}"
         );
-        // The state says the hold's time either way; the ring warns only
-        // with its own switch on.
-        assert_eq!(saw_window, warned, "on {on}, held {held}");
+        assert_eq!(saw_window, warned, "held {held}");
         let requests = events
             .iter()
             .filter_map(shutdown_request)
@@ -1380,7 +1369,7 @@ fn a_primary_hold_turns_off_in_its_window_only_with_the_switch_on() {
                     .is_ok()
             );
         } else {
-            assert!(requests.is_empty(), "on {on}, held {held}");
+            assert!(requests.is_empty(), "held {held}");
         }
     }
 }
@@ -1388,7 +1377,7 @@ fn a_primary_hold_turns_off_in_its_window_only_with_the_switch_on() {
 /// A Controls in shadow asks nothing of setup, even in the window.
 #[test]
 fn a_shadow_controls_shutdown_hold_is_no_request() {
-    let (mut events, _) = primary_hold(true, 6_000_000);
+    let (mut events, _) = primary_hold(6_000_000);
     let mut event = events.pop().unwrap();
     event.enabled = false;
     assert!(shutdown_request(&event).is_none());

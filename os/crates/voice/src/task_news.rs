@@ -45,8 +45,7 @@ use std::{
 };
 
 /// The admission basis of the turn that tells a task's news, its short
-/// line or the whole; the second route gives that turn's first round
-/// `second_provider::WRITTEN_NEWS_BEGIN_WITHIN` with no switch (#10162).
+/// line or the whole. Both use the shared response budget (#10162).
 pub const BASIS: &str = "lamp_tells_news";
 /// Where the coordinator reads the file of what was told.
 pub const TOLD_ENVIRONMENT: &str = "PAI_TASKS_TOLD";
@@ -129,13 +128,7 @@ const _: () = assert!(TALK_OVER_US > LONG_PAUSE_US && TALK_OVER_US < HEARD_WITHI
 pub const BY_THE_WAY_DONE: &str = "By the way, the work you handed over is done.";
 pub const BY_THE_WAY_ASKING: &str = "By the way, the work you handed over needs your answer.";
 pub const BY_THE_WAY_STOPPED: &str = "By the way, the work you handed over has stopped.";
-/// `on`: news is told at the first pause of [`PAUSE_US`] instead of after
-/// [`QUIET_US`] with no turn (#560). The first builder's bound (20:49 on
-/// #560): a person at the lamp who handed work to it hears the result
-/// within 20 s of the agent settling, at their first pause of at least 1 s
-/// if they are talking. Read at start; off unless set.
-pub const AT_PAUSE_ENVIRONMENT: &str = "PAI_TASK_NEWS_AT_PAUSE";
-/// The pause news waits for with [`AT_PAUSE_ENVIRONMENT`] after someone
+/// The pause news waits for after someone
 /// spoke: nobody heard speaking for this long, and the turn over as long,
 /// as a due reminder waits (`coordinator::reminder_quiet`).
 pub const PAUSE_US: u64 = 1_000_000;
@@ -174,37 +167,7 @@ pub(crate) fn take_begun() -> Vec<(u64, String)> {
     BEGUN.with(|begun| std::mem::take(&mut *begun.borrow_mut()))
 }
 
-/// Whether news is told at the first pause ([`AT_PAUSE_ENVIRONMENT`]):
-/// `on`, and nothing else.
-pub fn at_pause(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// Whether it is quiet enough now (`now_us`) to tell news: [`QUIET_US`]
-/// since the last talk: the lamp's words, a person's, or any speech (`last_turn_us`); or, `at_pause`,
-/// the first pause: [`PAUSE_US`] since the turn, with nobody heard speaking
-/// for as long (`speech_paused`, as the coordinator judges it for a
-/// reminder), and, unless anyone's speech (`last_speech_us`) was heard past
-/// the tail of the lamp's own words (`lamp_spoke_us`, [`PAI_TAIL_US`]),
-/// [`AFTER_LAMP_US`] since them.
-pub fn quiet_for_news(
-    at_pause: bool,
-    now_us: u64,
-    last_turn_us: u64,
-    lamp_spoke_us: Option<u64>,
-    last_speech_us: u64,
-    speech_paused: bool,
-) -> bool {
-    let since_turn = now_us.saturating_sub(last_turn_us);
-    if !at_pause {
-        return since_turn >= QUIET_US;
-    }
-    let after_the_lamp = lamp_spoke_us.is_none_or(|spoke| {
-        spoke.saturating_add(PAI_TAIL_US) < last_speech_us
-            || now_us.saturating_sub(spoke) >= AFTER_LAMP_US
-    });
-    speech_paused && since_turn >= PAUSE_US && after_the_lamp
-}
+pub use crate::speak_now::quiet_for_news;
 
 /// Whether people's talk leaves room for news now (#8783: the lamp never
 /// talks into it): at the voice's pause for news (`paused`), and, unless
@@ -1167,7 +1130,7 @@ impl TaskNews {
 
     /// Whether the news first in line is a beat ([`Still`]): told only
     /// once the talk is over ([`talk_over`]), never at a pause, whatever
-    /// [`AT_PAUSE_ENVIRONMENT`] says.
+    /// the pause policy says.
     pub fn beat_first(&self) -> bool {
         self.waiting.front().and_then(News::beat).is_some()
     }
@@ -1274,7 +1237,7 @@ impl TaskNews {
     }
 
     /// Whether a sign-in's news waits (#2602, finding 4), put first if so:
-    /// it is told at the next pause, as [`AT_PAUSE_ENVIRONMENT`] tells all
+    /// it is told at the next pause, as the pause policy tells all
     /// news, whatever that switch says. The person just asked for it, and
     /// it has a deadline: on lamp-75c9 on 21 October it waited for a quiet
     /// room like a task's news, and a sign-in's question goes unanswered in
@@ -6509,17 +6472,12 @@ mod tests {
     /// their first pause of a second, about 19 s; without it, 15 s after the
     /// last turn, about 33 s, as before.
     #[test]
-    fn news_is_told_at_the_first_pause_of_a_second_only_with_the_switch() {
+    fn news_and_background_quiet_use_different_gaps() {
         const S: u64 = 1_000_000;
         let settled = 100 * S;
         let person = [(settled, settled + 18 * S)];
         assert_eq!(first_told(true, settled, &person, &[]), Some(190));
         assert_eq!(first_told(false, settled, &person, &[]), Some(330));
-        // Only `on` turns it on.
-        for value in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-            assert!(!at_pause(value), "{value:?}");
-        }
-        assert!(at_pause(Some("on")));
     }
 
     /// The first builder on #1161: 1 s after the lamp's own reply is the

@@ -178,6 +178,33 @@ impl Lamp {
     }
 }
 
+/// C06 runs on Expression's own tick. A short sound can start a single
+/// glance immediately, within 200 ms of detection, once per 30 seconds.
+#[test]
+fn c06_startle_uses_the_skill_clock_and_cooldown() {
+    let clip = glance();
+    assert_eq!(clip.trigger, Trigger::Sudden);
+    assert_eq!(
+        clip.states,
+        [Voice::Resting, Voice::Listening, Voice::Thinking]
+    );
+    assert_eq!(
+        (clip.delay_us, clip.stroke_us, clip.cooldown_us),
+        (0, 200_000, 30_000_000)
+    );
+    assert!(clip.stop_when_concentrating);
+    assert!(!clip.quiet_only && !clip.repeat && !clip.hold);
+    let mut lamp = Lamp::new(true, Voice::Resting);
+    let start = 1_000_000;
+    lamp.sound(start, true);
+    assert!(lamp.watch(start, start + 1_600_000).0);
+    let due = start + clip.cooldown_us;
+    lamp.sound(due - 1, true);
+    assert!(!lamp.watch(due - 1, due - 1).0);
+    lamp.sound(due, true);
+    assert!(lamp.watch(due, due + 1_600_000).0);
+}
+
 #[test]
 fn a_short_sudden_sound_turns_the_head_up_once_and_it_comes_back() {
     let mut lamp = Lamp::new(true, Voice::Resting);

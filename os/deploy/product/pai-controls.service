@@ -2,7 +2,7 @@
 # The product unit (lampOS/docs/install.md). --touch is the path that publishes controls/touch with the
 # reset button held 5 s, which lamp-setup-reset's watch-reset acts on (El on #705, 2026-10-16: without it
 # the reset button did nothing). The head pads are on controls/touch too, which the product's voice
-# (PAI_HEAD_TOUCH) and Expression (--head-touch) read (#711); so the pins have no "legacy_head", which
+# and Expression (--head-touch) read (#711); so the pins have no "legacy_head", which
 # would give a pat to the old engine as well (docs/controls.md).
 [Unit]
 Description=lampOS controls (pai-controls)
@@ -34,10 +34,6 @@ CPUSchedulingPriority=30
 # privacy section), Voice leases the microphones from it and Ears captures only under that lease. Set in Controls,
 # Voice and Ears together (the lead on #1711, 20 Oct 09:33: the lamps have the switch; the first builder at 09:51).
 Environment=PAI_PRIVACY_CONTROLS=on
-# On after the checks: the button and the app on lamp-52e6 (#3697, 2 Nov), the app's power-off on lamp-0c89 (#3698, 30 Oct).
-Environment=PAI_SHUTDOWN=on
-# The reset pinhole's short press (1 to 4 s) opens setup's hotspot, nothing wiped (Queue #9075, 4 Dec; docs/setup.md).
-Environment=PAI_RESET_OPENS_SETUP=on
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
 ExecStart=/opt/pai/controls/current/pai-controls serve --touch --config /etc/pai/controls/controls.json --pins /etc/pai/controls/controls-pins.json --bus-root /run/pai-bus --enable

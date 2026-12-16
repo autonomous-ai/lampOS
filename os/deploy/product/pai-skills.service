@@ -27,10 +27,6 @@ Group=pai
 Slice=pai-parts.slice
 Nice=10
 Environment=PAI_SKILLS_ASK=skip
-# Bedtime and Morning's night caps (#5753): its [limits] sent to Actions.
-Environment=PAI_OUTPUT_CAPS=on
-# A skill's light is asked of the ring (#1132): the ring's half is the voice's PAI_LIGHT_REQUESTS (17 Oct).
-Environment=PAI_LIGHT_REQUESTS=on
 # A made skill reads a linked service to its owner alone (#5288, #5303): a skill's read step, said behind its
 # gate (the owner's face alone, no voice, not private), through pai-services' tools socket. Played on lamp-9adf 5 Nov.
 Environment=PAI_SKILL_READS=on
@@ -102,11 +98,6 @@ Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known
 # manage helper alone writes it. An Environment= line, as an older
 # pai-skills ignores it where it would end at an unknown flag (#2157).
 Environment=PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev
-# Music to relax (#1685, #5749): a spoken request for a skill's checked local recording plays it after the
-# confirmation; Stop, an interruption, the privacy slide or mute ends it, and nothing resumes (requested-audio.md).
-# The same line in pai-voice, pai-skills and pai-actions; played on lamp-4ace on 6963 (#2793). Installing
-# the skill (relaxing-music, a Store skill) is separate: with none installed nothing plays.
-Environment=PAI_REQUESTED_AUDIO=on
 # PAI_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in pai-voice.
 Environment=PAI_DESK_TIME=on
 # PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
