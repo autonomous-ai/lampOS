@@ -8422,7 +8422,7 @@ mod tests {
 
     #[test]
     fn installed_order_words_and_nudge_drive_the_existing_runner() {
-        let shipped = include_str!("../../../skills/onboarding/skill.toml");
+        let shipped = include_str!("../../../../skills/onboarding/skill.toml");
         let changed = shipped
             .replacen(
                 "order = [\"where_you_sit\", \"who_you_are\"",
@@ -10946,8 +10946,9 @@ mod tests {
     #[test]
     fn the_step_words_count_only_the_offered_steps() {
         let mut room = Room::new("counted");
-        room.walk.definition =
-            Arc::new(skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap());
+        room.walk.definition = Arc::new(
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap(),
+        );
         room.walk.counted = true;
         room.walk.set_near_available(true);
         // No Controls on this walk's bus: touch is not offered.
@@ -11178,7 +11179,7 @@ mod tests {
     /// #4080), so its end and last line stay tested.
     fn two_steps() -> Arc<skill::Definition> {
         let mut definition =
-            skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap();
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap();
         definition.order = vec![Step::WhereYouSit, Step::WhoYouAre];
         Arc::new(definition)
     }
@@ -15513,8 +15514,9 @@ mod tests {
         walk_v2::set_on_for_test(true);
         set_under_way(true);
         let mut room = Room::new(name);
-        room.walk.definition =
-            Arc::new(skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap());
+        room.walk.definition = Arc::new(
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap(),
+        );
         room.walk.make_on = true;
         room.walk.set_walk_v2();
         room.walk.desired.walk_v2_evidence_generation = 1;
@@ -15908,7 +15910,8 @@ mod tests {
             ]
         );
         // The shipped file is unchanged: an older build still loads it.
-        let shipped = skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap();
+        let shipped =
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap();
         assert_eq!(shipped.order.len(), 4);
         assert!(!shipped.steps.contains_key(&Step::TrySkill));
         // The model may only skip them.
@@ -16383,8 +16386,9 @@ mod tests {
     fn with_the_walk_v2_off_the_walk_is_as_before() {
         walk_v2::set_on_for_test(false);
         let mut room = Room::new("v2-off");
-        room.walk.definition =
-            Arc::new(skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap());
+        room.walk.definition = Arc::new(
+            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap(),
+        );
         walk_v2::set_state(None);
         room.wait(4 * S, Some(NEAR_MIDDLE));
         assert!(!room.walk.definition.order.contains(&Step::TrySkill));

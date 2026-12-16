@@ -11586,7 +11586,7 @@ Working tasks and needs-input observations do not gain an early pane release.
 Voice skips all unsolicited
 task-news paths for these tasks, including progress, so the program can present
 the answer once. See
-[the slow bridge contract](../dev/think-slow.md). Existing
+[the slow bridge contract](../../dev/think-slow.md). Existing
 unmarked jobs are not migrated. `say:true` permits the ordinary quiet/presence
 and other Task news gates to speak; it does not bypass them or call `voice/say`,
 and does not guarantee playback. Working pose and light behavior are unchanged.

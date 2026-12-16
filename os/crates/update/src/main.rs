@@ -136,7 +136,7 @@ check-units  says whether a lamp runs exactly the product's units (docs/install.
 
 manifest  writes DIR/manifest.json for the binaries in --binaries, the units of
           each lamp folder (one with a LAMP.md) in --deploy, copied beside them, and
-          the product skills of --skills (os/skills), written beside them as
+          the product skills of --skills (skills), written beside them as
           lamp-product-skills.
           --min-updater N: the oldest updater that can apply the build (left out:
           any). It must carry lamp-update, and N is at most this program's updater.
@@ -152,7 +152,7 @@ manifest  writes DIR/manifest.json for the binaries in --binaries, the units of
 sign      writes the signed envelope (lampos-manifest.json) for a manifest, with a
           private key: an unencrypted PKCS#8 Ed25519 key in base64.
 product-skills writes into --out the skill folders a lamp gets from --skills
-          (os/skills), as a round places them: for the native virtual lamp's bundle.
+          (skills), as a round places them: for the native virtual lamp's bundle.
 public-key prints the public key of a private key, in base64: what a lamp is given.
 
 check and once end with 0 when up to date, switched, or only saying what they would

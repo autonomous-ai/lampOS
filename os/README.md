@@ -2,14 +2,20 @@
 
 This Rust workspace runs the lamp's voice, vision, motion and lighting services.
 The services share observations and requests over the [bus](docs/bus.md).
-The workspace also includes the lamp's skills, simulator and deployment tools.
-To build something for your lamp, start with the [developer guide](dev/README.md).
+The workspace also includes the skill runtime, simulator and deployment tools.
+To build something for your lamp, start with the [developer guide](../dev/README.md).
 
 ## Repository layout
 
 | Path | What lives here |
 | --- | --- |
-| [`os/`](./) | The Rust workspace, runtime services, skills, [developer guide](dev/README.md) and deployment files. |
+| [`os/`](./) | The Rust workspace, runtime services, docs, SDK, tools and deployment files. |
+| [`dev/`](../dev/) and [`examples/`](../examples/) | Developer kit, guides and example projects. |
+| [`skills/`](../skills/) and [`skill-creator/`](../skill-creator/) | Bundled skills and authoring tools. |
+| [`models/`](../models/) and [`training/`](../training/) | Model files and training tools. |
+| [`builders/`](../builders/) | Builder roles. |
+| [`production/`](../production/) | Production station matrices. |
+| [`lamp-school/`](../lamp-school/) | The lamp school site. |
 | [`robots/`](../robots/) | Hardware files and instructions for each robot. |
 | [`goals/`](../goals/Goals.md) | Product goals and the measurements used to track them. |
 | [`scripts/imager/`](../scripts/imager/) | The Orange Pi image builder. See the [installation guide](docs/install.md). |

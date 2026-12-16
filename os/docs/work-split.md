@@ -11,7 +11,7 @@ an issue labelled with its builder (`builder:<name>`); the order is the
 pinned [Queue issue #705](https://github.com/autonomous-ai/lampOS/issues/705);
 how a builder starts, claims, asks and hands back is
 [joining.md](joining.md), and each builder has a role file in
-[builders/](../builders/). This file keeps "Rules for all", "What the lamp
+[builders/](../../builders/). This file keeps "Rules for all", "What the lamp
 showed", the answers given before the move, and the history of finished
 tasks. Where the loops below differ from joining.md, joining.md holds.
 
@@ -152,10 +152,10 @@ As above, and:
   `-A`; the document that belongs to a piece of code is updated in the
   same commit, in English.
 - **Rust under `os/`**, with one exception made here: the code that
-  trains one of the lamp's small models lives in `os/training/<part>/`
+  trains one of the lamp's small models lives in `training/<part>/`
   and may be Python. It never runs on the lamp.
 - **Model files** are not committed if they are over 2 MB or not ours. One
-  of ours under 2 MB goes in `os/models/<part>/` with a `SOURCE.md`:
+  of ours under 2 MB goes in `models/<part>/` with a `SOURCE.md`:
   what it was trained on, under which licences, its SHA-256 and the
   command that made it. Train only on speech whose licence allows a model
   made from it to be shipped (Speech Commands, Common Voice, LibriSpeech,
@@ -378,8 +378,8 @@ measure on speakers it never heard: how many it catches at each level,
 against how often an hour of the other voice alone, and of ordinary talk,
 sets it off. "Don't stop", "stopped" and "bus stop" are in the talk.
 
-**Hand back:** the training code (`os/training/stop/`), the model
-(`os/models/stop/`), the document with the tables. The first builder
+**Hand back:** the training code (`training/stop/`), the model
+(`models/stop/`), the document with the tables. The first builder
 measures it on recordings of the lamp's own microphone and on the lamp,
 and wires it in.
 
@@ -439,7 +439,7 @@ silence and muffles a voice played from a loudspeaker, so train with both
 done to the speech. Many voices, accents among them, and Vietnamese
 speakers of English.
 
-**Hand back:** as task 3 (`os/training/name/`, `os/models/name/`,
+**Hand back:** as task 3 (`training/name/`, `models/name/`,
 the document), with the catch rate for each of the three ways of calling
 and the false alarms for each kind of near miss.
 

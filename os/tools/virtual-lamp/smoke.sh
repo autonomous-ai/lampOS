@@ -41,7 +41,7 @@ published=$(docker port "$NAME" | tr '\n' ' ')
 case "$published" in *0.0.0.0*|*'[::]'*) fail "a port is published beyond 127.0.0.1: $published";; esac
 echo "smoke: published on loopback only: $published"
 # The developer kit's `pai` on the host, from this checkout, with no pairing: the bridge in the container on the lamp's real bus and sockets.
-pai() { ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -m pai "$@"; }
+pai() { ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/../dev/python/src:$HERE/../dev/python/vendor" python3 -m pai "$@"; }
 for _ in $(seq 1 60); do pai ls --topics >/dev/null 2>&1 && break; sleep 1; done
 topics=$(pai ls --topics 2>&1) || fail "pai ls: $topics"
 count=$(printf '%s\n' "$topics" | grep -c .)
@@ -85,7 +85,7 @@ out=$(pai call apps/logs '{"name":"hi"}' 2>&1) && case "$out" in *hi*) ;; *) fal
 echo "smoke: with no key a program was deployed and ran"
 # And think fast answers with the stand-in's one line, from the CLI page's command and the Python page's call (tutorials 06 and 08).
 out=$(pai fast 'Give me one short desk-break tip.' 2>&1) && [ "$out" = "Time for a short walk." ] || fail "pai fast on a keyless lamp: $out"
-out=$(ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -c 'import pai
+out=$(ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/../dev/python/src:$HERE/../dev/python/vendor" python3 -c 'import pai
 with pai.connect(timeout=5):
     print(pai.think_fast("Reply with the single word Hello.", system="Answer in plain text.", timeout=10))' 2>&1) && [ "$out" = "Time for a short walk." ] || fail "think_fast on a keyless lamp: $out"
 docker logs "$NAME" 2>&1 | grep -q 'think fast is a stand-in here' || fail "the start did not say think fast is a stand-in"
@@ -93,7 +93,7 @@ echo "smoke: with no key think fast answers the stand-in's line, and the start s
 plan="Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes with the lamp dimmed warm, and go to bed early." # think-standin.mjs's ANSWER
 # Think slow too: the bridge's own states from the stand-in's task, its one plan (tutorial 07's command and tutorial 09's call), and the target.
 out=$(pai slow --timeout 30 "Check tomorrow's weather." 2>&1) && [ "$(printf '%s\n' "$out" | tr '\n' ' ')" = "queued starting working $plan " ] || fail "pai slow on a keyless lamp: $out"
-out=$(ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -c 'import pai
+out=$(ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/../dev/python/src:$HERE/../dev/python/vendor" python3 -c 'import pai
 with pai.connect(timeout=5):
     print(pai.think_slow("Reply with one sentence about a short desk break.", timeout=30))' 2>/dev/null) && [ "$out" = "$plan" ] || fail "think_slow on a keyless lamp: $out"
 out=$(pai call tasks/call '{"op":"targets"}' --json 2>&1) && case "$out" in *stand-in*) ;; *) false;; esac || fail "tasks/call targets on a keyless lamp: $out"

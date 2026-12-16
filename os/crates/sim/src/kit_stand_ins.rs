@@ -31,7 +31,7 @@ const ANSWER: &str = "Here is a stand-in plan, as no agent runs here. Tomorrow l
 /// A lamp's think fast, as recorded; a refusal is at once.
 const FAST: Duration = Duration::from_millis(800);
 /// `pai sim`'s test picture, read from the kit's own file so that there is one copy.
-const SENSES: &str = include_str!("../../../dev/python/src/pai/sim_senses.py");
+const SENSES: &str = include_str!("../../../../dev/python/src/pai/sim_senses.py");
 /// The newest tasks kept.
 const KEPT: u64 = 64;
 

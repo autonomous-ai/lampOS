@@ -411,7 +411,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
 /// The existing recorder command: local bounded notes, never a cloud send.
 pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf");
 
-/// The skills every lamp receives: each a folder of `os/skills/`, put in
+/// The skills every lamp receives: each a folder of `skills/`, put in
 /// `/var/lib/lampOS/skills/` whole but for its `tests/` ([`SETTINGS`]).
 /// Every core skill is one (the owner: core skills are always installed;
 /// `tests/install.rs` holds the two lists equal). Skills with no entry in
@@ -503,7 +503,7 @@ pub const PRODUCT_SKILLS: &[&str] = &[
 
 /// The product skills installed disabled, each with why: install and a
 /// round's bundle write [`OFF_LINE`] above the folder's own `skill.toml`,
-/// so the folder in `os/skills/` (and a lamp run from it) keeps its own
+/// so the folder in `skills/` (and a lamp run from it) keeps its own
 /// default and its cases. A skill leaves this list once its lamp check has
 /// passed; until then a person or a trial turns it on on the lamp itself.
 pub const PRODUCT_SKILLS_OFF: &[(&str, &str)] = &[
@@ -555,7 +555,7 @@ macro_rules! off_line {
 }
 pub const OFF_LINE: &str = off_line!();
 
-/// The skills of `os/skills/` a lamp does not get yet, each with why.
+/// The skills of `skills/` a lamp does not get yet, each with why.
 /// A product session's functions are 31 of the 32 it takes
 /// (`tests/functions.rs`): the two tools of Desk tutor and its marks would
 /// put the last of them past it, left out without a word.
@@ -647,13 +647,13 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     ),
 ];
 
-/// One file of a product skill, `os/skills/SKILL/FILE`, and where
+/// One file of a product skill, `skills/SKILL/FILE`, and where
 /// `lamp-skills` reads it on a lamp: `/var/lib/lampOS/skills/SKILL/FILE`.
 macro_rules! skill_file {
     ($skill:literal, $file:literal) => {
         (
             concat!("/var/lib/lampOS/skills/", $skill, "/", $file),
-            include_str!(concat!("../../../skills/", $skill, "/", $file)),
+            include_str!(concat!("../../../../skills/", $skill, "/", $file)),
         )
     };
 }
@@ -682,7 +682,7 @@ macro_rules! skill_file_off {
             concat!("/var/lib/lampOS/skills/", $skill, "/skill.toml"),
             concat!(
                 off_line!(),
-                include_str!(concat!("../../../skills/", $skill, "/skill.toml"))
+                include_str!(concat!("../../../../skills/", $skill, "/skill.toml"))
             ),
         )
     };

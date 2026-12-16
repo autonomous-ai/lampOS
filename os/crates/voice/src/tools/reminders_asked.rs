@@ -468,7 +468,7 @@ mod tests {
             assert!(listing.contains(words), "{words}: {listing}");
         }
         assert!(listing.len() <= 1_024, "{}", listing.len());
-        let faq = include_str!("../../../../skills/faq/SKILL.md");
+        let faq = include_str!("../../../../../skills/faq/SKILL.md");
         let field = |key: &str| {
             faq.lines()
                 .find_map(|line| line.strip_prefix(key))
@@ -491,7 +491,7 @@ mod tests {
     /// in its "not for" clause.
     #[test]
     fn faq_says_how_reminders_work_is_its_own() {
-        let faq = include_str!("../../../../skills/faq/SKILL.md");
+        let faq = include_str!("../../../../../skills/faq/SKILL.md");
         let description = faq
             .lines()
             .find_map(|line| line.strip_prefix("description: "))

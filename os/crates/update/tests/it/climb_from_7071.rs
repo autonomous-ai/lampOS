@@ -150,7 +150,7 @@ fn published_and_climbed(dir: &Path, stage: &Path, files_url: &str, more: &[&str
                 "--deploy",
                 &path(&lamp_os.join("deploy")),
                 "--skills",
-                &path(&lamp_os.join("skills")),
+                &path(&lamp_os.join("../skills")),
                 "--channel",
                 CHANNEL,
                 "--sequence",

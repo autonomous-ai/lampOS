@@ -959,8 +959,8 @@ the old executable; it does not produce a graceful receipt.
 
 ### Inputs and weights
 
-The single data file is [`local-weights.json`](../models/policy/local-weights.json),
-with licence, SHA-256 and reproduction in its [SOURCE.md](../models/policy/SOURCE.md).
+The single data file is [`local-weights.json`](../../models/policy/local-weights.json),
+with licence, SHA-256 and reproduction in its [SOURCE.md](../../models/policy/SOURCE.md).
 Each question has an intercept and eight feature coefficients; a separate
 local choice head combines its seven probabilities after subtracting their
 all-unknown priors. Every unknown feature contributes **exactly zero**.

@@ -1,4 +1,4 @@
-//! Every skill folder in `os/skills/` against its own recordings, the
+//! Every skill folder in `skills/` against its own recordings, the
 //! loader's refusals, and the program on a real bus with the body's and the
 //! actions part's sockets stood in for.
 use pai_bus::Bus;
@@ -157,7 +157,7 @@ impl Clock {
 }
 
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
 fn copy(from: &Path, to: &Path) {
@@ -3689,7 +3689,7 @@ fn faces_at_most_loads_on_the_faces_alone_and_is_refused_elsewhere() {
 /// break", whoever might be listening.
 #[test]
 fn a_comfort_break_never_names_the_bathroom() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/comfort-break");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/comfort-break");
     let skill = load(&folder).unwrap();
     let markdown = fs::read_to_string(folder.join("SKILL.md")).unwrap();
     let toml: toml::Value =
@@ -3730,7 +3730,7 @@ fn a_comfort_break_never_names_the_bathroom() {
 /// eyes' activity; no `look`).
 #[test]
 fn a_meal_check_names_no_food_and_takes_no_picture() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/meal-check");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/meal-check");
     let skill = load(&folder).unwrap();
     let markdown = fs::read_to_string(folder.join("SKILL.md")).unwrap();
     let toml: toml::Value =
@@ -3864,7 +3864,7 @@ fn follows_names_another_trigger_of_the_skill_and_is_refused_otherwise() {
 /// voice's state: no picture (no `look`).
 #[test]
 fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/sit-back");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/sit-back");
     let skill = load(&folder).unwrap();
     let markdown = fs::read_to_string(folder.join("SKILL.md")).unwrap();
     let toml: toml::Value =
@@ -4043,7 +4043,7 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
 /// stops it too.
 #[test]
 fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/quiet-focus");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/quiet-focus");
     let skill = load(&folder).unwrap();
     let markdown = fs::read_to_string(folder.join("SKILL.md")).unwrap();
     let description = markdown
@@ -11315,7 +11315,7 @@ fn exact_words_reach_the_voice_unchanged_at_their_priority() {
 /// is said in the owner's language and kept in the thread as the lamp's.
 #[test]
 fn the_skills_word_for_word_lines_reach_the_voice_as_exact_fixed_lines() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let (mut exact_asks, mut fixed_lines) = (0, 0);
     for name in ["smoky-air", "head-pat"] {
         let file: toml::Table =
@@ -12367,7 +12367,7 @@ fn guard_modes_new_words_come_only_with_their_switch() {
     assert!(
         std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../skills/guard-mode/SKILL.md"
+            "/../../../skills/guard-mode/SKILL.md"
         ))
         .unwrap()
         .contains(visitor)
@@ -15987,7 +15987,7 @@ fn exact_say_and_routine_cue_share_one_speech_slot() {
 #[test]
 fn unplug_is_only_an_explicit_single_step_and_admission_is_never_readiness() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
     let skill = load(&skill_with(dir.path(), "prepare-unplug", valid)).unwrap();
     assert!(skill.triggers.is_empty());
     // "Never mind" is declared with the skill, latch or not (#2069 P3 1),
@@ -16033,7 +16033,7 @@ fn unplug_is_only_an_explicit_single_step_and_admission_is_never_readiness() {
 #[test]
 fn unplug_operation_is_the_core_grant_not_the_skill_name() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
     let ungranted = valid.replace("core = [\"prepare_unplug\"]\n", "");
     assert_ne!(ungranted, valid);
     for name in ["desk-rest", "prepare-unplug"] {
@@ -16114,7 +16114,7 @@ fn the_startle_is_its_granted_skills_move_and_nothing_else() {
 #[test]
 fn unplug_words_are_the_granted_skills_own() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
     let skill = load(&skill_with(dir.path(), "prepare-unplug", valid)).unwrap();
     assert_eq!(
         skill.unplug.as_ref().unwrap().ready,
@@ -16173,7 +16173,7 @@ fn unplug_words_are_the_granted_skills_own() {
 #[test]
 fn a_watch_from_before_its_words_says_the_built_in_ones_for_one_release() {
     let dir = tempfile::tempdir().unwrap();
-    let toml = include_str!("../../../../skills/guard-mode/skill.toml");
+    let toml = include_str!("../../../../../skills/guard-mode/skill.toml");
     let own = load(&skill_with(dir.path(), "guard-mode", toml)).unwrap();
     let own = own.watch.unwrap();
     assert!(!own.built_in_words);
@@ -16192,7 +16192,7 @@ fn a_watch_from_before_its_words_says_the_built_in_ones_for_one_release() {
 #[test]
 fn a_history_from_before_its_words_says_the_built_in_ones_for_one_release() {
     let dir = tempfile::tempdir().unwrap();
-    let toml = include_str!("../../../../skills/who-was-here/skill.toml");
+    let toml = include_str!("../../../../../skills/who-was-here/skill.toml");
     let own = load(&skill_with(dir.path(), "who-was-here", toml)).unwrap();
     let own = own.history.unwrap();
     assert!(!own.built_in_words);
@@ -16228,7 +16228,7 @@ fn news_and_reminder_words_are_checked_as_the_voice_reads_them() {
     for (name, toml, section, line, broken, from) in [
         (
             "task-news",
-            include_str!("../../../../skills/task-news/skill.toml"),
+            include_str!("../../../../../skills/task-news/skill.toml"),
             "news",
             "two = \"two\"",
             "two = \"{who}\"",
@@ -16236,7 +16236,7 @@ fn news_and_reminder_words_are_checked_as_the_voice_reads_them() {
         ),
         (
             "reminders",
-            include_str!("../../../../skills/reminders/skill.toml"),
+            include_str!("../../../../../skills/reminders/skill.toml"),
             "reminder",
             "day = \"about {count} day\"",
             "day = \"about one day\"",
@@ -16300,7 +16300,7 @@ fn no_skill_may_take_the_reserved_never_mind_tool() {
 #[test]
 fn unplug_requires_core_kind_and_each_declared_permission() {
     let dir = tempfile::tempdir().unwrap();
-    let valid = include_str!("../../../../skills/prepare-unplug/skill.toml");
+    let valid = include_str!("../../../../../skills/prepare-unplug/skill.toml");
     let root = dir.path().join("source");
     for kind in ["installable", ""] {
         let text = if kind.is_empty() {

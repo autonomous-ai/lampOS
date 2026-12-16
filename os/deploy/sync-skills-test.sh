@@ -28,12 +28,12 @@ check "a dry run says so" '[[ $out == *"dry run: nothing written"* ]]'
 # Applied: every product skill's files, no tests, the off line on off skills, 0644 files.
 out=$(sync --apply)
 check "apply writes the product skills" '[[ -f $D/startle/skill.toml && -f $D/reminders/SKILL.md && -f $D/welcome-back/lights/warm_glow.toml ]]'
-check "a written file is the repo's own" 'cmp -s "$D/reminders/skill.toml" "$REPO/os/skills/reminders/skill.toml"'
+check "a written file is the repo's own" 'cmp -s "$D/reminders/skill.toml" "$REPO/skills/reminders/skill.toml"'
 check "no tests folder is written" '[[ -z $(find "$D" -path "*/tests*") ]]'
 check "a skill not in the product is not written" '[[ ! -e $D/desk-tutor && ! -e $D/guard-mode ]]'
 check "an off skill gets the off line above its skill.toml" '[[ $(head -n 2 "$D/light-out/skill.toml") == "$OFF_LINE" ]]'
-check "an off skill is otherwise its own file" 'cmp -s <(tail -n +3 "$D/light-out/skill.toml") "$REPO/os/skills/light-out/skill.toml"'
-check "bedtime-morning is written off by its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/os/skills/bedtime-morning/skill.toml"'
+check "an off skill is otherwise its own file" 'cmp -s <(tail -n +3 "$D/light-out/skill.toml") "$REPO/skills/light-out/skill.toml"'
+check "bedtime-morning is written off by its own file" 'cmp -s "$D/bedtime-morning/skill.toml" "$REPO/skills/bedtime-morning/skill.toml"'
 check "files are 0644 and folders 0755" '[[ $(mode "$D/startle/skill.toml") == 644 && $(mode "$D/startle") == 755 ]]'
 check "nothing is left unpacked beside the folder" '[[ -z $(find "$T" -maxdepth 1 -name ".sync-skills.*") ]]'
 
@@ -50,7 +50,7 @@ check "a changed file is listed as a change" '[[ $out == *"change: reminders/SKI
 check "a stray file in a product folder is listed as left" '[[ $out == *"left: startle/notes.md"* ]]'
 check "a skill the person installed is not listed" '[[ $out != *my-own-skill* ]]'
 sync --apply >/dev/null
-check "apply puts the changed file back" 'cmp -s "$D/reminders/SKILL.md" "$REPO/os/skills/reminders/SKILL.md"'
+check "apply puts the changed file back" 'cmp -s "$D/reminders/SKILL.md" "$REPO/skills/reminders/SKILL.md"'
 check "apply never deletes a stray file" '[[ $(cat "$D/startle/notes.md") == mine ]]'
 check "apply never touches a skill the person installed" '[[ $(cat "$D/my-own-skill/skill.toml") == mine ]]'
 
@@ -58,35 +58,40 @@ check "apply never touches a skill the person installed" '[[ $(cat "$D/my-own-sk
 tail -n +3 "$D/light-out/skill.toml" >"$T/on" && cp "$T/on" "$D/light-out/skill.toml"
 out=$(sync --apply)
 check "an off skill turned on is said kept on" '[[ $out == *"kept on: light-out"* ]]'
-check "an off skill turned on is written without the off line" 'cmp -s "$D/light-out/skill.toml" "$REPO/os/skills/light-out/skill.toml"'
+check "an off skill turned on is written without the off line" 'cmp -s "$D/light-out/skill.toml" "$REPO/skills/light-out/skill.toml"'
 
+# Use the last revision before Bedtime and Morning shipped enabled.
+D=$T/disabled
+sync_off() { "$SYNC" --rev 43db5a8f15^ --dir "$D" --state-dir "$S" "$@" 2>&1; }
+sync_off --apply >/dev/null
+cp "$D/bedtime-morning/skill.toml" "$T/default-off"
 # Bedtime and Morning, off by its own enabled = false (Jarvis's P2): kept on when `on` names it,
 # or when the lamp's file turns it on; off again when the lamp turned it off again.
 echo bedtime-morning >"$S/on"
-out=$(sync --apply)
+out=$(sync_off --apply)
 check "a skill named in on is said kept on" '[[ $out == *"kept on: bedtime-morning (named in"* ]]'
 check "a skill named in on is written turned on" 'grep -q "^enabled = true" "$D/bedtime-morning/skill.toml"'
-check "turned on differs from the build's file only in enabled" 'diff <(grep -v "^enabled" "$D/bedtime-morning/skill.toml") <(grep -v "^enabled" "$REPO/os/skills/bedtime-morning/skill.toml") >/dev/null'
+check "turned on differs from the build's file only in enabled" 'diff <(grep -v "^enabled" "$D/bedtime-morning/skill.toml") <(grep -v "^enabled" "$T/default-off") >/dev/null'
 rm "$S/on"
-out=$(sync)
+out=$(sync_off)
 check "a skill whose lamp file turns it on stays on without on" '[[ $out == *"kept on: bedtime-morning (its skill.toml"* && $out == *"0 to change"* ]]'
 sed "s/^enabled = true/enabled = false/" "$D/bedtime-morning/skill.toml" >"$T/off" && cp "$T/off" "$D/bedtime-morning/skill.toml"
-out=$(sync)
+out=$(sync_off)
 check "a skill the lamp turned off again stays off" '[[ $out != *"kept on: bedtime-morning"* && $out == *"0 to change"* ]]'
 # Reviewer-two's P2: with `on` still naming it, a file turned off again (and not the build's) wins.
 echo bedtime-morning >"$S/on"
-{ echo "# turned off again here"; cat "$REPO/os/skills/bedtime-morning/skill.toml"; } >"$T/off"
+{ echo "# turned off again here"; cat "$T/default-off"; } >"$T/off"
 cp "$T/off" "$D/bedtime-morning/skill.toml"
-out=$(sync --apply)
+out=$(sync_off --apply)
 check "a file turned off again wins over on, and is said" '[[ $out == *"left off: bedtime-morning"* && $out != *"kept on: bedtime-morning"* ]]'
 check "a file turned off again is left as it is" 'cmp -s "$D/bedtime-morning/skill.toml" "$T/off"'
 check "a file turned off again is not listed as a stray" '[[ $out != *"left: bedtime-morning/skill.toml"* ]]'
 # With `on` naming it and the lamp's file the build's own, or missing, it is kept on.
-cp "$REPO/os/skills/bedtime-morning/skill.toml" "$D/bedtime-morning/skill.toml"
-out=$(sync --apply)
+cp "$T/default-off" "$D/bedtime-morning/skill.toml"
+out=$(sync_off --apply)
 check "on with the build's own file keeps it on" '[[ $out == *"kept on: bedtime-morning (named in"* ]] && grep -q "^enabled = true" "$D/bedtime-morning/skill.toml"'
 rm "$D/bedtime-morning/skill.toml"
-out=$(sync --apply)
+out=$(sync_off --apply)
 check "on with the file missing keeps it on" '[[ $out == *"kept on: bedtime-morning (named in"* ]] && grep -q "^enabled = true" "$D/bedtime-morning/skill.toml"'
 rm "$S/on"
 
@@ -162,8 +167,8 @@ G=$T/repo
 mkdir -p "$G/os/deploy" "$G/os/crates/update/src"
 cp "$SYNC" "$G/os/deploy/"
 cp "$REPO/os/crates/update/src/install.rs" "$G/os/crates/update/src/"
-cp -R "$REPO/os/skills" "$G/os/"
-echo junk >"$G/os/skills/startle/._x" && echo junk >"$G/os/skills/startle/.DS_Store"
+cp -R "$REPO/skills" "$G/"
+echo junk >"$G/skills/startle/._x" && echo junk >"$G/skills/startle/.DS_Store"
 git -C "$G" init -q && git -C "$G" add -A && git -C "$G" -c user.name=t -c user.email=t@t commit -qm t
 # A Mac's tar reads a `._x` entry as metadata for the next file and stops (Fourteen on #3184):
 # a stand-in tar that fails to unpack any archive holding one, as macOS bsdtar does.

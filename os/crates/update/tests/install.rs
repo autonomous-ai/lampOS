@@ -4810,9 +4810,9 @@ fn unreadable_records_stop_install_rather_than_being_written_over() {
     lamp.install().unwrap();
 }
 
-/// The repository's skill folders, `os/skills/`.
+/// The repository's skill folders, `skills/`.
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
 /// Every file of a skill folder but its tests, as paths in it.
@@ -4837,7 +4837,7 @@ fn skill_files(folder: &Path) -> Vec<String> {
 }
 
 /// The owner, 19 Oct: a lamp runs every behaviour that has a skill as the
-/// skill. So every folder in `os/skills/` is a product skill or says why
+/// skill. So every folder in `skills/` is a product skill or says why
 /// it isn't, and a new one is decided, not left out unseen.
 #[test]
 fn every_skill_folder_is_in_the_product_or_says_why_not() {
@@ -4862,7 +4862,7 @@ fn every_skill_folder_is_in_the_product_or_says_why_not() {
 }
 
 /// The owner: core skills are always installed, installable ones as apps.
-/// Every folder of `os/skills` whose `kind` is core is a product skill
+/// Every folder of `skills` whose `kind` is core is a product skill
 /// (installed off if it is in `PRODUCT_SKILLS_OFF`), and every product
 /// skill is core. Laugh glance is parked (#2524, #1669): out of both.
 #[test]

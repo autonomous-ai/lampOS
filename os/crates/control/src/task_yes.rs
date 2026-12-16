@@ -1244,7 +1244,7 @@ mod tests {
                 }
             }
         }
-        let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let dir = folder("core-variant");
         let state = dir.join("state");
         let skills = dir.join("skills");

@@ -303,7 +303,7 @@ mod tests {
             include_str!("../../../deploy/product/lamp-bridge.service"),
         )
         .unwrap();
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make(
             &out,
             &deploy,
@@ -368,7 +368,7 @@ mod tests {
             fs::write(deploy.join(manifest::PRODUCT_LAMP).join(name), text).unwrap();
         }
         fs::write(deploy.join("lamp-owned/lamp-voice.service"), &owned).unwrap();
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make(
             &out,
             &deploy,
@@ -482,7 +482,7 @@ mod tests {
         // A lamp's own folder carries services only.
         fs::write(deploy.join("lamp-owned/lamp-records.timer"), "[Timer]\n").unwrap();
         fs::write(deploy.join("lamp-owned/lamp-records.service"), records).unwrap();
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make(
             &out,
             &deploy,
@@ -547,7 +547,7 @@ mod tests {
             .unwrap();
         }
         let url = "https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-7/";
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make(
             &out,
             &deploy,
@@ -691,7 +691,7 @@ mod tests {
         let models = crate::install::models().unwrap();
         let url = "https://channel.test/build-7/";
         let commit = "c".repeat(40);
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make(
             &out,
             &deploy,
@@ -736,7 +736,7 @@ mod tests {
         let settings = crate::install::product_settings();
         let commit = "c".repeat(40);
         let url = "https://channel.test/build-8/";
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make_with(
             &out,
             &deploy,
@@ -827,7 +827,7 @@ mod tests {
         let out = folder.path().join("out");
         fs::create_dir_all(&out).unwrap();
         fs::write(out.join("lamp-update"), b"update").unwrap();
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make_with(
             &out,
             &deploy,
@@ -888,7 +888,7 @@ mod tests {
             crate::image::shipped_from(include_str!("../../../deploy/image/shipped.json")).unwrap();
         let image = crate::image::from_tree(&lamp, &shipped).unwrap();
         let commit = "d".repeat(40);
-        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let made = make_with(
             &out,
             &deploy,

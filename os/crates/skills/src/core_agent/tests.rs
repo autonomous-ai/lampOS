@@ -2,7 +2,7 @@ use super::*;
 use std::path::PathBuf;
 
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
 /// A copy of `name`'s folder with only its `skill.toml` and `SKILL.md`, as

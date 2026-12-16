@@ -35,7 +35,7 @@ const DUSTY_LEVEL: f32 = 35.05;
 const DUSTY_HOLD_S: u64 = 300;
 
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
 fn traces() -> PathBuf {

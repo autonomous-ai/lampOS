@@ -7776,7 +7776,7 @@ mod tests {
     /// the slide open (the voice busy), it still tries again at 30 s.
     #[test]
     fn a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let face = br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#;
         for (lease, closed) in [
             (
@@ -7835,7 +7835,7 @@ mod tests {
     /// no `apart` group (Smoky air) is not, and with the slide open none is.
     #[test]
     fn the_wellbeing_lines_and_no_other_are_let_pass() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let members = [
             "comfort-break",
             "meal-check",
@@ -8726,7 +8726,7 @@ mod tests {
 
     /// The prepare-unplug skill's own words, as a lamp loads them.
     fn unplug_lines() -> pai_skills::UnplugLines {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/prepare-unplug");
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/prepare-unplug");
         pai_skills::load(&dir)
             .expect("the prepare-unplug skill loads")
             .unplug
@@ -9568,7 +9568,7 @@ mod tests {
         }
         assert!(say_ask(&Call::Cue, true, false).is_none());
         // The skills that must never name anyone are not given it.
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         for (skill, given) in [
             ("welcome-back", true),
             ("guard-mode", false),

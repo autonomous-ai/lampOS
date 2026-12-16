@@ -367,7 +367,7 @@ mod tests {
     /// Who was here's own words, as a lamp loads them.
     fn own_words() -> Words {
         let dir =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/who-was-here");
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/who-was-here");
         let history = crate::load(&dir)
             .expect("who was here loads")
             .history

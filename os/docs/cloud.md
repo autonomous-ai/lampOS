@@ -1254,7 +1254,7 @@ listed `Doesn't load: grants: "gmail-read" is not a grant` (16 Nov).
 `lamp-cloud` runs no task, write or make by them; install's test holds the two
 units alike ([switches.md](switches.md)). The folder is 0755 and its files 0644, so `lamp-cloud` reads it as
 `lampos` under its unit's `ProtectSystem=strict` with nothing widened. On
-this Mac the 13 skills of `os/skills/` are read in 32 ms (a debug
+this Mac the 13 skills of `skills/` are read in 32 ms (a debug
 build; not yet timed on a lamp). A folder that can't be read is answered
 "the lamp's skills can't be read now".
 
@@ -1464,7 +1464,7 @@ make and a made skill's refused read (`why: "made"` from the voice,
 `"refused"`) are not sent yet.
 
 `tests/it/skills_contract.rs` pins the reply's fields by name and type, in
-V1's envelope through JSON, from `Real` over `os/skills/`, and the
+V1's envelope through JSON, from `Real` over `skills/`, and the
 refusal's exact words without the switch.
 
 ### Removing a skill (`skills.remove`)
@@ -4185,7 +4185,7 @@ changed leaving the skill whole; no helper, or one answering nonsense,
 removing nothing; and off, `not on this lamp: skills.remove`. Each remove
 goes through the manage helper's own code on a real Unix socket on a short
 `/tmp` path. `tests/it/skills_contract.rs` pins the fields as sent, and
-removes Desk tutor from a copy of `os/skills/` through `Real`, the
+removes Desk tutor from a copy of `skills/` through `Real`, the
 socket and the envelope. `skills.off` and `skills.on` (#2815): an installed
 skill turned off, the page as it now is with it off and the off file
 saying so, then on again; Night sleep, granted a core operation, offered

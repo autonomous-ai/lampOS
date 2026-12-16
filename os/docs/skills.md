@@ -443,7 +443,7 @@ confirmed retirement, not the ordinary `voice/state` wait described above.
 Skills returns a private offer to Voice and never sends the media to Say or
 plays it itself. Written/Messages calls, including Messages `speak=true`, lack
 the required spoken context and cannot start it. The existing autonomous
-`do.sound` limit remains three seconds. The [source example](../examples/relaxing-music/README.md)
+`do.sound` limit remains three seconds. The [source example](../../examples/relaxing-music/README.md)
 is rendered into ignored artifacts before packaging; it is not a live skill
 until installed, and installation grants no execution switch.
 Requested-audio definitions also refuse automatic `[limits]`, rest and cue
@@ -550,7 +550,7 @@ skipped. Any call not listed fails the case. A case with no recording yet,
 and no `[[call_tool]]`, is counted and not run.
 
 `lamp-skills test SKILL_DIR` loads a skill and runs its cases.
-`cargo test -p pai-skills` loads every folder in `os/skills/` and runs
+`cargo test -p pai-skills` loads every folder in `skills/` and runs
 its recorded cases, so CI checks every skill. To make a case, record the
 topics while the thing happens, or publish it by hand with
 `lamp-bus pub ... --at-us`. Welcome back's first two cases were made that way
@@ -2890,7 +2890,7 @@ it (0755 root), since the helper's unit may write it only if it is there.
 (`crates/skills/tests/it/pushed.rs`): `a_pushed_skill_*`.
 
 **Skills pushed from the developer kit** ([developer-kit-product.md](developer-kit-product.md);
-the kit's guide, [../dev/tutorials/skills/](../dev/tutorials/skills/01-on-your-lamp.md)). The kit's bridge
+the kit's guide, [../dev/tutorials/skills/](../../dev/tutorials/skills/01-on-your-lamp.md)). The kit's bridge
 (`lamp-bridge`) puts a skill folder from a laptop on its own lamp, with no
 pairing and no Store: it writes the folder into its own state folder, runs
 `lamp-skills check` and `lamp-skills pack` as itself with exactly the
@@ -3588,7 +3588,7 @@ nothing written before the last step:
 only at the same version (a reinstall) or a newer one, so an old package
 the channel once signed can't be replayed onto a lamp. Versions are
 `MAJOR.MINOR.PATCH` (the loader and the manifest take nothing else, and
-every skill in `os/skills/` says `1.0.0`), compared as three numbers,
+every skill in `skills/` says `1.0.0`), compared as three numbers,
 part by part: `1.10.0` is newer than `1.9.0`. An older one is refused under
 the folder's lock with the folder as it was: `not installed: desk-tutor
 1.10.0 is on this lamp, and this package is the older 1.2.3: a skill is
@@ -3636,9 +3636,9 @@ over seconds are skills.
 
 "Lamp, learn to …": the lamp hands the request to Claude Code with the lamp
 skill creator (V1's `skill-creator`, taught the topics, the services,
-`skill.toml` and the tests; it is `os/skill-creator/`, installed into
+`skill.toml` and the tests; it is `skill-creator/`, installed into
 Claude Code as `~/.claude/skills/lamp-skill-creator`, and the skills it wrote
-first are `os/skills/stretch-break/` and `os/skills/stuffy-air/`).
+first are `skills/stretch-break/` and `skills/stuffy-air/`).
 Claude Code writes the skill, tests it on the
 lamp's own recordings (`lamp-bus record` and `replay`), installs it, and the
 lamp shows the owner, who keeps it or asks for a change. Owners can also

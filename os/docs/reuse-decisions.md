@@ -91,7 +91,7 @@ and deadlines; no new dependency versions or model backend are introduced.
 Off does no setup. The fixed `deepseek-flash` path accepts no alternate URL or
 model. Four in-flight clients and no queue preserve normal Tasks intake; RAII
 joins the worker on shutdown. Host stub tests cover bounds and failure paths;
-real model/lamp latency remains unverified. See [think fast](../dev/think-fast.md).
+real model/lamp latency remains unverified. See [think fast](../../dev/think-fast.md).
 
 ## Required face setup reuses the walk and native geometry (#8971, 2026-11-29)
 

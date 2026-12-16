@@ -30,7 +30,7 @@
 #               lamp (the builder's own lamp.sh); needed unless --dry. This
 #               script holds no address and no credential.
 #   ARM_TRIALS  trials.sh's path on the lamp (/home/orangepi/lampos-tools/trials.sh):
-#               the morning build's os/tools/trials.sh, with its os/skills
+#               the morning build's os/tools/trials.sh, with its skills
 #               beside it, copied there before the hour. Checked at the start
 #               when a row to run has a trial.
 #   ARM_LOG     where the log goes (./arm-hour-YYYYmmdd-HHMM.log)
@@ -86,7 +86,7 @@ do | Hands near the arm but off it, desk clear; say each line when asked; never 
 watch | The arm folds slowly (under 30 s) to its rest and stays held, no sag; then the bottom LEDs breathe dim amber and it says "My arm is folded. You can unplug me now."; asked to look or dance after, it doesn't move.
 sheet | #1722, Fifth, 20 Oct 04:43, row 1 without the reboot (any lamp; scripted, fifth-rows.sh)
 need | running | lamp-body lamp-voice lamp-expression lamp-skills
-mac | d=/tmp/fifth-row1; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/lampOS/issues/comments/6278063826 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "d8a06babff6bf85043dadefc69039451d57951b43d52bdd52aef50c78b115b70  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39313641196 -R autonomous-ai/lampOS -n lampos-arm64-396e8a2b3eea57322bf38a27ec453e2d0cebb74c -D $d/a && mv $d/a/lamp-voice $d/a/lamp-expression $d/a/lamp-body $d/a/lamp-skills $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/lampOS/contents/os/skills/prepare-unplug/$f?ref=396e8a2b3eea57322bf38a27ec453e2d0cebb74c" >$d/$f || exit 1; done
+mac | d=/tmp/fifth-row1; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/lampOS/issues/comments/6278063826 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "d8a06babff6bf85043dadefc69039451d57951b43d52bdd52aef50c78b115b70  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39313641196 -R autonomous-ai/lampOS -n lampos-arm64-396e8a2b3eea57322bf38a27ec453e2d0cebb74c -D $d/a && mv $d/a/lamp-voice $d/a/lamp-expression $d/a/lamp-body $d/a/lamp-skills $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/lampOS/contents/skills/prepare-unplug/$f?ref=396e8a2b3eea57322bf38a27ec453e2d0cebb74c" >$d/$f || exit 1; done
 lamp | rm -rf /tmp/fifth-row1 && mkdir -m 700 /tmp/fifth-row1
 mac | ${ARM_SCP:-scp} -q /tmp/fifth-row1/* "${ARM_LAMP_HOST:?the lamp, as scp and ssh take it}":/tmp/fifth-row1/
 lamp | cd /tmp/fifth-row1 && echo "d8a06babff6bf85043dadefc69039451d57951b43d52bdd52aef50c78b115b70  fifth-rows.sh" | sha256sum -c --quiet && sudo bash /tmp/fifth-row1/fifth-rows.sh 1 preflight
@@ -160,7 +160,7 @@ do | Move any cable from under the arm; stand beside it; nobody talks to the lam
 watch | About 305 s after the stop the head droops slowly once and the ring goes pale and low, breathing slowly; after the eyes start again the light is back within 12 s, with no second droop.
 sheet | #1722, Fifth, 20 Oct 03:57 (any lamp; scripted, fifth-rows.sh)
 need | running | lamp-body lamp-eyes
-mac | d=/tmp/fifth-row8; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/lampOS/issues/comments/6277160673 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "1be88030af34ef0096781a0103c69a6451e795024706d67fc7aa35de3c182133  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39299260822 -R autonomous-ai/lampOS -n lampos-arm64-782e6ef34547008443828158fe3540fd2cd23cec -D $d/a && mv $d/a/lamp-skills $d/a/lamp-health $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/lampOS/contents/os/skills/not-feeling-well/$f?ref=782e6ef34547008443828158fe3540fd2cd23cec" >$d/$f || exit 1; done
+mac | d=/tmp/fifth-row8; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/lampOS/issues/comments/6277160673 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "1be88030af34ef0096781a0103c69a6451e795024706d67fc7aa35de3c182133  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39299260822 -R autonomous-ai/lampOS -n lampos-arm64-782e6ef34547008443828158fe3540fd2cd23cec -D $d/a && mv $d/a/lamp-skills $d/a/lamp-health $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/lampOS/contents/skills/not-feeling-well/$f?ref=782e6ef34547008443828158fe3540fd2cd23cec" >$d/$f || exit 1; done
 lamp | rm -rf /tmp/fifth-row8 && mkdir -m 700 /tmp/fifth-row8
 mac | ${ARM_SCP:-scp} -q /tmp/fifth-row8/* "${ARM_LAMP_HOST:?the lamp, as scp and ssh take it}":/tmp/fifth-row8/
 lamp | cd /tmp/fifth-row8 && echo "1be88030af34ef0096781a0103c69a6451e795024706d67fc7aa35de3c182133  fifth-rows.sh" | sha256sum -c --quiet && sudo bash /tmp/fifth-row8/fifth-rows.sh 8 preflight
@@ -587,6 +587,7 @@ t=@TRIALS@ r=@ROW@
 [ -x "$t" ] || { printf 'no trials.sh at %s; ' "$t"; exit 0; }
 out=$("$t" "$r" --dry 2>/dev/null) || { printf 'trials.sh has no row %s; ' "$r"; exit 0; }
 src=$(dirname "$t")/../skills
+[ -d "$src" ] || src=$(dirname "$t")/../../skills
 for s in $(printf '%s\n' "$out" | grep -o '@SRC@/[A-Za-z0-9_-]*' | sort -u); do
   [ -d "$src/${s#@SRC@/}" ] || printf 'skill %s not beside trials.sh; ' "${s#@SRC@/}"
 done
@@ -742,7 +743,7 @@ if [[ $DRY == 0 ]]; then
     [[ ${n%%[a-z]*} -lt $FROM ]] && continue
     if row_lines "$n" | grep -q '^trial *|'; then
       if ! on_lamp "test -x $TRIALS" >/dev/null 2>&1; then
-        echo "No trials.sh at $TRIALS on the lamp: copy the morning build's os/tools/trials.sh (and os/skills beside it) there, or set ARM_TRIALS to where it is." >&2
+        echo "No trials.sh at $TRIALS on the lamp: copy the morning build's os/tools/trials.sh (and skills beside it) there, or set ARM_TRIALS to where it is." >&2
         exit 2
       fi
       break

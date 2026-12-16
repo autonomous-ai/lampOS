@@ -15,13 +15,17 @@ on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
+      - 'skills/**'
+      - 'dev/bridge/**'
+      - 'dev/product/**'
+      - 'dev/python/**'
+      - 'models/**'
       - 'os/crates/sim/**'
       - 'os/crates/body/**'
       - 'os/crates/control/**'
       - 'os/crates/skills/**'
       - 'os/crates/audio/**'
       - 'os/crates/voice/**'
-      - 'os/dev/bridge/**'
       - 'os/sdk/**'
       - 'os/docs/control*'
       - 'os/docs/lamp.model.json'
@@ -32,13 +36,17 @@ on:
   push:
     branches: [lamp-voice, main]
     paths:
+      - 'skills/**'
+      - 'dev/bridge/**'
+      - 'dev/product/**'
+      - 'dev/python/**'
+      - 'models/**'
       - 'os/crates/sim/**'
       - 'os/crates/body/**'
       - 'os/crates/control/**'
       - 'os/crates/skills/**'
       - 'os/crates/audio/**'
       - 'os/crates/voice/**'
-      - 'os/dev/bridge/**'
       - 'os/sdk/**'
       - 'os/docs/control*'
       - 'os/docs/lamp.model.json'

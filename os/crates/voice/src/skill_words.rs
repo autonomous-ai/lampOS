@@ -981,7 +981,7 @@ mod tests {
 
     /// The repository's skills folder.
     fn skills() -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
     }
 
     /// The skills' own words are read and pass; with none, or broken, the

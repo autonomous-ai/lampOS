@@ -3085,7 +3085,7 @@ fn the_apps_off_and_on_hold_through_a_round_and_a_restart() {
     let repo = |path: &str| {
         fs::read_to_string(
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../skills")
+                .join("../../../skills")
                 .join(path),
         )
         .unwrap()
@@ -3159,7 +3159,7 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
     let repo = |path: &str| {
         fs::read_to_string(
             Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../skills")
+                .join("../../../skills")
                 .join(path),
         )
         .unwrap()

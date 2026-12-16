@@ -34,7 +34,7 @@
 # Exit: 0 pass, 1 fail, 2 usage, 3 the lamp could not be set up or put back.
 #
 # Settings (the lamp needs none; the tests in trials-test.sh set them):
-#   TRIALS_SKILLS_SRC  the build's os/skills folder (../skills beside this)
+#   TRIALS_SKILLS_SRC  the build's skills folder (../../skills beside this)
 #   TRIALS_UNIT_DIR    where drop-ins go (/run/systemd/system)
 #   TRIALS_ASIDE_DIR   where set-asides are kept (/run: tmpfs, so a reboot
 #                      never leaves a copy of what was set aside)
@@ -51,7 +51,7 @@ set -euo pipefail
 usage() { sed -n '7,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-SKILLS_SRC=${TRIALS_SKILLS_SRC:-$HERE/../skills}
+SKILLS_SRC=${TRIALS_SKILLS_SRC:-$HERE/../../skills}
 UNIT_DIR=${TRIALS_UNIT_DIR:-/run/systemd/system}
 ETC=${TRIALS_ETC:-/etc}
 ASIDE_DIR=${TRIALS_ASIDE_DIR:-/run}

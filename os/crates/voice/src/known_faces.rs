@@ -9405,7 +9405,7 @@ mod tests {
         // The walk's own script (`skills/onboarding/skill.toml`): after its
         // read-back (#5532), a spelling only when the name was missed or
         // said to be wrong, once, and the name it spells said back.
-        const SCRIPT: &str = include_str!("../../../skills/onboarding/skill.toml");
+        const SCRIPT: &str = include_str!("../../../../skills/onboarding/skill.toml");
         let who = SCRIPT
             .split("[onboarding.steps.who_you_are]")
             .nth(1)
@@ -9491,7 +9491,7 @@ mod tests {
     /// A is still refused.
     #[test]
     fn the_setup_scripts_own_lines_reach_the_eyes_in_one_call() {
-        const SCRIPT: &str = include_str!("../../../skills/onboarding/skill.toml");
+        const SCRIPT: &str = include_str!("../../../../skills/onboarding/skill.toml");
         let who = SCRIPT
             .split("[onboarding.steps.who_you_are]")
             .nth(1)

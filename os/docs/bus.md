@@ -623,7 +623,7 @@ start a job. Here’s how each exchange works.
                      your program then runs on the robot, no laptop needed
 ```
 
-The bridge gives your laptop access to the lamp's [topics and services](../dev/reference/).
+The bridge gives your laptop access to the lamp's [topics and services](../../dev/reference/).
 For example, you can use the bridge's `voice/say` service to speak a line.
 On the lamp, the `voice/say` action lets a permitted program follow the speech
 and ask it to stop.
@@ -633,7 +633,7 @@ and ask it to stop.
 Use `lamp-bus topics` to see topics on the lamp. `lamp-bus services` and
 `lamp-bus actions` list declared names and their types in name order.
 A name in a list does not guarantee a live server.
-The [bridge reference](../dev/reference/) describes the separate
+The [bridge reference](../../dev/reference/) describes the separate
 interface available to programs on a laptop.
 
 ### Services

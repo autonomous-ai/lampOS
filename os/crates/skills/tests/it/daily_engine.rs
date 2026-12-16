@@ -80,7 +80,7 @@ fn disabled_skills_are_validated_but_never_started_or_offered() {
 
 #[test]
 fn core_bedtime_manifest_is_enabled_and_has_no_model_function() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/bedtime-morning");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/bedtime-morning");
     let skill = load(&path).unwrap();
     // On in the product since #5753.
     assert!(skill.enabled);
@@ -732,7 +732,7 @@ fn relative_lights_and_resettles_are_checked_at_load() {
 /// Synthetic presentation for the generic daily and yields_to engine tests.
 /// The product now supplies only limits.
 fn bedtime_morning(root: &Path) -> Skill {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/bedtime-morning");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/bedtime-morning");
     let folder = root.join("bedtime-morning");
     fs::create_dir_all(&folder).unwrap();
     fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
@@ -1092,7 +1092,7 @@ fn a_daily_watch_reset_by_a_silent_camera_says_so_once() {
 
 /// Add a yield to the greeting for the synthetic daily routine above.
 fn welcome_back(root: &Path) -> Skill {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/welcome-back");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/welcome-back");
     let folder = root.join("welcome-back");
     fs::create_dir_all(folder.join("lights")).unwrap();
     for file in ["SKILL.md", "skill.toml", "lights/warm_glow.toml"] {
@@ -1572,7 +1572,7 @@ fn a_claimed_day_and_a_spoken_window_say_why_not_run() {
 /// The installed greeting stays short even with the legacy present setting
 /// (`LAMP_NUDGES_PRESENT=on`, #5207).
 fn welcome_back_present(_root: &Path) -> Skill {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/welcome-back");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/welcome-back");
     let greeting = pai_skills::load_with(&from, true).unwrap();
     assert!(pai_skills::yield_notes(std::slice::from_ref(&greeting)).is_empty());
     greeting

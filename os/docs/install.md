@@ -271,7 +271,7 @@ false alarms on real traces, Feelings (#3691), which awaits its movement trial, 
 (#9608), since the air sensor sits in the lamp's warm base and reads its
 heat ([air.md](air.md)). Dusty air is on since #9608, with V1's numbers. Install
 and a round's bundle write `enabled = false` (`install::OFF_LINE`) above
-each one's own `skill.toml`, so the folder in `os/skills/`, and a lamp
+each one's own `skill.toml`, so the folder in `skills/`, and a lamp
 run from it, keeps its own default and its cases; each adds no trigger and
 no function, and a trial turns one on on the lamp itself. Each
 folder is installed whole but for its `tests/`. The voice's own paths still
@@ -306,7 +306,7 @@ product since #2791's product half) but whose two functions with its marks'
 would take a Live session past its 32, and its marks, called only after its look; the
 other installable skills, which their owner puts on; and Laugh glance,
 parked (#1669). A test
-fails on a folder in `os/skills/` that is in neither list. With them a
+fails on a folder in `skills/` that is in neither list. With them a
 product lamp has 52 functions of its own: the voice's own 34 (with
 `LAMP_DESK_TIME=on`'s `desk_time` since #7694, and
 `make_skill`'s `change_skill` beside it since #8008, and

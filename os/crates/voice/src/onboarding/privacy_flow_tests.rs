@@ -105,8 +105,9 @@ fn walk() -> (Store, Onboarding) {
 #[test]
 fn a_two_step_walk_is_not_asked_privacy_on_a_lamp_with_the_switch() {
     let (_store, mut walk) = walk();
-    walk.definition =
-        Arc::new(skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap());
+    walk.definition = Arc::new(
+        skill::parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap(),
+    );
     context(&mut walk, T, 2, false);
     assert!(walk.privacy_available(), "the switch is verified");
     assert_eq!(walk.next_step(), Some(Step::WhereYouSit));

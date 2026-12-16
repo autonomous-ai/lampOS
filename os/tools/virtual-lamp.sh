@@ -5,7 +5,7 @@
 #
 # What it does:
 #   1. Takes the lamp's parts (lamp-sim, lamp-body, lamp-control, lamp-skills) from the cache, `~/.cache/lampos-virtual/bin/<key>`, where the key
-#      is the commit of this checkout's `os/crates` and its lock file: unchanged code is never built twice.
+#      is a digest of the workspace, bundled skills, developer kit and models: unchanged code is never built twice.
 #   2. If they are not there, builds them ONCE, in a checkout of its own (`~/.cache/lampos-virtual/src`), so changing the branch of your
 #      own checkout while it builds cannot break it. The first build takes about 25 minutes on 4 jobs (lamp-control pulls in the voice
 #      crate); later starts take seconds. Rust comes from rustup (https://rustup.rs): the pinned toolchain installs itself.
@@ -41,6 +41,10 @@ if [ -z "$bin" ]; then
     { echo "virtual-lamp: cannot read the build's inputs from git (is this a checkout of the lamp's repository?)" >&2; exit 2; }
   tree="$(git -C "$here" rev-parse --verify "${commit}:${prefix%/}" 2>/dev/null || git -C "$here" rev-parse --verify "${commit}^{tree}" 2>/dev/null)" ||
     { echo "virtual-lamp: cannot read the build's inputs from git (is this a checkout of the lamp's repository?)" >&2; exit 2; }
+  if [ -n "$prefix" ]; then
+    bundled=$(git -C "$here" ls-tree --full-tree "$commit" -- skills dev models) || exit 2
+    tree=$(printf '%s\n' "$tree" "$bundled" | git hash-object --stdin) || exit 2
+  fi
   key="$(printf '%s' "$tree" | cut -c1-24)"
   if [ -n "${LAMPOS_VIRTUAL_PRINT_KEY:-}" ]; then   # (for the tests: the key, and with "commit" the commit it was made from too)
     if [ "$LAMPOS_VIRTUAL_PRINT_KEY" = commit ]; then echo "$key $commit"; else echo "$key"; fi

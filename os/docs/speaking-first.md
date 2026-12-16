@@ -5,7 +5,7 @@ with the eyes' `eyes/near` and a written request in `lamp-gemini`): a
 look it said it would take, an ask again, a note given it by another part
 (the say service, below). **The hello to someone who comes back to the desk
 is the Welcome back skill's alone** ([skills.md](skills.md),
-`os/skills/welcome-back`).
+`skills/welcome-back`).
 
 ## One hello, from the skill (#2825)
 

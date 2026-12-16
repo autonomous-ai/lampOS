@@ -27,9 +27,10 @@ RECORD = "os/target/source-times.json"
 
 
 def tracked():
-    """Each tracked file under os/ with the blob of what is on disk now,
+    """Each tracked file in the workspace or its shared inputs with the blob of what is on disk now,
     symlinks and submodules left out."""
-    out = subprocess.run(["git", "ls-files", "-s", "-z", "--", "os"],
+    out = subprocess.run(["git", "ls-files", "-s", "-z", "--", "os",
+                          "skills", "dev", "training", "examples", "models", "production", "skill-creator", "lamp-school"],
                          check=True, capture_output=True).stdout
     paths = []
     for entry in out.split(b"\0"):
