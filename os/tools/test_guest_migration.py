@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from unittest.mock import patch
 
 import guest_migration as m
 import guest_s3 as s3
+import guest_retry
 
 
 def encoded(value):
@@ -62,9 +64,9 @@ class Bench(unittest.TestCase):
     def write(self, name, value):
         (self.root / name).write_text(json.dumps(value))
 
-    def execute(self, argv, check):
+    def execute(self, argv, check, stdout=None):
         self.assertTrue(check)
-        job = dict(release=self.envelope, old=dict(installed=self.old))
+        job = dict(phase="Switch", release=self.envelope, old=dict(installed=self.old))
         if argv[1] == "migrate":
             self.write("state.json", dict(previous=self.old, installed=self.new))
             self.write("migration-kept.json", job)
@@ -152,6 +154,86 @@ class Bench(unittest.TestCase):
         m.restore(self.pin)
         self.run_command.assert_called_once_with(
             [str(m.UPDATER), "migrate-back", "--release-sha256", self.pin], check=True)
+
+    def reversal(self, phase="Programs"):
+        self.write("migration-reversed.json", dict(
+            phase=phase, release=self.envelope, old=dict(installed=self.old)))
+
+    def test_retry_each_baseline_after_early_and_committed_cuts(self):
+        for seq, phase in [(21233, "Programs"), (21434, "Switch")]:
+            self.old["sequence"] = seq
+            self.write("state.json", dict(installed=self.old))
+            self.reversal(phase)
+            if phase == "Switch":
+                self.write("rename-data.json", dict(phase="Reversed", sequence=21600))
+            self.run_command.reset_mock()
+            with patch.object(m.os.path, "lexists", side_effect=lambda p: Path(p).name == "rename-data.json"
+                              and phase == "Switch"):
+                result = guest_retry.retry(seq, self.pin, "cut-1")
+            self.assertEqual(result, dict(case="cut-1", baseline=seq, envelope_sha256=self.pin,
+                                          sequence=21600, ok=True))
+            calls = self.run_command.call_args_list
+            self.assertEqual([c.args[0][1] for c in calls], ["migration-check", "migrate"])
+            self.assertTrue(all(c.kwargs["stdout"] is m.sys.stderr for c in calls))
+
+    def test_retry_cli_one_receipt_or_no_success_output(self):
+        self.reversal()
+        out = io.StringIO()
+        argv = [guest_retry.__file__, "21233", self.pin, "cut-2"]
+        with patch.object(m.sys, "argv", argv), contextlib.redirect_stdout(out):
+            self.run_command.side_effect = subprocess.CalledProcessError(7, "migration-check")
+            with self.assertRaises(SystemExit) as failure:
+                runpy.run_path(argv[0], run_name="__main__")
+            self.assertEqual(failure.exception.code, 7)
+            self.assertEqual(out.getvalue(), "")
+            self.run_command.side_effect = self.execute
+            runpy.run_path(argv[0], run_name="__main__")
+        self.assertEqual(len(out.getvalue().splitlines()), 1)
+        self.assertEqual(json.loads(out.getvalue()), dict(case="cut-2", baseline=21233,
+                                                          envelope_sha256=self.pin, sequence=21600, ok=True))
+
+    def test_retry_rejects_another_releases_reversal(self):
+        self.write("migration-reversed.json", dict(phase="Graph", release="other",
+                                                    old=dict(installed=self.old)))
+        with self.assertRaises(ValueError):
+            guest_retry.retry(21233, self.pin, "a")
+        self.run_command.assert_not_called()
+
+    def test_retry_requires_matching_reversal_and_clean_guest(self):
+        self.reversal()
+        for seq, pin, case in [(21434, self.pin, "a"), (21233, "0"*64, "a"),
+                               (21233, self.pin, "a/b")]:
+            with self.assertRaises(ValueError):
+                guest_retry.retry(seq, pin, case)
+        for name in ("migration-active.json", "migration-kept.json", ".lampos-rename-fence", "pai.target"):
+            with patch.object(m.os.path, "lexists", side_effect=lambda p: Path(p).name == name), self.assertRaises(ValueError):
+                guest_retry.retry(21233, self.pin, "a")
+        self.write("state.json", dict(installed=self.old, refused=[1]))
+        with self.assertRaises(ValueError):
+            guest_retry.retry(21233, self.pin, "a")
+        self.run_command.assert_not_called()
+
+    def test_retry_refuses_missing_stale_or_unfinished_late_reversal(self):
+        self.reversal("Switch")
+        with self.assertRaises(ValueError):
+            guest_retry.retry(21233, self.pin, "a")
+        for phase, seq in [("Committed", 21600), ("Reversed", 21599), ("Withdrawing", 21600)]:
+            self.write("rename-data.json", dict(phase=phase, sequence=seq))
+            with patch.object(m.os.path, "lexists", side_effect=lambda p: Path(p).name == "rename-data.json"), \
+                    self.assertRaises(ValueError):
+                guest_retry.retry(21233, self.pin, "a")
+        self.run_command.assert_not_called()
+
+    def test_retry_rejects_wrong_kept_phase(self):
+        self.reversal()
+        def wrong_phase(*args, **kwargs):
+            self.execute(*args, **kwargs)
+            if args[0][1] == "migrate":
+                self.reversal("Graph")
+                (self.root / "migration-reversed.json").replace(self.root / "migration-kept.json")
+        self.run_command.side_effect = wrong_phase
+        with self.assertRaisesRegex(ValueError, "different baseline"):
+            guest_retry.retry(21233, self.pin, "a")
 
     def test_second_round_follows_pinned_release(self):
         self.assertEqual(s3.successor(self.new), dict(sequence=21601, commit=self.new["commit"]))
