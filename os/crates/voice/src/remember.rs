@@ -21431,18 +21431,21 @@ fn days_writer(
                     line["speaker"] = json!(pai_msgs::known::GUEST_SPEAKER);
                 }
                 // The lamp's news of what became of an agent's task, in
-                // its asker's own scope (#10672): the night reads it, with
-                // what they asked for and the exchange they asked it in,
-                // while that hand-off is not forgotten. One whose hand-off
+                // its asker's own scope (#10672): the night is given, for
+                // each task, the person's own words of the exchange they
+                // asked it in and how the task engine says it ended, never
+                // this line, while that hand-off is not forgotten. One whose hand-off
                 // this writer did not write in their scope goes unmarked.
                 if let Some(asks) = person.as_deref().and_then(|whose| {
                     crate::task_news::asked_in(request, whose)?
                         .into_iter()
-                        .map(|(asked, asked_in)| {
+                        .map(|(asked, asked_in, state)| {
                             handoffs
                                 .iter()
                                 .find(|(written, by, _)| *written == asked_in && by == whose)
-                                .map(|(_, _, id)| json!({"asked":asked,"handoff_id":id}))
+                                .map(|(_, _, id)| {
+                                    json!({"asked":asked,"handoff_id":id,"state":state})
+                                })
                         })
                         .collect::<Option<Vec<Value>>>()
                 }) {
@@ -33232,7 +33235,8 @@ mod tests {
             ("Codex: tidy notes", 10_672_009),
         );
         for (request, task) in [(MARKED, 1), (ROOM, 1), (NOT_THEIRS, 2), (NO_HAND_OFF, 3)] {
-            let note = format!("(Agent task news: s10672w:{task}.) (Nobody has spoken. News.)");
+            let note =
+                format!("(Agent task news: s10672w:{task}:idle.) (Nobody has spoken. News.)");
             assert_eq!(
                 crate::task_news::kept_here(request, note),
                 "(Nobody has spoken. News.)"
@@ -33296,7 +33300,7 @@ mod tests {
         assert_eq!(marked["category"], json!(pai_msgs::known::AGENT_TASK));
         assert_eq!(
             marked["asks"],
-            json!([{"asked":"Claude Code: sum up my inbox","handoff_id":1}])
+            json!([{"asked":"Claude Code: sum up my inbox","handoff_id":1,"state":"idle"}])
         );
         for request in [HAND_OFF, REMARK, NOT_THEIRS, NO_HAND_OFF, ROOM] {
             let line = line(request);
@@ -33311,7 +33315,7 @@ mod tests {
     #[test]
     fn an_agent_task_mark_falls_back_for_an_older_memory() {
         let line = json!({"op":"append_linked","said":"Done.","source_ids":[],
-            "category":"agent_task","asks":[{"asked":"Claude Code: sum up my inbox","handoff_id":3}]});
+            "category":"agent_task","asks":[{"asked":"Claude Code: sum up my inbox","handoff_id":3,"state":"idle"}]});
         for older in [false, true] {
             let sent = std::cell::RefCell::new(Vec::new());
             let answer = send_with_agent_task(line.clone(), |line| {

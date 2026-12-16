@@ -2688,8 +2688,9 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   hoặc chỉ có lời đèn nói và mang `category` `agent_task` (#10672: tin đèn báo
   việc người đó giao cho agent đã ra sao; mọi lượt chỉ có lời đèn khác, như lời
   đèn tự nói, lời nhắc hay câu skill nói, vẫn bị bỏ qua; một quy tắc duy nhất,
-  `nightly::NIGHT_READS`; tin việc như vậy có thêm `asked`, điều người đó đã nhờ
-  agent), trừ lượt nói trước một lần quên của người đó trong ngày hoặc trong một
+  `nightly::NIGHT_READS`; tin việc như vậy được đưa thành
+  `{id,at_unix_ms,kind,tasks:[{asked,state},…]}`, chỉ lời người đó khi nhờ
+  và việc kết thúc ra sao, không bao giờ câu đèn nói), trừ lượt nói trước một lần quên của người đó trong ngày hoặc trong một
   phút sau nó, và điều đã giữ trong ngày), theo id sau `after_id`, tối đa 128 bản ghi và
   64 KiB; kèm `existing` (mọi dòng hồ sơ hiện tại, rồi 32 fact, episode,
   ahead mới nhất). Chỉ người đã biết (`p-` và 16 chữ số hex); phòng hay phạm
@@ -2725,12 +2726,16 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
 - `append_linked {…, category, asks}` (#10672): `category` `agent_task`
   (`lamp_msgs::known::AGENT_TASK`) trên lượt chỉ có lời đèn báo việc người đó
   giao cho agent đã ra sao (xong, dừng, đang chờ họ, hoặc chưa tới được
-  agent), và `asks`, 1 đến 8 `{asked, handoff_id}`, mỗi việc một: điều họ đã
-  nhờ ("<agent>: <việc>", tối đa 600 byte) và id lượt trao đổi của chính họ
-  khi nhờ. Giữ ở `category` của lượt và trong bảng
-  `agent_asks(rid, handoff, asked)` (xoá theo lượt, `user_version` giữ
-  nguyên; điều nhờ lặp lại hay chung một lượt nhờ vẫn giữ dấu, mỗi điều một
-  lần), không bao giờ kể ra. Lệnh quên nào xoá một lượt nhờ (`forget {id}`,
+  agent), và `asks`, 1 đến 8 `{asked, handoff_id, state}`, mỗi việc một: việc
+  theo tên đèn đặt ("<agent>: <việc>", tối đa 600 byte), id lượt trao đổi
+  của chính họ khi nhờ, và việc kết thúc ra sao theo đúng từ của bộ máy
+  task (`idle` xong, `needs-input`, `stopped`, `failed` không xong được,
+  hoặc trạng thái giao việc như `not_sent`; 1 đến 32 ký tự `a-z`, `-`,
+  `_`). Giữ ở `category` của lượt và trong bảng
+  `agent_asks(rid, handoff, asked, state)` (xoá theo lượt, `user_version`
+  giữ nguyên; bảng tạo trước khi có `state` được thêm cột bằng `ALTER
+  TABLE` lúc mở, `''` cho các dòng cũ; điều nhờ lặp lại hay chung một lượt
+  nhờ vẫn giữ dấu, mỗi điều một lần, mỗi điều một `state`), không bao giờ kể ra. Lệnh quên nào xoá một lượt nhờ (`forget {id}`,
   `forget_last`, quên theo từ của nó, đều qua `forget_in`) xoá lượt tin báo
   và những gì đêm đã làm từ nó; không gì khác: không có liên kết `sources`,
   nên lượt sau chỉ dẫn tới tin báo vẫn còn. Tin báo cho hai việc mất cùng
@@ -2739,15 +2744,19 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   chỉ khi mọi lượt nhờ vẫn còn, còn hiệu lực và nói sau mọi dấu quên của
   ngày đó (`nightly::NIGHT_READS`, kiểm lại lúc apply): điều nhờ đã quên
   không bao giờ quay lại qua tin báo; tin như vậy không được đọc. `nightly_prepare`
-  đưa nó thành bản ghi có `heard` rỗng, câu đèn đã nói ở `said` và các điều
-  nhờ ở `asked` (nối bằng "; "); không bản ghi nào khác có `asked`. Câu trả
-  lời gốc của agent không bao giờ được ghi vào memory, nhưng câu đèn kể lại
-  tin ở `said` có thể nhắc lại nó, và đêm đọc câu đó: rào chắn duy nhất là
-  luật trong prompt, không code nào so khớp từ; prompt chỉ giữ tin thành một dòng việc trong episode (điều đã nhờ và
-  việc xong hay chưa, hoặc vì sao không xong), và sau đêm không có so khớp
-  từ nào với tin báo (#10529). Fact hay dòng hồ sơ dẫn tới tin báo vẫn bị bỏ
+  đưa nó thành `{id,at_unix_ms,kind:"exchange",tasks:[{asked,state},…]}`,
+  mỗi việc một, theo thứ tự đã gửi: `asked` là `heard` của chính lượt nhờ
+  (lời của người đó, không bao giờ câu việc do mô hình của đèn viết), `state`
+  là trạng thái kết thúc giữ kèm; không có `heard`, `said` hay `text` (chỉ có
+  `heard` nếu người đó có nói trong lượt ấy); không bản ghi nào khác có
+  `tasks`. Câu tin đèn đã nói (`said`) không bao giờ được đưa cho đêm, nên
+  điều agent trả về không thể tới đêm qua câu đó (phán quyết của PM trên
+  #10703, 16/12); bước kiểm lại lúc apply không đưa gì cho mô hình: nó kiểm
+  tin vẫn là tin đêm đọc (`NIGHT_READS`) và giữ `said` làm lời của đèn, nên
+  fact hay dòng hồ sơ mang lời đó bị bỏ `lamp_words`. Câu trả lời gốc của agent không bao giờ được ghi vào
+  memory. Sau đêm không có so khớp từ nào với tin báo (#10529). Fact hay dòng hồ sơ dẫn tới tin báo vẫn bị bỏ
   `lamp_words` (`tidy::said_by_the_person`: không có lời nào của người đó). `category` khác, `asks` không có `category`, `category` không có
-  `asks`, quá 8, hoặc `handoff_id` không phải lượt của người đó:
+  `asks`, quá 8, điều nhờ thiếu `state` đúng dạng, hoặc `handoff_id` không phải lượt của người đó:
   `bad_request`, không ghi gì. Voice chỉ gửi khi mỗi việc mà lượt đó báo đều
   do chính người có phạm vi ấy đồng ý bắt đầu và writer đã ghi lượt nhờ của
   họ (`task_news::asked_in`); tin việc của người khác kể trong phạm vi chủ

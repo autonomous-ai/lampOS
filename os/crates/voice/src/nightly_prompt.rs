@@ -11,7 +11,7 @@ const OPENING: &str = "You read one day of a person's talks with their lamp and 
 
 Rules:
 - Only what the person said: their own words (a record's \"heard\") or a thing they asked the lamp to keep (kind \"kept\"). Never the lamp's words (\"said\").
-- An exchange with an empty \"heard\" and an \"asked\" is the lamp's news of work the person handed to their agent (\"asked\": what they asked it for): keep it only in an episode, as what they asked for and whether it finished (or why it could not), never what the agent came back with.
+- A record with \"tasks\" is work the person handed to their agent: per task, \"asked\" (their words) and \"state\" (how it ended; \"idle\" is finished, \"failed\" could not finish). Keep it only in an episode: what they asked for and how it ended.
 - Point at record ids, never quote: \"cites\" (and an episode's \"first\" and \"last\") hold ids; the lamp copies the words itself.
 - Empty is fine: {} when nothing is worth keeping. A few sure items beat many weak ones.
 - No guesses about health or feelings unless the person stated them. Leave out health, medicine, money and other people's private matters unless the person asked the lamp to keep them.
@@ -172,7 +172,7 @@ mod tests {
             for rule in [
                 "Only what the person said",
                 // #10672: an agent's task news is a task line only.
-                "never what the agent came back with",
+                "Keep it only in an episode: what they asked for and how it ended.",
                 "Point at record ids, never quote",
                 "Empty is fine",
                 "No guesses about health or feelings unless the person stated them",

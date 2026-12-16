@@ -6328,13 +6328,16 @@ longer, in its asker's scope only:
 
 - The coordinator tags the note of what became of a task (finished,
   stopped, asking, or a hand-over that never reached the agent) with the
-  tasks it tells (`task_news::note_told`). Both route workers, the second
+  tasks it tells, each with how it ended in the tasks part's own word (an
+  observation's `state`, or a hand-over's dispatch `state`, kept as the
+  news is read; `task_news::note_told`). News of a task whose end is not
+  known is told untagged and stays short-term. Both route workers, the second
   route's and the Live one's, take the tag off before anything reads the
   note, so the model is told it as before, and keep those tasks for the
   request (`task_news::kept_here`).
 - The Days writer marks the line `category: agent_task`, with `asks`
-  (what was asked, "<agent>: <task>", and the memory id of the person's
-  own exchange they asked it in), only when every task it tells was
+  (the task, "<agent>: <task>", the memory id of the person's own
+  exchange they asked it in, and how it ended, `state`), only when every task it tells was
   started on the yes of the person whose scope the line is in
   (`task_news::asked_in`, from `task_stop`'s record of whose yes started
   each task, the owner's, heard, and in which request) and this writer
@@ -6354,17 +6357,18 @@ longer, in its asker's scope only:
   line and what the night made from it; nothing else (no source link, so a
   later line that only cites the news stays). A news of two tasks goes with
   either hand-off, the other task's part too. Its prompt keeps it as an
-  episode's task line:
-  what they asked the agent for and whether it finished.
-- The night's input for a news is the line the lamp said and what the
-  person asked the agent for (`asked`, from `agent_asks`). The agent's raw
-  answer is never written to memory, but the lamp's own telling of the
-  news (`said`) may restate it, and the night reads that line.
-  What it keeps of the news is the prompt's rule (what was asked and
-  whether it finished, or why it could not; never what the agent came
-  back with), with no word matching after the night (#10529). A fact or
-  profile line citing the news is dropped `lamp_words` as any line of the
-  lamp's words is (`tidy::said_by_the_person`).
+  episode's task line: what they asked for and how it ended.
+- The night's input for a news is, for each task it tells, only
+  `{asked, state}`: `asked` the person's own words in the hand-off
+  exchange (its `heard`), `state` how the task engine says it ended. The
+  line the lamp said (`said`) is never given to the night, so what the
+  agent came back with cannot reach it through that line (the apply's
+  re-check gives the model nothing; it keeps `said` only as the lamp's
+  words, so an item carrying them is dropped `lamp_words`) (the PM's ruling on #10703, 16 Dec); the
+  agent's raw answer is never written to memory either. Why a task could
+  not finish is in that line only, so the night keeps that it could not,
+  never why. No word matching after the night (#10529). A fact or profile
+  line citing the news is dropped `lamp_words` (`tidy::said_by_the_person`).
 
 No switch. Tests:
 `nightly::tests::nightly_pending_names_a_day_of_agent_task_news_alone_and_not_one_of_a_lamp_remark`,
@@ -6372,6 +6376,8 @@ No switch. Tests:
 `nightly::tests::agent_task_news_outside_a_persons_scope_is_not_read_by_the_night`,
 `nightly::tests::an_agents_returned_content_is_never_kept_as_a_fact_about_the_person`,
 `nightly::tests::a_could_not_finish_news_survives_the_night`,
+`nightly::tests::the_night_gets_an_agent_tasks_ask_and_end_state_never_its_news_line`,
+`nightly::tests::an_agent_asks_table_without_state_takes_it_on_open`,
 `nightly::tests::a_forgotten_hand_off_never_comes_back_through_its_news`,
 `nightly::tests::asks_sharing_a_hand_off_keep_the_mark`,
 `nightly::tests::a_later_line_citing_the_news_survives_forgetting_the_hand_off`,

@@ -2146,7 +2146,7 @@ async fn an_agent_task_news_note_reaches_the_service_untagged() {
             request: news,
             session: dial.session.get(),
             privacy_generation: rig.snapshot.microphone_generation(),
-            text: "(Agent task news: s10672l:8.) (Nobody has spoken. News.)".to_owned(),
+            text: "(Agent task news: s10672l:8:idle.) (Nobody has spoken. News.)".to_owned(),
             look: false,
             search: false,
             quoted: false,
@@ -2164,7 +2164,11 @@ async fn an_agent_task_news_note_reaches_the_service_untagged() {
     );
     assert_eq!(
         crate::task_news::asked_in(news, "p-owner"),
-        Some(vec![("Claude Code: sum up my inbox".to_owned(), 77)])
+        Some(vec![(
+            "Claude Code: sum up my inbox".to_owned(),
+            77,
+            "idle".to_owned()
+        )])
     );
     dial.service.send(idle_complete()).await;
     rig.stop().await;

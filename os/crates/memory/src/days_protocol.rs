@@ -16,6 +16,10 @@ use serde_json::{Value, json};
 struct AgentAsk {
     asked: String,
     handoff_id: u64,
+    /// How the task ended, the task engine's own state word (`idle`,
+    /// `needs-input`, `stopped`, `failed`, or a hand-over's dispatch
+    /// state): given to the night beside the ask, never the news line.
+    state: String,
 }
 
 #[derive(Deserialize)]
@@ -52,10 +56,12 @@ enum Extra {
         /// `bad_request`. Absent, as before.
         #[serde(default)]
         category: Option<String>,
-        /// With `category`, one for each task the news tells: what the
-        /// person asked the agent for (given to the night as the news
-        /// record's `asked`), and `handoff_id`, their exchange they asked
-        /// it in. At least one with `category`, at most 8, none without it.
+        /// With `category`, one for each task the news tells: the task as
+        /// the lamp named it ("<agent>: <task>"), `handoff_id`, their
+        /// exchange they asked it in, and `state`, how the task engine says
+        /// it ended (1 to 32 of `a-z`, `-`, `_`). The night is given each
+        /// hand-off's own words and that state, never the news line. At
+        /// least one with `category`, at most 8, none without it.
         #[serde(default)]
         asks: Vec<AgentAsk>,
     },
@@ -1122,15 +1128,23 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 .is_some_and(|category| category != pai_msgs::known::AGENT_TASK)
                 || category.is_some() == asks.is_empty()
                 || asks.len() > 8
+                || asks.iter().any(|ask| {
+                    ask.state.is_empty()
+                        || ask.state.len() > 32
+                        || !ask
+                            .state
+                            .bytes()
+                            .all(|b| b.is_ascii_lowercase() || b == b'-' || b == b'_')
+                })
             {
                 return Err(Error::new(
                     "bad_request",
-                    "an exchange's category is agent_task with 1 to 8 asks, or none without any",
+                    "an exchange's category is agent_task with 1 to 8 asks, each with its state, or none without any",
                 ));
             }
-            let asks: Vec<(String, u64)> = asks
+            let asks: Vec<(String, u64, String)> = asks
                 .into_iter()
-                .map(|ask| (ask.asked, ask.handoff_id))
+                .map(|ask| (ask.asked, ask.handoff_id, ask.state))
                 .collect();
             let agent_task = category.map(|_| asks.as_slice());
             if keeper.is_none() && !keeper_ids.is_empty() {

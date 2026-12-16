@@ -19803,7 +19803,7 @@ mod tests {
             request: 10_672_201,
             session: 1,
             privacy_generation: 1,
-            text: "(Agent task news: s10672r:8.) (Nobody has spoken. News.)".into(),
+            text: "(Agent task news: s10672r:8:failed.) (Nobody has spoken. News.)".into(),
             look: false,
             search: false,
             quoted: false,
@@ -19816,7 +19816,11 @@ mod tests {
         assert_eq!(text, "(Nobody has spoken. News.)");
         assert_eq!(
             crate::task_news::asked_in(10_672_201, "p-owner"),
-            Some(vec![("Claude Code: sum up my inbox".to_owned(), 77)])
+            Some(vec![(
+                "Claude Code: sum up my inbox".to_owned(),
+                77,
+                "failed".to_owned()
+            )])
         );
     }
 

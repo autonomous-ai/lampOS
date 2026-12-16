@@ -500,6 +500,13 @@ impl Days {
         // FULL alone can lose the most recent commit on power failure here.
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA synchronous=EXTRA; PRAGMA fullfsync=ON; PRAGMA secure_delete=ON; PRAGMA temp_store=MEMORY;")?;
         db.execute_batch(include_str!("days.sql"))?;
+        // #10672: an `agent_asks` made before it kept how each task ended.
+        if !db
+            .prepare("SELECT 1 FROM pragma_table_info('agent_asks') WHERE name='state'")?
+            .exists([])?
+        {
+            db.execute_batch("ALTER TABLE agent_asks ADD COLUMN state TEXT NOT NULL DEFAULT ''")?;
+        }
         crate::service_records::migrate(&mut db)?;
         let set_aside = kept_aside(&options.dir)?;
         let mut this = Self {
@@ -831,8 +838,8 @@ impl Days {
     /// handed to the person's agent (#10672, `category`
     /// [`pai_msgs::known::AGENT_TASK`]), which the night reads in a known
     /// person's own scope (`nightly::NIGHT_READS`) while the exchange they
-    /// asked it in is not forgotten: each task's ask and that hand-off's id
-    /// (`agent_asks`).
+    /// asked it in is not forgotten: each task's ask, that hand-off's id and
+    /// how the task engine says it ended (`agent_asks`).
     #[allow(clippy::too_many_arguments)]
     pub fn append_keeper(
         &mut self,
@@ -843,7 +850,7 @@ impl Days {
         rules: &[u64],
         speaker: Option<&str>,
         keeper: Option<(&str, &[u64])>,
-        agent_task: Option<&[(String, u64)]>,
+        agent_task: Option<&[(String, u64, String)]>,
     ) -> Result<u64> {
         let speaker = speaker_of(person, speaker)?;
         let keeper = keeper_of(person, keeper)?;
@@ -865,7 +872,13 @@ impl Days {
                 keeper: keeper.as_ref().map(|(keeper, ids)| (keeper, *ids)),
                 agent_task: agent_task.map(|asks| {
                     asks.iter()
-                        .map(|(asked, handoff)| (store::tidy(asked, store::HEARD_BYTES), *handoff))
+                        .map(|(asked, handoff, state)| {
+                            (
+                                store::tidy(asked, store::HEARD_BYTES),
+                                *handoff,
+                                state.clone(),
+                            )
+                        })
                         .collect()
                 }),
             },
@@ -1302,7 +1315,7 @@ impl Days {
                 "UPDATE entries SET category=?2 WHERE rid=?1",
                 params![news, pai_msgs::known::AGENT_TASK],
             )?;
-            for (asked, handoff) in asks {
+            for (asked, handoff, state) in asks {
                 let handoff: i64 = tx
                     .query_row(
                         "SELECT rid FROM entries WHERE person=?1 AND id=?2 AND kind='exchange' AND rid!=?3",
@@ -1312,8 +1325,8 @@ impl Days {
                     .optional()?
                     .ok_or_else(|| bad("a hand-off ID is not an exchange of this person"))?;
                 tx.execute(
-                    "INSERT OR IGNORE INTO agent_asks(rid,handoff,asked) VALUES(?1,?2,?3)",
-                    params![news, handoff, asked],
+                    "INSERT OR IGNORE INTO agent_asks(rid,handoff,asked,state) VALUES(?1,?2,?3,?4)",
+                    params![news, handoff, asked, state],
                 )?;
             }
         }
@@ -4219,7 +4232,7 @@ struct Said<'a> {
     on: Option<Day>,
     speaker: Option<&'a str>,
     keeper: Option<(&'a Person, &'a [u64])>,
-    agent_task: Option<Vec<(String, u64)>>,
+    agent_task: Option<Vec<(String, u64, String)>>,
 }
 fn on_said(on: Option<Day>, speaker: Option<&str>) -> Said<'_> {
     Said {
