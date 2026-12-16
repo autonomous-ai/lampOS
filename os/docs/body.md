@@ -1826,8 +1826,10 @@ credential check leaves the command sockets working. Checked subscriptions
 never read retained files.
 
 Each 20 ms step
-takes the newest valid target from each bounded drain (up to 32 messages
-and a 500 µs deadline per topic), then reads the sockets. The socket wins
+takes the newest valid target from each bounded drain (up to 32 messages per
+topic: what is already queued is read whatever the clock says, so a preempted
+step does not act on an older target, and a 500 µs deadline bounds only the
+look for what arrived meanwhile), then reads the sockets. The socket wins
 a same-step tie and reading retains its usual priority. A topic failure
 leaves the other inputs available. Gestures, whole moves and quiet holds
 remain socket commands. The body lease remains a separate lock. All

@@ -924,6 +924,27 @@ impl Subscriber {
         self.recv_before(timeout, Some(deadline))
     }
 
+    /// The next message among those already queued on the socket, without
+    /// waiting and without a deadline, for a reader that must not leave a
+    /// newer value behind because its thread was preempted. At most
+    /// `datagrams` are read, those passed over included, and each read is
+    /// taken off it. `None` when the queue is empty or none are left. The
+    /// topic's kept value is not read.
+    pub fn recv_queued(&mut self, datagrams: &mut usize) -> io::Result<Option<Message>> {
+        self.last_caller = None;
+        if *datagrams == 0 {
+            return Ok(None);
+        }
+        let credentials = self.writers.is_some() || self.callers;
+        self.queued_from(Duration::ZERO, None, move |socket, buffer| {
+            if *datagrams == 0 {
+                return Err(io::ErrorKind::WouldBlock.into());
+            }
+            *datagrams -= 1;
+            take(socket, buffer, credentials)
+        })
+    }
+
     fn recv_before(
         &mut self,
         timeout: Duration,
