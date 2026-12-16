@@ -31,14 +31,20 @@ PATH_LITERALS = {
     "lampos-notes.rs", "lampos-harness-pin.yml", "build_assets.py",
     "check-test.py", "virtual-lamp-run.test.js", "virtual-lamp-voice.test.js",
 }
+CI_DIRECTORY = re.compile(
+    r"""(?:\b(?:cwd|working-directory)\s*[:=]\s*|\bPath\("""
+    r"""|\bpaths(?:-ignore)?:\s*\[\s*|^\s*-\s+)['"]?!?$"""
+)
 TOKEN = re.compile(r"lampOS(?=/|$|[\s'\"|)])")
 
 
 def rewrite(path, line):
+    ci = path.parts[0] == ".github"
+
     def replace(match):
         left, right = line[:match.start()], line[match.end():]
         if right.startswith("/"):
-            if PROTECTED.search(left) or right.startswith(("/lampOS/", "/os/")):
+            if PROTECTED.search(left) or (not ci and right.startswith(("/lampOS/", "/os/"))):
                 return OLD
             # Relative paths resolved against /etc or a systemd directory.
             if left.endswith('etc.join("') or "configuration_directories," in left:
@@ -50,6 +56,10 @@ def rewrite(path, line):
                 return OLD
             if right.startswith("/lelamp "):  # two product names
                 return OLD
+            return NEW
+        # A workflow filter or a script can name the directory without a
+        # trailing slash. Keep explicit historical-tree fallbacks intact.
+        if ci and CI_DIRECTORY.search(left):
             return NEW
         if ARG.search(left) and "git clone" not in left:
             if left.endswith("../") and "git -C " in left:
