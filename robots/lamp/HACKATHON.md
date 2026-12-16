@@ -60,14 +60,23 @@ lamp-1a2b.local  192.168.1.42
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**3. Without a lamp:** in a second terminal, run:
+**3. Without a lamp:** in a second terminal, in the same environment, run:
+
+```sh
+pai sim
+```
+
+It starts a simulated lamp on your computer. Paste the `export ROBOT=…` line it prints into your
+first terminal, then `pai doctor`; `pai mirror` shows it in 3D. Port taken? `pai sim --port PORT`.
+
+For the full virtual lamp (your browser's camera and microphone, Physical Skills, a real voice with a
+key below), run instead:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
 ```
 
-It starts a simulated lamp on your computer. Then paste the `export ROBOT=…` line it prints into your
-first terminal. `pai mirror` shows it in 3D. Port taken? End with `| bash -s -- --kit=PORT`.
+Port taken? End with `| bash -s -- --kit=PORT`.
 
 Or own one from our website, [autonomous.ai/lamp](https://www.autonomous.ai/lamp), and go back to step 2.
 
