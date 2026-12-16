@@ -13,6 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "64f4a6417b372f9798561444a19a1a70c3ed590d"
+# #11054 added image paths and hashes in 2d358930a0. Pin its exact blob,
+# so replay cannot bless any other additions, even after a squash merge.
+IMAGE = "os/deploy/image/shipped.json"
+IMAGE_BLOB = "c768827444a021112e11fbfae0b1882a9ddb5031"
 STABLE = "os/crates/update/tests/fixtures/21233/"
 
 # Whole historical trees, including any scripts copied into a measurement.
@@ -38,7 +42,7 @@ FILES = {
     "os/crates/tasks/tests/fixtures/openclaw-session-research.jsonl",
     "os/crates/tasks/tests/fixtures/openclaw-event-over-64k.zst",
     "os/crates/tasks/tests/fixtures/openclaw-event-toolresult.zst",
-    "os/deploy/image/shipped.json",  # old image paths and their approved hashes
+    IMAGE,  # old image paths and their approved hashes
     "os/fixtures/memory-bench/recorded-answer.json",
     "os/tools/experience-eval/kit-9199/dry-9784.txt",
     "sdk/apps/lamp-school/data/taught-2026-12-01.txt",
@@ -73,7 +77,13 @@ def records(root, base):
 def changed(root, base, frozen):
     # Check both views. Restoring the working copy can hide a staged rewrite.
     args = ("--no-renames", "--name-only", "-z", "--no-ext-diff", "--ignore-submodules=none", base, "--")
-    return frozen & (paths(root, "diff", *args) | paths(root, "diff", "--cached", *args))
+    changes = frozen & (paths(root, "diff", *args) | paths(root, "diff", "--cached", *args))
+    if IMAGE in changes:
+        index = paths(root, "ls-files", "--stage", "-z", "--", IMAGE)
+        if index == {f"100644 {IMAGE_BLOB} 0\t{IMAGE}"} and not paths(
+                root, "diff", "--name-only", "-z", "--", IMAGE):
+            changes.remove(IMAGE)
+    return changes
 
 
 def main():
@@ -98,7 +108,7 @@ def main():
         for path in sorted(changes):
             print(f"historical record changed: {path}", file=sys.stderr)
         sys.exit(1)
-    print(f"{len(frozen)} historical files unchanged, including {stable} stable 21233 fixtures")
+    print(f"{len(frozen)} historical files verified, including {stable} stable 21233 fixtures")
 
 
 if __name__ == "__main__":
