@@ -3836,13 +3836,18 @@ async fn an_uncertain_confirm_is_sent_again_unchanged_and_its_job_followed() {
 #[tokio::test]
 async fn both_name_generations_share_one_typed_channel_and_private_boundary() {
     use pai_bus::compat::{schema_for, topic_for};
+    let private = pai_msgs::STAYS_ON_THE_LAMP
+        .iter()
+        .copied()
+        .find(|topic| topic_for(topic, true) != topic_for(topic, false))
+        .expect("a private topic with both names");
     let old = topic_for("robot/health", false);
     let old_type = schema_for("pai_msgs/Health", false);
     let lamp = Lamp::start(|bus, _| {
         let declared = Declaration::new(&old_type, 1, Kind::Latest);
         let mut state = bus.publisher_declared(old, &declared, "fixture").unwrap();
         state.publish_json(1, &json!({"n":1})).unwrap();
-        bus.publisher_declared("robot/did", &declared, "fixture")
+        bus.publisher_declared(private, &declared, "fixture")
             .unwrap();
     })
     .await;
@@ -3884,8 +3889,8 @@ async fn both_name_generations_share_one_typed_channel_and_private_boundary() {
                 .iter()
                 .any(|s| s["name"] == topic_for("robot/socket", !robot))
         );
-        assert!(!client.has_channel(topic_for("robot/did", robot)));
-        client.send(json!({"op":"advertise","channels":[{"id":4,"topic":topic_for("robot/did", !robot),"encoding":"json"}]})).await;
+        assert!(!client.has_channel(topic_for(private, robot)));
+        client.send(json!({"op":"advertise","channels":[{"id":4,"topic":topic_for(private, !robot),"encoding":"json"}]})).await;
         assert!(status(&mut client).await.contains("did"));
         client.subscribe(1, topic).await;
         assert_eq!(client.data(1).await, json!({"n":1}));
