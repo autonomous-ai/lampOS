@@ -228,13 +228,14 @@ dựng **lớn hơn 21525**, SHA-256 của toàn bộ `lampos-manifest.json` đ�
 thời điểm hết hạn tính bằng giây Unix trong vòng sáu giờ kể từ lúc yêu cầu
 và 1–32 mã băm chữ thường khác nhau, cách nhau bằng dấu phẩy. Mỗi mã là
 SHA-256 của chuỗi ASCII `lampos-rollout/1`, một byte 0 rồi tên máy chính xác
-của đèn. Không nhập tên máy. Người duyệt đối chiếu các mã với danh sách
-đèn đã được phép thử, kiểm tra bản dựng và hạn dùng trong bản xem trước.
+của đèn. Không nhập tên máy. Trước khi chạy, người phụ trách phát hành đối
+chiếu các mã với danh sách đèn đã được phép thử, kiểm tra bản dựng và hạn
+dùng. Lệnh chạy thủ công cho phép phát hành. Khi kiểm thử ngoại tuyến và
+kiểm tra bản xem trước đạt yêu cầu, tác vụ ký mà không cần duyệt lần nữa.
 
-Môi trường `lampos-gate-approval` chỉ cho phép main, bắt buộc có người
-duyệt, cấm tự duyệt và bỏ qua kiểm tra, không chứa bí mật. Chỉ sau khi có
-bản ghi phê duyệt của người khác, `lampos-update-publish` mới dùng khóa
-sẵn có với `LAMPOS_UPDATE_PUBLISH=on`. Tác vụ kiểm tra lại bản dựng đã ký
+Tác vụ dùng môi trường bảo vệ `lampos-update-publish` như khi đưa bản dựng
+lên Stable và dùng khóa sẵn có với `LAMPOS_UPDATE_PUBLISH=on`. Tác vụ kiểm
+tra lại bản dựng đã ký
 và tải quyền phiên bản 1 lên cạnh bản kê cố định. Cả hai mã băm trỏ đến
 cùng dãy byte đã ký. Chỉ các đèn trong danh sách nhận 10.000 điểm cơ bản.
 Bản kê giữ 1.000 điểm cơ bản. Không ghi lên Stable hoặc CDN.
