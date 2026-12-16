@@ -6723,6 +6723,69 @@ trong khi các binary test đã thay vào file cài đặt vẫn còn, nên hãy
 `--lock-session`, hoặc `LAMP_LOCK_HOLDER` và `LAMP_LOCK_SESSION`):
 [tools/played/README.md](../../tools/played/README.md#the-work-records-row-7930-part-1).
 
+## Các bước của brain trên bus (`brain/turn`, `brain/reply`, `tasks/run`, #10724 bước 3)
+
+`lamp-tasks serve` chép mỗi bước giữa đèn và brain lên ba topic sự kiện,
+luôn bật (không có công tắc), bên cạnh đường truyền riêng của bước đó, vẫn
+giữ nguyên (`crates/tasks/src/brain_bus.rs`):
+
+- `brain/turn`: mỗi lượt một engine trực tiếp nhận (OpenClaw, Hermes, Codex,
+  Claude Code: việc nói, `do.task` của kỹ năng, một lần make; sau khi
+  `Direct::hand_over` gửi xong), và mỗi lần lamp-tasks chạy `harness new`,
+  `harness reply` hoặc `harness close`.
+- `brain/reply`: kết thúc của mỗi lượt trực tiếp như engine báo
+  (`Direct::after_wait`: answered, failed, aborted, stopped, lost; kết thúc
+  do chính lamp-tasks tạo ra, như huỷ, hết hạn hay đổi agent, không phải lời
+  trả lời của brain nên không được chép), và mỗi lần đọc `harness show` hoặc
+  `harness wait` (kèm id agent khi lệnh nêu một agent).
+- `tasks/run`: mỗi bước của một lượt trực tiếp (pha mới, công cụ bắt đầu
+  hoặc xong, số công cụ đã xong; chỉ có chữ mới thì không tính là bước), và
+  mỗi sự kiện `harness watch`.
+
+Các bước Harness là bước của chính đèn (phán quyết c7728352461 của Lead):
+những gì chạy trong phiên của máy tính không được chép. Nội dung chỉ là số,
+id và mã ([`BrainTurn`, `BrainReply`, `TaskRun`](../msgs.md)): không bao giờ
+có lời giao hay lời trả lời, cũng không có đối số của công cụ (phán quyết 2
+của Lead trên #10724).
+
+**Không bao giờ nằm trên đường của lượt.** Mỗi bước chỉ thử đưa vào một
+hàng đợi 64 bản (`try_send`) sau khi bước đã xảy ra; một luồng worker, khởi
+động khi `serve` bắt đầu, giữ ba publisher và làm mọi lần ghi. Hàng đợi đầy,
+bus chậm hoặc không có bus (worker chưa chạy) thì bản chép bị bỏ và không bao
+giờ chờ (worker ghi số bản bị bỏ vào journal vào giây yên đầu tiên sau khi số đó đổi): lượt vẫn được giao và trả lời như trước
+(`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
+Khai báo topic lỗi lúc khởi động thì tắt các bản chép, phần vẫn chạy.
+
+## Biên nhận và cấu hình của brain trên bus (#10724 bước 4-6)
+
+Cùng hàng đợi và worker đó cũng mang, luôn bật (không có công tắc):
+
+- `brain/calls`: mỗi lần chạy skill được khởi động trên `start.sock`
+  (`Server::one`, báo khi kết nối kết thúc: `refused`, `claimed` hoặc
+  `started`, bên gọi theo unit của nó), mỗi `harness ps`, `harness machines`
+  và `harness login` lamp-tasks chạy (trạng thái và mức sẵn sàng), và mỗi lần
+  ghi file engine của các máy tính (`targets.engines.json`). lamp-skills báo
+  mỗi lần brain gọi công cụ skill trên `call.sock` của nó trên cùng topic.
+- `brain/cut`: mỗi lệnh dừng gửi tới lượt chạy của một engine trực tiếp
+  (người dùng dừng, huỷ, lượt bị kẹt, đổi agent), sau khi engine trả lời.
+- `tasks/approvals`: mỗi lời hỏi phê duyệt exec mà fence policy đã quyết cho
+  OpenClaw hoặc Hermes: `allow_once` hoặc `deny`, không bao giờ kèm lệnh. Nó
+  được báo lúc quyết định, trước khi câu trả lời gửi tới engine, nên một câu
+  trả lời engine không nhận được vẫn đọc là đã quyết. Lời hỏi phê duyệt plugin
+  của OpenClaw, do session gateway tự từ chối không qua policy, không được báo.
+- `brain/config`, một giá trị giữ lại: file cấu hình, hướng dẫn
+  (`AGENTS.md`), thư mục skills và thư mục bộ nhớ của từng engine theo đường
+  dẫn (có hay không, kích thước, lần đổi cuối), store của lamp-tasks và số
+  bản sao bị mất. Worker xem các file (stat và đếm mục trong thư mục) lúc
+  khởi động và mỗi 30 giây, chỉ đăng khi file hoặc store thay đổi (số bản
+  sao bị mất đi kèm), và ghi lại ở lần xem sau nếu lần ghi trước thất bại;
+  không bao giờ nằm trên đường đi của một lượt.
+
+lamp-cloud báo mỗi lần gọi model và tìm kiếm mà forwarder của nó đã trả lời
+trên `cloud/model_calls` (route, mã trạng thái, số byte, thời gian; không bao
+giờ có body, câu truy vấn hay token), từ một hàng đợi riêng cùng dạng
+(`pai_ipc::receipts`). Mọi payload chỉ là mã, số và đường dẫn.
+
 ## Các bước của agent (`tasks/step`, #7267, khi lamp-peek ở chế độ monitor (`peek/monitor`))
 
 Khi một việc do lamp-tasks giao cho OpenClaw của chính đèn đang được theo
@@ -6865,6 +6928,50 @@ Fixture `crates/tasks/tests/fixtures/openclaw-session-research.jsonl` có
 mỗi dòng là một `event_json`, mọi chữ đều là chữ bịa ra. Test nạp nó vào một
 database SQLite có các bảng của OpenClaw. Đây là bản tạm (placeholder) cho
 tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
+
+## Dữ liệu của brain trên bus (#10724, bước 1-2)
+
+Với `lamp-tasks serve --progress` (bật trong unit sản phẩm), như
+`tasks/status`, có thêm hai topic mang dữ liệu của brain, chỉ có id, số và
+tên trong danh sách cố định, không bao giờ có lời của việc, của câu trả lời
+hay của lỗi gateway (quyết định của Lead trên #10724: không có lời trên
+topic của brain):
+
+- **`tasks/engines`** (`TaskEngines`, latest, bước 1): engine được chọn
+  (`default`, agent mặc định của đèn lúc này: lựa chọn của chủ trong app,
+  nếu không thì của bản build, như lần đọc gần nhất; vắng cho đến khi đọc được) và, với mỗi engine có
+  phiên trực tiếp trong lamp-tasks (OpenClaw, Hermes, Codex, Claude Code,
+  theo thứ tự đó, chỉ những engine đã dựng phiên), sức khoẻ và độ sẵn sàng:
+  `ready`, và khi chưa sẵn sàng thì `why` (`not_ready`, `refused`, `lost`,
+  `timed_out`, `busy`, `resetting`, `other`: `pai_agent_gateway::Error`
+  của phiên thành một mã, `direct::not_ready_code`) và `since_unix_ms` (lúc bắt
+  đầu đổi agent, lúc thấy chưa sẵn sàng, hoặc lúc bắt đầu reset); cả hai
+  vắng trước lần nhìn đầu tiên. Đang đổi agent thì đọc là chưa sẵn sàng. Vòng
+  chính của lamp-tasks đọc mỗi 250 ms (`ENGINES_LOOK_EVERY`,
+  `direct::engines_now`: trạng thái phiên trong bộ nhớ, và agent mặc định
+  như lần nhìn đổi agent đọc gần nhất, mỗi giây; không đọc file nào) và chỉ publish khi có thay đổi: một giá trị lúc
+  khởi động, rồi một cho mỗi thay đổi.
+- **`brain/events`** (`BrainEvent`, event, bước 2): với mỗi việc trong
+  store có revision thay đổi (trạng thái giao việc đổi, một kết quả được
+  giữ, hoặc bất cứ gì khác của nó đổi), một message: store, số của việc,
+  engine, revision của store lúc nó đổi, trạng thái giao việc (`prepared`
+  … `invalidated`) và kết quả mới nhất được giữ (`observation`,
+  `AgentState` của agent trong đó, và kích thước câu trả lời theo byte).
+  Mọi việc lúc lamp-tasks khởi động, rồi một lần cho mỗi thay đổi
+  (`publish_brain_events`; cái publish lỗi được thử lại sau ít nhất 250 ms,
+  `ENGINES_LOOK_EVERY`). Giọng
+  nói đọc tin của nó ngay khi nhận mỗi message, thay cho lần đọc mỗi 10 giây
+  khi topic đang live (có publisher sống và subscription của giọng nói đang
+  đọc, nhìn mỗi giây); sau một lần đọc như vậy (hoặc lần đọc đầu tiên), nó còn đọc ở mỗi lượt 10 giây
+  trong 30 giây (`EVENT_FOLLOW`), để đọc lại một lần đọc bị lỗi hoặc một
+  thay đổi chạy đua với nó. Không có việc nào thay đổi thì không đọc gì.
+  Một message bus làm rơi của subscription này cũng đánh thức lần đọc.
+  Publisher mất (lamp-tasks dừng hoặc đang khởi động lại) thì giọng nói đọc
+  ngay và quay lại đọc mỗi 10 giây. Lời vẫn nằm trên socket của phần tasks.
+- **Không kỹ năng nào được đọc:** cả hai topic nằm trong `NEVER_READ` của
+  `lamp-skills` ([skills_vi.md](skills_vi.md)). Các engine và việc giao cho
+  chúng là trạng thái brain của chủ, và kỹ năng nào có lần chạy giao việc cho
+  brain sẽ bị chính lần giao việc và kết quả của nó trên `brain/events` đánh thức.
 
 ## Việc từ kit và lời báo của sản phẩm (#9419, TEAM-2)
 

@@ -25,7 +25,8 @@ use pai_ipc::{
     caller::Caller,
 };
 use pai_msgs::{
-    ActionOutcome, ActionReason, ActionServer, Diagnostic, Level, TaskStatus, TaskStep,
+    ActionOutcome, ActionReason, ActionServer, BrainEvent, Diagnostic, Level, TaskEngines,
+    TaskStatus, TaskStep,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde::Deserialize;
@@ -2070,6 +2071,9 @@ struct Report {
     /// Their prompts as handed over, by task number, for each one's step 0
     /// (#9211); empty while steps are not read.
     prompts: BTreeMap<u64, String>,
+    /// Each task's hand-over and newest result, without words, for
+    /// `brain/events` (#10724 step 2, [`Engine::brain_events`]).
+    brain: Vec<BrainEvent>,
 }
 /// What `serve --set-up-later` last found.
 #[derive(Clone, Copy, Default)]
@@ -3830,6 +3834,7 @@ fn owner<C: Clock>(
             set_up,
             watched,
             prompts,
+            brain: engine.brain_events(),
         };
     }
     Ok(())
@@ -4916,6 +4921,17 @@ fn keep_engines(targets: &Path, known: &Known, said: &mut String, targets_due: &
             Ok(written) => {
                 if written.changed {
                     *targets_due = Instant::now();
+                    // The computers' engines, read from the machines: said
+                    // on `brain/calls` with the file's size (#10724 step 6).
+                    let bytes = std::fs::metadata(engines_path(targets)).map_or(0, |m| m.len());
+                    crate::brain_bus::call(
+                        pai_msgs::BrainCallKind::HarnessEngines,
+                        "tasks",
+                        "written",
+                        0,
+                        bytes as usize,
+                        Duration::ZERO,
+                    );
                 }
                 written.said
             }
@@ -5695,7 +5711,35 @@ fn random_id() -> io::Result<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64) {
+/// How often lamp-tasks' main loop reads its engines' readiness for
+/// `tasks/engines` (#10724): no file read ([`crate::direct::engines_now`]);
+/// published only on a change.
+pub const ENGINES_LOOK_EVERY: Duration = Duration::from_millis(250);
+
+/// Publishes on `brain/events` each task in `now` whose revision is not the
+/// one `said` last published (#10724 step 2), and keeps `said` to the tasks
+/// in `now`. One that failed to publish is tried again at a later pass.
+fn publish_brain_events(
+    out: &mut Publisher,
+    now: &[BrainEvent],
+    said: &mut BTreeMap<(String, u64), u64>,
+    errors: &mut u64,
+) {
+    let mut kept = BTreeMap::new();
+    for event in now {
+        let key = (event.store_id.clone(), event.task);
+        let before = *errors;
+        if said.get(&key) != Some(&event.revision) {
+            publish(out, event, errors);
+        }
+        if *errors == before {
+            kept.insert(key, event.revision);
+        }
+    }
+    *said = kept;
+}
+
+pub(crate) fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, errors: &mut u64) {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
     let at_us = (now.tv_sec.max(0) as u64)
         .saturating_mul(1_000_000)
@@ -6391,6 +6435,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
         set_up: None,
         watched: Vec::new(),
         prompts: BTreeMap::new(),
+        brain: Vec::new(),
     }));
     let (public, _public_binding) = bind(&config.socket)?;
     let (trusted, _trusted_binding) = bind(&config.voice_socket)?;
@@ -6407,8 +6452,32 @@ fn serve_with_port<C: Clock, A: Adapter>(
         None => None,
     };
     let bus = Bus::new(&config.bus_root)?;
+    // The brain's hops mirrored on the bus (#10724 step 3), off every
+    // turn's path: a failure here leaves them off, never the part.
+    if let Err(error) = crate::brain_bus::start(&bus, &config.dir) {
+        eprintln!("tasks: brain mirrors off: {error}");
+    }
     let mut diagnostic =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), "tasks")?;
+    // The brain's data on the bus (#10724), with `--progress` as
+    // `tasks/status`: the lamp's own engines' health, readiness and the
+    // engine choice, on each change (step 1); each task's hand-over and
+    // newest result, the voice's cue to read its news at once (step 2).
+    // Ids, numbers and fixed lists only, never words.
+    let mut engines_out = if config.progress {
+        Some(bus.publisher_declared(TaskEngines::TOPIC, &TaskEngines::declaration(), "tasks")?)
+    } else {
+        None
+    };
+    let mut brain_out = if config.progress {
+        Some(bus.publisher_declared(BrainEvent::TOPIC, &BrainEvent::declaration(), "tasks")?)
+    } else {
+        None
+    };
+    let mut engines_said: Option<TaskEngines> = None;
+    let mut engines_looked: Option<Instant> = None;
+    let mut brain_said: BTreeMap<(String, u64), u64> = BTreeMap::new();
+    let mut brain_retry_at: Option<Instant> = None;
     // Without `--progress` the topic is not touched at all.
     let mut status_out = if config.progress {
         // A skill's runs beside it (#7873): `tasks/status` lists only the
@@ -6731,6 +6800,29 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 publish(out, status.as_ref(), &mut errors);
                 status_published = *number;
             }
+            if let Some(out) = engines_out.as_mut()
+                && engines_looked.is_none_or(|at| at.elapsed() >= ENGINES_LOOK_EVERY)
+            {
+                engines_looked = Some(Instant::now());
+                let now = crate::direct::engines_now();
+                let before = errors;
+                if engines_said.as_ref() != Some(&now) {
+                    publish(out, &now, &mut errors);
+                    // Kept only once published: a failed one is tried again.
+                    if errors == before {
+                        engines_said = Some(now);
+                    }
+                }
+            }
+            // A failed publish is tried again, but not before
+            // `ENGINES_LOOK_EVERY`: never at each 5 ms pass.
+            if let Some(out) = brain_out.as_mut()
+                && brain_retry_at.is_none_or(|at| Instant::now() >= at)
+            {
+                let before = errors;
+                publish_brain_events(out, &report.brain, &mut brain_said, &mut errors);
+                brain_retry_at = (errors != before).then(|| Instant::now() + ENGINES_LOOK_EVERY);
+            }
             let ready = report.updated.elapsed() <= STALE_AFTER
                 && !owner.is_finished()
                 && !cli.is_finished();
@@ -6863,6 +6955,15 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     && out.alive().is_err()
                 {
                     errors = errors.saturating_add(1);
+                }
+                // So do the brain's (#10724).
+                for out in [engines_out.as_mut(), brain_out.as_mut()]
+                    .into_iter()
+                    .flatten()
+                {
+                    if out.alive().is_err() {
+                        errors = errors.saturating_add(1);
+                    }
                 }
                 last_publish = Some(Instant::now());
                 last_ready = Some(ready);

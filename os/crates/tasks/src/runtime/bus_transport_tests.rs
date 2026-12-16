@@ -53,6 +53,7 @@ fn fixture(bus: &Bus) -> (Bridge, Mutex<Report>) {
         set_up: None,
         watched: vec![],
         prompts: BTreeMap::new(),
+        brain: Vec::new(),
     });
     (bridge, current)
 }

@@ -333,7 +333,16 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             if let Ok(path) = std::env::var(DESK_GATEWAY_TOKEN) {
                 cfg.token_path = path.into();
             }
-            Some(Box::new(pai_agent_gateway::openclaw::Session::new(cfg)))
+            // The fence policy as it is, each answer said on
+            // `tasks/approvals` (#10724 step 5).
+            let policy = crate::brain_bus::said_policy(
+                engine,
+                pai_agent_gateway::openclaw::fence_policy(cfg.fence.clone()),
+                pai_agent_gateway::openclaw::Decision::AllowOnce,
+            );
+            Some(Box::new(
+                pai_agent_gateway::openclaw::Session::new(cfg).with_policy(policy),
+            ))
         }
         EngineKind::Hermes => {
             let cfg = pai_agent_gateway::hermes::Config {
@@ -341,7 +350,14 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
                 key_path: HERMES_KEY_PATH.into(),
                 ..pai_agent_gateway::hermes::Config::default()
             };
-            Some(Box::new(pai_agent_gateway::hermes::Session::new(cfg)))
+            let policy = crate::brain_bus::said_policy(
+                engine,
+                pai_agent_gateway::hermes::fence_policy(cfg.fence.clone()),
+                pai_agent_gateway::hermes::Decision::Once,
+            );
+            Some(Box::new(
+                pai_agent_gateway::hermes::Session::new(cfg).with_policy(policy),
+            ))
         }
         // Every turn, a spoken one too, only while the agent's program is
         // lamp-update's namespaced one ([`fenced_here`]): never ready
@@ -728,6 +744,9 @@ struct Inner {
     ready: bool,
     not_ready_since: Option<Instant>,
     not_ready_why: String,
+    /// [`Self::not_ready_why`] as a code from a fixed list, for
+    /// `tasks/engines` ([`Direct::readiness`], #10724).
+    not_ready_code: Option<pai_msgs::EngineNotReady>,
     told_getting_ready: bool,
     /// Waiters on readiness now (`Direct::wait_ready`).
     waiting_ready: u32,
@@ -998,6 +1017,38 @@ impl Direct {
         self.lock().switch_since.is_some()
     }
 
+    /// This engine's health and readiness for `tasks/engines` (#10724):
+    /// ready, or why not and since when. A reset of the kept session
+    /// running is not ready ([`RESETTING_WHY`]): no turn is sent until it
+    /// ends. Never the gateway's words: a code from a fixed list.
+    pub fn readiness(&self) -> pai_msgs::EngineReadiness {
+        let inner = self.lock();
+        let (ready, why, since) = match inner.resetting_since {
+            Some(since) => (
+                false,
+                Some(pai_msgs::EngineNotReady::Resetting),
+                Some(since),
+            ),
+            None if inner.ready && inner.switch_since.is_none() => (true, None, None),
+            // Before its first look (a waiter may have set the time): no
+            // why, so no since either.
+            None => (
+                false,
+                inner.not_ready_code,
+                inner
+                    .switch_since
+                    .or(inner.not_ready_since)
+                    .filter(|_| inner.not_ready_code.is_some()),
+            ),
+        };
+        pai_msgs::EngineReadiness {
+            engine: self.engine.bus_name(),
+            ready,
+            why,
+            since_unix_ms: since.and_then(wall_ms),
+        }
+    }
+
     /// Whether this session's gateway is not serving now, for the app
     /// (#9210, [`gateway_said`]): `None` while it answers ready and no
     /// switch is under way; else `Some` of since when, the switch's start
@@ -1028,6 +1079,7 @@ impl Direct {
             "{}'s gateway is starting after the agent switch",
             label(self.engine)
         );
+        inner.not_ready_code = Some(pai_msgs::EngineNotReady::NotReady);
         inner.switch_since = Some(Instant::now());
         drop(inner);
         self.changed.notify_all();
@@ -1046,7 +1098,7 @@ impl Direct {
         let mut names = Vec::new();
         for run in inner.runs.iter_mut().filter(|run| run.end.is_none()) {
             if let Some(id) = run.run.clone() {
-                aborts.push(id);
+                aborts.push((run.agent.clone(), id));
             }
             run.end = Some(End::Failed(SWITCHED.into()));
             names.push(run.name.clone());
@@ -1065,8 +1117,12 @@ impl Direct {
             let spawned = std::thread::Builder::new()
                 .name(format!("{}-switch", self.engine.argument()))
                 .spawn(move || {
-                    for run in aborts {
-                        if let Err(error) = me.session().abort(&run) {
+                    for (agent, run) in aborts {
+                        let began = Instant::now();
+                        let aborted = me.session().abort(&run);
+                        let took = began.elapsed();
+                        crate::brain_bus::cut(me.engine, &agent, "switch", &aborted, took);
+                        if let Err(error) = aborted {
                             eprintln!(
                                 "tasks: direct: run {} not aborted at the agent switch: {error}",
                                 run.0
@@ -1245,7 +1301,11 @@ impl Direct {
                         matches!(waited, Err(Error::TimedOut)) && self.is_stuck(progress.as_ref());
                     if stuck {
                         // Best effort: the run ends here whatever the abort.
-                        if let Err(error) = session.abort(&run) {
+                        let began = Instant::now();
+                        let aborted = session.abort(&run);
+                        let took = began.elapsed();
+                        crate::brain_bus::cut(self.engine, &agent, "stuck", &aborted, took);
+                        if let Err(error) = aborted {
                             eprintln!("tasks: direct: stuck run {} not aborted: {error}", run.0);
                         }
                     }
@@ -1423,6 +1483,7 @@ impl Direct {
         inner.ready = false;
         inner.not_ready_since.get_or_insert_with(Instant::now);
         inner.not_ready_why = error.to_string();
+        inner.not_ready_code = Some(not_ready_code(error));
         let waiting = inner.waiting();
         let tell = self.tell_due(&mut inner);
         drop(inner);
@@ -1749,7 +1810,7 @@ impl Direct {
                 }
                 drop(inner);
                 if let Some(run) = cancelled
-                    && let Err(error) = self.session().abort(&run)
+                    && let Err(error) = self.cut(agent, &run, "cancel")
                 {
                     eprintln!("tasks: direct: run {} not aborted: {error}", run.0);
                 }
@@ -1766,6 +1827,13 @@ impl Direct {
                     turn.task_id,
                     began.elapsed().as_millis(),
                     crate::one_session::nth(turns)
+                );
+                crate::brain_bus::turn(
+                    self.engine,
+                    agent,
+                    turn.kind,
+                    turn.message.len(),
+                    began.elapsed(),
                 );
             }
             Err(error) => self.send_failed(agent, &turn.task_id, error),
@@ -2102,22 +2170,61 @@ impl Direct {
             }
             Err(error) => Some((End::Failed(error.to_string()), None)),
         };
+        // Its copy on the bus (`brain_bus`), told once the lock is let go: a
+        // queue tried, never waited on. Only an end its engine told is the
+        // brain's reply; an end the lamp makes itself (a cancel, an expiry,
+        // a switch) is not copied.
+        enum Told {
+            Reply(TurnKind, &'static str, usize, Duration, u32),
+            Run(TurnKind, Progress),
+        }
+        let mut told = None;
         if let Some(run) = inner.find_mut(agent) {
+            let kind = run.kind;
             match ended {
                 Some((end, last)) => {
+                    let (outcome, bytes) = match &end {
+                        End::Answered(text) => ("answered", text.len()),
+                        End::Failed(why) if why == pai_agent_gateway::DROPPED => ("lost", 0),
+                        End::Failed(_) => ("failed", 0),
+                        End::Aborted => ("aborted", 0),
+                        End::Stopped => ("stopped", 0),
+                        End::Abandoned => ("abandoned", 0),
+                    };
                     run.progress = last.or(progress).or(run.progress.take());
+                    let took = run
+                        .sent_at
+                        .and_then(|at| at.elapsed().ok())
+                        .unwrap_or_default();
+                    let tools = run
+                        .progress
+                        .as_ref()
+                        .map_or(0, |progress| progress.tools_done);
+                    told = Some(Told::Reply(kind, outcome, bytes, took, tools));
                     // A cancel's end stays the one told.
                     run.end.get_or_insert(end);
                 }
                 None => {
-                    if progress.is_some() {
-                        run.progress = progress;
+                    if let Some(progress) = progress {
+                        if crate::brain_bus::run_changed(run.progress.as_ref(), &progress) {
+                            told = Some(Told::Run(kind, progress.clone()));
+                        }
+                        run.progress = Some(progress);
                     }
                 }
             }
         }
         drop(inner);
         self.changed.notify_all();
+        match told {
+            Some(Told::Reply(kind, outcome, bytes, took, tools)) => {
+                crate::brain_bus::reply(self.engine, agent, kind, outcome, bytes, took, tools)
+            }
+            Some(Told::Run(kind, progress)) => {
+                crate::brain_bus::run(self.engine, agent, kind, &progress)
+            }
+            None => {}
+        }
     }
 
     /// Ends `agent`'s turn: dropped from the queue, or aborted on the
@@ -2135,7 +2242,7 @@ impl Direct {
             }
         };
         if let Some(run) = run
-            && let Err(error) = self.session().abort(&run)
+            && let Err(error) = self.cut(agent, &run, "cancel")
         {
             eprintln!(
                 "tasks: direct: cancelled run {} not aborted on the gateway: {error}",
@@ -2306,6 +2413,15 @@ impl Direct {
         Stop::Unconfirmed
     }
 
+    /// `agent`'s `run` aborted on the session, the abort said on
+    /// `brain/cut` with `reason` once answered.
+    fn cut(&self, agent: &str, run: &RunId, reason: &'static str) -> Result<(), Error> {
+        let began = Instant::now();
+        let aborted = self.session().abort(run);
+        crate::brain_bus::cut(self.engine, agent, reason, &aborted, began.elapsed());
+        aborted
+    }
+
     /// The abort of `run` for the person's stop of `agent`'s turn, on the
     /// session: whether the gateway took it is kept before the session is
     /// let go, so the pump (waiting on the session) reads the run's end
@@ -2316,7 +2432,9 @@ impl Direct {
         let mut session = self.session();
         self.lock().stops_waiting -= 1;
         self.changed.notify_all();
+        let began = Instant::now();
         let aborted = session.abort(run);
+        crate::brain_bus::cut(self.engine, agent, "stop", &aborted, began.elapsed());
         self.stop_answered(agent, !refused(&aborted));
         drop(session);
         self.changed.notify_all();
@@ -2900,6 +3018,20 @@ fn last_default_swap(now: Option<EngineKind>) -> Option<Option<EngineKind>> {
         .replace(now)
 }
 
+/// The default [`switch_check`] last saw, without reading it again.
+#[cfg(not(test))]
+fn last_default() -> Option<EngineKind> {
+    LAST_DEFAULT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .flatten()
+}
+
+#[cfg(test)]
+fn last_default() -> Option<EngineKind> {
+    TEST_LAST_DEFAULT.with(std::cell::Cell::get).flatten()
+}
+
 #[cfg(test)]
 thread_local! {
     /// A test's last default seen by [`switch_check`], on its thread only.
@@ -3016,6 +3148,30 @@ fn wall_ms(at: Instant) -> Option<u64> {
         None => wall.checked_sub(mono.duration_since(at))?,
     };
     unix_ms(wall)
+}
+
+/// The lamp's own engines now, for `tasks/engines` (#10724 step 1): the
+/// engine choice (the lamp's default agent as [`switch_check`] last read
+/// it, each [`SWITCH_LOOK_EVERY`]: no file is read here) and each direct
+/// session's health and readiness ([`Direct::readiness`], in memory).
+pub fn engines_now() -> pai_msgs::TaskEngines {
+    pai_msgs::TaskEngines {
+        default: last_default().map(EngineKind::bus_name),
+        engines: lamps().iter().map(|direct| direct.readiness()).collect(),
+    }
+}
+
+/// A gateway's error as a code from a fixed list, never its words.
+fn not_ready_code(error: &Error) -> pai_msgs::EngineNotReady {
+    use pai_msgs::EngineNotReady as Why;
+    match error {
+        Error::NotReady(_) => Why::NotReady,
+        Error::Refused(_) => Why::Refused,
+        Error::Lost(_) => Why::Lost,
+        Error::TimedOut => Why::TimedOut,
+        Error::Busy(_) => Why::Busy,
+        Error::UnknownRun(_) | Error::Unsupported(_) => Why::Other,
+    }
 }
 
 /// Whether `engine` is the lamp's default now, or none is read.

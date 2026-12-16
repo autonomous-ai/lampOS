@@ -30,6 +30,7 @@ mod clock;
 pub mod log_relay;
 pub mod monitor;
 pub mod private_store;
+pub mod receipts;
 pub mod service_call;
 mod wait;
 pub use clock::clock_synced;

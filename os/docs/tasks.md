@@ -8016,7 +8016,18 @@ used only to say it.
   task stays listed for 2 minutes and wakes the reader once, by store, task
   and when it settled). That needs the bus and `lamp-tasks serve
   --progress`, which publishes the topic; without either it reads every
-  10 s as before, and says so in the journal if the bus cannot be had. It
+  10 s as before, and says so in the journal if the bus cannot be had.
+  Since #10724 step 2 the ten-second read is off while `brain/events` is
+  live (a live publisher, `lamp-tasks serve --progress`, and the voice's
+  subscription reading, looked at each second): the tasks part is read at
+  the voice's start, at once on each `brain/events` message (a task's
+  store revision moved: its hand-over, a new result kept, or anything
+  else of it, [Brain data on the
+  bus](#brain-data-on-the-bus-10724-steps-1-2)), and at each 10 s pass for
+  30 s after such a read or the first (`EVENT_FOLLOW`: a read that failed, or a change
+  racing it, is read again). With nothing handed over changing, nothing is
+  read. The publisher gone (lamp-tasks stopped or restarting) wakes the
+  reader at once and puts it back on its 10 s timer. It
   offers the newest
   settled observation of each task, if it was seen in this boot within the
   last 12 hours and has not been told. The coordinator tells it as a turn the
@@ -10993,6 +11004,75 @@ one; `--lock-holder` and `--lock-session`, or `LAMP_LOCK_HOLDER` and
 `LAMP_LOCK_SESSION`, required):
 [tools/played/README.md](../tools/played/README.md#the-work-records-row-7930-part-1).
 
+### The brain's hops on the bus (`brain/turn`, `brain/reply`, `tasks/run`, #10724 step 3)
+
+`lamp-tasks serve` copies each hop between the lamp and its brain onto three
+event topics, always (no switch), beside the hop's own transport, which
+stays (`crates/tasks/src/brain_bus.rs`):
+
+- `brain/turn`: each turn a direct engine took (OpenClaw, Hermes, Codex,
+  Claude Code: a spoken task, a skill's `do.task`, a make; after
+  `Direct::hand_over`'s send), and each `harness new`, `harness reply` or
+  `harness close` lamp-tasks ran.
+- `brain/reply`: each direct turn's end as its engine told it
+  (`Direct::after_wait`: answered, failed, aborted, stopped, lost; an end
+  lamp-tasks makes itself, a cancel, an expiry or a switch, is not the
+  brain's reply and is not copied), and each `harness show` or
+  `harness wait` read (with its agent id when it names one).
+- `tasks/run`: each step of a direct run (a new phase, a tool started or
+  finished, tools done; a new text alone is no step), and each
+  `harness watch` event.
+
+The Harness hops are the lamp's own (the Lead's ruling c7728352461): what
+runs inside the computer's session is not copied. Payloads are numbers, ids
+and codes ([`BrainTurn`, `BrainReply`, `TaskRun`](msgs.md)): never the words
+handed over or answered, nor a tool's arguments (the Lead's ruling 2 on
+#10724).
+
+**Never on a turn's path.** A hop only tries a 64-copy queue (`try_send`)
+after it happened; one worker thread, started at `serve`'s start, owns the
+three publishers and does every write. A full queue, a slow bus or none
+(the worker not started) drops the copy and never waits (the worker says
+the dropped count in the journal at the next quiet second after it changes): the turn is handed over
+and answered as before
+(`a_stalled_bus_never_holds_a_turn`, `a_stalled_or_gone_worker_never_blocks_a_hop`).
+A failure to declare the topics at start leaves the mirrors off and the
+part running.
+
+### Receipts and the brain's setup on the bus (#10724 steps 4-6)
+
+The same queue and worker also carry, always (no switch):
+
+- `brain/calls`: a skill's run started on `start.sock` (`Server::one`, said
+  as the connection ends: `refused`, `claimed` or `started`, its caller by
+  its unit), each `harness ps`, `harness machines` and `harness login`
+  lamp-tasks ran (status and readiness), and each write of the computers'
+  engines file (`targets.engines.json`). lamp-skills says each brain's skill
+  call on its `call.sock` on the same topic ([skills.md](skills.md)).
+- `brain/cut`: each abort sent to a direct engine's run (a person's stop, a
+  cancel, a stuck run, an agent switch), once the engine answered
+  (`a_stop_is_said_on_brain_cut`).
+- `tasks/approvals`: each exec approval prompt the fence policy decided
+  for OpenClaw or Hermes: `allow_once` or `deny`, never the command
+  (`an_approval_answered_is_said_on_tasks_approvals`). It is said as the
+  decision is made, before the answer is sent to the engine, so an answer
+  the engine then fails to take still reads decided. OpenClaw's plugin
+  approval prompts, which its gateway session denies itself without the
+  policy, are not said.
+- `brain/config`, a kept value: each engine's settings file, guidance,
+  skills folder and memory folder by their paths (there, size, last
+  change), lamp-tasks' store and the copies lost. The worker looks at the
+  files at its start and every 30 s and publishes only a change of the
+  files or the store (the loss counts ride along with it), and a write
+  that failed is tried again at the next look; a look is
+  a few `stat`s and the folders' entries counted, never on a turn's path.
+
+lamp-cloud says each model call and search its forwarder answered on
+`cloud/model_calls` (its route, status, bytes and time; never a body, a
+query or a token), from a queue of its own of the same shape
+(`pai_ipc::receipts`). Every payload is codes, numbers and paths
+(`no_receipt_carries_free_text`).
+
 ### An agent's steps (`tasks/step`, #7267, monitor mode only)
 
 While a task lamp-tasks started on the lamp's own OpenClaw is watched,
@@ -11246,6 +11326,46 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 
 In `lamp-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`
 refuses a skill that lists `tasks/step`. Not tried on a lamp.
+
+## Brain data on the bus (#10724, steps 1-2)
+
+With `lamp-tasks serve --progress` (on in the product unit), as
+`tasks/status`, two more topics carry the brain's data, ids, numbers and
+names from fixed lists only, never a word of a task, an answer or a
+gateway's error (the Lead's ruling on #10724: no words on brain topics):
+
+- **`tasks/engines`** (`TaskEngines`, latest, step 1): the engine choice
+  (`default`, the lamp's default agent now: the owner's choice in the app,
+  else the build's, as last read; absent until one is read) and, for each engine with a
+  direct session in lamp-tasks (OpenClaw, Hermes, Codex, Claude Code, in
+  that order, only those whose session is built), its health and
+  readiness: `ready`, and when not, `why` (`not_ready`, `refused`, `lost`,
+  `timed_out`, `busy`, `resetting`, `other`: the session's
+  `pai_agent_gateway::Error` as a code, `direct::not_ready_code`) and
+  `since_unix_ms` (the agent switch's start, or when it was found not
+  ready, or the reset's start); both absent before its first look. An agent switch
+  under way reads not ready. lamp-tasks' main loop reads it every 250 ms
+  (`ENGINES_LOOK_EVERY`, `direct::engines_now`: the sessions' state in
+  memory, and the default as the agent switch's look last read it, once a
+  second; no file is read) and publishes only when it changed: a value at
+  start, then one per change.
+- **`brain/events`** (`BrainEvent`, event, step 2): for each task in the
+  store whose revision moved (its hand-over's state changed, a result was
+  kept, or anything else of it changed), one message: the store, the
+  task's number, its engine, the store's revision at its change, its
+  hand-over (`prepared` … `invalidated`) and its newest result kept
+  (`observation`, the agent's `AgentState` in it, and the answer's size
+  in bytes). Every task at lamp-tasks' start, then once each change
+  (`publish_brain_events`; one that failed to publish is tried again no
+  sooner than 250 ms later, `ENGINES_LOOK_EVERY`). The voice reads its news at once on each
+  ([Telling](#the-lamp-as-chief-of-staff-watching-and-telling-2026-10-15)),
+  in place of its ten-second read while the topic is live; a message the
+  bus dropped for it wakes the read too. The words stay on the tasks
+  part's socket.
+- **Never a skill's:** both topics are in `lamp-skills`' `NEVER_READ`
+  ([skills.md](skills.md)). The engines and the tasks handed to them are
+  the owner's brain state, and a skill whose run hands work to a brain
+  would be woken by its own hand-over and result on `brain/events`.
 
 ## The voice's side of progress news (#752)
 
