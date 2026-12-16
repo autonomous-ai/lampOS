@@ -86,8 +86,8 @@ fn generated(mut check: impl FnMut(&str, &[u8])) {
 
 const STABLE: &str = "tests/fixtures/21233";
 
-// Replay the reviewed name map on the historical inputs only. The old updater
-// units and recovery slices stay literal. Build all six agent layouts once.
+// Replay the reviewed name map on the historical inputs only. The updater
+// switches and recovery slices stay literal. Build all six agent layouts once.
 fn expected_files() -> &'static BTreeMap<String, String> {
     static FILES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
     FILES.get_or_init(|| {
@@ -113,19 +113,27 @@ for path in root.rglob('*.fixture'):
     folder, _, leaf = name.rpartition('/')
     text = path.read_bytes().decode()
     if folder.startswith('skills-'):
-        mapped = leaf in ('lamp-hermes-gateway.service', 'lamp-openclaw-gateway.service',
-                          'hermes-gateway-ns', 'claude-ns', 'codex-ns', 'openclaw', 'openclaw-ns')
+        mapped = True
     elif folder:
         mapped = folder in ('product', 'lamp-4ace', 'lamp-52e6') and not leaf.startswith('lamp-update')
     else:
         mapped = leaf in ('lampos.conf', 'exit-note.conf', 'sysstat.conf',
-                          'lamp-skill-start-dir.service', 'codex', 'claude')
+                          'lamp-skill-start-dir.service', 'codex', 'claude', 'hermes-run-env.sh')
+    if name == 'lamp-update-harness.service':
+        # Only the helper directory moves in this updater unit.
+        text = text.replace('/usr/local/lib/lampos', '/usr/local/lib/pai')
     if not mapped or (folder == 'product' and leaf in replay.retain):
         add(name, text)
     if mapped:
         source = 'os/deploy/' + name if folder else tool['PRODUCT'] + leaf
         target = replay.destination(source).rsplit('/', 1)[1]
-        add(folder + '/' + target if folder else target, replay.rewrite(source, text))
+        expected = replay.rewrite(source, text)
+        if folder.startswith('skills-'):
+            # These settings belong to the fixed updater and its launch protocol.
+            for key in ('HERMES_SKILLS', 'HERMES_GATEWAY', 'OPENCLAW_SKILLS',
+                        'OPENCLAW_GATEWAY', 'OPENCLAW_NPM_CI', 'SKILL_DEFAULT_AGENT'):
+                expected = expected.replace('PAI_' + key, 'LAMP_' + key)
+        add(folder + '/' + target if folder else target, expected)
 json.dump(files, sys.stdout)
 "#,
                 STABLE,
@@ -231,7 +239,7 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
 #[test]
 fn the_staged_python_tree_keeps_its_paths_and_bytes() {
     let root = tempfile::tempdir().unwrap();
-    let dir = root.path().join("usr/local/lib/lampos/sdk-python");
+    let dir = root.path().join("usr/local/lib/pai/sdk-python");
     fs::create_dir_all(dir.parent().unwrap()).unwrap();
     sdk_tree::write(root.path()).unwrap();
     assert!(sdk_tree::present(root.path()));
