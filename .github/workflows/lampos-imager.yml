@@ -1,0 +1,50 @@
+name: V2 image builder
+
+# The V2 builder survived the removal of the V1 CI workflow. Exercise it on
+# temporary files, without building an OS image, attaching a disk or publishing.
+on:
+  pull_request:
+    paths:
+      - 'robots/lamp/imager/**'
+      - '.github/workflows/lampos-imager.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'robots/lamp/imager/**'
+      - '.github/workflows/lampos-imager.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  imager:
+    name: Image builder — signatures · bootstrap · output
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: robots/lamp/imager
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Require image test tools, including e2fsprogs
+        run: python -B tests/check_imager_tools.py
+      - run: python -m pip install pytest
+      - name: Check shell syntax
+        run: |
+          for script in build-orangepi-v2.sh lib/*.sh tests/*.sh; do
+            bash -n "$script"
+          done
+          sh -n tests/test_v2_image_output.sh
+      - name: Signed bootstrap and output contracts
+        run: |
+          bash tests/test_lampos_envelope.sh
+          bash tests/test_lampos_image_bootstrap.sh
+          sh tests/test_v2_image_output.sh
+          bash tests/test_v2_image_inputs.sh
+      - name: Test tool checks, boot delay and ext4 resizing
+        run: python -B -m pytest tests -q

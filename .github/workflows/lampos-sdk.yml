@@ -13,6 +13,8 @@ on:
       - 'os/docs/skill-format*'
       - 'skills/**'
       - 'sdk/examples/**'
+      - 'sdk/agent-skill/**'
+      - 'sdk/mcp/**'
       - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sdk.yml'
   push:
@@ -27,6 +29,8 @@ on:
       - 'os/docs/skill-format*'
       - 'skills/**'
       - 'sdk/examples/**'
+      - 'sdk/agent-skill/**'
+      - 'sdk/mcp/**'
       - '!os/docs/**/*.md'
       - '.github/workflows/lampos-sdk.yml'
 

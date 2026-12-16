@@ -21,6 +21,8 @@ on:
       - 'os/tools/virtual-lamp/**'
       - 'os/tools/virtual-lamp-docker.sh'
       - 'os/tools/sim-control/**'
+      - 'os/crates/sim/src/audio.mjs'
+      - 'os/crates/body/fixtures/**'
       - 'os/crates/tasks/script-helper/**'
       - '.github/workflows/lampos-virtual-image.yml'
   workflow_dispatch:
