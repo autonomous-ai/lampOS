@@ -195,6 +195,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "fc539b0aabe4d4c15cdbda4cdf1d2296189d25b9b1416e88a9119ef5ca437a2d",
             "0f5fa3e077ad3022fb4fc76e3b2fe14d744ca9dfc1043f8f4d23db323cfd973c",
         )),
+        // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
+        // `trigger()` named, once).
+        "sdk-python/lampos/testing.py" => Some((
+            "d31cc3e84643974a284de97934d808750bb3f50ac0fd1709f894cddc23b4d04f",
+            "bb4586cb09bf8c363d242f63cfb6d379ba2ad5f56af96a2ef7f593a78e93f364",
+        )),
         // Prefer PAI account, store and token settings.
         "sdk-python/lampos/store.py" => Some((
             "6ae5028553340b6c6126045ca93816db8742f03ff6dbbe286a8afaf7fd47473d",
