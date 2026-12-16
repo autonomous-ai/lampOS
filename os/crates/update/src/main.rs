@@ -2046,22 +2046,39 @@ mod own_unit_line_tests {
     #[test]
     fn a_round_writes_itself_only_where_the_7071_sandbox_lets_it() {
         use pai_update::{added, install, manifest, own, product_skills, unit, writer_swap};
+        let grant = pai_update::migration::graph::PRODUCT_GRANT;
+        let mut effective = SANDBOX_7071.to_vec();
+        effective.extend(grant.lines());
+        for path in [
+            unit::RENAMED,
+            manifest::MODELS_ROOT,
+            manifest::STORE,
+            product_skills::FOLDER,
+            product_skills::ON,
+        ] {
+            assert!(!writable(&SANDBOX_7071, path), "{path}");
+            assert!(writable(&effective, path), "{path}");
+        }
         for path in [
             install::RECORDS,
             install::UNITS,
             added::UNITS,
             own::FOLDER,
             own::CURRENT,
-            manifest::MODELS_ROOT,
-            manifest::STORE,
+            "/opt/lampOS/models/",
+            "/var/lib/lampOS/skills",
+            "/var/lib/lampos-skills-state/on",
             unit::INSTALLED,
-            product_skills::FOLDER,
-            product_skills::ON,
             "/run/lampos-bus",
         ] {
             assert!(writable(&SANDBOX_7071, path), "{path}");
+            assert!(writable(&effective, path), "{path}");
         }
         for path in [
+            "/opt/pai-other",
+            "/var/lib/pai",
+            "/var/lib/pai/skills-dev",
+            "/var/lib/pai-skills-state-other",
             own::BACK,
             writer_swap::PREV,
             manifest::RESET_PLAN,
@@ -2072,6 +2089,7 @@ mod own_unit_line_tests {
             pai_msgs::FIRST_UPDATE_FILE,
         ] {
             assert!(!writable(&SANDBOX_7071, path), "{path}");
+            assert!(!writable(&effective, path), "{path}");
         }
         // OpenClaw's config (#7868): a round's check of its `gateway`
         // block only reads it; Harness's one-shot writes it.
@@ -2080,9 +2098,6 @@ mod own_unit_line_tests {
             .unwrap()
             .to_str()
             .unwrap();
-        assert!(
-            !writable(&SANDBOX_7071, openclaw_config),
-            "{openclaw_config}"
-        );
+        assert!(!writable(&effective, openclaw_config), "{openclaw_config}");
     }
 }

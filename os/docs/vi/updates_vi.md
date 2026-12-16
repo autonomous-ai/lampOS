@@ -259,3 +259,16 @@ mới `/opt/pai/<part>/…/pai-*`. Trình cập nhật vẫn ở `/opt/lampOS/up
 Đơn vị kích hoạt và dịch vụ tương ứng phải dùng cùng bố cục. Khi sắp xếp
 thứ tự khởi động, hai tên của một dịch vụ chỉ được có một chủ thể. Chu trình
 phụ thuộc qua hai tên cũng bị từ chối.
+
+### Quyền ghi khi đổi tên
+
+Tác vụ chuyển đổi chạy riêng và giữ khóa cập nhật. Tệp dịch vụ gốc của
+7071 và các dịch vụ khôi phục giữ nguyên nội dung. Sau khi kiểm tra các
+thư mục có thật và không đi qua liên kết tượng trưng, tác vụ ghi
+`lamp-update.service.d/90-pai-product.conf` cuối cùng trong giao dịch.
+Tệp chỉ cấp thêm quyền ghi cho `/opt/pai`, `/var/lib/pai/skills` và
+`/var/lib/pai-skills-state`. Dấu `-` cho phép trình cập nhật khởi động để
+khôi phục nếu thiếu thư mục. Khi hoàn tác, tác vụ rút tệp này trước tiên.
+Ở cả hai chiều, tác vụ nạp lại cấu hình systemd và khởi động lại trình
+cập nhật để áp dụng quyền trong không gian gắn kết mới. Nếu khởi động lại
+thất bại, các dịch vụ sản phẩm vẫn bị chặn.
