@@ -1247,6 +1247,14 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     if command == "serve" {
         onto_current(&config, &mut reexec_tried);
     }
+    if command == "serve"
+        && config.apply
+        && let Err(why) = pai_update::migration::job::cleanup_completed(
+            &pai_update::records::Records::new(config.on(&config.records)),
+        )
+    {
+        eprintln!("lamp-update: reserve cleanup deferred: {why}");
+    }
     use pai_update::migration::job::guard;
     let mut lease = None;
     let mut recovery_attempts = 0;

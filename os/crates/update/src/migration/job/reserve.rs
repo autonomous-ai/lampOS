@@ -15,6 +15,10 @@ const INODES: usize = 256;
 const BYTES: usize = super::switch::MAX as usize + 16 * 1024 * 1024;
 const BAD: &str = "cannot reserve migration recovery space";
 
+pub(super) fn present(folder: &Path) -> bool {
+    !super::absent(&folder.join(DIR))
+}
+
 fn owned(folder: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(folder.join(DIR)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),

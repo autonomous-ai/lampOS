@@ -298,7 +298,11 @@ Trước khi dừng sản phẩm, tác vụ dành 48 MiB và 256 inode trong th�
 biên nhận riêng của trình cập nhật, trên cùng hệ thống tệp với các unit
 systemd và kho dữ liệu. Một tệp riêng 8 KiB có thể được giải phóng để khởi
 động lại tiến trình bảo vệ khi hết chỗ. Phần dự trữ vẫn còn nếu tác vụ bị
-gián đoạn. Tác vụ giải phóng phần này khi hoàn tất hoặc khi hoàn tác lỗi,
+gián đoạn. Khi thành công, tác vụ đổi tên biên nhận đang hoạt động và đồng
+bộ thư mục trước khi giải phóng phần dự trữ. Nếu gián đoạn lúc dọn dẹp,
+khi khởi động lại, trình cập nhật lấy khóa và chỉ dọn tiếp nếu có biên nhận
+kết thúc và không có tác vụ đang chạy. Dọn dẹp không đảo ngược quyết định
+giữ bản mới. Khi hoàn tác lỗi, tác vụ giải phóng phần dự trữ
 trước khi ghi quyết định cách ly, điều kiện dịch vụ và biên nhận tạm giữ.
 
 Khi được yêu cầu hoàn tác, tác vụ kiểm tra dung lượng sao chép ngược trước
@@ -315,7 +319,13 @@ sẽ chặn khởi động.
 
 Chỉ gỡ rào chắn chung sau khi lưu bền vững biện pháp cách ly. Tác vụ xác
 nhận target cũ chạy, target mới dừng và chương trình bị chặn không chạy.
-Nếu dọn dẹp chưa xong, sản phẩm cũ đã xác minh cũng có thể tiếp tục chạy.
+Trong trường hợp đặc biệt này, tác vụ khởi động cả giọng nói, biểu cảm và
+thân máy cũ dù trước đó đang dừng. Trước khi ghi biên nhận tạm giữ, tác vụ
+kiểm tra các tiến trình đang chạy và hai bản tin `light/state` còn hạn từ
+cùng nguồn vòng đèn với số thứ tự và thời điểm tăng dần. Tác vụ kiểm tra
+mỗi 250 ms trong tối đa 20 giây. Đèn tắt vẫn hợp lệ. Phép kiểm tra không
+gửi lệnh cho vòng đèn. Nếu dọn dẹp chưa xong, sản phẩm cũ đã xác minh
+cũng có thể tiếp tục chạy.
 Cả hai trường hợp đều là lỗi. Biên nhận riêng
 `/var/lib/lampos-update/migration-held.json` chặn chuyển đổi và bảo trì
 thông thường, không tự hoàn tác lại. Lệnh `lamp-update migration-health`

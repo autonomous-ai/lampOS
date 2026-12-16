@@ -4696,7 +4696,11 @@ Before stopping the product, the job allocates 48 MiB and 256 spare inodes
 under the private updater records directory on the same volume as the
 systemd units and stores. A separate 8 KiB file can be released to restart
 the guard on a full volume. The reserve survives process interruption.
-A successful job frees it at completion. A failed undo frees it before
+The job renames the active receipt and syncs the records directory before
+freeing the reserve on success. After a cut in cleanup, the daemon retries
+cleanup on startup under the updater lock only if a terminal receipt exists
+and there is no active job. Cleanup cannot reverse a kept decision.
+A failed undo frees the reserve before
 writing isolation decisions, service conditions and the held receipt.
 
 A requested reversal checks reverse-copy capacity before stopping the
@@ -4712,7 +4716,12 @@ such as the voice provider configuration or body calibration block startup.
 
 Only after isolation is durable can the global barrier open. Recovery
 checks the legacy target is active, the candidate is inactive and held
-programs are stopped. An incomplete cleanup can also leave the verified
+programs are stopped. In this exceptional path, the job also starts legacy
+voice, expression and body even if previously idle. Before recording a hold,
+it requires running processes and two fresh `light/state` reports from the
+same ring publisher with increasing sequence and timestamp. It checks every
+250 ms for up to 20 seconds. An off light is valid. The check sends no
+command to the ring. An incomplete cleanup can also leave the verified
 legacy product running. Both outcomes are failures. The private
 `/var/lib/lampos-update/migration-held.json` blocks further migration and
 ordinary maintenance without scheduling another reversal. The command

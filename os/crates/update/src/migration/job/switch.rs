@@ -1,6 +1,6 @@
 //! The independent, operator-started gate job. The update daemon is never
 //! asked to change the sandbox it is running inside.
-use super::{payload, review, starts, verify_running};
+use super::{essentials, payload, review, starts, verify_running};
 use crate::{
     fetch::Channel,
     manifest::{self, Manifest},
@@ -57,10 +57,39 @@ fn record(records: &Records, name: &str) -> PathBuf {
 }
 
 fn finish(records: &Records, name: &str) -> Result<(), String> {
-    super::reserve::release(records.folder())?;
+    decide(records, name)?;
+    // The decision is already durable. A cleanup error must never undo it.
+    if let Err(why) = super::reserve::release(records.folder()) {
+        eprintln!("lamp-update: reserve cleanup deferred: {why}");
+    }
+    Ok(())
+}
+
+fn decide(records: &Records, name: &str) -> Result<(), String> {
     fs::rename(record(records, ACTIVE), record(records, name))
         .and_then(|()| records::sync_folder(records.folder()))
         .map_err(|_| "cannot persist migration outcome".into())
+}
+
+/// Retry an interrupted cleanup under the same lock as the switch.
+pub fn cleanup_completed(records: &Records) -> Result<(), String> {
+    if !super::reserve::present(records.folder()) {
+        return Ok(());
+    }
+    let _lock = match records.lock() {
+        Ok(lock) => lock,
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
+        Err(_) => return Err("cannot inspect migration lock".into()),
+    };
+    if super::absent(&record(records, ACTIVE))
+        && [KEPT, HELD, "migration-reversed.json"]
+            .iter()
+            .any(|name| fs::symlink_metadata(record(records, name)).is_ok_and(|m| m.is_file()))
+    {
+        records::sync_folder(records.folder()).map_err(|_| "cannot sync migration outcome")?;
+        super::reserve::release(records.folder())?;
+    }
+    Ok(())
 }
 
 fn approved(
@@ -235,11 +264,17 @@ impl Job {
                 }
             }
             let mut running = self.running.clone();
+            let mut units = self.baseline.independent();
+            // Exceptional recovery must bring the physical lamp back even
+            // when a required service was dormant at initial capture.
+            for name in essentials::UNITS {
+                units.insert(name.into());
+                running.insert(name.into());
+            }
             for name in &self.held_units {
                 running.remove(name);
             }
-            let result =
-                starts::start(root, &self.baseline.independent(), &running, false, manager);
+            let result = starts::start(root, &units, &running, false, manager);
             if self.isolating {
                 result?;
                 let stopped: Vec<_> = self
@@ -263,6 +298,12 @@ impl Job {
                 }
             }
         }
+        if self.phase == Phase::Programs {
+            for name in essentials::UNITS {
+                manager.start_unit(name)?;
+            }
+        }
+        essentials::verify(root, manager)?;
         starts::legacy_only(manager)
     }
 
@@ -486,6 +527,30 @@ fn under_abandoned_lock<T>(
 mod tests {
     use super::*;
     #[test]
+    fn a_cut_at_the_kept_decision_cannot_free_space_early_or_reopen_undo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        fs::create_dir_all(root.join("etc/systemd/system")).unwrap();
+        let lock = records.lock().unwrap();
+        fs::write(record(&records, ACTIVE), b"pending").unwrap();
+        fs::write(record(&records, "migration-reversed.json"), b"older").unwrap();
+        super::super::reserve::prepare(root, records.folder()).unwrap();
+        drop(lock);
+        cleanup_completed(&records).unwrap();
+        assert!(super::super::reserve::present(records.folder()));
+        let lock = records.lock().unwrap();
+        decide(&records, KEPT).unwrap();
+        drop(lock);
+        assert!(super::super::reserve::present(records.folder()));
+        assert_eq!(under_abandoned_lock(&records, || Ok(1)).unwrap(), None);
+        cleanup_completed(&records).unwrap();
+        cleanup_completed(&records).unwrap();
+        assert!(!super::super::reserve::present(records.folder()));
+        assert_eq!(fs::read(record(&records, KEPT)).unwrap(), b"pending");
+    }
+
+    #[test]
     fn abandoned_job_is_visible_only_between_lock_owners() {
         let tmp = tempfile::tempdir().unwrap();
         let records = Records::new(tmp.path().to_owned());
@@ -577,7 +642,7 @@ mod tests {
             automatic_retry: true,
             isolating: false,
             isolated: None,
-            running: baseline.independent(),
+            running: ["lamp-memory.service".to_owned()].into_iter().collect(),
             parents: host::Parents::capture(&root).unwrap(),
             old: state.clone(),
             release: "offline".into(),
@@ -594,6 +659,7 @@ mod tests {
         let new = root.join("var/lib/pai-memory");
         fs::remove_file(new.join("kept")).unwrap();
         fs::write(new.join("memory-days.sqlite3"), b"unreadable").unwrap();
+        let _ring = essentials::ring(&root);
         let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
         assert!(why.contains("migration held"), "{why}");
         starts::legacy_only(&mut manager).unwrap();
@@ -637,6 +703,7 @@ mod tests {
         job.save(&records, Phase::Graph).unwrap();
         // Empty program inventory cannot complete withdrawal.
         let mut manager = Manager::default();
+        let _ring = essentials::ring(&root);
         let why = job.undo(&root, &build, &records, &mut manager).unwrap_err();
         assert!(why.contains("migration held"), "{why}");
         starts::legacy_only(&mut manager).unwrap();

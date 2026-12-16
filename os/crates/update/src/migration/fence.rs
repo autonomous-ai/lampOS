@@ -468,6 +468,13 @@ pub(super) mod tests {
                 .iter()
                 .map(|unit| UnitState {
                     unit: unit.clone(),
+                    pid: if self.started.contains(unit) { 42 } else { 0 },
+                    sub: if self.started.contains(unit) {
+                        "running"
+                    } else {
+                        "dead"
+                    }
+                    .into(),
                     active: if self.started.contains(unit) {
                         "active"
                     } else {
