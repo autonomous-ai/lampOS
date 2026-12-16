@@ -1,0 +1,13 @@
+name: Workspace paths
+on:
+  pull_request:
+  merge_group:
+permissions:
+  contents: read
+jobs:
+  paths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/scripts/workspace-paths-test.py
+      - run: python3 .github/scripts/workspace-paths.py
