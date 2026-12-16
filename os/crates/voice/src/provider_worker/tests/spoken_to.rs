@@ -393,6 +393,7 @@ async fn after_the_lamps_own_turn(own: OwnTurn) -> bool {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         })
         .unwrap();
@@ -492,6 +493,7 @@ async fn after_queued_news(cancelled: bool) -> bool {
             look: false,
             search: false,
             quoted: false,
+            news: false,
             look_of: None,
         })
         .unwrap();

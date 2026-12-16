@@ -13,11 +13,6 @@ Finish [Publish](04-publish.md).
   sees nobody, then come back within a minute.
 - **With `pai sim`:** start the program and wait for its first message. In a second terminal with the same `ROBOT`, publish each transition after the listener starts.
 
-```sh
-pai pub room/presence '{"someone":false,"nobody_s":90}'
-pai pub room/presence '{"someone":true,"nobody_s":0}'
-```
-
 ## React once
 
 Save as `05-reflex.py`; run `python 05-reflex.py`.
@@ -51,6 +46,17 @@ def main():
 
 
 pai.run(main)  # Ctrl-C stops it quietly
+```
+
+## Send the simulated events
+
+With `pai sim`, wait for `Waiting for empty, then occupied` in the program terminal.
+Leave the program and simulator running. In a third terminal, activate the same
+environment, set the same `ROBOT` and run both commands within 60 seconds.
+
+```sh
+pai pub room/presence '{"someone":false,"nobody_s":90}'
+pai pub room/presence '{"someone":true,"nobody_s":0}'
 ```
 
 ## Check

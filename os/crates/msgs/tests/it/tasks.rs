@@ -1,10 +1,11 @@
 //! `tasks/status`: how the work handed over is going, as typed state.
 use pai_bus::Kind;
 use pai_msgs::{
-    AgentState, Decision, ExchangeCall, ExchangeWords, Sign, StepKind, TASK_STATUS_MOST_TASKS,
-    TASK_STEP_MOST_ANSWER_BYTES, TASK_STEP_MOST_RESULT_BYTES, TaskProgress, TaskSettled,
-    TaskStatus, TaskStep, VoiceExchange, cut_whole_chars, declaration_of, first_topics,
-    tasks_topics, turn_topics,
+    AgentState, BrainEvent, Decision, EngineNotReady, EngineReadiness, ExchangeCall, ExchangeWords,
+    HandOver, Sign, StepKind, TASK_ENGINES_MOST, TASK_STATUS_MOST_TASKS,
+    TASK_STEP_MOST_ANSWER_BYTES, TASK_STEP_MOST_RESULT_BYTES, TaskEngines, TaskProgress,
+    TaskResult, TaskSettled, TaskStatus, TaskStep, VoiceExchange, cut_whole_chars, declaration_of,
+    first_topics, tasks_topics, turn_topics,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -466,4 +467,136 @@ fn an_exchange_cuts_its_words_and_its_bus_copy_has_none() {
     assert_eq!(declared.kind, Kind::Event);
     assert!(turn_topics().contains(&(VoiceExchange::TOPIC, declared.clone())));
     assert_eq!(declaration_of("voice/exchange"), Some(declared));
+}
+
+/// Whether every string in `value` is a name from a fixed list, an engine's
+/// name or an id (1..32 lowercase letters, digits or `_`): no free text.
+fn no_words(value: &Value) -> bool {
+    match value {
+        Value::String(text) => {
+            (1..=32).contains(&text.len())
+                && text
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        }
+        Value::Array(items) => items.iter().all(no_words),
+        Value::Object(fields) => fields.values().all(no_words),
+        _ => true,
+    }
+}
+
+fn engines() -> TaskEngines {
+    TaskEngines {
+        default: Some("hermes".into()),
+        engines: vec![
+            EngineReadiness {
+                engine: "openclaw".into(),
+                ready: false,
+                why: Some(EngineNotReady::NotReady),
+                since_unix_ms: Some(1_791_964_800_000),
+            },
+            EngineReadiness {
+                engine: "hermes".into(),
+                ready: true,
+                why: None,
+                since_unix_ms: None,
+            },
+        ],
+    }
+}
+
+/// #10724 step 1: the engines' health, readiness and the engine choice are
+/// a kept value on `tasks/engines`, names from fixed lists and numbers only.
+#[test]
+fn the_engines_are_a_kept_value_without_words_on_their_own_topic() {
+    let value = engines();
+    value.check().unwrap();
+    let json = serde_json::to_value(&value).unwrap();
+    assert!(no_words(&json), "{json}");
+    assert_eq!(
+        json,
+        json!({"default":"hermes","engines":[
+            {"engine":"openclaw","ready":false,"why":"not_ready","since_unix_ms":1_791_964_800_000_u64},
+            {"engine":"hermes","ready":true}]})
+    );
+    assert_eq!(serde_json::from_value::<TaskEngines>(json).unwrap(), value);
+    let declared = TaskEngines::declaration();
+    assert_eq!(declared.type_name, "pai_msgs/TaskEngines");
+    assert_eq!((declared.kind, declared.period()), (Kind::Latest, None));
+    assert!(tasks_topics().contains(&(TaskEngines::TOPIC, declared.clone())));
+    assert_eq!(declaration_of("tasks/engines"), Some(declared));
+    // An engine named in words, listed twice, ready with a why, or too many.
+    let refused = |change: &dyn Fn(&mut TaskEngines)| {
+        let mut value = engines();
+        change(&mut value);
+        value.check().is_err()
+    };
+    assert!(refused(&|v| v.default = Some("Claude Code".into())));
+    assert!(refused(
+        &|v| v.engines[0].engine = "the gateway is down".into()
+    ));
+    assert!(refused(&|v| v.engines.push(v.engines[0].clone())));
+    assert!(refused(&|v| v.engines[1].why = Some(EngineNotReady::Lost)));
+    assert!(refused(&|v| v.engines[1].since_unix_ms = Some(1)));
+    assert!(refused(&|v| {
+        v.engines = (0..=TASK_ENGINES_MOST)
+            .map(|n| EngineReadiness {
+                engine: format!("e{n}"),
+                ready: true,
+                why: None,
+                since_unix_ms: None,
+            })
+            .collect()
+    }));
+}
+
+fn event() -> BrainEvent {
+    BrainEvent {
+        store_id: "0123456789abcdef0123456789abcdef".into(),
+        task: 7,
+        engine: "codex".into(),
+        revision: 42,
+        hand_over: HandOver::Accepted,
+        result: Some(TaskResult {
+            observation: 3,
+            state: AgentState::Idle,
+            answer_bytes: 812,
+        }),
+    }
+}
+
+/// #10724 step 2: a task's change (here its hand-over and result) is an event on
+/// `brain/events`, ids and numbers only: the answer's size, never its words.
+#[test]
+fn a_brain_event_is_ids_and_numbers_on_its_own_topic() {
+    let value = event();
+    value.check().unwrap();
+    let json = serde_json::to_value(&value).unwrap();
+    assert!(no_words(&json), "{json}");
+    assert_eq!(
+        json,
+        json!({"store_id":"0123456789abcdef0123456789abcdef","task":7,"engine":"codex",
+            "revision":42,"hand_over":"accepted",
+            "result":{"observation":3,"state":"idle","answer_bytes":812}})
+    );
+    assert_eq!(serde_json::from_value::<BrainEvent>(json).unwrap(), value);
+    let bare = BrainEvent {
+        result: None,
+        ..event()
+    };
+    assert!(!serde_json::to_string(&bare).unwrap().contains("result"));
+    let declared = BrainEvent::declaration();
+    assert_eq!(declared.type_name, "pai_msgs/BrainEvent");
+    assert_eq!((declared.kind, declared.period()), (Kind::Event, None));
+    assert!(tasks_topics().contains(&(BrainEvent::TOPIC, declared.clone())));
+    assert_eq!(declaration_of("brain/events"), Some(declared));
+    let refused = |change: &dyn Fn(&mut BrainEvent)| {
+        let mut value = event();
+        change(&mut value);
+        value.check().is_err()
+    };
+    assert!(refused(&|v| v.task = 0));
+    assert!(refused(&|v| v.store_id = "store one".into()));
+    assert!(refused(&|v| v.engine = "Codex CLI".into()));
+    assert!(refused(&|v| v.result.as_mut().unwrap().observation = 0));
 }

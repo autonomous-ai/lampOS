@@ -27,9 +27,8 @@ interaction checks to the appropriate runners and devices.
 
 Read [the workspace rules](os/AGENTS.md), [architecture](os/docs/architecture.md)
 and [joining guide](os/docs/joining.md) before changing the runtime.
-The [developer guide](sdk/README.md) supplies the root tutorial.
-After editing the guide or its generator, run `python3 sdk/root_readme.py`
-from the repository root and check the generated `README.md`.
+Edit the front page in `README.md` directly. The [developer kit page](sdk/README.md)
+links to its setup instructions and first programs.
 
 ## Development rules
 

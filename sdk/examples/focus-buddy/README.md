@@ -41,7 +41,16 @@ The full virtual lamp takes no deploys. Run `python main.py` from this folder in
 pai pub focus/start '{"minutes": 0.1}'
 ```
 
-With `pai sim`, publish room presence as in [A reflex](../../guide/tutorials/05-reflex.md), leaving at break time and returning after the break. On the full virtual lamp at `break time`, press **They leave**. After `on break` (two minutes), press **Someone comes**.
+With `pai sim`, wait for `break time`, then run the first command. Wait for `on break` in the log
+(about two minutes even with a six-second round) before running the second. Stay for the wiggle.
+
+```sh
+pai pub room/presence '{"someone":false,"nobody_s":90}'
+# Wait for "on break".
+pai pub room/presence '{"someone":true,"nobody_s":0}'
+```
+
+On the full virtual lamp at `break time`, press **They leave**. After `on break` (two minutes), press **Someone comes**.
 
 ## The code
 

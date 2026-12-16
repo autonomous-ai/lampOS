@@ -1,8 +1,8 @@
 # Examples
 
-[Set up the SDK](../README.md#set-up-5-minutes) and set `ROBOT`. Run one program at a time from
+[Set up your robot](../../README.md#set-up-your-robot) and set `ROBOT`. Run one program at a time from
 `sdk/examples/`. On a real lamp, stand it at 100% and clear the space around it first.
-On [the simulator](../guide/concepts.md#real-lamp-and-simulated-lamp-pai-sim), send the room events yourself.
+On `pai sim`, [play the room yourself](../guide/concepts.md#play-the-room-yourself) for light and face tracking.
 Use Ctrl-C to stop a program. When piping output, use `python -u` to see each line as it arrives.
 
 | Level | Program | Run | What to expect |
