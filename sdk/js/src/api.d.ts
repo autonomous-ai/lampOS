@@ -1046,6 +1046,9 @@ export type Unprompted = { never: boolean; not_before_minute?: number | null; no
 /** A build, by its sequence on the channel and its commit. */
 export type UpdateBuild = { sequence: number; commit: string };
 
+/** Only these fixed decision codes may cross the update boundary. */
+export type UpdateCause = "skill_incompatible" | "part_unwell" | "cut_short" | "self_unconfirmed" | "other";
+
 /** The app's Check for update (`update/check`, #4153): lamp-cloud asks `lamp-update serve` for its next round now instead of after its wait. */
 export type UpdateCheck = { retry?: number | null; now?: boolean | null };
 
@@ -1053,13 +1056,16 @@ export type UpdateCheck = { retry?: number | null; now?: boolean | null };
 export type UpdateRefused = { sequence: number; reason: string; at_unix_ms: number };
 
 /** One round's end. */
-export type UpdateResult = { outcome: string; sequence?: number | null; at_unix_ms: number; reason?: string | null; started_at_unix_ms?: number | null };
+export type UpdateResult = { cause?: UpdateCause | null; outcome: string; sequence?: number | null; at_unix_ms: number; reason?: string | null; started_at_unix_ms?: number | null };
+
+/** Installation attempts for a target put back after a failed start. */
+export type UpdateRetry = { sequence: number; cause: string; attempts: number };
 
 /** A round under way (#5473): when it began (its `checking`), when the step `now` names began, and the build it is going to, once the round has read it from the channel and found it newer (absent befo… */
 export type UpdateRound = { started_at_unix_ms: number; step_started_at_unix_ms: number; target?: UpdateBuild | null; waiting?: string | null; asked?: string | null };
 
 /** What lamp-update is doing and last did (`update/status`, #2194), for the app's Lamp 2 page through lamp-cloud. */
-export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null };
+export type UpdateStatus = { running?: UpdateBuild | null; now: string; last?: UpdateResult | null; harness?: HarnessInstall | null; round?: UpdateRound | null; engines?: Record<string, EngineInstall> | null; refused?: UpdateRefused | null; retry?: UpdateRetry | null };
 
 /** What the check found for one part. */
 export type Verdict = "pass" | "not_fitted" | "not_checked" | "fail";
