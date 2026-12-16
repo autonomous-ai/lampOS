@@ -133,14 +133,14 @@ const PARTS: &[&str] = &[
     "pai-actions",
     "pai-addons",
     "pai-air",
-    "lamp-air-clock",
-    "lamp-app",
-    "lamp-app-net",
+    "pai-air-clock",
+    "pai-app",
+    "pai-app-net",
     "pai-apps-manage",
-    "lamp-apps-folders",
-    "lamp-apps-start",
+    "pai-apps-folders",
+    "pai-apps-start",
     "pai-body",
-    "lamp-body-port",
+    "pai-body-port",
     "pai-bridge",
     "pai-cloud",
     "pai-control",
@@ -149,7 +149,7 @@ const PARTS: &[&str] = &[
     "pai-expression",
     "pai-eyes",
     "pai-health",
-    "lamp-keeper-restart",
+    "pai-keeper-restart",
     "pai-memory",
     "pai-mood",
     "pai-name",
@@ -159,25 +159,25 @@ const PARTS: &[&str] = &[
     "pai-play",
     "pai-policy",
     "pai-records",
-    "lamp-region",
+    "pai-region",
     "pai-schedule",
     "pai-seen",
     "pai-selftest",
     "pai-services",
     "pai-setup",
-    "lamp-setup-change",
-    "lamp-setup-keys",
-    "lamp-setup-recover",
-    "lamp-setup-reset",
-    "lamp-setup-wifi",
-    "lamp-setup-wifi-restore",
+    "pai-setup-change",
+    "pai-setup-keys",
+    "pai-setup-recover",
+    "pai-setup-reset",
+    "pai-setup-wifi",
+    "pai-setup-wifi-restore",
     "pai-skills",
     "pai-tasks",
     "lamp-update",
     "lamp-update-apply",
     "lamp-update-back",
     "pai-voice",
-    "lamp-waking",
+    "pai-waking",
     "pai-world",
 ];
 
@@ -476,22 +476,36 @@ struct Entry {
     voice_invocation: Option<String>,
 }
 
+/// A saved journal can predate the rename. Return only a shipped tag,
+/// never an arbitrary identifier supplied by the journal.
+fn journal_part(tag: &str) -> Option<&'static str> {
+    let legacy = tag.strip_prefix("lamp-");
+    PARTS.iter().copied().find(|part| {
+        *part == tag || legacy.is_some_and(|old| part.strip_prefix("pai-") == Some(old))
+    })
+}
+
 fn journal_entry(line: &Value) -> Option<Entry> {
     let text = |key: &str| line.get(key).and_then(Value::as_str);
     let micros = |key: &str| text(key).and_then(|value| value.parse::<u64>().ok());
     // A message that is not text comes as an array of bytes: left out.
     let message = text("MESSAGE")?;
     // The part writes `pai-policy: ...`; the identifier says the same.
-    let (part, message) = match message.split_once(": ") {
-        Some((part, rest)) if PARTS.contains(&part) => (part, rest),
-        _ => (
-            text("SYSLOG_IDENTIFIER")
-                .filter(|identifier| PARTS.contains(identifier))
-                .unwrap_or("other"),
-            message,
-        ),
-    };
-    let voice = text("_SYSTEMD_UNIT") == Some("pai-voice.service") || part == "pai-voice";
+    let (part, message) = message
+        .split_once(": ")
+        .and_then(|(tag, rest)| journal_part(tag).map(|part| (part, rest)))
+        .unwrap_or_else(|| {
+            (
+                text("SYSLOG_IDENTIFIER")
+                    .and_then(journal_part)
+                    .unwrap_or("other"),
+                message,
+            )
+        });
+    let voice = matches!(
+        text("_SYSTEMD_UNIT"),
+        Some("pai-voice.service" | "lamp-voice.service")
+    ) || part == "pai-voice";
     let voice_invocation = text("_SYSTEMD_INVOCATION_ID")
         .filter(|_| voice)
         .map(invocation_name);
@@ -1906,6 +1920,25 @@ mod tests {
         );
     }
 
+    #[test]
+    fn recorded_part_names_resolve_only_to_installed_tags() {
+        for name in ["lamp-setup-change", "pai-setup-change"] {
+            assert_eq!(journal_part(name), Some("pai-setup-change"));
+        }
+        assert_eq!(journal_part("lamp-update"), Some("lamp-update"));
+        assert_eq!(journal_part("pai-update"), None);
+        assert_eq!(journal_part("lamp-private"), None);
+        let entry = journal_entry(&json!({
+            "MESSAGE": "lamp-voice: keep lamp-voice in the body",
+            "_SYSTEMD_UNIT": "lamp-voice.service", "_SYSTEMD_INVOCATION_ID": "A-B",
+            "__REALTIME_TIMESTAMP": "1", "__MONOTONIC_TIMESTAMP": "2"
+        }))
+        .unwrap();
+        assert_eq!(entry.part, "pai-voice");
+        assert_eq!(entry.message, "keep lamp-voice in the body");
+        assert_eq!(entry.voice_invocation.as_deref(), Some("ab"));
+    }
+
     /// The parts a left-out line is counted under are lampOS's units.
     #[test]
     fn the_parts_are_the_products_units() {
@@ -1917,7 +1950,7 @@ mod tests {
                 // A template's journal tag is its `SyslogIdentifier=` when it
                 // sets one (`pai-skills-manage@.service` journals as
                 // `pai-skills`), else its name without the `@`
-                // (`pai-setup-change@.service` says `lamp-setup-change`).
+                // (`pai-setup-change@.service` says `pai-setup-change`).
                 let unit = name.strip_suffix(".service")?;
                 let Some(template) = unit.strip_suffix('@') else {
                     return Some(unit.to_owned());
