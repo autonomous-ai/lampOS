@@ -27,6 +27,16 @@ is the smallest `app.json` the check takes, in a folder `my-app` beside `src/my_
  "grants": ["body"], "triggers": [], "min_build": 15672}
 ```
 
+**An app needs a second install.** `pip install physical-ai-sdk` gives `pai`, not `lampos`, which the two files
+below import. Install `lampos` from the clone, in the same environment (the steps are the SDK's
+[Install](../../os/crates/tasks/script-helper/README.md#install); `pip install lampos` from PyPI fails):
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse -b main https://github.com/autonomous-ai/physical-ai
+cd physical-ai && git sparse-checkout set os/crates/tasks/script-helper os/docs
+pip install './os/crates/tasks/script-helper[check]'
+```
+
 `src/my_app.py` (an app uses `connect_app()`, not `connect()`):
 
 ```python
@@ -37,7 +47,7 @@ from lampos import Lamp
 
 async def main():
     async with await Lamp.connect_app() as lamp:
-        await pai.gesture("greeting")
+        await lamp.gesture("greeting")
         print("greeted")
 
 
