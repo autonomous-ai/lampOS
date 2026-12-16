@@ -458,19 +458,7 @@ pub fn round_with_result(
     world: &mut World,
     result: &mut Option<pai_msgs::UpdateResult>,
 ) -> Outcome {
-    observed_round(config, world, result, &mut None)
-}
-
-/// Report the exact signed release seen in this dry round, without a second
-/// fetch that could race the publisher. The caller still checks the outcome.
-pub(crate) fn observed_round(
-    config: &Config,
-    world: &mut World,
-    result: &mut Option<pai_msgs::UpdateResult>,
-    observed: &mut Option<(u64, String)>,
-) -> Outcome {
     *result = None;
-    *observed = None;
     let records = Records::new(config.on(&config.records));
     let quiet = Quiet::new(world.clock.now_ms());
     let mut run = Run {
@@ -505,14 +493,7 @@ pub(crate) fn observed_round(
     if !config.apply {
         // A dry round: the state is only looked at, never kept.
         let mut state = run.records.peek_state();
-        let looked = run.look(&mut state);
-        if let Some(build) = &run.seen
-            && crate::rollout::renamed(build)
-            && let Some(file) = build.files.iter().find(|f| f.name == own::BINARY)
-        {
-            *observed = Some((build.sequence, file.sha256.clone()));
-        }
-        return match looked {
+        return match run.look(&mut state) {
             Ok((manifest, changes, placing))
                 if changes.is_empty()
                     && run.placings.is_empty()
@@ -550,12 +531,9 @@ pub(crate) fn observed_round(
         }
         Err(error) => return Outcome::Failed(error.to_string()),
     });
-    let updater_only = crate::migration::updater_only(&config.root);
-    if !updater_only {
-        run.phase("checking");
-        // An Update now that started this round (#7517).
-        run.hear_now();
-    }
+    run.phase("checking");
+    // An Update now that started this round (#7517).
+    run.hear_now();
     // A switch of lamp-update's own not yet confirmed: no round acts, so
     // an updater restarted in phase 2, or the old one run by hand, never
     // begins a second round (#1680). The new one confirms before its first.
@@ -583,15 +561,9 @@ pub(crate) fn observed_round(
         }
     };
     if let Some(why) = waits {
-        if updater_only {
-            return Outcome::Refused(why);
-        }
         let outcome = Outcome::Refused(why);
         *result = Some(run.record(&outcome));
         return outcome;
-    }
-    if updater_only {
-        return run.updater_only();
     }
     if let Err(why) = crate::migration::admission::settled(&config.root) {
         let outcome = Outcome::Refused(why.into());
@@ -1239,70 +1211,12 @@ impl Run<'_, '_> {
         .map_err(|error| format!("the product skills cannot be read: {error}"))
     }
 
-    // No product recovery, writer refresh, bus requests, cleanup or
-    // installation history here. Even a refused round normally does work.
-    fn updater_only(&mut self) -> Outcome {
-        if let Err(why) = crate::migration::admission::settled(&self.config.root) {
-            return Outcome::Refused(why.into());
-        }
-        if !matches!(self.records.journal(), Ok(None)) {
-            return Outcome::Refused("product recovery must finish before migration".into());
-        }
-        let mut state = match self.records.legacy_state() {
-            Ok(state) => state,
-            Err(why) => return Outcome::Refused(why.into()),
-        };
-        let floor = match own::confirmed_sequence(self.records.folder()) {
-            Ok(sequence) => sequence,
-            Err(why) => return Outcome::Refused(why.into()),
-        };
-        if let Some(installed) = &mut state.installed {
-            installed.sequence = installed.sequence.max(floor);
-        } else if floor != 0 {
-            return Outcome::Refused("missing installed build before migration".into());
-        }
-        let build = match self.release(&state) {
-            Ok((build, _)) => build,
-            Err(outcome) => {
-                return self
-                    .climb
-                    .take()
-                    .and_then(|needed| self.climb(&needed))
-                    .unwrap_or(outcome);
-            }
-        };
-        // A later signed bridge can carry a fixed updater at the same
-        // level. Never follow the old product sequence back to an older
-        // updater, and never consume the product grant on this path.
-        if self.config.self_switch
-            && crate::rollout::renamed(&build)
-            && floor != 0
-            && state
-                .installed
-                .is_some_and(|old| build.sequence > old.sequence)
-        {
-            let link = self.config.on(own::CURRENT);
-            if let Some(file) = build.files.iter().find(|f| f.name == own::BINARY)
-                && fs::read_link(&link).is_ok_and(|t| t == Path::new(&file.sha256))
-                && file_sha256(&link.join(own::BINARY)).is_ok_and(|sha| sha == file.sha256)
-            {
-                // A later signed build can carry exactly the same updater.
-                // Advance the replay floor without re-exec or product writes.
-                if let Err(why) = own::remember(self.records.folder(), build.sequence) {
-                    return Outcome::Refused(why);
-                }
-                return Outcome::Refused("first product rename requires the migration job".into());
-            }
-            match self.own_switch(&build) {
-                Ok(Some(switched)) => return switched,
-                Ok(None) => (),
-                Err(why) => return Outcome::Refused(why),
-            }
-        }
-        Outcome::Refused("first product rename requires the migration job".into())
-    }
-
-    fn release(&mut self, state: &State) -> Result<(Manifest, Vec<u8>), Outcome> {
+    /// Steps 2 to 5: what the newest build would change here, or why
+    /// nothing will.
+    fn look(
+        &mut self,
+        state: &mut State,
+    ) -> Result<(Manifest, Vec<Change>, Option<Placing>), Outcome> {
         let url = format!("{}{}", self.config.channel_url, manifest::ENVELOPE);
         let mut envelope = Vec::new();
         match self
@@ -1327,16 +1241,6 @@ impl Run<'_, '_> {
                 manifest.channel, self.config.channel
             )));
         }
-        Ok((manifest, envelope))
-    }
-
-    /// Steps 2 to 5: what the newest build would change here, or why
-    /// nothing will.
-    fn look(
-        &mut self,
-        state: &mut State,
-    ) -> Result<(Manifest, Vec<Change>, Option<Placing>), Outcome> {
-        let (manifest, envelope) = self.release(state)?;
         if self.config.apply {
             crate::migration::admission::ordinary(
                 &self.config.on(&self.config.units),
@@ -4541,20 +4445,16 @@ impl Run<'_, '_> {
             fs::rename(&temporary, &there)
                 .and_then(|()| sync_parent(&there))
                 .map_err(|error| format!("{new_folder} cannot be named: {error}"))?;
-            // Keep state.json byte-identical on the old layout. Only
-            // the updater's own switch receipt tracks this bridge.
-            if !crate::migration::updater_only(&self.config.root) {
-                let mut state = self
-                    .records
-                    .state(self.world.say)
-                    .map_err(|error| format!("the state cannot be read: {error}"))?;
-                if !state.made.contains(&new_folder) {
-                    state.made.push(new_folder.clone());
-                }
-                self.records
-                    .save_state(&state)
-                    .map_err(|error| format!("the state cannot be written: {error}"))?;
+            let mut state = self
+                .records
+                .state(self.world.say)
+                .map_err(|error| format!("the state cannot be read: {error}"))?;
+            if !state.made.contains(&new_folder) {
+                state.made.push(new_folder.clone());
             }
+            self.records
+                .save_state(&state)
+                .map_err(|error| format!("the state cannot be written: {error}"))?;
             self.say(&format!(
                 "installed {new_folder} beside {}",
                 unit::folder(own::FOLDER, &old)

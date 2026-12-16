@@ -537,20 +537,3 @@ fn an_sdk_the_unit_cannot_write_is_said_and_its_request_taken_back() {
     );
     assert_eq!(lamp.read(BACK), "lamp-update 1");
 }
-
-#[test]
-fn legacy_product_never_refreshes_writer_or_installs_parts_before_migration() {
-    let mut lamp = lamp();
-    let units = lamp.root.join("etc/systemd/system");
-    fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
-    let before = parts_files(&lamp);
-    let state = lamp.state();
-    product_build_with_updater(&mut lamp, 2, "lamp-update 1");
-    for _ in 0..2 {
-        assert!(matches!(lamp.round(), Outcome::Refused(_)));
-        assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
-        assert_eq!(lamp.read(BACK), "old writer");
-        assert_eq!(lamp.state(), state);
-        assert_eq!(parts_files(&lamp), before);
-    }
-}
