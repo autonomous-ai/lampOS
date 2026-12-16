@@ -46,7 +46,10 @@ pub trait Services: Send + Sync + 'static {
     /// [`Self::chat`], never declaring the functions named in `without`: a
     /// line held only by a known face's gap is answered from the
     /// conversation as it stood, without memory's reads (#2265's follow-up).
-    /// Services that can't leave them out chat as [`Self::chat`].
+    /// Services that can't leave them out chat as [`Self::chat`]: they
+    /// declare no functions at all (only [`Net`] does, and it leaves them
+    /// out). A `stay_quiet` called on a turn that is no moment ends nothing
+    /// whoever offered it (`second_provider::moment::quiet_call`, #10683).
     fn chat_without(
         &self,
         messages: Vec<Message>,

@@ -675,6 +675,7 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             ProviderOutput::ServiceCalled { request } => (format!("service:{request}"), false),
             ProviderOutput::StopAnswered { request } => (format!("stop:{request}"), false),
             ProviderOutput::MakeWaiting { request } => (format!("make_waiting:{request}"), false),
+            ProviderOutput::StayedQuiet { request } => (format!("stayed_quiet:{request}"), false),
             ProviderOutput::MadeRunNow { skill, .. } => (format!("made_run:{skill}"), false),
             // A look asked by its call, dropped or not (`LookAsked`).
             ProviderOutput::LookAsked { request, .. } => (format!("look_asked:{request}"), false),
@@ -2262,6 +2263,90 @@ async fn not_for_me_ends_the_turn_in_silence() {
         ["started:1", "heard:No, the other one", "complete"]
     );
     assert!(calls.lock().unwrap().is_empty());
+}
+
+/// #10683: a moment the model leaves unsaid by its own `stay_quiet` call
+/// ends after that round, the coordinator told so; the same call on any
+/// other turn the lamp writes is no such end, and the next round is asked.
+#[tokio::test]
+async fn a_moment_the_model_leaves_unsaid_ends_unsaid() {
+    let note = "They are back at their desk. Say only a hello.";
+    for (said, quiet) in [
+        (crate::say::moment_turn(note), true),
+        (note.to_owned(), false),
+    ] {
+        let script = Arc::new(Script {
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            crate::say::STAY_QUIET,
+                            json!({}),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("Welcome back."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (mut engine, _, _) = scripted(script.clone());
+        engine.submit(written(1, &said));
+        let labels = turn(&mut engine).await;
+        assert_eq!(
+            labels.contains(&"stayed_quiet:1".to_owned()),
+            quiet,
+            "{labels:?}"
+        );
+        assert_eq!(
+            script.asked.lock().unwrap().len(),
+            if quiet { 1 } else { 2 },
+            "{labels:?}"
+        );
+        // Only the moment's request is told `stay_quiet`: every other
+        // turn's asks the service to leave it out.
+        let withheld = script.withheld.lock().unwrap().clone();
+        assert_eq!(
+            withheld[0].contains(&crate::say::STAY_QUIET),
+            !quiet,
+            "{withheld:?}"
+        );
+    }
+}
+
+/// #10683: words the model sent to the speaker before its `stay_quiet`
+/// still play, and the moment is not told unsaid; no round follows.
+#[tokio::test]
+async fn a_moments_words_before_stay_quiet_play_and_it_is_not_unsaid() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(
+            [
+                vec![
+                    text("Welcome back."),
+                    Ok(ChatEvent::ToolCalls(vec![call(
+                        "c1",
+                        crate::say::STAY_QUIET,
+                        json!({}),
+                    )])),
+                    Ok(ChatEvent::Done),
+                ],
+                vec![text("Never asked."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    engine.submit(written(1, &crate::say::moment_turn("Say hello.")));
+    let labels = turn(&mut engine).await;
+    assert!(!labels.contains(&"stayed_quiet:1".to_owned()), "{labels:?}");
+    assert!(
+        labels.iter().any(|label| label.starts_with("audio:")),
+        "{labels:?}"
+    );
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "{labels:?}");
 }
 
 /// lamp-06c1, 30 Oct: 13 replies opened "Calling not_for_me." or
@@ -9217,10 +9302,15 @@ async fn a_line_held_only_by_a_gap_is_told_no_memory_reads_or_hits() {
     turn(&mut engine).await;
     let withheld = script.withheld.lock().unwrap().clone();
     assert_eq!(withheld.len(), 2, "{withheld:?}");
-    assert!(withheld[0].is_empty(), "the seen line is told everything");
+    // A person's line is never a moment: no `stay_quiet` (#10683).
     assert_eq!(
-        withheld[1],
-        super::MEMORY_CALLS,
+        withheld[0],
+        [crate::say::STAY_QUIET],
+        "the seen line is told everything else"
+    );
+    assert_eq!(
+        withheld[1][..super::MEMORY_CALLS.len()],
+        *super::MEMORY_CALLS,
         "the held line, no memory call"
     );
     assert!(withheld[1].contains(&crate::remember::RECALL));
