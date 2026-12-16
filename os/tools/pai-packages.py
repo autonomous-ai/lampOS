@@ -45,13 +45,15 @@ def main():
     dep = re.compile(r'(?m)(^\s*|dep:|")(' + choices + r')(?=\s*=|\??/|"(?:\]|,))')
     changes = {}
     tracked = subprocess.check_output(
-        ["git", "ls-files", "-z", "--", "os", "scripts", "*.md"], cwd=ROOT)
+        ["git", "ls-files", "-z", "--", "os", "scripts",
+         "dev", "training", "examples", "skills", "models", "production",
+         "builders", "lamp-school", "skill-creator", "*.md"], cwd=ROOT)
     for raw in tracked.decode().split("\0"):
         if not raw or raw.startswith((".github/", "os/docs/verification/", "os/vendor/",
                                       "os/third_party/")):
             continue
         path = ROOT / raw
-        manifest = path in MANIFESTS or path in (OS / "Cargo.toml", OS / "dev/bridge/Cargo.toml")
+        manifest = path in MANIFESTS or path in (OS / "Cargo.toml", ROOT / "dev/bridge/Cargo.toml")
         if not (manifest or path.suffix in {".md", ".rs", ".sh", ".py", ".bash", ".zsh"}
                 or path.name in {"Dockerfile", "Makefile"} or
                 (not path.suffix and raw.startswith(("scripts/", "os/tools/", "os/deploy/", "dev/")))):
