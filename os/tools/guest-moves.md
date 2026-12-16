@@ -55,3 +55,38 @@ stages on the same filesystem. The person digests must match through the
 move. Forget leaves zero memories and prints for one person. Only the generation and the service-record forget marker remain in that scope. Only the survivor gains one memory,
 and the returned digests must match the post-write values. Share only
 counts and keyed digests. Discard the disposable clone after the run.
+
+## Offline interruption matrix
+
+Use a disposable worktree at the move candidate. Apply the fixture and
+the matrix from this bench branch, then the test hooks. From the repo root
+with the bench branch fetched, run
+
+```sh
+set -eu
+git cherry-pick 63f8fd4d1b origin/core-loop-m2/move-replay
+git apply --check os/tools/guest-move-rows.patch
+git apply os/tools/guest-move-rows.patch
+cd os
+cargo test --locked -p pai-update --example guest-people
+cargo test --locked -p pai-update --lib migration::transaction::move_rows:: -- --nocapture
+```
+
+Require two passing example tests and five passing library tests, including
+the fixture's own negative controls. A filter matching zero tests is no proof.
+Record the candidate and bench commits. The 92 rows each use a fresh directory.
+
+| Rows | Cuts |
+| ---: | --- |
+| 40 | Memory, eyes, Hermes and voice in each direction, before rename, after rename before destination sync, between parent syncs, after source sync and after validation |
+| 24 | Two Hermes links in each direction, before and after temp creation, before and after staging sync, after replacement and after final sync. The sync boundaries also bracket the replacement |
+| 8 | Forward plan, verified stores, pinned graph, reversing, committed with live writes, restoring, withdrawing and reversed |
+| 20 | Before and after each journal decision, including three Verified writes (stores, graph, accounts), failed reversal, committed return and receipt retirement |
+
+Each operation cut must be reached at the specified occurrence. Check that
+each store retains its inode under exactly one name, replay recovery, and
+verify both original links and the two people's receipts. Committed returns
+must preserve the forget and survivor write. Journal rows also compare all
+four synthetic account files. These are injected errors around filesystem
+operations. They do not prove power-loss durability or count as native guest
+results. Never ship the patched worktree.

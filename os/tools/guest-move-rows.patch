@@ -1,0 +1,35 @@
+diff --git a/os/crates/update/src/migration/move_links.rs b/os/crates/update/src/migration/move_links.rs
+index b3d51277fe..f1d3abdc89 100644
+--- a/os/crates/update/src/migration/move_links.rs
++++ b/os/crates/update/src/migration/move_links.rs
+@@ -118,2 +118,4 @@ impl Entry {
+             None => {
++                #[cfg(test)]
++                cut("link-before-create")?;
+                 unix::symlinkat(OsStr::from_bytes(wanted), &dir, tmp).map_err(|_| BAD)?;
+@@ -138,2 +140,4 @@ impl Entry {
+         }
++        #[cfg(test)]
++        cut("link-before-sync")?;
+         dir.sync_all().map_err(|_| BAD)?;
+diff --git a/os/crates/update/src/migration/transaction.rs b/os/crates/update/src/migration/transaction.rs
+index 6d0a0a7a55..f7887f959f 100644
+--- a/os/crates/update/src/migration/transaction.rs
++++ b/os/crates/update/src/migration/transaction.rs
+@@ -195,4 +195,9 @@ impl Journal {
+         }
++        #[cfg(test)]
++        move_rows::decision(self, false)?;
+         records::write_whole(&journal_path(root), &bytes, 0o600)
+-            .map_err(|_| "cannot persist migration receipt".into())
++            .map_err(|_| "cannot persist migration receipt")?;
++        #[cfg(test)]
++        move_rows::decision(self, true)?;
++        Ok(())
+     }
+@@ -1101 +1106,5 @@ mod tests {
+ }
++
++#[cfg(test)]
++#[path = "move_rows.rs"]
++mod move_rows;

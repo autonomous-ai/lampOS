@@ -30,3 +30,37 @@ Mã băm có khóa ràng buộc số inode của hai thư mục trên cùng hệ
 Dữ liệu từng người phải giữ nguyên khi chuyển. Người bị quên không còn ký ức hay mẫu khuôn mặt. Chỉ còn số thế hệ và dấu xóa bản ghi dịch vụ. Người
 còn lại có thêm một ký ức. Mã băm khi chuyển về phải khớp với
 lần ghi cuối. Chỉ chia sẻ số đếm và mã băm có khóa. Bỏ máy ảo sau khi thử.
+
+## Ma trận ngắt thao tác ngoại tuyến
+
+Dùng một cây làm việc tạm tại bản di chuyển cần thử. Sau khi tải nhánh
+kiểm thử, chạy từ thư mục gốc của kho mã
+
+```sh
+set -eu
+git cherry-pick 63f8fd4d1b origin/core-loop-m2/move-replay
+git apply --check os/tools/guest-move-rows.patch
+git apply os/tools/guest-move-rows.patch
+cd os
+cargo test --locked -p pai-update --example guest-people
+cargo test --locked -p pai-update --lib migration::transaction::move_rows:: -- --nocapture
+```
+
+Ghi lại mã của cả hai bản. Phải có hai phép thử ví dụ và năm phép thử thư
+viện đạt, gồm cả kiểm tra từ chối dữ liệu sai. Không tính kết quả lọc ra
+không phép thử nào. Mỗi dòng trong 92 dòng dùng một thư mục mới.
+
+| Số dòng | Điểm ngắt |
+| ---: | --- |
+| 40 | Memory, eyes, Hermes và voice theo hai chiều, trước và sau đổi tên, giữa hai lần đồng bộ thư mục cha, sau đồng bộ nguồn và sau xác minh |
+| 24 | Hai liên kết Hermes theo hai chiều, trước và sau khi tạo liên kết tạm, trước và sau đồng bộ tạm, sau thay thế và sau đồng bộ cuối |
+| 8 | Lập kế hoạch, xác minh kho, ghim đồ thị, đảo chiều do lỗi, đã ghi dữ liệu mới sau khi chốt, chuẩn bị trả lại, đang trả lại và đã trả lại |
+| 20 | Trước và sau từng quyết định trong nhật ký, gồm ba lần ghi Verified (kho, đồ thị, tài khoản), đảo chiều do lỗi, trả lại sau khi chốt và thu gọn biên nhận |
+
+Phải đến đúng lần xuất hiện của từng điểm ngắt. Kiểm tra mỗi kho giữ
+nguyên inode dưới đúng một tên, chạy lại phục hồi rồi kiểm tra cả hai liên
+kết và biên nhận của từng người. Khi trả lại sau khi chốt, người đã quên
+không được xuất hiện lại và người còn lại phải giữ được dữ liệu mới.
+Các dòng nhật ký còn so sánh cả bốn tệp tài khoản giả lập. Đây là lỗi
+chèn vào thao tác tệp, không chứng minh khả năng chịu mất điện và không
+tính vào kết quả máy ảo ARM64 chạy trực tiếp. Không phát hành cây đã vá.
