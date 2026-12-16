@@ -6602,6 +6602,7 @@ impl Engine {
                 search,
                 quoted,
                 look_of,
+                moment,
                 ..
             } => {
                 // The note for the picture of the look asked (a skill's, by
@@ -6824,6 +6825,7 @@ impl Engine {
                             looking,
                             search,
                             quoted,
+                            moment,
                         },
                         None,
                         picture,
@@ -11989,11 +11991,14 @@ enum Asker {
     /// The lamp wrote it (a hello, a "Sorry?", a skill's say), or a look
     /// with `looking`; with `search`, a skill's search's own turn
     /// (`ProviderInput::Written`'s `search`); with `quoted`, an add-on's
-    /// line, asked with no functions and running none (#2530 part 2).
+    /// line, asked with no functions and running none (#2530 part 2);
+    /// with `moment`, a skill's own note marked so (#10683), framed as a
+    /// moment and offered `stay_quiet`.
     Written {
         looking: bool,
         search: bool,
         quoted: bool,
+        moment: bool,
     },
     /// A due reminder, said as the Live route says it: a note to say it, and
     /// no tool runs (`provider_worker::reminder_note`); `timer` for a timer
@@ -15408,6 +15413,15 @@ async fn answer(
         return agent_reply::answer(shared, context, said, asked, times).await;
     }
     let (request, scope) = context;
+    // A skill's own note marked `moment` (#10683), by the mark alone:
+    // framed as a moment here, where `stay_quiet` is offered, and nowhere
+    // else ([`crate::say::moment_turn`]).
+    let moment = moment::of_asker(asked);
+    let said = if moment {
+        crate::say::moment_turn(&said)
+    } else {
+        said
+    };
     // A refused forget's drop an earlier turn's early end left waiting
     // (a newer line cut it, a stale lease, a failed turn): taken before
     // this request's chat is told the thread (#10166).
@@ -15653,7 +15667,8 @@ async fn answer(
         Asker::Written {
             looking: false,
             search: false,
-            quoted: false
+            quoted: false,
+            ..
         }
     );
     // The photo face's ask (`photo_faces::turn`), the coordinator's: a yes
@@ -15664,9 +15679,6 @@ async fn answer(
     {
         *asked = Some(Instant::now());
     }
-    // A skill's note nobody asked for (#10683), known from the turn alone:
-    // offered `stay_quiet`, which ends it unsaid ([`crate::say::STAY_QUIET`]).
-    let moment = moment::of_turn(written, &said);
     let own = written
         // A fixed instruction already has the exact words. Send it through
         // the same output path even when no chat service is available.
@@ -18791,6 +18803,7 @@ mod requested_audio_tests {
             observe("admitted-face");
             if written {
                 engine.submit(ProviderInput::Written {
+                    moment: false,
                     request: 7,
                     session: 3,
                     privacy_generation: 5,
@@ -18993,6 +19006,7 @@ mod requested_audio_tests {
             }
             if mode == "written" {
                 engine.submit(ProviderInput::Written {
+                    moment: false,
                     request: 7,
                     session: 3,
                     privacy_generation: 5,

@@ -12420,6 +12420,16 @@ fn conversation_with_gate_inner(
                 {
                     *written_quoted = true;
                 }
+                // A skill's own note marked `moment` (#10683): the second
+                // route frames it so and offers `stay_quiet` on it alone.
+                if ticket.moment()
+                    && let Some(ProviderInput::Written {
+                        moment: written_moment,
+                        ..
+                    }) = provider_queue.back_mut()
+                {
+                    *written_moment = true;
+                }
                 // Begun: the asker may move the body and the light with it.
                 ticket.begun(monotonic_us());
                 if let Some(current) = reply.as_mut() {
@@ -15872,6 +15882,7 @@ fn commit_written_turn(
             "boundary":"no sound was heard: a written note stands in for speech"}),
     )?;
     provider_queue.push_back(ProviderInput::Written {
+        moment: false,
         request: turn.turn(),
         session: provider_session,
         privacy_generation: snapshot.microphone_generation(),
@@ -21661,6 +21672,7 @@ mod tests {
         let mut cloud = CloudAvailability::default();
         cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
         let mut queue = VecDeque::from([ProviderInput::Written {
+            moment: false,
             request,
             session: 1,
             privacy_generation: 1,
