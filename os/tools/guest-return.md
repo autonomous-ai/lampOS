@@ -8,7 +8,7 @@ of both baselines. Keep all evidence private except counts and keyed digests.
 
 ## Ordinary update and return
 
-For each of A (kept migration), B (changed skill document), C (higher
+For each of A (kept migration), B (changed SKILL.md and product pai-health.service Description), C (higher
 sequence reissuing A), mount only its public export at /opt/pai-bench/build.
 Use production migration-check and migrate for A and the ordinary updater
 for B and C. Wait for the existing health observer to pass each build.
@@ -25,9 +25,18 @@ It requires exact predecessor receipts, B and C grant pins, the same
 migration sequence, active service set and target, the same A and C
 manifest payload, and one changed document on B. Every bundled skill
 must match its installed bytes and the updater's recorded ownership hash.
+The installed health unit must match its signed product hash in all three
+captures. Only its Description may change. The migration fence must be absent.
 A missing hash is a failure. Never supply it manually. Compare the
 independent per-person and runtime snapshots as well. A successful
 comparison alone cannot establish service health or signature validity.
+
+For the earlier skills-only exports (21612–21614), the ordinary updater
+advances installed without replacing previous. Run
+`python3 guest_return.py skills-only A.json B.json C.json` for this diagnostic.
+It requires an unchanged health unit and unchanged previous throughout.
+It cannot satisfy the service switch check. Both modes report sequence,
+envelope hash, installed health unit hash and installed skill hash per stage.
 
 ## Forget and restore after writes
 

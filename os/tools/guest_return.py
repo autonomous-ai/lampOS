@@ -51,30 +51,54 @@ def capture(folder, pin, root, active):
         receipt = json.loads((records / "rollout.json").read_bytes())["receipt"]
         require(receipt["sequence"] == installed["sequence"]
                 and receipt["github_envelope_sha256"] == pin, "wrong grant receipt")
+    require(not os.path.lexists(root / "etc/systemd/system/.lampos-rename-fence"),
+            "migration fence still armed")
+    unit = root / "etc/systemd/system/pai-health.service"
+    require(unit.is_file() and not unit.is_symlink(), "missing health unit")
+    health = unit.read_bytes()
+    require([u["sha256"] for u in manifest["units"] if u["lamp"] == "product"
+             and u["unit"] == unit.name] == [sha(health)], "wrong installed health unit")
+    lines = health.splitlines(keepends=True)
+    require(sum(line.startswith(b"Description=") for line in lines) == 1, "missing description")
+    body = sha(b"".join(line for line in lines if not line.startswith(b"Description=")))
     for name, digest in skills.items():
         path = root / name[1:]
         require(path.resolve().is_relative_to((root / SKILLS[1:]).resolve())
                 and not path.is_symlink() and sha(path.read_bytes()) == digest
                 and state["settings"].get(name) == digest, "skill bytes or ownership hash differs")
-    parts = {k: v for k, v in manifest.items() if k not in ("sequence", "files_url", "commit")}
+    parts = dict(manifest)
+    del parts["sequence"]
+    payload = sha(json.dumps(parts, sort_keys=True).encode())
+    parts["files"] = [f for f in parts["files"] if f["name"] != BUNDLE]
+    parts["units"] = [u for u in parts["units"]
+                      if (u["lamp"], u["unit"]) != ("product", unit.name)]
     return dict(pin=pin, installed=installed, previous=state.get("previous"),
                 migration=rename["sequence"], active=sorted(active), skills=skills,
-                payload=sha(json.dumps(parts, sort_keys=True).encode()))
+                health=sha(health), health_body=body, payload=payload,
+                unchanged=sha(json.dumps(parts, sort_keys=True).encode()))
 
 
-def compare(a, b, c):
+def compare(a, b, c, *, skills_only=False):
     first, second, third = [x["installed"]["sequence"] for x in (a, b, c)]
     require(first < second < third and all(x["migration"] == first for x in (a, b, c)),
             "wrong migration or sequence order")
-    require(b["previous"] == a["installed"] and c["previous"] == b["installed"],
-            "missing kept predecessor")
+    require(a["unchanged"] == b["unchanged"] == c["unchanged"]
+            and a["health_body"] == b["health_body"] == c["health_body"]
+            and a["health"] == c["health"], "unexpected payload change")
+    if skills_only:
+        require(a["health"] == b["health"]
+                and a["previous"] == b["previous"] == c["previous"],
+                "unexpected service switch during skills-only diagnostic")
+    else:
+        require(a["health"] != b["health"] and b["previous"] == a["installed"]
+                and c["previous"] == b["installed"], "missing service switch or predecessor")
     require(len({a["pin"], b["pin"], c["pin"]}) == 3, "reused build pin")
     require(a["payload"] == c["payload"] and a["skills"] == c["skills"], "payload differs")
     require(a["active"] == b["active"] == c["active"], "active units changed")
     require(a["skills"].keys() == b["skills"].keys(), "skill set changed")
     changed = [k for k in a["skills"] if a["skills"][k] != b["skills"][k]]
-    require(len(changed) == 1, "expected exactly one changed document")
-    return [(x["installed"]["sequence"], x["pin"], x["skills"][changed[0]]) for x in (a, b, c)]
+    require(len(changed) == 1 and changed[0].endswith("/SKILL.md"), "expected exactly one changed document")
+    return [(x["installed"]["sequence"], x["pin"], x["health"], x["skills"][changed[0]]) for x in (a, b, c)]
 
 
 def evidence(rows):
@@ -117,8 +141,8 @@ def main(mode, *args):
                                          "lampos.target"], text=True, timeout=15)
         return capture(Path(folder), pin, Path("/"), {line.split()[0] for line in units.splitlines() if line.strip()})
     files = [json.loads(Path(p).read_bytes()) for p in args]
-    if mode == "update":
-        return compare(*files)
+    if mode in ("update", "skills-only"):
+        return {mode: compare(*files, skills_only=mode == "skills-only")}
     if mode == "restore":
         return restore(*files)
     if mode == "people":
