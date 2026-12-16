@@ -1,6 +1,6 @@
 //! Process boundary for end-of-turn inference.
 //!
-//! The interaction core asks a separate `lamp-turn-end` process whether
+//! The interaction core asks a separate `pai-turn-end` process whether
 //! retained speech sounds finished. This crate holds the shared request/result
 //! types, the bounded binary frame format, the worker-side serving loop and the
 //! core-side supervisor. It never links a model runtime: a missing, loading,
@@ -17,8 +17,8 @@ pub use client::{Limits, Monitor, ProcessClassifier, Report, Teardown, WorkerCom
 pub const SMART_TURN_MODEL_FILE: &str = "smart-turn-v3.2-gpu.onnx";
 pub const SMART_TURN_MODEL_SHA256: &str =
     "ab8dc64b88713f90b571c15b714bd1330e6c883cad8763dacf65c9376dc539be";
-/// The worker executable, installed beside `lamp-voice`.
-pub const WORKER_EXECUTABLE: &str = "lamp-turn-end";
+/// The worker executable, installed beside `pai-voice`.
+pub const WORKER_EXECUTABLE: &str = "pai-turn-end";
 
 /// Parses a 64-digit SHA256 hex constant; invalid digits become zero, which
 /// never matches a real digest.

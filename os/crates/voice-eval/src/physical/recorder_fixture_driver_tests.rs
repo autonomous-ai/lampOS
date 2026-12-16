@@ -41,10 +41,10 @@ impl Drop for Private {
 fn config() -> PhysicalConfig {
     PhysicalConfig {
         lamp_command: [
-            "/unused/lamp-voice-eval",
+            "/unused/pai-voice-eval",
             "lamp-session",
             "--runtime",
-            "/unused/lamp-voice-eval",
+            "/unused/pai-voice-eval",
             "--runtime-prefix-arg",
             "fake-lamp-voice",
             "--runtime-prefix-arg",
@@ -62,7 +62,7 @@ fn config() -> PhysicalConfig {
         diagnostics: false,
         room_recorder: Some(
             [
-                "/unused/lamp-voice-eval",
+                "/unused/pai-voice-eval",
                 "fake-room-recorder",
                 "--out",
                 "{out}",
@@ -462,7 +462,7 @@ fn wrapper_other_runtime_and_invalid_recorder_options_fail_without_mutating_conf
     let mut invalid = vec![Vec::new(), vec![original[0].clone()]];
     for (index, value) in [
         (0, "/bin/sh"),
-        (0, "/other/lamp-voice-eval"),
+        (0, "/other/pai-voice-eval"),
         (1, "fake-slow-transport"),
         (1, "fake-lamp-voice"),
         (2, "--unrecognized"),
@@ -485,7 +485,7 @@ fn wrapper_other_runtime_and_invalid_recorder_options_fail_without_mutating_conf
         assert!(!fixture.supports_recorder());
     }
     let mut wrong_runtime = config();
-    wrong_runtime.lamp_command[3] = "/other/lamp-voice-eval".into();
+    wrong_runtime.lamp_command[3] = "/other/pai-voice-eval".into();
     let lamp_command = wrong_runtime.lamp_command.clone();
     let recorder = wrong_runtime.room_recorder.clone();
     assert!(fixture.configure(&mut wrong_runtime).is_err());

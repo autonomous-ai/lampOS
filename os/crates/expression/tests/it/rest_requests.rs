@@ -719,7 +719,7 @@ impl Drop for Root {
     }
 }
 
-/// Night sleep's claim (#940), as lamp-skills says it: with none, Expression
+/// Night sleep's claim (#940), as pai-skills says it: with none, Expression
 /// sleeps by its own schedule and takes no skill's rest.
 fn publish_claim(bus: &Bus, now: u64) {
     bus.publisher_declared(
@@ -1177,7 +1177,7 @@ fn the_claimed_nights_sleep_holds_through_what_does_not_wake_the_built_in_one() 
 }
 
 /// Night sleep's claim is live, not only retained (#940): one older than
-/// three minutes, or not lamp-skills', is no claim, and the journal says
+/// three minutes, or not pai-skills', is no claim, and the journal says
 /// which way the night goes.
 #[test]
 fn a_sleep_claim_counts_only_while_fresh_and_from_skills() {

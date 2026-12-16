@@ -79,8 +79,8 @@ impl Effects for FakeEffects {
         if verb == Verb::Clean
             && let Some(layout) = &self.cleans
             && let Some(name) = unit
-                .strip_prefix("lamp-app-net@")
-                .or_else(|| unit.strip_prefix("lamp-app@"))
+                .strip_prefix("pai-app-net@")
+                .or_else(|| unit.strip_prefix("pai-app@"))
                 .and_then(|rest| rest.strip_suffix(".service"))
         {
             for path in [layout.data_link(name), layout.data_real(name)] {
@@ -168,7 +168,7 @@ impl Companions for FakeCompanions {
     }
 }
 
-/// The owner's yes as lamp-control would keep it: a list of keys, each used
+/// The owner's yes as pai-control would keep it: a list of keys, each used
 /// up once.
 pub struct FakeYes {
     granted: Vec<YesKey>,

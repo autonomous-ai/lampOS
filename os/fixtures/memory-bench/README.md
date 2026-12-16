@@ -185,7 +185,7 @@ The [human audit list](human-audit-list.json) extracts the fifty pre-selected
 questions from the frozen registration, without claiming any completed
 review. It also states the additional disagreement/privacy audits. The
 [out-of-tree adapter notes](external-arms.md) describe mem0 and MemoryOS
-integration requirements without adding either runtime to lampOS.
+integration requirements without adding either runtime to PhysicalAI.
 
 The [cost estimate](cost-estimate.md) separates measured request sizes from
 unmeasured live-path allowances. The [recorded run evidence](recorded-runs/registration-v3/README.md)

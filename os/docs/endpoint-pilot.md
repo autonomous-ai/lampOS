@@ -16,7 +16,7 @@ supervised pilot ([supervised-pilot.md](supervised-pilot.md)).
 
 ## The fast model (2026-10-14)
 
-The worker can run the same pinned model fast: `lamp-turn-end --fast`. Its
+The worker can run the same pinned model fast: `pai-turn-end --fast`. Its
 weight multiplications are done in 8 bits by ONNX Runtime, on two threads,
 on the fastest cores. Without `--fast` nothing changes. The second builder
 built it for task 1 of [work-split.md](work-split.md). Nothing here ran on
@@ -93,7 +93,7 @@ checked on the held-out clips (shards 4 and 5), where it took them from 21 to
 
 ### How it runs
 
-- `lamp-turn-end --model PATH [--parent PID] --fast`, otherwise as before:
+- `pai-turn-end --model PATH [--parent PID] --fast`, otherwise as before:
   - keeps itself on the cores with the largest `cpu_capacity` (cpu6 and cpu7
     on the A733; where all cores are alike, as in the VM, it chooses none),
     so ONNX Runtime's second thread starts there too;
@@ -114,7 +114,7 @@ checked on the held-out clips (shards 4 and 5), where it took them from 21 to
   (`fast_worker_answers_is_bounded_and_idles_without_spinning`). The spell
   after each verdict, and between the parallel steps inside one, is at the
   voice's real-time priority, where a spinning thread holds its core from
-  everything at ordinary priority there, and `lamp-name` runs on the same two
+  everything at ordinary priority there, and `pai-name` runs on the same two
   cores (`CPUAffinity=6 7`, nice 5). With `--no-spin` (the voice always passes it
   to the fast worker; a switch until 11 Dec, now always on) both its intra-op and
   inter-op threads block at once instead
@@ -137,7 +137,7 @@ checked on the held-out clips (shards 4 and 5), where it took them from 21 to
   runs ahead of every ordinary process. It only lowers a real-time
   priority: from an ordinary policy (the simulator) or one already at N or
   below it changes nothing, and it never raises one. The journal says
-  `lamp-turn-end: real-time priority 20 lowered to 10`, or `… 20 kept, not
+  `pai-turn-end: real-time priority 20 lowered to 10`, or `… 20 kept, not
   raised to 30` for an N at or above the voice's. The voice always passes
   N = 10 (`WORKER_PRIORITY`), for either model; it was a switch until
   11 Dec and has none now.
@@ -151,14 +151,14 @@ checked on the held-out clips (shards 4 and 5), where it took them from 21 to
   other failed worker, and never restarts it.
 - `WorkerCommand::smart_turn_fast` (`crates/turn-end-wire`) is the command
   the voice starts it with for `--endpoint smart-turn-fast`, the product's.
-- `lamp-turn-end --check-model PATH --fast` checks the installation: the
+- `pai-turn-end --check-model PATH --fast` checks the installation: the
   check signal must give the fast model's recorded 0.9682266 within 0.001.
-- `lamp-turn-end bench PATH [RUNS] [--fast] [--threads N] [--cores fast|all|LIST] [--runtime LIBRARY] [--no-spin]`
+- `pai-turn-end bench PATH [RUNS] [--fast] [--threads N] [--cores fast|all|LIST] [--runtime LIBRARY] [--no-spin]`
   times the features and the model separately for each run on the full
   check signal (an 8 s window, the longest request), under the worker's own
   bounds, then prints one JSON line: the median and worst of each, processor
   time, memory, the cores it was kept on and each core's part number.
-- `lamp-turn-end agree PATH DIRECTORY... [--csv FILE]` runs both models on
+- `pai-turn-end agree PATH DIRECTORY... [--csv FILE]` runs both models on
   labelled clips (a `manifest.json` and 16 kHz WAV files, the layout of
   [endpoint-detection.md](endpoint-detection.md), "Recorded human clips")
   as recorded and 200 ms into a pause, and reports how far they agree.
@@ -190,7 +190,7 @@ ratio may not hold; see below.
 
 ### Agreement with today's model
 
-`lamp-turn-end agree` on the VM, release build, every clip asked as
+`pai-turn-end agree` on the VM, release build, every clip asked as
 recorded and 200 ms into a pause (with a −63 dBFS floor, as the voice asks).
 The clips are the human clips of `pipecat-ai/smart-turn-data-v3.2-test`
 (revision `dfc179241fee`, CC-BY-4.0; English and Spanish) and its English
@@ -235,8 +235,8 @@ digitally, not pauses as the lamp's own detector finds them.
   `64e903a43a041240fd6bcffe0ac6d4fea47ef87bf24b9d097801bd00a9612a4b`. Built
   by Microsoft; nothing is built here. It needs glibc 2.28 and libstdc++
   `GLIBCXX_3.4.22` or later (Debian bookworm has 2.36 and 3.4.30), and only
-  the system's C and C++ libraries besides. Only `lamp-turn-end --fast`
-  loads it; `lamp-voice` links nothing new.
+  the system's C and C++ libraries besides. Only `pai-turn-end --fast`
+  loads it; `pai-voice` links nothing new.
 - **Rust crates:** `ort` 2.0.0-rc.14 and `ort-sys` 2.0.0-rc.14 (MIT or
   Apache-2.0; a release candidate, used with its default features off and
   `load-dynamic`, so its build script links and downloads nothing), and
@@ -253,10 +253,10 @@ directory, as the service user, with the library copied beside the worker:
 curl -fsSLO https://github.com/microsoft/onnxruntime/releases/download/v1.30.0/onnxruntime-linux-aarch64-1.30.0.tgz
 tar -xzf onnxruntime-linux-aarch64-1.30.0.tgz
 cp onnxruntime-linux-aarch64-1.30.0/lib/libonnxruntime.so.1.30.0 .
-./lamp-turn-end bench smart-turn-v3.2-gpu.onnx 30                # today's worker, as it is
-./lamp-turn-end bench smart-turn-v3.2-gpu.onnx 30 --cores fast   # held to the fast cores
-./lamp-turn-end bench smart-turn-v3.2-gpu.onnx 30 --fast         # the fast model
-./lamp-turn-end --check-model smart-turn-v3.2-gpu.onnx --fast
+./pai-turn-end bench smart-turn-v3.2-gpu.onnx 30                # today's worker, as it is
+./pai-turn-end bench smart-turn-v3.2-gpu.onnx 30 --cores fast   # held to the fast cores
+./pai-turn-end bench smart-turn-v3.2-gpu.onnx 30 --fast         # the fast model
+./pai-turn-end --check-model smart-turn-v3.2-gpu.onnx --fast
 ```
 
 What it should show: the fast runs list `"cores":[6,7]` and `"cpus"` with
@@ -320,7 +320,7 @@ be played to it with nobody in the office before it is on for anyone.
    ratio. The A76 has half the M2's vector units, and an 8-bit
    multiplication may lose more or less than a float one on it. `bench
    --fast` answers it in one line. If it is over 150 ms, try `--threads 1`
-   too: with lamp-name on the same two cores every 80 ms, two threads may
+   too: with pai-name on the same two cores every 80 ms, two threads may
    wait on each other.
 2. **The fast cores.** If the lamp's kernel gives no `cpu_capacity`, the
    worker falls back to each core's highest frequency (2.0 GHz against
@@ -349,7 +349,7 @@ use the worker through the core's client, not the voice).
 
 | | Command line | Endpoint |
 | --- | --- | --- |
-| Baseline (unchanged default) | `lamp-voice directed … --turn-taking v1-baseline`, or `lamp-voice serve … --turn-taking duplex` | 1,200 ms of quiet; no endpoint worker starts |
+| Baseline (unchanged default) | `pai-voice directed … --turn-taking v1-baseline`, or `pai-voice serve … --turn-taking duplex` | 1,200 ms of quiet; no endpoint worker starts |
 | Candidate | The same command plus `--endpoint smart-turn` | Parity profile: a confident complete verdict ends at 1,000 ms of quiet, a clearly unfinished one at 1,500 ms, anything else and every failure at 1,200 ms |
 
 Duplex gates the scores that the same baseline detector sees, so the
@@ -506,14 +506,14 @@ motor code.
 | Commit | Files | Content | Shared? |
 | --- | --- | --- | --- |
 | `42a07701` | `crates/turn-end-wire/**`, `crates/turn-end/**` | Worker, IPC, supervisor, features, pinned model loading, process and parity tests, fixture provenance | New crates only |
-| `1d94414d` | `Cargo.toml`, `Cargo.lock`, `crates/voice/Cargo.toml` | Two workspace members; `lamp-voice` → `lamp-turn-end-wire`; 65 added lock entries, none removed or changed | Shared |
+| `1d94414d` | `Cargo.toml`, `Cargo.lock`, `crates/voice/Cargo.toml` | Two workspace members; `pai-voice` → `pai-turn-end-wire`; 65 added lock entries, none removed or changed | Shared |
 | `ae5fea33` | `crates/voice/src/activity.rs`, `crates/voice/tests/it/endpoint_confirmation.rs` | Detector seam, baseline-exact pauses, parity `ConfirmPolicy`; no early end | Shared (`activity.rs`) |
 | `3de3b636` | `coordinator.rs`, `coordinator/endpoint.rs`, `options.rs`, `coordinator/tests/endpoint_session.rs`, and one `endpoint: None` field in the test `Rig` literals of `camera.rs`, `optional_ring_tests.rs`, `provider_terminal.rs`, `service_mute.rs`, `termination.rs`, `motor/tests.rs`, `tests/pilot_faults.rs` | `--endpoint smart-turn`, worker start in `spawn_rig`, traces, confirmed-reap teardown, full-session stress tests; the baseline `endpoint_policy` record keeps its fields | Shared |
 | `fc55a090` | `crates/turn-end/{Cargo.toml,src/main.rs,src/lib.rs,src/reference.rs,tests/parity.rs}`, `crates/turn-end-wire/tests/process.rs` | `--check-model` self-check, Linux resource bounds, damaged-model and idle tests | New crates only |
 | `afd2c52b` | `crates/voice/src/coordinator/tests/endpoint_session.rs` | Emulated endpoint sessions run one at a time | Agent 2 test file |
 | `eea0ac0c` | `crates/turn-end/src/main.rs` and tests | Worker bounds never raise an inherited soft or hard limit (MAIN-059) | New crates only |
 | `e053b100` | `crates/voice/src/coordinator.rs` | Baseline `local_endpoint` records keep their exact fields | Shared |
-| `98075207` | `crates/voice-eval/src/{main.rs,physical/session.rs}`, `crates/voice-eval/tests/it/serve_plan.rs`, `fixtures/voice-eval-serve-endpoint-trial.example.json` | `--endpoint` as a typed runtime flag beside `--microphone`, validated by lamp-voice's parser; the trial configuration | Agent 2 crate |
+| `98075207` | `crates/voice-eval/src/{main.rs,physical/session.rs}`, `crates/voice-eval/tests/it/serve_plan.rs`, `fixtures/voice-eval-serve-endpoint-trial.example.json` | `--endpoint` as a typed runtime flag beside `--microphone`, validated by pai-voice's parser; the trial configuration | Agent 2 crate |
 | `549daeb7` | `crates/voice/src/options.rs`, `coordinator/tests/endpoint_session.rs` (and formatting in `coordinator.rs`, `coordinator/endpoint.rs`) | Smart-turn on duplex, with duplex full-session tests | Shared (`options.rs`) |
 | docs commits | `docs/endpoint-detection.md`, `docs/endpoint-pilot.md`, `coordination/agent-2.md` | This package | Agent 2 files |
 
@@ -528,7 +528,7 @@ The hash of the docs and status commit is in
 | --- | --- |
 | Source | `https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-gpu.onnx` |
 | Revision | `f766f81d3cfdf7737ac64aad813d91bbfd56bf93` |
-| Installed name | `smart-turn-v3.2-gpu.onnx`, beside `lamp-voice` and `lamp-turn-end` |
+| Installed name | `smart-turn-v3.2-gpu.onnx`, beside `pai-voice` and `pai-turn-end` |
 | Size | 32,411,198 bytes |
 | SHA256 | `ab8dc64b88713f90b571c15b714bd1330e6c883cad8763dacf65c9376dc539be` |
 | License | BSD-2-Clause |
@@ -542,13 +542,13 @@ refuses any other bytes before the ONNX parser reads them.
 
 | Binary | Links | Linux ARM64 VM size, release / stripped |
 | --- | --- | --- |
-| `lamp-voice` | `lamp-turn-end-wire` (no third-party crate added) | 9,665,032 bytes at `b1f43e50` (first package: 8,406,016 at `892ec0a1` → 8,506,584 bytes / 6,165,560 → 6,231,096 bytes) |
-| `lamp-turn-end` | tract 0.23.8 and the crates below | 24,233,112 / 17,776,360 bytes |
+| `pai-voice` | `pai-turn-end-wire` (no third-party crate added) | 9,665,032 bytes at `b1f43e50` (first package: 8,406,016 at `892ec0a1` → 8,506,584 bytes / 6,165,560 → 6,231,096 bytes) |
+| `pai-turn-end` | tract 0.23.8 and the crates below | 24,233,112 / 17,776,360 bytes |
 
 ### Rust dependencies
 
 - **Toolchain.** Rust 1.96.0 (`rust-toolchain.toml`); build with `--locked`.
-- **Direct dependencies of `lamp-turn-end`:**
+- **Direct dependencies of `pai-turn-end`:**
   - `tract-onnx =0.23.8` with default features off;
   - `rustfft =6.4.1`;
   - `sha2` (workspace);
@@ -557,9 +557,9 @@ refuses any other bytes before the ONNX parser reads them.
   - since 2026-10-14, for the fast model: `ort =2.0.0-rc.14` (default
     features off; `std`, `load-dynamic`, `api-30`), `prost =0.14.4`
     (already in tract's tree), and `hound` and `serde_json` (workspace) for
-    `lamp-turn-end agree`.
-- **`lamp-turn-end-wire`** depends only on `lamp-ipc`. It adds nothing to
-  `lamp-voice`'s third-party tree:
+    `pai-turn-end agree`.
+- **`pai-turn-end-wire`** depends only on `pai-ipc`. It adds nothing to
+  `pai-voice`'s third-party tree:
   `cargo tree --locked -p pai-voice -e normal --target all` lists no new
   third-party package.
 - **Lockfile.** The 63 third-party lock entries added against `892ec0a1` are
@@ -586,7 +586,7 @@ later. The bundle has no credentials and no audio. It is stored on M2 at
 | `smart-turn-v3.2-gpu.onnx` | 32,411,198 | `ab8dc64b88713f90b571c15b714bd1330e6c883cad8763dacf65c9376dc539be` |
 | `README.txt` | 1,352 | `0fed97e9fa1b71c146a68f95098a60c3aa6f12d1cd4e45baced5e85ea1c22196` |
 
-The same gate's `lamp-voice` is 9,665,032 bytes, SHA256
+The same gate's `pai-voice` is 9,665,032 bytes, SHA256
 `e0c306772c4ff6cd175894e8face40b6d7f3c9f7ecc74412e31d987abe61dc62`. It is not
 in the bundle: root builds and composes the shared runtime. Embedded build
 paths may change the hash of another build of the same commit.
@@ -615,11 +615,11 @@ These are not A733 numbers.
 cargo build --locked --release -p pai-voice -p pai-turn-end
 curl -fsSL --max-filesize 33000000 -o target/release/smart-turn-v3.2-gpu.onnx \
   https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-gpu.onnx
-target/release/lamp-turn-end --check-model target/release/smart-turn-v3.2-gpu.onnx
+target/release/pai-turn-end --check-model target/release/smart-turn-v3.2-gpu.onnx
 ```
 
-Install `lamp-turn-end` and the model in the same directory as
-`lamp-voice`. Then run `--check-model` there, as the service user, under the
+Install `pai-turn-end` and the model in the same directory as
+`pai-voice`. Then run `--check-model` there, as the service user, under the
 service's own limits. It runs these steps:
 
 1. Applies the worker's Linux bounds.
@@ -701,7 +701,7 @@ lease.
 | Rapid resume | Five bursts separated by 300 ms pauses, each judged complete: one request carries every burst, and the turn ends once at 1,000 ms after the last | `rapid_resumes_never_end_the_turn_early`, `complete_verdict_ends_early_but_resumed_speech_keeps_the_turn` (session) |
 | Privacy shutdown and reopen | Two mute cycles: each worker is confirmed reaped and gone before the next cycle's worker exists | `mute_then_reopen_never_overlaps_endpoint_workers`, `confirmed_endpoint_exit_keeps_the_restartable_mute` |
 | Unreaped worker | Cleanup fails; the mute is not restartable; no service cycle reopens | `unconfirmed_endpoint_exit_fails_mute_cleanup_and_never_reopens_service` |
-| Idle longevity | The scripted worker idles 600 s (300 hang limits) and the real worker 600 s, on the VM: same process, no kill, then correct answers | `an_idle_worker_stays_ready_across_a_long_quiet`, `worker_process_stays_ready_and_bounded_across_idle_and_repeated_checks` with `LAMP_ENDPOINT_IDLE_SECS=600` |
+| Idle longevity | The scripted worker idles 600 s (300 hang limits) and the real worker 600 s, on the VM: same process, no kill, then correct answers | `an_idle_worker_stays_ready_across_a_long_quiet`, `worker_process_stays_ready_and_bounded_across_idle_and_repeated_checks` with `PAI_ENDPOINT_IDLE_SECS=600` |
 | Normal path | A complete verdict ends input at 1.0 s of quiet and its answer plays after it | `a_complete_verdict_ends_at_one_second_and_its_answer_plays`, `real_worker_session_records_verdict_provenance` (real worker and model) |
 
 A fallback test shows that the missing, loading and failed paths end every
@@ -846,7 +846,7 @@ the played test's empty one (below). If that shows heat, short lines are
 skipped while the room is busy, as a next step.
 
 Not covered: a line under 20 speech blocks. Round 1 of `open-name.sh` at
-03:11 (turn 68) had 12, its name missed by `lamp-name` (#694); and "Hey
+03:11 (turn 68) had 12, its name missed by `pai-name` (#694); and "Hey
 Lamp," said alone, which the model takes for finished (p 0.99 above), is
 the call wait's (`--call-wait-ms`).
 
@@ -948,7 +948,7 @@ and 15% at 600 ms.
 right. The reply comes as soon as for an uncut turn whose last verdict was
 the same. What is lost is that only the second part is heard as text, and
 that in a busy room the second part has no name in it, so the busy-room rule
-holds it. That second loss is what `LAMP_CUT_KEEPS_NAME` mends
+holds it. That second loss is what `PAI_CUT_KEEPS_NAME` mends
 ([attention.md](attention.md), "A cut keeps its name").
 
 **The commit, as a switch.** `--endpoint-commit-ms MS` sets how long a pause
@@ -1024,8 +1024,8 @@ three rounds' first piece was "Hey Lamp," ended by `silence_fallback` at
 name alone was answered.
 
 How it knows it is a call:
-- the first sign of the lamp's name from `lamp-name` (`name/rising` on the
-  bus, so it needs `LAMP_BUS=on`), beginning no more than 0.5 s before the
+- the first sign of the lamp's name from `pai-name` (`name/rising` on the
+  bus, so it needs `PAI_BUS=on`), beginning no more than 0.5 s before the
   utterance began (`CALL_BEFORE_US`). Not `name/heard`: on lamp-4ace on 15
   October, 23:02 to 23:05, with this option, `name/heard` came 0.08 to 0.19
   s after the 600 ms window had ended "Hey Lamp," in all four calls, and no
@@ -1089,13 +1089,13 @@ Tests (`crates/voice/src/coordinator/tests/call_wait.rs`, `crates/voice/src/opti
 
 Through the coordinator's handling of `name/rising` on a real bus
 (`coordinator/tests/call_wait.rs`): a first sign 0.23 s into the quiet, as
-`lamp-name` would send it, makes the call wait its two seconds; without the
+`pai-name` would send it, makes the call wait its two seconds; without the
 option it ends at the window; a sign after the window is too late. Through
 the real hand Stop (`coordinator/tests/hand_controls.rs`,
 `a_hand_stop_ends_a_calls_wait_in_either_order_and_a_fresh_command_is_heard`):
 Stop after the sign, and a sign after Stop, both drain at 600 ms, and a
 fresh command after it is a new candidate. Not tested on the host: the voice opening that subscriber from its environment
-(`LAMP_BUS=on`), which a run on the lamp does.
+(`PAI_BUS=on`), which a run on the lamp does.
 
 ### Starting after a bare call
 
@@ -1110,7 +1110,7 @@ Applies to the candidate (`--endpoint smart-turn`) only.
 
 ### Before the first candidate session
 
-1. **Device self-check.** `lamp-turn-end --check-model` on the device,
+1. **Device self-check.** `pai-turn-end --check-model` on the device,
    run as the service user and under its limits, exits 0.
 2. **Bounds.** Its `warm_max_ms` is below 400. A slower device falls back on
    most pauses and cannot show a benefit, so keep the baseline.
@@ -1135,7 +1135,7 @@ Restart without `--endpoint smart-turn` on any one of these:
 3. **Unreaped worker.** Any of:
    - `endpoint_worker_final` with `reaped` false;
    - a cleanup failure naming the endpoint worker;
-   - a `lamp-turn-end` process alive after `lamp-voice` has exited.
+   - a `pai-turn-end` process alive after `pai-voice` has exited.
 4. **Audio disturbed.** More `playback_gap` events or capture faults per turn
    than in the paired baseline session.
 5. **Continuations after model endpoints.** Three or more interrupted
@@ -1177,7 +1177,7 @@ Record for each session:
 ## Appendix: added lock entries
 
 Against `892ec0a1`, `Cargo.lock` gains these 63 third-party entries and the two
-workspace crates `lamp-turn-end` and `lamp-turn-end-wire`. No entry is removed
+workspace crates `pai-turn-end` and `pai-turn-end-wire`. No entry is removed
 or changed. "Compiled" means the package is in
 `cargo tree --locked -p pai-turn-end -e normal --target aarch64-unknown-linux-gnu`.
 

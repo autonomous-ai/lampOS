@@ -344,7 +344,7 @@ impl Io {
             if stop.load(Ordering::Acquire) {
                 let _ = self.ws.close(None);
                 let _ = self.ws.flush();
-                return "closed by lamp-tasks".to_owned();
+                return "closed by pai-tasks".to_owned();
             }
             while let Ok(out) = self.rx.try_recv() {
                 if let Err(e) = self.ws.send(Message::text(out)) {

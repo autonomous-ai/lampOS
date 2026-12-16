@@ -26,7 +26,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const MODEL = {
   sha256: '78cfd20d2b51c5931c0cff97161563a7b72f96aeb4757b69ab446fddf29f5c87',
   bytes: 22_453_276,
-  url: 'https://media.githubusercontent.com/media/autonomous-ai/lampOS/714a67a74572be60d61b9bff2b16dbbc6f45a1ae/robots/lamp/hardware/cad/glb/lamp.glb',
+  url: 'https://media.githubusercontent.com/media/autonomous-ai/physical-ai/714a67a74572be60d61b9bff2b16dbbc6f45a1ae/robots/lamp/hardware/cad/glb/lamp.glb',
 };
 
 const sha256 = (path) => new Promise((done, failed) => {

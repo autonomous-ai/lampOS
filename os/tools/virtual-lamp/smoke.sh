@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # smoke.sh IMAGE: the container end to end (sim-2, 30 Nov): the image comes up with the ports on 127.0.0.1 only, the page answers with
 # no key (a foreign Host or Origin is refused), a program on this computer pairs the way it pairs with a real lamp (`pair` prints `lamp pair CODE --pin PIN --host --port`, the host's
-# own `lamp pair` takes it, and the code is nowhere in the container's output), and the host's own SDK (node, sdk/js) drives
+# own `lamp pair` takes it, and the code is nowhere in the container's output), and the host's own SDK (node, tools/sim-control) drives
 # the lamp through the published door: a gesture and a move of poses, each answered by the body. Exit 0 when all of it held.
 #   needs: docker, node 20.11 or newer, curl, python3. Two free ports on 127.0.0.1 (LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT, else the kernel's).
 set -u
@@ -13,7 +13,7 @@ freeport() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1"
 DOOR=${LAMPOS_DOOR_PORT:-$(freeport)}; PAGE=${LAMPOS_PAGE_PORT:-$(freeport)}; KIT=${LAMPOS_KIT_PORT:-$(freeport)}
 user=(); uid=1000; gid=1000
 if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user "$uid:$gid"); fi
-tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m" --tmpfs "/run/lampos-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
+tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m" --tmpfs "/run/pai-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
 fail() { echo "smoke: FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -n 25 >&2; exit 1; }
 trap 'docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$FOLDER"' EXIT
 chmod 700 "$FOLDER"
@@ -27,9 +27,9 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" "http:/
 bad=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: evil.example:$PAGE" "http://127.0.0.1:$PAGE/") ; [ "$bad" = 403 ] || fail "a foreign Host was answered $bad"
 other=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: localhost:$PAGE" -H "Origin: http://evil.example" "http://127.0.0.1:$PAGE/") ; [ "$other" = 403 ] || fail "a foreign Origin was answered $other"
 # The real voice (a dummy relay key and an address that never resolves: nothing leaves this computer): lamp-voice, lamp-controls and the
-# systemctl stand-in are in the image, and lamp-sim started the voice on the second route (the voice's own line about its model/speech).
+# systemctl stand-in are in the image, and pai-sim started the voice on the second route (the voice's own line about its model/speech).
 voice_up=""
-for _ in $(seq 1 60); do docker logs "$NAME" 2>&1 | grep -q '^lamp-voice second: the voice is ' && { voice_up=1; break; }; sleep 1; done
+for _ in $(seq 1 60); do docker logs "$NAME" 2>&1 | grep -q '^pai-voice second: the voice is ' && { voice_up=1; break; }; sleep 1; done
 [ -n "$voice_up" ] || fail "lamp-voice did not start on the second route (it is in the image, with lamp-controls and a systemctl stand-in)"
 # And it stays up: the first try holds (a try that ended would say "did not start": the mic publisher's rescan once made every try end).
 sleep 12
@@ -48,7 +48,7 @@ count=$(printf '%s\n' "$topics" | grep -c .)
 [ "$count" -ge 10 ] || fail "pai ls lists only $count topics"
 pai echo light/state --once --timeout 20 >/dev/null || fail "pai echo light/state: no message"
 pai echo expression/state --once --timeout 20 >/dev/null || fail "pai echo expression/state: lamp-expression says nothing"
-same=$(pai call lamp/socket '{"path":"/run/lampos-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "pai call lamp/socket on a lamp's own path: $same"
+same=$(pai call robot/socket '{"path":"/run/pai-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "pai call robot/socket on a lamp's own path: $same"
 if out=$(pai fast 'Give me one short desk-break tip.' 2>&1); then fail "think fast answered on a virtual lamp that holds a (dummy) key: $out"; fi
 if out=$(pai slow --timeout 20 "Check tomorrow's weather." 2>&1); then fail "think slow answered on a virtual lamp that holds a (dummy) key: $out"; fi
 if out=$(pai call apps/deploy '{"name":"x","files":{"main.py":""}}' 2>&1); then fail "a program could be deployed to a virtual lamp that holds a key: $out"; fi
@@ -60,12 +60,12 @@ for _ in $(seq 1 30); do line=$(docker exec "$NAME" node /opt/lampos/lampOS/tool
 printf '%s' "$line" | grep -qE "^lamp pair [0-9]{8} --pin [0-9a-f]{64} --host 127\.0\.0\.1 --port $DOOR --name smoke\$" || fail "pair did not print the real lamp's command (got: ${line:0:30}...)"
 code=$(printf '%s' "$line" | awk '{print $3}'); pin=$(printf '%s' "$line" | awk '{print $5}')
 ! docker logs "$NAME" 2>&1 | grep -qF -e "$code" -e "$pin" || fail "the pairing code or pin is in the container's output (docker logs)"
-[ -d "$HERE/sdk/js/node_modules/ws" ] || (cd "$HERE/sdk/js" && npm install --omit=dev --omit=optional --no-audit --no-fund >/dev/null 2>&1) || fail "npm install in sdk/js"
-(cd "$FOLDER" && LAMPOS_HOME="$FOLDER/sdk" node "$HERE/sdk/js/src/cli.js" ${line#lamp } >/dev/null 2>&1) || fail "the host's own \`$(printf '%s' "$line" | cut -c1-24)...\` did not pair"
+[ -d "$HERE/tools/sim-control/node_modules/ws" ] || (cd "$HERE/tools/sim-control" && npm install --omit=dev --omit=optional --no-audit --no-fund >/dev/null 2>&1) || fail "npm install in tools/sim-control"
+(cd "$FOLDER" && LAMPOS_HOME="$FOLDER/sdk" node "$HERE/tools/sim-control/src/cli.js" ${line#lamp } >/dev/null 2>&1) || fail "the host's own \`$(printf '%s' "$line" | cut -c1-24)...\` did not pair"
 echo "smoke: paired the way a real lamp is: the printed command, run on the host; the code and pin are not in docker logs"
 # The host's own SDK, with the keyring that pairing made.
 LAMPOS_HOME="$FOLDER/sdk" node --input-type=module -e "
-import { Lamp } from '$HERE/sdk/js/src/index.js';
+import { Lamp } from '$HERE/tools/sim-control/src/index.js';
 const lamp = await Lamp.connect();
 console.log('smoke: connected, grants:', [...(lamp.grants ?? [])].join(',') || '(listed by hello)');
 await lamp.gesture('nod', { wait: true });
@@ -79,7 +79,8 @@ process.exit(0);
 docker rm -f "$NAME" >/dev/null 2>&1
 docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e LAMP_SIM_SPEAKER=silent -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run (no key)"
 for _ in $(seq 1 90); do pai ls --topics >/dev/null 2>&1 && break; sleep 1; done
-out=$(pai call apps/deploy '{"name":"hi","files":{"main.py":"aW1wb3J0IGxhbXAKcHJpbnQoImhpIikK"}}' 2>&1) || fail "apps/deploy on a keyless lamp: $out"
+program=$(printf 'import pai\nprint("hi")\n' | base64) || fail "could not encode the test program"
+out=$(pai call apps/deploy "{\"name\":\"hi\",\"files\":{\"main.py\":\"$program\"}}" 2>&1) || fail "apps/deploy on a keyless lamp: $out"
 sleep 3
 out=$(pai call apps/logs '{"name":"hi"}' 2>&1) && case "$out" in *hi*) ;; *) false;; esac || fail "the deployed program did not run: $out"
 echo "smoke: with no key a program was deployed and ran"
@@ -99,8 +100,8 @@ with pai.connect(timeout=5):
 out=$(pai call tasks/call '{"op":"targets"}' --json 2>&1) && case "$out" in *stand-in*) ;; *) false;; esac || fail "tasks/call targets on a keyless lamp: $out"
 docker logs "$NAME" 2>&1 | grep -q 'think slow is a stand-in here' || fail "the start did not say think slow is a stand-in"
 echo "smoke: with no key think slow answers the stand-in's plan, its states first, and the start says so"
-# The keys path as a user that is not 1000 (the image's home belongs to 1000): it must reach lamp-sim, not die in the entrypoint (Reviewer-four's P2).
-# (`lamp-sim keys` with no subcommand prints the usage, or since the relay keys the keys file's place; either one means it got to lamp-sim.)
+# The keys path as a user that is not 1000 (the image's home belongs to 1000): it must reach pai-sim, not die in the entrypoint (Reviewer-four's P2).
+# (`pai-sim keys` with no subcommand prints the usage, or since the relay keys the keys file's place; either one means it got to pai-sim.)
 keys_out=$(docker run --rm --user 4242:4242 --tmpfs "/lamp:rw,mode=0700,uid=4242,gid=4242,size=16m" "$IMAGE" keys 2>&1) || true
-case "$keys_out" in *usage:*lamp-sim*|*"keys file:"*) echo "smoke: keys reaches lamp-sim as uid 4242";; *) fail "keys as uid 4242 did not reach lamp-sim: $keys_out";; esac
+case "$keys_out" in *usage:*pai-sim*|*"keys file:"*) echo "smoke: keys reaches pai-sim as uid 4242";; *) fail "keys as uid 4242 did not reach pai-sim: $keys_out";; esac
 echo "smoke: OK"

@@ -1,6 +1,6 @@
 //! Night sleep's two routes, one night (#940, the first builder's condition
 //! 2 on #2602): the same fixture night through Expression's built-in sleep,
-//! and through the `night-sleep` skill's trigger in lamp-skills' engine and
+//! and through the `night-sleep` skill's trigger in pai-skills' engine and
 //! its rest leased to an Expression that has the skill's claim. Both settle
 //! within one look of the eyes (600 ms) of each other, and the same reflexes
 //! wake both at the same tick. No bus, lamp or wall-clock wait: both
@@ -51,7 +51,7 @@ struct Seen {
     falling: Vec<u64>,
     waking: Vec<u64>,
     releasing: Vec<u64>,
-    /// When a stir at its name began (`LAMP_REST_THROUGH_SOUNDS=on`).
+    /// When a stir at its name began (`PAI_REST_THROUGH_SOUNDS=on`).
     stirring: Vec<u64>,
     was_asleep: bool,
     was_falling: bool,
@@ -109,10 +109,10 @@ struct Night {
     faces: Vec<Face>,
     built_in: Expression,
     skill_route: Expression,
-    /// None: lamp-skills is not running (the fallback's case).
+    /// None: pai-skills is not running (the fallback's case).
     skills: Option<Skills>,
     episode: u64,
-    /// lamp-skills' publisher session: a new one each time it starts.
+    /// pai-skills' publisher session: a new one each time it starts.
     session: &'static str,
     resting: bool,
     /// The rest's window, as the skill asked it: its lease ends with it.
@@ -179,7 +179,7 @@ impl Night {
     }
 
     /// The skills engine and both Expressions with
-    /// `LAMP_REST_THROUGH_SOUNDS=on` (#1672).
+    /// `PAI_REST_THROUGH_SOUNDS=on` (#1672).
     fn through_sounds(mut self) -> Self {
         self.skills = self.skills.take().map(Skills::resting_through_sounds);
         self.built_in = self.built_in.with_rest_through_sounds();
@@ -525,7 +525,7 @@ fn the_skill_route_settles_with_the_built_in_sleep_and_wakes_on_the_same_reflexe
 }
 
 /// FALLBACK (#940, for one release): no claim, or one gone stale (the
-/// runtime's `sleep_claim_in`), and lamp-skills is not there: Expression
+/// runtime's `sleep_claim_in`), and pai-skills is not there: Expression
 /// sleeps by its own schedule, at the built-in's own moment.
 #[test]
 fn with_no_claim_the_fallback_sleeps_as_the_built_in_one() {
@@ -573,7 +573,7 @@ fn shipped_night_sleep(dir: &Path) -> String {
     text
 }
 
-/// What lamp-skills claims: the shipped folder on, off when a person turned
+/// What pai-skills claims: the shipped folder on, off when a person turned
 /// it off or the folder is disabled, and nothing with no folder. Nothing
 /// either while it cannot rest, unless a person turned it off (#2744).
 #[test]
@@ -599,7 +599,7 @@ fn the_claim_names_night_sleep_on_or_off_and_nothing_without_it() {
 }
 
 /// The first builder's P2 on #2744: night sleep's rest is always refused,
-/// here each ask reaching Expression stale (its clock and lamp-skills' far
+/// here each ask reaching Expression stale (its clock and pai-skills' far
 /// apart, a refusal that repeats). The lamp does not sleep while the claim
 /// stands; the claim is then not said, and once the last one goes stale
 /// Expression's own sleep takes the night. A claim from the file alone
@@ -659,7 +659,7 @@ fn the_sleep_grant_is_core_rest_alone_and_asks_nobody() {
 }
 
 /// Row 7 on lamp-06c1, finding 2 (#1672), and the first builder's P2 on
-/// #2710: lamp-skills restarts mid-night, as an update round does. The dead
+/// #2710: pai-skills restarts mid-night, as an update round does. The dead
 /// session's lease lapses after 3 s, and Expression holds the sleep down
 /// for its hold; the new session's first rest takes it over there. The head
 /// never moves: no release, no wake and no second settle.
@@ -668,7 +668,7 @@ fn a_skills_restart_mid_night_hands_the_sleep_over_with_the_head_down() {
     let mut night = Night::new(Some(claim(true)), true);
     night.until(23, 10);
     assert!(night.resting && night.skill_seen.was_asleep);
-    // Renewed at this whole second, then lamp-skills stops. Its claim,
+    // Renewed at this whole second, then pai-skills stops. Its claim,
     // said every 60 s, is still fresh.
     night.resting = false;
     night.skills = None;
@@ -1023,7 +1023,7 @@ fn hand(pushed: bool) -> serde_json::Value {
     serde_json::json!({"pushed": pushed, "since_us": u64::from(pushed)})
 }
 
-/// `body/hand` said every second until local `hour:minute`, as lamp-body
+/// `body/hand` said every second until local `hour:minute`, as pai-body
 /// says it steadily (every 100 ms on a lamp).
 fn hand_until(night: &mut Night, pushed: bool, hour: u64, minute: u64) {
     let mut at = hour * 60 + minute;

@@ -16,7 +16,7 @@ When it reads:
 - The evening window determines when the read becomes due, not when it
   must finish speaking. It can wait beyond that window within the same
   one-hour wait from when it became due; the gates below still apply.
-- Once per local day while lamp-skills keeps running. Restarting lamp-skills
+- Once per local day while pai-skills keeps running. Restarting pai-skills
   clears that daily bookkeeping, so it may become due again that day.
 - Only when you are alone with the lamp, it knows your face as its
   owner's, and nobody has spoken for a minute.

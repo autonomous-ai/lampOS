@@ -156,7 +156,7 @@ mod tests {
     }
 
     /// The standing and folded poses the deployed lamps are given
-    /// (`deploy/lamp-*/lamp-body.service`: `--stand`, and `--home` with
+    /// (`deploy/lamp-*/pai-body.service`: `--stand`, and `--home` with
     /// `--folded-arm`), in a clip's order.
     const LAMPS: [(&str, [u16; 5], [u16; 5]); 2] = [
         (

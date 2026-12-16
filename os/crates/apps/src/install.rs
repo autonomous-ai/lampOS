@@ -49,7 +49,7 @@ pub const STORE_HAS_IT: &str = "a Store app has that name";
 pub const OTHER_COMPUTERS: &str = "another computer's app has that name";
 
 /// The paired computer an app was pushed from (docs/apps.md, "An app from
-/// your own computer"), as lamp-control named it: its pairing id and name.
+/// your own computer"), as pai-control named it: its pairing id and name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pushed {
@@ -348,7 +348,7 @@ fn place_and_lay(
 
 /// An app pushed from the owner's own paired computer (docs/apps.md, "An
 /// app from your own computer"), from a staged package's bytes: asked by
-/// lamp-control alone ([`crate::ask::answer_door`]), which holds the
+/// pai-control alone ([`crate::ask::answer_door`]), which holds the
 /// pairing and its grants. Read with every check a Store package has but the
 /// signature, which it must not carry
 /// (`pai_skills::app_package::read_pushed_app_package_bytes`); no owner's

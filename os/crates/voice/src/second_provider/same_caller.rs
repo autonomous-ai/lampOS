@@ -316,7 +316,7 @@ pub fn line(judged: &Judged) -> String {
         "over"
     };
     format!(
-        "lamp-voice second: request {request}: the same caller: path {path}; {voice}; {face}; line {line_ms} ms, {length} the {LENGTH_SHADOW_MS} ms length bar (shown only); {speech}; {sure}; {words}; {own}; let out"
+        "pai-voice second: request {request}: the same caller: path {path}; {voice}; {face}; line {line_ms} ms, {length} the {LENGTH_SHADOW_MS} ms length bar (shown only); {speech}; {sure}; {words}; {own}; let out"
     )
 }
 
@@ -397,7 +397,7 @@ mod tests {
         });
         assert_eq!(
             text,
-            "lamp-voice second: request 7: the same caller: path begun within 20 s of the lamp's words; caller cosine 0.18 against the bar 0.30; face not turned; line 820 ms, over the 600 ms length bar (shown only); voiced 120 ms of 800 ms (0.15), levels 40/60; confidence 0.91 mean, 0.84 least, of 2 finals; the lamp's words ended 12400 ms before it; moving 300 ms of the 15 s before it (last 4000 ms before), sounding 0 ms (last none); let out"
+            "pai-voice second: request 7: the same caller: path begun within 20 s of the lamp's words; caller cosine 0.18 against the bar 0.30; face not turned; line 820 ms, over the 600 ms length bar (shown only); voiced 120 ms of 800 ms (0.15), levels 40/60; confidence 0.91 mean, 0.84 least, of 2 finals; the lamp's words ended 12400 ms before it; moving 300 ms of the 15 s before it (last 4000 ms before), sounding 0 ms (last none); let out"
         );
     }
 }

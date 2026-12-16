@@ -7,7 +7,7 @@ use crate::{
 };
 use std::path::PathBuf;
 
-/// Until the FORMAT 2 reader of lamp-skills is wired in, no package is read.
+/// Until the FORMAT 2 reader of pai-skills is wired in, no package is read.
 pub struct NoReader;
 
 impl PackageReader for NoReader {

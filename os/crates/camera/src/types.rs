@@ -11,7 +11,7 @@ use std::{fmt, num::NonZeroU64};
 pub const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
 /// 3264 by 2448 is the largest MJPG mode the lamps' camera lists (ZVCAI
 /// 01da:5875 on lamp-52e6): a full look asks for it to read handwriting
-/// (`lamp-eyes --full-look`, #836, #941). Nothing larger is listed.
+/// (`pai-eyes --full-look`, #836, #941). Nothing larger is listed.
 pub const MAX_WIDTH: u32 = 3264;
 pub const MAX_HEIGHT: u32 = 2448;
 pub const POLL_TARGET_US: u64 = 2_000;
@@ -467,7 +467,7 @@ mod tests {
     #[test]
     fn the_lamp_camera_s_1280_by_960_mjpg_mode_is_accepted() {
         let config = CaptureConfig {
-            source: SourceId::new("lamp-eyes").unwrap(),
+            source: SourceId::new("pai-eyes").unwrap(),
             width: 1280,
             height: 960,
             interval: Some(FrameInterval::new(1, 10).unwrap()),
@@ -500,7 +500,7 @@ mod tests {
     #[test]
     fn the_lamp_camera_s_largest_mjpg_mode_fits_the_frame_bound() {
         let config = CaptureConfig {
-            source: SourceId::new("lamp-eyes").unwrap(),
+            source: SourceId::new("pai-eyes").unwrap(),
             width: 3264,
             height: 2448,
             interval: Some(FrameInterval::new(1, 10).unwrap()),

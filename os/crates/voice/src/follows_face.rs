@@ -1,6 +1,6 @@
 //! What the caller said before the lamp knew their face follows them once it
 //! does (#2176, "Remembers you"), on the second route, with
-//! `LAMP_MEMORY_FOLLOWS_FACE=on` and the Days memory. Off unless set.
+//! `PAI_MEMORY_FOLLOWS_FACE=on` and the Days memory. Off unless set.
 //!
 //! "My name is Bramble" said before "remember my face" was the room's
 //! (`everyone`), so a new session's "what's my name?" found nothing. With
@@ -37,12 +37,12 @@ use std::{
 };
 
 /// Only the exact value `on`, with the Days memory.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_FOLLOWS_FACE";
+pub const ENVIRONMENT: &str = "PAI_MEMORY_FOLLOWS_FACE";
 static ON: OnceLock<bool> = OnceLock::new();
 
 /// Whether the caller's own early lines may follow their face once known.
 pub fn on() -> bool {
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    *ON.get_or_init(|| pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// Set it once for this process; the first setting stands. For a caller
@@ -162,13 +162,13 @@ pub fn reading_known(known: std::path::PathBuf) {
 /// The person the eyes know now, as a memory id, and their face's passing
 /// id (`fN`), read together ([`crate::speaking_faces::known_with_face`]);
 /// `None` without the known file, or with it stale, and with
-/// `LAMP_FACE_STICKY` while the eyes only hold the name (their held mark
+/// `PAI_FACE_STICKY` while the eyes only hold the name (their held mark
 /// fresh): a held name never anchors a move (Friday's P1 on #7933).
 pub fn known_now() -> Option<(String, String)> {
     known_now_from(KNOWN.get()?, crate::known_faces::sticky_on())
 }
 
-/// [`known_now`] from the known file `known`, with `LAMP_FACE_STICKY` as
+/// [`known_now`] from the known file `known`, with `PAI_FACE_STICKY` as
 /// `sticky`.
 pub fn known_now_from(known: &std::path::Path, sticky: bool) -> Option<(String, String)> {
     if sticky && crate::known_faces::held_mark(known) {
@@ -351,7 +351,7 @@ pub fn theirs(line: &Line, caller: &Line) -> Result<(), Why> {
     if agrees { Ok(()) } else { Err(Why::CantTell) }
 }
 
-/// With `LAMP_FACE_STICKY` (the sticky plan's T6, under the single-user
+/// With `PAI_FACE_STICKY` (the sticky plan's T6, under the single-user
 /// decision): [`theirs`], and also a line with nothing to tell it by, no
 /// print and no face seen speaking it (off camera, too short to print),
 /// but only when `lone`: the caller first matched alone, their one face seen
@@ -621,7 +621,7 @@ mod tests {
         assert_eq!(forgets.load(Ordering::Acquire), 1);
     }
 
-    /// Friday's P1 on #7933: with `LAMP_FACE_STICKY`, a name the eyes only
+    /// Friday's P1 on #7933: with `PAI_FACE_STICKY`, a name the eyes only
     /// hold (their held mark fresh) is no known face for a move's anchor.
     #[test]
     fn with_sticky_a_name_the_eyes_only_hold_anchors_nothing() {
@@ -642,7 +642,7 @@ mod tests {
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
-    /// T6 (`LAMP_FACE_STICKY`): with the caller matched alone and nobody
+    /// T6 (`PAI_FACE_STICKY`): with the caller matched alone and nobody
     /// else shown, a line with no print and no face is theirs; a voice
     /// between the bars, another face or another voice still stays; without
     /// `lone`, as before.

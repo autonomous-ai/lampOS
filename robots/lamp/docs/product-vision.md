@@ -1,5 +1,7 @@
 # AI Lamp — Product Vision
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 > The world's first lamp that truly knows you.
 
 ---

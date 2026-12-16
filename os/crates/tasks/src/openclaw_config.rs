@@ -1,20 +1,20 @@
 //! OpenClaw's own settings on the lamp (#6226), as [`crate::hermes_config`]
 //! does for Hermes: `openclaw.json` under `OPENCLAW_STATE_DIR`, merged so
-//! OpenClaw asks the lamp's DeepSeek through lamp-cloud's loopback
+//! OpenClaw asks the lamp's DeepSeek through pai-cloud's loopback
 //! forwarder (`pai_cloud::hermes_llm`, the same one and the same token as
 //! Hermes'), never the relay with the lamp's key.
 //!
 //! What is set, and nothing else:
 //! - `models.mode` = `merge`, and `models.providers.lampos`: the forwarder
 //!   at `http://127.0.0.1:<port>/v1/deepseek`, OpenAI-compatible chat
-//!   (`api: openai-completions`), its key `${LAMP_HERMES_TOKEN}`, which
+//!   (`api: openai-completions`), its key `${PAI_HERMES_TOKEN}`, which
 //!   OpenClaw reads from its environment (the wrapper lamp-update installs
 //!   exports it, as Hermes' does), and a loopback address allowed
 //!   (`request.allowPrivateNetwork`); its one model the forwarder's
 //!   [`MODEL`];
 //! - `agents.defaults.model.primary` = `lampos/<model>`;
 //! - `agents.defaults.workspace`: the lamp's own work folder
-//!   (`runtime::LAMP_PROJECT`), where OpenClaw reads its `AGENTS.md`, the
+//!   (`runtime::PAI_PROJECT`), where OpenClaw reads its `AGENTS.md`, the
 //!   lamp's guidance, and its tools run, as Hermes works in it;
 //! - V1's tool grants (#7245),
 //!   mirrored from the platform's `runtimes/openclaw/service_setup.go`
@@ -42,7 +42,7 @@
 //!   file is today's again;
 //! - either way `security` and `ask` are never written and always taken
 //!   out of `tools.exec`: OpenClaw refuses `mode` beside either (exit 78,
-//!   the gateway down), and today's stable lamp-tasks, the rollback
+//!   the gateway down), and today's stable pai-tasks, the rollback
 //!   target, inserts `mode = "ask"` into the exec object and removes
 //!   nothing else (#7245, Twelve's P1 on #7737). A file with `mode` alone
 //!   stays one OpenClaw takes after that writer. (The intermediate V1-tools
@@ -58,11 +58,11 @@
 //!   (no limit) is kept; no `deny` is added; with `search`, `searxng` is
 //!   added too, and without it taken out unless `plugins.entries.searxng`
 //!   still holds a person's own settings;
-//! - with `search` (lamp-cloud's search token there,
+//! - with `search` (pai-cloud's search token there,
 //!   `pai_update::openclaw_install::SEARCH_TOKEN`), `web_search` through
-//!   lamp-cloud's SearXNG-shaped route: `tools.web.search.provider` =
+//!   pai-cloud's SearXNG-shaped route: `tools.web.search.provider` =
 //!   `searxng`, `plugins.entries.searxng.config.webSearch.baseUrl` =
-//!   [`search_base_url`] (the token as `${LAMP_SEARCH_TOKEN}`, which
+//!   [`search_base_url`] (the token as `${PAI_SEARCH_TOKEN}`, which
 //!   OpenClaw's wrapper exports, never in this file) and the plugin's
 //!   installed folder in `plugins.load.paths`; without it, those values of
 //!   ours are taken out and OpenClaw leaves `web_search` out, as before.
@@ -79,7 +79,7 @@
 //! validate --json` on the new file beside `openclaw.json`, never the live
 //! one, through lamp-update's wrapper ([`VALIDATOR`]) into the running
 //! gateway, or with no gateway running in OpenClaw's own namespace, as
-//! lamp-update and lamp-setup check theirs (#8060). Refused, the file
+//! lamp-update and pai-setup check theirs (#8060). Refused, the file
 //! is left byte for byte and [`write`] fails with OpenClaw's words. With
 //! no wrapper there (OpenClaw not installed) the text is written as
 //! before.
@@ -127,9 +127,9 @@ pub type OwnCheck = Box<dyn Fn(&str) -> Vec<String>>;
 impl Check {
     /// The lamp's: lamp-update's wrapper, its gateway's unit's `MainPID`
     /// and its own-namespace check as lamp-update's `gateway` block and
-    /// lamp-setup's reset run it
+    /// pai-setup's reset run it
     /// (`pai_update::openclaw_install::own_namespace_validate_argv`),
-    /// with lamp-tasks' own ids (`lampos`, OpenClaw's).
+    /// with pai-tasks' own ids (`lampos`, OpenClaw's).
     pub fn lamp() -> Self {
         let uid = rustix::process::getuid().as_raw().to_string();
         let gid = rustix::process::getgid().as_raw().to_string();
@@ -192,7 +192,7 @@ const SEARXNG: &str = "searxng";
 pub const WEB_POLICY: &str = "lamp-web-policy";
 /// [`WEB_POLICY`]'s folder on the lamp, under OpenClaw's state folder,
 /// where [`write_web_policy`] puts its files.
-pub const WEB_POLICY_DIR: &str = "/var/lib/lampos-openclaw/state/lamp-web-policy";
+pub const WEB_POLICY_DIR: &str = "/var/lib/pai-openclaw/state/lamp-web-policy";
 /// [`WEB_POLICY`]'s files, as [`write_web_policy`] writes them.
 pub const WEB_POLICY_FILES: [(&str, &str); 3] = [
     (
@@ -239,9 +239,9 @@ pub fn write_web_policy(dir: &Path) -> io::Result<bool> {
     }
     Ok(written)
 }
-/// The switch for the lamp's skills in OpenClaw, as `LAMP_HERMES_SKILLS`
+/// The switch for the lamp's skills in OpenClaw, as `PAI_HERMES_SKILLS`
 /// for Hermes: on unless `off` ([`skills_on`]).
-pub const SKILLS_SWITCH: &str = "LAMP_OPENCLAW_SKILLS";
+pub const SKILLS_SWITCH: &str = "PAI_OPENCLAW_SKILLS";
 /// The channel `tools.elevated.allowFrom` names for V1's tools:
 /// OpenClaw's own internal channel (its `INTERNAL_MESSAGE_CHANNEL`), the
 /// one a Harness turn on the gateway comes in on.
@@ -281,7 +281,7 @@ pub fn base_url(port: u16) -> String {
     crate::hermes_config::base_url(port)
 }
 
-/// lamp-cloud's SearXNG-shaped search route on `port`, the token by
+/// pai-cloud's SearXNG-shaped search route on `port`, the token by
 /// reference (the plugin appends `/search?q=…&format=json`).
 pub fn search_base_url(port: u16) -> String {
     format!(
@@ -404,7 +404,7 @@ fn deny_list(tools: &mut Map<String, Value>) -> Result<&mut Vec<Value>, Refused>
 
 /// `plugins.allow` ([`PLUGINS_ALLOW`], or the [`WEB_PLUGINS`] an allow
 /// list already set lacks, an empty one kept; `searxng` with `search`) and, with `search`,
-/// `web_search` through lamp-cloud on `port`; without it, our search
+/// `web_search` through pai-cloud on `port`; without it, our search
 /// values taken out where they are ours, so the file is as before.
 fn web(root: &mut Map<String, Value>, port: u16, search: bool) -> Result<(), Refused> {
     let plugins = object(root, "plugins", "plugins")?;
@@ -490,7 +490,7 @@ fn web(root: &mut Map<String, Value>, port: u16, search: bool) -> Result<(), Ref
 /// `openclaw.json`'s text with the lamp's keys merged in, on the
 /// forwarder's `port`, with `workspace` the lamp's work folder, the
 /// lamp's skills when `skills`, V1's tool grants ([`v1_tools`])
-/// and `web_search` through lamp-cloud when `search` ([`web`]).
+/// and `web_search` through pai-cloud when `search` ([`web`]).
 /// The text given back unchanged when nothing changes, so a second merge
 /// is idle.
 pub fn merge_config(
@@ -570,7 +570,7 @@ pub fn merge_config(
 /// in OpenClaw's own namespace (#8060). A gateway the check could not join
 /// yet, or one that came up under it, is tried again over [`GATEWAY_WAITS`]
 /// ([`write_waiting`]), so it can take minutes. Run at every
-/// lamp-tasks start, so an existing lamp's file gets V1's tools (or loses
+/// pai-tasks start, so an existing lamp's file gets V1's tools (or loses
 /// them) on its next start or update, its model, workspace and every other
 /// key kept; the gateway takes `tools` hot and reads `agents` per turn,
 /// with no restart.
@@ -627,7 +627,7 @@ pub fn write_checked(
         replace_checked(&path, &merged, &mut |file| validate(check, file))?;
     } else {
         eprintln!(
-            "[lamp-tasks] OpenClaw's {CONFIG_FILE} written unchecked: no OpenClaw at {}",
+            "[pai-tasks] OpenClaw's {CONFIG_FILE} written unchecked: no OpenClaw at {}",
             check.wrapper.display()
         );
         replace_checked(&path, &merged, &mut |_| Ok(()))?;
@@ -639,7 +639,7 @@ pub fn write_checked(
 /// --json`, pointed at `file` by `OPENCLAW_CONFIG_PATH` (never the live
 /// `openclaw.json`). While the gateway's unit has a `MainPID`, through its
 /// wrapper, joined to the running gateway's namespaces as the wrapper's
-/// every other call is (never `LAMP_OPENCLAW_GATEWAY`: namespaces of its
+/// every other call is (never `PAI_OPENCLAW_GATEWAY`: namespaces of its
 /// own are refused by OpenClaw 2026.11.2 while its gateway runs,
 /// `GatewayLockNamespaceError`, #7268's ROW FAIL on lamp-52e6). With none
 /// (`MainPID` 0), in OpenClaw's namespace of its own (`check.own`, #8060),
@@ -666,7 +666,7 @@ pub fn validate(check: &Check, file: &Path) -> Result<(), String> {
     pai_checked_replace::validate(&argv, &env, VALIDATE_WITHIN)
 }
 
-// Shared with lamp-update's one-shot (#7868), which can't take lamp-tasks.
+// Shared with lamp-update's one-shot (#7868), which can't take pai-tasks.
 // `KILLED`: a check ended by a signal, #7268's FINDING, a check racing the
 // gateway's own start when both restart together.
 pub use pai_checked_replace::{
@@ -736,7 +736,7 @@ mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    const WORKSPACE: &str = "/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp";
+    const WORKSPACE: &str = "/var/lib/pai-tasks/harnesses/pai-tasks/lamp";
 
     /// What lamp-update writes at install: the Gateway block only.
     const INSTALLED: &str = r#"{
@@ -749,7 +749,7 @@ mod tests {
 }
 "#;
 
-    /// What lamp-tasks wrote from [`INSTALLED`] before #7245 (bda127adf1).
+    /// What pai-tasks wrote from [`INSTALLED`] before #7245 (bda127adf1).
     const TODAY_INSTALLED: &str = include_str!("openclaw_config_today.json");
 
     fn merged(text: &str, skills: bool) -> Value {
@@ -769,7 +769,7 @@ mod tests {
             value["models"]["providers"]["lampos"],
             json!({
                 "baseUrl": "http://127.0.0.1:7741/v1/deepseek",
-                "apiKey": "${LAMP_HERMES_TOKEN}",
+                "apiKey": "${PAI_HERMES_TOKEN}",
                 "api": "openai-completions",
                 "request": {"allowPrivateNetwork": true},
                 "models": [{"id": "deepseek-flash", "name": "deepseek-flash",
@@ -797,7 +797,7 @@ mod tests {
         );
         assert_eq!(
             value["skills"]["load"]["extraDirs"],
-            json!(["/var/lib/lampOS/skills"])
+            json!(["/var/lib/pai/skills"])
         );
         assert_eq!(
             value["plugins"],
@@ -862,7 +862,7 @@ mod tests {
         merge_config(text, 7741, Path::new(WORKSPACE), true, search).unwrap()
     }
 
-    /// Web search: with lamp-cloud's search token there, `web_search`
+    /// Web search: with pai-cloud's search token there, `web_search`
     /// through its SearXNG-shaped route, the token only by reference, the
     /// plugin loaded from where `npm ci` put it; a merge again idle.
     #[test]
@@ -877,13 +877,13 @@ mod tests {
             assert_eq!(
                 value["plugins"]["entries"],
                 json!({"searxng": {"config": {"webSearch": {
-                    "baseUrl": "http://127.0.0.1:7741/v1/search/${LAMP_SEARCH_TOKEN}"}}}})
+                    "baseUrl": "http://127.0.0.1:7741/v1/search/${PAI_SEARCH_TOKEN}"}}}})
             );
             assert_eq!(
                 value["plugins"]["load"],
                 json!({"paths": [
-                    "/var/lib/lampos-openclaw/npm/node_modules/@openclaw/searxng-plugin",
-                    "/var/lib/lampos-openclaw/state/lamp-web-policy"
+                    "/var/lib/pai-openclaw/npm/node_modules/@openclaw/searxng-plugin",
+                    "/var/lib/pai-openclaw/state/lamp-web-policy"
                 ]})
             );
             assert_eq!(
@@ -1124,7 +1124,10 @@ mod tests {
         old["agents"]["defaults"]["sandbox"] = json!({"mode": "all", "scope": "agent"});
         let value = merged(&old.to_string(), true);
         assert_eq!(value["gateway"], old["gateway"]);
-        assert_eq!(value["models"], old["models"]);
+        // Only the local token reference changes in the installed model.
+        let mut expected_models = old["models"].clone();
+        expected_models["providers"][PROVIDER]["apiKey"] = json!(format!("${{{TOKEN_ENV}}}"));
+        assert_eq!(value["models"], expected_models);
         assert_eq!(
             value["agents"]["defaults"]["model"],
             old["agents"]["defaults"]["model"]
@@ -1151,8 +1154,8 @@ mod tests {
         exec.get("mode").is_none() || (exec.get("security").is_none() && exec.get("ask").is_none())
     }
 
-    /// Today's stable lamp-tasks' writer of `tools.exec`, the rollback
-    /// target (`openclaw_config.rs` on lamp-voice, 14202): it inserts
+    /// Today's stable pai-tasks' writer of `tools.exec`, the rollback
+    /// target (`openclaw_config.rs` on pai-voice, 14202): it inserts
     /// `mode = "ask"` and removes nothing else.
     fn stable_writer(exec: &mut Map<String, Value>) {
         exec.insert("mode".into(), json!("ask"));
@@ -1333,7 +1336,7 @@ mod tests {
   "agents": {"defaults": {"model": {"primary": "mine/x", "fallbacks": ["mine/y"]},
              "skipBootstrap": true}, "list": [{"id": "main"}]},
   "tools": {"exec": {"askFallback": "deny"}},
-  "skills": {"load": {"extraDirs": ["~/my-skills", "/var/lib/lampOS/skills/"], "watch": false},
+  "skills": {"load": {"extraDirs": ["~/my-skills", "/var/lib/pai/skills/"], "watch": false},
              "entries": {"a": {"enabled": false}}},
   "channels": {"telegram": {"enabled": false}}
 }"#;
@@ -1351,7 +1354,7 @@ mod tests {
         assert_eq!(value["tools"]["exec"]["askFallback"], "deny");
         assert_eq!(
             value["skills"]["load"]["extraDirs"],
-            json!(["~/my-skills", "/var/lib/lampOS/skills/"]),
+            json!(["~/my-skills", "/var/lib/pai/skills/"]),
             "already there in another spelling"
         );
         assert_eq!(value["skills"]["load"]["watch"], false);
@@ -1429,10 +1432,10 @@ mod tests {
     fn the_guidance_is_hermes_words_with_openclaws_name_and_state() {
         let text = guidance(true);
         assert!(text.contains("You are OpenClaw, running on the lamp itself"));
-        assert!(text.contains("`/var/lib/lampos-openclaw/state` or anywhere else"));
+        assert!(text.contains("`/var/lib/pai-openclaw/state` or anywhere else"));
         assert_eq!(
             text.replace("OpenClaw", "Hermes")
-                .replace("/var/lib/lampos-openclaw/state", "~/.hermes"),
+                .replace("/var/lib/pai-openclaw/state", "~/.hermes"),
             crate::hermes_config::guidance()
         );
         let folder = tempfile::tempdir().unwrap();
@@ -1451,7 +1454,7 @@ mod tests {
     /// text is in place. With no wrapper there it is written as before.
     /// The check joins the running gateway's namespaces, as the wrapper's
     /// every other call does (#7268's ROW FAIL on lamp-52e6: run with
-    /// `LAMP_OPENCLAW_GATEWAY=on`, the wrapper gave it namespaces of its
+    /// `PAI_OPENCLAW_GATEWAY=on`, the wrapper gave it namespaces of its
     /// own and OpenClaw 2026.11.2 refused with `GatewayLockNamespaceError`
     /// whatever the text): never that switch, OpenClaw's own environment.
     /// A `MainPID` the wrapper finds no gateway behind (one stopping or
@@ -1463,7 +1466,7 @@ mod tests {
         fs::create_dir_all(&state).unwrap();
         let path = state.join(CONFIG_FILE);
         fs::write(&path, INSTALLED).unwrap();
-        // A stand-in wrapper, as lamp-update's: `LAMP_OPENCLAW_GATEWAY`
+        // A stand-in wrapper, as lamp-update's: `PAI_OPENCLAW_GATEWAY`
         // set gives the call namespaces of its own, which OpenClaw refuses
         // while its gateway runs; unset, the call joins the gateway's
         // (`running` there) or fails closed with none. Joined, its `config
@@ -1476,7 +1479,7 @@ mod tests {
         fs::write(
             &wrapper,
             format!(
-                "#!/bin/sh\n[ \"$*\" = \"config validate --json\" ] && [ \"$OPENCLAW_CONFIG_PATH\" != {live} ] && [ \"$HOME\" = /var/lib/lampos-openclaw ] && [ \"$OPENCLAW_STATE_DIR\" = /var/lib/lampos-openclaw/state ] || exit 2\n[ -z \"${{LAMP_OPENCLAW_GATEWAY+set}}\" ] || {{ echo 'GatewayLockNamespaceError: cannot verify Gateway ownership from this namespace'; exit 1; }}\n[ -e {running} ] || {{ echo 'openclaw: its gateway (lamp-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it'; exit 1; }}\ncp \"$OPENCLAW_CONFIG_PATH\" {checked}\necho 'models.providers.lampos: Unrecognized key'\nexit \"$(cat {verdict})\"\n",
+                "#!/bin/sh\n[ \"$*\" = \"config validate --json\" ] && [ \"$OPENCLAW_CONFIG_PATH\" != {live} ] && [ \"$HOME\" = /var/lib/pai-openclaw ] && [ \"$OPENCLAW_STATE_DIR\" = /var/lib/pai-openclaw/state ] || exit 2\n[ -z \"${{PAI_OPENCLAW_GATEWAY+set}}\" ] || {{ echo 'GatewayLockNamespaceError: cannot verify Gateway ownership from this namespace'; exit 1; }}\n[ -e {running} ] || {{ echo 'openclaw: its gateway (pai-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it'; exit 1; }}\ncp \"$OPENCLAW_CONFIG_PATH\" {checked}\necho 'models.providers.lampos: Unrecognized key'\nexit \"$(cat {verdict})\"\n",
                 live = path.display(),
                 running = running.display(),
                 checked = checked.display(),
@@ -1557,7 +1560,7 @@ mod tests {
         script(
             &dir.join("openclaw"),
             &format!(
-                "#!/bin/sh\n[ \"$*\" = \"config validate --json\" ] || exit 2\n[ \"$(cat {pid})\" != 0 ] || {{ echo 'openclaw: its gateway (lamp-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it'; exit 1; }}\n{}",
+                "#!/bin/sh\n[ \"$*\" = \"config validate --json\" ] || exit 2\n[ \"$(cat {pid})\" != 0 ] || {{ echo 'openclaw: its gateway (pai-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it'; exit 1; }}\n{}",
                 check("joined", "$OPENCLAW_CONFIG_PATH"),
                 pid = dir.join("pid").display(),
             ),
@@ -1623,7 +1626,7 @@ mod tests {
 
     /// #8060: a config OpenClaw refuses already in `openclaw.json` keeps
     /// its gateway down (Restart=on-failure, then "Start request repeated
-    /// too quickly"), so no gateway runs to join. lamp-tasks' next write
+    /// too quickly"), so no gateway runs to join. pai-tasks' next write
     /// still heals it: the merged text, which OpenClaw takes, is checked
     /// in OpenClaw's own namespace and replaces the refused file. A merged
     /// text OpenClaw refuses writes nothing.
@@ -1719,7 +1722,7 @@ mod tests {
         assert!(!folder_lock_held(&state), "the lock outlived the write");
     }
 
-    /// #7268's HOLD at 950bb215dd: lamp-tasks can start with OpenClaw's
+    /// #7268's HOLD at 950bb215dd: pai-tasks can start with OpenClaw's
     /// gateway (at a boot, or an update that restarts both), and the
     /// wrapper fails closed while it finds no gateway behind a `MainPID`.
     /// So the write is tried again while the wrapper finds none, after
@@ -1739,7 +1742,7 @@ mod tests {
         fs::write(
             &wrapper,
             format!(
-                "#!/bin/sh\n[ -e {running} ] || {{ echo 'openclaw: its gateway (lamp-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it'; exit 1; }}\necho 'models.providers.lampos: Unrecognized key'\nexit \"$(cat {verdict})\"\n",
+                "#!/bin/sh\n[ -e {running} ] || {{ echo 'openclaw: its gateway (pai-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it'; exit 1; }}\necho 'models.providers.lampos: Unrecognized key'\nexit \"$(cat {verdict})\"\n",
                 running = running.display(),
                 verdict = verdict.display()
             ),
@@ -1840,7 +1843,7 @@ mod tests {
         assert_ne!(fs::read_to_string(&path).unwrap(), INSTALLED);
     }
 
-    /// #7268's FINDING on b958d31455 (lamp-52e6, lamp-tasks and the gateway
+    /// #7268's FINDING on b958d31455 (lamp-52e6, pai-tasks and the gateway
     /// restarted together): the check raced the gateway's own start and was
     /// killed, "status killed", with no verdict from OpenClaw. A killed check
     /// is tried again over the same bounded waits, each said with no value;

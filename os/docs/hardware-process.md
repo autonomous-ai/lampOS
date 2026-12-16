@@ -113,7 +113,7 @@ Queue, #3126). Only what differs for hardware is written here.
 1. The operator puts the lamp on a station and connects power and network.
    The builder takes the lamp's lock as joining.md's "Sharing a lamp" says:
    one test owns a lamp at a time.
-2. The lamp runs its own `lamp-selftest` (about 2 minutes): microphones,
+2. The lamp runs its own `pai-selftest` (about 2 minutes): microphones,
    speaker, the five joints, ring, camera, touch, sensors, board, storage.
 3. The operator does the manual steps the coverage matrix lists: looking
    at the ring, listening to the speaker, touching every pad, pressing the
@@ -123,7 +123,7 @@ Queue, #3126). Only what differs for hardware is written here.
    unit's pads (two to four) and their polarity, with a person holding each
    pad in turn, and writes them into the unit's pins file (#1744's
    `steps.sh`, #1798).
-4. `lamp-station` turns the self-test report and the manual steps into one
+4. `pai-station` turns the self-test report and the manual steps into one
    run record against the matrix
    ([#1741](https://github.com/autonomous-ai/physical-ai/pull/1741),
    `os/crates/station/production/matrix-v<N>.toml`). A missing, skipped, interrupted or
@@ -151,9 +151,9 @@ keeps. Besides each step's result it records:
   acceleration: new servos come with 50 or 254 by batch) and its firmware and
   servo version (`servo-calibrate.py check`).
 - `SERVO_STRESS*`: step 4h, the arm stress test (`servo-stress.py`).
-- `HEAD_PADS`, `HEAD_PAD_DROPOUT`: the head pads and how lamp-controls reads
+- `HEAD_PADS`, `HEAD_PAD_DROPOUT`: the head pads and how pai-controls reads
   each (`level` or `pulses`), and any pad that drops out under a held hand
-  longer than lamp-controls bridges (0.15 s). `input-check.py` writes `pulses`
+  longer than pai-controls bridges (0.15 s). `input-check.py` writes `pulses`
   only when a held hand came as fast pulses: 1.5 s or more, every gap under
   0.25 s, the line changing every 0.12 s or faster; otherwise `level`. Before
   1 Dec it chose `pulses` for any quick tapper, and a
@@ -161,11 +161,11 @@ keeps. Besides each step's result it records:
   stroke and no 3 s hold to sleep (lamp-7271, #1700). In the touch window,
   hold each pad still for 3 s: a gap is a dropout only once the pad has been
   held 0.5 s, and one only tapped, or never held 1.5 s, is recorded as `not held`
-  (touches 0.15 s apart or less are one hold, as lamp-controls takes them).
+  (touches 0.15 s apart or less are one hold, as pai-controls takes them).
   When the touches were counted during servo calibration there is no touch
   window, so the dropouts are `not measured` and every pad reads `level`. A
   lamp already through the factory shows its mode with `jq .head_rest
-  /etc/lampOS/controls/controls-pins.json`; `pulses` there is worth a re-run.
+  /etc/pai/controls/controls-pins.json`; `pulses` there is worth a re-run.
 
 - `RESULT_UNSET`, `RESULT_SELFTEST`: `RUNNING` from the run's start, then
   `PASS` or `FAIL: <why>`. A run stopped before its end stays `RUNNING`:

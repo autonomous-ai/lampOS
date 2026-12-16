@@ -119,3 +119,14 @@ fn a_kept_switch_starts_its_added_long_running_parts_of_the_lamp_lamp_services_f
     );
     assert!(to_start(&added, |_| false).is_empty());
 }
+
+#[test]
+fn renamed_services_start_first_on_the_renamed_target() {
+    let names = [
+        "pai-body.service",
+        "pai-services.service",
+        "pai-disabled.service",
+    ];
+    let added = names.map(|n| (n.to_string(), "[Install]\nWantedBy=pai.target\n".to_owned()));
+    assert_eq!(to_start(&added, |n| n != names[2]), [names[1], names[0]]);
+}

@@ -1,10 +1,10 @@
 //! How often a short sound the lamp heard got an answer, from what the voice
-//! already writes down (`lamp-voice short-turns SESSIONS`, #800).
+//! already writes down (`pai-voice short-turns SESSIONS`, #800).
 //!
 //! On lamp-52e6 on 2026-10-15 at 13:03 a room sound of about 0.7 s was
 //! admitted, ended by the silence fallback, transcribed as a one-word
 //! question in Spanish, and answered 1.9 s later; nobody had spoken to the
-//! lamp. With `LAMP_SHORT_SOUNDS=quiet-room` an utterance of fewer than
+//! lamp. With `PAI_SHORT_SOUNDS=quiet-room` an utterance of fewer than
 //! [`crate::not_speech::SCRAP_BLOCKS`] speech blocks is sent on as a sound
 //! when the room is not busy, so that a real short word ("yes", "stop") is
 //! not thrown away.

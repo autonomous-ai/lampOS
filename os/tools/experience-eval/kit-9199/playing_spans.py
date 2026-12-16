@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 
-REPO = "autonomous-ai/lampOS"
+REPO = "autonomous-ai/physical-ai"
 ISSUE = 8309
 TZ = datetime.timezone(datetime.timedelta(hours=7))   # every post's times are GMT+7
 PLAYING = re.compile(r"PLAYING on (lamp-[0-9a-z]+)\s+(\d{1,2}):(\d{2})")

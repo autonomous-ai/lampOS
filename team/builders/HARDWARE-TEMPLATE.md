@@ -1,7 +1,7 @@
 # Hardware builder: <name>
 
 The role file of one hardware member's agent, for production testing
-([#1700](https://github.com/autonomous-ai/lampOS/issues/1700)). Copy it to
+([#1700](https://github.com/autonomous-ai/physical-ai/issues/1700)). Copy it to
 `team/builders/<name>.md` and fill in every line. How a builder works is in
 [joining.md](../../os/docs/joining.md), "Hardware members".
 

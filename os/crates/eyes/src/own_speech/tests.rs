@@ -916,7 +916,7 @@ fn the_span_line_joins_the_voices_line_from_its_requests_first_mark() {
 }
 
 /// The live fault this fixes (lamp-vision-evals `attention-next-20261210/`,
-/// 9 and 10 Dec quiet runs): with LAMP_EYES_SPEECH_OWN the look's own thread
+/// 9 and 10 Dec quiet runs): with PAI_EYES_SPEECH_OWN the look's own thread
 /// reads no voice/activity, so `mesh::Heard::span` had only the eyes' own
 /// span and a look only the voice held was `no`. Now the voice's line reaches
 /// SPAN through `feed_heard`, with its start as the veto's.
@@ -939,7 +939,7 @@ fn a_look_only_the_voices_line_holds_reaches_spans_line() {
     assert_eq!(heard.span(2_050_000), None);
 }
 
-/// Review P2 of a510291b0c: SPAN's voice line needs LAMP_EYES_HEARD_ACTIVITY,
+/// Review P2 of a510291b0c: SPAN's voice line needs PAI_EYES_HEARD_ACTIVITY,
 /// as without the eyes' own detector. With it off, the voice's parts still
 /// gate the line, but SPAN's line is the eyes' own spans alone, as before.
 #[test]

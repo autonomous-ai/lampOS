@@ -1,10 +1,10 @@
 //! The person's own services linked from the app (Queue #4710): Gmail, their
 //! calendar and Drive, Notion, Figma, GitHub, Linear, Asana, Ahrefs and a
-//! Facebook Page. Off unless `LAMP_SERVICES=on`, with `LAMP_CLOUD=on`;
+//! Facebook Page. Off unless `PAI_SERVICES=on`, with `PAI_CLOUD=on`;
 //! without it each kind is answered as any this lamp lacks.
 //!
-//! `lamp-cloud` keeps nothing itself: it hands each request to root's
-//! `lamp-services` on its admin socket ([`ADMIN_SOCKET`]), one JSON line out
+//! `pai-cloud` keeps nothing itself: it hands each request to root's
+//! `pai-services` on its admin socket ([`ADMIN_SOCKET`]), one JSON line out
 //! and one back, and that process keeps the tokens. As V1's, a
 //! `connector.set.<code>` carries no token: it is V1's "privacy" type, and
 //! the connector is fetched from the backend's
@@ -26,11 +26,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
 
-/// `on`, beside `LAMP_CLOUD`, takes the services' kinds.
-pub const ENVIRONMENT: &str = "LAMP_SERVICES";
+/// `on`, beside `PAI_CLOUD`, takes the services' kinds.
+pub const ENVIRONMENT: &str = "PAI_SERVICES";
 
-/// `lamp-services`' admin socket, which only `lamp-cloud.service` may ask.
-pub const ADMIN_SOCKET: &str = "/run/lampos-services/admin.sock";
+/// `pai-services`' admin socket, which only `pai-cloud.service` may ask.
+pub const ADMIN_SOCKET: &str = "/run/pai-services/admin.sock";
 
 /// The services this lamp knows, by V1's codes. Figma is `figma-api` as
 /// the backend lists it for lamps, and `figma` as V1's helper named it.
@@ -98,7 +98,7 @@ const REPLY_MOST: u64 = 64 * 1024;
 /// The longest reason passed on from the backend or the admin socket.
 const REASON_MOST: usize = 300;
 
-/// Whether the switch is on: both `LAMP_CLOUD` and `LAMP_SERVICES` are `on`.
+/// Whether the switch is on: both `PAI_CLOUD` and `PAI_SERVICES` are `on`.
 pub fn gates(cloud: Option<&str>, services: Option<&str>) -> bool {
     cloud == Some("on") && services == Some("on")
 }
@@ -106,8 +106,8 @@ pub fn gates(cloud: Option<&str>, services: Option<&str>) -> bool {
 /// [`gates`] as the environment says.
 pub fn on_from_environment() -> bool {
     gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("PAI_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
     )
 }
 
@@ -355,7 +355,7 @@ impl Services {
         Some(Self::new(ADMIN_SOCKET, Arc::new(backend)))
     }
 
-    /// Whether `lamp-services` is here to ask: `can` names [`CAN`] and
+    /// Whether `pai-services` is here to ask: `can` names [`CAN`] and
     /// [`LIST_KIND`] only then.
     pub fn here(&self) -> bool {
         self.socket.exists()
@@ -474,7 +474,7 @@ fn set(fetch: &dyn Fetch, socket: &Path, kind: &str, code: &str) -> Result<Optio
 }
 
 /// Wipes every token once the lamp is signed out (`crate::signed_out`,
-/// watched whenever `LAMP_SERVICES=on`):
+/// watched whenever `PAI_SERVICES=on`):
 /// the lamp was removed from its account. Tried again
 /// every [`WIPE_AGAIN`] while it fails and the lamp stays signed out; once
 /// more after each new spell. Never returns while `since` is open.
@@ -550,7 +550,7 @@ pub mod tests {
             "user_email": "a@b.c"})
     }
 
-    /// A fake `lamp-services`: each connection's line kept, `reply` sent.
+    /// A fake `pai-services`: each connection's line kept, `reply` sent.
     pub struct FakeAdmin {
         pub dir: tempfile::TempDir,
         pub lines: Arc<Mutex<Vec<String>>>,

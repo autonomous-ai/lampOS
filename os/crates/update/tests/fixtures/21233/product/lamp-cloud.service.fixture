@@ -1,0 +1,220 @@
+# lampOS cloud: the lamp on the company broker, so the Autonomous app sees it online and its
+# page can ask it things (lampOS/docs/cloud.md, #1396). On in the product (#1815): a Lamp 2
+# set up from the app shows online at once, and again after a reboot, since lampos.target
+# starts it once setup's marker is there (lampos-setup-done.path), and install enables it.
+# V1's os-server connects with the same client id (os-server-{device_id}), so only one of them
+# may run. lamp-cloud stops it as it really starts (ExecStartPre=, run as root, after the
+# conditions below have held), never through Conflicts=: that stop is queued with the start
+# job, before any condition is checked, so a lamp-cloud skipped for want of setup's account
+# would still stop os-server (the reviewer on #1909; and on #1418, an off lamp-cloud must
+# never stop it). To keep it off on a lamp, mask it (`systemctl mask lamp-cloud`).
+[Unit]
+Description=lampOS cloud (lamp-cloud)
+PartOf=lampos.target
+# Not before setup has finished (#806), and only with setup's account, the voice's key and
+# lamp-update's state to hand in: without them it has nothing to say who the lamp is.
+ConditionPathExists=/var/lib/lampos-setup/done
+ConditionPathExists=/etc/lampOS/setup/backend.json
+ConditionPathExists=/etc/lampOS/voice/credential
+ConditionPathExists=/var/lib/lampos-update/state.json
+After=network-online.target lamp-actions.service
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Environment=LAMP_CLOUD=on
+# A skill whose `needs` names a part lamp/health says is not fitted is not loaded, and the app lists it "needs <part>" (#9668,
+# docs/skills.md `needs`); an unknown need still loads.
+Environment=LAMP_SKILL_NEEDS=on
+# LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
+# lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
+Environment=LAMP_NOTICING_BY_DEFAULT=on
+# The eyes' known file: beside it, their `tellable`, read just before guard mode's named text
+# goes to the broker, so a yes taken back while it waited names nobody (#2562). Read only, as
+# lampos, under ProtectSystem=strict (/run/lampos-eyes is 0755, `tellable` the eyes' 0600 file
+# of the same user); missing or unreadable, the text goes unnamed.
+Environment=LAMP_CLOUD_KNOWN_FILE=/run/lampos-eyes/known
+# What the app's Lamp 2 pages change after setup (25 Oct, for the first customer lamps: the app's setup
+# sends no time zone or name). Each passed from the app on lamp-0c89 (docs/lamp-runs.md): the time zone,
+# the person's name and the rename, through root's `lamp-setup change` helper (#2851: the hello used the
+# new name, a reminder came at the new zone's time); the skills page, its list 0.8 to 1.0 s after the
+# tap, removing and turning off through `lamp-skills-manage` (#1890); and the update page, reading
+# lamp-update's own status, never starting one (#2194).
+Environment=LAMP_SETTINGS_CHANGE=on
+# The broker connection over TLS on the account's port, and the app's new Wi-Fi with it, the one change
+# that can take the lamp off the network the app reaches it on (docs/cloud.md): #6854's 52e6 row passed,
+# 16 Nov (the backend's timezone.set answered and acked over 8883).
+Environment=LAMP_CLOUD_TLS=on
+Environment=LAMP_SETTINGS_WIFI=on
+# So the skills page loads skills as lamp-skills does: its list loads each skill in this process
+# (lamp_skills::load_each), and these four of lamp-skills' switches change what loads. A connector's
+# grants (`gmail-read`, LAMP_AGENT_SERVICES, task::grants_of), a made skill's own code (LAMP_MADE_SCRIPTS,
+# task::origin_refuses), a write step (LAMP_SKILL_WRITES) and a made skill's lamp-written limits left out
+# (LAMP_MADE_SKILL_LOOSE): without them the page said "Doesn't load" of a skill lamp-skills runs (16 Nov,
+# lamp build 13329). Only loading reads them here; lamp-cloud runs no task, write or make with them.
+Environment=LAMP_AGENT_SERVICES=on
+Environment=LAMP_MADE_SCRIPTS=on
+Environment=LAMP_SKILL_WRITES=on
+Environment=LAMP_MADE_SKILL_LOOSE=on
+# #7233, docs/skills.md; owner, 16 Nov
+Environment=LAMP_MADE_SKILL_ASKS=on
+# The owner's approximate place from the app (#4333): owner.place and owner.place.clear, rounded to about a
+# kilometre and kept in the person's folder through `lamp-setup change`. The lead's yes on 3 Nov.
+Environment=LAMP_OWNER_PLACE=on
+# The owner's chosen voice and character words from the app (#5394): voice.set and character.set, kept through
+# `lamp-setup change`; the same line in lamp-voice.service. On in the product on 12 Nov for the lead (#6590).
+Environment=LAMP_CHOSEN_VOICE=on
+# A skill typed in the app (#2813, fourteen-P15): `can` names skills.make only while lamp-voice's maker
+# has a computer to hand it to (make_skill::watch, asked every 60 s).
+# Health and crash reports to the company (#2862, docs/cloud.md, "Health and crash reports"): only after
+# the person's yes at setup (share_reports) or from the app (reports.set). With no recorded yes, nothing
+# is sent; a reset wipes the choice.
+Environment=LAMP_REPORTS=on
+# Install writes this shared switch in store.env, read after this line; a separately provisioned
+# Store key is required too, and without it an install is still refused. On since the backend listed four approved, signed skills (2 Nov, #4710), shown on lamp-9adf (31 Oct).
+Environment=LAMP_SKILLS_STORE=on
+EnvironmentFile=-/etc/lampOS/skills/store.env
+# Guard mode's texts, an installable skill from the Store (#5752, #1685): only lamp-skills' lines on messages/out
+# go up as unasked news (visit times and lengths, never a name, picture or sound; kept 90 days for the owner).
+Environment=LAMP_SKILL_MESSAGES=on
+# A skill added from a file in the app, on a spoken yes (#5080): skills.upload, the file fetched from the backend
+# and handed to lamp-voice's app-make socket, the same line there.
+Environment=LAMP_SKILL_UPLOAD=on
+# An uploaded SKILL.md run by the lamp's agent (the owner's ruling, 13 Nov; docs/skills.md "Run by the lamp's agent"):
+# the file kept whole and followed by Hermes in a fresh home, its grants read from it and said back. The same line
+# in lamp-cloud, lamp-voice, lamp-skills and lamp-skills-manage@.
+Environment=LAMP_UPLOAD_TO_AGENT=on
+# A skill's keys given in the app (#6686, docs/skills.md "Its keys, given in the app"): skills.secrets, skills.secret_set
+# and skills.secret_unset, handed to lamp-services' admin socket; the same line there, in lamp-voice and lamp-tasks.
+Environment=LAMP_SKILL_SECRETS=on
+# The owner's Update now (#7517, docs/cloud.md): `update.now` from the owner's app. On in the product by the
+# owner's word (20 Nov); lamp-update takes the same switch from /etc/lampOS/update.env.
+Environment=LAMP_UPDATE_NOW=on
+# The app's connectors (Queue #4710): a link set or removed through lamp-services' admin socket. Reads, and
+# sends; the same line in lamp-services.service and lamp-voice.service.
+Environment=LAMP_SERVICES=on
+# On after the checks: the button and the app on lamp-52e6 (#3697, 2 Nov), the app's power-off on lamp-0c89 (#3698, 30 Oct).
+Environment=LAMP_SHUTDOWN=on
+# The app's Lamp 2 page lists and cancels the timers and reminders; its why and rules are its row
+# in docs/cloud.md (#2195, #6851).
+# Harness signed in from the owner's app (#5198, harness.sign_in.*): handed to lamp-tasks' app route
+# (/run/lampos-tasks/app.sock, its --app-socket); the code and the email go to the backend over HTTPS only,
+# never on the broker. The same switch as lamp-voice.service's, with LAMP_TASKS_SIGN_IN there.
+Environment=LAMP_TASKS_SIGN_IN_APP=on
+# The owner's two yeses from the app (#5500, docs/cloud.md "The two yeses from the app"): face expressions
+# and, on a lamp with no slide, room sounds, read from /var/lib/lampOS/consent and set through root's
+# `lamp-setup change` helper (/run/lampos-setup-change/change.sock, as LAMP_SETTINGS_CHANGE). Each set is a compare-and-set
+# on the key's revision (`if`), so a retry of an old yes after a later "no" at the lamp changes nothing.
+# The first builder's yes, 9 Nov.
+# The app told once that setup is done (#5812, onboarding.done; system.info's onboarding_done_supported),
+# its acked date kept in the state folder below: on, the lead's call (9 Nov).
+# The app told when an update starts and when it ends (#6284, update.started, update.ended; system.info's
+# update_events_supported), what is owed kept in the state folder below until the broker's ack. On after a run on
+# lamp-e82d (11 Nov: update.started 1.9 s after setup, update.ended at the round's end, both acked).
+# The app's faces.add_photo (#1968, cloud.md "A face from the app's photo"; on with the eyes' --photo-dir and the
+# voice's asking, #5750): a JPEG of at most 8 MiB from the lamp's own account written as a new 0600 file in the
+# photo folder, the eyes asked, and the file removed after, answered or not; nothing of a photo leaves the lamp.
+Environment=LAMP_PHOTO_FACES=on
+Environment=LAMP_EYES_PHOTO_DIR=/run/lampos-photos
+Environment=LAMP_EYES_WHO_SOCKET=/run/lampos-eyes/who.sock
+# Memory's narrow socket (A8, #6852; cloud.md "The faces it knows"): face.remove forgets the person's memories
+# too, never reading them. lamp-memory.service opens it for this group.
+Environment=LAMP_MEMORY_FORGET_SOCKET=/run/lampos-memory/forget.sock
+# The owner's dev monitor from the app (#5883, #6401; cloud.md "The dev monitor"): monitor.set/get/link in `can`, so the
+# app shows its switch. The monitor itself stays off until the owner turns it on in the app. On for every lamp: the lead's call (16 Nov).
+# LAMP_STORE_APPS: #7415, the Store apps; on in the product by the first builder's DEFAULT-ON of 20 Nov; its rules are its rows in docs/switches.md.
+Environment=LAMP_STORE_APPS=on
+# LAMP_OWN_KEYS: #2094, #8367, a person's own model, hearing and voice keys from the app; on in the product by the first
+# builder's DEFAULT-ON (#8367); its rules are its row in docs/switches.md and docs/own-keys.md.
+Environment=LAMP_OWN_KEYS=on
+# LAMP_PRIVACY_LIGHT: #8696, led.privacy.get/set through root's change helper (with LAMP_SETTINGS_CHANGE, on a lamp
+# with a slide); on in the product by the lead's call (c7207644723, 27 Nov). The same line in lamp-voice.service.
+Environment=LAMP_PRIVACY_LIGHT=on
+# `+`: as root, past the sandbox below; `-`: a lamp with no os-server (every product lamp) goes on.
+ExecStartPre=-+/usr/bin/systemctl stop os-server.service
+User=lampos
+Group=lampos
+Slice=lampos-parts.slice
+# A login a ping rotated, kept 0600; the reset empties it.
+StateDirectory=lampos-cloud
+StateDirectoryMode=0700
+Nice=5
+# Root's files, handed in by systemd: setup's account (the broker's login and the two channels),
+# the voice's key (the ping's bearer) and lamp-update's state (the build, for `version`).
+LoadCredential=account:/etc/lampOS/setup/backend.json
+LoadCredential=key:/etc/lampOS/voice/credential
+LoadCredential=build:/var/lib/lampos-update/state.json
+# The person's own model key (#8735, docs/own-keys.md "The lamp's agent"), with LAMP_OWN_KEYS=on, handed in as the
+# relay's `key` is: only each model service's key, endpoint, model and check record from root's keys helper's folder
+# (root's, 0700), one credential each, never the folder, a Deepgram or an ElevenLabs key. Each has a blank fallback
+# first, so a lamp with no key of the person's still starts this unit: systemd 252 fails a unit whose
+# LoadCredential= file is missing unless a SetCredential= of the same name gives one, and an empty one fails too, so
+# it is one newline (lamp-skills.service's `owner`, lamp-75c9, 5 Nov). Copied at this unit's start: the keys helper
+# restarts it after a model key's change. Readable by this unit's user, lampos, as the relay's `key` is; the agent
+# runtimes run as lampos too, so they can read the person's model key, as they can the relay's.
+SetCredential=own_openai_compatible.key:\n
+LoadCredential=own_openai_compatible.key:/etc/lampOS/voice/own/openai_compatible.key
+SetCredential=own_openai_compatible.url:\n
+LoadCredential=own_openai_compatible.url:/etc/lampOS/voice/own/openai_compatible.url
+SetCredential=own_openai_compatible.model:\n
+LoadCredential=own_openai_compatible.model:/etc/lampOS/voice/own/openai_compatible.model
+SetCredential=own_openai_compatible.checked:\n
+LoadCredential=own_openai_compatible.checked:/etc/lampOS/voice/own/openai_compatible.checked
+SetCredential=own_openrouter.key:\n
+LoadCredential=own_openrouter.key:/etc/lampOS/voice/own/openrouter.key
+SetCredential=own_openrouter.model:\n
+LoadCredential=own_openrouter.model:/etc/lampOS/voice/own/openrouter.model
+SetCredential=own_openrouter.checked:\n
+LoadCredential=own_openrouter.checked:/etc/lampOS/voice/own/openrouter.checked
+SetCredential=own_gemini.key:\n
+LoadCredential=own_gemini.key:/etc/lampOS/voice/own/gemini.key
+SetCredential=own_gemini.model:\n
+LoadCredential=own_gemini.model:/etc/lampOS/voice/own/gemini.model
+SetCredential=own_gemini.checked:\n
+LoadCredential=own_gemini.checked:/etc/lampOS/voice/own/gemini.checked
+SetCredential=own_anthropic.key:\n
+LoadCredential=own_anthropic.key:/etc/lampOS/voice/own/anthropic.key
+SetCredential=own_anthropic.model:\n
+LoadCredential=own_anthropic.model:/etc/lampOS/voice/own/anthropic.model
+SetCredential=own_anthropic.checked:\n
+LoadCredential=own_anthropic.checked:/etc/lampOS/voice/own/anthropic.checked
+SetCredential=own_deepseek.key:\n
+LoadCredential=own_deepseek.key:/etc/lampOS/voice/own/deepseek.key
+SetCredential=own_deepseek.url:\n
+LoadCredential=own_deepseek.url:/etc/lampOS/voice/own/deepseek.url
+SetCredential=own_deepseek.checked:\n
+LoadCredential=own_deepseek.checked:/etc/lampOS/voice/own/deepseek.checked
+# lamp-control's admin socket, for the app's Add a developer computer (`control.code`, sealed;
+# `control.clients`, `control.revoke`, docs/cloud.md "The developer door"). This is the first time
+# the cloud-facing part can mint pairing codes and revoke pairings. It is gated by the owner's
+# developer setting: with developer access off the socket isn't there, and nothing is listed or
+# answered.
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/lampos-eyes-image
+ExecStart=/opt/lampOS/cloud/current/lamp-cloud --bus-root /run/lampos-bus --control-admin-socket /run/lampos-control/admin.sock
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lamp-cloud
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The bus (the microphones, health and the light) and lamp-actions' socket (the volume); the
+# app's photos, for the eyes, with LAMP_PHOTO_FACES=on (docs/cloud.md; made by lampos.conf at boot);
+# lamp-voice's app-make socket, for a skill typed in the app (#2813);
+# lamp-tasks' app route, for Harness signed in from the app with LAMP_TASKS_SIGN_IN_APP=on (#5198);
+# lamp-control's admin socket, while developer access is on; and lamp-voice's say socket, for
+# the app's onboarding pages said done (#6076); and the apps' staging folder, where an install's package waits for the helper (#7415, #7956).
+ReadWritePaths=/run/lampos-bus /run/lampos-actions -/run/lampos-photos -/run/lampos-attachments -/run/lampos-skills -/run/lampos-app-make -/run/lampos-services -/run/lampos-tasks -/run/lampos-control -/run/lampos-say -/var/lib/lampos-apps-staging
+ProtectHome=yes
+PrivateTmp=yes
+# No capability is needed (Fourth on #1404): the broker, the ping and the bus. Netlink is for `iw`,
+# which says the Wi-Fi's name.
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=lampos.target

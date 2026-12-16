@@ -1,8 +1,8 @@
-//! The owner's yes, as lamp-control keeps it. The owner's tap in the app IS
-//! the yes: one `apps.install` or `apps.remove` makes lamp-cloud write the
+//! The owner's yes, as pai-control keeps it. The owner's tap in the app IS
+//! the yes: one `apps.install` or `apps.remove` makes pai-cloud write the
 //! record, from the package it fetched, with nothing shown to the person and
 //! nothing asked of them. The helper only ever USES IT UP, once, by asking
-//! lamp-control on its admin socket. The key is what the tap named: the
+//! pai-control on its admin socket. The key is what the tap named: the
 //! operation, the app, the version, the SHA-256 of the package's bytes, and
 //! for an update the grants, `net` and `logs` it newly asks. A package
 //! changed after the tap has another SHA-256 and so installs nothing; that
@@ -48,7 +48,7 @@ pub trait Yes {
     fn take(&mut self, key: &YesKey) -> Result<(), String>;
 }
 
-/// The one line sent to lamp-control's admin socket (no newline).
+/// The one line sent to pai-control's admin socket (no newline).
 pub fn request_line(key: &YesKey) -> String {
     let mut grants = key.grants.clone();
     grants.sort();
@@ -65,7 +65,7 @@ pub fn request_line(key: &YesKey) -> String {
     .to_string()
 }
 
-/// lamp-control's answer: exactly `{"ok":true}` is a yes; `{"refused":WHY}` is
+/// pai-control's answer: exactly `{"ok":true}` is a yes; `{"refused":WHY}` is
 /// a no with its reason; anything else is a no.
 pub fn parse_reply(line: &str) -> Result<(), String> {
     let value: Value = serde_json::from_str(line.trim()).map_err(|_| "not an answer".to_owned())?;

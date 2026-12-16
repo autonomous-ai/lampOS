@@ -1,17 +1,17 @@
 //! A skill run's door (docs/control.md, "The run socket"): `control.sock`
-//! takes only a connection that holds a **one-run token**. lamp-control mints
-//! it itself, when lamp-tasks asks on the admin socket for one run of one
+//! takes only a connection that holds a **one-run token**. pai-control mints
+//! it itself, when pai-tasks asks on the admin socket for one run of one
 //! skill: from the owner's yes for that skill (the grants it named, tied to
-//! the sha256 of the skill's folder), never from what lamp-tasks claims. The
+//! the sha256 of the skill's folder), never from what pai-tasks claims. The
 //! token names exactly those grants and ends with the run (`end`), at its own
-//! timeout, or when lamp-control restarts: it is kept in memory only.
+//! timeout, or when pai-control restarts: it is kept in memory only.
 use crate::protocol::Grant;
 use ring::digest::{SHA256, digest};
 use std::collections::{BTreeSet, HashMap};
 
-/// Where it listens unless `--run-socket` says another place: lamp-control's
+/// Where it listens unless `--run-socket` says another place: pai-control's
 /// own runtime folder, beside the admin socket (0700, the same user).
-pub const SOCKET: &str = "/run/lampos-control/control.sock";
+pub const SOCKET: &str = "/run/pai-control/control.sock";
 /// The longest a token lives, whatever the run asks for.
 pub const LONGEST_MS: u64 = 30 * 60 * 1000;
 /// How long a token lives if the mint names no time.
@@ -40,7 +40,7 @@ pub const NO_TOKEN: &str = "no token for this run";
 
 /// The owner's yes for a skill, read where it is kept: the grants it named for
 /// the skill's folder as it is now, none for a yes kept with no grant (its
-/// token names none). An `Err` is the words the owner's app or lamp-tasks is
+/// token names none). An `Err` is the words the owner's app or pai-tasks is
 /// told (no yes; the folder changed since it; the skill is not there). The
 /// skills' own part defines where the yes lives.
 pub trait SkillYes: Send + Sync {
@@ -48,7 +48,7 @@ pub trait SkillYes: Send + Sync {
     /// `skill`'s fixed write, when its token is for that write alone, run
     /// through the lamp's agent (`#6824`,
     /// `task_yes::KeptYes`): its run's service calls then say so to
-    /// lamp-services, and its `service.write` is given this write
+    /// pai-services, and its `service.write` is given this write
     /// ([`Run::fixed_write`]).
     fn fixed_write(&self, _skill: &str) -> Option<FixedWrite> {
         None
@@ -58,7 +58,7 @@ pub trait SkillYes: Send + Sync {
         Err(crate::task_yes::ASKS_OFF.to_owned())
     }
     /// The grants of a make's tried run (#8157, `{"mint": {"try": [...]}}`):
-    /// the draft's own grants, as lamp-tasks read them from the draft it
+    /// the draft's own grants, as pai-tasks read them from the draft it
     /// tries, or why none is minted. None by default.
     fn try_grants(&self, _asked: &[String]) -> Result<BTreeSet<Grant>, String> {
         Err(crate::task_yes::TRIES_OFF.to_owned())
@@ -74,7 +74,7 @@ impl SkillYes for NoYes {
     }
 }
 
-/// Binds the socket at `path`, mode 0600, in the folder lamp-control's admin
+/// Binds the socket at `path`, mode 0600, in the folder pai-control's admin
 /// socket is in (0700, its own user's): never a socket anyone else made, an
 /// old one of ours is removed first. The guard is the peer's uid and then the
 /// token, not the file's mode.
@@ -157,7 +157,7 @@ pub struct Run {
     /// Which mint this is, so an old timeout cannot end a newer token.
     pub serial: u64,
     /// Minted for a skill's fixed write ([`SkillYes::fixed_write`]): its
-    /// `service.write` goes to lamp-services with its run's id, held there
+    /// `service.write` goes to pai-services with its run's id, held there
     /// to the owner's kept yes for that content, once a run. A call that
     /// names none of its own content is given this write
     /// ([`FixedWrite::covers`]), so the run's words never carry it.
@@ -170,11 +170,11 @@ pub struct Run {
     pub asked_aloud: bool,
 }
 
-/// A skill's fixed write as lamp-control read it from the skill's own file
+/// A skill's fixed write as pai-control read it from the skill's own file
 /// at the mint (`pai_skills::service_write::fixed_write_of`): `service`,
 /// `action` and the action's fields. The run's agent is never given it in
 /// words (the Reviewer-lead's P2 on #6824): its `service_write` names the
-/// service alone and is given this write here, which lamp-services sends
+/// service alone and is given this write here, which pai-services sends
 /// only as the owner's kept yes has it. Its `Debug` never shows it.
 #[derive(Clone, PartialEq)]
 pub struct FixedWrite(serde_json::Map<String, serde_json::Value>);
@@ -211,7 +211,7 @@ impl FixedWrite {
     /// Whether a run's `service.write` `args` name no content of their
     /// own: each field they give is this write's, as it is (none, or its
     /// `action`). Then it is given this write; any other `args` go to
-    /// lamp-services as asked, which refuses a content the owner didn't
+    /// pai-services as asked, which refuses a content the owner didn't
     /// say yes to.
     pub fn covers(&self, args: &serde_json::Map<String, serde_json::Value>) -> bool {
         args.iter()

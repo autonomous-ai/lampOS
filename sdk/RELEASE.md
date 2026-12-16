@@ -20,7 +20,7 @@ may speak. Explicit speech requests retain the one-time old-parser fallback.
 Use Python 3.10+ and a virtual environment. The laptop and lamp must share a
 network. Turn on **Connect SDK** in the app: in v1 that switch also enables the
 kit. Teams do not need shell access. The organiser's fallback is
-`sudo lamp-setup kit on` on the lamp.
+`sudo pai-setup kit on` on the lamp.
 
 Install the library with the one line in [the start page](README.md#1-set-up),
 using its virtual environment setup. In that active environment:
@@ -70,7 +70,7 @@ pai start team
 
 Deploy accepts a Python file or a folder whose default entry is `main.py`, up
 to 5 MiB. A program can use `pai.connect()` without a host: its `ROBOT` points
-to the local lamp. `pai.deployed()` returns its app name from `LAMP_APP`.
+to the local lamp. `pai.deployed()` returns its app name from `PAI_APP`.
 
 An exit 0 means **finished** and stops automatic restarts in the current bridge
 session. After the bridge saves the finished record, that state survives restart
@@ -112,3 +112,40 @@ a run of at least 30 seconds resets that delay. Use
 Ask the organiser/help desk named on your lamp card for help. Bring the label,
 library version, `pai doctor` output and exact error. Clean-laptop installation, venue access and human timing remain checks for the
 actual released build; these notes alone do not certify them.
+
+## Stage the full virtual lamp before publishing
+
+Use the renamed OS on main. The release owner creates a draft targeting the
+full commit SHA of main with tag `physical-ai-sdk-<version>` from
+`sdk/python/pyproject.toml`. Mark a candidate as a pre-release. From that
+same checkout, run the following with Python 3.11 or later.
+
+```sh
+version=$(python3 -c 'import tomllib; print(tomllib.load(open("sdk/python/pyproject.toml","rb"))["project"]["version"])')
+gh workflow run lampos-sim-bundle.yml --ref main -f tag="physical-ai-sdk-$version"
+```
+
+Check the workflow summary for the draft SHA and 14 verified assets. Each
+platform (macOS arm64 and Linux x64) gets a base, voice and full archive.
+Both use one MuJoCo archive. Each archive has a matching `.sha256` file.
+If main moved, an upload was partial or a digest failed, keep the draft
+private and reconcile the target and existing assets before retrying.
+The workflow never overwrites assets. The release owner publishes manually.
+
+After publication, use fresh signed-out accounts on both platforms. Run the
+hackathon page verbatim, including the unpinned command below.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
+```
+
+In another terminal, run `export ROBOT=127.0.0.1:8765`, then `pai hello`.
+Check the selected version and compare the following output with the draft SHA.
+
+```sh
+cat "${XDG_CACHE_HOME:-$HOME/.cache}"/lampos-sim/bin/lamp-sim-*/COMMIT
+```
+
+Stop the simulator and repeat with `bash -s -- --full` in place of `bash`.
+Check that the MuJoCo world, memory and policy start. Record both platforms
+on #10936. A cached download or a pinned tag cannot prove public discovery.

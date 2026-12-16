@@ -28,7 +28,7 @@
 # The Mac keeps its internet on Ethernet (first in the service order) while
 # its Wi-Fi joins each lamp's hotspot. Every unset lamp is at 192.168.100.1,
 # so each gets its own known_hosts and its hostname is read before anything
-# runs. Environment: LAMP_PASS (required), STEPS (steps.sh from lamp-voice),
+# runs. Environment: LAMP_PASS (required), STEPS (steps.sh from main),
 # STEPS_SHA (its sha256, insisted on), PROMPTS (from make-prompts.sh),
 # STATE (default ~/.factory-lamp), RESET=yes (selftest), GAZE, NUDGE_TARGET.
 # $STATE/device-tests.key (0600, from the team, never committed): each run

@@ -1,5 +1,5 @@
 //! A skill typed in the owner's app (#2813; the first builder on #2602,
-//! 22 Oct 10:3x): `skills.make` hands the words to lamp-voice's app-make
+//! 22 Oct 10:3x): `skills.make` hands the words to pai-voice's app-make
 //! socket (`pai_voice::app_make`), where the lamp's own model makes the
 //! skill from them as the voice's own brief; `skills.made` reads what became of the
 //! app's ask. The skills
@@ -20,15 +20,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-/// lamp-voice's app-make socket, in its own runtime folder
+/// pai-voice's app-make socket, in its own runtime folder
 /// (`pai_voice::app_make::DEFAULT_SOCKET`, held equal by a test).
-pub const SOCKET: &str = "/run/lampos-app-make/make.sock";
+pub const SOCKET: &str = "/run/pai-app-make/make.sock";
 
-/// lamp-voice answers at once (the hand-over runs after, on its own
+/// pai-voice answers at once (the hand-over runs after, on its own
 /// thread); the broker's loop waits on it, so it is bounded short.
 pub const WAIT: Duration = Duration::from_secs(2);
 
-/// What the app is told when lamp-voice can't be reached or doesn't answer:
+/// What the app is told when pai-voice can't be reached or doesn't answer:
 /// nothing was asked.
 pub const UNREACHED: &str = "making a skill can't be reached on the lamp now";
 
@@ -75,22 +75,22 @@ pub fn past_most_words() -> String {
     "what the skill should do is too long for the lamp to make as one skill: shorten it".to_owned()
 }
 
-/// How often lamp-cloud asks lamp-voice whether making a skill is ready
+/// How often pai-cloud asks pai-voice whether making a skill is ready
 /// ([`watch`]).
 pub const READY_EVERY: Duration = Duration::from_secs(60);
 
 /// The newest [`ready`] answer, read by `system.info`'s `can` with no wait.
 static READY: AtomicBool = AtomicBool::new(false);
 
-/// Why making a skill isn't ready when lamp-voice's app-make socket
-/// doesn't answer: lamp-voice isn't up yet, or the switch is off in its
+/// Why making a skill isn't ready when pai-voice's app-make socket
+/// doesn't answer: pai-voice isn't up yet, or the switch is off in its
 /// unit.
-pub const NOT_ANSWERING: &str = "lamp-voice's maker isn't answering yet";
+pub const NOT_ANSWERING: &str = "pai-voice's maker isn't answering yet";
 
-/// Why, when lamp-voice answers `ready` with neither yes nor a reason.
-pub const NOT_SAID: &str = "lamp-voice's maker didn't say it's ready";
+/// Why, when pai-voice answers `ready` with neither yes nor a reason.
+pub const NOT_SAID: &str = "pai-voice's maker didn't say it's ready";
 
-/// `{"ready": {}}` (fourteen-P15): whether lamp-voice's maker answers
+/// `{"ready": {}}` (fourteen-P15): whether pai-voice's maker answers
 /// ready, so the app's "Make a skill" can work on this lamp. The lamp makes
 /// the skill with its own model (`pai_voice::make_skill_local`; no
 /// computer and no Harness since 3 Nov), so a maker that answers is ready.
@@ -121,13 +121,13 @@ pub fn is_ready() -> bool {
 /// The journal's line for a [`readiness`].
 pub fn ready_line(readiness: &Result<(), String>) -> String {
     match readiness {
-        Ok(()) => "lamp-cloud: making a skill is ready: the lamp's maker answers".to_owned(),
-        Err(why) => format!("lamp-cloud: making a skill is not ready: {why}"),
+        Ok(()) => "pai-cloud: making a skill is ready: the lamp's maker answers".to_owned(),
+        Err(why) => format!("pai-cloud: making a skill is not ready: {why}"),
     }
 }
 
 /// Asks [`readiness`] at once and every [`READY_EVERY`] on a thread of its
-/// own, so `can` names `skills.make` only while lamp-voice's maker answers
+/// own, so `can` names `skills.make` only while pai-voice's maker answers
 /// ready (fourteen-P15). The journal says each change ([`ready_line`]),
 /// never more.
 pub fn watch(socket: PathBuf) {
@@ -146,11 +146,11 @@ pub fn watch(socket: PathBuf) {
             }
         });
     if let Err(error) = spawned {
-        eprintln!("lamp-cloud: making a skill: its readiness can't be watched: {error}");
+        eprintln!("pai-cloud: making a skill: its readiness can't be watched: {error}");
     }
 }
 
-/// One line to lamp-voice, one line back.
+/// One line to pai-voice, one line back.
 fn exchange(socket: &Path, line: &Value) -> Result<Value, String> {
     let asked = || -> std::io::Result<String> {
         let mut stream = UnixStream::connect(socket)?;
@@ -162,7 +162,7 @@ fn exchange(socket: &Path, line: &Value) -> Result<Value, String> {
         Ok(reply)
     };
     let reply = asked().map_err(|error| {
-        eprintln!("lamp-cloud: making a skill: lamp-voice did not answer: {error}");
+        eprintln!("pai-cloud: making a skill: pai-voice did not answer: {error}");
         UNREACHED.to_owned()
     })?;
     serde_json::from_str(reply.trim()).map_err(|_| UNREACHED.to_owned())
@@ -175,7 +175,7 @@ fn request_id(data: &Value) -> Option<&str> {
 /// Why a request id sent is not taken, in the voice's words.
 const BAD_REQUEST_ID: &str = "the request id is 1 to 64 letters, digits, '-', '_', '.' or ':'";
 
-/// A request id as lamp-voice takes one (`app_make`): 1 to 64 bytes of
+/// A request id as pai-voice takes one (`app_make`): 1 to 64 bytes of
 /// letters, digits, `-`, `_`, `.` and `:`. Checked here, so the app is told
 /// what is wrong with the id it sent (El on #2889).
 fn request_id_ok(id: &str) -> bool {
@@ -204,7 +204,7 @@ pub fn make(socket: &Path, data: &Value) -> Result<Option<Value>, String> {
     }
     let reply = exchange(socket, &json!({"make": {"words": words, "request_id": id}}))?;
     if reply.get("making") == Some(&json!(true)) {
-        eprintln!("lamp-cloud: making a skill: asked");
+        eprintln!("pai-cloud: making a skill: asked");
         return Ok(Some(json!({"making": true, "request_id": id})));
     }
     let why = reply
@@ -212,12 +212,12 @@ pub fn make(socket: &Path, data: &Value) -> Result<Option<Value>, String> {
         .and_then(Value::as_str)
         .unwrap_or(UNREACHED)
         .to_owned();
-    eprintln!("lamp-cloud: making a skill refused: {why}");
+    eprintln!("pai-cloud: making a skill refused: {why}");
     Err(why)
 }
 
 /// `skills.made` (`{"request_id"}`, or `{}` for the newest): the app's ask
-/// as lamp-voice tells it, with `uses` as the skills page's `may_use` rows
+/// as pai-voice tells it, with `uses` as the skills page's `may_use` rows
 /// (`crate::skills::may_use`).
 pub fn made(socket: &Path, data: &Value) -> Result<Option<Value>, String> {
     // An id that isn't a string is refused, never taken for "the newest"
@@ -256,7 +256,7 @@ pub fn made(socket: &Path, data: &Value) -> Result<Option<Value>, String> {
     Ok(Some(told))
 }
 
-/// `lamp-cloud make-skill make WORDS REQUEST_ID` or `made REQUEST_ID`, for
+/// `pai-cloud make-skill make WORDS REQUEST_ID` or `made REQUEST_ID`, for
 /// the played check (`tools/played/make-skill.sh`, `MAKE_FROM=app`): the
 /// same [`make`] and [`made`] the app's kinds call, on [`SOCKET`], told in
 /// plain words on one line. `making`, or `refused: WHY`; `STATE SHA256`
@@ -288,7 +288,7 @@ pub fn command_at(socket: &Path, arguments: &[String]) -> (String, u8) {
             Err(why) => (format!("unread: {why}"), 1),
         },
         _ => (
-            "usage: lamp-cloud make-skill make WORDS REQUEST_ID | made REQUEST_ID".to_owned(),
+            "usage: pai-cloud make-skill make WORDS REQUEST_ID | made REQUEST_ID".to_owned(),
             2,
         ),
     }
@@ -299,7 +299,7 @@ mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;
 
-    /// A stand-in lamp-voice on a short path: each line asked, and the
+    /// A stand-in pai-voice on a short path: each line asked, and the
     /// canned answers in turn.
     fn voice(name: &str, answers: Vec<Value>) -> (PathBuf, std::sync::mpsc::Receiver<Value>) {
         let dir = PathBuf::from(format!("/tmp/mk-{name}-{}", std::process::id()));
@@ -320,8 +320,8 @@ mod tests {
         (socket, lines)
     }
 
-    /// `ready` (fourteen-P15): yes only for lamp-voice's `{"ready": true}`;
-    /// its no, an answer of another shape, or no lamp-voice is no.
+    /// `ready` (fourteen-P15): yes only for pai-voice's `{"ready": true}`;
+    /// its no, an answer of another shape, or no pai-voice is no.
     #[test]
     fn ready_only_when_the_voice_says_so() {
         let (socket, lines) = voice(
@@ -350,18 +350,18 @@ mod tests {
     }
 
     /// A tester's lamp, 11 Nov: the journal said "the computer's agent
-    /// isn't set up for the lamp yet" while lamp-voice wasn't answering,
+    /// isn't set up for the lamp yet" while pai-voice wasn't answering,
     /// and a person took it that Make a Skill needs a paired computer. The
     /// lamp's own model makes it (since 3 Nov): the lines say what is so.
     #[test]
     fn the_journal_says_whether_the_lamps_maker_answers_never_a_computer() {
         assert_eq!(
             ready_line(&Ok(())),
-            "lamp-cloud: making a skill is ready: the lamp's maker answers"
+            "pai-cloud: making a skill is ready: the lamp's maker answers"
         );
         assert_eq!(
             ready_line(&Err(NOT_ANSWERING.to_owned())),
-            "lamp-cloud: making a skill is not ready: lamp-voice's maker isn't answering yet"
+            "pai-cloud: making a skill is not ready: pai-voice's maker isn't answering yet"
         );
         for line in [ready_line(&Ok(())), ready_line(&Err(NOT_ANSWERING.into()))] {
             assert!(
@@ -371,7 +371,7 @@ mod tests {
         }
     }
 
-    /// lamp-voice's own name, so the two never part.
+    /// pai-voice's own name, so the two never part.
     #[test]
     fn the_socket_is_lamp_voices() {
         assert_eq!(SOCKET, pai_voice::app_make::DEFAULT_SOCKET);
@@ -444,7 +444,7 @@ mod tests {
     }
 
     /// 19 Nov (#7245): the app's words are counted in characters,
-    /// lamp-voice's own bound for a skill's request, so a Vietnamese ask
+    /// pai-voice's own bound for a skill's request, so a Vietnamese ask
     /// is as long as an English one; in bytes, four a letter at most, for
     /// an app that still counts bytes. #8630: one large safety bound,
     /// 7,500, held equal on both paths here, told to the app by
@@ -463,11 +463,11 @@ mod tests {
         assert!(!past_most_words().chars().any(|c| c.is_ascii_digit()));
     }
 
-    /// A Vietnamese ask past the old 2,000-byte bound goes to lamp-voice
+    /// A Vietnamese ask past the old 2,000-byte bound goes to pai-voice
     /// whole (#7245): 1,500 letters as written, about 2,100 bytes, and
     /// 1,000 of its widest letters, 3,000 bytes; so do 5,000 letters,
     /// about 6,900 bytes (#8630), and [`MOST_WORDS_CHARS`] of them; one
-    /// letter more is refused here, plainly, and lamp-voice is never asked.
+    /// letter more is refused here, plainly, and pai-voice is never asked.
     #[test]
     fn five_thousand_letters_of_vietnamese_are_handed_whole_and_the_bound_holds() {
         let (socket, seen) = voice(
@@ -515,18 +515,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
     }
 
-    /// From `skills.make` through lamp-voice's own app-make socket
+    /// From `skills.make` through pai-voice's own app-make socket
     /// (`pai_voice::app_make::serve`, not a stand-in): 5,000 letters of
-    /// Vietnamese, about 6,900 bytes (#8630), pass lamp-cloud's bound and
-    /// lamp-voice's, are taken and reach its maker, here with no model to
-    /// ask, so not kept, and why (lamp-voice's own tests make one into a
+    /// Vietnamese, about 6,900 bytes (#8630), pass pai-cloud's bound and
+    /// pai-voice's, are taken and reach its maker, here with no model to
+    /// ask, so not kept, and why (pai-voice's own tests make one into a
     /// kept skill through the same socket with a scripted model). One
     /// letter past the bound is refused here.
     #[test]
     fn five_thousand_letters_reach_lamp_voices_own_maker() {
         let dir = PathBuf::from(format!("/tmp/mkv-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        // Its own directory: lamp-voice makes it, the voice's alone.
+        // Its own directory: pai-voice makes it, the voice's alone.
         let socket = PathBuf::from(format!("/tmp/mkvs-{}/make.sock", std::process::id()));
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
         let keeping = pai_voice::made_skill::Keeping {

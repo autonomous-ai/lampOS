@@ -4,13 +4,13 @@
 //!
 //! On launch lamps "You can sleep until I come back to the desk" was
 //! answered "Rest well, … I'll keep the light warm till you're back", with
-//! no `go_to_sleep` declared (`LAMP_SLEEP_ASKED` off): the lamp stayed awake
+//! no `go_to_sleep` declared (`PAI_SLEEP_ASKED` off): the lamp stayed awake
 //! and then answered the lunch chatter. "Lamp, I'm unplugging you" was
 //! answered OK four times, with no `prepare_to_unplug` offered
-//! (`LAMP_UNPLUG` off, unplug.md). So while a session has no `go_to_sleep`
+//! (`PAI_UNPLUG` off, unplug.md). So while a session has no `go_to_sleep`
 //! it is told a hand rested 3 s on its head puts it to sleep, and while it
 //! has no `prepare_to_unplug`, that it cannot get itself ready: with the
-//! app's off button on (`LAMP_SHUTDOWN=on`), to be turned off from the app
+//! app's off button on (`PAI_SHUTDOWN=on`), to be turned off from the app
 //! first; without it, that pulling the plug is the only way for now, never
 //! naming the app (the first builder's option (b) on #4595). With the
 //! function declared nothing is added: the function is the answer.
@@ -18,10 +18,10 @@
 //! Gated on what the session is given, the same check the functions are
 //! declared by: `go_to_sleep` only with the voice's switch and head sleep
 //! ([`crate::sleep_asked`]), `prepare_to_unplug` only in a catalog of a
-//! Skills run with its switch on (`lamp-skills` leaves the skill out
-//! otherwise). No switch of its own: `LAMP_SHUTDOWN` is the voice's own
+//! Skills run with its switch on (`pai-skills` leaves the skill out
+//! otherwise). No switch of its own: `PAI_SHUTDOWN` is the voice's own
 //! (it hands it to its ring worker too), passed to the provider worker as
-//! [`SHUTDOWN_FLAG`], as `LAMP_SLEEP_ASKED` is.
+//! [`SHUTDOWN_FLAG`], as `PAI_SLEEP_ASKED` is.
 //!
 //! Every session is also told, as a fact, what touching its head does on
 //! this lamp (#8635, [`Head`]), so "what does touching your head do?" gets
@@ -31,7 +31,7 @@
 use pai_gemini::Tool;
 
 /// What touching this lamp's head does (#8635): nothing (no
-/// `LAMP_HEAD_TOUCH`), a tap and a resting hand, or those and the 3 s hold's
+/// `PAI_HEAD_TOUCH`), a tap and a resting hand, or those and the 3 s hold's
 /// sleep (head sleep: the switch and the durable mute,
 /// `HandControls::head_sleep`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -97,10 +97,10 @@ pub fn take_head_sleep(flags: &[String]) -> (bool, &[String]) {
 
 /// The core skill `prepare-unplug`'s function
 /// (`skills/prepare-unplug/skill.toml`): offered only by a Skills run with
-/// `LAMP_UNPLUG=on` (unplug.md).
+/// `PAI_UNPLUG=on` (unplug.md).
 pub const UNPLUG_TOOL: &str = "prepare_to_unplug";
 
-/// The provider worker's flag for `LAMP_SHUTDOWN=on`
+/// The provider worker's flag for `PAI_SHUTDOWN=on`
 /// ([`pai_msgs::SHUTDOWN_SWITCH`]): the app's off button turns the lamp
 /// off ([`crate::tools::Settings::shutdown_from_app`]).
 pub const SHUTDOWN_FLAG: &str = "--shutdown-from-app";
@@ -109,7 +109,7 @@ pub const SHUTDOWN_FLAG: &str = "--shutdown-from-app";
 pub const NEVER_AGREE: &str = "\n\nWhat you have no function for\nNever agree to do something you have no function for, and never say you did it or will do it.";
 
 /// Told without `go_to_sleep`: a hand held 3 s on the head is the sleep
-/// (controls.md, `LAMP_HEAD_TOUCH`), and a tap wakes it.
+/// (controls.md, `PAI_HEAD_TOUCH`), and a tap wakes it.
 pub const NO_SLEEP: &str = " You cannot put yourself to sleep because someone asks you to. If someone asks you to sleep, or to rest until they come back, do not agree and do not say good night as if you will: say in a few words of your own that they can put you to sleep by resting a hand on your head for three seconds, and wake you with a tap on your head.";
 
 /// Told without `go_to_sleep` on a lamp without head sleep (#8635): nothing

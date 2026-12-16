@@ -83,7 +83,7 @@ mod tests {
     fn root_is_required_before_any_write_and_lock_covers_success_and_failure() {
         const NAME: &str =
             "kit::tests::root_is_required_before_any_write_and_lock_covers_success_and_failure";
-        const CHILD: &str = "LAMP_KIT_LOCK_TEST_CHILD";
+        const CHILD: &str = "PAI_KIT_LOCK_TEST_CHILD";
         if std::env::var_os(CHILD).is_none() {
             // A unique path does not prevent another test's fork from inheriting
             // the open flock description until exec. Create and retake the lock

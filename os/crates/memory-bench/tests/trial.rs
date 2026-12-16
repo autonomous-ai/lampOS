@@ -104,7 +104,7 @@ fn registered_month_runs_answering_judging_and_restore_without_any_scores() {
     let mut worker = Worker::start(client).unwrap();
     let revision = "a".repeat(40);
     let mut runner = Runner::spawn(
-        std::path::Path::new(env!("CARGO_BIN_EXE_lamp-memory-bench")),
+        std::path::Path::new(env!("CARGO_BIN_EXE_pai-memory-bench")),
         &["arm".into(), revision],
         &dir.0,
     )
@@ -181,7 +181,7 @@ fn the_eleventh_failed_call_stops_before_another_answer_call() {
     let mut worker = Worker::start(client).unwrap();
     let revision = "a".repeat(40);
     let mut runner = Runner::spawn(
-        std::path::Path::new(env!("CARGO_BIN_EXE_lamp-memory-bench")),
+        std::path::Path::new(env!("CARGO_BIN_EXE_pai-memory-bench")),
         &["arm".into(), revision],
         &dir.0,
     )

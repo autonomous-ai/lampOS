@@ -2,7 +2,7 @@
 //! voice says it on `memory/rules` (`pai_msgs::Rules`, kept until the
 //! next): obeyed as a hard rule by the decisions about speaking first, the
 //! hello on arrival, progress news and a skill's asks (#939), before any
-//! model is asked (`lamp-policy --rules`).
+//! model is asked (`pai-policy --rules`).
 //!
 //! - `quiet`: asked never to speak first.
 //! - `quiet_mornings`: asked not to speak first before noon, the lamp's

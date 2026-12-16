@@ -1,7 +1,7 @@
 //! A made skill's tried run before it is kept (#8157): the voice, once its
 //! own check has passed a made skill, sends its files on the make socket
 //! (`{"op":"make_try","name","files"}`, [`TryLine`]) and keeps the skill
-//! only when lamp-tasks answers that its try passed.
+//! only when pai-tasks answers that its try passed.
 //!
 //! - **What is tried** ([`plan`]): a `run` step's script (`[[do]]`
 //!   `run = "scripts/main.py"`: the script does the whole job and speaks),
@@ -10,12 +10,12 @@
 //!   nothing to try (`"tried":false`).
 //! - **How**: a run step's own fence ([`fence_args`], one builder with
 //!   `crate::skill_run::fence_args`, #8180): every path of
-//!   `crate::skill_run::HIDDEN` covered (lamp-control's `admin.sock` among
+//!   `crate::skill_run::HIDDEN` covered (pai-control's `admin.sock` among
 //!   them), only the skill's folder, the run's folder and `control.sock`
 //!   shown again, and the run step's caps (`crate::skill_run::CAPS_EDIT`),
-//!   started by lamp-tasks itself, never by an agent: whichever agent made
+//!   started by pai-tasks itself, never by an agent: whichever agent made
 //!   the skill (OpenClaw or Hermes), its try is the same. Its token is
-//!   lamp-control's, minted for the draft's own grants and marked tried
+//!   pai-control's, minted for the draft's own grants and marked tried
 //!   (`{"mint":{"try":[...]}}`, the run `make-try`); each op it is granted
 //!   is done live, as at the skill's real run (#8180).
 //! - **Its grants, as the run's** (#8180): every grant the draft declares
@@ -25,7 +25,7 @@
 //!   fence, `crate::skill_task::NET_SWITCH` on), with no yes waited for.
 //! - **Judged** ([`judged`]): each script exits 0 within [`TRY_WITHIN`];
 //!   a `run` step's script said at least one line through `lamp.say` (the
-//!   run's say count, lamp-control's `end` answer's `"said"`); a task's
+//!   run's say count, pai-control's `end` answer's `"said"`); a task's
 //!   script printed something.
 //! - **The answer**: `{"ok":true,"tried":false}` (nothing to try),
 //!   `{"ok":true,"tried":true,"passed":true,"said":N}`, or
@@ -55,7 +55,7 @@ pub const MOST_FILES: usize = 64;
 pub const MOST_OUTPUT_BYTES: usize = 8 * 1024;
 /// How much of a failed script's error output goes back in the repair.
 pub const MOST_WHY_BYTES: usize = 600;
-/// lamp-tasks' own argument that becomes a try's fence
+/// pai-tasks' own argument that becomes a try's fence
 /// ([`fence_main`]).
 pub const FENCE_ARG: &str = "make-try-fence";
 /// A busy try: one at a time.
@@ -184,12 +184,12 @@ pub struct Ran {
     pub timed_out: bool,
     pub stdout: String,
     pub stderr: String,
-    /// The `say`s of its run the voice said whole, from lamp-control; none
-    /// when an older lamp-control didn't say.
+    /// The `say`s of its run the voice said whole, from pai-control; none
+    /// when an older pai-control didn't say.
     pub said: Option<u32>,
     /// The first of those `say`s' words, one line of at most 120
-    /// characters (lamp-control's `said_first`, #8180); none when nothing
-    /// was said or an older lamp-control didn't say.
+    /// characters (pai-control's `said_first`, #8180); none when nothing
+    /// was said or an older pai-control didn't say.
     pub said_first: Option<String>,
 }
 
@@ -293,7 +293,7 @@ fn plain_name(name: &str) -> bool {
 }
 
 impl Tries {
-    /// lamp-tasks' answer to one try's `line`.
+    /// pai-tasks' answer to one try's `line`.
     pub fn answer(&self, line: &[u8]) -> Value {
         let asked: TryLine = match serde_json::from_slice(line) {
             Ok(asked) => asked,
@@ -374,12 +374,12 @@ impl Tries {
             {
                 Ok(ran) => ran,
                 Err(why) => {
-                    eprintln!("[lamp-tasks] make try: {script} was not run: {why}");
+                    eprintln!("[pai-tasks] make try: {script} was not run: {why}");
                     return refusal("not_tried", &why);
                 }
             };
             eprintln!(
-                "[lamp-tasks] make try: {script}: exit {}, {} s limit{}, said {}, printed first: {:?}",
+                "[pai-tasks] make try: {script}: exit {}, {} s limit{}, said {}, printed first: {:?}",
                 ran.code.map_or("none".to_owned(), |code| code.to_string()),
                 TRY_WITHIN.as_secs(),
                 if ran.timed_out { " passed" } else { "" },
@@ -403,14 +403,14 @@ impl Tries {
     }
 }
 
-/// The lamp's launch: a token from lamp-control for the draft's grants,
+/// The lamp's launch: a token from pai-control for the draft's grants,
 /// marked tried; its own egress socket when granted `net`, as a run
-/// step's; then lamp-tasks itself started as [`FENCE_ARG`], which becomes
+/// step's; then pai-tasks itself started as [`FENCE_ARG`], which becomes
 /// a run step's fence ([`fence_args`]), the script run in it with only the
 /// SDK, the socket, the token and, granted `net`, its way out.
 pub struct FenceLaunch {
     pub tokens: Box<dyn Tokens + Send + Sync>,
-    /// The program started as the fence: lamp-tasks' own.
+    /// The program started as the fence: pai-tasks' own.
     pub program: PathBuf,
     /// The egress a draft granted `net` gets (`crate::egress::Grant::lamp`,
     /// `crate::skill_task::NET_SWITCH` on), as a run step's; None: such a
@@ -422,8 +422,8 @@ pub struct FenceLaunch {
 }
 
 impl FenceLaunch {
-    /// The lamp's: lamp-control's tokens, this program, the lamp's egress
-    /// with `LAMP_TASK_NET` on.
+    /// The lamp's: pai-control's tokens, this program, the lamp's egress
+    /// with `PAI_TASK_NET` on.
     pub fn lamp() -> Self {
         let net = true;
         Self {
@@ -565,7 +565,7 @@ pub fn run_fence(
     })
 }
 
-/// `lamp-tasks make-try-fence`: the grant read from stdin, then this
+/// `pai-tasks make-try-fence`: the grant read from stdin, then this
 /// process becomes a run step's fence ([`fence_args`], fd 4 a sink in
 /// place of the launcher's socket, its egress socket on fd 5 when the
 /// grant names one). Returns only with why it did not.
@@ -659,7 +659,7 @@ mod tests {
         };
         let why = judged(Kind::Run, "scripts/main.py", &silent).unwrap_err();
         assert!(why.contains("lamp.say"), "{why}");
-        // An older lamp-control that doesn't count: not held against it.
+        // An older pai-control that doesn't count: not held against it.
         let unknown = Ran {
             said: None,
             ..ok.clone()
@@ -829,7 +829,7 @@ mod tests {
     }
 
     /// A skill whose script sends mail is still tried (its token is a
-    /// tried run's, whose writes lamp-control stubs): it is asked with its
+    /// tried run's, whose writes pai-control stubs): it is asked with its
     /// own write grant, never skipped.
     #[test]
     fn a_skill_that_sends_is_tried_with_its_own_grants() {
@@ -886,20 +886,20 @@ mod tests {
 
     /// #8180 (the Reviewer-lead's first P1, Heron 3): a try's fence is a run
     /// step's, from the same builder: all of `skill_run::HIDDEN` covered
-    /// (`/run`, and with it lamp-control's `admin.sock`), only
+    /// (`/run`, and with it pai-control's `admin.sock`), only
     /// `control.sock` shown again, and the run step's caps, its process
     /// cap among them; granted `net`, the run step's way out as well.
     #[test]
     fn a_tried_runs_fence_is_a_run_steps_with_no_admin_socket_and_its_caps() {
         let grant = crate::skill_start::Grant {
-            script: "/var/lib/lampos-tasks/make/try/skill/tide/scripts/main.py".into(),
+            script: "/var/lib/pai-tasks/make/try/skill/tide/scripts/main.py".into(),
             interpreter: "python3".into(),
-            skill: "/var/lib/lampos-tasks/make/try/skill/tide".into(),
-            run: "/var/lib/lampos-tasks/make/try/runs/run-0".into(),
+            skill: "/var/lib/pai-tasks/make/try/skill/tide".into(),
+            run: "/var/lib/pai-tasks/make/try/runs/run-0".into(),
             socket: crate::skill_task::CONTROL_SOCKET.into(),
             pythonpath: crate::skill_task::SDK_PYTHONPATH.into(),
             token: "secret".into(),
-            egress: Some("/run/lampos-tasks/egress/x.sock".into()),
+            egress: Some("/run/pai-tasks/egress/x.sock".into()),
         };
         let hidden: Vec<&Path> = crate::skill_run::HIDDEN.iter().map(Path::new).collect();
         let plain = crate::skill_start::Grant {
@@ -925,8 +925,8 @@ mod tests {
             // Its way out exactly when granted net, as a run step's.
             assert_eq!(text.contains("net-relay"), net, "{text}");
             assert_eq!(text.contains("HTTPS_PROXY"), net, "{text}");
-            // lamp-control's socket alone shown again, as a run step's
-            // (with net, lamp-tasks' relay lines go between).
+            // pai-control's socket alone shown again, as a run step's
+            // (with net, pai-tasks' relay lines go between).
             for (_, to) in crate::skill_run::CONTROL_EDITS {
                 for line in to.lines() {
                     assert!(text.contains(line), "{line}");
@@ -978,7 +978,7 @@ mod tests {
     fn the_fence_launch_mints_a_tried_token_and_reads_its_says() {
         let minted = Arc::new(Mutex::new(Vec::new()));
         let dir = tempfile::tempdir().unwrap();
-        // A stand-in for lamp-tasks' fence: prints its grant's script.
+        // A stand-in for pai-tasks' fence: prints its grant's script.
         let program = dir.path().join("fence.sh");
         std::fs::write(
             &program,
@@ -1008,7 +1008,7 @@ mod tests {
             .unwrap();
         assert_eq!(ran.code, Some(0));
         assert_eq!(ran.said, Some(2));
-        // #8180: and what it said first, from lamp-control's end.
+        // #8180: and what it said first, from pai-control's end.
         assert_eq!(ran.said_first.as_deref(), Some("The tide is low at six."));
         assert!(ran.stdout.contains("scripts/main.py"), "{}", ran.stdout);
         assert_eq!(minted.lock().unwrap()[0], vec!["speak".to_owned()]);
@@ -1020,7 +1020,7 @@ mod tests {
             &["net".to_owned(), "speak".to_owned()],
             TRY_WITHIN,
         );
-        assert!(net.unwrap_err().contains("LAMP_TASK_NET"));
+        assert!(net.unwrap_err().contains("PAI_TASK_NET"));
         assert_eq!(minted.lock().unwrap().len(), 1, "no token for it");
         // #8180: the try ran in its own cgroup, joined by its fence's
         // process before its exec, and the cgroup was ended with it.

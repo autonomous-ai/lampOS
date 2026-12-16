@@ -14,7 +14,7 @@ decision". No default changes: the mode is still chosen by flag.
 
 ## On lamp-4ace, 2026-10-12 and 13
 
-`lamp-voice serve … --turn-taking duplex --microphone mic2 --reference-clock
+`pai-voice serve … --turn-taking duplex --microphone mic2 --reference-clock
 capture`, with played prompts from another machine's loudspeakers a metre
 away unless a line says otherwise. One evening, one room, one lamp.
 
@@ -129,7 +129,7 @@ these recordings, off the lamp, and neither is a basis for a rule:
 | A linear canceller of our own for each frequency, guarded so a person cannot throw it off, and the energy it leaves where it took little away | It took nothing off the second microphone's echo (what it left was 3 dB under what came in in one run, level with it in one, 6 dB over it in one, and in the fourth it ran away) and 5 to 7 dB off the first's. At any level the played words passed, a third or more of the lamp's own speech passed too |
 | No canceller: the energy in each of 20 bands against what the speaker's sound of that moment would put there, by a ratio learned as it speaks | At the levels where 10 of 14 words passed, the lamp's own speech passed 45 to 89 times a minute |
 | WebRTC's AEC3 on the first microphone, with the speaker's sound at the one fixed delay it has there (tried on the evening of 2026-10-14, two runs, `both-a` and `both-noagc`) | The delay held to within 0.09 ms over 68 s. It took 24.7 and 25.4 dB of the lamp's voice off over all, 20.4 to 32.6 dB in two-second stretches (the second microphone's canceller: 11.7 and 13.0 dB over all, 4.8 to 64.6 dB). But a person is 25 to 30 dB under the lamp there before cancelling, so what was left of the lamp's voice was still louder than the played word in 6 of 7 cases (by 4.0 to 31.5 dB; the seventh 2.0 dB over). With the lamp's own start rule (speech score 0.8 for six blocks) it caught 0 of the 7 played items, with no false start in 1.4 minutes of the lamp speaking; on the same recordings the second microphone's rule caught 2 of 7 (both sentences) and started falsely 9.5 times a minute. Played words added in software to the lamp's speech (139 trials, one voice) said the same: "stop." 0 of 30 on the first microphone, 7 of 30 on the second |
-| The name part (`lamp-name`, [name.md](name.md)), which listens for "Lamp" in the voice microphone's sound, as a sign someone is talking to the lamp over it (played on lamp-4ace on the evening of 2026-10-14, read from its `name/heard` records) | It heard the name in most story requests played into quiet, and in 2 of the 15 played lines that said "Lamp" over the lamp's voice ("Lamp, stop.", "Hey Lamp, how many legs..."), in one of which the lamp had already stopped itself. It hears the sound after the voice's canceller (`mic2/audio`), the same sound the voice decides on |
+| The name part (`pai-name`, [name.md](name.md)), which listens for "Lamp" in the voice microphone's sound, as a sign someone is talking to the lamp over it (played on lamp-4ace on the evening of 2026-10-14, read from its `name/heard` records) | It heard the name in most story requests played into quiet, and in 2 of the 15 played lines that said "Lamp" over the lamp's voice ("Lamp, stop.", "Hey Lamp, how many legs..."), in one of which the lamp had already stopped itself. It hears the sound after the voice's canceller (`mic2/audio`), the same sound the voice decides on |
 
 Not shown, and it matters more than any of this: **a person.** Every
 word was a synthetic voice from a loudspeaker, and the note that came
@@ -205,7 +205,7 @@ these recordings: [steady-reference.md](steady-reference.md).
 ## Turning it on, and off
 
 ```sh
-lamp-voice directed /absolute/private/provider.json 40 /new/private/run \
+pai-voice directed /absolute/private/provider.json 40 /new/private/run \
   --turn-taking duplex --reference-clock capture
 ```
 
@@ -214,11 +214,11 @@ lamp-voice directed /absolute/private/provider.json 40 /new/private/run \
 | `--turn-taking` | `vad-only`, `v1-baseline`, `duplex` | `vad-only` | `duplex` is `v1-baseline` with hearing |
 | `--reference-clock` | `fixed`, `capture` | `fixed` | `capture` makes the echo reference follow the microphone's clock |
 
-`LAMP_FIRST_WORDS=kept` in the voice's environment: a yield's request
+`PAI_FIRST_WORDS=kept` in the voice's environment: a yield's request
 begins at the person's first words, as far back as 1.6 s ("First words
 kept", below). Off by default; not on any lamp.
 
-`LAMP_STOP_WORDS=heard` in the voice's environment, with the second voice's
+`PAI_STOP_WORDS=heard` in the voice's environment, with the second voice's
 configuration: the words said in a yield are heard, and a stop phrase
 commits it ([stop-word.md](stop-word.md#a-stop-word-heard-in-a-yield-828-step-2-16-october)).
 Off by default; off in the product. #5032 (b) proposed it for the product,
@@ -226,27 +226,27 @@ where a short "Stop." over the answer was lost 9 of 9 on lamp-06c1, and
 #5905 `heard-always` in its place (below): on lamp-52e6 on 11 November a
 0.5 s "Stop." made no yield, so `heard` never heard it.
 
-`LAMP_STOP_WORDS=heard-always`, with the same: everything heard while the
+`PAI_STOP_WORDS=heard-always`, with the same: everything heard while the
 lamp speaks is heard, and a short stop command (at most three words, a whole
 stop word or pair first or last, #4868) the lamp did not say itself stops the
 reply as a hand Stop does ([stop-word.md](stop-word.md#a-stop-word-heard-over-the-lamps-voice-828-16-october)).
 Off by default; off in the product: #5905 set it there (the lead's call, 11
 November), so a short "Stop." would stop the answer whether or not it made a
 yield, and lands with the line parked (`PARKED (#5905)`): turning it on
-waits for the stop keyword spotted by lamp-name's on-mic model (the first
+waits for the stop keyword spotted by pai-name's on-mic model (the first
 builder's ruling, 15 November). Its costs, the whole answer's audio to the
 speech-to-text among them, are in [stop-word.md](stop-word.md#in-the-product-5905-11-november).
 
-`LAMP_STOP_WORDS_SOURCE=raw`, with either: the stop words hear the
+`PAI_STOP_WORDS_SOURCE=raw`, with either: the stop words hear the
 microphone's block before the canceller, and the capture worker is given
-`--raw-blocks` in its argv, only then. `LAMP_STOP_WORDS_SOURCE=linear`: they
+`--raw-blocks` in its argv, only then. `PAI_STOP_WORDS_SOURCE=linear`: they
 hear the canceller's linear output, before its residual-echo suppressor,
 and the capture worker is given `--linear-blocks`, only then. With either,
 a yield's held blocks are heard as that source too, not as the canceller's
 output (#5111) ([stop-word.md](stop-word.md#a-stop-word-heard-over-the-lamps-voice-828-16-october)).
 Off by default.
 
-`LAMP_STOP_WORDS_HOLD=own-words`, with `heard-always`: a stop heard is
+`PAI_STOP_WORDS_HOLD=own-words`, with `heard-always`: a stop heard is
 acted on only once the lamp's own words, stamped ahead of when they were
 written, cover the block its result arrived in, at most 150 ms later, so the lamp's own "stop" whose text comes late stops nothing
 ([stop-word.md](stop-word.md#a-stop-word-heard-over-the-lamps-voice-828-16-october)).
@@ -432,7 +432,7 @@ The same decision applies to the first, third and subsequent cut-ins.
 `duplex_summary` reports yields, commits and resumes. There is no
 reply-wide fallback, forgiveness timer or associated trace counter.
 
-**With `LAMP_ONSET_FADE=on` (#5076, off unless set), the reply is lowered
+**With `PAI_ONSET_FADE=on` (#5076, off unless set), the reply is lowered
 from the first block heard over it.** A yield takes 7 blocks over the lamp
 (10 early in a reply), and until then the reply plays at full level, so
 the start of a word said over it is under the lamp's voice on every stage
@@ -445,7 +445,7 @@ to nothing ramps the reply back up over five chunks, 50 ms
 (`ONSET_FADE_RISE_CHUNKS`). The fade is applied before the speaker worker
 writes, so the canceller's reference is what was played.
 
-**With `LAMP_CUT_IN_NEAR_ASKER=on` (#3967, off unless set), talk well
+**With `PAI_CUT_IN_NEAR_ASKER=on` (#3967, off unless set), talk well
 under the person being answered is the room's.** Once a yield has
 silenced the lamp, its talk in the clear is compared, before cancellation,
 with the level of the person the reply answers (`asker_first`'s middle of
@@ -454,10 +454,10 @@ only place the two can be compared, since over the lamp's own voice the
 canceller takes much of a quiet voice with the echo. From its sixth such
 block (`NEAR_ASKER_BLOCKS`), talk whose middle level is more than 6 dB
 (`NEAR_ASKER_DB`) under the asker commits nothing
-(`Interruption::quiet_talk` in `lamp-audio`): the yield resumes at
+(`Interruption::quiet_talk` in `pai-audio`): the yield resumes at
 stillness or its deadline. `duplex_resume` gives `under_asker_db`. The asker, or
 anyone about as close, still cuts in at once, and a forced yield still
-commits; a stop word does only with `LAMP_STOP_WORDS` (off in the
+commits; a stop word does only with `PAI_STOP_WORDS` (off in the
 product), so without it a quiet "stop" from farther back resumes the
 answer and a head tap stops it. With no asker's level (a line the lamp began itself,
 one too short to measure, or another turn's), nothing changes. On
@@ -465,7 +465,7 @@ lamp-52e6 on 29 Oct (8474) two people talking with office noise 7 dB under
 the asker cut a long answer within about 40 s (`duplex_commit` 343 ms
 after its yield, `hearing_margin_db` 3.9).
 
-**With `LAMP_CUT_IN_OVER_BED=on` (#4868, off unless set), over a room
+**With `PAI_CUT_IN_OVER_BED=on` (#4868, off unless set), over a room
 busy as the answer began, sound alone ends nothing.** A television or two
 people talking are speech-like all the time, so once the lamp has yielded
 and its render has been quiet 30 blocks, the bed is `Clear` and commits at
@@ -474,7 +474,7 @@ the switch, when the room was busy as the reply began (`busy_lately`,
 the voice's `own_line_busy`, taken once per reply, after the turn its
 request displaced is counted), neither talk in the
 clear nor stillness after overlap commits a yield
-(`Interruption::over_bed` in `lamp-audio`): it resumes at stillness or its
+(`Interruption::over_bed` in `pai-audio`): it resumes at stillness or its
 1.1 s deadline. A stop word, a forced
 yield, the lamp's name, a head tap or the button still stop the answer.
 A sound without a qualifying onset can reach the mask as a candidate
@@ -482,12 +482,12 @@ without passing through these yield rules. For example, on lamp-52e6 on the nigh
 such ended answers `user_interrupted` with the switch on. While the answer
 sounds over a busy room, the voice holds it as it holds talk over the
 lamp's own line in a busy room (`while_own_line_waits`, `ForName`): for
-600 ms after its trigger, so a name `lamp-name` says late still counts,
+600 ms after its trigger, so a name `pai-name` says late still counts,
 then lets it go as the room's (`input_let_go_own_line`, `why: over_bed`).
 With the lamp's name or a stop word in it, it is judged as before. Taken
 before the displaced turn was counted, `own_line_busy` left the first
 answer after a restart, its request the third unanswered turn, not busy.
-The switch acts only with `LAMP_STOP_WORDS=heard-always`: its listener
+The switch acts only with `PAI_STOP_WORDS=heard-always`: its listener
 hears every block the lamp speaks and a stop phrase stops the answer as
 the hand does, even when the lamp has yet to pause. With `heard` or no word listener the
 switch is inert, exactly as off, and the journal says so once at start.
@@ -513,7 +513,7 @@ echo (no echo at all) or the alignment was 50-80 blocks old, and was heard
 `Unknown` for 12-25 blocks with at most 5 `Over` in a row (q-cutin-h try 8,
 whose words came at +3.15 s, after the kit's window; row-8159d run 1 try
 10 and run 2 try 4). Their recorded trails, replayed through the
-`Interruption` (`lamp-audio`, `tests/it/cut_in_7413`), yield inside the
+`Interruption` (`pai-audio`, `tests/it/cut_in_7413`), yield inside the
 person's words with this rule and not without it. Nothing changes at a
 reply's start or after a resume for `Unknown`.
 
@@ -1116,7 +1116,7 @@ and it selects nothing.
 
 ## First words kept (#828)
 
-Off unless `LAMP_FIRST_WORDS=kept` in the voice's environment, and nothing
+Off unless `PAI_FIRST_WORDS=kept` in the voice's environment, and nothing
 without `--turn-taking duplex` (built by the fourth builder on 16 October
 2026, for #828 step 2; no worker flag).
 
@@ -1157,7 +1157,7 @@ With the switch, a yield's request begins at the person's first words:
 ### A line begun as the lamp's sound ends (#1722)
 
 Always active in duplex with
-`LAMP_FIRST_WORDS=kept` (built by the fourth builder on 20 October 2026,
+`PAI_FIRST_WORDS=kept` (built by the fourth builder on 20 October 2026,
 for the first builder's 06:56 on #1722).
 
 - **The fault:** a person who starts as the lamp's reply ends, and leads
@@ -1167,7 +1167,7 @@ for the first builder's 06:56 on #1722).
   usual 300 ms before its onset, after the name. On lamp-4ace on 20 October,
   "Hey Lamp, ask Codex to write a haiku about coffee.", said as the
   lighthouse story ended, reached speech to text as its last 8 words. It was
-  held for no name in 3 of the last 4 hourly hand-overs. lamp-name heard
+  held for no name in 3 of the last 4 hourly hand-overs. pai-name heard
   nothing under the story's end, so the name's own hit can't anchor it.
 - **With first words kept,** a start while the lamp's sound has been quiet under
   640 ms (`QUIET_BLOCKS_CEILING`, which the duplex rule's 300 ms falls
@@ -1195,7 +1195,7 @@ for the first builder's 06:56 on #1722).
   began.
 
 Measured on the first builder's two recordings of 01:51, replayed with
-`lamp-audio replay-aec` ([the evidence](verification/first-words-20261016/README.md)):
+`pai-audio replay-aec` ([the evidence](verification/first-words-20261016/README.md)):
 of six yields over a story, four requests that began 1.2 to 1.7 s late
 would begin within 0.43 s of the line's start, and a fifth gains 0.7 s.
 Its cost is up to 1.6 s of the lamp's own suppressed voice at the front of
@@ -1209,7 +1209,7 @@ A start found after the 1.6 s is still late.
 
 ### A line's sound begins before its first word (24 Oct)
 
-Always active in duplex with `LAMP_FIRST_WORDS=kept`
+Always active in duplex with `PAI_FIRST_WORDS=kept`
 (the first builder, 24 October 2026, for the lost first word after a pause
 on #3126). It became product behavior on 25 October after
 lamp-4ace's third A/B (#3411).
@@ -1266,7 +1266,7 @@ lamp-4ace's third A/B (#3411).
 
 ## Listening gaps (#828)
 
-Off unless `LAMP_LISTEN_GAPS=on` in the voice's environment, and nothing
+Off unless `PAI_LISTEN_GAPS=on` in the voice's environment, and nothing
 without `--turn-taking duplex` (17 October 2026, the first builder's
 proposal on #828).
 
@@ -1293,7 +1293,7 @@ proposal on #828).
     recorded as `listen_gap`.
   - Each gap is a journal line too (#8615 item 3), its phase and its
     zeros' length so far (a start's is its first 10 ms block):
-    `lamp-voice: request N: playback gap resumed: M ms of zeros`, with
+    `pai-voice: request N: playback gap resumed: M ms of zeros`, with
     `, the lamp's listening hold` for a hold's. A row counts the reply's
     delivery gaps by the `resumed` and `cancelled` lines without it.
   - Zeros begun in a hold that run on more than 100 ms past its end
@@ -1377,8 +1377,8 @@ functions:
 | `a_yield_that_is_never_settled_is_given_up_at_its_deadline` | The reply resumes at 110 blocks and the candidate ends as policy. |
 | `the_standard_hold_cannot_keep_a_candidate_through_a_yield` | Why the hold is longer |
 | `a_reply_that_twice_resumed_remains_interruptible` | The third cut-in interrupts immediately after two timeouts. |
-| `talk_well_under_the_asker_is_the_rooms_and_resumes_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_NEAR_ASKER=on`: talk 8 dB under the asker resumes the answer, 2 dB under commits; no asker's level, or the switch off, commits |
-| `over_a_room_busy_before_the_reply_a_bed_of_talk_commits_nothing` | `LAMP_CUT_IN_OVER_BED=on`, the room busy: a bed of talk after a yield resumes at the deadline, no commit |
+| `talk_well_under_the_asker_is_the_rooms_and_resumes_the_answer` (`turn_taking.rs`) | `PAI_CUT_IN_NEAR_ASKER=on`: talk 8 dB under the asker resumes the answer, 2 dB under commits; no asker's level, or the switch off, commits |
+| `over_a_room_busy_before_the_reply_a_bed_of_talk_commits_nothing` | `PAI_CUT_IN_OVER_BED=on`, the room busy: a bed of talk after a yield resumes at the deadline, no commit |
 | `the_lamps_own_tail_under_a_fallen_render_resumes_the_yield` | #5032: a late seven-block yield, then 12 blocks of tail under a render fallen 7 dB, then stillness: resume, not commit |
 | `a_word_when_the_render_recovers_still_interrupts` | A word after a fading lamp echo survives a second echo tail. |
 | `a_person_over_a_held_render_is_still_over_it_and_commits` | #5032's guard: the same blocks over a render that holds (1 dB) are `Over` and plain, and stillness after them commits |
@@ -1397,15 +1397,15 @@ functions:
 | `over_a_busy_room_a_sound_that_never_yields_waits_for_the_name_then_is_let_go` (`coordinator/tests/duplex.rs`) | With the switch, the room busy: six blocks in the clear over a sounding answer make no yield and the mask passes them; held for the name 600 ms, then let go (`over_bed`); the name or a stop word in it, the switch off, or a room not busy: as before |
 | `the_turn_a_request_displaces_counts_toward_the_room_its_answer_began_in` (`coordinator/tests/turn_taking.rs`) | Two unanswered turns and a third displaced by the request: the answer's room is busy |
 | `a_short_overlap_commits_without_a_lookback_window` | One onset run followed by quiet commits. |
-| `cut_ins_heard_unknown_past_the_replys_start_yield_only_with_the_switch`, `the_lamps_own_voice_yields_to_nothing_more_with_the_switch` (`lamp-audio`, `tests/it/cut_in_7413`) | Stale onsets (`count_unknown_onsets`): lamp-52e6's recorded trails of three missed cut-ins yield at blocks 557, 426 and 319, and none without the switch; the story before each clip yields to nothing with it, run 1 try 15's included (its yield on the lamp's own sound after a pause, at block 184, needs 10 in a row there with the switch), and that yield is unchanged without the switch |
+| `cut_ins_heard_unknown_past_the_replys_start_yield_only_with_the_switch`, `the_lamps_own_voice_yields_to_nothing_more_with_the_switch` (`pai-audio`, `tests/it/cut_in_7413`) | Stale onsets (`count_unknown_onsets`): lamp-52e6's recorded trails of three missed cut-ins yield at blocks 557, 426 and 319, and none without the switch; the story before each clip yields to nothing with it, run 1 try 15's included (its yield on the lamp's own sound after a pause, at block 184, needs 10 in a row there with the switch), and that yield is unchanged without the switch |
 | `an_overlap_ending_on_the_yield_passes_without_earlier_render_matches` | A short first-word cut-in passes at stillness. |
 | `a_held_render_match_with_verified_cancellation_resumes` | Render match with cancellation allows resuming. |
-| `with_backchannel_holds_a_backchannel_resumes_the_reply_on_either_rule` | `LAMP_BACKCHANNEL_HOLDS=on` with `LAMP_STOP_WORDS=heard` ([stop-word.md](stop-word.md), #2939): "Mm-hm.", "Yeah." and "Ừ." (Vietnamese) after a plain word then quiet, and before 250 ms of speech once the lamp is silent, resume with no turn; off, both commit as before |
+| `with_backchannel_holds_a_backchannel_resumes_the_reply_on_either_rule` | `PAI_BACKCHANNEL_HOLDS=on` with `PAI_STOP_WORDS=heard` ([stop-word.md](stop-word.md), #2939): "Mm-hm.", "Yeah." and "Ừ." (Vietnamese) after a plain word then quiet, and before 250 ms of speech once the lamp is silent, resume with no turn; off, both commit as before |
 | `with_backchannel_holds_anything_else_commits` | With the switch: "Stop.", "Wait, I", "What was that?" and "Why?" commit on both rules; no words resume 500 ms after they were asked for (quiet) or at the yield's deadline (speech); off, no words commit as before |
 | `with_backchannel_holds_a_backchannel_whose_words_come_late_still_resumes` | With the switch: a 250 ms "Yeah." on the speech rule whose words come 350 ms after the ask is held to them and resumes (#2959) |
 | `with_backchannel_holds_an_answer_to_the_lamps_question_commits` | With the switch: "Yes.", "Sure." or "Mm-hm." after the lamp's "Shall I go on?" commit as answers; after a statement, or after a question the lamp has since finished a sentence after, they resume (#2959) |
-| `with_backchannel_holds_and_heard_always_a_backchannel_resumes_the_reply` | `LAMP_BACKCHANNEL_HOLDS=on` with `LAMP_STOP_WORDS=heard-always` (#2939, lamp-52e6 23 Oct): "Yeah.", "Okay.", "Right.", "I see.", "Sure.", "Mm-hm." and "Uh-huh." resume the reply on both rules; off, each commits |
-| `with_asides_hold_an_aside_resumes_the_reply` | `LAMP_ASIDES_HOLD=on` with `LAMP_BACKCHANNEL_HOLDS=on` and `heard-always` (#2939, lamp-52e6 25 Oct): "Hmm, interesting.", "Interesting.", "Wow." and "Oh, nice." resume the reply on both rules; with the asides switch off each commits; "Interesting, tell me more." commits |
+| `with_backchannel_holds_and_heard_always_a_backchannel_resumes_the_reply` | `PAI_BACKCHANNEL_HOLDS=on` with `PAI_STOP_WORDS=heard-always` (#2939, lamp-52e6 23 Oct): "Yeah.", "Okay.", "Right.", "I see.", "Sure.", "Mm-hm." and "Uh-huh." resume the reply on both rules; off, each commits |
+| `with_asides_hold_an_aside_resumes_the_reply` | `PAI_ASIDES_HOLD=on` with `PAI_BACKCHANNEL_HOLDS=on` and `heard-always` (#2939, lamp-52e6 25 Oct): "Hmm, interesting.", "Interesting.", "Wow." and "Oh, nice." resume the reply on both rules; with the asides switch off each commits; "Interesting, tell me more." commits |
 | `with_backchannel_holds_the_five_from_lamp_52e6_resume_even_with_a_face_turned` | With `heard` and the switch (#2939, lamp-52e6 23 Oct): "Yeah.", "Okay.", "Right.", "I see.", "Sure.", "All right.", "Right, right.", "Oh, I see.", "Okay, sure.", "Uh huh." and "Mm hm." resume on both rules, so no turn reaches the busy-room rule's "someone is turned to the lamp"; the duplex rule takes no face |
 | `with_backchannel_holds_and_heard_always_only_the_yields_own_final_words_decide_it` | With `heard-always` and the switch (reviewer-two's P2 on #3200): an interim "Okay." then the final "Okay, what was that?", a "Yeah." from before the yield then "What was that?", and a final "Okay." then "What was that?" commit on both rules; a final "Okay." after its interim resumes; an interim alone is held to the bound and resumes with no words; off, each commits |
 | `with_backchannel_holds_a_wordless_yield_resumes_the_reply` | With `heard-always` and the switch (lamp-52e6 on #3200): a yield with no words resumes at the deadline on the speech rule (held 730 ms) and 500 ms after the ask on the quiet rule, with no turn; off, both commit as before |
@@ -1419,8 +1419,8 @@ functions:
 | `a_microphone_that_stops_arriving_does_not_hold_the_reply_back` | Dispatch resumes after 100 ms without a block |
 | `a_person_who_speaks_once_the_lamp_is_silent_is_an_ordinary_turn` | Six blocks and admitted, as ever |
 | `first_words_older_than_the_provider_takes_are_dropped_before_the_commit` | Paced on the scenario clock, 40 ms a block: first words 2.5 s before the commit are trimmed to 2.0 s; the onset and what followed are kept, in one run; the drop is recorded |
-| `with_first_words_kept_a_yields_request_begins_at_the_words_said_under_the_lamp` | With `LAMP_FIRST_WORDS=kept`, the request begins 20 blocks before the first words said under the lamp's voice, through the same yield and commit; without it, 30 blocks before the onset |
-| `with_the_reply_end_reach_a_line_begun_under_the_lamps_last_words_keeps_its_name` | With `LAMP_FIRST_WORDS=kept`, the line begins 20 blocks before the name's onset under the end of the reply. Without first-word retention it begins 300 ms before the trigger. Neither case includes the lamp's last words scored 0.6. |
+| `with_first_words_kept_a_yields_request_begins_at_the_words_said_under_the_lamp` | With `PAI_FIRST_WORDS=kept`, the request begins 20 blocks before the first words said under the lamp's voice, through the same yield and commit; without it, 30 blocks before the onset |
+| `with_the_reply_end_reach_a_line_begun_under_the_lamps_last_words_keeps_its_name` | With `PAI_FIRST_WORDS=kept`, the line begins 20 blocks before the name's onset under the end of the reply. Without first-word retention it begins 300 ms before the trigger. Neither case includes the lamp's last words scored 0.6. |
 | `with_the_reply_end_reach_the_lamps_words_before_a_pause_are_not_taken` | The lamp's last words scored 0.9, then a 610 ms pause with a 600 ms end-of-speech wait, then the name: the line begins at the name, not in them |
 | `with_the_reply_end_reach_a_line_long_after_the_lamps_sound_starts_as_before` | At 640 ms of quiet, the line keeps the usual 300 ms in both first-word settings even with earlier speech in the buffer. |
 | `a_start_reaches_past_the_reply_only_as_the_lamps_sound_ends` | Reaching into the reply requires first-word retention, echo evidence and fewer than 64 quiet blocks. |
@@ -1438,7 +1438,7 @@ On `bc2f1a7df`, each from a source-only export of that commit.
 | Emulated Linux/ARM64 | `cargo clippy --locked --offline -p pai-audio -p pai-voice --all-targets --target aarch64-unknown-linux-gnu -- -D warnings` | clean |
 | Emulated | `cargo test ... --release -p pai-audio --lib -- drift duplex evidence --test-threads=1` | 21 passed |
 | Emulated | `cargo test ... --release -p pai-voice --lib -- reference turn_taking admission options coordinator::tests::duplex --test-threads=1` | 100 passed, 1 ignored |
-| Emulated | `cargo build ... --release -p pai-voice --bins --examples`, then `file` | `lamp-voice`, `reference_pace` and `duplex_lab` are aarch64 ELF |
+| Emulated | `cargo build ... --release -p pai-voice --bins --examples`, then `file` | `pai-voice`, `reference_pace` and `duplex_lab` are aarch64 ELF |
 
 The four-hour test ran on the host in a release build at `b09f69767`;
 `reference.rs` and `drift.rs` are the same in `bc2f1a7df`.

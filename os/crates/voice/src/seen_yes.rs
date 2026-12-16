@@ -1,5 +1,5 @@
 //! The owner's yes to seen activity, by voice (#6543, `docs/onboarding.md`,
-//! "Seen activity"): lamp-seen may look now and then at whether they are
+//! "Seen activity"): pai-seen may look now and then at whether they are
 //! eating, drinking or taking a break, and so sends pictures from the camera
 //! to the lamp's server to be labelled. Three system functions the model
 //! calls; never a skill.
@@ -7,7 +7,7 @@
 //! The yes is informed (the Reviewer-lead's P2 on #6912): the model first
 //! calls `offer_desk_noticing`, which gives it the disclosure to say word
 //! for word ([`SEEN_DISCLOSURE`], or [`SEEN_DISCLOSURE_POSTURE`] with
-//! `LAMP_SEEN_POSTURE=on`), naming the server, and keeps that offer
+//! `PAI_SEEN_POSTURE=on`), naming the server, and keeps that offer
 //! pending. The offer counts only once the lamp played the disclosure
 //! whole, every word of it uncut ([`lamp_said`], [`lamp_cut`], as a
 //! read-back's is checked: `services::read_back_said`); cut, interrupted or
@@ -33,10 +33,10 @@
 //! desk noticing yes the app sent before it lands after it: the mark raised
 //! and the yes removed under the mark's lock, which root's helper holds
 //! across its own check and write (Twelve's P2 on #7551).
-//! lamp-seen only reads the file, and says the lines back itself, on and
+//! pai-seen only reads the file, and says the lines back itself, on and
 //! off, so the model is told to add nothing to them.
 //!
-//! With `LAMP_NOTICING_BY_DEFAULT=on` (#7767, `pai_msgs::consent`, off
+//! With `PAI_NOTICING_BY_DEFAULT=on` (#7767, `pai_msgs::consent`, off
 //! unless set, on in the product units) a missing file is on, so a way off keeps a no
 //! ([`run_by_default`]): the stop writes `"no"` for seen activity and face
 //! expressions both, under the mark's lock with the mark raised, as the
@@ -55,7 +55,7 @@ use std::{
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--seen-activity";
 /// Posture too (`on` only, with [`ENVIRONMENT`]): the disclosure names it.
-pub const POSTURE_ENVIRONMENT: &str = "LAMP_SEEN_POSTURE";
+pub const POSTURE_ENVIRONMENT: &str = "PAI_SEEN_POSTURE";
 /// The provider worker's flag for it, right after [`FLAG`].
 pub const POSTURE_FLAG: &str = "--seen-posture";
 /// The voice's own offer (`on` only, with [`ENVIRONMENT`]): only with it is
@@ -63,7 +63,7 @@ pub const POSTURE_FLAG: &str = "--seen-posture";
 /// for. Off unless set, and off in the product (the first builder on
 /// #7506): the yes comes from the app's button instead, while
 /// [`LOOK`] (refused with no offer just before) and [`STOP`] stay.
-pub const OFFER_ENVIRONMENT: &str = "LAMP_SEEN_VOICE_OFFER";
+pub const OFFER_ENVIRONMENT: &str = "PAI_SEEN_VOICE_OFFER";
 /// The provider worker's flag for it, after [`POSTURE_FLAG`].
 pub const OFFER_FLAG: &str = "--seen-voice-offer";
 /// The function the model calls first, to say the disclosure.
@@ -88,7 +88,7 @@ pub const SEEN_DISCLOSURE_POSTURE: &str = "I can notice when you eat, drink, tak
 
 /// Told with the disclosure.
 pub const OFFER_SAY: &str = "Say exactly the words in \"say\", and nothing else, then wait for their answer. Only a plain yes in their very next words is a yes: then call look_at_my_desk.";
-/// Kept: lamp-seen says what it will look for.
+/// Kept: pai-seen says what it will look for.
 pub const LOOKING: &str = "Done. The lamp says itself, in its own words, what it will look for, so say nothing more about it.";
 /// Kept already.
 pub const LOOKING_ALREADY: &str =
@@ -98,15 +98,15 @@ pub const LOOKING_ALREADY: &str =
 pub const NOT_SPOKEN: &str = "Not done: it turns on only when someone asks for it out loud at the lamp. Say so in a few words.";
 /// The file could not be written or removed.
 pub const NOT_KEPT: &str = "Not done: it could not be changed just now. Say so in a few words, and that they can ask again.";
-/// Taken back: lamp-seen says it has stopped.
+/// Taken back: pai-seen says it has stopped.
 pub const STOPPED: &str =
     "Done. The lamp says itself that it has stopped looking, so say nothing more about it.";
-/// With `LAMP_NOTICING_BY_DEFAULT` on (#7767): the stop took back face
-/// reads alone (seen activity was off already), which lamp-seen does not
+/// With `PAI_NOTICING_BY_DEFAULT` on (#7767): the stop took back face
+/// reads alone (seen activity was off already), which pai-seen does not
 /// say back.
 pub const STOPPED_FACES: &str = "Done: say in a few words that you have stopped looking at them.";
-/// With `LAMP_NOTICING_BY_DEFAULT` on (#7767): "start looking again" turned
-/// face reads alone back on (seen activity was on already), which lamp-seen
+/// With `PAI_NOTICING_BY_DEFAULT` on (#7767): "start looking again" turned
+/// face reads alone back on (seen activity was on already), which pai-seen
 /// does not say back.
 pub const LOOKING_FACES: &str = "Done: say in a few words that you are looking at them again, and that they can say stop looking at any time.";
 /// Nothing to take back.
@@ -119,7 +119,7 @@ pub fn arguments(posture: Option<&str>, offer: Option<&str>) -> Vec<String> {
     arguments_or(posture, offer, false)
 }
 
-/// [`arguments`] with `LAMP_NOTICING_BY_DEFAULT` given (#7767, slice 6):
+/// [`arguments`] with `PAI_NOTICING_BY_DEFAULT` given (#7767, slice 6):
 /// with it on, [`OFFER_FLAG`] is never passed, so the offer is never
 /// declared while noticing is on by default.
 pub fn arguments_or(posture: Option<&str>, offer: Option<&str>, by_default: bool) -> Vec<String> {
@@ -138,12 +138,12 @@ pub fn is_tool(name: &str) -> bool {
 }
 
 /// The three functions, as [`tools_for`] gives them for this process's
-/// `LAMP_NOTICING_BY_DEFAULT` (`pai_msgs::consent::noticing_by_default`).
+/// `PAI_NOTICING_BY_DEFAULT` (`pai_msgs::consent::noticing_by_default`).
 pub fn tools() -> [Tool; 3] {
     tools_for(pai_msgs::consent::noticing_by_default())
 }
 
-/// `look_at_my_desk` with `LAMP_NOTICING_BY_DEFAULT` on (#7767): "start
+/// `look_at_my_desk` with `PAI_NOTICING_BY_DEFAULT` on (#7767): "start
 /// looking again", with no offer before it.
 const LOOK_AGAIN: &str = "Call this when the person asks you to start looking at their desk or at \
                           what they are doing again, after they asked you to stop (\"start looking \
@@ -152,14 +152,14 @@ const LOOK_AGAIN: &str = "Call this when the person asks you to start looking at
                           ordinary request to look at something (\"look at my desk, where are my \
                           keys?\") is a look, never this. Then say only what it tells you.";
 
-/// The stop with `LAMP_NOTICING_BY_DEFAULT` on (#7767): face reads too.
+/// The stop with `PAI_NOTICING_BY_DEFAULT` on (#7767): face reads too.
 const STOP_ALL: &str = "Call this when someone asks you to stop looking at them, at their desk or at \
                         what they are doing, or to stop sending pictures (\"stop looking at my desk\", \
                         \"stop noticing what I'm doing\", \"stop watching me\"). It stops noticing \
                         what they do at the desk and how their face seems; seen_remarks stops only \
                         what you say about it. Then say only what it tells you.";
 
-/// The three functions; with `by_default` (`LAMP_NOTICING_BY_DEFAULT` on,
+/// The three functions; with `by_default` (`PAI_NOTICING_BY_DEFAULT` on,
 /// #7767) only the descriptions of [`LOOK`] and [`STOP`] change.
 pub fn tools_for(by_default: bool) -> [Tool; 3] {
     let [offer, mut look, mut stop] = tools_as_today();
@@ -367,7 +367,7 @@ pub fn names_the_noticing(heard: &str) -> bool {
         })
 }
 
-/// With `LAMP_NOTICING_BY_DEFAULT` on (#7767), the note beside a heard line
+/// With `PAI_NOTICING_BY_DEFAULT` on (#7767), the note beside a heard line
 /// that names the looking ([`names_the_noticing`]): the desk noticing's
 /// state read just then from `path` ([`state_note_at`]). `None` without
 /// `path` (the switch off, or seen activity not declared) or for any other
@@ -382,7 +382,7 @@ pub fn state_note(path: Option<&Path>, heard: &str) -> Option<String> {
 }
 
 /// The state at `path` (seen activity's file; face expressions' beside
-/// it), by lamp-seen's and lamp-eyes' own rule (`pai_msgs::consent::read_or`
+/// it), by pai-seen's and pai-eyes' own rule (`pai_msgs::consent::read_or`
 /// with `by_default`: a kept record, else the default), in words for the
 /// model, with the function to call.
 pub fn state_note_at(path: &Path, by_default: bool) -> String {
@@ -512,7 +512,7 @@ impl LiveState {
     }
 
     /// A piece `text` of the input transcript, with seen activity's file
-    /// (`path`: `None` with `LAMP_NOTICING_BY_DEFAULT` off or seen activity
+    /// (`path`: `None` with `PAI_NOTICING_BY_DEFAULT` off or seen activity
     /// not declared) and the request whose input is open now (`open`).
     /// The state is read (two small file reads, as [`state_note`]) once,
     /// only on the piece that makes the words name the looking, and only
@@ -571,7 +571,7 @@ const NOT_WORDS: [&str; 7] = ["not", "won't", "wont", "never", "isn't", "aren't"
 const NOT_GAP: [&str; 4] = ["be", "keep", "still", "ever"];
 
 /// The words that, directly before a stop word or with only the lamp
-/// ([`LAMP_SUBJECT`]) or one of [`STOP_NOT_GAP`] between, negate it ("I
+/// ([`PAI_SUBJECT`]) or one of [`STOP_NOT_GAP`] between, negate it ("I
 /// haven't stopped watching", "No, I never stopped", "I have not
 /// stopped"): the lamp says it is still looking, no claim. Curly
 /// apostrophes are straight ones by then ([`words`]).
@@ -602,7 +602,7 @@ const LOOKING_VERBS: [&str; 11] = [
 const OFF_LOOKING: [&str; 4] = ["noticing", "camera", "watching", "looking"];
 
 /// The lamp as a clause's subject: the claim is the lamp's own looking.
-const LAMP_SUBJECT: [&str; 9] = ["i", "i'm", "i've", "i'll", "i'd", "im", "ive", "my", "lamp"];
+const PAI_SUBJECT: [&str; 9] = ["i", "i'm", "i've", "i'll", "i'd", "im", "ive", "my", "lamp"];
 
 /// The person as a clause's subject or owner ("take your eyes off", "you
 /// can turn it off"): an "off" with one is not the lamp's.
@@ -637,7 +637,7 @@ const CLAUSE_BREAKS: [&str; 6] = ["and", "but", "so", "while", "because", "then"
 /// - one of [`STOPPED_WORDS`], or "stop" after one of [`STOP_PROMISED`] or
 ///   "going to", with one of [`LOOKING_VERBS`] directly after it or one
 ///   word later ("I've stopped watching", "I'll stop noticing", "stopped my
-///   camera"), the lamp as subject ([`LAMP_SUBJECT`] before it, or none),
+///   camera"), the lamp as subject ([`PAI_SUBJECT`] before it, or none),
 ///   no negation before it ([`STOP_NOT_WORDS`]: "I haven't stopped
 ///   watching") and none of [`OFFERING_WORDS`] before it in the sentence,
 ///   nor after a promised "stop" in its clause ("I'll stop watching if
@@ -645,7 +645,7 @@ const CLAUSE_BREAKS: [&str; 6] = ["and", "but", "so", "while", "because", "then"
 /// - one of [`NOT_WORDS`] directly before one of [`LOOKING_VERBS`], or with
 ///   one of [`NOT_GAP`] between, the lamp as subject before it ("I'm not
 ///   looking at your desk", "I won't watch", "I'm no longer watching");
-/// - "off" with one of [`OFF_LOOKING`], said of the lamp ([`LAMP_SUBJECT`],
+/// - "off" with one of [`OFF_LOOKING`], said of the lamp ([`PAI_SUBJECT`],
 ///   or an "is"/"are"/"'s"), none of [`PERSON_WORDS`] in the clause and
 ///   none of [`OFFERING_WORDS`] before it in the sentence ("noticing is
 ///   off", "my camera is off"; never "If you ask, my camera goes off");
@@ -714,7 +714,7 @@ fn clause_claims(words: &[String], asked_to_stop: bool, offered: bool) -> bool {
     // An offer before `at` in the sentence governs the word there.
     let offer_before =
         |at: usize| offered || words[..at].iter().any(|word| has(&OFFERING_WORDS, word));
-    let lamp_before = |at: usize| words[..at].iter().any(|word| has(&LAMP_SUBJECT, word));
+    let lamp_before = |at: usize| words[..at].iter().any(|word| has(&PAI_SUBJECT, word));
     let looking_at = |at: usize| words.get(at).is_some_and(|word| has(&LOOKING_VERBS, word));
     let stop_at = |at: usize| {
         let word = words[at].as_str();
@@ -731,7 +731,7 @@ fn clause_claims(words: &[String], asked_to_stop: bool, offered: bool) -> bool {
         words[..at]
             .iter()
             .rev()
-            .find(|word| !has(&LAMP_SUBJECT, word) && !has(&STOP_NOT_GAP, word))
+            .find(|word| !has(&PAI_SUBJECT, word) && !has(&STOP_NOT_GAP, word))
             .is_some_and(|word| has(&STOP_NOT_WORDS, word))
     };
     // A promised stop with an offer after it in its clause ("I'll stop
@@ -766,7 +766,7 @@ fn clause_claims(words: &[String], asked_to_stop: bool, offered: bool) -> bool {
         && words.iter().any(|word| has(&OFF_LOOKING, word))
         && !words.iter().any(|word| has(&PERSON_WORDS, word))
         && words.iter().any(|word| {
-            has(&LAMP_SUBJECT, word) || word == "is" || word == "are" || word.ends_with("'s")
+            has(&PAI_SUBJECT, word) || word == "is" || word == "are" || word.ends_with("'s")
         });
     let bare_stop = asked_to_stop && {
         let rest: Vec<&String> = words
@@ -792,7 +792,7 @@ pub struct ClaimWatch {
 }
 
 impl ClaimWatch {
-    /// With `path` (seen activity's file: `LAMP_NOTICING_BY_DEFAULT` on and
+    /// With `path` (seen activity's file: `PAI_NOTICING_BY_DEFAULT` on and
     /// the functions declared), `piece`, the next of the reply to request
     /// `request` to be said, to the person's spoken line `heard`: once the
     /// reply's ended sentences claim a stop ([`claims_stopped`]) while desk
@@ -865,7 +865,7 @@ pub fn stop_claimed(path: &Path, request: u64) -> bool {
         return false;
     }
     eprintln!(
-        "lamp-voice: request {request}: the reply says it stopped looking with desk noticing on and no stop called, so the stop is run as {STOP}"
+        "pai-voice: request {request}: the reply says it stopped looking with desk noticing on and no stop called, so the stop is run as {STOP}"
     );
     run_by_default(
         path,
@@ -882,7 +882,7 @@ pub fn stop_claimed(path: &Path, request: u64) -> bool {
 static LIVE_WATCH: Mutex<Option<(PathBuf, u64, ClaimWatch)>> = Mutex::new(None);
 
 /// The Live route's start (`provider_worker`): with `on` (seen activity
-/// declared and `LAMP_NOTICING_BY_DEFAULT` on), its output transcript is
+/// declared and `PAI_NOTICING_BY_DEFAULT` on), its output transcript is
 /// watched for a claimed stop ([`live_piece`]).
 pub fn arm_live(on: bool) {
     if let Ok(mut watch) = LIVE_WATCH.lock() {
@@ -890,7 +890,7 @@ pub fn arm_live(on: bool) {
     }
     if on {
         eprintln!(
-            "lamp-voice provider: a reply saying it stopped looking with no stop called runs the stop (LAMP_NOTICING_BY_DEFAULT)"
+            "pai-voice provider: a reply saying it stopped looking with no stop called runs the stop (PAI_NOTICING_BY_DEFAULT)"
         );
     }
 }
@@ -1023,7 +1023,7 @@ impl Offer {
         let next = self.said_in.is_some() && self.answer_in == Some(request);
         let answered = next && self.said_whole();
         if next && !answered {
-            eprintln!("lamp-voice: the seen activity offer was not played whole: no offer");
+            eprintln!("pai-voice: the seen activity offer was not played whole: no offer");
         }
         *self = Self::default();
         answered
@@ -1067,7 +1067,7 @@ pub fn lamp_cut(request: u64) {
 
 /// Request `to` answers in its place the words of request `from` it cut
 /// short (`second_provider`: a held line's, or one that only declined with
-/// `LAMP_CUT_ASK_ANSWERED`), as `services::answered_in_place` keeps a
+/// `PAI_CUT_ASK_ANSWERED`), as `services::answered_in_place` keeps a
 /// write's read-back: an offer given in `from` goes with them, held to
 /// being played whole and uncut in `to`, and answered by the line after it
 /// (lamp-06c1, 17 Nov: a 0-word line cut the offer before any word of it,
@@ -1087,7 +1087,7 @@ pub fn turn_began(request: u64) {
 }
 
 /// `call` for the line `request` (`heard`: spoken at the lamp; `posture`,
-/// `LAMP_SEEN_POSTURE`): the offer said, the spoken start kept, or the
+/// `PAI_SEEN_POSTURE`): the offer said, the spoken start kept, or the
 /// yes taken back, and what the model is told. Who spoke is not asked:
 /// the start and the stop are anyone's (the owner's call on #7767,
 /// c7210153642).
@@ -1101,7 +1101,7 @@ pub fn run(call: &ToolCall, request: u64, heard: bool, posture: bool) -> Value {
     )
 }
 
-/// [`run`] with the yes's `path` and `LAMP_NOTICING_BY_DEFAULT`
+/// [`run`] with the yes's `path` and `PAI_NOTICING_BY_DEFAULT`
 /// (`by_default`) given, and the line as `(request, heard)`.
 fn run_in(
     path: &Path,
@@ -1130,7 +1130,7 @@ fn run_in(
                 );
             }
             if answered {
-                eprintln!("lamp-voice: the start of seen activity answers the offer");
+                eprintln!("pai-voice: the start of seen activity answers the offer");
             }
             run_at(
                 path,
@@ -1197,17 +1197,17 @@ fn run_at(
             return json!({"ok": true, "note": LOOKING_ALREADY});
         }
         if !heard {
-            eprintln!("lamp-voice: a start of seen activity not spoken at the lamp: not kept");
+            eprintln!("pai-voice: a start of seen activity not spoken at the lamp: not kept");
             return json!({"ok": false, "note": NOT_SPOKEN});
         }
         return match crate::onboarding::storage::keep_yes(path, key, at, group()) {
             Ok(()) => {
-                eprintln!("lamp-voice: a spoken start of seen activity is kept");
+                eprintln!("pai-voice: a spoken start of seen activity is kept");
                 json!({"ok": true, "note": LOOKING})
             }
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: the {key} yes was not kept at {}: {error}",
+                    "pai-voice: the {key} yes was not kept at {}: {error}",
                     path.display()
                 );
                 json!({"ok": false, "note": NOT_KEPT})
@@ -1220,13 +1220,13 @@ fn run_at(
     drop(lock);
     match removed {
         Ok(true) => {
-            eprintln!("lamp-voice: the yes to seen activity is taken back by voice");
+            eprintln!("pai-voice: the yes to seen activity is taken back by voice");
             json!({"ok": true, "note": STOPPED})
         }
         Ok(false) => json!({"ok": true, "note": NOT_LOOKING}),
         Err(error) => {
             eprintln!(
-                "lamp-voice: the {key} yes could not be removed at {}: {error}",
+                "pai-voice: the {key} yes could not be removed at {}: {error}",
                 path.display()
             );
             json!({"ok": false, "note": NOT_KEPT})
@@ -1234,7 +1234,7 @@ fn run_at(
     }
 }
 
-/// [`run`] at `path` with `LAMP_NOTICING_BY_DEFAULT` on (#7767), where a
+/// [`run`] at `path` with `PAI_NOTICING_BY_DEFAULT` on (#7767), where a
 /// missing file is on: `heard`, the call's line was spoken at the lamp, by
 /// anyone (the stop doesn't ask); `at`, now in Unix seconds; `group`, the
 /// reader group's id.
@@ -1262,7 +1262,7 @@ fn run_by_default(
         .parent()
         .and_then(|folder| file_in(folder, FACE_EXPRESSIONS));
     // What was on before, seen activity and face reads apart (Twelve's
-    // P3 1 and Heron's on #7928): lamp-seen says back only seen activity's
+    // P3 1 and Heron's on #7928): pai-seen says back only seen activity's
     // change, so face reads alone get their own line.
     let seen_was = allowed(path, SEEN_ACTIVITY, true);
     let face_was = face
@@ -1277,7 +1277,7 @@ fn run_by_default(
             return json!({"ok": true, "note": LOOKING_ALREADY});
         }
         if !heard {
-            eprintln!("lamp-voice: a start looking again not spoken at the lamp: not kept");
+            eprintln!("pai-voice: a start looking again not spoken at the lamp: not kept");
             return json!({"ok": false, "note": NOT_SPOKEN});
         }
         // The group asked only for a yes to keep, as [`run_at`] asks it.
@@ -1294,11 +1294,11 @@ fn run_by_default(
         }
         return match kept {
             Err(error) => {
-                eprintln!("lamp-voice: start looking again was not kept: {error}");
+                eprintln!("pai-voice: start looking again was not kept: {error}");
                 json!({"ok": false, "note": NOT_KEPT})
             }
             Ok(()) => {
-                eprintln!("lamp-voice: a spoken start looking again is kept");
+                eprintln!("pai-voice: a spoken start looking again is kept");
                 json!({"ok": true, "note": if seen_was { LOOKING_FACES } else { LOOKING }})
             }
         };
@@ -1313,11 +1313,11 @@ fn run_by_default(
     drop(lock);
     match kept {
         Err(error) => {
-            eprintln!("lamp-voice: the stop's no was not kept: {error}");
+            eprintln!("pai-voice: the stop's no was not kept: {error}");
             json!({"ok": false, "note": NOT_KEPT})
         }
         Ok(()) if seen_was || face_was => {
-            eprintln!("lamp-voice: seen activity and face expressions are a kept no by voice");
+            eprintln!("pai-voice: seen activity and face expressions are a kept no by voice");
             json!({"ok": true, "note": if seen_was { STOPPED } else { STOPPED_FACES }})
         }
         Ok(()) => json!({"ok": true, "note": NOT_LOOKING}),
@@ -1333,7 +1333,7 @@ fn lock_beside(path: &Path) -> Option<pai_msgs::consent::MarkLock> {
     pai_msgs::consent::lock_mark(folder)
         .inspect_err(|error| {
             eprintln!(
-                "lamp-voice: the app's mark could not be locked in {}: {error}",
+                "pai-voice: the app's mark could not be locked in {}: {error}",
                 folder.display()
             );
         })
@@ -1348,7 +1348,7 @@ fn raise_mark_beside(lock: Option<&pai_msgs::consent::MarkLock>, path: &Path, at
     let Some(lock) = lock else { return };
     if let Err(error) = lock.raise(at_ms) {
         eprintln!(
-            "lamp-voice: the app's mark could not be raised beside {}: {error}",
+            "pai-voice: the app's mark could not be raised beside {}: {error}",
             path.display()
         );
     }
@@ -1374,7 +1374,7 @@ fn remove(path: &Path) -> io::Result<bool> {
 /// `forget_everything`), takes back the yes at `path` (#6543): said in the
 /// journal only when there was one, and the app's mark raised to now when
 /// there was one or a mark is kept. With neither there, nothing changes.
-/// With `LAMP_NOTICING_BY_DEFAULT` on, only a kept yes is removed
+/// With `PAI_NOTICING_BY_DEFAULT` on, only a kept yes is removed
 /// ([`forget_takes`]).
 pub fn forgotten(path: &Path) {
     forgotten_or(path, pai_msgs::consent::noticing_by_default());
@@ -1383,7 +1383,7 @@ pub fn forgotten(path: &Path) {
 /// Whether a forget removes `key`'s file at `path` (#7767, the first
 /// builder's answer 1 on #7767): with `by_default` on, or with it off and
 /// [`pai_msgs::consent::OLD_NOS_DONE`] beside `path` (the rule that keeps
-/// a no, as `lamp-setup change`'s `keeps_no`), only a kept yes, so a kept
+/// a no, as `pai-setup change`'s `keeps_no`), only a kept yes, so a kept
 /// no (or a file that can't be read, off) stays and a forget never turns
 /// noticing on, nor lets a later switch-on read it as on (Twelve's P3 3 on
 /// #8631). With neither, always, as before.
@@ -1392,7 +1392,7 @@ pub fn forget_takes(path: &Path, key: &str, by_default: bool) -> bool {
     !keeps_no || pai_msgs::consent::read(path, key).yes
 }
 
-/// [`forgotten`] with `LAMP_NOTICING_BY_DEFAULT` given.
+/// [`forgotten`] with `PAI_NOTICING_BY_DEFAULT` given.
 fn forgotten_or(path: &Path, by_default: bool) {
     // The mark only where the app's switch has been used or a yes is kept:
     // a forget on a lamp without seen activity writes nothing.
@@ -1414,7 +1414,7 @@ fn forgotten_or(path: &Path, by_default: bool) {
                 pai_msgs::consent::renew_holding(path, pai_msgs::consent::SEEN_ACTIVITY)
         {
             eprintln!(
-                "lamp-voice provider: a forget could not renew {}: {error}",
+                "pai-voice provider: a forget could not renew {}: {error}",
                 path.display()
             );
         }
@@ -1422,10 +1422,10 @@ fn forgotten_or(path: &Path, by_default: bool) {
     };
     drop(lock);
     match removed {
-        Ok(true) => eprintln!("lamp-voice provider: a forget removed {}", path.display()),
+        Ok(true) => eprintln!("pai-voice provider: a forget removed {}", path.display()),
         Ok(false) => {}
         Err(error) => eprintln!(
-            "lamp-voice provider: a forget could not remove {}: {error}",
+            "pai-voice provider: a forget could not remove {}: {error}",
             path.display()
         ),
     }
@@ -1552,7 +1552,7 @@ mod tests {
         }
         assert!(is_tool(OFFER) && is_tool(LOOK) && is_tool(STOP) && !is_tool("look"));
         // #7767, slice 6 (the first builder's 13:55 on #7767): with
-        // LAMP_NOTICING_BY_DEFAULT on, the offer is never declared, so the
+        // PAI_NOTICING_BY_DEFAULT on, the offer is never declared, so the
         // lamp never asks to send pictures while it already sends them.
         assert_eq!(
             arguments_or(Some("on"), Some("on"), true),
@@ -1786,7 +1786,7 @@ mod tests {
         assert!(!path.with_extension("storage-next").exists());
         let read = pai_msgs::consent::read(&path, pai_msgs::consent::SEEN_ACTIVITY);
         assert!(read.yes && !read.by_app() && read.at_unix_s == Some(7));
-        // Said again, kept as it was: lamp-seen says nothing new.
+        // Said again, kept as it was: pai-seen says nothing new.
         assert_eq!(
             run_at(&path, LOOK, true, 9, || panic!("no write")),
             json!({"ok": true, "note": LOOKING_ALREADY})
@@ -1852,7 +1852,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder);
     }
 
-    /// #7767: with `LAMP_NOTICING_BY_DEFAULT` on, where a missing file is
+    /// #7767: with `PAI_NOTICING_BY_DEFAULT` on, where a missing file is
     /// on, the stop keeps a no for seen activity and face expressions both,
     /// in the yes's mode and with the mark raised, and says it stopped only
     /// when something was on; off, the stop removes, as before.
@@ -1906,9 +1906,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder);
     }
 
-    /// Twelve's P3 1 and Heron's on #7928: with `LAMP_NOTICING_BY_DEFAULT`
+    /// Twelve's P3 1 and Heron's on #7928: with `PAI_NOTICING_BY_DEFAULT`
     /// on, what was on is seen activity and face reads apart. A stop with
-    /// only faces on says it stopped (in its own line, since lamp-seen says
+    /// only faces on says it stopped (in its own line, since pai-seen says
     /// back only seen activity), and "start looking again" with only faces
     /// off says it is looking again, never that it was already.
     #[test]
@@ -1943,7 +1943,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder);
     }
 
-    /// #7767: with `LAMP_NOTICING_BY_DEFAULT` on, "start looking again" is
+    /// #7767: with `PAI_NOTICING_BY_DEFAULT` on, "start looking again" is
     /// anyone's spoken line, with no offer: a kept no in either file turned
     /// back to a yes, a missing one left on by default, a guest's spoken
     /// line kept as the owner's is (the owner's call, c7210153642), a line
@@ -2266,7 +2266,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder);
     }
 
-    /// lamp-06c1's re-row of #8674 (26 Nov, Q9): with `LAMP_NOTICING_BY_DEFAULT`
+    /// lamp-06c1's re-row of #8674 (26 Nov, Q9): with `PAI_NOTICING_BY_DEFAULT`
     /// on and noticing on already, anyone's "keep an eye on my desk", even
     /// one nobody spoke, turns nothing on, so it is told it is on already and
     /// nothing is written. With a kept no, a guest's spoken line turns it
@@ -2313,7 +2313,7 @@ mod tests {
 
     /// lamp-06c1's re-row of #8674 (26 Nov, Q2, Q4, Q7b, Q10, Q10b, Q8b):
     /// every state line of the row names the noticing, an ordinary line
-    /// doesn't, and the state is read as lamp-seen reads it: no file on by
+    /// doesn't, and the state is read as pai-seen reads it: no file on by
     /// default, a kept no off, faces alone said apart, a kept yes on.
     #[test]
     fn the_state_note_names_the_state_read_and_what_to_call() {
@@ -2512,7 +2512,7 @@ mod tests {
         assert!(on[2].description.contains("face"));
     }
 
-    /// #7767, the first builder's answer 1: with `LAMP_NOTICING_BY_DEFAULT`
+    /// #7767, the first builder's answer 1: with `PAI_NOTICING_BY_DEFAULT`
     /// on, a forget keeps a no (and a file that can't be read) in place and
     /// removes only a kept yes, so it never turns noticing on; off with no
     /// done mark, it removes whatever is there, as before.
@@ -2715,7 +2715,7 @@ mod tests {
     /// ask and the lamp can turn on and off, not mouth or owner check". A
     /// heard "start looking" with no owner seen, no owner's voice and no
     /// offer before it turns desk noticing on, with
-    /// `LAMP_NOTICING_BY_DEFAULT` on (both files, after a kept no) and off
+    /// `PAI_NOTICING_BY_DEFAULT` on (both files, after a kept no) and off
     /// (the opt-in path, seen activity's yes); a line nobody spoke at the
     /// lamp (a skill's, a written turn's) is still refused, both ways, and
     /// nothing is written.

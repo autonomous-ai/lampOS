@@ -82,7 +82,7 @@ pub struct Log {
 }
 
 impl Log {
-    pub const TYPE: &str = "lamp_msgs/Log";
+    pub const TYPE: &str = "pai_msgs/Log";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "logs";
 

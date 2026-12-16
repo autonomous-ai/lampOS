@@ -265,7 +265,7 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
         &folder,
     );
     // The manage helper on a real socket on a short path, each connection
-    // answered by `lamp-skills asked`'s own code, as systemd hands it one.
+    // answered by `pai-skills asked`'s own code, as systemd hands it one.
     let manage = root.join("m.sock");
     let listener = UnixListener::bind(&manage).unwrap();
     let served = folder.clone();
@@ -471,7 +471,7 @@ fn a_skill_from_a_package_is_listed_with_its_sha256_and_version() {
 }
 
 /// #6543: the owner's seen_more yes copies the camera's. With
-/// `LAMP_SEEN_MORE_DOINGS` off in lamp-cloud's unit the page is as before:
+/// `PAI_SEEN_MORE_DOINGS` off in pai-cloud's unit the page is as before:
 /// no row carries `seen_more_allowed`, `can` doesn't name
 /// `skills.seen_more` and it is not answered. On, only the rows that name
 /// `humans/doing_more` carry it, false until the owner says yes through
@@ -654,7 +654,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
 
     // The owner's desk-noticing yes covers the four seen reactions (the
     // owner's call, 23 Nov on #7668): allowed while it stands, with no
-    // seen_more line, as lamp-skills gives them the topic; tired-glow still
+    // seen_more line, as pai-skills gives them the topic; tired-glow still
     // needs its own; taken back, the four are not allowed again.
     let four = pai_skills::SEEN_PRODUCT;
     let allowed_of = |page: &Value, name: &str| {

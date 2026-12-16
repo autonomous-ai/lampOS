@@ -32,13 +32,14 @@ fn names_follow_nines_rule() {
 }
 
 #[test]
-fn the_longest_name_still_makes_a_user_of_32() {
+fn the_longest_name_fits_the_32_byte_user_limit() {
     let longest = "a".repeat(24);
-    assert_eq!(user_name(&longest).len(), 32);
+    assert_eq!(user_name(&longest), format!("paiapp-{longest}"));
+    assert!(user_name(&longest).len() <= 32);
 }
 
 #[test]
 fn the_two_unit_variants_are_named_by_the_instance() {
-    assert_eq!(plain_unit("x"), "lamp-app@x.service");
-    assert_eq!(net_unit("x"), "lamp-app-net@x.service");
+    assert_eq!(plain_unit("x"), "pai-app@x.service");
+    assert_eq!(net_unit("x"), "pai-app-net@x.service");
 }

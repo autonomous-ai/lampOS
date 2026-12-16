@@ -3034,7 +3034,7 @@ pub(super) enum Counter {
         of: usize,
         intro: bool,
     },
-    /// The walk Lamp leads by voice (#8871, `LAMP_ONBOARDING_WALK_V2`):
+    /// The walk Lamp leads by voice (#8871, `PAI_ONBOARDING_WALK_V2`):
     /// Wi-Fi counted as step one, so the walk's first ask is "Step 2 of
     /// 7: " and its last "Step 7 of 7, the last one: ", after the opening
     /// "Hi! Let's get to know each other. About three minutes. ".

@@ -153,7 +153,7 @@ pub const SHORT_ALREADY_SAY: &str = "It already is.";
 /// Every line the executive itself says after a light or volume call
 /// ([`short_say`] and [`already_say`], each once). The voice reads a reply
 /// that is or opens with one of them, in a turn that made no such call, as
-/// a claim of an action never done (`LAMP_ACTION_CLAIM_CHECKED`, #5215);
+/// a claim of an action never done (`PAI_ACTION_CLAIM_CHECKED`, #5215);
 /// its own copy is held equal to this by a test of the voice's, and a test
 /// here holds this equal to what the two functions say.
 pub const SAID_LINES: [&str; 14] = [
@@ -267,12 +267,12 @@ impl<S: sound::Mixer, L: light::Light> Executive<S, L> {
 
     /// One of the app's calls (#1396), answered with numbers, not
     /// sentences: `volume_level`, `volume_to` with `{"volume": 0..100}`, and
-    /// for lamp-control's `volume` op `volume_step` with `{"step": "up" |
+    /// for pai-control's `volume` op `volume_step` with `{"step": "up" |
     /// "down"}` and `volume_muted` with `{"muted": true | false}`. The step
     /// and the mute are the voice's own (`volume_up`, `volume_mute`, ...): the
     /// same steps, floor and ceiling, and an unmute back to where it was.
     /// They are never in the model's list, so only a caller on the socket
-    /// that names them (`lamp-cloud`) asks them. `None` for any other name.
+    /// that names them (`pai-cloud`) asks them. `None` for any other name.
     pub fn app_call(&mut self, name: &str, args: &Value) -> Option<Value> {
         if !is_app_call(name) {
             return None;

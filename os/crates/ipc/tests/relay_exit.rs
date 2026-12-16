@@ -4,7 +4,7 @@
 //! again, as the part, with only this test selected.
 use std::process::Command;
 
-const CHILD: &str = "LAMP_IPC_RELAY_EXIT_CHILD";
+const CHILD: &str = "PAI_IPC_RELAY_EXIT_CHILD";
 const SAID: &str = "lamp-test: unknown option --x\nusage: lamp-test --dir DIR [--y N]\n";
 const NAME: &str = "a_part_that_ends_after_its_error_says_every_line";
 const RUNS: usize = 200;

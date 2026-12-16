@@ -1,4 +1,4 @@
-//! With `LAMP_FIRST_WORDS=kept`, a line's sound begins a moment before its
+//! With `PAI_FIRST_WORDS=kept`, a line's sound begins a moment before its
 //! first word. An ordinary start keeps 300 ms more than the
 //! usual 300 ms, never past a block heard while the lamp was sounding, and
 //! never later than the usual start. A yield's start and a start without the

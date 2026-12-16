@@ -1,7 +1,7 @@
 //! The fast camera stream end to end on recorded frames, off the lamp
 //! (#10152): a stand-in for the eyes says each frame on `camera/image` at
 //! the camera's rate (written beside the file, renamed over it, then said,
-//! as `pai_eyes::camera_image` does), and one stream of lamp-control's
+//! as `pai_eyes::camera_image` does), and one stream of pai-control's
 //! `Camera` takes them at the rate and size asked. Numbers only: no picture
 //! is written anywhere but the stand-in's file in a temporary folder, which
 //! is removed at the end, and none is shown.

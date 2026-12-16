@@ -1,4 +1,4 @@
-//! `lamp-voice`'s integration tests, one module a file, built as one binary so
+//! `pai-voice`'s integration tests, one module a file, built as one binary so
 //! the crate is linked once for them, not once a file (#1806).
 mod admission;
 mod call_wait;

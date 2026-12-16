@@ -1,4 +1,4 @@
-//! `LAMP_SHORT_LINE_TEXT` (#9784) journals the heard words of a short answered
+//! `PAI_SHORT_LINE_TEXT` (#9784) journals the heard words of a short answered
 //! line, so it is a kit's tool on a test lamp only, set by the kit's own `/run`
 //! drop-in and taken off at its put-back: no unit file under `os/deploy/`
 //! (the product's or a lamp's own) ever sets it (the PM, 14 Dec), so a change
@@ -24,7 +24,7 @@ fn texts(dir: &Path, out: &mut Vec<(String, String)>) {
 
 #[test]
 fn no_unit_under_deploy_sets_the_short_line_text_switch() {
-    assert_eq!(SHORT_LINE_TEXT_ENVIRONMENT, "LAMP_SHORT_LINE_TEXT");
+    assert_eq!(SHORT_LINE_TEXT_ENVIRONMENT, "PAI_SHORT_LINE_TEXT");
     let mut files = Vec::new();
     texts(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy"),
@@ -33,8 +33,8 @@ fn no_unit_under_deploy_sets_the_short_line_text_switch() {
     assert!(
         files
             .iter()
-            .any(|(path, _)| path.ends_with("product/lamp-voice.service")),
-        "the product's lamp-voice unit was not read"
+            .any(|(path, _)| path.ends_with("product/pai-voice.service")),
+        "the product's pai-voice unit was not read"
     );
     let setting: Vec<_> = files
         .iter()

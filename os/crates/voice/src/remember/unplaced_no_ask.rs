@@ -1,5 +1,5 @@
 //! An asker nobody placed, asking about themself, is asked nothing
-//! (`LAMP_MEMORY_UNPLACED_NO_ASK`, #9695's reason 3, category B).
+//! (`PAI_MEMORY_UNPLACED_NO_ASK`, #9695's reason 3, category B).
 //!
 //! #4196's guard tells such a recall nothing kept as theirs
 //! ([`super::UNPLACED_SELF_NOTE`]), and that note has the model say it can't

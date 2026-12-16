@@ -130,11 +130,11 @@ fn dump(path: &Path) -> String {
 
 /// Writes this build's database, with two exchanges and a kept thing for
 /// the room (the kept thing sourced from an exchange) and one kept thing
-/// for a person, as SQL to the path in `LAMP_MEMORY_DAYS_FIXTURE`.
+/// for a person, as SQL to the path in `PAI_MEMORY_DAYS_FIXTURE`.
 #[test]
-#[ignore = "writes a store fixture: run by hand with LAMP_MEMORY_DAYS_FIXTURE set"]
+#[ignore = "writes a store fixture: run by hand with PAI_MEMORY_DAYS_FIXTURE set"]
 fn write_a_days_fixture() {
-    let path = std::env::var_os("LAMP_MEMORY_DAYS_FIXTURE").expect("LAMP_MEMORY_DAYS_FIXTURE");
+    let path = std::env::var_os("PAI_MEMORY_DAYS_FIXTURE").expect("PAI_MEMORY_DAYS_FIXTURE");
     let scratch = Scratch::new("write");
     let room = Person::everyone();
     let an = Person::new("an").unwrap();

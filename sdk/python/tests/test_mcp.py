@@ -19,7 +19,7 @@ from pai.mcp_server import Server
 from pai.testing import FakeBody
 
 SRC = Path(__file__).parent.parent / "src"
-LOOKING = {"lamp_topics", "lamp_describe", "lamp_read", "actions_tools", "apps_list", "skills_check", "skills_list", "skills_tools"}
+LOOKING = {"robot_topics", "robot_describe", "robot_read", "actions_tools", "apps_list", "skills_check", "skills_list", "skills_tools"}
 
 
 def server(bridge, **flags):
@@ -84,9 +84,9 @@ def test_with_actions_each_one_says_what_it_does():
     assert tools["apps_deploy"]["annotations"] == {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}
     assert not tools["voice_say"]["annotations"]["readOnlyHint"]
     # Both flags are needed for what acts and gives people's words or faces.
-    assert not {"eyes_who", "schedule_call", "tasks_call", "lamp_socket", "apps_logs"} & set(tools)
+    assert not {"eyes_who", "schedule_call", "tasks_call", "robot_socket", "apps_logs"} & set(tools)
     both = names(Server("lamp-1a2b.local", actions=True, private=True))
-    assert {"eyes_who", "schedule_call", "tasks_call", "lamp_socket", "apps_logs", "voice_say"} <= both
+    assert {"eyes_who", "schedule_call", "tasks_call", "robot_socket", "apps_logs", "voice_say"} <= both
     assert "memory_call" not in both  # refused by the bridge: not offered at all
 
 
@@ -299,8 +299,8 @@ def test_the_picture_itself_only_when_asked_for_and_allowed(bridge):
     finally:
         looking.close()
     offered = {each["name"]: each["inputSchema"]["properties"] for each in Server("x", private=True).tools()}
-    assert "picture" in offered["lamp_read"]
-    assert "picture" not in {each["name"]: each for each in Server("x").tools()}["lamp_read"]["inputSchema"]["properties"]
+    assert "picture" in offered["robot_read"]
+    assert "picture" not in {each["name"]: each for each in Server("x").tools()}["robot_read"]["inputSchema"]["properties"]
 
 
 @pytest.mark.parametrize("topic", ["privacy/switch", "privacy/state", "voice/permission", "voice/camera_permit"])

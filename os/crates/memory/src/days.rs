@@ -44,12 +44,12 @@ pub const NOTE_BYTES: usize = 1200;
 pub const PROFILE_BYTES: usize = 600;
 pub const PROFILE_FACTS: usize = 30;
 /// With `rich` (`Days::session_open_rich`, the voice's
-/// `LAMP_MEMORY_NOTE_RICH`, #9389), a known person's own note may be up to
+/// `PAI_MEMORY_NOTE_RICH`, #9389), a known person's own note may be up to
 /// this many bytes, whatever the voice asks; the room's and any other
 /// scope's stay at [`NOTE_BYTES`].
 pub const RICH_NOTE_MOST: usize = 32_768;
 /// A known person's cap with `rich` when the request names none
-/// (`LAMP_MEMORY_NOTE_BYTES` unset on the voice).
+/// (`PAI_MEMORY_NOTE_BYTES` unset on the voice).
 pub const RICH_NOTE_BYTES: usize = 16_384;
 /// With `rich`, the person's summary (their latest weekly chapter, else
 /// their newest talk note) takes at most this many bytes, and never more
@@ -226,13 +226,13 @@ pub struct Wider<'a> {
     /// The conversation going on (`not_ids`, #9390 F2): these ids of the
     /// person's are never found, so they take no place of an older line.
     pub not_ids: &'a [u64],
-    /// The voice's `LAMP_MEMORY_GUEST_MARKED` (`guest`, #8639): only the
+    /// The voice's `PAI_MEMORY_GUEST_MARKED` (`guest`, #8639): only the
     /// room's lines and kept facts marked a guest's
     /// ([`pai_msgs::known::GUEST_SPEAKER`] in `speakers`), the kept facts
     /// with or without a day. The limit and bytes are the same. A known
     /// person's own scope is never filtered: there it is ignored.
     pub guest: bool,
-    /// The voice's `LAMP_MEMORY_DAY_LINES_NO_WORD` (`day_lines`): a day or
+    /// The voice's `PAI_MEMORY_DAY_LINES_NO_WORD` (`day_lines`): a day or
     /// span asked with words that match none of its lines gives the span's
     /// lines as a search or recall with no words would, the same person's
     /// only. Without a day, or with a match, as before.
@@ -240,10 +240,10 @@ pub struct Wider<'a> {
     /// A recall's own search (`fused`, #9681): with
     /// [`Days::enable_recall_fused`], a known person's own search ranks
     /// keyword, meaning and names together. A turn's hits ask it only with
-    /// the voice's `LAMP_MEMORY_HITS_MEANING`, bounded (`meaning_within`).
+    /// the voice's `PAI_MEMORY_HITS_MEANING`, bounded (`meaning_within`).
     pub fused: bool,
     /// With `fused`, a turn's hits (`meaning_within_ms`, the voice's
-    /// `LAMP_MEMORY_HITS_MEANING`): the meaning search's question is waited
+    /// `PAI_MEMORY_HITS_MEANING`): the meaning search's question is waited
     /// on at most this long; later, the search answers its keyword hits
     /// alone, as without `fused`, and journals the cut. None: as a recall,
     /// waited on whole.
@@ -255,7 +255,7 @@ pub struct Wider<'a> {
     /// The keyword and names lists still read the query. None or blank: the
     /// query, as before.
     pub meaning_query: Option<&'a str>,
-    /// The voice's `LAMP_MEMORY_LOOKUP_FOCUS` (`alias`): a query word that
+    /// The voice's `PAI_MEMORY_LOOKUP_FOCUS` (`alias`): a query word that
     /// is a role the person named someone by ("my brother Soren", "our
     /// sheepdog Bramble", "a gecko named Noodle") also asks for that name
     /// ([`search::alias_names`]), and "pet" for their one pet's. The same
@@ -350,7 +350,7 @@ fn rank_match_first(query: &str, pool: Vec<(Record, String)>) -> Vec<Record> {
 }
 
 /// No service thread or network client belongs to this store; a model only
-/// with `LAMP_MEMORY_SEMANTIC=on` ([`crate::semantic`]).
+/// with `PAI_MEMORY_SEMANTIC=on` ([`crate::semantic`]).
 pub struct Days {
     pub(crate) db: Connection,
     dir: PathBuf,
@@ -378,11 +378,11 @@ pub struct Days {
     /// Later changes pulled in: off unless
     /// [`Self::enable_correction_pull`].
     correction_pull: bool,
-    /// `LAMP_MEMORY_ABOUT_ME_MORE`: `about_me` answers up to
+    /// `PAI_MEMORY_ABOUT_ME_MORE`: `about_me` answers up to
     /// [`crate::summaries::ABOUT_ME_MORE_LINES`]. Off unless
     /// [`Self::enable_about_me_more`].
     pub(crate) about_me_more: bool,
-    /// `LAMP_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
+    /// `PAI_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
     /// fact and thread lines. Off unless [`Self::enable_about_me_threads`].
     pub(crate) about_me_threads: bool,
     /// Each forget about a thing of a person's service records
@@ -453,9 +453,7 @@ fn private_file(path: &Path) -> Result<()> {
 impl Drop for Days {
     fn drop(&mut self) {
         if let Err(error) = self.write_used() {
-            eprintln!(
-                "lamp-memory: the marks of use were not written as the store closed: {error}"
-            );
+            eprintln!("pai-memory: the marks of use were not written as the store closed: {error}");
         }
     }
 }
@@ -685,13 +683,13 @@ impl Days {
         self.correction_pull = true;
     }
 
-    /// Switches `LAMP_MEMORY_ABOUT_ME_MORE` on (#9388): `about_me` answers
+    /// Switches `PAI_MEMORY_ABOUT_ME_MORE` on (#9388): `about_me` answers
     /// up to [`crate::summaries::ABOUT_ME_MORE_LINES`].
     pub fn enable_about_me_more(&mut self) {
         self.about_me_more = true;
     }
 
-    /// Switches `LAMP_MEMORY_ABOUT_ME_THREADS` on (#9774): `about_me` also
+    /// Switches `PAI_MEMORY_ABOUT_ME_THREADS` on (#9774): `about_me` also
     /// answers up to [`crate::summaries::ABOUT_ME_FACT_LINES`] fact lines,
     /// then up to [`crate::summaries::ABOUT_ME_THREAD_LINES`] thread lines.
     pub fn enable_about_me_threads(&mut self) {
@@ -805,7 +803,7 @@ impl Days {
     }
 
     /// [`Self::append_ruled_by`], citing `keeper`'s kept things (the
-    /// voice's `LAMP_PERSON_SCOPE_ONE_FACE`): a room line whose keep was
+    /// voice's `PAI_PERSON_SCOPE_ONE_FACE`): a room line whose keep was
     /// that one known person's, told and read as the room's, is linked to
     /// the kept things of theirs it used, across the two scopes. Their
     /// forget of one then takes this line too when it carries the kept
@@ -866,7 +864,7 @@ impl Days {
     }
 
     /// [`Self::remember_from`]; with `once` (#2176,
-    /// `LAMP_MEMORY_REMEMBER_ONCE`), a text this person already keeps, active
+    /// `PAI_MEMORY_REMEMBER_ONCE`), a text this person already keeps, active
     /// and the same words ignoring case, spacing and a final punctuation mark
     /// ([`same_text`]), is that kept thing: its id, `true`, and no entry is
     /// written; it gains `from` as sources, so forgetting it removes both
@@ -883,7 +881,7 @@ impl Days {
     }
 
     /// [`Self::remember_once_from`], with the day it is about (#1693, the
-    /// voice's `LAMP_MEMORY_EVENTS`): `on`, `YYYY-MM-DD`, kept in
+    /// voice's `PAI_MEMORY_EVENTS`): `on`, `YYYY-MM-DD`, kept in
     /// `event_days` for the kept entry when it is a real day from the local
     /// day of `at` to [`EVENT_WITHIN_DAYS`] after it ([`kept_day`]); any
     /// other `on` is dropped and the fact kept undated. A kept thing that
@@ -984,7 +982,7 @@ impl Days {
         .map(|id| (id, false))
     }
 
-    /// A correction (#2510, the voice's `LAMP_MEMORY_REPLACES`): `text`
+    /// A correction (#2510, the voice's `PAI_MEMORY_REPLACES`): `text`
     /// kept as [`Self::remember_from`] keeps it, replacing this person's
     /// kept thing `old`, which `shown` (what the asking session was shown)
     /// must hold, and which must be kept, active and not newer than `at`.
@@ -1521,7 +1519,7 @@ impl Days {
                 // alone, as a search without `fused` gives them.
                 Ok(None) => {
                     let cut = wider.meaning_within.unwrap_or_default().as_millis();
-                    eprintln!("lamp-memory: hits meaning cut at {cut} ms, keywords told");
+                    eprintln!("pai-memory: hits meaning cut at {cut} ms, keywords told");
                     None
                 }
                 Err(_) => Some(Vec::new()),
@@ -1917,7 +1915,7 @@ impl Days {
                 .map(|(id, (_, _, day))| (id, day))
                 .collect();
         }
-        // `day_lines` (the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`): a day
+        // `day_lines` (the voice's `PAI_MEMORY_DAY_LINES_NO_WORD`): a day
         // or span asked with words none of its lines share gives that
         // span's lines, by the no-word query of the same `person` (and the
         // same guest rule): never another person's. Words asked but none
@@ -2118,7 +2116,7 @@ impl Days {
         )?;
         // Counts and time only, never a word.
         eprintln!(
-            "lamp-memory days: correction pull read {} of at most {PULL_SCAN_MOST} later lines in {} ms",
+            "pai-memory days: correction pull read {} of at most {PULL_SCAN_MOST} later lines in {} ms",
             later.len(),
             started.elapsed().as_millis()
         );
@@ -2573,7 +2571,7 @@ impl Days {
         while self.forgot_rests.len() >= FORGOT_RESTS_KEPT {
             if let Some((_, gone)) = self.forgot_rests.pop_front() {
                 eprintln!(
-                    "lamp-memory days: {} exchange ids of an older forget were never paged; let go",
+                    "pai-memory days: {} exchange ids of an older forget were never paged; let go",
                     gone.len()
                 );
             }
@@ -2648,7 +2646,7 @@ impl Days {
     }
 
     /// Tell each added, removed or moved exchange and kept thing to the
-    /// tiered store's mirror (`LAMP_MEMORY_TIERS`, [`crate::tiers`]). Its
+    /// tiered store's mirror (`PAI_MEMORY_TIERS`, [`crate::tiers`]). Its
     /// table and triggers are temporary, like the health counts'; the
     /// durable schema and records are unchanged, and a store never enabled
     /// has neither.
@@ -2758,7 +2756,7 @@ impl Days {
         self.session_open_with(person, session, max_bytes, false)
     }
 
-    /// [`Days::session_open`], with the voice's `LAMP_MEMORY_PROFILE`
+    /// [`Days::session_open`], with the voice's `PAI_MEMORY_PROFILE`
     /// (`profile`, the memory owner's Tiers-ideas plan, 3 Nov; the owner
     /// profile idea adapted from memory-tiers, `tiers/recall-adapter`):
     /// the note is filled in two passes. First a band of at most
@@ -2780,7 +2778,7 @@ impl Days {
     }
 
     /// [`Days::session_open_with`], and with `rich` (the voice's
-    /// `LAMP_MEMORY_NOTE_RICH`, #9389, off unless set, on in the product): a known
+    /// `PAI_MEMORY_NOTE_RICH`, #9389, off unless set, on in the product): a known
     /// person's own note may be up to [`RICH_NOTE_MOST`] bytes
     /// ([`note_cap`]), and holds their summary in its own field,
     /// `"summary"` (their latest current weekly chapter, else their newest
@@ -2797,7 +2795,7 @@ impl Days {
     /// for byte.
     ///
     /// With `rich` and `nightly` (the voice's
-    /// `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, on in
+    /// `PAI_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, on in
     /// the product, #9674), a known person's own note also holds their latest nightly
     /// summary ([`Days::summary`]) in `"about"`, the note's first field: it
     /// takes the summary's room first ([`SUMMARY_BYTES`], half the cap), and
@@ -2845,7 +2843,7 @@ impl Days {
     }
 
     /// [`Self::session_open_rich`], with `about_most` (the voice's
-    /// `LAMP_MEMORY_NOTE_ABOUT_MOST`, off unless set, 640 in the product, #9674): the
+    /// `PAI_MEMORY_NOTE_ABOUT_MOST`, off unless set, 640 in the product, #9674): the
     /// nightly summary in `"about"` is cut to at most that many bytes, at
     /// its last sentence's end within them, else its last space, so a
     /// note's first audio pays for less of it (cor11, 6 Dec: about 1.5 KiB
@@ -3152,7 +3150,7 @@ impl Days {
     }
 
     /// [`Self::follow_up`], and with `events` (the voice's
-    /// `LAMP_MEMORY_EVENTS`) an observation with an event day (`event_days`)
+    /// `PAI_MEMORY_EVENTS`) an observation with an event day (`event_days`)
     /// is asked about after it: from the local day after its event day to
     /// [`FOLLOW_UP_WITHIN_DAYS`] after it, never on the day itself or
     /// before, whenever it was said. An undated one keeps its rules. A
@@ -3170,7 +3168,7 @@ impl Days {
     }
 
     /// [`Self::follow_up_with`], and with `until_asked` (the voice's
-    /// `LAMP_MEMORY_THREADS`; the first builder on #2602, 22 Oct 09:4x for
+    /// `PAI_MEMORY_THREADS`; the first builder on #2602, 22 Oct 09:4x for
     /// a dated one, 13:1x for an undated thread or promise, with `events`
     /// or without) the one given is marked asked when the lamp asks, not
     /// when it is given: given, it is counted as offered (`follow_up_offers`) and
@@ -3295,7 +3293,7 @@ impl Days {
 
     /// The session follow-up `id` was offered in had no greeting to ask it
     /// at: the person's first line asked for something (the voice's
-    /// `LAMP_MEMORY_EVENTS`, the first builder on #2602, 22 Oct 22:17), so
+    /// `PAI_MEMORY_EVENTS`, the first builder on #2602, 22 Oct 22:17), so
     /// it was never put to the model to ask and waits for a later session.
     /// That offer is taken back: one fewer counted (`follow_up_offers`),
     /// and when it was its last, recorded as given in its transaction
@@ -3414,7 +3412,7 @@ impl Days {
 
     /// Every journal exchange, oldest first: whose, its id and when. For
     /// the observation pass's dry run on a copy of a lamp's store
-    /// (`lamp-voice-eval observe-dry`, #1693 (4)), which cuts the journal
+    /// (`pai-voice-eval observe-dry`, #1693 (4)), which cuts the journal
     /// into conversations as the voice does. Ids and times only.
     pub fn exchanges(&self) -> Result<Vec<(Person, u64, u64)>> {
         let mut statement = self.db.prepare(
@@ -3629,7 +3627,7 @@ impl Days {
             // source count only, never a word of the talk.
             if error == tidy::ModelError::InvalidInput(tidy::INPUT_TOO_LARGE) {
                 eprintln!(
-                    "lamp-memory: conversation_end input exceeds {} bytes; refused with no job (sources={})",
+                    "pai-memory: conversation_end input exceeds {} bytes; refused with no job (sources={})",
                     tidy::MAX_INPUT_BYTES,
                     source_ids.len()
                 );
@@ -3835,7 +3833,7 @@ impl Days {
         let left_out = output.observations.len() - theirs.observations.len();
         if left_out > 0 {
             eprintln!(
-                "lamp-memory: tidy_apply left out {left_out} of {} observations resting on the lamp's words or kept already",
+                "pai-memory: tidy_apply left out {left_out} of {} observations resting on the lamp's words or kept already",
                 output.observations.len()
             );
         }
@@ -3861,7 +3859,7 @@ impl Days {
         let asked = output.observations.len() - stated.observations.len();
         if asked > 0 {
             eprintln!(
-                "lamp-memory: tidy_apply left out {asked} of {} observations keeping only a question",
+                "pai-memory: tidy_apply left out {asked} of {} observations keeping only a question",
                 output.observations.len()
             );
         }
@@ -3925,7 +3923,7 @@ impl Days {
                         supersedes = Some(old);
                     }
                     _ => eprintln!(
-                        "lamp-memory: tidy_apply kept an observation beside a kept thing it can no longer replace"
+                        "pai-memory: tidy_apply kept an observation beside a kept thing it can no longer replace"
                     ),
                 }
             }
@@ -4302,7 +4300,7 @@ fn identifier(value: &str) -> Result<()> {
 /// A newer build's database (`user_version` above 1): the person's own
 /// memory, so it is kept whole under a new name until a forget removes it
 /// or its stamp is older than `keep_days` (#2067), and this build starts a
-/// new one (#1680, as lamp-tasks does).
+/// new one (#1680, as pai-tasks does).
 /// Nothing reads it back yet. Its sidecars, if any outlived the close, keep
 /// their pairing. The journal line names only files.
 fn set_aside(dir: &Path, version: u64, now: u64) -> Result<()> {
@@ -4325,7 +4323,7 @@ fn set_aside(dir: &Path, version: u64, now: u64) -> Result<()> {
     fs::rename(dir.join(DATABASE), dir.join(&kept))?;
     File::open(dir)?.sync_all()?;
     eprintln!(
-        "lamp-memory: memory across days was written by a newer build (database version {version}, this build reads 1); it is set aside as {kept}, and this build starts with an empty store"
+        "pai-memory: memory across days was written by a newer build (database version {version}, this build reads 1); it is set aside as {kept}, and this build starts with an empty store"
     );
     Ok(())
 }
@@ -4357,7 +4355,7 @@ fn remove_set_aside(dir: &Path, before: Option<u64>) -> Result<bool> {
     } else {
         "a forget also removed the memory a newer build wrote"
     };
-    eprintln!("lamp-memory: {why}: {}", removed.join(", "));
+    eprintln!("pai-memory: {why}: {}", removed.join(", "));
     Ok(true)
 }
 
@@ -5151,11 +5149,11 @@ fn empty(
         "DELETE FROM roles WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
-    // Their service records too (the voice's `LAMP_SERVICE_RECORDS`),
+    // Their service records too (the voice's `PAI_SERVICE_RECORDS`),
     // counted, so a forget of someone who kept only records still says it
     // removed something.
     let count = count + crate::service_records::empty(tx, person)?;
-    // And their mail contacts (the voice's `LAMP_SERVICE_CONTACTS`).
+    // And their mail contacts (the voice's `PAI_SERVICE_CONTACTS`).
     let count = count + crate::service_contacts::empty(tx, person)?;
     tx.execute(
         "UPDATE people SET skipped=0 WHERE ?1 IS NULL OR person=?1",

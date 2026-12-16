@@ -734,8 +734,8 @@ fn directory_lock_prevents_another_writer_and_time_overflow_creates_no_intent() 
 
 /// #1505: the reset record as a later build writes it, with a field this build
 /// doesn't know. The same record without it reopens; with it, it is refused
-/// today and lamp-surround doesn't start. No fix yet, and no unit starts
-/// lamp-surround on a lamp: whoever makes it read one release forward flips
+/// today and pai-surround doesn't start. No fix yet, and no unit starts
+/// pai-surround on a lamp: whoever makes it read one release forward flips
 /// this to a plain test (Tests).
 #[test]
 #[should_panic(expected = "corrupt reset record")]

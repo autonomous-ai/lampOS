@@ -62,7 +62,7 @@ The handoff was written for the old `autonomous-lamp` repo (lelamp); [docs/04](d
 
 - **Never configure PD1 (gpiochip0 line 97) as an output.** It is hard-wired to 3V3: driving it low shorts 3V3 to GND. Only after the next PCB's soft-start fix may a service drive it (`gpioset --mode=signal gpiochip0 97=1`).
 - **Never claim or drive PK24 (gpiochip0 line 344, pin 15).** It is a 1.8 V pin tied to BT_3's 3.3 V net.
-- Don't run `hat_test.py` together with lampOS/lelamp or `lamp-amp-auto`: they fight over GPIO, SPI and the servo port. `lamp-fan` may run alongside.
+- Don't run `hat_test.py` together with PhysicalAI or lelamp or `lamp-amp-auto`: they fight over GPIO, SPI and the servo port. `lamp-fan` may run alongside.
 - Only one process may hold PB5 (MUTE_AMP).
 - Servo EEPROM writes (ID, zero, limits) are permanent. Change an ID with only that servo plugged in.
 

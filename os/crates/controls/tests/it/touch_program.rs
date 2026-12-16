@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-controls");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-controls");
 const CLOCK: &str = "strip-711-authored";
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -66,7 +66,7 @@ impl Root {
 
     fn command(&self) -> Command {
         let mut command = Command::new(PROGRAM);
-        command.env("LAMP_BUS_ROOT", self.file("bus-must-stay-file"));
+        command.env("PAI_BUS_ROOT", self.file("bus-must-stay-file"));
         command
     }
 
@@ -312,7 +312,7 @@ fn an_unknown_input_field_is_refused_before_output_and_a_newer_files_field_is_na
         assert!(output.status.success(), "{stderr}");
         assert!(
             stderr.contains(&format!(
-                "lamp-controls: {}: fields this build does not read, ignored: unknown",
+                "pai-controls: {}: fields this build does not read, ignored: unknown",
                 root.file(target).display()
             )),
             "{stderr}"

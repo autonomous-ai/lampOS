@@ -1,4 +1,4 @@
-//! Reviewer-three's P2 on #3450: with `LAMP_MEMORY_PERSONAL_NEEDS_FACE`, a
+//! Reviewer-three's P2 on #3450: with `PAI_MEMORY_PERSONAL_NEEDS_FACE`, a
 //! conversation nobody known was seen in (a guest's, or the owner's off
 //! camera) is not observed: its job is closed with nothing kept and never
 //! sent to the model, so "Someone is flying to Tokyo next week" is not kept
@@ -135,10 +135,10 @@ const TEST: &str = "with_the_switch_a_room_conversation_is_not_observed_and_a_kn
 fn with_the_switch_a_room_conversation_is_not_observed_and_a_known_persons_is() {
     // The switch is read from the environment, which this crate's tests may
     // not set in their own process: the test runs itself again with it set.
-    if std::env::var("LAMP_MEMORY_PERSONAL_NEEDS_FACE").as_deref() != Ok("on") {
+    if std::env::var("PAI_MEMORY_PERSONAL_NEEDS_FACE").as_deref() != Ok("on") {
         let ran = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", TEST, "--nocapture"])
-            .env("LAMP_MEMORY_PERSONAL_NEEDS_FACE", "on")
+            .env("PAI_MEMORY_PERSONAL_NEEDS_FACE", "on")
             .output()
             .unwrap();
         let (stdout, stderr) = (

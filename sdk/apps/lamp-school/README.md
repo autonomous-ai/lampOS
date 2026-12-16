@@ -4,7 +4,7 @@ Teach the lamp a new move by talking to it. The lamp on its desk fills the windo
 a game keeps its hotbar), and the plus opens a chat in which the lamp tries what it is told right there and keeps what
 you like.
 
-It is a site of its own, kept in this folder at the owner's ask (1 December 2026). Nothing here is built into a lamp,
+The standalone site lives in `sdk/apps/lamp-school/`. Nothing here is built into a lamp,
 installed on one or run by one.
 
 **This is stage 1** (the owner, 1 December 2026: the site where people teach a new move, released first, "stage by
@@ -13,14 +13,14 @@ lamp is a later stage: see "Not done".
 
 ## A move, a gesture, a skill
 
-- A **gesture** is a move the lamp comes with: yes, no, curious. The body has 21 (`crates/body/src/clips/data.rs`).
+- A **gesture** is a move the lamp comes with: yes, no, curious. The body has 21 (`os/crates/body/src/clips/data.rs`).
 - A **move** is one somebody made: Big sneeze. Lamp School makes these.
-- A **skill** is something else: rules, with a trigger, steps and permissions (`docs/skill-format.md`). A skill may use
+- A **skill** is something else: rules, with a trigger, steps and permissions (`os/docs/skill-format.md`). A skill may use
   a move. Lamp School makes no skills.
 
 ## Run it
 
-    cd lamp-school
+    cd sdk/apps/lamp-school
     pnpm install
     pnpm dev            # the page on http://127.0.0.1:5273, its backend on 8810
 
@@ -36,15 +36,15 @@ The first run puts the lamp's 3D model in place (see "The lamp's model").
 
 What is set by the environment (all optional):
 
-    LAMP_SCHOOL_DEEPSEEK_KEY     the free AI's key, a relay key; or put it, alone on a line, in data/deepseek.key (never committed)
-    LAMP_SCHOOL_DEEPSEEK_URL     where the free AI is asked (the company relay's DeepSeek); LAMP_SCHOOL_DEEPSEEK_MODEL its model
-    LAMP_SCHOOL_FREE_TURNS       free messages a visitor may send in a day (120)
-    LAMP_SCHOOL_MODEL            the Claude model a new visitor starts on where there is no free AI (claude-opus-5-5)
-    LAMP_SCHOOL_EFFORT           how hard the lamp thinks (low)
-    LAMP_SCHOOL_PORT             the backend's port (8810); LAMP_SCHOOL_PAGE_PORT the page's while it is worked on (5273)
-    LAMP_SCHOOL_LOG              set: every tool call the lamp makes is printed, with the move it wrote
-    LAMP_SCHOOL_GLB              a file that is the lamp's 3D model; LAMP_SCHOOL_GLB_URL another address for it;
-                                 LAMP_SCHOOL_NO_DOWNLOAD set: it is never fetched
+    PAI_SCHOOL_DEEPSEEK_KEY     the free AI's key, a relay key; or put it, alone on a line, in data/deepseek.key (never committed)
+    PAI_SCHOOL_DEEPSEEK_URL     where the free AI is asked (the company relay's DeepSeek); PAI_SCHOOL_DEEPSEEK_MODEL its model
+    PAI_SCHOOL_FREE_TURNS       free messages a visitor may send in a day (120)
+    PAI_SCHOOL_MODEL            the Claude model a new visitor starts on where there is no free AI (claude-opus-5-5)
+    PAI_SCHOOL_EFFORT           how hard the lamp thinks (low)
+    PAI_SCHOOL_PORT             the backend's port (8810); PAI_SCHOOL_PAGE_PORT the page's while it is worked on (5273)
+    PAI_SCHOOL_LOG              set: every tool call the lamp makes is printed, with the move it wrote
+    PAI_SCHOOL_GLB              a file that is the lamp's 3D model; PAI_SCHOOL_GLB_URL another address for it;
+                                 PAI_SCHOOL_NO_DOWNLOAD set: it is never fetched
 
 ## On the page
 
@@ -64,7 +64,7 @@ Everything about the body is the lamp's own software's, read from this repositor
 (`src/lamp/body.ts`):
 
 - **Five joints**, in a move's own order: the head's pitch and roll, the base's yaw, the shoulder and the elbow
-  (`crates/body/src/moves.rs`). On the page a pose is each joint's degrees from the pose a standing lamp is in; at the
+  (`os/crates/body/src/moves.rs`). On the page a pose is each joint's degrees from the pose a standing lamp is in; at the
   lamp it is whole encoder counts, 4,096 to a turn.
 - **A move** is 1.5 to 10 s long, begins and ends with the lamp standing, and is at most 251 poses. The page makes 25
   poses a second, 40 ms apart.
@@ -80,14 +80,14 @@ Everything about the body is the lamp's own software's, read from this repositor
   A move is made at `WIDE`, so nobody is held to less than the lamp can do, and fitted to a lamp's own reach when it
   is given to one: made smaller by one factor, its shape and its timing kept (`fitted` in `src/lamp/motion.ts`).
 - **Tipping over.** The body's centre of gravity may not sit more than 22 mm off the base's axis
-  (`crates/body/src/cog.rs`, ported). A draft that would is refused, the lamp is told which pose, and it tries again
+  (`os/crates/body/src/cog.rs`, ported). A draft that would is refused, the lamp is told which pose, and it tries again
   by itself. This is the real bound on a big pose.
 
-**Checked against the lamp's own software** (1 December 2026, `lamp-sim` on a Mac, its real `lamp-control` and
-`lamp-body`, through the SDK's `move`): all 36 moves the page ships (the 15 fitted to `TODAY`, and the 21 gestures)
+**Checked against the lamp's own software** (1 December 2026, `pai-sim` on a Mac, its real `pai-control` and
+`pai-body`, through the SDK's `move`): all 36 moves the page ships (the 15 fitted to `TODAY`, and the 21 gestures)
 were sent. 34 were taken and played to the end. Two, exactly 10 s long, were refused as 57 ms too long by the wider
 steps the test sent them in, and the page's own mirror of the body's check (`check` in `motion.ts`) gave the same
-words for all 36. Moves of more than 90 poses were sent in wider steps, because `lamp-sim` on a Mac hands a move to
+words for all 36. Moves of more than 90 poses were sent in wider steps, because `pai-sim` on a Mac hands a move to
 its body in one datagram of 2 kB. The mirror works a speed out in single precision, as the body does: on 272 moves
 right at the speed bound (every joint, 18 step lengths, a count under, on and over) the two gave the same answer.
 **Not tried:** a real lamp; a move of 251 poses at 40 ms.
@@ -143,7 +143,7 @@ of the lamp's gestures, the ring's light at its times and small sounds at theirs
     {"name": "big_sneeze", "step_ms": 40, "frames": [[0, 0, 0, 0, 0], ... , [0, 0, 0, 0, 0]]}
 
 The lamp's 21 gestures are the body's own clips as they are (`src/lamp/clips.json`, written from
-`crates/body/src/clips/data.rs` by `scripts/import-clips.mjs`).
+`os/crates/body/src/clips/data.rs` by `scripts/import-clips.mjs`).
 
 ## Which AI answers (the chat's head)
 
@@ -151,7 +151,7 @@ The lamp's 21 gestures are the body's own clips as they are (`src/lamp/clips.jso
   on the computer the backend runs on. Not signed in, the chat's foot says how. Seconds to the first try, measured on
   1 December 2026 on the earlier body, one phrase each: Haiku 6.0, Sonnet 7.4, Opus 9.2, Fable 11.5.
 - **DeepSeek, free**, through the lamp project's own relay (the one a lamp's voice asks DeepSeek through:
-  `docs/second-voice.md`). The turn is the same Claude Code, pointed by its environment at the backend's own door
+  `os/docs/second-voice.md`). The turn is the same Claude Code, pointed by its environment at the backend's own door
   (`server/llm.ts`), which adds the relay key. The key never reaches the page, nor Claude Code, whose process is
   started with none of the backend's own settings, and a turn's end ends the requests it had under way. It is named in
   the menu only where a key is set. **Not tried:** there was no relay key for Lamp School, so no turn has gone through
@@ -165,12 +165,12 @@ The lamp on the page is the lamp's own CAD model (`robots/lamp/hardware/cad/glb/
 22 MB and 459,000 triangles. It is kept once, in the repository's large-file store, and not a second time here:
 `public/lamp.glb` is not committed. `scripts/model.mjs` (run first by `pnpm dev`, `pnpm build` and `pnpm test:e2e`;
 alone as `pnpm model`) puts it there and checks its SHA-256, from the first of these that holds the right bytes: a
-file you name (`LAMP_SCHOOL_GLB`), this computer's cache (`~/.cache/lamp-school`), the checkout itself, and last
+file you name (`PAI_SCHOOL_GLB`), this computer's cache (`~/.cache/lamp-school`), the checkout itself, and last
 GitHub, at a fixed commit. One computer fetches it once.
 
-Its bones are turned as the SDK's twin turns them (`docs/lamp.model.json`: each joint's bone, axis and sign), a
+Its bones are turned as the SDK's twin turns them (`os/docs/lamp.model.json`: each joint's bone, axis and sign), a
 standing lamp being the pose the model was drawn in. Two things the page had to settle, neither measured on a lamp:
-the model file's yaw turns the lamp to its left for a rising yaw where `docs/control.md` says right, and the page
+the model file's yaw turns the lamp to its left for a rising yaw where `os/docs/control.md` says right, and the page
 draws right; and the model's head is drawn at a folded lamp's pitch, so the page lifts it by what a standing lamp
 holds it higher. The page is built against the model as it was on 24 August 2026; the newer one (18 November 2026,
 two meshes renamed) has not been tried here.
@@ -200,12 +200,12 @@ two meshes renamed) has not been tried here.
 On 1 December 2026, on a Mac, in this folder: `pnpm typecheck`, clean; `pnpm test`, 83 pass; `pnpm test:e2e`, 10 pass
 (Chrome, the backend stood in for); `pnpm build`. The page was played in Chrome on this body the same day: gestures
 and taught moves by their keys, the list, and a new move taught in the chat (two tries, then kept) on Opus 5.5. The
-moves were sent to `lamp-sim` as said above. Not run: the free AI through the relay, and a real lamp.
+moves were sent to `pai-sim` as said above. Not run: the free AI through the relay, and a real lamp.
 
 ## Not done
 
 - **A move on a real lamp.** That is the next stage. Today a move reaches a lamp only through the SDK's door (a paired
-  computer's `move`, or a skill pushed with its own `moves/NAME.json`): both were tried on `lamp-sim`, outside this
+  computer's `move`, or a skill pushed with its own `moves/NAME.json`): both were tried on `pai-sim`, outside this
   folder, and neither is built into the page. The phone app's "add a skill from a file" takes no move file. What a
   lamp needs is small, one file a move; how it is delivered, kept and asked for by name is the lamp's own work.
 - **A lamp's own reach.** The page fits a downloaded move to `TODAY`. A lamp says its own ranges (`get body`), and

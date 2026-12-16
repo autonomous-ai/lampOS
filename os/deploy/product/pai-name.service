@@ -1,0 +1,38 @@
+# lampOS name: hears "Lamp" in what the microphone hears and says so on the bus (lampOS/docs/name.md).
+# The product unit (lampOS/docs/install.md).
+[Unit]
+Description=lampOS name (pai-name)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/pai/robot.toml
+ConditionPathExists=|/etc/pai/parts/voice
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+After=pai-voice.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+CPUAffinity=6 7
+Nice=5
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/name/current/pai-name --models /opt/pai/name/models --microphone mic2 --least 0.9 --step-ms 10 --near 0.5 --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-name
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=pai.target

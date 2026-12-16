@@ -5,10 +5,10 @@
 //! `skill-*` run folder; a make in its `make-` folder) through
 //! the program
 //! lamp-update wrote for it on the app's tap (`/usr/local/bin/<engine>`,
-//! which runs the agent only inside `/usr/local/lib/lampos/<engine>-ns`:
+//! which runs the agent only inside `/usr/local/lib/pai/<engine>-ns`:
 //! its own user, mount and PID namespace, built as Hermes's gateway's), so
-//! it runs as lamp-tasks' user (`lampos`), shown only its own folder,
-//! lamp-tasks' work folder, the skills and the skill-start launcher, as
+//! it runs as pai-tasks' user (`lampos`), shown only its own folder,
+//! pai-tasks' work folder, the skills and the skill-start launcher, as
 //! Hermes's direct runs are. A skill's run or a make goes to it only while
 //! that wrapper is lamp-update's namespaced one
 //! (`pai_tasks::direct::takes_runs`); its arguments follow the turn's
@@ -51,17 +51,17 @@ use crate::{AgentSession, Engine, Error, Outcome, Progress, RunId, Turn};
 /// tap install, #9671): each turn works in a fresh folder of its own in it
 /// ([`TurnFolder`]), never in the agent's config home, so nothing a turn
 /// writes is read by a later one as the agent's config.
-pub const CODEX_WORK: &str = "/var/lib/lampos-codex/work";
+pub const CODEX_WORK: &str = "/var/lib/pai-codex/work";
 /// Claude Code's work root, as [`CODEX_WORK`].
-pub const CLAUDE_WORK: &str = "/var/lib/lampos-claude/work";
+pub const CLAUDE_WORK: &str = "/var/lib/pai-claude/work";
 
 /// The work root of the agent `name` (`codex`, `claude`): [`CODEX_WORK`],
-/// [`CLAUDE_WORK`], else `/var/lib/lampos-<name>/work`.
+/// [`CLAUDE_WORK`], else `/var/lib/pai-<name>/work`.
 pub fn work_of(name: &str) -> PathBuf {
     match name {
         crate::codex::NAME => PathBuf::from(CODEX_WORK),
         crate::claude::NAME => PathBuf::from(CLAUDE_WORK),
-        _ => PathBuf::from(format!("/var/lib/lampos-{name}/work")),
+        _ => PathBuf::from(format!("/var/lib/pai-{name}/work")),
     }
 }
 /// Where lamp-update writes each agent's program (its wrapper).
@@ -98,7 +98,7 @@ pub struct Config {
     /// SIGKILL, and after SIGKILL before the stop is left unconfirmed.
     pub grace: Duration,
     /// What else must hold before a turn is handed over, checked at each
-    /// readiness look and send (lamp-tasks': the agent's program is
+    /// readiness look and send (pai-tasks': the agent's program is
     /// lamp-update's namespaced one, #9646, #9647); its words say why not.
     pub gate: Option<fn() -> Result<(), String>>,
 }
@@ -161,7 +161,7 @@ impl Session {
             next_n: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as u64),
-            log: Arc::new(move |line: &str| eprintln!("lamp-tasks: {name}: {line}")),
+            log: Arc::new(move |line: &str| eprintln!("pai-tasks: {name}: {line}")),
         }
     }
 

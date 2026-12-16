@@ -26,6 +26,10 @@ permissions:
   pull-requests: read
   statuses: write
 
+concurrency:
+  group: lampos-required-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   required:
     name: evaluate lampOS build results

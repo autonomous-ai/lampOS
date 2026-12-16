@@ -1,5 +1,5 @@
-//! The face print on the NPU (#8964), behind `LAMP_EYES_NPU`'s `,print`:
-//! SFace on lamp-npu's `print` op, the aligned face (`who::align`, f32
+//! The face print on the NPU (#8964), behind `PAI_EYES_NPU`'s `,print`:
+//! SFace on pai-npu's `print` op, the aligned face (`who::align`, f32
 //! planes 0..255) sent as it is and made half floats there, the print
 //! (`fc1`, 128 numbers) back and made of length one here, as
 //! `who::Recogniser::print` makes the CPU's.

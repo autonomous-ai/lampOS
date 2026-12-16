@@ -32,10 +32,10 @@ pub enum Request {
     Install { path: String },
 }
 
-/// What lamp-control alone may ask, for a paired computer's own pushed apps
+/// What pai-control alone may ask, for a paired computer's own pushed apps
 /// (docs/apps.md, "An app from your own computer"): it holds the pairing and
 /// its grants, and names the computer. No verb here takes a Store package,
-/// and none of [`Request`]'s is taken from lamp-control.
+/// and none of [`Request`]'s is taken from pai-control.
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum DoorRequest {
@@ -62,14 +62,14 @@ pub enum DoorRequest {
 
 pub fn parse_door(line: &str) -> Result<DoorRequest, String> {
     serde_json::from_str(line.trim()).map_err(|_| {
-        "lamp-control's request is one line: {\"install_pushed\":{\"path\",\"client\",\"client_name\"}}, \
+        "pai-control's request is one line: {\"install_pushed\":{\"path\",\"client\",\"client_name\"}}, \
          {\"list_pushed_by\":CLIENT}, {\"remove_pushed\":{\"client\",\"name\"}}, \
          {\"off_pushed_by\":CLIENT} or {\"grants_pushed_by\":{\"client\",\"grants\"}}"
             .to_owned()
     })
 }
 
-/// The most bytes of a pairing's id or name, as lamp-control keeps them.
+/// The most bytes of a pairing's id or name, as pai-control keeps them.
 const MOST_CLIENT: usize = 64;
 
 fn client_ok(client: &str) -> Result<(), String> {
@@ -93,7 +93,7 @@ fn listed_json(app: &Listed) -> Value {
 }
 
 /// The computer an app was pushed from, as a pushed skill's row says it
-/// (lamp-cloud's `skills::PushedBy`): `computer`, its name at pairing (at
+/// (pai-cloud's `skills::PushedBy`): `computer`, its name at pairing (at
 /// most 64 bytes, no control characters), and `client`, its pairing id. From
 /// the record, so the phone's row and the door's answers agree.
 pub fn pushed_by(pushed: &Pushed) -> Value {
@@ -115,7 +115,7 @@ fn held_json(held: &Held) -> Value {
     json!({"stopped": held.stopped, "not_stopped": held.not_stopped})
 }
 
-/// lamp-control's answer line, as [`answer`]'s: `{"ok":...}` or
+/// pai-control's answer line, as [`answer`]'s: `{"ok":...}` or
 /// `{"refused":WHY}`; with the switch off everything is refused.
 pub fn answer_door(on: bool, line: &str, parts: &mut Parts) -> Value {
     let request = match parse_door(line) {
@@ -196,7 +196,7 @@ pub struct Parts<'a> {
     pub skills: &'a mut dyn Companions,
     pub yes: &'a mut dyn Yes,
     pub reader: &'a dyn PackageReader,
-    /// The user that may own a staged package (lamp-cloud's).
+    /// The user that may own a staged package (pai-cloud's).
     pub staged_owner: u32,
     /// This lamp's build sequence, if known.
     pub build: Option<u64>,
@@ -244,7 +244,7 @@ pub fn answer(on: bool, line: &str, parts: &mut Parts) -> Value {
 }
 
 /// This lamp's build sequence from `lamp-update`'s `state.json`
-/// (`{"installed":{"sequence":N,"commit":..}}`), as lamp-cloud reads it; no
+/// (`{"installed":{"sequence":N,"commit":..}}`), as pai-cloud reads it; no
 /// other shape is taken.
 pub fn build_sequence(text: &str) -> Option<u64> {
     serde_json::from_str::<Value>(text.trim())

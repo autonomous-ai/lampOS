@@ -22,7 +22,7 @@ const ROOM_SOUNDS_CONSENT: &str = "done only after a clear yes";
 /// "Preferences"' second question, the walk's own once the quiet hours are
 /// heard: the model, its answer to them given, often asked nothing more
 /// (lamp-29e7's 8545 re-test). Fixed words, not the file's: an older
-/// lamp-skills refuses a new key.
+/// pai-skills refuses a new key.
 pub(crate) const PREFERENCES_HELLO: &str =
     "(Say only this, nothing before or after it: \"May I say hello when you sit down?\")";
 
@@ -38,7 +38,7 @@ pub(crate) const PREFERENCES_DONE: &str = "(Say only this, nothing before or aft
 /// face saved no owner is set and the record says `"name_kept": false`, so
 /// "Got your name" was a claim not done (#5669, the PM's 11:28 ruling).
 pub(crate) const NAME_ONLY: &str = "(Say only this, nothing before or after it: \"Thanks. I'll remember your name, and things for you, once I've seen your face.\")";
-/// [`NAME_ONLY`]'s place with nothing asked (`LAMP_FACE_NO_ASK`): the face
+/// [`NAME_ONLY`]'s place with nothing asked (`PAI_FACE_NO_ASK`): the face
 /// is never asked for once more and nothing keeps it on sight, so the line
 /// promises nothing about their face or their name (the first builder's
 /// HOLD on #7810). In code, not the file, as [`NAME_ONLY`].
@@ -52,12 +52,12 @@ pub(crate) const NAME_ONLY_NO_ASK: &str =
 /// worker's yes to it runs the save with no call (`yes_save`, #5684).
 pub(crate) const FACE_ASK: &str = "(Say only this, nothing before or after it: \"May I remember your face, so I know you next time?\")";
 
-/// "Who you are"'s note with nothing asked (`LAMP_FACE_NO_ASK`, the product
+/// "Who you are"'s note with nothing asked (`PAI_FACE_NO_ASK`, the product
 /// owner's no-asks rule, 18 Nov), in place of the file's first and reoffer:
 /// the face is kept once the name is heard, with no face question and no
 /// read-back's yes first, and the lamp says it knows them only when the
 /// save's answer says so (`known_faces::SETUP_KEPT_NO_ASK`). In code, not
-/// the file: an older lamp-skills refuses a new key.
+/// the file: an older pai-skills refuses a new key.
 pub(crate) const WHO_YOU_ARE_NO_ASK: &str = "(Nobody has spoken. Ask exactly this: \"What should I call you?\" When they have told you their name, call remember_my_face with their name at once, before you say anything else: never ask whether you got their name right, and never ask about their face. Ask to spell it only if the answer says you did not hear it, once; then call remember_my_face with the name it spells. Never use remember for this. Say only what the answer tells you to say about their face, and never say you'll know them unless it tells you to. Then call setup_step with step \"who_you_are\": done once you know their name, skipped if they would rather not say, or failed if it could not be done. If it was skipped or failed, say only: \"That's fine. You can tell me your name any time.\")";
 
 /// The face asked for once more, after the walk, when "who you are" ended
@@ -67,7 +67,7 @@ pub(crate) const FACE_AGAIN: &str = "(Nobody has spoken. Ask exactly this: \"One
 
 /// [`PREFERENCES_DONE`] ending with the one sentence about Harness
 /// (`harness_line::SENTENCE`), inside the same quoted line: one closing
-/// turn (#5488, with `LAMP_ONBOARDING_HARNESS_LINE` on and Harness not
+/// turn (#5488, with `PAI_ONBOARDING_HARNESS_LINE` on and Harness not
 /// signed in).
 pub(crate) const PREFERENCES_DONE_HARNESS: &str = "(Say only this, nothing before or after it: \"All done! You can add more skills in the Autonomous app. Now, ask me anything. If you work on a computer, I can take on tasks for you: open Harness in the app to connect.\")";
 

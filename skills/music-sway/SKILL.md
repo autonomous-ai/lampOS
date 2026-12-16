@@ -31,7 +31,7 @@ played, even if the room's music began later. The resting condition also
 puts the sway that waited for a turn 2 s after the turn ends.
 
 It hears music by the ears' room sound scores (`ears/classes`, from
-lamp-ears): a score from 0 to 1 the lamp works out
+pai-ears): a score from 0 to 1 the lamp works out
 on the lamp itself, from the room microphone, keeping no sound. Without them
 it does nothing.
 

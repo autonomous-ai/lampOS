@@ -24,10 +24,10 @@ change the other has a ROW for.
 
 ## Branches it may push
 
-- `lamp-migrate`: its log, rebased on `origin/lamp-voice`.
+- `lamp-migrate`: its log, rebased on `origin/main`.
 - `migrate/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it works on
 
@@ -60,7 +60,7 @@ The first builder gives it these first, as the `builder:migrate` issues:
 - Deploy folders: none
 - Log: `os/docs/work-log-migrate.md` on `lamp-migrate`
 - Tasks: the `builder:migrate` issues, in the order of the current Queue
-  issue ([#7814](https://github.com/autonomous-ai/lampOS/issues/7814)).
+  issue ([#7814](https://github.com/autonomous-ai/physical-ai/issues/7814)).
 
 ## It may
 
@@ -82,7 +82,7 @@ The first builder gives it these first, as the `builder:migrate` issues:
   reboot one, cut its power, or move its body without its person at the arm.
 - Leave a lamp on a test build or a test key after a row.
 - Change memory or skills code unless a task names it.
-- Touch another builder's branch; push to `lamp-voice`.
+- Touch another builder's branch; push to `main`.
 - Post an unfixed security weakness in this public repository.
 - Commit Python, credentials, or pictures of a person, face or screen, or
   anything a person said.

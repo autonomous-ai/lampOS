@@ -1,5 +1,5 @@
 //! The lamp owner's enrolled voice print, for the linked services' send gate
-//! only (`LAMP_SAME_VOICE_FOR=services`, `docs/same-voice.md`, "The owner's
+//! only (`PAI_SAME_VOICE_FOR=services`, `docs/same-voice.md`, "The owner's
 //! voice print"). On lamp-9adf a "send" line's 1.8 s print against the
 //! preparing line's 1.8 s print scored the owner's own voice 0.37-0.70
 //! against [`same_voice::SAME_FROM`], 0.70, so their sends were refused. A
@@ -43,17 +43,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The eyes' known faces (`lamp-eyes --people` in the product unit): the
-/// print is kept in the same folder, `/var/lib/lampos-eyes`, 0700.
-pub const FACES: &str = "/var/lib/lampos-eyes/people.json";
+/// The eyes' known faces (`pai-eyes --people` in the product unit): the
+/// print is kept in the same folder, `/var/lib/pai-eyes`, 0700.
+pub const FACES: &str = "/var/lib/pai-eyes/people.json";
 /// The owner's voice print, its own file beside [`FACES`]. Private, as
 /// [`Store::product`] is: no other module can name it.
-const PATH: &str = "/var/lib/lampos-eyes/owner-voice.json";
+const PATH: &str = "/var/lib/pai-eyes/owner-voice.json";
 /// Where it is written before it is put in place ([`Store::new_path`] of
 /// [`PATH`]), as the reset plans name it.
 #[cfg(test)]
-const NEW_PATH: &str = "/var/lib/lampos-eyes/owner-voice.json.new";
-/// Its owner: root, as `lamp-voice` runs.
+const NEW_PATH: &str = "/var/lib/pai-eyes/owner-voice.json.new";
+/// Its owner: root, as `pai-voice` runs.
 pub const ROOT: u32 = 0;
 /// Its mode.
 pub const MODE: u32 = 0o600;
@@ -378,7 +378,7 @@ impl State {
     }
 
     fn say(&self, line: &str) {
-        (self.journal)(&format!("lamp-voice: owner print: {line}"));
+        (self.journal)(&format!("pai-voice: owner print: {line}"));
     }
 
     /// What is kept, as of `now_ms`: a file refused is journaled by its
@@ -724,7 +724,7 @@ fn now_ms() -> u64 {
 }
 
 /// The second route's prints are for the services only and the services
-/// are on (`LAMP_SAME_VOICE_FOR=services`): the owner's print is asked
+/// are on (`PAI_SAME_VOICE_FOR=services`): the owner's print is asked
 /// for, learnt and used from now on. Off unless called.
 pub fn enable() {
     enable_with(Store::product(), same_voice::to_stderr());
@@ -735,7 +735,7 @@ pub fn enable() {
 /// Without a bus, it is not, and the journal says so.
 pub fn watch_sign_outs(bus_root: Option<&Path>) {
     let Some(bus) = bus_root.and_then(|root| pai_bus::Bus::new(root).ok()) else {
-        eprintln!("lamp-voice: owner print: a sign-out is not watched: no bus");
+        eprintln!("pai-voice: owner print: a sign-out is not watched: no bus");
         return;
     };
     let journal = same_voice::to_stderr();
@@ -744,14 +744,14 @@ pub fn watch_sign_outs(bus_root: Option<&Path>) {
         .spawn(move || watch_sign_out(&bus, &Store::product(), &journal));
     if let Err(error) = started {
         eprintln!(
-            "lamp-voice: owner print: a sign-out is not watched: {}",
+            "pai-voice: owner print: a sign-out is not watched: {}",
             error.kind()
         );
     }
 }
 
-/// A sign-out's spells as `account/state` says them (`lamp-cloud`, with
-/// `LAMP_SERVICES=on`). Each starts once.
+/// A sign-out's spells as `account/state` says them (`pai-cloud`, with
+/// `PAI_SERVICES=on`). Each starts once.
 #[derive(Default)]
 struct SignOut {
     out: bool,
@@ -759,7 +759,7 @@ struct SignOut {
 
 impl SignOut {
     /// Takes what was read: whether a spell begins. A state past its
-    /// lifespan, or none, is signed in. A stopped `lamp-cloud` wipes nothing.
+    /// lifespan, or none, is signed in. A stopped `pai-cloud` wipes nothing.
     fn began(&mut self, state: Option<pai_msgs::AccountState>) -> bool {
         let out = state.is_some_and(|state| state.signed_out);
         let began = out && !self.out;
@@ -779,7 +779,7 @@ fn account(bus: &pai_bus::Bus) -> Option<pai_msgs::AccountState> {
 
 /// Reads `account/state` every [`READ_ACCOUNT_EVERY`], for good: each
 /// sign-out spell that begins, or is under way at start, removes the
-/// owner's print ([`wipe_signed_out`]), as `lamp-cloud` wipes the
+/// owner's print ([`wipe_signed_out`]), as `pai-cloud` wipes the
 /// services' tokens for it.
 pub fn watch_sign_out(bus: &pai_bus::Bus, store: &Store, journal: &Journal) -> ! {
     let mut spell = SignOut::default();
@@ -802,7 +802,7 @@ fn wipe_signed_out(store: &Store, journal: &Journal) {
             error.kind()
         ),
     };
-    journal(&format!("lamp-voice: owner print: {said}"));
+    journal(&format!("pai-voice: owner print: {said}"));
 }
 
 /// Remove the print, and drop the ask and learning under way: whether there
@@ -903,13 +903,13 @@ pub(crate) fn forget_if(
     }
     match wipe(store) {
         Ok(true) => {
-            eprintln!("lamp-voice: owner print: wiped with everything about them");
+            eprintln!("pai-voice: owner print: wiped with everything about them");
             told.0["voice_print"] = json!("forgotten too");
         }
         Ok(false) => {}
         Err(error) => {
             eprintln!(
-                "lamp-voice: owner print: could not be wiped with everything about them: {}",
+                "pai-voice: owner print: could not be wiped with everything about them: {}",
                 error.kind()
             );
             told.0["everything"] = json!(false);
@@ -1004,7 +1004,7 @@ mod tests {
         assert_eq!(Store::product().path, Path::new(PATH));
         assert_eq!(Store::product().new_path(), Path::new(NEW_PATH));
         // The eyes' own unit keeps its faces at FACES.
-        let unit = include_str!("../../../deploy/product/lamp-eyes.service");
+        let unit = include_str!("../../../deploy/product/pai-eyes.service");
         assert!(unit.contains(&format!("--people {FACES} ")));
     }
 
@@ -1089,7 +1089,7 @@ mod tests {
         assert!(!state.store.path.exists());
         assert_eq!(
             *said.lock().unwrap(),
-            ["lamp-voice: owner print: the kept file was not its owner's 0600: removed"]
+            ["pai-voice: owner print: the kept file was not its owner's 0600: removed"]
         );
     }
 
@@ -1277,7 +1277,7 @@ mod tests {
         let said = said.lock().unwrap();
         assert!(said.iter().any(|line| line.contains("lines,")));
         for line in said.iter() {
-            assert!(line.starts_with("lamp-voice: owner print: "), "{line}");
+            assert!(line.starts_with("pai-voice: owner print: "), "{line}");
             assert!(!line.contains('['), "{line}");
             for value in kept.print.iter().chain(&print(0, 12)) {
                 assert!(!line.contains(&format!("{value:.4}")), "{line}");
@@ -1355,7 +1355,7 @@ mod tests {
                 lines: Vec::new(),
             }
         });
-        // The state as `lamp-cloud` says it, on a bus of the test's own.
+        // The state as `pai-cloud` says it, on a bus of the test's own.
         let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
         let mut spell = SignOut::default();
         assert!(!spell.began(account(&bus)), "none said: signed in");
@@ -1388,8 +1388,8 @@ mod tests {
         assert_eq!(
             *said.lock().unwrap(),
             [
-                "lamp-voice: owner print: signed out: wiped with the services' tokens",
-                "lamp-voice: owner print: signed out: none was kept",
+                "pai-voice: owner print: signed out: wiped with the services' tokens",
+                "pai-voice: owner print: signed out: none was kept",
             ]
         );
         kept::state(|state| *state = None);
@@ -1422,17 +1422,24 @@ mod tests {
     #[test]
     fn nothing_but_the_reset_names_the_print() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        // The deployed reset plan may name the print only as the exact product plan.
+        let deployed = "deploy/lamp-06c1/reset-plan.json";
+        assert_eq!(
+            std::fs::read_to_string(root.join(deployed)).unwrap(),
+            include_str!("../../setup/fixtures/reset-plan-product.json")
+        );
         let allowed = [
+            deployed,
             "crates/voice/src/owner_voice.rs",
             "crates/setup/fixtures/reset-plan-product.json",
             "crates/setup/fixtures/reset-plan-example.json",
             "crates/setup/tests/it/reset.rs",
         ];
         let whole = [
-            "\"/var/lib/lampos-eyes\"",
-            "\"/var/lib/lampos-eyes/\"",
-            "/var/lib/lampos-eyes/*",
-            "/var/lib/lampos-eyes ",
+            "\"/var/lib/pai-eyes\"",
+            "\"/var/lib/pai-eyes/\"",
+            "/var/lib/pai-eyes/*",
+            "/var/lib/pai-eyes ",
         ];
         // Today's: the module, its declaration, its callers in the voice,
         // and the reset test's comment.

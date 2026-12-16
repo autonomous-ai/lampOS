@@ -16,7 +16,7 @@ When it reads:
 - The morning window determines when the read becomes due, not when it
   must finish speaking. It can wait beyond that window within the same
   one-hour wait from when it became due; the gates below still apply.
-- Once per local day while lamp-skills keeps running. Restarting lamp-skills
+- Once per local day while pai-skills keeps running. Restarting pai-skills
   clears that daily bookkeeping, so it may become due again that day.
 - It waits 20 minutes, so it doesn't come straight after Morning agenda.
 - Only when you are alone with the lamp, it knows your face as its

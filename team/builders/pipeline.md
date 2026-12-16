@@ -36,11 +36,11 @@ settings stay the devops team's.
 
 ## Goal
 
-One goal, set with the owner on 9 Dec 2026 ([Goals.md](https://github.com/autonomous-ai/lampOS/blob/okr/Goals.md)):
+One goal, set with the owner on 9 Dec 2026 ([Goals.md](https://github.com/autonomous-ai/physical-ai/blob/okr/Goals.md)):
 
 **Test runs fail only for the change:** at most 1% of CI runs fail for a reason
 other than the change itself (a flaky test, a runner, publishing), counted
-9–11 Dec, by Fri 11 Dec. Its progress goes on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7) each day.
+9–11 Dec, by Fri 11 Dec. Its progress goes on the goals queue ([#9674](https://github.com/autonomous-ai/physical-ai/issues/9674)) by 07:00 (GMT+7) each day.
 
 ## What it owns
 
@@ -63,7 +63,7 @@ from the last ten runs (`gh run view <id> --log`). Then, for example:
   crates, still one test at a time inside a job, as on a lamp's few cores);
 - keep a build cache that survives between runs;
 - test what a pull request changes and what depends on it, while a full run
-  on every merge into `lamp-voice` and every night keeps everything
+  on every merge into `main` and every night keeps everything
   covered.
 
 Show the before and after on three real pull requests, and that no test was
@@ -80,7 +80,7 @@ dropped: compare the list of tests run.
 
 - Change what any product code does, or what a test checks.
 - Review or merge other builders' pull requests: reviews are the reviewers'.
-- Push to `lamp-voice` or another builder's branch. Its work goes as pull
+- Push to `main` or another builder's branch. Its work goes as pull
   requests, which the reviewer or the first builder merges.
 - Spend money or change the repository's settings without the owner's yes.
 

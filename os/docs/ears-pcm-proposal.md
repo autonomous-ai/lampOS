@@ -82,9 +82,9 @@ No hardware recording or acoustic latency claim follows from unit tests.
 
 ## Native CPU comparison for the lamp operator
 
-Use the reviewed candidate binary for both runs. Keep `LAMP_PRIVACY_CONTROLS=on`,
+Use the reviewed candidate binary for both runs. Keep `PAI_PRIVACY_CONTROLS=on`,
 Voice privacy publication, capture device, scene and all other service settings
-identical. Only change Ears' `LAMP_BUS_AUDIO` between exact `off` and `on` in a
+identical. Only change Ears' `PAI_BUS_AUDIO` between exact `off` and `on` in a
 temporary operator-owned drop-in; preserve and restore the original unit and
 privacy state. Restart Ears for each run; never change Voice's microphone owner.
 Do not run until the lamp's loan and privacy review are cleared.

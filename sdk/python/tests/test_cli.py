@@ -130,10 +130,7 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
         older.close()
     assert code == 1
     assert f"FAIL  physical-ai-sdk {pai.__version__} here is older than your robot's 0.1.999" in out
-    assert (  # the robot's own version, from GitHub's release of it: the one install line
-        "      fix: pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-0.1.999/"
-        "physical_ai_sdk-0.1.999-py3-none-any.whl"
-    ) in out
+    assert "      fix: pip install physical-ai-sdk==0.1.999" in out
     page = '<a href="/pip/physical_ai_sdk-0.1.1-py3-none-any.whl#sha256=00">physical_ai_sdk-0.1.1-py3-none-any.whl</a>'
     serving = FakeBridge(fast=True, pip_page=page)
     try:
@@ -152,7 +149,7 @@ def test_doctor_compares_this_library_with_the_lamps_and_says_how_to_upgrade(cap
 def test_doctor_says_how_the_lamp_stands(capsys, bridge, at):
     # FT-2: the stand left at 30% (and night-sleep) dropped every nod and move.
     FakeBody(bridge)
-    bridge.add_topic("body/stand_asked", "lamp_msgs/StandAsked", kept={"share": 30}, kind="latest")
+    bridge.add_topic("body/stand_asked", "pai_msgs/StandAsked", kept={"share": 30}, kind="latest")
     bridge.kept["body/joint_states"] = dict(STANDING, position=[0.0, 0.01, 0.0, 0.0, -0.2])  # shoulder by its fold
     code, out, _ = run_cli(capsys, "doctor", "--robot", at)
     assert code == 0 and out.splitlines()[-4:] == [
@@ -190,10 +187,10 @@ def at(bridge):
 def test_ls_lists_topics_with_their_types_and_services(capsys, at):
     code, out, _ = run_cli(capsys, "ls", "--robot", at)
     assert code == 0
-    assert out.splitlines()[:2] == ["topics:", "  air/state          lamp_msgs/AirState"]
+    assert out.splitlines()[:2] == ["topics:", "  air/state          pai_msgs/AirState"]
     assert "services:\n  body/mood\n  think/fast\n  voice/say\n" in out
     code, out, _ = run_cli(capsys, "--robot", at, "ls", "--topics", "--json")  # --robot before the command too
-    assert code == 0 and {"topic": "room/presence", "type": "lamp_msgs/RoomPresence"} in json.loads(out)
+    assert code == 0 and {"topic": "room/presence", "type": "pai_msgs/RoomPresence"} in json.loads(out)
     code, out, _ = run_cli(capsys, "ls", "--services", "--robot", at)
     assert (code, out) == (0, "body/mood\nthink/fast\nvoice/say\n")
 
@@ -1108,7 +1105,7 @@ def test_doctor_says_a_hand_holds_the_lamp_and_whether_think_fast_runs(capsys, b
     # The RC1 developer's run: every move was dropped while the body felt a hand, and think fast's
     # missing socket was found only by asking it a question.
     FakeBody(bridge)
-    bridge.add_topic("body/hand", "lamp_msgs/Hand", kept={"pushed": True, "since_us": 4_000_000_000}, kind="latest")
+    bridge.add_topic("body/hand", "pai_msgs/Hand", kept={"pushed": True, "since_us": 4_000_000_000}, kind="latest")
 
     def no_socket(request):
         raise RuntimeError("no such socket")
@@ -1310,3 +1307,12 @@ def test_lm_with_no_command_lists_them(capsys, given):
         cli.main(given)
     err = capsys.readouterr().err
     assert raised.value.code == 2 and "\n    hello " in err and "pai: name a command from the list" in err, err
+
+
+def test_virtual_lamp_program_refusal_points_to_the_kit_simulator():
+    for service in ("apps/deploy", "apps/stop"):
+        message = cli._in_lm_words(
+            f"{service} failed: /dev/null/off: this virtual lamp deploys no programs; run yours with LAMP set"
+        )
+        assert "pai sim" in message and "export ROBOT" in message
+        assert "/dev/null" not in message and "LAMP" not in message

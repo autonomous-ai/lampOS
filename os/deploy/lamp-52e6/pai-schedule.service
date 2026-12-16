@@ -1,0 +1,29 @@
+# lamp-52e6: deploy/lamp-4ace/pai-schedule.service as lamp-4ace runs it, with this
+# lamp's name and build, as a part of pai.target (docs/keeper.md).
+[Unit]
+PartOf=pai.target
+Description=lampOS schedule (pai-schedule)
+After=local-fs.target time-sync.target
+
+[Service]
+Type=simple
+User=orangepi
+Group=orangepi
+StateDirectory=pai-schedule
+StateDirectoryMode=0700
+RuntimeDirectory=pai-schedule
+RuntimeDirectoryMode=0700
+# The clock: timedatectl says it is synchronized on this lamp, without systemd-timesyncd's marker, so trust is asserted.
+ExecStart=/opt/pai/schedule/05fe02e2ec78eb9066aeddf285d99493fd6076b4cdcea3e8b97de814932cc6fd/pai-schedule serve --enable --dir /var/lib/pai-schedule/store --socket /run/pai-schedule/call.sock --zone Asia/Ho_Chi_Minh --bus-root /run/pai-bus --trust-clock
+Restart=on-failure
+RestartSec=5s
+SyslogIdentifier=pai-schedule
+Nice=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=pai.target

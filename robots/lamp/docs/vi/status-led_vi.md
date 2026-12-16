@@ -1,5 +1,7 @@
 # Status LED — Đặc Tả
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Status LED giúp user nhìn đèn là biết Lamp đang làm gì bên trong.
 Không có tín hiệu này, user không phân biệt được Lamp đang khởi động, đang update, đang mất kết nối với AI brain, hay bị lỗi.
 

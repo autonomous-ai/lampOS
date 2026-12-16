@@ -27,7 +27,7 @@ lamp".
 
 Which agent and text model it runs now are not in the notes: the voice
 reads them from the lamp's own settings at answer time (the lamp's default
-agent from lamp-tasks, the text model the voice started with, the relay's or
+agent from pai-tasks, the text model the voice started with, the relay's or
 a person's own key's) and tells them beside the agent section, so the answer
 is true for that lamp, never one fixed name.
 

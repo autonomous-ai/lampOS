@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run-step-check.sh IMAGE: a skill's `run` step works in the virtual lamp as people start it (no --privileged, no --security-opt), where the
 # step's namespace fence cannot be made. A keyless lamp: a skill with a `run` step is pushed by a paired program, a face comes in front of
-# the lamp (`lamp-sim people 1`), and the step's script runs and its line is said. A lamp with a (dummy) relay key: run steps stay off,
+# the lamp (`pai-sim people 1`), and the step's script runs and its line is said. A lamp with a (dummy) relay key: run steps stay off,
 # saying why. Exit 0 when both held.
 #   needs: docker. No ports are published.
 set -u
@@ -9,7 +9,7 @@ IMAGE=${1:?usage: run-step-check.sh IMAGE}
 NAME=lampos-virtual-runstep-$$
 uid=1000; gid=1000; user=()
 if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user "$uid:$gid"); fi
-tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m" --tmpfs "/run/lampos-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
+tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m" --tmpfs "/run/pai-tasks:rw,mode=0700,uid=$uid,gid=$gid,size=1m")
 # Noon where the lamp is: in its quiet hours (22:00 to 07:00) a skill's run may not speak.
 tmp+=(-e "TZ=Etc/GMT$(printf '%+d' $((10#$(date -u +%H) - 12)))")
 logs() { docker exec "$NAME" sh -c 'tail -n 15 /lamp/current/tasks.log /lamp/current/lamp-skills.log 2>/dev/null'; }
@@ -74,7 +74,7 @@ LAMPOS_HOME=/tmp/runstep-home /opt/lampmcp-venv/bin/lamp skill push /tmp/run-ste
 sleep 12 # lamp-skills takes a pushed skill within 5 s
 ran=""
 for _ in $(seq 1 6); do
-  docker exec "$NAME" bash -c 'lamp-sim people 0 /lamp/current/.lampsim-try-*; sleep 7; lamp-sim people 1 /lamp/current/.lampsim-try-*' >/dev/null 2>&1
+  docker exec "$NAME" bash -c 'pai-sim people 0 /lamp/current/.lampsim-try-*; sleep 7; pai-sim people 1 /lamp/current/.lampsim-try-*' >/dev/null 2>&1
   for _ in $(seq 1 10); do docker exec "$NAME" grep -qs 'its script exited 0, said 1' /lamp/current/tasks.log && { ran=1; break; }; sleep 1; done
   [ -n "$ran" ] && break
 done
@@ -84,6 +84,6 @@ echo "run-step: keyless: the pushed skill's run step ran with no fence and its l
 start -e LAMPOS_VOICE_RELAY_KEY=not-a-key -e LAMPOS_VOICE_RELAY_URL=https://relay.invalid/ai
 for _ in $(seq 1 30); do docker logs "$NAME" 2>&1 | grep -q "run steps are off here (this lamp holds a relay key" && break; sleep 1; done
 docker logs "$NAME" 2>&1 | grep -q "run steps are off here (this lamp holds a relay key" || fail "a lamp with a relay key did not say why run steps are off"
-! docker exec "$NAME" sh -c 'cat /proc/[0-9]*/environ 2>/dev/null | tr "\0" "\n" | grep -q "^LAMP_TASKS_RUN_FENCE="' || fail "a lamp with a relay key has the fence-off switch set"
+! docker exec "$NAME" sh -c 'cat /proc/[0-9]*/environ 2>/dev/null | tr "\0" "\n" | grep -q "^PAI_TASKS_RUN_FENCE="' || fail "a lamp with a relay key has the fence-off switch set"
 echo "run-step: with a relay key: run steps are off, saying why"
 echo "run-step: OK"

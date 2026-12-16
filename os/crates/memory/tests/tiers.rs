@@ -1,4 +1,4 @@
-//! The tiered store beside Days (`LAMP_MEMORY_TIERS`, #4746/#4747): shadow
+//! The tiered store beside Days (`PAI_MEMORY_TIERS`, #4746/#4747): shadow
 //! answers are Days' byte for byte, writes are mirrored, every kind of
 //! removal reaches the tiers with what the night derived from it, scopes
 //! stay apart, the night runs on its clock, and a failing tiered store
@@ -506,7 +506,7 @@ fn the_night_runs_once_and_what_it_made_from_forgotten_words_goes() {
     );
 }
 
-/// Without a model in lamp-memory (it has no network) the night is a job
+/// Without a model in pai-memory (it has no network) the night is a job
 /// for the voice; one morning reaches untaken is counted unconfigured.
 #[test]
 fn a_night_without_a_model_is_a_job_for_the_voice_and_morning_expires_it() {
@@ -1055,8 +1055,8 @@ fn the_switch_is_off_unless_shadow_or_on() {
 }
 
 /// The product sets the tiers to `shadow` (the owner's call of 27 Nov, C143
-/// and C144): lamp-memory's unit and lamp-voice's (for the night) each name
-/// the switch on exactly one line, `Environment=LAMP_MEMORY_TIERS=shadow`,
+/// and C144): pai-memory's unit and pai-voice's (for the night) each name
+/// the switch on exactly one line, `Environment=PAI_MEMORY_TIERS=shadow`,
 /// and no other product file or drop-in names it. `on` stays unset until
 /// its recall wait is measured on a lamp.
 #[test]
@@ -1088,11 +1088,11 @@ fn the_product_sets_the_switch_to_shadow_in_memory_and_the_voice_only() {
         }
     }
     set.sort();
-    assert_eq!(set, ["lamp-memory.service", "lamp-voice.service"]);
+    assert_eq!(set, ["pai-memory.service", "pai-voice.service"]);
     assert!(read > 10);
 }
 
-/// One request to a running `lamp-memory`, once it answers on its socket.
+/// One request to a running `pai-memory`, once it answers on its socket.
 fn ask_socket(socket: &std::path::Path, request: Value) -> Value {
     use std::io::{BufRead, BufReader, Write};
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
@@ -1130,7 +1130,7 @@ fn an_off_start_removes_a_left_tiered_copy_and_answers_the_same() {
     let socket = scratch.0.join("m.sock");
     let root = dir.join(tiers::DIR);
     let start = |switch: Option<&str>, log: &str| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-memory"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pai-memory"));
         command
             .arg("--dir")
             .arg(&dir)

@@ -5,16 +5,16 @@
 //! given one more socket, [`EGRESS_DIR`]`/make-<run>.sock`, for that run
 //! alone (on the one run path `skill-<run>.sock`, which the wrapper finds
 //! by the run's id, [`crate::skill_task::ONE_PATH_EGRESS_LINES`]).
-//! lamp-tasks serves it ([`Grant::open`]) and removes it when the run
+//! pai-tasks serves it ([`Grant::open`]) and removes it when the run
 //! ends.
 //!
-//! - **Inside the run** ([`Inside`], `lamp-tasks net-relay --egress`,
+//! - **Inside the run** ([`Inside`], `pai-tasks net-relay --egress`,
 //!   started by its namespace script): an HTTP proxy on [`PROXY_LISTEN`]
 //!   (`CONNECT`, and absolute-form `http://`) and DNS on [`DNS_LISTEN`]
 //!   (UDP and TCP), each connection piped to the egress socket with a
 //!   first byte saying which ([`PROXY`], [`DNS_STREAM`], [`DNS_DATAGRAM`]).
 //!   The relay checks nothing: the run could talk to the socket itself.
-//! - **Outside** ([`Served`], in `lamp-tasks serve`): every check. A proxy
+//! - **Outside** ([`Served`], in `pai-tasks serve`): every check. A proxy
 //!   request is read whole first (at most [`MOST_HEAD_BYTES`]); its port
 //!   must be one of [`PORTS`]; its name is resolved here and each address
 //!   checked ([`class`]), and only an address that passed is connected
@@ -48,22 +48,22 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-/// The folder of the egress sockets, in lamp-tasks' runtime folder
+/// The folder of the egress sockets, in pai-tasks' runtime folder
 /// (`lampos`'s, 0700): made 0700, each socket in it 0600.
-pub const EGRESS_DIR: &str = "/run/lampos-tasks/egress";
+pub const EGRESS_DIR: &str = "/run/pai-tasks/egress";
 /// The variable naming a run's egress socket to the namespace script
 /// (`pai_update::hermes_install`'s `TASKS_EDITS`): the run's folder's
 /// name, `make-<run id>`; the script shows [`EGRESS_DIR`]`/<name>.sock`.
-pub const EGRESS_ENV: &str = "LAMP_NS_EGRESS";
+pub const EGRESS_ENV: &str = "PAI_NS_EGRESS";
 /// The line lamp-update's namespace script carries when it shows a run's
 /// egress socket: without it a `net` run is refused ([`NO_EGRESS`]).
-pub const NS_LINE: &str = "V=/run/lampos-tasks/egress/$LAMP_NS_EGRESS.sock";
+pub const NS_LINE: &str = "V=/run/pai-tasks/egress/$PAI_NS_EGRESS.sock";
 /// The line lamp-update's namespace script carries when it takes a run's
 /// egress socket by the one run path's name too, `skill-<run id>`
 /// ([`crate::skill_task::RUN_FOLDER_PREFIX`]): without it such a run is
 /// refused ([`crate::skill_task::NET_NO_WAY_OUT`]).
-pub const NS_SKILL_LINE: &str = "case $LAMP_NS_EGRESS in make-?*|skill-?*) ;;";
-/// The end of the file lamp-tasks writes beside a run granted `net`'s
+pub const NS_SKILL_LINE: &str = "case $PAI_NS_EGRESS in make-?*|skill-?*) ;;";
+/// The end of the file pai-tasks writes beside a run granted `net`'s
 /// egress socket, in its private folder ([`EGRESS_DIR`]`/<name>.folder`,
 /// [`Grant::open_for`]): its skill's folder as the hand-over names it, one
 /// line, 0600, made new (never one there, never through a link) when the
@@ -78,7 +78,7 @@ pub const OWN_SKILL_FILE: &str = ".folder";
 /// granted `net` only its own skill's folder ([`OWN_SKILL_FILE`],
 /// `pai_update::hermes_install::OWN_SKILL_LINES`): without it such a run
 /// is refused, as it would see every skill's folder.
-pub const NS_OWN_SKILL_LINE: &str = "O=/run/lampos-tasks/egress/$LAMP_NS_EGRESS.folder N=";
+pub const NS_OWN_SKILL_LINE: &str = "O=/run/pai-tasks/egress/$PAI_NS_EGRESS.folder N=";
 /// Said when the namespace script has no [`NS_LINE`]: nothing is started.
 pub const NO_EGRESS: &str = "the lamp's agent can't be given the internet yet (its namespace script has no egress line: lamp-update's round hasn't run), so nothing was started";
 /// The ports a run granted `net` reaches (Heron's answer 1): the web.
@@ -121,7 +121,7 @@ pub const MOST_SERVERS: usize = 3;
 /// What a `CONNECT` that reached its address is answered.
 pub const ESTABLISHED: &[u8] = b"HTTP/1.1 200 Connection established\r\n\r\n";
 /// The class [`class`] gives an address of the lamp's own networks.
-pub const LAMP_NETWORK: &str = "lamp-network";
+pub const PAI_NETWORK: &str = "lamp-network";
 
 /// An address prefix.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,12 +232,12 @@ const V6_CLOSED: [(Ipv6Addr, u8, &str); 9] = [
 ];
 
 /// Whether `ip` is closed to a run, and its class: in one of `own` (the
-/// lamp's own networks, [`LAMP_NETWORK`]) or a fixed range. `None`: a
+/// lamp's own networks, [`PAI_NETWORK`]) or a fixed range. `None`: a
 /// public address.
 pub fn class(ip: IpAddr, own: &[Net]) -> Option<&'static str> {
     let ip = as_v4(ip);
     if own.iter().any(|net| net.contains(ip)) {
-        return Some(LAMP_NETWORK);
+        return Some(PAI_NETWORK);
     }
     match ip {
         IpAddr::V4(_) => V4_CLOSED
@@ -580,20 +580,20 @@ pub fn open(
     say: &Say,
 ) -> Option<TcpStream> {
     if !policy.ports.contains(&port) {
-        say("[lamp-tasks] egress: closed a connection to a port other than 80 and 443");
+        say("[pai-tasks] egress: closed a connection to a port other than 80 and 443");
         return None;
     }
     let began = Instant::now();
     let addrs = match host.parse::<IpAddr>() {
         Ok(ip) => vec![SocketAddr::new(ip, port)],
         Err(_) if !host.contains('.') => {
-            say("[lamp-tasks] egress: closed a connection to a single-label name");
+            say("[pai-tasks] egress: closed a connection to a single-label name");
             return None;
         }
         Err(_) => match (policy.resolve)(host, port, within) {
             Ok(addrs) if !addrs.is_empty() => addrs,
             _ => {
-                say("[lamp-tasks] egress: a name did not resolve");
+                say("[pai-tasks] egress: a name did not resolve");
                 return None;
             }
         },
@@ -615,9 +615,9 @@ pub fn open(
     }
     match closed {
         Some(class) => say(&format!(
-            "[lamp-tasks] egress: closed a connection to an address of class {class}"
+            "[pai-tasks] egress: closed a connection to an address of class {class}"
         )),
-        None => say("[lamp-tasks] egress: the other side did not answer"),
+        None => say("[pai-tasks] egress: the other side did not answer"),
     }
     None
 }
@@ -629,7 +629,7 @@ fn proxy(mut client: UnixStream, policy: &Policy, bounds: Bounds, until: Instant
         return;
     };
     let Some(ask) = Ask::parse(&head) else {
-        say("[lamp-tasks] egress: closed a connection that was not a proxy request");
+        say("[pai-tasks] egress: closed a connection that was not a proxy request");
         return;
     };
     let within = until
@@ -835,9 +835,7 @@ pub fn answer(query: &[u8], policy: &Policy, stream: bool, say: &Say) -> Option<
         return (query.len() >= 12).then(|| coded(query, 12, FORMERR));
     };
     if let Some(why) = refusal(&question, &policy.closed) {
-        say(&format!(
-            "[lamp-tasks] egress: refused a name lookup: {why}"
-        ));
+        say(&format!("[pai-tasks] egress: refused a name lookup: {why}"));
         return Some(coded(query, question.end, REFUSED));
     }
     for server in (policy.servers)().into_iter().take(MOST_SERVERS) {
@@ -850,7 +848,7 @@ pub fn answer(query: &[u8], policy: &Policy, stream: bool, say: &Say) -> Option<
             return Some(reply);
         }
     }
-    say("[lamp-tasks] egress: no name server answered");
+    say("[pai-tasks] egress: no name server answered");
     Some(coded(query, question.end, SERVFAIL))
 }
 
@@ -892,7 +890,7 @@ fn handle(mut client: UnixStream, policy: &Policy, bounds: Bounds, until: Instan
         PROXY => proxy(client, policy, bounds, until, say),
         DNS_STREAM => dns(client, policy, true, until, say),
         DNS_DATAGRAM => dns(client, policy, false, until, say),
-        _ => say("[lamp-tasks] egress: closed a connection of no known kind"),
+        _ => say("[pai-tasks] egress: closed a connection of no known kind"),
     }
 }
 
@@ -923,7 +921,7 @@ pub fn plain_name(name: &str) -> bool {
 
 impl Grant {
     /// The lamp's: [`EGRESS_DIR`], [`Policy::lamp`], [`BOUNDS`], said on
-    /// lamp-tasks' journal.
+    /// pai-tasks' journal.
     pub fn lamp() -> Self {
         Self {
             dir: PathBuf::from(EGRESS_DIR),
@@ -1019,7 +1017,7 @@ impl Grant {
     }
 }
 
-/// Every socket in `dir` removed: a run that ended with lamp-tasks.
+/// Every socket in `dir` removed: a run that ended with pai-tasks.
 fn sweep(dir: &Path) {
     use std::os::unix::fs::FileTypeExt;
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -1053,14 +1051,14 @@ fn serve(listener: &UnixListener, grant: &Grant, until: Instant, stop: &AtomicBo
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => {
-                (grant.say)("[lamp-tasks] egress: a connection was not accepted");
+                (grant.say)("[pai-tasks] egress: a connection was not accepted");
                 std::thread::sleep(crate::net_bridge::ACCEPT_TICK);
                 continue;
             }
         };
         if open.fetch_add(1, Ordering::AcqRel) >= grant.bounds.most {
             open.fetch_sub(1, Ordering::AcqRel);
-            (grant.say)("[lamp-tasks] egress: closed a connection past the most at once");
+            (grant.say)("[pai-tasks] egress: closed a connection past the most at once");
             continue;
         }
         let held = Counted(open.clone());

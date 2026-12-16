@@ -5,7 +5,7 @@
 //! as JSON on `GET /version`, each a string:
 //!
 //! - `bridge_version`: the crate's version (the PhysicalAI workspace's);
-//! - `bridge_commit`: the commit it was built from, `LAMP_BRIDGE_COMMIT` when
+//! - `bridge_commit`: the commit it was built from, `PAI_BRIDGE_COMMIT` when
 //!   the build gives it, else git's `HEAD` (10 hex digits), else `unknown`
 //!   (`build.rs`);
 //! - `library` and `library_version`: the built-in library's distribution

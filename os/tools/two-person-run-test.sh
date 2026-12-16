@@ -71,8 +71,8 @@ run() { # run [ENV...]: the whole run against the fake lamp, its output in $T/ou
   jq -n '[range(8) | {at_unix_ms: ., person: "earlier", lamp: "earlier"}]' >"$T/thread.json"
   # As on lamp-52e6: the worker's environment, the sockets its arguments.
   mkdir -p "$T/proc"
-  printf 'LAMP_SECOND_DEEPSEEK_BASE_URL=x\0' >"$T/proc/environ"
-  printf 'lamp-voice\0worker\0second\0--memory-socket\0/m.sock\0--who-socket\0%s\0' "$T/run/who.sock" >"$T/proc/cmdline"
+  printf 'PAI_SECOND_DEEPSEEK_BASE_URL=x\0' >"$T/proc/environ"
+  printf 'pai-voice\0worker\0second\0--memory-socket\0/m.sock\0--who-socket\0%s\0' "$T/run/who.sock" >"$T/proc/cmdline"
   env PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
     UNIT_DIR="$T/units" WORKER_PROC="$T/proc" SLEEP=sleep WAIT_S=3 PAUSE_S=0 SAY="$T/bin/say" "$@" \
     bash "$SCRIPT" >"$T/out" 2>&1
@@ -88,9 +88,9 @@ check "B's first line is kept as B's and answered with B's code" \
 check "with nobody named, the line is the room's and holds no code" \
   bash -c "grep -q '^step 7 A: kept as room (expected room), codes in the answer: -: PASS' '$T/out'"
 check "nothing anyone said is printed" bash -c "! grep -qiE 'remember|your test code is|four one seven' '$T/out'"
-check "put back: the drop-in and the stand-in's folder gone, lamp-voice restarted" \
-  bash -c "[[ ! -e '$T/units/lamp-voice.service.d/zz-two-person.conf' && ! -d '$T/run' ]] &&
-    [[ \$(grep -c '^restart lamp-voice' '$T/systemctl.log') == 2 ]]"
+check "put back: the drop-in and the stand-in's folder gone, pai-voice restarted" \
+  bash -c "[[ ! -e '$T/units/pai-voice.service.d/zz-two-person.conf' && ! -d '$T/run' ]] &&
+    [[ \$(grep -c '^restart pai-voice' '$T/systemctl.log') == 2 ]]"
 
 run LEAKY=1
 status=$?
@@ -102,7 +102,7 @@ check "a voice that gives one person's code to the other fails, its lines named"
 rm -rf "$T/run" "$T/units" "$T/systemctl.log"
 mkdir -p "$T/proc.eyes"
 printf 'PATH=/usr/bin\0' >"$T/proc.eyes/environ"
-printf 'lamp-voice\0worker\0second\0--memory-socket\0/m.sock\0--who-socket\0/run/lampos-eyes/who.sock\0' >"$T/proc.eyes/cmdline"
+printf 'pai-voice\0worker\0second\0--memory-socket\0/m.sock\0--who-socket\0/run/pai-eyes/who.sock\0' >"$T/proc.eyes/cmdline"
 env PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/thread.json" \
   UNIT_DIR="$T/units" WORKER_PROC="$T/proc.eyes" SLEEP=true SAY=false \
   bash "$SCRIPT" >"$T/out" 2>&1
@@ -120,7 +120,7 @@ env PATH="$T/bin:$PATH" FAKE="$T" LAMP_SH="sh -s" RUN_DIR="$T/run" THREAD="$T/th
   bash "$SCRIPT" >"$T/out" 2>&1
 status=$?
 check "without a second worker, nothing is said and all is put back" \
-  bash -c "[[ $status == 4 && ! -d '$T/run' && ! -e '$T/units/lamp-voice.service.d/zz-two-person.conf' ]] &&
+  bash -c "[[ $status == 4 && ! -d '$T/run' && ! -e '$T/units/pai-voice.service.d/zz-two-person.conf' ]] &&
     grep -q 'no second worker runs' '$T/out'"
 
 echo "$fails failed"

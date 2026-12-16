@@ -1,4 +1,4 @@
-//! `lamp-voice probe-reminders PROVIDER_CONFIG SECOND_CONFIG [RUNS]`: which
+//! `pai-voice probe-reminders PROVIDER_CONFIG SECOND_CONFIG [RUNS]`: which
 //! function DeepSeek calls first for a question about a reminder, with
 //! `list_reminders` described as before and as now (the person's call, 30
 //! Oct: "what did I ask you to remind me?", "when did I set that
@@ -8,7 +8,7 @@
 //! spoken character with the memory's note, the turn's changing part and
 //! the memory note a turn is told ([`super::tools::DAYS_NOTE`]), with
 //! every function a spoken turn declares and the schedule's, read from the
-//! actions part's catalog in `LAMP_ACTIONS_DIR` (`/run/lampos-actions`) as
+//! actions part's catalog in `PAI_ACTIONS_DIR` (`/run/pai-actions`) as
 //! `probe-tools` reads it, so the arms differ only in `list_reminders`'
 //! description:
 //!
@@ -218,20 +218,20 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     let provider = crate::config::ProviderConfig::load(provider_config)?;
     let character = provider.instruction(false)?;
     let config: SecondConfig = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
-    let credentials = std::env::var_os(CREDENTIALS_ENV);
+        .with_environment(|name| pai_env::var_os(name))?;
+    let credentials = pai_env::var_os(CREDENTIALS_ENV);
     let (base, key) = super::tools::deepseek_route(&config, credentials.as_deref())?;
     let model = &config.hosted.deepseek_model;
-    let actions = std::env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
+    let actions = pai_env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
         .filter(|dir| !dir.is_empty())
-        .map_or_else(|| "/run/lampos-actions".into(), std::path::PathBuf::from);
+        .map_or_else(|| "/run/pai-actions".into(), std::path::PathBuf::from);
     let built = functions(actions);
     if !built
         .iter()
         .any(|tool| tool.name == LIST && tool.description.contains(NOW_SAYS))
     {
         return Err(io::Error::other(
-            "this build's list_reminders isn't in the actions part's catalog (LAMP_ACTIONS_DIR): run it where this build's lamp-actions runs, with LAMP_SCHEDULE_TOOLS=on",
+            "this build's list_reminders isn't in the actions part's catalog (PAI_ACTIONS_DIR): run it where this build's pai-actions runs, with PAI_SCHEDULE_TOOLS=on",
         ));
     }
     let chat = |arm: Arm| {
@@ -257,7 +257,7 @@ mod tests {
     use super::*;
 
     /// This build's actions catalog with the schedule on, written to a
-    /// folder of its own as lamp-actions writes it.
+    /// folder of its own as pai-actions writes it.
     fn functions_built() -> Vec<pai_gemini::Tool> {
         let dir = std::env::temp_dir().join(format!(
             "probe-reminders-{}-{:?}",

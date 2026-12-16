@@ -264,7 +264,7 @@ fn a_call_that_cannot_run_once_an_app_took_the_turn_is_not_run() {
     );
 }
 
-/// #7689 part 2: on a care turn (words of self-harm, `LAMP_CARE_LINE`), a
+/// #7689 part 2: on a care turn (words of self-harm, `PAI_CARE_LINE`), a
 /// `start_app` the model calls starts nothing: the app is never told, and
 /// the model is told so and answers; the care line follows its answer.
 #[test]

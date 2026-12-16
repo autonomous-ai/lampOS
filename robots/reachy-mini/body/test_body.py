@@ -1,4 +1,4 @@
-"""No robot or network. The integration case uses the repository's lamp-bus."""
+"""No robot or network. The integration case uses the repository's pai-bus."""
 
 import asyncio
 import json
@@ -13,7 +13,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, call, patch
 
 import numpy as np
-from lampos import schema
 from scipy.spatial.transform import Rotation
 
 import main
@@ -125,7 +124,10 @@ class Motion(unittest.TestCase):
             self.assertIsNone(main.request(raw))
 
     def test_sdk_names_and_rotation_limit(self):
-        self.assertFalse(set(schema.gestures()) - MOVES.keys())
+        path = Path(__file__).resolve().parents[3] / "os/docs/control.schema.json"
+        gesture = json.loads(path.read_text())["$defs"]["gesture"]
+        self.assertEqual(gesture["pattern"], main.GESTURE_PATTERN)
+        self.assertFalse(set(gesture["examples"]) - MOVES.keys())
         self.assertEqual(MOVES["nod"], "yes1")
         self.assertAlmostEqual(peak_head_dps(clip(10)), 500)
         reversed_time = clip(1)
@@ -161,6 +163,17 @@ async def until(predicate):
 
 
 class Playback(unittest.IsolatedAsyncioTestCase):
+    async def test_gesture_uses_installed_bus_and_message_type(self):
+        self.assertEqual(main.SOCKET, Path("/run/pai-body/mood.sock"))
+        with patch.object(asyncio, "create_subprocess_exec") as launch:
+            launch.return_value.wait.return_value = 0
+            await main.report({"gesture": "nod"}, "began")
+        launch.assert_awaited_once_with(
+            "pai-bus", "pub", "body/gesture", "event",
+            json.dumps({"gesture": "nod", "state": "began"}),
+            "--type", "pai_msgs/BodyGesture", stdout=asyncio.subprocess.DEVNULL,
+        )
+
     async def test_completion_and_refusal(self):
         mini = FakeMini()
         mini.stop.set()
@@ -210,12 +223,12 @@ class Playback(unittest.IsolatedAsyncioTestCase):
 
 
 @unittest.skipUnless(
-    shutil.which("lamp-bus"), "put lamp-bus on PATH for the integration test"
+    shutil.which("pai-bus"), "put pai-bus on PATH for the integration test"
 )
 class LocalBus(unittest.IsolatedAsyncioTestCase):
     async def publish(self, topic, kind, value):
         proc = await asyncio.create_subprocess_exec(
-            "lamp-bus",
+            "pai-bus",
             "pub",
             topic,
             kind,
@@ -229,7 +242,7 @@ class LocalBus(unittest.IsolatedAsyncioTestCase):
         move = clip(5)
         with (
             tempfile.TemporaryDirectory(dir="/tmp") as tmp,
-            patch.dict(os.environ, LAMP_BUS_ROOT=tmp),
+            patch.dict(os.environ, PAI_BUS_ROOT=tmp),
         ):
             path = Path(tmp) / "mood.sock"
             body = asyncio.create_task(main.run(mini, pose, {"yes1": move}, path))

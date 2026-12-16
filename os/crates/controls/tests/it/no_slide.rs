@@ -1,4 +1,4 @@
-//! `LAMP_PRIVACY_CONTROLS=no-slide`: the privacy route on a lamp with no
+//! `PAI_PRIVACY_CONTROLS=no-slide`: the privacy route on a lamp with no
 //! slide. Controls reads no line and says so in each `controls/state`, at the
 //! route's cadence, so the voice can grant from its own mute alone.
 use pai_bus::Bus;
@@ -21,7 +21,7 @@ use std::{
 };
 
 const CLOCK: &str = "privacy-test";
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-controls");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-controls");
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// Short: a subscriber's socket path must fit in 103 bytes, which the Mac's
@@ -198,8 +198,8 @@ fn no_slide_is_refused_beside_a_slide_reader() {
 fn command(root: &Root, value: &str) -> Command {
     let mut command = Command::new(PROGRAM);
     command
-        .env("LAMP_PRIVACY_CONTROLS", value)
-        .env("LAMP_BUS_ROOT", root.0.join("must-not-exist"));
+        .env("PAI_PRIVACY_CONTROLS", value)
+        .env("PAI_BUS_ROOT", root.0.join("must-not-exist"));
     command
 }
 
@@ -229,9 +229,8 @@ fn no_slide_refuses_a_pins_file_with_a_privacy_section() {
         assert!(!output.status.success(), "{}: {stderr}", pins.display());
         assert!(output.stdout.is_empty());
         assert!(
-            stderr.contains(
-                "LAMP_PRIVACY_CONTROLS=no-slide, but the pins file has a privacy section"
-            ),
+            stderr
+                .contains("PAI_PRIVACY_CONTROLS=no-slide, but the pins file has a privacy section"),
             "{stderr}"
         );
     }
@@ -246,12 +245,12 @@ fn serve_with_no_slide_says_so_and_marks_its_state() {
     for (value, line, marked) in [
         (
             "no-slide",
-            "lamp-controls: privacy route on, no slide: the voice grants from its mute alone",
+            "pai-controls: privacy route on, no slide: the voice grants from its mute alone",
             true,
         ),
         (
             "on",
-            "lamp-controls: LAMP_PRIVACY_CONTROLS=on but the pins file has no privacy section: no privacy source",
+            "pai-controls: PAI_PRIVACY_CONTROLS=on but the pins file has no privacy section: no privacy source",
             false,
         ),
     ] {

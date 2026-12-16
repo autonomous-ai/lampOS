@@ -74,12 +74,12 @@ fn forget_asked(request: &Value) -> Option<&str> {
 }
 
 const SERVICE: &str = "actions/call";
-const TYPE: &str = "lamp_msgs/ActionsCall";
+const TYPE: &str = "pai_msgs/ActionsCall";
 const CALLERS: &[Writer] = &[
-    Writer::new("lamp-voice.service", "root"),
-    Writer::new("lamp-control.service", "lampos"),
-    Writer::new("lamp-skills.service", "lampos"),
-    Writer::new("lamp-cloud.service", "lampos"),
+    Writer::new("pai-voice.service", "root"),
+    Writer::new("pai-control.service", "pai"),
+    Writer::new("pai-skills.service", "pai"),
+    Writer::new("pai-cloud.service", "pai"),
 ];
 
 /// Calls can include a person's name and reminder text.
@@ -317,11 +317,11 @@ fn answer<S: Mixer, L: Light>(
     let took = started.elapsed().as_millis();
     match served {
         Ok((name, _, Some(Outcome::Done(_) | Outcome::Already(_)))) => {
-            eprintln!("lamp-actions: {name}: done in {took} ms")
+            eprintln!("pai-actions: {name}: done in {took} ms")
         }
         Ok((name, _, Some(Outcome::Failed(said)))) => {
             // Its own fixed sentences, never a caller's words.
-            eprintln!("lamp-actions: {name}: not done in {took} ms: {said}");
+            eprintln!("pai-actions: {name}: not done in {took} ms: {said}");
         }
         // The cap reconciler reads once a second. Successful observation
         // is not an action or a useful journal transition.
@@ -343,9 +343,9 @@ fn answer<S: Mixer, L: Light>(
             } else {
                 reply["code"].as_str().unwrap_or("unavailable")
             };
-            eprintln!("lamp-actions: {name}: {status} in {took} ms");
+            eprintln!("pai-actions: {name}: {status} in {took} ms");
         }
-        Err(error) => eprintln!("lamp-actions: a caller was dropped after {took} ms: {error}"),
+        Err(error) => eprintln!("pai-actions: a caller was dropped after {took} ms: {error}"),
     }
 }
 
@@ -648,7 +648,7 @@ fn serve_configured<S: Mixer, L: Light>(
         }
         caps = start_caps()?;
         if let Some(why) = caps.as_ref().and_then(caps_warning) {
-            eprintln!("lamp-actions: {why}");
+            eprintln!("pai-actions: {why}");
         }
         if let Some(caps) = caps.as_mut() {
             caps.tick_guarded(&mut executive.sound, &mut || {
@@ -680,7 +680,7 @@ fn serve_configured<S: Mixer, L: Light>(
         let names = |offered: &[Function]| -> String {
             offered.iter().map(|f| f.name).collect::<Vec<_>>().join(" ")
         };
-        eprintln!("lamp-actions: serving; can do now: {}", names(&offered));
+        eprintln!("pai-actions: serving; can do now: {}", names(&offered));
         let mut looked = now();
         let mut reported: Option<Instant> = None;
         let mut answered = 0u64;
@@ -770,7 +770,7 @@ fn serve_configured<S: Mixer, L: Light>(
                     }
                 }
                 Err(error) => {
-                    eprintln!("lamp-actions: accept failed: {error}");
+                    eprintln!("pai-actions: accept failed: {error}");
                     std::thread::sleep(IDLE);
                 }
             }
@@ -779,7 +779,7 @@ fn serve_configured<S: Mixer, L: Light>(
                 let current = offered_now(executive);
                 if current != offered {
                     put(directory, CATALOG_FILE, &catalog_file(&current))?;
-                    eprintln!("lamp-actions: can do now: {}", names(&current));
+                    eprintln!("pai-actions: can do now: {}", names(&current));
                     offered = current;
                 }
             }

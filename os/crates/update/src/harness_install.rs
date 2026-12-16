@@ -7,7 +7,7 @@
 //! the onboarding has the lamp on Wi-Fi, and every later one), a lamp with
 //! no Harness at [`install::HARNESS`] gets it, by the same steps as
 //! `lamp-update harness-on` ([`install::harness_on_pinned_with`]), but
-//! installed only: no Harness at boot and no daemon. lamp-tasks starts the
+//! installed only: no Harness at boot and no daemon. pai-tasks starts the
 //! daemon after the person's sign-in, as it does today.
 //!
 //! A round's own sandbox cannot write `/usr/local/bin` or Harness's home
@@ -110,10 +110,10 @@ const MANIFEST_MOST_BYTES: &str = "1048576";
 /// The one-shot unit. Fixed: a round passes no other name to systemd here.
 pub const UNIT: &str = "lamp-update-harness.service";
 /// The unit. Not `ProtectSystem=strict`: Harness's home
-/// (`/var/lib/lampos-tasks`) may not be there yet, and is made under
+/// (`/var/lib/pai-tasks`) may not be there yet, and is made under
 /// `/var/lib`. `/etc` and `/usr` stay read-only but for `/usr/local/bin`,
 /// where [`install::HARNESS`] is linked and Hermes's wrapper is written,
-/// and `/usr/local/lib/lampos`, where Hermes's namespace script is
+/// and `/usr/local/lib/pai`, where Hermes's namespace script is
 /// (#5978, [`crate::hermes_install`]; `-`: a lamp without that folder
 /// still installs Harness). Its bound is past Harness's installer
 /// ([`install::INSTALLER_WITHIN`]) and the steps around it, with Hermes
@@ -125,11 +125,11 @@ pub const UNIT: &str = "lamp-update-harness.service";
 /// privacy reading held through the whole install.
 pub const TEXT: &str = "\
 # lamp-update-harness: puts Harness on the lamp before its sign-in, with Harness's own installer, installed only
-# (os/docs/install.md, \"Harness before the sign-in\", #5197). Written and started by a round of lamp-update
+# (lampOS/docs/install.md, \"Harness before the sign-in\", #5197). Written and started by a round of lamp-update
 # with LAMP_HARNESS_AT_ONBOARDING=on, whose own sandbox cannot write /usr/local/bin or Harness's home; never
 # enabled. Outside lampos.target, as lamp-update is. With Hermes on it puts the pinned Hermes there
-# after Harness, as lampos, with its wrapper in /usr/local/bin and its namespace script in /usr/local/lib/lampos
-# (os/docs/install.md, \"Hermes on the lamp\", #5978).
+# after Harness, as lampos, with its wrapper in /usr/local/bin and its namespace script in /usr/local/lib/pai
+# (lampOS/docs/install.md, \"Hermes on the lamp\", #5978).
 [Unit]
 Description=lampOS updates, Harness put on the lamp (lamp-update-harness)
 After=network-online.target
@@ -143,7 +143,7 @@ Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
 # The folder of the namespace scripts and the SDK is made before the sandbox, by \"+\" (no sandbox for this line): the
 # \"-\" of ReadWritePaths skips a folder that is missing, and a lamp that took lamp-update from the channel never
 # ran the installer that makes it (#6507).
-ExecStartPre=+/usr/bin/install -d -m 0755 -o root -g root /usr/local/lib/lampos
+ExecStartPre=+/usr/bin/install -d -m 0755 -o root -g root /usr/local/lib/pai
 ExecStart=/opt/lampOS/update/current/lamp-update harness-install
 StandardInput=null
 SyslogIdentifier=lamp-update-harness
@@ -159,7 +159,7 @@ IOReadIOPSMax=/var/lib 400
 MemoryHigh=600M
 NoNewPrivileges=yes
 ProtectSystem=full
-ReadWritePaths=/usr/local/bin -/usr/local/lib/lampos
+ReadWritePaths=/usr/local/bin -/usr/local/lib/pai
 ProtectHome=yes
 PrivateTmp=yes
 ";
@@ -633,7 +633,7 @@ pub(crate) fn start(root: &Path, systemd: &mut dyn Systemd) -> Result<(), String
 /// missing, the pinned manifest (if [`ASK`] names one) fetched and its
 /// sha256 checked, then Harness's own installer as `harness-on` runs it
 /// ([`install::harness_on_pinned_with`]), `harness version` read, and
-/// lamp-tasks started again so it runs with Harness. Pinned, a `harness
+/// pai-tasks started again so it runs with Harness. Pinned, a `harness
 /// version` other than the manifest's `cli.version` (or none) is recorded
 /// `failed` with `version`, not `installed`. Pinned, the installer
 /// is this build's checked copy, run from a file, with every manifest it
@@ -939,13 +939,13 @@ fn install_with(
         ));
         said
     };
-    // Pinned before lamp-tasks starts, when lamp-tasks holds Harness's
+    // Pinned before pai-tasks starts, when pai-tasks holds Harness's
     // updates (#5493): a Harness command run by hand holds them too.
     launcher::after_install(root, run, say);
-    // lamp-tasks waits for Harness (its `ConditionPathExists`): started now,
+    // pai-tasks waits for Harness (its `ConditionPathExists`): started now,
     // so it says why hand-overs are off and takes a sign-in.
-    if let Err(why) = run(&["systemctl", "restart", "lamp-tasks.service"].map(str::to_owned)) {
-        say(&format!("lamp-tasks.service not started again: {why}"));
+    if let Err(why) = run(&["systemctl", "restart", "pai-tasks.service"].map(str::to_owned)) {
+        say(&format!("pai-tasks.service not started again: {why}"));
     }
     Ok(said)
 }
@@ -1042,15 +1042,15 @@ fn as_harness_user(script: &str) -> Vec<String> {
 /// than the pin's `cli.version`, is left as it is and recorded `installed`.
 /// Else the pinned files checked as for a first install, Harness's use
 /// looked at again (in use: `installed` as it was, moved at a later
-/// round), lamp-tasks and then Harness's daemon stopped (either not
-/// stopped: the same, lamp-tasks started again; lamp-tasks starts the new
+/// round), pai-tasks and then Harness's daemon stopped (either not
+/// stopped: the same, pai-tasks started again; pai-tasks starts the new
 /// daemon when it starts again), the Harness
 /// there kept ([`KEEP`]), the installer run, and `harness version`
 /// compared with the pin. A failed installer or another version puts the
 /// kept one back ([`PUT_BACK`]) and records `failed` with `upgrade` and
 /// `from_version`; so does a pin not checked or a copy not kept, with
 /// nothing installed. Either way the launcher is pinned again (with the
-/// hold on) and lamp-tasks started again.
+/// hold on) and pai-tasks started again.
 #[allow(clippy::too_many_arguments)]
 fn upgrade(
     root: &Path,
@@ -1125,7 +1125,7 @@ fn upgrade(
         }
     };
     // Harness in use again just before it is stopped (#5957's pre-review):
-    // the round's look may be minutes old. lamp-tasks is stopped after
+    // the round's look may be minutes old. pai-tasks is stopped after
     // this look, not before it, since stopping it would end a hand-over
     // it is sending.
     // A kept copy already there (a put-back that failed) is the only good
@@ -1150,7 +1150,7 @@ fn upgrade(
         return write(records, left(now_unix_ms()));
     }
     let stopped = install::uid_of(run, USER).and_then(|uid| {
-        run(&["systemctl", "stop", "lamp-tasks.service"].map(str::to_owned))?;
+        run(&["systemctl", "stop", "pai-tasks.service"].map(str::to_owned))?;
         run(&install::harness_argv(USER, HARNESS_HOME, &uid, &["stop"]))
     });
     if let Err(why) = stopped {
@@ -1158,10 +1158,10 @@ fn upgrade(
         say(&format!(
             "Harness {from} is to be moved to the pinned {want}: at a later round, Harness was not stopped ({why})"
         ));
-        // `start`, not `restart`: lamp-tasks may never have been stopped
+        // `start`, not `restart`: pai-tasks may never have been stopped
         // (`id -u` failing first), and a running one is left as it is.
-        if let Err(why) = run(&["systemctl", "start", "lamp-tasks.service"].map(str::to_owned)) {
-            say(&format!("lamp-tasks.service not started again: {why}"));
+        if let Err(why) = run(&["systemctl", "start", "pai-tasks.service"].map(str::to_owned)) {
+            say(&format!("pai-tasks.service not started again: {why}"));
         }
         return write(records, left(now_unix_ms()));
     }
@@ -1211,8 +1211,8 @@ fn upgrade(
     };
     let said = write(records, said);
     launcher::after_install(root, run, say);
-    if let Err(why) = run(&["systemctl", "restart", "lamp-tasks.service"].map(str::to_owned)) {
-        say(&format!("lamp-tasks.service not started again: {why}"));
+    if let Err(why) = run(&["systemctl", "restart", "pai-tasks.service"].map(str::to_owned)) {
+        say(&format!("pai-tasks.service not started again: {why}"));
     }
     said
 }

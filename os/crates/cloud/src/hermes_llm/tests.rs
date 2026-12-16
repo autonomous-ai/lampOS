@@ -478,7 +478,7 @@ const WHOLE: &str = r#"{"choices":[],"usage":{"prompt_tokens":100,"completion_to
 const LIMIT: &str = r#"{"error":{"code":"usage_limit","message":"day used"}}"#;
 
 /// #7342: with the switch's meter, each answer's day used and each chat's
-/// tokens are kept for lamp-skills; and every chat is still forwarded as it
+/// tokens are kept for pai-skills; and every chat is still forwarded as it
 /// came, past the voice's share and at the relay's own limit: the forwarder
 /// never refuses for it, so the owner's own agent tasks go on.
 #[tokio::test]
@@ -549,9 +549,9 @@ async fn without_the_meter_nothing_is_kept() {
 
 /// #7342 through both processes' code (#8012, Twelve's, the first builder's
 /// and Heron's ask): the relay's `X-Usage-Day-Used` through this forwarder's
-/// real meter into `day-used.json`, then lamp-skills' bound on a run
+/// real meter into `day-used.json`, then pai-skills' bound on a run
 /// (`task::would_refuse`, `task::begin`) reading that file, with the share
-/// the product's lamp-skills unit sets. Under the voice's share a run goes
+/// the product's pai-skills unit sets. Under the voice's share a run goes
 /// on; at or over it the run is refused, in words the lamp can say; with
 /// the header absent it is let through.
 #[tokio::test]
@@ -572,7 +572,7 @@ async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_
     .await;
     let address = metered_forwarder(&base, Some(&cloud)).await;
     relay_share::set_here(Some(&cloud));
-    // One chat through the forwarder, and the bound as lamp-skills reads it
+    // One chat through the forwarder, and the bound as pai-skills reads it
     // just after.
     let skills = state.as_path();
     let chat_then_bound = |at: &'static str| async move {
@@ -697,7 +697,7 @@ async fn endpoint(
     (format!("http://{address}/v1"), taken)
 }
 
-/// The person's OpenAI-compatible key handed in as lamp-cloud's unit hands
+/// The person's OpenAI-compatible key handed in as pai-cloud's unit hands
 /// it (`own_<file>` in its credentials), at `url` with `model`, its check's
 /// second line `tools`.
 fn keep_compatible(dir: &Path, url: &str, model: &str, tools: &str) {
@@ -740,7 +740,7 @@ fn models() -> Vec<u8> {
 
 /// The agent's chat goes to the person's model with their key, `model`
 /// made theirs and the rest as sent, and `/models` is answered here; the
-/// relay's day is not counted. Removed, the helper restarts lamp-cloud with
+/// relay's day is not counted. Removed, the helper restarts pai-cloud with
 /// the blank credentials: the relay.
 #[tokio::test]
 async fn an_own_model_takes_the_agents_chat_and_a_removed_one_gives_it_back() {
@@ -774,7 +774,7 @@ async fn an_own_model_takes_the_agents_chat_and_a_removed_one_gives_it_back() {
         "the person's own spend is not the relay's day"
     );
     assert!(relayed.try_recv().is_err(), "the relay was never asked");
-    // Removed: lamp-cloud started again with the blank fallbacks.
+    // Removed: pai-cloud started again with the blank fallbacks.
     blank(own.path());
     let address = own_forwarder(&relay_base, own.path(), None).await;
     let (status, _, _) = ask(address, &chat(Some(TOKEN), ASKED)).await;
@@ -892,14 +892,14 @@ fn the_route_is_the_voices_model_and_only_with_its_tool_check() {
 
 /// The product unit hands in each model service's files and nothing else
 /// of the person's folder, each with a blank fallback first, so a lamp with
-/// no key of the person's still starts lamp-cloud: systemd 252 fails a
+/// no key of the person's still starts pai-cloud: systemd 252 fails a
 /// unit whose `LoadCredential=` file is missing unless a `SetCredential=`
-/// of the same name gives the fallback (lamp-skills' `owner`, lamp-75c9, 5
+/// of the same name gives the fallback (pai-skills' `owner`, lamp-75c9, 5
 /// Nov), and an empty one fails too, so it is one newline.
 #[test]
 fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
     assert_eq!(OWN_FOLDER, pai_setup::keys::FOLDER);
-    let unit = include_str!("../../../../deploy/product/lamp-cloud.service");
+    let unit = include_str!("../../../../deploy/product/pai-cloud.service");
     let lines: Vec<&str> = unit.lines().collect();
     let mut loaded = Vec::new();
     for (at, line) in lines.iter().enumerate() {
@@ -991,7 +991,7 @@ async fn stopped_during_a_chat(gap: Duration, within: Duration) -> (Vec<u8>, Vec
     (answer, cut)
 }
 
-/// #8735: lamp-cloud's stop (the keys helper's restart) lets a streamed
+/// #8735: pai-cloud's stop (the keys helper's restart) lets a streamed
 /// chat in flight end within the drain, its answer whole.
 #[tokio::test]
 async fn a_stop_drains_a_chat_in_flight() {
@@ -1001,7 +1001,7 @@ async fn a_stop_drains_a_chat_in_flight() {
         cut,
         [
             "the Hermes forwarder: stopped, 1 chats in flight ended, 0 cut; \
-          a chat sent before lamp-cloud is back is refused"
+          a chat sent before pai-cloud is back is refused"
         ]
     );
     let answer = String::from_utf8_lossy(&answer);
@@ -1270,7 +1270,7 @@ async fn codex_exec_runs_a_tool_turn_through_the_forwarder() {
             "model = \"deepseek-flash\"\nmodel_provider = \"lampos\"\n\
              [model_providers.lampos]\nname = \"lampos\"\n\
              base_url = \"http://{address}/v1/deepseek\"\nwire_api = \"responses\"\n\
-             env_key = \"LAMP_HERMES_TOKEN\"\nrequest_max_retries = 0\nstream_max_retries = 0\n"
+             env_key = \"PAI_HERMES_TOKEN\"\nrequest_max_retries = 0\nstream_max_retries = 0\n"
         ),
     )
     .unwrap();
@@ -1281,7 +1281,7 @@ async fn codex_exec_runs_a_tool_turn_through_the_forwarder() {
             .arg(&work)
             .arg("Run the command, then say what happened.")
             .env("CODEX_HOME", &work)
-            .env("LAMP_HERMES_TOKEN", TOKEN)
+            .env("PAI_HERMES_TOKEN", TOKEN)
             .stdin(std::process::Stdio::null())
             .output()
             .unwrap()

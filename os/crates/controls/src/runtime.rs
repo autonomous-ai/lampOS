@@ -58,7 +58,7 @@ fn boot_identity() -> io::Result<String> {
 }
 
 /// Off Linux there is no `/proc`: the bus's boot id (`pai_bus::kernel_boot_id`), which on macOS is the
-/// boot session uuid (`kern.bootsessionuuid`), the id lamp-body and lamp-sim use there too. One
+/// boot session uuid (`kern.bootsessionuuid`), the id pai-body and pai-sim use there too. One
 /// source, so the id Controls stamps and the one the bus judges it by cannot drift apart. None
 /// where the id could not be read: then the start says so, as it did.
 #[cfg(not(target_os = "linux"))]
@@ -232,7 +232,7 @@ impl<R: PinReader> Service<R> {
         self.privacy = Some(source);
     }
 
-    /// The privacy route on a lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`):
+    /// The privacy route on a lamp with no slide (`PAI_PRIVACY_CONTROLS=no-slide`):
     /// nothing is read, and each state says so (`no_privacy_slide`) at the
     /// route's cadence, as when a slide reader is attached. Refused beside a
     /// slide reader; a reader attached later wins, and no marker is said.
@@ -318,7 +318,7 @@ impl<R: PinReader> Service<R> {
     pub fn step(&mut self, now: impl Fn() -> u64) -> Output {
         let start = now();
         if let Some(line) = self.pace.step(start) {
-            eprintln!("lamp-controls: {line}");
+            eprintln!("pai-controls: {line}");
         }
         if let Some(privacy) = &mut self.privacy
             && let Some((received, sample)) = privacy.poll(&now)
@@ -528,7 +528,7 @@ mod clock_id_tests {
     }
 
     /// This machine has a boot identity on Linux (`/proc`) and on macOS (`kern.bootsessionuuid`,
-    /// the id lamp-body and lamp-sim use there), a valid clock id that is the same every time.
+    /// the id pai-body and pai-sim use there), a valid clock id that is the same every time.
     #[test]
     fn this_machines_boot_identity_is_a_valid_clock_id_and_stable() {
         let first = clock_id(None).unwrap();

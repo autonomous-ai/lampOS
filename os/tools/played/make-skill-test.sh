@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for make-skill.sh with no lamp and no speaker: a stand-in lamp_ssh answers from what the stand-in speaker
-# has played (the stand-in Harness's calls, the lamp's answers and words, the journal's lines, `lamp-skills list`),
+# has played (the stand-in Harness's calls, the lamp's answers and words, the journal's lines, `pai-skills list`),
 # and stand-ins for say, afplay and the quiet gate. Run: os/tools/played/make-skill-test.sh [all|focused]
 # `all` (the default) runs every group, about 13 minutes. `focused` (Third on #3936) skips the groups that play an
 # arm and runs only the save, put-back and guard controls, none of which plays one: the failed list, the put-back
@@ -57,7 +57,7 @@ for n, arm in enumerate(arms):
     offered = app or (yeses >= 1 if confirm else True)
     handed = app or yeses >= (2 if confirm else 1)
     if offered:
-        out["journal"].append("lamp-voice provider: request 7 asked for make_skill")
+        out["journal"].append("pai-voice provider: request 7 asked for make_skill")
         out["said"].append("I'll ask the computer to make a skill that nudges you to stand up. Shall I start it?")
     if handed:
         out["new"] += 1
@@ -67,7 +67,7 @@ for n, arm in enumerate(arms):
             made = os.path.join(d, "voice", "made-skills", "stand-up-nudge")
             os.makedirs(made, exist_ok=True)
             open(os.path.join(made, "skill.toml"), "w").write("made")
-            out["journal"].append("lamp-voice: a skill made by voice is kept, version 1.0.0, sha256 " + os.environ["FAKE_SHA"])
+            out["journal"].append("pai-voice: a skill made by voice is kept, version 1.0.0, sha256 " + os.environ["FAKE_SHA"])
             kept_arm = n
             # The news gate (El on #2889): typed in the app, the ask comes only once someone was heard (the greeting)
             # or is seen (FAKE_FACE). As on a lamp, it comes after the keep: here, once the script has read the
@@ -81,18 +81,18 @@ for n, arm in enumerate(arms):
             # FAKE_EARLY: put on before anyone answered, and the yes then refused as already on.
             if os.environ.get("FAKE_EARLY"):
                 open(os.path.join(d, "installed"), "w").close()
-                out["journal"].append("lamp-voice: a made skill is on the lamp: stand-up-nudge, sha256 " + os.environ["FAKE_SHA"])
+                out["journal"].append("pai-voice: a made skill is on the lamp: stand-up-nudge, sha256 " + os.environ["FAKE_SHA"])
         else:
-            out["journal"].append("lamp-voice: a skill made by voice is not kept: it doesn't pass the lamp's check")
+            out["journal"].append("pai-voice: a skill made by voice is not kept: it doesn't pass the lamp's check")
     if "Yes, go ahead." in arm and os.environ.get("FAKE_EARLY"):
-        out["journal"].append("lamp-voice: a made skill was not put on: stand-up-nudge: it is on the lamp already")
+        out["journal"].append("pai-voice: a made skill was not put on: stand-up-nudge: it is on the lamp already")
     elif "Yes, go ahead." in arm or ("No, not now." in arm and os.environ.get("FAKE_ON_NO")):
         mark = os.path.join(d, "on-%d" % n)
         if not os.path.exists(mark):
             open(mark, "w").close()
             open(os.path.join(d, "installed"), "w").close()
-        out["journal"].append("lamp-voice: a made skill is on the lamp: stand-up-nudge, sha256 " + os.environ.get("FAKE_ON_SHA", os.environ["FAKE_SHA"]))
-        out["journal"].append('lamp-skills: loaded ["dance", "stand-up-nudge"]')
+        out["journal"].append("pai-voice: a made skill is on the lamp: stand-up-nudge, sha256 " + os.environ.get("FAKE_ON_SHA", os.environ["FAKE_SHA"]))
+        out["journal"].append('pai-skills: loaded ["dance", "stand-up-nudge"]')
     # FAKE_SILENT_ON: on at a no with no line of the voice's, as an earlier arm's ask answered (lamp-06c1, 27 Oct).
     if "No, not now." in arm and os.environ.get("FAKE_SILENT_ON"):
         open(os.path.join(d, "installed"), "w").close()
@@ -116,16 +116,16 @@ echo "$*" >>"$FAKE_DIR/calls"
 # FAKE_GONE: the Mac loses the lamp at the stand-in's setup; nothing answers after.
 [[ -n ${FAKE_GONE:-} && -e $FAKE_DIR/gone ]] && { cat >/dev/null; exit 255; }
 case "$*" in
-  *"lamp-cloud >/dev/null"*) cat >/dev/null ;;  # the run's lamp-cloud, put beside the stand-in
-  *"lamp-cloud make-skill make"*)  # the app's skills.make, by lamp-cloud's own call
+  *"pai-cloud >/dev/null"*) cat >/dev/null ;;  # the run's pai-cloud, put beside the stand-in
+  *"pai-cloud make-skill make"*)  # the app's skills.make, by pai-cloud's own call
     echo "APP make me a skill" >>"$FAKE_DIR/played"; echo making ;;
-  *"lamp-cloud make-skill made"*)  # the app's skills.made: on once installed, else asked (FAKE_APP_ to differ)
+  *"pai-cloud make-skill made"*)  # the app's skills.made: on once installed, else asked (FAKE_APP_ to differ)
     if [[ -e $FAKE_DIR/installed ]]; then on=on; else on=asked; fi
     echo "${FAKE_APP_STATE:-$on} ${FAKE_APP_SHA:-$FAKE_SHA}" ;;
   *"rm -rf /usr/local/lib/played-stand-in"*) true ;;
   *"sudo -n true"*) true ;;
   *"systemctl show"*) printf 'ActiveState=active\nEnvironment=%s\n' "$FAKE_ENV" ;;
-  *"is-active -q lamp-skills-manage.socket"*) true ;;
+  *"is-active -q pai-skills-manage.socket"*) true ;;
   *"harness-fixture"*) cat >"$FAKE_DIR/fixture" ;;
   *"plan.json"*) cat >"$FAKE_DIR/plan.json"; [[ -z ${FAKE_PLAN_FAILS:-} ]] ;;
   *"sh -s -- check"*) sh -s -- check ;;  # the save's check of the voice's paths, run here on this test's folders
@@ -134,12 +134,12 @@ case "$*" in
     [[ -z ${FAKE_LINK_AT_SETUP:-} ]] || { rm -f "$FAKE_DIR/voice/tasks-told"; ln -s "$FAKE_DIR/nowhere" "$FAKE_DIR/voice/tasks-told"; }
     [[ -z ${FAKE_GONE:-} ]] || { echo "$*" >"$FAKE_DIR/setup"; touch "$FAKE_DIR/gone"; exit 255; }
     [[ -z ${FAKE_SETUP_FAILS:-} ]] || { echo "stand-in setup: no stand-in" >&2; exit 1; }
-    touch "$FAKE_DIR/stand-in"; echo "$*" >"$FAKE_DIR/setup"; echo "stand-in in: lamp-tasks as lampos" ;;
+    touch "$FAKE_DIR/stand-in"; echo "$*" >"$FAKE_DIR/setup"; echo "stand-in in: pai-tasks as pai" ;;
   *"sh -s -- out"*) cat >/dev/null; rm -f "$FAKE_DIR/stand-in"; echo out >>"$FAKE_DIR/put-back"; echo "put back" ;;
   *"$FAKE_DIR/saved"*)  # the voice's saved state, run here as on the lamp, on this test's folders; after the setup's
     # case, whose PLAYED_RESTORE names it. FAKE_RESTORE_BREAKS: the put-back's copy is not as saved;
     # FAKE_DIGEST_FAILS: sha256sum and shasum exit 17 with no digest.
-    # The put-back runs in one root shell with lamp-voice's stop and start (El's P3s on #3889 and #3936): its step is
+    # The put-back runs in one root shell with pai-voice's stop and start (El's P3s on #3889 and #3936): its step is
     # logged where it runs, between them, and this test's systemctl logs each of those.
     case "$*" in *"restore save"*) w=save ;; *"restore reset") w=reset ;; *"/restore; rc="*) w=restore ;; *) w="" ;; esac
     [[ -z $w || $w == restore ]] || echo "$w" >>"$FAKE_DIR/voice-state"
@@ -187,17 +187,17 @@ cat >"$T/cutcp/cp" <<'EOF'
 /bin/cp "$@" || exit
 kill -9 $PPID
 EOF
-# The lamp's systemctl, inside the put-back's root shell: each call to lamp-voice logged, in order.
+# The lamp's systemctl, inside the put-back's root shell: each call to pai-voice logged, in order.
 mkdir -p "$T/sysbin"
 # FAKE_STOP_FAILS: its stop exits 17; FAKE_STILL_ACTIVE: its stop exits 0 and the voice is still active;
 # FAKE_QUERY=unknown: is-active prints unknown and exits 4; FAKE_QUERY=none: it prints nothing and exits 1.
 cat >"$T/sysbin/systemctl" <<'EOF'
 #!/bin/sh
 case "$1 $2 ${3:-}" in
-  "stop lamp-voice "*) echo stop >>"$FAKE_DIR/voice-state"; [ -z "${FAKE_STOP_FAILS:-}" ] || exit 17
+  "stop pai-voice "*) echo stop >>"$FAKE_DIR/voice-state"; [ -z "${FAKE_STOP_FAILS:-}" ] || exit 17
     [ -n "${FAKE_STILL_ACTIVE:-}" ] || touch "$FAKE_DIR/voice-stopped" ;;
-  "start lamp-voice "*) echo start >>"$FAKE_DIR/voice-state"; rm -f "$FAKE_DIR/voice-stopped" ;;
-  "is-active lamp-voice "* | "is-active -q lamp-voice")  # -q: the same status, nothing printed
+  "start pai-voice "*) echo start >>"$FAKE_DIR/voice-state"; rm -f "$FAKE_DIR/voice-stopped" ;;
+  "is-active pai-voice "* | "is-active -q pai-voice")  # -q: the same status, nothing printed
     case ${FAKE_QUERY:-} in unknown) st=unknown; rc=4 ;; none) st=""; rc=1 ;; *)
       if [ -e "$FAKE_DIR/voice-stopped" ]; then st=inactive; rc=3; else st=active; rc=0; fi ;; esac
     [ "$2" = -q ] || [ -z "$st" ] || echo "$st"; exit $rc ;;
@@ -288,14 +288,14 @@ run() { # NAME ARMS EXPECTED_EXIT GREP...: the script with this test's FAKE_ set
   fi
 }
 
-export FAKE_ENV="LAMP_VOICE_ROUTE=second LAMP_TASKS_DIR=/run/lampos-tasks"
+export FAKE_ENV="PAI_VOICE_ROUTE=second PAI_TASKS_DIR=/run/pai-tasks"
 
 if [[ $GROUPS_RUN == all ]]; then
 # Both arms as they should go, offered at once: handed over to the stand-in, made, asked, put on only at the yes,
 # enabled, loaded, removed; and nothing on a no.
 run both both 0 "PASS asked to confirm: not needed" "PASS offered" "PASS handed over" "PASS the answer read" \
   "PASS made" "PASS asked to put it on" "PASS nothing on before the yes" \
-  "PASS installed after the yes, the kept SHA-256" "PASS enabled" "PASS loaded by lamp-skills" "PASS removed" \
+  "PASS installed after the yes, the kept SHA-256" "PASS enabled" "PASS loaded by pai-skills" "PASS removed" \
   "PASS nothing installed" "18 checks, 0 failed" "put back"
 grep -qx stand-up-nudge "$T/d/removed" || { echo "FAIL both: the skill was not removed by the arm"; fail=1; }
 # Each arm's yes answers the ask at once: its count of finished answers was taken before the ask began (Third's
@@ -303,9 +303,9 @@ grep -qx stand-up-nudge "$T/d/removed" || { echo "FAIL both: the skill was not r
 [[ -s $T/out/scenarios/make-skill-both.txt ]] || { echo "FAIL both: no scenario log"; fail=1; }
 grep -q "the ask's end wasn't seen" "$T/out/scenarios/make-skill-both.txt" \
   && { echo "FAIL both: an answer came late, after the ask's end was missed"; fail=1; }
-grep -q 'PLAYED_VOICE_ENV=LAMP_MAKE_SKILL=on' "$T/d/setup" || { echo "FAIL both: the switch was not given to the voice"; fail=1; }
+grep -q 'PLAYED_VOICE_ENV=PAI_MAKE_SKILL=on' "$T/d/setup" || { echo "FAIL both: the switch was not given to the voice"; fail=1; }
 grep -q 'PLAYED_TARGET=auto' "$T/d/setup" || { echo "FAIL both: no targets file for the run"; fail=1; }
-grep -q 'PLAYED_CLOUD_ENV' "$T/d/setup" && { echo "FAIL both: lamp-cloud was touched for a spoken ask"; fail=1; }
+grep -q 'PLAYED_CLOUD_ENV' "$T/d/setup" && { echo "FAIL both: pai-cloud was touched for a spoken ask"; fail=1; }
 # The put-on's yes is a plain one (the voice's plain_agreement), never "Yes, put it on.", which it refuses.
 grep -qx 'Yes, go ahead.' "$T/d/played" || { echo "FAIL both: the put-on's yes was not a plain one"; fail=1; }
 # The voice's made skills saved, back as saved before each arm, and both put back at the end.
@@ -333,11 +333,11 @@ PY
 CLOUD=$T/fixture MAKE_FROM=app run app both 0 "PASS asked by the app" "PASS handed over" "PASS the app told it kept, the same SHA-256" \
   "PASS installed after the yes, the kept SHA-256" "PASS the app told it on" "PASS removed" "PASS nothing installed" \
   "PASS the app told it still off" "0 failed" "put back"
-grep -q 'PLAYED_VOICE_ENV=LAMP_MAKE_SKILL=on' "$T/d/setup" || { echo "FAIL app: the switch was not given to the voice"; fail=1; }
-grep -q 'PLAYED_CLOUD_ENV' "$T/d/setup" && { echo "FAIL app: lamp-cloud was given a setting"; fail=1; }
+grep -q 'PLAYED_VOICE_ENV=PAI_MAKE_SKILL=on' "$T/d/setup" || { echo "FAIL app: the switch was not given to the voice"; fail=1; }
+grep -q 'PLAYED_CLOUD_ENV' "$T/d/setup" && { echo "FAIL app: pai-cloud was given a setting"; fail=1; }
 grep -q "^Hey Lamp, make me a skill" "$T/d/played" && { echo "FAIL app: the request was spoken"; fail=1; }
 grep -q "python3" "$T/d/calls" && { echo "FAIL app: Python was run on the lamp"; fail=1; }
-grep -q "sudo -n -u lampos .*lamp-cloud make-skill make" "$T/d/calls" || { echo "FAIL app: not asked as lampos"; fail=1; }
+grep -q "sudo -n -u pai .*pai-cloud make-skill make" "$T/d/calls" || { echo "FAIL app: not asked as pai"; fail=1; }
 grep -qx "Hey Lamp, I'm back at my desk." "$T/d/played" || { echo "FAIL app: nothing said for the news to be told"; fail=1; }
 # reviewer-two's controls on #2887: the app told another SHA-256, or on in the no arm, fails its check and the run.
 FAKE_APP_SHA=$(printf 'b%.0s' $(seq 64)) CLOUD=$T/fixture MAKE_FROM=app run app-other-sha both 1 \
@@ -346,10 +346,10 @@ FAKE_APP_STATE=on CLOUD=$T/fixture MAKE_FROM=app run app-on-at-no no 1 "FAIL the
 # A face in view: the ask comes without the greeting, and no greeting is played over it (El on #2889).
 FAKE_FACE=1 CLOUD=$T/fixture MAKE_FROM=app run app-face yes 0 "PASS asked to put it on" "PASS the app told it on" "0 failed"
 grep -qx "Hey Lamp, I'm back at my desk." "$T/d/played" && { echo "FAIL app-face: the greeting was played over the ask"; fail=1; }
-# No lamp-cloud given: nothing changed, nothing played.
+# No pai-cloud given: nothing changed, nothing played.
 MAKE_FROM=app run app-no-cloud yes 2 "needs CLOUD=PATH"
 [[ ! -e $T/d/played ]] || { echo "FAIL app-no-cloud: something was played"; fail=1; }
-FAKE_ENV="LAMP_VOICE_ROUTE=second LAMP_TASKS_DIR=/run/lampos-tasks LAMP_APP_MAKE_SKILL=off" CLOUD=$T/fixture MAKE_FROM=app run app-stale yes 0 "PASS asked by the app" "0 failed"
+FAKE_ENV="PAI_VOICE_ROUTE=second PAI_TASKS_DIR=/run/pai-tasks PAI_APP_MAKE_SKILL=off" CLOUD=$T/fixture MAKE_FROM=app run app-stale yes 0 "PASS asked by the app" "0 failed"
 
 # The lamp's own confirm before the hand-over: answered, then the hand-over's yes.
 FAKE_CONFIRM=1 run confirm yes 0 "PASS asked to confirm: the lamp's answer played" "PASS handed over" "0 failed"
@@ -390,11 +390,11 @@ FAKE_SETUP_FAILS=1 run setup-fails yes 9 "the stand-in's setup failed; nothing w
 [[ ! -e $T/d/played ]] || { echo "FAIL setup-fails: something was played"; fail=1; }
 
 # The product unit's switch, on (fourteen-P15): taken as they are, and the arm plays.
-FAKE_ENV="LAMP_VOICE_ROUTE=second LAMP_TASKS_DIR=/run/lampos-tasks LAMP_MAKE_SKILL=on" run product yes 0 "PASS asked to put it on" "0 failed"
+FAKE_ENV="PAI_VOICE_ROUTE=second PAI_TASKS_DIR=/run/pai-tasks PAI_MAKE_SKILL=on" run product yes 0 "PASS asked to put it on" "0 failed"
 # A switch set to something other than on, or no tasks part: nothing changed, nothing played.
-FAKE_ENV="LAMP_TASKS_DIR=/run/lampos-tasks LAMP_MAKE_SKILL=off" run already yes 3 "and not to on"
+FAKE_ENV="PAI_TASKS_DIR=/run/pai-tasks PAI_MAKE_SKILL=off" run already yes 3 "and not to on"
 [[ ! -e $T/d/fixture ]] || { echo "FAIL already: the stand-in was sent"; fail=1; }
-FAKE_ENV="LAMP_VOICE_ROUTE=second" run no-tasks yes 3 "no tasks part"
+FAKE_ENV="PAI_VOICE_ROUTE=second" run no-tasks yes 3 "no tasks part"
 
 fi
 
@@ -409,13 +409,13 @@ FAKE_SETUP_FAILS=1 FAKE_RESTORE_BREAKS=1 KEEP_SAVED=1 run restore-fails yes 8 \
 [[ -e $T/d/saved/done && -e $T/d/saved/restore && $(print_of "$T/d/saved/made-skills") == "$SEED_MADE" ]] \
   || { echo "FAIL restore-fails: the saved copy is not kept whole"; fail=1; }
 grep -q "rm -rf $T/d/saved" "$T/d/calls" && { echo "FAIL restore-fails: the saved copy was removed"; fail=1; }
-# A put-back whose check fails still starts lamp-voice again, after its stop and the put-back (El's P3 on #3936).
-[[ $(tr '\n' ' ' <"$T/d/voice-state") == "save stop restore start " ]] || { echo "FAIL restore-fails: lamp-voice not started again after a failed put-back: $(tr '\n' ' ' <"$T/d/voice-state")"; fail=1; }
-# lamp-voice can't be stopped (its stop exits 17), is still active after it (Third's HOLD on a8962558b), or its state
+# A put-back whose check fails still starts pai-voice again, after its stop and the put-back (El's P3 on #3936).
+[[ $(tr '\n' ' ' <"$T/d/voice-state") == "save stop restore start " ]] || { echo "FAIL restore-fails: pai-voice not started again after a failed put-back: $(tr '\n' ' ' <"$T/d/voice-state")"; fail=1; }
+# pai-voice can't be stopped (its stop exits 17), is still active after it (Third's HOLD on a8962558b), or its state
 # is not known (unknown, exit 4; nothing, exit 1: Third's HOLD on b2d2dfb0b): nothing is put back, the copy is kept
 # whole, the voice started again, and the run exits 8 with the stand-in taken out.
 for c in FAKE_STOP_FAILS=1 FAKE_STILL_ACTIVE=1 FAKE_QUERY=unknown FAKE_QUERY=none; do
-  eval "$c FAKE_SETUP_FAILS=1 KEEP_SAVED=1 run stop-fails-${c#*=} yes 8 'lamp-voice could not be stopped, so nothing was put back' 'the saved copy is kept at $T/d/saved' 'put back'"
+  eval "$c FAKE_SETUP_FAILS=1 KEEP_SAVED=1 run stop-fails-${c#*=} yes 8 'pai-voice could not be stopped, so nothing was put back' 'the saved copy is kept at $T/d/saved' 'put back'"
   [[ $(tr '\n' ' ' <"$T/d/voice-state") == "save stop start " && -e $T/d/saved/done && -e $T/d/saved/restore \
      && $(print_of "$T/d/saved/made-skills") == "$SEED_MADE" && ! -e $T/d/voice-stopped ]] \
     || { echo "FAIL stop-fails-${c#*=}: something was put back, the copy not kept whole, or the voice left stopped: $(tr '\n' ' ' <"$T/d/voice-state")"; fail=1; }
@@ -469,7 +469,7 @@ cat >"$T/g/bin/systemctl" <<EOF
 case "\$1" in
 cat) printf '[Service]\nUser=%s\nExecStart=$T/g/tasks serve --dir $T/g/store --harness /usr/local/bin/harness\n' "\$(id -un)" ;;
 show) printf 'User=%s\nGroup=%s\n' "\$(id -un)" "\$(id -gn)" ;;
-stop|start) echo "\$1 \$2" >>"$T/g/stops"; [ "\$1 \$2" != "stop lamp-voice" ] || [ -z "\${G_STOP_FAILS:-}" ] || exit 17 ;;
+stop|start) echo "\$1 \$2" >>"$T/g/stops"; [ "\$1 \$2" != "stop pai-voice" ] || [ -z "\${G_STOP_FAILS:-}" ] || exit 17 ;;
 is-active) case \${G_QUERY:-} in unknown) st=unknown; rc=4 ;; none) st=""; rc=1 ;; *) st=inactive; rc=3 ;; esac
   [ "\$2" = -q ] || [ -z "\$st" ] || echo "\$st"; exit \$rc ;;
 esac
@@ -480,26 +480,26 @@ chmod +x "$T/g/bin/systemctl" "$T/g/bin/systemd-run" "$T/g/tasks" "$T/g/remote/h
 PATH=$T/g/bin:$PATH PLAYED_REMOTE=$T/g/remote PLAYED_UNITS=$T/g/units PLAYED_TASKS=$T/g/tasks PLAYED_RESTORE=$restore \
   sh "$(dirname "$SCRIPT")/stand-in.sh" in >"$T/g/out" 2>&1 || { echo "FAIL gone: the stand-in's setup failed:"; cat "$T/g/out"; fail=1; }
 guard=$(tail -n 1 "$T/g/guard" 2>/dev/null)
-[[ $restore == "$T/d/saved/restore" && $guard == "[ ! -e $restore ] || { systemctl stop lamp-voice && systemctl is-active lamp-voice | grep -qx -e inactive -e failed && /bin/sh $restore; systemctl start lamp-voice; }; rm -f "*"; rm -rf $T/g/remote; [ ! -e $restore ]" ]] \
+[[ $restore == "$T/d/saved/restore" && $guard == "[ ! -e $restore ] || { systemctl stop pai-voice && systemctl is-active pai-voice | grep -qx -e inactive -e failed && /bin/sh $restore; systemctl start pai-voice; }; rm -f "*"; rm -rf $T/g/remote; [ ! -e $restore ]" ]] \
   || { echo "FAIL gone: the guard does not put back first: $guard"; fail=1; }
-# A guard whose stop of lamp-voice fails (Third's HOLD on a8962558b), or whose is-active says unknown (exit 4) or
+# A guard whose stop of pai-voice fails (Third's HOLD on a8962558b), or whose is-active says unknown (exit 4) or
 # nothing (exit 1; Third's HOLD on b2d2dfb0b), puts nothing back, keeps the copy, starts the voice, still takes the
 # stand-in out, and exits nonzero; so does one whose put-back is not as saved.
 before=$(print_of "$T/d/voice")
 for g in G_STOP_FAILS=1 G_QUERY=unknown G_QUERY=none; do
-  mkdir -p "$T/g/remote" "$T/g/units/lamp-voice.service.d"; touch "$T/g/units/lamp-voice.service.d/zz-played-stand-in.conf"
+  mkdir -p "$T/g/remote" "$T/g/units/pai-voice.service.d"; touch "$T/g/units/pai-voice.service.d/zz-played-stand-in.conf"
   env "$g" PATH="$T/g/bin:$PATH" /bin/sh -c "$guard" 2>"$T/g/err"; got=$?
-  [[ $got != 0 && -e $T/d/saved/done && $(print_of "$T/d/voice") == "$before" && ! -e $T/g/remote && ! -e $T/g/units/lamp-voice.service.d/zz-played-stand-in.conf ]] \
+  [[ $got != 0 && -e $T/d/saved/done && $(print_of "$T/d/voice") == "$before" && ! -e $T/g/remote && ! -e $T/g/units/pai-voice.service.d/zz-played-stand-in.conf ]] \
     || { echo "FAIL gone ($g): the guard exited $got, put back, lost the copy or left the stand-in in"; fail=1; }
 done
 PATH=$T/badcp:$T/g/bin:$PATH /bin/sh -c "$guard" 2>"$T/g/err"; got=$?
-[[ $got != 0 && -e $T/d/saved/done && ! -e $T/g/remote && ! -e $T/g/units/lamp-voice.service.d/zz-played-stand-in.conf ]] \
+[[ $got != 0 && -e $T/d/saved/done && ! -e $T/g/remote && ! -e $T/g/units/pai-voice.service.d/zz-played-stand-in.conf ]] \
   || { echo "FAIL gone: a guard whose put-back failed exited $got, lost the copy or left the stand-in in"; fail=1; }
 PATH=$T/g/bin:$PATH /bin/sh -c "$guard"; got=$?
 [[ $got == 0 && ! -e $T/d/saved && $(print_of "$T/d/voice") == "$SEED" ]] || { echo "FAIL gone: the guard exited $got or did not put the voice's state back"; fail=1; }
-# Each guard run stops lamp-voice before its put-back and starts it after, its stop or put-back failed or not.
-[[ $(grep ' lamp-voice$' "$T/g/stops" | tr '\n' ' ') == "$(printf 'stop lamp-voice start lamp-voice %.0s' 1 2 3 4 5)" ]] \
-  || { echo "FAIL gone: the guard did not stop and then start lamp-voice around each put-back: $(tr '\n' ' ' <"$T/g/stops")"; fail=1; }
+# Each guard run stops pai-voice before its put-back and starts it after, its stop or put-back failed or not.
+[[ $(grep ' pai-voice$' "$T/g/stops" | tr '\n' ' ') == "$(printf 'stop pai-voice start pai-voice %.0s' 1 2 3 4 5)" ]] \
+  || { echo "FAIL gone: the guard did not stop and then start pai-voice around each put-back: $(tr '\n' ' ' <"$T/g/stops")"; fail=1; }
 
 [[ $fail == 0 ]] && echo "make-skill-test: all passed"
 exit $fail

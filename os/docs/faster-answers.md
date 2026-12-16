@@ -492,7 +492,7 @@ coordinator hears that. So at each line's confirming moment, whether its end wen
 speech as its detector heard it:
 
 ```
-lamp-voice: request 7: its line's speech at the confirming moment: spans_ms_before=8600-7800,7210-5600,5210-600 speech_ms=7020 dropped=0 end_sent_early=false at_us=9600000 (shadow, #9697)
+pai-voice: request 7: its line's speech at the confirming moment: spans_ms_before=8600-7800,7210-5600,5210-600 speech_ms=7020 dropped=0 end_sent_early=false at_us=9600000 (shadow, #9697)
 ```
 
 - **`spans_ms_before`:** each run of speech blocks, as ms before the confirming moment it began and ended, oldest first.
@@ -504,7 +504,7 @@ lamp-voice: request 7: its line's speech at the confirming moment: spans_ms_befo
   sound tells nothing.
 
 **How it is read** (offline, per call, by its request number):
-- **The anchored ruling** comes from the request's anchored line (#10294, `name_rule.rs`: `lamp-voice second: request N:
+- **The anchored ruling** comes from the request's anchored line (#10294, `name_rule.rs`: `pai-voice second: request N:
   anchored check: … saved_ms=S …`). That line carries no clock of its own, and is said when the line's own ruling
   is made, so on the journal's clock **the anchored ruling is that line's time less `saved_ms`**. A `saved_ms=none`
   (a read given up) has no anchored ruling.
@@ -818,7 +818,7 @@ working day are a nuisance to the office. The played tests named below
 ([RUNBOOK](../deploy/lamp-4ace/RUNBOOK.md)).
 
 **How to measure each one with the records the lamp keeps.** Each
-session's `events.jsonl` (under `/var/lib/lampOS/voice/sessions/`) has,
+session's `events.jsonl` (under `/var/lib/pai/voice/sessions/`) has,
 for each answer:
 
 - `local_endpoint`: `at_us`, when the lamp decided the person had
@@ -831,11 +831,11 @@ for each answer:
 - the outcome when there was no answer: `user_interrupted`, `not_speech`,
   `nothing_said`, `no_audio_answer`.
 
-The journal has, for each answer, the provider's line `lamp-voice
+The journal has, for each answer, the provider's line `pai-voice
 provider: usage total=… prompt=… prompt_audio=… response_audio=…`.
 A usage line that comes within 30 s after a request was closed as
 unanswered, before the next request starts, ends `after request N was
-closed as unanswered M ms before`. Any frame lamp-gemini drops then as
+closed as unanswered M ms before`. Any frame pai-gemini drops then as
 unowned or late (a sound, a turn end) is said once for that request:
 `request N: the service sent something M ms after it was closed as
 unanswered, and it was dropped (UnownedOutput)`. That line can't tell a
@@ -871,7 +871,7 @@ audible word.
      `https://campaign-api.autonomous.ai/` and to
      `https://generativelanguage.googleapis.com/`, ten times each. That
      times the first hop only (Cloudflare's edge; Google's front door).
-     Then ten timed `lamp-voice provider-check CONFIG`: each sets up a
+     Then ten timed `pai-voice provider-check CONFIG`: each sets up a
      session through the relay and sends no sound.
    - What it should show: the service part near 1.15 s and the hold
      between 0.15 and 0.35 s. If the service part grows with the prompt,
@@ -1016,14 +1016,14 @@ utterance's close 96 / 102 ms, the voice's pickup 2 / 3 ms). It starts
 before the call (the utterance's last piece came 269 / 196 ms before it),
 so a held call waited **236 / 465 ms**. The Policy's rule
 (`attention::fallback`) would have said the same as Jev on 45 of the 51
-(`da9452c91b67`, #705 at 14:37). `lamp-policy --rule-decides` (#1524)
+(`da9452c91b67`, #705 at 14:37). `pai-policy --rule-decides` (#1524)
 decides named kinds by the rule; it is off unless set, its kinds come from
 `--agreement`.
 
 **Every turn over 2 s** (v3, `0baa92667825`, 17 Oct 19:00 to 18 Oct 09:00
 UTC; #705 at 16:19). Its window spans three installs: `88f83dd8c`; from
 13:5x +07 a mix (policy, memory and schedule on `0b0ee5b28`, #1425's
-`lamp-tasks`, the rest on `88f83dd8c`); and `3f4f3c5c3` from 07:41 UTC.
+`pai-tasks`, the rest on `88f83dd8c`); and `3f4f3c5c3` from 07:41 UTC.
 There were 114 such turns. In every one the largest stage was the model's:
 the model to its call 76, the model after our answer 25, the model to its
 audio 13. Ours in them summed to medians of 0.05 s; in the slowest, the
@@ -1093,7 +1093,7 @@ endpoint on. The wait before the endpoint is the endpoint's own (600 ms of
 quiet on a turn ended on silence, against about 400 ms on one the turn-end
 model calls complete), and belongs to the "Knows when you've finished" row.
 This row's remaining levers are the shorter second reply after a light or
-volume change (`LAMP_SHORT_DONE`, #1520) and the Policy's wait on a held
+volume change (`PAI_SHORT_DONE`, #1520) and the Policy's wait on a held
 call.
 
 ### The turn-end switches kept on lamp-4ace (19 Oct, #1608)
@@ -1102,7 +1102,7 @@ Both of #1608's switches for the end-of-turn worker are on in lamp-4ace's
 unit and stay, and since 22 Oct in the product and template units too (the
 first builder's yes on #2602, 15:0x), and since 11 Dec they are always on, with no switch: its ONNX Runtime threads do not
 spin while they wait, and it lowers itself to
-round-robin 10 under the voice's 20 (`WORKER_PRIORITY`), so the voice's capture and `lamp-name`
+round-robin 10 under the voice's 20 (`WORKER_PRIORITY`), so the voice's capture and `pai-name`
 get their cores back from a verdict at once. The first builder's battery
 `mon-te-0840` on voice `5b8295c70` (`b2688bfd390e`), 08:40:59 to 08:56:50
 +07 with both on, held against that morning's baseline (`base-0537`, both
@@ -1131,15 +1131,15 @@ So every thread it makes takes it on.
 |---|---|---|
 | capture, speaker | round-robin 20, the voice's | the sound in and out, what the real-time priority is for |
 | ring | round-robin 10 | light work whose timing is seen: above the ordinary parts, below the voice |
-| provider, second, camera, privacy | the ordinary policy, nice 0 | network, pictures and leases: a busy one at real time took the CPU from `lamp-controls`' privacy leases once (18 Oct) |
+| provider, second, camera, privacy | the ordinary policy, nice 0 | network, pictures and leases: a busy one at real time took the CPU from `pai-controls`' privacy leases once (18 Oct) |
 
 - **Already below it, and unchanged:** the same-voice child (nice 10,
   `pai_same_voice::ordinary_priority`), the schedule consumer (nice 19),
   and the end-of-turn worker with its two switches above (round-robin 10,
   not spinning; still only in lamp-4ace's unit, until their verdict-time
   run).
-- **Left, short-lived or off:** `lamp-skills pack` (with
-  `LAMP_MAKE_SKILL=on` only), the motor supervisor's child (only with
+- **Left, short-lived or off:** `pai-skills pack` (with
+  `PAI_MAKE_SKILL=on` only), the motor supervisor's child (only with
   `--motor-worker`), and `systemctl`'s status calls.
 - **Tests:**
   - each role's scheduling (`lamp-voice-processes`);
@@ -1206,7 +1206,7 @@ In the repository: [conversation-latency.md](conversation-latency.md),
 [provider-control-20261011](verification/provider-control-20261011/README.md),
 [continuation-service-20261011](verification/continuation-service-20261011/README.md),
 [strict-continuation-20261011](verification/strict-continuation-20261011/README.md),
-`deploy/lamp-4ace/lamp-voice.service` and `RUNBOOK.md`,
+`deploy/lamp-4ace/pai-voice.service` and `RUNBOOK.md`,
 `crates/gemini/src/{config,wire,lib}.rs`, and the V1 measurement in
 `docs/realtime-voice.md` at the repository root.
 

@@ -1,15 +1,15 @@
 //! A skill's short line for the person's phone, which no text asked for
 //! (`messages/out`, `docs/messages.md`, "Unasked texts"): guard mode's
 //! "Someone was at your desk at 14:31, for about 2 minutes." With
-//! `LAMP_MESSAGES=on`, or `LAMP_SKILL_MESSAGES=on` ([`ENVIRONMENT`], #1685)
-//! which carries these lines and nothing else of the texts', `lamp-cloud` takes each piece off the bus and sends
+//! `PAI_MESSAGES=on`, or `PAI_SKILL_MESSAGES=on` ([`ENVIRONMENT`], #1685)
+//! which carries these lines and nothing else of the texts', `pai-cloud` takes each piece off the bus and sends
 //! it up as V1's `chat.event` with no run, a `task_news` event, as the
 //! voice's unasked task news goes (`crate::chat`): the skill's text only,
 //! nothing added. The backend keeps it for the owner and pushes it to their
 //! phones.
 //!
-//! Only `lamp-skills`' lines are taken ([`SKILLS`], its publisher name):
-//! a line another publisher puts on the topic, a test tool, a `lamp-bus`
+//! Only `pai-skills`' lines are taken ([`SKILLS`], its publisher name):
+//! a line another publisher puts on the topic, a test tool, a `pai-bus`
 //! publish from a shell or a part that writes it later, never reaches the
 //! phone, and the journal names that publisher once.
 //!
@@ -18,7 +18,7 @@
 //! one past it is dropped. Pieces keep their order, and one heard again
 //! (the same publisher, boot and `seq`) is dropped. While the broker is away at
 //! most [`KEPT_OFFLINE`] wait in memory, the oldest dropped first, and go
-//! on reconnect; a restart of `lamp-cloud` loses them.
+//! on reconnect; a restart of `pai-cloud` loses them.
 //!
 //! A named text (older senders, #2562) is sent
 //! named only when it can go at once, with the broker there, and the eyes'
@@ -33,18 +33,18 @@ use pai_msgs::MessageOut;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 
-/// `lamp-skills`' publisher name (`lamp-skills`' `publisher_declared(..,
+/// `pai-skills`' publisher name (`pai-skills`' `publisher_declared(..,
 /// "skills")`): anything else on `messages/out` is not a skill's.
 pub const SKILLS: &str = "skills";
-/// Where `lamp-cloud` reads whether skills' lines go up on their own
+/// Where `pai-cloud` reads whether skills' lines go up on their own
 /// (#1685): with `on`, only these lines, and not texts from the app, their
-/// answers or the voice's task news, which stay behind `LAMP_MESSAGES`
+/// answers or the voice's task news, which stay behind `PAI_MESSAGES`
 /// (`crate::chat::ENVIRONMENT`).
-pub const ENVIRONMENT: &str = "LAMP_SKILL_MESSAGES";
+pub const ENVIRONMENT: &str = "PAI_SKILL_MESSAGES";
 
 /// Whether the environment carries skills' lines on their own: `on` only.
 pub fn on_from_environment() -> bool {
-    on_from(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_from(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Whether `value`, the switch as set or not, carries skills' lines:
@@ -65,7 +65,7 @@ const HOUR_MS: u64 = 3_600_000;
 /// The journal's line when a named text is held as its unnamed words.
 pub const HELD_UNNAMED: &str = "a named text held as unnamed: the broker was away";
 /// The journal's line when a named text goes as its unnamed words because
-/// a publish of lamp-cloud's own was still not acknowledged as it was
+/// a publish of pai-cloud's own was still not acknowledged as it was
 /// handed to the client: the client may hold it behind that one (a broker's
 /// receive maximum) past the eyes' word, so it never waits there named
 /// (#2562, the reviewer's correction read on #2769).
@@ -95,7 +95,7 @@ pub struct Piece {
 impl Piece {
     /// Held: a named piece's text becomes its unnamed words, its event's
     /// `id` and `time` kept. Whether it named anyone. Also as it is handed
-    /// to the client behind a publish of lamp-cloud's not yet acknowledged
+    /// to the client behind a publish of pai-cloud's not yet acknowledged
     /// ([`UNACKED_AHEAD`]).
     pub fn hold(&mut self) -> bool {
         let Some(unnamed) = self.unnamed.take() else {
@@ -119,7 +119,7 @@ pub struct Heard {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Taken {
     Kept,
-    /// Not `lamp-skills`' ([`SKILLS`]): the publisher's name the first
+    /// Not `pai-skills`' ([`SKILLS`]): the publisher's name the first
     /// time it is refused, for the journal, and `None` after.
     NotSkills(Option<String>),
     /// Heard before: the same publisher and boot, a `seq` not past its
@@ -284,7 +284,7 @@ pub fn dropped_line(skill: &str, taken: &Taken) -> Option<String> {
         Taken::NotSkills(Some(source)) => {
             return Some(format!(
                 "a text on messages/out from the publisher {source} wasn't sent to the phone: \
-                 only lamp-skills' are, and later ones from it aren't journalled"
+                 only pai-skills' are, and later ones from it aren't journalled"
             ));
         }
         Taken::OverTheCap => format!("more than {PER_HOUR} in an hour"),
@@ -526,6 +526,6 @@ mod tests {
         ] {
             assert!(!on_from(value), "{value:?}");
         }
-        assert_eq!(ENVIRONMENT, "LAMP_SKILL_MESSAGES");
+        assert_eq!(ENVIRONMENT, "PAI_SKILL_MESSAGES");
     }
 }

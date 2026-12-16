@@ -1,2 +1,2 @@
-# The ring warms: the actions part's `warm` colour (lamp_msgs::Light::COLOURS).
+# The ring warms: the actions part's `warm` colour (pai_msgs::Light::COLOURS).
 colour = "warm"

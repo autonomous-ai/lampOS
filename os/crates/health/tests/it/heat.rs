@@ -271,7 +271,7 @@ fn a_reading_is_heat_from_the_hotter_processor_zone_and_names_it() {
     value.check().unwrap();
     assert_eq!(change, None);
     let mut reading = board(83_000, 86_000);
-    reading.busiest = vec![("lamp-voice".into(), 0.78), ("lamp-eyes".into(), 0.24)];
+    reading.busiest = vec![("pai-voice".into(), 0.78), ("pai-eyes".into(), 0.24)];
     let (value, change) = heat.read(&reading, now + Duration::from_secs(30)).unwrap();
     assert_eq!(
         (value.level, value.zone.as_str()),
@@ -281,7 +281,7 @@ fn a_reading_is_heat_from_the_hotter_processor_zone_and_names_it() {
     assert_eq!(
         change.to_string(),
         "the board is warm: cpub_thermal_zone 86 °C for 30 s (it slows itself at 90); \
-         background work eases off; busiest: lamp-voice 78%, lamp-eyes 24%"
+         background work eases off; busiest: pai-voice 78%, pai-eyes 24%"
     );
     // A board with no processor zone has no heat.
     let mut none = board(0, 0);

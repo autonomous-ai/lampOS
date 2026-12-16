@@ -1,5 +1,5 @@
 //! The weights fitted again to each model's own answers (#871,
-//! `lamp-policy-replay --again LINES --labels FILE --refit`), so that a
+//! `pai-policy-replay --again LINES --labels FILE --refit`), so that a
 //! model judged by weights fitted to another's answers can be told apart
 //! from a model that answers worse.
 //!

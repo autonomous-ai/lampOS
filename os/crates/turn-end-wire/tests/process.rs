@@ -1,6 +1,6 @@
 //! Process supervision with real child processes and no model.
 //!
-//! This binary has no libtest harness: with `LAMP_FAKE_ENDPOINT` set it is a
+//! This binary has no libtest harness: with `PAI_FAKE_ENDPOINT` set it is a
 //! scripted worker that owns its stdout, otherwise it runs the tests below.
 //! The first sample of each request scripts the worker's behavior.
 use pai_ipc::monotonic_us;
@@ -27,8 +27,8 @@ const HANG: i16 = 2;
 const GARBAGE: i16 = 3;
 const FAIL: i16 = 4;
 const WRONG_REQUEST: i16 = 5;
-/// Signals receipt through `LAMP_FAKE_RECEIVED`, then answers only after the
-/// test creates `LAMP_FAKE_RELEASE`.
+/// Signals receipt through `PAI_FAKE_RECEIVED`, then answers only after the
+/// test creates `PAI_FAKE_RELEASE`.
 const HANDSHAKE: i16 = 6;
 /// The identity every scripted worker reports in `Ready`.
 const FAKE_MODEL: [u8; 32] = [7; 32];
@@ -90,9 +90,9 @@ fn fake_worker(mode: &str) -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             HANDSHAKE => {
-                let received = std::env::var_os("LAMP_FAKE_RECEIVED").unwrap();
+                let received = std::env::var_os("PAI_FAKE_RECEIVED").unwrap();
                 let release =
-                    std::path::PathBuf::from(std::env::var_os("LAMP_FAKE_RELEASE").unwrap());
+                    std::path::PathBuf::from(std::env::var_os("PAI_FAKE_RELEASE").unwrap());
                 std::fs::write(received, b"received").unwrap();
                 let deadline = Instant::now() + Duration::from_secs(10);
                 while !release.exists() && Instant::now() < deadline {
@@ -159,7 +159,7 @@ fn fake_with(
     model_sha256: [u8; 32],
     mut env: Vec<(std::ffi::OsString, std::ffi::OsString)>,
 ) -> ProcessClassifier {
-    env.push(("LAMP_FAKE_ENDPOINT".into(), mode.into()));
+    env.push(("PAI_FAKE_ENDPOINT".into(), mode.into()));
     ProcessClassifier::spawn(
         WorkerCommand {
             program: std::env::current_exe().unwrap(),
@@ -312,7 +312,7 @@ fn missing_model_is_final_and_never_restarted() {
 fn missing_executable_fails_at_once() {
     let mut classifier = ProcessClassifier::spawn(
         WorkerCommand::smart_turn(
-            "/nonexistent/lamp-turn-end".into(),
+            "/nonexistent/pai-turn-end".into(),
             "/nonexistent/model.onnx".into(),
         ),
         quick(),
@@ -328,7 +328,7 @@ fn missing_executable_fails_at_once() {
     assert_eq!(classifier.report().spawned, 0);
 }
 
-const STARTUP_PROBE_ROOT: &str = "LAMP_ENDPOINT_STARTUP_PROBE_ROOT";
+const STARTUP_PROBE_ROOT: &str = "PAI_ENDPOINT_STARTUP_PROBE_ROOT";
 const STARTUP_PROBE_TEST: &str = "spawn_returns_while_worker_startup_is_held";
 
 struct StartupProbe {
@@ -458,7 +458,7 @@ fn spawn_returns_while_worker_startup_is_held() {
         Command::new(std::env::current_exe().unwrap())
             .arg(STARTUP_PROBE_TEST)
             .env(STARTUP_PROBE_ROOT, &probe.root)
-            .env_remove("LAMP_FAKE_ENDPOINT")
+            .env_remove("PAI_FAKE_ENDPOINT")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::inherit())
@@ -722,11 +722,11 @@ fn sustained_requests_stay_bounded() {
     println!("    full-window submit worst case {worst:?}");
 }
 
-/// `LAMP_ENDPOINT_IDLE_SECS` (default 2) of quiet, several times the hang
+/// `PAI_ENDPOINT_IDLE_SECS` (default 2) of quiet, several times the hang
 /// limit: only a request in flight is timed, so an idle worker is neither
 /// killed nor replaced. The pilot evidence uses 600.
 fn an_idle_worker_stays_ready_across_a_long_quiet() {
-    let idle = std::env::var("LAMP_ENDPOINT_IDLE_SECS")
+    let idle = std::env::var("PAI_ENDPOINT_IDLE_SECS")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(2u64);
@@ -809,8 +809,8 @@ fn no_outcome_is_delivered_after_close_even_for_an_answer_on_its_way() {
         quick(),
         FAKE_MODEL,
         vec![
-            ("LAMP_FAKE_RECEIVED".into(), received.clone().into()),
-            ("LAMP_FAKE_RELEASE".into(), release.clone().into()),
+            ("PAI_FAKE_RECEIVED".into(), received.clone().into()),
+            ("PAI_FAKE_RELEASE".into(), release.clone().into()),
         ],
     );
     ready(&classifier);
@@ -840,7 +840,7 @@ fn no_outcome_is_delivered_after_close_even_for_an_answer_on_its_way() {
 }
 
 fn main() -> ExitCode {
-    if let Some(mode) = std::env::var_os("LAMP_FAKE_ENDPOINT") {
+    if let Some(mode) = std::env::var_os("PAI_FAKE_ENDPOINT") {
         return fake_worker(mode.to_str().unwrap_or_default());
     }
     let filters: Vec<String> = std::env::args()

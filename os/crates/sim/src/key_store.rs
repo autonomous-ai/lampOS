@@ -1,4 +1,4 @@
-//! `lamp-sim keys set|remove`: puts one voice key into the developer's own keys file (`keys.rs`: `~/.config/lampos/voice-keys.toml`)
+//! `pai-sim keys set|remove`: puts one voice key into the developer's own keys file (`keys.rs`: `~/.config/lampos/voice-keys.toml`)
 //! so a person never writes TOML by hand. Moves no key anywhere but that file, and to the service's own address for one check.
 //!
 //! The rules:
@@ -36,7 +36,7 @@ pub fn resolve(name: &str) -> Result<usize, Refusal> {
         })
         .ok_or_else(|| {
             Refusal(format!(
-                "no key called {name:?}: lamp-sim knows {}",
+                "no key called {name:?}: pai-sim knows {}",
                 KEYS.iter()
                     .map(|(group, key, _)| if *group == "relay" {
                         format!(
@@ -211,7 +211,7 @@ pub fn set(path: &Path, at: usize, value: &str, fix_mode: bool) -> Result<Kept, 
     let full = format!("{group}.{name}");
     let value = text_of(&full, "the prompt", value)?
         .ok_or_else(|| Refusal(format!("{full} is empty: nothing was stored")))?;
-    // A key is sent to the address beside it, so that address must be one lamp-voice would take: https, a host, no ? # or @.
+    // A key is sent to the address beside it, so that address must be one pai-voice would take: https, a host, no ? # or @.
     if matches!(full.as_str(), "own.deepseek_url" | "relay.url")
         && !crate::real_voice::service_url_ok(&value)
     {
@@ -412,12 +412,12 @@ pub fn relay_start(curl: &str, key: &str, url: Option<&str>) -> (String, bool) {
         Checked::Works => ("relay key: accepted by the relay (its allowance is not checked)".to_owned(), false),
         Checked::NotChecked => ("relay key: set".to_owned(), false),
         Checked::Refused => (
-            "relay key: refused (401/403): the voice and the agent will not answer; check LAMP_RELAY_KEY".to_owned(),
+            "relay key: refused (401/403): the voice and the agent will not answer; check PAI_RELAY_KEY".to_owned(),
             true,
         ),
         Checked::Unknown(why) => (
             format!(
-                "relay key: set, the relay could not check it now ({why}): try again; is the network, or LAMP_RELAY_URL, right?"
+                "relay key: set, the relay could not check it now ({why}): try again; is the network, or PAI_RELAY_URL, right?"
             ),
             true,
         ),
@@ -573,7 +573,7 @@ pub fn prompt(question: &str) -> Result<String, Refusal> {
 
 // ---- the command ---------------------------------------------------------------------------------------------------
 
-/// `lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode]`, `keys remove NAME`. Returns the text for standard output and
+/// `pai-sim keys set NAME [--stdin] [--no-check] [--fix-mode]`, `keys remove NAME`. Returns the text for standard output and
 /// the exit code; `curl` is the program for the check (a test gives a stub).
 pub fn command(
     args: &[String],
@@ -581,7 +581,7 @@ pub fn command(
     curl: &str,
     read_key: &mut dyn FnMut(&str) -> Result<String, Refusal>,
 ) -> (String, i32) {
-    let usage = "usage: lamp-sim keys | keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (NAME: gemini, deepseek, deepseek_url, deepgram, elevenlabs, openai, relay or relay_url)\n";
+    let usage = "usage: pai-sim keys | keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (NAME: gemini, deepseek, deepseek_url, deepgram, elevenlabs, openai, relay or relay_url)\n";
     let flags: Vec<&str> = args
         .iter()
         .map(String::as_str)
@@ -598,9 +598,9 @@ pub fn command(
         &[]
     };
     if let Some(bad) = flags.iter().find(|f| !allowed.contains(f)) {
-        return (format!("lamp-sim: no such option {bad}\n{usage}"), 2);
+        return (format!("pai-sim: no such option {bad}\n{usage}"), 2);
     }
-    let fail = |refusal: Refusal| (format!("lamp-sim: {refusal}\n"), 2);
+    let fail = |refusal: Refusal| (format!("pai-sim: {refusal}\n"), 2);
     match words.as_slice() {
         ["set", name] => {
             let at = match resolve(name) {
@@ -901,7 +901,7 @@ mod tests {
                 !argv.contains(KEY) && !env.contains(KEY),
                 "the key is in an argument or the environment"
             );
-            // (`keys::command` drops every LAMPOS_VOICE_* of lamp-sim's own environment; keys.rs tests that rule.)
+            // (`keys::command` drops every LAMPOS_VOICE_* of pai-sim's own environment; keys.rs tests that rule.)
             assert!(
                 !env.contains("LAMPOS_VOICE_"),
                 "a key variable reached the check"

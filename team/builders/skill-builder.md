@@ -26,10 +26,10 @@ it is not a place in a line. The first builder corrects it where it must be.
 
 ## Branches it may push
 
-- `lamp-skill-builder`: its log, rebased on `origin/lamp-voice`.
+- `lamp-skill-builder`: its log, rebased on `origin/main`.
 - `skill-builder/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -43,14 +43,14 @@ Never `lamp-voice`, and never another builder's branch.
   Queue issue (the last entry of `COORD_QUEUE_ISSUES` in
   `.github/tools/coordination/lib.sh`; #7814 on 2026-11-25). None yet: it
   takes no task until the first builder has merged this file onto
-  `lamp-voice` and labelled issues `builder:skill-builder`.
+  `main` and labelled issues `builder:skill-builder`.
 
 ## It may
 
 - Change the crates and folders its tasks name, and the documents that
   belong to them (`docs/skills.md`, `docs/skill-format.md`,
   `docs/switches.md`), in the same commit, on its own `skill-builder/*`
-  branch, with one pull request per task into `lamp-voice`.
+  branch, with one pull request per task into `main`.
 - Propose work as `skill-builder-P<n>` in its log and as a comment on the
   issue it belongs to, or on the current `lampos-queue` issue when none
   fits, as joining.md's `fifth-P8` says; it opens no issues and makes no
@@ -64,7 +64,7 @@ Never `lamp-voice`, and never another builder's branch.
   say yes for that one action; and on `lamp-c0a4`, install nothing without
   its person's yes in chat for that session.
 - Cut a lamp's power, or move it without first saying what will move.
-- Merge, promote, or push to `lamp-voice`; touch another builder's branch or
+- Merge, promote, or push to `main`; touch another builder's branch or
   crates unless a task says so.
 - Name a person or an account in a body, comment or commit; it uses roles.
 - Commit Python, credentials, or pictures of a person, face or screen.

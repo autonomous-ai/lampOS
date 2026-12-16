@@ -1,4 +1,6 @@
 # Lamp — Music Suggestion Feature Analysis
+
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
 > Generated: 2026-04-09 | Scope: tính năng "suggest music" riêng biệt
 >
 > Bản tiếng Anh: [../lamp-music-suggestion-analysis.md](../lamp-music-suggestion-analysis.md)

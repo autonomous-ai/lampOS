@@ -10,12 +10,12 @@
 //! settled `harness show` observation's state, tools and answer), the
 //! watch's `harness ps` read ([`crate::progress::Tracker::line`]: state and
 //! last active, never its `about` words) and, while steps are read
-//! (lamp-peek in monitor mode, #9211), each
+//! (pai-peek in monitor mode, #9211), each
 //! OpenClaw tool call's name and number from its transcript
 //! ([`crate::steps`]); not read, its step stays empty and its tools come
 //! from `harness show` alone.
 //!
-//! Kept in memory only, never written: after a restart of lamp-tasks a
+//! Kept in memory only, never written: after a restart of pai-tasks a
 //! store task's record is opened again: its start and end the store's,
 //! when the store dates them in this boot, else when this run first saw
 //! it. The owner's "forget everything" (`forget_sessions`) clears them all
@@ -60,7 +60,7 @@ pub const FORGOTTEN_FILE: &str = "works-forgotten.json";
 /// The owner's last "forget everything" (#7930): the store it was and its
 /// newest task id then. Every task of that store up to it is never on the
 /// records again: one confirmed a moment before, not yet on the records,
-/// or one a restarted lamp-tasks would open again from the store. Kept
+/// or one a restarted pai-tasks would open again from the store. Kept
 /// beside the store ([`FORGOTTEN_FILE`]), ids only. A task only prepared
 /// then (`prepared`) is left out: a yes after the forget is new, and that
 /// task is on the records once it is confirmed.
@@ -199,7 +199,7 @@ pub struct TaskWork {
     /// its agent.
     pub session: Option<(String, String)>,
     /// How long before this read the store's task was handed over, when
-    /// that was in this boot: its record, opened again after a lamp-tasks
+    /// that was in this boot: its record, opened again after a pai-tasks
     /// restart, keeps that start. None when the store cannot date it.
     pub started_ago_ms: Option<u64>,
     /// How long before this read the store first saw it over, when that
@@ -553,7 +553,7 @@ mod tests {
         None
     }
 
-    /// #7930: a store task's record opened again after a lamp-tasks
+    /// #7930: a store task's record opened again after a pai-tasks
     /// restart keeps the start the store dates (handed over 90 s before),
     /// so its elapsed time goes on; one the store cannot date starts now.
     #[test]

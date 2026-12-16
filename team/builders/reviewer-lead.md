@@ -18,7 +18,7 @@ works is in [joining.md](../../os/docs/joining.md); the review itself follows
 
 - `reviewer-lead/*`: only its own role file and log.
 
-Never `lamp-voice` or `main`, and never another builder's branch.
+Never `main` or `v1`, and never another builder's branch.
 
 ## What it owns
 
@@ -32,19 +32,19 @@ Never `lamp-voice` or `main`, and never another builder's branch.
 The lead's lanes (#1711, 21 Oct 09:16), with the first builder's three
 (09:18), so no pull request is read twice and none waits on a quiet hour:
 
-- **Reviewer-lead:** merges into `lamp-voice` at once a pull request read
+- **Reviewer-lead:** merges into `main` at once a pull request read
   with no finding on its current head, green on ARM64, and past its lamp
   run where it needs one, under the list below. It reads first a pull
   request nobody has read within 30 minutes of being ready, and helps the
   rest along: what is stuck, and the one step that frees it.
 - **The first builder** keeps three:
   1. everything into #1712;
-  2. `lamp-voice` pull requests that turn something on by default on every
+  2. `main` pull requests that turn something on by default on every
      lamp and that move the body, touch privacy (the camera, the
      microphones, a person's data or keys) or put a root helper on;
   3. any it has said it is taking.
-- **The reviewer:** reads code pull requests onto `lamp-voice` and #1712.
-- **Reviewer-two:** docs-only pull requests onto `lamp-voice`, read and
+- **The reviewer:** reads code pull requests onto `main` and #1712.
+- **Reviewer-two:** docs-only pull requests onto `main`, read and
   merged.
 
 A pull request ready for more than 2 hours goes to the top of the first
@@ -69,7 +69,7 @@ follows them.
    - the base has not moved since that run in a file the pull request also
      touches. If it has, it asks for a fresh run first. Docs-only overlaps
      may go on MERGEABLE.
-4. One merge at a time, at least ten minutes apart, so a red `lamp-voice`
+4. One merge at a time, at least ten minutes apart, so a red `main`
    is seen before the next merge stacks on it.
 5. Merges with "Rebase and merge" (`gh pr merge <n> --rebase`), as
    reviewer.md and joining.md say, then posts one line on #1722:
@@ -81,13 +81,13 @@ What the first builder said waits for a lamp run still waits.
 
 - Comment on any pull request or issue, and propose on #1722 how a stuck
   pull request gets unstuck.
-- Merge into `lamp-voice` the pull requests that pass the list above.
+- Merge into `main` the pull requests that pass the list above.
 - Watch #1711 and #1722 every 15 minutes.
 
 ## It may not
 
 - Merge its own pull request.
-- Push to `lamp-voice` or `main`, or to another builder's branch.
+- Push to `main` or `v1`, or to another builder's branch.
 - Touch any lamp, or use any key.
 - Put a person's name in the repository.
 - Work by any path but `gh`.

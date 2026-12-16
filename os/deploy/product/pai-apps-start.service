@@ -1,0 +1,39 @@
+# The Store apps' boot start (#7415, docs/apps.md): once at boot, as root, `pai-apps-manage start-all` finishes what a cut
+# install or remove left and starts every installed app the owner has not stopped. Only with PAI_STORE_APPS=on in this
+# environment (the unit sets it); off it does nothing. The same sandbox as the manage helper.
+[Unit]
+Description=lampOS apps' boot start
+PartOf=pai.target
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target pai-control.service pai-apps-folders.service
+Wants=pai-control.service
+# The folders its sandbox names are made first by pai-apps-folders.service, outside this sandbox (#7920); while they
+# are absent this unit is skipped (the Conditions), never failed, as a lamp that has not yet added that unit.
+Wants=pai-apps-folders.service
+ConditionPathIsDirectory=/opt/pai/apps
+ConditionPathIsDirectory=/var/lib/pai-apps-state
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=root
+Group=root
+Slice=pai-parts.slice
+# PAI_STORE_APPS: #7415, the Store apps; on in the product by the first builder's DEFAULT-ON of 20 Nov; its rules are its rows in docs/switches.md.
+Environment=PAI_STORE_APPS=on
+ExecStart=/opt/pai/apps-manage/current/pai-apps-manage start-all
+SyslogIdentifier=pai-apps-manage
+TimeoutStartSec=120
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/pai/apps /var/lib/pai-apps-state -/var/lib/pai/skills
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_FOWNER
+
+[Install]
+WantedBy=pai.target

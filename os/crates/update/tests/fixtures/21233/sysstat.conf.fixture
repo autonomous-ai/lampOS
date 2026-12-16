@@ -1,0 +1,3 @@
+# lamp-update (#7254): sysstat's collection fills /var/log, the lamp's 47 MB RAM log disk, every 10 minutes for nothing the lamp reads; touch /etc/lampOS/sysstat-on to collect again.
+[Unit]
+ConditionPathExists=/etc/lampOS/sysstat-on

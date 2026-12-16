@@ -1,0 +1,166 @@
+# lampOS eyes: the head camera; whether a face is there, where and whose (lampOS/docs/eyes.md).
+# The product unit (lampOS/docs/install.md). The camera opens only while the voice permits it.
+[Unit]
+Description=lampOS eyes (lamp-eyes)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/lampOS/robot.toml
+ConditionPathExists=|/etc/lampOS/parts/eyes
+PartOf=lampos.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/lampos-setup/done
+After=lamp-voice.service lamp-body.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+# Product defaults from the 14 December switch review (#10573).
+Type=exec
+User=lampos
+Group=lampos
+SupplementaryGroups=video
+Slice=lampos-parts.slice
+WorkingDirectory=/
+RuntimeDirectory=lampos-eyes
+RuntimeDirectoryMode=0755
+# Kept across a stop (#10243), and made at boot by lampos.conf: lamp-seen and lamp-npu hide it
+# (InaccessiblePaths=-/run/lampos-eyes), and a hide is skipped for a folder not there as the part starts (lamp-seen
+# starts before the eyes) and undone when the folder is removed under it. Emptied instead, below.
+RuntimeDirectoryPreserve=yes
+StateDirectory=lampos-eyes
+StateDirectoryMode=0700
+# lamp-control's state folder hidden (#6305): it keeps the owner's yes to a skill's task, which a part
+# running as lampos with no ProtectSystem=strict could otherwise write by hand. "-": the folder is
+# made at lamp-control's first start, and a part started before it is not refused.
+InaccessiblePaths=-/var/lib/lampos-control
+# lamp-control's apps socket folder hidden (#7793): no ProtectSystem=strict here, so it could replace apps.sock. "-": made by the tmpfiles.
+InaccessiblePaths=-/run/lampos-apps
+# Looking is never worth a late word.
+Nice=10
+Environment=LAMP_BUS=on
+# room/activity and room/stood_up, which watch you leave and stretch break
+# read (#2834, eyes.md): the sitter followed by place only, never told by a
+# face print, though --recogniser is passed, until that path's privacy read.
+Environment=LAMP_ACTIVITY=place
+# Whether each face is speaking, from YuNet's five marks, on humans/faces/tracked: the voice's
+# LAMP_SECOND_SPEAKING_FACE reads it (#720, #2008; the lead, 21 Oct 07:19 on #1711).
+Environment=LAMP_EYES_SPEAKING=on
+# One memory id per person, kept in people.json through a rename and said on the known file's second line (#2176
+# row 3); the voice's unit sets it too. Anyone remembered before is given exactly `person_id` of their name, so no
+# memory moves. The memory owner's yes on 4 Nov (#4710).
+Environment=LAMP_MEMORY_STABLE_ID=on
+# Whether anyone is at the lamp, on room/presence (presence.md): a face seen, or a voice said to the
+# lamp (addressed, so chatter at the next desk never counts), within 20 s. Read by skills made on the
+# lamp ("when I come back to my desk"); Light out stays off until its own check (the first builder, 2 Nov).
+Environment=LAMP_PRESENCE=on
+Environment=LAMP_PRESENCE_VOICE=addressed
+# The head's own moves left out of the speaking read, and a meshed face read from 16 px (#4558): the
+# memory owner's yes (#4710, 4 Nov), after Sixth's lamp-52e6 check.
+Environment=LAMP_EYES_SPEAKING_STEADY=on
+# Attention (#9157's switch-on): who is speaking, read from the eyes' own speech detector on mic2/audio
+# joined with the voice's speech marks (SPEECH_OWN, HEARD_ACTIVITY), the one near face speaking while that line is
+# open (SPAN), unless Light-ASD says its lips don't match the sound (SPEAKING_ASD, its MFCCs always made here from
+# mic2/audio; its last veto carried to a new line, ASD_CARRY); a due look waits for Light-ASD's NPU
+# read (ASD_LOOK_WAITS) and each camera read runs at real-time priority 21, under LimitRTPRIO (CAMERA_READ_RT).
+# Their rows in docs/switches.md. lamp-eyes' mean share of a core on lamp-6baf, 10 Dec: 41.1% with one person
+# on screen (278 samples of 2 s), 43.2% with the TV (98) and 16.5% with no face (14), in
+# docs/verification/attention-live-20261210/; the owner's rule is quality first. The two models are named at the
+# paths models.json places them, so a new pin restarts the eyes; without a read to veto by, SPAN reads as without it
+# (docs/eyes.md).
+Environment=LAMP_EYES_SPEAKING_HEARD=on
+Environment=LAMP_EYES_HEARD_ACTIVITY=on
+Environment=LAMP_EYES_SPEECH_OWN=on
+Environment=LAMP_EYES_SPEECH_OWN_MODEL=/opt/lampOS/eyes/models/silero_vad_16k_op15.onnx
+Environment=LAMP_EYES_SPEAKING_SPAN=on
+Environment=LAMP_EYES_SPEAKING_ASD=on
+Environment=LAMP_EYES_ASD_HEAD=/opt/lampOS/eyes/models/asd_head_f32.bin
+Environment=LAMP_EYES_ASD_CARRY=on
+Environment=LAMP_EYES_ASD_LOOK_WAITS=on
+Environment=LAMP_EYES_CAMERA_READ_RT=21
+LimitRTPRIO=21
+# LAMP_EYES_NPU (#8964): YuNet, the face mesh and the face print on the NPU, asked of lamp-npu's
+# /run/lampos-npu/faces.sock, the CPU's for any look, face or check the NPU fails; on, the same line here and in
+# lamp-npu.service, which fetches the models from the Store. Soak B on lamp-6baf: 38 h, 0 looks back on the CPU.
+# Its why and rules are its row in docs/switches.md. `,asd`: Light-ASD's two encoders too (#9821, #9157).
+Environment=LAMP_EYES_NPU=on,mesh,print,asd
+# The one known held through a missed check for 4 s (#4493, both arms passed on lamp-52e6, 30 Oct): without it
+# each miss removed the known file with their face still in view, the voice went cold and named nobody, and
+# their line went to the room (#5522: lamp-29e7, 122 cold lines in 1.5 days).
+Environment=LAMP_FACE_KNOWN_HOLD=on
+# A face turned away and back, on a new passing id, recognised at its first look, not up to 2 s later (#4486), and
+# with the hold above a new id beside the held one's said on humans/faces/tracked as following it (#4885, #5081):
+# the memory owner's call (C65). The name moves to the new id only by a print read as theirs (who::Held::printed).
+Environment=LAMP_FACE_REFOUND=on
+# The sticky identity plan's eyes part (docs/face-recognition-sticky-identity-plan.md, the owner's call on #7933,
+# 20 Nov 01:55): misses, no face and any print on the held face's own or followed id keep the name; only a new id or
+# nobody near for 30 s clears it; another enrolled person takes it only on two looks; someone matched in the last ten
+# minutes is matched again at 0.30 when nobody scores higher. Its why and rules are its row in docs/switches.md.
+Environment=LAMP_FACE_STICKY=on
+# The plan's T5: a poor print on the held face's own unbroken id keeps the name (#7424). Its row in docs/switches.md.
+Environment=LAMP_FACE_KNOWN_ON_ID=on
+# LAMP_FACE_FOLLOW_NEAR_NEW_ID: its why and rules are its row in docs/switches.md (#7933).
+Environment=LAMP_FACE_FOLLOW_NEAR_NEW_ID=on
+# LAMP_SESSION_PERSON: its why and rules are its row in docs/switches.md (the memory owner's "B with 5s", 23 Nov).
+Environment=LAMP_SESSION_PERSON=on
+# LAMP_FACE_TAKEOVER_SCORE: its why and rules are its row in docs/switches.md (#7933).
+Environment=LAMP_FACE_TAKEOVER_SCORE=on
+# LAMP_FACE_MISMATCH_LETS_GO and LAMP_FACE_STRICT_MATCH (#9325, #9440, #9664): another face in a known person's
+# place is let go within seconds, and a name needs a closer match. On since 8 Dec (#9747, the product owner's ask), by
+# its ROW and the first builder's default-on read; #9664's live row on lamp-6baf (7 Dec): a fake in the sitter's place
+# let go in 2 s and never named, the sitter let go once in 20 min.
+# Their why and rules are their rows in docs/switches.md.
+Environment=LAMP_FACE_MISMATCH_LETS_GO=on
+Environment=LAMP_FACE_STRICT_MATCH=on
+# LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
+# lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
+Environment=LAMP_NOTICING_BY_DEFAULT=on
+# LAMP_EYES_MESH_SMALL_SKIP (#9750): acts with #9746's `LAMP_EYES_NPU=on,mesh,print` line above (without the NPU's
+# mesh it does nothing and says nothing): a face under 12 px between the eyes is not meshed on the CPU, which nothing
+# read: lamp-eyes 47% to 17% of a core with the owner side-on at the desk (lamp-6baf, 8 Dec, the same sitting). Its
+# why and rules are its row in docs/switches.md.
+Environment=LAMP_EYES_MESH_SMALL_SKIP=on
+# lamp-seen reads the camera from camera/image (#10152). Its unit keeps
+# eyes-visits.env (`lamp-seen visits`), which sets LAMP_EYES_VISITS=--visits on:
+# humans/familiar, the level of the one at the lamp with no name, face or picture (LAMP_BUS=on above; the first
+# builder's yes on #6543). "-": no file, no visits.
+Environment=LAMP_EYES_VISITS=
+EnvironmentFile=-/run/lampos-seen/eyes-visits.env
+# How the near face seems, on humans/seems for Mood (#1671, #2799): Google's
+# Blendshape V2 from Face Mesh V2's points, both placed by install (models.json). FER+ (`--seems`)
+# never runs here: its training pictures are for research only. Nothing is read without the
+# lamp's kept yes, for everyone it sees, in /var/lib/lampOS/consent/face-expressions.json (privacy-switch.md). The mesh
+# runs on the look, one a look, so the speaking read above reads the lips, and the read takes its
+# points on its own thread, off the look (eyes.md).
+# The full look: the camera at 1280x960. "What do you see" is answered from that size's camera/image
+# frame, which the voice takes itself (#10152); the eyes make no still of their own and write no look
+# file (--full-look-file is gone; an old line's is taken and ignored). On lamp-75c9 the full look cost about 12 ms a
+# look (125 to 137.5 ms, an empty desk; #2791's product half). No sight file either (#10152): every reader of the
+# camera takes camera/image, so the eyes no longer encode and write a 320-across frame each look; --sight-file and
+# --sight-from-look, gone from this line, are taken and ignored on an old one.
+# The camera is taken by its ids on whichever USB port it is (#4074: 3-1.1.4 on lamp-4ace and
+# lamp-52e6, 3-1.3.4 on lamp-a63e and lamp-dbda), found at each open; none or two is refused.
+# A camera that stops opening (#2892, lamp-52e6 after a voice restart) is re-authorized by
+# lamp-eyes-camera.socket's root helper, asked after three failed opens, at most once a minute.
+# A face from the app's photo (#5750, cloud.md and eyes.md, "A face from a photo"): --photo-dir reads the photo
+# lamp-cloud put in /run/lampos-photos (made at boot by lampos.conf) once, removes it, and keeps its one face's print
+# unconfirmed in people.json.from-photos, never named or greeted, until that person says yes at the lamp; no, no
+# answer in that meeting, a forget or 30 days deletes it.
+# camera/image's frame never outlives the eyes (#10152): its folder is tmpfiles', not this unit's runtime folder,
+# so it is emptied after every stop, a crash or a kill included, and again before a start. As lampos, its owner.
+ExecStartPre=-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new
+ExecStopPost=-/usr/bin/rm -f /run/lampos-eyes-image/camera.jpg /run/lampos-eyes-image/camera.jpg.new
+# The runtime folder is kept (RuntimeDirectoryPreserve=yes above, #10243), so it is emptied here as its removal emptied
+# it: after every stop, a crash or a kill included, and again before a start. No frame, full look, known name or socket
+# outlives the run that wrote it. As lampos, its owner.
+ExecStartPre=-/usr/bin/find /run/lampos-eyes -mindepth 1 -delete
+ExecStopPost=-/usr/bin/find /run/lampos-eyes -mindepth 1 -delete
+ExecStart=/opt/lampOS/eyes/current/lamp-eyes --lock-directory /run/lampos-locks/camera --usb 01da:5875 --model /opt/lampOS/eyes/models/face_detection_yunet_2023mar.onnx --recogniser /opt/lampOS/eyes/models/face_recognition_sface_2021dec.onnx --body-socket /run/lampos-body/gaze.sock --people /var/lib/lampos-eyes/people.json --who-socket /run/lampos-eyes/who.sock --known-file /run/lampos-eyes/known --mouth-model /opt/lampOS/eyes/models/face_mesh_v2.onnx --seems-blendshapes /opt/lampOS/eyes/models/face_blendshapes.onnx --full-look 1280x960 --camera-helper /run/lampos-eyes-camera/camera.sock --photo-dir /run/lampos-photos $LAMP_EYES_VISITS
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lamp-eyes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=lampos.target

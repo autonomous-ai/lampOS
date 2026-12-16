@@ -155,7 +155,7 @@ and the older ones are left out. Eight exchanges at their longest and the
 note take 5,933–5,985 bytes, twelve about 8,800. With the file lamp-4ace runs
 (10,180 bytes on 18 Oct, #1549) the room is 6,036 bytes with a plain time
 line (168) and every function, so eight fit at the longest and the four
-older are left out; with lamp-4ace's `LAMP_CLOCK=on` time line (222–228
+older are left out; with lamp-4ace's `PAI_CLOCK=on` time line (222–228
 bytes) it is 5,976–5,982, so the eighth may be left out too. Shorter
 exchanges fit more of the twelve. The line of what it can't do takes 188 bytes for the light alone,
 236 for the light and the volume, and 278 with the reminders too.
@@ -165,7 +165,7 @@ exchanges fit more of the twelve. The line of what it can't do takes 188 bytes f
 The provider worker also asks for a new session itself
 (`crates/voice/src/provider_worker.rs`, `RENEW_AFTER_UNANSWERED`): when eight
 requests in a row have gone unanswered it asks the connection to end at its
-next idle moment (`InputSender::renew_when_idle` in `lamp-gemini`, the same
+next idle moment (`InputSender::renew_when_idle` in `pai-gemini`, the same
 clean boundary as an announced close: an answer in progress finishes
 first), at most once in fifteen minutes. The thread above is what makes
 this cheap: whatever the lamp and a person said in the last ten minutes
@@ -233,7 +233,7 @@ id is not read back. Forgetting still drops every thread. With nobody ever
 known everything is the room's and nothing here changes
 (`thread::tests::with_nobody_ever_known_nothing_changes`).
 
-With `LAMP_CONVERSATION_ROOM_LINES_TOLD=on` (#4339, the second route), a
+With `PAI_CONVERSATION_ROOM_LINES_TOLD=on` (#4339, the second route), a
 known person's turn is also given the room's exchanges of the same
 conversation, marked as said in the room (`(said in the room)` before the
 words, or a system note when there are none): one conversation split line by
@@ -246,7 +246,7 @@ count. Within the chat's 12 exchanges and 600 s
 (`thread::Thread::recent_with_room_lines`,
 `thread::tests::room_lines_told_to_a_person_are_their_conversations_only`).
 A room's exchange whose line kept or corrected a thing in their memory by
-the one-face rule (`LAMP_PERSON_SCOPE_ONE_FACE`, `Thread::kept_for`) is
+the one-face rule (`PAI_PERSON_SCOPE_ONE_FACE`, `Thread::kept_for`) is
 given to their later turns too, marked the same, whatever conversation it
 was in, so their history is never older than their memory (lamp-06c1, 5 Nov,
 the bike lock;
@@ -257,7 +257,7 @@ running note stay the scope's own ([memory.md](memory.md)). Part of the
 spoke it is told to the person's turn too, marked, since it was said aloud
 beside them; it never enters their running note or saved memory.
 
-With `LAMP_CONVERSATION_LAMP_LINES_TOLD=on` (#9364, the second route), a
+With `PAI_CONVERSATION_LAMP_LINES_TOLD=on` (#9364, the second route), a
 known person's turn is also given the lines the lamp began itself: the
 answer to a written note (a skill's say such as a wellbeing nudge, a
 reminder, task news), which the scoped context keeps as the room's
@@ -269,16 +269,16 @@ product owner, 2 Dec). Its note is never told this way: it says more than
 was said and may be another person's (task news holds the agent's answer, a
 reminder its text; the fifth reader's HOLD on #9392). A reminder's note is
 told in full to its creator's turn alone, when the reminder rows
-(`LAMP_SERVICE_RECORDS_REMINDERS`) followed who set it
+(`PAI_SERVICE_RECORDS_REMINDERS`) followed who set it
 (`reminder_rows::creator`, kept as `Thread::kept_for`); the rest are tied
 to no one, so every turn gets their words only. Inside the person's own
-conversation (`LAMP_CONVERSATION_ROOM_LINES_TOLD`) such a line is still its
+conversation (`PAI_CONVERSATION_ROOM_LINES_TOLD`) such a line is still its
 words only (the Reviewer-lead's HOLD on #9392); the conversation's other
 room lines are told as before, notes with them.
 A reminder said and an agent's answer said as an add-on's quoted line are
 kept as the lamp's own lines too, their words their note (`keep_written`);
 off, a quoted line is kept for no turn, as before (#2675).
-With `LAMP_LAMP_LINES_OWNER` on too (#9373), a line it admits in the
+With `PAI_LAMP_LINES_OWNER` on too (#9373), a line it admits in the
 owner's scope is the owner's own exchange, not the room's: its note is kept
 under the same scope as its answer, it is told to the owner's turn once as
 their own, and to no other turn; a reminder there keeps its note only when
@@ -288,9 +288,9 @@ scope's own (`thread::RoomTold`, `Thread::recent_told_after_note`,
 `thread::tests::the_lamps_own_lines_are_told_to_a_known_persons_turn`,
 `thread::tests::a_line_the_lamp_began_is_told_to_another_person_as_its_words_only`).
 
-## A line soon after the lamp's words (`LAMP_FOLLOWS_ON`)
+## A line soon after the lamp's words (`PAI_FOLLOWS_ON`)
 
-Off unless `LAMP_FOLLOWS_ON=on` in the voice's environment (#829, the
+Off unless `PAI_FOLLOWS_ON=on` in the voice's environment (#829, the
 first builder at 09:01 on 17 October 2026).
 
 On lamp-4ace at 08:58, in a quiet room with one person, "Hey Lamp, what is
@@ -325,7 +325,7 @@ session trace's `input_admitted`).
   ahead by the queued audio. Only a reply that played to its end starts the
   clock; one cut off never does.
 - **After a Stop that cut the lamp's speech** (a hand, the head, or a stop
-  word said over it with `LAMP_STOP_WORDS`) the clock is cleared, so
+  word said over it with `PAI_STOP_WORDS`) the clock is cleared, so
   nothing said next is marked from an earlier answer. The first line
   after the Stop is told the lamp's words are over (`STOPPED_NOTE`)
   instead.
@@ -367,7 +367,7 @@ Not exercised through the loop: a line begun over a sound sent on (it's
 `takes_over`'s case, pinned in the rule's own test), and the clock cleared
 at a Stop (the early-end harness has no hand, head or stop word).
 
-## A long conversation's running note (`LAMP_CONVERSATION_SUMMARY`)
+## A long conversation's running note (`PAI_CONVERSATION_SUMMARY`)
 
 A turn on the second route is told only its scope's last few exchanges:
 the thread keeps 8 a scope, and the chat is given the last of them from the
@@ -376,7 +376,7 @@ rules the lamp said there was no quiz, and a budget said 14 exchanges back
 was gone. That is #449's defect 4 on V1: the opening turn with an
 activity's rules fell out of what the model was shown.
 
-With `LAMP_CONVERSATION_SUMMARY=on` (on in the product unit; the second
+With `PAI_CONVERSATION_SUMMARY=on` (on in the product unit; the second
 route only), `crates/voice/src/conversation_summary.rs` keeps a running
 note of each scope's conversation:
 
@@ -437,7 +437,7 @@ note of each scope's conversation:
   (`conversation_summary::tests::a_batch_dropped_with_the_queue_full_still_reaches_the_talk_note`).
   A scope still busy at its next batch gives them back again; an exchange
   the thread drops meanwhile (its oldest, once a scope holds 12) is lost
-  from the note as before. With `LAMP_MEMORY_OBSERVE_FOLDS`, a batch goes
+  from the note as before. With `PAI_MEMORY_OBSERVE_FOLDS`, a batch goes
   to the observation pass only once the summary's thread took it, so a
   batch given back uses up no fold
   (`conversation_summary::tests::a_batch_given_back_is_handed_to_the_observation_pass_only_once_taken`).
@@ -445,9 +445,9 @@ note of each scope's conversation:
 It costs one DeepSeek call per batch, off the turn's path, and up to about
 6.5 KB more in a turn's prompt once a conversation has a note.
 
-With `LAMP_MEMORY_OBSERVE_FOLDS=on` too (off unless set, on in the product
+With `PAI_MEMORY_OBSERVE_FOLDS=on` too (off unless set, on in the product
 with the memory stack, #9390; beside
-`LAMP_MEMORY_OBSERVE`; #9399), each batch's exchanges also go once to the
+`PAI_MEMORY_OBSERVE`; #9399), each batch's exchanges also go once to the
 memory's observation pass as the batch is handed on
 (`crate::remember::folded`): the memory writer's thread sends those of its
 conversation going on not observed before, at most one call a batch and 6 a
@@ -456,10 +456,10 @@ conversation, and the conversation's end sends only the rest
 is never in a batch, so never in one of these either; a forget said in the
 talk closes every job of it unsent, as the end's.
 
-### Told once: after the note, not again as history (`LAMP_HISTORY_AFTER_NOTE`)
+### Told once: after the note, not again as history (`PAI_HISTORY_AFTER_NOTE`)
 
-With `LAMP_HISTORY_AFTER_NOTE=on` too (on in the product unit, beside
-`LAMP_HISTORY_SAID_ONCE`; #6218, C131), the
+With `PAI_HISTORY_AFTER_NOTE=on` too (on in the product unit, beside
+`PAI_HISTORY_SAID_ONCE`; #6218, C131), the
 exchanges a stored note holds are told in it alone, not again as the
 thread's lines and the chat's history. Off, a given exchange stays in both
 until the thread drops it, so a turn is told the same talk twice: in the
@@ -489,7 +489,7 @@ note and word for word.
 - **The same window, less the folded.** The thread's lines and the
   history choose the same newest exchanges as with the switch off; the
   folded ones then leave, with their kept calls. The room's lines told to
-  a person's turn (`LAMP_CONVERSATION_ROOM_LINES_TOLD`) stay: the room's
+  a person's turn (`PAI_CONVERSATION_ROOM_LINES_TOLD`) stay: the room's
   note is never told there. A withheld name is taken out as before.
 - **Not in the file.** The mark is never written to the thread file: the
   note lives in the worker's memory alone, so a thread read back after a
@@ -519,7 +519,7 @@ as that conversation's **talk note** (`talk_note`, memory-days.md):
   can be recalled themselves. Nothing is kept after a forget since the
   conversation began, and nothing for a conversation every exchange of
   which was forgotten, or one that overflowed the 64 sources or lost an
-  exchange. With `LAMP_MEMORY_PERSONAL_NEEDS_FACE=on` a room conversation
+  exchange. With `PAI_MEMORY_PERSONAL_NEEDS_FACE=on` a room conversation
   keeps none: one nobody known was seen in keeps nothing
   (`needs_face::observes`, reviewer-three's P1 on #4479).
 - **How long.** Until forgotten: it never expires.
@@ -561,7 +561,7 @@ By itself the thread lives in the provider worker's memory and nowhere
 else, and a restart of the service forgets it. The transcripts it is built
 from are the ones the service already records in its session trace.
 
-A service can also be given a file for it (`LAMP_THREAD_FILE` in its
+A service can also be given a file for it (`PAI_THREAD_FILE` in its
 environment, `--thread-file` to the provider worker). Then the same few
 exchanges are written there within a second of an answer growing, whole and
 readable by the service's user only, and read back when the service starts:
@@ -608,7 +608,7 @@ does not erase that talk when it comes back, and is told it:
   word did not say why the lamp forgot. The set-aside file is never told to
   a session and `forget` does not reach it, but its words stay in `/run`
   until the next reboot, where before the next turn wrote over them; the
-  reset removes it with the voice's whole `/run/lampos-voice`, not by name:
+  reset removes it with the voice's whole `/run/pai-voice`, not by name:
   a product reset that starts setup in place empties that folder
   (`reset::VOLATILE`, setup.md "The reset", #4500), and a reboot empties
   `/run`.

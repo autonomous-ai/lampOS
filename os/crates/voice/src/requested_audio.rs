@@ -10,7 +10,7 @@ use std::path::Path;
 mod runtime;
 pub(crate) use runtime::{Service, Ticket};
 
-pub const ENVIRONMENT: &str = "LAMP_REQUESTED_AUDIO";
+pub const ENVIRONMENT: &str = "PAI_REQUESTED_AUDIO";
 pub const FLAG: &str = "--requested-audio";
 pub const MOST_FRAMES: u32 = crate::say::SOUND_RATE * 60;
 pub const MOST_BYTES: u64 = 44 + 2 * MOST_FRAMES as u64 + 4_096;
@@ -20,7 +20,7 @@ pub fn enabled(value: Option<&str>) -> bool {
 }
 
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

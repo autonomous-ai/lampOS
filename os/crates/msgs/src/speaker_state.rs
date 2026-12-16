@@ -25,7 +25,7 @@ pub struct SpeakerState {
 }
 
 impl SpeakerState {
-    pub const TYPE: &str = "lamp_msgs/SpeakerState";
+    pub const TYPE: &str = "pai_msgs/SpeakerState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "speaker/state";
     pub const SOURCE: &str = "actions";
@@ -103,11 +103,11 @@ pub fn speaker_state_topics() -> Vec<(&'static str, Declaration)> {
 
 /// The speaker's volume as the person and every caller see it
 /// (`speaker/volume`): `volume` is 0 to 100 of what the lamp allows (its
-/// ceiling), as the app's slider and lamp-control's `volume` op set it, and
-/// `muted` is a volume of nothing. lamp-actions, the only writer of the
+/// ceiling), as the app's slider and pai-control's `volume` op set it, and
+/// `muted` is a volume of nothing. pai-actions, the only writer of the
 /// speaker's control, says it once it starts and after each change it makes,
 /// asked by the voice, the app or a paired computer, so a reader such as
-/// lamp-control's `volume.changed` sees every change without reading the
+/// pai-control's `volume.changed` sees every change without reading the
 /// mixer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpeakerVolume {
@@ -116,7 +116,7 @@ pub struct SpeakerVolume {
 }
 
 impl SpeakerVolume {
-    pub const TYPE: &str = "lamp_msgs/SpeakerVolume";
+    pub const TYPE: &str = "pai_msgs/SpeakerVolume";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "speaker/volume";
     pub const SOURCE: &str = "actions";

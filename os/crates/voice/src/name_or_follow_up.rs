@@ -1,6 +1,6 @@
 //! With people talking at a desk, a line is the lamp's only by its name, a
 //! tap, its words calling the lamp, or a follow-up said soon after the lamp
-//! spoke: off unless `LAMP_NAME_OR_FOLLOW_UP=on`, on both voice routes.
+//! spoke: off unless `PAI_NAME_OR_FOLLOW_UP=on`, on both voice routes.
 //!
 //! Why: at the owner's desk on lamp-4ace on 22 October, the owner talked
 //! to a colleague and the lamp kept answering. Of its 18 answers, its
@@ -19,7 +19,7 @@
 //! (`room_told::Room::Busy`):
 //! - A face turned to the lamp is never a reason on its own
 //!   (`attention::Attention::face_shows`). It still confirms the lamp's name
-//!   heard: `LAMP_NAME_SECOND_SIGN`'s second sign, the strict busy form's
+//!   heard: `PAI_NAME_SECOND_SIGN`'s second sign, the strict busy form's
 //!   name heard with someone turned, and a short sound with the name.
 //! - A line is in the conversation going on when it began while the lamp's
 //!   own words played or within [`FOLLOW_UP_FOR`] of their end, however long

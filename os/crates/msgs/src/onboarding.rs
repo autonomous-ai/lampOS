@@ -46,7 +46,7 @@ pub struct OnboardingPending {
     /// When the setup walk's done line finished playing, in Unix ms, as committed
     /// in its progress file: kept through a redo, gone after a factory reset,
     /// and absent for a walk set up before it was dated or not yet ended.
-    /// lamp-cloud tells the app once from it (`onboarding.done`).
+    /// pai-cloud tells the app once from it (`onboarding.done`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done_at_unix_ms: Option<u64>,
     /// This walk's id (#5979): when it began, in Unix ms, as committed in
@@ -57,18 +57,18 @@ pub struct OnboardingPending {
     pub walk_id: Option<u64>,
     /// The walk's steps that ended this walk, of `where_you_sit`,
     /// `who_you_are`, `touch` and `how_you_sound` only (and `try_skill` and
-    /// `make_skill` with `walk_steps`), in the order they ended. lamp-cloud tells the app each once (`onboarding.step`).
+    /// `make_skill` with `walk_steps`), in the order they ended. pai-cloud tells the app each once (`onboarding.step`).
     /// Empty from an older voice.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps_ended: Vec<OnboardingStepEnded>,
-    /// The walk Lamp leads by voice (#8871, `LAMP_ONBOARDING_WALK_V2` on in
+    /// The walk Lamp leads by voice (#8871, `PAI_ONBOARDING_WALK_V2` on in
     /// the voice): its steps after Wi-Fi, in order, the ones this lamp
     /// offers. With it, `steps_ended` holds them all and a step left for
     /// later says `later`. Empty with the switch off, and from an older voice.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub walk_steps: Vec<String>,
     /// The walk step Lamp is asking now, or about to ask, and when it was
-    /// first asked in Unix ms (#8871, with `walk_steps` only): lamp-cloud
+    /// first asked in Unix ms (#8871, with `walk_steps` only): pai-cloud
     /// tells the app once as `onboarding.step` with `outcome` `asked`, so
     /// the phone moves on before Lamp's first line. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -103,7 +103,7 @@ pub struct OnboardingStepEnded {
     pub step: String,
     pub outcome: String,
     pub at: u64,
-    /// An `asked` step's tries ([`OnboardingStepAsked::tries`]): lamp-cloud
+    /// An `asked` step's tries ([`OnboardingStepAsked::tries`]): pai-cloud
     /// only, never on the heartbeat's ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tries: Option<OnboardingTries>,
@@ -111,7 +111,7 @@ pub struct OnboardingStepEnded {
 
 impl OnboardingPending {
     pub const TOPIC: &'static str = "onboarding/pending";
-    pub const TYPE: &'static str = "lamp_msgs/OnboardingPending";
+    pub const TYPE: &'static str = "pai_msgs/OnboardingPending";
     pub const VERSION: u32 = 1;
 
     pub fn declaration() -> Declaration {
@@ -140,7 +140,7 @@ impl OnboardingPending {
 }
 
 /// The setup walk's steps, by the names its file keeps each outcome under
-/// (`steps` in `/var/lib/lampOS/voice/onboarding/progress.json`): the
+/// (`steps` in `/var/lib/pai/voice/onboarding/progress.json`): the
 /// voice's `Step::IDS`, and how lamp-update tells a walk under way (#3689).
 /// The same nine since the 7071 image; not walk order.
 pub const ONBOARDING_STEPS: [&str; 9] = [
@@ -155,11 +155,11 @@ pub const ONBOARDING_STEPS: [&str; 9] = [
     "preferences",
 ];
 
-/// The first update after a setup (#6284, `LAMP_FIRST_UPDATE`): setup writes
+/// The first update after a setup (#6284, `PAI_FIRST_UPDATE`): setup writes
 /// this file with its marker, as `{"at_unix_ms": <ms>}`; lamp-update starts a
 /// round at once while it is there and removes it when that round ends; the
 /// voice holds the walk's beginning while it is there.
-pub const FIRST_UPDATE_FILE: &str = "/var/lib/lampos-setup/first-update";
+pub const FIRST_UPDATE_FILE: &str = "/var/lib/pai-setup/first-update";
 
 /// How long a first update may hold the walk, from the file's `at_unix_ms`
 /// (the product's call on #6284: 10 minutes, raised to 20 on 11 Nov after

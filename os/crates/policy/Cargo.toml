@@ -12,7 +12,7 @@ publish.workspace = true
 # writes down what it would do, and nothing acts on it. Its own process: with
 # it gone the lamp talks on as before (docs/policy.md).
 [[bin]]
-name = "lamp-policy"
+name = "pai-policy"
 path = "src/main.rs"
 
 [dependencies]

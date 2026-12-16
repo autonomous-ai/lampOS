@@ -34,7 +34,7 @@ pub const SWITCH: &str = "LAMP_UPDATE_IMAGE";
 pub const PROFILE: &str = "/etc/autonomous/hardware-profile";
 pub const STANDARD: &str = "standard";
 /// The speaker's level unit: started once when written.
-pub const SPEAKER_UNIT: &str = "lamp-cmedia-speaker.service";
+pub const SPEAKER_UNIT: &str = "pai-cmedia-speaker.service";
 /// ALSA's configuration: read by the voice when it opens its devices.
 pub const ASOUND: &str = "/etc/asound.conf";
 /// journald's drop-in: read at the next boot, never by a restart.
@@ -82,7 +82,7 @@ pub fn for_variant(
 
 /// The part a written file restarts, if any.
 pub fn restarts(path: &str) -> Option<&'static str> {
-    (path == ASOUND).then_some("lamp-voice.service")
+    (path == ASOUND).then_some("pai-voice.service")
 }
 
 /// What is run once these of the image's files are written or put back, in
@@ -100,9 +100,12 @@ pub fn after(paths: &[String]) -> Vec<(Vec<String>, bool)> {
             false,
         ));
     }
-    if has(&|path| path == format!("{UNITS}{SPEAKER_UNIT}")) {
+    for speaker in [SPEAKER_UNIT, "lamp-cmedia-speaker.service"] {
+        if !has(&|path| path == format!("{UNITS}{speaker}")) {
+            continue;
+        }
         commands.push((
-            vec!["systemctl".into(), "start".into(), SPEAKER_UNIT.into()],
+            vec!["systemctl".into(), "start".into(), speaker.into()],
             true,
         ));
     }
@@ -237,8 +240,19 @@ mod tests {
                 .find(|file| file.variant == variant && file.path == path)
                 .unwrap_or_else(|| panic!("{path} of {variant}"))
         };
-        let standard = of(STANDARD, "/etc/systemd/system/lamp-cmedia-speaker.service");
-        let pro = of("pro", "/etc/systemd/system/lamp-cmedia-speaker.service");
+        let wants = format!("ENV{{SYSTEMD_WANTS}}+=\"{SPEAKER_UNIT}\"");
+        for variant in shipped().keys() {
+            let rule = of(variant, "/etc/udev/rules.d/99-lamp-device.rules");
+            assert!(
+                rule.text
+                    .lines()
+                    .any(|line| line.starts_with("SUBSYSTEM==\"sound\"") && line.contains(&wants)),
+                "{variant} must start {SPEAKER_UNIT} when the C-Media card returns"
+            );
+            of(variant, &format!("/etc/systemd/system/{SPEAKER_UNIT}"));
+        }
+        let standard = of(STANDARD, "/etc/systemd/system/pai-cmedia-speaker.service");
+        let pro = of("pro", "/etc/systemd/system/pai-cmedia-speaker.service");
         assert!(
             standard.text.contains("sset Speaker 9"),
             "{}",
@@ -329,13 +343,13 @@ mod tests {
         assert_eq!(
             commands(&[
                 "/etc/udev/rules.d/99-lamp-device.rules",
-                "/etc/systemd/system/lamp-cmedia-speaker.service",
+                "/etc/systemd/system/pai-cmedia-speaker.service",
             ]),
             [
                 ("systemctl daemon-reload".to_owned(), false),
                 ("udevadm control --reload".to_owned(), false),
                 (
-                    "systemctl start lamp-cmedia-speaker.service".to_owned(),
+                    "systemctl start pai-cmedia-speaker.service".to_owned(),
                     true
                 ),
             ]
@@ -345,7 +359,7 @@ mod tests {
             [("systemctl daemon-reload".to_owned(), false)]
         );
         assert!(commands(&[ASOUND]).is_empty());
-        assert_eq!(restarts(ASOUND), Some("lamp-voice.service"));
+        assert_eq!(restarts(ASOUND), Some("pai-voice.service"));
         assert_eq!(restarts("/etc/udev/rules.d/99-lamp-device.rules"), None);
     }
 }

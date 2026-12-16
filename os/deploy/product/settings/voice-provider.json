@@ -4,5 +4,5 @@
   "voice": "Kore",
   "thinking_budget": 0,
   "resumption": "off",
-  "credential_file": "/etc/lampOS/voice/credential"
+  "credential_file": "/etc/pai/voice/credential"
 }

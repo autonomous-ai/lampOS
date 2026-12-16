@@ -234,7 +234,7 @@ mod tests {
             0xff, 0x00, 0xff, 0x00, 0x81, 0xff, 0x00, 0xff, 0x00, 0x81, 0xff, 0x00, 0xff, 0x00,
             0xff, 0x81, 0xff, 0x00,
         ];
-        // The straight decode fails at word 1, as lamp-air did there.
+        // The straight decode fails at word 1, as pai-air did there.
         assert_eq!(words(&read[..48]).unwrap_err(), "word 0 fails its CRC");
         let filled = words_among_filler(&read, 12).unwrap();
         assert_eq!(text(&filled.words), "SEN63C");

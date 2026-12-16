@@ -35,7 +35,7 @@ use crate::faces::Face;
 
 /// The one place recordings are written: inside the eyes' state folder,
 /// which a reset wipes: the product's reset plan names this folder (#9325).
-pub const DIR: &str = "/var/lib/lampos-eyes/record";
+pub const DIR: &str = "/var/lib/pai-eyes/record";
 /// A recording stops by itself after this long.
 pub const MOST_SECONDS: u64 = 90 * 60;
 /// Or once its frames and lines come to this many bytes.
@@ -291,7 +291,7 @@ impl Recorder {
     fn stop(&mut self, why: &'static str) {
         if self.stopped.is_none() {
             eprintln!(
-                "lamp-eyes: recording stopped, {why}: {} looks, {} dropped, in {}",
+                "pai-eyes: recording stopped, {why}: {} looks, {} dropped, in {}",
                 self.looks,
                 self.dropped,
                 self.folder.display()
@@ -334,7 +334,7 @@ fn write_all(items: mpsc::Receiver<Item>, lines: fs::File, bytes: &AtomicU64, fa
                 bytes.fetch_add(count as u64, Ordering::Relaxed);
             }
             Err(error) => {
-                eprintln!("lamp-eyes: recording write failed: {error}");
+                eprintln!("pai-eyes: recording write failed: {error}");
                 failed.store(true, Ordering::Relaxed);
                 return;
             }

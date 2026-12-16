@@ -1,5 +1,5 @@
 //! What changed in the Days entries, for the tiered store's mirror (#4746,
-//! `LAMP_MEMORY_TIERS`). Temporary triggers on the owning connection write
+//! `PAI_MEMORY_TIERS`). Temporary triggers on the owning connection write
 //! each added, removed or moved exchange and kept thing to a temporary
 //! table, in the same transaction as the change: a change rolled back is
 //! never told, and every removal (a forget of any kind, the forgotten-source

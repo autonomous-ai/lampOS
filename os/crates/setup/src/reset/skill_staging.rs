@@ -52,7 +52,7 @@ mod tests {
             ".install-desk-tutor-12345678901",
             ".installer-desk-tutor-4242",
             ".removed-../x-1",
-            ".lamp-skills.lock",
+            ".pai-skills.lock",
         ] {
             assert!(!left_by_a_run(name), "{name}");
         }

@@ -190,7 +190,7 @@ fn the_directory_and_all_created_files_are_private() {
 
 #[test]
 fn exclusive_ownership_blocks_another_process_and_is_released_on_drop() {
-    const CHILD: &str = "LAMP_TASKS_STORAGE_LOCK_CHILD";
+    const CHILD: &str = "PAI_TASKS_STORAGE_LOCK_CHILD";
     if let Some(path) = std::env::var_os(CHILD) {
         assert_eq!(
             Store::open(Path::new(&path)).err().unwrap().kind(),
@@ -749,7 +749,7 @@ fn orphan_journals_never_authorize_a_new_empty_database() {
 
 #[test]
 fn interrupted_transaction_recovers_the_last_committed_snapshot() {
-    const CHILD: &str = "LAMP_TASKS_STORAGE_CRASH_CHILD";
+    const CHILD: &str = "PAI_TASKS_STORAGE_CRASH_CHILD";
     if let Some(path) = std::env::var_os(CHILD) {
         let db = Connection::open(Path::new(&path).join(DATABASE)).unwrap();
         db.execute_batch("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA cache_size=2; PRAGMA cache_spill=ON; BEGIN IMMEDIATE;").unwrap();

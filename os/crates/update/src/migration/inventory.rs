@@ -1,0 +1,221 @@
+//! Guard against unclassified stores before using the shared private inventory.
+use crate::private_stores::{self, Plan};
+use std::{fs, path::Path};
+
+pub fn inspect(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
+    let plan = Plan::inspect(root, secret)?;
+    let bad = "unclassified private store";
+    for prefix in ["var/lib", "var/lib/lampOS"] {
+        let entries = match fs::read_dir(root.join(prefix)) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Err(bad.into()),
+        };
+        for entry in entries {
+            let name = entry.map_err(|_| bad)?.file_name();
+            if prefix == "var/lib" && name.as_encoded_bytes().starts_with(b"lampapp-") {
+                let name = name.to_str().ok_or(bad)?;
+                let source = format!("var/lib/private/{name}");
+                let alias = fs::read_link(root.join(prefix).join(name)).map_err(|_| bad)?;
+                if !plan.paths().any(|(old, _)| old == source)
+                    || !(alias == Path::new(&format!("private/{name}"))
+                        || alias == Path::new(&format!("/{source}")))
+                {
+                    return Err(bad.into());
+                }
+                continue;
+            }
+            if prefix == "var/lib" && !name.as_encoded_bytes().starts_with(b"lampos-") {
+                continue;
+            }
+            let name = name.to_str().ok_or(bad)?;
+            if matches!(name, "lampos-update" | "lampos-npu" | "lampos-phonon")
+                && prefix == "var/lib"
+            {
+                continue;
+            }
+            if !private_stores::classified(&format!("{prefix}/{name}")) {
+                return Err(bad.into());
+            }
+        }
+    }
+    Ok(plan)
+}
+
+/// Both consumers default to PAI_SKILLS_STORE=on. Only the offline copy
+/// carries the original file, so a direct install cannot preserve either off.
+pub(crate) fn check_store(root: &Path, copies_file: bool) -> Result<(), String> {
+    let why = "verify Store settings before switching cloud and skills management";
+    let bytes = match crate::regular_file::read(&root.join("etc/lampOS/skills/store.env"), 65536) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(why.into()),
+    };
+    let text = std::str::from_utf8(&bytes).map_err(|_| why)?;
+    let mut settings = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with(';'));
+    let safe = match settings.next() {
+        Some("LAMP_SKILLS_STORE=on" | "PAI_SKILLS_STORE=on") => true,
+        Some("PAI_SKILLS_STORE=off") => copies_file,
+        _ => false,
+    };
+    if !safe || settings.next().is_some() {
+        return Err(why.into());
+    }
+    Ok(())
+}
+
+pub fn preflight(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
+    let plan = inspect(root, secret)?;
+    check_store(root, true)?;
+    for (old, _) in plan.paths() {
+        match old {
+            "etc/lampOS/robot.toml" | "etc/lampOS/ROBOT.md" => {
+                pai_robot_file::RobotFile::read(&root.join("etc/lampOS/robot.toml"))
+                    .map_err(|_| "invalid legacy robot profile pair")?;
+            }
+            "etc/lampOS/sysstat-on" | "etc/lampOS/skills/store-key.pub"
+                if !root.join(old).is_file() =>
+            {
+                return Err("invalid legacy configuration file".into());
+            }
+            _ => (),
+        }
+    }
+    private_stores::empty_destination(root)?;
+    Ok(plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs::{create_dir_all, write},
+        os::unix::fs::symlink,
+    };
+
+    fn fixture() -> (tempfile::TempDir, std::path::PathBuf) {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        create_dir_all(root.join("var/lib")).unwrap();
+        (tmp, root)
+    }
+
+    #[test]
+    fn store_conflicts_stop_before_either_consumer_can_enable_installs() {
+        let (_tmp, root) = fixture();
+        let dir = root.join("etc/lampOS/skills");
+        create_dir_all(&dir).unwrap();
+        write(dir.join("store-key.pub"), b"factory").unwrap();
+        for text in [
+            "LAMP_SKILLS_STORE=off",
+            "LAMP_SKILLS_STORE=off\nPAI_SKILLS_STORE=on",
+            "LAMP_SKILLS_STORE='off'",
+            "PAI_SKILLS_STORE=off\nPAI_SKILLS_STORE=on",
+        ] {
+            write(dir.join("store.env"), text).unwrap();
+            assert!(preflight(&root, &[1; 32]).is_err_and(|e| e.contains("Store")));
+        }
+        for text in ["# product\nLAMP_SKILLS_STORE=on\n", "PAI_SKILLS_STORE=off"] {
+            write(dir.join("store.env"), text).unwrap();
+            let plan = preflight(&root, &[1; 32]).unwrap();
+            assert!(
+                plan.paths()
+                    .any(|(_, new)| new == "etc/pai/skills/store-key.pub")
+            );
+        }
+    }
+
+    #[test]
+    fn present_stores_only_with_one_root_per_tree_and_the_old_backup_untouched() {
+        let (_tmp, root) = fixture();
+        let lib = root.join("var/lib");
+        for dir in [
+            "lampos-memory",
+            "lampos-update",
+            "lampOS/voice/mute",
+            "lampOS/skills",
+            "lampos-skills-state",
+            "lampos-npu",
+            "lampos-phonon",
+            "systemd",
+        ] {
+            create_dir_all(lib.join(dir)).unwrap();
+        }
+        write(lib.join("lampos-update/state.json"), b"old").unwrap();
+        write(lib.join("lampOS/voice/mute/record.json"), b"old").unwrap();
+        let plan = preflight(&root, &[7; 32]).unwrap();
+        assert_eq!(
+            plan.paths().collect::<Vec<_>>(),
+            [
+                ("var/lib/lampOS/skills", "var/lib/pai/skills"),
+                ("var/lib/lampOS/voice", "var/lib/pai/voice"),
+                ("var/lib/lampos-memory", "var/lib/pai-memory"),
+                ("var/lib/lampos-skills-state", "var/lib/pai-skills-state"),
+            ]
+        );
+        assert!(lib.join("lampOS/voice/mute/record.json").exists());
+        assert!(!lib.join("pai").exists());
+    }
+
+    #[test]
+    fn unknown_store_or_invalid_dynamic_name_blocks_the_whole_plan() {
+        for path in [
+            "lampos-unclassified",
+            "lampOS/.private",
+            "private/lampapp-INVALID",
+        ] {
+            let (_tmp, root) = fixture();
+            create_dir_all(root.join("var/lib/lampos-memory")).unwrap();
+            create_dir_all(root.join("var/lib").join(path)).unwrap();
+            assert!(!preflight(&root, &[7; 32]).err().unwrap().contains(path));
+        }
+    }
+
+    #[test]
+    fn only_the_service_managers_public_alias_can_point_to_an_app() {
+        let (_tmp, root) = fixture();
+        let link = root.join("var/lib/lampapp-calendar");
+        symlink("private/lampapp-calendar", &link).unwrap();
+        assert!(preflight(&root, &[3; 32]).is_err());
+        create_dir_all(root.join("var/lib/private/lampapp-calendar")).unwrap();
+        assert!(preflight(&root, &[3; 32]).is_ok());
+        symlink(
+            "private/lampapp-calendar",
+            root.join("var/lib/lampapp-other"),
+        )
+        .unwrap();
+        assert!(preflight(&root, &[3; 32]).is_err());
+    }
+
+    #[test]
+    fn no_link_can_stand_in_for_a_store_or_its_parent_or_child() {
+        for path in [
+            "lampos-memory",
+            "lampOS",
+            "lampOS/voice",
+            "lampOS/voice/nested",
+            "pai",
+            "pai-memory",
+        ] {
+            let (_tmp, root) = fixture();
+            let link = root.join("var/lib").join(path);
+            create_dir_all(link.parent().unwrap()).unwrap();
+            symlink(&root, link).unwrap();
+            assert!(preflight(&root, &[7; 32]).is_err());
+        }
+    }
+
+    #[test]
+    fn an_existing_destination_is_never_assumed_to_be_ours() {
+        for path in ["pai/voice", "pai-memory"] {
+            let (_tmp, root) = fixture();
+            create_dir_all(root.join("var/lib/lampOS/voice")).unwrap();
+            create_dir_all(root.join("var/lib/lampos-memory")).unwrap();
+            create_dir_all(root.join("var/lib").join(path)).unwrap();
+            assert!(preflight(&root, &[7; 32]).is_err());
+        }
+    }
+}

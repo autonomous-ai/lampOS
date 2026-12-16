@@ -1,19 +1,19 @@
 //! Hermes's API gateway on the lamp (Hermes direct; docs/install.md,
 //! "Hermes on the lamp"): [`UNIT`] runs `hermes gateway run` with only its
 //! `api_server` platform, on loopback ([`HOST`]:[`PORT`]) with a key of its
-//! own ([`KEY`]), so lamp-tasks hands the lamp's own tasks to one kept
+//! own ([`KEY`]), so pai-tasks hands the lamp's own tasks to one kept
 //! Hermes session over the Runs API instead of a Harness pane per task.
 //! The counterpart of OpenClaw's gateway
 //! ([`crate::openclaw_install::UNIT`]), in Hermes's own namespace and user.
 //!
 //! **Behind [`SWITCH`].** `LAMP_HERMES_GATEWAY=on` exactly, in lamp-update's
 //! environment or the carried `/etc/lampOS/update.env`, on in the product
-//! by that file (lamp-tasks speaks to it directly). Off, nothing of this is written,
+//! by that file (pai-tasks speaks to it directly). Off, nothing of this is written,
 //! and a unit an earlier round wrote is disabled, stopped and taken out
 //! ([`after_round_off`]).
 //!
 //! **One agent gateway per lamp.** With the switch on, the gateway is
-//! enabled and started only while lamp-tasks says Hermes is the lamp's
+//! enabled and started only while pai-tasks says Hermes is the lamp's
 //! default agent ([`gateway_wanted`]), disabled and stopped while it says
 //! another; unknown, it is left as it is. A round looks once, and `serve`
 //! every [`crate::openclaw_install::KEEP_EVERY`] between rounds
@@ -29,9 +29,9 @@
 //! `HERMES_HOME` Hermes's own ([`crate::hermes_install::HERMES_HOME`]).
 //! [`NS`] is Hermes's namespace script ([`crate::hermes_install::ns_text`],
 //! the same allow-list and switches) with [`NS_EDITS`]: the ids read from
-//! the namespace's own maps; lamp-cloud's forwarder token and the gateway's
+//! the namespace's own maps; pai-cloud's forwarder token and the gateway's
 //! key read before `/var/lib` is hidden, and given only as
-//! `LAMP_HERMES_TOKEN` and `API_SERVER_KEY`; lamp-tasks' skill-start
+//! `PAI_HERMES_TOKEN` and `API_SERVER_KEY`; pai-tasks' skill-start
 //! socket folder ([`START_SOCKET_DIR`]) shown read-only; the launcher
 //! ([`SKILL_START`]) first on `PATH` as `skill-start`, through a link on
 //! the read-only `/run`; and the gateway run as the shell's child, so a
@@ -44,16 +44,16 @@
 //! per-run `--net` unchanged: its wrapper and script are not touched. The key's folder ([`KEY_DIR`], the unit's `StateDirectory`,
 //! `lampos`'s 0700) is under the hidden `/var/lib`: Hermes's tools never
 //! see the file, only the gateway's own environment has the key.
-//! lamp-tasks runs as `lampos` too (its product unit, which hides no part
-//! of it), so it reads the key there. lamp-tasks' work folder
+//! pai-tasks runs as `lampos` too (its product unit, which hides no part
+//! of it), so it reads the key there. pai-tasks' work folder
 //! ([`hermes_install::WORK`], where a direct make writes its folder) is
 //! shown whole and read-write, as to OpenClaw's gateway: only a skill's run
-//! of its own (`LAMP_NS_NET=run`, never set here) is narrowed.
+//! of its own (`PAI_NS_NET=run`, never set here) is narrowed.
 //!
-//! **Non-interactive approvals.** lamp-tasks keeps Hermes's
+//! **Non-interactive approvals.** pai-tasks keeps Hermes's
 //! `approvals.mode` `manual` (`pai_tasks::hermes_config::APPROVALS`): on
 //! the Runs API a dangerous command raises `approval.request`, which
-//! lamp-tasks answers at once (`once` for the launcher alone, else `deny`).
+//! pai-tasks answers at once (`once` for the launcher alone, else `deny`).
 //! `approvals.unattended_mode` (Hermes's default `deny`) covers a turn with
 //! no client listening. `HERMES_YOLO_MODE` is unset in [`NS`].
 //!
@@ -82,9 +82,9 @@ use std::{
 pub const SWITCH: &str = "LAMP_HERMES_GATEWAY";
 /// The gateway's unit: written by a round ([`unit_text`]), enabled
 /// ([`WANTS`]) and started while Hermes is the lamp's default agent.
-pub const UNIT: &str = "lamp-hermes-gateway.service";
+pub const UNIT: &str = "pai-hermes-gateway.service";
 /// What `systemctl enable` makes of the unit's `WantedBy`.
-pub const WANTS: &str = "/etc/systemd/system/multi-user.target.wants/lamp-hermes-gateway.service";
+pub const WANTS: &str = "/etc/systemd/system/multi-user.target.wants/pai-hermes-gateway.service";
 /// The lock taken around "the other agent gateway is down, so this one is
 /// started", in lamp-update's records folder, the one folder both lamp-update
 /// and its one-shot (crate::harness_install) can write: by Hermes's start
@@ -109,7 +109,7 @@ pub fn enabled(root: &Path) -> bool {
 
 /// The gateway's namespace script: [`ns_text`], root's, 0755, written by
 /// Harness's one-shot beside Hermes's own.
-pub const NS: &str = "/usr/local/lib/lampos/hermes-gateway-ns";
+pub const NS: &str = "/usr/local/lib/pai/hermes-gateway-ns";
 /// The address the API server binds: loopback only (Hermes's
 /// `API_SERVER_HOST`, also its default).
 pub const HOST: &str = "127.0.0.1";
@@ -119,12 +119,12 @@ pub const PORT: u16 = 8642;
 pub const HEALTH_URL: &str = "http://127.0.0.1:8642/health";
 /// The key's folder: the unit's `StateDirectory` (`lampos`'s, 0700), under
 /// `/var/lib`, which [`NS`] hides from Hermes.
-pub const KEY_DIR: &str = "/var/lib/lampos-hermes-gateway";
+pub const KEY_DIR: &str = "/var/lib/pai-hermes-gateway";
 /// The gateway's key (`API_SERVER_KEY`, Bearer): 64 hex digits, no
 /// newline, made once by the unit's `ExecStartPre`, `lampos`'s, 0600.
-/// lamp-tasks (as `lampos`) reads it to call the gateway.
-pub const KEY: &str = "/var/lib/lampos-hermes-gateway/api-key";
-/// lamp-tasks' skill-start socket folder, shown read-only in [`NS`]: the
+/// pai-tasks (as `lampos`) reads it to call the gateway.
+pub const KEY: &str = "/var/lib/pai-hermes-gateway/api-key";
+/// pai-tasks' skill-start socket folder, shown read-only in [`NS`]: the
 /// same folder as OpenClaw's gateway's.
 pub const START_SOCKET_DIR: &str = openclaw_install::START_SOCKET_DIR;
 /// The skill-start launcher: the same file as OpenClaw's, kept by
@@ -132,11 +132,11 @@ pub const START_SOCKET_DIR: &str = openclaw_install::START_SOCKET_DIR;
 pub const SKILL_START: &str = openclaw_install::SKILL_START;
 /// The folder [`NS`] makes on its read-only `/run`, first on the gateway's
 /// `PATH`: only a link `skill-start` to [`SKILL_START`].
-pub const LAUNCHER_DIR: &str = "/run/lampos-gateway-bin";
+pub const LAUNCHER_DIR: &str = "/run/pai-gateway-bin";
 
 /// Hermes's own run line in its namespace script, which [`NS_EDITS`]
 /// replace with [`GATEWAY_RUN`].
-pub(crate) const RUN_LINE: &str = "exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/lampos-hermes/.local/bin/hermes \"$@\"\n";
+pub(crate) const RUN_LINE: &str = "exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/pai-hermes/.local/bin/hermes \"$@\"\n";
 
 /// The gateway's run (after the `PATH` lines), in place of [`RUN_LINE`]:
 /// only `gateway run …`; [`LAUNCHER_DIR`] first on `PATH`; Hermes started
@@ -149,11 +149,11 @@ pub const GATEWAY_RUN: &str = "# The gateway alone runs here, with skill-start f
 # PID namespace's PID 1, which drops a signal from outside that it has no handler for (#8289 on OpenClaw): this shell
 # passes a stop's SIGTERM on and exits as the gateway does, 0 when it ended on that SIGTERM.
 [ \"${1-}\" = gateway ] && [ \"${2-}\" = run ] || fail \"only Hermes's gateway runs here\"
-PATH=/run/lampos-gateway-bin:$PATH
+PATH=/run/pai-gateway-bin:$PATH
 export PATH
 t=
 trap 't=TERM' TERM
-/usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/lampos-hermes/.local/bin/hermes \"$@\" &
+/usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/pai-hermes/.local/bin/hermes \"$@\" &
 c=$!
 trap 't=TERM; kill -TERM \"$c\" 2>/dev/null' TERM
 [ -z \"$t\" ] || kill -TERM \"$c\" 2>/dev/null
@@ -164,37 +164,37 @@ exit \"$s\"
 ";
 
 /// Hermes's tasks-switch line that shows the pushed skills only to a
-/// skill's run of its own (`LAMP_NS_NET=run`), and the gateway's, which
+/// skill's run of its own (`PAI_NS_NET=run`), and the gateway's, which
 /// shows them whenever they are there.
 const PUSHED_ONLY_IN_A_RUN: &str =
-    "if [ \"${LAMP_NS_NET-}\" = run ] && [ -d \"$P\" ]; then mkdir -m 0700";
+    "if [ \"${PAI_NS_NET-}\" = run ] && [ -d \"$P\" ]; then mkdir -m 0700";
 const PUSHED_ALWAYS: &str = "if [ -d \"$P\" ]; then mkdir -m 0700";
 
 /// What [`ns_text`] changes in Hermes's namespace script, in order, each
 /// found exactly once whatever the switches (a test holds it).
 pub const NS_EDITS: [(&str, &str); 9] = [
     (
-        "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; os/docs/install.md,\n",
-        "# lampOS: Hermes's API gateway (lamp-hermes-gateway.service, Hermes direct). It reads the forwarder token and its key\n\
-         # before /var/lib is hidden, shows lamp-tasks' skill-start socket folder /run/lampos-skill-start read-only and puts\n\
-         # skill-start first on PATH; the rest as Hermes's own, inside the namespace its unit makes (#5978; os/docs/install.md,\n",
+        "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; lampOS/docs/install.md,\n",
+        "# lampOS: Hermes's API gateway (pai-hermes-gateway.service, Hermes direct). It reads the forwarder token and its key\n\
+         # before /var/lib is hidden, shows pai-tasks' skill-start socket folder /run/pai-skill-start read-only and puts\n\
+         # skill-start first on PATH; the rest as Hermes's own, inside the namespace its unit makes (#5978; lampOS/docs/install.md,\n",
     ),
     (
-        "[ -n \"${LAMP_NS_UID-}\" ] && [ -n \"${LAMP_NS_GID-}\" ] || exit 1\n",
-        "read -r _ LAMP_NS_UID _ < /proc/self/uid_map && read -r _ LAMP_NS_GID _ < /proc/self/gid_map || exit 1\n\
-         unset HERMES_YOLO_MODE LAMP_NS_HOME LAMP_NS_NET LAMP_NS_EGRESS LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET\n\
-         [ -n \"${LAMP_NS_UID-}\" ] && [ -n \"${LAMP_NS_GID-}\" ] || exit 1\n",
+        "[ -n \"${PAI_NS_UID-}\" ] && [ -n \"${PAI_NS_GID-}\" ] || exit 1\n",
+        "read -r _ PAI_NS_UID _ < /proc/self/uid_map && read -r _ PAI_NS_GID _ < /proc/self/gid_map || exit 1\n\
+         unset HERMES_YOLO_MODE PAI_NS_HOME PAI_NS_NET PAI_NS_EGRESS PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET\n\
+         [ -n \"${PAI_NS_UID-}\" ] && [ -n \"${PAI_NS_GID-}\" ] || exit 1\n",
     ),
     (
         "S=/tmp/.lampos-ns\n",
-        "S=/tmp/.lampos-ns\nQ=/run/lampos-skill-start\n",
+        "S=/tmp/.lampos-ns\nQ=/run/pai-skill-start\n",
     ),
     (
         "mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n",
-        "T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n \"$T\" ] || fail \"no forwarder token at /var/lib/lampos-cloud/hermes-token\"\n\
-         A=$(cat /var/lib/lampos-hermes-gateway/api-key 2>/dev/null) && [ ${#A} -ge 32 ] || fail \"no key at /var/lib/lampos-hermes-gateway/api-key\"\n\
-         LAMP_HERMES_TOKEN=$T API_SERVER_KEY=$A\n\
-         export LAMP_HERMES_TOKEN API_SERVER_KEY\n\
+        "T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n \"$T\" ] || fail \"no forwarder token at /var/lib/pai-cloud/hermes-token\"\n\
+         A=$(cat /var/lib/pai-hermes-gateway/api-key 2>/dev/null) && [ ${#A} -ge 32 ] || fail \"no key at /var/lib/pai-hermes-gateway/api-key\"\n\
+         PAI_HERMES_TOKEN=$T API_SERVER_KEY=$A\n\
+         export PAI_HERMES_TOKEN API_SERVER_KEY\n\
          unset T A\n\
          mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n",
     ),
@@ -214,7 +214,7 @@ pub const NS_EDITS: [(&str, &str); 9] = [
     ),
     (
         "mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail \"/run not read-only\"\n",
-        "mkdir -m 0755 /run/lampos-gateway-bin && ln -s /usr/local/lib/lampos/skill-start /run/lampos-gateway-bin/skill-start || fail \"no skill-start for the gateway\"\n\
+        "mkdir -m 0755 /run/pai-gateway-bin && ln -s /usr/local/lib/pai/skill-start /run/pai-gateway-bin/skill-start || fail \"no skill-start for the gateway\"\n\
          mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail \"/run not read-only\"\n",
     ),
     (RUN_LINE, GATEWAY_RUN),
@@ -224,7 +224,7 @@ pub const NS_EDITS: [(&str, &str); 9] = [
 /// `shown`'s skills and tasks switches) with [`NS_EDITS`], its messages as
 /// `hermes-gateway-ns`, a voice make's home lines taken out (a make never
 /// runs on the gateway), and with the tasks switch on, the wait for
-/// lamp-control's socket before it is bound
+/// pai-control's socket before it is bound
 /// ([`openclaw_install::WAIT_FOR_CONTROL`]), as OpenClaw's gateway has.
 pub fn ns_text(shown: Shown) -> String {
     let mut text = base_text(shown);
@@ -233,14 +233,14 @@ pub fn ns_text(shown: Shown) -> String {
     }
     text.replace("hermes-ns: ", "hermes-gateway-ns: ").replace(
         "only inside the namespace /usr/local/bin/hermes makes",
-        "only inside the namespace lamp-hermes-gateway.service makes",
+        "only inside the namespace pai-hermes-gateway.service makes",
     )
 }
 
 /// What [`ns_text`] starts from for `shown`, before [`NS_EDITS`]: Hermes's
 /// script with `shown`'s skills and tasks switches, and with the tasks
 /// switch on, no voice make's home, the pushed skills shown whenever they
-/// are there, and the wait for lamp-control's socket. Shared with the
+/// are there, and the wait for pai-control's socket. Shared with the
 /// namespace of Codex and Claude Code installed on the app's tap
 /// ([`crate::tap_install::ns_text`], #9646 #9647), so a direct agent's
 /// namespace shows the lamp's sockets by the same switches as this one.
@@ -250,7 +250,7 @@ pub fn base_text(shown: Shown) -> String {
         text = text.replacen(hermes_install::NS_HOME_LINE, "", 1);
         // As OpenClaw's gateway (its RUNS_EDITS): the pushed skills' folder
         // shown whenever it is there, as a skill's run is a turn on the
-        // gateway, which never sets LAMP_NS_NET.
+        // gateway, which never sets PAI_NS_NET.
         text = text.replacen(PUSHED_ONLY_IN_A_RUN, PUSHED_ALWAYS, 1);
         let bind = "if [ -S \"$L\" ]; then";
         text = text.replacen(
@@ -271,41 +271,41 @@ pub fn base_text(shown: Shown) -> String {
 /// measured on a lamp yet. `ExecStartPre` makes the key once;
 /// `ExecStartPost` holds the unit `activating` until `/health` answers
 /// (150 s at most, else the start fails and is tried again).
-/// lamp-tasks' skill-start socket folder is made at each start and kept
+/// pai-tasks' skill-start socket folder is made at each start and kept
 /// past a stop (until a reboot), as OpenClaw's gateway's unit keeps it.
-/// With the tasks switch on it starts after lamp-control, as OpenClaw's.
+/// With the tasks switch on it starts after pai-control, as OpenClaw's.
 pub const UNIT_TEXT: &str = "\
-# lamp-hermes-gateway: Hermes's API gateway on the lamp, which lamp-tasks hands the lamp's own tasks to (Hermes direct;
-# os/docs/install.md, \"Hermes on the lamp\"). Written by a round of lamp-update with LAMP_HERMES_GATEWAY on; enabled and
+# lamp-hermes-gateway: Hermes's API gateway on the lamp, which pai-tasks hands the lamp's own tasks to (Hermes direct;
+# lampOS/docs/install.md, \"Hermes on the lamp\"). Written by a round of lamp-update with LAMP_HERMES_GATEWAY on; enabled and
 # started only while Hermes is the lamp's default agent, disabled and stopped otherwise (one agent gateway per lamp).
-# It runs only in its namespace (/usr/local/lib/lampos/hermes-gateway-ns: its own user, mount and PID namespace, as
+# It runs only in its namespace (/usr/local/lib/pai/hermes-gateway-ns: its own user, mount and PID namespace, as
 # Hermes's), as lampos, with only the api_server platform on 127.0.0.1:8642 and its own key; active once /health answers.
 [Unit]
 Description=lampOS Hermes API gateway (lamp-hermes-gateway)
-After=network-online.target lamp-cloud.service
-# Never on a Hermes whose state a cut-off pin bump carried partly into /var/lib/lampos-hermes.new: a start there
+After=network-online.target pai-cloud.service
+# Never on a Hermes whose state a cut-off pin bump carried partly into /var/lib/pai-hermes.new: a start there
 # writes a fresh state.db over which the user's is not put back. The start is skipped, not failed, until lamp-update's
-# keeper has Harness's one-shot put that state back (os/docs/install.md).
-ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying
+# keeper has Harness's one-shot put that state back (lampOS/docs/install.md).
+ConditionPathExists=!/var/lib/pai-hermes/.lampos-carrying
 StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
 Type=simple
-User=lampos
-Group=lampos
-Environment=HOME=/var/lib/lampos-hermes HERMES_HOME=/var/lib/lampos-hermes/.hermes API_SERVER_HOST=127.0.0.1 API_SERVER_PORT=8642 PATH=/usr/bin:/bin
-WorkingDirectory=/var/lib/lampos-hermes
+User=pai
+Group=pai
+Environment=HOME=/var/lib/pai-hermes HERMES_HOME=/var/lib/pai-hermes/.hermes API_SERVER_HOST=127.0.0.1 API_SERVER_PORT=8642 PATH=/usr/bin:/bin
+WorkingDirectory=/var/lib/pai-hermes
 # The gateway's key, lampos's 0700, under /var/lib, which its namespace hides from Hermes.
-StateDirectory=lampos-hermes-gateway
+StateDirectory=pai-hermes-gateway
 StateDirectoryMode=0700
-# The folder of lamp-tasks' socket for /usr/local/lib/lampos/skill-start, which hermes-gateway-ns shows read-only; kept
-# past a stop, so lamp-tasks' socket in it outlives a gateway restart.
-RuntimeDirectory=lampos-skill-start
+# The folder of pai-tasks' socket for /usr/local/lib/pai/skill-start, which hermes-gateway-ns shows read-only; kept
+# past a stop, so pai-tasks' socket in it outlives a gateway restart.
+RuntimeDirectory=pai-skill-start
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
-ExecStartPre=/bin/sh -c 'K=/var/lib/lampos-hermes-gateway/api-key; [ -f \"$$K\" ] && [ ! -L \"$$K\" ] && [ -s \"$$K\" ] || { umask 077 && rm -f -- \"$$K\" && od -An -N32 -tx1 /dev/urandom | tr -dc 0-9a-f > \"$$K.new\" && mv -f -- \"$$K.new\" \"$$K\"; }'
-ExecStart=/usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/lampos/hermes-gateway-ns gateway run --external-supervisor
+ExecStartPre=/bin/sh -c 'K=/var/lib/pai-hermes-gateway/api-key; [ -f \"$$K\" ] && [ ! -L \"$$K\" ] && [ -s \"$$K\" ] || { umask 077 && rm -f -- \"$$K\" && od -An -N32 -tx1 /dev/urandom | tr -dc 0-9a-f > \"$$K.new\" && mv -f -- \"$$K.new\" \"$$K\"; }'
+ExecStart=/usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/pai/hermes-gateway-ns gateway run --external-supervisor
 ExecStartPost=/bin/sh -c 'i=0; until /usr/bin/curl -fs -o /dev/null -m 2 http://127.0.0.1:8642/health; do i=$$((i + 1)); [ \"$$i\" -lt 150 ] || exit 1; sleep 1; done'
 TimeoutStartSec=180
 Restart=always
@@ -314,7 +314,7 @@ RestartSec=10
 # (the default agent switched back to Hermes) finds it inactive, not failed.
 SuccessExitStatus=1
 StandardInput=null
-SyslogIdentifier=lamp-hermes-gateway
+SyslogIdentifier=pai-hermes-gateway
 Nice=10
 CPUWeight=20
 # Not measured on a lamp yet: a hard guard only, no throttle (#6226 on OpenClaw: a throttle stalled its gateway).
@@ -327,24 +327,24 @@ WantedBy=multi-user.target
 ";
 
 /// The line of [`unit_text`] (tasks on) that restarts the gateway with
-/// lamp-control (#8320, as OpenClaw's).
-const PART_OF: &str = "PartOf=lamp-control.service";
+/// pai-control (#8320, as OpenClaw's).
+const PART_OF: &str = "PartOf=pai-control.service";
 
 /// The unit's text for `shown`: [`UNIT_TEXT`]; with the tasks switch on,
-/// [`openclaw_install::CONTROL_LINES`]: after lamp-control (and wanting
+/// [`openclaw_install::CONTROL_LINES`]: after pai-control (and wanting
 /// it), so the namespace's view of its socket is made once it is there,
-/// and `PartOf=` it (#8320): the namespace binds lamp-control's socket
-/// file once, at the gateway's start, and each lamp-control start makes it
-/// anew (a new inode), so a lamp-control restart (an update round's
+/// and `PartOf=` it (#8320): the namespace binds pai-control's socket
+/// file once, at the gateway's start, and each pai-control start makes it
+/// anew (a new inode), so a pai-control restart (an update round's
 /// switch, the keeper, its own `Restart=`) restarts the gateway too. A
-/// lamp-control stop stops it; [`keep_between_rounds`] starts it again
+/// pai-control stop stops it; [`keep_between_rounds`] starts it again
 /// within [`openclaw_install::KEEP_EVERY`] while Hermes is the default.
 pub fn unit_text(shown: Shown) -> String {
     if !shown.tasks {
         return UNIT_TEXT.to_owned();
     }
     UNIT_TEXT.replacen(
-        "After=network-online.target lamp-cloud.service\n",
+        "After=network-online.target pai-cloud.service\n",
         openclaw_install::CONTROL_LINES,
         1,
     )
@@ -382,7 +382,7 @@ pub fn remove_ns(root: &Path, say: &mut dyn FnMut(&str)) {
     }
 }
 
-/// The rule: wanted while lamp-tasks says Hermes is the lamp's default
+/// The rule: wanted while pai-tasks says Hermes is the lamp's default
 /// agent; not wanted while it says another; unknown (no answer, or no
 /// default said), so a guess never starts or stops it.
 pub fn gateway_wanted(said: Option<Said>) -> Gateway {
@@ -428,14 +428,14 @@ pub fn after_round(
             let restarted = loaded_as_written(systemd, say);
             // #8320: a running gateway, its unit just written anew with
             // `PartOf=` over one without it (the round that ships it, which
-            // restarted lamp-control before this write), is try-restarted
-            // once, so its namespace binds the socket lamp-control has now.
+            // restarted pai-control before this write), is try-restarted
+            // once, so its namespace binds the socket pai-control has now.
             // Only on that write (the next round finds the same bytes);
             // `try-restart` leaves a stopped gateway stopped.
             if reloaded && !restarted && adds_part_of && shown.tasks {
                 match systemd.try_restart_hermes_gateway() {
                     Ok(()) => say(&format!(
-                        "{UNIT} written anew: the gateway restarted, so it shows lamp-control's socket as it is now (#8320)"
+                        "{UNIT} written anew: the gateway restarted, so it shows pai-control's socket as it is now (#8320)"
                     )),
                     Err(why) => say(&format!(
                         "{UNIT} written anew, the gateway not restarted: {why} (#8320)"

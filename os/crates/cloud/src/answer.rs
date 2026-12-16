@@ -51,7 +51,7 @@ pub trait Lamp {
     /// Asks the voice to clear its software mute or sleep (#9036, `mic.set`
     /// with `muted: false`): never the privacy switch.
     fn clear_mute(&mut self) -> Result<(), String>;
-    /// `lamp/health`'s level and message.
+    /// `robot/health`'s level and message.
     fn health(&mut self) -> Result<Value, String>;
     /// The air sensor's newest reading in V1's environment snapshot shape
     /// (`environment.status`, #9608; [`crate::air::status`]).
@@ -80,13 +80,13 @@ pub trait Lamp {
     fn reset(&self) -> Option<&'static str> {
         None
     }
-    /// Whether texts from the app are taken (`LAMP_MESSAGES=on`,
+    /// Whether texts from the app are taken (`PAI_MESSAGES=on`,
     /// `crate::chat`). Off unless a lamp says so.
     fn texting(&self) -> bool {
         false
     }
     /// Whether the skills' lines on `messages/out` go up (`crate::unasked`):
-    /// with texts taken, or with `LAMP_SKILL_MESSAGES=on` alone (#1685),
+    /// with texts taken, or with `PAI_SKILL_MESSAGES=on` alone (#1685),
     /// which takes no text and carries nothing else. Off unless a lamp says
     /// so.
     fn skill_lines(&self) -> bool {
@@ -120,7 +120,7 @@ pub trait Lamp {
     fn unasked_sent(&mut self) -> u64 {
         0
     }
-    /// Whether the desk and Hydrate bridge is on (`LAMP_DEVICES=on`, #7470,
+    /// Whether the desk and Hydrate bridge is on (`PAI_DEVICES=on`, #7470,
     /// `crate::devices`): the session looks at it each tick only then.
     fn devices_on(&self) -> bool {
         false
@@ -139,19 +139,19 @@ pub trait Lamp {
         false
     }
     /// Health and crash reports (#1683, `crate::reports`): there only with
-    /// `LAMP_CLOUD=on` and `LAMP_REPORTS=on`.
+    /// `PAI_CLOUD=on` and `PAI_REPORTS=on`.
     fn reports(&self) -> Option<std::sync::Arc<crate::reports::Shared>> {
         None
     }
     /// Where the skills are read for the app's skills page (#1722,
-    /// `crate::skills`): there only with `LAMP_CLOUD=on` and
+    /// `crate::skills`): there only with `PAI_CLOUD=on` and
     /// The skills page.
     fn skills(&self) -> Option<crate::skills::Places> {
         None
     }
     /// Names and the time zone changed after setup (#1959,
-    /// `crate::settings`): there only with `LAMP_CLOUD=on` and
-    /// `LAMP_SETTINGS_CHANGE=on`.
+    /// `crate::settings`): there only with `PAI_CLOUD=on` and
+    /// `PAI_SETTINGS_CHANGE=on`.
     fn changes(&self) -> Option<std::sync::Arc<crate::settings::Changes>> {
         None
     }
@@ -162,7 +162,7 @@ pub trait Lamp {
         false
     }
     /// Where a face from the app's photo goes, and the eyes to ask (#1968,
-    /// `crate::photos`): there only with `LAMP_PHOTO_FACES=on`.
+    /// `crate::photos`): there only with `PAI_PHOTO_FACES=on`.
     fn photos(&self) -> Option<crate::photos::Place> {
         None
     }
@@ -172,8 +172,8 @@ pub trait Lamp {
         None
     }
 
-    /// lamp-tasks' app socket, for signing the lamp's Harness in from the
-    /// owner's app (`LAMP_TASKS_SIGN_IN_APP=on`, #5198,
+    /// pai-tasks' app socket, for signing the lamp's Harness in from the
+    /// owner's app (`PAI_TASKS_SIGN_IN_APP=on`, #5198,
     /// `crate::harness_sign_in`).
     fn harness_sign_in(&self) -> Option<crate::harness_sign_in::Place> {
         None
@@ -198,7 +198,7 @@ pub trait Lamp {
     }
 
     /// The walk Lamp leads by voice (#8871): its steps after Wi-Fi, from the
-    /// voice's heartbeat, while the voice's `LAMP_ONBOARDING_WALK_V2` is on;
+    /// voice's heartbeat, while the voice's `PAI_ONBOARDING_WALK_V2` is on;
     /// empty otherwise.
     fn onboarding_walk_steps(&self) -> Vec<String> {
         Vec::new()
@@ -224,14 +224,14 @@ pub trait Lamp {
         None
     }
 
-    /// lamp-voice's app-make socket, for a skill typed in the owner's app
+    /// pai-voice's app-make socket, for a skill typed in the owner's app
     /// (with the skills page, #2813,
     /// `crate::make_skill`).
     fn make_skill(&self) -> Option<std::path::PathBuf> {
         None
     }
 
-    /// lamp-voice's maker has a computer to hand the work to
+    /// pai-voice's maker has a computer to hand the work to
     /// (`crate::make_skill::is_ready`, fourteen-P15): `can` names
     /// `skills.make` only then.
     fn make_skill_ready(&self) -> bool {
@@ -252,13 +252,13 @@ pub trait Lamp {
     }
 
     /// A skill added from a file in the owner's app
-    /// (`LAMP_SKILL_UPLOAD=on` with the skills page, `crate::upload`).
+    /// (`PAI_SKILL_UPLOAD=on` with the skills page, `crate::upload`).
     fn upload(&self) -> Option<std::sync::Arc<crate::upload::Uploads>> {
         None
     }
 
     /// A photo or a text from the owner's app for the spoken turn
-    /// (`LAMP_ATTACHMENTS=on`, #7659, `crate::attach`).
+    /// (`PAI_ATTACHMENTS=on`, #7659, `crate::attach`).
     fn attachments(&self) -> Option<std::sync::Arc<crate::attach::Attachments>> {
         None
     }
@@ -271,7 +271,7 @@ pub trait Lamp {
 
     /// The owner's face expressions and room sounds yeses from the app
     /// (#5500, `crate::consent`): there only with
-    /// `LAMP_CLOUD=on`.
+    /// `PAI_CLOUD=on`.
     fn consent(&self) -> Option<crate::consent::Place> {
         None
     }
@@ -283,20 +283,20 @@ pub trait Lamp {
     }
 
     /// The privacy light's look from the app (#8696,
-    /// `crate::privacy_light`): there only with `LAMP_PRIVACY_LIGHT=on` and
+    /// `crate::privacy_light`): there only with `PAI_PRIVACY_LIGHT=on` and
     /// the settings change, on a lamp with a slide.
     fn privacy_light(&self) -> Option<crate::privacy_light::Place> {
         None
     }
 
-    /// The person's own services linked from the app (`LAMP_SERVICES=on`,
+    /// The person's own services linked from the app (`PAI_SERVICES=on`,
     /// Queue #4710, `crate::services`): there only with the switch.
     fn services(&self) -> Option<std::sync::Arc<crate::services::Services>> {
         None
     }
 
-    /// `lamp-services`' admin socket for an uploaded skill's keys
-    /// (`LAMP_SKILL_SECRETS=on`, `crate::skill_secrets`): there only with
+    /// `pai-services`' admin socket for an uploaded skill's keys
+    /// (`PAI_SKILL_SECRETS=on`, `crate::skill_secrets`): there only with
     /// the switch.
     fn skill_secrets(&self) -> Option<std::path::PathBuf> {
         None
@@ -338,13 +338,13 @@ pub trait Lamp {
         Err(not_here("update.check"))
     }
 
-    /// Whether the owner's Update now is answered (#7517, `LAMP_UPDATE_NOW=on`
+    /// Whether the owner's Update now is answered (#7517, `PAI_UPDATE_NOW=on`
     /// with the update page, `crate::update::Checks::ask_now`).
     fn update_now_page(&self) -> bool {
         false
     }
 
-    /// The owner's Update now (#7517): lamp-cloud's mark, then one
+    /// The owner's Update now (#7517): pai-cloud's mark, then one
     /// `update/check` with `now`, at `now`.
     fn ask_update_now(&mut self, _now: std::time::Instant) -> Result<(), String> {
         Err(not_here("update.now"))
@@ -371,7 +371,7 @@ pub trait Lamp {
         Err(not_here("engines.install"))
     }
 
-    /// lamp-tasks' app socket, where the lamp's default agent is chosen
+    /// pai-tasks' app socket, where the lamp's default agent is chosen
     /// and read (`engines.default`, #6492, `crate::engine_default`).
     fn tasks_app_socket(&self) -> std::path::PathBuf {
         crate::harness_sign_in::SOCKET.into()
@@ -392,18 +392,18 @@ pub trait Lamp {
 
     /// Asks setup's change helper to turn the lamp off (`system.shutdown`, #3697): its
     /// answer, given before the lamp goes down, or why not. Only with
-    /// `LAMP_SHUTDOWN=on`.
+    /// `PAI_SHUTDOWN=on`.
     fn shut_down(&mut self) -> Result<Value, String> {
         Err(not_here("system.shutdown"))
     }
 
-    /// Whether `system.shutdown` is answered (`LAMP_SHUTDOWN=on`), asked of
+    /// Whether `system.shutdown` is answered (`PAI_SHUTDOWN=on`), asked of
     /// nobody.
     fn shuts_down(&self) -> bool {
         false
     }
 
-    /// lamp-control's admin socket and this lamp's device id, for the
+    /// pai-control's admin socket and this lamp's device id, for the
     /// developer door from the owner's app (`--control-admin-socket`,
     /// #5299, `crate::control`).
     fn control(&self) -> Option<crate::control::Door> {
@@ -411,13 +411,13 @@ pub trait Lamp {
     }
 
     /// The owner's dev monitor (#5883,
-    /// `crate::monitor`): there only with `LAMP_CLOUD=on` and
-    /// `LAMP_SETTINGS_CHANGE=on`.
+    /// `crate::monitor`): there only with `PAI_CLOUD=on` and
+    /// `PAI_SETTINGS_CHANGE=on`.
     fn monitor(&self) -> Option<crate::monitor::Place> {
         None
     }
 
-    /// The owner's installed apps (`LAMP_STORE_APPS=on`, #7415 piece 4,
+    /// The owner's installed apps (`PAI_STORE_APPS=on`, #7415 piece 4,
     /// `crate::apps`): there only with the switch.
     fn apps(&self) -> Option<std::sync::Arc<crate::apps::Apps>> {
         None
@@ -470,7 +470,7 @@ pub const KINDS: [(&str, Switch); 94] = [
     // switch of its own, since it reads what the page already shows.
     (crate::skill_files::KIND, |lamp| lamp.skills().is_some()),
     // The owner's yes to tiredness, desk work and celebrating (#6543):
-    // named only while the lamp says them (`LAMP_SEEN_MORE_DOINGS=on`).
+    // named only while the lamp says them (`PAI_SEEN_MORE_DOINGS=on`).
     ("skills.seen_more", |lamp| {
         lamp.skills().is_some_and(|places| places.seen_more)
     }),
@@ -510,10 +510,10 @@ pub const KINDS: [(&str, Switch); 94] = [
     (crate::share::KINDS[3], SHARE),
     (crate::upload::KIND, |lamp| lamp.upload().is_some()),
     // A photo or a text from the app for the spoken turn (#7659): the word
-    // only, since the kind is `attach.<id>`, with `LAMP_ATTACHMENTS`.
+    // only, since the kind is `attach.<id>`, with `PAI_ATTACHMENTS`.
     (crate::attach::CAN, |lamp| lamp.attachments().is_some()),
-    // An uploaded skill's keys from the app (`LAMP_SKILL_SECRETS`): with
-    // the skills page, while lamp-services' admin socket is there.
+    // An uploaded skill's keys from the app (`PAI_SKILL_SECRETS`): with
+    // the skills page, while pai-services' admin socket is there.
     (crate::skill_secrets::KINDS[0], SKILL_SECRETS),
     (crate::skill_secrets::KINDS[1], SKILL_SECRETS),
     (crate::skill_secrets::KINDS[2], SKILL_SECRETS),
@@ -529,7 +529,7 @@ pub const KINDS: [(&str, Switch); 94] = [
     ("system.shutdown", |lamp| lamp.shuts_down()),
     // The person's own services (Queue #4710): `services` says
     // `connector.set.<code>` and `connector.remove.<code>` are taken, and
-    // both rows wait for lamp-services' admin socket as well.
+    // both rows wait for pai-services' admin socket as well.
     (crate::services::CAN, SERVICES),
     (crate::services::LIST_KIND, SERVICES),
     // Harness signed in from the app (#5198): the code shown there. The
@@ -539,7 +539,7 @@ pub const KINDS: [(&str, Switch); 94] = [
     (crate::harness_sign_in::KINDS[0], HARNESS_SIGN_IN),
     (crate::harness_sign_in::KINDS[1], HARNESS_SIGN_IN),
     (crate::harness_sign_in::KINDS[2], HARNESS_SIGN_IN),
-    // The developer door (#5299): named only while lamp-control's admin
+    // The developer door (#5299): named only while pai-control's admin
     // socket is there, so the app never offers a door the lamp can't open.
     (crate::control::KINDS[0], CONTROL),
     (crate::control::KINDS[1], CONTROL),
@@ -578,16 +578,16 @@ const KEYS: Switch = |lamp| lamp.changes().is_some_and(|c| c.keys_on());
 const SETTINGS: Switch = |lamp| lamp.changes().is_some();
 const PLACE: Switch = |lamp| lamp.changes().is_some_and(|c| c.place_on());
 const VOICE: Switch = |lamp| lamp.changes().is_some_and(|c| c.voice_on());
-/// The switch, and lamp-services there to ask.
+/// The switch, and pai-services there to ask.
 const SERVICES: Switch = |lamp| lamp.services().is_some_and(|s| s.here());
-/// The switch (`LAMP_STORE_APPS=on`).
+/// The switch (`PAI_STORE_APPS=on`).
 const APPS: Switch = |lamp| lamp.apps().is_some();
 /// The switch, and root's change helper for `monitor.set`.
 const MONITOR: Switch = |lamp| lamp.monitor().is_some() && lamp.changes().is_some();
-/// The switch, the skills page, and lamp-services there to ask.
+/// The switch, the skills page, and pai-services there to ask.
 const SKILL_SECRETS: Switch =
     |lamp| lamp.skills().is_some() && lamp.skill_secrets().is_some_and(|socket| socket.exists());
-/// The socket given, and lamp-control there to ask.
+/// The socket given, and pai-control there to ask.
 const CONTROL: Switch = |lamp| lamp.control().is_some_and(|door| door.here());
 
 /// Whether this lamp answers `kind` now, by its row in [`KINDS`]: the one
@@ -646,7 +646,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             if lamp.recovery() {
                 info["recovery"] = json!(true);
             }
-            // `developer` (App Only's C): only while lamp-control's admin socket is
+            // `developer` (App Only's C): only while pai-control's admin socket is
             // there (developer access on); whether a camera, microphone or speaker
             // stream is usable, so the app's grants screen can disable that tick.
             if let Some(door) = lamp.control()
@@ -801,7 +801,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         // The owner's two yeses from the app (#5500): read where they are
         // kept, and set through root's helper, which answers at once; the
         // reply is what the files say after it. Room sounds only on a lamp
-        // with no slide, where lamp-ears reads it.
+        // with no slide, where pai-ears reads it.
         kind if crate::consent::KINDS.contains(&kind) && on(lamp, kind) => {
             let place = lamp.consent().ok_or_else(|| not_here(kind))?;
             if kind == crate::consent::KINDS[0] {
@@ -852,7 +852,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             changes.confirm_wifi(data)?;
             Ok(None)
         }
-        // A person's own keys (#2094), with LAMP_OWN_KEYS=on too: to root's
+        // A person's own keys (#2094), with PAI_OWN_KEYS=on too: to root's
         // keys helper, which checks each once before it keeps it.
         kind if crate::settings::KEYS_KINDS.contains(&kind) && on(lamp, kind) => {
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
@@ -865,7 +865,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             changes.start(kind, line, None);
             Ok(None)
         }
-        // The owner's approximate place (#4333), with LAMP_OWNER_PLACE=on
+        // The owner's approximate place (#4333), with PAI_OWNER_PLACE=on
         // too: rounded here, then to root's helper as the names go, which
         // rounds it again and keeps it beside the person's name. Its clear
         // is taken whenever the helper is here, the switch on or not, so a
@@ -881,7 +881,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             Ok(None)
         }
         // The owner's chosen voice and character words (#5394), with
-        // LAMP_CHOSEN_VOICE=on too: checked here, then to root's helper as
+        // PAI_CHOSEN_VOICE=on too: checked here, then to root's helper as
         // the names go, which checks them again and keeps them.
         kind if crate::settings::VOICE_KINDS.contains(&kind) && on(lamp, kind) => {
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
@@ -889,7 +889,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             changes.start(kind, line, None);
             Ok(None)
         }
-        // The app's voice preview (#7485), with LAMP_CHOSEN_VOICE=on too:
+        // The app's voice preview (#7485), with PAI_CHOSEN_VOICE=on too:
         // checked here, then said by the voice's say service, nothing kept.
         crate::settings::PREVIEW_KIND if on(lamp, kind) => {
             let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
@@ -941,14 +941,14 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         "skills.remove" if on(lamp, kind) => {
             let places = lamp.skills().ok_or_else(|| not_here(kind))?;
             let removed = crate::skills::remove(&places, data)?;
-            // Its keys go with it (`LAMP_SKILL_SECRETS`).
+            // Its keys go with it (`PAI_SKILL_SECRETS`).
             if let (Some(socket), Some(skill)) = (lamp.skill_secrets(), data["name"].as_str()) {
                 crate::skill_secrets::dropped(&socket, skill);
             }
             some(removed)
         }
         // An uploaded skill's keys from the owner's app
-        // (`LAMP_SKILL_SECRETS`): to root's lamp-services, names back.
+        // (`PAI_SKILL_SECRETS`): to root's pai-services, names back.
         kind if crate::skill_secrets::KINDS.contains(&kind) && on(lamp, kind) => {
             let socket = lamp.skill_secrets().ok_or_else(|| not_here(kind))?;
             crate::skill_secrets::answer(&socket, kind, data).map(Some)
@@ -971,7 +971,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let places = lamp.skills().ok_or_else(|| not_here(kind))?;
             crate::skills::seen_more(&places, data).map(Some)
         }
-        // A skill typed in the owner's app (#2813): handed to lamp-voice,
+        // A skill typed in the owner's app (#2813): handed to pai-voice,
         // which makes it as the voice's own; only a spoken yes at the lamp
         // puts it on, never anything from the app.
         // Taken on the switch alone: `can` waits for a computer as well
@@ -1025,10 +1025,10 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let store = lamp.share().ok_or_else(|| not_here(kind))?;
             crate::share::set_visibility(&store, data).map(Some)
         }
-        // A skill added from a file in the owner's app (`LAMP_SKILL_UPLOAD`),
+        // A skill added from a file in the owner's app (`PAI_SKILL_UPLOAD`),
         // `skills.upload.<upload_id>`: no file inline. Taken `starting`; the
         // file fetched from the backend's message, checked and handed to
-        // lamp-voice on a thread of its own; its result follows once a
+        // pai-voice on a thread of its own; its result follows once a
         // spoken yes put it on, or it was refused or left off.
         kind if crate::upload::id_of(kind).is_some() && on(lamp, crate::upload::KIND) => {
             let uploads = lamp.upload().ok_or_else(|| not_here(kind))?;
@@ -1036,7 +1036,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             Ok(None)
         }
         // A photo or a text from the app for the spoken turn
-        // (`LAMP_ATTACHMENTS`, #7659), `attach.<id>`: nothing inline. Taken
+        // (`PAI_ATTACHMENTS`, #7659), `attach.<id>`: nothing inline. Taken
         // `starting`; fetched, checked, kept and told on a thread of its
         // own; `success` or `failure` follows. Off, refused as any kind
         // this lamp doesn't take.
@@ -1046,7 +1046,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             Ok(None)
         }
         // A package from the Skills Store, from a URL (#1722), with
-        // `LAMP_SKILLS_STORE=on` too: root's manage helper fetches it and
+        // `PAI_SKILLS_STORE=on` too: root's manage helper fetches it and
         // installs it only signed with the Store's key.
         "skills.install" if on(lamp, kind) => {
             let places = lamp.skills().ok_or_else(|| not_here(kind))?;
@@ -1056,7 +1056,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         // only with the update page.
         "update.status" if on(lamp, kind) => {
             let mut status = crate::update::status(lamp.update_status(), lamp.engines_page())?;
-            // The default agent beside the agents (#6492), when lamp-tasks
+            // The default agent beside the agents (#6492), when pai-tasks
             // says one; never a failure of the status.
             if let Some(status) = status.as_mut() {
                 crate::engine_default::add_to(status, &lamp.tasks_app_socket());
@@ -1109,7 +1109,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             some(crate::update::install_started())
         }
         // The lamp's default agent chosen in the app (#6492): the name
-        // checked here, the choice lamp-tasks' own; the reply says the
+        // checked here, the choice pai-tasks' own; the reply says the
         // switch's gateway as `update.status` does (#9210).
         crate::engine_default::KIND if on(lamp, kind) => {
             let engines = crate::update::status(lamp.update_status(), true)
@@ -1123,7 +1123,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         // never done here; it answers first and refuses under an update.
         "system.reboot" if on(lamp, kind) => lamp.restart().map(Some),
         // The lamp turned off from the app (#3697): asked of the same helper,
-        // which answers first and runs `lamp-setup shutdown`; never here.
+        // which answers first and runs `pai-setup shutdown`; never here.
         "system.shutdown" if on(lamp, kind) => lamp.shut_down().map(Some),
         // A service linked or unlinked from the app (Queue #4710): taken on
         // the switch alone, answered `starting` now and its result later
@@ -1138,14 +1138,14 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let services = lamp.services().ok_or_else(|| not_here(kind))?;
             services.list().map(Some)
         }
-        // Harness's sign-in from the app (#5198): asked of lamp-tasks' app
+        // Harness's sign-in from the app (#5198): asked of pai-tasks' app
         // route, which decides who may answer; its view comes back at once.
         kind if crate::harness_sign_in::KINDS.contains(&kind) && on(lamp, kind) => {
             let place = lamp.harness_sign_in().ok_or_else(|| not_here(kind))?;
             crate::harness_sign_in::ask(&place, kind, data)
         }
         // The developer door from the owner's app (#5299): taken with the
-        // socket given, so an app that asks while lamp-control is off is told
+        // socket given, so an app that asks while pai-control is off is told
         // so; a code goes back only sealed to the app's own key.
         kind if crate::control::KINDS.contains(&kind) && lamp.control().is_some() => {
             let door = lamp.control().ok_or_else(|| not_here(kind))?;
@@ -1171,7 +1171,7 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             }
         }
         // An app installed from the Store (#7415 piece 4): its page's kinds,
-        // answered from root's helper and lamp-control, never carried out here.
+        // answered from root's helper and pai-control, never carried out here.
         kind if crate::apps::KINDS.contains(&kind) && on(lamp, kind) => {
             let apps = lamp.apps().ok_or_else(|| not_here(kind))?;
             apps.answer(kind, data)
@@ -1200,7 +1200,7 @@ pub mod tests {
         /// Texts (#1673): taken when `texting`; those sent; and the
         /// `chat.event`s' `data` it gives once a text has been sent.
         pub texting: bool,
-        /// Skills' lines carried with texts not taken (`LAMP_SKILL_MESSAGES`).
+        /// Skills' lines carried with texts not taken (`PAI_SKILL_MESSAGES`).
         pub skill_lines: bool,
         pub texts: Vec<pai_msgs::ChatIn>,
         pub to_give: Vec<Value>,
@@ -1223,7 +1223,7 @@ pub mod tests {
         pub faces: Option<crate::faces::Eyes>,
         pub schedule: Option<pai_actions::schedule::Adapter>,
         pub harness_sign_in: Option<crate::harness_sign_in::Place>,
-        /// lamp-tasks' app socket for the default agent (#6492); none is a
+        /// pai-tasks' app socket for the default agent (#6492); none is a
         /// path where nothing listens.
         pub tasks_app: Option<std::path::PathBuf>,
         pub make_skill: Option<std::path::PathBuf>,
@@ -1248,13 +1248,13 @@ pub mod tests {
         pub services: Option<std::sync::Arc<crate::services::Services>>,
         /// The owner's installed apps (#7415 piece 4), with their switch.
         pub apps: Option<std::sync::Arc<crate::apps::Apps>>,
-        /// lamp-services' admin socket for a skill's keys, with their switch.
+        /// pai-services' admin socket for a skill's keys, with their switch.
         pub skill_secrets: Option<std::path::PathBuf>,
-        /// lamp-control's admin socket (#5299).
+        /// pai-control's admin socket (#5299).
         pub control: Option<crate::control::Door>,
         /// The owner's two yeses from the app (#5500), with their switch.
         pub consent: Option<crate::consent::Place>,
-        /// The owner's desk noticing switch (#6543), with lamp-seen's.
+        /// The owner's desk noticing switch (#6543), with pai-seen's.
         pub desk_noticing: Option<crate::consent::Place>,
         /// The privacy light's look (#8696), with its switch.
         pub privacy_light: Option<crate::privacy_light::Place>,
@@ -1280,7 +1280,7 @@ pub mod tests {
             self.reset
         }
         fn versions(&mut self) -> Value {
-            json!({"lamp-voice": "0.1.0+abc"})
+            json!({"pai-voice": "0.1.0+abc"})
         }
         fn network(&mut self) -> Value {
             json!({"private_ip": "192.168.1.42", "interface": "wlan0"})
@@ -1496,7 +1496,7 @@ pub mod tests {
     }
 
     /// A stand-in for root's change helper on `socket`: each line's
-    /// `consent` made in `folder` as `lamp-setup change` makes it (a
+    /// `consent` made in `folder` as `pai-setup change` makes it (a
     /// compare-and-set on the key's revision, through
     /// `pai_msgs::consent::hold`), and the lines kept; `{"refused": ..}`
     /// for anything else.
@@ -1551,7 +1551,7 @@ pub mod tests {
     }
 
     /// #8696: the privacy light's look, get and set both through root's
-    /// helper (a stand-in here, keeping the file as `lamp-setup change`
+    /// helper (a stand-in here, keeping the file as `pai-setup change`
     /// does); red with no file; a look it does not know refused before the
     /// helper, which is never asked.
     #[test]
@@ -1777,7 +1777,7 @@ pub mod tests {
 
     /// #7767, slice 6: `system.info`'s `can` carries
     /// [`crate::consent::DEFAULTS_ON`] only with the app's yeses taken
-    /// (a consent place) and `LAMP_NOTICING_BY_DEFAULT=on`, so the app
+    /// (a consent place) and `PAI_NOTICING_BY_DEFAULT=on`, so the app
     /// reads a missing answer as on only on a lamp that ships the default.
     /// It is no kind: asked, it is refused as any unknown one.
     #[test]
@@ -1939,7 +1939,7 @@ pub mod tests {
                 r#"{"desk_noticing":{"allow":false,"request_id":11}}"#,
             ]
         );
-        // Posture said as its switch is (`LAMP_SEEN_POSTURE`).
+        // Posture said as its switch is (`PAI_SEEN_POSTURE`).
         let mut posture = Fake {
             desk_noticing: Some(crate::consent::Place {
                 posture: true,
@@ -2018,10 +2018,10 @@ pub mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(info["host"]["hostname"], "lamp-7f72");
-        assert_eq!(info["versions"]["lamp-voice"], "0.1.0+abc");
+        assert_eq!(info["versions"]["pai-voice"], "0.1.0+abc");
         assert_eq!(info["network"]["interface"], "wlan0");
         assert!(info.get("account").is_none(), "{info}");
-        // `developer` only where lamp-control's admin socket is: none here.
+        // `developer` only where pai-control's admin socket is: none here.
         assert!(info.get("developer").is_none(), "{info}");
         // #3020: `recovery` only while it's on.
         assert!(info.get("recovery").is_none(), "{info}");
@@ -2269,8 +2269,8 @@ pub mod tests {
         assert!(off["at"].is_string());
     }
 
-    /// `LAMP_SKILL_SECRETS`: a skill's keys are kinds only with the switch,
-    /// the page and lamp-services there; then each is asked of it inline,
+    /// `PAI_SKILL_SECRETS`: a skill's keys are kinds only with the switch,
+    /// the page and pai-services there; then each is asked of it inline,
     /// and a removed skill's keys are dropped there.
     #[test]
     fn a_skills_keys_are_kinds_only_with_their_switch_and_the_page() {
@@ -2293,7 +2293,7 @@ pub mod tests {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("admin.sock");
         lamp.skill_secrets = Some(socket.clone());
-        // No lamp-services there: not named.
+        // No pai-services there: not named.
         assert!(!can(&lamp).contains(&"skills.secrets"));
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         assert!(
@@ -2466,7 +2466,7 @@ pub mod tests {
             "speaker.boost.get",
             "speaker.test",
             "skills.write",
-            // Without LAMP_TASKS_SIGN_IN_APP=on (#5198).
+            // Without PAI_TASKS_SIGN_IN_APP=on (#5198).
             "harness.sign_in.start",
             "harness.sign_in.state",
             "harness.sign_in.answer",
@@ -2481,7 +2481,7 @@ pub mod tests {
 
     /// Making a skill (fourteen-P15): with the switch on and no computer
     /// yet, `can` names neither kind, but a make asked anyway still reaches
-    /// lamp-voice for its own answer; with a computer, both are named.
+    /// pai-voice for its own answer; with a computer, both are named.
     #[test]
     fn make_skill_is_named_only_while_a_computer_is_ready() {
         let named = |lamp: &mut Fake| -> Vec<String> {
@@ -2498,7 +2498,7 @@ pub mod tests {
         assert_eq!(
             answer(&mut lamp, "skills.made", &json!({"request_id": "r1"})),
             Err(crate::make_skill::UNREACHED.to_owned()),
-            "asked anyway: lamp-voice is asked, here unreached"
+            "asked anyway: pai-voice is asked, here unreached"
         );
         lamp.make_skill_ready = true;
         let can = named(&mut lamp);
@@ -2534,8 +2534,8 @@ pub mod tests {
         assert_eq!(crate::make_skill::MOST_CHARS_FIELD, "make_skill_most_chars");
     }
 
-    /// #1685: with only skills' lines carried (`LAMP_SKILL_MESSAGES=on`,
-    /// `LAMP_MESSAGES` unset), a text from the app is refused as with both
+    /// #1685: with only skills' lines carried (`PAI_SKILL_MESSAGES=on`,
+    /// `PAI_MESSAGES` unset), a text from the app is refused as with both
     /// off, and nothing is put on `chat/in`.
     #[test]
     fn with_only_skills_lines_carried_a_text_is_refused_as_with_both_off() {
@@ -2717,7 +2717,7 @@ pub mod tests {
                 |f| {
                     f.schedule = Some(
                         pai_actions::schedule::Adapter::new(std::path::PathBuf::from(
-                            "/run/lampos-schedule/call.sock",
+                            "/run/pai-schedule/call.sock",
                         ))
                         .unwrap(),
                     )
@@ -2757,7 +2757,7 @@ pub mod tests {
                 &["skills.make", "skills.made"],
             ),
             (
-                // A skill added from a file (`LAMP_SKILL_UPLOAD`).
+                // A skill added from a file (`PAI_SKILL_UPLOAD`).
                 "skill upload",
                 |f| {
                     f.upload = Some(std::sync::Arc::new(crate::upload::Uploads::new(
@@ -2773,7 +2773,7 @@ pub mod tests {
                 &["skills.upload"],
             ),
             (
-                // A photo or a text from the app (`LAMP_ATTACHMENTS`, #7659):
+                // A photo or a text from the app (`PAI_ATTACHMENTS`, #7659):
                 // `attach` named only with the switch.
                 "attachments",
                 |f| {
@@ -2823,7 +2823,7 @@ pub mod tests {
             ("restart", |f| f.restart = true, &["system.reboot"]),
             ("shutdown", |f| f.shutdown = true, &["system.shutdown"]),
             (
-                // lamp-services' socket there: a folder that is.
+                // pai-services' socket there: a folder that is.
                 "services",
                 |f| {
                     f.services = Some(crate::services::tests::services(
@@ -2846,7 +2846,7 @@ pub mod tests {
                 &crate::privacy_light::KINDS,
             ),
             (
-                // lamp-control's admin socket there: a path that is.
+                // pai-control's admin socket there: a path that is.
                 "developer door",
                 |f| {
                     f.control = Some(crate::control::Door {
@@ -2901,7 +2901,7 @@ pub mod tests {
     }
 
     /// #7517: `update.now` is answered only with both switches on, is never
-    /// taken during the setup walk, writes lamp-cloud's mark before its one
+    /// taken during the setup walk, writes pai-cloud's mark before its one
     /// `update/check` with `now`, takes over a round waiting for quiet, and
     /// answers a second tap while an Update now round runs with
     /// `a round is running`.
@@ -3246,10 +3246,10 @@ pub mod tests {
     }
 
     /// #6492: `engines.default` is answered only with both switches; the
-    /// engine goes to lamp-tasks and its answer comes back; an empty one
-    /// is refused before lamp-tasks is asked; lamp-tasks' refusal passes
-    /// through; `update.status` carries the default lamp-tasks says, and
-    /// leaves it out when lamp-tasks is not reached.
+    /// engine goes to pai-tasks and its answer comes back; an empty one
+    /// is refused before pai-tasks is asked; pai-tasks' refusal passes
+    /// through; `update.status` carries the default pai-tasks says, and
+    /// leaves it out when pai-tasks is not reached.
     #[test]
     fn the_app_chooses_the_default_agent_through_lamp_tasks() {
         let dir = crate::harness_sign_in::tests::folder("ead");
@@ -3337,7 +3337,7 @@ pub mod tests {
             serde_json::from_str::<Value>(&asked.recv().unwrap()).unwrap(),
             json!({"op": "app_engine_default_state"})
         );
-        // lamp-tasks not reached: the status still answers, no default.
+        // pai-tasks not reached: the status still answers, no default.
         lamp.tasks_app = Some(dir.join("none.sock"));
         let status = answer(&mut lamp, "update.status", &json!({}))
             .unwrap()
@@ -3381,7 +3381,7 @@ pub mod tests {
     }
 
     /// #7659: `attach.<id>` is taken, and `can` names `attach`, only with
-    /// `LAMP_ATTACHMENTS`; off, the kind is refused as any kind this lamp
+    /// `PAI_ATTACHMENTS`; off, the kind is refused as any kind this lamp
     /// doesn't take, and `chat.send` refuses a photo as before.
     #[test]
     fn an_attachment_is_taken_and_named_only_with_the_switch() {

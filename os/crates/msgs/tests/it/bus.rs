@@ -188,7 +188,7 @@ fn every_first_topic_is_declared_on_the_bus_and_carries_its_type() {
     assert!(
         error
             .to_string()
-            .contains("declared to carry lamp_msgs/Light"),
+            .contains("declared to carry pai_msgs/Light"),
         "{error}"
     );
     let error = bus
@@ -198,7 +198,7 @@ fn every_first_topic_is_declared_on_the_bus_and_carries_its_type() {
     assert!(
         error
             .to_string()
-            .contains("already declared as lamp_msgs/Light (latest)"),
+            .contains("already declared as pai_msgs/Light (latest)"),
         "{error}"
     );
     // What a light's own check refuses, the bus carries all the same: it

@@ -1,4 +1,4 @@
-//! `lamp-policy-replay` itself (#871): a decisions log asked again of two
+//! `pai-policy-replay` itself (#871): a decisions log asked again of two
 //! models through a played service on this machine. Each model is asked the
 //! text that was sent on the day, and nothing printed holds a word heard.
 use pai_policy::attention::{self, Context, Room};
@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-policy-replay");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-policy-replay");
 
 /// One request read whole from `stream`: its body.
 fn body(stream: &mut TcpStream) -> Option<String> {

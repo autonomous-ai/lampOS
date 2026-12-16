@@ -1,11 +1,11 @@
 # Posture: V1's posture reminder, from the cloud's posture reading (#6543).
 # The owner's call (23 Nov): its own skill, apart from Sit back, which is
-# the face grown bigger and nothing else. When lamp-seen's window of
+# the face grown bigger and nothing else. When pai-seen's window of
 # samples is full and reads mostly bad, the lamp turns to the person and
 # says one short line naming the region that was most often bad and one
 # concrete fix, as V1's wellbeing skill said it
-# (skills/wellbeing/reference/posture.md in V1). Written to lamp-skills'
-# schema (docs/skills.md, "The schema, as lamp-skills reads it").
+# (skills/wellbeing/reference/posture.md in V1). Written to pai-skills'
+# schema (docs/skills.md, "The schema, as pai-skills reads it").
 #
 # V1's rule (hal/drivers/sensing/perceptions/processors/motion.py, the
 # fold of `[posture_summary]`): the pose window complete, the user still
@@ -14,11 +14,11 @@
 # "we should tell user when they slump for like 1m (two posture check
 # right?). Which health check only tell user when they are slump for 10m?
 # thay is too late". V2's `humans/posture` carries the window's length
-# (`window_s`, at most lamp-seen's minute), its bad share (`bad_share`, by
+# (`window_s`, at most pai-seen's minute), its bad share (`bad_share`, by
 # V1's rules) and the region most often bad (`region`): said only while
 # someone sits at the desk and the window holds its two samples, a check
-# every 30 s (lamp-seen's `pose::window::MIN_SAMPLES`). So: a value said is
-# sitting and two checks; `window_s` above 59 is lamp-seen's minute full;
+# every 30 s (pai-seen's `pose::window::MIN_SAMPLES`). So: a value said is
+# sitting and two checks; `window_s` above 59 is pai-seen's minute full;
 # `bad_share` above 0.5999 is V1's 0.6 or more (`above` is strict), which
 # over two checks is both bad. One trigger a region, each
 # with its own line, as a note is fixed words with no slot for a reading.
@@ -26,24 +26,24 @@
 # condition, never a camera.
 needs = ["eyes", "body", "voice"]
 # Core, in the product's install (`install::PRODUCT_SKILLS`). Says nothing
-# without lamp-seen's posture (`LAMP_SEEN_POSTURE=on` beside
-# `LAMP_SEEN_ACTIVITY=on`, and the owner's desk-noticing yes): the topic is
+# without pai-seen's posture (`PAI_SEEN_POSTURE=on`
+# and the owner's desk-noticing yes): the topic is
 # never said, and no trigger holds. Off in the product units since 30 Nov
 # (the owner), so it is quiet there.
 kind = "core"
 version = "1.0.0"
 
-# What it may read and use, and nothing more: lamp-seen's posture reading,
+# What it may read and use, and nothing more: pai-seen's posture reading,
 # the voice's state, and a turn toward the face. One short line, worded by
 # the voice. No condition reads the faces any more, but the turn does:
-# `look_at = "face"` reads `humans/faces/tracked`, and lamp-skills refuses
+# `look_at = "face"` reads `humans/faces/tracked`, and pai-skills refuses
 # it without the topic.
 [permissions]
 speak = true
 topics = ["humans/posture", "humans/faces/tracked", "voice/state"]
 body = true
 
-# One trigger for each region `humans/posture` names (lamp_msgs
+# One trigger for each region `humans/posture` names (pai_msgs
 # PostureRegion: V1's regions, wrist left out since the server fixes it at
 # 1), and `general` for a window bad by the overall RULA risk with no one
 # region standing out (V1's "empty / mixed" row; `none` until the owner's
@@ -92,7 +92,7 @@ topic = "humans/posture"
 field = "bad_share"
 above = 0.5999
 
-[[while]]                 # the window complete: lamp-seen's minute, two checks, all in
+[[while]]                 # the window complete: pai-seen's minute, two checks, all in
 topic = "humans/posture"
 field = "window_s"
 above = 59

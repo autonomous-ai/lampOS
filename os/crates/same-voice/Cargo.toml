@@ -7,14 +7,14 @@ publish.workspace = true
 
 # Whether two things said are the same voice (#829): a speaker embedding of
 # each, compared. A measurement command, and the voice's child with
-# LAMP_SAME_VOICE_MODEL (docs/same-voice.md).
+# PAI_SAME_VOICE_MODEL (docs/same-voice.md).
 [[bin]]
-name = "lamp-same-voice"
+name = "pai-same-voice"
 path = "src/main.rs"
 
 [dependencies]
 hound.workspace = true
-# Pinned as in lamp-name and lamp-turn-end.
+# Pinned as in pai-name and pai-turn-end.
 tract-onnx = { version = "=0.23.8", default-features = false }
 rustfft = "=6.4.1"
 

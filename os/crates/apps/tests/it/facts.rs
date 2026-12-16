@@ -5,9 +5,9 @@ use pai_apps::testing::StubApp;
 fn a_good_app_passes_and_net_picks_the_unit() {
     let mut app = StubApp::good("english-lessons");
     assert_eq!(check(&app, Some(200)), Ok(()));
-    assert_eq!(unit_of(&app), "lamp-app@english-lessons.service");
+    assert_eq!(unit_of(&app), "pai-app@english-lessons.service");
     app.net = true;
-    assert_eq!(unit_of(&app), "lamp-app-net@english-lessons.service");
+    assert_eq!(unit_of(&app), "pai-app-net@english-lessons.service");
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn bad_name_entry_version_and_title_are_refused() {
 
 #[test]
 fn the_door_list_matches_lamp_controls_own() {
-    // lamp-control is not a dependency (it is a server); the list is copied,
+    // pai-control is not a dependency (it is a server); the list is copied,
     // so a drift is caught here.
     let source = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -98,16 +98,21 @@ fn the_door_list_matches_lamp_controls_own() {
 
 #[test]
 fn an_app_can_request_turns_but_never_report_with_or_without_net() {
+    let manifest: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/conversation-scorer/app.json"
+    ))
+    .unwrap();
+    let scorer = manifest["name"].as_str().unwrap();
     pai_skills::app_package::with_doctor_turns(true, || {
         for net in [false, true] {
-            let mut app = StubApp::good("lamp-doctor");
+            let mut app = StubApp::good(scorer);
             app.net = net;
             app.grants = vec!["turns".into(), "device".into()];
             assert_eq!(check(&app, Some(200)), Ok(()), "net {net}");
             app.grants.push("report".into());
             assert!(check(&app, Some(200)).is_err());
         }
-        let mut app = StubApp::good("lamp-doctor");
+        let mut app = StubApp::good(scorer);
         app.grants = vec!["turns".into(), "turns".into()];
         assert!(check(&app, Some(200)).is_err(), "turns twice");
         // Not this version's: they are refused until they are built.
@@ -116,7 +121,7 @@ fn an_app_can_request_turns_but_never_report_with_or_without_net() {
             assert!(check(&app, Some(200)).is_err(), "{later}");
         }
     });
-    let mut app = StubApp::good("lamp-doctor");
+    let mut app = StubApp::good(scorer);
     for grant in ["turns", "report"] {
         app.grants = vec![grant.into()];
         assert!(check(&app, Some(200)).is_err(), "{grant} unavailable");

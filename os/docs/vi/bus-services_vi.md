@@ -2,14 +2,19 @@
 
 [English](../bus-services.md)
 
+Trong một bản phát hành, cả hai phía của dịch vụ và tác vụ đều nhận
+`lamp_msgs/Name` và `pai_msgs/Name`. Hai cách viết dùng chung khai báo
+`pai_msgs`, kể cả trạng thái tác vụ. Quy tắc kiểm tra bên gọi và nội dung
+tin nhắn vẫn giữ nguyên.
+
 Dùng `pai_bus::service` cho yêu cầu ngắn có một câu trả lời. Ví dụ,
-`memory/recall` với tên kiểu gốc `lamp_msgs/Recall` khai báo hai sự kiện
-phiên bản 1, `memory/recall/request` kiểu `lamp_msgs/RecallRequest` và
-`memory/recall/reply` kiểu `lamp_msgs/RecallReply`. Mỗi gói gồm cả phần đầu
+`memory/recall` với tên kiểu gốc `pai_msgs/Recall` khai báo hai sự kiện
+phiên bản 1, `memory/recall/request` kiểu `pai_msgs/RecallRequest` và
+`memory/recall/reply` kiểu `pai_msgs/RecallReply`. Mỗi gói gồm cả phần đầu
 tối đa 60.000 byte. Tham chiếu ảnh hoặc âm thanh bằng chủ đề và seq.
 
 Tên dịch vụ phải có ít nhất hai thành phần, ví dụ `part/verb` hoặc
-`voice/say/goal`. Kiểu gốc phải nằm trực tiếp trong gói `lamp_msgs`.
+`voice/say/goal`. Kiểu gốc phải nằm trực tiếp trong gói `pai_msgs`.
 
 - Dùng `Server::bind` một lần với danh sách `Writer::new(unit, user)`.
   Linux cung cấp pid và uid của bên gửi cho từng yêu cầu. Máy chủ lấy tên

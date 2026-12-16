@@ -1,0 +1,34 @@
+# The reset (#806, lampOS/docs/setup.md), as the product installs it (lampOS/docs/install.md): the
+# reset button held 5 s and released, as Controls publishes it on controls/touch. It stops the lamp,
+# wipes the person's data, removes the setup marker and starts setup again in place (a reboot only if that fails).
+[Unit]
+Description=lampOS reset: the reset button held 5 s wipes the person's data
+PartOf=lampos.target
+ConditionPathExists=/var/lib/lampos-setup/done
+ConditionPathExists=/etc/lampOS/setup/reset-plan.json
+After=lamp-controls.service
+
+[Service]
+Type=simple
+# Root: the person's stores belong to several parts; stopping the lamp; starting setup again, or a reboot.
+User=root
+# On after the checks: the button and the app on lamp-52e6 (#3697, 2 Nov), the app's power-off on lamp-0c89 (#3698, 30 Oct).
+Environment=LAMP_SHUTDOWN=on
+# The reset pinhole's short press (1 to 4 s) opens setup's hotspot, nothing wiped (Queue #9075, 4 Dec; docs/setup.md).
+Environment=LAMP_RESET_OPENS_SETUP=on
+ExecStart=/opt/lampOS/setup/current/lamp-setup watch-reset --plan /etc/lampOS/setup/reset-plan.json --bus-root /run/lampos-bus --enable
+# Its sandbox (#3710): it writes only its subscriber's socket under the bus, and hands the reset itself to a
+# unit of its own through systemd-run (the plan's `detach`), which wipes, stops the lamp and starts setup again outside
+# this sandbox. So the whole file system is read-only to it but the bus; no home, its own /tmp, and nothing it
+# starts gains privileges. A plan without `detach` (only one kept by hand) would reset in here and fail on its
+# journal: docs/install.md.
+ProtectSystem=strict
+ReadWritePaths=/run/lampos-bus
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=lampos.target

@@ -1,4 +1,4 @@
-//! `LAMP_HISTORY_KEEPS_CALLS` on the second route: the functions a turn ran
+//! `PAI_HISTORY_KEEPS_CALLS` on the second route: the functions a turn ran
 //! are handed to the thread, so a later turn is told them with its words
 //! (`worker::messages_told`). Only calls that ran and were not refused: a
 //! decline or a keep not kept is not handed on, a call answered with an

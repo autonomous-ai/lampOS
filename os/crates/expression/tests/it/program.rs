@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-expression");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-expression");
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 struct Running(Child);
@@ -51,7 +51,7 @@ fn serve(root: &Root) -> Running {
                 "--bus-root",
             ])
             .arg(&root.0)
-            .env_remove("LAMP_BUS_ROOT")
+            .env_remove("PAI_BUS_ROOT")
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
@@ -135,7 +135,7 @@ fn a_catalogue_with_the_old_head_roll_still_serves_and_says_so_once() {
             .arg(&file)
             .arg("--bus-root")
             .arg(&root.0)
-            .env_remove("LAMP_BUS_ROOT")
+            .env_remove("PAI_BUS_ROOT")
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()

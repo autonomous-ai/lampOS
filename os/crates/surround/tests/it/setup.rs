@@ -424,8 +424,8 @@ fn local_only_and_ap_addresses_cannot_be_readiness() {
 
 /// #1505: setup's progress as a later build writes it, with a field this build
 /// doesn't know. The same file without it reopens; with it, it is refused
-/// today and lamp-surround doesn't start. No fix yet, and no unit starts
-/// lamp-surround on a lamp: whoever makes it read one release forward flips
+/// today and pai-surround doesn't start. No fix yet, and no unit starts
+/// pai-surround on a lamp: whoever makes it read one release forward flips
 /// this to a plain test (Tests).
 #[test]
 #[should_panic(expected = "invalid setup record")]

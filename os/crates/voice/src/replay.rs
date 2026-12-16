@@ -65,7 +65,7 @@ struct Case {
     #[serde(default)]
     eyes: Vec<String>,
     expect: String,
-    /// What the lamp journaled, when the kit's sample is not what lamp-voice
+    /// What the lamp journaled, when the kit's sample is not what pai-voice
     /// saw (it samples the largest face every 0.25 s on its own).
     #[serde(default)]
     #[allow(dead_code)]

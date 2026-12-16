@@ -1,12 +1,14 @@
 # The keeper: one lamp of many parts
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 The lamp is a dozen processes, each its own systemd unit
 ([brain-build.md](brain-build.md), "Components, processes and owners").
 This page says how they are started, watched, paused and stopped as one
 lamp: the units and their order, the slices, the restart limits, the
 watchdog each part keeps, and the states each part says. The units are in
 [`deploy/units/`](../deploy/units/README.md). The program that acts on
-them, `lamp-keeper` (`crates/keeper`), is described with its crate.
+them, `pai-keeper` (`crates/keeper`), is described with its crate.
 
 ## What exists and what we take
 
@@ -34,7 +36,7 @@ A **diagnostics aggregator** groups each component's reports into one view
 with OK, WARN, ERROR and STALE.
 Taken: a few named states each part says, and a pause ("inactive") that is
 not a stop; the heartbeat, as systemd's watchdog. The aggregator was
-already taken, as `lamp-health` ([health.md](health.md)). Not taken: the
+already taken, as `pai-health` ([health.md](health.md)). Not taken: the
 configure and cleanup transitions and a manager that drives each node
 through them. systemd starts a process; a part configures itself as it
 starts, and a part that cannot is not ready.
@@ -48,7 +50,7 @@ device into the bootloader; repeated crashes of the system server lead
 Rescue Party to offer recovery. The system server's **watchdog** thread
 checks that its main threads still turn over and kills the process when
 one has been held for a minute, after dumping its stacks at half that.
-Taken: the class, as `lampos.target`; restarts with a bound. Not taken:
+Taken: the class, as `pai.target`; restarts with a bound. Not taken:
 rebooting on repeated failure. A lamp that reboots does not talk any more
 than one with a part stopped, and what the servos do at power-up has not
 been checked on any lamp (lamp-4ace runbook, "Do not"). A part that will
@@ -66,13 +68,13 @@ from being lost. Not taken: conditional keep-alive.
 
 ## The parts and their order
 
-`lampos.target` is the lamp. Every part is `PartOf=lampos.target` and
-`WantedBy=lampos.target`, so one command starts or stops all of them:
+`pai.target` is the lamp. Every part is `PartOf=pai.target` and
+`WantedBy=pai.target`, so one command starts or stops all of them:
 
-    systemctl start lampos.target
-    systemctl stop lampos.target
+    systemctl start pai.target
+    systemctl stop pai.target
 
-and `lamp-keeper start lamp` does the same, and `lamp-keeper stop lamp`
+and `pai-keeper start lamp` does the same, and `pai-keeper stop lamp`
 with a pause first (below). The target is active when every part it wants has
 started; for a `Type=notify` part that means it has said it is ready, so
 the target's start time is the lamp's "power-up to every part ready"
@@ -86,7 +88,7 @@ together):
 | 1 | memory, actions, controls | The voice reads what is kept before its first session and calls the actions for its functions. It starts after Controls, so at a shutdown it stops before Controls (#3697) |
 | 2 | voice | The lamp's reason to be: listening as early as it can. The ring is the voice's own, so "the light" comes with it |
 | 3 | body, name, policy | The body's mood comes from the voice; name and policy read and write the voice's topics |
-| 4 | seen, then eyes and Expression | `lamp-seen` (#6543) starts before the eyes: it keeps the visits file the eyes read at their start (seen.md, "The product unit"). The eyes send each look to the body's gaze socket; Expression's requests go to the body and the ring's owner |
+| 4 | seen, then eyes and Expression | `pai-seen` (#6543) starts before the eyes: it keeps the visits file the eyes read at their start (seen.md, "The product unit"). The eyes send each look to the body's gaze socket; Expression's requests go to the body and the ring's owner |
 
 Health is ordered against none of them: it starts and stops with the
 target, at no fixed point in either order.
@@ -98,7 +100,7 @@ memory, actions and controls.
 
 What is known and what is not:
 
-- **Body before eyes**: checked in the code. `lamp-eyes` sends each look as
+- **Body before eyes**: checked in the code. `pai-eyes` sends each look as
   a datagram to `--body-socket` and ignores a failure to send
   (`crates/eyes/src/main.rs`), so eyes without a body work and their looks
   are dropped. With the body `Type=notify`, the eyes start once the body is
@@ -122,17 +124,17 @@ What is known and what is not:
 
 | Slice | Parts | Weight | Why |
 |---|---|---|---|
-| `lampos-voice.slice` | voice | `CPUWeight=1000`, `IOWeight=1000`, `MemoryMin=256M` | A late word is worse than anything else late. The voice's microphone and speaker threads are also round-robin real-time at 20 (lamp-4ace, 2026-10-13: with every core busy the voice ended four times at ordinary priority) |
-| `lampos-parts.slice` | every other part | `CPUWeight=100` | Together no more than one ordinary service. Within it: eyes `Nice=10` (looking is never worth a late word); name, Expression, policy, health `Nice=5`; body and memory ordinary; controls `Nice=5` in these units, and in the product unit (`deploy/product/lamp-controls.service`) its main loop and strip child round-robin real-time at 30, above the voice, so the switch and hand can be read while speech is busy. Each loop rests for at least its thread CPU work; reset-on-fork stays unset (#2602, [controls.md](controls.md)) |
+| `pai-voice.slice` | voice | `CPUWeight=1000`, `IOWeight=1000`, `MemoryMin=256M` | A late word is worse than anything else late. The voice's microphone and speaker threads are also round-robin real-time at 20 (lamp-4ace, 2026-10-13: with every core busy the voice ended four times at ordinary priority) |
+| `pai-parts.slice` | every other part | `CPUWeight=100` | Together no more than one ordinary service. Within it: eyes `Nice=10` (looking is never worth a late word); name, Expression, policy, health `Nice=5`; body and memory ordinary; controls `Nice=5` in these units, and in the product unit (`deploy/product/pai-controls.service`) its main loop and strip child round-robin real-time at 30, above the voice, so the switch and hand can be read while speech is busy. Each loop rests for at least its thread CPU work; reset-on-fork stays unset (#2602, [controls.md](controls.md)) |
 
 The voice's memory is kept from reclaim (#7383): `MemoryMin=256M` on
-`lamp-voice.service`, `lampos-voice.slice` and `lampos.slice`, the voice's
-cgroup `/lampos.slice/lampos-voice.slice/lamp-voice.service` at every level
-but the root, as systemd needs for the protection to hold. `lampos.slice`
+`pai-voice.service`, `pai-voice.slice` and `pai.slice`, the voice's
+cgroup `/pai.slice/pai-voice.slice/pai-voice.service` at every level
+but the root, as systemd needs for the protection to hold. `pai.slice`
 is otherwise implicit; install writes it only for this. Under an agent's
 work the board swaps; protected, the voice's pages are reclaimed last.
-Measured: lamp-voice `MemoryCurrent` 105-119 MB on lamp-c0a4 (17 Nov). The
-OpenClaw gateway (`lamp-openclaw-gateway.service`, in `system.slice`) keeps
+Measured: pai-voice `MemoryCurrent` 105-119 MB on lamp-c0a4 (17 Nov). The
+OpenClaw gateway (`pai-openclaw-gateway.service`, in `system.slice`) keeps
 only `MemoryMax=2500M` and no `MemoryHigh` (#6226).
 
 The name also keeps to the board's fast processors (`CPUAffinity=`), as on
@@ -146,7 +148,7 @@ lamp-4ace.
 | body | 15 s | 3 starts in 10 min (as on lamp-4ace) | stays failed until someone has looked: a body that stopped itself three times has found something wrong with the lamp |
 | every other part | 5 s | 5 starts in 10 min | stays failed |
 
-A part over its limit is `failed` with `start-limit-hit`. `lamp-keeper
+A part over its limit is `failed` with `start-limit-hit`. `pai-keeper
 status` shows it, and it is the keeper's to report on the bus. `systemctl
 reset-failed UNIT` and a start try it again. lamp-4ace's voice unit has no
 limit (`StartLimitIntervalSec=0`); the template's ten in ten minutes is a
@@ -203,20 +205,20 @@ systemd has no pause. Each part honours one itself, when the keeper asks:
 
 Resume undoes it. A stop by the keeper is: pause, wait until the voice has
 been quiet (task 12's 45 s, [surround.md](surround.md), "Startup and first
-setup"), then `systemctl stop lampos.target`. `systemctl stop` alone
+setup"), then `systemctl stop pai.target`. `systemctl stop` alone
 does not pause: the body still folds on its way down, but the voice may be
 ended mid-word.
 
-**How it is asked.** `lamp-keeper pause` says `{"paused": true}` on
-`lamp/pause`, a latched topic ([msgs.md](msgs.md)); `lamp-keeper resume`
+**How it is asked.** `pai-keeper pause` says `{"paused": true}` on
+`robot/pause`, a latched topic ([msgs.md](msgs.md)); `pai-keeper resume`
 says false. The value is kept on the bus until the next, so a part reads it
 whenever it looks, and a part started while the lamp is paused starts
-paused. `/run` is not kept, so a power-up is never paused. The factory's steps end a passed self-test with `lamp-keeper pause`, so a
+paused. `/run` is not kept, so a power-up is never paused. The factory's steps end a passed self-test with `pai-keeper pause`, so a
 lamp leaves them folded and resting until it is next started (install.md,
-#2818). `lamp-keeper stop
+#2818). `pai-keeper stop
 lamp` pauses, waits up to 45 s for `voice/state` to say resting, stops
-`lampos.target`, and then clears the pause, so that the lamp is not paused
-when it is next started. Setup's shutdown says `lamp-keeper pause` too,
+`pai.target`, and then clears the pause, so that the lamp is not paused
+when it is next started. Setup's shutdown says `pai-keeper pause` too,
 before it stops the target ([shutdown.md](shutdown.md)); a lamp with no
 keeper is said so, and its body rests as it stops.
 
@@ -247,10 +249,10 @@ still speaking after an end sent early goes on with the same request.
 in the session record. Expression, paused, publishes nothing on
 `expression/body` or `expression/light`; what it sent runs out with its
 200 ms lease, and the next request after resume is the planner's own.
-With nothing said on `lamp/pause` both do exactly what they did before.
+With nothing said on `robot/pause` both do exactly what they did before.
 
-Skills and addons read `lamp/pause` too. A skill's run looks at it as it goes
-(`body_stopped` in `lamp-skills`): paused, it sends no next clip and no step
+Skills and addons read `robot/pause` too. A skill's run looks at it as it goes
+(`body_stopped` in `pai-skills`): paused, it sends no next clip and no step
 after it, a light show stops before its next frame and a search ends, each
 saying why, `the lamp was paused` ([skills.md](skills.md)). The addons
 judge drops a suggestion while the lamp is paused, as while it is private or
@@ -258,18 +260,18 @@ asleep ([addons.md](addons.md)).
 
 ## A restart asked from the app (#2193)
 
-`lamp-cloud` no longer asks here: a product lamp has no keeper, so the
+`pai-cloud` no longer asks here: a product lamp has no keeper, so the
 app's `system.reboot` and `system.shutdown` go to setup's change helper
 ([cloud.md](cloud.md), "A restart from the app"; setup.md, "Changed after
 setup"), which answers with this helper's code (`pai_keeper::restart`:
 the requests, the answers and the update lock, one copy). This helper is
 kept for a lamp that runs the keeper and asks it by hand.
 
-It was reached through `lamp-cloud`, which runs as `lampos` with no
+It was reached through `pai-cloud`, which runs as `pai` with no
 capabilities and so cannot restart anything itself.
-`lamp-keeper-restart.socket` (root's, group `lampos`, mode 0660, one
-connection at a time) starts `lamp-keeper restart-asked` as root for each
-connection (`lamp-keeper-restart@.service`), with the connection as its
+`pai-keeper-restart.socket` (root's, group `pai`, mode 0660, one
+connection at a time) starts `pai-keeper restart-asked` as root for each
+connection (`pai-keeper-restart@.service`), with the connection as its
 standard input and output. It reads one line, which must be
 `{"restart":"lamp"}`, and:
 
@@ -279,18 +281,18 @@ standard input and output. It reads one line, which must be
   once it is done"}`. A lock it cannot check is refused too, with why;
 - else answers `{"done":{"restarting":true}}`, waits 3 s so the asker's
   reply leaves the lamp, and then restarts as `stop lamp` stops: pause,
-  wait up to 45 s for the voice to rest, `systemctl restart lampos.target`,
+  wait up to 45 s for the voice to rest, `systemctl restart pai.target`,
   clear the pause. It holds the update's lock to the end, so no update
   starts under the restart.
 
 Never the machine: the keeper does not reboot (above, "Not taken"). The
-socket is wanted by `lampos.target` but not part of it, as the keeper's own
+socket is wanted by `pai.target` but not part of it, as the keeper's own
 unit, so the restart it starts does not stop it.
 
-**Who may ask:** the app's ask is `lamp-cloud`'s to take;
-the helper reads none. The socket trusts the `lampos` group, the same
-trust as `lamp-setup-change.socket`, and doesn't check which part asks:
-once the units are installed, any part running as `lampos` can ask for a
+**Who may ask:** the app's ask is `pai-cloud`'s to take;
+the helper reads none. The socket trusts the `pai` group, the same
+trust as `pai-setup-change.socket`, and doesn't check which part asks:
+once the units are installed, any part running as `pai` can ask for a
 restart, one at a time. The two units are in `deploy/product/` but not
 yet in `lamp-update`'s install list. Whether the app's restart should be a
 machine reboot, as V1's is, waits on the first builder's answer on #2193.
@@ -299,10 +301,10 @@ machine reboot, as V1's is, waits on the first builder's answer on #2193.
 
 Every action the keeper takes on its own is behind a switch, off unless
 set: without it the keeper reports and does nothing. A restart asked on
-`lamp-keeper-restart.socket` has none of the keeper's: its switch is
-`lamp-cloud`'s (above, "A restart asked from the app"). Copying the units in starts
+`pai-keeper-restart.socket` has none of the keeper's: its switch is
+`pai-cloud`'s (above, "A restart asked from the app"). Copying the units in starts
 nothing; each part is in the lamp once enabled, and the lamp starts at
-power-up once `lampos.target` is enabled. Nothing restarts the voice while
+power-up once `pai.target` is enabled. Nothing restarts the voice while
 someone speaks to the lamp: the keeper's restarts of the voice, and every
 update and reset, wait for the quiet above. systemd's own restart of the
 voice comes only after its process has ended, when nobody is being heard.
@@ -317,41 +319,41 @@ replacement) installs a package that carries `bin/service` and `VERSION`,
 runs `bin/service serve` under a unit of its own, stops `hal` and
 `os-server`, and asks `bin/service health` for
 `{"ready","version","pid"}`. For lampOS that package is the keeper:
-`bin/service` is `lamp-keeper`, and the parts' units travel in the
+`bin/service` is `pai-keeper`, and the parts' units travel in the
 package's `units/` folder.
 
-Started that way (`AUTONOMOUS_SERVICE_NAME` set), `lamp-keeper serve`:
+Started that way (`AUTONOMOUS_SERVICE_NAME` set), `pai-keeper serve`:
 
 1. writes an answer that is not ready, so that one left by the run before
    is never taken for this one;
 2. clears what the old runtime leaves behind (below);
 3. links every unit in the release's `units/` (`systemctl link --force`),
-   writes `lampos.target.d/keeper.conf` (`BindsTo=` and `After=` its own
+   writes `pai.target.d/keeper.conf` (`BindsTo=` and `After=` its own
    unit), reloads, and enables each part, which puts it under the target;
-4. starts `lampos.target`, and from then on writes after every look whether
+4. starts `pai.target`, and from then on writes after every look whether
    every part the release carries is running, with its own process id,
    which `health` prints.
-5. points `/usr/local/bin/lamp-keeper` at its own `bin/service` (a new
+5. points `/usr/local/bin/pai-keeper` at its own `bin/service` (a new
    link under a temporary name, renamed over the old one), so that the
-   setup's reset can run `/usr/local/bin/lamp-keeper stop lamp` by one path
+   setup's reset can run `/usr/local/bin/pai-keeper stop lamp` by one path
    whatever the version.
 
 ### Prepare: the device key before the old runtime stops (#701)
 
 The `lamp-os` package the updater installs is built in the parent
 repository (`scripts/release/lamp_os_package.py`), and its `bin/service` is
-that repository's adapter, which runs `bin/lamp-keeper serve` as a child
+that repository's adapter, which runs `bin/pai-keeper serve` as a child
 without `AUTONOMOUS_SERVICE_NAME`; the adapter's own `cleanup` removes what
 it made (its units live under `/run`). The updater refuses an initial
 `lamp-os` migration without `SERVICE_PREFLIGHT=1` in the package and a
 `bin/service prepare`; neither is in the parent's package yet. What lampOS
-gives that prepare is one command, `lamp-keeper prepare`.
+gives that prepare is one command, `pai-keeper prepare`.
 
-`lamp-keeper prepare` runs while the old runtime still owns the lamp. It
+`pai-keeper prepare` runs while the old runtime still owns the lamp. It
 stops nothing and touches no hardware and no unit. It provisions the device
 key with `lamp-update install`'s own code (`install::provision_device_key`):
 V1's `llm_api_key` from `/root/config/config.json` into
-`/etc/lampOS/voice/credential` and `/etc/lampOS/policy/jev.key`, 0600 (set,
+`/etc/pai/voice/credential` and `/etc/pai/policy/jev.key`, 0600 (set,
 not left to the umask or to a file left beside), written whole beside and
 renamed, root's as the updater runs it, and only where the file is missing:
 one already there is never replaced, and with both there the config is not
@@ -384,26 +386,26 @@ Then prepare writes what a V1 lamp lacks for the generic package (#2163,
 `profile::prepare`), each only where it is missing, so a lamp that has it
 keeps its own:
 
-- `/etc/lampOS/package-profile.json` (0644), which the adapter fills the
+- `/etc/pai/package-profile.json` (0644), which the adapter fills the
   units from. The hardware is found by reading only: the one CH340 servo
   adapter under `/dev/serial/by-id`, the one USB camera's index-0 video node
   and its `vendor:product@usb-path`, the microphone and speaker cards in
   `/proc/asound/cards` (the speaker's `Speaker` control asked with `amixer
   sget`, a read), the CPUs with the highest top frequency, and the `cpu` and
-  `skin` thermal zones. A lamp with `/etc/lampOS/body/lamp.env` (this lamp's
-  own, from lamp-body-measure) has its `BODY_POSES` there too, for older
+  `skin` thermal zones. A lamp with `/etc/pai/body/lamp.env` (this lamp's
+  own, from pai-body-measure) has its `BODY_POSES` there too, for older
   packages' body units, which took the poses in the unit; without a measured
   `--gaze` the model's `755,555` is used there, and the profile says
   `"gaze": "default, not measured"`. A lamp without one is not refused: the
   generic body unit reads its poses from the files, and
-  `lamp-body-measure.service` reads them seated, at rest, after cutover
+  `pai-body-measure.service` reads them seated, at rest, after cutover
   (#2163, `deploy/units/README.md`). That profile has no `BODY_POSES` and
   says `"gaze": "not measured"`.
 - The settings the package carries in `provision/`: the voice's
   `provider.json` (0600), and the controls' `controls.json` and
   `controls-pins.json` (0644), the pins without `reset` and `legacy_head`,
   which only `--touch` takes, and without `privacy`, which only
-  `LAMP_PRIVACY_CONTROLS=on` takes (#2485): the generic controls refuse
+  `PAI_PRIVACY_CONTROLS=on` takes (#2485): the generic controls refuse
   either and would not start. A lamp moved before #2485 keeps a pins file
   with `privacy`, since prepare writes only a missing file. lamp-a63e was the
   only one, and was fixed by hand on 21 Oct. **A moved lamp never gets
@@ -414,11 +416,11 @@ keeps its own:
   button, and a hand on the head must never wipe a lamp. Its way back to a
   new Wi-Fi is setup's hotspot ([setup.md](setup.md), "When the saved
   network is gone"), until a real V1 pad on line 100 has been measured.
-- Setup's page and reset plan (#2937), `/etc/lampOS/setup/serve.json` and
+- Setup's page and reset plan (#2937), `/etc/pai/setup/serve.json` and
   `reset-plan.json` (0644): the pair `lamp-update install --setup on`
   writes (`serve-own-page.json`, `reset-plan-product.json`), carried in the
   keeper itself, not in `provision/`. With the plan, setup's marker
-  (`/var/lib/lampos-setup/done`, empty, 0600, in a 0700 folder): a moved lamp
+  (`/var/lib/pai-setup/done`, empty, 0600, in a 0700 folder): a moved lamp
   got the package over its home's Wi-Fi, so it is set up, and the move never
   opens a hotspot. A lamp with the plan and no marker was put back into setup,
   and prepare writes no marker for it ([setup.md](setup.md), "A lamp moved
@@ -430,9 +432,9 @@ keeps its own:
   actions', and the motor and camera locks 0700, the last four the parts'
   account's, `orangepi` on a V1 image).
 - The voice's recorded failure lines (#2943), last, in
-  `/var/lib/lampOS/voice/notices`, the folder the generic voice unit
+  `/var/lib/pai/voice/notices`, the folder the generic voice unit
   names: the six files `deploy/product/models.json` pins under
-  `/opt/lampOS/voice/notices`, fetched from their release and checked by
+  `/opt/pai/voice/notices`, fetched from their release and checked by
   size and SHA-256 with `lamp-update install`'s own code
   (`install::place_moved_notices`). Only a missing one is fetched; one there
   that is not the pinned one is kept and said. Nothing records what prepare
@@ -442,7 +444,7 @@ keeps its own:
   network use. A line that cannot be fetched (no network, the release out of
   reach) is said and never refuses the update: the voice sighs in its place
   (failure-notices.md) and the next prepare tries again. Not under
-  `/opt/lampOS`, which the package's packager takes for its own paths, and
+  `/opt/pai`, which the package's packager takes for its own paths, and
   the package carries no notices.
 
 A missing or doubled device, a `lamp.env` without `--home`, a setting the package
@@ -471,13 +473,13 @@ Not shown: run by an updater, or on a lamp; only on a temporary root.
 ### Not set up for a home yet (#806)
 
 With `--setup-marker PATH` (off unless given; the third's setup uses
-`/var/lib/lampos-setup/done`), step 4 looks for the marker first. Present:
+`/var/lib/pai-setup/done`), step 4 looks for the marker first. Present:
 as above, call for call (a test compares the calls with and without the
-switch). Absent: only `lamp-setup.service` is started, not
-`lampos.target`, so nothing of lampOS listens before the lamp is set up;
+switch). Absent: only `pai-setup.service` is started, not
+`pai.target`, so nothing of lampOS listens before the lamp is set up;
 the answer is not ready, `waiting_for: ["setup"]`. The serve loop looks for
-the marker once a second and, once it exists, starts `lampos.target`, once.
-The setup's reset removes the marker first, then runs `lamp-keeper stop
+the marker once a second and, once it exists, starts `pai.target`, once.
+The setup's reset removes the marker first, then runs `pai-keeper stop
 lamp`, wipes and reboots, so a lamp cut off mid-reset comes back into setup.
 
 ### What the old runtime leaves behind
@@ -485,7 +487,7 @@ lamp`, wipes and reboots, so a lamp cut off mid-reset comes back into setup.
 A lamp that still has the old software has two things in the way, both
 seen on lamp-52e6 on 2026-10-14; lamp-4ace has neither.
 
-- **Its units.** `lamp-voice` refuses to start while `hal.service`,
+- **Its units.** `pai-voice` refuses to start while `hal.service`,
   `os-server.service`, `led-boot.service` or `led-shutdown.service` is
   active (`refuse_legacy_owners`, in the voice and in its camera check).
   The updater stops `hal` and `os-server`, but `led-shutdown.service`, a
@@ -499,14 +501,14 @@ seen on lamp-52e6 on 2026-10-14; lamp-4ace has neither.
   nothing, so a lamp brought up this way keeps these masks after a rollback
   until someone runs `systemctl unmask`. Under the parent's package adapter
   the keeper runs without `AUTONOMOUS_SERVICE_NAME` and masks nothing.
-- **The bus root.** Made by whichever part comes first, `/run/lampos-bus`
-  was root's on lamp-52e6 (by the voice), and `lamp-health` and
-  `lamp-expression`, run as `orangepi`, failed on it with "Permission
+- **The bus root.** Made by whichever part comes first, `/run/pai-bus`
+  was root's on lamp-52e6 (by the voice), and `pai-health` and
+  `pai-expression`, run as `orangepi`, failed on it with "Permission
   denied". The keeper makes it as lamp-4ace has it ([bus.md](bus.md), "On
   the lamp"): owner root, group the first `Group=` other than root among
   the release's units, mode 2770, the set-group-ID bit giving everything
   made below it the group. Made if missing, put right if there, every
-  time; `LAMP_BUS_ROOT` moves it. What is already below the root is left
+  time; `PAI_BUS_ROOT` moves it. What is already below the root is left
   as it is.
 
 systemd still runs every part; the keeper only brings them up together and
@@ -515,7 +517,7 @@ unit that starts, and the lamp with it. Stopping the keeper's unit stops
 the target, and the parts in reverse order.
 
 On lamp-52e6, 2026-10-14, with a package laid out as the updater lays it
-(`/opt/lampOS/lamp-os/<version>`, the updater's own unit text, the voice,
+(`/opt/pai/lamp-os/<version>`, the updater's own unit text, the voice,
 body and eyes of `deploy/lamp-52e6/` in `units/`), the updater itself not
 run:
 
@@ -563,7 +565,7 @@ keeper's `health` says no more than that.
   and cleared, the body's report saying `paused`; the voice's real service
   loop with fixture workers refusing a question while paused, finishing
   the answer under way, and answering again once resumed; Expression
-  asking nothing while paused). `lamp-keeper pause` in the middle of a
+  asking nothing while paused). `pai-keeper pause` in the middle of a
   conversation was then shown on lamp-52e6 on 2026-10-15
   ([readings](verification/keeper-pause-voice-expression-lamp-52e6-20261015/)):
   the answer under way went on to its end, a question while paused was not

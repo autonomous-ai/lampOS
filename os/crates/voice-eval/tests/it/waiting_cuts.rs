@@ -1,6 +1,6 @@
 //! `waiting-cuts` (#1866) on an invented journal excerpt and two invented
 //! sessions (`tests/data/waiting-cuts/`): the first run on the live route with
-//! the second standing in, `LAMP_WAIT_KEEPS_ANSWER=on`; the second on the
+//! the second standing in, `PAI_WAIT_KEEPS_ANSWER=on`; the second on the
 //! second route only, with `words`. Every count and time on both routes, and
 //! no word of the fixture in what is printed.
 use pai_voice_eval::waiting_cuts::{self, Session};
@@ -33,6 +33,19 @@ fn journal() -> String {
 
 fn counts(run: &Value, route: &str) -> Value {
     run["counts"][route].clone()
+}
+
+#[test]
+fn the_installed_and_recorded_journals_give_the_same_report() {
+    let recorded = journal();
+    let installed = recorded
+        .replace("lamp-voice", "pai-voice")
+        .replace("LAMP_VOICE_ROUTE", "PAI_VOICE_ROUTE");
+    let sessions = sessions();
+    let report = |text: &str| {
+        waiting_cuts::report(&waiting_cuts::count(text, &sessions, None, None), "fixture")
+    };
+    assert_eq!(report(&installed), report(&recorded));
 }
 
 #[test]

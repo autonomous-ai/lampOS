@@ -1,4 +1,4 @@
-//! `lamp-control serve` with the door off (#6059, the first builder's (b)):
+//! `pai-control serve` with the door off (#6059, the first builder's (b)):
 //! the owner's side (`--admin-socket`) is served and nothing listens on the
 //! network. The Connect SDK flag alone opens the listener.
 
@@ -29,7 +29,7 @@ fn free_port() -> u16 {
 
 /// `serve` with only the test's own paths, the door as given.
 fn serve(dir: &Path, port: u16, door: bool) -> Child {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-control"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-control"));
     command
         .args([
             "serve",
@@ -48,8 +48,8 @@ fn serve(dir: &Path, port: u16, door: bool) -> Child {
         .arg("--run-socket")
         .arg(dir.join("admin/run.sock"))
         .args(["--listen", &format!("127.0.0.1:{port}")])
-        .env_remove("LAMP_CONTROL_RUN_SOCKET_USER")
-        .env_remove("LAMP_CONTROL_LOCAL_AGENT")
+        .env_remove("PAI_CONTROL_RUN_SOCKET_USER")
+        .env_remove("PAI_CONTROL_LOCAL_AGENT")
         .arg("--app-socket")
         .arg(dir.join("admin/apps.sock"))
         .stdin(Stdio::null())
@@ -68,10 +68,7 @@ fn serve(dir: &Path, port: u16, door: bool) -> Child {
     } else {
         let _ = std::fs::remove_file(&flag);
     }
-    command
-        .arg("--kit-flag")
-        .arg(flag)
-        .env("LAMP_CONTROL", "on");
+    command.arg("--kit-flag").arg(flag).env("PAI_CONTROL", "on");
     command.spawn().unwrap()
 }
 

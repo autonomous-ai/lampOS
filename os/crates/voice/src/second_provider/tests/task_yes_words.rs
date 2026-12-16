@@ -136,7 +136,7 @@ fn make_skill_forced() -> Option<Value> {
 }
 
 /// One turn as it went: every call the runner ran, with its result, and
-/// whether the approval itself (lamp-control's record) ran.
+/// whether the approval itself (pai-control's record) ran.
 struct Went {
     ran: Vec<(String, Value, Value)>,
     approved: usize,
@@ -145,7 +145,7 @@ struct Went {
 /// `heard` asked in request 1, the model's rounds `rounds`; the runner's
 /// `make_skill` with an `approve_id` is answered as the voice's own is: a
 /// no or unclear answer first ([`yes::answered`]), else the approval with
-/// every guard, lamp-control keeping it.
+/// every guard, pai-control keeping it.
 fn went(heard: &str, rounds: Vec<Vec<net::Result<ChatEvent>>>) -> Went {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(heard.to_owned())].into()),

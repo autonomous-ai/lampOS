@@ -10,12 +10,12 @@
 use serde_json::{Map, Value, json};
 
 /// A `body.state` goes out at most this often, 25 a second. The body says
-/// its joints every fourth step of its 20 ms loop (`lamp-body`'s
+/// its joints every fourth step of its 20 ms loop (`pai-body`'s
 /// `bus_out::EVERY_STEPS`), so it is 12.5 a second today: the voice's
 /// `body_motion` judges moving by that 80 ms.
 pub const EVERY_US: u64 = 40_000;
 /// The bus's joint names and the protocol's, in the body's servo order
-/// (`lamp-body`'s `bus_out::JOINTS`).
+/// (`pai-body`'s `bus_out::JOINTS`).
 pub const JOINTS: [(&str, &str); 5] = [
     ("base_yaw", "yaw"),
     ("shoulder", "shoulder"),
@@ -23,7 +23,7 @@ pub const JOINTS: [(&str, &str); 5] = [
     ("head_roll", "roll"),
     ("head_pitch", "pitch"),
 ];
-/// The name the body's diagnostics come under (`lamp-body`'s `ask::SOURCE`).
+/// The name the body's diagnostics come under (`pai-body`'s `ask::SOURCE`).
 pub const BODY_SOURCE: &str = "body";
 /// A temperature fact in the body's report is this and the bus's joint
 /// name: `temperature_base_yaw`.

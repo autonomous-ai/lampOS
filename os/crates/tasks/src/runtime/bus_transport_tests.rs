@@ -23,7 +23,7 @@ fn fixture(bus: &Bus) -> (Bridge, Mutex<Report>) {
     let run = action::Server::bind_private_for_test(
         bus,
         "tasks/run",
-        "lamp_msgs/TasksRun",
+        "pai_msgs/TasksRun",
         "tasks",
         &writers("confirm"),
         voice(),
@@ -74,7 +74,7 @@ fn private_calls_retry_once_and_goal_tracks_question_then_confirmed_stop() {
             );
         }
         let mut action =
-            action::Client::new_private(&bus, "tasks/run", "lamp_msgs/TasksRun", "voice").unwrap();
+            action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "voice").unwrap();
         let goal = json!({"op":"confirm","id":3,"guard":{"store_id":"store","revision":1,"request_id":"confirm"},"prepared_digest":"digest","session_id":"private-session"});
         let key = action.goal("start", &goal, WAIT).unwrap().unwrap();
         let feedback = action.feedback(WAIT).unwrap().unwrap();
@@ -167,7 +167,7 @@ fn delayed_confirmation(started: bool) {
     let (mut bridge, current) = fixture(&bus);
     let (owner, rx) = mpsc::sync_channel(1);
     let mut client =
-        action::Client::new_private(&bus, "tasks/run", "lamp_msgs/TasksRun", "voice").unwrap();
+        action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "voice").unwrap();
     let body = json!({"op":"confirm","id":3,"guard":{"store_id":"store","revision":1,"request_id":"confirm"},"prepared_digest":"digest","session_id":"private-session"});
     let limit = Duration::from_millis(400);
     let calling = thread::spawn(move || {

@@ -1,6 +1,6 @@
 //! Which hearings of the lamp's name are calls, by their sound and by what
-//! the speech to text wrote (`LAMP_NAME_WORDS=on`, #9697; only with
-//! `LAMP_SIMPLE_CALL`). The rule as the PM froze it on 8 Dec 2026 (#9697,
+//! the speech to text wrote (`PAI_NAME_WORDS=on`, #9697; only with
+//! `PAI_SIMPLE_CALL`). The rule as the PM froze it on 8 Dec 2026 (#9697,
 //! comment 7490995218), in its form for the shipped head (C1). Nothing here
 //! keeps or writes a word: a read is reduced to an [`Opening`] at once, and
 //! the journal's lines are made of classes, counts and scores.
@@ -20,7 +20,7 @@
 //!   two letters of it ([`NEAR_EDITS`]), and the score is [`Bars::near`]
 //!   (off unless set) or more.
 //!
-//! Never a call: either read opening with "OK Lamp". A hearing at lamp-name's
+//! Never a call: either read opening with "OK Lamp". A hearing at pai-name's
 //! own bar that passes none of these is no longer a call.
 //!
 //! Why these: on lamp-52e6's recording of the 800 held-out plays (30 Nov)
@@ -30,7 +30,7 @@
 
 /// The rule's bars, in [`Bars`]' order, comma-separated: six, or seven with
 /// [`Bars::near`].
-pub const BARS_ENVIRONMENT: &str = "LAMP_NAME_WORDS_BARS";
+pub const BARS_ENVIRONMENT: &str = "PAI_NAME_WORDS_BARS";
 
 /// [`LATE_ENVIRONMENT`]'s three values. `shadow` rules a late hearing and
 /// says so as `path=late shadow`, never acting: the line waits for nothing
@@ -186,7 +186,7 @@ impl Bars {
         })
     }
 
-    /// The lowest score any path reads: lamp-name's `--steps` must be at it
+    /// The lowest score any path reads: pai-name's `--steps` must be at it
     /// or under for the rule to see those hearings. None with every path off.
     pub fn lowest(&self) -> Option<f32> {
         [self.sure, self.line, self.vowel, self.segment]
@@ -658,7 +658,7 @@ pub fn ruled(
     };
     let count = |read: Option<&Opening>| read.map_or(0, |read| read.words);
     format!(
-        "lamp-voice second: {of}: name words: {call} path={how} score={score:.3} line={} line_words={} segment={} segment_words={} after_ms={after_ms}",
+        "pai-voice second: {of}: name words: {call} path={how} score={score:.3} line={} line_words={} segment={} segment_words={} after_ms={after_ms}",
         line.map_or("none", |line| line.class.as_str()),
         count(line),
         segment.as_str(),
@@ -672,7 +672,7 @@ pub const STEPS_KEPT_US: u64 = 20_000_000;
 /// wake segment: a call's scores stay up about a second with no gap.
 pub const SEGMENT_APART_US: u64 = 1_000_000;
 
-/// lamp-name's scores at the rule's lowest bar or over, each with the time
+/// pai-name's scores at the rule's lowest bar or over, each with the time
 /// of its sound (`name/step`): what the bench ruled on, so the product rules
 /// on the same numbers. A hearing's score for a line is the highest step in
 /// the line's window so far; its wake segment is cut around the first step
@@ -782,11 +782,11 @@ pub fn read_timed(request: u64, read: &Read, ms: u64, late: bool) -> String {
     };
     if late {
         format!(
-            "lamp-voice second: request {request}: name words second read: late past {} ms, then {how} at {ms} ms, measured only",
+            "pai-voice second: request {request}: name words second read: late past {} ms, then {how} at {ms} ms, measured only",
             SEGMENT_WAIT.as_millis()
         )
     } else {
-        format!("lamp-voice second: request {request}: name words second read: {how} at {ms} ms")
+        format!("pai-voice second: request {request}: name words second read: {how} at {ms} ms")
     }
 }
 
@@ -799,12 +799,12 @@ pub fn read_timed(request: u64, read: &Read, ms: u64, late: bool) -> String {
 pub fn read_ended(request: u64, ms: u64, late: bool) -> String {
     if late {
         format!(
-            "lamp-voice second: request {request}: name words second read: late past {} ms, then ended unanswered at {ms} ms, measured only",
+            "pai-voice second: request {request}: name words second read: late past {} ms, then ended unanswered at {ms} ms, measured only",
             SEGMENT_WAIT.as_millis()
         )
     } else {
         format!(
-            "lamp-voice second: request {request}: name words second read: ended unanswered at {ms} ms"
+            "pai-voice second: request {request}: name words second read: ended unanswered at {ms} ms"
         )
     }
 }
@@ -828,7 +828,7 @@ enum Reading {
     Done(Read),
 }
 
-/// What the rule knows while the voice runs: lamp-name's steps, the sound
+/// What the rule knows while the voice runs: pai-name's steps, the sound
 /// of the turn in hand (only what the voice already sends to the speech to
 /// text, nothing more of the room), and each wake segment's second read.
 /// No word is ever in it.
@@ -860,7 +860,7 @@ pub struct Ruled {
 }
 
 impl Ruled {
-    /// A step of lamp-name's (`name/step`).
+    /// A step of pai-name's (`name/step`).
     pub fn step(&mut self, at_us: u64, score: f32, bars: &Bars) {
         if at(score, bars.sure) {
             match self.sure.back_mut() {
@@ -1069,7 +1069,7 @@ impl Ruled {
 
     /// The rule on the line begun at `began_us`, whose own words open with
     /// `line` (None: no words are back): the hearing's score, the ruling and
-    /// its segment's read. None when lamp-name gave no step in its window:
+    /// its segment's read. None when pai-name gave no step in its window:
     /// there is no hearing to rule on. A read still out, of a line only it decides, is late from now on.
     pub fn rule(
         &mut self,
@@ -1262,7 +1262,7 @@ impl Ruled {
         highest
     }
 
-    /// [`Self::rule_late`] as `LAMP_NAME_WORDS_LATE=shadow` has it, changing
+    /// [`Self::rule_late`] as `PAI_NAME_WORDS_LATE=shadow` has it, changing
     /// nothing: no sure hearing leaves the no-line count, and a second read
     /// still out is not waited for, not given up and not counted late. It
     /// is said as `late` (`segment=late`): not measured, never a call.
@@ -1407,7 +1407,7 @@ pub fn anchored_line(
     let ruled = anchored.ruled_us;
     let (_, window_end) = Ruled::window(anchored.at_us);
     format!(
-        "lamp-voice second: request {request}: anchored check: {call} hearing={} window={} score={:.3} segment={} by={by} ruled_ms={} saved_ms={} ran_on_ms={} (shadow, #9697)",
+        "pai-voice second: request {request}: anchored check: {call} hearing={} window={} score={:.3} segment={} by={by} ruled_ms={} saved_ms={} ran_on_ms={} (shadow, #9697)",
         if anchored.start { "start" } else { "late" },
         if window_end > now_us { "open" } else { "whole" },
         anchored.score,
@@ -1437,7 +1437,7 @@ pub struct Late {
 /// the count of reads still out, numbers and classes only.
 pub fn waits_for_no_late_read(request: u64, path: Path, out: usize) -> String {
     format!(
-        "lamp-voice second: request {request}: name words: a late call in hand: path={} reads_not_waited={out}",
+        "pai-voice second: request {request}: name words: a late call in hand: path={} reads_not_waited={out}",
         path.as_str()
     )
 }
@@ -1453,7 +1453,7 @@ pub fn ruled_late(request: u64, late: &Late, after_ms: u64, into_ms: u64, shadow
         Err(refused) => ("no call", refused.as_str()),
     };
     format!(
-        "lamp-voice second: request {request}: name words: {call} path=late{} score={:.3} line=none line_words=0 segment={} segment_words={} after_ms={after_ms} into_ms={into_ms} by={by}",
+        "pai-voice second: request {request}: name words: {call} path=late{} score={:.3} line=none line_words=0 segment={} segment_words={} after_ms={after_ms} into_ms={into_ms} by={by}",
         if shadow { " shadow" } else { "" },
         late.score,
         late.read.as_str(),
@@ -1481,7 +1481,7 @@ mod tests {
         let said = ruled_late(240, &call, 2_640, 3_400, false);
         assert_eq!(
             said,
-            "lamp-voice second: request 240: name words: call path=late score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment"
+            "pai-voice second: request 240: name words: call path=late score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment"
         );
         assert!(!said.contains("Lamp."));
         let refused = Late {
@@ -1491,7 +1491,7 @@ mod tests {
         };
         assert_eq!(
             ruled_late(240, &refused, 3_000, 3_400, false),
-            "lamp-voice second: request 240: name words: no call path=late score=0.914 line=none line_words=0 segment=late segment_words=0 after_ms=3000 into_ms=3400 by=no_path"
+            "pai-voice second: request 240: name words: no call path=late score=0.914 line=none line_words=0 segment=late segment_words=0 after_ms=3000 into_ms=3400 by=no_path"
         );
         // `shadow`: the same, said as `path=late shadow`. The live kit's
         // scorers count `path=WORD score=` lines only, so a shadow line is
@@ -1499,7 +1499,7 @@ mod tests {
         let shadowed = ruled_late(240, &call, 2_640, 3_400, true);
         assert_eq!(
             shadowed,
-            "lamp-voice second: request 240: name words: call path=late shadow score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment"
+            "pai-voice second: request 240: name words: call path=late shadow score=0.914 line=none line_words=0 segment=greeting_lamp segment_words=2 after_ms=2640 into_ms=3400 by=segment"
         );
         assert!(!shadowed.contains("path=late score="));
     }
@@ -1840,7 +1840,7 @@ mod tests {
         }
     }
 
-    /// What lamp-name alone calls today and the rule does not.
+    /// What pai-name alone calls today and the rule does not.
     #[test]
     fn a_hearing_at_lamp_names_bar_that_passes_no_path_is_no_call() {
         // Two words: a long line from 0.99 is [`Path::LineHigh`]'s (#9697,
@@ -1937,12 +1937,12 @@ mod tests {
         );
         assert_eq!(
             said,
-            "lamp-voice second: request 7: name words: call path=segment score=0.412 line=greeting_another_name line_words=6 segment=greeting_lamp segment_words=2 after_ms=1840"
+            "pai-voice second: request 7: name words: call path=segment score=0.412 line=greeting_another_name line_words=6 segment=greeting_lamp segment_words=2 after_ms=1840"
         );
         assert!(!said.to_lowercase().contains("lynn") && !said.contains("swordfish"));
         assert_eq!(
             ruled(None, Err(Refused::NoPath), 0.95, None, &Read::Late, 3000),
-            "lamp-voice second: no line: name words: no call path=no_path score=0.950 line=none line_words=0 segment=late segment_words=0 after_ms=3000"
+            "pai-voice second: no line: name words: no call path=no_path score=0.950 line=none line_words=0 segment=late segment_words=0 after_ms=3000"
         );
         assert_eq!(
             ruled(
@@ -1953,7 +1953,7 @@ mod tests {
                 &Read::Failed,
                 0
             ),
-            "lamp-voice second: request 9: name words: no call path=ok_lamp score=0.970 line=ok_lamp line_words=2 segment=failed segment_words=0 after_ms=0"
+            "pai-voice second: request 9: name words: no call path=ok_lamp score=0.970 line=ok_lamp line_words=2 segment=failed segment_words=0 after_ms=0"
         );
     }
 
@@ -2034,7 +2034,7 @@ mod tests {
         assert_eq!(
             said,
             format!(
-                "lamp-voice second: request 4: anchored check: call hearing=late window=whole score=0.914 segment=greeting_lamp by=segment ruled_ms=2500 saved_ms={} ran_on_ms={} (shadow, #9697)",
+                "pai-voice second: request 4: anchored check: call hearing=late window=whole score=0.914 segment=greeting_lamp by=segment ruled_ms=2500 saved_ms={} ran_on_ms={} (shadow, #9697)",
                 (21_000_000 - late - LINE_AFTER_US) / 1_000,
                 (18_000_000 - late - LINE_AFTER_US) / 1_000,
             )
@@ -2052,7 +2052,7 @@ mod tests {
         assert!(anchored[0].ruling.is_err());
         assert_eq!(
             anchored_line(5, &anchored[0], ruled.line_end_of(5), 14_000_000),
-            "lamp-voice second: request 5: anchored check: no call hearing=start window=whole score=0.620 segment=late by=no_path ruled_ms=none saved_ms=none ran_on_ms=none (shadow, #9697)"
+            "pai-voice second: request 5: anchored check: no call hearing=start window=whole score=0.620 segment=late by=no_path ruled_ms=none saved_ms=none ran_on_ms=none (shadow, #9697)"
         );
         // Ruled before its window was over: said as `window=open`.
         assert!(
@@ -2519,7 +2519,7 @@ mod tests {
         );
         assert_eq!(
             said,
-            "lamp-voice second: request 7: name words: call path=segment_near score=0.930 line=other line_words=6 segment=other segment_words=2 after_ms=1210"
+            "pai-voice second: request 7: name words: call path=segment_near score=0.930 line=other line_words=6 segment=other segment_words=2 after_ms=1210"
         );
         assert!(!said.to_lowercase().contains("hay") && !said.contains("Tell"));
     }
@@ -2612,11 +2612,11 @@ mod tests {
         let back = Read::Back(opening("Hey Lamp, what time is it?"));
         assert_eq!(
             read_timed(7, &back, 812, false),
-            "lamp-voice second: request 7: name words second read: back class=greeting_lamp words=6 at 812 ms"
+            "pai-voice second: request 7: name words second read: back class=greeting_lamp words=6 at 812 ms"
         );
         assert_eq!(
             read_timed(7, &back, 4_210, true),
-            "lamp-voice second: request 7: name words second read: late past 3000 ms, then back class=greeting_lamp words=6 at 4210 ms, measured only"
+            "pai-voice second: request 7: name words second read: late past 3000 ms, then back class=greeting_lamp words=6 at 4210 ms, measured only"
         );
         for (read, said) in [
             (Read::Failed, "failed"),
@@ -2631,11 +2631,11 @@ mod tests {
         assert!(!read_timed(7, &back, 812, false).contains("Lamp,"));
         assert_eq!(
             read_ended(7, 4_010, true),
-            "lamp-voice second: request 7: name words second read: late past 3000 ms, then ended unanswered at 4010 ms, measured only"
+            "pai-voice second: request 7: name words second read: late past 3000 ms, then ended unanswered at 4010 ms, measured only"
         );
         assert_eq!(
             read_ended(7, 520, false),
-            "lamp-voice second: request 7: name words second read: ended unanswered at 520 ms"
+            "pai-voice second: request 7: name words second read: ended unanswered at 520 ms"
         );
     }
 }

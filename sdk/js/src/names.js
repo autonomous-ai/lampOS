@@ -1,6 +1,6 @@
 // What `api`'s entries are: a topic or a service by its name, over the connection last made
 // (connect()), and what the reference says of it (`.info`, from catalog.json).
-import { theLamp } from "./client.js";
+import { theRobot } from "./client.js";
 import { CATALOG } from "./catalog.js";
 
 export class Topic {
@@ -15,19 +15,19 @@ export class Topic {
   }
 
   latest(options) {
-    return theLamp().latest(this.name, options);
+    return theRobot().latest(this.name, options);
   }
 
   listen(options) {
-    return theLamp().listen(this.name, options);
+    return theRobot().listen(this.name, options);
   }
 
   subscribe(fn, options) {
-    return theLamp().subscribe(this.name, fn, options);
+    return theRobot().subscribe(this.name, fn, options);
   }
 
   publish(msg, options) {
-    return theLamp().publish(this.name, msg, options);
+    return theRobot().publish(this.name, msg, options);
   }
 }
 
@@ -43,6 +43,6 @@ export class Service {
   }
 
   call(request, options) {
-    return theLamp().call(this.name, request, options);
+    return theRobot().call(this.name, request, options);
   }
 }

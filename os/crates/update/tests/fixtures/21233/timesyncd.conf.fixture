@@ -1,0 +1,4 @@
+# lamp-update region (#6256): time servers that answer in China, on a lamp placed there.
+[Time]
+FallbackNTP=
+FallbackNTP=0.debian.pool.ntp.org 1.debian.pool.ntp.org ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org

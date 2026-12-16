@@ -19,6 +19,9 @@ on:
       - 'sdk/bridge/**'
       - 'sdk/product/**'
       - 'sdk/python/**'
+      - '!sdk/python/tests/**'
+      - 'sdk/mcp/**'
+      - '!sdk/mcp/tests/**'
       - 'models/**'
       - 'os/crates/sim/**'
       - 'os/crates/body/**'
@@ -26,7 +29,8 @@ on:
       - 'os/crates/skills/**'
       - 'os/crates/audio/**'
       - 'os/crates/voice/**'
-      - 'os/sdk/**'
+      - 'os/crates/tasks/script-helper/**'
+      - 'os/tools/sim-control/**'
       - 'os/docs/control*'
       - 'os/docs/lamp.model.json'
       - 'os/tools/lamp-sim-check.sh'
@@ -40,6 +44,9 @@ on:
       - 'sdk/bridge/**'
       - 'sdk/product/**'
       - 'sdk/python/**'
+      - '!sdk/python/tests/**'
+      - 'sdk/mcp/**'
+      - '!sdk/mcp/tests/**'
       - 'models/**'
       - 'os/crates/sim/**'
       - 'os/crates/body/**'
@@ -47,7 +54,8 @@ on:
       - 'os/crates/skills/**'
       - 'os/crates/audio/**'
       - 'os/crates/voice/**'
-      - 'os/sdk/**'
+      - 'os/crates/tasks/script-helper/**'
+      - 'os/tools/sim-control/**'
       - 'os/docs/control*'
       - 'os/docs/lamp.model.json'
       - 'os/tools/lamp-sim-check.sh'
@@ -130,8 +138,8 @@ jobs:
       - name: the SDKs, as a developer installs them
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e os/sdk/python
-          cd os/sdk/js && npm install --no-audit --no-fund --omit=optional
+          python -m pip install -e os/crates/tasks/script-helper
+          cd os/tools/sim-control && npm install --no-audit --no-fund --omit=optional
       - name: SDK tour and a Python round trip against the virtual lamp
         run: bash os/tools/lamp-sim-check.sh "$GITHUB_WORKSPACE/os/target/release"
       - name: every SDK example against the virtual lamp
@@ -238,7 +246,7 @@ jobs:
           zeros=0000000000000000000000000000000000000000000000000000000000000000
           for flags in "--microphone-device bus:mic1 --speaker-device bus:speaker1" "--speaker-device bus:speaker1" "--microphone-device silent" "--microphone-device silent --speaker-device default"; do
             # shellcheck disable=SC2086
-            if target/debug/lamp-voice directed-fixture "$root/reply.wav" "$zeros" 3 "$root/refused" --diagnostics $flags > "$root/refused.out" 2> "$root/refused.err"; then
+            if target/debug/pai-voice directed-fixture "$root/reply.wav" "$zeros" 3 "$root/refused" --diagnostics $flags > "$root/refused.out" 2> "$root/refused.err"; then
               echo "a host sound was not refused: $flags"; cat "$root/refused.err"; exit 1
             fi
             grep -q "off Linux, directed-fixture takes only" "$root/refused.err" || { echo "wrong refusal for: $flags"; cat "$root/refused.err"; exit 1; }
@@ -248,7 +256,7 @@ jobs:
       # lamp-voice STARTS on a Mac (step 3, C5b): the C5a step above proves the refusals; this one runs the start the
       # first attempt's run 4 made: lamp-sim --controls (the bus and lamp-controls' no-slide state), then
       # `directed-fixture` with the silent microphone and `bus:speaker1`, the real privacy gate
-      # (`LAMP_PRIVACY_CONTROLS=no-slide`) and the software mute's record. It passes on `listening_ready` AND exit 0.
+      # (`PAI_PRIVACY_CONTROLS=no-slide`) and the software mute's record. It passes on `listening_ready` AND exit 0.
       # Run 4 reached `listening_ready` and then ended on a reference fault (F1: on a macOS runner the speaker's
       # 2 ms sleep came back after ~10 ms, so one block a pass could not keep its queue, #7443); a software queue is
       # now written two blocks ahead and up to two a pass (#7434), and the start works. With F4 (#7486: the bus's
@@ -300,15 +308,15 @@ jobs:
           w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(i * 0.05))) for i in range(24000))); w.close()
           PY
           sha=$(shasum -a 256 "$root/reply.wav" | cut -d' ' -f1)
-          LAMP_SIM_SPEAKER=silent target/debug/lamp-sim run "$root/sim" --bin-dir target/debug --controls --listen 127.0.0.1:7798 > "$root/sim.log" 2>&1 &
+          PAI_SIM_SPEAKER=silent target/debug/pai-sim run "$root/sim" --bin-dir target/debug --controls --listen 127.0.0.1:7798 > "$root/sim.log" 2>&1 &
           sim=$!
-          for i in $(seq 1 60); do grep -q 'lamp-sim: up on' "$root/sim.log" && break; sleep 0.5; done
-          grep -q 'lamp-sim: up on' "$root/sim.log" || { cat "$root/sim.log"; exit 1; }
+          for i in $(seq 1 60); do grep -q 'pai-sim: up on' "$root/sim.log" && break; sleep 0.5; done
+          grep -q 'pai-sim: up on' "$root/sim.log" || { cat "$root/sim.log"; exit 1; }
           sleep 3
           # No LAMP_BUS=on: with the bus on the fixture provider's argv gets the bus's flags, which its worker's one
           # fixture form refuses ("invalid camera context arguments", run 3).
-          LAMP_BUS_ROOT="$root/sim/bus" LAMP_PRIVACY_CONTROLS=no-slide \
-            target/debug/lamp-voice directed-fixture "$root/reply.wav" "$sha" 8 "$root/out" --diagnostics \
+          PAI_BUS_ROOT="$root/sim/bus" PAI_PRIVACY_CONTROLS=no-slide \
+            target/debug/pai-voice directed-fixture "$root/reply.wav" "$sha" 8 "$root/out" --diagnostics \
             --microphone-device silent --speaker-device bus:speaker1 --controls-mute "$root/priv/mute" \
             > "$root/voice.out" 2> "$root/voice.err" &
           voice=$!
@@ -347,13 +355,13 @@ jobs:
         working-directory: os
         run: |
           dir="$HOME/.lampsim/ci"; mkdir -p -m 700 "$HOME/.lampsim"
-          LAMP_SIM_SPEAKER=silent target/debug/lamp-sim run "$dir" --bin-dir target/debug --listen 127.0.0.1:7799 > sim.log 2>&1 &
+          PAI_SIM_SPEAKER=silent target/debug/pai-sim run "$dir" --bin-dir target/debug --listen 127.0.0.1:7799 > sim.log 2>&1 &
           sim=$!
-          for i in $(seq 1 60); do grep -q 'lamp-sim: up on' sim.log && break; sleep 0.5; done
-          grep -q 'lamp-sim: up on' sim.log || { cat sim.log; exit 1; }
+          for i in $(seq 1 60); do grep -q 'pai-sim: up on' sim.log && break; sleep 0.5; done
+          grep -q 'pai-sim: up on' sim.log || { cat sim.log; exit 1; }
           sleep 20
           kill -0 "$sim" || { echo "lamp-sim ended"; cat sim.log; exit 1; }
-          grep -q 'lamp-body: it may stand' sim.log || { echo "the body never said it may stand"; cat sim.log; exit 1; }
-          if grep -q 'lamp-body started again\|lamp-body ended' sim.log; then cat sim.log; exit 1; fi
+          grep -q 'pai-body: it may stand' sim.log || { echo "the body never said it may stand"; cat sim.log; exit 1; }
+          if grep -q 'pai-body started again\|pai-body ended' sim.log; then cat sim.log; exit 1; fi
           kill "$sim"; wait "$sim" || true
           tail -n 20 sim.log

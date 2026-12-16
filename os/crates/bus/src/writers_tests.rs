@@ -13,8 +13,8 @@ use std::{
 };
 
 const TOPIC: &str = "voice/camera_permit";
-const TYPE: &str = "lamp_msgs/CameraPermit";
-const VOICE: &[Writer] = &[Writer::new("lamp-voice.service", "root")];
+const TYPE: &str = "pai_msgs/CameraPermit";
+const VOICE: &[Writer] = &[Writer::new("pai-voice.service", "root")];
 const WAIT: Duration = Duration::from_secs(5);
 
 struct Root(std::path::PathBuf);
@@ -79,13 +79,7 @@ fn a_listed_writer_is_taken() {
     let root = Root::new();
     let bus = root.bus();
     let mut eyes = bus
-        .subscribe_from_naming(
-            TOPIC,
-            "eyes",
-            TYPE,
-            VOICE,
-            named_as(0, "lamp-voice.service"),
-        )
+        .subscribe_from_naming(TOPIC, "eyes", TYPE, VOICE, named_as(0, "pai-voice.service"))
         .unwrap();
     assert_eq!(eyes.writers(), Some(VOICE));
     let mut voice = bus
@@ -107,7 +101,7 @@ fn a_listed_writer_is_taken() {
 }
 
 /// Anyone else's message is refused before it is read and counted: the
-/// product's check (this test is not lamp-voice.service run as root; off
+/// product's check (this test is not pai-voice.service run as root; off
 /// Linux the kernel names no sender at all), and a part named as another
 /// unit, or as the voice's unit run as lampos. The kept file, which any
 /// group member can write, is never taken in its place.
@@ -122,7 +116,7 @@ fn an_unlisted_writer_is_refused_and_counted_and_its_kept_value_never_read() {
             "eyes",
             TYPE,
             VOICE,
-            named_as(990, "lamp-skills.service"),
+            named_as(990, "pai-skills.service"),
         )
         .unwrap();
     let mut lampos_voice = bus
@@ -131,7 +125,7 @@ fn an_unlisted_writer_is_refused_and_counted_and_its_kept_value_never_read() {
             "eyes",
             TYPE,
             VOICE,
-            named_as(990, "lamp-voice.service"),
+            named_as(990, "pai-voice.service"),
         )
         .unwrap();
     let mut forger = bus
@@ -180,8 +174,8 @@ fn each_message_is_judged_by_its_own_sender() {
             VOICE,
             Box::new(move |_| {
                 Some(match counted.fetch_add(1, Ordering::Relaxed) {
-                    1 => as_unit(990, "lamp-skills.service"),
-                    _ => as_unit(0, "lamp-voice.service"),
+                    1 => as_unit(990, "pai-skills.service"),
+                    _ => as_unit(0, "pai-voice.service"),
                 })
             }),
         )
@@ -309,13 +303,7 @@ fn a_datagram_longer_than_any_message_is_not_one() {
     let root = Root::new();
     let bus = root.bus();
     let mut eyes = bus
-        .subscribe_from_naming(
-            TOPIC,
-            "eyes",
-            TYPE,
-            VOICE,
-            named_as(0, "lamp-voice.service"),
-        )
+        .subscribe_from_naming(TOPIC, "eyes", TYPE, VOICE, named_as(0, "pai-voice.service"))
         .unwrap();
     let subs = root.0.join(TOPIC).join("subs");
     let socket = std::fs::read_dir(&subs)

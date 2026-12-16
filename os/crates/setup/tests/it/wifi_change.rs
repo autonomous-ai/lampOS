@@ -911,9 +911,9 @@ fn a_router_restart_of_two_and_a_half_minutes_never_hears_the_lost_line() {
 
 #[test]
 fn the_helpers_units_are_its_own_one_change_at_a_time() {
-    let unit = include_str!("../../../../deploy/product/lamp-setup-wifi@.service");
+    let unit = include_str!("../../../../deploy/product/pai-setup-wifi@.service");
     assert!(unit.contains(
-        "ExecStart=/opt/lampOS/setup/current/lamp-setup wifi --config /etc/lampOS/setup/serve.json --enable\n"
+        "ExecStart=/opt/pai/setup/current/pai-setup wifi --config /etc/pai/setup/serve.json --enable\n"
     ));
     assert!(unit.contains("StandardInput=socket\nStandardOutput=socket\n"));
     assert!(!unit.contains("PrivateNetwork=yes"));
@@ -927,9 +927,9 @@ fn the_helpers_units_are_its_own_one_change_at_a_time() {
     ] {
         assert!(unit.contains(line), "{line}");
     }
-    let socket = include_str!("../../../../deploy/product/lamp-setup-wifi.socket");
-    assert!(socket.contains("ListenStream=/run/lampos-setup-wifi/wifi.sock\n"));
-    assert!(socket.contains("SocketGroup=lampos\nSocketMode=0660\n"));
+    let socket = include_str!("../../../../deploy/product/pai-setup-wifi.socket");
+    assert!(socket.contains("ListenStream=/run/pai-setup-wifi/wifi.sock\n"));
+    assert!(socket.contains("SocketGroup=pai\nSocketMode=0660\n"));
     assert!(socket.contains("Accept=yes\nMaxConnections=1\n"));
 }
 
@@ -1004,18 +1004,18 @@ fn the_lost_line_is_the_recording_and_one_missing_is_journalled_not_said() {
 /// folder, in one language, so the no-Wi-Fi line can be played there.
 #[test]
 fn the_product_voice_loads_its_recorded_lines_from_the_fixed_folder() {
-    let unit = include_str!("../../../../deploy/product/lamp-voice.service");
+    let unit = include_str!("../../../../deploy/product/pai-voice.service");
     let start = unit
         .lines()
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
     assert!(
         start.ends_with(
-            " --failure-notice-dir /opt/lampOS/voice/notices --failure-notice-language en-US"
+            " --failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US"
         ),
         "{start}"
     );
-    assert!(unit.contains("\nEnvironment=LAMP_SAY=on\n"));
+    assert!(unit.contains("\nEnvironment=PAI_SAY=on\n"));
 }
 
 /// #1959's P1 (lamp-0c89, build 4814): a wrong password left the lamp off
@@ -1245,7 +1245,7 @@ fn p1_a_helper_cut_mid_change_leaves_the_old_network_to_boot_on() {
         change(&mut twist, "VN", &asked("New Home"))
     }));
     assert!(cut.is_err(), "the helper was not cut");
-    // What boots next: lamp-setup-wifi-restore.service, before wpa_supplicant.
+    // What boots next: pai-setup-wifi-restore.service, before wpa_supplicant.
     let stations = fake.stations;
     assert_eq!(restore(&mut fake, false), Restored::Put);
     assert_eq!(
@@ -1354,15 +1354,15 @@ fn p1_the_helpers_stop_puts_a_cut_changes_old_network_back_live() {
 
 #[test]
 fn p1_the_units_restore_at_the_helpers_stop_and_at_boot() {
-    let unit = include_str!("../../../../deploy/product/lamp-setup-wifi@.service");
-    assert!(unit.contains("\nExecStopPost=/opt/lampOS/setup/current/lamp-setup wifi-restore\n"));
+    let unit = include_str!("../../../../deploy/product/pai-setup-wifi@.service");
+    assert!(unit.contains("\nExecStopPost=/opt/pai/setup/current/pai-setup wifi-restore\n"));
     assert!(unit.contains("\nRuntimeMaxSec=25min\n"));
     // ExecStopPost's restore ends within RESTORE_MOST (the first builder's
     // follow-up 4): systemd's default 90 s would cut it, 8 min held a
     // shutdown for minutes.
     assert!(unit.contains("\nTimeoutStopSec=2min\n"));
     assert!(RESTORE_MOST + Duration::from_secs(25) <= Duration::from_secs(120));
-    let boot = include_str!("../../../../deploy/product/lamp-setup-wifi-restore.service");
+    let boot = include_str!("../../../../deploy/product/pai-setup-wifi-restore.service");
     for line in [
         "\nDefaultDependencies=no\n",
         // dhcpcd's wpa_supplicant hook (device-sta-mode drops `nohook
@@ -1370,7 +1370,7 @@ fn p1_the_units_restore_at_the_helpers_stop_and_at_boot() {
         "\nBefore=wpa_supplicant@wlan0.service dhcpcd.service network-pre.target\n",
         "\nConditionPathExists=/etc/wpa_supplicant/wpa_supplicant-wlan0.conf.lamp-previous\n",
         "\nType=oneshot\n",
-        "\nExecStart=/opt/lampOS/setup/current/lamp-setup wifi-restore --boot\n",
+        "\nExecStart=/opt/pai/setup/current/pai-setup wifi-restore --boot\n",
         "\nWantedBy=multi-user.target\n",
     ] {
         assert!(boot.contains(line), "{line}");
@@ -1400,8 +1400,8 @@ fn p1_a_lost_line_the_voice_lacks_is_said_in_plain_words() {
 }
 
 /// The reviewer-lead's P2 and P3 on #2617: the helper's confirmation window
-/// is the one that counts, and it starts only once `lamp-cloud` says its
-/// link is up again over the new network. `lamp-cloud`'s side of the
+/// is the one that counts, and it starts only once `pai-cloud` says its
+/// link is up again over the new network. `pai-cloud`'s side of the
 /// helper's socket, the confirmation sent `confirm_at` after it says so; whether the helper kept the network, what it said, and how long
 /// after the window line it decided.
 fn confirmed_with(
@@ -1444,7 +1444,7 @@ fn p2_the_window_starts_when_lamp_cloud_is_online_again_and_a_confirm_1_s_before
  {
     let (kept, said, _) = confirmed_with(Duration::from_secs(2), Duration::from_secs(1));
     assert!(kept);
-    // The bounds lamp-cloud keeps, the helper's: the whole window, from the
+    // The bounds pai-cloud keeps, the helper's: the whole window, from the
     // moment the link is up, not less the 400 ms it took to come back.
     assert_eq!(
         said[0],
@@ -1691,7 +1691,7 @@ fn followup_4_the_stop_time_restore_is_bounded_within_the_stop_timeout() {
     let took = twist.fake.now_ms - started;
     assert!(took <= RESTORE_MOST.as_millis() as u64, "{took} ms");
     assert_eq!(fake.previous.as_deref(), Some(&old_conf()[..]));
-    let unit = include_str!("../../../../deploy/product/lamp-setup-wifi@.service");
+    let unit = include_str!("../../../../deploy/product/pai-setup-wifi@.service");
     assert!(unit.contains("\nTimeoutStopSec=2min\n"));
     // Its bound, a poll's wpa_cli queries past it and put_back's 2 s.
     let worst = RESTORE_MOST

@@ -1,6 +1,6 @@
 //! Verify the cached leading silence against installed models.
 //!
-//!     LAMP_NAME_MODELS=/opt/lampOS/name/models LAMP_NAME_SOUND=a.wav:b.raw \
+//!     PAI_NAME_MODELS=/opt/pai/name/models PAI_NAME_SOUND=a.wav:b.raw \
 //!         cargo test -p pai-name --test it quiet_models:: -- --ignored
 //!
 //! Each file is 16 kHz, one channel, 16 bits, raw or WAV, given 20 ms at a
@@ -32,10 +32,10 @@ fn samples_of(path: &str) -> Vec<i16> {
 /// a copy: the first block after a forget is timed both ways. With
 /// `--step-ms 10` and a wake bar too, the later grids on their own thread.
 #[test]
-#[ignore = "needs the installed models: LAMP_NAME_MODELS and LAMP_NAME_SOUND"]
+#[ignore = "needs the installed models: PAI_NAME_MODELS and PAI_NAME_SOUND"]
 fn a_lead_worked_out_once_scores_as_the_silence_heard_at_each_forget() {
-    let models = std::env::var("LAMP_NAME_MODELS").expect("LAMP_NAME_MODELS");
-    let sound = std::env::var("LAMP_NAME_SOUND").expect("LAMP_NAME_SOUND");
+    let models = std::env::var("PAI_NAME_MODELS").expect("PAI_NAME_MODELS");
+    let sound = std::env::var("PAI_NAME_SOUND").expect("PAI_NAME_SOUND");
     let models = Path::new(&models);
     let hearer = |step_ms: usize, led: bool| {
         let mut hearer = Hearer::load(models).unwrap().with_step_ms(step_ms).unwrap();

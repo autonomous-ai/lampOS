@@ -16,7 +16,7 @@ import time
 import pai
 from pai._catalog import catalog
 
-MEDIA = ("lamp_msgs/Audio", "foxglove.CompressedImage", "lamp_msgs/ImageRef")
+MEDIA = ("pai_msgs/Audio", "foxglove.CompressedImage", "pai_msgs/ImageRef")
 # By the start of the name: what a person said, looks like, does or had remembered.
 PERSONAL = ("humans/", "memory/", "privacy/observation", "voice/heard", "voice/said", "voice/exchange",
             "voice/line", "voice/turn", "voice/remarked", "voice/tone", "voice/arrival", "apps/context",

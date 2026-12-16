@@ -75,7 +75,7 @@ fn fill(publisher: &mut Publisher) {
 
 fn line(socket: &str, dropped: u64, total: u64) -> String {
     format!(
-        "lamp-bus: drops topic=people publisher=eyes subscriber={socket} dropped={dropped} \
+        "pai-bus: drops topic=people publisher=eyes subscriber={socket} dropped={dropped} \
          total={total} (dropped since this subscriber's last line; at most one line a minute)"
     )
 }
@@ -188,7 +188,7 @@ fn guarded_drops_are_said_by_the_next_preparation_not_while_sending() {
     let said = said.lock().unwrap();
     assert_eq!(said.len(), 1);
     assert!(
-        said[0].starts_with("lamp-bus: drops topic=mic1/audio publisher=eyes subscriber=slow."),
+        said[0].starts_with("pai-bus: drops topic=mic1/audio publisher=eyes subscriber=slow."),
         "{said:?}"
     );
     assert!(said[0].contains(" dropped=1 total=1 "), "{said:?}");

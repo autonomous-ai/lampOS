@@ -3,11 +3,11 @@
 //!
 //! The model calls [`MARK`] with what it heard. The voice writes one journal
 //! line and copies its own session records of the last [`WINDOW`] into
-//! `marked/` beside `sessions/`, where `lamp-records` never rotates them, and
+//! `marked/` beside `sessions/`, where `pai-records` never rotates them, and
 //! deletes marks older than [`KEPT_FOR`]. Nothing leaves the lamp; no audio
-//! is kept, since the voice keeps none. `lamp-voice marked` lists them.
+//! is kept, since the voice keeps none. `pai-voice marked` lists them.
 //!
-//! Behind `LAMP_MARK_WEIRD=on`: without it the function is not declared and
+//! Behind `PAI_MARK_WEIRD=on`: without it the function is not declared and
 //! nothing here runs.
 
 use pai_gemini::{Tool, ToolCall};
@@ -22,7 +22,7 @@ use std::{
 };
 
 /// `on` for the function to be declared. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_MARK_WEIRD";
+pub const ENVIRONMENT: &str = "PAI_MARK_WEIRD";
 /// The provider worker's flag for it, followed by the session's folder.
 pub const FLAG: &str = "--mark-weird";
 /// The function the model calls.
@@ -44,7 +44,7 @@ static SESSION: OnceLock<PathBuf> = OnceLock::new();
 /// [`KEPT_FOR`] are deleted now too, so they go even if nobody marks again.
 pub fn session_opened(folder: &Path) {
     let _ = SESSION.set(folder.to_owned());
-    if std::env::var(ENVIRONMENT).as_deref() == Ok("on")
+    if pai_env::var(ENVIRONMENT).as_deref() == Ok("on")
         && let Some(marks) = marks_of(folder)
     {
         expire(&marks, SystemTime::now());
@@ -55,7 +55,7 @@ pub fn session_opened(folder: &Path) {
 /// the switch on and a session being served; nothing otherwise.
 pub fn arguments_from_environment() -> Vec<String> {
     arguments(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
         SESSION.get().map(PathBuf::as_path),
     )
 }
@@ -114,7 +114,7 @@ pub fn run(session: &Path, call: &ToolCall, heard: bool) -> (Value, bool) {
     match mark(session, reason, pai_ipc::monotonic_us(), SystemTime::now()) {
         Ok(_) => (json!({"ok": true, "say": THANKS}), true),
         Err(error) => {
-            eprintln!("lamp-voice: a mark for review could not be kept: {error}");
+            eprintln!("pai-voice: a mark for review could not be kept: {error}");
             (crate::tools::unavailable(), false)
         }
     }
@@ -170,7 +170,7 @@ pub fn mark(session: &Path, reason: &str, now_us: u64, wall: SystemTime) -> io::
     });
     write_private(&folder.join("mark.json"), about.to_string().as_bytes())?;
     eprintln!(
-        "lamp-voice: marked for review: {said}, session {id}, last {} s",
+        "pai-voice: marked for review: {said}, session {id}, last {} s",
         WINDOW.as_secs()
     );
     Ok(folder)
@@ -236,7 +236,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.write_all(bytes)
 }
 
-/// `lamp-voice marked [MARKS]`: the marks, newest first, one line each.
+/// `pai-voice marked [MARKS]`: the marks, newest first, one line each.
 pub fn list(marks: &Path) -> io::Result<Vec<String>> {
     expire(marks, SystemTime::now());
     let mut found: Vec<(u64, String)> = Vec::new();
@@ -281,8 +281,8 @@ fn when(unix_ms: u64) -> String {
     )
 }
 
-/// The default folder `lamp-voice marked` reads.
-pub const DEFAULT_MARKS: &str = "/var/lib/lampOS/voice/marked";
+/// The default folder `pai-voice marked` reads.
+pub const DEFAULT_MARKS: &str = "/var/lib/pai/voice/marked";
 
 #[cfg(test)]
 mod tests {
@@ -302,18 +302,18 @@ mod tests {
 
     #[test]
     fn the_flag_goes_to_the_worker_only_with_the_switch_on_and_a_session() {
-        let session = Path::new("/var/lib/lampOS/voice/sessions/abc");
+        let session = Path::new("/var/lib/pai/voice/sessions/abc");
         assert!(arguments(None, Some(session)).is_empty());
         assert!(arguments(Some("off"), Some(session)).is_empty());
         assert!(arguments(Some("on"), None).is_empty());
         assert!(arguments(Some("on"), Some(Path::new("relative"))).is_empty());
         assert_eq!(
             arguments(Some("on"), Some(session)),
-            [FLAG, "/var/lib/lampOS/voice/sessions/abc"]
+            [FLAG, "/var/lib/pai/voice/sessions/abc"]
         );
         assert_eq!(
             marks_of(session).unwrap(),
-            Path::new("/var/lib/lampOS/voice/marked")
+            Path::new("/var/lib/pai/voice/marked")
         );
     }
 

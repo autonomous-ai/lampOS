@@ -468,7 +468,7 @@ async fn a_bare_make_skill_call_has_the_lamps_opening_said_first_once() {
     );
 }
 
-/// #7679 (`LAMP_MAKE_QUEUE`): a bare make asked while another is under way
+/// #7679 (`PAI_MAKE_QUEUE`): a bare make asked while another is under way
 /// waits its turn, so the lamp's "I'll make it now" is never said before
 /// it: the one line is the model's "I'll make the gold one next". Idle
 /// again, the opening is said as before.

@@ -23,6 +23,10 @@ fn fixture() -> serde_json::Value {
 #[test]
 fn sample_is_disabled_and_no_board_fact_is_invented() {
     let config = Config::parse(include_bytes!("../../fixtures/surround.json")).unwrap();
+    assert_eq!(
+        config.socket,
+        std::path::Path::new("/run/pai-surround/operator.sock")
+    );
     assert!(!config.enabled);
     assert!(config.owner_socket.is_none());
     assert!(config.network.is_none());
@@ -60,10 +64,10 @@ fn wrong_versions_unknown_fields_weak_origins_and_bad_paths_fail_closed() {
 #[test]
 fn roots_cannot_overlap_or_share_listener_writer_lock() {
     for path in [
-        "/var/lib/lampOS/surround/operations",
-        "/var/lib/lampOS/surround/operations/child",
-        "/var/lib/lampOS/surround",
-        "/run/lampos-surround",
+        "/var/lib/pai/surround/operations",
+        "/var/lib/pai/surround/operations/child",
+        "/var/lib/pai/surround",
+        "/run/pai-surround",
     ] {
         let mut doc = fixture();
         doc["configuration_dir"] = path.into();
@@ -73,17 +77,17 @@ fn roots_cannot_overlap_or_share_listener_writer_lock() {
         );
     }
     for path in [
-        "/var/lib/lampOS/surround/configuration/generations/operator.sock",
-        "/var/lib/lampOS/surround/operations/sub/operator.sock",
+        "/var/lib/pai/surround/configuration/generations/operator.sock",
+        "/var/lib/pai/surround/operations/sub/operator.sock",
     ] {
         let mut doc = fixture();
         doc["socket"] = path.into();
         assert!(Config::parse(&serde_json::to_vec(&doc).unwrap()).is_err());
     }
     for path in [
-        "/var/lib/lampOS/surround/configuration/generations",
-        "/var/lib/lampOS/surround/operations",
-        "/var/lib/lampOS",
+        "/var/lib/pai/surround/configuration/generations",
+        "/var/lib/pai/surround/operations",
+        "/var/lib/pai",
     ] {
         let mut doc = fixture();
         doc["bus_root"] = path.into();
@@ -94,7 +98,7 @@ fn roots_cannot_overlap_or_share_listener_writer_lock() {
 #[test]
 fn release_urls_are_fixed_https_bases_not_caller_supplied_credentials() {
     let mut doc = fixture();
-    doc["release"] = serde_json::json!({"trusted_root":"/etc/lampos/surround/root.json","metadata_url":"https://updates.example/metadata/","targets_url":"https://updates.example/targets/","state_dir":"/var/lib/lampOS/trust","release_dir":"/opt/lampOS/releases","selection_dir":"/var/lib/lampOS/selection","compatibility":{"board":"stand-in-board","architecture":"aarch64","protocol":1,"data_schema":1}});
+    doc["release"] = serde_json::json!({"trusted_root":"/etc/pai/surround/root.json","metadata_url":"https://updates.example/metadata/","targets_url":"https://updates.example/targets/","state_dir":"/var/lib/pai/trust","release_dir":"/opt/pai/releases","selection_dir":"/var/lib/pai/selection","compatibility":{"board":"stand-in-board","architecture":"aarch64","protocol":1,"data_schema":1}});
     assert!(Config::parse(&serde_json::to_vec(&doc).unwrap()).is_ok());
     for bad in [
         "http://updates.example/",

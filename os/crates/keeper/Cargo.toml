@@ -6,11 +6,11 @@ rust-version.workspace = true
 publish.workspace = true
 
 # The keeper: a small library any part calls to tell systemd it is ready and
-# alive (the notify protocol), and `lamp-keeper`, its own process, which
-# watches `lamp/health`, restarts a part that stays unwell when told to act,
+# alive (the notify protocol), and `pai-keeper`, its own process, which
+# watches `robot/health`, restarts a part that stays unwell when told to act,
 # and answers what runs and how it is (docs/work-split.md, task 27).
 [[bin]]
-name = "lamp-keeper"
+name = "pai-keeper"
 path = "src/main.rs"
 required-features = ["prepare"]
 
@@ -22,6 +22,7 @@ default = ["prepare"]
 prepare = ["dep:pai-update"]
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 pai-update = { path = "../update", optional = true }

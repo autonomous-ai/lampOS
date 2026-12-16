@@ -1,8 +1,8 @@
 //! The owner's approximate place, told to the model only for a question
 //! that needs a place (#4333, `docs/owner-place.md`), with
-//! `LAMP_OWNER_PLACE=on`.
+//! `PAI_OWNER_PLACE=on`.
 //!
-//! The app sets it through `lamp-cloud` and root's helper, rounded to about
+//! The app sets it through `pai-cloud` and root's helper, rounded to about
 //! a kilometre, beside the person's name ([`pai_msgs::owner_place::FILE`]).
 //! A spoken line whose words need a place ("near me", the weather, opening
 //! hours: [`asks_for_a_place`]) is told it beside its words, as a staff
@@ -26,7 +26,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 /// The switch, in the voice's environment: `on`, and nothing else.
-pub const ENVIRONMENT: &str = "LAMP_OWNER_PLACE";
+pub const ENVIRONMENT: &str = "PAI_OWNER_PLACE";
 
 /// Whether the switch `value` is on.
 pub fn on(value: Option<&str>) -> bool {
@@ -35,7 +35,7 @@ pub fn on(value: Option<&str>) -> bool {
 
 /// [`on`] as the environment says.
 pub fn on_from_environment() -> bool {
-    on(std::env::var(ENVIRONMENT).ok().as_deref())
+    on(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// The owner's place kept now, with the switch on: read from the file each
@@ -84,7 +84,7 @@ pub fn start_terms() {
     }
     let terms = TERMS.get_or_init(|| Mutex::new(Vec::new()));
     let started = std::thread::Builder::new()
-        .name("lamp-voice-owner-place".into())
+        .name("pai-voice-owner-place".into())
         .spawn(move || {
             loop {
                 let read = kept_now().map(|place| terms_of(&place)).unwrap_or_default();
@@ -95,7 +95,7 @@ pub fn start_terms() {
             }
         });
     if let Err(error) = started {
-        eprintln!("lamp-voice second: the owner's place is not listened for: {error}");
+        eprintln!("pai-voice second: the owner's place is not listened for: {error}");
     }
 }
 
@@ -261,13 +261,13 @@ pub(crate) fn forget_if(
     }
     match std::fs::remove_file(file) {
         Ok(()) => {
-            eprintln!("lamp-voice: the owner's place was cleared with everything about them");
+            eprintln!("pai-voice: the owner's place was cleared with everything about them");
             forget_terms();
             told.0["place"] = json!("forgotten too");
         }
         Err(error) => {
             eprintln!(
-                "lamp-voice: the owner's place could not be cleared with everything about them: {}",
+                "pai-voice: the owner's place could not be cleared with everything about them: {}",
                 error.kind()
             );
             told.0["everything"] = json!(false);

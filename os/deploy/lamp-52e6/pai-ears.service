@@ -1,0 +1,25 @@
+# lamp-52e6: deploy/lamp-4ace/pai-ears.service as lamp-4ace runs it, with this
+# lamp's name and build, as a part of pai.target (docs/keeper.md).
+[Unit]
+PartOf=pai.target
+Description=lampOS ears (pai-ears)
+After=sound.target local-fs.target
+
+[Service]
+Type=simple
+User=orangepi
+Group=orangepi
+SupplementaryGroups=audio
+ExecStart=/opt/pai/ears/bb5572fa025b809ff81b380e462c0a0563560a00b5c90d117e63c647058b2a71/pai-ears --device plug:device_micro1 --rise-db 30 --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=5s
+SyslogIdentifier=pai-ears
+Nice=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=pai.target

@@ -362,7 +362,7 @@ fn changed_store_or_regressed_revision_does_not_start_another_operation() {
 #[ignore = "private subprocess entry point, invoked by process_death_releases_lock_and_retains_pending_intent"]
 fn child_holds_creation_after_intent() {
     let root = std::path::PathBuf::from(
-        std::env::var_os("LAMP_CREATE_FIXTURE_TEST_ROOT").expect("private test root"),
+        std::env::var_os("PAI_CREATE_FIXTURE_TEST_ROOT").expect("private test root"),
     );
     let result = run_at(
         &root.join("stage"),
@@ -411,7 +411,7 @@ fn process_death_releases_lock_and_retains_pending_intent() {
                 "creation::tests::child_holds_creation_after_intent",
                 "--ignored",
             ])
-            .env("LAMP_CREATE_FIXTURE_TEST_ROOT", f.root.path())
+            .env("PAI_CREATE_FIXTURE_TEST_ROOT", f.root.path())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

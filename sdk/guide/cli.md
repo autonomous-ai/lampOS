@@ -33,7 +33,7 @@ pai --version
 It prints:
 
 ```text
-pai 0.1.113rc2 (physical-ai-sdk)
+pai 0.1.113rc3 (physical-ai-sdk)
 ```
 
 ## `hello` · The first thing to run (0.1.53)
@@ -78,7 +78,7 @@ pai doctor
 It prints:
 
 ```text
-ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc2
+ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc3
 ok    the robot: 127.0.0.1:64522
 ok    the address is 127.0.0.1
 ok    127.0.0.1:64522 takes connections
@@ -95,12 +95,14 @@ Lists every topic with its type, then every service. `--topics` or `--services` 
 pai ls
 ```
 
-It prints:
+The `physical-ai-sdk` 0.1.113rc3 simulator printed these two entries.
+That release prints `lamp_msgs/`. The renamed bridge uses `pai_msgs/` for
+the same types.
 
 ```text
 topics:
-  air/state               lamp_msgs/AirState
-  body/gesture            lamp_msgs/BodyGesture
+  air/state                 lamp_msgs/AirState
+  body/gesture              lamp_msgs/BodyGesture
 ```
 
 ## `info` · What a topic or service is
@@ -634,7 +636,7 @@ computer; `login` and `submit` talk to the Store. None of them needs a robot.
 `LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `LAMP_STORE_TOKEN`
 overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
-`jsonschema`: `pip install 'physical-ai-sdk[check]'`.
+`jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc3'`.
 
 These examples assume an existing app folder named `gym-coach`. Substitute your app’s path. See [the app format](../../os/docs/apps.md) for the required files.
 
