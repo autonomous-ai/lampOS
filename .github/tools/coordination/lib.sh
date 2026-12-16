@@ -371,7 +371,7 @@ coord_lv_failed_jq='.jobs[]|select(.conclusion=="failure" and (.name|test("build
 # none of them back. The train bot asks this before it leaves a PR out for failing alone.
 coord_lv_state() {
   local r wf j st; local -a seen lack
-  [[ -n $1 ]] || { print -r -- "none lamp-voice's head can't be read"; return 0; }
+  [[ -n $1 ]] || { print -r -- "none ${COORD_BASE}'s head can't be read"; return 0; }
   for r in ${(f)"$(gh api "repos/$REPO/actions/runs?event=push&head_sha=$1&per_page=50" --jq $coord_lv_runs_jq 2>/dev/null)"}; do
     [[ ${r%% *} == <-> ]] || continue
     wf=${${r##* }:t}; st=${${r#* }%% *}
@@ -410,7 +410,7 @@ coord_sit_out() {
     grep -qx "$p $ch" $so 2>/dev/null || print -r -- "$p $ch" >> $so
     print -r -- $p
     grep -qx "$p sitout-told $ch" $tf 2>/dev/null && continue
-    gh pr comment $p -R $REPO --body "Train bot, $(date +%H:%M): $why This PR sits out at ${ch:0:9} with no HOLD, and the next push to it brings it back. If the failure isn't this PR's, a push of the same patch (a rebase onto lamp-voice) is enough." >/dev/null \
+    gh pr comment $p -R $REPO --body "Train bot, $(date +%H:%M): $why This PR sits out at ${ch:0:9} with no HOLD, and the next push to it brings it back. If the failure isn't this PR's, a push of the same patch (a rebase onto ${COORD_BASE}) is enough." >/dev/null \
       && print -r -- "$p sitout-told $ch" >> $tf
   done
 }
