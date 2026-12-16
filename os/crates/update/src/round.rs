@@ -1096,6 +1096,16 @@ impl Run<'_, '_> {
         if let Err(outcome) = self.skills_still_load(&manifest, &changes, placing.as_ref()) {
             return outcome;
         }
+        if manifest.rollout_bps.is_some()
+            && let Err(why) = crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                &self.envelope,
+            )
+        {
+            return Outcome::Refused(why.into());
+        }
         self.phase("switching");
         if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
             // Only the product skills change: lamp-skills reloads its
@@ -1219,6 +1229,23 @@ impl Run<'_, '_> {
                     manifest.sequence, installed.sequence
                 )));
             }
+        }
+        if manifest.rollout_bps.is_some() {
+            if !self.config.apply {
+                // A waiting lamp must be able to confirm the signed updater
+                // even before its own product wave or a writer refresh.
+                return Err(Outcome::Would(vec![
+                    "signed staged release, requires a rollout grant".into(),
+                ]));
+            }
+            crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                &envelope,
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
+            self.envelope.clone_from(&envelope);
         }
         // A build put back while a part was held by a passing local state is no
         // fault of its own: one more try after 24 hours or a reboot (#6266).
@@ -4228,6 +4255,7 @@ impl Run<'_, '_> {
             files: vec![carried],
             units: Vec::new(),
             min_updater: None,
+            rollout_bps: None,
             models: Vec::new(),
             settings: Vec::new(),
             image: Vec::new(),
