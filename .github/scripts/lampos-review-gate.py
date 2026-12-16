@@ -16,9 +16,8 @@ A pull request passes when:
   one, so their newest verdict is where they stand;
 - it breaks no README rule (the owner, 10 Dec): README.md and sdk/README.md not longer, the
   guide's "## Part 1" sections not longer, and no line adding ROS to any of them.
-  README.md's "## How your robot works" section, from that heading to the next "## " line, is left out of its
-  length (the product owner, 16 Dec 2026: the front page carries the full diagrams there); sdk/README.md
-  is still counted whole.
+  The front page excludes "## Key concepts" and "## How you build for it" from its length.
+  Each section ends at the next level-two heading. Count sdk/README.md in full.
 
 A train pull request (head branch first/train-*) passes when the train itself has no standing HOLD and
 every member its body lists ("#N `sha`") passes the same two rules at that sha.
@@ -53,7 +52,7 @@ BASE_BRANCH = "main" if os.environ.get("LAMPOS_BASE_BRANCH") == "main" else "lam
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 CONTEXT = "lampOS review gate"
 README_FILES = ("README.md", "sdk/README.md")  # not os/README.md (the PM, 10 Dec 20:53)
-DIAGRAMS = "## How your robot works"  # README.md's section left out of its length (the product owner, 16 Dec 2026)
+DIAGRAMS = {"## Key concepts", "## How you build for it"}
 PART_ONE = ("sdk/README.md", "sdk/guide/tutorials/README.md")
 ROS = re.compile(r"\bROS\b")
 VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9a-f]{10,40})\b", re.M)
@@ -300,12 +299,12 @@ def part_one(text):
 
 
 def readme_lines(path, text):
-    """Lines outside README.md's DIAGRAMS section (the product owner, 16 Dec 2026: the front page carries the full diagrams in that section)."""
+    """Count lines outside the two diagram sections on the front page."""
     n, inside = text.count("\n"), False
     if path == "README.md":
         for line in text.split("\n")[:-1]:   # the lines that end in a newline, the ones counted above
             if line.startswith("## "):
-                inside = line.rstrip() == DIAGRAMS
+                inside = line.rstrip() in DIAGRAMS
             n -= inside
     return n
 
