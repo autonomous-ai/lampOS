@@ -862,9 +862,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     use pai_eyes::{
         faces::Detector,
         kept::Presence,
-        picture::Picture,
         sight::{Seen, choose},
-        who::{self, Ask, NEAR_ENOUGH, People, Recogniser, Taking, align, plain_name},
+        who::{self, Ask, NEAR_ENOUGH, People, Recogniser, Taking, plain_name},
     };
     use pai_turn_owner::{BootId, MonoTime};
     use std::io::Write;
@@ -1749,6 +1748,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // ten-second line.
     let mut turns = 0u32;
     let mut read_after_us: Vec<u64> = Vec::new();
+    // The looks' face regions decoded at the frame's size, and whole frames
+    // decoded for want of one (`look_decode`), said in the ten-second line.
+    let (mut regions_decoded, mut wholes_decoded) = (0u32, 0u32);
     let mut reported_at = Instant::now();
     // How the camera is, for the lamp's health.
     let mut camera = pai_eyes::bus_out::Camera::Closed;
@@ -2764,15 +2766,21 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             // The gaze's crop is cut from the frame at its own size, which the
             // picture is shrunk from: keeping it costs no second decode.
             let gaze_on = gaze_worker.is_some();
-            let (decoded, full_frame) = if full_crop || full_mouth || gaze_on {
+            let (decoded, full_frame) = if gaze_on {
                 match Picture::from_jpeg_full(&frame[..used]) {
                     // Shared with the gaze's thread, never copied.
                     Ok((picture, full)) => (Ok(picture), Some(std::sync::Arc::new(full))),
                     Err(error) => (Err(error), None),
                 }
             } else {
-                (Picture::from_jpeg(&frame[..used]), None)
+                let decoded =
+                    pai_eyes::look_decode::picture(&frame[..used]).map(|(picture, scaled)| {
+                        wholes_decoded += u32::from(!scaled);
+                        picture
+                    });
+                (decoded, None)
             };
+            let mut pixels = pai_eyes::look_decode::LookPixels::new(&frame[..used]);
             // The body in view: this look's own picture (no second decode),
             // at most one each 100 ms while someone is at the lamp (or a sure
             // body was seen within 20 s), handed to its thread, never a wait.
@@ -2922,10 +2930,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         // The frame at its own size the mouths are cut
                         // from, with `--full-look`, and how many of its
                         // pixels a detector pixel is.
-                        let mouth_frame = full_frame.as_deref().filter(|_| full_mouth);
-                        let mesh_scale = mouth_frame.map_or(1.0, |frame| 1.0 / frame.scale);
+                        let mesh_scale = pixels.mesh_scale(full_mouth);
                         // None from a lifted look: its crop would be the
-                        // plain picture's, near black (`mesh::face_to_mesh`).
                         if let Some(mesh) = mesh.as_mut()
                             && let Some(index) = pai_eyes::mesh::face_to_mesh(&heights, lifted_look)
                         {
@@ -2933,7 +2939,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // A face under MESH_LEAST_EYES_PX can be skipped rather than meshed on the CPU.
                             if !npu.as_mut().is_some_and(|npu| npu.skips_mesh(pai_eyes::npu::eye_distance(face), mesh_scale)) {
                                 let one = Instant::now();
-                                let open = pai_eyes::mesh::crop_of(&picture, mouth_frame, face)
+                                // From the picture itself: a region at the
+                                // frame's size every look would cost most of
+                                // the decode's saving (look_decode).
+                                let open = (if full_mouth {
+                                    pixels.mesh_crop(picture.filled, face, true)
+                                } else {
+                                    pai_eyes::mesh::crop(&picture, face)
+                                })
                                     .map(|input| match npu.as_mut() {
                                         // With PAI_EYES_NPU's `,mesh` (#8964): faces
                                         // from MESH_LEAST_EYES_PX on the NPU.
@@ -3027,7 +3040,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             {
                                 let print = faces
                                     .get(index)
-                                    .and_then(|face| align(&picture, &face.marks))
+                                    .and_then(|face| pixels.align(picture.filled, &face.marks, false))
                                     .and_then(|aligned| who.recogniser.print(&aligned).ok());
                                 bus.activity_printed(now, print.as_deref());
                             }
@@ -3149,9 +3162,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     )
                                 });
                             let print = near
-                                .and_then(|(_, (face, _))| match full_frame.as_deref().filter(|_| full_crop) {
-                                    Some(full) => pai_eyes::who::align_full(full, &face.marks),
-                                    None => align(&picture, &face.marks),
+                                .and_then(|(_, (face, _))| {
+                                    pixels.align(picture.filled, &face.marks, full_crop)
                                 })
                                 .and_then(|aligned| match npu_prints {
                                     // With PAI_EYES_NPU's `,print` (#8964): the
@@ -3419,7 +3431,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // Blendshape V2 (the reviewer on #2132).
                             let aligned = match (&seems.reader, near) {
                                 (Reader::FerPlus(_), Some((_, face))) if due => {
-                                    align(&picture, &face.marks)
+                                    pixels.align(picture.filled, &face.marks, false)
                                 }
                                 _ => None,
                             };
@@ -3505,7 +3517,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 .position(|(at, _)| *at == index)
                                 .map(|at| meshed.swap_remove(at));
                             match pai_eyes::blendshapes::input(points, index, || {
-                                pai_eyes::mesh::crop_of(&picture, mouth_frame, face)
+                                if full_mouth {
+                                    pixels.mesh_crop(picture.filled, face, true)
+                                } else {
+                                    pai_eyes::mesh::crop(&picture, face)
+                                }
                             })
                             .zip(pai_eyes::mesh::eye_line(face))
                             {
@@ -3549,6 +3565,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             });
             spent += look_began.elapsed();
             look_times.push(look_began.elapsed());
+            regions_decoded += pixels.regions;
+            wholes_decoded += pixels.wholes;
             // With --record on: the name held after this look, then its line.
             if let (Some(recorder), Some(mut record)) = (recorder.as_mut(), look_record.take()) {
                 record.known = who
@@ -3609,7 +3627,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 String::new()
             };
             eprintln!(
-                "pai-eyes: {frames} frames, looked at {looks}, a face in {with_face}, {unreadable} unreadable, {:.0} ms a look (p50 {}, p95 {}){passed_line}; {turns} turns, each frame read p50 {:.1} p95 {:.1} ms after its capture",
+                "pai-eyes: {frames} frames, looked at {looks}, a face in {with_face}, {unreadable} unreadable, {:.0} ms a look (p50 {}, p95 {}){passed_line}; {turns} turns, each frame read p50 {:.1} p95 {:.1} ms after its capture; {regions_decoded} face regions decoded at the frame's size, {wholes_decoded} whole frames for want of libjpeg-turbo's",
                 spent.as_secs_f32() * 1e3 / (looks + passed + unreadable).max(1) as f32,
                 pai_eyes::npu::ms(pai_eyes::npu::percentile(&look_times, 0.5)),
                 pai_eyes::npu::ms(pai_eyes::npu::percentile(&look_times, 0.95)),
@@ -3619,6 +3637,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             turns = 0;
             read_after_us.clear();
             (frames, looks, with_face, unreadable, passed) = (0, 0, 0, 0, 0);
+            (regions_decoded, wholes_decoded) = (0, 0);
             spent = Duration::ZERO;
             look_times.clear();
             if let Some(line) = gaze_worker
