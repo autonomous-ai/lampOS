@@ -105,9 +105,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return OK
         # Anything else stopped before it finished: never said as done (exit 130, as a shell's).
         if args.command in ("deploy", "start", "stop", "rm"):
-            next_step = "run lm apps before retrying; lm logs NAME shows errors and lm stop NAME stops it"
+            next_step = f"run {_name()} apps before retrying; {_name()} logs NAME shows errors and {_name()} stop NAME stops it"
         elif args.command == "slow":
-            next_step = "check lm echo tasks/status --once before submitting another task"
+            next_step = f"check {_name()} echo tasks/status --once before submitting another task"
         elif args.command == "echo":
             wanted = "a message arrived" if args.count is None else f"all {args.count} messages arrived"
             return _fail(INTERRUPTED, f"interrupted before {wanted}; run the command again to wait", as_json)
@@ -154,15 +154,24 @@ _INSTEAD = {
 }
 
 
+def _examples(text: str) -> str:
+    """Use the invoked command in our examples, without rewriting caller input."""
+    return re.sub(r"\blm\b", _name(), text)
+
+
 def _parser(json_errors: bool = False, moving: bool = False) -> argparse.ArgumentParser:
     class Parser(argparse.ArgumentParser):
         """argparse's, saying a command line it can't run as lm says any failure: one line on
         stderr, and with --json anywhere, {"error", "exit"} on stdout."""
 
+        def format_help(self) -> str:
+            # Include the examples in subcommand help, even when wrapped.
+            return _examples(super().format_help())
+
         def error(self, message: str) -> NoReturn:
             for guessed, line in _INSTEAD.items():
                 if message.startswith(f"argument command: invalid choice: '{guessed}'"):
-                    message = f"no command {guessed!r}; use {line}"
+                    message = f"no command {guessed!r}; use {_examples(line)}"
             if json_errors:
                 _print_json({"error": message, "exit": USAGE})
             if message == "the following arguments are required: command":  # a bare lm: what there is
@@ -180,9 +189,8 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "--json", action="store_true", default=argparse.SUPPRESS,
         help="JSON Lines, for scripts: one document a line, a failure {\"error\", \"exit\"} too",
     )
-    name = os.path.basename(sys.argv[0]) if sys.argv and sys.argv[0] else "lm"
     parser = Parser(
-        prog=name if name in ("lm", "lampctl") else "lm",
+        prog=_name(),
         description="Your lamp from a terminal: topics, services, think, move, Mirror.",
         epilog="Which lamp: --lamp host[:port] with any command, or LAMP; a command that takes nothing else (find, "
         "forward, doctor, mirror, ls, apps, skill ls) takes it plainly too: lm doctor lamp-340d. Exit codes: 0 ok, "
@@ -465,16 +473,16 @@ def _hello(args: argparse.Namespace) -> int:
         if not found:
             mac = "; on a Mac, allow your terminal in System Settings > Privacy & Security > Local Network" if sys.platform == "darwin" else ""
             return _fail(UNREACHABLE, "no lamp found. Turn on Connect SDK in the lamp's app and put this computer on the "
-                         f"lamp's Wi-Fi (a VPN can hide it){mac}. Or name it: lm hello lamp-xxxx (from its label). "
-                         "No lamp: lm sim", args.json)
+                         f"lamp's Wi-Fi (a VPN can hide it){mac}. Or name it: {_name()} hello lamp-xxxx (from its label). "
+                         f"No lamp: {_name()} sim", args.json)
         if len(found) > 1:
             listed = ", ".join(each if each == at else f"{each} ({at})" for each, at in found)
             return _fail(USAGE, f"{len(found)} lamps here, so none was moved: {listed}. Say which is yours, by the "
-                         "name on its label: lm hello lamp-xxxx", args.json)
+                         f"name on its label: {_name()} hello lamp-xxxx", args.json)
         name, address = found[0]
         shown = name if name == address else f"{name} ({address})"
         return _fail(USAGE, f"one lamp here, {shown}, and it was not moved. Is it yours (see the name on its "
-                     f"label)? lm hello {name}. Not yours, or you have none: lm sim", args.json)
+                     f"label)? {_name()} hello {name}. Not yours, or you have none: {_name()} sim", args.json)
     with client.connect(address, timeout=5) as lamp:
         if not args.json:
             print(f"found {name}" + ("" if name == address else f" ({address})"), flush=True)
@@ -496,7 +504,7 @@ def _find(args: argparse.Namespace) -> int:
     named = args.names or [each for each in [(args.lamp or os.environ.get("LAMP", "")).strip()] if each]
     names = list(dict.fromkeys(_local(each) for each in named)) or _cached_lamps()
     if not names:
-        return _fail(FAILED, _NO_NAME, args.json)
+        return _fail(FAILED, _examples(_NO_NAME), args.json)
     found: list[dict[str, Any]] = []
     failed: list[tuple[str, str]] = []
     for name in names:
@@ -695,7 +703,7 @@ def _forward(args: argparse.Namespace) -> int:
     at the address it says."""
     target = (args.to or args.lamp or os.environ.get("LAMP", "")).strip()
     if not target:
-        raise _Usage("which lamp? lm forward lamp-xxxx.local")
+        raise _Usage(f"which lamp? {_name()} forward lamp-xxxx.local")
     try:
         parts = urlsplit(client._url(target, client.DEFAULT_PORT))
     except ValueError as error:
@@ -978,7 +986,7 @@ def _sim(args: argparse.Namespace) -> int:
     except OSError as error:
         if args.port is not None:
             return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}; "
-                         "run lm sim without --port to choose a free port, then copy its export LAMP line", args.json)
+                         f"run {_name()} sim without --port to choose a free port, then copy its export LAMP line", args.json)
         bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast)
         taken = True
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
@@ -1074,7 +1082,7 @@ def _sim_background(args: argparse.Namespace) -> int:
 
 
 def _port_taken(now: int) -> str:
-    return (f"{_name()}: port {client.DEFAULT_PORT} is in use (another lm sim, or another program), so this "
+    return (f"{_name()}: port {client.DEFAULT_PORT} is in use (another {_name()} sim, or another program), so this "
             f"simulated lamp is on port {now}: use the export LAMP line above")
 
 
@@ -1272,7 +1280,7 @@ def _pub(args: argparse.Namespace) -> int:
 
 
 def _call(args: argparse.Namespace) -> int:
-    fields = f"; its fields: lm info {args.service}"
+    fields = f"; its fields: {_name()} info {args.service}"
     try:
         request = _json_arg(args.request, "the request")
     except _Usage as error:
@@ -1653,7 +1661,7 @@ def _app_verb(args: argparse.Namespace, method: str, done: str) -> int:
     trouble = _not_running(answer, args.name) if method == "start_app" else None
     if method == "stop_app" and isinstance(answer, dict) and answer.get("state") not in (None, "stopped", "finished"):
         trouble = (f"{args.name} isn't stopped yet: it is {_cell(answer['state'])}; "
-                   f"run lm apps to check again, and lm logs {args.name} to see why")
+                   f"run {_name()} apps to check again, and {_name()} logs {args.name} to see why")
     if trouble is not None:  # asked to run it is not running: said as the bridge answered
         return _fail(FAILED, trouble, args.json)
     if not args.json:
@@ -1697,11 +1705,11 @@ def _printable(value: Any) -> str:
 
 def _in_lm_words(text: str) -> str:
     """The library's hints, as lm's commands give them."""
-    text = text.replace("lamp.topics() lists them", "lm ls --topics lists them").replace(
-        "lamp.services() lists them", "lm ls --services lists them"
+    text = text.replace("lamp.topics() lists them", f"{_name()} ls --topics lists them").replace(
+        "lamp.services() lists them", f"{_name()} ls --services lists them"
     )
     if text.startswith("apps/") and "no app " in text and " is deployed" in text:
-        text += "; run lm apps for deployed names, or lm deploy PATH to install it"
+        text += f"; run {_name()} apps for deployed names, or {_name()} deploy PATH to install it"
     return text
 
 
@@ -1766,7 +1774,7 @@ def _target(args: argparse.Namespace) -> str:
     target = (args.lamp or os.environ.get("LAMP", "")).strip()
     if not target:
         raise _Usage("which lamp? Give --lamp lamp-xxxx.local, or set LAMP; "
-                     "without a lamp, run lm sim and copy its export LAMP line")
+                     f"without a lamp, run {_name()} sim and copy its export LAMP line")
     return target
 
 
@@ -1844,7 +1852,7 @@ def _scalar(value: Any, whole: bool = False) -> str:
 
 def _name() -> str:
     name = os.path.basename(sys.argv[0]) if sys.argv and sys.argv[0] else ""
-    return name if name in ("lm", "lampctl") else "lm"
+    return name if name in ("pai", "lm", "lampctl") else "lm"
 
 
 def _note(sentence: str) -> None:
