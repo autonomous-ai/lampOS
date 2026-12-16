@@ -92,7 +92,7 @@ def caches_lamp_voices(get, run, artifacts):
             continue
         refs = [c["ref"] for c in get(f"actions/caches?key={key}&per_page=100")["actions_caches"] if c["key"] == key]
         require(refs and all(r == f"refs/heads/{BRANCH}" for r in refs),
-                f"run {run['id']}'s {job} restored {key}, which is not lamp-voice's alone ({sorted(set(refs))})")
+                f"run {run['id']}'s {job} restored {key}, which is not {BRANCH}'s alone ({sorted(set(refs))})")
 
 
 def merge_group(get, sha, repo):
@@ -148,7 +148,7 @@ def decide(get, sha, repo):
     require(head in [p["sha"] for p in commit["parents"]], f"run {run['id']}'s tested commit {tested[0]} is not a merge of {head}")
     mine = get(f"git/commits/{sha}")["tree"]["sha"]
     require(commit["tree"]["sha"] == mine,
-            f"run {run['id']} tested tree {commit['tree']['sha']} ({tested[0]}), this push's is {mine}: lamp-voice moved under the train")
+            f"run {run['id']} tested tree {commit['tree']['sha']} ({tested[0]}), this push's is {mine}: {BRANCH} moved under the train")
     name = f"lampos-arm64-{head}"
     require(any(a["name"] == name for a in artifacts), f"run {run['id']}'s artifact {name} is absent or expired")
     caches_lamp_voices(get, run, artifacts)

@@ -78,7 +78,7 @@ assert (run_id, artifact) == (7, f"lampos-arm64-{HEAD}")
 # lamp-voice moved under the train: a different tree builds here.
 w = world()
 w[f"git/commits/{PUSH}"]["tree"]["sha"] = "f" * 40
-refused(w, "lamp-voice moved under the train")
+refused(w, f"{reuse.BRANCH} moved under the train")
 
 # A builder's pull request, not a train's.
 w = world()
@@ -126,10 +126,10 @@ refused(w, "is not a merge of")
 # The cache the build restored: lamp-voice's alone, or none (cold), or nothing reused.
 w = world()
 w[f"actions/caches?key={KEY}&per_page=100"]["actions_caches"].append({"key": KEY, "ref": "refs/pull/900/merge"})
-refused(w, "not lamp-voice's alone")
+refused(w, f"not {reuse.BRANCH}'s alone")
 w = world()
 w[f"actions/caches?key={KEY}&per_page=100"]["actions_caches"] = []
-refused(w, "not lamp-voice's alone")
+refused(w, f"not {reuse.BRANCH}'s alone")
 w = world()
 w["actions/runs/7/artifacts?per_page=100"]["artifacts"][3]["name"] = "lampos-arm64-cache-key-build-none"
 assert decide(w)[0] == 7
@@ -173,7 +173,7 @@ w["actions/runs/8/artifacts?per_page=100"]["artifacts"][0]["expired"] = True
 refused(w, "absent or expired")
 w = queued()
 w[f"actions/caches?key={KEY}&per_page=100"] = {"actions_caches": [{"key": KEY, "ref": f"refs/heads/gh-readonly-queue/{reuse.BRANCH}/pr-901"}]}
-refused(w, "not lamp-voice's alone")
+refused(w, f"not {reuse.BRANCH}'s alone")
 
 # A run on another branch (not the queue's) is no merge group's: the train path decides.
 w = queued()
