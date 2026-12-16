@@ -206,7 +206,6 @@ impl<R: Read + AsFd, W: Write + AsFd> ReportSchedule for Schedule<R, W> {
     }
 }
 
-#[cfg(not(test))]
 pub fn report(
     config: std::path::PathBuf,
     result: std::path::PathBuf,
