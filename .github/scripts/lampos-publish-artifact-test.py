@@ -72,6 +72,16 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(set(sums), {p.name for p in output.iterdir()} - {"SHA256SUMS"})
         self.assertEqual(sums, {p.name: A.digest(p) for p in output.iterdir() if p.name != "SHA256SUMS"})
 
+    def test_renamed_workspace_keeps_the_field_updater(self):
+        targets = self.meta["packages"][0]["targets"]
+        targets[1]["name"] = "pai-current"
+        self.assertIn(A.key(self.meta["packages"][0]["id"], targets[1]), A.inventory(self.meta))
+        for name in ("lamp-current", "pai-update"):
+            targets.append(dict(targets[1], name=name))
+            with self.assertRaisesRegex(ValueError, "mixed product layouts"):
+                A.inventory(self.meta)
+            targets.pop()
+
     def test_unrelated_cached_binary_is_excluded_and_all_sums_match(self):
         retired = self.root / "target/release/lamp-retired"
         retired.write_text("retired cache payload")

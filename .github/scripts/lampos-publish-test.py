@@ -602,6 +602,17 @@ class PublicationTests(unittest.TestCase):
         self.env = {P.ENABLE: "on", P.BOOTSTRAP: "off", P.SECRET: "not-a-real-key", "GH_TOKEN": "release-authorization-fixture", "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": P.REPO, "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/lamp-voice", "GITHUB_SHA": SHA, "GITHUB_RUN_NUMBER": "10", "GITHUB_RUN_ID": "1234", "GITHUB_RUN_ATTEMPT": "1"}
         self.fake = FakeCommands()
 
+    def test_renamed_layout_retains_updater_and_excludes_development(self):
+        pub = P.Publisher(self.artifact, self.root, self.env, self.fake)
+        groups = dict(core=["pai-voice"], optional=["lamp-update"], provisioning=[], development=["pai-station"])
+        self.classification.write_text(json.dumps(groups))
+        files = dict.fromkeys(["pai-voice", "lamp-update", "pai-station"], {})
+        self.assertEqual(set(pub.release_binaries(files)), {"pai-voice", "lamp-update"})
+        for extra in ("lamp-voice", "pai-update"):
+            self.classification.write_text(json.dumps(dict(groups, optional=["lamp-update", extra])))
+            with self.assertRaisesRegex(P.Refused, "mixed product layouts"):
+                pub.release_binaries(files)
+
     def checksums(self):
         sums = "".join(f"{P.digest(path)}  {path.name}\n" for path in sorted(self.artifact.iterdir()) if path.name not in ("SHA256SUMS", "TREE"))
         (self.artifact / "SHA256SUMS").write_text(sums)
