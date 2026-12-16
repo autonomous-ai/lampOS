@@ -4651,7 +4651,11 @@ fn owner<'i>(
 
 /// The SHA-256 of a file on the lamp.
 pub(crate) fn file_sha256(path: &Path) -> io::Result<String> {
-    let mut file = fs::File::open(path)?;
+    read_sha256(fs::File::open(path)?)
+}
+
+/// The SHA-256 of what `file` reads to its end, 64 KiB at a time.
+pub(crate) fn read_sha256(mut file: impl Read) -> io::Result<String> {
     let mut context = digest::Context::new(&digest::SHA256);
     let mut buffer = vec![0u8; 64 * 1024];
     loop {

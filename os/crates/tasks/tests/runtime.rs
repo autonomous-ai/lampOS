@@ -4449,7 +4449,7 @@ fn targets_from_machines_needs_an_engine_and_set_up_later() {
     );
     assert!(
         unknown.contains(
-            "needs claude, codex, opencode, devin, devin-cloud, hermes or openclaw (never gemini, the lamp's own only)"
+            "needs claude, codex, opencode, devin, devin-cloud, hermes or openclaw (never gemini or grok, the lamp's own only)"
         ),
         "{unknown}"
     );

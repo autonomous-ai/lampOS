@@ -383,7 +383,7 @@ pub const AGENT_NOT_LINKED: &str = "is an agent the lamp can run, not a service 
 /// no spaces, hyphens or case (`lamp_tasks`' engines, as people call them).
 // ponytail: a fixed list of the agents people name; a new Harness engine
 // people say as a service joins it.
-const AGENTS: [&str; 10] = [
+const AGENTS: [&str; 12] = [
     "openclaw",
     "hermes",
     "claudecode",
@@ -393,6 +393,8 @@ const AGENTS: [&str; 10] = [
     "devin",
     "geminicli",
     "gemini",
+    "grokbuild",
+    "grok",
     "agent",
 ];
 
@@ -6808,6 +6810,7 @@ mod tests {
             "Claude Code",
             "Codex",
             "Gemini CLI",
+            "Grok",
         ] {
             let read = run(services.tool(&read_line(json!({"service":agent,"what":"recent"}))));
             let told = read["error"].as_str().unwrap();

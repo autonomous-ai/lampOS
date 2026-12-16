@@ -5675,7 +5675,7 @@ fn a_round_writes_update_env_after_the_writer_refresh_and_the_switches_turn_on()
             one_path: true,
             now: true,
             hermes_gateway: true,
-            taps: [true, true, false],
+            taps: [true, true, false, false],
         }
     );
     assert!(restart_for(started, now));

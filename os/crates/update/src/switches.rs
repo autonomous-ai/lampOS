@@ -286,10 +286,11 @@ pub struct UpdateSwitches {
     /// crate::tap_install::ENGINES), on any lamp, read as `now` is but
     /// on `tap` exactly ([`update_switch_is`]): the carried file turns it
     /// on for a lamp already in a home. An engine with no switch (Gemini
-    /// CLI, #10676, under the owner's no-new-flags rule, #10584) is `false`
+    /// CLI, #10676, and Grok, #10734, under the owner's no-new-flags rule,
+    /// #10584) is `false`
     /// here: it is no switch, and a tap alone installs it
     /// (crate::tap_install::Engine::switch).
-    pub taps: [bool; 3],
+    pub taps: [bool; 4],
 }
 
 /// lamp-update's switches, each by [`update_switch`], `env` giving
@@ -637,7 +638,7 @@ mod tests {
                 one_path: true,
                 now: true,
                 hermes_gateway: true,
-                taps: [true, true, false],
+                taps: [true, true, false, false],
             }
         );
         assert!(restart_for(started, now));
@@ -690,7 +691,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let unset = |_: &str| None;
         let started = update_switches(root.path(), true, unset);
-        assert_eq!(started.taps, [false; 3]);
+        assert_eq!(started.taps, [false; 4]);
         let at = root
             .path()
             .join(crate::manifest::UPDATE_ENV.trim_start_matches('/'));
@@ -699,10 +700,10 @@ mod tests {
         // The unit lacks the lines: the carried file turns both on, on any
         // lamp, and lamp-update starts again to take them.
         let now = update_switches(root.path(), true, unset);
-        assert_eq!(now.taps, [true, true, false]);
+        assert_eq!(now.taps, [true, true, false, false]);
         assert_eq!(
             update_switches(root.path(), false, unset).taps,
-            [true, true, false]
+            [true, true, false, false]
         );
         assert!(restart_for(started, now));
         // The environment set wins: anything but `tap` there holds it off.
@@ -711,18 +712,18 @@ mod tests {
             let set = |name: &str| (name == codex).then(|| value.into());
             assert_eq!(
                 update_switches(root.path(), true, set).taps,
-                [false, true, false],
+                [false, true, false, false],
                 "{value:?}"
             );
         }
         // Any other value in the file is off.
         std::fs::write(&at, b"LAMP_CODEX_ON_LAMP=on\nLAMP_CLAUDE_ON_LAMP=TAP\n").unwrap();
-        assert_eq!(update_switches(root.path(), true, unset).taps, [false; 3]);
+        assert_eq!(update_switches(root.path(), true, unset).taps, [false; 4]);
         // `tap` in the environment with the file saying otherwise: on.
         let set = |name: &str| (name == codex).then(|| TAP.into());
         assert_eq!(
             update_switches(root.path(), true, set).taps,
-            [true, false, false]
+            [true, false, false, false]
         );
         // `tap` turns no `on` switch on.
         std::fs::write(&at, b"LAMP_UPDATE_NOW=tap\n").unwrap();
