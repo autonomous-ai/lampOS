@@ -4469,6 +4469,11 @@ It checks individual scopes, tier ownership, forget keys and face bindings.
 Only counts and keyed digests belong in the private receipt. Keep the original
 store intact. Never print a person's name, an entry, face data or key material.
 
+During recovery, `private_stores::valid_pair` accepts only exact relative
+source and destination strings from the inventory or matching private app
+names. It needs neither tree to exist. Check the filesystem separately
+before reading or publishing any store.
+
 With writers stopped, `private_stores::Plan::inspect` seals the existing
 private roots and counts reminder items, spoken history and late drops by
 person. Unassigned records stay separate. The caller budgets the returned
