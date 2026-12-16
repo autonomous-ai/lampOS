@@ -358,29 +358,35 @@ fn a_lamp_npu_that_never_answers_holds_a_look_for_one_wait_in_all() {
     let folder = std::env::temp_dir().join(format!("hands-hung-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    // A socket that takes each connection and never answers.
+    // A socket that takes each connection, reads all of the ask and never
+    // answers: a pai-npu hung after it took the ask. One that never read at
+    // all would fill macOS's 8 KB socket buffers, and the 110 KB palm write
+    // would then wait on its own (a write timeout's partial write, then a
+    // second); on the lamp, Linux's 208 KB buffer holds a whole palm or hand
+    // ask, so only the answer is waited for.
     let socket = folder.join("faces.sock");
     let listener = UnixListener::bind(&socket).unwrap();
     let asks = Arc::new(AtomicUsize::new(0));
     let counted = asks.clone();
     std::thread::spawn(move || {
-        let mut held = Vec::new();
         for stream in listener.incoming() {
-            let Ok(stream) = stream else { break };
+            let Ok(mut stream) = stream else { break };
             counted.fetch_add(1, Ordering::SeqCst);
-            held.push(stream);
+            // Read until the asker gives up and closes; never answer.
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut stream, &mut std::io::sink());
+            });
         }
     });
     let wait = Duration::from_millis(200);
     let mut look = HandsLook::on_socket(socket, wait);
     // A hand wanted and a face near: two squares, two palm asks, before this
-    // each waited for in full (400 ms); now the look's one wait for both.
+    // each waited for in full (two waits); now the look's one wait for both.
     look.set_wanted(true);
     let frame = grey_frame();
     let began = Instant::now();
     look.look(Some(&frame), &[near_face()], Some(0), 0.25, 0);
     let took = began.elapsed();
-    assert!(took < wait + Duration::from_millis(120), "{took:?}");
     assert_eq!(
         asks.load(Ordering::SeqCst),
         1,
@@ -388,5 +394,6 @@ fn a_lamp_npu_that_never_answers_holds_a_look_for_one_wait_in_all() {
     );
     let line = look.report(Instant::now() + REPORT_EVERY).unwrap();
     assert!(line.contains("palm out of time 1"), "{line}");
+    assert!(took < wait + wait / 2, "{took:?}");
     let _ = std::fs::remove_dir_all(&folder);
 }
