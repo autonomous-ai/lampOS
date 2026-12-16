@@ -476,7 +476,7 @@ tail -f /var/log/hal/server.log
 
 No reboot needed — just restart the service.
 
-### Post-capture voice noise guard (lamp-52e6 trial)
+### Post-capture voice noise guard (lamp-zzzz trial)
 
 The measured trial uses `HAL_SILERO_THRESHOLD=0.15`, `HAL_REALTIME_NOISE_SPEECH_RATIO=0.45`, and `HAL_VOICE_NOISE_MIN_VOICED_MS=160` in `/opt/hal/.env`, followed by a HAL restart. The duration condition requires code supporting the new key; lowering the ratio alone does not reject isolated high-ratio noise spikes. These values are stored in `robots/lamp/rootfs/opt/hal/.env` as the lamp profile defaults. The shared code defaults remain ratio `0.55` and minimum duration `0`; microphone variants still need their own acoustic validation.
 

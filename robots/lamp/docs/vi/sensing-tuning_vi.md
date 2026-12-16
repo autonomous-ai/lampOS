@@ -418,7 +418,7 @@ tail -f /var/log/hal/server.log
 
 Không cần reboot — chỉ cần restart service.
 
-### Noise guard sau thu âm (thử nghiệm lamp-52e6)
+### Noise guard sau thu âm (thử nghiệm lamp-zzzz)
 
 Bộ giá trị đã đo là `HAL_SILERO_THRESHOLD=0.15`, `HAL_REALTIME_NOISE_SPEECH_RATIO=0.45`, và `HAL_VOICE_NOISE_MIN_VOICED_MS=160` trong `/opt/hal/.env`, sau đó restart HAL. Điều kiện thời lượng cần code hỗ trợ key mới; chỉ hạ ratio không loại được xung nhiễu ngắn có ratio cao. Các giá trị này được lưu trong `robots/lamp/rootfs/opt/hal/.env` làm mặc định của profile lamp. Mặc định chung trong code vẫn là ratio `0.55` và thời lượng tối thiểu `0`; các biến thể mic vẫn cần kiểm chứng âm học riêng.
 
