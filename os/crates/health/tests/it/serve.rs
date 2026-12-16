@@ -1444,3 +1444,29 @@ fn with_the_idle_probe_no_internet_is_offline_with_the_link_ready() {
     link_then_online(&mut voice, &mut online, "ready", Some(true), "voice");
     rig.stop();
 }
+
+#[test]
+fn retained_health_from_a_new_publisher_is_after_the_boot_clock_cut() {
+    // The updater records the fence before the new publisher even exists.
+    let cut = pai_bus::monotonic_us();
+    let mut rig = Rig::new("health-cut");
+    let first = rig.health.recv(WAIT).unwrap().expect("first publication");
+    let second = rig.health.recv(WAIT).unwrap().expect("repeat publication");
+    // Bus delivery precedes the rename into latest. Join before reading it.
+    rig.stop();
+    let latest = rig.bus.latest(Health::TOPIC).unwrap().unwrap();
+    assert!(latest.header.at_us >= second.header.at_us);
+    for kept in [first, second, latest] {
+        let now = pai_bus::monotonic_us();
+        assert!(
+            kept.header.at_us > cut && kept.header.at_us <= now,
+            "expected {cut} < retained timestamp {} <= {now}",
+            kept.header.at_us
+        );
+        assert!(!kept.expired);
+        assert_eq!(kept.header.source, "health");
+        assert_eq!(kept.header.type_name.as_deref(), Some(Health::TYPE));
+        assert_eq!(kept.header.expires_ms, Health::declaration().lifespan_ms);
+        kept.parse::<Health>().unwrap().check().unwrap();
+    }
+}

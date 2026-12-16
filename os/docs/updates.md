@@ -4804,6 +4804,11 @@ the switch. A missing or invalid report cannot establish a baseline or
 prove recovery. The age of a selftest is the time since the last run. An OK
 selftest stays valid in a fresh report even after five seconds.
 
+The updater and the new Health publisher both use the system monotonic
+clock for the switch boundary and the `robot/health` header. The first and
+subsequent reports must be newer than that boundary, unexpired and no
+later than the time of the check.
+
 The fixed updater keeps `lampos-parts.slice` and its parent `lampos.slice`
 active. Each health sample checks the old cgroup v2 subtree. Only the updater
 PID verified during the mount check may remain, in its own service group.
