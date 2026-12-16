@@ -100,8 +100,8 @@ def test_one_line_about_node_only_when_there_is_none_or_js_asks(run, tmp_path, n
 
 def test_no_robot_points_to_the_installed_simulator(run, tmp_path):
     out, _ = run(stdin=START.read_text(), HELLO_STATUS="3", expected=3)
-    assert f'    "{tmp_path}/bin/pai" sim' in out.splitlines()
-    assert "export ROBOT=" in out
+    assert f'    "{tmp_path}/bin/pai" sim --background' in out.splitlines()
+    assert "export ROBOT=" not in out
     assert "native-sim.sh" not in out
     assert "Join the same network and run pai doctor lamp-xxxx" in out
     assert "Connect SDK" not in out
