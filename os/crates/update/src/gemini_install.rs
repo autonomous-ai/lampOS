@@ -140,6 +140,8 @@ pub const ENGINE: Engine = Engine {
     reads: crate::openclaw_install::NODE_DIR,
     run_lines: RUN_LINES,
     program: PROGRAM,
+    // Its user-level context file, in the `.gemini` folder its config makes.
+    guidance: ".gemini/GEMINI.md",
     config: &[(CONFIG, CONFIG_TEXT)],
     seeds: &[],
     // A floor, not a measure, as Codex's and Claude Code's: the package
