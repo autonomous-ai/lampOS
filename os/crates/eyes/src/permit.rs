@@ -115,8 +115,9 @@ pub struct Permit {
     hold: Arc<AtomicU64>,
     /// Datagrams refused for their sender, as the subscriber counted them.
     refused: Arc<AtomicU64>,
-    /// Set and signalled at each datagram heard from the voice: the loop's
-    /// sleep ([`Permit::wait`]) ends at once (`pace`).
+    /// Set and signalled at each grant taken ([`Permit::apply`]), from the
+    /// topic or the `eyes/permit` service: the loop's sleep
+    /// ([`Permit::wait`]) ends at once (`pace`).
     wake: Arc<(Mutex<bool>, Condvar)>,
 }
 
@@ -225,9 +226,9 @@ impl Permit {
         true
     }
 
-    /// Sleeps up to `most`, or until a datagram from the voice is heard
-    /// (a permission given or taken back, or another ask): whether one was.
-    /// One heard since the last wait ends this one at once.
+    /// Sleeps up to `most`, or until a grant is taken (a permission given or
+    /// taken back, or a receipt asked; [`Permit::apply`]): whether one was.
+    /// One taken since the last wait ends this one at once.
     pub fn wait(&self, most: Duration) -> bool {
         let (heard, ring) = &*self.wake;
         let mut heard = heard
@@ -255,6 +256,16 @@ impl Permit {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()),
         )
+    }
+
+    /// How long the permission holds from now, or `None` with none: the
+    /// loop sleeps no longer, so one that runs out (the voice gone) closes
+    /// the camera on time.
+    pub fn remaining(&self) -> Option<Duration> {
+        self.at
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .and_then(|at| STALE.checked_sub(at.elapsed()))
     }
 
     /// Whether the camera may be open now.

@@ -1534,8 +1534,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     };
     let (mut frames, mut looks, mut with_face, mut unreadable) = (0u32, 0u32, 0u32, 0u32);
     let mut spent = Duration::ZERO;
-    // The loop's pace while the camera is open (`pace`): asleep until just
-    // before the next frame is due, woken at once by the voice's permission.
+    // The loop's pace while the camera is open (`pace`): asleep until the
+    // next frame can be read, woken at once by any grant the voice gives
+    // (`voice/camera_permit` or the `eyes/permit` service).
     let mut pace = pai_eyes::pace::Pace::new(Duration::from_millis(
         1_000 / u64::from(pai_eyes::CAMERA_FPS),
     ));
@@ -3281,15 +3282,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             spent = Duration::ZERO;
             reported_at = Instant::now();
         }
-        // Until just before the next frame can be read or, with a frame
-        // held, the next look is due; or the voice's next word on
-        // voice/camera_permit (`pace`).
+        // Until the next frame can be read or, with a frame held, the next
+        // look is due; or any grant the voice gives (`voice/camera_permit`
+        // or the `eyes/permit` service); and never past the permission's
+        // life, so one that runs out (the voice gone) closes the camera on
+        // time (`pace`).
         let now_us = pai_ipc::monotonic_us();
         let look_due_us = latest.map(|_| {
             now_us
                 + u64::try_from(every.saturating_sub(looked_at.elapsed()).as_micros()).unwrap_or(0)
         });
-        permit.wait(pace.wait(now_us, look_due_us));
+        let sleep = pace
+            .wait(now_us, look_due_us)
+            .min(permit.remaining().unwrap_or(Duration::ZERO));
+        permit.wait(sleep);
     }
 }
 

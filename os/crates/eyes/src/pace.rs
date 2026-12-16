@@ -17,7 +17,11 @@
 //!   ([`Pace::interval_us`]), so a camera slower than its mode (a dim room)
 //!   is not polled for frames that are not coming. It can be read the
 //!   smallest read delay seen lately after that. The loop wakes then
-//!   ([`EARLY`], none before). Counting from the capture, not from
+//!   ([`EARLY`], none before), but [`POLL`] early for one frame in each
+//!   [`DELAYS`] (the first after an opening among them), and again for the
+//!   next while such a look finds a frame sooner than the delay learned
+//!   ([`Pace::framed`]): otherwise a slow first read would stay the delay it
+//!   learns. Counting from the capture, not from
 //!   when the last frame was read, keeps a long turn (a look takes 50 to
 //!   90 ms on the lamp) from making every later frame late as well.
 //! - **A look:** while a frame is held, the loop wakes when the look is due
@@ -29,9 +33,11 @@
 //!   that long for a turn. Once something is due or late, every turn is
 //!   [`POLL`] apart, as before; with no frame read yet, the same.
 //!
-//! The sleep is the permission's wait (`permit::Permit::wait`): any datagram
-//! from the voice (a yes, a no, a receipt's ask) wakes the loop at once, so
-//! the camera still closes the moment it is taken back.
+//! The sleep is the permission's wait (`permit::Permit::wait`): any grant
+//! the voice gives (a yes, a no, a receipt's ask), on `voice/camera_permit`
+//! or the `eyes/permit` service, wakes the loop at once, so the camera still
+//! closes the moment it is taken back; and it never outlasts the permission
+//! (`main.rs`), so one that runs out closes the camera on time too.
 
 use std::{
     collections::VecDeque,
@@ -79,6 +85,10 @@ pub struct Pace {
     /// the captures of the last [`DELAYS`] frames.
     last_capture_us: Option<u64>,
     gaps: VecDeque<u64>,
+    /// Frames read with a capture time since the opening.
+    reads: u64,
+    /// Whether the next frame is looked for [`POLL`] early.
+    probe: bool,
 }
 
 impl Pace {
@@ -90,6 +100,8 @@ impl Pace {
             delays: VecDeque::with_capacity(DELAYS),
             last_capture_us: None,
             gaps: VecDeque::with_capacity(DELAYS),
+            reads: 0,
+            probe: false,
         }
     }
 
@@ -104,6 +116,8 @@ impl Pace {
         self.delays.clear();
         self.last_capture_us = None;
         self.gaps.clear();
+        self.reads = 0;
+        self.probe = false;
     }
 
     /// The frames' interval: the smallest gap between the captures of the
@@ -128,10 +142,19 @@ impl Pace {
             self.last_capture_us = None;
             return;
         }
+        let learned = self.delays.iter().min().copied();
+        let delay = read_us - captured_us;
         if self.delays.len() == DELAYS {
             self.delays.pop_front();
         }
-        self.delays.push_back(read_us - captured_us);
+        self.delays.push_back(delay);
+        // The next frame is looked for [`POLL`] early after the first of
+        // each [`DELAYS`] frames, and after an early look found this one
+        // sooner than the delay learned, until one finds none: the delay
+        // learned comes down to the camera's own, whatever the first read.
+        self.reads += 1;
+        self.probe =
+            self.reads % DELAYS as u64 == 1 || learned.is_some_and(|learned| delay < learned);
         // The gap from the last frame's capture, when it had one.
         if let Some(last) = self.last_capture_us.filter(|last| *last < captured_us) {
             if self.gaps.len() == DELAYS {
@@ -153,13 +176,17 @@ impl Pace {
     }
 
     /// How long to sleep from `now_us` before the next turn: until
-    /// [`EARLY`] before the next frame can be read and no later than
+    /// [`EARLY`] before the next frame can be read ([`POLL`] for a frame
+    /// looked for early, [`Pace::framed`]) and no later than
     /// `look_due_us` (a look due on a frame already held), at least
     /// [`POLL`] and at most [`MOST`]; [`POLL`] once either is due or late,
     /// or with no frame read yet.
     pub fn wait(&self, now_us: u64, look_due_us: Option<u64>) -> Duration {
         let frame = match self.next_frame_us() {
-            Some(next) => next.saturating_sub(micros(EARLY)).saturating_sub(now_us),
+            Some(next) => {
+                let early = if self.probe { POLL } else { EARLY };
+                next.saturating_sub(micros(early)).saturating_sub(now_us)
+            }
             None => 0,
         };
         let look = look_due_us.map_or(u64::MAX, |due| due.saturating_sub(now_us));

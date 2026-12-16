@@ -825,7 +825,10 @@ Nay vòng lặp ngủ giữa những thời điểm có việc đến hạn (`pa
   ở 25 khung/giây, cho đến khi biết năm khoảng cách), nên camera chậm hơn
   chế độ của nó (phòng tối, 15 khung/giây) không bị hỏi những khung chưa đến,
   và đọc được sau đó bằng độ trễ đọc nhỏ nhất của 50 khung gần nhất. Vòng lặp thức dậy đúng lúc
-  đó (`pace::EARLY`, không sớm hơn). Vì tính từ lúc chụp chứ không từ lúc đọc, một vòng dài
+  đó (`pace::EARLY`, không sớm hơn), trừ khung đầu tiên trong mỗi 50 khung
+  được tìm sớm 5 ms, và cả khung sau nếu lần tìm sớm thấy khung đến sớm hơn
+  độ trễ đã học: một lần đọc đầu chậm không thành độ trễ mãi (tốn một vòng
+  trống mỗi 2 giây). Vì tính từ lúc chụp chứ không từ lúc đọc, một vòng dài
   (một lần nhìn tốn 50 đến 90 ms trên đèn) không làm mọi khung sau đó bị trễ
   theo.
 - **Một lần nhìn:** khi đang giữ một khung, vòng lặp thức dậy đúng lúc lần
@@ -836,12 +839,14 @@ Nay vòng lặp ngủ giữa những thời điểm có việc đến hạn (`pa
 - **Cách nhau tối đa 40 ms** (`pace::MOST`). Khi có việc đã đến hạn hay trễ,
   mọi vòng cách nhau 5 ms như trước.
 
-Ở 25 khung và bốn lần nhìn mỗi giây, vòng lặp quay 23 đến 28 lần mỗi giây
+Ở 25 khung và bốn lần nhìn mỗi giây, vòng lặp quay 23 đến 29 lần mỗi giây
 (các khung đến trong một lần nhìn dài được đọc cùng nhau sau đó).
 Giấc ngủ là lúc chờ của chính quyền dùng camera (`permit::Permit::wait`): bất
 kỳ quyền nào giọng nói gửi (có, không, hỏi biên nhận), qua `voice/camera_permit`
 hay dịch vụ `eyes/permit`, đều đánh thức ngay khi được nhận, nên
-camera vẫn đóng ngay khi giọng nói rút lại. Cái giá: một khung đúng giờ được
+camera vẫn đóng ngay khi giọng nói rút lại; giấc ngủ cũng không kéo dài quá
+thời hạn của quyền, nên khi quyền hết hạn (giọng nói đã dừng) camera vẫn đóng
+đúng lúc. Cái giá: một khung đúng giờ được
 đọc trong vòng 5 ms như trước, một khung đến sớm hơn các khung khác chờ đến
 lượt đọc của các khung khác; một câu hỏi "ai" chờ lượt tối đa 40 ms thay vì 5. Dòng
 mười giây nói số vòng và khung hình được đọc bao lâu sau khi chụp (p50 và

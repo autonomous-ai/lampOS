@@ -24,6 +24,13 @@ fn run(interval_us: u64, delivery_us: u64, every_us: u64, look_us: u64, seconds:
     )
 }
 
+/// The `p` share's read delay (`delays_us`), less the `delivery_us` every
+/// frame takes to become readable.
+fn after_readable(out: &mut Run, delivery_us: u64, p: f64) -> u64 {
+    out.delays_us.sort_unstable();
+    out.delays_us[((out.delays_us.len() - 1) as f64 * p) as usize] - delivery_us
+}
+
 /// [`run`] with the camera's mode saying `mode_us` while its frames come
 /// every `interval_us`; each turn costs `TURN_US` of the loop's own work,
 /// and a look counts from [`look_start`] as the loop's does.
@@ -35,14 +42,39 @@ fn run_mode(
     look_us: u64,
     seconds: u64,
 ) -> Run {
-    const TURN_US: u64 = 300;
+    run_late(
+        mode_us,
+        interval_us,
+        delivery_us,
+        every_us,
+        look_us,
+        seconds,
+        0,
+    )
+}
+
+/// A turn's own work in [`run_late`].
+const TURN_US: u64 = 300;
+
+/// [`run_mode`] with the loop's first turn `first_us` after the first
+/// frame's capture: a slow first read.
+fn run_late(
+    mode_us: u64,
+    interval_us: u64,
+    delivery_us: u64,
+    every_us: u64,
+    look_us: u64,
+    seconds: u64,
+    first_us: u64,
+) -> Run {
     let mut pace = Pace::new(Duration::from_micros(mode_us));
     let start = 1_000_000u64;
     let end = start + seconds * 1_000_000;
     // The made-up clock's instants, from one real one.
     let epoch = Instant::now();
     let at = |us: u64| epoch + Duration::from_micros(us);
-    let (mut now, mut frame, mut held, mut looked_at) = (start, 0u64, false, None::<u64>);
+    let (mut now, mut frame, mut held, mut looked_at) =
+        (start + first_us, 0u64, false, None::<u64>);
     let mut out = Run {
         turns: 0,
         looks: 0,
@@ -85,18 +117,24 @@ fn after_a_frame_the_loop_wakes_when_the_next_can_be_read() {
     // No frame yet: the old pace.
     assert_eq!(pace.wait(1_000_000, None), POLL);
     // Captured at 1 s, read 3 ms later: the next can be read at 1.043 s.
+    // The first frame after an opening: the next is looked for 5 ms early.
     pace.framed(1_000_000, 1_003_000);
     assert_eq!(pace.next_frame_us(), Some(1_043_000));
-    assert_eq!(pace.wait(1_003_000, None), Duration::from_millis(40));
-    assert_eq!(pace.wait(1_020_000, None), Duration::from_millis(23));
+    assert_eq!(pace.wait(1_003_000, None), Duration::from_millis(35));
+    assert_eq!(pace.wait(1_020_000, None), Duration::from_millis(18));
+    // Read no sooner: from now on, when the next can be read.
+    pace.framed(1_040_000, 1_043_000);
+    assert_eq!(pace.wait(1_043_000, None), Duration::from_millis(40));
+    assert_eq!(pace.wait(1_060_000, None), Duration::from_millis(23));
     // Due or late: every 5 ms, as before.
-    assert_eq!(pace.wait(1_039_000, None), POLL);
+    assert_eq!(pace.wait(1_079_000, None), POLL);
     assert_eq!(pace.wait(1_200_000, None), POLL);
 }
 
 #[test]
 fn a_look_due_on_a_frame_held_wakes_the_loop_for_it() {
     let mut pace = Pace::new(Duration::from_millis(40));
+    pace.framed(960_000, 963_000);
     pace.framed(1_000_000, 1_003_000);
     // The look is due 10 ms from now, before the next frame: then.
     assert_eq!(
@@ -124,10 +162,27 @@ fn the_looks_keep_their_cadence() {
             (3.95..=4.05).contains(&rate),
             "{rate} looks a second at {look_us} us a look"
         );
-        // About a turn a frame: with no early wake (`EARLY`), 23 to 28 a
-        // second, a long look's frames read in one turn after it.
+        // About a turn a frame: with no early wake (`EARLY`) but the one
+        // early look in each `DELAYS` frames, 28.55, 26.05 and 23.05 a second
+        // (a long look's frames read in one turn after it).
+        let want = match look_us {
+            10_000 => 28.55,
+            57_000 => 26.05,
+            _ => 23.05,
+        };
         let turns = out.turns as f64 / 20.0;
-        assert!((20.0..=35.0).contains(&turns), "{turns} turns a second");
+        assert!(
+            (turns - want).abs() <= 1.0,
+            "{turns} turns a second at {look_us} us a look"
+        );
+        // A frame is read within a poll of becoming readable, or once the
+        // look it came during is over.
+        let mut out = out;
+        let p95 = after_readable(&mut out, 3_000, 0.95);
+        assert!(
+            p95 <= look_us + POLL.as_micros() as u64 + TURN_US,
+            "read p95 {p95} us after readable at {look_us} us a look"
+        );
     }
     // Nobody there (`GLANCE_EVERY`, 600 ms): five every three seconds.
     let out = run(FRAME_US, 3_000, 600_000, 40_000, 30);
@@ -173,6 +228,25 @@ fn the_loop_never_sleeps_past_the_most() {
         "{} turns in 10 s with a frame a second",
         out.turns
     );
+}
+
+/// A slow first read (the loop's first turn 10 to 38 ms after the first
+/// frame's capture) does not stay the delay the loop learns: the early look
+/// on the first of each `DELAYS` frames, repeated while it finds the frame
+/// sooner, brings it down to the camera's own, so the frames are read
+/// within a poll of becoming readable (and the turn's own work). Without it,
+/// waking only at its own estimate, the loop read them about 27 ms late for
+/// as long as it ran (the review).
+#[test]
+fn a_slow_first_read_does_not_stay_the_delay_learned() {
+    for first_us in [10_000, 20_000, 30_000, 38_000] {
+        let mut out = run_late(FRAME_US, FRAME_US, 3_000, 250_000, 10_000, 120, first_us);
+        let p95 = after_readable(&mut out, 3_000, 0.95);
+        assert!(
+            p95 <= POLL.as_micros() as u64 + TURN_US,
+            "read p95 {p95} us after readable with a first read {first_us} us late"
+        );
+    }
 }
 
 #[test]

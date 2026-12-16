@@ -240,7 +240,11 @@ So the loop sleeps between the moments something is due (`pace`):
   mode of 25) is not polled for frames that are not coming, and one faster
   than its mode says is read on time. It can be read the smallest read delay
   of the last 50 frames after that. The loop
-  wakes then (`pace::EARLY`, none before). Counting from the capture, not from
+  wakes then (`pace::EARLY`, none before), but 5 ms early for the first of
+  each 50 frames, and again for the next while that finds a frame sooner than
+  the delay it learned: a slow first read does not stay the delay learned
+  (`pace::tests::a_slow_first_read_does_not_stay_the_delay_learned`). It
+  costs one empty turn every 2 s. Counting from the capture, not from
   when the last frame was read, keeps a long turn from making every later
   frame late too (a look takes 50 to 90 ms on the lamp, and the frames queued
   behind it are all read at the next turn).
@@ -255,7 +259,7 @@ So the loop sleeps between the moments something is due (`pace`):
   every turn is 5 ms apart as before (`pace::POLL`), and the same with no
   frame read yet.
 
-At 25 frames a second and four looks, the loop turns 23 to 28 times a second
+At 25 frames a second and four looks, the loop turns 23 to 29 times a second
 (looks of 10 to 86 ms; the frames that come during a long look are read
 together after it)
 (`pace::tests`).
@@ -264,7 +268,9 @@ together after it)
 wait (`permit::Permit::wait`). Any grant the voice gives (a yes, a no, a
 receipt's ask), on `voice/camera_permit` or the `eyes/permit` service, ends
 it as it is taken (`permit::Permit::apply`), so a no is acted on as soon as
-it is heard, not at the sleep's end
+it is heard, not at the sleep's end; and the sleep never outlasts the
+permission (`permit::Permit::remaining`), so one that runs out (the voice
+gone) closes the camera on time
 (`permit::tests::the_loops_sleep_ends_when_the_voice_takes_the_camera_back`,
 `services::tests::a_no_on_the_service_ends_the_loops_sleep_at_once`).
 
