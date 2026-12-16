@@ -1,7 +1,8 @@
 //! A part's unit file, as far as an update reads and changes it: the
 //! program its `ExecStart=` starts, in the folder named by the build.
 //!
-//! A part is installed as `/opt/lampOS/<folder>/<sha256>/<binary>` and its
+//! A part is installed as `/opt/pai/<folder>/<sha256>/<binary>` (formerly
+//! `/opt/lampOS/<folder>/<sha256>/<binary>`) and its
 //! unit names that path (docs/joining.md, "Installing"). The 64 hex
 //! characters are the build. Changing a part's build is writing another
 //! build in their place, everywhere the unit names that folder: a part's
@@ -9,15 +10,17 @@
 //! same folder.
 //!
 //! A product part (docs/install.md) is started through a link instead:
-//! `/opt/lampOS/<folder>/current/<binary>`, `current` naming the build's
+//! `<root>/<folder>/current/<binary>`, `current` naming the build's
 //! folder. Changing its build is replacing the link; its unit stays as it is.
 
 pub mod activation;
 mod restart_order;
 pub(crate) use restart_order::start_order;
 
-/// Where every part is installed.
+/// The original product root, still used by the updater.
 pub const INSTALLED: &str = "/opt/lampOS/";
+/// The product root after the level 17 switch.
+pub const RENAMED: &str = "/opt/pai/";
 /// The link a product part is started through.
 pub const CURRENT: &str = "current";
 
@@ -48,22 +51,31 @@ pub fn folder(builds: &str, build: &str) -> String {
     format!("{builds}{build}/")
 }
 
-/// Whether a path is a build's folder: `/opt/lampOS/<folder>/<64 hex>/`.
-pub fn is_build_folder(path: &str) -> bool {
-    path.strip_prefix(INSTALLED)
-        .and_then(|rest| rest.strip_suffix('/'))
-        .and_then(|rest| rest.split_once('/'))
-        .is_some_and(|(folder, build)| {
-            crate::manifest::is_token(folder)
-                && build.len() == 64
-                && crate::manifest::is_lower_hex(build)
-        })
+// Both the unit reader and pruning must agree on the build roots. The
+// updater's parent is always real and always under the original root.
+fn split_folder(path: &str) -> Option<(&str, &str, &str)> {
+    let root = [INSTALLED, RENAMED]
+        .into_iter()
+        .find(|root| path.starts_with(*root))?;
+    let (part, rest) = path.strip_prefix(root)?.split_once('/')?;
+    (crate::manifest::is_token(part) && !(root == RENAMED && part == "update"))
+        .then_some((root, part, rest))
 }
 
-/// The program of the unit's first `ExecStart=`, if it is
-/// `/opt/lampOS/<one folder>/<64 hex>/lamp-<name>`. Anything else is a
-/// unit this program does not update.
-pub fn program(text: &str) -> Option<Program> {
+fn build_name(build: &str) -> bool {
+    build.len() == 64 && crate::manifest::is_lower_hex(build)
+}
+
+/// A single part folder and a full build name below either install root.
+pub fn is_build_folder(path: &str) -> bool {
+    split_folder(path)
+        .and_then(|(_, _, rest)| rest.strip_suffix('/'))
+        .is_some_and(build_name)
+}
+
+// The part directory need not match the binary stem (for example,
+// lamp-4ace uses releases for voice). The install generation must match.
+fn command(text: &str) -> Option<(String, &str, &str)> {
     let line = text
         .lines()
         .map(str::trim)
@@ -71,41 +83,34 @@ pub fn program(text: &str) -> Option<Program> {
     // systemd's prefixes: - @ : + ! say how to run it, not what.
     let command = line.trim_start_matches(['-', '@', ':', '+', '!']);
     let path = command.split_whitespace().next()?;
-    let rest = path.strip_prefix(INSTALLED)?;
-    let mut pieces = rest.split('/');
-    let (folder, build, binary) = (pieces.next()?, pieces.next()?, pieces.next()?);
-    if pieces.next().is_some()
-        || !crate::manifest::is_token(folder)
-        || build.len() != 64
-        || !crate::manifest::is_lower_hex(build)
+    let (root, part, rest) = split_folder(path)?;
+    let (build, binary) = rest.split_once('/')?;
+    let prefix = if root == RENAMED { "pai-" } else { "lamp-" };
+    if !binary.starts_with(prefix)
         || !crate::manifest::is_binary_name(binary)
+        || binary.starts_with("lamp-update-")
+        || (part == "update") != (binary == crate::own::BINARY)
     {
         return None;
     }
-    Some(Program {
-        builds: format!("{INSTALLED}{folder}/"),
+    Some((format!("{root}{part}/"), build, binary))
+}
+
+/// The build-pinned program of the unit's first `ExecStart=`.
+pub fn program(text: &str) -> Option<Program> {
+    let (builds, build, binary) = command(text)?;
+    build_name(build).then(|| Program {
+        builds,
         build: build.to_owned(),
         binary: binary.to_owned(),
         linked: false,
     })
 }
 
-/// The folder of its builds and its binary, when the unit's first
-/// `ExecStart=` is `/opt/lampOS/<one folder>/current/lamp-<name>`.
+/// The build folder and binary of a unit starting through `current`.
 pub fn linked(text: &str) -> Option<(String, String)> {
-    let line = text
-        .lines()
-        .map(str::trim)
-        .find_map(|line| line.strip_prefix("ExecStart="))?;
-    let command = line.trim_start_matches(['-', '@', ':', '+', '!']);
-    let rest = command.split_whitespace().next()?.strip_prefix(INSTALLED)?;
-    let mut pieces = rest.split('/');
-    let (folder, current, binary) = (pieces.next()?, pieces.next()?, pieces.next()?);
-    (pieces.next().is_none()
-        && current == CURRENT
-        && crate::manifest::is_token(folder)
-        && crate::manifest::is_binary_name(binary))
-    .then(|| (format!("{INSTALLED}{folder}/"), binary.to_owned()))
+    let (builds, link, binary) = command(text)?;
+    (link == CURRENT).then(|| (builds, binary.to_owned()))
 }
 
 /// The program of a linked unit on a lamp: the build is where its
@@ -115,7 +120,7 @@ pub fn linked_program(text: &str, root: &std::path::Path) -> Option<Program> {
     let link = root.join(builds.trim_start_matches('/')).join(CURRENT);
     let target = std::fs::read_link(link).ok()?;
     let build = target.to_str()?;
-    (build.len() == 64 && crate::manifest::is_lower_hex(build)).then(|| Program {
+    build_name(build).then(|| Program {
         builds,
         build: build.to_owned(),
         binary,
@@ -206,6 +211,61 @@ mod tests {
 
     const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    #[test]
+    fn each_layout_preserves_its_real_root_for_pinned_and_linked_units() {
+        for (root, binary) in [("/opt/lampOS/", "lamp-voice"), ("/opt/pai/", "pai-voice")] {
+            let builds = format!("{root}releases/");
+            let line = |build: &str| format!("ExecStart=-{builds}{build}/{binary} serve");
+            let pinned = program(&line(A)).unwrap();
+            assert_eq!(pinned.binary, binary);
+            assert_eq!(pinned.builds, builds);
+            assert!(is_build_folder(&pinned.folder()));
+            assert_eq!(with_build(&line(A), &pinned, B), line(B));
+            let dir = tempfile::tempdir().unwrap();
+            let folder = dir.path().join(builds.trim_start_matches('/'));
+            std::fs::create_dir_all(&folder).unwrap();
+            std::os::unix::fs::symlink(A, folder.join(CURRENT)).unwrap();
+            let active = linked_program(&line(CURRENT), dir.path()).unwrap();
+            assert_eq!(
+                active,
+                Program {
+                    linked: true,
+                    ..pinned
+                }
+            );
+        }
+        let updater = linked("ExecStart=/opt/lampOS/update/current/lamp-update serve").unwrap();
+        assert_eq!(updater.0, crate::own::FOLDER);
+        assert_eq!(updater.1, crate::own::BINARY);
+        assert!(is_build_folder(&format!("/opt/lampOS/update/{A}/")));
+    }
+
+    #[test]
+    fn roots_and_programs_cannot_be_mixed_or_escape_their_part() {
+        for (base, binary) in [
+            ("/opt/pai/a", "lamp-a"),
+            ("/opt/lampOS/a", "pai-a"),
+            ("/opt/pai/update", "pai-update"),
+            ("/opt/pai/update", "pai-a"),
+            ("/opt/pai/a", "pai-update-back"),
+            ("/opt/lampOS/a", "lamp-update"),
+            ("/opt/lampOS/update", "lamp-a"),
+            ("/opt/pai/a", "pai-a/extra"),
+            ("/opt/pai/a", "pai-../x"),
+            ("/opt/pai/../a", "pai-a"),
+            ("/opt/pai//a", "pai-a"),
+        ] {
+            assert_eq!(linked(&format!("ExecStart={base}/current/{binary}")), None);
+            assert_eq!(program(&format!("ExecStart={base}/{A}/{binary}")), None);
+        }
+        for part in ["update", ".", "..", "a/b", "", "/a"] {
+            assert!(!is_build_folder(&format!("/opt/pai/{part}/{A}/")));
+        }
+        for build in ["current", &A[1..], &A.to_uppercase(), "../"] {
+            assert!(!is_build_folder(&format!("/opt/pai/voice/{build}/")));
+        }
+    }
 
     /// #2396: the generic voice unit starts the light ring's worker with the
     /// product's ceiling, so a lamp moved from V1 lights its ring.

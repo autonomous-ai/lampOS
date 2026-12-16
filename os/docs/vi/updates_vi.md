@@ -118,3 +118,11 @@ Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng
 mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
 đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
 tra lại quyền trước khi chuyển bản.
+
+### Hai bố cục sản phẩm
+
+Bộ đọc chấp nhận đường dẫn cũ `/opt/lampOS/<part>/…/lamp-*` và đường dẫn
+mới `/opt/pai/<part>/…/pai-*`. Trình cập nhật vẫn ở `/opt/lampOS/update`.
+Đơn vị kích hoạt và dịch vụ tương ứng phải dùng cùng bố cục. Khi sắp xếp
+thứ tự khởi động, hai tên của một dịch vụ chỉ được có một chủ thể. Chu trình
+phụ thuộc qua hai tên cũng bị từ chối.
