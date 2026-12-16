@@ -725,9 +725,10 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     )));
     // A pid reused after the gateway stopped is not taken: it must still be
     // in the unit's cgroup.
-    assert!(
-        WRAPPER_TEXT.contains("! grep -q '/lamp-openclaw-gateway\\.service$' \"/proc/$P/cgroup\"")
-    );
+    let unit_pattern = UNIT.replace('.', r"\.");
+    assert!(WRAPPER_TEXT.contains(&format!(
+        r#"! grep -q '/{unit_pattern}$' "/proc/$P/cgroup""#
+    )));
     assert!(WRAPPER_TEXT.ends_with(&format!(
         "exec /usr/bin/nsenter --user=\"/proc/$P/ns/user\" --mount=\"/proc/$P/ns/mnt\" --pid=\"/proc/$P/ns/pid_for_children\" --preserve-credentials --wd=\"$PWD\" -- /usr/bin/unshare --user --map-user=\"$PAI_NS_UID\" --map-group=\"$PAI_NS_GID\" {OPENCLAW} \"$@\"\n"
     )));

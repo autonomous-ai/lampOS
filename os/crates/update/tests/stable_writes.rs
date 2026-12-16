@@ -133,6 +133,10 @@ for path in root.rglob('*.fixture'):
             for key in ('HERMES_SKILLS', 'HERMES_GATEWAY', 'OPENCLAW_SKILLS',
                         'OPENCLAW_GATEWAY', 'OPENCLAW_NPM_CI', 'SKILL_DEFAULT_AGENT'):
                 expected = expected.replace('PAI_' + key, 'LAMP_' + key)
+        if folder.startswith('skills-') and leaf == 'openclaw':
+            # The wrapper checks the gateway unit as an escaped cgroup suffix.
+            expected = expected.replace(r'/lamp-openclaw-gateway\.service$',
+                                        r'/pai-openclaw-gateway\.service$')
         add(folder + '/' + target if folder else target, expected)
 json.dump(files, sys.stdout)
 "#,
