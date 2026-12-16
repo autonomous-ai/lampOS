@@ -4125,8 +4125,18 @@ with the known face's id the eyes keep beside the known file
     weights `asd_head_f32.bin`, pinned by SHA-256 to the fine-tune whose
     encoders pai-npu pins, #9821: `asd::HEAD_SHA256`; any other head is
     refused at the start with a journal line, and the hearing's reading
-    stands). A frame read twice (two reads a little less
-    than a second apart) scores the mean of its two reads (`asd::merged`). A
+    stands). Each GRU's input projections are made for the second's 25
+    frames at once, each weight row read once for all of them, before the
+    steps that need the state; every sum runs in eight lanes the compiler
+    keeps in vector registers, and a read allocates 11 buffers, not 256. The
+    scores are within 1e-6 of the step-by-step code it replaced on the tests
+    (3.7e-8 at most on 12 made-up heads of 128) and within 2e-6 on the real
+    head's replay of 9 Dec's capture (no verdict changed), and the pinned
+    head is still within 1e-5 of PyTorch's (`asd::tests`); on the Mac a read
+    took 1.4 ms against 3.3 to 3.4 ms, the two in turn (median; the Mac
+    busy; verification/eyes-asd-head-mfcc-20261215). A frame read twice (two
+    reads a little less than a second apart) scores the mean of its two
+    reads (`asd::merged`). A
     lone face every half second was measured (the table) and not kept: no
     better at the frames that arrive, twice the NPU's time, and pai-npu takes
     one `asd_audio` a second.
@@ -4144,12 +4154,18 @@ with the known face's id the eyes keep beside the known file
     also goes through `asd::mfcc::Filler`, before the detector asks whether
     it is held, and a voice restart starts its timing over before the block
     is even split: preemphasis, 25 ms windows every 10 ms, a 512-point
-    FFT, 26 mel filters, the log, a DCT to 13 and the lifter, the first
+    FFT (made as a 256-point complex FFT of the window's sample pairs, then
+    split: half the work, and the same f32 coefficients on every one of
+    82,738 frames of a recording; in f32 it missed python_speech_features'
+    own by 1.5e-5, over the test's 1e-5, so it stays f64), 26 mel filters,
+    the log, a DCT to 13 and the lifter, the first
     replaced by the log energy, as python_speech_features' `mfcc` with its
     defaults, and as `lamp-eyes-mfcc-standin` made them for every measured
-    run with `PAI_MFCC_STANDIN_ALWAYS=on`: its arithmetic in its order, a
-    filter summed over its nonzero bins only, so the frames are its bit for
-    bit. Each block is timed as the stand-in timed it: its count times 20 ms
+    run with `PAI_MFCC_STANDIN_ALWAYS=on`: its arithmetic in its order (but
+    the FFT's, above), a filter summed over its nonzero bins only, so the
+    frames are its own on every frame measured (a test holds each
+    coefficient within one f32 step of the f64 spectrum's). Each block is
+    timed as the stand-in timed it: its count times 20 ms
     after the first block's, plus the smallest publish delay of the last
     5 s; a block lost starts the framing again (no window spans the gap), a
     voice restart the timing too; each frame takes its first sample's time.
