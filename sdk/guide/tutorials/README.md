@@ -1,6 +1,6 @@
 # Tutorials
 
-Three tracks, each a few minutes a step, on a robot or a simulated one.
+The three tracks in `sdk/guide/tutorials/` work with a robot or the simulator.
 [Set up](../../README.md#1-set-up) first.
 
 ## Part 1: CLI

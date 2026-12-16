@@ -47,7 +47,7 @@ measure it or infer it from the quiet proxy.** Heylamp-7 passes these offline
 bars but failed the same-pose live far comparison. An offline PASS is not a ship
 or promote approval. A volume-45 capture replay is explicitly `NOT_RETAINED`: Sixth confirmed that
 no mic2 PCM was retained for any volume-45 arm, including the same-pose run
-([capture receipt](https://github.com/autonomous-ai/lampOS/issues/8907#issuecomment-7303998846)).
+([capture receipt](https://github.com/autonomous-ai/physical-ai/issues/8907#issuecomment-7303998846)).
 Journal scores or clean source WAVs cannot substitute for that microphone set.
 A new microphone recording would be needed; this suite does not start one.
 

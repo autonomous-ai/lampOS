@@ -74,7 +74,7 @@ threads-required = "num-cpus"
 filter = 'binary_id(pai-voice::it) & test(/^privacy_worker::/)'
 success-output = "final"
 
-# Pull requests and pushes to lamp-voice on GitHub Actions
+# Pull requests and pushes to main on GitHub Actions
 # (.github/workflows/lampos-arm64.yml): every test, the realtime group
 # included. A filter given on the command line is intersected with this.
 [profile.pr]

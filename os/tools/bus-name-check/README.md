@@ -1,6 +1,6 @@
 # Bus names checked before CI accepts a change
 
-Run from `lampOS`:
+Run from `os/`:
 
 ```sh
 cargo test --locked --manifest-path tools/bus-name-check/Cargo.toml

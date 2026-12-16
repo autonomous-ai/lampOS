@@ -18,10 +18,10 @@ not a place in a line. The first builder corrects it where it must be.
 
 ## Branches it may push
 
-- `lamp-backend2`: its log, rebased on `origin/lamp-voice`.
+- `lamp-backend2`: its log, rebased on `origin/main`.
 - `backend2/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -33,11 +33,11 @@ reach each other between turns.
   behaviour.
 - **Commands and events over the link:** what the app and the cloud send a
   lamp, and what a lamp reports back. That includes the lamp driving other
-  devices ([#7470](https://github.com/autonomous-ai/lampOS/issues/7470)):
+  devices ([#7470](https://github.com/autonomous-ai/physical-ai/issues/7470)):
   the commands, reads and events. `backend3` holds the permission check
   beside it.
 - **The link's side of the China work**
-  ([#6256](https://github.com/autonomous-ai/lampOS/issues/6256), Phase 0 closed
+  ([#6256](https://github.com/autonomous-ai/physical-ai/issues/6256), Phase 0 closed
   on 25 Nov): the fallback way in, and the link's reconnect numbers.
 - Outside this repository: the backend side of the `builder:backend2` issues,
   in the backend's own private repositories, under their own rules and gates.
@@ -64,7 +64,7 @@ reach each other between turns.
 - Touch any lamp until one is named here, or a lamp's owner and its person say yes for that one action.
 - Cut a lamp's power, or move it without first saying what will move.
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Copy anything from the private backend or app repositories into this
   public repository: no code, hosts, collections, credentials, message-link
   details or keys. Field names and their meanings only.

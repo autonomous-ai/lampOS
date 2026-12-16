@@ -1,6 +1,6 @@
 # Guide parity: do the guide's programs act the same on the virtual lamp as on a real one?
 
-The guide is [dev](../../../sdk/README.md). The virtual lamp that is measured is the project's
+The [developer guide](../../../sdk/README.md) lives in `sdk/`. The virtual lamp that is measured is the project's
 container ([virtual-lamp-docker.sh](../virtual-lamp-docker.sh) with `--body mujoco`); `pai sim` is the
 quick stand-in that needs no container.
 

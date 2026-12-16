@@ -9,8 +9,8 @@ Shared behavior is referenced, not copied:
 
 | Topic | Reference |
 |-------|-----------|
-| `ROBOT.md` schema, capability mounting, `driver:` semantics | [`robots/contract/ROBOT-SPEC.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/ROBOT-SPEC.md) |
-| Capability vocabulary | [`robots/contract/capabilities.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/capabilities.md) |
+| `ROBOT.md` schema, capability mounting, `driver:` semantics | [`robots/contract/ROBOT-SPEC.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/ROBOT-SPEC.md) |
+| Capability vocabulary | [`robots/contract/capabilities.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/capabilities.md) |
 | HAL capability/route/driver layering | [`docs/architecture/hal.md`](../../../docs/architecture/hal.md) |
 | Safety engine behavior | [`docs/safety.md`](../../../docs/safety.md) |
 | Setup / AP mode / provisioning | [`docs/setup-flow.md`](../../../docs/setup-flow.md) |

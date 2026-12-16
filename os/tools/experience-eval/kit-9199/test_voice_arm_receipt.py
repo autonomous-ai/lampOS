@@ -16,7 +16,7 @@ class ReceiptWriterTests(unittest.TestCase):
         header[16:18]=(3).to_bytes(2,'little');header[18:20]=(183).to_bytes(2,'little')
         binary.write_bytes(header+b'synthetic artifact')
         metadata={'id':123,'expired':False,'workflow_run':{'head_sha':'b'*40},
-                  'archive_download_url':'https://api.github.com/repos/autonomous-ai/lampOS/actions/artifacts/123/zip'}
+                  'archive_download_url':'https://api.github.com/repos/autonomous-ai/physical-ai/actions/artifacts/123/zip'}
         (root/'artifact.json').write_text(json.dumps(metadata))
         (root/'pr.json').write_text(json.dumps({'number':9216,'headRefOid':'b'*40}))
         return binary,metadata

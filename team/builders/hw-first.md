@@ -22,7 +22,7 @@ account.
 - Keeps the Hardware Queue in order: opens, labels, assigns and closes
   `team:hardware` issues, and answers hardware builders' proposals
   (`<name>-P<n>`) and faults (`Found by <name>`).
-- Approves a hardware builder's role file before it reaches `lamp-voice`.
+- Approves a hardware builder's role file before it reaches `main`.
 - Keeps the coverage matrix (`os/crates/station/production/matrix-v<N>.toml`) and the stress
   tests in `docs/hardware-process.md`. A changed limit is a new matrix
   version with the hardware lead's yes.
@@ -43,8 +43,8 @@ account.
 - Approve a lamp for shipment: that's the person the hardware lead names.
 - Write a person's name or handle, a credential, personal audio or
   pictures, or sensitive manufacturing data into this repository.
-- Push to `lamp-voice`, `main` or another builder's branch. Its changes
-  reach `lamp-voice` through pull requests.
+- Push to `main`, `v1` or another builder's branch. Its changes
+  reach `main` through pull requests.
 
 ## Its log
 

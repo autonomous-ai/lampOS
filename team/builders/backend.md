@@ -18,10 +18,10 @@ not a place in a line. The first builder corrects it where it must be.
 
 ## Branches it may push
 
-- `lamp-backend`: its log, rebased on `origin/lamp-voice`.
+- `lamp-backend`: its log, rebased on `origin/main`.
 - `backend/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -36,15 +36,15 @@ The cloud side of what a lamp says and what it costs.
 - **Provider keys and their failover,** and the alert when a provider's
   balance runs low.
 - **The lamp's device record:** the build and `generation` a lamp reports
-  ([#1396](https://github.com/autonomous-ai/lampOS/issues/1396)), its health,
+  ([#1396](https://github.com/autonomous-ai/physical-ai/issues/1396)), its health,
   crash and support reports
-  ([#1683](https://github.com/autonomous-ai/lampOS/issues/1683)), and deleting
+  ([#1683](https://github.com/autonomous-ai/physical-ai/issues/1683)), and deleting
   a lamp's history when asked
-  ([#7935](https://github.com/autonomous-ai/lampOS/issues/7935)).
+  ([#7935](https://github.com/autonomous-ai/physical-ai/issues/7935)).
 - **Fleet reads for the team:** which builds the lamps in use report, before
   and after each promote. It counts lamps in use by build only.
 - **Its open task:** a photo or file sent from the app reaching the spoken
-  turn ([#7659](https://github.com/autonomous-ai/lampOS/issues/7659), parked for later).
+  turn ([#7659](https://github.com/autonomous-ai/physical-ai/issues/7659), parked for later).
 - **Watching the issues for the three backend builders:** it reads new
   comments and hands each one to `backend2` or `backend3` when it is theirs.
 - In this repository: the section "What the backend reads" in
@@ -73,7 +73,7 @@ The cloud side of what a lamp says and what it costs.
 - Touch any lamp until one is named here, or a lamp's owner and its person say yes for that one action.
 - Cut a lamp's power, or move it without first saying what will move.
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Copy anything from the private backend or app repositories into this
   public repository: no code, hosts, collections, credentials, message-link
   details or keys. Field names and their meanings only.

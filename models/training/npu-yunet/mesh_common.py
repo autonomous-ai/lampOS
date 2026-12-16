@@ -1,5 +1,5 @@
 """The eyes' Face Mesh V2 path, ported for the NPU work (lampOS
-crates/eyes/src/mesh.rs, origin/lamp-voice).
+crates/eyes/src/mesh.rs, origin/main).
 
 - `crop`: `mesh::crop`, the face's box widened by 0.25 a side, turned so the
   eyes are level, 256 square, bilinear, red, green, blue, each value / 255,

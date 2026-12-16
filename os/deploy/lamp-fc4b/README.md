@@ -14,7 +14,7 @@ commands are at the end.
 ## What it runs (2026-11-02, 18:20 +07)
 
 - **Build:** stable **9528** (lamp-voice `ba17e5438`), from
-  `https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/`,
+  `https://github.com/autonomous-ai/physical-ai/releases/download/lampos-stable/`,
   channel `lamp-voice`, `apply=on`, `self=on`. `lamp-update` installed the
   new parts beside the old ones at 16:27, switched at 16:27:51 and wrote
   "switched to build 9528; every part is well" at 16:29:03. Before it the

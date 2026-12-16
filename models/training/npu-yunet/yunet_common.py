@@ -1,7 +1,7 @@
 """YuNet's CPU decode, as lampOS's eyes do it, and the float model's runs.
 
 The decode is a line-by-line port of `os/crates/eyes/src/faces.rs`
-(`decode`, origin/lamp-voice): YuNet 2023mar is anchor-free, one prior point
+(`decode`, origin/main): YuNet 2023mar is anchor-free, one prior point
 per cell at strides 8, 16 and 32; score = sqrt(cls * obj), least 0.6; box
 centre (col + dx, row + dy) * stride, size exp(dw, dh) * stride; marks
 (col + mx, row + my) * stride; boxes that are not finite, smaller than 4 px,

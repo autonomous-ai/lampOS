@@ -96,7 +96,7 @@ overlap unknown until an event identifies its answer; the next speaker event is
 only a candidate. No words, pictures, names or raw verdict explanations enter new score
 output; verdict reasons become fixed classes.
 
-Local tooling on this Mac, kept out of every repo and worktree. It plays a fixed scene kit near a lamp (`LAMP=lamp-xxxx`, from the team's lamp table) with `say`,
+The host runner uses the `LAMP` variable to select a lamp from the team’s lamp table. It plays a fixed scene near the lamp with `say`,
 follows the lamp's journals (lamp-voice, lamp-name, lamp-policy, lamp-actions, lamp-controls), puts the lamp back,
 and scores. It works in counts and times only: lamp-voice's journal carries word counts, not words, and nothing here
 reads a person's words.
