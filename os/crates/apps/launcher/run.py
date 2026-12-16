@@ -36,6 +36,7 @@ entry = os.environ.get("ENTRY", "")
 if not NAME.match(name):
     refuse("not an app name")
 os.environ["PAI_APP_NAME"] = os.environ["LAMP_APP_NAME"] = name
+os.environ["PAI_APP_SOCKET"] = os.environ["LAMP_APP_SOCKET"] = "/run/pai-apps/apps.sock"
 if len(entry) > 128 or not ENTRY.match(entry):
     refuse("not an entry")
 

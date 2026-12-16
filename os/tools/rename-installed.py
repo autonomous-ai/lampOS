@@ -185,9 +185,6 @@ class Replay:
         if path in (PRODUCT + "pai-app@.service", PRODUCT + "pai-app-net@.service"):
             text = text.replace("BindReadOnlyPaths=/run/pai-apps:/run/pai-apps",
                                 "BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps")
-            app = "APP_SOCKET=/run/pai-apps/apps.sock"
-            text = text.replace(f"PAI_{app} PAI_{app}", f"PAI_{app} LAMP_{app}")
-
         if path == "os/crates/tasks/src/hermes_config.rs":
             # The old token must be removed from copied .env files too.
             text = text.replace('const PREVIOUS_TOKEN_ENV: &str = "PAI_HERMES_TOKEN";',

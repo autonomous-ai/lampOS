@@ -23,7 +23,7 @@ và các tên cũ có tiền tố `LAMP_`. Trợ giúp Python ưu tiên đườn
 rồi biến mới, rồi biến cũ. Mã mới rỗng không dùng lại mã cũ. Nếu chưa cấu hình,
 trợ giúp tìm đường dẫn mới trước đường dẫn cũ và không thử lại khi bị từ chối.
 Tác nhân cục bộ đọc `PAI_AGENT_SOCKET` trước `LAMPOS_AGENT_SOCKET`.
-Cả hai loại ứng dụng nhận `PAI_APP_SOCKET` và `LAMP_APP_SOCKET`.
+Trình khởi chạy Python đặt cho cả hai loại ứng dụng hai biến `PAI_APP_SOCKET` và `LAMP_APP_SOCKET`.
 Hai đường dẫn chỉ đọc `/run/pai-apps` và `/run/lampos-apps` trong ứng dụng
 trỏ đến cùng một thư mục. Việc kiểm tra cgroup không thay đổi.
 

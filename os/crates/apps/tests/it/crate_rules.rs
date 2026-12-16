@@ -157,17 +157,10 @@ fn an_app_sees_only_its_door_under_run_and_only_a_net_app_has_a_resolver() {
         );
         let legacy = "lampos-apps";
         assert!(service.contains(&format!("BindReadOnlyPaths=/run/pai-apps:/run/{legacy}")));
-        for prefix in ["PAI", "LAMP"] {
-            let assignment = format!("{prefix}_APP_SOCKET=/run/pai-apps/apps.sock");
-            assert!(
-                service
-                    .iter()
-                    .filter_map(|line| line.strip_prefix("Environment="))
-                    .flat_map(str::split_whitespace)
-                    .any(|item| item == assignment),
-                "{file}"
-            );
-        }
+        assert!(
+            service.iter().all(|line| !line.contains("apps.sock")),
+            "{file}"
+        );
         // No other path of /run is let in, and nothing is writable.
         let binds: Vec<_> = service
             .iter()
