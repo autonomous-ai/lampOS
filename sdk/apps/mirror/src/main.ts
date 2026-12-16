@@ -81,7 +81,32 @@ const showState = (state: LinkState) => {
   server.textContent = state.phase === 'refused' ? (state.why ?? '') : (link.info?.name ?? '');
   server.dataset.level = state.phase === 'refused' ? '2' : '';
 };
+const simSpeech = $('#sim-speech');
+const simWords = $('#sim-speech p');
+const readAloud = $<HTMLButtonElement>('#read-aloud');
+const synth = window.speechSynthesis;
+readAloud.hidden = !synth || !window.SpeechSynthesisUtterance;
+let lastLine = '';
+const speak = () => {
+  if (!lastLine || readAloud.getAttribute('aria-pressed') !== 'true') return;
+  synth.cancel();
+  synth.speak(new SpeechSynthesisUtterance(lastLine));
+};
+readAloud.onclick = () => {
+  const on = readAloud.getAttribute('aria-pressed') !== 'true';
+  readAloud.setAttribute('aria-pressed', String(on));
+  readAloud.textContent = on ? 'Read aloud on' : 'Read aloud';
+  if (on) speak();
+  else synth.cancel();
+};
+
 link.onState = (state) => {
+  simSpeech.hidden = state.phase !== 'open' || link.info?.name !== 'simulated lamp-bridge';
+  if (simSpeech.hidden && lastLine) {
+    lastLine = '';
+    simWords.textContent = 'Waiting for the simulator to speak…';
+    if (readAloud.getAttribute('aria-pressed') === 'true') synth.cancel();
+  }
   showState(state);
   if (state.phase === 'open') return;
   // (what the voice was doing is not known while the lamp is not heard, and its queued sound is let go)
@@ -319,6 +344,14 @@ const caption = (kind: 'heard' | 'said', message: unknown) => {
   if (typeof speech?.text !== 'string') return;
   const request = typeof speech.request === 'number' ? speech.request : undefined;
   const finished = speech.finished !== false;
+  if (kind === 'said' && !simSpeech.hidden) {
+    simWords.textContent = speech.text;
+    simSpeech.scrollTop = 0;
+    if (finished) {
+      lastLine = speech.text;
+      speak();
+    }
+  }
   // (words still coming replace the line they continue: the same request, or the last unfinished line of that kind)
   let line = [...lines].reverse().find((one) => one.kind === kind && !one.finished && one.request === request);
   const stick = captions.scrollHeight - captions.scrollTop - captions.clientHeight < 24;

@@ -16,7 +16,8 @@ CLI default. It refuses ambiguous names. Use an IP address to disambiguate. Run
 `pai use --clear` to clear the default. One command can override the choice with
 `pai --robot NAME doctor`. A shell can override it with `export ROBOT=lamp-1a2b.local`.
 Python reads `ROBOT` when `pai.connect()` has no address. A CLI option takes precedence
-over the environment. The saved name is only used by the CLI.
+over the environment. Both then try the saved name. With no name, no `ROBOT` and
+nothing saved, both use the simulated robot running on this computer (`pai sim`), when exactly one runs.
 
 The remaining examples use the lamp profile in `pai sim`. Keep the simulator running
 and copy its `export ROBOT=…` line before following along.
@@ -44,7 +45,8 @@ Name your robot to request a nod. A robot without `body/mood` reports that it co
 pai hello lamp-1a2b
 ```
 
-With no name (and no `ROBOT`), `pai hello` only looks along the network this computer is on (its own
+With no name, `ROBOT` or saved choice, `pai hello` tries the only local simulator.
+Otherwise, without an explicit target, it looks along the network this computer is on (its own
 subnet, a /22 at most) for robot bridges on port 8765. It reports what it finds and moves nothing, even with a saved selection.
 `start.sh` beside this page installs the kit and runs it, one command from nothing.
 

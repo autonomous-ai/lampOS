@@ -25,6 +25,7 @@ test('Mirror shows the lamp live: pose, camera, topics, a service call, publish,
   await expect(page.locator('#bar h1')).toContainText('Mirror');
   await expect(page.locator('#address')).toHaveValue(/^127\.0\.0\.1:\d+$/);
   await expect(page.locator('#link-state')).toHaveAttribute('data-phase', 'open');
+  await expect(page.locator('#sim-speech')).toBeHidden();
   await expect(page.locator('#link-state')).toContainText('connected');
 
   // The lamp: its model comes, and it moves as the joints say
@@ -145,4 +146,37 @@ test('Mirror reads a held pose and light exactly, says when the bridge is gone, 
   } finally {
     bridge.kill('SIGTERM');
   }
+});
+
+test('only the simulator offers to read its latest words aloud', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        cancel() {},
+        speak(line: SpeechSynthesisUtterance) { document.body.dataset.spoken = line.text; },
+      },
+    });
+  });
+  // Keep the live dev bridge's messages, changing just its greeting to the kit simulator's.
+  await page.routeWebSocket('**/*', (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((data) => {
+      if (typeof data === 'string') {
+        const message = JSON.parse(data);
+        if (message.op === 'serverInfo') {
+          socket.send(JSON.stringify({ ...message, name: 'simulated lamp-bridge' }));
+          return;
+        }
+      }
+      socket.send(data);
+    });
+  });
+  await page.goto('/');
+  const words = page.locator('#sim-speech p');
+  await expect(words).toBeVisible();
+  await expect(page.locator('#sim-speech code')).toHaveCount(0, { timeout: 20000 });
+  await expect(page.locator('body')).not.toHaveAttribute('data-spoken', /.+/);
+  await page.getByRole('button', { name: 'Read aloud' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-spoken', /.+/, { timeout: 20000 });
+  await expect(words).toHaveText(/.+/);
 });

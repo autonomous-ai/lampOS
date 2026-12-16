@@ -35,9 +35,10 @@ export ROBOT=lamp-1a2b.local
 
 **With the simulator**, follow [Set up](../README.md#1-set-up) to install
 `physical-ai-sdk` for Python. Run `pai sim` in that environment. In a second
-terminal, activate that environment and copy the simulator’s `export ROBOT=…`
-line. Run `pai doctor`. The simulator logs speech and movement in its terminal.
-Use `pai mirror` to see the simulated lamp.
+terminal, activate the same environment. With no `ROBOT` or saved choice, Node uses
+`pai sim status` to find the only simulator on macOS or Linux. If several are running,
+copy the chosen simulator’s `export ROBOT=…` line. Run `pai doctor` to check the connection.
+Use `pai mirror` to see the simulated lamp and its words.
 
 ## Your first program
 
@@ -202,7 +203,7 @@ npx tsc --strict --target es2022 --module es2022 --moduleResolution bundler --li
 
 | Call | Result |
 |---|---|
-| `await pai.connect(host?, { port, timeout })` | A `Robot` once the bridge reports what it serves. Node reads `ROBOT` when you omit the host. |
+| `await pai.connect(host?, { port, timeout })` | A `Robot` once the bridge reports what it serves. Node tries `ROBOT`, your saved robot, then a single local simulator. Browsers need a host. |
 | `pai.theRobot()` | The most recently connected robot. Throws `NotConnected` if there is no current connection. |
 | `robot.topics()`, `robot.services()` | Topic names and kinds, and a list of service names. |
 | `await robot.latest(topic, { timeout: 1 })` | The newest retained value, or `null` for an event. |
