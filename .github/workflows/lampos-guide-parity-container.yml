@@ -6,7 +6,7 @@ name: lampOS guide parity (container)
 # Actions cache is full of the ARM64 build's, and this image's compile layers would push it out. The
 # nightly run takes the image the nightly of `lampOS virtual lamp image` published (nightly-<10 of the sha>).
 # --strict: a row that differs fails the job, as does a program that errors or changed (run.py).
-# lampos-guide-parity.yml runs the same programs on `lm sim`, in minutes.
+# lampos-guide-parity.yml runs the same programs on `pai sim`, in minutes.
 on:
   pull_request:
     branches: [lamp-voice, main]

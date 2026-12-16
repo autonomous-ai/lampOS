@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the guide's programs through the recorder, and compare with the real lamp's recordings.
 
-    python run.py                      each program on its own `lm sim`, compared with real/<id>.json
+    python run.py                      each program on its own `pai sim`, compared with real/<id>.json
     python run.py --virtual HOST:8765  each program on a virtual lamp already running (the container)
     python run.py --lamp HOST:8765     the same on a real lamp, written into real/  (it moves and speaks)
     python run.py py03 py06            only these
@@ -29,7 +29,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
-import lamp
+import pai
 
 from compare import LINK_S, compare, normal, shape
 from programs import DEV, KNOWN, KNOWN_VIRTUAL, NOT_RUN, PROGRAMS, SKILLS_LEFT_OUT, Program
@@ -46,7 +46,7 @@ def source(program: Program) -> str:
         return text
     if program.cli:
         blocks = re.findall(r"^```sh\n(.*?)^```$", text, re.S | re.M)
-        lines = [l for b in blocks for l in b.splitlines() if l.startswith("lm ") and l.strip() not in NOT_RUN]
+        lines = [l for b in blocks for l in b.splitlines() if l.startswith("pai ") and l.strip() not in NOT_RUN]
         return "".join(f"{line}\n" for line in lines)
     found = re.search(r"^```python\n(.*?)^```$", text, re.S | re.M)
     if not found:
@@ -54,15 +54,15 @@ def source(program: Program) -> str:
     return found.group(1)
 
 
-ACTING = ("pub", "call", "move")  # the lm commands that make an action the recorder keeps; the others only read
+ACTING = ("pub", "call", "move")  # the pai commands that make an action the recorder keeps; the others only read
 
 
 def commands_in_gaps(program: Program) -> tuple[int, ...]:
-    """For a CLI page: how many `lm` commands run between one kept action and the next (the one that makes the next
+    """For a CLI page: how many `pai` commands run between one kept action and the next (the one that makes the next
     action included), so a gap can be allowed what each command costs to reach a real lamp over a network."""
     if not program.cli:
         return ()
-    lines = [line.split()[1] for line in source(program).splitlines() if line.startswith("lm ")]
+    lines = [line.split()[1] for line in source(program).splitlines() if line.startswith("pai ")]
     acting = [i for i, verb in enumerate(lines) if verb in ACTING]
     return tuple(b - a for a, b in zip(acting, acting[1:]))
 
@@ -71,14 +71,34 @@ def digest(program: Program) -> str:
     return hashlib.sha256(source(program).encode()).hexdigest()[:16]
 
 
+def matches_recording(program: Program, recorded: str, current: str) -> bool:
+    """Allow the pre-pai spelling only when it reproduces the recorded bytes.
+
+    Always record the actual source hash. Keep the original device observations
+    unchanged, including their hashes. A changed command or argument stays stale.
+    """
+    if recorded == current:
+        return True
+    text = source(program)
+    if program.cli:
+        earlier = re.sub(r"^pai ", "lm ", text, flags=re.M)
+    else:
+        earlier = re.sub(r"\bpai(?= (?:sim|pub|deploy|apps|logs|echo|doctor|call|ls)\b)", "lm", text)
+        earlier = re.sub(r"\bpai\b", "lamp", earlier)
+        earlier = re.sub(r"\bROBOT\b", "LAMP", earlier)
+        earlier = earlier.replace("lm deploy dev/", "lm deploy lampOS/dev/")
+        earlier = earlier.replace("the connection to the robot was lost", "the connection to the lamp was lost")
+    return hashlib.sha256(earlier.encode()).hexdigest()[:16] == recorded
+
+
 class Simulated:
-    """`lm sim` on a free port, in a process of its own, as a reader starts it."""
+    """`pai sim` on a free port, in a process of its own, as a reader starts it."""
 
     def __enter__(self) -> str:
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "lamp.cli", "--json", "sim"], stdout=subprocess.PIPE, text=True)
+            [sys.executable, "-m", "pai.cli", "--json", "sim"], stdout=subprocess.PIPE, text=True)
         line = self.process.stdout.readline()
-        return json.loads(line)["lamp"]
+        return json.loads(line)["robot"]
 
     def __exit__(self, *_: Any) -> None:
         self.process.send_signal(signal.SIGINT)
@@ -108,17 +128,17 @@ def still(poses: Any, clock: Any = time.monotonic) -> dict[str, float] | None:
 def end_state(address: str) -> dict[str, Any]:
     """Where the lamp is left: its joints (radians) once still, and the light it draws."""
     state: dict[str, Any] = {"joints": None, "light": None}
-    with lamp.connect(address, timeout=5) as here:
+    with pai.connect(address, timeout=5) as here:
         try:
             said = here.listen("body/joint_states", timeout=3, queue_size=1)
             with said as messages:
                 pose = still(dict(zip(m["name"], m["position"])) for m in messages)
             state["joints"] = pose and {n: round(p, 3) for n, p in pose.items()}
-        except lamp.LampError:
+        except pai.LampError:
             pass
         try:
             state["light"] = here.latest("light/drawn", timeout=2)
-        except lamp.LampError:
+        except pai.LampError:
             pass
     return state
 
@@ -152,7 +172,7 @@ def kept(actions: list[dict[str, Any]], heard: set[str]) -> list[dict[str, Any]]
 def light(address: str, on: bool, colour: str | None) -> str | None:
     """The lamp's own light (light/state), set the way the guide sets it."""
     try:
-        with lamp.connect(address, timeout=5) as here:
+        with pai.connect(address, timeout=5) as here:
             if "actions/call" not in here.services():
                 return None
             if on:
@@ -161,7 +181,7 @@ def light(address: str, on: bool, colour: str | None) -> str | None:
                     here.call("actions/call", {"name": "light_colour", "args": {"colour": colour}}, timeout=5)
             else:
                 here.call("actions/call", {"name": "light_off", "args": {}}, timeout=5)
-    except lamp.ServiceError as error:  # listed but not working: said, and the program still runs
+    except pai.ServiceError as error:  # listed but not working: said, and the program still runs
         return str(error)
     return None
 
@@ -169,10 +189,10 @@ def light(address: str, on: bool, colour: str | None) -> str | None:
 def asked_to_sit(address: str) -> str | None:
     """Why this real lamp can't be recorded now: someone asked it by voice to stand lower than made, so
     every move plays low. That is its person's choice: nothing here changes it."""
-    with lamp.connect(address, timeout=5) as here:
+    with pai.connect(address, timeout=5) as here:
         try:
             asked = here.latest("body/stand_asked", timeout=2)
-        except lamp.LampError:  # nothing kept: nobody asked
+        except pai.LampError:  # nothing kept: nobody asked
             return None
     share = asked.get("share") if isinstance(asked, dict) else None
     if isinstance(share, int) and 0 < share < 100:
@@ -187,12 +207,12 @@ STANDING_S = 4.0  # the move, and the lamp settling
 def stand(address: str) -> str | None:
     """The lamp standing at its home pose: a move that stays at zero, which a folded lamp stands up for."""
     try:
-        with lamp.connect(address, timeout=5) as here:
+        with pai.connect(address, timeout=5) as here:
             if "body/mood" not in here.services():
                 return None
             here.move([[0] * 5] * 3, step_ms=750, name="parity-stand", wait=False, timeout=20)
         time.sleep(STANDING_S)  # not every virtual lamp says when a move ended
-    except lamp.LampError as error:
+    except pai.LampError as error:
         return str(error)
     return None
 
@@ -216,17 +236,17 @@ def put_back(address: str, before: dict[str, Any]) -> None:
         if wanted is None or not now or now.get("level") in (None, wanted):
             break
         step = "light_brighter" if now["level"] < wanted else "light_dimmer"
-        with lamp.connect(address, timeout=5) as here:
+        with pai.connect(address, timeout=5) as here:
             here.call("actions/call", {"name": step, "args": {}}, timeout=5)
     if not before.get("on"):
         light(address, False, None)
 
 
 def own_light(address: str) -> dict[str, Any] | None:
-    with lamp.connect(address, timeout=5) as here:
+    with pai.connect(address, timeout=5) as here:
         try:
             return here.latest("light/state", timeout=2)
-        except lamp.LampError:
+        except pai.LampError:
             return None
 
 
@@ -277,7 +297,7 @@ def turned_away(poses: Any, clock: Any = time.monotonic) -> float | None:
 
 def not_at_rest(address: str) -> str | None:
     """Why this real lamp can't be recorded now: its base stays turned, as when it looks at a person."""
-    with lamp.connect(address, timeout=5) as here:
+    with pai.connect(address, timeout=5) as here:
         with here.listen("body/joint_states", timeout=3, queue_size=1) as messages:
             yaw = turned_away(dict(zip(m["name"], m["position"])) for m in messages)
     if yaw is None:
@@ -303,12 +323,12 @@ def record(program: Program, address: str, real: bool = False) -> dict[str, Any]
     printed: list[str] = []
     try:
         with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryFile() as output:
-            env = {**os.environ, "LAMP": f"127.0.0.1:{relay.port}", "PYTHONDONTWRITEBYTECODE": "1",
+            env = {**os.environ, "ROBOT": f"127.0.0.1:{relay.port}", "PYTHONDONTWRITEBYTECODE": "1",
                    "PYTHONUNBUFFERED": "1"}  # in the order printed, and not lost when a program is killed
             # A real lamp's programs may print what it heard: nothing of theirs is kept.
             sink = subprocess.DEVNULL if real else output
             if program.cli:
-                code: Any = [launch([sys.executable, "-m", "lamp.cli", *shlex.split(line)[1:]],
+                code: Any = [launch([sys.executable, "-m", "pai.cli", *shlex.split(line)[1:]],
                                     folder, env, program.timeout, sink) for line in source(program).splitlines()]
             else:
                 script = Path(folder) / "program.py"
@@ -367,7 +387,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ids", nargs="*", help="program ids (default: all)")
     parser.add_argument("--lamp", help="a real lamp, HOST:PORT: record it into real/")
-    parser.add_argument("--virtual", help="a virtual lamp already running, HOST:PORT (the container), instead of lm sim")
+    parser.add_argument("--virtual", help="a virtual lamp already running, HOST:PORT (the container), instead of pai sim")
     parser.add_argument("--out", type=Path, help="keep this run's recordings here")
     parser.add_argument("--strict", action="store_true", help="a row that differs fails the run, not only a broken one")
     parser.add_argument("--real", type=Path, default=REAL, help="the references (default: real/)")
@@ -379,8 +399,8 @@ def main() -> int:
     matched, failed, rows = 0, 0, []
     failing: list[tuple[Program, str]] = []
     printed: dict[str, list[str]] = {}
-    side = f"the virtual lamp at {args.virtual}" if args.virtual else "lm sim"
-    expected = {} if args.virtual else KNOWN  # lm sim's gaps; the container is held to every row
+    side = f"the virtual lamp at {args.virtual}" if args.virtual else "pai sim"
+    expected = {} if args.virtual else KNOWN  # pai sim's gaps; the container is held to every row
     before = own_light(args.lamp) if args.lamp else None
     try:
         for program in chosen:
@@ -418,7 +438,7 @@ def main() -> int:
                 rows.append(f"{program.id}: {said}NO REAL RECORDING (virtual: exit {got['exit']}, {len(got['actions'])} actions)")
                 continue
             real = json.loads(reference.read_text())
-            if real["source"] != got["source"]:
+            if not matches_recording(program, real["source"], got["source"]):
                 rows.append(f"{program.id}: STALE: the program changed since its real recording")
                 failing.append((program, "STALE: the program changed since its real recording"))
                 failed += 1
@@ -445,7 +465,7 @@ def main() -> int:
         print("\n".join(rows))
     else:
         report(rows, matched, len(chosen), side)
-        print(f"left out (Physical Skills, which lm sim does not run): {', '.join(SKILLS_LEFT_OUT)}")
+        print(f"left out (Physical Skills, which pai sim does not run): {', '.join(SKILLS_LEFT_OUT)}")
         print("sensing is scripted: this compares what each program does with it, not the lamp's own senses")
         name_failures(failing, printed)
     return 1 if failed else 0

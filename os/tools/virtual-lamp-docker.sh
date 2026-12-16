@@ -16,12 +16,12 @@
 # The container gets no host camera and no host microphone or speaker (Docker Desktop passes none in). Instead the PAGE is the lamp's microphone and speaker (the
 # browser asks for the microphone once: say "hey lamp"; the real voice needs the relay key, `keys set relay` above), and the room's camera wall is the browser's camera,
 # only when you click "camera wall" and the browser grants it (drawn on the wall, kept nowhere). The page's buttons stand in for the rest of what a room does.
-# The LAMP's camera (a program's cameraSnapshot, the page's camera row) is the MuJoCo body's head camera: with `--body mujoco` it is on, drawn only while a program asks
+# The lamp’s camera (a program's cameraSnapshot, the page's camera row) is the MuJoCo body's head camera: with `--body mujoco` it is on, drawn only while a program asks
 # (lamp-sim's `--camera`; pass your own `--camera=always` to keep it on). The plain body has no camera in a container: it stays closed, and the start says so.
 #   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it; it uses 1 compile job per 3 GB of the memory Docker has
 #                  (2 on Docker Desktop's default 6 GB, at most 4); LAMPOS_BUILD_JOBS=N overrides
 #   --full         with --build: the full image, which adds the lamp's agent (OpenClaw, for a lamp with a relay key) and lamp-mcp; without it the lite image is built
-#   --no-kit       leave the developer kit out. Without it `lm` and `import lamp` (dev/) work on this lamp with no pairing: `export LAMP=127.0.0.1:8765`
+#   --no-kit       leave the developer kit out. Without it `pai` and `import pai` (dev/) work on this lamp with no pairing: `export ROBOT=127.0.0.1:8765`
 #                  (published on 127.0.0.1 only; any program on this computer can use it); LAMPOS_KIT_PORT picks another port. Deploying a program (apps/deploy)
 #                  works only on a lamp with NO relay key (it runs beside it, with no sandbox); with a key set it is refused. `keys set` wants the lamp stopped.
 #   LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT   other ports on this computer when 7731 / 8737 are taken (the same number inside)
@@ -109,15 +109,15 @@ if [ "${1:-}" = keys ]; then
   tty=(); [ -t 0 ] && tty=(-t)
   exec docker run --rm -i ${tty[@]+"${tty[@]}"} ${user[@]+"${user[@]}"} "${tmp[@]}" -v "$folder/keys:/home/lamp/.config/lampos" "$image" "$@"
 fi
-# The developer kit's door (`lm`, `import lamp`): 8765 on this computer's loopback, no pairing. A taken 8765 leaves the kit out of this start; a port you named and is taken stops it.
+# The developer kit's door (`pai`, `import pai`): 8765 on this computer's loopback, no pairing. A taken 8765 leaves the kit out of this start; a port you named and is taken stops it.
 kitport="${LAMPOS_KIT_PORT:-8765}"
 if [ "$kit" = on ] && (exec 3<>"/dev/tcp/127.0.0.1/$kitport") 2>/dev/null; then
   if [ -n "${LAMPOS_KIT_PORT:-}" ]; then echo "virtual-lamp-docker: port $kitport is in use on this computer: pick another LAMPOS_KIT_PORT, or --no-kit" >&2; exit 2; fi
-  echo "virtual-lamp-docker: port $kitport is in use on this computer, so this lamp starts without the developer kit (lm): LAMPOS_KIT_PORT=N picks another" >&2; kit=off
+  echo "virtual-lamp-docker: port $kitport is in use on this computer, so this lamp starts without the developer kit (pai): LAMPOS_KIT_PORT=N picks another" >&2; kit=off
 fi
 if [ "$kit" = on ]; then
   kitarg=(-p "127.0.0.1:$kitport:8765")
-  echo "virtual-lamp-docker: the developer kit (lm, import lamp): export LAMP=127.0.0.1:$kitport   (no pairing; this computer only; --no-kit leaves it out)" >&2
+  echo "virtual-lamp-docker: the developer kit (pai, import pai): export ROBOT=127.0.0.1:$kitport   (no pairing; this computer only; --no-kit leaves it out)" >&2
 else
   kitarg=(-e LAMP_KIT=off)
 fi

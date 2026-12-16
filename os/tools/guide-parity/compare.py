@@ -20,7 +20,7 @@ CLOCK = re.compile(r"\b(?:[01]\d|2[0-3]):[0-5]\d\b")  # the time of day a progra
 POSE_KEYS = {"base_yaw", "shoulder", "elbow", "head_roll", "head_pitch", "pitch", "roll", "yaw"}
 
 
-LINK_S = 0.15  # seconds one `lm` command costs more to a real lamp than to a container (runs/link-cost/README.md)
+LINK_S = 0.15  # seconds one `pai` command costs more to a real lamp than to a container (runs/link-cost/README.md)
 
 
 def normal(value: Any) -> Any:
@@ -81,8 +81,8 @@ def _one_repeat_less(a: list, b: list, edge: str) -> tuple[list, list]:
 def compare(virtual: dict[str, Any], real: dict[str, Any], tick: float = 0.0,
             link: float = 0.0, commands: tuple[int, ...] = (), edge: str = "") -> list[str]:
     """``tick``: how often the program looks at the world, so a gap may be one look longer or shorter.
-    ``link`` and ``commands``: a program that is a list of `lm` commands pays, for each command, what it costs to
-    reach a real lamp over a network and does not on a container on the same computer: ``commands[i]`` lm commands
+    ``link`` and ``commands``: a program that is a list of `pai` commands pays, for each command, what it costs to
+    reach a real lamp over a network and does not on a container on the same computer: ``commands[i]`` pai commands
     run in the gap before action ``i``, and the real gap may be longer than the virtual one by ``link`` seconds each
     (never the other way: a real gap shorter than the virtual one gets no allowance).
     ``edge``: an action the program repeats while something lasts, so one side may have said it once more in a row."""

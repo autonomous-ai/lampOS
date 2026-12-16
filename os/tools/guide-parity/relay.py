@@ -1,6 +1,6 @@
-"""The recorder: a WebSocket relay between a guide program and a lamp (`lm sim` or a real one).
+"""The recorder: a WebSocket relay between a guide program and a lamp (`pai sim` or a real one).
 
-The program's LAMP points here. Every message goes on unchanged, both ways, and what the program
+The program's ROBOT points here. Every message goes on unchanged, both ways, and what the program
 asks of the lamp is kept, in order: service calls and publishes, with the time since the first one.
 What the lamp senses is never kept (it can hold heard speech, pictures or sound).
 
@@ -48,7 +48,7 @@ class Relay:
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
 
     def _http(self, connection: Any, request: Any) -> Any:
-        """A plain GET on the port (`lm doctor` asks one): the lamp's own answer."""
+        """A plain GET on the port (`pai doctor` asks one): the lamp's own answer."""
         if request.headers.get("Upgrade", "").lower() == "websocket":
             return None
         try:
