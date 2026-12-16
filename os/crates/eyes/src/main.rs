@@ -1464,6 +1464,19 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     if let (Some(asd), Some(bus)) = (asd.as_ref(), bus_out.as_mut()) {
         bus.set_asd(asd.verdicts.clone());
     }
+    // The body in view (`humans/bodies/tracked`): MoveNet, pai-npu's `pose`
+    // on its faces socket, on each look's own picture (at most one each
+    // 100 ms) while room/presence says someone; with the NPU's faces in use
+    // and presence said.
+    let mut bodies = if npu
+        .as_ref()
+        .is_some_and(|npu| npu.mode == pai_eyes::npu::Mode::On)
+        && bus_out.as_ref().is_some_and(|bus| bus.says_presence())
+    {
+        pai_eyes::bodies::Worker::start(std::path::PathBuf::from(pai_eyes::npu::SOCKET))
+    } else {
+        None
+    };
     // SPAN with Light-ASD asked and none started: nothing to veto by, so
     // each look reads as without SPAN (`speaking::Mouths`), said once here.
     if span_on && pai_eyes::asd::on() && asd.is_none() {
@@ -2531,6 +2544,23 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             } else {
                 (Picture::from_jpeg(&frame[..used]), None)
             };
+            // The body in view: this look's own picture (no second decode),
+            // at most one each 100 ms while someone is at the lamp (or a sure
+            // body was seen within 20 s), handed to its thread, never a wait.
+            if let (Some(bodies), Ok(picture)) = (bodies.as_mut(), &decoded) {
+                let now_us = pai_ipc::monotonic_us();
+                let at_us = if frame_us > 0 { frame_us } else { now_us };
+                let someone = bus_out.as_ref().is_some_and(|bus| bus.someone(now_us));
+                let now_unix_us = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_micros() as u64);
+                bodies.offer(
+                    someone,
+                    at_us,
+                    pai_eyes::camera_image::stamp(at_us, now_us, now_unix_us),
+                    picture,
+                );
+            }
             // Set when this look sends nothing (an answer's held face is gone).
             let mut quiet = false;
             let found = decoded.and_then(|picture| {

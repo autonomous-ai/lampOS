@@ -26,7 +26,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 
 - **[Body](#body)**: [`body/gaze_command`](#topic-body-gaze_command), [`body/gesture`](#topic-body-gesture), [`body/hand`](#topic-body-hand), [`body/joint_states`](#topic-body-joint_states), [`body/limits`](#topic-body-limits), [`body/mood_command`](#topic-body-mood_command), [`body/stand_asked`](#topic-body-stand_asked), [`body/unplug_cancel`](#topic-body-unplug_cancel), [`body/unplug_request`](#topic-body-unplug_request), [`body/unplug_state`](#topic-body-unplug_state), [`character/energy`](#topic-character-energy), [`expression/body`](#topic-expression-body), [`expression/light`](#topic-expression-light), [`expression/rest_request`](#topic-expression-rest_request), [`expression/rest_state`](#topic-expression-rest_state), [`expression/sleep_claim`](#topic-expression-sleep_claim), [`expression/state`](#topic-expression-state), [`expression/unplug_state`](#topic-expression-unplug_state), [`mood/nudge`](#topic-mood-nudge), [`mood/state`](#topic-mood-state)
 - **[Senses](#senses)**: [`air/state`](#topic-air-state), [`attention/addressed`](#topic-attention-addressed), [`camera/image`](#topic-camera-image), [`camera/jpeg`](#topic-camera-jpeg), [`controls/gesture`](#topic-controls-gesture), [`controls/pet`](#topic-controls-pet), [`controls/state`](#topic-controls-state), [`controls/touch`](#topic-controls-touch), [`controls/touch_state`](#topic-controls-touch_state), [`ears/body`](#topic-ears-body), [`ears/classes`](#topic-ears-classes), [`ears/level`](#topic-ears-level), [`ears/sudden`](#topic-ears-sudden), [`eyes/camera_closed`](#topic-eyes-camera_closed), [`eyes/near`](#topic-eyes-near), [`mic1/audio`](#topic-mic1-audio), [`mic2/audio`](#topic-mic2-audio), [`mic2/sleep_audio`](#topic-mic2-sleep_audio), [`name/heard`](#topic-name-heard), [`name/near`](#topic-name-near), [`name/rising`](#topic-name-rising), [`stop/heard`](#topic-stop-heard)
-- **[People and the room](#people-and-the-room)**: [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
+- **[People and the room](#people-and-the-room)**: [`humans/bodies/tracked`](#topic-humans-bodies-tracked), [`humans/doing`](#topic-humans-doing), [`humans/doing_more`](#topic-humans-doing_more), [`humans/doing_seen`](#topic-humans-doing_seen), [`humans/faces/tracked`](#topic-humans-faces-tracked), [`humans/familiar`](#topic-humans-familiar), [`humans/hands/tracked`](#topic-humans-hands-tracked), [`humans/hands/wanted`](#topic-humans-hands-wanted), [`humans/posture`](#topic-humans-posture), [`humans/seems`](#topic-humans-seems), [`room/activity`](#topic-room-activity), [`room/presence`](#topic-room-presence), [`room/state`](#topic-room-state), [`room/stood_up`](#topic-room-stood_up)
 - **[Voice](#voice)**: [`selftest/speaker`](#topic-selftest-speaker), [`selftest/speaker/request`](#topic-selftest-speaker-request), [`speaker/audio`](#topic-speaker-audio), [`speaker/state`](#topic-speaker-state), [`speaker/volume`](#topic-speaker-volume), [`speaker1/play`](#topic-speaker1-play), [`voice/activity`](#topic-voice-activity), [`voice/arrival`](#topic-voice-arrival), [`voice/camera_permit`](#topic-voice-camera_permit), [`voice/decision`](#topic-voice-decision), [`voice/exchange`](#topic-voice-exchange), [`voice/heard`](#topic-voice-heard), [`voice/line`](#topic-voice-line), [`voice/link`](#topic-voice-link), [`voice/mute`](#topic-voice-mute), [`voice/permission`](#topic-voice-permission), [`voice/playout`](#topic-voice-playout), [`voice/privacy`](#topic-voice-privacy), [`voice/progress`](#topic-voice-progress), [`voice/remarked`](#topic-voice-remarked), [`voice/said`](#topic-voice-said), [`voice/sound`](#topic-voice-sound), [`voice/state`](#topic-voice-state), [`voice/timing`](#topic-voice-timing), [`voice/tone`](#topic-voice-tone), [`voice/turn`](#topic-voice-turn), [`voice/turn_accounting`](#topic-voice-turn_accounting), [`voice/turn_record`](#topic-voice-turn_record), [`voice/turn_time`](#topic-voice-turn_time)
 - **[Light](#light)**: [`light/command`](#topic-light-command), [`light/drawn`](#topic-light-drawn), [`light/mark`](#topic-light-mark), [`light/mark_drawn`](#topic-light-mark_drawn), [`light/outranked`](#topic-light-outranked), [`light/reached`](#topic-light-reached), [`light/request`](#topic-light-request), [`light/state`](#topic-light-state), [`light/test`](#topic-light-test), [`output/caps`](#topic-output-caps), [`ring/unplug_state`](#topic-ring-unplug_state)
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`addon/ask`](#topic-addon-ask), [`addon/decision`](#topic-addon-decision), [`addon/proposal`](#topic-addon-proposal), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/remember`](#topic-apps-remember), [`apps/remembered`](#topic-apps-remembered), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`goals/set`](#topic-goals-set), [`goals/state`](#topic-goals-state), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/rules`](#topic-memory-rules), [`messages/out`](#topic-messages-out), [`onboarding/pending`](#topic-onboarding-pending), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`skills/ask`](#topic-skills-ask), [`skills/events`](#topic-skills-events), [`skills/holds`](#topic-skills-holds), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/state`](#topic-world-state)
@@ -1594,6 +1594,7 @@ Who is at the desk, what they are doing, and how the room is.
 
 | Topic | Type | Kind | Rate | Seen | What it is |
 |---|---|---|---|---|---|
+| [`humans/bodies/tracked`](#topic-humans-bodies-tracked) | `pai_msgs/Bodies` | latest | each good for 1 s | not seen on the lamp read | The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one… |
 | [`humans/doing`](#topic-humans-doing) | `pai_msgs/HumanDoing` | latest | at least every 30 s; each good for 90 s | none in 4 s | What the person at the desk was last seen doing this sitting, from pictures sent to be labelled (#6543, cloud perception): `drank_s_ago`, `ate_s_ago`, `break_s_ago`, whole seconds since a drink, ea… |
 | [`humans/doing_more`](#topic-humans-doing_more) | `pai_msgs/HumanDoingMore` | latest | at least every 30 s; each good for 90 s | none in 4 s | The sitting's other timers (#6543), a topic of its own so a skill given `humans/doing` never receives them: `tired_s_ago` (a yawn, or a stretch of an arm or a leg, which still counts as a break on… |
 | [`humans/doing_seen`](#topic-humans-doing_seen) | `pai_msgs/DoingSeen` | event | each good for 5 s | none in 4 s | One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. |
@@ -1607,6 +1608,46 @@ Who is at the desk, what they are doing, and how the room is.
 | [`room/presence`](#topic-room-presence) | `pai_msgs/RoomPresence` | latest | at least every 1 s; each good for 3 s | 1.2 a second | Whether anyone is at the lamp (#1677, presence.md): `someone`, a face seen or a voice heard within 20 s (`RoomPresence::SOMEONE_WITHIN_S`), and `nobody_s`, how long nobody has been there in whole s… |
 | [`room/state`](#topic-room-state) | `pai_msgs/RoomState` | latest | as it happens | 1.2 a second | Unknown, quiet or busy; and `another_voice`, only where the second worker's one-face rule tracks it (`PAI_PERSON_SCOPE_ONE_FACE=on`): `false` when the conversation has shown no other person, `true`… |
 | [`room/stood_up`](#topic-room-stood_up) | `pai_msgs/StoodUp` | event | each good for 5 s | none in 4 s | Someone at the desk stood up and left (#1678): `sitting_s`, the sitting they left, and `side` (`left` or `right`, the side of the picture they were last seen at; added 2026-10-20, optional, left ou… |
+
+<a id="topic-humans-bodies-tracked"></a>
+
+### `humans/bodies/tracked`
+
+**Type** `pai_msgs/Bodies` v1 · **Kind** latest · **Rate** each good for 1 s · **Seen** not seen on the lamp read
+
+The body in view (`crates/msgs/src/bodies.rs`): `stamp`, the frame's capture time as its `camera/image` says it (wall-clock seconds), so a reader pairs a body with that frame; `bodies`, none or one (MoveNet SinglePose): its `score` (the points' mean, at least 0.2, `Bodies::LEAST_SCORE`) and `keypoints`, COCO's 17 in order (`Bodies::KEYPOINTS`: nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles), each `x` and `y` a share of the whole frame from its left and top, 0 to 1, and a `score`; and `model`, the model's id. Never a picture, never who. Said by the eyes, MoveNet on the NPU (pai-npu's `pose`, asked on their faces socket with the 192 by 192 input they fit from each look's own picture), with each look (2 to 4 a second, at most once each 100 ms) while their `room/presence` says someone, through `pose`'s own heat budget; nothing otherwise (eyes.md, "The body in view"). `bodies_topics()` lists it
+
+- **Published by:** Eyes: MoveNet on the NPU (pai-npu's `pose` on the faces socket) on each look's own picture, only while `room/presence` says someone or a sure body was seen within 20 s; the eyes, MoveNet on the NPU (pai-npu's `pose` on their faces socket) on each look's own picture, at most one each 100 ms, while `room/presence` says someone or a sure body was seen within 20 s (eyes.md, "The body in view")
+- **Listened to by:** the eyes' gestures (a wave, a raised hand, as they are built); the eyes' presence for a person whose face is out of view (to come); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md)
+
+Fields of `Bodies` (`crates/msgs/src/bodies.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `stamp` | number | s since 1970 | When the camera captured the frame the points are of: its `camera/image` `stamp` (the driver's monotonic timestamp taken onto the wall clock, seconds since 1970), so a reader pairs a body with that… |
+| `bodies` | list of object, see [`Body`](#type-body) | — | — |
+| `model` | string | — | The model's id, as the Store names it (`movenet-lightning-i16-1`). |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "stamp": 0.5,
+  "bodies": [
+    {
+      "score": 0.5,
+      "keypoints": [
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "score": 0.5
+        }
+      ]
+    }
+  ],
+  "model": "example"
+}
+```
 
 <a id="topic-humans-doing"></a>
 
@@ -5625,6 +5666,17 @@ A single, temporary focus.
 
 An object tagged by `kind`: `face` with `publisher_boot`, `id`; `sound`; `touch`.
 
+<a id="type-body"></a>
+
+### `Body`
+
+One person.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `score` | number | — | How sure the model is that this is a person: its points' mean score, at least `Bodies::LEAST_SCORE`. |
+| `keypoints` | list of object, see [`Keypoint`](#type-keypoint) | — | The 17 points in COCO's order (`Bodies::KEYPOINTS`). |
+
 <a id="type-bodyoffsets"></a>
 
 ### `BodyOffsets`
@@ -6413,6 +6465,18 @@ The fault category the voice already gives a failed service call (`net::Error::f
 | `server_unavailable` | — |
 | `server_rejected` | — |
 | `protocol` | — |
+
+<a id="type-keypoint"></a>
+
+### `Keypoint`
+
+One body point: `x` a share of the frame's width from its left edge, `y` of its height from its top, each 0 to 1, and how sure the model is of it.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `x` | number | — | — |
+| `y` | number | — | — |
+| `score` | number | — | — |
 
 <a id="type-onboardingtries"></a>
 
