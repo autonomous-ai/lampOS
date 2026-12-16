@@ -2115,3 +2115,59 @@ async fn with_the_switch_a_lookup_then_not_for_me_is_no_answer() {
         (false, false)
     );
 }
+
+/// #10672, through the Live worker's own loop: a tagged note of what became
+/// of an agent's task reaches the service untagged, as the note it was, its
+/// tasks kept for its request, so its line is its asker's.
+#[tokio::test]
+async fn an_agent_task_news_note_reaches_the_service_untagged() {
+    crate::task_stop::keep_handed_by(
+        "s10672l",
+        8,
+        Some("p-owner"),
+        ("Claude Code: sum up my inbox", 77),
+    );
+    let mut rig = LiveRig::start_with(
+        quick_policy(),
+        options(false, quiet, crate::tools::Settings::default()),
+    );
+    let mut dial = rig.ready().await;
+    let owner = rig
+        .owner
+        .admit(real_time(), pai_turn_owner::AdmittedInput::NewTurn)
+        .unwrap();
+    let news = owner.turn();
+    rig.publish();
+    rig.parent
+        .data
+        .send(ProviderInput::Written {
+            request: news,
+            session: dial.session.get(),
+            privacy_generation: rig.snapshot.microphone_generation(),
+            text: "(Agent task news: s10672l:8:idle.) (Nobody has spoken. News.)".to_owned(),
+            look: false,
+            search: false,
+            quoted: false,
+            look_of: None,
+        })
+        .unwrap();
+    assert!(matches!(
+        rig.output().await,
+        ProviderOutput::Started { request, .. } if request == news
+    ));
+    let written = rig.service_message(&mut dial).await;
+    assert_eq!(
+        written["clientContent"]["turns"][0]["parts"][0]["text"], "(Nobody has spoken. News.)",
+        "{written}"
+    );
+    assert_eq!(
+        crate::task_news::asked_in(news, "p-owner"),
+        Some(vec![(
+            "Claude Code: sum up my inbox".to_owned(),
+            77,
+            "idle".to_owned()
+        )])
+    );
+    dial.service.send(idle_complete()).await;
+    rig.stop().await;
+}

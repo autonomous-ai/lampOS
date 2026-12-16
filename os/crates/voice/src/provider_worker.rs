@@ -6407,6 +6407,8 @@ impl InputHandoff {
                 if self.submitted.is_some() {
                     return Err(io::Error::other("provider input already started").into());
                 }
+                // What became of an agent's task: its tag taken off (#10672).
+                let text = crate::task_news::kept_here(written, text);
                 // A sign-in's news marks its request (#1676).
                 crate::sign_in::written(written, &text);
                 let expected = SessionId::new(session)?;
