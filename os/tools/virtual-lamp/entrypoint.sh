@@ -96,7 +96,10 @@ RELAY=$!
 if [ "${LAMP_KIT:-on}" = on ] && [ "$camera_on_demand" = yes ]; then export LAMP_SIM_CAMERA_WANTED="$PRIV/camera-wanted" LAMP_BRIDGE_CAMERA_WANTED="$PRIV/camera-wanted"; fi
 # Expression (lamp-expression, started below): the body takes its moves and the voice tells it what it hears and says only with the product units' own two
 # switches, so they are set before lamp-sim starts the body and the voice.
-if [ -x /usr/local/bin/lamp-expression ]; then export LAMP_EXPRESSION_BODY=on LAMP_EXPRESSION_OUT=on; fi
+if [ -x /usr/local/bin/lamp-expression ]; then
+  export LAMP_EXPRESSION_BODY="${PAI_EXPRESSION_BODY-${LAMP_EXPRESSION_BODY-on}}"
+  export LAMP_EXPRESSION_OUT="${PAI_EXPRESSION_OUT-${LAMP_EXPRESSION_OUT-on}}"
+fi
 # Phonon, the lamp's own voice on the CPU: a keyless lamp talks with it. Not started with a relay key (the real voice speaks) or on a silent run (`LAMP_SIM_SPEAKER=silent`, nobody listening).
 # lamp-phonon is the product's binary built for this machine (crates/phonon, pure Rust, no key, no cloud): its first start fetches the model (about 65 MB, from its pinned
 # commit, every file checked against its pinned SHA-256) into /phonon when a folder is mounted there (the launcher mounts ~/.lampos-virtual/phonon), else into a folder of
@@ -170,7 +173,7 @@ fi
 # the system zone's night (all of that only while the voice runs, which needs a relay key), and says expression/state (the clock `pai.light()` asks by). Left out: the unit's LAMP_UNPLUG (set on four parts
 # together). With no voice nothing draws its light cues (expression/light): the ring here takes light requests and the person's light only.
 EXPRPID=""
-if [ "${LAMP_EXPRESSION_BODY:-}" = on ]; then
+if [ "${PAI_EXPRESSION_BODY-${LAMP_EXPRESSION_BODY-}}" = on ]; then
   for _ in $(seq 1 100); do [ -d "$dir/bus" ] && break; sleep 0.2; done
   ( exec /usr/local/bin/lamp-expression serve --enable --bus-root "$dir/bus" --catalogue /etc/lampOS/expression/expression.json --zone system --kernel-clock --head-touch >> "$PRIV/expression.log" 2>&1 ) &
   EXPRPID=$!

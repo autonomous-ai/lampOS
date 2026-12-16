@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "lamp-eyes [--usb VENDOR:PRODUCT@TOPOLOGY [--device ABSOLUTE_PATH] | --usb VENDOR:PRODUCT] --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --model ABSOLUTE_PATH --body-socket ABSOLUTE_PATH [--recogniser ABSOLUTE_PATH --people ABSOLUTE_PATH --who-socket ABSOLUTE_PATH [--known-file ABSOLUTE_PATH] [--visits on|off]] [--full-look WIDTHxHEIGHT] [--mouth-model ABSOLUTE_PATH] [--seems ABSOLUTE_PATH] [--seems-blendshapes ABSOLUTE_PATH] [--photo-dir ABSOLUTE_PATH] [--mouth-diagnostics on|off] [--camera-helper ABSOLUTE_PATH] [--record on|off]\n\nOwns the camera at --device (checked against the USB identity given, hex vendor and\nproduct and the port topology, for example 01da:5875@3-1.1.4; without --device, the one\ncamera with those ids at that port, found at each open, never one on another port; with\nVENDOR:PRODUCT alone, the one camera with those ids on any port; none or two refused\nwith a reason) and looks for a face in\nits frames four times a second while there is one and less than twice a second when\nthere is none, with the pinned YuNet model at --model. With --record on, each look's frame is kept as the camera made it,
+const USAGE: &str = "lamp-eyes [--usb VENDOR:PRODUCT@TOPOLOGY [--device ABSOLUTE_PATH] | --usb VENDOR:PRODUCT] --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --model ABSOLUTE_PATH --body-socket ABSOLUTE_PATH [--recogniser ABSOLUTE_PATH --people ABSOLUTE_PATH --who-socket ABSOLUTE_PATH [--known-file ABSOLUTE_PATH] [--visits on|off|environment]] [--full-look WIDTHxHEIGHT] [--mouth-model ABSOLUTE_PATH] [--seems ABSOLUTE_PATH] [--seems-blendshapes ABSOLUTE_PATH] [--photo-dir ABSOLUTE_PATH] [--mouth-diagnostics on|off] [--camera-helper ABSOLUTE_PATH] [--record on|off]\n\nOwns the camera at --device (checked against the USB identity given, hex vendor and\nproduct and the port topology, for example 01da:5875@3-1.1.4; without --device, the one\ncamera with those ids at that port, found at each open, never one on another port; with\nVENDOR:PRODUCT alone, the one camera with those ids on any port; none or two refused\nwith a reason) and looks for a face in\nits frames four times a second while there is one and less than twice a second when\nthere is none, with the pinned YuNet model at --model. With --record on, each look's frame is kept as the camera made it,
 under /var/lib/lampos-eyes/record/START_UNIX_MS/frames (that place only, the one a reset
 wipes; owner-only folders, 0600 files), with one JSON line per look in looks.jsonl: the
 faces' boxes and scores, the near face, a recognition check's likeness to each known
@@ -160,6 +160,16 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Option<Arguments>, 
     parse_for(args, None)
 }
 
+// The visits file historically contained a pair of command-line words.
+// Accept only that pair. Never turn arbitrary environment text into arguments.
+fn visits_from_file(value: Option<&std::ffi::OsStr>) -> Result<bool, &'static str> {
+    match value.map(std::ffi::OsStr::to_str) {
+        None | Some(Some("" | "--visits off")) => Ok(false),
+        Some(Some("--visits on")) => Ok(true),
+        _ => Err("invalid visits setting"),
+    }
+}
+
 fn parse_for(
     args: impl IntoIterator<Item = OsString>,
     robot: Option<&pai_robot_file::RobotFile>,
@@ -259,7 +269,10 @@ fn parse_for(
                 visits = Some(match value.to_str() {
                     Some("on") => true,
                     Some("off") => false,
-                    _ => return Err("--visits is on or off"),
+                    Some("environment") => {
+                        visits_from_file(pai_env::var_os("PAI_EYES_VISITS").as_deref())?
+                    }
+                    _ => return Err("--visits is on, off or environment"),
                 });
             }
             Some("--sight-from-look") if !sight_from_look_given => {
@@ -3260,6 +3273,17 @@ mod tests {
         assert_eq!(frame_dequeue_hold(Some(5), None), None);
         assert_eq!(frame_dequeue_hold(None, Some(6)), None);
         assert_eq!(frame_dequeue_hold(None, None), None);
+    }
+
+    #[test]
+    fn visits_file_cannot_inject_other_camera_options() {
+        assert_eq!(visits_from_file(None), Ok(false));
+        for (words, enabled) in [("", false), ("--visits off", false), ("--visits on", true)] {
+            assert_eq!(visits_from_file(Some(words.as_ref())), Ok(enabled));
+        }
+        for words in ["on", "--record on", "--visits on --record on"] {
+            assert!(visits_from_file(Some(words.as_ref())).is_err());
+        }
     }
 
     fn args(values: &[&str]) -> Vec<OsString> {

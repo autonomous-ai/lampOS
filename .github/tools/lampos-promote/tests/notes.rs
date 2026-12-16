@@ -595,17 +595,26 @@ fn on_this_repository_each_listed_switch_has_a_plain_line() {
 #[test]
 fn visits_needs_the_producer_and_the_eyes_reading_its_file() {
     let seen = "Before=lamp-eyes.service\nExecStartPre=/opt/lampOS/seen/current/lamp-seen visits --folder /run/lampos-seen";
-    let eyes = "Environment=LAMP_EYES_VISITS=\nEnvironmentFile=-/run/lampos-seen/eyes-visits.env\nExecStart=lamp-eyes $LAMP_EYES_VISITS";
+    let eyes = "EnvironmentFile=-/run/lampos-seen/eyes-visits.env\nExecStart=lamp-eyes --visits environment";
     let files = BTreeMap::from([
         ("lamp-seen.service".to_owned(), seen.to_owned()),
         ("lamp-eyes.service".to_owned(), eyes.to_owned()),
     ]);
+    let renamed = files
+        .iter()
+        .map(|(name, text)| {
+            (
+                name.replace("lamp-", "pai-"),
+                text.replace("lamp-", "pai-")
+                    .replace("/opt/lampOS", "/opt/pai")
+                    .replace("/run/lampos-", "/run/pai-"),
+            )
+        })
+        .collect();
+    assert_eq!(turned_on(&renamed)["--visits"], "pai-seen.service");
     assert_eq!(turned_on(&files)["--visits"], "lamp-seen.service");
     for (unit, text) in &files {
-        for line in text
-            .lines()
-            .filter(|line| *line != "Environment=LAMP_EYES_VISITS=")
-        {
+        for line in text.lines() {
             let mut broken = files.clone();
             broken.insert(unit.clone(), text.replace(line, &format!("#{line}")));
             assert!(!turned_on(&broken).contains_key("--visits"), "{line}");
