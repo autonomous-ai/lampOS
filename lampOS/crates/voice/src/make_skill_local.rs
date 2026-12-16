@@ -1481,7 +1481,7 @@ fn parameters_with(writes: bool, code: bool) -> Value {
         "properties": {
             "request": {
                 "type": "string",
-                "description": "What the person asked this skill to do, in their own words, with its trigger or repeat interval. Omit a request they withdrew."
+                "description": "What the person asked this skill to do, in their own words, with its trigger or repeat interval. Omit a request they withdrew. Write a spoken price mark in dollars at the asset's real price: speech to text may write \"under one forty\" as $1.40, which for a stock near $150 is $140."
             },
             GIVEN_NAME: {
                 "type": "string",
@@ -12999,7 +12999,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let parameters = off.parameters.clone().unwrap();
         assert_eq!(
             parameters["properties"]["request"]["description"],
-            "What the person asked this skill to do, in their own words, with its trigger or repeat interval. Omit a request they withdrew."
+            "What the person asked this skill to do, in their own words, with its trigger or repeat interval. Omit a request they withdrew. Write a spoken price mark in dollars at the asset's real price: speech to text may write \"under one forty\" as $1.40, which for a stock near $150 is $140."
         );
         made_skill::set_scripts_here(Some(true));
         let on = tool();
@@ -13072,6 +13072,11 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             .as_str()
             .unwrap();
         assert!(request.contains("repeat interval"), "{request}");
+        // A spoken price mark is the model's to read at the asset's scale
+        // (#10680, f18: "over two twenty" heard as "$2.20" for Bitcoin Cash
+        // near $180; the description's example is another price, so the kit's
+        // own ask stays held out); no code reads the words.
+        assert!(request.contains("at the asset's real price"), "{request}");
         // A voice make's change (#7912) is among the answers, held within
         // the same bytes (Twelve's P3 on #7936 at 2f5400c8c3).
         assert!(
