@@ -78,18 +78,18 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -j "$JOBS" \
       -p pai-robot-file -p pai-sim -p pai-health -p pai-ears -p pai-skills \
-      --bin robot-parts --bin robot-voice --bin lamp-health --bin lamp-ears --bin lamp-skills \
- && mkdir /out && cp target/debug/robot-parts target/debug/robot-voice target/debug/lamp-health \
-      target/debug/lamp-ears target/debug/lamp-skills /out/
+      --bin robot-parts --bin robot-voice --bin pai-health --bin pai-ears --bin pai-skills \
+ && mkdir /out && cp target/debug/robot-parts target/debug/robot-voice target/debug/pai-health \
+      target/debug/pai-ears target/debug/pai-skills /out/
 
 FROM node AS robot-test
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2 systemd \
- && mkdir -p /etc/lampOS/parts /robot && chown node /etc/lampOS/parts /robot && chmod 700 /robot
+ && mkdir -p /etc/pai/parts /robot && chown node /etc/pai/parts /robot && chmod 700 /robot
 COPY --from=robot-build /out/ /usr/local/bin/
 COPY skills/ /opt/skills/
 COPY os/deploy/product/ /opt/product/
 COPY os/tools/virtual-lamp/think-standin.mjs /opt/
-COPY os/tools/virtual-lamp/robot/voice-ears/ /etc/lampOS/
+COPY os/tools/virtual-lamp/robot/voice-ears/ /etc/pai/
 COPY os/tools/virtual-lamp/robot/robot.mjs /opt/
 WORKDIR /robot
 USER node
