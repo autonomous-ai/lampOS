@@ -3940,9 +3940,6 @@ fn a_new_updater_that_exits_at_once_is_put_back() {
 
     let back = lamp.back(update_unit("failed", "failed"), records_now());
     assert!(matches!(back, own::Back::PutBack(_)), "{back:?}");
-    let end = pai_update::status::last_in_records(&lamp.records()).unwrap();
-    assert_eq!(end.sequence, Some(2));
-    assert_eq!(end.cause, Some(pai_msgs::UpdateCause::SelfUnconfirmed));
     assert_eq!(lamp.own_build(), old);
     assert_eq!(
         lamp.read("/opt/lampOS/update/current/lamp-update"),
@@ -3955,8 +3952,9 @@ fn a_new_updater_that_exits_at_once_is_put_back() {
     let told = pai_update::status::last_in_records(&lamp.records()).unwrap();
     assert_eq!(
         (told.outcome.as_str(), told.sequence),
-        ("self-put-back", None)
+        ("self-put-back", Some(2))
     );
+    assert_eq!(told.cause, Some(pai_msgs::UpdateCause::SelfUnconfirmed));
     // The old updater, started again, does not take that binary again.
     assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
     assert_eq!(lamp.own_build(), old);
