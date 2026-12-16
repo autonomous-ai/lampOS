@@ -1,6 +1,8 @@
 //! The hand pose net's weights (`super`), generated: do not edit by hand.
 //! `lamp-vision-evals/tools/gestures/export_rust.py` from `clf-v3.npz`, which
-//! `classifier.py train` made (`docs/eyes.md`, "Gestures").
+//! `classifier.py train` made (`docs/eyes.md`, "Gestures";
+//! `models/hand-pose/SOURCE.md`). Licensed CC BY-SA 4.0, adapted from
+//! HaGRID: `models/hand-pose/LICENSE.md`.
 
 pub const W1: [[f32; 64]; 63] = [
     [0.0e0, -0.0e0, -0.0e0, -0.0e0, -0.0e0, -0.0e0, 0.0e0, -0.0e0, -0.0e0, 0.0e0, -0.0e0, -0.0e0, 0.0e0, 0.0e0, 0.0e0, 0.0e0, -0.0e0, 0.0e0, -0.0e0, -0.0e0, 0.0e0, -0.0e0, 0.0e0, -0.0e0, -0.0e0, 0.0e0, 0.0e0, 0.0e0, 0.0e0, -0.0e0, -0.0e0, -0.0e0, -0.0e0, -0.0e0, -0.0e0, 0.0e0, -0.0e0, 0.0e0, -0.0e0, -0.0e0, -0.0e0, 0.0e0, 0.0e0, 0.0e0, -0.0e0, -0.0e0, 0.0e0, 0.0e0, -0.0e0, -0.0e0, -0.0e0, 0.0e0, 0.0e0, 0.0e0, 0.0e0, 0.0e0, 0.0e0, 0.0e0, 0.0e0, -0.0e0, -0.0e0, -0.0e0, 0.0e0, -0.0e0],

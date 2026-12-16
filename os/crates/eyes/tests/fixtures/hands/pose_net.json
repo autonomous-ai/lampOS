@@ -1,4 +1,5 @@
 {
+ "licence": "HaGRID test-split hands' landmarks and the pose net's chances: adapted from HaGRID (its licensor's reworking of CC BY-SA 4.0), offered under CC BY-SA 4.0 with HaGRID's attribution: models/hand-pose/LICENSE.md, SOURCE.md, HAGRID-LICENSE.txt",
  "made_by": "lamp-vision-evals/tools/gestures/export_rust.py on clf-v3.npz: HaGRID test-split hands (the lamp's palm and landmark path, float64), their landmarks in the picture's pixels and the net's chances (other, thumbs_up, index_up, open_palm)",
  "cases": [
   {
