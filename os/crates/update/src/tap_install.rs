@@ -459,9 +459,14 @@ pub fn fresh_home_lines(engine: &Engine) -> String {
     // Direct runs start outside the lamp project. Write the engine's own
     // instruction file in its fresh config directory, never in a past run.
     let file = engine.guidance;
+    // A file in a folder of the home (OpenCode's) gets that folder first.
+    let dir = file
+        .rsplit_once('/')
+        .map(|(dir, _)| format!("  mkdir -p {home}/{dir} || fail \"no {home}/{dir}\"\n"))
+        .unwrap_or_default();
     lines += &format!(
         r#"if [ -f /etc/lampOS/ROBOT.md ] && [ -f /etc/lampOS/robot.toml ]; then
-  cat /etc/lampOS/ROBOT.md > {home}/{file} && printf '\n%s\n' '{ROBOT_POINTER}' >> {home}/{file} || fail "no {file}"
+{dir}  cat /etc/lampOS/ROBOT.md > {home}/{file} && printf '\n%s\n' '{ROBOT_POINTER}' >> {home}/{file} || fail "no {file}"
   mount --bind {home}/{file} {home}/{file} && ro {home}/{file} || fail "{file} not read-only"
 fi
 "#

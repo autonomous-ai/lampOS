@@ -176,6 +176,8 @@ pub const ENGINE: Engine = Engine {
     reads: "",
     run_lines: RUN_LINES,
     program: PROGRAM,
+    // Its global rules file under its `HOME`'s `.config`.
+    guidance: ".config/opencode/AGENTS.md",
     config: &[(CONFIG, CONFIG_TEXT)],
     seeds: &[],
     // A floor, not a measure, as Codex's and Claude Code's: the glibc build

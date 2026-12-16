@@ -1302,6 +1302,7 @@ fn robot_guidance_in_fresh_homes_only_with_installed_files() {
     for (engine, name) in [
         (&codex_install::ENGINE, "AGENTS.md"),
         (&claude_install::ENGINE, "CLAUDE.md"),
+        (&opencode_install::ENGINE, ".config/opencode/AGENTS.md"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
