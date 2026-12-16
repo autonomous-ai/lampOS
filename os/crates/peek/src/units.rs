@@ -272,7 +272,7 @@ mod tests {
             SHOW,
             &|program| {
                 let part = program.parent()?.parent()?.file_name()?.to_str()?;
-                Some(PathBuf::from(format!("/opt/pai/{part}/{NEW}/lamp-{part}")))
+                Some(PathBuf::from(format!("/opt/pai/{part}/{NEW}/pai-{part}")))
             },
             // The body still runs the build before: the eyes the new one.
             &|pid| match pid {
