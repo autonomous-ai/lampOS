@@ -961,7 +961,7 @@ OpenClaw is on (under Harness, always since #10300; `docs/install.md`,
 "Codex and Claude Code on the lamp"). `gemini` (#10676) is said the same
 way, from `gemini-install.json`, but with no switch (the owner's
 no-new-flags rule, #10584): only OpenClaw on, so it is `off` only on a
-`serve` with no Harness (Harness off, or before the sign-in;
+`serve` with no Harness (`LAMP_HARNESS_AT_ONBOARDING` off;
 `docs/install.md`, "Gemini CLI on the lamp"; its ROW is owed).
 Otherwise one Harness says installed stays as Harness says it, and one
 Harness says anything else of is `off`; lamp-cloud answers a tap for a

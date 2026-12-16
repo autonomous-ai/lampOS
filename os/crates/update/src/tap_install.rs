@@ -114,7 +114,7 @@ pub struct Engine {
     /// (crate::switches::update_switches): [`TAP`] exactly, else off. `""`
     /// for none (Gemini CLI, #10676): always on ([`switched_on`]), so only
     /// the person's tap installs it, and it is taken out only on a `serve`
-    /// with no Harness (Harness off, or before the sign-in), which is what
+    /// with no Harness (`LAMP_HARNESS_AT_ONBOARDING` off), which is what
     /// turns OpenClaw off there.
     pub switch: &'static str,
     /// Where the install is, in lamp-update's records (0600).
