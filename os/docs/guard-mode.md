@@ -225,7 +225,7 @@ On a lamp it needs the eyes' `room/presence` (`PAI_PRESENCE=on`), the ring's
 light requests (`PAI_LIGHT_REQUESTS=on` in the voice and `pai-skills`), and
 for the known-face words and your face ending it, `pai-skills --known-file
 /run/pai-eyes/known` beside `pai-eyes --known-file` (both run as
-`lampos`, and the file is 0600). The product's `pai-skills.service` gives
+`pai`, and the file is 0600). The product's `pai-skills.service` gives
 it as `Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known`, not as the
 flag: `--known-file` is as new as guard mode, and an older `pai-skills`
 would end at its start on it (#2157), where it ignores the line. Without the

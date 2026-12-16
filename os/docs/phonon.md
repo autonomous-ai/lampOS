@@ -1,5 +1,7 @@
 # Phonon: a voice that runs on the lamp (#8754, built, off until a person chooses it)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Phonon is a third choice on the app's Voice page, beside the lamp's own
 voice and a person's own ElevenLabs voice. It is Gradium's Phonon 31m
 text-to-speech model, run on the lamp's CPU by `pai-phonon`. It needs no
@@ -240,7 +242,7 @@ test lamps: the first audio no slower than today's voice, under 1× real
 time, headroom kept for the rest of the voice, and barge-in stopping it.
 To measure a lamp with the model kept:
 
-    sudo -u lampos /opt/pai/phonon/current/pai-phonon bench --state /var/lib/pai-phonon
+    sudo -u pai /opt/pai/phonon/current/pai-phonon bench --state /var/lib/pai-phonon
 
 ## How a lamp gets it
 

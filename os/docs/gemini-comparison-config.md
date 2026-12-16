@@ -1,6 +1,6 @@
 # Gemini setup for a matched-model comparison
 
-`lamp-gemini` can explicitly set thinking depth and speech language when preparing
+`pai-gemini` can explicitly set thinking depth and speech language when preparing
 a V1-main versus V2 cohort. Both fields remain absent by default. The existing
 plain `gemini-3.8-live` / `Kore` request, manual activity boundaries, transcription
 requests, instructions and absence of tools are unchanged. These setup options do

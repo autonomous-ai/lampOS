@@ -223,7 +223,7 @@ heard, so `someone` comes back and the skill's ask ends with it.
    it there disabled until its lamp check (`install::PRODUCT_SKILLS_OFF`,
    with why); its own `skill.toml` copied over the installed one turns it
    on.
-4. `lamp-skills` with `--zone system` (the product's and lamp-4ace's) for
+4. `pai-skills` with `--zone system` (the product's and lamp-4ace's) for
    the quiet hours; without a zone a skill with quiet hours never starts
    itself.
 

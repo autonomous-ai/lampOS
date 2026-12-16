@@ -39,7 +39,7 @@ fn the_stand_in_answers_hooks_with_nothing_and_refuses_the_rest() {
     assert!(HOOK_SHIM_TEXT.starts_with("#!/bin/sh\n"));
     assert!(HOOK_SHIM_TEXT[..512.min(HOOK_SHIM_TEXT.len())].contains("Written by lamp-update."));
     // It reads nothing: no state folder, credential or Harness path in it.
-    for none in ["/var/lib", "/run", "cat ", "<", "$HOME", "lampos-tasks"] {
+    for none in ["/var/lib", "/run", "cat ", "<", "$HOME", "pai-tasks"] {
         assert!(!HOOK_SHIM_TEXT.contains(none), "{none}");
     }
     assert_eq!(HOOK_SHIM, format!("{BIN}/harness"));
@@ -58,18 +58,18 @@ fn the_shared_piece_names_no_engine() {
 }
 
 /// The `PATH` goes before the last `exec` only; the journal line before
-/// the first `LAMP_NS_UID=`; with neither, the text is unchanged.
+/// the first `PAI_NS_UID=`; with neither, the text is unchanged.
 #[test]
 fn the_insertions_go_before_their_anchor_once() {
-    let text = "#!/bin/sh\nexec a\nT=1\nLAMP_NS_UID=$(id -u)\nexec b \"$@\"\n";
+    let text = "#!/bin/sh\nexec a\nT=1\nPAI_NS_UID=$(id -u)\nexec b \"$@\"\n";
     assert_eq!(
         with_ns_path(text),
-        format!("#!/bin/sh\nexec a\nT=1\nLAMP_NS_UID=$(id -u)\n{PATH_LINES}exec b \"$@\"\n")
+        format!("#!/bin/sh\nexec a\nT=1\nPAI_NS_UID=$(id -u)\n{PATH_LINES}exec b \"$@\"\n")
     );
     assert_eq!(
         with_hook_note(text, "x"),
         format!(
-            "#!/bin/sh\nexec a\nT=1\n{}LAMP_NS_UID=$(id -u)\nexec b \"$@\"\n",
+            "#!/bin/sh\nexec a\nT=1\n{}PAI_NS_UID=$(id -u)\nexec b \"$@\"\n",
             hook_note_line("x")
         )
     );
@@ -87,8 +87,8 @@ fn the_insertions_go_before_their_anchor_once() {
 fn the_stand_in_is_written_0755_and_taken_out_with_the_last_script() {
     let root = tempfile::tempdir().unwrap();
     let root = root.path();
-    assert!(write_hook_shim(root).is_err(), "no /usr/local/lib/lampos");
-    fs::create_dir_all(root.join("usr/local/lib/lampos")).unwrap();
+    assert!(write_hook_shim(root).is_err(), "no /usr/local/lib/pai");
+    fs::create_dir_all(root.join("usr/local/lib/pai")).unwrap();
     std::os::unix::fs::symlink("/tmp", on(root, BIN)).unwrap();
     assert!(write_hook_shim(root).is_err(), "never through a link");
     fs::remove_file(on(root, BIN)).unwrap();
@@ -99,7 +99,7 @@ fn the_stand_in_is_written_0755_and_taken_out_with_the_last_script() {
     assert_eq!(mode(BIN), 0o755);
     assert_eq!(mode(HOOK_SHIM), 0o755);
     assert_eq!(fs::read_dir(on(root, BIN)).unwrap().count(), 1);
-    let script = "/usr/local/lib/lampos/some-ns";
+    let script = "/usr/local/lib/pai/some-ns";
     fs::write(on(root, script), "").unwrap();
     let mut said = Vec::new();
     remove_hook_shim(root, &[script], &mut |line| said.push(line.to_owned()));

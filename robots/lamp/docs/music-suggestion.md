@@ -1,5 +1,7 @@
 # Proactive Music Suggestion
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 > Lamp proactively suggests music that fits the user's mood — **never auto-plays**, it only suggests by voice and waits for confirmation.
 >
 > Vietnamese version: [vi/music-suggestion_vi.md](vi/music-suggestion_vi.md)

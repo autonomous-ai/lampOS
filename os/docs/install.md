@@ -262,7 +262,7 @@ part, and the light back after; it adds no function. Prepare-to-unplug is
 enabled but stays hidden and inactive unless `PAI_UNPLUG=on`, which the
 product's Skills, Body, Expression and Voice units set since #5747.
 Bedtime and Morning is included enabled since #5753, after its nights on
-lamp-06c1 (#2803, #2804), with `LAMP_OUTPUT_CAPS=on` in the Actions, Skills
+lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the Actions, Skills
 and voice units for its night ceilings; it adds no advertised tool. Watches
 you leave (#1669) is on in the product since #2834, with
 the eyes' `PAI_ACTIVITY=place`, and Music sway (#1669) since #5770, with
@@ -397,7 +397,7 @@ ignores them and starts as before (#2157). Factory reset empties both durable di
 interrupted writes and state kept aside, while retaining the private
 directories ([setup.md](setup.md)).
 
-**17 October: lamp-4ace's switches of that day became the product's** (joining.md's rule), taken from lamp-4ace's unit as it ran that day; most were switched on there on 16 or 17 October, several only as part of the groups of #1238's census, so their lamp record is that day's running, not a run of their own. They're the switch groups (lead-in to a tool, a waited answer kept, the stop told, the asker first only recorded, names checked, the staff note, task news at a pause, memory rules), the light requests (the voice's ring and the skills' half, `lamp-skills.service`), the quiet pace, starting offline, the asleep ring, a sorry in another language, the lamp's name in passing ignored, first words kept, tasks asked and who asked, a cut keeping the name, the self-test's speaker, the stall recorder, the strong ring eye, and short sounds judged in a quiet room after a check. The head-touch carry (#711, #2948) pairs the voice's `LAMP_HEAD_TOUCH=on`, `--controls-mute` (its record in `/var/lib/lampOS/voice/mute`, which `lampos.conf` makes and a reset empties) and `LAMP_RESTORED_MUTE=on`, Expression's `--head-touch`, the body's `LAMP_HEAD_TOUCH=on` (it folds when a hand puts the lamp to sleep, #1362), and the pins without `legacy_head`, all together. Not taken: those that need the second voice's configuration (stop words, its down-line and wait cue, the voice link), which a product lamp doesn't have; the office's own (its Harness target, its say group); those that need another part's flag the product doesn't pass (the Policy holding actions needs `lamp-policy --act attention`, its hello and progress news need `--hello` and `--progress`, the full look needs the eyes' `--full-look`); and "that was weird", a builder's review tool whose marks (`/var/lib/lampOS/voice/marked/`) the reset doesn't wipe. Expression's catalogue differs too (`expression-alive-name-speech` on
+**17 October: lamp-4ace's switches of that day became the product's** (joining.md's rule), taken from lamp-4ace's unit as it ran that day; most were switched on there on 16 or 17 October, several only as part of the groups of #1238's census, so their lamp record is that day's running, not a run of their own. They're the switch groups (lead-in to a tool, a waited answer kept, the stop told, the asker first only recorded, names checked, the staff note, task news at a pause, memory rules), the light requests (the voice's ring and the skills' half, `pai-skills.service`), the quiet pace, starting offline, the asleep ring, a sorry in another language, the lamp's name in passing ignored, first words kept, tasks asked and who asked, a cut keeping the name, the self-test's speaker, the stall recorder, the strong ring eye, and short sounds judged in a quiet room after a check. The head-touch carry (#711, #2948) pairs the voice's `PAI_HEAD_TOUCH=on`, `--controls-mute` (its record in `/var/lib/pai/voice/mute`, which `lampos.conf` makes and a reset empties) and `PAI_RESTORED_MUTE=on`, Expression's `--head-touch`, the body's `PAI_HEAD_TOUCH=on` (it folds when a hand puts the lamp to sleep, #1362), and the pins without `legacy_head`, all together. Not taken: those that need the second voice's configuration (stop words, its down-line and wait cue, the voice link), which a product lamp doesn't have; the office's own (its Harness target, its say group); those that need another part's flag the product doesn't pass (the Policy holding actions needs `pai-policy --act attention`, its hello and progress news need `--hello` and `--progress`, the full look needs the eyes' `--full-look`); and "that was weird", a builder's review tool whose marks (`/var/lib/pai/voice/marked/`) the reset doesn't wipe. Expression's catalogue differs too (`expression-alive-name-speech` on
 lamp-4ace, `expression-alive` on lamp-52e6): the product takes lamp-4ace's, plus the `speaking` section (#933): the nods on stressed words, the base's sway between sentences (#1067) and the settle at the end, which no catalogue in `deploy/` had, so a product lamp only leaned while it spoke (the body's lean, #1010, needs no catalogue). `speaking_engine`'s `the_products_catalogue_nods_sways_and_settles_as_the_alive_one_does` holds the product's to the alive catalogue's.
 
 The head-touch evidence is two separate checks. Fifth's attended lamp-52e6
@@ -418,7 +418,7 @@ Memory, Expression and skills take `--zone system`, which follows that file,
 across daylight saving and without a restart (skills since #1384). Schedule
 takes `--zone ${PAI_ZONE}` from `zone.env`, which install writes from the
 image's zone and setup writes again with the person's. The voice
-reads `/etc/localtime` through the same crate, `lamp-local-time` (#820):
+reads `/etc/localtime` through the same crate, `pai-local-time` (#820):
 the time it tells, night, and the days of what is remembered and marked,
 each moment with its own offset, a new zone taken up without a restart. The policy keeps none: only its
 hello and progress news would use one, and the product doesn't pass them.
@@ -428,7 +428,7 @@ the units to this.
 **Paths and users that are lamp-4ace's by history, not by need:** the board
 user `orangepi` and things in its home (the servo and camera lock folders
 under `~/.local/share/lampOS-voice/`, the Harness program in
-`~/.local/bin`); the voice under `/opt/lampOS/releases/` where every other
+`~/.local/bin`); the voice under `/opt/pai/releases/` where every other
 part is under `/opt/pai/<part>/`; `ConditionHost=` in every unit.
 
 ## The product layout (proposed)
@@ -442,7 +442,7 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   `pai` is then the parts' group the keeper gives the bus root.
 - **Builds** under `/opt/pai/<part>/<sha256>/` as now, and the voice
   under `/opt/pai/voice/`. Each part's unit names
-  `/opt/pai/<part>/current/lamp-<part>`, `current` being a link to the
+  `/opt/pai/<part>/current/pai-<part>`, `current` being a link to the
   build's folder, so an update changes the link and not the unit. A few
   binaries go into another part's folder. The voice's `pai-turn-end` is
   required (`install::BESIDE`): a build without it is refused whole. The
@@ -498,7 +498,7 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   relevant local overrides it preserves, before touching the pins or units
   (the preflight in "The install command", below). `/etc/pai` is made
   0755 and each of these
-  folders 0755, files 0644: readable by `lampos`. A default found with install's own bytes but another mode is install's, and is given its mode (lamp-cb94's settings were there before any install at 0600, and Controls and Expression could not read them, #705); a lamp's own setting found closed is kept as it is, and said. lamp-4ace's `/etc/lampOS`
+  folders 0755, files 0644: readable by `pai`. A default found with install's own bytes but another mode is install's, and is given its mode (lamp-cb94's settings were there before any install at 0600, and Controls and Expression could not read them, #705); a lamp's own setting found closed is kept as it is, and said. lamp-4ace's `/etc/pai`
   is root's alone; `install` does not open one made closed (credentials may
   be below it) and says so. The voice's turn-end model and ONNX
   Runtime library stay beside the voice, where the voice looks for them,
@@ -596,7 +596,7 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   the product unit does not give, so they act on no clock yet.
 - **Switches** are in the product unit as `Environment=` lines, on; a lamp
   that must have one off says so in a drop-in
-  (`/etc/systemd/system/lamp-<part>.service.d/`), which no update touches.
+  (`/etc/systemd/system/pai-<part>.service.d/`), which no update touches.
   A relevant head-reader override makes install refuse if its resulting
   mode conflicts with the product or cannot be verified; install leaves
   that drop-in and the head files untouched.
@@ -845,14 +845,14 @@ lamp set up from the app**. The self-test reads each part from its running
 owner, and on a product lamp every one of them waits for setup's marker. So
 on a lamp not set up the body never starts, and every part would be
 `not_checked`, exit 3, which counts as done: a pass that checked nothing
-(lamp-52e6 with the V2 image on 2026-10-26: step 4 timed out on lamp-body's
+(lamp-52e6 with the V2 image on 2026-10-26: step 4 timed out on pai-body's
 mood socket). The factory therefore runs steps 1 to 3 on the unset lamp, sets
 it up from the app on the factory's Wi-Fi, and runs step 4 (`--from 4`).
 A passed step 4 then asks for the reset. It first stops the lamp and waits
 for every part: `pai-setup-done.path` (with the marker still there it
 would start the lamp again), then `pai.target` with each of its parts
 named (its `ConsistsOf`). Then it runs the reset as the button does (setup's
-`reset-now` on the lamp's plan, in the unit `lamp-setup-wipe`), and the lamp
+`reset-now` on the lamp's plan, in the unit `pai-setup-wipe`), and the lamp
 starts setup again in place, unset, with no reboot (setup.md, the reset's
 step 5; it reboots only if that fails). The stop waits because `systemctl stop
 pai.target` alone returns before the parts have stopped (systemd 252:
@@ -929,7 +929,7 @@ again, so step 4 starts a `pai-body` that is not active
 (`systemctl start pai-body`), whatever step the run began at, before the
 stand, and waits up to 30 s (`BODY_START_WAIT`) for its mood socket; one
 that does not come up fails step 4 and says to fix it first, since a
-self-test without it leaves `head_move` unchecked (#2818). A passed step 4 then runs `lamp-keeper pause` (`/usr/local/bin/lamp-keeper`, [keeper.md](keeper.md), "Named states and the pause"): left as it is, the up voice wakes the lamp to anyone talking and an awake lamp stands, so on lamp-52e6, in a talking office, the arm never rested after the steps (#2818), and a factory is no quieter. Paused, every mood is rest and calls, looks and Expression's requests are dropped, so the body folds once its awake time runs out and holds there, and the voice takes no turn; the pause lives in `/run`, so the lamp's next start is not paused. A pause the keeper cannot say fails step 4 ("the arm is not left at rest"), and a failed self-test pauses nothing. Step 4's stand runs `lamp-keeper resume` first, when the keeper is there, so that a second pass in the same power-up can stand the lamp. If an executable keeper refuses `resume`, step 4 fails immediately after that command, before
+self-test without it leaves `head_move` unchecked (#2818). A passed step 4 then runs `pai-keeper pause` (`/usr/local/bin/pai-keeper`, [keeper.md](keeper.md), "Named states and the pause"): left as it is, the up voice wakes the lamp to anyone talking and an awake lamp stands, so on lamp-52e6, in a talking office, the arm never rested after the steps (#2818), and a factory is no quieter. Paused, every mood is rest and calls, looks and Expression's requests are dropped, so the body folds once its awake time runs out and holds there, and the voice takes no turn; the pause lives in `/run`, so the lamp's next start is not paused. A pause the keeper cannot say fails step 4 ("the arm is not left at rest"), and a failed self-test pauses nothing. Step 4's stand runs `pai-keeper resume` first, when the keeper is there, so that a second pass in the same power-up can stand the lamp. If an executable keeper refuses `resume`, step 4 fails immediately after that command, before
 starting the body, stopping Expression, sending a mood or running the self-test.
 It cannot turn that refusal into a successful but unchecked head test. This
 adds no wait to the successful path. A key already in place is kept when
@@ -950,7 +950,7 @@ product does it with systemd alone (#811):
 | `pai-setup.service` | at boot, `WantedBy=multi-user.target`, only while `/var/lib/pai-setup/done` is missing and setup's two settings exist | the hotspot and setup's own page until the home's Wi-Fi and the person's settings are saved; then writes the marker, and starts each part `pai.target` wants that is inactive, when the target already runs (setup.md, "The parts a target already up leaves behind") |
 | `pai-setup-done.path` | at boot, `WantedBy=multi-user.target` | starts `pai.target` once the marker exists: the moment setup writes it, and at every later boot. A target already active pulls nothing in again; setup itself starts what it left behind (above) |
 | `pai-body-port.service` | each time the servo port's device appears, `WantedBy=dev-ttyACM0.device`, only once the marker exists | starts `pai-body` again, after a `reset-failed`, only when it had stopped for good after three failed starts in ten minutes (its `StartLimitBurst`): a lamp whose servo port dropped and came back stayed still until a reboot (lamp-8ffc, 20 Nov, #8594). A body running, starting or never started is left alone, and it never runs on a timer, so a port that is there but broken still stops after three tries. Each failed stop's reason is in pai-cloud's exit note (`/run/pai-exits`) |
-| `pai-setup-reset.service` | in the target, after setup | the reset button held 5 s: stops the lamp, wipes, removes the marker, and starts setup again in place with no reboot (#4500; it reboots if that fails, setup.md). Sandboxed (#3710): it writes only its subscriber's socket under `/run/pai-bus` (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`), and hands the reset to `lamp-setup-wipe` through `systemd-run` (the plan's `detach`), which runs outside it. So it needs a plan with `detach`, as every plan a build ships has (the install test checks it): a plan kept by hand without one, which only a keeper-installed lamp can have (`crates/keeper/src/profile.rs`, a hand-changed plan is kept), would reset inside this read-only unit, fail on its journal and restart without wiping; give such a plan the shipped `detach` |
+| `pai-setup-reset.service` | in the target, after setup | the reset button held 5 s: stops the lamp, wipes, removes the marker, and starts setup again in place with no reboot (#4500; it reboots if that fails, setup.md). Sandboxed (#3710): it writes only its subscriber's socket under `/run/pai-bus` (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`), and hands the reset to `pai-setup-wipe` through `systemd-run` (the plan's `detach`), which runs outside it. So it needs a plan with `detach`, as every plan a build ships has (the install test checks it): a plan kept by hand without one, which only a keeper-installed lamp can have (`crates/keeper/src/profile.rs`, a hand-changed plan is kept), would reset inside this read-only unit, fail on its journal and restart without wiping; give such a plan the shipped `detach` |
 | `pai-waking.service` | early at boot, `WantedBy=sysinit.target`, only once the marker exists, and with every start of the voice (`pai-voice.service` wants it and starts after it, #2848) | the waking face until the voice asks for the ring (#1681, [ring-choreography.md](ring-choreography.md), "The waking face"). Sandboxed (#3710): `ProtectSystem=strict` with nothing written but its runtime directory and the ring's `/dev/spidev3.0`, `ProtectHome`, `NoNewPrivileges`; no `PrivateTmp`, which would order it after the /tmp mounts and delay first light |
 
 Setup, its reset and the waking face start the same binary, `/opt/pai/setup/current/pai-setup`.
@@ -1026,9 +1026,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    This covers the local units, drop-ins, known Body calibration and pins
    that the head-pair reader inspects; it does not add a deadline for
    regular-file storage or work in the live touch path.
-2. Makes the users `lampos` (in `audio`, `video`, `dialout`, `i2c` and
+2. Makes the users `pai` (in `audio`, `video`, `dialout`, `i2c` and
    `gpio`, each only if the image has that group, and says which it has
-   not) and `pai-memory` (in `lampos`), unless they are there.
+   not) and `pai-memory` (in `pai`), unless they are there.
 3. Checks that the build carries a binary for every product part, and the
    voice's `pai-turn-end`, before writing anything.
 4. Fills each part's folder, `/opt/pai/<part>/<sha256>/`, under a
@@ -1312,7 +1312,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    (every Harness run of lamp-update has it, so Harness 0.6.72's move of
    `~/.harness` into the XDG folders is skipped, #7906; tasks.md,
    "Harness's home kept in `~/.harness`").
-   - **Why the drop-in** (#1676): `lampos` is created with no home
+   - **Why the drop-in** (#1676): `pai` is created with no home
      (`/nonexistent`), and a user manager looks for user units under its
      `HOME`. Without the drop-in, Harness wrote its unit under
      `/var/lib/pai-tasks/.config/systemd/user` and the manager answered
@@ -1335,7 +1335,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    lampOS is installed on (it refuses without `/var/lib/lampos-update`),
    with no Harness at `/usr/local/bin/harness`, these steps, in order:
    `id -u pai`; `/var/lib/pai-tasks` made `pai`'s own (0700);
-   `/var/lib/pai-tasks/.harness` made by `lampos` (`runuser -u lampos --
+   `/var/lib/pai-tasks/.harness` made by `pai` (`runuser -u pai --
    mkdir -p -m 0700`, #7906: a fresh lamp's installer otherwise picks the
    XDG folders);
    Harness's installer as `pai` with `HOME=/var/lib/pai-tasks`,
@@ -1570,7 +1570,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        After a reached round, Harness there and recorded `installed` with a
        `version` older than the pin's `cli.version` is installed again by
        the same one-shot, the same loopback files and the same hold, as
-       `lampos`, with Harness's home (and so its sign-in) kept. Versions are
+       `pai`, with Harness's home (and so its sign-in) kept. Versions are
        compared as dotted numbers (`0.5.100` is newer than `0.5.39`); a
        version missing or not plain digits and dots is left alone, and an
        equal or newer one too. With the build's own pin the round compares
@@ -1632,7 +1632,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
          Either stop failing, or `id -u` failing first, is "not now" in the
          same way, with `systemctl start pai-tasks.service` (a running one
          is left as it is). A bus that can't be opened counts as in use. Then it keeps the Harness that is there: as
-         `lampos`, the folder of the `cli.js` its launcher runs, the
+         `pai`, the folder of the `cli.js` its launcher runs, the
          launcher, `~/.harness/runtime/current-{node,tmux,grid}` and the
          `~/.local/bin/tmux` link are copied to
          `~/.harness/lampos-upgrade-from`. Runtimes sit in folders named by
@@ -1655,7 +1655,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
          kept `current-node`. Then the installer runs.
        - **Put back on failure:** the installer failing, or `harness
          version` not the pinned one after it, puts the kept copy back (as
-         `lampos`) and records `failed` with `upgrade` and `from_version`,
+         `pai`) and records `failed` with `upgrade` and `from_version`,
          "Harness couldn't be updated, so the lamp keeps the version it
          had."; it is journaled whether `harness version` says the older
          one again, and the kept copy is removed only when it does. A copy
@@ -1889,13 +1889,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      service, no gateway, nothing at boot: Harness starts `hermes` in a
      pane only when a task is sent to it.
    - **In a namespace that shows Hermes only its own folders.** Hermes
-     runs shell commands the model chooses. As plain `lampos` they could
+     runs shell commands the model chooses. As plain `pai` they could
      reach every lamp service run as `pai`: pai-cloud's relay key (its
      systemd credential under `/run/credentials`, and pai-cloud's state
      folder), the camera's grant (the bus's `voice/camera_permit`, which
      turns the camera on; the eyes drop every message there that the
      kernel does not name as from `pai-voice.service` run as root, by its
-     credentials and its pid's cgroup, so a `lampos` process can't open
+     credentials and its pid's cgroup, so a `pai` process can't open
      the camera through it: eyes.md, "When the camera is open"; until
      #10152 the eyes' own `permit.sock`, under the same check) and
      `/var/lib/pai-eyes/people.json` (the face prints),
@@ -1983,7 +1983,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      and, with `LAMP_HERMES_SKILLS` on (the product's default),
      pai-skills' socket folder too (both next).
      Shown on lamp-c0a4 by hand (10 Nov, the earlier deny-list scripts):
-     the key hidden; `umount` refused, nested too. As plain `lampos`, `ls
+     the key hidden; `umount` refused, nested too. As plain `pai`, `ls
      /proc/<pai-cloud pid>/root/run/credentials/pai-cloud.service/`
      lists `account build key`; inside the wrapper's namespaces without
      the PID namespace it is `Permission denied`, but `/proc/<pid>/fd` is
@@ -2036,7 +2036,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      a requested-audio context or authorize and finish requested audio,
      and a call from any other peer is refused while the lamp is private.
      Nothing else under `/run` is shown. The switch is carried in the
-     script's own text, which root writes and `lampos` cannot change; the
+     script's own text, which root writes and `pai` cannot change; the
      script reads no flag. A round passes it to the one-shot in its ask
      (`"skills": true`; an ask without it is off), and the script with the
      other text is Hermes not there as this build puts it, so turning the
@@ -2130,7 +2130,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      only in a run (#6684): nobody is there to answer Hermes's approval
      prompt, and its hardline list still holds. With the switch off, the
      wrapper has no run lines, and its own `unset T HERMES_YOLO_MODE`
-     drops the variable for every start. With `PAI_SKILL_DEFAULT_AGENT=on`
+     drops the variable for every start. With `LAMP_SKILL_DEFAULT_AGENT=on`
      as well, `/usr/local/bin/hermes` is not this wrapper but the one run
      path's, with Hermes's data, and `hermes-ns` is taken out ("One agent
      namespace for every engine", "The one run path"). Inside the namespace `/run` is a fresh empty tmpfs, so no
@@ -2353,7 +2353,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      prepared runtime through the links, with no dependency sync, taking
      the lock and a lease beside the lasting Hermes.
    - **User namespaces checked first:** before anything is made, `pai`
-     must be able to make that namespace: `runuser -u lampos --
+     must be able to make that namespace: `runuser -u pai --
      /usr/bin/unshare --map-root-user --mount --pid --kill-child
      --mount-proc --propagation private /usr/bin/unshare --user --map-user=<uid> --map-group=<gid> true`. It
      failing is `no_userns`, said with the reason, and nothing is
@@ -2385,7 +2385,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      installer stage, the config and the first `hermes --version` run with
      `/var/lib/pai-hermes.new` bind-mounted on `/var/lib/pai-hermes`
      in a mount namespace of their own (`unshare --mount --propagation
-     private`, as root, then `runuser` to `lampos`): every path the tree
+     private`, as root, then `runuser` to `pai`): every path the tree
      holds names `/var/lib/pai-hermes`, where it runs once renamed there.
      Its checkout and `hermes` are checked in the staging folder, and the
      verify is journaled "staged in /var/lib/pai-hermes.new and
@@ -2519,7 +2519,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      carried back out of the new one first, then the new one removed), its
      entry points kept, and the gateway started on it again.
    - **Then, in this order:** the namespace script, then the wrapper (so
-     `lampos` never finds a wrapper before what it runs); any not written,
+     `pai` never finds a wrapper before what it runs); any not written,
      or no `/usr/local/lib/pai` folder, is `entry`. Then, after an
      install that ran the installer, `systemctl try-restart
      pai-tasks.service`: pai-tasks merges Hermes's settings at its start
@@ -2550,7 +2550,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      card's scheduler is `none`, so the idle I/O class has no effect, and the
      install's 2.4 GB of writes (the Python packages above all) took the card.
    - **Taken out:** a failed install takes the wrapper and the namespace
-     script out, the wrapper first, so `lampos` finds no `hermes`. With the
+     script out, the wrapper first, so `pai` finds no `hermes`. With the
      switch off, a reached round that finds either writes the ask with
      `"remove": true` and starts the one-shot, which takes them out with
      the record and runs nothing else. Hermes's folder stays.
@@ -2604,7 +2604,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `/var/lib/pai-hermes.old` left by a failed try is not counted as
      room the install gets back, so their space is taken off the 4 GiB
      like any other file's. Neither check runs when Hermes is already
-     there at the pin in a `lampos` folder (the try only repairs the
+     there at the pin in a `pai` folder (the try only repairs the
      entry points and config then).
    - **Disk on a 16 GB card:** the lampOS image plus Harness and Hermes
      use about 7.0 GB (Hermes's folder about 2.4 GB of it), leaving
@@ -2612,7 +2612,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      its 58 GB card, of which 6.1 GB were test copies, so about 7.0 GB
      for the product.
    - **What the lamp must have:** `git`, `curl` and `bash`, looked for as
-     `lampos` with the install's `PATH`, and `/usr/bin/unshare`, before the
+     `pai` with the install's `PATH`, and `/usr/bin/unshare`, before the
      installer runs (`no_tools` otherwise). Nothing is added to the system
      for them.
    - **The record:** `hermes-install.json` in the records, next to
@@ -2953,7 +2953,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        (pai-openclaw-gateway.service) is not running in its own
        namespaces`. It never runs in a namespace of its own nor in the
        lamp's. A gateway restart ends its panes with its namespace.
-       `PAI_OPENCLAW_GATEWAY=on` set by any other `lampos` caller only gives
+       `PAI_OPENCLAW_GATEWAY=on` set by any other `pai` caller only gives
        that caller namespaces of its own, never a way into the lamp's.
      - The wrapper sets `OPENCLAW_NO_AUTO_UPDATE=1`, so OpenClaw never
        checks for or offers an update of its own: lamp-update's pinned
@@ -2961,7 +2961,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        false`.
 
      So OpenClaw sees only OpenClaw's processes and, though it runs as
-     `lampos` as every lamp service does, can signal none of them. Checked
+     `pai` as every lamp service does, can signal none of them. Checked
      on lamp-c0a4 (11 Nov, 18:2x) from inside a pane's namespaces: `/proc`
      listed 7 processes (the Gateway as pid 1, its workers and the check
      itself; since #8289 pid 1 is `openclaw-ns`'s shell and the Gateway its
@@ -2975,7 +2975,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      Harness never starts or configures one.
      `pai-openclaw-gateway.service` runs `openclaw gateway run` through
      the wrapper as `pai`, on loopback `ws://127.0.0.1:18789`, with the
-     token in `/var/lib/pai-openclaw/gateway-token` (0600 `lampos`),
+     token in `/var/lib/pai-openclaw/gateway-token` (0600 `pai`),
      made once by lamp-update at the install. One Gateway serves every
      pane. Its unit has `Restart=always` (`RestartSec=10`, at most five
      starts in ten minutes) (#8238): OpenClaw answers a change of its
@@ -3095,7 +3095,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `RestrictAddressFamilies`, `ProtectHome` or `ProtectSystem`, and
        hides only pai-control's state and the apps socket folder, so it
        runs as `pai` and reads the token at
-       `/var/lib/pai-openclaw/gateway-token` (0600 `lampos`, in the
+       `/var/lib/pai-openclaw/gateway-token` (0600 `pai`, in the
        0700 `pai` folder) as it is. A test holds all of this
        (`the_product_speaks_to_openclaws_gateway_directly`).
      - It connects as OpenClaw's trusted local backend client
@@ -3127,7 +3127,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      lead's decision): its one gateway has no wrapper started per run
      (OpenClaw 2026.11.2 can't open its state outside its gateway's PID
      namespace), so its wrapper never takes the one run path's per-run
-     form. With the one run path on (`PAI_SKILL_DEFAULT_AGENT=on`, the same
+     form. With the one run path on (`LAMP_SKILL_DEFAULT_AGENT=on`, the same
      switch Hermes's one run path wrapper follows, and nothing else: lamp-update reads no gateway
      runs switch, `openclaw_install::shown`), OpenClaw's install writes
      its wrapper with the gateway mark (`GATEWAY_MARK`, `# lampOS: a
@@ -3171,7 +3171,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      removed and made anew at each pai-control start (no
      `RuntimeDirectoryPreserve`), so a folder bind keeps the old one too, and
      it holds `admin.sock` (the owner's side, 0600 `pai`'s, which the
-     gateway, also `lampos`, could connect to). The first round after this update rewrites the
+     gateway, also `pai`, could connect to). The first round after this update rewrites the
      namespace script and the unit and restarts the gateway once. It also shows the start socket folder
      `/run/pai-skill-start` read-only (pai-tasks makes its
      `start.sock` there; a socket still connects on a read-only mount;
@@ -3284,7 +3284,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      record: an older build's stays `absent` (#9210) and the app is told
      `installed`, its gateway started or not; an install of this build
      that stopped part way leaves `failed` (`interrupted`), told
-     `installed` only with `lamp-openclaw-gateway` active as well
+     `installed` only with `pai-openclaw-gateway` active as well
      (`engines::runs`).
      Before, an older OpenClaw with its gateway running read "Not
      installed" in the app (30 Nov); an `installed` record over a command
@@ -3355,7 +3355,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      install took on a lamp, below).
    - **Where:** `/var/lib/pai-codex` and `/var/lib/pai-claude`
      (`pai`'s, 0700; root writes in them only by descriptor, opened with
-     no link followed, so a link `lampos` planted never redirects it):
+     no link followed, so a link `pai` planted never redirects it):
      `npm/` the tree, `home/` the agent's own
      (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, never shown to the agent as it
      is: see below), `work/` the work root. The wrappers `/usr/local/bin/codex`
@@ -3466,12 +3466,12 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    uninstall`, then `harness stop`, since the uninstall starts the daemon
    again the usual way (`cli/src/lib/serviceCommand.ts`; the verbs read from
    Harness 0.4.17 on lamp-75c9, Nine on #705); then `harness service status
-   --json` and `loginctl disable-linger lampos`; then the manager's `HOME`
+   --json` and `loginctl disable-linger pai`; then the manager's `HOME`
    drop-in removed and `systemctl daemon-reload`; then the record goes, last,
    so a failure keeps it and a later run tries again. Without the record it
    changes nothing; without Harness at `/usr/local/bin/harness` it refuses
    and keeps the record. Harness itself, the sign-in under
-   `/var/lib/pai-tasks/.harness` (a reset's to wipe) and the `lampos`
+   `/var/lib/pai-tasks/.harness` (a reset's to wipe) and the `pai`
    user stay. What Harness still has afterwards, its service or a `harnessd`
    running as `pai` (`pgrep -u pai -f harnessd`), is said with its pid
    and never stopped. An install afterwards sets it up again. The lock never
@@ -3489,7 +3489,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    with `harness-off-check.sh` and `lamp-update` from main
    `e3134347a`): before, the record, the drop-in, linger and the service
    `installed/registered/running`; after `harness-off` (exit 0, "Harness
-   does not start at boot as lampos"), the record and the drop-in gone,
+   does not start at boot as pai"), the record and the drop-in gone,
    linger off, the service `installed:false, registered:false,
    running:false`, and Harness, its link and `.harness` kept; run again,
    "nothing to undo". `harnessd` was gone too, though `harness-off` never
@@ -3636,7 +3636,7 @@ their entry points.
   there is refused, never replaced. `present` says the wrapper and the
   script hold this build's text, the home is there, and the wrapper is the
   `<engine>` `pai`'s login shell finds (`login_finds`: `timeout 5
-  runuser -l lampos -c 'command -v <engine>'`, as Harness looks, nothing
+  runuser -l pai -c 'command -v <engine>'`, as Harness looks, nothing
   found past 5 s: its installer puts
   `~/.local/bin` before `/usr/local/bin`, so an engine's own program there
   would run with no namespace); anything else is the engine missing, and
@@ -3650,11 +3650,11 @@ their entry points.
   OpenClaw's is its own with the gateway mark and data, never the per-run
   form, and takes a skill's run the same way as Hermes, through Harness
   ("OpenClaw on the lamp").
-- **The one run path** (#6685, `PAI_SKILL_DEFAULT_AGENT=on` in
+- **The one run path** (#6685, `LAMP_SKILL_DEFAULT_AGENT=on` in
   lamp-update's own unit or, not set there, its carried switch file
   `/etc/lampOS/update.env` on a product lamp (`switches::update_switches`); on in
-  the product, in that unit, that file and pai-tasks' unit, which reads
-  the same switch). One way to run a skill
+  the product, in that unit and that file. The tasks unit sets
+  `PAI_SKILL_DEFAULT_AGENT=on`). One way to run a skill
   for every agent: every agent's wrapper is one text
   (`wrapper::one_path_text`), Hermes's included, and no agent is named in
   its run path. It is, in order:
@@ -3712,7 +3712,7 @@ their entry points.
   that engine's own home from an installer, matched as `<engine>:<home>`
   (`case $E:$H in "$E":/var/lib/pai-agents/"$E"|hermes:/var/lib/pai-hermes)`,
   so Hermes's home is never another agent's), a folder and not a link
-  (`one_path_home_check`; the list is root's text, `lampos` can change
+  (`one_path_home_check`; the list is root's text, `pai` can change
   neither), and shows it read-write at its own path; the rest (the skills,
   pai-skills' and pai-control's sockets, a run's own network with the
   model bridge, the pushed skills) is as above. With the switch on,
@@ -3750,7 +3750,7 @@ argument, or with no task file or a linked one (#6685 PR 3).
 
 A hand install swaps binaries but not skill folders, so a lamp installed
 that way lacks every product skill added since its install: on 23 Oct
-lamp-06c1 (build 1009) had no `startle`, and lamp-4ace, whose lamp-skills
+lamp-06c1 (build 1009) had no `startle`, and lamp-4ace, whose pai-skills
 runs from its own `--dir`, had no `reminders` where the voice reads it
 (the first builder on #3126, 06:39). The product's update round carries
 them; a hand install runs this as well:
@@ -3851,13 +3851,11 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   printed before, and only when it is `# `, an absolute path with no space
   and a unit's or drop-in's suffix. So a unit's own comment that begins with
   a path (`# /etc/pai/body/lamp.env as …`), or a unit that begins with its
-  own path line (lamp-4ace's `lamp-skills.service`), is read as text and
+  own path line (lamp-4ace's `pai-skills.service`), is read as text and
   compared whole (the reviewer on #1346).
-- `systemctl cat` itself **exits 1 here every time**: `'lampos*'` also
-  matches the implicit `pai.slice`, the two slices' parent, which has no
-  file, and it says `No files found for pai.slice.` on stderr. Save only
-  stdout (`>`), and don't run it under `set -e`. Saved with `2>&1`, the line
-  is read as that notice and nothing more.
+- Save only stdout (`>`). A glob can match an implicit slice without a
+  unit file. In that case `systemctl cat` reports the missing file on
+  stderr and exits with status 1. Check which unit it names.
 - A glob matches only units systemd has loaded: a product unit on disk but
   neither enabled nor pulled in reads `missing on the lamp`. Every product
   unit hangs off `pai.target` today, so a `missing` is a unit install
@@ -4113,7 +4111,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     builder's P2 on #5342):** their lines can hold what a person said, so
     they follow the setup journal's rules (below). No file is kept past 72
     hours from when it was closed: the shutdown's `keep` copies none older,
-    and `link` at boot and every `lamp-journal-setup` run (every 3 minutes)
+    and `link` at boot and every `pai-journal-setup` run (every 3 minutes)
     delete any older, with their links, each with a `pai-journal-keep: a
     kept boot's file is deleted after 72 hours` line; nothing is deleted on
     a clock not yet set. A reset wipes them: both reset plans wipe
@@ -4161,7 +4159,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     every variant, of `MOST_IMAGE`'s 64 (50 used before this one).
   - **Privacy:** only lines the journal already holds, so it follows the
     kept boots' rules: none past 72 hours (`link` at boot and every
-    `lamp-journal-setup` run delete older, `… a fault's kept lines are
+    `pai-journal-setup` run delete older, `… a fault's kept lines are
     deleted after 72 hours`), a reset wipes it (both plans wipe
     `/var/lib/pai-journal`), and the owner's "forget everything" removes
     the folder (`setup_journal.rs`) and leaves `.forgotten-boot`, after
@@ -4227,7 +4225,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     copied then; a redo after that walk ends starts anew.
   - **Its bound:** 24 MB on the eMMC, each file written once, stopping at
     the first that doesn't fit, so what is kept is the setup's start
-    without a gap, with a `lamp-journal-setup:` line saying it is full.
+    without a gap, with a `pai-journal-setup:` line saying it is full.
     That is about 3.5 hours at lamp-4ace's busy rate on 17 Oct, and more
     than 17 hours at lamp-06c1's 1.1 to 1.4 MB an hour (22 Oct). Beside the
     last 2 boots' 10 MB, 34 MB of the eMMC at most. Nothing is added to the
@@ -4261,10 +4259,10 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
 - Which group may read the GPIO chips and the I²C bus on the base image was
   not checked.
 - `pai-surround` was not read beyond its unit, and `pai-records` has two
-  unit texts (lamp-4ace's names `/opt/lampOS/records/`, the crate's
+  unit texts (lamp-4ace's names `/opt/pai/records/`, the crate's
   `/opt/pai/bin/`), while `deploy/units/README.md` says it has no unit on
   any lamp.
-- `lamp-skills` (#811, from lamp-06c1): installed with every product skill
+- `pai-skills` (#811, from lamp-06c1): installed with every product skill
   (since 19 October) and the voice's say service (`PAI_SAY=on`, its socket
   in the group `pai`), Welcome back the lamp's one hello (the voice's
   own removed, #2825), its reminders and task news waiting for their

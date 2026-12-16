@@ -1,5 +1,7 @@
 # Phát chuyển động (Motion Playback)
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Recording servo trong `hal/recordings/` được biến thành chuyển động như thế nào.
 Source: `hal/drivers/motors/animation_service.py`, còn luật tính nhịp nằm ở
 `hal/drivers/motors/recording_timing.py`.
@@ -129,7 +131,7 @@ của mọi khớp ở 20 Hz (`hal/drivers/motors/overload.py`).
 Frame recording gửi trong lúc goal bị chặn sẽ bị bỏ, không xếp hàng lại. Ngưỡng
 (`contact.load`/`hold_s`/`pause_s`, `load`, `hold_s`, `retry_s`, `torque_limit`) do
 device quản lý trong `robots/lamp/servo_overload.json`; hành vi đầy đủ nằm ở phần
-fail-safe của [`docs/vi/safety_vi.md`](../../../../docs/vi/safety_vi.md).
+fail-safe của [`docs/vi/safety_vi.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/safety_vi.md).
 
 ## Giữ tư thế sau aim
 

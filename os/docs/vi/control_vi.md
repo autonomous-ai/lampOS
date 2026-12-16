@@ -5,9 +5,8 @@ khác nhau, bản tiếng Anh đúng. Các thông điệp nằm trong
 [control.schema.json](../control.schema.json) (JSON Schema 2020-12), và các SDK
 được sinh ra từ đó.
 
-**Chưa được xây dựng.** Hôm nay chưa có phần nào phục vụ giao thức này.
-`pai-control` là phần sẽ làm việc đó, tắt cho đến khi chủ đèn bật quyền truy
-cập cho nhà phát triển trong ứng dụng.
+`pai-control` phục vụ giao thức này. Chủ đèn bật quyền truy cập cho nhà
+phát triển trong ứng dụng để cho phép kết nối từ máy tính.
 
 Khi `PAI_CONTROL` không bật, `pai-control` vẫn
 chạy nhưng không có cửa: không lắng nghe TCP, không TLS, không ghép đôi. Nó

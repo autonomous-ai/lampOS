@@ -1,5 +1,7 @@
 # Gợi Ý Nhạc Chủ Động (Music Suggestion)
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 > Lamp chủ động gợi ý nhạc phù hợp với mood của người dùng — **không auto-play**, chỉ gợi ý bằng giọng nói và chờ xác nhận.
 >
 > Bản tiếng Anh: [../music-suggestion.md](../music-suggestion.md)

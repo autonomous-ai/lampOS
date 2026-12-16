@@ -260,6 +260,22 @@ impl<'a> Graph<'a> {
         Ok(())
     }
 
+    fn needs_accounts(&self) -> bool {
+        self.actions.iter().any(|(_, action)| {
+            let Action::File(text) = action else {
+                return false;
+            };
+            text.lines()
+                .filter_map(|line| line.split_once('='))
+                .any(|(key, value)| {
+                    matches!(key.trim(), "User" | "Group" | "SupplementaryGroups")
+                        && value
+                            .split_whitespace()
+                            .any(|v| matches!(v, "pai" | "pai-memory"))
+                })
+        })
+    }
+
     /// The caller journals this graph before preparing it. On error keep the
     /// barrier up until the old graph and private data have both returned.
     pub fn prepare(
@@ -272,6 +288,9 @@ impl<'a> Graph<'a> {
         self.fence.prepare(reserve, manager)?;
         self.stage(approved)?;
         self.stage_sdk()?;
+        if self.needs_accounts() {
+            self.fence.switch_accounts()?;
+        }
         self.replay(true, || Ok(()))?;
         manager.reload()
     }
@@ -282,6 +301,9 @@ impl<'a> Graph<'a> {
         }
         if !forward && self.fence.cancel_before_copy(manager).is_ok() {
             return Ok(());
+        }
+        if forward && self.needs_accounts() {
+            self.fence.require_accounts()?;
         }
         if self.fence.check_direction(forward)?.is_some() {
             if forward {

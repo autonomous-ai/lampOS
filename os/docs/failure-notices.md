@@ -1,5 +1,7 @@
 # Spoken failure notices
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Scope: `crates/audio/src/notice.rs`, the `pai-audio notices` check, and the
 optional same-owner integration in `pai-voice`. The loader plays nothing by
 itself. Live playback requires explicit configuration and a still-valid owned
@@ -507,7 +509,7 @@ cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -
 cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --lib fixture_provider:: -- --test-threads=1
 cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-audio --test it notice:: -- --test-threads=1
 cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --test it -- process:: privacy_state:: --test-threads=1
-cargo build --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --bin lamp-voice
+cargo build --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --bin pai-voice
 ```
 
 The 407-file source manifest is

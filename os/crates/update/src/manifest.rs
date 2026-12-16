@@ -134,7 +134,7 @@ pub const RESET_PLAN: &str = "/etc/pai/setup/reset-plan.json";
 /// up to date after a lamp ships. Not V1's HAL (`/opt/hal`, the LED boot
 /// units, `hal.service`'s drop-in), and never a drop-in a lamp or a person
 /// made: only these paths.
-const LEGACY_IMAGE_FILES: &[&str] = &[
+pub(crate) const LEGACY_IMAGE_FILES: &[&str] = &[
     "/etc/asound.conf",
     "/etc/default/orangepi-ramlog",
     "/etc/systemd/system/lamp-cmedia-speaker.service",
@@ -183,6 +183,15 @@ pub const JOURNAL_FILES: &[&str] = &[
     "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf",
     "/usr/local/libexec/pai-journal-keep",
 ];
+// Called only after checking all image paths against one generation.
+pub(crate) fn journal_file(path: &str) -> bool {
+    JOURNAL_FILES.contains(&path)
+        || matches!(
+            path,
+            "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf"
+                | "/usr/local/libexec/lamp-journal-keep"
+        )
+}
 /// At most this many of the image's files in one build, all variants.
 pub const MOST_IMAGE: usize = 64;
 /// At most this many SHA-256s the image has shipped, for one file.
@@ -408,7 +417,7 @@ pub fn check_image(image: &[ImageFile]) -> Result<(), Refused> {
     check_image_in(image, IMAGE_FILES)
 }
 
-fn check_image_in(image: &[ImageFile], allowed: &[&str]) -> Result<(), Refused> {
+pub(crate) fn check_image_in(image: &[ImageFile], allowed: &[&str]) -> Result<(), Refused> {
     if image.len() > MOST_IMAGE {
         return Err(refused(format!(
             "more than {MOST_IMAGE} of the image's files"
@@ -510,7 +519,7 @@ pub fn is_setting_path(path: &str) -> bool {
 
 // Reading a signed release of the other generation does not give the
 // settings writer permission to write either tree interchangeably.
-fn setting_path(path: &str, renamed: bool) -> bool {
+pub(crate) fn setting_path(path: &str, renamed: bool) -> bool {
     let (files, folders) = setting_paths(renamed);
     if files.contains(&path) {
         return true;
@@ -530,13 +539,30 @@ fn setting_path(path: &str, renamed: bool) -> bool {
         })
 }
 
+/// Read-only captures have no signed release yet. Require the complete
+/// selection to fit a single generation. This never authorizes a write.
+pub(crate) fn captured_layout<'a>(paths: impl IntoIterator<Item = &'a str>) -> Option<bool> {
+    let (mut old, mut new) = (true, true);
+    for path in paths {
+        if path.len() >= 512 {
+            return None;
+        }
+        old &= setting_path(path, false);
+        new &= setting_path(path, true);
+        if !old && !new {
+            return None;
+        }
+    }
+    Some(new)
+}
+
 /// Each setting checked: a path it may have, once; its text with its
 /// SHA-256 and a mode it may have, or `removed` with neither.
 pub fn check_settings(settings: &[Setting]) -> Result<(), Refused> {
     check_settings_in(settings, true)
 }
 
-fn check_settings_in(settings: &[Setting], renamed: bool) -> Result<(), Refused> {
+pub(crate) fn check_settings_in(settings: &[Setting], renamed: bool) -> Result<(), Refused> {
     if settings.len() > MOST_SETTINGS {
         return Err(refused(format!("more than {MOST_SETTINGS} settings")));
     }
@@ -569,7 +595,7 @@ pub fn check_reset_plan(plan: &Setting) -> Result<(), Refused> {
     check_reset_plan_at(plan, RESET_PLAN)
 }
 
-fn check_reset_plan_at(plan: &Setting, expected: &str) -> Result<(), Refused> {
+pub(crate) fn check_reset_plan_at(plan: &Setting, expected: &str) -> Result<(), Refused> {
     if plan.path != expected {
         return Err(refused(format!(
             "{:?} is not the reset plan's path, {expected}",

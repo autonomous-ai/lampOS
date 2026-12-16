@@ -1,5 +1,7 @@
 # The voice and character the owner chooses
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Issue #5394. The owner picks the lamp's voice and writes a few words about
 its character in the app; the app sends them down to the lamp, and the lamp
 speaks in that voice and takes those words into its character. Off unless

@@ -102,7 +102,7 @@ impl Lamp {
         for folder in [
             "etc/systemd/system",
             "usr/local/bin",
-            "usr/local/lib/lampos",
+            "usr/local/lib/pai",
             "var/lib/lampos-update",
         ] {
             fs::create_dir_all(root.path().join(folder)).unwrap();
@@ -133,11 +133,11 @@ impl Lamp {
         on(self.root(), path)
     }
     fn harness_there(&self) {
-        let bin = self.at("/var/lib/lampos-tasks/.local/bin");
+        let bin = self.at("/var/lib/pai-tasks/.local/bin");
         fs::create_dir_all(&bin).unwrap();
         fs::write(bin.join("harness"), "").unwrap();
         symlink(
-            "/var/lib/lampos-tasks/.local/bin/harness",
+            "/var/lib/pai-tasks/.local/bin/harness",
             self.at("/usr/local/bin/harness"),
         )
         .unwrap();
@@ -193,7 +193,7 @@ fn put_hermes_in(root: &Path, place: &str, commit: &str) {
 }
 
 /// Where a pin bump stages the new Hermes, beside [`PLACE`].
-const STAGED: &str = "/var/lib/lampos-hermes.new";
+const STAGED: &str = "/var/lib/pai-hermes.new";
 
 /// The test's own ids, which stand in for `lampos`'s: the folders it makes
 /// are its own, as `lampos`'s are on a lamp.
@@ -225,8 +225,8 @@ struct Runs {
     gateway: &'static str,
     /// The checkout's commit at each `systemctl stop`, read as it runs.
     at_stop: Rc<RefCell<Vec<Option<String>>>>,
-    /// lamp-tasks' `ActiveState`; `active`, its try-restart merges
-    /// Hermes's settings into [`PLACE`]'s config, as lamp-tasks does at its
+    /// pai-tasks' `ActiveState`; `active`, its try-restart merges
+    /// Hermes's settings into [`PLACE`]'s config, as pai-tasks does at its
     /// start.
     tasks: &'static str,
 }
@@ -253,7 +253,7 @@ impl Runs {
             let line = argv.join(" ");
             self.log.borrow_mut().push(line.clone());
             let (uid, gid) = own_ids();
-            if line == "id -g lampos" {
+            if line == "id -g pai" {
                 Ok(format!("{gid}\n"))
             } else if argv[0] == "id" {
                 Ok(format!("{uid}\n"))
@@ -283,9 +283,9 @@ impl Runs {
                 self.df.clone()
             } else if line == gateway_state_line() {
                 Ok(format!("{}\n", self.gateway))
-            } else if line == "systemctl show -p ActiveState --value -- lamp-tasks.service" {
+            } else if line == "systemctl show -p ActiveState --value -- pai-tasks.service" {
                 Ok(format!("{}\n", self.tasks))
-            } else if line == "systemctl try-restart lamp-tasks.service" {
+            } else if line == "systemctl try-restart pai-tasks.service" {
                 if self.tasks == "active" {
                     let config = on(&self.root, &format!("{HERMES_HOME}/config.yaml"));
                     let mut text = fs::read_to_string(&config).unwrap_or_default();
@@ -345,7 +345,7 @@ fn gateway_lines(runs: &Runs) -> Vec<String> {
 fn gateway_enabled(lamp: &Lamp) {
     let wants = lamp.at(crate::hermes_gateway::WANTS);
     fs::create_dir_all(wants.parent().unwrap()).unwrap();
-    symlink("/etc/systemd/system/lamp-hermes-gateway.service", wants).unwrap();
+    symlink("/etc/systemd/system/pai-hermes-gateway.service", wants).unwrap();
 }
 
 fn df(available_kb: u64) -> String {
@@ -414,8 +414,8 @@ fn mode(path: &Path) -> u32 {
     fs::metadata(path).unwrap().mode() & 0o7777
 }
 
-const AS_LAMPOS: &str = "runuser -u lampos -- env HOME=/var/lib/lampos-hermes \
-     HERMES_HOME=/var/lib/lampos-hermes/.hermes PATH=/usr/bin:/bin SHELL=/bin/sh ";
+const AS_LAMPOS: &str = "runuser -u pai -- env HOME=/var/lib/pai-hermes \
+     HERMES_HOME=/var/lib/pai-hermes/.hermes PATH=/usr/bin:/bin SHELL=/bin/sh ";
 
 /// `serve` with Hermes off takes an earlier record and ask away.
 #[test]
@@ -450,7 +450,7 @@ fn serve_with_hermes_off_takes_an_earlier_record_and_ask_away() {
 /// the space, makes Hermes's folder `lampos`'s 0700, runs the checked
 /// installer as `lampos` stage by stage with the pinned commit, sets
 /// Hermes's config, runs it once, and only then writes the namespace
-/// script and the wrapper, root's, 0755; lamp-tasks is started again if it
+/// script and the wrapper, root's, 0755; pai-tasks is started again if it
 /// runs. No user, group, sudo or service is made.
 #[test]
 fn on_with_harness_there_installs_the_pinned_hermes_as_lampos() {
@@ -486,11 +486,11 @@ fn on_with_harness_there_installs_the_pinned_hermes_as_lampos() {
     at(&format!("{AS_LAMPOS}sh -c command -v bash"));
     at("test -x /usr/bin/unshare");
     let userns = at(&format!(
-        "runuser -u lampos -- /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private \
+        "runuser -u pai -- /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private \
          /usr/bin/unshare --user --map-user={uid} --map-group={gid} true"
     ));
     let df = at("df -Pk /var/lib");
-    let folder = at("install -d -o lampos -g lampos -m 0700 /var/lib/lampos-hermes");
+    let folder = at("install -d -o pai -g pai -m 0700 /var/lib/pai-hermes");
     let first_stage = lines
         .iter()
         .position(|line| line.contains(INSTALLER_FILE))
@@ -519,7 +519,7 @@ fn on_with_harness_there_installs_the_pinned_hermes_as_lampos() {
     }
     let runs_once = at(&format!("{AS_LAMPOS}{HERMES} --version"));
     assert!(runs_once > last);
-    assert!(at("systemctl try-restart lamp-tasks.service") > runs_once);
+    assert!(at("systemctl try-restart pai-tasks.service") > runs_once);
     for line in &lines {
         for no in [
             "useradd", "usermod", "groupadd", "sudo", "visudo", "apt", "gateway",
@@ -554,7 +554,7 @@ fn on_with_harness_there_installs_the_pinned_hermes_as_lampos() {
     // the build's own lampos SDK (#6507, one folder, no staging left beside)
     // and the file Hermes's terminal sources for a run's SDK path (#6684).
     assert_eq!(
-        names("/usr/local/lib/lampos"),
+        names("/usr/local/lib/pai"),
         ["hermes-ns", "hermes-run-env.sh", "ns-bin", "sdk-python"]
     );
     assert_eq!(names(agent_ns::BIN), ["harness"]);
@@ -599,7 +599,7 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     let printer = folder.path().join("unshare");
     fs::write(
         &printer,
-        "#!/bin/sh\necho \"token=$LAMP_HERMES_TOKEN home=$HERMES_HOME ids=$LAMP_NS_UID:$LAMP_NS_GID\"\necho \"args: $*\"\n",
+        "#!/bin/sh\necho \"token=$PAI_HERMES_TOKEN home=$HERMES_HOME ids=$PAI_NS_UID:$PAI_NS_GID\"\necho \"args: $*\"\n",
     )
     .unwrap();
     fs::set_permissions(&printer, fs::Permissions::from_mode(0o755)).unwrap();
@@ -639,13 +639,13 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     )));
 }
 
-/// Hermes shares `lampos`'s uid with lamp-cloud, so with the lamp's
-/// `/proc` it could open lamp-cloud's `/proc/<pid>/root` (its credentials
+/// Hermes shares `lampos`'s uid with pai-cloud, so with the lamp's
+/// `/proc` it could open pai-cloud's `/proc/<pid>/root` (its credentials
 /// there), `environ` and `fd` (Thirteen's P1 on #6093). The wrapper gives
 /// it a PID namespace of its own (`--pid`), forks into it with the wrapper
 /// its parent (`--kill-child`: killing the wrapper kills Hermes) and
 /// mounts that namespace's own `/proc` (`--mount-proc`), so no lamp
-/// process is visible. On lamp-c0a4 on 10 Nov the lamp-cloud pid did not
+/// process is visible. On lamp-c0a4 on 10 Nov the pai-cloud pid did not
 /// exist there and three processes were visible.
 #[test]
 fn the_wrapper_gives_hermes_its_own_pid_namespace_and_proc() {
@@ -713,8 +713,8 @@ fn the_namespace_script_shows_only_what_is_allowed_and_refuses_outside_its_names
     .unwrap();
     let out = std::process::Command::new("/bin/sh")
         .arg(&script)
-        .env("LAMP_NS_UID", "990")
-        .env("LAMP_NS_GID", "990")
+        .env("PAI_NS_UID", "990")
+        .env("PAI_NS_GID", "990")
         .output()
         .unwrap();
     if !Path::new("/proc/self/uid_map").exists() {
@@ -774,7 +774,7 @@ fn the_namespace_script_hides_the_devices_and_gives_hermes_its_own_tmp() {
 /// product unit run as `lampos`, and every folder the lamp's tmpfiles make
 /// `lampos`'s, is under one of [`OVERLAID`] and inside none of
 /// [`ALLOWED`], so a new service is hidden from Hermes with no change
-/// here. A service folder above an allowed one (lamp-tasks' state folder,
+/// here. A service folder above an allowed one (pai-tasks' state folder,
 /// above [`WORK`]) shows Hermes only the empty read-only folders down to
 /// it. Hermes's own folder, its work folder and the skills are shown.
 #[test]
@@ -788,7 +788,7 @@ fn no_lampos_service_folder_is_visible_to_hermes() {
         }
         let text = fs::read_to_string(&path).unwrap();
         let lines: Vec<&str> = text.lines().map(str::trim).collect();
-        if !lines.contains(&"User=lampos") {
+        if !lines.contains(&"User=pai") {
             continue;
         }
         for line in lines {
@@ -811,26 +811,26 @@ fn no_lampos_service_folder_is_visible_to_hermes() {
             }
         }
     }
-    let tmpfiles = fs::read_to_string(product.join("lampos.conf")).unwrap();
+    let tmpfiles = fs::read_to_string(product.join("pai.conf")).unwrap();
     for line in tmpfiles.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
         if words.len() >= 5
             && !line.starts_with('#')
-            && (words[3] == "lampos" || words[4] == "lampos")
+            && (words[3] == "pai" || words[4] == "pai")
         {
             folders.push(words[1].to_owned());
         }
     }
     for wanted in [
-        "/run/lampos-eyes",
+        "/run/pai-eyes",
         // Spelled in two: the voice's reset census keeps the faces
         // folder's whole name to the reset.
-        concat!("/var/lib/", "lampos-eyes"),
-        "/run/lampos-body",
-        "/var/lib/lampos-tasks",
-        "/var/lib/lampos-cloud",
-        "/run/lampos-bus",
-        "/run/lampos-photos",
+        concat!("/var/lib/", "pai-eyes"),
+        "/run/pai-body",
+        "/var/lib/pai-tasks",
+        "/var/lib/pai-cloud",
+        "/run/pai-bus",
+        "/run/pai-photos",
         SKILLS_SOCKET,
     ] {
         assert!(folders.iter().any(|f| f == wanted), "{wanted} not read");
@@ -855,9 +855,9 @@ fn no_lampos_service_folder_is_visible_to_hermes() {
     }
     assert!(!under(TOKEN, PLACE) && !under(TOKEN, WORK) && !under(TOKEN, SKILLS));
     // The skills switch off (the default): the script names no folder
-    // under /run but resolv.conf's, so lamp-skills' is hidden as any is.
+    // under /run but resolv.conf's, so pai-skills' is hidden as any is.
     assert!(!NS_TEXT.contains(SKILLS_SOCKET));
-    // On (#6128): exactly one lamp service folder is shown, lamp-skills'
+    // On (#6128): exactly one lamp service folder is shown, pai-skills'
     // tools folder, and nothing beside or above it under /run.
     let on = ns_text(true, false);
     let mut named: Vec<&String> = folders
@@ -879,7 +879,7 @@ fn no_lampos_service_folder_is_visible_to_hermes() {
     }
     assert!(under(SKILLS_SOCKET, "/run"));
     // The tasks switch on (#6306): no lamp service folder is shown whole,
-    // only lamp-control's one socket file.
+    // only pai-control's one socket file.
     let tasks = ns_text(false, true);
     assert!(
         !folders
@@ -933,7 +933,7 @@ fn with_the_tasks_switch_on_a_net_run_shows_the_bridge_and_starts_the_relay() {
 /// remounts it read-only with the flags it had, and removes its staging
 /// folder; each of those steps failing ends it before Hermes runs. Nothing
 /// else under `/run` but `resolv.conf` is put back. With no skills' socket
-/// folder (no lamp-skills), it is skipped and Hermes still runs.
+/// folder (no pai-skills), it is skipped and Hermes still runs.
 #[test]
 fn with_the_skills_switch_on_the_namespace_script_shows_the_skills_socket_read_only() {
     stages_the_allowed_and_stops_at_any_failing_step(SKILLS_ON, false);
@@ -985,7 +985,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
     for made in [
         WORK,
         SKILLS,
-        "/etc/lampOS",
+        "/etc/pai",
         "/dev/shm",
         "/run/systemd/resolve",
         SKILLS_SOCKET,
@@ -996,13 +996,13 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
     let pushed = at(PUSHED);
     fs::write(&resolv, "nameserver 127.0.0.53\n").unwrap();
     let control = at(CONTROL_SOCKET);
-    let control_folder = at("/run/lampos-control");
+    let control_folder = at("/run/pai-control");
     fs::create_dir_all(&control_folder).unwrap();
     let _control = std::os::unix::net::UnixListener::bind(&control).unwrap();
     let _admin =
         std::os::unix::net::UnixListener::bind(format!("{control_folder}/admin.sock")).unwrap();
     let bridge = at(MODEL_SOCKET);
-    let bridge_folder = at("/run/lampos-tasks");
+    let bridge_folder = at("/run/pai-tasks");
     fs::create_dir_all(&bridge_folder).unwrap();
     let _bridge = std::os::unix::net::UnixListener::bind(&bridge).unwrap();
     let uid_map = folder.path().join("uid_map");
@@ -1026,7 +1026,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
     let moved = [
         "/var/tmp",
         "/var/lib",
-        "/etc/lampOS",
+        "/etc/pai",
         "/etc/resolv.conf",
         "/dev/shm",
         "/tmp",
@@ -1055,8 +1055,8 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
             .env("FAIL_ON", fail_on)
             .env("RESOLV", &resolv)
             .env("HOME", "/somewhere-else")
-            .env("LAMP_NS_UID", "996")
-            .env("LAMP_NS_GID", "994")
+            .env("PAI_NS_UID", "996")
+            .env("PAI_NS_GID", "994")
             .env(NET_ENV, if net { "run" } else { "" })
             .output()
             .unwrap();
@@ -1118,7 +1118,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         )),
         Some(format!(
             "mount -t tmpfs -o size=4k,mode=0555,nosuid,nodev,noexec none {}",
-            at("/etc/lampOS")
+            at("/etc/pai")
         )),
         Some(format!("mount --move {stage}/h {}", at(PLACE))),
         Some(format!("mount --move {stage}/w {}", at(WORK))),
@@ -1173,7 +1173,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         )),
         Some(format!(
             "mount -o remount,bind,ro,nosuid,nodev,noexec {}",
-            at("/etc/lampOS")
+            at("/etc/pai")
         )),
         when_net("ip link set lo up".to_owned()),
         when_net(format!(
@@ -1196,7 +1196,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         );
     }
     if !tasks {
-        // Off: nothing of lamp-control's folder, there on this root, is
+        // Off: nothing of pai-control's folder, there on this root, is
         // named, so it stays under the empty /run.
         assert!(
             !lines.iter().any(|line| line.contains(&control_folder)),
@@ -1220,7 +1220,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
             "{lines:#?}"
         );
     }
-    // Never lamp-control's owner socket, either way.
+    // Never pai-control's owner socket, either way.
     assert!(
         !lines.iter().any(|line| line.contains("admin.sock")),
         "{lines:#?}"
@@ -1246,8 +1246,8 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         allowed.iter().map(String::as_str).collect::<Vec<_>>()
     );
     if !skills && !tasks && !net {
-        let facts = at("/etc/lampOS/robot.toml");
-        let words = at("/etc/lampOS/ROBOT.md");
+        let facts = at("/etc/pai/robot.toml");
+        let words = at("/etc/pai/ROBOT.md");
         fs::write(&facts, "id='robot'").unwrap();
         let (partial, _) = run("");
         assert!(!partial.status.success());
@@ -1257,7 +1257,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         let index = |step: &str| paired.iter().position(|line| line == step).unwrap();
         let overlay = index(&format!(
             "mount -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none {}",
-            at("/etc/lampOS")
+            at("/etc/pai")
         ));
         for (name, path) in [("robot.toml", &facts), ("ROBOT.md", &words)] {
             let bind = index(&format!("mount --bind {path} {stage}/{name}"));
@@ -1289,7 +1289,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         format!("--bind {resolv}"),
         format!("none {}", at("/run")),
         format!("none {}", at("/var/lib")),
-        format!("none {}", at("/etc/lampOS")),
+        format!("none {}", at("/etc/pai")),
         format!("mount --move {stage}/h"),
         format!("mount --move {stage}/w"),
         format!("mount --move {stage}/k"),
@@ -1299,7 +1299,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         "rmdir".to_owned(),
         format!("remount,bind,ro,nosuid,nodev,noexec {}", at("/run")),
         format!("remount,bind,ro,nosuid,nodev,noexec {}", at("/var/lib")),
-        format!("remount,bind,ro,nosuid,nodev,noexec {}", at("/etc/lampOS")),
+        format!("remount,bind,ro,nosuid,nodev,noexec {}", at("/etc/pai")),
     ];
     let control_steps = [
         format!("touch {stage}/l"),
@@ -1362,7 +1362,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         assert!(out.status.success(), "{lines:#?}");
         assert!(lines.iter().any(|line| line.ends_with(" chat -q a b")));
         // Fail closed: no `ip` to bring `lo` up, or no bridge socket (the
-        // switch off in lamp-tasks), and Hermes never runs.
+        // switch off in pai-tasks), and Hermes never runs.
         let ip = stubs.join("ip");
         fs::rename(&ip, stubs.join("ip.gone")).unwrap();
         let (out, lines) = run("");
@@ -1389,8 +1389,8 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
         fs::create_dir_all(&pushed).unwrap();
     }
     if tasks {
-        // A lamp with no control socket (lamp-control not serving): skipped,
-        // and Hermes still runs, with nothing of lamp-control's shown.
+        // A lamp with no control socket (pai-control not serving): skipped,
+        // and Hermes still runs, with nothing of pai-control's shown.
         fs::remove_file(&control).unwrap();
         let (out, lines) = run("");
         assert!(out.status.success(), "{out:?}");
@@ -1403,7 +1403,7 @@ fn stages_the_allowed_and_stops_at_any_failing_step(shown: Shown, net: bool) {
     if !skills {
         return;
     }
-    // A lamp with no skills' socket folder (no lamp-skills): skipped, and
+    // A lamp with no skills' socket folder (no pai-skills): skipped, and
     // Hermes still runs; nothing else under /run but resolv.conf is shown.
     fs::remove_dir_all(&socket).unwrap();
     let (out, lines) = run("");
@@ -1760,7 +1760,7 @@ fn a_config_not_set_is_config_and_leaves_no_entry_point() {
 fn no_folder_for_the_namespace_script_is_entry() {
     let lamp = Lamp::new();
     lamp.ask();
-    fs::remove_dir(lamp.at("/usr/local/lib/lampos")).unwrap();
+    fs::remove_dir(lamp.at("/usr/local/lib/pai")).unwrap();
     let runs = Runs::new(&lamp);
     assert_eq!(
         install(&lamp, &runs, 5).unwrap().error.as_deref(),
@@ -1947,8 +1947,8 @@ fn a_pin_bump_stops_the_gateway_only_after_the_staged_hermes_is_verified() {
     assert_eq!(*runs.at_stop.borrow(), [Some(OTHER.to_owned())]);
 }
 
-/// lamp-tasks merges Hermes's settings (the forwarder as its provider, the
-/// skills) into the new Hermes's config at its start: a running lamp-tasks
+/// pai-tasks merges Hermes's settings (the forwarder as its provider, the
+/// skills) into the new Hermes's config at its start: a running pai-tasks
 /// is started again and its merge waited for before the gateway is, so the
 /// gateway starts with the lamp's provider.
 #[test]
@@ -1966,7 +1966,7 @@ fn the_gateway_starts_again_only_after_lamp_tasks_merged_its_settings() {
     assert_eq!(said.install, "installed", "{said:?}");
     let lines = runs.lines();
     let at = |what: &str| lines.iter().position(|line| line == what);
-    let restart = at("systemctl try-restart lamp-tasks.service").expect("lamp-tasks restarted");
+    let restart = at("systemctl try-restart pai-tasks.service").expect("pai-tasks restarted");
     let start = at(&format!("systemctl start {}", crate::hermes_gateway::UNIT))
         .expect("the gateway started");
     assert!(restart < start, "{lines:#?}");
@@ -2115,7 +2115,7 @@ fn a_failed_pin_bump_puts_the_old_hermes_back_and_starts_the_gateway() {
     put_state(&lamp, PLACE);
     fs::write(lamp.at(&format!("{HERMES_HOME}/config.yaml")), "old: 1\n").unwrap();
     fs::write(lamp.at(WRAPPER), "#!/bin/sh\nexec old\n").unwrap();
-    fs::remove_dir(lamp.at("/usr/local/lib/lampos")).unwrap();
+    fs::remove_dir(lamp.at("/usr/local/lib/pai")).unwrap();
     gateway_enabled(&lamp);
     lamp.ask();
     let runs = Runs {
@@ -2352,7 +2352,7 @@ fn a_same_commit_reinstall_runs_nothing_on_the_gateway() {
 
 /// Hermes at the pin with an older build's wrapper: no stage runs again;
 /// its config is set, it is run once, and the entry points written anew.
-/// lamp-tasks is not started again.
+/// pai-tasks is not started again.
 #[test]
 fn an_older_wrapper_over_the_pinned_hermes_is_written_anew_with_no_install() {
     let lamp = Lamp::new();
@@ -2532,10 +2532,10 @@ fn the_built_in_installer_is_the_pinned_one_and_takes_the_pin() {
 fn a_hermes_stage_gets_the_installers_bound() {
     let argv = |line: &str| line.split(' ').map(str::to_owned).collect::<Vec<_>>();
     assert!(install::runs_installer(&argv(
-        "runuser -u lampos -- env bash /tmp/x/hermes-install.sh --stage venv"
+        "runuser -u pai -- env bash /tmp/x/hermes-install.sh --stage venv"
     )));
     assert!(!install::runs_installer(&argv(
-        "runuser -u lampos -- env /var/lib/lampos-hermes/.local/bin/hermes --version"
+        "runuser -u pai -- env /var/lib/pai-hermes/.local/bin/hermes --version"
     )));
     assert!(!install::runs_installer(&argv(
         "cat /tmp/x/hermes-install.sh"
@@ -2543,11 +2543,11 @@ fn a_hermes_stage_gets_the_installers_bound() {
 }
 
 /// The one-shot's unit may write `/usr/local/bin` and, when it is there,
-/// `/usr/local/lib/lampos`; no more of the system, `/etc` not at all.
+/// `/usr/local/lib/pai`; no more of the system, `/etc` not at all.
 #[test]
 fn the_one_shot_may_write_only_where_the_entry_points_go() {
     let lines: Vec<&str> = harness_install::TEXT.lines().collect();
-    assert!(lines.contains(&"ReadWritePaths=/usr/local/bin -/usr/local/lib/lampos"));
+    assert!(lines.contains(&"ReadWritePaths=/usr/local/bin -/usr/local/lib/pai"));
     assert!(lines.contains(&"Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin"));
     assert!(lines.contains(&"ProtectSystem=full"));
     assert!(lines.contains(&"TimeoutStartSec=3600"));
@@ -2558,7 +2558,7 @@ fn the_one_shot_may_write_only_where_the_entry_points_go() {
     );
     assert_eq!(
         Path::new(NS).parent(),
-        Some(Path::new("/usr/local/lib/lampos"))
+        Some(Path::new("/usr/local/lib/pai"))
     );
 }
 
@@ -2595,7 +2595,7 @@ fn too_little_free_space_is_no_space_and_nothing_is_made() {
 }
 
 /// The product units turn the lamp's Hermes on for voice work (#5978, the
-/// first builder's (a), 11 Nov): lamp-tasks has `--engines-from-machines`,
+/// first builder's (a), 11 Nov): pai-tasks has `--engines-from-machines`,
 /// without which the lamp's own Hermes is never looked for; neither unit
 /// names Hermes's folder.
 #[test]
@@ -2605,9 +2605,9 @@ fn the_product_units_turn_the_lamps_hermes_on_for_voice_work() {
     let serve = tasks
         .lines()
         .find(|line| line.starts_with("ExecStart="))
-        .expect("lamp-tasks' ExecStart");
+        .expect("pai-tasks' ExecStart");
     assert!(serve.contains(" --engines-from-machines "), "{serve}");
-    assert!(!cloud.contains("lampos-hermes"));
+    assert!(!cloud.contains("pai-hermes"));
     // The skills switch (#6128): named by no product unit at all, so it is
     // lamp-update's build default, on on a product lamp.
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
@@ -2697,7 +2697,7 @@ fn no_product_file_sets_the_removed_tasks_switch() {
             assert!(
                 !text
                     .lines()
-                    .any(|line| line.contains(concat!("LAMP_SKILL_", "TASKS="))),
+                    .any(|line| line.contains(concat!("PAI_SKILL_", "TASKS="))),
                 "{}",
                 path.display()
             );
@@ -2706,25 +2706,25 @@ fn no_product_file_sets_the_removed_tasks_switch() {
 }
 
 /// A made skill's code of its own (#6307, the last part of #6071) is on in
-/// the product (12 Nov, the lead's ask): `lamp-voice` (the making model's
-/// brief and the yes), `lamp-skills` (a made skill's `do.task` loads) and
+/// the product (12 Nov, the lead's ask): `pai-voice` (the making model's
+/// brief and the yes), `pai-skills` (a made skill's `do.task` loads) and
 /// its manage helper (a made skill's scripts held to the cap as it is put
-/// on) each set it `on` once, and so does `lamp-cloud` (its skills page
-/// loads a made skill's `do.task` as lamp-skills does, 16 Nov); no product
+/// on) each set it `on` once, and so does `pai-cloud` (its skills page
+/// loads a made skill's `do.task` as pai-skills does, 16 Nov); no product
 /// file sets it to anything else.
 #[test]
 fn the_made_scripts_switch_is_on_in_the_product() {
     let name = pai_voice::made_skill::SCRIPTS_ENVIRONMENT;
-    assert_eq!(name, "LAMP_MADE_SCRIPTS");
+    assert_eq!(name, "PAI_MADE_SCRIPTS");
     let switch = format!("Environment={name}=on");
     let setting = format!("{name}=");
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     // Every unit whose part reads it.
     for unit in [
-        "lamp-skills",
-        "lamp-skills-manage@",
-        "lamp-voice",
-        "lamp-cloud",
+        "pai-skills",
+        "pai-skills-manage@",
+        "pai-voice",
+        "pai-cloud",
     ] {
         let text = fs::read_to_string(product.join(format!("{unit}.service"))).unwrap();
         let lines = text.lines().filter(|line| *line == switch).count();
@@ -2747,7 +2747,7 @@ fn setup_has_no_first_tries_switch() {
         let path = entry.unwrap().path();
         if let Ok(text) = fs::read_to_string(&path) {
             assert!(
-                !text.contains("LAMP_ONBOARDING_FIRST_TRIES="),
+                !text.contains("PAI_ONBOARDING_FIRST_TRIES="),
                 "{}",
                 path.display()
             );
@@ -2757,30 +2757,30 @@ fn setup_has_no_first_tries_switch() {
 
 /// A known face giving another name is asked, and only their yes renames
 /// it (#5485, 9 of 9 on lamp-52e6, 9 Nov): both rename switches are on in
-/// the product, and so is the name-learn fix (#7331). Only `lamp-voice`
+/// the product, and so is the name-learn fix (#7331). Only `pai-voice`
 /// reads them, which sets each `on` once, and no product file sets any of
 /// them to anything else.
 #[test]
 fn the_rename_switches_are_on_in_the_product() {
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    let voice = fs::read_to_string(product.join("lamp-voice.service")).unwrap();
+    let voice = fs::read_to_string(product.join("pai-voice.service")).unwrap();
     assert!(
         voice
             .lines()
-            .any(|line| line == "Environment=LAMP_NAMES=checked")
+            .any(|line| line == "Environment=PAI_NAMES=checked")
     );
     for (name, want) in [
         (
             pai_voice::known_faces::RENAME_ASKED_ENVIRONMENT,
-            "LAMP_NAMES_RENAME_ASKED",
+            "PAI_NAMES_RENAME_ASKED",
         ),
         (
             pai_voice::known_faces::RENAME_YES_ENVIRONMENT,
-            "LAMP_NAMES_RENAME_YES",
+            "PAI_NAMES_RENAME_YES",
         ),
         (
             pai_voice::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-            "LAMP_NAME_LEARN_FIX",
+            "PAI_NAME_LEARN_FIX",
         ),
     ] {
         assert_eq!(name, want);
@@ -2812,7 +2812,7 @@ fn the_rename_switches_are_on_in_the_product() {
 #[test]
 fn the_tasks_text_is_the_namespace_script_with_only_the_control_socket_added() {
     assert_eq!(ns_text(false, false), agent_ns::with_ns_path(NS_TEXT));
-    assert!(!NS_TEXT.contains("lampos-control"));
+    assert!(!NS_TEXT.contains("pai-control"));
     assert!(!NS_TEXT.contains("\"$L\""));
     let with_skills = ns_text(true, false);
     let on = ns_text(false, true);
@@ -2823,9 +2823,9 @@ fn the_tasks_text_is_the_namespace_script_with_only_the_control_socket_added() {
     }
     assert!(on.contains(&format!(" L={CONTROL_SOCKET} ")));
     assert!(!on.contains("admin.sock"));
-    assert!(!on.contains("L=/run/lampos-control "));
+    assert!(!on.contains("L=/run/pai-control "));
     assert_eq!(
-        on.matches("lampos-control").count(),
+        on.matches("/run/pai-control").count(),
         2,
         "the comment and L="
     );
@@ -2853,11 +2853,11 @@ fn the_tasks_text_is_the_namespace_script_with_only_the_control_socket_added() {
     assert!(staged < hidden && hidden < shown && shown < unstaged);
     assert!(unstaged < ro_run && ro_run < hermes);
     assert_eq!(
-        on.matches("LAMP_").count()
+        on.matches("PAI_").count()
             - on.matches(NET_ENV).count()
             - on.matches(HOME_ENV).count()
             - on.matches(EGRESS_ENV).count(),
-        NS_TEXT.matches("LAMP_").count(),
+        NS_TEXT.matches("PAI_").count(),
         "the added lines name no switch"
     );
     assert!(!NS_TEXT.contains(NET_ENV) && !NS_TEXT.contains(MODEL_SOCKET));
@@ -2874,16 +2874,16 @@ fn the_tasks_text_is_the_namespace_script_with_only_the_control_socket_added() {
 fn a_net_run_shows_the_bridge_brings_lo_up_and_starts_the_relay() {
     let on = ns_text(false, true);
     for line in [
-        " L=/run/lampos-control/control.sock B=/run/lampos-tasks/model.sock P=/var/lib/lampOS/skills-dev S=/tmp/.lampos-ns\n",
-        "if [ \"${LAMP_NS_NET-}\" = run ]; then [ -S \"$B\" ] && touch \"$S/b\" && mount --bind \"$B\" \"$S/b\" || fail \"no $B\"; fi\n",
-        "if [ \"${LAMP_NS_NET-}\" = run ]; then mkdir -p \"${B%/*}\" && touch \"$B\" && mount --move \"$S/b\" \"$B\" && ro \"$B\" || fail \"$B not shown\"; fi\n",
-        "if [ \"${LAMP_NS_NET-}\" = run ] && [ -d \"$P\" ]; then mkdir -m 0700 \"$S/p\" && mount --bind \"$P\" \"$S/p\" || fail \"no $P\"; else P=; fi\n",
+        " L=/run/pai-control/control.sock B=/run/pai-tasks/model.sock P=/var/lib/pai/skills-dev S=/tmp/.lampos-ns\n",
+        "if [ \"${PAI_NS_NET-}\" = run ]; then [ -S \"$B\" ] && touch \"$S/b\" && mount --bind \"$B\" \"$S/b\" || fail \"no $B\"; fi\n",
+        "if [ \"${PAI_NS_NET-}\" = run ]; then mkdir -p \"${B%/*}\" && touch \"$B\" && mount --move \"$S/b\" \"$B\" && ro \"$B\" || fail \"$B not shown\"; fi\n",
+        "if [ \"${PAI_NS_NET-}\" = run ] && [ -d \"$P\" ]; then mkdir -m 0700 \"$S/p\" && mount --bind \"$P\" \"$S/p\" || fail \"no $P\"; else P=; fi\n",
         "if [ -n \"$P\" ]; then mkdir -p \"$P\" && mount --move \"$S/p\" \"$P\" && ro \"$P\" || fail \"$P not shown\"; fi\n",
         "  I=; for p in /usr/sbin/ip /sbin/ip; do if [ -x \"$p\" ]; then I=$p; break; fi; done\n",
         "  [ -n \"$I\" ] || fail \"no ip: lo not up, the run has no way out\"\n",
         "  \"$I\" link set lo up || fail \"lo not up\"\n",
         "    [ \"$M\" = ready ] || fail \"no model relay on 127.0.0.1:7741\"\n",
-        "unset LAMP_NS_NET LAMP_NS_EGRESS V Q\n",
+        "unset PAI_NS_NET PAI_NS_EGRESS V Q\n",
     ] {
         assert_eq!(on.matches(line).count(), 1, "{line}");
     }
@@ -2901,7 +2901,7 @@ fn a_net_run_shows_the_bridge_brings_lo_up_and_starts_the_relay() {
     assert_eq!(RELAY_LISTEN, "127.0.0.1:7741");
     // Every step of its own is behind the variable, `run` exactly.
     assert_eq!(
-        on.matches("if [ \"${LAMP_NS_NET-}\" = run ]; then").count(),
+        on.matches("if [ \"${PAI_NS_NET-}\" = run ]; then").count(),
         3
     );
     let staged = on.find("mount --bind \"$B\" \"$S/b\"").unwrap();
@@ -2912,13 +2912,13 @@ fn a_net_run_shows_the_bridge_brings_lo_up_and_starts_the_relay() {
     let ro_run = on
         .find("mount -o remount,bind,ro,nosuid,nodev,noexec /run")
         .unwrap();
-    let ids = on.find("U=$LAMP_NS_UID G=$LAMP_NS_GID").unwrap();
+    let ids = on.find("U=$PAI_NS_UID G=$PAI_NS_GID").unwrap();
     let lo = on.find("link set lo up").unwrap();
     let relay = on.find("net-relay --listen").unwrap();
     let hermes = on.find("exec /usr/bin/unshare --user").unwrap();
     assert!(staged < hidden && hidden < shown && shown < ro_run);
     assert!(ro_run < ids && ids < lo && lo < relay && relay < hermes);
-    // The relay's own program is lamp-tasks.service's, under /opt, which
+    // The relay's own program is pai-tasks.service's, under /opt, which
     // the script never hides.
     let unit = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product/pai-tasks.service"),
@@ -2926,9 +2926,9 @@ fn a_net_run_shows_the_bridge_brings_lo_up_and_starts_the_relay() {
     .unwrap();
     assert!(unit.contains(&format!("ExecStart={RELAY} serve ")));
     assert!(!OVERLAID.iter().any(|over| RELAY.starts_with(over)));
-    // Its socket is lamp-tasks', beside its others in its runtime folder.
-    assert!(unit.contains("RuntimeDirectory=lampos-tasks\nRuntimeDirectoryMode=0700\n"));
-    assert_eq!(MODEL_SOCKET, "/run/lampos-tasks/model.sock");
+    // Its socket is pai-tasks', beside its others in its runtime folder.
+    assert!(unit.contains("RuntimeDirectory=pai-tasks\nRuntimeDirectoryMode=0700\n"));
+    assert_eq!(MODEL_SOCKET, "/run/pai-tasks/model.sock");
     // Off, none of it.
     for skills in [false, true] {
         let off = ns_text(skills, false);
@@ -2952,7 +2952,7 @@ fn the_wrapper_adds_net_only_for_a_net_run_with_the_tasks_switch_on() {
     assert!(!WRAPPER_TEXT.contains("--net") && !WRAPPER_TEXT.contains(NET_ENV));
     let on = wrapper_text(true);
     assert!(on.ends_with(&format!(
-        "if [ \"${{LAMP_NS_NET-}}\" = run ]; then N=--net; else N=; unset LAMP_NS_NET; fi\n\
+        "if [ \"${{PAI_NS_NET-}}\" = run ]; then N=--net; else N=; unset PAI_NS_NET; fi\n\
          exec /usr/bin/unshare --map-root-user $N --mount --pid --kill-child --mount-proc \
          --propagation private {NS} \"$@\"\n"
     )));
@@ -2961,7 +2961,7 @@ fn the_wrapper_adds_net_only_for_a_net_run_with_the_tasks_switch_on() {
     let printer = folder.path().join("unshare");
     fs::write(
         &printer,
-        "#!/bin/sh\necho \"net=${LAMP_NS_NET-unset}\"\necho \"args: $*\"\n",
+        "#!/bin/sh\necho \"net=${PAI_NS_NET-unset}\"\necho \"args: $*\"\n",
     )
     .unwrap();
     fs::set_permissions(&printer, fs::Permissions::from_mode(0o755)).unwrap();
@@ -3007,7 +3007,7 @@ fn the_wrapper_adds_net_only_for_a_net_run_with_the_tasks_switch_on() {
 /// deletes it, and gives the run the token, the socket, the SDK's
 /// `PYTHONPATH` and `--net`; a second start there finds no token and runs
 /// nothing; a link at the token's place is refused; any other folder is
-/// as before (lamp-tasks' `HermesRunner` still sets [`NET_ENV`] itself).
+/// as before (pai-tasks' `HermesRunner` still sets [`NET_ENV`] itself).
 /// Off, the wrapper has none of it. Run under `sh` with a stand-in
 /// `unshare` that prints its environment.
 #[test]
@@ -3030,7 +3030,7 @@ fn hermes_finds_a_skill_run_by_its_folder_and_reads_its_token_once() {
     let printer = top.join("unshare");
     fs::write(
         &printer,
-        "#!/bin/sh\necho \"args: $*\"\nenv | grep -E '^(LAMP_CONTROL_TOKEN|LAMP_CONTROL_SOCKET|PYTHONPATH|LAMP_NS_NET|HERMES_YOLO_MODE)=' | sort\n",
+        "#!/bin/sh\necho \"args: $*\"\nenv | grep -E '^(PAI_CONTROL_TOKEN|PAI_CONTROL_SOCKET|PYTHONPATH|PAI_NS_NET|HERMES_YOLO_MODE)=' | sort\n",
     )
     .unwrap();
     fs::set_permissions(&printer, fs::Permissions::from_mode(0o755)).unwrap();
@@ -3073,9 +3073,9 @@ fn hermes_finds_a_skill_run_by_its_folder_and_reads_its_token_once() {
             "args: --map-root-user --net --mount --pid --kill-child --mount-proc \
              --propagation private {NS} chat -q a\n\
              HERMES_YOLO_MODE=1\n\
-             LAMP_CONTROL_SOCKET={CONTROL_SOCKET}\n\
-             LAMP_CONTROL_TOKEN={secret}\n\
-             LAMP_NS_NET=run\n\
+             PAI_CONTROL_SOCKET={CONTROL_SOCKET}\n\
+             PAI_CONTROL_TOKEN={secret}\n\
+             PAI_NS_NET=run\n\
              PYTHONPATH={SDK_PYTHONPATH}\n"
         )
     );
@@ -3092,7 +3092,7 @@ fn hermes_finds_a_skill_run_by_its_folder_and_reads_its_token_once() {
     assert!(!ok && out.is_empty());
     assert!(fs::symlink_metadata(&token).is_err() && elsewhere.exists());
     // Any other folder, a run-like one with an id that is not plain among
-    // them: as before, the caller's own LAMP_NS_NET deciding `--net`.
+    // them: as before, the caller's own PAI_NS_NET deciding `--net`.
     fs::write(top.join("runs/Run-2"), secret).unwrap();
     for cwd in ["project/lamp", "project", "project/skill-Run-2"] {
         // Hermes's approvals are off only in a skill's run (#6684): one
@@ -3111,11 +3111,11 @@ fn hermes_finds_a_skill_run_by_its_folder_and_reads_its_token_once() {
             cwd,
             &[
                 (NET_ENV, "run"),
-                ("LAMP_CONTROL_TOKEN", "given"),
+                ("PAI_CONTROL_TOKEN", "given"),
                 ("HERMES_YOLO_MODE", "1"),
             ],
         );
-        assert!(ok && out.contains(" --net ") && out.contains("LAMP_CONTROL_TOKEN=given\n"));
+        assert!(ok && out.contains(" --net ") && out.contains("PAI_CONTROL_TOKEN=given\n"));
         // Outside a skill's run folder (a spoken task, the owner's own
         // Hermes, any other caller) Hermes keeps its approvals (#6684).
         assert!(!out.contains("HERMES_YOLO_MODE"), "{cwd}: {out}");
@@ -3159,13 +3159,13 @@ fn a_makes_own_home_is_taken_only_for_a_makes_folder() {
     // The home is taken before Hermes is run, as the caller's own ids.
     let ns = ns_text(false, true);
     let home = ns.find(NS_HOME_LINE).unwrap();
-    assert!(home > ns.find("U=$LAMP_NS_UID").unwrap());
+    assert!(home > ns.find("U=$PAI_NS_UID").unwrap());
     assert!(home < ns.find("exec /usr/bin/unshare --user").unwrap());
     let folder = tempfile::tempdir().unwrap();
     let printer = folder.path().join("unshare");
     fs::write(
         &printer,
-        "#!/bin/sh\necho \"home=${LAMP_NS_HOME-unset} hermes=$HERMES_HOME\"\n",
+        "#!/bin/sh\necho \"home=${PAI_NS_HOME-unset} hermes=$HERMES_HOME\"\n",
     )
     .unwrap();
     fs::set_permissions(&printer, fs::Permissions::from_mode(0o755)).unwrap();
@@ -3189,20 +3189,20 @@ fn a_makes_own_home_is_taken_only_for_a_makes_folder() {
         assert!(out.status.success(), "{out:?}");
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
-    let make = "/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-task-1-2-3/home";
+    let make = "/var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-task-1-2-3/home";
     assert_eq!(
         ran(Some(make)),
         format!("home={make} hermes={make}/.hermes\n")
     );
-    let lasting = "home=unset hermes=/var/lib/lampos-hermes/.hermes\n";
+    let lasting = "home=unset hermes=/var/lib/pai-hermes/.hermes\n";
     for other in [
         None,
         Some(""),
-        Some("/var/lib/lampos-hermes"),
+        Some("/var/lib/pai-hermes"),
         Some(
-            "/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-x/../../../../../lampos-hermes/home",
+            "/var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-x/../../../../../lampos-hermes/home",
         ),
-        Some("/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-x/home/"),
+        Some("/var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-x/home/"),
     ] {
         assert_eq!(ran(other), lasting, "{other:?}");
     }
@@ -3248,15 +3248,15 @@ fn both_switches_on_make_both_edits() {
     assert!(both.contains("mount --move \"$S/c\" \"$C\" && ro \"$C\""));
     assert!(both.contains("mount --move \"$S/l\" \"$L\" && ro \"$L\""));
     assert!(both.contains(
-        " C=/run/lampos-skills L=/run/lampos-control/control.sock B=/run/lampos-tasks/model.sock P=/var/lib/lampOS/skills-dev S="
+        " C=/run/pai-skills L=/run/pai-control/control.sock B=/run/pai-tasks/model.sock P=/var/lib/pai/skills-dev S="
     ));
     assert!(!both.contains("admin.sock"));
     assert_eq!(
-        both.matches("LAMP_").count()
+        both.matches("LAMP_").count() + both.matches("PAI_").count()
             - both.matches(NET_ENV).count()
             - both.matches(HOME_ENV).count()
             - both.matches(EGRESS_ENV).count(),
-        NS_TEXT.matches("LAMP_").count() + 1
+        NS_TEXT.matches("LAMP_").count() + NS_TEXT.matches("PAI_").count() + 1
     );
 }
 
@@ -3656,7 +3656,7 @@ fn the_hook_stand_in_stays_while_another_engines_namespace_uses_it() {
 #[test]
 fn every_namespace_script_finds_the_hook_stand_in_first_on_its_path() {
     let path_line =
-        "PATH=/usr/local/lib/lampos/ns-bin:${PATH:-/usr/local/bin:/usr/bin:/bin}\nexport PATH\n";
+        "PATH=/usr/local/lib/pai/ns-bin:${PATH:-/usr/local/bin:/usr/bin:/bin}\nexport PATH\n";
     for skills in [false, true] {
         for tasks in [false, true] {
             let text = ns_text(skills, tasks);
@@ -3670,7 +3670,7 @@ fn every_namespace_script_finds_the_hook_stand_in_first_on_its_path() {
             let wrapper = wrapper_text(tasks);
             let note = agent_ns::hook_note_line("hermes");
             assert_eq!(wrapper.matches(&note).count(), 1);
-            assert!(wrapper.find(&note) < wrapper.find("LAMP_NS_UID="));
+            assert!(wrapper.find(&note) < wrapper.find("PAI_NS_UID="));
             assert!(wrapper[..512].contains("Written by lamp-update."));
         }
     }
@@ -3721,9 +3721,9 @@ fn a_failing_logger_never_fails_the_wrapper() {
     );
 }
 
-/// #6506: lamp-tasks offers an engine on the lamp only when its program
+/// #6506: pai-tasks offers an engine on the lamp only when its program
 /// in `/usr/local/bin` carries this line in its first 512 bytes
-/// (`pai_tasks::runtime::LAMP_WRAPPER_MARK`). Hermes's and OpenClaw's
+/// (`pai_tasks::runtime::PAI_WRAPPER_MARK`). Hermes's and OpenClaw's
 /// wrappers, with the tasks switch on or off, all do.
 #[test]
 fn every_engine_wrapper_carries_the_mark_lamp_tasks_looks_for() {
@@ -3804,12 +3804,12 @@ fn with_the_one_path_hermes_runs_through_the_one_agent_namespace() {
 
 /// #6684: Hermes's launcher replaces the `PYTHONPATH` it is started with,
 /// so [`RUN_ENV`] puts the SDK back in its terminal's login snapshot, for a
-/// skill run only: with `LAMP_CONTROL_SOCKET` set, the SDK first and what
+/// skill run only: with `PAI_CONTROL_SOCKET` set, the SDK first and what
 /// was there kept, never twice; without it, `PYTHONPATH` as it was.
 #[test]
 fn the_run_env_puts_the_sdk_on_a_skill_runs_pythonpath_only() {
     assert!(
-        RUN_ENV.starts_with("/usr/local/lib/lampos/"),
+        RUN_ENV.starts_with("/usr/local/lib/pai/"),
         "beside the namespace script, root's"
     );
     assert_eq!(
@@ -3828,7 +3828,7 @@ fn the_run_env_puts_the_sdk_on_a_skill_runs_pythonpath_only() {
             .env_clear()
             .env("PATH", "/usr/bin:/bin");
         if let Some(socket) = socket {
-            command.env("LAMP_CONTROL_SOCKET", socket);
+            command.env("PAI_CONTROL_SOCKET", socket);
         }
         if let Some(path) = path {
             command.env("PYTHONPATH", path);
@@ -3905,7 +3905,7 @@ fn make_lines(base: &Path, after: &str) -> String {
     )
 }
 
-/// Hermes's lasting home and a lamp-tasks work folder, with a make's folder
+/// Hermes's lasting home and a pai-tasks work folder, with a make's folder
 /// in it, under `base`.
 fn a_lamp_with_a_make(base: &Path) -> PathBuf {
     for (path, text) in [
@@ -4716,13 +4716,13 @@ fn with_the_one_path_a_make_still_runs_in_its_own_home() {
     let wrapper = wrapper_for(one);
     assert_eq!(wrapper.matches(ONE_PATH_HOME_LINE).count(), 1);
     let at = |text: &str, line: &str| text.find(line).unwrap();
-    assert!(at(&wrapper, ONE_PATH_HOME_LINE) < at(&wrapper, "LAMP_NS_HOME=$H\n"));
+    assert!(at(&wrapper, ONE_PATH_HOME_LINE) < at(&wrapper, "PAI_NS_HOME=$H\n"));
     let (path, ns) = ns_for(one);
     assert_eq!(path, agent_ns::wrapper::NS);
     assert_eq!(ns.matches(ONE_PATH_NS_MAKE_LINES).count(), 1);
     assert!(!ns.contains(NS_HOME_LINE));
     assert!(at(&ns, "HOME=$H\n") < at(&ns, ONE_PATH_NS_MAKE_LINES));
-    assert!(at(&ns, ONE_PATH_NS_MAKE_LINES) < at(&ns, "unset LAMP_NS_UID"));
+    assert!(at(&ns, ONE_PATH_NS_MAKE_LINES) < at(&ns, "unset PAI_NS_UID"));
     // Off: nothing of it, in either script.
     for off in [OFF, SKILLS_ON, TASKS_ON] {
         assert!(!wrapper_for(off).contains(MAKE_ENV));
@@ -4738,7 +4738,7 @@ fn with_the_one_path_a_make_still_runs_in_its_own_home() {
     let wrapped = |home: Option<&str>, preset: bool| {
         let mut command = std::process::Command::new("/bin/sh");
         command.arg("-c").arg(format!(
-            "HERMES_HOME=/lasting\n{ONE_PATH_HOME_LINE}echo \"${{LAMP_NS_MAKE-none}} $HERMES_HOME\""
+            "HERMES_HOME=/lasting\n{ONE_PATH_HOME_LINE}echo \"${{PAI_NS_MAKE-none}} $HERMES_HOME\""
         ));
         match home {
             Some(home) => command.env(HOME_ENV, home),
@@ -4800,7 +4800,7 @@ fn with_the_one_path_a_make_still_runs_in_its_own_home() {
         &script,
         format!(
             "#!/bin/sh\n{helpers}H={b}/h W={b}/w X=/the/program\n{block}\
-             echo \"HOME=$HOME X=$X MAKE=${{LAMP_NS_MAKE-none}} PWD=$(pwd -P)\"\n"
+             echo \"HOME=$HOME X=$X MAKE=${{PAI_NS_MAKE-none}} PWD=$(pwd -P)\"\n"
         ),
     )
     .unwrap();
@@ -4814,8 +4814,8 @@ fn with_the_one_path_a_make_still_runs_in_its_own_home() {
             .env("PATH", format!("{}:/usr/bin:/bin", stubs.display()))
             .env("LOG", &log)
             .env("E", engine)
-            .env("LAMP_NS_UID", "1")
-            .env("LAMP_NS_GID", "1");
+            .env("PAI_NS_UID", "1")
+            .env("PAI_NS_GID", "1");
         match home {
             Some(home) => command.env(MAKE_ENV, home),
             None => command.env_remove(MAKE_ENV),
@@ -4894,7 +4894,7 @@ fn a_net_run_shows_its_egress_socket_opens_53_and_names_127_0_0_1() {
         fs::create_dir_all(at(made)).unwrap();
     }
     fs::write(&resolv, "nameserver 127.0.0.53\n").unwrap();
-    fs::create_dir_all(at("/run/lampos-control")).unwrap();
+    fs::create_dir_all(at("/run/pai-control")).unwrap();
     let _control = std::os::unix::net::UnixListener::bind(at(CONTROL_SOCKET)).unwrap();
     let bridge = at(MODEL_SOCKET);
     let _bridge = std::os::unix::net::UnixListener::bind(&bridge).unwrap();
@@ -4923,7 +4923,7 @@ fn a_net_run_shows_its_egress_socket_opens_53_and_names_127_0_0_1() {
                 case ${0##*/} in findmnt) echo rw,nosuid,nodev,relatime;; readlink) echo \"$RESOLV\";; \
                 unshare) case \"$*\" in *net-relay*) echo ready;; \
                 *) echo \"P=${HTTPS_PROXY-}|${HTTP_PROXY-}|${https_proxy-}|${http_proxy-} N=${NO_PROXY-}|${no_proxy-} \
-                J=${NODE_USE_ENV_PROXY-} E=${LAMP_NS_EGRESS-none}\";; esac;; \
+                J=${NODE_USE_ENV_PROXY-} E=${PAI_NS_EGRESS-none}\";; esac;; \
                 ip) [ \"$*\" != \"-o link show\" ] || echo \"1: lo: <LOOPBACK,UP> mtu 65536\";; esac\n";
     for name in [
         "mount", "findmnt", "mkdir", "rmdir", "rm", "touch", "readlink", "unshare", "ip",
@@ -4936,7 +4936,7 @@ fn a_net_run_shows_its_egress_socket_opens_53_and_names_127_0_0_1() {
     let moved = [
         "/var/tmp",
         "/var/lib",
-        "/etc/lampOS",
+        "/etc/pai",
         "/etc/resolv.conf",
         "/dev/shm",
         "/tmp",
@@ -4969,8 +4969,8 @@ fn a_net_run_shows_its_egress_socket_opens_53_and_names_127_0_0_1() {
             .env("LOG", &log)
             .env("FAIL_ON", fail_on)
             .env("RESOLV", &resolv)
-            .env("LAMP_NS_UID", "996")
-            .env("LAMP_NS_GID", "994")
+            .env("PAI_NS_UID", "996")
+            .env("PAI_NS_GID", "994")
             .env(NET_ENV, net)
             .env(EGRESS_ENV, name)
             .output()
@@ -5095,8 +5095,8 @@ fn a_net_run_shows_its_egress_socket_opens_53_and_names_127_0_0_1() {
         .env("PATH", format!("{}:/usr/bin:/bin", stubs.display()))
         .env("LOG", &log)
         .env("RESOLV", &resolv)
-        .env("LAMP_NS_UID", "996")
-        .env("LAMP_NS_GID", "994")
+        .env("PAI_NS_UID", "996")
+        .env("PAI_NS_GID", "994")
         .env(NET_ENV, "run")
         .env(EGRESS_ENV, "make-task-1-2-3")
         .output()
@@ -5142,7 +5142,7 @@ fn a_net_run_shows_its_egress_socket_opens_53_and_names_127_0_0_1() {
 
 /// Heron's P3 on #7590, made required by the first builder: a run granted
 /// `net` sees only its own skill's folder. [`OWN_SKILL_LINES`] run alone:
-/// the folder lamp-tasks names in the run's folder (found by the run's id,
+/// the folder pai-tasks names in the run's folder (found by the run's id,
 /// `skill-<id>` or `make-<id>`) becomes `K` (or `P`, a pushed one) and the
 /// other is emptied, so the staging that follows binds that folder alone
 /// under an empty read-only `/var/lib`: another skill's folder is not
@@ -5169,15 +5169,15 @@ fn a_net_run_sees_only_its_own_skills_folder() {
         let mut command = std::process::Command::new("/bin/sh");
         command
             .args(["-c", &script])
-            .env_remove("LAMP_NS_NET")
-            .env("LAMP_NS_EGRESS", egress);
+            .env_remove("PAI_NS_NET")
+            .env("PAI_NS_EGRESS", egress);
         if let Some(net) = net {
-            command.env("LAMP_NS_NET", net);
+            command.env("PAI_NS_NET", net);
         }
         let out = command.output().unwrap();
         String::from_utf8_lossy(&out.stdout).trim().to_owned()
     };
-    // lamp-tasks names it beside the run's egress socket, `skill-<id>` on
+    // pai-tasks names it beside the run's egress socket, `skill-<id>` on
     // the one run path and `make-<id>` without; the run's own folder holds
     // no such file (Heron's P3 at 2533a4f02b).
     let name = |id: &str, folder: &str| {

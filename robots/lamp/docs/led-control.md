@@ -1,5 +1,7 @@
 # LED Control — Documentation
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Presence returning from idle/away restores the shared user/resting LED state, including the current resting-light preference and active overlay guards. It does not keep a separate color cache or restore an emotion color. Idle dimming uses the saved user base color or the current resting preset; explicit light-off remains off.
 
 During manual Harness capture, recorder/STT readiness switches the indicator to the existing listening preset (Lamp: dim blue `[0, 0, 3]`, speed `0.3`). It stays active even before the first transcript. Finish, cancellation, timeout or failure clears this capture indicator and restores the normal priority policy; subsequent thinking/TTS cues keep their existing behavior. This LED-only cue does not move the servos or change saved preferences.
@@ -393,7 +395,7 @@ the strip toward dark, which is what sleep already wants.
 
 ### Setup-needed solid (lamp)
 
-When lamp starts and `config.SetUpCompleted == false` (device in AP/provisioning mode), `system/server/server.go` spawns a background goroutine (`waitAndPaintSetupReady` in `system/server/config_watch.go`, only on devices with the `light` capability) that sends `POST /led/status` with state `setup` and retries with backoff (1 s, doubling, capped at 10 s) until HAL acknowledges it, setup completes, or the server shuts down — HAL paints the strip solid white as a "device ready, connect to my hotspot" cue. It does not wait on `/health` (LED routes can acknowledge before unrelated drivers are healthy); retrying handles the cold-boot race where os-server's :5000 is up before HAL's :5001. This does not use the `statusled` state machine. The white is temporary: a successful `POST /api/device/setup` clears this saved setup state instead of retaining it as a user LED preference, then restore settles on the ambient resting look (dim steady white). Booting blue-breathing still shows during init. See [setup-flow.md](../../../docs/setup-flow.md#ap-mode).
+When lamp starts and `config.SetUpCompleted == false` (device in AP/provisioning mode), `system/server/server.go` spawns a background goroutine (`waitAndPaintSetupReady` in `system/server/config_watch.go`, only on devices with the `light` capability) that sends `POST /led/status` with state `setup` and retries with backoff (1 s, doubling, capped at 10 s) until HAL acknowledges it, setup completes, or the server shuts down — HAL paints the strip solid white as a "device ready, connect to my hotspot" cue. It does not wait on `/health` (LED routes can acknowledge before unrelated drivers are healthy); retrying handles the cold-boot race where os-server's :5000 is up before HAL's :5001. This does not use the `statusled` state machine. The white is temporary: a successful `POST /api/device/setup` clears this saved setup state instead of retaining it as a user LED preference, then restore settles on the ambient resting look (dim steady white). Booting blue-breathing still shows during init. See [setup-flow.md](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/setup-flow.md#ap-mode).
 
 ## Ambient Idle Behaviors
 
@@ -493,7 +495,7 @@ LIVE voice uses the same `listening` HW emotion and realtime thinking helper
 as turn-based voice, including their existing LED, display and body behavior.
 It requires recognized input text and the regular addressing gate; noise or
 opening the mic cannot start these emotions. Thinking requires provider end
-evidence, never a local silence estimate. There is no separate LIVE LED overlay. See [realtime voice](../../../docs/realtime-voice.md#hw-emotion-feedback-in-live-mode) for timing and cleanup.
+evidence, never a local silence estimate. There is no separate LIVE LED overlay. See [realtime voice](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/realtime-voice.md#hw-emotion-feedback-in-live-mode) for timing and cleanup.
 
 ### Relative intent dimming
 

@@ -182,7 +182,7 @@ grant. A new worker and current owner authority are required.
 
 **While the voice waits, it says so (#1371).** With the switch closed, or a
 mute set, the voice runs no session and opens no audio; until #1371 nothing
-said how it was, so `lamp-health` took it for a voice gone quiet (lamp-06c1
+said how it was, so `pai-health` took it for a voice gone quiet (lamp-06c1
 read `stale` for 2 h 25 min on 17 Oct). Every look of the wait now says its
 health on `diagnostics` (with `PAI_BUS=on`), a little more often than once
 a second and at once when why changes (`bus_out::WaitHealth`), the worst
@@ -464,7 +464,7 @@ failure and the restart guard muted the voice. The workers now hold a
 Denied lease with no turn through the teardown, and a lapse of it is ridden
 as above. A publish that fails at the mute does not end the run: the
 controller is Denied either way, the journal says
-`lamp-voice: the mute's Denied authority was not published (<error>); the
+`pai-voice: the mute's Denied authority was not published (<error>); the
 microphones stay closed and the cleanup revokes again`, the trace records
 `mute_revocation_unpublished`, and the run is still the mute, whose cleanup
 publishes and stops every worker as before. The mute's snapshot is published

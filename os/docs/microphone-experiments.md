@@ -364,7 +364,7 @@ new TTS during a run.
 
 The isolated source `9bdbcfaeddf9b0aed8b8a81fab135f358a47eefa6d55401a3980acacb63037b1`
 passed 437 native ARM64 workspace tests (none failed or ignored), strict workspace
-Clippy with all targets, workspace formatting, and the release `lamp-voice` build.
+Clippy with all targets, workspace formatting, and the release `pai-voice` build.
 The resulting binary SHA256 is
 `683df87861fa6df45c1c4741d17b4dabdd12be3f589e3b8803abfdaf7158e129`.
 Source identity, exact commands, logs, and the earlier failed source-overlay

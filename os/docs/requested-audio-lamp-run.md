@@ -32,7 +32,7 @@ Before changing the lamp, save its effective unit/drop-in configuration,
 binary paths and SHA-256 values, skill inventory, speaker mute/volume state,
 active output caps, and microphone privacy state. Keep the known working
 configuration and artifacts available for restoration. Determine the effective
-Skills `--dir`: the checked-in lamp-4ace unit uses `/var/lib/lamp-skills`,
+Skills `--dir`: the checked-in lamp-4ace unit uses `/var/lib/pai-skills`,
 whereas the installer default is `/var/lib/pai/skills`. Install the package
 with the existing `pai-skills install --dir DIR PACKAGE.tar`, substituting
 that effective directory and the transferred package path. Verify the package

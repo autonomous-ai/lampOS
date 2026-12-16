@@ -57,7 +57,7 @@ a living thing. One of the 52 rose more than 30 dB (-18.1 dBFS out of
     pai-ears --device plug:device_micro1 --rise-db 30 --bus-root /run/pai-bus
 
 Unit `pai-ears.service`. **The capture level is pinned** in the product's
-unit (`deploy/product/lamp-ears.service`; lamp-4ace's own does not) before
+unit (`deploy/product/pai-ears.service`; lamp-4ace's own does not) before
 ears starts:
 `amixer -c device_cmedia sset Mic capture 4` (-8 dB), the level lamp-4ace's
 numbers here were measured at (#694). A lamp left at another level hears
@@ -73,7 +73,7 @@ recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the lease,
 `ears/level`, `ears/sudden` and `ears/classes` are the lamp's own code; it works only on the privacy route
 (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
-and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names where the yes to room sounds is kept, instead of `/var/lib/pai/consent/room-sounds.json`; it is read only with this device. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as lamp-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
+and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names where the yes to room sounds is kept, instead of `/var/lib/pai/consent/room-sounds.json`; it is read only with this device. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as pai-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
 
 ## Optional microphone privacy boundary (#755)
 
