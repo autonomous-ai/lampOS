@@ -524,12 +524,14 @@ class Judged(unittest.TestCase):
         got = self.run_judged(["a", "b", "b", "b"], [(True, "ok", HEAD), (False, "HOLD", HEAD)])
         self.assertEqual(got, (False, "HOLD", HEAD))
 
-    def test_the_workflow_cancels_no_run(self):
+    def test_only_pushes_can_supersede_each_other(self):
         workflow = pathlib.Path(__file__).parents[1] / "workflows" / "lampos-review-gate.yml"
         if not workflow.is_file():
             # A checkout of the scripts alone: nothing to read here, and the gate must still judge.
             self.skipTest("the workflow is not in this checkout")
-        self.assertNotIn("cancel-in-progress: true", workflow.read_text())
+        text = workflow.read_text()
+        self.assertIn("github.event.action == 'synchronize' && github.event.pull_request.number || github.run_id", text)
+        self.assertIn("cancel-in-progress: ${{ github.event.action == 'synchronize' }}", text)
 
 
 class MergeGroup(unittest.TestCase):
