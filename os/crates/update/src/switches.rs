@@ -276,11 +276,6 @@ pub struct UpdateSwitches {
     /// crate::update_now::SWITCH), on any lamp, read as `now` is: the
     /// carried file turns it on for a lamp already in a home.
     pub now: bool,
-    /// The move to the CDN feed (#7728, `LAMP_UPDATE_CDN_FEED`,
-    /// crate::cdn_feed::SWITCH), on any lamp, read as `now` is: the
-    /// carried file turns it on for a lamp already in a home, and the round
-    /// that does restarts lamp-update so it moves in that round.
-    pub cdn_feed: bool,
     /// Hermes's API gateway (Hermes direct, `LAMP_HERMES_GATEWAY`,
     /// crate::hermes_gateway::SWITCH), on any lamp, read as `now` is: the
     /// carried file turns it on for a lamp already in a home, and the round
@@ -312,11 +307,6 @@ pub fn update_switches(
             root,
             crate::update_now::SWITCH,
             env(crate::update_now::SWITCH).as_deref(),
-        ),
-        cdn_feed: update_switch(
-            root,
-            crate::cdn_feed::SWITCH,
-            env(crate::cdn_feed::SWITCH).as_deref(),
         ),
         hermes_gateway: update_switch(
             root,
@@ -597,37 +587,23 @@ mod tests {
         assert!(!update_switch(root.path(), now, None));
     }
 
-    /// #7728: a lamp in a home whose unit doesn't set `LAMP_UPDATE_CDN_FEED`
-    /// starts with no carried file; the round that writes one turning it on
-    /// makes the switches differ, so lamp-update starts itself again and
-    /// moves to the CDN in that round. Its environment set off holds it off.
     #[test]
-    fn a_round_that_carries_the_cdn_feed_switch_restarts_lamp_update() {
+    fn an_old_feed_setting_neither_controls_migration_nor_restarts_the_updater() {
         let root = tempfile::tempdir().unwrap();
-        let unset = |_: &str| None;
-        let started = update_switches(root.path(), true, unset);
-        assert!(!started.cdn_feed);
         let at = root
             .path()
             .join(crate::manifest::UPDATE_ENV.trim_start_matches('/'));
         std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-        std::fs::write(&at, b"LAMP_UPDATE_CDN_FEED=on\n").unwrap();
-        let now = update_switches(root.path(), true, unset);
-        assert_eq!(
-            now,
-            UpdateSwitches {
-                cdn_feed: true,
-                ..UpdateSwitches::default()
-            }
+        let started = update_switches(root.path(), true, |_| None);
+        std::fs::write(at, b"LAMP_UPDATE_CDN_FEED=on\n").unwrap();
+        let now = update_switches(root.path(), true, |name| {
+            (name == "LAMP_UPDATE_CDN_FEED").then(|| "off".into())
+        });
+        assert!(!restart_for(started, now));
+        assert!(
+            !include_str!("../../../deploy/product/settings/update.env")
+                .contains("LAMP_UPDATE_CDN_FEED")
         );
-        assert!(restart_for(started, now));
-        // Started again with the file there: nothing more is asked.
-        assert!(!restart_for(now, update_switches(root.path(), true, unset)));
-        // Off in lamp-update's environment holds it off, the file or not.
-        let off = |name: &str| (name == crate::cdn_feed::SWITCH).then(|| "off".into());
-        let held = update_switches(root.path(), true, off);
-        assert!(!held.cdn_feed);
-        assert!(!restart_for(started, held));
     }
 
     /// #6607 (P2 of the first read): no file when lamp-update starts, as on a
@@ -656,7 +632,6 @@ mod tests {
             UpdateSwitches {
                 one_path: true,
                 now: true,
-                cdn_feed: true,
                 hermes_gateway: true,
                 taps: [true; 2],
             }
@@ -740,7 +715,7 @@ mod tests {
         let set = |name: &str| (name == codex).then(|| TAP.into());
         assert_eq!(update_switches(root.path(), true, set).taps, [true, false]);
         // `tap` turns no `on` switch on.
-        std::fs::write(&at, b"LAMP_UPDATE_NOW=tap\nLAMP_UPDATE_CDN_FEED=tap\n").unwrap();
+        std::fs::write(&at, b"LAMP_UPDATE_NOW=tap\n").unwrap();
         assert_eq!(
             update_switches(root.path(), true, unset),
             UpdateSwitches::default()
