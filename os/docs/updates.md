@@ -1655,7 +1655,21 @@ way, the only thing a part may ask of lamp-update is a round sooner
 (`update/check`, #4153, above); a bus or topic that cannot be subscribed to
 is said once, and `serve` waits as before.
 
-To go back by hand to the build before the last switch:
+### Manual rollback within the renamed layout
+
+Use the commands below only when **both builds use the same renamed
+layout**. Check the saved units and link destinations in
+`/var/lib/lampos-update/previous/` first. The example assumes that
+`pai-voice.service` and `pai-body.service` were running before the switch.
+Restart only the previously running units, using their saved names.
+
+**Stop here if the rollback crosses the rename.** A backup containing
+`lamp-voice.service` and `lamp-body.service` belongs to the old layout.
+Do not copy those units into a running renamed installation or restart
+`pai-voice` and `pai-body` against the old data. That rollback requires
+the updater's migration recovery procedure, including restoration of the
+original data and verification for each person. Replacing service files
+and links alone cannot restore it.
 
 ```sh
 sudo systemctl stop lamp-update
@@ -1665,7 +1679,7 @@ sudo systemctl daemon-reload
 cat /var/lib/lampos-update/previous/*.link | while read -r link build; do
   sudo ln -sfn "$build" "$link.back" && sudo mv -T "$link.back" "$link"
 done
-sudo systemctl restart pai-voice pai-body   # each unit in previous/ that was running
+sudo systemctl restart pai-voice pai-body   # only if both were running
 ```
 
 Going back across #1798 on a lamp whose pins the factory step wrote: a

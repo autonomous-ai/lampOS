@@ -1,6 +1,6 @@
 # Mirror (the lamp's own viewer): handoff, 2 Dec 2026
 
-Mirror is the page `pai-bridge` serves at `http://<lamp>:8765/` (contract: `~/lamp-tools/lamp-sdk/DESIGN.md`, point 3).
+Mirror is the page `lamp-bridge` serves at `http://<lamp>:8765/` (contract: `~/lamp-tools/lamp-sdk/DESIGN.md`, point 3).
 A developer opens it in any browser on the lamp's network, installs nothing, and sees the lamp live. The product
 owner named it Mirror: page title "Mirror", header "Mirror · <lamp address>", package `lamp-mirror`. It lives in
 `sdk/apps/mirror/` with the rest of the kit (moved from `os/crates/bridge/viewer/` on 2 Dec), and the bridge
@@ -47,7 +47,7 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
   tab with the camera open, 4.96 KiB/s closed. Text and pictures are drawn at most 5 times a second, each time the
   newest that came.
 - **Camera:** `camera/jpeg`, its rate, size and capture age, read only while its pane is open (Close and Open in its
-  title, remembered in the browser). The simulated lamp's test card (`lm sim`, `pai-sim --kit`) carries the JPEG comment "simulated camera"; Mirror reads it (`src/card.ts`) and says under the pane to use the webcam in the lamp's page. A picture is dimmed when it was captured more than 2 s
+  title, remembered in the browser). The simulated lamp's test card (`lm sim`, `lamp-sim --kit`) carries the JPEG comment "simulated camera"; Mirror reads it (`src/card.ts`) and says under the pane to use the webcam in the lamp's page. A picture is dimmed when it was captured more than 2 s
   ago or nothing came for 2 s. The age is by the lamp's own clock (`src/fresh.ts`): the lamp's time now is this
   computer's time less the least difference, over the last minute, between a message's arrival and the sending time
   the bridge puts in its frame (every topic Mirror reads but camera/jpeg, whose frame time is the capture time). A capture time
@@ -80,7 +80,7 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
   `refusalOf`, `retryLater`).
 - **Publish** (topic and JSON): "sent on <topic> at <time>", since Foxglove's protocol acknowledges nothing; a
   refusal replaces it with "refused by the bridge: <why>". A status is matched only to what it names, in
-  pai-bridge's own words (sdk/bridge/src/client.rs): "channel N was not advertised", "channel N: only json is
+  lamp-bridge's own words (sdk/bridge/src/client.rs): "channel N was not advertised", "channel N: only json is
   taken…" and "channel N is advertised already" name the page's own channel N (the channel is let go and advertised
   anew with the next publish); "a message on T is not JSON" names a publish on T; "there is no channel N" names the
   bridge's channel N, so a subscription, never a publish; "T: <why>" answers what the page sent on T in the last
@@ -93,23 +93,23 @@ embeds its built page from `sdk/apps/mirror/dist/`. On 2 Dec it was seen working
 
 ## Topics, fields and what Mirror sends (for the bridge's builder)
 
-- `body/joint_states` (`pai_msgs/JointState`): `name` and `position` only. Names `base_yaw`, `shoulder`, `elbow`,
+- `body/joint_states` (`lamp_msgs/JointState`): `name` and `position` only. Names `base_yaw`, `shoulder`, `elbow`,
   `head_roll`, `head_pitch` (looked up by name, any order); `position` in radians from each servo's middle (count
   2048), growing with counts (`crates/body/src/bus_out.rs` `radians`). To lamp-school's pose (degrees from standing,
   order pitch, roll, yaw, shoulder, elbow): `counts = 2048 + rad * 4096 / 2π`, then body.ts
   `fromCounts(counts - STAND)` with `STAND = [1900, 2044, 2015, 2639, 2570]` (head pitch up-positive, fewer counts).
-- `body/limits` (`pai_msgs/BodyLimits`): `joints[].name` and `.stand`: the lamp's own stood shoulder and elbow
+- `body/limits` (`lamp_msgs/BodyLimits`): `joints[].name` and `.stand`: the lamp's own stood shoulder and elbow
   replace STAND's for those two.
-- `light/drawn` and `light/state` (both `pai_msgs/Light`): `on`, `colour` (ten names, RGB from `Light::TINTS`),
+- `light/drawn` and `light/state` (both `lamp_msgs/Light`): `on`, `colour` (ten names, RGB from `Light::TINTS`),
   `level` 1 to 5. `light/drawn` is the voice's ring saying what it drew at rest, when it changes and once a second,
   each lasting 3 s (`crates/voice/src/ring_light.rs` `DRAWN_TOPIC`, `drew`); with a computer's pixels it names the
   nearest colour and level (`crates/msgs` `LightRequest.pixels`), which is what Mirror draws.
-- `mic1/audio`, `mic2/audio` (`pai_msgs/Audio`, json+pcm): `{"audio": {sample_rate, channels, sample_format:
+- `mic1/audio`, `mic2/audio` (`lamp_msgs/Audio`, json+pcm): `{"audio": {sample_rate, channels, sample_format:
   "S16LE", sequence}, "pcm_b64": "..."}` as DESIGN.md says. A topic counts as sound when its `schemaName` is
-  `pai_msgs/Audio` or its name ends in `audio`, `sleep_audio` or `play`.
-- `voice/heard`, `voice/said` (`pai_msgs/Speech`): `text`, `finished`, `request`. `voice/state`: `state`.
+  `lamp_msgs/Audio` or its name ends in `audio`, `sleep_audio` or `play`.
+- `voice/heard`, `voice/said` (`lamp_msgs/Speech`): `text`, `finished`, `request`. `voice/state`: `state`.
 - `camera/jpeg` (`foxglove.CompressedImage`): `data` (base64), `format` and `timestamp` (capture time). Every message
-  frame's time is read too: a bus message's sending time, by the lamp's clock (pai-bridge `feeds.rs` `at_ns`).
+  frame's time is read too: a bus message's sending time, by the lamp's clock (lamp-bridge `feeds.rs` `at_ns`).
 - The page connects to `ws://<host:port>/` with subprotocol `foxglove.websocket.v1`, subscribes only to what it
   shows (above) and unsubscribes what it no longer shows, advertises a client channel (`encoding` json, `schemaName`
   the topic's or `json`) before its first publish, and calls services with encoding `json` (30 s timeout). It
@@ -134,15 +134,15 @@ imported from `../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`), a
 - `npm run fake:setup` (a venv with `dev/requirements.txt`: websockets 15.0.1, Pillow 11.3.0), then
   `npm run fake -- --port 8765` and open `http://127.0.0.1:8765/`. `--pose 12,-5,-30,-12,10` holds the joints
   (lamp-school degrees), `--light red,5` the light, and `--camera-age 3600` makes every capture an hour old. As
-  pai-bridge does, it puts a camera frame's capture time in the message frame, and refuses a topic that is no
+  lamp-bridge does, it puts a camera frame's capture time in the message frame, and refuses a topic that is no
   name (`invalid//topic`) with a status. `mic2/audio` counts its own sequence from 1000, and `mic2/sleep_audio` is
   advertised and silent; `--without mic2/audio` starts a bridge that never has that topic; `--late-capacity
   air/state` holds back the first subscribe to it and refuses it for room `--late-by` seconds later (6 by default). It says `light/drawn` as
   `light/state`, as a ring at rest does; `--no-drawn` stops that (a page may still publish it). `voice/privacy` comes
   92 a second, as on a lamp, and `--lamp-rates` sends the camera at a lamp's 1.67 a second, not 5.
   `--without-service voice/say` leaves a service out; `--refuse-subscribe air/state` refuses the first two subscribes
-  to a topic as pai-bridge refuses a feed it cannot open ("air/state: …"), and an unknown channel's with "there is no
-  channel N". As pai-bridge does since first/kit-origin, it takes a browser's WebSocket only from its own address or
+  to a topic as lamp-bridge refuses a feed it cannot open ("air/state: …"), and an unknown channel's with "there is no
+  channel N". As lamp-bridge does since first/kit-origin, it takes a browser's WebSocket only from its own address or
   this machine's loopback, at any port (403 otherwise): Mirror's tests load the page from one fake and reach others on
   127.0.0.1, never from another origin; `--own-origin-only` takes its own page's alone, to show a refusal, and
   `--hold-page S`, for its first S seconds, refuses browsers' WebSockets and never answers a page request. It
@@ -197,7 +197,7 @@ imported from `../lamp-school/src/lamp/` (`src/lamp.ts`, `scripts/model.mjs`), a
 
 ## Not verified, and what to do next, in order
 
-1. **With the real pai-bridge** (`~/code/lampos-kit-bridge`, branch `first/kit-bridge`): seen working on a lamp
+1. **With the real lamp-bridge** (`~/code/lampos-kit-bridge`, branch `first/kit-bridge`): seen working on a lamp
    on 2 Dec (reported by the coordinator, not run by this builder). The tests here still run only against
    `dev/fake_bridge.py`; keep it in step with the bridge when either changes.
 2. **On a real lamp, still to check:** that the drawn lamp's joint signs and zero match the real lamp's posture
