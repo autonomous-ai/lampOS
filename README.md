@@ -1,6 +1,6 @@
 https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
-# Physical AI: The "Android" for physical AI agents
+# PhysicalAI: The "Android" for physical AI agents
 
 Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a body they can control.
 
