@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from observe import seed, skills, start_memory
-from prepare import PINS, make_fixture, STABLE, prepare, sha
+from observe import RESIZE, expanded, first_boot, seed, skills, start_memory
+from prepare import REPO, PINS, make_fixture, STABLE, prepare, sha
 
 
 class Stock(unittest.TestCase):
@@ -25,6 +25,47 @@ class Stock(unittest.TestCase):
             ["systemctl", "start", "lamp-memory.service"],
             ["systemctl", "stop", "lamp-memory.service"],
         ])
+
+    def test_expansion_requires_whole_disk(self):
+        import struct
+        block = bytearray(1024)
+        block[56:58] = b"\x53\xef"
+        struct.pack_into("<I", block, 24, 2)
+        struct.pack_into("<I", block, 4, 8388608)
+        expanded(block, 32 * 1024**3)
+        with self.assertRaises(ValueError):
+            expanded(block, 33 * 1024**3)
+
+    def test_first_boot_requires_stock_files_and_empty_config(self):
+        config = self.root / "etc/lampOS"
+        config.mkdir(parents=True)
+        units = self.root / "etc/systemd/system"
+        wants = units / "multi-user.target.wants"
+        wants.mkdir(parents=True)
+        commands = self.root / "usr/local/bin"
+        commands.mkdir(parents=True)
+        for name in RESIZE:
+            (commands / name).write_bytes(b"script")
+            unit = name + ".service"
+            (units / unit).write_bytes(b"unit")
+            (wants / unit).symlink_to("/etc/systemd/system/" + unit)
+        pins = {name: (sha(b"unit"), sha(b"script")) for name in RESIZE}
+        with patch.dict(RESIZE, pins):
+            (commands / "resize-once").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "resize file"):
+                first_boot(self.root)
+            self.assertEqual(len(list(self.root.rglob("*resize-once*"))), 6)
+            (commands / "resize-once").write_bytes(b"script")
+            first_boot(self.root)
+        self.assertFalse(list(self.root.rglob("*resize-once*")))
+        key = config / "policy/jev.key"
+        self.assertEqual(key.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(len(bytes.fromhex(key.read_text())), 32)
+        body = (config / "body/lamp.env").read_text()
+        self.assertIn("text='" + body.rstrip() + "'",
+                      (REPO / "os/deploy/factory/steps-test.sh").read_text())
+        with self.assertRaisesRegex(ValueError, "clean Body"):
+            first_boot(self.root)
 
     def test_stage_only_verified_inputs(self):
         release = self.root / "release"
