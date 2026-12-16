@@ -236,6 +236,15 @@ mod tests {
                     self.0.insert(member.to_owned());
                 }
             }
+            if let Some(root) = &self.1
+                && let Some(prefix) = name.strip_suffix("-control.service")
+            {
+                let helper = format!("{prefix}-apps-folders.service");
+                let drop = format!("run/systemd/system/{helper}.d/zzzz-lampos-migration-idle.conf");
+                if !root.join(drop).exists() {
+                    self.0.insert(helper);
+                }
+            }
             if name == "lamp-broken.timer" {
                 return Err("timer unavailable".into());
             }
@@ -297,6 +306,36 @@ mod tests {
                         ))
                         .exists()
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn control_wants_static_helper_without_an_enablement_link() {
+        let root = runtime();
+        let (tmp, old, _) = crate::migration::host::tests::fixture();
+        let mut baseline = crate::migration::host::capture(tmp.path(), &old).unwrap();
+        baseline
+            .enabled
+            .push("lampos.target.wants/lamp-control.service".into());
+        let units = baseline.independent();
+        for forward in [false, true] {
+            for was_active in [false, true] {
+                let mut before = Fake::default();
+                before.0.insert("lamp-control.service".into());
+                if was_active {
+                    before.0.insert("lamp-apps-folders.service".into());
+                }
+                let prior = capture(&units, &mut before).unwrap();
+                let mut manager = Fake(BTreeSet::new(), Some(root.path().to_owned()));
+                start(root.path(), &units, &prior, forward, &mut manager).unwrap();
+                let name = if forward {
+                    "pai-apps-folders.service"
+                } else {
+                    "lamp-apps-folders.service"
+                };
+                assert_eq!(manager.0.contains(name), was_active);
+                assert_eq!(prior, before.0);
             }
         }
     }
