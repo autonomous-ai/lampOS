@@ -5871,8 +5871,12 @@ after a take-over, but now for every turn:
       doesn't clear).
     - **The window**: a line begun within `follows_on::WITHIN_US` (20 s) of
       the end of the lamp's last words, measured to the line's start
-      (`said_until_us`), is answered, whatever the camera, the room, the
-      voices or its length. Every answer's words move that end on, the lamp's
+      (`said_until_us`), normally gets an answer. The #10753 candidate holds
+      an unnamed follow-up only when the original caller is visibly silent
+      and the same other person is speaking facing away in every frame
+      (at least three). A missing reading, a change of camera session, an
+      explicit call, an answer to the lamp’s question or a stop keeps the
+      usual response. No voiceprint decides this. Every answer's words move that end on, the lamp's
       own news's too, and so do the route's fixed lines (a stop's "Okay,
       I'll stop there.", told to the rule as an answer's words are): every
       time the lamp speaks, the window renews. After a stop, the

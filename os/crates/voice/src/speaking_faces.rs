@@ -249,6 +249,8 @@ struct Look {
     /// Of those, the ones turned to the lamp (`facing`), for a line the lamp
     /// began itself (#2287's follow-up, [`SpeakingFaces::turned_speakers`]).
     turned: Vec<String>,
+    /// Exactly one mouth speaking and its face explicitly turned away (#10753).
+    sole_speaker_away: bool,
     /// The faces turned to the lamp whose mouth was not read (`unknown`, or
     /// not judged at all) in this look.
     turned_unread: Vec<String>,
@@ -552,12 +554,51 @@ impl SpeakingFaces {
             still_meshed,
             near,
             turned,
+            sole_speaker_away: matches!(speaking_faces.as_slice(), [face] if face.facing == Some(false)),
             turned_unread,
             turned_pose,
             speaker_pose,
             speaker_lone,
             follows,
         });
+    }
+
+    /// Require a silent caller and the same other speaker facing away in
+    /// every frame of the line. Missing readings and track changes abstain.
+    pub(crate) fn room_exchange(
+        &self,
+        caller: &str,
+        speaker: &str,
+        from: Instant,
+        to: Instant,
+    ) -> bool {
+        let (Some((boot, id)), Some((source, other))) =
+            (caller.split_once('/'), speaker.split_once('/'))
+        else {
+            return false;
+        };
+        let Ok(looks) = self.looks.lock() else {
+            return false;
+        };
+        if boot.is_empty() || boot != source || id.is_empty() || other.is_empty() || id == other {
+            return false;
+        }
+        let mut count = 0;
+        for look in looks
+            .kept
+            .iter()
+            .filter(|look| (from..=to).contains(&look.at))
+        {
+            if look.boot != boot
+                || !look.sole_speaker_away
+                || !look.speaking.iter().any(|face| face == other)
+                || !look.still.iter().any(|face| face == id)
+            {
+                return false;
+            }
+            count += 1;
+        }
+        count >= FEWEST_LOOKS
     }
 
     /// The faces that read speaking in at least half of the looks from

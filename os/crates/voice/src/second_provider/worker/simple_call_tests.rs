@@ -5,8 +5,8 @@
 //! word similar to it."
 //!
 //! Either the detector or an opening "Hey Lamp" calls the lamp. A line
-//! begun within 20 s of the end of the lamp's last words is answered whatever
-//! the camera, the room, the voices or its length, and every answer renews
+//! begun within 20 s of the end of the lamp's last words is answered unless
+//! the eyes show the room exchange in #10753. Every answer renews
 //! the window. Any other line is held. Without the switch, as before: on
 //! lamp-dbda (stable 16443) 21 lines were answered as "someone is turned to
 //! the lamp" between 15:02 and 15:42 that day, with no "Hey Lamp".
@@ -231,12 +231,12 @@ fn simple_call_the_detectors_start_hearing_is_the_call() {
     );
 }
 
-/// In the window, 5 s after the lamp's words: every line is answered, with
+/// In the window, 5 s after the lamp's words: each of these is answered, with
 /// no face, a face read silent, in a busy room, and a word or two ("Yes.",
 /// "Sixty four."). Without the switch a short line a face was read silent
 /// through is held.
 #[test]
-fn simple_call_answers_every_line_in_the_window() {
+fn simple_call_answers_without_clear_room_talk_in_the_window() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
     let line = |simple: bool, heard: &str, silent_face: bool, room: Room| {
@@ -266,6 +266,86 @@ fn simple_call_answers_every_line_in_the_window() {
         line(false, "Yes.", true, Room::Quiet).is_some(),
         "off: a short line the face was read silent through is held"
     );
+}
+
+/// The words and timing are identical. Only simultaneous evidence of
+/// another speaker facing away and a silent caller holds the follow-up.
+#[test]
+fn simple_call_room_talk_needs_both_faces_throughout_the_line() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use pai_msgs::{Face, Faces, Speaking, SpeakingState::Unknown};
+    let judge = |caller, facing, frames, called, asked, boot: &str, words: &str| {
+        let mut h = heeding(true, Some(5));
+        one_face(&mut h, Yes);
+        let call = monotonic_us();
+        assert_eq!(judged(&mut h, 8, call, "Hey Lamp", call_at(call)), None);
+        assert_eq!(h.caller_faces, ["b/f1"]);
+        let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
+        let now = Instant::now() + Duration::from_secs(8);
+        let began = monotonic_us() + 8 * S;
+        h.said_until_us = Some(began - 5 * S);
+        let face = |id: &str, state, facing| Face {
+            id: id.into(),
+            facing,
+            speaking: Some(Speaking {
+                state,
+                score: 1.0,
+                from: None,
+            }),
+            xmin: 0.1,
+            ymin: 0.1,
+            xmax: 0.4,
+            ymax: 0.6,
+            confidence: 1.0,
+            pitch: None,
+            yaw: None,
+            looking: None,
+            follows: None,
+        };
+        for i in 0..frames {
+            let faces = Faces {
+                faces: vec![
+                    face("f1", caller, Some(true)),
+                    face("other", Yes, if i == 1 { facing } else { Some(false) }),
+                ],
+            };
+            eyes.look(
+                now + Duration::from_millis(200 + i * 400),
+                Some(((boot, i + 1), &faces)),
+            );
+        }
+        h.seeing_speaking_faces(eyes, None);
+        let mut input = if called {
+            call_at(began)
+        } else {
+            signs(None, crate::room_told::Room::Busy, vec![])
+        };
+        input.going_on = true;
+        input.lamp_asked = asked;
+        judged(&mut h, 9, began, words, input)
+    };
+    let away = Some(false);
+    let follow = "And tomorrow?";
+    assert_eq!(
+        judge(No, away, 5, false, false, "b", follow),
+        Some(SIMPLE_ROOM_TALK)
+    );
+    for (caller, facing, frames, called, asked, boot, words) in [
+        (Yes, away, 5, false, false, "b", follow),
+        (Unknown, away, 5, false, false, "b", follow),
+        (No, Some(true), 5, false, false, "b", follow),
+        (No, None, 5, false, false, "b", follow),
+        (No, away, 2, false, false, "b", follow),
+        (No, away, 5, true, false, "b", follow),
+        (No, away, 5, false, true, "b", follow),
+        (No, away, 5, false, false, "old", follow),
+        (No, away, 5, false, false, "b", "Stop."),
+    ] {
+        assert_eq!(
+            judge(caller, facing, frames, called, asked, boot, words),
+            None
+        );
+    }
 }
 
 /// 46 s after the lamp's last words, no "Hey Lamp": held, face or none.

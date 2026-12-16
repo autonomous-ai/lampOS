@@ -1928,6 +1928,8 @@ pub(crate) const SIMPLE_CALLED: &str =
 pub(crate) const SIMPLE_GOING_ON: &str =
     "begun within 20 s of the end of the lamp's last words (PAI_SIMPLE_CALL)";
 
+const SIMPLE_ROOM_TALK: &str = "caller silent, another speaker facing away (PAI_SIMPLE_CALL)";
+
 /// Why a line is let out with `PAI_SIMPLE_CALL`: begun within 15 s of a
 /// call, before the lamp said anything back ([`CALL_CARRIES_FOR`]).
 pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
@@ -11479,13 +11481,27 @@ impl Heeding {
                     }
                 }
             }
-            let own = Self::simple_verdict(
+            let mut own = Self::simple_verdict(
                 attention,
                 self.said_until_us,
                 self.called_at,
                 seen.began_us,
                 &seen.heard,
             );
+            // #10753: only an unnamed continuation can be room talk.
+            // An explicit call or a reply to our question keeps priority.
+            if own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
+                && !lamp_asked
+                && !walk_holds
+                && !crate::spoken_stop::is_stop_request(heard)
+                && let [speaker] = seen.speakers.as_slice()
+                && let [caller] = self.caller_faces.as_slice()
+                && let Some((eyes, _)) = &self.eyes
+                && let Some((from, to)) = line_between(seen.began_us, seen.ended_us)
+                && eyes.room_exchange(caller, speaker, from, to)
+            {
+                own = crate::attention::Verdict::Hold(SIMPLE_ROOM_TALK);
+            }
             // #10529: the score describes a follow-up but cannot veto it.
             if let Some(gate) = self.same_caller.as_ref()
                 && own == crate::attention::Verdict::Play(SIMPLE_GOING_ON)
