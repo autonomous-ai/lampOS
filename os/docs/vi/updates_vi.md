@@ -337,7 +337,9 @@ thử và gắn cùng bản dựng đã ký. Chạy
 Dùng 21233 hoặc 21434 và mã gồm chữ thường ASCII, chữ số hoặc dấu gạch nối.
 Tách stdout khỏi stderr. Chỉ nhận một biên nhận JSON khớp với `ok` bằng
 true khi mã thoát bằng 0. Thiếu biên nhận hoàn tác hoặc trạng thái thay đổi
-sẽ chặn lần thử lại. Lưu bằng chứng của máy chủ cùng biên nhận.
+sẽ chặn lần thử lại. Nếu có nhật ký dữ liệu, phải chờ lần ghi `Reversed`
+cuối cùng khi thông tin bản sao riêng tư đã được xóa. Lần ghi `Reversed`
+đầu tiên xảy ra trước khi dọn dẹp. Lưu bằng chứng của máy chủ cùng biên nhận.
 
 - S1 so sánh sức khỏe cùng thời điểm sau khi khởi động lại, tác nhân và quyền ghi.
 - S2 tạo dữ liệu trước rồi so sánh số lượng, mã băm và liên kết khuôn mặt từng người ở cả hai cây.
