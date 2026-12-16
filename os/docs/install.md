@@ -244,8 +244,11 @@ spoken through the voice's say service; the voice's own hello and its
 **19 October: every behaviour that has a skill runs as the skill** (the
 owner: "everything is a skill"). Install puts every product skill in
 `/var/lib/pai/skills/` (`install::PRODUCT_SKILLS` in `crates/update`),
-with its own enabled default. The 26 included skills are listed in
+with its own enabled default. The 21 included skills are listed in
 `install::PRODUCT_SKILLS`. Trial skills and optional nudges are excluded.
+The product no longer supplies `humans/posture` or `humans/doing_more`,
+so the bundle omits Posture and the four seen reactions. Sit back still
+uses the local leaning-in signal. Earlier installations retain their files.
 Night sleep (#940) is on: when the lamp sleeps at night, moved out of
 Expression ([alive.md](alive.md#night-sleep-is-a-skill)), with Expression's
 built-in sleep as the fallback for one release.

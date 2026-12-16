@@ -4844,6 +4844,11 @@ fn every_skill_folder_is_in_the_product_or_says_why_not() {
 /// Trial folders stay available to the development harness only.
 const PARKED: &[&str] = &[
     "laugh-glance",
+    "posture",
+    "seen-celebrate",
+    "seen-drink",
+    "seen-eat",
+    "seen-tired",
     "light-out",
     "smoky-air",
     "feelings",
@@ -5067,20 +5072,14 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    // Eight desk and air nudges are now installed only by choice.
-    assert_eq!(installed.len(), 26);
-    // The four the desk-noticing yes covers (the owner's call, 23 Nov on
-    // #7668) are installed, each core and on.
-    for name in pai_skills::SEEN_PRODUCT {
-        let skill = installed
+    assert_eq!(installed.len(), 21);
+    assert!(
+        installed
             .iter()
-            .find(|skill| skill.name == name)
-            .unwrap_or_else(|| panic!("{name} installed"));
-        assert!(
-            skill.enabled && skill.kind == pai_skills::SkillKind::Core,
-            "{name}"
-        );
-        assert!(install::PRODUCT_SKILLS.contains(&name), "{name}");
+            .any(|skill| skill.name == "sit-back" && skill.enabled)
+    );
+    for name in pai_skills::SEEN_PRODUCT.into_iter().chain(["posture"]) {
+        assert!(!root.join(name).exists(), "{name}");
     }
     let bedtime = installed
         .iter()
@@ -5098,9 +5097,8 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         }
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
-    // Sit back and Posture still share wellbeing_nudges.
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 26);
+    assert_eq!(inventory.len(), 21);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -5118,13 +5116,13 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
             .last()
             .unwrap()
             .starts_with(
-                "The skills here give the model 10 functions (dance, lamp_help, light_scene, light_show, move_lamp, point_light, prepare_to_unplug, seen_remarks, set_pose, wellbeing_nudges)."
+                "The skills here give the model 9 functions (dance, lamp_help, light_scene, light_show, move_lamp, point_light, prepare_to_unplug, set_pose, wellbeing_nudges)."
             ),
         "{listed}"
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 26);
+    assert_eq!(live.len(), 21);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(

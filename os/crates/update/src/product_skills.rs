@@ -982,7 +982,8 @@ mod tests {
             .keys()
             .filter(|path| path.ends_with(&format!("/{CORE_BRIEF}")))
             .collect();
-        assert_eq!(briefs.len(), 2, "{briefs:?}");
+        assert_eq!(briefs.len(), 1, "{briefs:?}");
+        assert!(briefs[0].ends_with("/sit-back/scripts/agent.py"));
         for path in briefs {
             let name = path.split('/').nth_back(2).unwrap();
             let pilot = pai_skills::core_agent::pilot(name).unwrap();

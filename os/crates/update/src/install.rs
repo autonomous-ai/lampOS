@@ -265,24 +265,6 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // skill since its played check with a person on lamp-9adf (4 Nov). It
     // shares the wellbeing nudges' function, in no budget.
     "sit-back",
-    // Posture (#6543, the owner's call of 23 Nov, split from Sit back): V1's
-    // posture reminder from the cloud's posture reading (`humans/posture`,
-    // lamp-seen's with `LAMP_SEEN_POSTURE=on`, off in the product units since
-    // 30 Nov, the owner, so it is quiet), a word naming the region.
-    // It shares the wellbeing nudges' function, not their hour (#8377).
-    "posture",
-    // The seen reactions (#6543): a line at a drink, eating, tiredness or
-    // celebrating that lamp-seen saw, product skills by the owner's call
-    // (c6957458843). Silent without the owner's yes: they read only
-    // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on` (off in the
-    // product units since 30 Nov, the owner and the boss, so they are quiet), and hear it
-    // under the owner's desk-noticing yes, which covers them (the owner's
-    // call, 23 Nov on #7668; `pai_skills::SEEN_PRODUCT`). Their one function, `seen_remarks` (their
-    // `[stop]`), is reached through `use_skill`.
-    "seen-celebrate",
-    "seen-drink",
-    "seen-eat",
-    "seen-tired",
     // A pet on the head (#3997, Part of #4133): Head pat's line, now and
     // then, and its wiggle at every pet, on `controls/pet`, which the
     // product's lamp-controls says; the design owner's
@@ -316,6 +298,26 @@ pub const OFF_LINE: &str = "# Installed off until its lamp check (lamp-update's 
 /// (`tests/functions.rs`): the two tools of Desk tutor and its marks would
 /// put the last of them past it, left out without a word.
 pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
+    (
+        "posture",
+        "The product stopped publishing humans/posture. Sit back uses local activity.",
+    ),
+    (
+        "seen-celebrate",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "seen-drink",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "seen-eat",
+        "The product stopped publishing humans/doing_more.",
+    ),
+    (
+        "seen-tired",
+        "The product stopped publishing humans/doing_more.",
+    ),
     (
         "light-out",
         "A reader looking down could lose the light (#1677).",
@@ -507,18 +509,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("sit-back", "SKILL.md"),
     skill_file!("sit-back", "agent.toml"),
     core_brief!("sit-back"),
-    skill_file!("posture", "skill.toml"),
-    skill_file!("posture", "SKILL.md"),
-    skill_file!("posture", "agent.toml"),
-    core_brief!("posture"),
-    skill_file!("seen-celebrate", "skill.toml"),
-    skill_file!("seen-celebrate", "SKILL.md"),
-    skill_file!("seen-drink", "skill.toml"),
-    skill_file!("seen-drink", "SKILL.md"),
-    skill_file!("seen-eat", "skill.toml"),
-    skill_file!("seen-eat", "SKILL.md"),
-    skill_file!("seen-tired", "skill.toml"),
-    skill_file!("seen-tired", "SKILL.md"),
     skill_file!("head-pat", "skill.toml"),
     skill_file!("head-pat", "SKILL.md"),
     skill_file!("head-pat", "README.md"),
