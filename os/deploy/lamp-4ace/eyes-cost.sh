@@ -1,15 +1,15 @@
 #!/bin/sh
-# Read the cost of lamp-eyes and its mouth mesh without changing settings.
+# Read the cost of pai-eyes and its mouth mesh without changing settings.
 #
 # Every INTERVAL seconds for SECONDS seconds it prints one line:
-#   time, lamp-eyes' CPU (% of one core, from /proc/<pid>/stat), the core it last
+#   time, pai-eyes' CPU (% of one core, from /proc/<pid>/stat), the core it last
 #   ran on, the hottest thermal zone (C), and the mesh's runs since the last line
-#   (the journal's "lamp-eyes: mouth open" lines, written only with
+#   (the journal's "pai-eyes: mouth open" lines, written only with
 #   --mouth-diagnostics on).
 # At the end, one summary line. It writes nothing on the lamp and changes nothing.
 #
 # Usage: eyes-cost.sh [SECONDS [INTERVAL]]   (default 1200 and 10)
-# Reading lamp-eyes' journal needs root or the systemd-journal group; without it
+# Reading pai-eyes' journal needs root or the systemd-journal group; without it
 # the mesh's runs read "-".
 set -u
 SECONDS_ALL=${1:-1200}
@@ -18,14 +18,14 @@ case "$SECONDS_ALL$INTERVAL" in *[!0-9]*) echo "usage: $0 [SECONDS [INTERVAL]]" 
 [ "$INTERVAL" -gt 0 ] || { echo "INTERVAL must be above 0" >&2; exit 2; }
 
 TICKS=$(getconf CLK_TCK)
-pid_now() { systemctl show -p MainPID --value lamp-eyes; }
+pid_now() { systemctl show -p MainPID --value pai-eyes; }
 # utime + stime, in ticks, and the core it last ran on (fields 14, 15 and 39 of
 # /proc/<pid>/stat, counted after the command name, which may hold spaces).
 cpu_of() { sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | awk '{ print $12 + $13, $37 }'; }
 hottest() {
 	best=0
 	for zone in /sys/class/thermal/thermal_zone*/temp; do
-		read -r t <"$zone" 2>/dev/null || continue
+		read -r t 2>/dev/null <"$zone" || continue
 		[ "$t" -gt "$best" ] && best=$t
 	done
 	echo $((best / 1000))
@@ -34,21 +34,21 @@ hottest() {
 # entry read, so no line is counted twice at an interval's edge. Sets R; it
 # runs in this shell, not a subshell, so the cursor moves.
 mesh_runs() {
-	out=$(journalctl -u lamp-eyes --after-cursor "$CURSOR" --show-cursor -o cat -q 2>/dev/null)
+	out=$(journalctl -u pai-eyes --after-cursor "$CURSOR" --show-cursor -o cat -q 2>/dev/null)
 	next=$(printf '%s\n' "$out" | sed -n 's/^-- cursor: //p' | tail -n 1)
 	[ -n "$next" ] && CURSOR=$next
-	R=$(printf '%s\n' "$out" | grep -c '^lamp-eyes: mouth open' || true)
+	R=$(printf '%s\n' "$out" | grep -c '^pai-eyes: mouth open' || true)
 }
-can_read_journal() { journalctl -u lamp-eyes -n 1 -q >/dev/null 2>&1 && [ -n "$(journalctl -u lamp-eyes -n 1 -o cat -q 2>/dev/null)" ]; }
+can_read_journal() { journalctl -u pai-eyes -n 1 -q >/dev/null 2>&1 && [ -n "$(journalctl -u pai-eyes -n 1 -o cat -q 2>/dev/null)" ]; }
 
 PID=$(pid_now)
-[ -n "$PID" ] && [ "$PID" != 0 ] || { echo "lamp-eyes is not running" >&2; exit 1; }
+[ -n "$PID" ] && [ "$PID" != 0 ] || { echo "pai-eyes is not running" >&2; exit 1; }
 can_read_journal && JOURNAL=1 || JOURNAL=0
 # Count from the newest entry now.
-CURSOR=$(journalctl -u lamp-eyes -n 1 --show-cursor -o cat -q 2>/dev/null | sed -n 's/^-- cursor: //p' | tail -n 1)
+CURSOR=$(journalctl -u pai-eyes -n 1 --show-cursor -o cat -q 2>/dev/null | sed -n 's/^-- cursor: //p' | tail -n 1)
 [ -n "$CURSOR" ] || JOURNAL=0
 START=$(date +%s)
-echo "lamp-eyes pid $PID, $(tr '\0' ' ' </proc/$PID/cmdline | grep -o -- '--mouth[^ ]* [^ ]*' | tr '\n' ' ')"
+echo "pai-eyes pid $PID, $(tr '\0' ' ' </proc/$PID/cmdline | grep -o -- '--mouth[^ ]* [^ ]*' | tr '\n' ' ')"
 echo "time cpu% core hottest_C mesh_runs"
 
 set -- $(cpu_of "$PID")
@@ -71,7 +71,7 @@ while [ "$(date +%s)" -lt "$END" ]; do
 		continue
 	fi
 	set -- $(cpu_of "$PID")
-	[ -n "${1:-}" ] || { echo "$(date +%T) lamp-eyes is gone"; break; }
+	[ -n "${1:-}" ] || { echo "$(date +%T) pai-eyes is gone"; break; }
 	PCT=$(( ( ($1 - LAST_TICKS) * 100 * 10 / TICKS ) / (NOW - LAST) ))
 	TEMP=$(hottest)
 	if [ "$JOURNAL" = 1 ]; then mesh_runs; RUNS=$((RUNS + R)); else R=-; fi
@@ -82,10 +82,10 @@ while [ "$(date +%s)" -lt "$END" ]; do
 done
 [ "$N" -gt 0 ] || exit 1
 MEAN=$((SUM / N))
-# Over the time actually read, shorter if lamp-eyes went away early.
+# Over the time actually read, shorter if pai-eyes went away early.
 RAN=$(($(date +%s) - START))
 [ "$RAN" -gt 0 ] || RAN=1
-printf 'summary: %d samples, lamp-eyes cpu mean %d.%d%%, hottest %s C, mesh runs %s (%s a minute), restarts %d\n' \
+printf 'summary: %d samples, pai-eyes cpu mean %d.%d%%, hottest %s C, mesh runs %s (%s a minute), restarts %d\n' \
 	"$N" $((MEAN / 10)) $((MEAN % 10)) "$HOT" \
 	"$([ "$JOURNAL" = 1 ] && echo "$RUNS" || echo -)" \
 	"$([ "$JOURNAL" = 1 ] && echo $((RUNS * 60 / RAN)) || echo -)" "$RESTARTS"

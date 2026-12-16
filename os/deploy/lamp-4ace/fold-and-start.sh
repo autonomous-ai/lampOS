@@ -3,22 +3,22 @@
 # operator over ssh with the owner at the arm. It folds a half-raised arm by hand,
 # starts the integration body through body-integration.sh and prints its first report.
 #
-#   1. lamp-body stopped, nothing else holding the servo port or the motor lock
-#   2. read shoulder (2) and elbow (3): position, load, torque (lamp-body-inspect)
+#   1. pai-body stopped, nothing else holding the servo port or the motor lock
+#   2. read shoulder (2) and elbow (3): position, load, torque (pai-body-inspect)
 #   3. torque off on shoulder and elbow only, the owner's hands on the arm   [MANUAL]
 #   4. the owner folds it; torque back on where it lies                      [MANUAL]
 #      then a re-read: both within 80 of --folded-arm, torque on
 #   5. the owner looks at the elbow and its cable
 #   6. body-integration.sh (the operator's: stand, fold, report, left on)
-#   7. the run's exit report (`lamp-body exit-report`) and the sheet's pass lines
+#   7. the run's exit report (`pai-body exit-report`) and the sheet's pass lines
 #
 # Steps 3 and 4's torque writes are manual: no repo tool writes torque to two joints
-# only (lamp-body-inspect is read-only by design), so the operator does them with the
+# only (pai-body-inspect is read-only by design), so the operator does them with the
 # tool used for the 07:19 elbow recovery. This script never writes to a servo.
 #
 # Usage: fold-and-start.sh [--dry-run]
 #   --dry-run prints every command and the owner's lines, runs nothing, waits for nothing.
-# Override with the environment: INSPECT (lamp-body-inspect), BODY_INTEGRATION
+# Override with the environment: INSPECT (pai-body-inspect), BODY_INTEGRATION
 # (the operator's script), BODY_INTEGRATION_ARGS. Any failed check stops here.
 set -u
 
@@ -29,7 +29,7 @@ case "${1:-}" in
 *) echo "usage: $0 [--dry-run]" >&2; exit 2 ;;
 esac
 
-INSPECT=${INSPECT:-$HOME/.local/share/lampOS-voice/motor-inspect-50e8de4e/lamp-body-inspect}
+INSPECT=${INSPECT:-$HOME/.local/share/pai-voice/motor-inspect-50e8de4e/pai-body-inspect}
 BODY_INTEGRATION=${BODY_INTEGRATION:-$HOME/body-integration.sh}
 BODY_INTEGRATION_ARGS=${BODY_INTEGRATION_ARGS:-}
 NEAR=80
@@ -37,7 +37,7 @@ TMP=${TMPDIR:-/tmp}/fold-and-start.$$
 mkdir -p "$TMP" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 
-abort() { printf '\nSTOPPED: %s\nNothing more is done. lamp-body is left as it is now.\n' "$*" >&2; exit 1; }
+abort() { printf '\nSTOPPED: %s\nNothing more is done. pai-body is left as it is now.\n' "$*" >&2; exit 1; }
 
 # run CMD: print it; run it unless --dry-run.
 run() {
@@ -57,19 +57,19 @@ step() {
 
 # The lamp's own unit names the binary, device, lock folder and fold.
 if [ "$DRY" = 1 ]; then
-	EXEC='<ExecStart from systemctl cat lamp-body>'
+	EXEC='<ExecStart from systemctl cat pai-body>'
 	BIN='<binary from ExecStart>' DEV='<--device>' UNIT_ID='<--unit-id>' LOCKS='<--lock-directory>'
 	FOLD_S=2048 FOLD_E=2047
 else
-	EXEC=$(systemctl cat lamp-body | sed -n 's/^ExecStart=//p' | tail -1)
-	[ -n "$EXEC" ] || abort "no ExecStart in systemctl cat lamp-body"
+	EXEC=$(systemctl cat pai-body | sed -n 's/^ExecStart=//p' | tail -1)
+	[ -n "$EXEC" ] || abort "no ExecStart in systemctl cat pai-body"
 	opt() { printf '%s\n' "$EXEC" | sed -n "s/.* $1 \([^ ]*\).*/\1/p"; }
 	BIN=${EXEC%% *} DEV=$(opt --device) UNIT_ID=$(opt --unit-id) LOCKS=$(opt --lock-directory)
 	FOLD=$(opt --folded-arm)
 	FOLD_S=${FOLD%,*} FOLD_E=${FOLD#*,}
 	[ -n "$DEV" ] && [ -n "$UNIT_ID" ] && [ -n "$LOCKS" ] && [ -n "$FOLD" ] ||
 		abort "the unit lacks --device, --unit-id, --lock-directory or --folded-arm"
-	[ -x "$INSPECT" ] || abort "lamp-body-inspect not found at $INSPECT (set INSPECT)"
+	[ -x "$INSPECT" ] || abort "pai-body-inspect not found at $INSPECT (set INSPECT)"
 	[ -x "$BODY_INTEGRATION" ] || abort "body-integration.sh not found at $BODY_INTEGRATION (set BODY_INTEGRATION)"
 	command -v jq >/dev/null || abort "jq is not installed"
 fi
@@ -79,7 +79,7 @@ printf 'body %s\ndevice %s, lock folder %s, fold shoulder %s elbow %s\n' "$BIN" 
 # for the shoulder and the elbow in $TMP/arm.
 read_arm() {
 	run "'$INSPECT' --device '$DEV' --unit-id '$UNIT_ID' --lock-directory '$LOCKS' --status-faults report > '$TMP/read.json'" ||
-		abort "lamp-body-inspect failed ($1)"
+		abort "pai-body-inspect failed ($1)"
 	[ "$DRY" = 1 ] && return 0
 	jq -e '.completed == true' "$TMP/read.json" >/dev/null || abort "the inspection did not complete ($1): $(jq -c .fault "$TMP/read.json")"
 	jq -r '[.transactions[].replies[]] as $r | (2, 3) as $j
@@ -92,9 +92,9 @@ read_arm() {
 }
 
 step 1 "hands off the lamp for now; the operator checks that nothing moves it."
-run "systemctl is-active lamp-body" && [ "$DRY" = 0 ] && abort "lamp-body is running; it must stay stopped for the fold"
-run "pgrep -a -x lamp-body || pgrep -a -f '[e]lbow-recover|[l]amp-body-inspect'" && [ "$DRY" = 0 ] &&
-	abort "a lamp-body or servo tool is running (above)"
+run "systemctl is-active pai-body" && [ "$DRY" = 0 ] && abort "pai-body is running; it must stay stopped for the fold"
+run "pgrep -a -x 'pai-body|lamp-body' || pgrep -a -f '[e]lbow-recover|[p]ai-body-inspect|[l]amp-body-inspect'" && [ "$DRY" = 0 ] &&
+	abort "a pai-body or servo tool is running (above)"
 # Any process with the port or a motor lock open, found through /proc (no fuser needed).
 run "sudo sh -c 'ls -l /proc/[0-9]*/fd 2>/dev/null' | grep -E '$DEV|motor-[0-9]+-[0-9]+\.lock'" && [ "$DRY" = 0 ] &&
 	abort "something holds the servo port or the motor lock (above)"
@@ -137,7 +137,7 @@ if [ "$DRY" = 0 ]; then
 	[ "$ok" = y ] || abort "the owner did not pass the elbow and its cable"
 fi
 
-step 6 "hands off and watch the first minute: it stands up in about 6 s and folds about 90 s later. Say stop at anything odd; the operator runs sudo systemctl stop lamp-body."
+step 6 "hands off and watch the first minute: it stands up in about 6 s and folds about 90 s later. Say stop at anything odd; the operator runs sudo systemctl stop pai-body."
 T=$(date '+%F %T')
 START=$(date +%s)
 run "'$BODY_INTEGRATION' $BODY_INTEGRATION_ARGS" || abort "body-integration.sh failed; it has put the old unit back and left the body stopped"
@@ -146,10 +146,10 @@ step 7 "nothing to do; the operator reads the report."
 LEFT=$((110 - ($(date +%s) - START)))
 [ "$LEFT" -gt 0 ] && run "sleep $LEFT"
 # The integration body's binary, from the unit as body-integration.sh left it.
-[ "$DRY" = 0 ] && BIN=$(systemctl cat lamp-body | sed -n 's/^ExecStart=//p' | tail -1) && BIN=${BIN%% *}
-run "sudo journalctl -u lamp-body -o short-iso --since '$T' | '$BIN' exit-report" ||
+[ "$DRY" = 0 ] && BIN=$(systemctl cat pai-body | sed -n 's/^ExecStart=//p' | tail -1) && BIN=${BIN%% *}
+run "sudo journalctl -u pai-body -o short-iso --since '$T' | '$BIN' exit-report" ||
 	abort "no readable exit report since $T (exit-report above says why)"
-run "systemctl show lamp-body -p ActiveState,NRestarts"
+run "systemctl show pai-body -p ActiveState,NRestarts"
 cat <<'EOF'
 
 Pass lines (Fifth's body sheet, #705 14:49), the report must show:

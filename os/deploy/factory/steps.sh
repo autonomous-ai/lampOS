@@ -565,6 +565,7 @@ stand_for_head() {
 # lamp set up from the app (--from 4), and the 5 s reset makes it unset again
 # before it is packed; the reset keeps what steps 1 to 3 wrote (lamp.env, the
 # pins file, /etc/lampOS/update) and the self-test's own record.
+SELFTEST_DIR=$ROOT/var/lib/pai/selftest
 SETUP_DONE=$ROOT/var/lib/pai-setup/done
 RESET_PLAN=$ROOT/etc/pai/setup/reset-plan.json
 step_selftest() {
@@ -577,12 +578,12 @@ step_selftest() {
     return 1
   fi
   if [[ $WRITE != 1 ]]; then
-    say "would run: $SELFTEST_BIN --occasion factory (dry; it stands the lamp up for head_move, asks for a touch, moves the head a little and lights the ring)"
+    say "would run: $SELFTEST_BIN --occasion factory --dir $SELFTEST_DIR (dry; it stands the lamp up for head_move, asks for a touch, moves the head a little and lights the ring)"
     return 0
   fi
   ask "the self-test: the lamp stands up for the head's small move (keep a hand by the arm as it rises, not on it, and say stop at any time), then it moves the head a little, lights the ring, and asks for a swipe, a touch on the head and a press of the button." || return 1
   stand_for_head || return 1
-  "$SELFTEST_BIN" --occasion factory
+  "$SELFTEST_BIN" --occasion factory --dir "$SELFTEST_DIR"
   local status=$?
   expression_back
   [[ $HEAD_STOOD == 1 ]] && say "the lamp folds by itself within 90 s of standing (pai-body's --awake-seconds)"
