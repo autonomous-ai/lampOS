@@ -14,13 +14,13 @@ If you have the **release file**, put the downloaded tarball in this directory.
 Install it with the following command.
 
 ```sh
-npm install ./autonomous-ai-physical-ai-0.1.113-rc.3.tgz
+npm install ./autonomous-ai-physical-ai-0.1.113-rc.4.tgz
 ```
 
 Once the release candidate is on **npm**, you can install it by name.
 
 ```sh
-npm install @autonomous-ai/physical-ai@0.1.113-rc.3
+npm install @autonomous-ai/physical-ai@0.1.113-rc.4
 ```
 
 For a **local checkout**, replace `/path/to/physical-ai` in
@@ -35,13 +35,9 @@ export ROBOT=lamp-1a2b.local
 ```
 
 **With the simulator**, follow [Set up](../README.md#1-set-up) to install
-`physical-ai-sdk` for Python. Run `pai sim` in that environment. In a second
-terminal, activate the same environment and copy the simulator’s `export ROBOT=…`
-line. The rc3 packages above need it. Run `pai doctor` to check the connection.
-Use `pai mirror` to see the simulated lamp.
-
-**Local checkout (rc4).** With both kits from the checkout and `pai` on your path,
-Node uses the only local simulator on macOS or Linux if you have no `ROBOT` or saved choice.
+`physical-ai-sdk` for Python. Run `pai sim --background` and check the connection with
+`pai doctor`. With `pai` on your path, Node uses the only local simulator on macOS or
+Linux if you have no `ROBOT` or saved choice. Run `pai mirror` to see the robot in 3D.
 Mirror shows the words from `pai say` and offers **Read aloud** in supported browsers.
 
 ## Your first program
@@ -211,7 +207,7 @@ npx tsc --strict --target es2022 --module es2022 --moduleResolution bundler --li
 
 | Call | Result |
 |---|---|
-| `await pai.connect(host?, { port, timeout })` | A `Robot` once the bridge reports what it serves. Node reads `ROBOT`. The rc4 checkout then tries your saved robot and a single local simulator. Browsers need a host. |
+| `await pai.connect(host?, { port, timeout })` | A `Robot` once the bridge reports what it serves. Node reads `ROBOT`. It then tries your saved robot and a single local simulator. Browsers need a host. |
 | `pai.theRobot()` | The most recently connected robot. Throws `NotConnected` if there is no current connection. |
 | `robot.topics()`, `robot.services()` | Topic names and kinds, and a list of service names. |
 | `await robot.latest(topic, { timeout: 1 })` | The newest retained value, or `null` for an event. |

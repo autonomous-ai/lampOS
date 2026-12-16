@@ -19,7 +19,7 @@ main() {
         shift
         if [ "$arg" = --js ]; then js=1; else set -- "$@" "$arg"; fi
     done
-    version=0.1.113rc3
+    version=0.1.113rc4
     kit=${LAMPOS_KIT:-physical-ai-sdk==$version}
     given_path=$PATH
     PATH="$HOME/.local/bin:$PATH"

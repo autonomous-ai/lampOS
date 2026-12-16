@@ -16,8 +16,9 @@ CLI default. It refuses ambiguous names. Use an IP address to disambiguate. Run
 `pai use --clear` to clear the default. One command can override the choice with
 `pai --robot NAME doctor`. A shell can override it with `export ROBOT=lamp-1a2b.local`.
 Python reads `ROBOT` when `pai.connect()` has no address. A CLI option takes precedence
-over the environment. With rc3, only the CLI tries the saved name. In the rc4 checkout,
-both try the saved name, then a single local simulator on macOS, Linux or Windows.
+over the environment. Without an explicit address or `ROBOT`, both the CLI and Python
+try the saved name, then a single local simulator on macOS or Linux.
+For Windows support, use the rc5 checkout.
 
 The remaining examples use the lamp profile in `pai sim`. Keep the simulator running
 and copy its `export ROBOT=…` line before following along.
@@ -34,7 +35,7 @@ pai --version
 It prints:
 
 ```text
-pai 0.1.113rc3 (physical-ai-sdk)
+pai 0.1.113rc4 (physical-ai-sdk)
 ```
 
 ## `hello` · The first thing to run (0.1.53)
@@ -45,7 +46,7 @@ Name your robot to request a nod. A robot without `body/mood` reports that it co
 pai hello lamp-1a2b
 ```
 
-In the rc4 checkout, with no name, `ROBOT` or saved choice, `pai hello` tries the only local simulator.
+With no name, `ROBOT` or saved choice, `pai hello` tries the only local simulator.
 Otherwise, without an explicit target, it looks along the network this computer is on (its own
 subnet, a /22 at most) for robot bridges on port 8765. It reports what it finds and moves nothing, even with a saved selection.
 `start.sh` beside this page installs the kit and runs it, one command from nothing.
@@ -80,7 +81,7 @@ pai doctor
 It prints:
 
 ```text
-ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc3
+ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc4
 ok    the robot: 127.0.0.1:64522
 ok    the address is 127.0.0.1
 ok    127.0.0.1:64522 takes connections
@@ -97,7 +98,7 @@ Lists every topic with its type, then every service. `--topics` or `--services` 
 pai ls
 ```
 
-The `physical-ai-sdk` 0.1.113rc3 simulator printed these two entries.
+The `physical-ai-sdk` 0.1.113rc4 simulator printed these two entries.
 That release prints `lamp_msgs/`. The renamed bridge uses `pai_msgs/` for
 the same types.
 
@@ -394,7 +395,7 @@ second (none of these three with `--fast`). A lamp answers `body/mood` and
 `body/gaze` with `{"sent": true}` whatever they hold, and its body then drops what it cannot
 read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
-To keep it running with no terminal of its own on macOS, Linux or Windows:
+To keep it running in the background on macOS or Linux (also Windows in the rc5 checkout):
 
 ```sh
 pai sim --background
@@ -663,7 +664,7 @@ computer; `login` and `submit` talk to the Store. None of them needs a robot.
 `LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `LAMP_STORE_TOKEN`
 overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
-`jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc3'`.
+`jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc4'`.
 
 These examples assume an existing app folder named `gym-coach`. Substitute your app’s path. See [the app format](../../os/docs/apps.md) for the required files.
 
