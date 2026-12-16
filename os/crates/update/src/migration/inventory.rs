@@ -1,184 +1,51 @@
-//! Read-only inventory for the first switch, under the migration lock.
-//! Each old root stays in place as the independent backup for at least one
-//! release. A partial destination belongs to recovery, never to this planner.
-//! This covers private stores only. Program files and /etc have separate maps.
+//! Guard against unclassified stores before using the shared private inventory.
+use crate::private_stores::{self, Plan};
+use std::{fs, path::Path};
 
-use rustix::fs::{self, AtFlags, Dir, Mode, OFlags};
-use std::{
-    ffi::OsStr,
-    fs::File,
-    io,
-    os::unix::ffi::OsStrExt,
-    path::{Component, Path},
-};
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct Store {
-    /// Absolute on the device, even when inspecting a staged root.
-    pub old: String,
-    pub new: String,
-}
-
-// A suffix only enters a path after an exact match here. Include mixed agent
-// homes whole: omitting a hidden file can lose a login. Non-plain installs
-// must wait for explicit runtime/link handling rather than be partly copied.
-const STATE: &[&str] = &[
-    "agents",
-    "apps-staging",
-    "apps-state",
-    "body",
-    "bridge",
-    "claude",
-    "cloud",
-    "codex",
-    "control",
-    "eyes",
-    "hermes",
-    "hermes-gateway",
-    "memory",
-    "openclaw",
-    "output-caps",
-    "peek",
-    "policy",
-    "schedule",
-    "seen",
-    "services",
-    "setup",
-    "skills-state",
-    "tasks",
-];
-
-const DATA: &[&str] = &["consent", "light", "skills", "skills-dev", "voice"];
-
-pub(super) fn valid_pair(old: &str, new: &str) -> bool {
-    old.strip_prefix("/var/lib/lampos-")
-        .is_some_and(|s| STATE.contains(&s) && new == format!("/var/lib/pai-{s}"))
-        || old
-            .strip_prefix("/var/lib/lampOS/")
-            .is_some_and(|s| DATA.contains(&s) && new == format!("/var/lib/pai/{s}"))
-}
-
-/// All present private directory trees. Missing is distinct from empty.
-/// No absolute name from an input file or directory is accepted as a path.
-pub fn stores(root: &Path) -> Result<Vec<Store>, String> {
-    let mut plan = inventory(root)
-        .map_err(|_| "private store inventory is unsafe or incomplete".to_owned())?;
-    plan.sort_unstable_by(|a, b| a.old.cmp(&b.old));
-    for store in &plan {
-        // Reject nested links, special files and mount crossings before the
-        // first copy. The copier repeats the checks on its own descriptors.
-        super::copy::footprint(&root.join(&store.old[1..]))?;
+pub fn inspect(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
+    let plan = Plan::inspect(root, secret)?;
+    let bad = "unclassified private store";
+    for prefix in ["var/lib", "var/lib/lampOS"] {
+        let entries = match fs::read_dir(root.join(prefix)) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Err(bad.into()),
+        };
+        for entry in entries {
+            let name = entry.map_err(|_| bad)?.file_name();
+            if prefix == "var/lib" && name.as_encoded_bytes().starts_with(b"lampapp-") {
+                let name = name.to_str().ok_or(bad)?;
+                let source = format!("var/lib/private/{name}");
+                let alias = fs::read_link(root.join(prefix).join(name)).map_err(|_| bad)?;
+                if !plan.paths().any(|(old, _)| old == source)
+                    || !(alias == Path::new(&format!("private/{name}"))
+                        || alias == Path::new(&format!("/{source}")))
+                {
+                    return Err(bad.into());
+                }
+                continue;
+            }
+            if prefix == "var/lib" && !name.as_encoded_bytes().starts_with(b"lampos-") {
+                continue;
+            }
+            let name = name.to_str().ok_or(bad)?;
+            if matches!(name, "lampos-update" | "lampos-npu" | "lampos-phonon")
+                && prefix == "var/lib"
+            {
+                continue;
+            }
+            if !private_stores::classified(&format!("{prefix}/{name}")) {
+                return Err(bad.into());
+            }
+        }
     }
     Ok(plan)
 }
 
-fn invalid() -> io::Error {
-    io::Error::other("unclassified private store")
-}
-
-fn directory(parent: &File, name: &OsStr) -> io::Result<File> {
-    Ok(File::from(fs::openat(
-        parent,
-        name,
-        OFlags::CLOEXEC | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::RDONLY,
-        Mode::empty(),
-    )?))
-}
-
-fn absent(parent: &File, name: &str) -> io::Result<()> {
-    match fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW) {
-        Err(rustix::io::Errno::NOENT) => Ok(()),
-        _ => Err(invalid()),
-    }
-}
-
-fn entries(parent: &File, mut check: impl FnMut(&OsStr) -> io::Result<()>) -> io::Result<()> {
-    for entry in Dir::read_from(parent)? {
-        let entry = entry?;
-        let name = entry.file_name().to_bytes();
-        if name != b"." && name != b".." {
-            check(OsStr::from_bytes(name))?;
-        }
-    }
-    Ok(())
-}
-
-fn inventory(root: &Path) -> io::Result<Vec<Store>> {
-    let mut components = root.components();
-    if components.next() != Some(Component::RootDir) {
-        return Err(invalid());
-    }
-    let mut base = File::open("/")?;
-    for part in components {
-        let Component::Normal(part) = part else {
-            return Err(invalid());
-        };
-        base = directory(&base, part)?;
-    }
-    let var = directory(&base, OsStr::new("var"))?;
-    let lib = directory(&var, OsStr::new("lib"))?;
-    let mut stores = Vec::new();
-    entries(&lib, |name| {
-        match name.as_bytes() {
-            // Updater state, lock and recovery journal stay at their absolute
-            // location. NPU and Phonon only hold replaceable model assets.
-            b"lampos-update" | b"lampos-npu" | b"lampos-phonon" => {
-                directory(&lib, name)?;
-            }
-            b"lampOS" => {
-                let data = directory(&lib, name)?;
-                entries(&data, |child| {
-                    let suffix = child
-                        .to_str()
-                        .filter(|s| DATA.contains(s))
-                        .ok_or_else(invalid)?;
-                    directory(&data, child)?;
-                    stores.push(Store {
-                        old: format!("/var/lib/lampOS/{suffix}"),
-                        new: format!("/var/lib/pai/{suffix}"),
-                    });
-                    Ok(())
-                })?;
-            }
-            b"pai" => {
-                // An already provisioned parent is fine. A single existing
-                // destination, even a dangling link, requires recovery.
-                let data = directory(&lib, name)?;
-                for suffix in DATA {
-                    absent(&data, suffix)?;
-                }
-            }
-            b"private" => {
-                // DynamicUser data is behind a public link. Do not lose
-                // orphaned private data by looking only at the public side.
-                entries(&directory(&lib, name)?, |child| {
-                    if child.as_bytes().starts_with(b"lampapp-") {
-                        return Err(invalid());
-                    }
-                    Ok(())
-                })?;
-            }
-            bytes if bytes.starts_with(b"lampapp-") => return Err(invalid()),
-            bytes if bytes.starts_with(b"lampos-") => {
-                let suffix = name
-                    .to_str()
-                    .and_then(|s| s.strip_prefix("lampos-"))
-                    .filter(|s| STATE.contains(s))
-                    .ok_or_else(invalid)?;
-                directory(&lib, name)?;
-                stores.push(Store {
-                    old: format!("/var/lib/lampos-{suffix}"),
-                    new: format!("/var/lib/pai-{suffix}"),
-                });
-            }
-            _ => {}
-        }
-        Ok(())
-    })?;
-    for suffix in STATE {
-        absent(&lib, &format!("pai-{suffix}"))?;
-    }
-    Ok(stores)
+pub fn preflight(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
+    let plan = inspect(root, secret)?;
+    private_stores::empty_destination(root)?;
+    Ok(plan)
 }
 
 #[cfg(test)]
@@ -214,16 +81,14 @@ mod tests {
         }
         write(lib.join("lampos-update/state.json"), b"old").unwrap();
         write(lib.join("lampOS/voice/mute/record.json"), b"old").unwrap();
-        let plan = stores(&root).unwrap();
+        let plan = preflight(&root, &[7; 32]).unwrap();
         assert_eq!(
-            plan.iter()
-                .map(|s| (s.old.as_str(), s.new.as_str()))
-                .collect::<Vec<_>>(),
+            plan.paths().collect::<Vec<_>>(),
             [
-                ("/var/lib/lampOS/skills", "/var/lib/pai/skills"),
-                ("/var/lib/lampOS/voice", "/var/lib/pai/voice"),
-                ("/var/lib/lampos-memory", "/var/lib/pai-memory"),
-                ("/var/lib/lampos-skills-state", "/var/lib/pai-skills-state"),
+                ("var/lib/lampOS/skills", "var/lib/pai/skills"),
+                ("var/lib/lampOS/voice", "var/lib/pai/voice"),
+                ("var/lib/lampos-memory", "var/lib/pai-memory"),
+                ("var/lib/lampos-skills-state", "var/lib/pai-skills-state"),
             ]
         );
         assert!(lib.join("lampOS/voice/mute/record.json").exists());
@@ -231,19 +96,33 @@ mod tests {
     }
 
     #[test]
-    fn unknown_store_or_unfinished_agent_transition_blocks_the_whole_plan() {
+    fn unknown_store_or_invalid_dynamic_name_blocks_the_whole_plan() {
         for path in [
             "lampos-unclassified",
             "lampOS/.private",
-            "lampos-hermes.new",
-            "lampos-openclaw.old",
-            "private/lampapp-test",
+            "private/lampapp-INVALID",
         ] {
             let (_tmp, root) = fixture();
             create_dir_all(root.join("var/lib/lampos-memory")).unwrap();
             create_dir_all(root.join("var/lib").join(path)).unwrap();
-            assert!(!stores(&root).unwrap_err().contains(path));
+            assert!(!preflight(&root, &[7; 32]).err().unwrap().contains(path));
         }
+    }
+
+    #[test]
+    fn only_the_service_managers_public_alias_can_point_to_an_app() {
+        let (_tmp, root) = fixture();
+        let link = root.join("var/lib/lampapp-calendar");
+        symlink("private/lampapp-calendar", &link).unwrap();
+        assert!(preflight(&root, &[3; 32]).is_err());
+        create_dir_all(root.join("var/lib/private/lampapp-calendar")).unwrap();
+        assert!(preflight(&root, &[3; 32]).is_ok());
+        symlink(
+            "private/lampapp-calendar",
+            root.join("var/lib/lampapp-other"),
+        )
+        .unwrap();
+        assert!(preflight(&root, &[3; 32]).is_err());
     }
 
     #[test]
@@ -260,7 +139,7 @@ mod tests {
             let link = root.join("var/lib").join(path);
             create_dir_all(link.parent().unwrap()).unwrap();
             symlink(&root, link).unwrap();
-            assert!(stores(&root).is_err());
+            assert!(preflight(&root, &[7; 32]).is_err());
         }
     }
 
@@ -271,7 +150,7 @@ mod tests {
             create_dir_all(root.join("var/lib/lampOS/voice")).unwrap();
             create_dir_all(root.join("var/lib/lampos-memory")).unwrap();
             create_dir_all(root.join("var/lib").join(path)).unwrap();
-            assert!(stores(&root).is_err());
+            assert!(preflight(&root, &[7; 32]).is_err());
         }
     }
 }

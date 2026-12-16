@@ -4482,7 +4482,10 @@ for this transaction only. This library does not activate a migration.
 ### Preparing and reversing private state
 
 With writers stopped and the update lock held, the migration library inventories
-supported stores under `/var/lib`. It keeps `lampos-update` at its installed
+private stores under `/var/lib`, `/etc` and `/opt`. The journal checks the
+same inventory on recovery, including reminder ownership, private app
+directories and `/etc/lampOS/body/lamp.env`. It copies only setup completion
+and first-update markers from the setup state directory. It keeps `lampos-update` at its installed
 path. Unknown stores, unclassified links and unresolved DynamicUser state
 prevent preparation. Reserve space for the full copy and a second copy for
 restore, in addition to the build reserve and two bounded journal writes.

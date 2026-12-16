@@ -39,11 +39,29 @@ const STORES: &[Pair] = stores![
     "openclaw.interrupted", "openclaw.interrupted-id", "codex", "claude",
     "setup/done", "setup/first-update";
     "voice", "light", "consent", "skills", "skills-dev";
-    "person", "voice", "policy/jev.key", "skills/store.env", "zone.env",
+    "body/lamp.env", "person", "voice", "policy/jev.key", "skills/store.env", "zone.env",
     "setup/backend.json", "setup/display-name", "setup/voice", "setup/character",
     "setup/energy", "setup/language", "setup/quiet-hours", "setup/reports.json",
     "setup/wifi-setup.json"
 ];
+
+pub(crate) fn classified(path: &str) -> bool {
+    STORES.iter().any(|(old, _)| {
+        *old == path
+            || old
+                .strip_prefix(path)
+                .is_some_and(|tail| tail.starts_with('/'))
+    })
+}
+
+pub(crate) fn empty_destination(root: &Path) -> Result<(), String> {
+    for (_, new) in candidates(root, true)? {
+        if present(&root.join(new))? {
+            return Err(BAD.into());
+        }
+    }
+    Ok(())
+}
 
 const BAD: &str = "private store inventory failed";
 const DRIFT: &str = "private store inventory changed";
