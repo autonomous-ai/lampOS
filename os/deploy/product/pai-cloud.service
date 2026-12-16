@@ -45,7 +45,7 @@ Environment=PAI_SETTINGS_CHANGE=on
 Environment=PAI_CLOUD_TLS=on
 Environment=PAI_SETTINGS_WIFI=on
 # So the skills page loads skills as pai-skills does: its list loads each skill in this process
-# (pai_skills::load_each), and these four of pai-skills' switches change what loads. A connector's
+# (lamp_skills::load_each), and these four of pai-skills' switches change what loads. A connector's
 # grants (`gmail-read`, PAI_AGENT_SERVICES, task::grants_of), a made skill's own code (PAI_MADE_SCRIPTS,
 # task::origin_refuses), a write step (PAI_SKILL_WRITES) and a made skill's lamp-written limits left out
 # (PAI_MADE_SKILL_LOOSE): without them the page said "Doesn't load" of a skill pai-skills runs (16 Nov,
@@ -114,9 +114,6 @@ Environment=PAI_TASKS_SIGN_IN_APP=on
 # photo folder, the eyes asked, and the file removed after, answered or not; nothing of a photo leaves the lamp.
 Environment=PAI_PHOTO_FACES=on
 Environment=PAI_EYES_PHOTO_DIR=/run/pai-photos
-# The eyes' who socket is asked, too, just before a named text (from an older sender) goes to the broker, whether each
-# one it names still said yes ({"tellable_check":[ids]}: a yes or no, no name), so a yes taken back while
-# it waited names nobody (#2562, #10152); no answer, the text goes unnamed.
 Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock
 # Memory's narrow socket (A8, #6852; cloud.md "The faces it knows"): face.remove forgets the person's memories
 # too, never reading them. pai-memory.service opens it for this group.

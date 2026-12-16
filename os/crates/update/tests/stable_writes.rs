@@ -348,6 +348,63 @@ const OLD_NAMES: &str = concat!(
     "if [ -n \"$K\" ]; then mkdir /var/lib/lampOS && ln -s ../pai/skills /var/lib/lampOS/skills || fail \"old name of $K not shown\"; fi\n",
 );
 
+/// Deliberate edits of installed files since 21233, each reviewed with its
+/// effect on updates and recovery (docs/updates.md): the file's name, a
+/// piece of its replayed historical bytes, and what replaces it. Each piece
+/// is there exactly once, so an edit never matches by accident.
+const EDITED: &[(&str, &str, &str)] = &[
+    // #10152, the eyes' known files retired (#10686): who is known is asked on
+    // the who socket. pai-eyes takes an old line's --known-file once and
+    // ignores it; pai-cloud asks the eyes, not `tellable`; pai-skills is
+    // given the eyes' who socket in place of the known file.
+    (
+        "product/pai-eyes.service",
+        " --known-file /run/pai-eyes/known",
+        "",
+    ),
+    (
+        "lamp-4ace/pai-eyes.service",
+        " --known-file /run/pai-eyes/known",
+        "",
+    ),
+    (
+        "product/pai-cloud.service",
+        "# The eyes' known file: beside it, their `tellable`, read just before guard mode's named text\n\
+         # goes to the broker, so a yes taken back while it waited names nobody (#2562). Read only, as\n\
+         # lampos, under ProtectSystem=strict (/run/pai-eyes is 0755, `tellable` the eyes' 0600 file\n\
+         # of the same user); missing or unreadable, the text goes unnamed.\n\
+         Environment=PAI_CLOUD_KNOWN_FILE=/run/pai-eyes/known\n",
+        "",
+    ),
+    (
+        "product/pai-skills.service",
+        "# The eyes' known file (pai-eyes --known-file, 0600 to lampos), so a watch's own asker ends it by\n\
+         # their face (#1685, docs/guard-mode.md); read only while a watch is on.\n\
+         # An Environment= line too, as --known-file is as new as guard mode\n\
+         # (19 Oct) and would end an older pai-skills at its start (#2157).\n\
+         Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n",
+        "# The eyes' who socket, subscribed to for who is known at the lamp ({\"known_subscribe\":true}: the name and its\n\
+         # id alone, pushed on each change) so a watch's own asker ends it by their face (#1685, docs/guard-mode.md)\n\
+         # and a hello is asked for its person:\n\
+         # the eyes take it from this unit as lampos alone (#10152, docs/eyes.md \"Who may ask\"). An Environment=\n\
+         # line, as an older pai-skills ignores it.\n\
+         Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
+    ),
+    (
+        "lamp-4ace/pai-skills.service",
+        "# PAI_SKILLS_KNOWN_FILE: the eyes' known file, for the person a hello is asked for (one an hour\n\
+         # each), as the product unit; an older binary ignores it.\n",
+        "# PAI_EYES_WHO_SOCKET: the eyes' who socket, asked who is known for the person a hello is asked for (one\n\
+         # an hour each), as the product unit; an older binary ignores it. The eyes answer pai-skills.service run as\n\
+         # lampos alone (#10152), so here, as orangepi, they refuse it and nobody is known.\n",
+    ),
+    (
+        "lamp-4ace/pai-skills.service",
+        "Environment=PAI_SKILLS_KNOWN_FILE=/run/pai-eyes/known\n",
+        "Environment=PAI_EYES_WHO_SOCKET=/run/pai-eyes/who.sock\n",
+    ),
+];
+
 fn difference(name: &str, actual: &[u8]) -> Option<String> {
     let stripped;
     let actual = match std::str::from_utf8(actual) {
@@ -574,6 +631,10 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             );
             expected = expected.replacen(from, to, 1);
         }
+    }
+    for (_, from, to) in EDITED.iter().filter(|(edited, ..)| *edited == name) {
+        assert_eq!(expected.matches(from).count(), 1, "{name}: {from:?}");
+        expected = expected.replacen(from, to, 1);
     }
     let expected = expected.into_bytes();
     (actual != expected).then(|| {
