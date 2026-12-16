@@ -272,18 +272,42 @@ pub fn validate_output(input: &Input, output: &Output) -> Result<(), ModelError>
                 "observation sources must name distinct supplied evidence",
             ));
         }
-        if let Some(id) = observation.supersedes {
-            let previous = input.previous.iter().find(|previous| previous.id == id);
-            if previous.is_none_or(|previous| previous.category != observation.category)
-                || !replaced.insert(id)
-            {
-                return Err(bad(
-                    "supersession must name one supplied observation of the same category",
-                ));
-            }
+        if let Some(id) = observation.supersedes
+            && (!input.previous.iter().any(|previous| previous.id == id)
+                || supersedes_another_category(input, observation)
+                || !replaced.insert(id))
+        {
+            return Err(bad(
+                "supersession must name one supplied observation of the same category",
+            ));
         }
     }
     Ok(())
+}
+
+/// Whether `proposal` supersedes a supplied previous observation of another
+/// category (a new `preference` for an old `promise`, #10078's row, 13 Dec).
+/// [`validate_output`] refuses it; `Days::tidy_apply` first drops only that
+/// link ([`unlink_other_categories`]), so one bad link no longer loses the
+/// whole conversation's observations.
+pub fn supersedes_another_category(input: &Input, proposal: &Proposal) -> bool {
+    proposal
+        .supersedes
+        .and_then(|id| input.previous.iter().find(|previous| previous.id == id))
+        .is_some_and(|previous| previous.category != proposal.category)
+}
+
+/// Clears each supersession [`supersedes_another_category`] names: the
+/// observation is kept, the old one stays current. Gives how many.
+pub fn unlink_other_categories(input: &Input, output: &mut Output) -> usize {
+    let mut unlinked = 0;
+    for proposal in &mut output.observations {
+        if supersedes_another_category(input, proposal) {
+            proposal.supersedes = None;
+            unlinked += 1;
+        }
+    }
+    unlinked
 }
 
 /// Words that make what follows "asked" a question asked ("Asked the lamp
