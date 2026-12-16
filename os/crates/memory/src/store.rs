@@ -1116,6 +1116,8 @@ impl Store {
         let rules = person.rules().ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "the person has no rules scope")
         })?;
+        crate::days::retained::forget(&self.dir, person, &rules, 0)
+            .map_err(|_| io::Error::other("retained memory forget failed"))?;
         let removed = self.forget_all(Some(person))?;
         let ruled = self.forget_all(Some(&rules))?;
         Ok((removed, ruled))

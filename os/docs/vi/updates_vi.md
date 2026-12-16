@@ -421,3 +421,23 @@ khi đang chờ lần kích hoạt đầu tiên đều được coi là bình th
 hợp chờ yêu cầu tệp cấu hình khớp từng byte, bộ hẹn giờ đã nạp và đang
 chờ, chưa khởi động lại, cả thời điểm xét điều kiện và thời điểm chạy
 đều bằng không. Điều kiện đã được xét mà không đạt vẫn chặn phép so sánh.
+
+### Quên một người sau khi giữ bản đổi tên
+
+Khi thư mục cũ còn tồn tại, từng dịch vụ nhận diện và bộ nhớ xóa dữ liệu
+trong bản sao lưu trước khi báo thành công ở kho đang dùng. Thao tác chỉ
+xóa khuôn mặt tác động đến hai danh sách khuôn mặt. Thao tác xóa toàn bộ
+còn gửi mã người đó cho bộ nhớ. Danh sách cũ dùng mã ổn định kể cả khi
+tên thay đổi. Bộ nhớ xóa dữ liệu Days, quy tắc, tệp cũ, cơ sở dữ liệu
+phân tầng, khóa và các mục đồng bộ của người đó. Dịch vụ bộ nhớ được ghi
+vào thư mục bộ nhớ cũ nếu có, với cùng mã người dùng như trước.
+
+Nếu không xóa được ở bản sao lưu, dịch vụ báo lỗi. Có thể thử lại ở từng
+dịch vụ. Hai dịch vụ không dùng chung giao dịch. Bản sao lưu đã thay đổi
+không còn khớp biên nhận ban đầu nên hệ thống chặn khôi phục tự động.
+Trước khi thay biên nhận, lần chuyển đổi tiếp theo phải xóa xong các bản
+đã thu hồi. Các dịch vụ không được truy cập những bản này.
+
+Từ `os/`, chạy `cargo test --locked -p pai-update --test selective -- --nocapture`
+để thử hoàn tác, chuyển lại và giữ bản mới với dữ liệu giả. Phép thử in số
+lượng và đối chiếu các phạm vi khác bằng mã băm có khóa, không ghi nội dung.
