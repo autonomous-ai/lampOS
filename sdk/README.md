@@ -7,9 +7,7 @@ The desk lamp is the worked example. You can also follow along with the simulato
 
 ## Set up (5 minutes)
 
-On minimal Linux systems, install `curl` and `ca-certificates` first.
-
-**Install the kit** in a new Python 3.10+ virtual environment.
+**Install the kit** in a new Python 3.10+ environment. Minimal Linux needs `curl` and `ca-certificates`.
 Another Python package also installs a module named `pai`, so use separate environments.
 
 ```sh
@@ -54,11 +52,10 @@ Keep the simulator running. Open `pai mirror` to see the simulated lamp in 3D.
 `pai robots` lists network devices. A local simulator uses the address it prints.
 `pai find` omits the port when it is the default, 8765.
 
-**Choose a simulator for the lesson.** The Python kit’s `pai sim` runs locally and uses
-sample data. You can publish events from another terminal. For browser camera and microphone
-input, room controls such as **They leave**, or running Physical Skills, use the
-[full virtual lamp](../os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon
-or x86-64 Linux. Use `export ROBOT=127.0.0.1:8765` in each client terminal for the default port.
+**Choose a simulator.** Use `pai sim` for sample data and Python programs. Publish events from another terminal.
+For Physical Skills, browser camera and microphone input or room controls like **They leave**, start the
+[full virtual lamp](../os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon or x86-64 Linux.
+For its default port, run `export ROBOT=127.0.0.1:8765` in each client terminal.
 
 ## How your robot works
 
@@ -88,10 +85,8 @@ No code: the `pai` command, about 5 minutes a step.
 
 ## Part 2: Physical Skills
 
-Most agents' skills are digital. Your robot's Physical Skills move, light up and speak in the room:
-two small files, no code. [Install the Python kit](#1-set-up), then start the
-[full virtual lamp](../os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon
-or x86-64 Linux. The smaller `pai sim` cannot run Physical Skills.
+Create a skill with two small files and no code. It can move the robot, change its lights and speak. [Install the kit](#1-set-up),
+then use a robot or the [full virtual lamp](../os/crates/sim/README.md#without-a-build-or-docker).
 
 1. [Physical Skills on your robot](guide/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](guide/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
@@ -136,13 +131,11 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai s
 
 ## Deploy on your robot
 
-It runs on the lamp, no laptop needed.
+Programs and skills run on the robot even when your laptop is closed.
 
-1. **A Physical Skill:** from the folder containing [pep-talk](guide/tutorials/skills/02-first-skill.md),
-   run `pai skill push pep-talk`. A robot or the full virtual lamp can run it.
-2. **A program:** save [heartbeat.py](guide/cli.md#deploy--put-a-program-on-the-lamp), then
-   `pai deploy heartbeat.py`. Read it with `pai logs heartbeat`; stop it with `pai stop heartbeat`.
-3. **No hardware:** deploy Python programs to `pai sim`. It can store Physical Skills but cannot run them.
-   The full virtual lamp runs Physical Skills but cannot host deployed programs.
+1. **Physical Skill.** From the parent folder of [pep-talk](guide/tutorials/skills/02-first-skill.md), run `pai skill push pep-talk`.
+2. **Python program.** Save [heartbeat.py](guide/cli.md#deploy--put-a-program-on-the-lamp), then run `pai deploy heartbeat.py`.
+   Read its output with `pai logs heartbeat` and stop it with `pai stop heartbeat`.
+3. **No hardware.** Use the full virtual lamp to run skills. `pai sim` runs deployed programs and stores skills without running them.
 
 **More:** [Concepts](guide/concepts.md) · [The Python library](python/README.md) · [The `pai` command](guide/cli.md) · [For coding agents](AGENTS.md) · [Topics and services](reference/) · [On the robot](../os/docs/bus.md#services-and-actions) · [Any language](reference/wire.md)
