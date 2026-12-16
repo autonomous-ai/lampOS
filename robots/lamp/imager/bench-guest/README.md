@@ -39,3 +39,31 @@ The observer powers off on exit. Require successful exit and all three
 observer markers in order. Control also requires BENCH:control-20876 before completion. Keep serial output private. Use an outer timeout.
 For emulated recipe checks use the kernel arguments in boot.sh, hvc0,
 writable vda and read-only vdb, with no network. Only native runs count.
+
+## Bus 0 on the stock bench
+
+For the migration rehearsal, supply the matching kernel's trusted,
+uncompressed `i2c-stub.ko` as the third argument to prepare-initrd.sh.
+Use a kernel with I2C and I2C character devices enabled, plus insmod or
+kmod in the initrd. Keep the two-argument form for a no-adapter control.
+The module stays in the initrd. The stub uses address 0x03 and supplies
+no Air or Controls readings. A successful load on another bus is insufficient.
+Require `BENCH:i2c-stub-0` in the serial log and verify that the stock
+air-clock service finishes successfully on normal boot.
+
+Mac 3 used the ARM64 Ubuntu 5.15.0-208.218 package below. The digest
+comes from the builder's package index. For other kernels use their
+matching distribution package and verify its digest independently.
+
+```sh
+set -euo pipefail
+pkg=linux-modules-extra-5.15.0-208-generic_5.15.0-208.218_arm64.deb
+curl -fsSL "https://ports.ubuntu.com/ubuntu-ports/pool/main/l/linux/$pkg" -o extra.deb
+echo '20c1e7688bc40ae6ad5ff83275ccb198dcfb29c392c964b75d98d455e0917afa  extra.deb' | shasum -a 256 -c -
+tar -xOf extra.deb data.tar.zst | tar -xOf - ./lib/modules/5.15.0-208-generic/kernel/drivers/i2c/i2c-stub.ko > i2c-stub.ko
+echo '2db29c0bbf5416b210fb288677333b641e4963fb6f84e6d1ad429680db2589ee  i2c-stub.ko' | shasum -a 256 -c -
+"$B/prepare-initrd.sh" initrd bench-i2c-initrd i2c-stub.ko
+```
+
+Use bench-i2c-initrd for both control and normal boots. Stop immediately
+on any command error. A passing adapter check proves no physical sensor behavior.
