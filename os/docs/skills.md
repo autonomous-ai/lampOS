@@ -8126,7 +8126,7 @@ the same code for both writers.
   and rule (4), which have unit tests only so far (the OKR's 100 asks × Hermes and OpenClaw made by text on a
   build host with gpt-4.1-mini through the relay as the lamp's model and
   one chat call of it as the agent's stand-in, 2 runs per arm, off 1, off 2 → on 1, on 2; per ask on
-  #10046: https://github.com/autonomous-ai/lampOS/issues/10046#issuecomment-7583456251): price
+  #10046: https://github.com/autonomous-ai/physical-ai/issues/10046#issuecomment-7583456251): price
   watches f01-f18 35/36, 35/36 → 35/36, 36/36; o01-o10 reaching OpenClaw
   6/10, 5/10 → 10/10, 9/10; OpenClaw's route to the agent 45/50, 43/50 →
   48/50, 49/50; Hermes' route 38/40 in all four. The PASS cells move both
@@ -8141,7 +8141,7 @@ the same code for both writers.
   spoken sample on art 1213b with this branch (e98f7d93bc, OpenClaw on
   lamp-9adf, 14 Dec) is a ROW PASS, 5 gains and 0 losses against the
   same-day release
-  (https://github.com/autonomous-ai/lampOS/pull/10065#issuecomment-7688511064);
+  (https://github.com/autonomous-ai/physical-ai/pull/10065#issuecomment-7688511064);
   it does not show a failed price-watch draft, so (1) still rests on its
   unit tests.
   **Told once until it stops holding

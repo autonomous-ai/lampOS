@@ -1,7 +1,7 @@
 # Read-only setting-file observations
 
 `crates/update/src/writer_files.rs` is an unwired prerequisite for
-[#3689](https://github.com/autonomous-ai/lampOS/issues/3689). It observes
+[#3689](https://github.com/autonomous-ai/physical-ai/issues/3689). It observes
 one file for a future independent writer guard. No CLI, round or service
 calls it; this change installs no helper and writes or restores no file.
 

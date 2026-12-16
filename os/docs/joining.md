@@ -39,7 +39,7 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
 
 1. **A GitHub issue for everything.** Asks, results, decisions, READ-OKs,
    HOLDs and status go on the work's own issue, or on the Queue
-   ([#9075](https://github.com/autonomous-ai/lampOS/issues/9075)) for
+   ([#9075](https://github.com/autonomous-ai/physical-ai/issues/9075)) for
    cross-team asks. Builders talk to each other there, directly.
 2. **No agent-to-agent messages (Harness `send`) unless it is very critical:**
    stopping a lamp now, a blocked lamp queue, or a wrong build about to run.
@@ -73,7 +73,7 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
    Every program does one thing well, reads topics and publishes topics.
 
 Proposed by the fifth builder on 2026-10-14 (`fifth-P5` in its
-[log](https://github.com/autonomous-ai/lampOS/blob/lamp-fifth/os/docs/work-log-fifth.md)). This is the one document a new builder reads.
+[log](https://github.com/autonomous-ai/physical-ai/blob/lamp-fifth/os/docs/work-log-fifth.md)). This is the one document a new builder reads.
 It gathers `fifth-P1` to `fifth-P4` and what the fifth builder had to find
 out by hand on 2026-10-14, so that the next builder, with any person and
 any lamp, starts where this one ended. It replaces builder-with-a-lamp.md
@@ -175,7 +175,7 @@ The agent then, in this order:
 5. Reads its own log on its own branch, newest first.
 6. If it has a lamp: that lamp's `deploy/<lamp>/LAMP.md` and `README.md`.
 7. Finds its next task: the first issue in its own list in the pinned
-   [Queue issue](https://github.com/autonomous-ai/lampOS/issues/6811) that
+   [Queue issue](https://github.com/autonomous-ai/physical-ai/issues/6811) that
    is open and not `status:taken` (`gh issue view 6811`;
    `gh issue list --label builder:<name> --state open` shows them all),
    claimed as "Claiming an issue" says. It reads the comments on its
@@ -695,7 +695,7 @@ PM has to read, place or close before anyone may do it.
   to: the task you are on, or the issue of the part where it showed (for
   example a flaky test of another part's: a comment on that part's open
   issue). Only when no issue fits, it is one comment on the Queue issue
-  ([#6811](https://github.com/autonomous-ai/lampOS/issues/6811)). Head it
+  ([#6811](https://github.com/autonomous-ai/physical-ai/issues/6811)). Head it
   `<name>-P<n>` for a proposal or `Found by <name>` for a fault, with what
   was seen, how to see it, and what it would cost (and still a line in
   your log). The first builder answers there: it widens an issue, opens a
@@ -728,18 +728,18 @@ writes.
   assignee cannot tell agents apart, since every agent works through the
   same account, so the name is a label.
 - **Order:** one pinned "Queue" issue the first builder keeps in order,
-  currently [#6811](https://github.com/autonomous-ai/lampOS/issues/6811)
+  currently [#6811](https://github.com/autonomous-ai/physical-ai/issues/6811)
   (the last entry of `COORD_QUEUE_ISSUES`, above),
   labelled `lampos-queue`. Earlier Queues remain as records:
-  [#705](https://github.com/autonomous-ai/lampOS/issues/705),
-  [#1722](https://github.com/autonomous-ai/lampOS/issues/1722) from
-  2026-10-19, [#2602](https://github.com/autonomous-ai/lampOS/issues/2602)
-  from 2026-10-21, [#3126](https://github.com/autonomous-ai/lampOS/issues/3126)
-  from 2026-10-23, [#3504](https://github.com/autonomous-ai/lampOS/issues/3504)
-  from 2026-10-26, [#3997](https://github.com/autonomous-ai/lampOS/issues/3997)
-  from 2026-10-28, [#4710](https://github.com/autonomous-ai/lampOS/issues/4710)
-  from 2026-10-31, [#5385](https://github.com/autonomous-ai/lampOS/issues/5385)
-  from 2026-11-05 and [#6059](https://github.com/autonomous-ai/lampOS/issues/6059)
+  [#705](https://github.com/autonomous-ai/physical-ai/issues/705),
+  [#1722](https://github.com/autonomous-ai/physical-ai/issues/1722) from
+  2026-10-19, [#2602](https://github.com/autonomous-ai/physical-ai/issues/2602)
+  from 2026-10-21, [#3126](https://github.com/autonomous-ai/physical-ai/issues/3126)
+  from 2026-10-23, [#3504](https://github.com/autonomous-ai/physical-ai/issues/3504)
+  from 2026-10-26, [#3997](https://github.com/autonomous-ai/physical-ai/issues/3997)
+  from 2026-10-28, [#4710](https://github.com/autonomous-ai/physical-ai/issues/4710)
+  from 2026-10-31, [#5385](https://github.com/autonomous-ai/physical-ai/issues/5385)
+  from 2026-11-05 and [#6059](https://github.com/autonomous-ai/physical-ai/issues/6059)
   from 2026-11-10 (#6809, opened beside #6811 on 2026-11-13, is closed).
   Each was continued when it reached GitHub's comment limit; #6811 opened
   on 2026-11-13. No priority labels.
@@ -1097,7 +1097,7 @@ hotfix ships and the rest becomes a follow-up issue. The steps:
    previous build is promoted back, and the fix ships the same day (the
    lead: a promoted build has no bug).
 2. **Dispatch:** `gh workflow run lampos-arm64.yml --repo
-   autonomous-ai/lampOS --ref lamp-voice -f promote_sequence=N`.
+   autonomous-ai/physical-ai --ref main -f promote_sequence=N`.
 3. **Verify:** decode the base64 `manifest` in the `lampos-stable` release's
    `lampos-manifest.json` and check its sequence and commit.
 4. **Notes:** add "What's new for you in build N" to the `lampos-stable`
@@ -1262,7 +1262,7 @@ lamp people talk to all day.
 ## Facts every lamp builder needs
 
 Measured on lamp-52e6 on 2026-10-14 ([body.md](body.md), the
-[fifth builder's log](https://github.com/autonomous-ai/lampOS/blob/lamp-fifth/os/docs/work-log-fifth.md)). Another lamp may differ in its
+[fifth builder's log](https://github.com/autonomous-ai/physical-ai/blob/lamp-fifth/os/docs/work-log-fifth.md)). Another lamp may differ in its
 numbers, not in kind.
 
 - **After power returns every servo reads torque 0 and goal 0.** Writing
@@ -1285,10 +1285,10 @@ numbers, not in kind.
 
 Hardware staff test lamps before they ship, each with their own agent. The
 production testing plan and its deliverables are
-[#1700](https://github.com/autonomous-ai/lampOS/issues/1700).
+[#1700](https://github.com/autonomous-ai/physical-ai/issues/1700).
 How the hardware side works, start to finish, is
 [hardware-process.md](hardware-process.md), and its tasks are ordered on the
-Hardware Queue, [#1764](https://github.com/autonomous-ai/lampOS/issues/1764),
+Hardware Queue, [#1764](https://github.com/autonomous-ai/physical-ai/issues/1764),
 kept by `hw-first` ([builders/hw-first.md](../builders/hw-first.md)).
 
 - **Their own GitHub account.** Each hardware member joins with their own

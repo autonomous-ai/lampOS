@@ -1,6 +1,6 @@
 # Installing lampOS on a new lamp
 
-Task [#811](https://github.com/autonomous-ai/lampOS/issues/811) (the ninth
+Task [#811](https://github.com/autonomous-ai/physical-ai/issues/811) (the ninth
 builder), for shipping to homes on 27 November (Queue #705). Today every part
 reaches a lamp by hand: the first builder's scripts and unit files
 (`deploy/lamp-4ace/`, fourteen `*_deploy.sh` kept off the repository), or the
@@ -2832,7 +2832,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      failure. npm took 297 s. The one-shot finished with the gateway down
      because the agent selection was unknown. The next update round reset
      the limit and started the gateway, 14 min 49 s after its exit. These
-     timestamps measure exit to start. [Build 16748 gate journal](https://github.com/autonomous-ai/lampOS/issues/7570#issuecomment-7251571278) · [Unattended recovery](https://github.com/autonomous-ai/lampOS/issues/9007#issuecomment-7252533495)
+     timestamps measure exit to start. [Build 16748 gate journal](https://github.com/autonomous-ai/physical-ai/issues/7570#issuecomment-7251571278) · [Unattended recovery](https://github.com/autonomous-ai/physical-ai/issues/9007#issuecomment-7252533495)
    - **Preparing the replacement.** The build carries
      `crates/update/openclaw/package.json` and `package-lock.json`,
      with exact pins for OpenClaw and its official SearXNG provider.
@@ -3287,7 +3287,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      and port 18789 listening. Record the final unit state and restart
      count, verify that a repeat round leaves npm alone, and post the next
      gate's install result. The interval between successful RPCs bounds the
-     client-visible interruption at the recorded probe cadence. [Fleet acceptance criteria](https://github.com/autonomous-ai/lampOS/issues/9007)
+     client-visible interruption at the recorded probe cadence. [Fleet acceptance criteria](https://github.com/autonomous-ai/physical-ai/issues/9007)
 
    **Codex and Claude Code on the lamp** (#9646, #9647, part 2: install on
    the app's tap; `crates/update/src/tap_install.rs`, `codex_install.rs`,
@@ -3302,7 +3302,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS:
      I1, D and U2 1/1 and Q1 10/10 on each engine, the switches set by a
      lamp-update drop-in; `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`,
-     https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895);
+     https://github.com/autonomous-ai/physical-ai/pull/9947#issuecomment-7664944895);
      `tap` exactly lets a tap install the agent, any other value or none is
      off. Each needs OpenClaw on (under Harness, always since #10300): its
      Node runs npm. Off, a round that reached the channel

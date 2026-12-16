@@ -96,13 +96,13 @@ real model/lamp latency remains unverified. See [think fast](../dev/think-fast.m
 ## Required face setup reuses the walk and native geometry (#8971, 2026-11-29)
 
 Reuse Mobile's walk instead of a second setup engine. The inspected phase-1
-head is [`6640ffee2c2089e86e61c41f50aeab25a3092915`](https://github.com/autonomous-ai/lampOS/commit/6640ffee2c2089e86e61c41f50aeab25a3092915),
+head is [`6640ffee2c2089e86e61c41f50aeab25a3092915`](https://github.com/autonomous-ai/physical-ai/commit/6640ffee2c2089e86e61c41f50aeab25a3092915),
 `mobile/8871-walk-lamp`: the implementation begins at
 `90dfdf3a9c175b5cfcf5c994fbeb6704c3d72101`, with warm-line changes at
 `ba79b31a9a1f6585576be05938eede84e88deffc`. Keep its existing
 `LAMP_ONBOARDING_WALK_V2`, step order/counter, walk-owned skill evidence and
 progress reporting. The inspected phase-2 head is
-[`cf9619d84e2d74c73bd73a69da9db5926ce04c7d`](https://github.com/autonomous-ai/lampOS/commit/cf9619d84e2d74c73bd73a69da9db5926ce04c7d),
+[`cf9619d84e2d74c73bd73a69da9db5926ce04c7d`](https://github.com/autonomous-ai/physical-ai/commit/cf9619d84e2d74c73bd73a69da9db5926ce04c7d),
 `mobile/8871-walk-lamp-2`; its `voice/src/onboarding/{walk_v2,in_language}.rs`
 and existing onboarding owner supply coached retries, pause/resume and
 whole-walk redo handling, the three-call step and translated walk lines.
@@ -114,14 +114,14 @@ declined name remains absent while face setup proceeds.
 Reuse the existing SFace/YuNet product models, `who::align_full`, unit-print
 normalization, `facing::yaw_deg` and `Picture`'s native-to-working scale.
 No new recognizer or model weights are introduced. First's [29 November
-public-photo comparison](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663)
+public-photo comparison](https://github.com/autonomous-ai/physical-ai/issues/8971#issuecomment-7254559663)
 sets the v2 gallery's recognition threshold to 0.395 for the trial, including
 imported identities. The switch-off legacy reader stays at 0.363; enrollment
 verification stays at 0.50 with a 0.15 margin. No fitting to lamp trial outcomes
 is permitted. For
 native geometry, inspect Fourth's [quality helper at
-`1e3692d652a26de8a9f1d2a3aa7606ac46b294a7`](https://github.com/autonomous-ai/lampOS/blob/1e3692d652a26de8a9f1d2a3aa7606ac46b294a7/lampOS/crates/eyes/src/quality.rs)
-from `fourth/face-quality-20261128`, draft [#8981](https://github.com/autonomous-ai/lampOS/pull/8981).
+`1e3692d652a26de8a9f1d2a3aa7606ac46b294a7`](https://github.com/autonomous-ai/physical-ai/blob/1e3692d652a26de8a9f1d2a3aa7606ac46b294a7/lampOS/crates/eyes/src/quality.rs)
+from `fourth/face-quality-20261128`, draft [#8981](https://github.com/autonomous-ai/physical-ai/pull/8981).
 The inspected `quality.rs` SHA-256 is
 `78f34a9167ba585b78fee2d4a7a323f86366efbc7adefb25529bb729f483b50b`.
 `required_face::trial` mechanically adapts its geometry/native-frame checks
@@ -130,11 +130,11 @@ eye-line/nose yaw projection. The scale formula remains the exact
 no-upsample `Picture` formula. The trial does not import a default blur
 limit or invent the confirmed-person verdict that this helper lacks.
 
-The owner's [trial profile](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7249105989)
+The owner's [trial profile](https://github.com/autonomous-ai/physical-ai/issues/8971#issuecomment-7249105989)
 supplies the explicit observation limits: one complete YuNet detection,
 confidence at least 0.85, native eye distance at least 48 pixels,
 front within 15 degrees and left/right through 40 degrees, and a front-only
-1.4-times closer cue. The [correction](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7249172153)
+1.4-times closer cue. The [correction](https://github.com/autonomous-ai/physical-ai/issues/8971#issuecomment-7249172153)
 calls this a trial cue response, not spoof resistance. A screen or replay
 can satisfy such observations. The shared gate keeps
 `TrialCueFitAlone` distinct from `ConfirmedFitAlone`; unavailable quality
@@ -1853,7 +1853,7 @@ host fixtures and native build gate do not establish a physical response.
 ## Mood: bounded inner state (task 35, 2026-10-14)
 
 This review starts from `79c98be3b67015f9e305f1a4dcea4040191895f0` and
-[Creature](creature.md), for [#713](https://github.com/autonomous-ai/lampOS/issues/713).
+[Creature](creature.md), for [#713](https://github.com/autonomous-ai/physical-ai/issues/713).
 [Mood](mood.md) records the component contract, authored constants and
 qualification boundaries. Research and source inspection precede building;
 neither establishes a result on the lamp.
@@ -1913,7 +1913,7 @@ familiarity history. Keep freshness, source ordering and bounded input work;
 do not classify voice words to invent thanks, laughter or a sleep outcome.
 The Speech adapter checks only whether text is blank before discarding it;
 no words enter retained state. First's
-[#713 resolution](https://github.com/autonomous-ai/lampOS/issues/713#issuecomment-6167222890)
+[#713 resolution](https://github.com/autonomous-ai/physical-ai/issues/713#issuecomment-6167222890)
 keeps thanks/laughter engine/replay-only and leaves future #711 Sleep/Wake
 intents distinct from mute. Current Stop/Pet metadata is advisory. The pure
 state engine owns no inference, file, socket, bus call or worker; reuse Jiff
@@ -1978,7 +1978,7 @@ provider terminal with every generation's final retirement and the ordinary
 whole-reply settlement. Local failure audio, empty output, reset, gaps,
 interruption and cancellation cannot count. Reminder text cannot invoke any
 tool or request the autonomous camera continuation. First settled the room
-policy on [#709 at 02:13 on 2026-10-15](https://github.com/autonomous-ai/lampOS/issues/709#issuecomment-6176285386):
+policy on [#709 at 02:13 on 2026-10-15](https://github.com/autonomous-ai/physical-ai/issues/709#issuecomment-6176285386):
 a due reminder is requested work and speaks at the next local silence with
 normal readiness, whether RoomTold says Unknown, Busy or Quiet. Room
 classification does not delay submission or withdraw its output. Keep the
@@ -2276,7 +2276,7 @@ reviewer. The new assertion checks only whether NONBLOCK changed, which is the
 property under test. It retains every original test, deadline, frame, rights
 and recovery assertion. Current correction qualification includes a separate
 default-thread camera binary run as well as the full IPC census; results are
-recorded on [#3632](https://github.com/autonomous-ai/lampOS/pull/3632).
+recorded on [#3632](https://github.com/autonomous-ai/physical-ai/pull/3632).
 
 No production syscall, protocol or caller changes in this correction. The
 receiver still relies on caller peer authentication. Eyes/Voice integration,

@@ -1,6 +1,6 @@
 # The speaker check
 
-Part of the self-test ([#812](https://github.com/autonomous-ai/lampOS/issues/812),
+Part of the self-test ([#812](https://github.com/autonomous-ai/physical-ai/issues/812),
 [selftest.md](selftest.md)). `lamp-voice` says what its microphone made of
 the lamp's own last speaking turn: whether it heard the lamp speak, and how
 much of that the echo canceller removed. **Nothing is played for it**: a

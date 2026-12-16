@@ -1,7 +1,7 @@
 # Refreshing the fixed settings writer over the air
 
 Design and record/admission foundation for
-[#3689](https://github.com/autonomous-ai/lampOS/issues/3689), 27 October 2026.
+[#3689](https://github.com/autonomous-ai/physical-ai/issues/3689), 27 October 2026.
 **The foundation is unwired; the privileged refresh remains a plan.**
 
 **What shipped instead (#4178, 28 October):** a round refreshes the writer

@@ -709,7 +709,7 @@ note".
 
 ## Bản ghi dịch vụ (`service_record`, `LAMP_SERVICE_RECORDS` của voice)
 
-Công tắc `LAMP_SERVICE_RECORDS` của voice (mặc định tắt, bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064; kế hoạch bản ghi
+Công tắc `LAMP_SERVICE_RECORDS` của voice (mặc định tắt, bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064; kế hoạch bản ghi
 connector, PR 1a, 10/11) giữ một bản ghi cho mỗi việc một người đã biết nhờ
 một dịch vụ liên kết làm, trong bảng `service_records(person, key, service,
 action, status, reason, detail, result_id, asked_unix_ms, changed_unix_ms,
@@ -889,7 +889,7 @@ Các dòng của agent (`LAMP_SERVICE_RECORDS_AGENT`, cùng `--run-calls` của
 lamp-services) và giới hạn kể (`LAMP_SERVICE_RECORDS_LINKED_TOLD`) bật trong
 sản phẩm từ 19/11 (`lamp-voice.service`), theo quy tắc của chủ sản phẩm ngày
 18/11 là mọi thứ bật mặc định
-(https://github.com/autonomous-ai/lampOS/issues/6811#issuecomment-6977525471), các bước riêng của chúng
+(https://github.com/autonomous-ai/physical-ai/issues/6811#issuecomment-6977525471), các bước riêng của chúng
 còn nợ (ROW của #7960 đạt các bước bản ghi kết nối bên cạnh). Dòng lời nhắc
 (`LAMP_SERVICE_RECORDS_REMINDERS`) cũng bật, từ #7970, dòng việc Harness
 (`LAMP_SERVICE_RECORDS_TASKS`) bật từ 20/11 theo cùng quy tắc, ROW của nó còn
@@ -1277,7 +1277,7 @@ Các giới hạn là của luồng thảo luận, không cái nào do kho này 
 ## Danh bạ dịch vụ (`service_contact`, `LAMP_SERVICE_CONTACTS` của voice)
 
 Công tắc `LAMP_SERVICE_CONTACTS` của voice (mặc định tắt, bật trong sản
-phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064, cùng với
+phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, cùng với
 `LAMP_SERVICE_RECORDS`; kế hoạch bản ghi connector, PR 1c) giữ danh bạ thư
 của chủ đèn trong `service_contacts(person, name_key, name, address,
 saved_unix_ms, changed_unix_ms)`, khóa `(person, name_key)`, với `name_key`
@@ -1583,7 +1583,7 @@ theo quyết định của người phụ trách trí nhớ, và tắt cho bản
 trên lamp-06c1 ngày 6/11 (PASS bd98421414, #5331), và `LAMP_MEMORY_STRENGTH`
 bật lại sau khi bài phát thử trên lamp-06c1 ngày 6/11 cho thấy mục đã giữ 579
 mang `strength:"maybe"` và câu trả lời đọc nó cho "Am I doing pottery?" (#5503,
-[lần chạy](https://github.com/autonomous-ai/lampOS/pull/5503#issuecomment-6678298333)).
+[lần chạy](https://github.com/autonomous-ai/physical-ai/pull/5503#issuecomment-6678298333)).
 Một điều nói như "có lẽ" hay một dự định được đánh dấu
 `maybe` hay `plan`, nên đèn không nói như thể nó đã xong hay đã đặt; và ghi chú
 phiên dành 600 byte đầu cho sở thích và các điều đã giữ của người đó. Cần

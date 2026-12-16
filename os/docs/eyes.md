@@ -1115,7 +1115,7 @@ has its own crash recovery and two exact-head privacy reads. The trial stays
 off pending those reads and the existing run approval.
 
 External retained copies and opaque identifying root metadata are outside the
-store's scoped erasure. Under the [owner-confirmed trial erasure policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),
+store's scoped erasure. Under the [owner-confirmed trial erasure policy](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7267794462),
 the lamp holder must erase the participant's identifying records from every
 retained trial copy as well. Keep only aggregates and a non-identifying erasure
 record; never restore an erased snapshot or its old legacy data. The product
@@ -1125,7 +1125,7 @@ This is scoped logical erasure, not forensic storage erasure.
 
 **Recognition after setup.** The runtime recognizes against the complete
 imported-v1 plus v2 snapshot, using a frozen `0.395` maximum-print threshold
-for this trial. This is First's [29 November trial setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663),
+for this trial. This is First's [29 November trial setting](https://github.com/autonomous-ai/physical-ai/issues/8971#issuecomment-7254559663),
 applied to the complete v2 snapshot, including imported identities. The legacy
 reader retains `SAME_PERSON = 0.363` when the switch is off. The stricter
 `0.50`/`0.15` rules above remain setup verification rules. A new print uses the

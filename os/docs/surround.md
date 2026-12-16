@@ -353,7 +353,7 @@ tests with its two pre-existing long soaks ignored. Strict all-target Clippy,
 formatting, workspace build and nine browser-script tests passed. A separate
 source-only copy built the entire workspace and passed the same 263 all-feature
 tests and nine script tests. Task integration is recorded in
-[Third's log](https://github.com/autonomous-ai/lampOS/blob/lamp-third/os/docs/work-log-third.md). Tests include real
+[Third's log](https://github.com/autonomous-ai/physical-ai/blob/lamp-third/os/docs/work-log-third.md). Tests include real
 private Unix sockets, scripted NetworkManager calls, signed TUF fixtures,
 state-machine power-cut replay, private filesystem failures, strict HTTP
 origin/session/bounds and the actual browser script. These are development

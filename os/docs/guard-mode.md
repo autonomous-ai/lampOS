@@ -3,9 +3,9 @@
 While you're out, the lamp tells you by text when someone is at your desk:
 "Someone was at your desk at 14:31, for about 2 minutes." (Every line it says is its own, in its `skill.toml`'s `[watch.words]`, #940.) An installable
 skill (`skills/guard-mode/`), off until you turn it on. Built to the first
-builder's design on [#1685](https://github.com/autonomous-ai/lampOS/issues/1685)
+builder's design on [#1685](https://github.com/autonomous-ai/physical-ai/issues/1685)
 (19 Oct, 12:08), from the owner's decision that guard mode is an installable
-skill (19 Oct, 07:1x). Items 2 to 6 of [#2562](https://github.com/autonomous-ai/lampOS/issues/2562)'s
+skill (19 Oct, 07:1x). Items 2 to 6 of [#2562](https://github.com/autonomous-ai/physical-ai/issues/2562)'s
 design add arrivals by sound, one turn of the
 head to an arrival, "I'm off guard", and the privacy switch ending it.
 Guard alerts never include a visitor’s name.

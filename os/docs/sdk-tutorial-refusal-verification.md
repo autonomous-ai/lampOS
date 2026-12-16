@@ -51,4 +51,4 @@ PYTHONPATH=os/dev/python/src python -m pytest -q -p no:cacheprovider \
 ```
 
 Hosted gates and an independent source read remain separate. References: #9748
-and the original [failed job](https://github.com/autonomous-ai/lampOS/actions/runs/47976484404/job/147175006179).
+and the original [failed job](https://github.com/autonomous-ai/physical-ai/actions/runs/47976484404/job/147175006179).

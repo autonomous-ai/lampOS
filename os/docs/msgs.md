@@ -871,7 +871,7 @@ nonzero count field; corrected readers refuse old per-person tombstone files
 without automatic migration.
 The v1 file, source hash, opaque root additive metadata and external backups
 remain unchanged by this product operation. Under the
-[owner-confirmed trial policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),
+[owner-confirmed trial policy](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7267794462),
 the operator must inspect active state, additive metadata and every retained
 copy and erase the participant's identifying records and templates. Keep only
 aggregates and a non-identifying erasure record. Source changes require a

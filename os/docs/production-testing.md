@@ -1,6 +1,6 @@
 # Production testing: the coverage matrix and the run record
 
-Deliverables 1 and 4 of [#1700](https://github.com/autonomous-ai/lampOS/issues/1700),
+Deliverables 1 and 4 of [#1700](https://github.com/autonomous-ai/physical-ai/issues/1700),
 drafted by the first builder from what the software reports today:
 
 1. **The coverage matrix:** every check a production run may hold, which

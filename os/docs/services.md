@@ -2577,7 +2577,7 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
 
 The ring the voice writes memory's `agent` records from (slice 5, below).
 The product unit passes the flag since 19 Nov, by the product owner's rule of 18
-Nov that everything is on by default (https://github.com/autonomous-ai/lampOS/issues/6811#issuecomment-6977525471).
+Nov that everything is on by default (https://github.com/autonomous-ai/physical-ai/issues/6811#issuecomment-6977525471).
 
 - **What is kept** (`run_calls.rs`). With `--run-calls`, each `service_read`
   and `service_write` a skill's run makes through lamp-control
@@ -2957,7 +2957,7 @@ of the room for a calendar read (lamp-9adf, 4 Nov 21:45: "Let me look.",
 `service_read`, then "I see a laptop screen…" unasked). A skill's look in
 the same turn stands.
 
-## Service records (`LAMP_SERVICE_RECORDS`, off unless set; on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064)
+## Service records (`LAMP_SERVICE_RECORDS`, off unless set; on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
 
 With `LAMP_SERVICE_RECORDS=on` (the second route only, with the Days
 memory; the connector records plan, PR 1a), every outcome of a
@@ -3028,7 +3028,7 @@ the store's side in [memory-days](memory-days.md)):
 - **Off**, nothing is kept or written, and the receipts are kept exactly as
   before.
 
-### Records told (`LAMP_SERVICE_RECORDS_TOLD`, off unless set; on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064, then off again the same night: with the records told, lamp-9adf spoke a read-back and said a move and a mail were done with no `service_write`; on again 12 Nov, its cause fixed by #6453 and its lamp-06c1 rows passed)
+### Records told (`LAMP_SERVICE_RECORDS_TOLD`, off unless set; on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, then off again the same night: with the records told, lamp-9adf spoke a read-back and said a move and a mail were done with no `service_write`; on again 12 Nov, its cause fixed by #6453 and its lamp-06c1 rows passed)
 
 With `LAMP_SERVICE_RECORDS_TOLD=on` too (the second route only; it acts only
 with `LAMP_SERVICE_RECORDS` on; the connector records plan, PR 1b,
@@ -3104,7 +3104,7 @@ with `LAMP_SERVICE_RECORDS` on; the connector records plan, PR 1b,
   never content. **Off**, nothing is told and recall is as before. The rule's
   effect on what the model says is still to be measured on the real model on
   lamp-06c1.
-## Service contacts (`LAMP_SERVICE_CONTACTS`, off unless set; on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064)
+## Service contacts (`LAMP_SERVICE_CONTACTS`, off unless set; on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
 
 With `LAMP_SERVICE_CONTACTS=on` and `LAMP_SERVICE_RECORDS=on` (the second
 route only, with the Days memory; the connector records plan, PR 1c), the
@@ -3157,7 +3157,7 @@ said it had no address for that friend.
   back the right address but prepared nothing (step 5b, partial).
 - **Off** (or with `LAMP_SERVICE_RECORDS` off), nothing is saved, looked up
   or filled in, and a mail is prepared exactly as before.
-### Redo or edit from a record (`LAMP_SERVICE_REDO`, off unless set; on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064)
+### Redo or edit from a record (`LAMP_SERVICE_REDO`, off unless set; on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
 
 With `LAMP_SERVICE_REDO=on` beside `LAMP_SERVICE_RECORDS=on` (the second
 route only; alone it does nothing; the connector records plan, PR 1d),

@@ -1,7 +1,7 @@
 # Room sound classification (#1669): contract proposal
 
 Status: the first builder accepted this topic and model direction on
-[19 October at 09:02](https://github.com/autonomous-ai/lampOS/issues/1669#issuecomment-6258073073).
+[19 October at 09:02](https://github.com/autonomous-ai/physical-ai/issues/1669#issuecomment-6258073073).
 Third reviewed the typed contract on 19 October. A publisher now exists in
 Ears (in the product since 9 Nov, #5748), and runs only with
 `LAMP_PRIVACY_CONTROLS=on`, or `no-slide` with a stored yes (see "The publisher of the room sound classes"
@@ -19,7 +19,7 @@ not music or laughter.
 Classify the existing room microphone (mic1, 16 kHz mono) locally. The
 `ears/classes` output contains no PCM, recording, embedding, transcript or
 person's identity. The separate opt-in Ears export in
-[#1748](https://github.com/autonomous-ai/lampOS/pull/1748) can put raw PCM on
+[#1748](https://github.com/autonomous-ai/physical-ai/pull/1748) can put raw PCM on
 `mic1/audio` under privacy control; it does not authorize another topic or a
 network upload to carry that PCM. A subscriber's recording/retention needs its
 own authorization. The first classification output is measurement only. A

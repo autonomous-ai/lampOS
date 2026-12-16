@@ -2699,7 +2699,7 @@ lẫn lượt chạy đều không giữ token nào.
 
 Vòng đệm mà giọng nói dùng để ghi các bản ghi `agent` của bộ nhớ (phần 5,
 bên dưới). Unit của sản phẩm truyền cờ này từ 19/11, theo quy tắc của chủ sản phẩm ngày
-18/11 là mọi thứ bật mặc định (https://github.com/autonomous-ai/lampOS/issues/6811#issuecomment-6977525471).
+18/11 là mọi thứ bật mặc định (https://github.com/autonomous-ai/physical-ai/issues/6811#issuecomment-6977525471).
 
 - **Những gì được giữ** (`run_calls.rs`). Với `--run-calls`, mỗi
   `service_read` và `service_write` mà lượt chạy của kỹ năng gọi qua
@@ -3085,7 +3085,7 @@ căn phòng cho một lần đọc lịch (lamp-9adf, 4/11 21:45: "Let me look."
 `service_read`, rồi "I see a laptop screen…" không ai hỏi). Cái nhìn của một
 kỹ năng trong cùng lượt vẫn giữ.
 
-## Bản ghi dịch vụ (`LAMP_SERVICE_RECORDS`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064)
+## Bản ghi dịch vụ (`LAMP_SERVICE_RECORDS`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
 
 Với `LAMP_SERVICE_RECORDS=on` (chỉ tuyến thứ hai, cùng bộ nhớ Days; PR 1a
 của kế hoạch bản ghi connector), mỗi kết quả của `service_read` hoặc
@@ -3134,7 +3134,7 @@ không có "send"); một lần đọc là `done` hoặc `no_result`.
   `memory-days_vi.md`).
 - Tắt: không giữ, không ghi gì.
 
-### Báo lại các bản ghi (`LAMP_SERVICE_RECORDS_TOLD`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064, rồi tắt lại ngay đêm đó: khi báo các bản ghi, lamp-9adf tự nói lời đọc lại và nói đã dời lịch, đã gửi thư mà không gọi `service_write`; bật lại ngày 12/11, nguyên nhân đã được #6453 sửa và các dòng kiểm tra trên lamp-06c1 đã đạt)
+### Báo lại các bản ghi (`LAMP_SERVICE_RECORDS_TOLD`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, rồi tắt lại ngay đêm đó: khi báo các bản ghi, lamp-9adf tự nói lời đọc lại và nói đã dời lịch, đã gửi thư mà không gọi `service_write`; bật lại ngày 12/11, nguyên nhân đã được #6453 sửa và các dòng kiểm tra trên lamp-06c1 đã đạt)
 
 Khi bật thêm `LAMP_SERVICE_RECORDS_TOLD=on` (chỉ tuyến thứ hai; chỉ có tác
 dụng khi `LAMP_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b,
@@ -3213,7 +3213,7 @@ dụng khi `LAMP_SERVICE_RECORDS` bật; kế hoạch bản ghi connector, PR 1b
   trước. Tác dụng của quy tắc lên lời model nói vẫn cần đo trên model thật
   trên lamp-06c1.
 
-## Danh bạ dịch vụ (`LAMP_SERVICE_CONTACTS`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064)
+## Danh bạ dịch vụ (`LAMP_SERVICE_CONTACTS`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
 
 Với `LAMP_SERVICE_CONTACTS=on` và `LAMP_SERVICE_RECORDS=on` (chỉ tuyến thứ
 hai, cùng bộ nhớ Days; PR 1c của kế hoạch bản ghi connector), địa chỉ của
@@ -3265,7 +3265,7 @@ có địa chỉ nào cho người bạn ấy.
 - **Tắt** (hoặc khi `LAMP_SERVICE_RECORDS` tắt), không có gì được lưu, tra
   hay điền vào, và một thư được chuẩn bị đúng như trước.
 
-### Làm lại hay sửa từ một bản ghi (`LAMP_SERVICE_REDO`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064)
+### Làm lại hay sửa từ một bản ghi (`LAMP_SERVICE_REDO`, tắt trừ khi bật; bật trong sản phẩm theo quyết định của chủ đèn ngày 11/11, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064)
 
 Với `LAMP_SERVICE_REDO=on` cùng `LAMP_SERVICE_RECORDS=on` (chỉ tuyến thứ
 hai; riêng nó thì không làm gì; kế hoạch bản ghi connector, PR 1d),

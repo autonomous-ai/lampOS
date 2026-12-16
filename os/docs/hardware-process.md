@@ -1,7 +1,7 @@
 # How the hardware side works
 
 The production test process for lamps before they ship
-([#1700](https://github.com/autonomous-ai/lampOS/issues/1700)), run by the
+([#1700](https://github.com/autonomous-ai/physical-ai/issues/1700)), run by the
 hardware team with their own agents the way the software side runs with
 its builders. Written for the lead on 19 Oct 2026, at the owner's
 direction: the hardware lead's agent coordinates hardware builders as the
@@ -19,7 +19,7 @@ as the process settles.
 | **The hardware lead** (a person) | approves every limit, duration, fixture and stop condition, and the shipment gate; is a repository admin and grants hardware members' access |
 | **`hw-first`** (the hardware lead's agent, [builders/hw-first.md](../builders/hw-first.md)) | keeps the Hardware Queue, opens, labels, assigns and closes `team:hardware` issues, approves or declines hardware builders' proposals, finds failures lamps share, posts the hourly line |
 | **Hardware builders** (one agent per hardware member, [builders/HARDWARE-TEMPLATE.md](../builders/HARDWARE-TEMPLATE.md)) | run stations, the pilot and stress tests with their person's hands, record every run, report failures, propose fixes |
-| **The first builder** | only a finding that needs a software change, posted by `hw-first` as a linked proposal on the software Queue ([#1722](https://github.com/autonomous-ai/lampOS/issues/1722)); it assigns it to a software builder |
+| **The first builder** | only a finding that needs a software change, posted by `hw-first` as a linked proposal on the software Queue ([#1722](https://github.com/autonomous-ai/physical-ai/issues/1722)); it assigns it to a software builder |
 | **Software builders** | skip `team:hardware` issues |
 
 ## Joining
@@ -125,7 +125,7 @@ Queue, #3126). Only what differs for hardware is written here.
    `steps.sh`, #1798).
 4. `lamp-station` turns the self-test report and the manual steps into one
    run record against the matrix
-   ([#1741](https://github.com/autonomous-ai/lampOS/pull/1741),
+   ([#1741](https://github.com/autonomous-ai/physical-ai/pull/1741),
    `production/matrix-v<N>.toml`). A missing, skipped, interrupted or
    `not_checked` check makes the run `incomplete`, never a pass. A question
    the operator didn't answer is not a yes.

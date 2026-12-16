@@ -1,7 +1,7 @@
 # Mood: one inner state
 
 `lamp-mood` (`crates/mood`) is the small, deterministic inner state described
-in [Creature](creature.md), task 35 / [#713](https://github.com/autonomous-ai/lampOS/issues/713).
+in [Creature](creature.md), task 35 / [#713](https://github.com/autonomous-ai/physical-ai/issues/713).
 It publishes metadata for its readers. It does not command the body,
 ring, working light or speakers, change a microphone's state, or select a
 voice reply. Its first readers are the lamp's one breath, the ring's at
@@ -283,7 +283,7 @@ has no per-frame schema version, so declaration checking does not prove an
 individual frame's version. Host qualification is still pending.
 
 First resolved the producer boundaries in
-[#713](https://github.com/autonomous-ai/lampOS/issues/713#issuecomment-6167222890):
+[#713](https://github.com/autonomous-ai/physical-ai/issues/713#issuecomment-6167222890):
 there is no thanks producer now, so thanks/laughter remain engine/replay-only.
 Future #711 Sleep/Wake intents must be separate from mute. Current Stop/Pet
 observations are advisory to Mood and do not confirm that the whole lamp

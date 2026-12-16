@@ -1,6 +1,6 @@
 # No internet at home
 
-Task [#830](https://github.com/autonomous-ai/lampOS/issues/830) (the ninth
+Task [#830](https://github.com/autonomous-ai/physical-ai/issues/830) (the ninth
 builder), for shipping to homes on 27 November. A home's internet drops: the
 router reboots, the Wi-Fi password changes, the provider is down. lamp-4ace has
 never run without the internet. This page is step 1 of the task: what each

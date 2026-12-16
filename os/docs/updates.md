@@ -1,6 +1,6 @@
 # Updates: a lamp keeps its lampOS current by itself
 
-Task 45 ([#737](https://github.com/autonomous-ai/lampOS/issues/737), the
+Task 45 ([#737](https://github.com/autonomous-ai/physical-ai/issues/737), the
 second builder, proposal `second-P5`). Until now a lamp took new lampOS
 software only when the first builder copied binaries to it over SSH from
 the office Mac (`~/lamp-4ace-v2-deploy-20261012/*_deploy.sh`). This is the
@@ -104,7 +104,7 @@ artifact's own `lamp-update manifest`, `public-key`, `sign` and `check`.
 There is no second updater or signing implementation. Publication is **off
 by default**: the helper requires repository variable
 **`LAMPOS_UPDATE_PUBLISH` to be exactly lowercase `on`**. Only a push to
-`autonomous-ai/lampOS`'s `lamp-voice` can publish; pull requests and manual
+`autonomous-ai/physical-ai`'s `main` can publish; pull requests and manual
 runs cannot. [Actions string comparisons ignore case](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators),
 so `ON` can enter the protected publication job path, but
 the helper rejects it before executing an artifact binary.
@@ -145,11 +145,11 @@ variable, key or lamp configuration is provisioned by this implementation.
 An authorized operator selects an already published sequence, for example:
 
 ```sh
-gh workflow run lampos-arm64.yml --repo autonomous-ai/lampOS \
-  --ref lamp-voice -f promote_sequence=6819
+gh workflow run lampos-arm64.yml --repo autonomous-ai/physical-ai \
+  --ref main -f promote_sequence=6819
 ```
 
-The tool accepts only the public repository's `lamp-voice` manual workflow
+The tool accepts only the public repository's `main` manual workflow
 context. It verifies the selected immutable release, its recorded original
 ARM64 run and attempt, the successful build/publication jobs and source commit.
 It uses `lamp_update::manifest` to verify the signature with the trusted
@@ -159,7 +159,7 @@ and sizes. An unsupported manifest, updater level or enum value is refused.
 A build's signed `models` (every published build carries the product's
 pinned models since #5221) are checked, not refused (#3008): each model's
 URL must be an asset of a published (not draft) release of this repository,
-`https://github.com/autonomous-ai/lampOS/releases/download/<tag>/<name>`,
+`https://github.com/autonomous-ai/physical-ai/releases/download/<tag>/<name>`,
 the selected build's own release or another such as `models-2026-10-16`,
 and that asset must be there with the size and SHA-256 the envelope signs
 for what the URL fetches: the model's own, or its archive's when the model
@@ -225,7 +225,7 @@ the signed manifest's files). A release that can't take it says so in the
 step, and the promotion stands.
 
 The stable feed is
-`https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/lampos-manifest.json`.
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-stable/lampos-manifest.json`.
 Its envelope is an exact copy of the selected release's signed bytes. The
 signed channel stays `lamp-voice`, and `files_url` still names the original
 immutable `lampos-lamp-voice-<sequence>` release. Stable is a selection feed,
@@ -265,7 +265,7 @@ a lamp.
 **Harness on the two feeds (#6300, (B)).** Which feed a lamp's updater
 follows also decides whether Harness may update itself there. On the
 lamp-voice feed (`--channel-url` exactly
-`https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/`:
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/`:
 a dev or beta lamp, which takes each lamp-voice publish) the
 hold on Harness's updates is lifted, so Harness's own updater runs and
 these lamps are the canary for Harness's releases. On the stable feed, every
@@ -344,7 +344,7 @@ back with `gcloud` and through the CDN, and deletes it.
 ### Moving a lamp to the CDN feed (`LAMP_UPDATE_CDN_FEED`, on)
 
 A lamp installed before #6589 follows
-`--channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/`,
+`--channel-url https://github.com/autonomous-ai/physical-ai/releases/download/lampos-stable/`,
 and no round rewrites lamp-update's unit. With `LAMP_UPDATE_CDN_FEED=on`
 (#7728; in lamp-update's environment, or, not set there, in the carried
 `/etc/lampOS/update.env`, which turns it on in the product, so a lamp in a
@@ -457,7 +457,7 @@ fallback line (#7814).
   pull request: it restores lamp-voice's newest build and gives unchanged
   source files their cached times back, so cargo rebuilds only the crates
   that changed (the owner's yes on
-  [#6021](https://github.com/autonomous-ai/lampOS/issues/6021), 10 Nov 2026;
+  [#6021](https://github.com/autonomous-ai/physical-ai/issues/6021), 10 Nov 2026;
   a cold build held every promote about 35 minutes, against about 13
   cached). Only lamp-voice's own runs save that cache; pull requests restore
   it and never save it.
@@ -501,7 +501,7 @@ fallback line (#7814).
   refuses the run before any artifact executable can run.
 - The helper then strictly reads the same checkout's
   [`deploy/package-binaries.json`](../deploy/package-binaries.json), from
-  [#2481](https://github.com/autonomous-ai/lampOS/pull/2481). It requires
+  [#2481](https://github.com/autonomous-ai/physical-ai/pull/2481). It requires
   the four named lists, safe binary names, no duplicate membership and a
   classification for every artifact binary. Malformed JSON, unknown
   groups or a missing classification refuse publication; the `_comment`
@@ -589,7 +589,7 @@ this build's own release is deleted and uploaded again by a re-run (#4103);
 one anywhere else refuses the run. The earlier proposed 30-build retention
 limit for build releases is not implemented.
 
-For a measured size baseline, [ARM64 run 39543873384](https://github.com/autonomous-ai/lampOS/actions/runs/39543873384)
+For a measured size baseline, [ARM64 run 39543873384](https://github.com/autonomous-ai/physical-ai/actions/runs/39543873384)
 at `f41a24c185` produced 49 CI files: **300,709,350 bytes** uncompressed,
 **111,046,340 bytes** in the downloaded archive. Applying the merged
 classification to that inventory retains **30 binaries totaling
@@ -682,7 +682,7 @@ manifest-named download is involved in this verification.
 
 The channel release is `lampos-lamp-voice`. Its canonical asset remains
 `lampos-manifest.json`, polled by lamps every 15 minutes at
-`https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/lampos-manifest.json`.
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/lampos-manifest.json`.
 A public release download needs no lamp token. The signed `files_url`
 points to the immutable build release, so an envelope cannot pick up a
 later build's binary.
@@ -840,7 +840,7 @@ commands and log hashes; native ARM64 results qualify their published head
 separately.
 
 This delivers #1812's host workflow and documentation scope under the
-[lead's direction](https://github.com/autonomous-ai/lampOS/issues/1812#issuecomment-6305700703).
+[lead's direction](https://github.com/autonomous-ai/physical-ai/issues/1812#issuecomment-6305700703).
 The owner decides when to provision the real key, resolve the sequence
 namespace and bootstrap choice, and activate publication. Migrate owns the
 wider update path afterward; the separate Tests/Migrate whole-lamp row
@@ -3407,13 +3407,13 @@ On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
 ### Lamp trials: local channels signed with test keys
 
 - **19 October 2026, 10:54–10:59 (+07), lamp-4ace:** the first builder's
-  [parts update proof on #737](https://github.com/autonomous-ai/lampOS/issues/737#issuecomment-6259361314)
+  [parts update proof on #737](https://github.com/autonomous-ai/physical-ai/issues/737#issuecomment-6259361314)
   ran `lamp-update once --apply on`. Build 3005 installed 15 parts beside
   the old ones, switched at a quiet moment and passed the health watch.
   Build 3006 deliberately failed the voice and was put back automatically.
   The body was excluded from the channel and kept its build.
 - **20 October 2026, 05:54–06:11 (+07), lamp-4ace:**
-  [the self-update proof on #1788](https://github.com/autonomous-ai/lampOS/pull/1788#issuecomment-6279387052)
+  [the self-update proof on #1788](https://github.com/autonomous-ai/physical-ai/pull/1788#issuecomment-6279387052)
   ran `run-1788.sh` v3b on merged commit `647f1ee63`. Cases A, B and C and
   restoration passed: a good updater confirmed; one that exited was put
   back 107 s after the restart; one that never confirmed was put back about
@@ -3460,7 +3460,7 @@ committed, never the owner's real key). `L` is the runbook's SSH alias.
    ```sh
    umask 077; openssl genpkey -algorithm ed25519 -outform DER | base64 > ~/lampos-update-test.key
    cargo run -q -p lamp-update -- public-key --key-file ~/lampos-update-test.key > ~/lampos-update-test.pub
-   gh run download B -R autonomous-ai/lampOS -n lampos-arm64-<sha of B> -D ~/lampos-channel
+   gh run download B -R autonomous-ai/physical-ai -n lampos-arm64-<sha of B> -D ~/lampos-channel
    cargo run -q -p lamp-update -- manifest --binaries ~/lampos-channel --deploy deploy --skills skills \
      --channel lamp-voice --sequence <run number of B> --commit <sha of B> \
      --files-url file:///var/tmp/lampos-channel/
@@ -3533,7 +3533,7 @@ committed, never the owner's real key). `L` is the runbook's SSH alias.
 
 9. **On:** `@UPDATE_APPLY@` `on`, and, once the CI job publishes,
    `@UPDATE_CHANNEL_URL@`
-   `https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/`
+   `https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/`
    with the owner's public key in `key.pub`.
 
 ## What parts say to each other, one build apart
@@ -3856,7 +3856,7 @@ test does (#1512):
 
 - A published release put back on failure, and an attended run with the
   body. These remain
-  [#1812](https://github.com/autonomous-ai/lampOS/issues/1812)'s acceptance
+  [#1812](https://github.com/autonomous-ai/physical-ai/issues/1812)'s acceptance
   checks. A published release fetched over the internet, checked with the
   stable key and switched at a quiet moment has run on real lamps: lamp-9adf
   8899 → 8999 → 9063, lamp-52e6 and lamp-0c89 (30 and 31 Oct), each
@@ -3871,7 +3871,7 @@ test does (#1512):
 - Independent trust and device acceptance of the published release. Real
   CI publication itself has run: release `lampos-lamp-voice-6449`, source
   `be16c3327`, came from successful ARM64 build and publisher run
-  [39973722029](https://github.com/autonomous-ai/lampOS/actions/runs/39973722029).
+  [39973722029](https://github.com/autonomous-ai/physical-ai/actions/runs/39973722029).
   Matching downloaded bytes to its asset digest and manifest entry does not
   substitute for independent signature verification or an attended install.
 - A power cut during a switch, on the lamp's storage: the journal is
@@ -3931,7 +3931,7 @@ package metadata and a private MQTT peer, both directions. Fixed install
 paths require a fresh network-disabled native container with private tmpfs;
 no host lamp state or real account is used. The two explicit native cases
 passed in official ARM64
-[run 40070585559](https://github.com/autonomous-ai/lampOS/actions/runs/40070585559)
+[run 40070585559](https://github.com/autonomous-ai/physical-ai/actions/runs/40070585559)
 on `2ad786f91`, with 14 matching child exits and verified container removal.
 The linked qualification record retains the exact head, proof and limits.
 Different Cloud payloads contain the same provenance parser; this is not

@@ -88,7 +88,7 @@ last eight are new behavior coverage that did not exist off Linux:
 The existing Linux tests against ALSA's `null` plugin
 (`crates/audio/tests/it/capture_linux.rs`) still run through `AlsaCapture`.
 
-Results are in [Agent 1's status](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/agent-1.md).
+Results are in [Agent 1's status](https://github.com/autonomous-ai/physical-ai/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/agent-1.md).
 
 ## After a stall (#784)
 

@@ -129,7 +129,7 @@ playback timestamps where available, and these checkpoints:
    correction needs both privacy reads before any switch-on decision.
 
 Recognition against the complete v2 gallery uses SFace score at least **0.395**,
-including imported identities, per First's [29 November setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663).
+including imported identities, per First's [29 November setting](https://github.com/autonomous-ai/physical-ai/issues/8971#issuecomment-7254559663).
 Record this bar in the trial README; the switch-off legacy reader stays at 0.363.
 Enrollment verification still requires at least 0.50 and margin at least
 0.15 against the best other known identity. An imported person's first setup
@@ -193,7 +193,7 @@ or speaking-face gate is asserted by this build.
 Keep every trial artifact locally, with a README and SHA256 manifest. Preserve
 failed and interrupted runs and the original gallery/sidecar/checkpoint state.
 An explicit participant request to forget is an exception to retention. The
-product owner [confirmed the erasure policy on 30 November](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462).
+product owner [confirmed the erasure policy on 30 November](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7267794462).
 The lamp holder stops the trial and uses the product's durable forget flow for
 active v2 and canonical v1 state, then removes that person's identifying records
 from every retained trial copy, including baseline, interrupted-copy and

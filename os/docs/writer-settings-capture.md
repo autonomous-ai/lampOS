@@ -1,7 +1,7 @@
 # Capturing raw setting ownership
 
 `crates/update/src/writer_settings.rs` is an unwired read-only prerequisite
-for [#3689](https://github.com/autonomous-ai/lampOS/issues/3689). It gives
+for [#3689](https://github.com/autonomous-ai/physical-ai/issues/3689). It gives
 the future writer guard a bounded association between each ordinary setting,
 its observed old bytes and the existing ownership decision. It is **not** an
 authenticated, projected or executable apply plan.
@@ -88,8 +88,8 @@ The next boundary must independently authenticate the exact operation,
 freeze projection and bookkeeping inputs under durable exclusion, reject
 unsupported effects, and retain independent recovery before any helper or
 setting write. The separate record/admission foundation is
-[#3775](https://github.com/autonomous-ai/lampOS/pull/3775); receipt identity
-checking in [#3808](https://github.com/autonomous-ai/lampOS/pull/3808) does
+[#3775](https://github.com/autonomous-ai/physical-ai/pull/3775); receipt identity
+checking in [#3808](https://github.com/autonomous-ai/physical-ai/pull/3808) does
 not authenticate a helper or validate its claimed paths/postimages.
 
 ## Verification

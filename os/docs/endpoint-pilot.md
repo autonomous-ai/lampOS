@@ -518,7 +518,7 @@ motor code.
 | docs commits | `docs/endpoint-detection.md`, `docs/endpoint-pilot.md`, `coordination/agent-2.md` | This package | Agent 2 files |
 
 The hash of the docs and status commit is in
-[coordination/agent-2.md](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/agent-2.md).
+[coordination/agent-2.md](https://github.com/autonomous-ai/physical-ai/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/agent-2.md).
 
 ## Asset and dependency manifest
 

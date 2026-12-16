@@ -493,7 +493,7 @@ speaks, at 11:06: `2023,2558,2503,2053,1820`; at 11:11
 **A file from the first software's model, and why it is still a stand-in.**
 [`deploy/lamp-4ace/lean-first-software.json`](../deploy/lamp-4ace/lean-first-software.json)
 is the first software's
-[body description](https://github.com/autonomous-ai/lampOS/blob/bbbd82fc9/robots/lamp/urdf/lamp.urdf)
+[body description](https://github.com/autonomous-ai/physical-ai/blob/bbbd82fc9/robots/lamp/urdf/lamp.urdf)
 in this check's form, made by
 [`crates/lean/tools/from_first_software.py`](../crates/lean/tools/from_first_software.py):
 joint positions and axes as drawn by the maker, each estimated mass at its
