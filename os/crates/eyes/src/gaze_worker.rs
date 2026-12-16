@@ -13,14 +13,16 @@
 //! either: a crop the NPU doesn't mesh gives no gaze, and a patch the model
 //! doesn't read gives the mesh's gaze alone. An offer taken later than
 //! [`LATE`] after its look began is dropped (counted), and every ask ends by
-//! [`DEADLINE`] after its look began (its wait the time left, the model's
-//! ask not made with too little, its patch not cut with the model's breaker
-//! open), so the gaze's asks are off lamp-npu's socket before the next
+//! [`DEADLINE`] after its look began (its wait the time left, taken again
+//! after the patch is cut, the model's ask not made with too little, its
+//! patch not cut with the model's breaker open), so the gaze's asks are off
+//! lamp-npu's socket before the next
 //! look's, which begins 250 ms after this one did. Until the model has
 //! answered (a product lamp's lamp-npu has no `gaze/` from the Store, and
 //! says `busy` or `unavailable`), a patch is cut and asked at most every
-//! [`PROBE_EVERY`], not each look: the patch is a 224-square warp, the
-//! gaze's dearest work on the CPU after the mesh's crop. Only the newest offer is kept
+//! [`PROBE_EVERY`], not each look, and not through the model's breaker:
+//! the patch, a 224-square warp, is the gaze's dearest work on the CPU.
+//! Only the newest offer is kept
 //! (`latest`); the frame is the look's own, shared, never copied or kept.
 //! The counts are kept apart during the asks and added under the lock at
 //! the end, so the look's minute report never waits for an ask.
@@ -54,9 +56,17 @@ pub const LEAST_ASK: Duration = Duration::from_millis(10);
 pub const REPORT_EVERY: Duration = Duration::from_secs(60);
 /// While the model doesn't answer (not yet since the eyes began, or since
 /// lamp-npu said it `unavailable`), a patch is cut and asked at most this
-/// often. Once it answers, every look's patch is cut again, and a `busy`
-/// (an encoder of Light-ASD's running) skips only its own look.
+/// often, never through the model's breaker: a product lamp, whose lamp-npu
+/// has no `gaze/`, asks once each 5 s and the journal says nothing of it
+/// but the minute line. Once it answers, every look's patch is cut again,
+/// through the breaker, and a `busy` (an encoder of Light-ASD's running)
+/// skips only its own look.
 pub const PROBE_EVERY: Duration = Duration::from_secs(5);
+/// Once the model answers, a `rate` refusal (lamp-npu's heat budget for
+/// `gaze`: one patch each 250 ms at `ok`, 1 s warm, 4 s hot) stops the
+/// patch this long, its warm pace, rather than cut one each look that is
+/// refused.
+pub const RATE_PAUSE: Duration = Duration::from_secs(1);
 
 /// One look's largest face, for its gaze.
 pub struct Offer {
@@ -250,20 +260,36 @@ impl Gazer {
                     counts.patches_late += 1;
                     None
                 }
-                Some(wait) => {
+                Some(_) => {
                     // The patch (a 224-square warp) is cut only for an ask that
-                    // goes: with the breaker open, none is cut, as none is asked;
-                    // while the model doesn't answer, one each PROBE_EVERY.
+                    // goes. While no model has answered, one each PROBE_EVERY
+                    // and no breaker: the probe is the pace, and the mesh's
+                    // breaker already guards a hung lamp-npu. Once one has,
+                    // none with its breaker open or within a `rate` pause.
                     let now = Instant::now();
-                    let asked = if self.model_breaker.is_open(now) {
-                        Some(Err(Failure::Open))
-                    } else if self.next_patch.is_some_and(|at| now < at) {
+                    let asked = if self.next_patch.is_some_and(|at| now < at) {
                         counts.patches_waiting += 1;
                         None
+                    } else if self.model_answers && self.model_breaker.is_open(now) {
+                        Some(Err(Failure::Open))
                     } else {
-                        gaze::patch(&offer.frame, &offer.face, features.head_yaw).map(|patch| {
-                            npu::through(&mut self.model_breaker, || model(&patch, wait))
-                        })
+                        match gaze::patch(&offer.frame, &offer.face, features.head_yaw) {
+                            None => None,
+                            // The time left taken again once the patch is cut,
+                            // so the ask still ends by the DEADLINE.
+                            Some(patch) => match left(offer) {
+                                None => {
+                                    counts.patches_late += 1;
+                                    None
+                                }
+                                Some(wait) if self.model_answers => {
+                                    Some(npu::through(&mut self.model_breaker, || {
+                                        model(&patch, wait)
+                                    }))
+                                }
+                                Some(wait) => Some(model(&patch, wait)),
+                            },
+                        }
                     };
                     match &asked {
                         Some(Ok(_)) => {
@@ -273,12 +299,16 @@ impl Gazer {
                         Some(Err(Failure::Open | Failure::Withdrawn)) | None => {}
                         Some(Err(failure)) => {
                             // `unavailable`: lamp-npu has no model now. Anything
-                            // else waits only while none has answered.
+                            // else waits a probe only while none has answered;
+                            // once one has, `rate` (its heat budget) waits
+                            // RATE_PAUSE and the rest skip only their own look.
                             if *failure == Failure::Refused("unavailable".into()) {
                                 self.model_answers = false;
                             }
                             if !self.model_answers {
                                 self.next_patch = Some(Instant::now() + self.probe_every);
+                            } else if *failure == Failure::Refused("rate".into()) {
+                                self.next_patch = Some(Instant::now() + RATE_PAUSE);
                             }
                         }
                     }
@@ -492,17 +522,27 @@ mod tests {
 
     #[test]
     fn a_model_that_fails_leaves_the_meshs_gaze_and_opens_only_its_own_breaker() {
+        // It answers once (its breaker counts from then on), then fails.
+        let asks = AtomicUsize::new(0);
         let mut gazer = Gazer::new(
             answered(),
-            Some(Box::new(|_: &[u8], _| {
-                Err(Failure::Failed("loading".into()))
+            Some(Box::new(move |_: &[u8], _| {
+                if asks.fetch_add(1, Ordering::SeqCst) == 0 {
+                    return Ok(GazeAnswer {
+                        angles: [0.0, 0.0],
+                        took: Duration::ZERO,
+                    });
+                }
+                Err(Failure::Failed("hung".into()))
             })),
         );
-        // Each look's patch asked, as the breaker counts them.
-        gazer.probe_every = Duration::ZERO;
         let mesh_alone = Gazer::new(answered(), None)
             .read(&offer(Instant::now()))
             .unwrap();
+        assert_ne!(
+            gazer.read(&offer(Instant::now())).unwrap().angle_deg,
+            mesh_alone.angle_deg
+        );
         for _ in 0..3 {
             let read = gazer.read(&offer(Instant::now())).unwrap();
             assert_eq!(read.angle_deg, mesh_alone.angle_deg);
@@ -514,7 +554,54 @@ mod tests {
             gazer.read(&offer(Instant::now())).unwrap().angle_deg,
             mesh_alone.angle_deg
         );
-        assert_eq!(gazer.counts.lock().unwrap().patches_unanswered, 4);
+        let counts = gazer.counts.lock().unwrap();
+        assert_eq!((counts.patches, counts.patches_unanswered), (1, 4));
+    }
+
+    /// A product lamp: lamp-npu has no gaze model and says `unavailable` to
+    /// every probe. However many, the model's breaker never counts them, so
+    /// the journal has no breaker line, only the minute's counts.
+    #[test]
+    fn a_lamp_with_no_gaze_model_probes_without_its_breaker_and_says_no_breaker_line() {
+        let unavailable =
+            || -> ModelAsk { Box::new(|_: &[u8], _| Err(Failure::Refused("unavailable".into()))) };
+        let mut gazer = Gazer::new(answered(), Some(unavailable()));
+        // 60 probes, five minutes of a product lamp's, each one due.
+        gazer.probe_every = Duration::ZERO;
+        let mesh_alone = Gazer::new(answered(), None)
+            .read(&offer(Instant::now()))
+            .unwrap();
+        for _ in 0..60 {
+            let read = gazer.read(&offer(Instant::now())).unwrap();
+            assert_eq!(read.angle_deg, mesh_alone.angle_deg);
+        }
+        let breaker = &gazer.model_breaker;
+        assert!(!breaker.is_open(Instant::now()));
+        assert_eq!((breaker.opened, breaker.closed), (0, 0));
+        let counts = gazer.counts.lock().unwrap();
+        // Each asked and refused, or (a slow test machine) its patch cut
+        // too late to ask; far more than BREAK_AFTER refused.
+        assert_eq!(counts.patches, 0);
+        assert_eq!(counts.patches_unanswered + counts.patches_late, 60);
+        assert!(counts.patches_unanswered > 3 * u64::from(npu::BREAK_AFTER));
+        assert_eq!(
+            counts.failures.get("gaze unavailable"),
+            Some(&counts.patches_unanswered)
+        );
+        assert_eq!(counts.failures.get("gaze breaker open"), None);
+        drop(counts);
+        // At the product's own pace: one ask, then none for PROBE_EVERY.
+        let mut paced = Gazer::new(answered(), Some(unavailable()));
+        for _ in 0..20 {
+            paced.read(&offer(Instant::now())).unwrap();
+        }
+        let counts = paced.counts.lock().unwrap();
+        assert_eq!(counts.patches_unanswered, 1);
+        assert_eq!(
+            counts.patches_unanswered + counts.patches_waiting + counts.patches_late,
+            20
+        );
+        assert_eq!(paced.model_breaker.opened, 0);
     }
 
     #[test]
@@ -571,13 +658,20 @@ mod tests {
         assert_eq!(look(&mut gazer, &[Err("busy")]), mesh_alone.angle_deg);
         assert_ne!(look(&mut gazer, &[Ok(())]), mesh_alone.angle_deg);
         assert_eq!(asks.load(Ordering::SeqCst), 6);
+        // Over lamp-npu's heat budget: no patch cut for RATE_PAUSE, then asked.
+        assert_eq!(look(&mut gazer, &[Err("rate")]), mesh_alone.angle_deg);
+        assert_eq!(look(&mut gazer, &[]), mesh_alone.angle_deg);
+        assert_eq!(asks.load(Ordering::SeqCst), 7);
+        gazer.next_patch = Some(Instant::now());
+        assert_ne!(look(&mut gazer, &[Ok(())]), mesh_alone.angle_deg);
+        assert_eq!(asks.load(Ordering::SeqCst), 8);
         // Unavailable again (lamp-npu lost it): back to a probe's pace.
         assert_eq!(
             look(&mut gazer, &[Err("unavailable")]),
             mesh_alone.angle_deg
         );
         assert_eq!(look(&mut gazer, &[Ok(())]), mesh_alone.angle_deg);
-        assert_eq!(asks.load(Ordering::SeqCst), 7);
+        assert_eq!(asks.load(Ordering::SeqCst), 9);
         let counts = gazer.counts.lock().unwrap();
         assert_eq!(
             (
@@ -585,10 +679,10 @@ mod tests {
                 counts.patches_unanswered,
                 counts.patches_waiting
             ),
-            (3, 4, 5)
+            (4, 5, 6)
         );
         assert!(counts.line().contains(
-            "3 patches read by the gaze model, 4 not answered, 5 not cut while it doesn't answer;"
+            "4 patches read by the gaze model, 5 not answered, 6 not cut while it doesn't answer;"
         ));
     }
 
@@ -649,6 +743,7 @@ mod tests {
         let slow = Duration::from_millis(60);
         let model_asked = Arc::new(AtomicUsize::new(0));
         let asked = model_asked.clone();
+        let given = Instant::now() - Duration::from_millis(50);
         let mut gazer = Gazer::new(
             Box::new(move |_, wait| {
                 kept.lock().unwrap().push(wait);
@@ -658,8 +753,12 @@ mod tests {
                     took: slow,
                 })
             }),
-            Some(Box::new(move |_: &[u8], _| {
+            Some(Box::new(move |_: &[u8], wait| {
                 asked.fetch_add(1, Ordering::SeqCst);
+                // Its wait is the time left after the patch was cut, so the
+                // ask still ends by the DEADLINE.
+                let ends = given.elapsed() + wait;
+                assert!(ends <= DEADLINE + Duration::from_millis(5), "{ends:?}");
                 Ok(GazeAnswer {
                     angles: [0.0, 0.0],
                     took: Duration::ZERO,
@@ -668,7 +767,7 @@ mod tests {
         );
         // Offered 50 ms ago: the mesh may wait the 150 ms left; 60 ms on,
         // about 90 left, the model is asked.
-        let read = gazer.read(&offer(Instant::now() - Duration::from_millis(50)));
+        let read = gazer.read(&offer(given));
         assert!(read.is_some());
         let first = waits.lock().unwrap()[0];
         assert!(first <= DEADLINE - Duration::from_millis(50), "{first:?}");

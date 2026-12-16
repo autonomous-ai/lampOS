@@ -17,9 +17,10 @@
 //! of [`HeadIris`]'s. On lamp-9e5f's re-record (16 Dec, 180 MPIIFaceGaze
 //! photos on a display), held out by person (both maps refit, and the share
 //! and line chosen, on the other 14 people, each in turn) it read 89.8% per
-//! look, [`HeadIris`] alone at its line 88.4% and [`Fused`] alone 87.0%,
-//! against 51.4% for `facing`; 93.9% in-sample (docs/eyes.md, "Whether a
-//! face looks at the lamp"). Backend won't publish the gaze model to the
+//! look, [`HeadIris`] alone 88.4% (its map refit and its line chosen held
+//! out; 89.7% at the shipped line, only the map held out) and [`Fused`]
+//! alone 87.0%, against 51.4% for `facing`; 93.9% in-sample (docs/eyes.md,
+//! "Whether a face looks at the lamp"). Backend won't publish the gaze model to the
 //! Store, so a product lamp reads [`HeadIris`] alone ([`Blend`] without the
 //! model's answer); the blend runs where `gaze/` is staged. Its maps were
 //! fitted on MPIIFaceGaze and its model trained on ETH-XGaze (CC BY-NC-SA

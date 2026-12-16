@@ -3403,17 +3403,21 @@ and it is never said.
   look's own decode, shared, never copied) to the gaze's thread, and goes
   on. Only the newest offer is kept; one taken more than 180 ms after its
   look began is dropped (counted), and every ask of it ends by 200 ms after
-  its look began (each waits only the time left, and the model is not
-  asked, nor its patch cut, with under 10 ms left or its breaker open: the
-  mesh's gaze then, counted), so the gaze's asks are off lamp-npu's socket
+  its look began (each waits only the time left, the model's taken again
+  once its patch is cut, and the model is not asked, nor its patch cut,
+  with under 10 ms left or its breaker open: the mesh's gaze then,
+  counted), so the gaze's asks are off lamp-npu's socket
   before the next look's, which begins 250 ms after this one did, however
   long this look's own work took. Until the model has answered (since the
   eyes began, or since lamp-npu last said it `unavailable`: a product
   lamp's lamp-npu has no `gaze/` from the Store and says `busy` or
   `unavailable`), the patch is cut and asked at most every 5 s
-  (`gaze_worker::PROBE_EVERY`), not each look, and the mesh's gaze is read
-  alone between; once it answers, every look's patch is, and a `busy`
-  behind Light-ASD's encoder skips only its own look. Its counts are
+  (`gaze_worker::PROBE_EVERY`), not each look and not through the `gaze`
+  breaker, and the mesh's gaze is read alone between: a product lamp's
+  journal says nothing of it but the minute line. Once it answers, every
+  look's patch is, through the breaker; a `busy` behind Light-ASD's
+  encoder skips only its own look, and a `rate` (lamp-npu's heat budget)
+  stops the patch for 1 s (`gaze_worker::RATE_PAUSE`). Its counts are
   added under their lock only once a read is done, so the look's minute
   report never waits for an ask. The gaze read comes back by the next look,
   which votes it at its own look's time: a face's first `looking` comes a
@@ -3435,7 +3439,9 @@ and it is never said.
   breakers, `gaze_mesh` and `gaze` (three failures in a row, 30 s), apart
   from the look's: a failing gaze never sends the faces or the mouth's
   mesh to the CPU; lamp-npu's `busy` while a model loads, and its `rate`,
-  never count toward them. Each minute the journal says `gaze, last
+  never count toward them, and `gaze`'s counts only once the model has
+  answered (before, the probe is the pace, and `gaze_mesh`'s breaker
+  guards a hung lamp-npu). Each minute the journal says `gaze, last
   minute: N crops meshed by the NPU, M not answered (R over its budget); P
   patches read by the gaze model, Q not answered, W not cut while it doesn't
   answer; L offers too late, D patches past the deadline, S faces too small;
@@ -3469,7 +3475,7 @@ and it is never said.
   | Reader | How it was scored | Balanced, per look |
   |---|---|---|
   | **`gaze::Blend`, 0.4 fused + 0.6 mesh, line 16** | held out by person | **89.8%** (looking 548 of 613, away 557 of 617) |
-  | **`gaze::HeadIris` alone, what a product lamp runs** | held out by person | **88.4%** (89.7% at the shipped 16-degree line, the map held out) |
+  | **`gaze::HeadIris` alone, what a product lamp runs** | held out by person (the map refit and the line chosen) | **88.4%** (89.7% at the shipped 16-degree line, only the map held out) |
   | `gaze::Fused` alone | held out by person | 87.0% |
   | blends with Intel's gaze-estimation-adas-0002 | held out by person | 88.5% |
   | the blend at 0.4 and 16, maps fitted on all 15 | in-sample | 93.9% (looking 582 of 613, away 573 of 617), per person 82 to 100% |
