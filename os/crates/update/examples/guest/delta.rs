@@ -59,6 +59,45 @@ fn pairs() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain(FIXED.into_iter().map(|name| (name, name)))
 }
 
+// A persistent hourly timer need not have fired at the sample time.
+// Before systemd evaluates ConditionPathExists, ConditionResult can be
+// "no". Only accept this with the exact config, a waiting timer and no
+// invocation. A real skip or a failed execution is never an idle success.
+fn records_idle(row: &str, timer: &str) -> bool {
+    field(timer, "LoadState") == Some("loaded")
+        && field(timer, "ActiveState") == Some("active")
+        && field(timer, "SubState") == Some("waiting")
+        && field(timer, "LastTriggerUSecMonotonic") == Some("0")
+        && field(timer, "Result") == Some("success")
+        && field(row, "ConditionTimestampMonotonic") == Some("0")
+        && field(row, "ExecMainStartTimestampMonotonic") == Some("0")
+        && field(row, "NRestarts") == Some("0")
+        && field(row, "ExecMainStatus") == Some("0")
+        && field(row, "ActiveState") == Some("inactive")
+        && field(row, "SubState") == Some("dead")
+        && field(row, "Result") == Some("success")
+        && field(row, "LoadState") == Some("loaded")
+}
+
+fn records_config(after: bool) -> bool {
+    let name = if after {
+        "/etc/pai/records.json"
+    } else {
+        "/etc/lampOS/records.json"
+    };
+    let expected = include_bytes!("../../../../deploy/product/settings/records.json").as_slice();
+    let Ok(data) = fs::read(name) else {
+        return false;
+    };
+    fs::symlink_metadata(name).is_ok_and(|m| m.is_file())
+        && if after {
+            data == expected
+        } else {
+            pai_update::manifest::sha256_hex(&data)
+                == "bc562a9a25409d58a84f70cae57b24cc102c3cf0de8f8f4c28b992b1a3ce5074"
+        }
+}
+
 fn project(row: &str, name: &str, text: &str, after: bool) -> State {
     let mut s = State {
         runtime: String::new(),
@@ -130,8 +169,6 @@ fn project(row: &str, name: &str, text: &str, after: bool) -> State {
         }
     }
     s.ready = (decision(row, text, false).is_ok() && field(row, "LoadState") == Some("loaded"))
-        || (name.ends_with("-records.service")
-            && s.runtime == "loaded/inactive/dead/success/yes/0")
         || (name.ends_with(".slice") && field(row, "ActiveState") == Some("active"));
     s
 }
@@ -176,7 +213,8 @@ fn report(after: bool) -> Result<Map<Level>, String> {
 }
 
 fn collect(texts: &Map<String>, after: bool) -> Result<Map<State>, String> {
-    let mut args = vec!["show", "--all", PROPERTIES];
+    let properties = format!("{PROPERTIES},ConditionTimestampMonotonic,LastTriggerUSecMonotonic");
+    let mut args = vec!["show", "--all", properties.as_str()];
     args.extend(
         texts
             .keys()
@@ -195,7 +233,29 @@ fn collect(texts: &Map<String>, after: bool) -> Result<Map<State>, String> {
         .iter()
         .map(|(name, text)| {
             let row = rows.get(name.as_str()).copied().unwrap_or("");
-            (name.clone(), project(row, name, text, after))
+            let mut state = project(row, name, text, after);
+            if matches!(
+                name.as_str(),
+                "lamp-records.service" | "pai-records.service"
+            ) {
+                let timer = if after {
+                    "pai-records.timer"
+                } else {
+                    "lamp-records.timer"
+                };
+                if !records_config(after) {
+                    state.issue = Some("missing or changed records configuration".into());
+                } else if rows
+                    .get(timer)
+                    .is_some_and(|timer| records_idle(row, timer))
+                {
+                    state.ready = true;
+                    state.runtime.push_str("/awaiting-first-trigger");
+                } else if !state.ready {
+                    state.issue = Some("records skipped, failed or not settled".into());
+                }
+            }
+            (name.clone(), state)
         })
         .collect())
 }
@@ -350,4 +410,28 @@ fn identical_hardware_failure_is_allowed_but_stale_and_lost_units_fail() {
     assert_eq!(units["lamp-policy.service"], "pai-policy.service");
     assert_eq!(units["lamp-seen.service"], "pai-seen.service");
     assert_eq!(units["lampos-setup-done.path"], "pai-setup-done.path");
+}
+
+#[test]
+fn records_waiting_for_first_trigger_is_not_a_skipped_or_failed_run() {
+    let row = "LoadState=loaded\nActiveState=inactive\nSubState=dead\nResult=success\nConditionResult=no\nNRestarts=0\nExecMainStatus=0\nConditionTimestampMonotonic=0\nExecMainStartTimestampMonotonic=0";
+    let timer = "LoadState=loaded\nActiveState=active\nSubState=waiting\nResult=success\nLastTriggerUSecMonotonic=0";
+    assert!(records_idle(row, timer));
+    assert!(!records_idle(
+        row,
+        &timer.replace("Monotonic=0", "Monotonic=100")
+    ));
+    for key in [
+        "ConditionTimestampMonotonic",
+        "ExecMainStartTimestampMonotonic",
+        "ExecMainStatus",
+        "NRestarts",
+    ] {
+        assert!(!records_idle(
+            &row.replace(&format!("{key}=0"), &format!("{key}=1")),
+            timer
+        ));
+    }
+    assert!(!records_idle(&row.replace("success", "exit-code"), timer));
+    assert!(!records_idle(row, &timer.replace("waiting", "dead")));
 }
