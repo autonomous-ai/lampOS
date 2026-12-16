@@ -35,8 +35,8 @@ pai mirror
 Replace `lamp-xxxx` with the physical label. Compare `pai --version` with the
 start page’s current version. If the download fails, ask the organiser.
 Installation needs internet access or the
-organiser's cached wheel and dependencies. The Python import remains `lamp`;
-PyPI's unrelated package named `lamp` is not this kit.
+organiser's cached wheel and dependencies. Use `import pai`. Install the kit in a separate
+environment from any other package providing `pai`.
 
 ## What developers can do
 
@@ -49,7 +49,7 @@ PyPI's unrelated package named `lamp` is not this kit.
 | Think fast | Ask the lamp's configured chat model for a short answer. `pai.think_fast(prompt)` returns text; `persona=False` requests a plain model response. It does not speak automatically. |
 | Think slow | Give the lamp's agent a task with `pai.think_slow(task, on_step=print)`. It returns text without Task news by default; opt in with `say=True` (0.1.48). It follows the task to its final answer; a lamp as shipped sends no agent steps, so `on_step` sees none there. |
 | Physical Skills | New lamp behaviours with two small files and no code: `pai skill check`, `push`, `ls` and `rm` (start page, Part 2). Proactive Skills start themselves when the lamp notices something. They run on a real lamp. |
-| Simulated lamp | `pai sim` stands in for a lamp on a laptop without one: topics, services, deploy. In the rc4 checkout, Mirror shows what it says and can read it aloud. It has no camera, microphone or Physical Skills. |
+| Simulated lamp | `pai sim` stands in for a lamp on a laptop without one: topics, services, deploy. Mirror shows what it says and can read it aloud. It has no camera, microphone or Physical Skills. |
 | Generated reference | Browse [topic fields and service shapes](reference/). |
 | Deploy | Copy a Python file or folder to the lamp, start it, inspect its state/logs, and stop or remove it with `pai`. |
 
@@ -106,7 +106,7 @@ a run of at least 30 seconds resets that delay. Use
 - **Topics:** a client-created event topic leaves the channel list about ten
   seconds after its last publisher leaves. A declared latest topic keeps its
   channel and value after the publisher leaves; this is not durable storage.
-- **Simulated lamp:** `pai sim` has no camera, microphone or Physical Skills. The rc4 checkout adds optional browser speech.
+- **Simulated lamp:** `pai sim` has no camera, microphone or Physical Skills. Mirror can read the words aloud.
   Programs that sense the room, and Physical Skills, need a real lamp.
 
 Ask the organiser/help desk named on your lamp card for help. Bring the label,

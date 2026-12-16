@@ -34,7 +34,7 @@ See [the simulator commands](guide/cli.md#sim--a-simulated-lamp-with-no-lamp).
 The topic reference and `pai info` give units and meanings for the robot's senses.
 The catalogs also include `brain/events` and `tasks/engines`.
 
-## 0.1.113rc4 · not released
+## 0.1.113rc4 · release candidate 4
 
 The bridge starts after setup by default. Discovery, setup and connection diagnostics
 now point to the robot's address and network. The owner can disable access in the app.

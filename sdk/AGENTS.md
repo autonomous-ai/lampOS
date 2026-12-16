@@ -2,7 +2,7 @@
 
 You write Python that drives a desk lamp with a body (five joints), a light ring, a voice,
 senses and two brains. Programs reach it through its bridge (WebSocket, port 8765), from a
-laptop or deployed on the lamp. The examples use `physical-ai-sdk` 0.1.113rc3 on
+laptop or deployed on the lamp. The examples use `physical-ai-sdk` 0.1.113rc4 on
 `pai sim`. The guide for people is [README.md](README.md).
 
 ## Choose an agent integration
@@ -19,7 +19,7 @@ Use Python 3.10 or newer. A stock Mac's `python3` is 3.9. With Homebrew, install
 brew install python@3.12
 python3.12 -m venv .venv
 . .venv/bin/activate
-pip install physical-ai-sdk==0.1.113rc3
+pip install physical-ai-sdk==0.1.113rc4
 ```
 
 On another system, use its Python 3.10 or newer to make the venv.
@@ -146,7 +146,7 @@ doesn't cancel accepted motion, speech or tasks. The slow helper has no cancel c
 
 The simulated lamp has the same names and answers in a lamp's time (a nod takes 3 s;
 `pai.say` takes about as long as saying the line, 4 s for a short sentence).
-Run `pai mirror` to see the simulated lamp in 3D. In the rc4 checkout it also shows the words from `pai say`.
+Run `pai mirror` to see the simulated lamp in 3D. It also shows the words from `pai say`.
 Where the browser supports it, **Read aloud** speaks them too. No hardware moves.
 
 - It has `room/presence`, `room/stood_up`, `ears/sudden`, `voice/heard`, `body/limits`,
