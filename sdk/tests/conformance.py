@@ -259,11 +259,11 @@ def main(argv=None):
     # Reserve output before any live request. An existing report must never be overwritten.
     output = args.report.open("x", encoding="utf-8") if args.report else None
     client = None
-    logger = logging.getLogger("lamp")
+    logger = logging.getLogger("pai")
     was_disabled = logger.disabled
     logger.disabled = True  # Bridge status text can contain payloads; report classified failures only.
     try:
-        package = importlib.import_module("lamp")
+        package = importlib.import_module("pai")
         client = package.connect(args.host, port=args.port, timeout=args.timeout)
         result = run(client, observe_seconds=args.observe_seconds, timeout=args.timeout,
                      slow_timeout=args.slow_timeout, live_topics=args.live_topic, limited_live=args.limited_live)

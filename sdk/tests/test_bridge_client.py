@@ -69,7 +69,7 @@ class Producer:
 def host_bridge(monkeypatch):
     binary = Path(os.environ.get("LAMP_BRIDGE_BIN", "/nonexistent/lamp-bridge"))
     assert binary.is_file() and os.access(binary, os.X_OK), "Set LAMP_BRIDGE_BIN to the built Rust bridge"
-    package = importlib.import_module("lamp")
+    package = importlib.import_module("pai")
     with tempfile.TemporaryDirectory(prefix="kit-", dir="/tmp") as directory:
         root = Path(directory)
         run = root / "run"
@@ -153,7 +153,7 @@ def test_http_advertisement_and_fresh_publish_readback(host_bridge):
 def test_the_real_bridge_serves_the_catalogs_services(host_bridge):
     """The library's catalog (lamp/catalog.json, gen.py) and the bridge name the same services."""
     client = host_bridge[0]
-    catalog = importlib.import_module("lamp._catalog").catalog()
+    catalog = importlib.import_module("pai._catalog").catalog()
     assert set(client.services()) == set(catalog["services"])
     assert set(conformance.REQUIRED_SERVICES) <= set(catalog["services"])
 
@@ -224,7 +224,7 @@ def test_native_memory_is_closed_without_contacting_producer(host_bridge, reply)
     client, _, _, tasks, _ = host_bridge
     producer = Producer(tasks.path.parent.parent / "lampos-memory/memory.sock", reply)
     try:
-        with pytest.raises(importlib.import_module("lamp").ServiceError, match="memory isn't open to the kit yet"):
+        with pytest.raises(importlib.import_module("pai").ServiceError, match="memory isn't open to the kit yet"):
             client.call("memory/call", {"op": "status"}, timeout=3)
         assert producer.requests == []
     finally:

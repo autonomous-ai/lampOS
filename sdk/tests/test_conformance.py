@@ -281,7 +281,7 @@ def test_digit_leading_randomness_still_makes_a_valid_bus_topic():
 
 def test_cli_suppresses_sdk_status_payloads_and_restores_logging(capsys):
     client = Client()
-    logger = conformance.logging.getLogger("lamp")
+    logger = conformance.logging.getLogger("pai")
     before = logger.disabled
 
     def connect(*args, **kwargs):
