@@ -12,6 +12,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[path = "retire.rs"]
+pub mod retire;
+
 const JOURNAL: &str = "rename-data.json";
 const MAX_RECORD: u64 = 4 * 1024 * 1024;
 const BASE: &str = "var/lib";
@@ -45,6 +48,9 @@ struct Journal {
     version: u8,
     sequence: u64,
     phase: Phase,
+    graph: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    accounts: Option<String>,
     secret: [u8; 32],
     people: people::Proof,
     items: Vec<Item>,
@@ -78,7 +84,7 @@ fn rooted(root: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn publish(from: &Path, to: &Path) -> Result<(), String> {
+pub(super) fn publish(from: &Path, to: &Path) -> Result<(), String> {
     let parent = |p: &Path| -> Result<File, String> {
         unix::open(
             p.parent().ok_or("missing parent")?,
@@ -114,6 +120,24 @@ fn journal_path(root: &Path) -> PathBuf {
     root.join("var/lib/lampos-update").join(JOURNAL)
 }
 
+// Do not re-scan live stores here. Once released, writers may change them.
+pub(super) fn settled(root: &Path) -> Result<(), &'static str> {
+    let bytes = match regular_file::read(&journal_path(root), MAX_RECORD) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Ok(bytes) => bytes,
+        Err(_) => return Err("cannot read product migration receipt"),
+    };
+    let journal: Journal =
+        serde_json::from_slice(&bytes).map_err(|_| "invalid product migration receipt")?;
+    if journal.version != 1
+        || journal.sequence == 0
+        || !matches!(journal.phase, Phase::Committed | Phase::Reversed)
+    {
+        return Err("unfinished product migration");
+    }
+    Ok(())
+}
+
 impl Journal {
     fn save(&self, root: &Path) -> Result<(), String> {
         let bytes = serde_json::to_vec(self).map_err(|_| "cannot encode migration receipt")?;
@@ -131,11 +155,20 @@ impl Journal {
             serde_json::from_slice(&bytes).map_err(|_| "invalid migration receipt")?;
         if journal.version != 1
             || journal.sequence != sequence
-            || !journal.matches(&inventory::inspect(root, &journal.secret)?)
+            || (!journal.retired() && !journal.matches(&inventory::inspect(root, &journal.secret)?))
         {
             return Err("wrong migration receipt".into());
         }
         Ok(journal)
+    }
+
+    // After rollback the previous setup program knows nothing of this
+    // receipt. Keep only the durable decision and unit index for replay.
+    fn retired(&self) -> bool {
+        self.phase == Phase::Reversed
+            && self.items.is_empty()
+            && self.secret == [0; 32]
+            && self.people == people::Proof::default()
     }
 
     fn matches(&self, plan: &crate::private_stores::Plan) -> bool {
@@ -263,6 +296,8 @@ fn stage(
         version: 1,
         sequence,
         phase: Phase::Copying,
+        graph: None,
+        accounts: None,
         secret,
         people: people_at(root, true, &secret)?,
         items,
@@ -319,6 +354,66 @@ pub(super) fn before_copy(root: &Path, sequence: u64) -> Result<(), String> {
     }
 }
 
+pub(super) fn require_accounts(root: &Path, sequence: u64) -> Result<(), String> {
+    let journal = Journal::load(root, sequence)?;
+    journal.accounts.ok_or("missing account seal")?;
+    if journal.phase == Phase::Committed {
+        return Ok(());
+    }
+    // A cut can leave only the seal, or a prefix of the four replacements.
+    // Complete and verify them before the graph publishes any new service.
+    accounts(root, sequence, true, false)
+}
+
+// The first write can happen only after a complete verified private copy
+// and a durable account seal. Replays accept only exact whole-file states.
+pub(super) fn accounts(
+    root: &Path,
+    sequence: u64,
+    forward: bool,
+    initial: bool,
+) -> Result<(), String> {
+    let mut journal = Journal::load(root, sequence)?;
+
+    if journal.phase != Phase::Verified || (initial && (!forward || journal.accounts.is_some())) {
+        return Err("invalid account transaction phase".into());
+    }
+    let locked = super::accounts::files::Locked::load(root, &journal.secret, initial)?;
+    if initial {
+        journal.accounts = Some(locked.seal.clone());
+        journal.save(root)?;
+    } else if journal.accounts.as_ref() != Some(&locked.seal) {
+        return Err("local account snapshot changed".into());
+    }
+    locked.apply(forward, || Ok(()))
+}
+
+pub(super) fn pin_graph(root: &Path, sequence: u64, hash: String) -> Result<(), String> {
+    let mut journal = Journal::load(root, sequence)?;
+    if journal.phase != Phase::Verified || journal.graph.is_some() {
+        return Err("cannot pin unit index".into());
+    }
+    journal.graph = Some(hash);
+    journal.save(root)
+}
+
+pub(super) fn check_direction(
+    root: &Path,
+    sequence: u64,
+    forward: bool,
+) -> Result<Option<String>, String> {
+    let journal = Journal::load(root, sequence)?;
+    let phase = journal.phase;
+    let allowed = if forward {
+        matches!(phase, Phase::Verified | Phase::Committed)
+    } else {
+        phase != Phase::Committed
+    };
+    allowed
+        .then_some(journal.graph)
+        .ok_or_else(|| "unit switch conflicts with data decision".into())
+}
+
 /// Only a durable final decision allows resuming interrupted barrier cleanup.
 pub(super) fn completed(root: &Path, sequence: u64, forward: bool) -> Result<(), String> {
     let journal = Journal::load(root, sequence)?;
@@ -344,6 +439,9 @@ pub fn commit(root: &Path, sequence: u64) -> Result<(), String> {
         return Err("private copy not verified".into());
     }
     journal.verify(root, true)?;
+    if journal.accounts.is_some() {
+        accounts(root, sequence, true, false)?;
+    }
     journal.phase = Phase::Committed;
     journal.save(root)
 }
@@ -359,6 +457,9 @@ pub fn put_back(root: &Path, sequence: u64) -> Result<(), String> {
         return Ok(());
     }
     journal.verify(root, false)?;
+    if journal.accounts.is_some() && journal.phase == Phase::Verified {
+        accounts(root, sequence, false, false)?;
+    }
     journal.phase = Phase::Reversing;
     journal.save(root)?;
     for (index, item) in journal.items.iter().enumerate().rev() {
@@ -381,7 +482,7 @@ mod tests {
     use super::*;
     use std::os::unix::fs::MetadataExt;
 
-    fn image() -> (tempfile::TempDir, PathBuf) {
+    pub(super) fn image() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         for name in [

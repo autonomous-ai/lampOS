@@ -12,7 +12,7 @@
 #   and 25 s into a fresh story, then "Lamp, stop. That's enough." For each: the actual offset (from the story's first
 #   accepted write), onset to yield, yield to commit or resume, and for a commit, end of words to the first answer
 #   audio. Each episode is its own story, so no fruitless yield of one carries into the next.
-# - Reported with each (Third on #2602, 08:13): the build (the binary's sha256) and flags (the unit's PAI_
+# - Reported with each (Third on #2602, 08:13): the build (the binary's sha256) and flags (the unit's PAI_ and LAMP_
 #   environment, and the session's duplex_policy); per-block hearing in the bounded window from the yield's onset run
 #   to its decision (0 still, 1 clear, 2 under, 3 own, 4 over, 5 unknown, - unjudged, . not in the journal), with its
 #   frame sequences; stop-word results (stop_words, stop_heard); discontinuities (capture_gap, playback_gap,
@@ -66,8 +66,9 @@ if [[ -z $LABEL || ! $IDLE =~ ^[0-9]$ || ! $ROUNDS =~ ^[0-9]$ ]]; then
   echo "usage: cutin.sh LABEL [IDLE_STORIES, 0 to 9] [ROUNDS, 0 to 9]" >&2
   exit 2
 fi
+# A staged older voice may still read the fallback spelling.
 for pair in ${CUTIN_ENV:-}; do
-  [[ $pair =~ ^PAI_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "cutin.sh: CUTIN_ENV: '$pair' is not PAI_NAME=value" >&2; exit 2; }
+  [[ $pair =~ ^(PAI|LAMP)_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "cutin.sh: CUTIN_ENV: '$pair' is not LAMP_NAME=value or PAI_NAME=value" >&2; exit 2; }
 done
 if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${LAMP_PLAY_AT_LUNCH:-} != yes ]]; then
   echo "cutin.sh: not between 12:00 and 14:00 local, when the office rests" >&2
@@ -119,7 +120,7 @@ tally=$work/tally.tsv
 {
   echo "cutin $LABEL  $(date -u +%Y-%m-%dT%H:%M:%SZ)  lamp $LAMP_HOST"
   echo "build: ${bin:-binary not found} sha256 $(lamp "sudo -n sha256sum ${bin:-/nonexistent} 2>/dev/null" | cut -c1-16)"
-  echo "flags: $(grep -o 'PAI_[A-Z0-9_]*=[^ ]*' <<<"$unit" | sort -u | tr '\n' ' ')"
+  echo "flags: $(grep -Eo '(PAI|LAMP)_[A-Z0-9_]+=[^ ]*' <<<"$unit" | grep -Ev '^[^=]*(_KEY|_TOKEN|_SECRET|_URL|_PASSWORD|_CREDENTIAL)[^=]*=' | sort -u | tr '\n' ' ')"
   echo "args: $(sed -n 's/.*argv\[\]=\([^;]*\);.*/\1/p' <<<"$unit" | head -n 1)"
 } | tee -a "$report"
 

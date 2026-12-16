@@ -6,8 +6,8 @@
 #   switch-drift.sh LAMP [--against product|LAMP2]
 #   switch-drift.sh --env-file FILE [--against-file FILE]     # offline
 #
-# The running side is `/proc/<pid>/environ` of pai-voice's MainPID (through
-# `sudo -n`), its PAI_* names only. The product side is the `Environment=`
+# The running side is `/proc/<pid>/environ` of lamp-voice's MainPID (through
+# `sudo -n`), its PAI_* and LAMP_* names only. The product side is the `Environment=`
 # and `UnsetEnvironment=` lines of deploy/product/pai-voice.service at the
 # lamp's own build: the `installed.commit` of the updater's
 # /var/lib/lampos-update/state.json, read from this Git repository; when
@@ -27,7 +27,7 @@
 # same for the running side and the reference (unit, file or second lamp).
 #
 # Exit codes: 0 compared (whatever the drift), 1 the lamp could not be read
-# (ssh failed, no pai-voice running, sudo refused), 2 usage.
+# (ssh failed, no voice running, sudo refused), 2 usage.
 #
 # Reaching the lamp (as lamp-lock.sh):
 #   LAMP_SSH   the ssh command (default: ssh -n -o BatchMode=yes, a 15 s
@@ -57,11 +57,12 @@ done
 
 die() { echo "switch-drift: $*" >&2; exit 1; }
 
-# The running voice's PAI_* lines on a lamp.
+# The running voice's settings. A lamp awaiting its upgrade still runs lamp-voice.
+# Only fall back if the renamed service has no live main process.
 lamp_env() {
   # shellcheck disable=SC2016  # expanded on the lamp
-  $SSH "$USER_AT@$1.local" 'p=$(systemctl show -p MainPID --value pai-voice); [ "${p:-0}" -gt 0 ] || { echo "no pai-voice running" >&2; exit 1; }; sudo -n cat "/proc/$p/environ" >/dev/null || exit 1; sudo -n cat "/proc/$p/environ" | tr "\0" "\n" | grep "^PAI_"; exit 0' \
-    || die "could not read pai-voice's environment on $1"
+  $SSH "$USER_AT@$1.local" 'p=$(systemctl show -p MainPID --value pai-voice 2>/dev/null); [ "${p:-0}" -gt 0 ] || p=$(systemctl show -p MainPID --value lamp-voice); [ "${p:-0}" -gt 0 ] || { echo "no voice running" >&2; exit 1; }; sudo -n cat "/proc/$p/environ" >/dev/null || exit 1; sudo -n cat "/proc/$p/environ" | tr "\0" "\n" | grep -E "^(PAI|LAMP)_"; exit 0' \
+    || die "could not read the voice's environment on $1"
 }
 
 # The build a lamp runs: the updater's installed commit, or nothing.
@@ -115,7 +116,7 @@ file_env() {
   if grep -qE '^[[:space:]]*(\[[A-Za-z]+\]|Environment=)' "$1"; then unit_env <"$1"; else cat "$1"; fi
 }
 
-# NAME<tab>SHOWN<tab>KEY for each PAI_ line, the last of a name kept: SHOWN
+# NAME<tab>SHOWN<tab>KEY for each PAI_ or LAMP_ line, the last of a name kept: SHOWN
 # is what may be printed, KEY what is compared.
 # A value is shown only when its name is not a secret's and its shape is a
 # switch's; free text (names, passwords) never is. C locale: [a-z] is ASCII.
@@ -127,7 +128,7 @@ secret() {
 norm() {
   local line name val
   while IFS= read -r line; do
-    [[ $line == PAI_*=* ]] || continue
+    [[ $line == PAI_*=* || $line == LAMP_*=* ]] || continue
     name=${line%%=*} val=${line#*=}
     if secret "$name" "$val"; then
       printf '%s\t<set>\t#%s\n' "$name" "$(printf '%s' "$val" | cksum | cut -d' ' -f1)"
@@ -155,7 +156,10 @@ if [[ -n $AGAINST_FILE ]]; then
   REF_LABEL=$AGAINST_FILE REF=$(file_env "$AGAINST_FILE" | norm)
 elif [[ $AGAINST == product ]]; then
   UNIT=''
-  [[ -n $BUILD ]] && UNIT=$(git -C "$HERE" show "$BUILD:./deploy/product/pai-voice.service" 2>/dev/null)
+  if [[ -n $BUILD ]]; then
+    UNIT=$(git -C "$HERE" show "$BUILD:./deploy/product/pai-voice.service" 2>/dev/null ||
+           git -C "$HERE" show "$BUILD:./deploy/product/lamp-voice.service" 2>/dev/null)
+  fi
   if [[ -n $UNIT ]]; then
     REF_LABEL="the product unit at ${BUILD:0:9}"
   else

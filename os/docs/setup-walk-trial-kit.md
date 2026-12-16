@@ -1,5 +1,7 @@
 # Local operator kit for the setup walk
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 `tools/setup-walk-trial.sh` prepares the pinned Eyes/Cloud/Voice build for the
 owner-approved, default-off trial described in
 [setup-required-face-trial.md](setup-required-face-trial.md). It is run by the

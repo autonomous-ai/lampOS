@@ -93,6 +93,9 @@ class Replay:
         return text
 
     def rewrite(self, path, text):
+        if path == "robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules":
+            return text.replace('ENV{SYSTEMD_WANTS}+="lamp-cmedia-speaker.service"',
+                                'ENV{SYSTEMD_WANTS}+="pai-cmedia-speaker.service"')
         if path in TAP_AGENTS:
             # Keep the exact pre-namespace wrapper accepted on upgrade.
             before, marker, tail = text.partition('pub const OLD_WRAPPER_TEXT: &str = r#"')
@@ -178,6 +181,24 @@ class Replay:
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
 
+        # Keep the compatibility side of these exact pairs on a second pass.
+        if path in {"os/crates/tasks/src/gateway.rs", "os/crates/tasks/src/skill_run.rs"}:
+            for key in ("CONTROL_SOCKET", "CONTROL_TOKEN"):
+                text = text.replace(f"PAI_{key}=$PAI_{key}", f"LAMP_{key}=$PAI_{key}")
+        if path == "os/crates/tasks/src/skill_run.rs":
+            # Only the second socket name in the private /run is historical.
+            alias = r'mkdir /run/pai-control && ln -s \"$so\" /run/pai-control/control.sock'
+            text = text.replace(alias, alias.replace("/run/pai-", "/run/lampos-"))
+        if path in (PRODUCT + "pai-app@.service", PRODUCT + "pai-app-net@.service"):
+            text = text.replace("BindReadOnlyPaths=/run/pai-apps:/run/pai-apps",
+                                "BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps")
+            app = "APP_SOCKET=/run/pai-apps/apps.sock"
+            text = text.replace(f"PAI_{app} PAI_{app}", f"PAI_{app} LAMP_{app}")
+
+        if path == "os/crates/tasks/src/hermes_config.rs":
+            # The old token must be removed from copied .env files too.
+            text = text.replace('const PREVIOUS_TOKEN_ENV: &str = "PAI_HERMES_TOKEN";',
+                                'const PREVIOUS_TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";')
         if path in TAP_AGENTS or path == UPDATE + "src/tap_install/tests.rs":
             # These switches belong to the unchanged lamp-update service.
             text = re.sub(r"PAI_(CODEX|CLAUDE)_ON_LAMP", r"LAMP_\1_ON_LAMP", text)
@@ -208,9 +229,11 @@ def selected(path):
         return False
     # Only live service defaults. Historical releases and signed metadata
     # also contain JSON and must retain their original spelling.
-    if path in ("os/crates/records/records.example.json",
+    if path in ("os/crates/tasks/src/skill_make_guide.md", "os/crates/records/records.example.json",
                 PRODUCT + "settings/records.json", PRODUCT + "settings/second.json",
                 PRODUCT + "settings/voice-provider.json"):
+        return True
+    if path == "robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules":
         return True
     if path.startswith("robots/"):
         return path.endswith(UNIT_SUFFIXES + ("/lamp-journal-keep", "/lamp-ramlog-postrotate"))

@@ -2,6 +2,10 @@
 
 [Tiếng Việt](vi/bus-services_vi.md)
 
+For one release, service and action clients and servers accept both
+`lamp_msgs/Name` and `pai_msgs/Name`. Both use the same `pai_msgs` declarations,
+including action status. The caller checks and payloads stay the same.
+
 Use `pai_bus::service` for a short request with one answer. For example,
 `memory/recall` with type stem `pai_msgs/Recall` declares two version 1
 events, `memory/recall/request` of type `pai_msgs/RecallRequest` and

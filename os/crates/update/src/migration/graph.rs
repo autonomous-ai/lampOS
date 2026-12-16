@@ -1,0 +1,533 @@
+//! Reversible systemd graph switch. A private directory on the unit volume
+//! holds both the untouched originals and the as-yet unpublished entries.
+//! An entry is always on exactly one side of a no-replace rename. Recover
+//! from those identities, never by guessing whether a command ran.
+use super::{fence::Fence, transaction::publish};
+use crate::{manifest, records, regular_file, unit::activation, world::Systemd};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    os::unix::fs::{DirBuilderExt, MetadataExt, symlink},
+    path::{Path, PathBuf},
+};
+
+const BAD: &str = "unit migration state disagrees with the reviewed graph";
+const INDEX: &str = "entries.json";
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Entry {
+    path: String,
+    original: bool,
+    identity: (u64, u64),
+    digest: String,
+}
+
+type Identity = ((u64, u64), String);
+fn identify(path: &Path) -> Result<Option<Identity>, String> {
+    let m = match fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        _ => return Err(BAD.into()),
+    };
+    let bytes = if m.is_file() {
+        regular_file::read(path, manifest::MOST_UNIT_BYTES).map_err(|_| BAD)?
+    } else if m.is_symlink() {
+        fs::read_link(path)
+            .map_err(|_| BAD)?
+            .as_os_str()
+            .as_encoded_bytes()
+            .to_vec()
+    } else {
+        return Err(BAD.into());
+    };
+    Ok(Some(((m.dev(), m.ino()), manifest::sha256_hex(&bytes))))
+}
+
+fn plain(dir: &Path) -> Result<(), String> {
+    if !fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir()) {
+        return Err(BAD.into());
+    }
+    Ok(())
+}
+
+fn create(dir: &Path, mode: u32) -> Result<(), String> {
+    fs::DirBuilder::new()
+        .mode(mode)
+        .create(dir)
+        .and_then(|()| records::sync_parent(dir))
+        .map_err(|_| BAD.into())
+}
+
+enum Action<'a> {
+    Save,
+    File(&'a str),
+    Link(String),
+}
+
+/// Supply exactly the reviewed triples and previously enabled links from
+/// the outer journal again on recovery. The index never supplies a path.
+pub struct Graph<'a> {
+    fence: Fence,
+    work: PathBuf,
+    actions: Vec<(String, Action<'a>)>,
+}
+
+impl<'a> Graph<'a> {
+    pub fn new(
+        root: &Path,
+        sequence: u64,
+        units: &[(&str, &str, &'a str)],
+        enabled: &[&str],
+    ) -> Result<Self, String> {
+        let links = activation::plan(units, enabled)?;
+        let fence = Fence::new(root, sequence, &links.aliases)?;
+        let work = root
+            .join("etc/systemd/system")
+            .join(format!(".lampos-units-{sequence}"));
+        let mut actions = Vec::new();
+        for path in links.retire {
+            actions.push((path, Action::Save));
+        }
+        for name in links.aliases.keys() {
+            actions.push((name.clone(), Action::Save));
+        }
+        for &(_, name, text) in units {
+            actions.push((name.to_string(), Action::File(text)));
+        }
+        for (name, target) in links.aliases {
+            actions.push((name, Action::Link(target)));
+        }
+        for (path, target) in links.enable {
+            actions.push((path, Action::Link(target)));
+        }
+        Ok(Self {
+            fence,
+            work,
+            actions,
+        })
+    }
+
+    /// All old unit texts must match the prior build or known local units
+    /// approved by the caller. Reject unrelated files and overrides.
+    fn stage(&self, approved: &BTreeMap<String, String>) -> Result<(), String> {
+        let dir = self.fence.armed()?;
+        let pending = self.work.with_extension("pending");
+        create(&pending, 0o700)?;
+        let mut entries = Vec::new();
+        for (i, (name, action)) in self.actions.iter().enumerate() {
+            let live = dir.join(name);
+            let parent = live.parent().ok_or(BAD)?;
+            if let Action::Link(_) = action
+                && !parent.try_exists().map_err(|_| BAD)?
+            {
+                create(parent, 0o755)?;
+            }
+            plain(parent)?;
+            let slot = pending.join(i.to_string());
+            let original = matches!(action, Action::Save);
+            match action {
+                Action::Save if name.contains('/') => {
+                    let target = fs::read_link(&live).map_err(|_| BAD)?;
+                    let file = live.file_name().ok_or(BAD)?;
+                    if target != Path::new("..").join(file)
+                        && target != Path::new("/etc/systemd/system").join(file)
+                    {
+                        return Err(BAD.into());
+                    }
+                }
+                Action::Save => {
+                    let content =
+                        regular_file::read(&live, manifest::MOST_UNIT_BYTES).map_err(|_| BAD)?;
+                    if approved.get(name).map(String::as_bytes) != Some(content.as_slice()) {
+                        return Err(BAD.into());
+                    }
+                }
+                Action::File(text) => {
+                    if identify(&live)?.is_some() {
+                        return Err(BAD.into());
+                    }
+                    records::write_whole(&slot, text.as_bytes(), 0o644).map_err(|_| BAD)?;
+                }
+                Action::Link(target) => {
+                    if name.contains('/') && identify(&live)?.is_some() {
+                        return Err(BAD.into());
+                    }
+                    symlink(target, &slot).map_err(|_| BAD)?;
+                }
+            }
+            let (identity, digest) = identify(if original { &live } else { &slot })?.ok_or(BAD)?;
+            entries.push(Entry {
+                path: name.clone(),
+                original,
+                identity,
+                digest,
+            });
+        }
+        records::sync_folder(&pending).map_err(|_| BAD)?;
+        let bytes = serde_json::to_vec(&entries).map_err(|_| BAD)?;
+        if bytes.len() > 1024 * 1024 {
+            return Err(BAD.into());
+        }
+        records::write_whole(&pending.join(INDEX), &bytes, 0o600).map_err(|_| BAD)?;
+        publish(&pending, &self.work)?;
+        // No live rename is allowed until its index is pinned independently.
+        self.fence.pin_graph(manifest::sha256_hex(&bytes))
+    }
+
+    fn archive_reversed(&self) -> Result<(), String> {
+        for path in [&self.work, &self.work.with_extension("pending")] {
+            match fs::symlink_metadata(path) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Ok(m) if m.is_dir() && self.fence.released()? => {
+                    self.fence.reversed()?;
+                    let archive = self.work.with_extension(format!("reversed-{}", m.ino()));
+                    publish(path, &archive)?;
+                }
+                _ => return Err(BAD.into()),
+            }
+        }
+        Ok(())
+    }
+
+    fn replay(
+        &self,
+        forward: bool,
+        mut cut: impl FnMut() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let dir = self.fence.armed()?;
+        plain(&self.work)?;
+        let bytes = regular_file::read(&self.work.join(INDEX), 1024 * 1024).map_err(|_| BAD)?;
+        if self.fence.check_direction(forward)?.as_deref() != Some(&manifest::sha256_hex(&bytes)) {
+            return Err(BAD.into());
+        }
+        let entries: Vec<Entry> = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
+        if entries.len() != self.actions.len() {
+            return Err(BAD.into());
+        }
+        for offset in 0..entries.len() {
+            let i = if forward {
+                offset
+            } else {
+                entries.len() - 1 - offset
+            };
+            let entry = &entries[i];
+            let (name, action) = &self.actions[i];
+            if entry.path != *name || entry.original != matches!(action, Action::Save) {
+                return Err(BAD.into());
+            }
+            match action {
+                Action::File(text) if manifest::sha256_hex(text.as_bytes()) != entry.digest => {
+                    return Err(BAD.into());
+                }
+                Action::Link(target) if manifest::sha256_hex(target.as_bytes()) != entry.digest => {
+                    return Err(BAD.into());
+                }
+                _ => {}
+            }
+            let live = dir.join(name);
+            plain(live.parent().ok_or(BAD)?)?;
+            let slot = self.work.join(i.to_string());
+            let (from, to) = if forward == entry.original {
+                (&live, &slot)
+            } else {
+                (&slot, &live)
+            };
+            let expected = Some((entry.identity, entry.digest.clone()));
+            // Old file and alias share a live pathname. The slot proves a
+            // step is already undone even if the old file has returned.
+            if identify(to)? == expected {
+                continue;
+            }
+            if identify(from)? != expected || identify(to)?.is_some() {
+                return Err(BAD.into());
+            }
+            publish(from, to)?;
+            cut()?;
+        }
+        Ok(())
+    }
+
+    fn stage_sdk(&self) -> Result<(), String> {
+        if self
+            .actions
+            .iter()
+            .any(|(name, _)| name == "pai-tasks.service")
+        {
+            crate::sdk_tree::stage_product(&self.fence.root)?;
+        }
+        Ok(())
+    }
+
+    fn needs_accounts(&self) -> bool {
+        self.actions.iter().any(|(_, action)| {
+            let Action::File(text) = action else {
+                return false;
+            };
+            text.lines()
+                .filter_map(|line| line.split_once('='))
+                .any(|(key, value)| {
+                    matches!(key.trim(), "User" | "Group" | "SupplementaryGroups")
+                        && value
+                            .split_whitespace()
+                            .any(|v| matches!(v, "pai" | "pai-memory"))
+                })
+        })
+    }
+
+    /// The caller journals this graph before preparing it. On error keep the
+    /// barrier up until the old graph and private data have both returned.
+    pub fn prepare(
+        &self,
+        approved: &BTreeMap<String, String>,
+        reserve: u64,
+        manager: &mut dyn Systemd,
+    ) -> Result<(), String> {
+        self.archive_reversed()?;
+        self.fence.prepare(reserve, manager)?;
+        self.stage(approved)?;
+        self.stage_sdk()?;
+        if self.needs_accounts() {
+            self.fence.switch_accounts()?;
+        }
+        self.replay(true, || Ok(()))?;
+        manager.reload()
+    }
+
+    pub fn finish(&self, forward: bool, manager: &mut dyn Systemd) -> Result<(), String> {
+        if self.fence.released()? {
+            return self.fence.finish(forward, manager);
+        }
+        if !forward && self.fence.cancel_before_copy(manager).is_ok() {
+            return Ok(());
+        }
+        if forward && self.needs_accounts() {
+            self.fence.require_accounts()?;
+        }
+        if self.fence.check_direction(forward)?.is_some() {
+            if forward {
+                self.stage_sdk()?;
+            }
+            self.replay(forward, || Ok(()))?;
+            manager.reload()?;
+        } else if forward {
+            return Err(BAD.into());
+        }
+        self.fence.finish(forward, manager)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::migration::fence::tests::Manager;
+
+    const VOICE: &str = "lamp-voice.service";
+    const LINK: &str = "lampos.target.wants/lamp-voice.service";
+    const NEW_LINK: &str = "pai.target.wants/pai-voice.service";
+    fn fixture() -> (
+        tempfile::TempDir,
+        Graph<'static>,
+        BTreeMap<String, String>,
+        PathBuf,
+    ) {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let dir = root.join("etc/systemd/system");
+        fs::create_dir_all(dir.join("lampos.target.wants")).unwrap();
+        fs::create_dir_all(root.join("var/lib/lampos-update")).unwrap();
+        fs::create_dir_all(root.join("var/lib/lampos-control")).unwrap();
+        let mut approved = BTreeMap::new();
+        for name in ["lampos.target", VOICE, "lamp-control.service"] {
+            fs::write(dir.join(name), name).unwrap();
+            approved.insert(name.to_string(), name.to_string());
+        }
+        fs::write(dir.join("lamp-update.service"), "fixed").unwrap();
+        symlink("../lamp-voice.service", dir.join(LINK)).unwrap();
+        let graph = Graph::new(
+            &root,
+            17,
+            &[
+                ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
+                (VOICE, "pai-voice.service", "WantedBy=pai.target"),
+                (
+                    "lamp-control.service",
+                    "pai-control.service",
+                    "WantedBy=pai.target",
+                ),
+            ],
+            &[LINK],
+        )
+        .unwrap();
+        (tmp, graph, approved, dir)
+    }
+
+    #[test]
+    fn forward_after_pinning_requires_the_sdk_but_reversal_never_does() {
+        for unsafe_parent in [false, true] {
+            let (_tmp, previous, _, dir) = fixture();
+            let root = &previous.fence.root;
+            let original = root.join("usr/local/lib/lampos/sdk-python");
+            fs::create_dir_all(&original).unwrap();
+            fs::write(original.join("original"), b"untouched").unwrap();
+            fs::write(dir.join("lamp-tasks.service"), "previous").unwrap();
+            let job = Graph::new(
+                root,
+                17,
+                &[
+                    ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
+                    (
+                        "lamp-tasks.service",
+                        "pai-tasks.service",
+                        "WantedBy=pai.target",
+                    ),
+                ],
+                &[],
+            )
+            .unwrap();
+            let mut manager = Manager::default();
+            job.fence.prepare(0, &mut manager).unwrap();
+            job.stage(&BTreeMap::from([
+                ("lampos.target".into(), "lampos.target".into()),
+                ("lamp-tasks.service".into(), "previous".into()),
+            ]))
+            .unwrap();
+            // Power loss after pinning the index, before the first SDK write.
+            assert!(!root.join("usr/local/lib/pai/sdk-python").exists());
+            if unsafe_parent {
+                symlink("lampos", root.join("usr/local/lib/pai")).unwrap();
+                assert!(job.finish(true, &mut manager).is_err());
+                assert!(!job.fence.released().unwrap());
+                assert!(!dir.join("pai-tasks.service").exists());
+                job.finish(false, &mut manager).unwrap();
+                assert_eq!(
+                    fs::read(dir.join("lamp-tasks.service")).unwrap(),
+                    b"previous"
+                );
+            } else {
+                job.finish(true, &mut manager).unwrap();
+                assert!(crate::sdk_tree::present(root));
+                assert_eq!(crate::sdk_tree::directory(root), crate::sdk_tree::PRODUCT);
+            }
+            assert!(job.fence.released().unwrap());
+            assert_eq!(fs::read(original.join("original")).unwrap(), b"untouched");
+        }
+    }
+
+    #[test]
+    fn every_unit_rename_boundary_can_reverse_twice() {
+        let (_dir, graph, _, _) = fixture();
+        for stop in 1..=graph.actions.len() {
+            let (_tmp, job, approved, dir) = fixture();
+            job.fence.prepare(0, &mut Manager::default()).unwrap();
+            job.stage(&approved).unwrap();
+            let mut count = 0;
+            let result = job.replay(true, || {
+                count += 1;
+                if count == stop {
+                    Err("cut".into())
+                } else {
+                    Ok(())
+                }
+            });
+            assert_eq!(result.unwrap_err(), "cut");
+            for _ in 0..2 {
+                job.replay(false, || Ok(())).unwrap();
+            }
+            assert_eq!(
+                fs::read_link(dir.join(LINK)).unwrap(),
+                Path::new("../lamp-voice.service")
+            );
+            assert_eq!(fs::read_to_string(dir.join(VOICE)).unwrap(), VOICE);
+            assert_eq!(
+                fs::read_to_string(dir.join("lamp-update.service")).unwrap(),
+                "fixed"
+            );
+            assert!(!dir.join("pai-voice.service").exists());
+            assert!(fs::symlink_metadata(dir.join(NEW_LINK)).is_err());
+        }
+    }
+
+    #[test]
+    fn enabled_units_and_legacy_callers_reach_just_one_new_owner() {
+        let (_tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        job.finish(true, &mut manager).unwrap();
+        job.finish(true, &mut manager).unwrap();
+        assert!(job.finish(false, &mut manager).is_err());
+        assert_eq!(
+            fs::read_link(dir.join(VOICE)).unwrap(),
+            Path::new("pai-voice.service")
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join(NEW_LINK)).unwrap(),
+            "WantedBy=pai.target"
+        );
+        assert!(fs::symlink_metadata(dir.join(LINK)).is_err());
+        assert!(!dir.join("pai.target.wants/pai-control.service").exists());
+    }
+
+    #[test]
+    fn committed_data_cannot_be_given_the_old_graph_after_a_cut() {
+        let (tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        crate::migration::transaction::commit(&tmp.path().canonicalize().unwrap(), 17).unwrap();
+        assert!(job.finish(false, &mut manager).is_err());
+        assert!(dir.join(VOICE).is_symlink());
+        job.finish(true, &mut manager).unwrap();
+    }
+
+    #[test]
+    fn a_lost_index_never_releases_either_graph() {
+        let (_tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        fs::remove_file(job.work.join(INDEX)).unwrap();
+        for direction in [true, false] {
+            assert!(job.finish(direction, &mut manager).is_err());
+            assert!(dir.join(".lampos-rename-fence").exists());
+        }
+    }
+
+    #[test]
+    fn a_missing_whole_directory_cannot_masquerade_as_unstarted() {
+        let (_tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        fs::rename(&job.work, dir.join("missing")).unwrap();
+        assert!(job.finish(false, &mut manager).is_err());
+        assert!(dir.join(".lampos-rename-fence").exists());
+        assert!(dir.join(VOICE).is_symlink());
+    }
+
+    #[test]
+    fn same_sequence_retries_after_staging_error_and_after_reversal() {
+        let (_tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        assert!(job.prepare(&BTreeMap::new(), 0, &mut manager).is_err());
+        job.finish(false, &mut manager).unwrap();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        job.finish(false, &mut manager).unwrap();
+        assert_eq!(fs::read_to_string(dir.join(VOICE)).unwrap(), VOICE);
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        job.finish(true, &mut manager).unwrap();
+        assert!(dir.join(VOICE).is_symlink());
+    }
+
+    #[test]
+    fn existing_destination_and_changed_original_never_get_overwritten() {
+        for name in [VOICE, "pai-voice.service"] {
+            let (_tmp, job, approved, dir) = fixture();
+            fs::write(dir.join(name), "local").unwrap();
+            let mut manager = Manager::default();
+            assert!(job.prepare(&approved, 0, &mut manager).is_err());
+            assert!(job.finish(true, &mut manager).is_err());
+            job.finish(false, &mut manager).unwrap();
+            assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "local");
+            assert!(!dir.join(".lampos-rename-fence").exists());
+        }
+    }
+}

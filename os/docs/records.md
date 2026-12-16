@@ -1,5 +1,7 @@
 # Records within a bound
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 `pai-records` keeps **recognized, closed voice service diagnostics** within
 configured age and allocated-size limits. It is an independent timer job,
 off in its built-in default and its example, and on in the product's file

@@ -1,5 +1,8 @@
 # Cập nhật mô hình qua CDN
 
+Các đường dẫn cài mô hình và thông báo giọng nói trong `deploy/product/models.json`
+nằm dưới `/opt/pai/`. URL tải, kích thước, tên tệp trong gói và mã băm giữ nguyên.
+
 Trên bản đã đổi tên, dịch vụ giọng nói là `pai-voice.service`.
 Kênh phát hành đã ký vẫn là `lamp-voice`. Trình cập nhật giữ tên
 `lamp-update.service` và các đường dẫn `/opt/lampOS/update/`,
@@ -99,7 +102,53 @@ mặt, bộ nhớ, liên kết khuôn mặt và dữ liệu riêng của ứng d
 tạo lại liên kết công khai của ứng dụng. Giữ khóa trên máy và chỉ dùng trong
 giao dịch này. Thư viện không tự kích hoạt việc chuyển đổi.
 
+### SDK Python khi chuyển phiên bản
+
+Trên đèn đã cài đặt, trình ghi khôi phục giữ nguyên quyền và không sửa SDK
+cũ trong lúc chờ cho phép chuyển. Sau khi dừng các dịch vụ ghi và trước khi
+đổi dịch vụ Tasks, tiến trình chuyển kiểm tra thư mục cha, cài và xác minh
+SDK tại `/usr/local/lib/pai/sdk-python`. SDK cũ vẫn dùng được khi hoàn tác.
+
+Sau khi chuyển, trình cập nhật kiểm tra đích, biên nhận và dấu chặn trước
+khi yêu cầu `pai-sdk-refresh.service`. Lệnh `lamp-update sdk-refresh` cần
+khóa do tiến trình cập nhật giữ và yêu cầu còn hiệu lực cho đúng mã đang
+chạy. Dịch vụ chỉ được ghi thư mục trợ giúp và hồ sơ cập nhật. Trình cập
+nhật kiểm tra lại các tệp khi dịch vụ kết thúc.
+
 ### Chuẩn bị và hoàn tác dữ liệu riêng
+
+Trước khi chuyển các dịch vụ cần tài khoản mới, trình cập nhật khóa
+`/etc/.pwd.lock` và kiểm tra nguồn tên cục bộ. Biên nhận chỉ lưu mã kiểm
+tra có khóa của bốn tệp passwd, group, shadow và gshadow. UID, GID, quyền
+và thành viên nhóm được giữ nguyên. Sau khi mất điện, mỗi tệp phải khớp
+bản gốc hoặc bản đã đổi tên. Chỉnh sửa cục bộ sẽ chặn cả hai chiều.
+Khi hoàn tác, hệ thống khôi phục tên cũ trước khi cho dịch vụ chạy lại.
+
+Khi đặt lại thiết bị, tiến trình thiết lập riêng chạy `lamp-update retire-rename`
+sau khi dừng các dịch vụ ghi và gỡ dấu hoàn tất, trước bước xóa thông thường.
+Trình cập nhật giữ khóa, kiểm tra nhật ký đặt lại tương ứng, xóa bản gốc đã
+sao lưu sau khi chuyển thành công và các bản sao tạm hoặc đã thu hồi. Sau
+khi hoàn tác, bản gốc đang dùng sẽ do bước xóa thông thường xử lý. Biên nhận
+chuyển đổi cùng khóa kiểm chứng riêng được xóa cuối cùng. Nếu chưa xong,
+phải giữ nhật ký và thử lại trước khi đăng ký chủ mới.
+
+Trước khi chạy lại các dịch vụ cũ sau khi hoàn tác, trình cập nhật xóa
+bản sao đã thu hồi, khóa và bằng chứng kiểm tra từng người. Trình thiết lập
+cũ có thể đặt lại các kho gốc. Nếu dọn dẹp thất bại, dịch vụ vẫn dừng để
+chờ khôi phục.
+
+Trình cập nhật kiểm tra 61 tệp dịch vụ gốc theo mã băm trong
+`migration/original-units.txt`. Eyes, Schedule và Peek có hai phiên bản
+được chấp nhận. Nếu thiếu hoặc sửa tệp, cấu hình này dừng lại. Bản kê
+phải khớp với trình cập nhật đang chạy và toàn bộ tệp dịch vụ đi kèm.
+Các tệp target và slice lấy từ cùng chương trình đó. Dịch vụ cập nhật
+gốc và hai slice của nó vẫn giữ nguyên.
+
+Bộ chuyển dịch vụ chuẩn bị các tệp đã duyệt, bí danh cũ và liên kết đã
+bật trong thư mục riêng trên cùng phân vùng với systemd. Chỉ mục được lưu
+trước khi thay đổi dịch vụ hiện hành. Khi khôi phục, bộ cập nhật kiểm tra
+định danh và mã băm trước mỗi lần đổi tên. Nếu chỉ mục hỏng hoặc hướng
+khôi phục trái với quyết định về dữ liệu riêng, cả hai nhóm dịch vụ vẫn dừng.
 
 Tác vụ chuyển đổi chặn cả tên cũ và tên mới của từng đơn vị sản phẩm trong
 danh sách, kể cả sau khi khởi động lại. Tác vụ dừng nguồn kích hoạt trước
@@ -135,16 +184,57 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
+Dịch vụ `lamp-update-apply.service` giữ nguyên quyền đã phát hành. Sau
+khi chuyển, `pai-settings-stage.service` chạy cùng chương trình và giao
+thức nhưng được ghi `/var/lib/pai` thay cho `/var/lib/lampOS`. Cả hai
+đều bảo vệ khóa cập nhật. Trình cập nhật kiểm tra dịch vụ đã nạp trước
+khi gửi yêu cầu. Trình ghi đối chiếu tên đã ký hoặc biên nhận hoàn tác
+với đích đã cài và từ chối khi việc chuyển đổi chưa hoàn tất.
+
+Các mẫu và tập lệnh chạy tác tử dùng `PAI_NS_*`, tài khoản `pai`, thư mục
+`/var/lib/pai-*` và socket `/run/pai-*` như Tasks. Trình cài Harness chuẩn
+bị `/usr/local/lib/pai` cho tập lệnh. Trình ghi SDK vẫn dùng đường dẫn cũ. Trình cập nhật vẫn đọc
+`LAMP_HERMES_GATEWAY` từ cấu hình riêng.
+
+Trước khi ghi, trình cài đối chiếu cấu hình chân của Controls với cả bốn
+dịch vụ đọc tín hiệu. Khi cập nhật, tên Controls xác định nhóm dịch vụ,
+cấu hình chân, tệp ghi đè, bus mặc định và đường dẫn hiệu chuẩn. Tệp ghi
+đè có thể đổi cách xử lý chạm sẽ chặn chuyển bản.
+
 Trình cài đặt ghi trang thiết lập và kế hoạch đặt lại vào `/etc/pai/setup`.
 Cả hai dùng dấu `/var/lib/pai-setup/done`. Khi đặt lại, hệ thống dừng
 `pai.target` trước khi xóa dữ liệu ở các kho mới. Trong lúc chuyển đổi,
 trình cập nhật kiểm tra cả hai nhật ký, mỗi nhật ký chỉ dùng dấu hoàn tất
 trong chính thư mục chứa nó.
 
+Trình ghi chọn một bộ đường dẫn theo tên chương trình và dịch vụ đã ký.
+Bản ghi hoàn tác lưu lựa chọn đó. Bản ghi cũ dùng đường dẫn ban đầu.
+Liên kết và bản sao khôi phục mô hình dùng kho cùng thư mục gốc với mô hình.
+
+Sau khi dừng các tiến trình ghi và xóa dấu hoàn tất, cả lần đặt lại ban đầu
+và lần tiếp tục đều giữ nhật ký và chờ
+`/opt/lampOS/update/current/lamp-update retire-rename`. Trước khi xóa dữ liệu
+đang dùng, trình cập nhật phải giữ khóa và xác nhận đã xóa bản sao lưu,
+bản thu hồi, bản tạm và khóa phục hồi của chủ cũ hoặc chưa từng chuyển đổi.
+Nếu lệnh không chạy được hoặc trả về mã khác 0, hệ thống giữ nhật ký để thử
+lại và chặn đăng ký chủ mới. Khi quay về bản thiết lập cũ thiếu bước này,
+trình cập nhật phải xử lý các bản sao trước khi giao lại quyền điều khiển.
+
+Khi đặt lại, hệ thống dừng các dịch vụ trợ giúp `pai-setup-*` và `pai-skills-manage`, xóa ứng dụng ở `/opt/pai/apps`, trạng thái ở `/var/lib/pai-apps-state`, gói tạm ở `/var/lib/pai-apps-staging` và dọn thư mục thật `/run/lampos-bus` mà `/run/pai-bus` trỏ tới.
+Hệ thống cũng xóa dữ liệu trong `/var/lib/pai-agents`, các bản Hermes
+`.old` và `.new` và các bản OpenClaw tạm. Thư mục `/var/lib/pai-openclaw.old`
+có thể chứa toàn bộ dữ liệu của chủ trước nên cũng bị xóa.
+
 Khi cài mới, tên tệp đơn vị lấy từ chính tệp nhúng. Bản đổi tên tạo tài khoản `pai` và `pai-memory`, cài
 `pai.conf` và giữ hai slice gốc của trình cập nhật. Bộ đọc kiểm tra đường dẫn
 cấu hình, kế hoạch đặt lại và mô hình theo tên trong bản phát hành. Bộ ghi
 chỉ ghi theo bố cục đã cài. Kênh, khóa, hồ sơ và đường dẫn trình cập nhật giữ nguyên.
+
+Nếu còn biên nhận chưa hoàn tất hoặc dấu chặn chuyển đổi, vòng cập nhật
+thông thường dừng trước khi thay trình ghi. Lần đổi tên đầu tiên không
+được tính là bản cập nhật rỗng. Các bản sau cần tệp thường `pai.target`
+và bí danh cũ chính xác nếu có. Trình cập nhật kiểm tra lại quyền sau khi
+chờ yên tĩnh, trước khi ghi cấu hình hoặc chuyển dịch vụ.
 
 Bộ đọc chấp nhận đường dẫn cũ `/opt/lampOS/<part>/…/lamp-*` và đường dẫn
 mới `/opt/pai/<part>/…/pai-*`. Trình cập nhật vẫn ở `/opt/lampOS/update`.

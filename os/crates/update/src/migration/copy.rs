@@ -215,7 +215,7 @@ type Attribute = (Vec<u8>, Vec<u8>);
 
 // Include POSIX ACLs and user attributes. An unsupported attribute, a
 // truncated list or an inherited extra attribute must not silently pass.
-fn attributes(file: &File) -> io::Result<Vec<Attribute>> {
+pub(super) fn attributes(file: &File) -> io::Result<Vec<Attribute>> {
     let mut bytes = vec![0; 65536];
     let len = fs::flistxattr(file, bytes.as_mut_slice())?;
     let mut attrs = Vec::new();
@@ -228,7 +228,7 @@ fn attributes(file: &File) -> io::Result<Vec<Attribute>> {
     Ok(attrs)
 }
 
-fn finish(file: &File, original: &Metadata, attrs: &[Attribute]) -> io::Result<()> {
+pub(super) fn finish(file: &File, original: &Metadata, attrs: &[Attribute]) -> io::Result<()> {
     let existing = file.metadata()?;
     if existing.uid() != original.uid() || existing.gid() != original.gid() {
         fs::fchown(

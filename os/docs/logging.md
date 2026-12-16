@@ -28,7 +28,7 @@ health reports, voice evidence, conversation memory and recordings.
 ## Schema and identity
 
 The canonical `Log` and `LogLevel` types live in
-[`crates/bus/src/logging.rs`](../crates/bus/src/logging.rs), and `lamp-msgs`
+[`crates/bus/src/logging.rs`](../crates/bus/src/logging.rs), and `pai-msgs`
 re-exports them. This is a deliberate transport-metadata exception to the
 normal message ownership rule: msgs already depends on bus, and the bus CLI
 must use the exact schema without introducing a dependency cycle or a second
@@ -176,7 +176,7 @@ by the logger or by `logs`, and no record is delivered when nobody listens;
 `pai-bus keep-logs DIR` is the opt-in, bounded writer that keeps the stream
 on disk (`crates/bus/src/logging/keep.rs`, #699). Nothing starts it.
 
-    pai-bus keep-logs /var/lib/lampos/logs --level info --file-kb 2048 --files 10
+    pai-bus keep-logs /var/lib/pai/logs --level info --file-kb 2048 --files 10
 
 - **What a line is.** One JSON object per validated log at `--level` or
   above (info): `at_unix_ms` (the log's `created_unix_ms`), `level`,

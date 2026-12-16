@@ -5,9 +5,8 @@ khác nhau, bản tiếng Anh đúng. Các thông điệp nằm trong
 [control.schema.json](../control.schema.json) (JSON Schema 2020-12), và các SDK
 được sinh ra từ đó.
 
-**Chưa được xây dựng.** Hôm nay chưa có phần nào phục vụ giao thức này.
-`pai-control` là phần sẽ làm việc đó, tắt cho đến khi chủ đèn bật quyền truy
-cập cho nhà phát triển trong ứng dụng.
+`pai-control` phục vụ giao thức này. Chủ đèn bật quyền truy cập cho nhà
+phát triển trong ứng dụng để cho phép kết nối từ máy tính.
 
 Khi `PAI_CONTROL` không bật, `pai-control` vẫn
 chạy nhưng không có cửa: không lắng nghe TCP, không TLS, không ghép đôi. Nó
@@ -16,6 +15,16 @@ token của pai-tasks, và `{"notes_forget_skills": true}` → `{"forgot": N}`:
 xoá ghi chú của mọi kỹ năng tự tạo khi chủ đèn nói "quên hết", #7245) và
 socket cho skill run. Cả hai đều tắt thì nó báo vậy
 và thoát với mã 0.
+
+Trong giai đoạn đổi tên, cả hai trình chạy tập lệnh đều truyền cùng một
+socket và mã dùng một lần qua `PAI_CONTROL_SOCKET`, `PAI_CONTROL_TOKEN`
+và các tên cũ có tiền tố `LAMP_`. Trợ giúp Python ưu tiên đường dẫn chỉ định,
+rồi biến mới, rồi biến cũ. Mã mới rỗng không dùng lại mã cũ. Nếu chưa cấu hình,
+trợ giúp tìm đường dẫn mới trước đường dẫn cũ và không thử lại khi bị từ chối.
+Tác nhân cục bộ đọc `PAI_AGENT_SOCKET` trước `LAMPOS_AGENT_SOCKET`.
+Cả hai loại ứng dụng nhận `PAI_APP_SOCKET` và `LAMP_APP_SOCKET`.
+Hai đường dẫn chỉ đọc `/run/pai-apps` và `/run/lampos-apps` trong ứng dụng
+trỏ đến cùng một thư mục. Việc kiểm tra cgroup không thay đổi.
 
 ## Bốn quyết định
 
@@ -71,6 +80,15 @@ và thoát với mã 0.
   khóa đó, một lần cho mỗi kết nối.
 
 ## Token cho skill run
+
+Trong một bản phát hành, công cụ đẩy skill và bộ nạp skill nhận cả
+`lamp/pause` và `robot/pause` cho cùng một chủ đề, với cùng quyền đọc.
+
+Trong một phiên bản, script cũ có thể kết nối qua
+`/run/lampos-control/control.sock`. Cả môi trường chạy trực tiếp lẫn qua
+gateway chỉ liên kết tệp này trong `/run` riêng. Hai đường dẫn dùng cùng
+một mã cho lần chạy và không mở socket quản trị. Đèn ảo tạo liên kết
+tương tự trong ảnh hệ thống cho lần chạy không có vùng gắn kết riêng.
 
 Khi cấp token (`mint`, #6304, `task_yes::KeptYes`), `pai-control` tự băm
 thư mục `/var/lib/pai/skills/<skill>`, hoặc, với tên không có ở đó, thư

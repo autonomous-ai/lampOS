@@ -1,5 +1,7 @@
 # Cảm biến môi trường — component thay thế được
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 HAL cung cấp sensor môi trường qua một capability `environment` tùy chọn,
 với driver, vòng đời và HTTP snapshot riêng của từng component,
 cùng tầng với camera và audio. Tích hợp gồm thu nhận HAL, snapshot chỉ đọc qua
@@ -106,7 +108,7 @@ package gốc mới giải nén. Cập nhật device thay profile và restart HA
 kể cả máy từng được bật SEN63C bằng mặc định chung trước đây. Không tự chuyển
 máy sang Pro. Với phần cứng Pro, chọn rõ `pro`, `pro-respeaker-lite` hoặc `pro-xvf3800` rồi cài lại
 gói device; chỉ cập nhật HAL không đổi capability hay JSON sensor. Xem
-[override phần cứng](../../../../docs/vi/bootstrap-ota.md#override-phần-cứng-tùy-chọn).
+[override phần cứng](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/bootstrap-ota.md#override-phần-cứng-tùy-chọn).
 
 Cấu hình SEN55 thuộc device tại `robots/<device>/sen55.json`, dùng map `boards`
 như `mpr121.json`. Board mục tiêu là OrangePi (`orangepi_sun60`); Lamp có entry tắt
@@ -283,7 +285,7 @@ là số không. Phần dưới mô tả phát hiện thay đổi ở OS và di�
 
 ## Hiển thị trên web local
 
-[Device → Sensing](../../../../docs/vi/web-ui_vi.md#58-device--sensing) và
+[Device → Sensing](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/web-ui_vi.md#58-device--sensing) và
 card **Environment** luôn hiện, không cần debug. Đang tải hoặc thiếu capability
 thì số đo hiện `N/A`, không gửi request tới sensor. Card camera vẫn yêu cầu
 `vision`.
@@ -319,7 +321,7 @@ Thiếu capability trả `status: "failure"`,
 hoặc status JSON không hợp lệ cũng trả failure. Chỉ profile Pro khai báo
 capability nên thiếu phần cứng trên Pro được báo trong snapshot; Standard trả
 failure do thiếu capability. Đây là request/reply, không stream hay event tự
-động, không gọi agent. Xem [giao thức MQTT](../../../../docs/vi/mqtt_vi.md)
+động, không gọi agent. Xem [giao thức MQTT](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/mqtt_vi.md)
 để biết payload và quy tắc phản hồi.
 
 ## Cấu hình thời gian

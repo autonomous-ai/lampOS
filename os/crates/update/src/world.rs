@@ -55,11 +55,20 @@ pub trait Systemd {
     fn start_added(&mut self, unit: &str) -> Result<(), String> {
         Err(format!("{unit} cannot be started here"))
     }
+    fn product_settings_properties(&mut self) -> Result<String, String> {
+        Err("cannot inspect product settings unit".into())
+    }
     /// `systemctl show` of [`crate::writer_unit::PROPERTIES`] for the
     /// settings writer's one-shot, [`crate::writer_unit::UNIT`], and only
     /// it. A systemd that cannot say refuses: the unit is then never started.
     fn writer_unit_properties(&mut self) -> Result<String, String> {
         Err("this systemd cannot show the writer's unit".to_owned())
+    }
+    fn sdk_unit_properties(&mut self) -> Result<String, String> {
+        Err("cannot inspect SDK unit".into())
+    }
+    fn start_sdk_unit(&mut self) -> Result<(), String> {
+        Err("cannot start SDK unit".into())
     }
     /// `systemctl start` of [`crate::writer_unit::UNIT`], and only it:
     /// returns once the one-shot has ended. A systemd that cannot refuses.
@@ -221,6 +230,19 @@ impl Systemd for Systemctl {
         run(&["daemon-reload"], self.restart_within)
     }
 
+    fn product_settings_properties(&mut self) -> Result<String, String> {
+        show_within(
+            Command::new("systemctl").args([
+                "show",
+                "--no-pager",
+                &format!("--property={}", crate::writer_unit::PROPERTIES),
+                "--",
+                crate::apply::PRODUCT_UNIT,
+            ]),
+            JOURNAL_WITHIN,
+        )
+    }
+
     fn writer_unit_properties(&mut self) -> Result<String, String> {
         use crate::writer_unit::{PROPERTIES, UNIT};
         show_within(
@@ -233,6 +255,24 @@ impl Systemd for Systemctl {
             ]),
             JOURNAL_WITHIN,
         )
+    }
+
+    fn sdk_unit_properties(&mut self) -> Result<String, String> {
+        use crate::{sdk_unit::UNIT, writer_unit::PROPERTIES};
+        show_within(
+            Command::new("systemctl").args([
+                "show",
+                "--no-pager",
+                &format!("--property={PROPERTIES}"),
+                "--",
+                UNIT,
+            ]),
+            JOURNAL_WITHIN,
+        )
+    }
+
+    fn start_sdk_unit(&mut self) -> Result<(), String> {
+        run(&["start", crate::sdk_unit::UNIT], WRITER_WITHIN)
     }
 
     fn back_began_unix_ms(&mut self) -> Option<u64> {

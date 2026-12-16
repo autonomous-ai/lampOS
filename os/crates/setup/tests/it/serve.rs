@@ -985,7 +985,7 @@ fn the_files_are_private_and_the_zone_is_linked_as_v1_does() {
     assert!(west == -300 || west == -240, "{west}");
     let written = fs::read_to_string(&config.zone_env).unwrap();
     assert_eq!(written, zone_env("America/New_York", west));
-    assert!(written.contains("\nLAMP_ZONE=America/New_York\n"));
+    assert!(written.contains("\nPAI_ZONE=America/New_York\n"));
     // A zone the parts' zone data lacks leaves theirs as it was: schedule
     // would not start on it.
     files.timezone("Mars/Olympus_Mons").unwrap();

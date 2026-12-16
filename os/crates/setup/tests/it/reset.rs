@@ -261,6 +261,9 @@ impl Effects for Fake {
         self.calls.borrow_mut().push("apps".into());
         Ok(self.apps)
     }
+    fn retire_rename(&mut self) -> io::Result<()> {
+        Ok(())
+    }
     fn forget_agents(&mut self) -> io::Result<usize> {
         self.calls.borrow_mut().push("agents".into());
         self.token_at_forget = self.token.as_ref().map(|token| token.exists());
@@ -492,7 +495,7 @@ fn a_reset_carried_on_from_its_journal_says_nothing() {
 fn a_reset_marks_this_boot_so_its_shutdown_keeps_no_journal() {
     let root = Root::new();
     let mut plan = lamp(&root);
-    let kept = root.path("lamp-journal");
+    let kept = root.path("pai-journal");
     fs::create_dir_all(kept.join("last")).unwrap();
     fs::write(kept.join("last/system@a.journal"), b"j").unwrap();
     plan.wipe.push(kept.clone());
@@ -634,9 +637,9 @@ fn a_reset_stops_the_writers_outside_the_target_after_what_starts_them() {
     let plan = lamp(&root);
     let mut fake = Fake {
         parts: "pai-voice.service".into(),
-        starters: "pai-skills-manage.socket loaded active listening Skills\nlamp-setup-change.socket loaded inactive dead Change\nlamp-update-back.timer loaded active waiting Back\nlamp-update-back.service loaded active running Back\n".into(),
-        writers: "pai-setup.service loaded active running Setup\nlamp-setup-change@3-1-0.service loaded active running Change\nlamp-setup-keys@9-9-9.service not-found inactive dead lamp-setup-keys@9-9-9.service\n\u{25cf} lamp-update.service loaded failed failed Update\n".into(),
-        writer: Some("lamp-setup-change@3-1-0.service".into()),
+        starters: "pai-skills-manage.socket loaded active listening Skills\npai-setup-change.socket loaded inactive dead Change\nlamp-update-back.timer loaded active waiting Back\nlamp-update-back.service loaded active running Back\n".into(),
+        writers: "pai-setup.service loaded active running Setup\npai-setup-change@3-1-0.service loaded active running Change\npai-setup-keys@9-9-9.service not-found inactive dead pai-setup-keys@9-9-9.service\n\u{25cf} lamp-update.service loaded failed failed Update\n".into(),
+        writer: Some("pai-setup-change@3-1-0.service".into()),
         writes_on_stop: Some(root.path("memory/display-name")),
         ..Fake::default()
     };
@@ -670,7 +673,7 @@ fn a_reset_stops_the_writers_outside_the_target_after_what_starts_them() {
             "pai.target",
             "pai-voice.service",
             "pai-setup.service",
-            "lamp-setup-change@3-1-0.service",
+            "pai-setup-change@3-1-0.service",
             "lamp-update.service"
         ]
         .map(String::from),
@@ -685,7 +688,7 @@ fn a_reset_stops_the_writers_outside_the_target_after_what_starts_them() {
             "lamp-update-back.service",
             "pai-voice.service",
             "pai-setup.service",
-            "lamp-setup-change@3-1-0.service",
+            "pai-setup-change@3-1-0.service",
             "lamp-update.service"
         ]
         .map(String::from),
@@ -797,7 +800,7 @@ fn a_part_not_stopped_or_one_that_joined_leaves_the_wipe_to_setup() {
         Fake {
             writers: "pai-setup.service loaded active running Setup\n".into(),
             writers_after: Some(
-                "pai-setup.service loaded inactive dead Setup\nlamp-setup-keys@1-2-0.service loaded active running Keys\n"
+                "pai-setup.service loaded inactive dead Setup\npai-setup-keys@1-2-0.service loaded active running Keys\n"
                     .into(),
             ),
             ..Fake::default()
@@ -1144,17 +1147,55 @@ fn the_example_plan_wipes_every_store_of_the_person() {
 }
 
 #[test]
+fn lamp_06c1_uses_the_product_reset_plan() {
+    let plan = include_str!("../../../../deploy/lamp-06c1/reset-plan.json");
+    assert_eq!(plan, include_str!("../../fixtures/reset-plan-product.json"));
+    let serve: pai_setup::serve::Config =
+        serde_json::from_str(include_str!("../../../../deploy/lamp-06c1/serve.json")).unwrap();
+    let provider: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../deploy/lamp-06c1/provider.json")).unwrap();
+    let plan: Plan = serde_json::from_str(plan).unwrap();
+    assert_eq!(plan.marker, serve.marker);
+    assert_eq!(serve.marker, Path::new("/var/lib/pai-setup/done"));
+    assert_eq!(serve.credential, Path::new("/etc/pai/voice/credential"));
+    assert_eq!(serve.name, Path::new("/etc/pai/person/name"));
+    // A reset clears the owner's volume override, keeping the factory pin,
+    // bench record and the report written by the factory's step 4.
+    let speaker = Path::new("/etc/systemd/system/pai-cmedia-speaker.service.d");
+    assert!(plan.wipe.contains(&speaker.join("zzz-loudness-boost.conf")));
+    for kept in [
+        PathBuf::from("/var/lib/lamp-test"),
+        PathBuf::from("/var/lib/pai/selftest"),
+        speaker.join("zz-factory-speaker.conf"),
+    ] {
+        for wiped in &plan.wipe {
+            assert!(
+                !kept.starts_with(wiped) && !wiped.starts_with(&kept),
+                "{wiped:?} overlaps {kept:?}"
+            );
+        }
+    }
+    assert_eq!(
+        serve.credential,
+        Path::new(provider["credential_file"].as_str().unwrap())
+    );
+    for path in [serve.credential, serve.name, serve.policy_key] {
+        assert!(
+            plan.wipe.iter().any(|wipe| path.starts_with(wipe)),
+            "{}",
+            path.display()
+        );
+    }
+}
+
+#[test]
 fn current_reset_plans_wipe_people_and_both_temporaries_without_widening_the_directory() {
     let home = Path::new("/var/lib/pai-eyes");
     let files = ["people.json", "people.json.new", "people.json.repair.new"];
-    // 06c1 is an on-device receipt from before the rename.
-    for (source, home) in [
-        (include_str!("../../fixtures/reset-plan-product.json"), home),
-        (include_str!("../../fixtures/reset-plan-example.json"), home),
-        (
-            include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
-            Path::new("/var/lib/lampos-eyes"),
-        ),
+    for source in [
+        include_str!("../../fixtures/reset-plan-product.json"),
+        include_str!("../../fixtures/reset-plan-example.json"),
+        include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
     ] {
         let plan: Plan = serde_json::from_str(source).unwrap();
         plan.check().unwrap();
@@ -1410,7 +1451,38 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
         "the product's files were walked: {files:?}"
     );
     for path in files {
-        named.extend(product_file_data_paths(&fs::read_to_string(&path).unwrap()));
+        // Only the frozen updater units still declare access to the retained
+        // side. Check those exact stores against the migration inventory and
+        // account for the live side below. Other users of old paths must fail.
+        let unit = path.strip_prefix(&product).unwrap().to_str().unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        let (access, other): (Vec<_>, Vec<_>) = text.lines().partition(|line| {
+            line.starts_with("ReadWritePaths=")
+                && matches!(unit, "lamp-update.service" | "lamp-update-apply.service")
+        });
+        named.extend(product_file_data_paths(&other.join("\n")));
+        for store in product_file_data_paths(&access.join("\n")) {
+            let live = match (unit, store.as_str()) {
+                ("lamp-update-apply.service", "/var/lib/lampOS") => {
+                    // Parent of the retained skills tree, not a store itself.
+                    named.push("/var/lib/pai".to_owned());
+                    continue;
+                }
+                ("lamp-update.service", "/var/lib/lampOS/skills") => "/var/lib/pai/skills",
+                ("lamp-update.service", "/var/lib/lampos-skills-state") => {
+                    "/var/lib/pai-skills-state"
+                }
+                _ => {
+                    named.push(store);
+                    continue;
+                }
+            };
+            assert!(pai_update::private_stores::valid_pair(
+                &store[1..],
+                &live[1..]
+            ));
+            named.push(live.to_owned());
+        }
     }
     assert!(
         named.iter().any(|path| path == "/var/lib/pai/skills"),
@@ -1550,7 +1622,7 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 16] = [
+const KEPT_IN_CODE: [(&str, &str); 15] = [
     // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
     // path. The voice's start removes it
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
@@ -1597,12 +1669,6 @@ const KEPT_IN_CODE: [(&str, &str); 16] = [
         "/var/lib/pai-phonon",
         "Phonon's model and voices only, fetched from pinned commits and checked by sha256; no person data; the chosen voice is in the keys the reset wipes",
     ),
-    // OpenClaw's Node and package an install set aside; its state stays in
-    // place, forgotten with OpenClaw's folder.
-    (
-        "/var/lib/pai-openclaw.old",
-        "OpenClaw's program, set aside",
-    ),
     // Setup's first-update hold, a time, removed when that round ends.
     (
         "/var/lib/pai-setup/first-update",
@@ -1617,7 +1683,7 @@ const KEPT_IN_CODE: [(&str, &str); 16] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 11] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 12] = [
     ("/var/lib/pai-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/pai-hermes.old", "reset::forget_agents"),
@@ -1626,6 +1692,7 @@ const FORGOTTEN_IN_CODE: [(&str, &str); 11] = [
     ("/var/lib/pai-openclaw", "reset::forget_agents"),
     // OpenClaw's staged trees, whole OpenClaw homes, and an interrupted
     // switch's receipt, each removed whole (the first builder, #7771).
+    ("/var/lib/pai-openclaw.old", "reset::forget_agents"),
     ("/var/lib/pai-openclaw.next", "reset::forget_agents"),
     (
         "/var/lib/pai-openclaw.interrupted",
@@ -1688,7 +1755,32 @@ fn var_lib_constants() -> Vec<String> {
                             .chars()
                             .take_while(|c| c.is_ascii_alphanumeric() || "_.@*-/".contains(*c))
                             .collect();
-                        found.push(named.trim_end_matches(['/', '.']).to_owned());
+                        let store = named.trim_end_matches(['/', '.']);
+                        // The updater also reads the pre-rename units. Only
+                        // their two exact fallback constants refer to the
+                        // retained side. Check the migration pair and feed
+                        // its live counterpart through the normal wipe scan.
+                        let file = path.strip_prefix(&crates).unwrap().to_str().unwrap();
+                        let live = match (file, store) {
+                            ("update/src/round.rs", "/var/lib/lampOS/skills")
+                                if line.starts_with("const SKILLS_DIR:") =>
+                            {
+                                assert!(pai_update::private_stores::valid_pair(
+                                    "var/lib/lampOS/skills", "var/lib/pai/skills"
+                                ));
+                                "/var/lib/pai/skills"
+                            }
+                            ("update/src/walk.rs", "/var/lib/lampOS/voice/onboarding/progress.json")
+                                if line.starts_with("pub const PROGRESS:") =>
+                            {
+                                assert!(pai_update::private_stores::valid_pair(
+                                    "var/lib/lampOS/voice", "var/lib/pai/voice"
+                                ));
+                                "/var/lib/pai/voice/onboarding/progress.json"
+                            }
+                            _ => store,
+                        };
+                        found.push(live.to_owned());
                     }
                 }
                 before = line.to_owned();
@@ -2324,6 +2416,12 @@ fn ahead(plan: &Plan, more: serde_json::Value) -> serde_json::Value {
 
 /// Run `command --plan … --enable` on `plan`, as the lamp does.
 fn act_on(root: &Root, command: &str, plan: &serde_json::Value) -> std::process::Output {
+    // Existing command fixtures model a device that never migrated.
+    updater(root, "exit 0");
+    run_reset(root, command, plan)
+}
+
+fn run_reset(root: &Root, command: &str, plan: &serde_json::Value) -> std::process::Output {
     let file = root.path("plan.json");
     fs::write(&file, serde_json::to_vec(plan).unwrap()).unwrap();
     // The program's code steps under the test's root, never the host's
@@ -2909,7 +3007,7 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
 fn product_lamp() -> Fake {
     Fake {
         parts: "pai-voice.service".into(),
-        starters: "pai-skills-manage.socket loaded active listening Skills\nlamp-setup-change.socket loaded inactive dead Change\nlamp-update-back.timer loaded active waiting Back\nlamp-update-back.service loaded active running Back\n".into(),
+        starters: "pai-skills-manage.socket loaded active listening Skills\npai-setup-change.socket loaded inactive dead Change\nlamp-update-back.timer loaded active waiting Back\nlamp-update-back.service loaded active running Back\n".into(),
         writers: "pai-setup.service loaded inactive dead Setup\n\u{25cf} lamp-update.service loaded active running Update\nlamp-records.service loaded inactive dead Records\n".into(),
         ..Fake::default()
     }
@@ -3071,7 +3169,7 @@ fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
         .filter_map(|line| line.strip_prefix("d "))
         .filter_map(|rest| rest.split_whitespace().next())
         .filter(|folder| {
-            folder.starts_with("/run/pai-")
+            (folder.starts_with("/run/pai-") || *folder == pai_update::UPDATE_BUS_ROOT)
                 && !folder.starts_with("/run/pai-locks")
                 && *folder != pai_msgs::local_agent::SOCKET_DIR
         })
@@ -3106,6 +3204,24 @@ fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
         .collect();
     named.sort();
     assert_eq!(named, kept);
+}
+
+#[test]
+fn reset_clears_the_bus_without_removing_its_product_alias() {
+    let root = Root::new();
+    let bus = root.path("run/lampos-bus");
+    let alias = root.path("run/pai-bus");
+    fs::create_dir_all(&bus).unwrap();
+    symlink("lampos-bus", &alias).unwrap();
+    fs::write(alias.join("latest"), b"private").unwrap();
+    for folder in reset::VOLATILE {
+        reset::wipe(&root.path(folder.trim_start_matches('/'))).unwrap();
+    }
+    assert_eq!(
+        fs::canonicalize(alias).unwrap(),
+        fs::canonicalize(bus).unwrap()
+    );
+    assert!(!root.path("run/lampos-bus/latest").exists());
 }
 
 /// The old network and the journal are forgotten best effort: a lamp
@@ -3401,24 +3517,24 @@ fn the_apps_removal_leaves_no_app_code_data_mark_or_staged_package_and_nothing_e
     let root = Root::new();
     let at = |path: &str| root.0.join(path);
     for dir in [
-        "opt/lampOS/apps/english-practice/1.0.0/src",
-        "opt/lampOS/apps/lamp-learn/0.3.7",
+        "opt/pai/apps/english-practice/1.0.0/src",
+        "opt/pai/apps/lamp-learn/0.3.7",
         "var/lib/private/paiapp-english-practice/notes",
         "var/lib/private/systemd-timesync",
-        "var/lib/lampos-apps-staging/stage-1",
+        "var/lib/pai-apps-staging/stage-1",
         "var/lib/lampos-update",
     ] {
         fs::create_dir_all(at(dir)).unwrap();
     }
     fs::write(
-        at("opt/lampOS/apps/english-practice/1.0.0/src/main.py"),
+        at("opt/pai/apps/english-practice/1.0.0/src/main.py"),
         "x",
     )
     .unwrap();
-    fs::write(at("opt/lampOS/apps/.run.py"), "launcher").unwrap();
-    fs::create_dir_all(at("var/lib/lampos-apps-state")).unwrap();
+    fs::write(at("opt/pai/apps/.run.py"), "launcher").unwrap();
+    fs::create_dir_all(at("var/lib/pai-apps-state")).unwrap();
     for mark in ["english-practice.stopped", "lamp-learn.removing"] {
-        fs::write(at("var/lib/lampos-apps-state").join(mark), "").unwrap();
+        fs::write(at("var/lib/pai-apps-state").join(mark), "").unwrap();
     }
     fs::write(
         at("var/lib/private/paiapp-english-practice/notes/n"),
@@ -3434,21 +3550,21 @@ fn the_apps_removal_leaves_no_app_code_data_mark_or_staged_package_and_nothing_e
     let removed = reset::remove_installed_apps(&root.0).unwrap();
     assert!(!removed.is_empty());
     for gone in [
-        "opt/lampOS/apps/english-practice",
-        "opt/lampOS/apps/lamp-learn",
-        "opt/lampOS/apps/.run.py",
+        "opt/pai/apps/english-practice",
+        "opt/pai/apps/lamp-learn",
+        "opt/pai/apps/.run.py",
         "var/lib/private/paiapp-english-practice",
         "var/lib/paiapp-english-practice",
-        "var/lib/lampos-apps-state/english-practice.stopped",
-        "var/lib/lampos-apps-state/lamp-learn.removing",
-        "var/lib/lampos-apps-staging/stage-1",
+        "var/lib/pai-apps-state/english-practice.stopped",
+        "var/lib/pai-apps-state/lamp-learn.removing",
+        "var/lib/pai-apps-staging/stage-1",
     ] {
         assert!(fs::symlink_metadata(at(gone)).is_err(), "{gone} is left");
     }
     for kept in [
-        "opt/lampOS/apps",
-        "var/lib/lampos-apps-state",
-        "var/lib/lampos-apps-staging",
+        "opt/pai/apps",
+        "var/lib/pai-apps-state",
+        "var/lib/pai-apps-staging",
         "var/lib/private/systemd-timesync",
         "var/lib/lampos-update/state.json",
     ] {
@@ -3512,135 +3628,135 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
     let root = Root::new();
     let files = [
         // Hermes's home: the program, kept.
-        ("var/lib/lampos-hermes/.local/bin/hermes", true),
+        ("var/lib/pai-hermes/.local/bin/hermes", true),
         (
-            "var/lib/lampos-hermes/.local/share/uv/python/cpython-3.11/bin/python3",
+            "var/lib/pai-hermes/.local/share/uv/python/cpython-3.11/bin/python3",
             true,
         ),
         // Hermes's HOME, where its tools write: the person's.
-        ("var/lib/lampos-hermes/.cache/uv/x", false),
-        ("var/lib/lampos-hermes/.cache/downloads/report.pdf", false),
-        ("var/lib/lampos-hermes/.npm/_cacache/x", false),
-        ("var/lib/lampos-hermes/.bashrc", true),
-        ("var/lib/lampos-hermes/.profile", true),
+        ("var/lib/pai-hermes/.cache/uv/x", false),
+        ("var/lib/pai-hermes/.cache/downloads/report.pdf", false),
+        ("var/lib/pai-hermes/.npm/_cacache/x", false),
+        ("var/lib/pai-hermes/.bashrc", true),
+        ("var/lib/pai-hermes/.profile", true),
         (
-            "var/lib/lampos-hermes/.local/lib/python3.11/site-packages/mine.py",
+            "var/lib/pai-hermes/.local/lib/python3.11/site-packages/mine.py",
             false,
         ),
-        ("var/lib/lampos-hermes/.local/share/uv/tools/mine/x", false),
-        ("var/lib/lampos-hermes/.local/bin/backup.sh", false),
-        ("var/lib/lampos-hermes/.local/bin/mine", false),
-        ("var/lib/lampos-hermes/.local/state/x", false),
+        ("var/lib/pai-hermes/.local/share/uv/tools/mine/x", false),
+        ("var/lib/pai-hermes/.local/bin/backup.sh", false),
+        ("var/lib/pai-hermes/.local/bin/mine", false),
+        ("var/lib/pai-hermes/.local/state/x", false),
         (
-            "var/lib/lampos-hermes/.hermes/hermes-agent/run_agent.py",
+            "var/lib/pai-hermes/.hermes/hermes-agent/run_agent.py",
             true,
         ),
-        ("var/lib/lampos-hermes/.hermes/tools/uv", true),
-        ("var/lib/lampos-hermes/.hermes/tools/ffmpeg", true),
-        ("var/lib/lampos-hermes/.hermes/installs/x.json", true),
-        ("var/lib/lampos-hermes/.hermes/config.yaml", true),
-        ("var/lib/lampos-hermes/.hermes/models_dev_cache.json", true),
+        ("var/lib/pai-hermes/.hermes/tools/uv", true),
+        ("var/lib/pai-hermes/.hermes/tools/ffmpeg", true),
+        ("var/lib/pai-hermes/.hermes/installs/x.json", true),
+        ("var/lib/pai-hermes/.hermes/config.yaml", true),
+        ("var/lib/pai-hermes/.hermes/models_dev_cache.json", true),
         (
-            "var/lib/lampos-hermes/.hermes/provider_models_cache.json",
+            "var/lib/pai-hermes/.hermes/provider_models_cache.json",
             true,
         ),
         // Hermes: the person's.
-        ("var/lib/lampos-hermes/.bash_history", false),
-        ("var/lib/lampos-hermes/.hermes/.env", false),
-        ("var/lib/lampos-hermes/.hermes/state.db", false),
-        ("var/lib/lampos-hermes/.hermes/state.db-wal", false),
-        ("var/lib/lampos-hermes/.hermes/state.db-shm", false),
-        ("var/lib/lampos-hermes/.hermes/sessions/s1.json", false),
-        ("var/lib/lampos-hermes/.hermes/memories/MEMORY.md", false),
-        ("var/lib/lampos-hermes/.hermes/logs/agent.log", false),
-        ("var/lib/lampos-hermes/.hermes/pairing/p.json", false),
-        ("var/lib/lampos-hermes/.hermes/cron/jobs.json", false),
-        ("var/lib/lampos-hermes/.hermes/hooks/h.sh", false),
-        ("var/lib/lampos-hermes/.hermes/audio_cache/a.mp3", false),
-        ("var/lib/lampos-hermes/.hermes/image_cache/i.png", false),
+        ("var/lib/pai-hermes/.bash_history", false),
+        ("var/lib/pai-hermes/.hermes/.env", false),
+        ("var/lib/pai-hermes/.hermes/state.db", false),
+        ("var/lib/pai-hermes/.hermes/state.db-wal", false),
+        ("var/lib/pai-hermes/.hermes/state.db-shm", false),
+        ("var/lib/pai-hermes/.hermes/sessions/s1.json", false),
+        ("var/lib/pai-hermes/.hermes/memories/MEMORY.md", false),
+        ("var/lib/pai-hermes/.hermes/logs/agent.log", false),
+        ("var/lib/pai-hermes/.hermes/pairing/p.json", false),
+        ("var/lib/pai-hermes/.hermes/cron/jobs.json", false),
+        ("var/lib/pai-hermes/.hermes/hooks/h.sh", false),
+        ("var/lib/pai-hermes/.hermes/audio_cache/a.mp3", false),
+        ("var/lib/pai-hermes/.hermes/image_cache/i.png", false),
         (
-            "var/lib/lampos-hermes/.hermes/runtime/active_sessions.json",
+            "var/lib/pai-hermes/.hermes/runtime/active_sessions.json",
             false,
         ),
-        ("var/lib/lampos-hermes/.hermes/terminal-sessions/t", false),
-        ("var/lib/lampos-hermes/.hermes/sandboxes/s/x", false),
-        ("var/lib/lampos-hermes/.hermes/spawn-ledger.json", false),
-        ("var/lib/lampos-hermes/.hermes/backups/b", false),
-        ("var/lib/lampos-hermes/.hermes/cache/scratch/x", false),
+        ("var/lib/pai-hermes/.hermes/terminal-sessions/t", false),
+        ("var/lib/pai-hermes/.hermes/sandboxes/s/x", false),
+        ("var/lib/pai-hermes/.hermes/spawn-ledger.json", false),
+        ("var/lib/pai-hermes/.hermes/backups/b", false),
+        ("var/lib/pai-hermes/.hermes/cache/scratch/x", false),
         (
-            "var/lib/lampos-hermes/.hermes/.skills_prompt_snapshot.json",
-            false,
-        ),
-        (
-            "var/lib/lampos-hermes/.hermes/shell-hooks-allowlist.json",
-            false,
-        ),
-        ("var/lib/lampos-hermes/.hermes/auth.lock", false),
-        ("var/lib/lampos-hermes/.hermes/SOUL.md", false),
-        (
-            "var/lib/lampos-hermes/.hermes/skills/made-by-me/SKILL.md",
+            "var/lib/pai-hermes/.hermes/.skills_prompt_snapshot.json",
             false,
         ),
         (
-            "var/lib/lampos-hermes/.hermes/skills/.bundled_manifest",
+            "var/lib/pai-hermes/.hermes/shell-hooks-allowlist.json",
             false,
         ),
-        ("var/lib/lampos-hermes/.hermes/kanban.db", false),
+        ("var/lib/pai-hermes/.hermes/auth.lock", false),
+        ("var/lib/pai-hermes/.hermes/SOUL.md", false),
+        (
+            "var/lib/pai-hermes/.hermes/skills/made-by-me/SKILL.md",
+            false,
+        ),
+        (
+            "var/lib/pai-hermes/.hermes/skills/.bundled_manifest",
+            false,
+        ),
+        ("var/lib/pai-hermes/.hermes/kanban.db", false),
         // lamp-c0a4's own names, 14 Nov 15:47 (#6343): Hermes 0.22.2's
         // logins and locks, gone; its dependency record, kept.
-        ("var/lib/lampos-hermes/.hermes/auth.json", false),
-        ("var/lib/lampos-hermes/.hermes/shared/nous_auth.json", false),
-        ("var/lib/lampos-hermes/.hermes/.mcp-discovery.lock", false),
+        ("var/lib/pai-hermes/.hermes/auth.json", false),
+        ("var/lib/pai-hermes/.hermes/shared/nous_auth.json", false),
+        ("var/lib/pai-hermes/.hermes/.mcp-discovery.lock", false),
         (
-            "var/lib/lampos-hermes/.hermes/installs/3ecd8e65a8ac18db/facts.json",
+            "var/lib/pai-hermes/.hermes/installs/3ecd8e65a8ac18db/facts.json",
             true,
         ),
         // OpenClaw: the program, kept.
-        ("var/lib/lampos-openclaw/node/bin/node", true),
-        ("var/lib/lampos-openclaw/npm/bin/openclaw", true),
-        ("var/lib/lampos-openclaw/pkg/package.json", true),
-        ("var/lib/lampos-openclaw/.npm/_cacache/x", true),
-        ("var/lib/lampos-openclaw/gateway-token", true),
-        ("var/lib/lampos-openclaw/state/openclaw.json", true),
+        ("var/lib/pai-openclaw/node/bin/node", true),
+        ("var/lib/pai-openclaw/npm/bin/openclaw", true),
+        ("var/lib/pai-openclaw/pkg/package.json", true),
+        ("var/lib/pai-openclaw/.npm/_cacache/x", true),
+        ("var/lib/pai-openclaw/gateway-token", true),
+        ("var/lib/pai-openclaw/state/openclaw.json", true),
         // OpenClaw: the person's.
-        ("var/lib/lampos-openclaw/gateway.log", false),
-        ("var/lib/lampos-openclaw/state/state/openclaw.sqlite", false),
+        ("var/lib/pai-openclaw/gateway.log", false),
+        ("var/lib/pai-openclaw/state/state/openclaw.sqlite", false),
         (
-            "var/lib/lampos-openclaw/state/state/openclaw.sqlite-wal",
+            "var/lib/pai-openclaw/state/state/openclaw.sqlite-wal",
             false,
         ),
         (
-            "var/lib/lampos-openclaw/state/agents/main/sessions/s.jsonl",
+            "var/lib/pai-openclaw/state/agents/main/sessions/s.jsonl",
             false,
         ),
-        ("var/lib/lampos-openclaw/state/workspace/USER.md", false),
-        ("var/lib/lampos-openclaw/state/workspace/IDENTITY.md", false),
-        ("var/lib/lampos-openclaw/state/workspace/.git/HEAD", false),
-        ("var/lib/lampos-openclaw/state/media/m.png", false),
-        ("var/lib/lampos-openclaw/state/tmp/t", false),
+        ("var/lib/pai-openclaw/state/workspace/USER.md", false),
+        ("var/lib/pai-openclaw/state/workspace/IDENTITY.md", false),
+        ("var/lib/pai-openclaw/state/workspace/.git/HEAD", false),
+        ("var/lib/pai-openclaw/state/media/m.png", false),
+        ("var/lib/pai-openclaw/state/tmp/t", false),
         (
-            "var/lib/lampos-openclaw/state/plugin-skills/p/SKILL.md",
-            false,
-        ),
-        (
-            "var/lib/lampos-openclaw/state/openclaw.json.last-good",
+            "var/lib/pai-openclaw/state/plugin-skills/p/SKILL.md",
             false,
         ),
         (
-            "var/lib/lampos-openclaw/state/config-journal-fingerprint.key",
+            "var/lib/pai-openclaw/state/openclaw.json.last-good",
+            false,
+        ),
+        (
+            "var/lib/pai-openclaw/state/config-journal-fingerprint.key",
             false,
         ),
         // lamp-c0a4's own names, 14 Nov 15:47 (#6343): OpenClaw's databases.
         (
-            "var/lib/lampos-openclaw/state/state/openclaw.sqlite-wal",
+            "var/lib/pai-openclaw/state/state/openclaw.sqlite-wal",
             false,
         ),
         (
-            "var/lib/lampos-openclaw/state/state/openclaw-quarantine.sqlite",
+            "var/lib/pai-openclaw/state/state/openclaw-quarantine.sqlite",
             false,
         ),
         (
-            "var/lib/lampos-openclaw/state/agents/main/agent/openclaw-agent.sqlite",
+            "var/lib/pai-openclaw/state/agents/main/agent/openclaw-agent.sqlite",
             false,
         ),
     ];
@@ -3651,18 +3767,18 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
     }
     // A token a tool appended to the shell's file goes with it.
     fs::write(
-        root.path("var/lib/lampos-hermes/.bashrc"),
+        root.path("var/lib/pai-hermes/.bashrc"),
         b"export PATH=\"$HOME/.local/bin:$PATH\"\nexport GITHUB_TOKEN=ghp_person\n",
     )
     .unwrap();
     // The kept settings as the lamp writes them, already cut.
     fs::write(
-        root.path("var/lib/lampos-hermes/.hermes/config.yaml"),
+        root.path("var/lib/pai-hermes/.hermes/config.yaml"),
         reset::cut_hermes_config(b"").unwrap(),
     )
     .unwrap();
     fs::write(
-        root.path("var/lib/lampos-openclaw/state/openclaw.json"),
+        root.path("var/lib/pai-openclaw/state/openclaw.json"),
         reset::cut_openclaw_config(b"{}").unwrap(),
     )
     .unwrap();
@@ -3670,22 +3786,22 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
     fs::write(root.path("outside"), b"keep").unwrap();
     symlink(
         root.path("outside"),
-        root.path("var/lib/lampos-hermes/.hermes/linked"),
+        root.path("var/lib/pai-hermes/.hermes/linked"),
     )
     .unwrap();
     assert!(reset::forget_agents(&root.0).unwrap() > 0);
     for (file, kept) in files {
         assert_eq!(root.path(file).exists(), kept, "{file}");
     }
-    assert!(fs::symlink_metadata(root.path("var/lib/lampos-hermes/.hermes/linked")).is_err());
+    assert!(fs::symlink_metadata(root.path("var/lib/pai-hermes/.hermes/linked")).is_err());
     assert_eq!(fs::read(root.path("outside")).unwrap(), b"keep");
     // The installer's folders stay, empty; the rest of the person's go.
-    let hermes = root.path("var/lib/lampos-hermes/.hermes");
+    let hermes = root.path("var/lib/pai-hermes/.hermes");
     for folder in ["sessions", "memories", "skills", "logs", "hooks"] {
         assert!(hermes.join(folder).is_dir(), "{folder}");
         assert_eq!(fs::read_dir(hermes.join(folder)).unwrap().count(), 0);
     }
-    let home = root.path("var/lib/lampos-hermes");
+    let home = root.path("var/lib/pai-hermes");
     for folder in [".cache", ".npm"] {
         assert!(home.join(folder).is_dir(), "{folder}");
         assert_eq!(fs::read_dir(home.join(folder)).unwrap().count(), 0);
@@ -3728,7 +3844,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
     }
     assert!(
         !root
-            .path("var/lib/lampos-openclaw/state/workspace")
+            .path("var/lib/pai-openclaw/state/workspace")
             .exists()
     );
     // Again, and on a lamp with neither agent: nothing left to remove.
@@ -3797,7 +3913,7 @@ fn a_reset_forgets_hermes_and_openclaw_per_person_files_and_keeps_both_programs(
 #[test]
 fn a_reset_removes_the_hermes_moved_aside() {
     let root = Root::new();
-    let aside = root.path("var/lib/lampos-hermes.old");
+    let aside = root.path("var/lib/pai-hermes.old");
     assert_eq!(
         pai_update::hermes_install::ASIDE,
         "/var/lib/pai-hermes.old"
@@ -3824,7 +3940,7 @@ fn a_reset_removes_the_hermes_moved_aside() {
 #[test]
 fn a_reset_removes_the_hermes_a_cut_off_pin_bump_staged() {
     let root = Root::new();
-    let stage = root.path("var/lib/lampos-hermes.new");
+    let stage = root.path("var/lib/pai-hermes.new");
     assert_eq!(
         pai_update::hermes_install::STAGE,
         "/var/lib/pai-hermes.new"
@@ -3845,8 +3961,8 @@ fn a_reset_removes_the_hermes_a_cut_off_pin_bump_staged() {
 fn a_reset_removes_openclaws_staged_trees_and_the_dry_run_names_them() {
     let root = Root::new();
     let staged = [
-        "var/lib/lampos-openclaw.next",
-        "var/lib/lampos-openclaw.interrupted",
+        "var/lib/pai-openclaw.next",
+        "var/lib/pai-openclaw.interrupted",
     ];
     for tree in staged {
         let state = root.path(tree).join("state");
@@ -3854,9 +3970,9 @@ fn a_reset_removes_openclaws_staged_trees_and_the_dry_run_names_them() {
         fs::write(state.join("workspace/USER.md"), b"me").unwrap();
         fs::write(state.join("openclaw.json"), br#"{"channels":{}}"#).unwrap();
     }
-    let receipt = root.path("var/lib/lampos-openclaw.interrupted-id");
+    let receipt = root.path("var/lib/pai-openclaw.interrupted-id");
     fs::write(&receipt, b"synthetic-switch-id").unwrap();
-    let live = root.path("var/lib/lampos-openclaw/state/workspace");
+    let live = root.path("var/lib/pai-openclaw/state/workspace");
     fs::create_dir_all(&live).unwrap();
     fs::write(live.join("USER.md"), b"me").unwrap();
     let var = root.path("var");
@@ -3873,7 +3989,7 @@ fn a_reset_removes_openclaws_staged_trees_and_the_dry_run_names_them() {
     assert_eq!(before, after_plan, "a dry run changes nothing");
     for path in staged
         .iter()
-        .chain(&["var/lib/lampos-openclaw.interrupted-id"])
+        .chain(&["var/lib/pai-openclaw.interrupted-id"])
     {
         let line = format!("remove {}", root.path(path).display());
         assert!(
@@ -3920,24 +4036,24 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
     let root = Root::new();
     let files = [
         (
-            "var/lib/lampos-codex/npm/node_modules/@openai/codex/bin/codex.js",
+            "var/lib/pai-codex/npm/node_modules/@openai/codex/bin/codex.js",
             true,
         ),
-        ("var/lib/lampos-codex/home/config.toml", true),
+        ("var/lib/pai-codex/home/config.toml", true),
         (
-            "var/lib/lampos-codex/home/sessions/2026/12/07/rollout.jsonl",
+            "var/lib/pai-codex/home/sessions/2026/12/07/rollout.jsonl",
             false,
         ),
-        ("var/lib/lampos-codex/home/auth.json", false),
-        ("var/lib/lampos-codex/home/history.jsonl", false),
-        ("var/lib/lampos-codex/stray", false),
-        ("var/lib/lampos-claude/npm/node_modules/x/claude", true),
-        ("var/lib/lampos-claude/home/.claude.json", true),
-        ("var/lib/lampos-claude/home/projects/p/s.jsonl", false),
-        ("var/lib/lampos-claude/home/.credentials.json", false),
+        ("var/lib/pai-codex/home/auth.json", false),
+        ("var/lib/pai-codex/home/history.jsonl", false),
+        ("var/lib/pai-codex/stray", false),
+        ("var/lib/pai-claude/npm/node_modules/x/claude", true),
+        ("var/lib/pai-claude/home/.claude.json", true),
+        ("var/lib/pai-claude/home/projects/p/s.jsonl", false),
+        ("var/lib/pai-claude/home/.credentials.json", false),
         // A turn's folder in the work root (#9671): gone, the root kept.
-        ("var/lib/lampos-codex/work/turn-1/notes.md", false),
-        ("var/lib/lampos-claude/work/turn-1/CLAUDE.md", false),
+        ("var/lib/pai-codex/work/turn-1/notes.md", false),
+        ("var/lib/pai-claude/work/turn-1/CLAUDE.md", false),
     ];
     for (file, _) in files {
         let path = root.path(file);
@@ -3949,11 +4065,11 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
         assert_eq!(root.path(file).exists(), kept, "{file}");
     }
     assert_eq!(
-        fs::read_to_string(root.path("var/lib/lampos-codex/home/config.toml")).unwrap(),
+        fs::read_to_string(root.path("var/lib/pai-codex/home/config.toml")).unwrap(),
         pai_update::codex_install::CONFIG_TEXT
     );
     assert_eq!(
-        fs::read_to_string(root.path("var/lib/lampos-claude/home/.claude.json")).unwrap(),
+        fs::read_to_string(root.path("var/lib/pai-claude/home/.claude.json")).unwrap(),
         pai_update::claude_install::SEED_TEXT
     );
     for work in [
@@ -3973,8 +4089,8 @@ fn a_reset_forgets_codex_and_claude_code_per_person_files_and_keeps_both_program
 #[test]
 fn a_reset_cuts_the_agents_kept_settings_to_the_lamps_keys() {
     let root = Root::new();
-    let hermes = root.path("var/lib/lampos-hermes/.hermes");
-    let state = root.path("var/lib/lampos-openclaw/state");
+    let hermes = root.path("var/lib/pai-hermes/.hermes");
+    let state = root.path("var/lib/pai-openclaw/state");
     fs::create_dir_all(&hermes).unwrap();
     fs::create_dir_all(&state).unwrap();
     let config = hermes.join("config.yaml");
@@ -4118,7 +4234,7 @@ fn a_cut_openclaws_own_check_does_not_take_is_removed() {
         "OpenClaw's config check did not start: No such file or directory",
     ] {
         let root = Root::new();
-        let state = root.path("var/lib/lampos-openclaw/state");
+        let state = root.path("var/lib/pai-openclaw/state");
         fs::create_dir_all(&state).unwrap();
         let json = state.join("openclaw.json");
         fs::write(&json, theirs).unwrap();
@@ -4155,7 +4271,7 @@ fn a_cut_openclaws_own_check_does_not_take_is_removed() {
     }
 
     let root = Root::new();
-    let state = root.path("var/lib/lampos-openclaw/state");
+    let state = root.path("var/lib/pai-openclaw/state");
     fs::create_dir_all(&state).unwrap();
     let json = state.join("openclaw.json");
     fs::write(&json, theirs).unwrap();
@@ -4189,7 +4305,7 @@ fn folder_lock_held(folder: &Path) -> bool {
 #[test]
 fn a_cut_of_openclaws_config_holds_the_state_folders_lock_through_its_check() {
     let root = Root::new();
-    let state = root.path("var/lib/lampos-openclaw/state");
+    let state = root.path("var/lib/pai-openclaw/state");
     fs::create_dir_all(&state).unwrap();
     let json = state.join("openclaw.json");
     let theirs = r#"{"gateway":{"port":18789},"models":{}}"#;
@@ -4238,30 +4354,30 @@ fn snapshot(at: &Path, found: &mut Vec<(PathBuf, Vec<u8>)>) {
 fn the_agents_dry_run_changes_nothing_and_lists_what_the_reset_does() {
     let root = Root::new();
     for (file, text) in [
-        ("var/lib/lampos-hermes/.local/bin/hermes", "x"),
-        ("var/lib/lampos-hermes/.local/lib/python3/mine.py", "x"),
-        ("var/lib/lampos-hermes/.cache/uv/x", "x"),
+        ("var/lib/pai-hermes/.local/bin/hermes", "x"),
+        ("var/lib/pai-hermes/.local/lib/python3/mine.py", "x"),
+        ("var/lib/pai-hermes/.cache/uv/x", "x"),
         (
-            "var/lib/lampos-hermes/.bashrc",
+            "var/lib/pai-hermes/.bashrc",
             "export GITHUB_TOKEN=ghp_person\n",
         ),
         (
-            "var/lib/lampos-hermes/.hermes/hermes-agent/run_agent.py",
+            "var/lib/pai-hermes/.hermes/hermes-agent/run_agent.py",
             "x",
         ),
-        ("var/lib/lampos-hermes/.hermes/.env", "KEY=sk-person"),
-        ("var/lib/lampos-hermes/.hermes/sessions/s1.json", "{}"),
+        ("var/lib/pai-hermes/.hermes/.env", "KEY=sk-person"),
+        ("var/lib/pai-hermes/.hermes/sessions/s1.json", "{}"),
         (
-            "var/lib/lampos-hermes/.hermes/config.yaml",
+            "var/lib/pai-hermes/.hermes/config.yaml",
             "updates:\n  check: false\nmcp_servers:\n  mine:\n    command: secret-server\n",
         ),
-        ("var/lib/lampos-hermes.old/.hermes/.env", "KEY=old"),
+        ("var/lib/pai-hermes.old/.hermes/.env", "KEY=old"),
         (
-            "var/lib/lampos-openclaw/state/openclaw.json",
+            "var/lib/pai-openclaw/state/openclaw.json",
             r#"{"gateway":{"port":1},"channels":{"telegram":{"botToken":"123:abc"}}}"#,
         ),
-        ("var/lib/lampos-openclaw/state/workspace/USER.md", "me"),
-        ("var/lib/lampos-openclaw/gateway-token", "t"),
+        ("var/lib/pai-openclaw/state/workspace/USER.md", "me"),
+        ("var/lib/pai-openclaw/gateway-token", "t"),
     ] {
         let path = root.path(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -4281,15 +4397,15 @@ fn the_agents_dry_run_changes_nothing_and_lists_what_the_reset_does() {
     }
     let line = |kind: &str, file: &str| format!("{kind} {}", root.path(file).display());
     for expected in [
-        line("keep", "var/lib/lampos-hermes/.local/bin"),
-        line("remove", "var/lib/lampos-hermes/.local/lib"),
-        line("empty", "var/lib/lampos-hermes/.cache"),
-        line("cut", "var/lib/lampos-hermes/.bashrc"),
-        line("remove", "var/lib/lampos-hermes/.hermes/.env"),
-        line("empty", "var/lib/lampos-hermes/.hermes/sessions"),
-        line("remove", "var/lib/lampos-hermes.old"),
-        line("remove", "var/lib/lampos-openclaw/state/workspace"),
-        line("keep", "var/lib/lampos-openclaw/gateway-token"),
+        line("keep", "var/lib/pai-hermes/.local/bin"),
+        line("remove", "var/lib/pai-hermes/.local/lib"),
+        line("empty", "var/lib/pai-hermes/.cache"),
+        line("cut", "var/lib/pai-hermes/.bashrc"),
+        line("remove", "var/lib/pai-hermes/.hermes/.env"),
+        line("empty", "var/lib/pai-hermes/.hermes/sessions"),
+        line("remove", "var/lib/pai-hermes.old"),
+        line("remove", "var/lib/pai-openclaw/state/workspace"),
+        line("keep", "var/lib/pai-openclaw/gateway-token"),
     ] {
         assert!(
             lines.iter().any(|listed| listed.starts_with(&expected)),
@@ -4298,11 +4414,11 @@ fn the_agents_dry_run_changes_nothing_and_lists_what_the_reset_does() {
     }
     assert!(text.contains(&format!(
         "cut {} (keys: kept updates, plugins, lsp, terminal; dropped mcp_servers)",
-        root.path("var/lib/lampos-hermes/.hermes/config.yaml").display()
+        root.path("var/lib/pai-hermes/.hermes/config.yaml").display()
     )));
     assert!(text.contains(&format!(
         "cut {} (keys: kept gateway; dropped channels)",
-        root.path("var/lib/lampos-openclaw/state/openclaw.json").display()
+        root.path("var/lib/pai-openclaw/state/openclaw.json").display()
     )));
     // The real run does what was listed.
     assert!(reset::forget_agents(&root.0).unwrap() > 0);
@@ -4642,15 +4758,15 @@ fn the_reset_empties_the_engines_homes_after_the_agents_are_forgotten() {
     assert_eq!(none.agents_before_homes, Some(true), "still run, after");
 }
 
-/// #7771: each engine's home under `lampos-agents` (Claude Code's, Codex's:
+/// #7771: each engine's home under `pai-agents` (Claude Code's, Codex's:
 /// its transcripts, memory files and sign-ins) is emptied and kept, with
-/// its owner and mode, as the next round expects it; `lampos-agents` stays;
+/// its owner and mode, as the next round expects it; `pai-agents` stays;
 /// anything else in it is removed, a link as a link. The dry run changes
 /// nothing and names what the reset then does, by path only.
 #[test]
 fn the_engines_homes_are_emptied_and_kept_and_the_dry_run_says_so() {
     let root = Root::new();
-    let homes = root.path("var/lib/lampos-agents");
+    let homes = root.path("var/lib/pai-agents");
     for (file, text) in [
         ("claude/.claude/projects/p/session.jsonl", "synthetic words"),
         ("claude/.claude.json", "{\"oauthAccount\":\"synthetic\"}"),
@@ -4690,7 +4806,7 @@ fn the_engines_homes_are_emptied_and_kept_and_the_dry_run_says_so() {
     assert!(!lines.concat().contains("synthetic"));
 
     assert_eq!(reset::forget_engine_homes(&root.0).unwrap(), 4);
-    assert!(homes.is_dir(), "lampos-agents stays");
+    assert!(homes.is_dir(), "pai-agents stays");
     for engine in ["claude", "codex", "opencode"] {
         let home = homes.join(engine);
         assert!(home.is_dir(), "{engine}'s home stays");
@@ -4721,14 +4837,14 @@ fn the_engines_homes_are_emptied_and_kept_and_the_dry_run_says_so() {
             .kind(),
         io::ErrorKind::InvalidInput
     );
-    // lampos-agents reached through a link is passed over, never followed.
+    // pai-agents reached through a link is passed over, never followed.
     let linked = Root::new();
     fs::create_dir_all(linked.path("var/lib")).unwrap();
     fs::create_dir_all(linked.path("elsewhere/claude")).unwrap();
     fs::write(linked.path("elsewhere/claude/x"), b"x").unwrap();
     symlink(
         linked.path("elsewhere"),
-        linked.path("var/lib/lampos-agents"),
+        linked.path("var/lib/pai-agents"),
     )
     .unwrap();
     assert_eq!(reset::forget_engine_homes(&linked.0).unwrap(), 0);
@@ -4897,7 +5013,7 @@ fn the_programs_reset_empties_the_logs_and_homes_under_its_root() {
     for file in [
         "var/log/syslog",
         "var/log.hdd/syslog.1",
-        "var/lib/lampos-agents/claude/session.jsonl",
+        "var/lib/pai-agents/claude/session.jsonl",
     ] {
         let path = root.path(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -4909,9 +5025,9 @@ fn the_programs_reset_empties_the_logs_and_homes_under_its_root() {
     wiped(&root);
     assert_eq!(fs::read(root.path("var/log/syslog")).unwrap(), b"");
     assert!(!root.path("var/log.hdd/syslog.1").exists());
-    assert!(root.path("var/lib/lampos-agents/claude").is_dir());
+    assert!(root.path("var/lib/pai-agents/claude").is_dir());
     assert_eq!(
-        fs::read_dir(root.path("var/lib/lampos-agents/claude"))
+        fs::read_dir(root.path("var/lib/pai-agents/claude"))
             .unwrap()
             .count(),
         0
@@ -4930,14 +5046,14 @@ fn the_programs_reset_forgets_agents_apps_and_skills_under_its_root() {
     let root = Root::new();
     let plan = lamp(&root);
     for file in [
-        "var/lib/lampos-openclaw.next/state/openclaw.json",
-        "var/lib/lampos-openclaw.interrupted/state/workspace/USER.md",
-        "var/lib/lampos-openclaw.interrupted-id",
-        "var/lib/lampos-openclaw/state/workspace/USER.md",
+        "var/lib/pai-openclaw.next/state/openclaw.json",
+        "var/lib/pai-openclaw.interrupted/state/workspace/USER.md",
+        "var/lib/pai-openclaw.interrupted-id",
+        "var/lib/pai-openclaw/state/workspace/USER.md",
         "var/lib/paiapp-demo/data.txt",
-        "var/lib/lampos-apps-state/demo.mark",
-        "var/lib/lampOS/skills/demo/.package.json",
-        "var/lib/lampOS/skills/demo/skill.json",
+        "var/lib/pai-apps-state/demo.mark",
+        "var/lib/pai/skills/demo/.package.json",
+        "var/lib/pai/skills/demo/skill.json",
     ] {
         let path = root.path(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -4948,20 +5064,20 @@ fn the_programs_reset_forgets_agents_apps_and_skills_under_its_root() {
     assert!(out.status.success(), "{out:?}");
     wiped(&root);
     for gone in [
-        "var/lib/lampos-openclaw.next",
-        "var/lib/lampos-openclaw.interrupted",
-        "var/lib/lampos-openclaw.interrupted-id",
-        "var/lib/lampos-openclaw/state/workspace",
+        "var/lib/pai-openclaw.next",
+        "var/lib/pai-openclaw.interrupted",
+        "var/lib/pai-openclaw.interrupted-id",
+        "var/lib/pai-openclaw/state/workspace",
         "var/lib/paiapp-demo",
-        "var/lib/lampos-apps-state/demo.mark",
-        "var/lib/lampOS/skills/demo",
+        "var/lib/pai-apps-state/demo.mark",
+        "var/lib/pai/skills/demo",
     ] {
         assert!(
             fs::symlink_metadata(root.path(gone)).is_err(),
             "{gone} under the test's root"
         );
     }
-    assert!(root.path("var/lib/lampos-apps-state").is_dir());
+    assert!(root.path("var/lib/pai-apps-state").is_dir());
 }
 
 /// #7771 (the first builder, 19:05): orangepi-ramlog keeps the eMMC copy of
@@ -5181,7 +5297,7 @@ fn the_cuts_check_joins_a_running_gateway_and_runs_alone_with_none() {
         )),
         "{joined}"
     );
-    assert!(joined.starts_with("runuser -u lampos -- env "), "{joined}");
+    assert!(joined.starts_with("runuser -u pai -- env "), "{joined}");
     assert!(!joined.contains("unshare"), "{joined}");
     assert!(!joined.contains("PAI_OPENCLAW_GATEWAY"), "{joined}");
     assert!(!joined.contains("PAI_HERMES_TOKEN"), "{joined}");
@@ -5204,14 +5320,10 @@ fn the_cuts_check_joins_a_running_gateway_and_runs_alone_with_none() {
 #[test]
 fn the_privacy_look_is_wiped_by_the_reset() {
     let look = Path::new(pai_msgs::privacy_light::PATH);
-    // 06c1 is an on-device receipt from before the rename.
-    for (source, look) in [
-        (include_str!("../../fixtures/reset-plan-product.json"), look),
-        (include_str!("../../fixtures/reset-plan-example.json"), look),
-        (
-            include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
-            Path::new("/var/lib/lampOS/light/privacy.json"),
-        ),
+    for source in [
+        include_str!("../../fixtures/reset-plan-product.json"),
+        include_str!("../../fixtures/reset-plan-example.json"),
+        include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
     ] {
         let plan: Plan = serde_json::from_str(source).unwrap();
         plan.check().unwrap();
@@ -5255,4 +5367,150 @@ fn reset_clears_the_independent_kit_flag_debt_and_temporary_files() {
             assert!(!kit.join(name).exists());
         }
     }
+}
+
+fn updater(root: &Root, script: &str) {
+    let file = root.path("opt/lampOS/update/current/lamp-update");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, format!("#!/bin/sh\nset -eu\n[ \"$#\" = 1 ] && [ \"$1\" = retire-rename ] || exit 64\n{script}\n")).unwrap();
+    fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+// Only the synthetic updater can retire the previous generation. The actual
+// reset program runs with the product wipe list rooted in this fixture.
+fn retirement_fixture(root: &Root) -> Plan {
+    let mut plan: Plan =
+        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
+    for path in plan
+        .wipe
+        .iter_mut()
+        .chain([&mut plan.marker, &mut plan.journal])
+    {
+        *path = root.0.join(path.strip_prefix("/").unwrap());
+    }
+    plan.stop = vec![
+        "/usr/bin/touch".into(),
+        root.path("stopped").display().to_string(),
+    ];
+    plan.reboot = vec!["/bin/sh".into(), "-c".into(), "exit 0".into()];
+    plan.detach.clear();
+    for file in LIVE
+        .iter()
+        .chain(RETAINED.iter())
+        .chain(["var/lib/pai-setup/done", "etc/lampOS/update/key.pub"].iter())
+    {
+        let path = root.path(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"fixture").unwrap();
+    }
+    plan
+}
+
+const LIVE: &[&str] = &[
+    "var/lib/pai-memory/a/item",
+    "var/lib/pai-memory/b/item",
+    // Independent literals catch a generator that still targets the backup.
+    "var/lib/pai-agents/claude/session.jsonl",
+    "var/lib/pai-agents/codex/auth.json",
+    "var/lib/pai-hermes/.hermes/sessions/history",
+    "var/lib/pai-hermes.old/.hermes/.env",
+    "var/lib/pai-hermes.new/.hermes/sessions/history",
+    "var/lib/pai-openclaw/state/workspace/USER.md",
+    "var/lib/pai-openclaw.old/state/workspace/USER.md",
+    "var/lib/pai-openclaw.next/state/openclaw.json",
+    "var/lib/pai-openclaw.interrupted/state/openclaw.json",
+    "var/lib/pai-openclaw.interrupted-id",
+    "var/lib/pai-eyes/people.json",
+    "var/lib/pai-schedule/store/schedule.sqlite3",
+    "etc/pai/voice/credential",
+    "var/lib/pai/voice/mute/record.json",
+];
+const RETAINED: &[&str] = &[
+    "var/lib/lampos-memory/a/item",
+    "var/lib/lampos-memory/b/item",
+    "retained/withdrawn",
+    "retained/staged",
+    "retained/recovery-key",
+];
+
+const RETIRE: &str = r#"
+cd "${PAI_SETUP_RESET_ROOT:?}"
+test -f stopped
+test -f var/lib/pai-setup/reset.json
+test ! -e var/lib/pai-setup/done
+test -f var/lib/pai-memory/a/item
+test -f etc/pai/voice/credential
+test ! -f fenced || exit 75
+rm -f var/lib/lampos-memory/a/item var/lib/lampos-memory/b/item
+test ! -f interrupted || exit 1
+rm -f retained/withdrawn retained/staged retained/recovery-key
+touch confirmed
+"#;
+
+#[test]
+fn rename_retirement_precedes_live_wipe_and_survives_a_cut() {
+    for cut in [false, true] {
+        let root = Root::new();
+        let plan = retirement_fixture(&root);
+        let value = serde_json::to_value(&plan).unwrap();
+        updater(&root, RETIRE);
+        if cut {
+            fs::write(root.path("interrupted"), b"").unwrap();
+        }
+        let out = run_reset(&root, "reset-now", &value);
+        if cut {
+            assert!(!out.status.success());
+            assert!(plan.journal.exists() && !plan.marker.exists());
+            assert!(!root.path(RETAINED[0]).exists());
+            assert!(root.path("retained/withdrawn").exists());
+            assert!(LIVE.iter().all(|p| root.path(p).exists()));
+            fs::remove_file(root.path("interrupted")).unwrap();
+            let retry = run_reset(&root, "resume-reset", &value);
+            assert!(retry.status.success(), "{retry:?}");
+        } else {
+            assert!(out.status.success(), "{out:?}");
+        }
+        assert!(root.path("confirmed").exists());
+        assert!(!plan.journal.exists() && !plan.marker.exists());
+        assert!(
+            LIVE.iter()
+                .chain(RETAINED.iter())
+                .all(|p| !root.path(p).exists())
+        );
+        assert!(root.path("etc/lampOS/update/key.pub").exists());
+    }
+}
+
+#[test]
+fn rename_retirement_blocks_resume_while_fenced_or_updater_missing() {
+    let root = Root::new();
+    let plan = retirement_fixture(&root);
+    let value = serde_json::to_value(&plan).unwrap();
+    // Power failed before the marker was removed.
+    fs::write(&plan.journal, b"{}").unwrap();
+    fs::write(root.path("stopped"), b"").unwrap();
+    for fenced in [false, true] {
+        if fenced {
+            updater(&root, RETIRE);
+            fs::write(root.path("fenced"), b"").unwrap();
+        }
+        let out = run_reset(&root, "resume-reset", &value);
+        assert!(!out.status.success());
+        assert!(plan.journal.exists() && !plan.marker.exists());
+        assert!(
+            LIVE.iter()
+                .chain(RETAINED.iter())
+                .all(|p| root.path(p).exists())
+        );
+        assert!(!root.path("confirmed").exists());
+    }
+    fs::remove_file(root.path("fenced")).unwrap();
+    let out = run_reset(&root, "resume-reset", &value);
+    assert!(out.status.success(), "{out:?}");
+    assert!(root.path("confirmed").exists() && !plan.journal.exists());
+    assert!(
+        LIVE.iter()
+            .chain(RETAINED.iter())
+            .all(|p| !root.path(p).exists())
+    );
 }

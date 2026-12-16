@@ -32,6 +32,8 @@ lamp-update back
 lamp-update apply
 lamp-update writer-probe
 lamp-update writer-refresh
+lamp-update sdk-refresh
+lamp-update retire-rename
 lamp-update check-units --cat FILE [--product DIR] [--image DIR [--variant NAME]]
 lamp-update manifest --binaries DIR --deploy DIR --skills DIR --channel NAME --sequence N --commit SHA --files-url URL
                      [--min-updater N] [--models FILE] [--settings on|off] [--image DIR]
@@ -191,6 +193,8 @@ fn main() -> ExitCode {
         "apply" => apply(&options),
         "writer-probe" => writer_probe(&options),
         "writer-refresh" => writer_refresh(&options),
+        "sdk-refresh" if rest.is_empty() => sdk_refresh(),
+        "retire-rename" if rest.is_empty() => pai_update::migration::transaction::retire::reset(),
         "check-units" => return check_units(&options),
         "manifest" => make_manifest(&options),
         "product-skills" => write_product_skills(&options),
@@ -688,6 +692,21 @@ fn writer_probe(options: &BTreeMap<String, String>) -> Result<(), String> {
     Ok(())
 }
 
+fn sdk_refresh() -> Result<(), String> {
+    let root = Path::new("/");
+    if !pai_update::sdk_tree::admitted(root) {
+        return Err("SDK waits for product admission".into());
+    }
+    pai_update::writer_swap::sdk_write(
+        root,
+        Path::new(pai_update::install::RECORDS),
+        &pai_update::fixed_copy::own_bytes()?,
+        &pai_update::records::unix_ms,
+    )?
+    .ok_or("missing SDK request")?;
+    Ok(())
+}
+
 /// `lamp-update writer-refresh`: the running lamp-update put at the settings
 /// writer's fixed path, the copy there kept (#3689), and the build's lampos
 /// SDK put in place when it differs (#7415). Run as root by
@@ -696,7 +715,7 @@ fn writer_probe(options: &BTreeMap<String, String>) -> Result<(), String> {
 fn writer_refresh(options: &BTreeMap<String, String>) -> Result<(), String> {
     known(options, &[])?;
     let running = pai_update::fixed_copy::own_bytes()?;
-    let sdk_dir = pai_update::sdk_tree::DIR;
+    let sdk_dir = pai_update::sdk_tree::directory(Path::new("/"));
     let ran = pai_update::writer_swap::unit_run(
         Path::new("/"),
         Path::new(pai_update::install::RECORDS),

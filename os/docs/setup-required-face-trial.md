@@ -13,7 +13,7 @@ The earlier trial authorization is not permission to reinstall this correction:
 the next matched build needs fresh review, passing gates and the lamp holder's
 authorization before another run.
 
-The authoritative script and behavior are in [onboarding.md](onboarding.md#the-walk-lamp-leads-by-voice-8971-lamp_onboarding_walk_v2).
+The authoritative script and behavior are in [onboarding.md](onboarding.md#the-walk-lamp-leads-by-voice-8971-pai_onboarding_walk_v2).
 Capture/refresh from Fourth's later proposal is outside this build. No new
 voice-quality lesson, extra spoken turn cue or passive recording is enabled.
 

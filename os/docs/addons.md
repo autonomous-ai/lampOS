@@ -133,7 +133,7 @@ person's own computer is a separate, trusted tier that reads everything
 
 ## `addon/proposal`
 
-A `lamp-msgs` type, `pai_msgs/AddonProposal`, version 1, an event topic.
+A `pai-msgs` type, `pai_msgs/AddonProposal`, version 1, an event topic.
 `pai-skills` is its only publisher; an add-on never writes the bus.
 
 | Field | What it is |
@@ -647,7 +647,7 @@ this tier beyond the bus's own checks.
 
 ### What it reads
 
-Every topic `lamp-msgs` names, as the lamp's own parts publish it, including
+Every topic `pai-msgs` names, as the lamp's own parts publish it, including
 those never on the partner allowlist: what was heard and said
 (`voice/heard`, `voice/said`, `voice/turn`), chat (`chat/in`, `chat/out`),
 who is there (`humans/*`, `room/*`, `attention/*`), memory events

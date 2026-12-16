@@ -13,10 +13,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "64f4a6417b372f9798561444a19a1a70c3ed590d"
-# #11054 added image paths and hashes in 2d358930a0. Pin its exact blob,
+# Pin #11054 plus the C-Media hotplug rule hashes from 781b2b5cd7,
 # so replay cannot bless any other additions, even after a squash merge.
 IMAGE = "os/deploy/image/shipped.json"
-IMAGE_BLOB = "c768827444a021112e11fbfae0b1882a9ddb5031"
+IMAGE_BLOB = "ecca99674112f044a3cde1db0536b2843dbd18e2"
 STABLE = "os/crates/update/tests/fixtures/21233/"
 
 # Whole historical trees, including any scripts copied into a measurement.

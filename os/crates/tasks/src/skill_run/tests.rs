@@ -111,6 +111,17 @@ fn the_fence_is_the_gateways_with_its_control_socket_shown_alone() {
     let hidden = text.find("for h in \"$@\"; do").unwrap();
     let moved = text.find("mount -n --move \"$t3\" \"$so\"").unwrap();
     assert!(staged < hidden && hidden < moved, "{text}");
+    for net in [false, true] {
+        let run = fence_text(net);
+        let alias = run
+            .find(concat!(
+                r#"ln -s "$so" /run/"#,
+                "lampos-control/control.sock"
+            ))
+            .unwrap();
+        assert!(run.find(r#"mount -n --move "$t3" "$so""#).unwrap() < alias);
+        assert!(alias < run.find("exec nice -n 10 unshare --user").unwrap());
+    }
     // The rest is the gateway's own: one exec, in a user namespace of its
     // own, the token from fd 3.
     assert_eq!(text.matches("exec nice -n 10 unshare --user").count(), 1);
@@ -986,8 +997,9 @@ fn a_run_step_with_no_fence_runs_its_script_unless_a_key_is_there() {
     let place = Place::new();
     let out = place.dir.path().join("out");
     let hand = place.hand(&format!(
-        "printf '%s\\n' \"$PAI_CONTROL_TOKEN\" \"$HOME\" \"$(pwd)\" \"${{CARGO_MANIFEST_DIR:-clean}}\" \"$(nice)\" > {}\n",
-        out.display()
+        "[ \"${legacy}_CONTROL_SOCKET\" = \"$PAI_CONTROL_SOCKET\" ] && [ \"${legacy}_CONTROL_TOKEN\" = \"$PAI_CONTROL_TOKEN\" ] || exit 91\nprintf '%s\\n' \"$PAI_CONTROL_TOKEN\" \"$HOME\" \"$(pwd)\" \"${{CARGO_MANIFEST_DIR:-clean}}\" \"$(nice)\" > {}\n",
+        out.display(),
+        legacy = "LAMP",
     ));
     let mut runner = place.runner(FAILING_UNSHARE);
     runner.unfenced = Some(Unfenced {

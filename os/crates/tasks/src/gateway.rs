@@ -2017,7 +2017,8 @@ pub const HIDDEN: [&str; 4] = [
 /// before the script runs, and pai-tasks never reads `started`. Every
 /// `mount` is `mount -n`: `/run` is read-only in the gateway's namespace
 /// (lamp-c0a4), so a mount that writes libmount's utab fails after it has
-/// mounted, and the fence would fail closed.
+/// mounted, and the fence would fail closed. The gateway namespace already
+/// exposes the granted socket under both names before making /run read-only.
 pub const FENCE_TEXT: &str = r#"u=$1 g=$2 p=$3 r=$4 k=$5 so=$6 py=$7 i=$8 s=$9
 shift 9
 no() { echo "the run's fence was not made ($1): the script was not run" >&2; exit 1; }
@@ -2038,7 +2039,7 @@ mount -n --move "$t2" "$k" || no "the skill's folder back"
 mount -n --move "$t1" "$r" || no "the run's folder back"
 rmdir "$t1" "$t2" || no "the staging"
 cd "$r" || no "the run's folder"
-exec unshare --user --map-user="$u" --map-group="$g" -- env -i PATH="$SCRIPT_PATH" HOME="$r" PAI_CONTROL_SOCKET="$so" PYTHONPATH="$py" /bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; PAI_CONTROL_TOKEN=$t; unset t; export PAI_CONTROL_TOKEN; printf "started\n" >&4 || exit 1; exec 4>&-; exec "$@"' run "$i" "$s"
+exec unshare --user --map-user="$u" --map-group="$g" -- env -i PATH="$SCRIPT_PATH" HOME="$r" PAI_CONTROL_SOCKET="$so" PYTHONPATH="$py" /bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; PAI_CONTROL_TOKEN=$t; unset t; export PAI_CONTROL_TOKEN; export LAMP_CONTROL_SOCKET=$PAI_CONTROL_SOCKET LAMP_CONTROL_TOKEN=$PAI_CONTROL_TOKEN; printf "started\n" >&4 || exit 1; exec 4>&-; exec "$@"' run "$i" "$s"
 "#;
 
 /// pai-tasks' own program, which the fence of a run granted `net` starts
@@ -3977,9 +3978,10 @@ mod tests {
         std::fs::write(
             &python,
             format!(
-                "#!/bin/sh\nprintf 'python3 %s|%s|%s|%s|%s|%s|%s|%s\\n' \"$*\" \"$PAI_CONTROL_TOKEN\" \
+                "#!/bin/sh\n[ \"${legacy}_CONTROL_SOCKET\" = \"$PAI_CONTROL_SOCKET\" ] && [ \"${legacy}_CONTROL_TOKEN\" = \"$PAI_CONTROL_TOKEN\" ] || exit 91\nprintf 'python3 %s|%s|%s|%s|%s|%s|%s|%s\\n' \"$*\" \"$PAI_CONTROL_TOKEN\" \
                  \"$PAI_CONTROL_SOCKET\" \"$PYTHONPATH\" \"$HOME\" \"$PATH\" \"${{PAI_HERMES_TOKEN-none}}\" \"$(pwd)\" >> {}\n",
-                log.display()
+                log.display(),
+                legacy = "LAMP",
             ),
         )
         .unwrap();

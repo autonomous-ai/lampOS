@@ -139,7 +139,7 @@ that it may not be words said to the lamp, and that if it is not it says
 nothing (`not_for_me`), since the model hears the sound itself. The same two
 played sets measure it: words answered against noises answered.
 
-**Built that evening** (`LAMP_SHORT_SOUNDS=quiet-room`, off unless set;
+**Built that evening** (`PAI_SHORT_SOUNDS=quiet-room`, off unless set;
 `not_speech::sent_anyway`): an utterance the gate would throw out goes to the
 model after all while the room is not busy. Its first try on lamp-4ace
 (22:27, voice `c2ac775f5`) showed a side effect: the short words the model
@@ -331,14 +331,14 @@ word ends quietly after its words, and its chat is never asked. A sound said
 close or facing the lamp but not heard as a short word is held there, where
 the Live route would answer it. A line begun with the lamp's name set off
 (`second_provider::name_at_start`) is never held as a short sound there
-either, with or without `LAMP_ENDPOINT_PAUSE_JOIN` (#7834: lamp-9adf runs
+either, with or without `PAI_ENDPOINT_PAUSE_JOIN` (#7834: lamp-9adf runs
 the product's unit, where that switch is off, and held "Lamp, put it back."
 so 2 times in 5; test
 `a_short_sound_begun_with_the_lamps_name_is_answered_when_sounds_are_checked`
 in `second_provider/tests.rs`). Nor is one in which pai-name heard the
 name at its own bar, 0.9, or more, whatever its words came back as, if
 it began clear of the lamp's voice and its 1.5 s echo tail
-(`own_echo::TAIL_US`; on lamp-4ace lamp-name heard the lamp's own reply at 0.990, #7994): the
+(`own_echo::TAIL_US`; on lamp-4ace pai-name heard the lamp's own reply at 0.990, #7994): the
 rule judges it as any line, and a line of one or two words, not a
 question, with nothing written for the name, is still not answered on the
 hearing alone (#7891: on lamp-52e6 on 19 Nov "Lamp?", heard at 0.917, its
@@ -888,7 +888,7 @@ A call written as words is kept nowhere, on either route
   lower-case reply with no closing id are said too.
 - The second route, a step's own word alone (`not_speech::step_word_alone`,
   `STEP_WORDS`: "Brighter.", "Dimmer.", "Warmer.", "Cooler.", "Louder.",
-  "Quieter.", lamp-actions' own words after a step; lamp-52e6, 3 Nov, the
+  "Quieter.", pai-actions' own words after a step; lamp-52e6, 3 Nov, the
   Core-verifier's run at 9582: 4 of 14 light and volume asks got only
   "Louder.", "Brighter." or "Cooler." with no call, the word copied from
   the thread's earlier turns, and nothing changed): a whole reply that is

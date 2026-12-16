@@ -295,6 +295,14 @@ check "--only HW: unknown leg names are refused" sh -c '! python3 "$0/work-recor
 for leg in L3 L5 HA; do check "--only $leg: refused (out of scope)" sh -c '! python3 "$0/work-records-row.py" dry-q --only "$1" >/dev/null 2>&1' "$HERE" "$leg"; done
 check "--skip-make and --ask-leg: refused" sh -c '! python3 "$0/work-records-row.py" dry-q --skip-make >/dev/null 2>&1 && ! python3 "$0/work-records-row.py" dry-q --ask-leg >/dev/null 2>&1' "$HERE"
 
+# An update during a measurement invalidates it under either product layout.
+check "round journal covers both installed trees" python3 -c '
+import runpy, sys
+line = runpy.run_path(sys.argv[1])["ROUND_LINE"]
+assert all(line.search("installed /opt/" + root + "/voice/current") for root in ("pai", "lampOS"))
+assert not line.search("installed /opt/paid/voice/current")
+' "$HERE/work-records-row.py"
+
 # 19. The running binaries read before and after every leg (/proc/<MainPID>/exe): either not the installed
 # test build's, the leg is VOID, never PASS or FAIL, and the run stops for the put-back. Fake data first.
 bc() { python3 -c "

@@ -666,7 +666,9 @@ mod tests {
     use super::*;
     use pai_msgs::harness_hold::harness_hold;
 
-    /// lamp-update's `ExecStart` on a product lamp, the stable feed.
+    // Keep the installed updater executable and key paths across rollback.
+    // Older units still use these GitHub feeds instead of the product CDN.
+    /// Stable feed on an earlier product unit.
     const STABLE_LINE: &str = "/opt/lampOS/update/current/lamp-update serve --channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on";
     /// The same on a dev or beta lamp, the pai-voice feed: the canary.
     const CANARY_LINE: &str = "/opt/lampOS/update/current/lamp-update serve --channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on";
@@ -1165,7 +1167,11 @@ mod tests {
     /// pinned, from an unpinned launcher or a pinned one.
     #[test]
     fn stable_and_an_unknown_feed_keep_the_hold_in_every_writer() {
-        for exec in [Some(STABLE_LINE), Some(OTHER_LINE), None] {
+        let installed = include_str!("../../../deploy/product/lamp-update.service")
+            .lines()
+            .find_map(|line| line.strip_prefix("ExecStart="))
+            .unwrap();
+        for exec in [Some(installed), Some(STABLE_LINE), Some(OTHER_LINE), None] {
             let hold = harness_hold(exec);
             assert_eq!(hold, HarnessHold::Held, "{exec:?}");
             for launcher in [UNPINNED, PINNED] {

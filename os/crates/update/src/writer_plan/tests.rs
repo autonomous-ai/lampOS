@@ -530,7 +530,9 @@ fn unsupported_effects_refuse_even_when_selected_settings_would_be_noops() {
                 sha256: manifest::sha256_hex(b"same"),
                 shipped: vec![manifest::sha256_hex(b"same")],
             }),
-            5 => f.manifest.reset_plan = Some(Box::new(Setting::new(manifest::RESET_PLAN, "{}"))),
+            5 => {
+                f.manifest.reset_plan = Some(Box::new(Setting::new(crate::apply::OLD_RESET, "{}")))
+            }
             6 | 7 => {
                 let path = if which == 6 {
                     "/etc/tmpfiles.d/lampos.conf"

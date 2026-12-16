@@ -1,5 +1,7 @@
 # The second voice route
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 `crates/voice/src/second_config.rs`, `crates/voice/src/second_provider.rs`
 and `second_provider/{net,services,worker}.rs`; the switch in
 `crates/voice/src/coordinator/second.rs`. Issue
@@ -335,7 +337,7 @@ language through one helper (`language::hearing_config_from_env`).
 As V1's HAL speaks them (`hal/drivers/voice/stt/*`, `hal/drivers/voice/tts/*`).
 Every connect, TLS included, is bounded at 10 s; a streamed response that
 says nothing more for 30 s is a timeout. TLS is rustls with the `ring`
-provider and the webpki roots, as `lamp-gemini` has it.
+provider and the webpki roots, as `pai-gemini` has it.
 
 A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
 (V1's `_ensure_openai_v1`); any other is used as it is, less a trailing `/`.
@@ -932,7 +934,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
     `search_extra` added). Ready for Exa, whose key the lamp does not have.
 
   DeepSeek's runs on every product lamp (`PAI_SECOND_SEARCH=deepseek` in
-  `deploy/product/lamp-voice.service`): on lamp-4ace from 19 Oct (#1712's
+  `deploy/product/pai-voice.service`): on lamp-4ace from 19 Oct (#1712's
   last-season Formula One answer, which led to the dated query) and on
   lamp-29e7 on 30 Oct, where its `web_search` and `fetch_page` gave the
   searched $399 of Migrate's finding 5 (the price rules above).
@@ -1230,7 +1232,7 @@ order is kept. A written turn is the same from the chat on.
     switch. A timer or reminder refused because the line gave no length or
     time (`PAI_TIMER_ASKS_HOW_LONG`, #8182) is such a refused call: the
     model's round asks "For how long?" and nothing says "Timer set."
-    ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-lamp_timer_asks_how_long)).
+    ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-pai_timer_asks_how_long)).
 
   **Tried and dropped: the model's words with the call.** The switch first
   also asked the model to say its few words in the same reply as the call.
@@ -2401,7 +2403,7 @@ order is kept. A written turn is the same from the chat on.
     skill an earlier line asked for by voice is still being made or its
     line is still to be said, for at most `make_skill_local::longest_make`
     (2 minutes; 12 minutes 30 s with the lamp's agent's make,
-    `LAMP_MAKE_SKILL_AGENT`) after its call (`Shared::quiet_for_a_make`, lamp-9adf, 11
+    `PAI_MAKE_SKILL_AGENT`) after its call (`Shared::quiet_for_a_make`, lamp-9adf, 11
     Nov; skills.md, "A cut while it is made"). Then the lamp stays quiet.
     With `PAI_SAID_TO_ME` the
     question is asked only when a face was seen speaking through the cut;
@@ -3253,7 +3255,7 @@ A line held back or declined before any call has none.
   - At the turn's end they go to pai-peek's words socket,
     `/run/pai-peek/words.sock`, only if monitor mode is still on, read
     again, and only to a listener the kernel names `pai-peek.service` as
-    `lampos` (`pai_ipc::monitor`). Monitor mode ended mid-turn stops them.
+    `pai` (`pai_ipc::monitor`). Monitor mode ended mid-turn stops them.
   - Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung pai-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`).
 - **The Gemini Live route** has no exchange: it asks no chat model the
   lamp can read. Its words heard and said are on `voice/heard` and
@@ -3435,7 +3437,7 @@ and its authority kept fresh during the rest of startup.
 
 The owner, 19 October: Gemini Live is expensive; this route is cheaper and
 slower; test it alone and compare the two routes' latency, an A/B on
-lamp-4ace. `LAMP_VOICE_ROUTE`, in the voice service's environment, picks the
+lamp-4ace. `PAI_VOICE_ROUTE`, in the voice service's environment, picks the
 lamp's voice (`coordinator/second.rs`, `routes`):
 
 - **Unset, empty or `gemini`:** Gemini Live, with this route standing by
@@ -3451,8 +3453,8 @@ lamp's voice (`coordinator/second.rs`, `routes`):
   (`pai-voice directed`) has no second route, and refuses `second`.
 
 **The lamps' voice since 19 October** (the owner, #1712). The product unit
-(`deploy/product/lamp-voice.service`), lamp-52e6's, the repo's lamp-4ace
-unit and the attended pilot set `LAMP_VOICE_ROUTE=second`, as lamp-4ace runs
+(`deploy/product/pai-voice.service`), lamp-52e6's, the repo's lamp-4ace
+unit and the attended pilot set `PAI_VOICE_ROUTE=second`, as lamp-4ace runs
 it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=deepseek`, `PAI_SECOND_SEARCH=deepseek`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
@@ -4044,7 +4046,7 @@ after a take-over, but now for every turn:
   follow-up as well as the office talk, so the cost is measured, not only
   the talk held. With or without `PAI_SPOKEN_TO`
   (`Attention::played_only_as_going_on`): it first read a mark only
-  `LAMP_SPOKEN_TO` sets, and lamp-52e6 and lamp-4ace run without it.
+  `PAI_SPOKEN_TO` sets, and lamp-52e6 and lamp-4ace run without it.
   **A line turned to someone else** (`PAI_TURNED_AWAY=on`,
   `crate::turned_away`, #3882): in a busy room, a line let out only as the
   conversation going on, answering no question of the lamp's, is held when
@@ -4899,7 +4901,7 @@ after a take-over, but now for every turn:
   track's lines answered none, first audio on tool turns before and after).
 - **A follow-up no face was seen speaking renews the call too, with
   `PAI_BUSY_NO_FACE_RENEWS=on`** (on in the product, off unless set elsewhere, needs
-  `LAMP_BUSY_FOLLOW_UP_RENEWS=on`, #7332). On lamp-74ff on 17 Nov (13706,
+  `PAI_BUSY_FOLLOW_UP_RENEWS=on`, #7332). On lamp-74ff on 17 Nov (13706,
   the renewal on), in a busy room, the owner's r47 to r49 were a
   back-and-forth with the lamp, each cut by the next, r49 declined
   (`not_for_me`); no face was seen speaking any of them, so none renewed
@@ -5577,7 +5579,7 @@ after a take-over, but now for every turn:
     made, so its history can't be put right this way.
 - **The name in the room's sound needs a second sign**
   (`PAI_NAME_SECOND_SIGN=on`, the first builder at 21:03 on #1722).
-  On lamp-4ace on 2026-10-20 at 18:16, 18:17 and 18:20 a `lamp-name`
+  On lamp-4ace on 2026-10-20 at 18:16, 18:17 and 18:20 a `pai-name`
   hearing of 0.9 (office talk is heard as the name up to 0.997) let a line
   out as "its name was heard in the room's sound", and the lines after it
   out as the conversation going on. With the switch,
@@ -5834,7 +5836,7 @@ after a take-over, but now for every turn:
     Reviewer-lead's P1 on #8781). The switch only adds drops: a hearing past
     the 2.5 s, a greeting whose words don't name the lamp heard under 0.95,
     a line opening with the name itself heard under 0.95 (a bare "Lamp, …":
-    `lamp-name`, trained on "Hey Lamp", heard nothing of one on lamp-74ff on
+    `pai-name`, trained on "Hey Lamp", heard nothing of one on lamp-74ff on
     26 Nov), and "OK Lamp". At 0.95 or more by its start, a line opening with
     the name itself is "Hey Lamp" with its greeting lost (`opens_with_the_name`),
     kept as one: at 803ab07fbb lamp-74ff dropped "Lamp, how far is it from
@@ -6040,7 +6042,7 @@ after a take-over, but now for every turn:
     `with_short_replies_carry_a_word_or_two_in_the_conversation_is_not_held`.
     Not yet played on a lamp.
 - **A hearing of the name stays with its own line**
-  (`LAMP_NAME_STAYS_IN_ITS_LINE=on`, on in the product unit). On lamp-4ace on
+  (`PAI_NAME_STAYS_IN_ITS_LINE=on`, on in the product unit). On lamp-4ace on
   2026-10-26 at 06:21 (build 6919, the busy scene played) `pai-name` heard
   the name at 0.92 near the end of "Can you pass me the charger? The white
   one.", which has no name in it; that line played this ten times in 21. The
@@ -6090,7 +6092,7 @@ after a take-over, but now for every turn:
   `called::BEFORE_US` before the line to `NAME_STARTS_WITHIN_US`, 1 s, into
   it; or its words open with "Lamp" or "Lamb" set off as a call, after a
   greeting or before a pause, `attention::begins_with_the_name`, since on
-  lamp-52e6 `lamp-name` heard none of three such lines; never a stand-in
+  lamp-52e6 `pai-name` heard none of three such lines; never a stand-in
   such as "man", "plan" or "mom", and not "Lamp is broken, …") and the
   eyes' newest fresh look has a face turned to the lamp (the rule's
   `turned`, not any face in view). The face is what tells a call from
@@ -6222,7 +6224,7 @@ after a take-over, but now for every turn:
   lamp. Lamp, fix it" is fine; "…the lamp is on. Lamp is on, turn it off")
   needs the name heard or a face then. The Live route is unchanged.
 - **A line is answered when it was said to the lamp** (`PAI_SAID_TO_ME=on`,
-  #7442; needs `LAMP_EYES_SPEAKING`). On lamp-74ff on 17 Nov lip smacks,
+  #7442; needs `PAI_EYES_SPEAKING`). On lamp-74ff on 17 Nov lip smacks,
   heard as 1 to 3 words while the owner faced the lamp, were answered as
   `someone is turned to the lamp` though `no face was seen speaking it`. One predicate,
   `said_to_me::judge`, read first in `worker::Heeding::not_said_to_me`:
@@ -8196,7 +8198,7 @@ place it used (#4337).
 `https://campaign-api.autonomous.ai/api/v1/ai/v1/google-search/v1beta`
 (V1's path, `hal/drivers/voice/tts/gemini.py`), with the relay's key in
 `x-goog-api-key` as this route sends it: then `gemini.key` is the relay's
-key (on lamp-4ace `LoadCredential=gemini.key:/etc/lampOS/voice/second-llm.key`),
+key (on lamp-4ace `LoadCredential=gemini.key:/etc/pai/voice/second-llm.key`),
 never a Google key. From lamp-4ace on 19 October at 12:1x (the first
 builder, an 82-character sentence, 3 runs each, all HTTP 200 with
 `audio/l16; rate=24000`): `gemini-3.8-flash-lite-tts` first audio 840,
@@ -9372,7 +9374,7 @@ Reported by the builders:
   sound, but pai-name heard the name in it at 0.917: judged as a line
   (#7891)" (lamp-52e6, 19 Nov: "Lamp?", its word back not the name, was
   held so). One begun over the lamp's voice or in its tail stays held:
-  on lamp-4ace lamp-name heard the lamp's own reply at 0.990 (#7994). The worker reads
+  on lamp-4ace pai-name heard the lamp's own reply at 0.990 (#7994). The worker reads
   hearings from `name/heard` whenever it has a bus (`second_provider::wordless_call`).
   Tests in `second_provider/tests/short_sound_name.rs`.
 - **The rule for whom it answers, and the head's taps:** with

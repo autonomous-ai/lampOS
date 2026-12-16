@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject new LAMP_* behaviour switches in the proposed tree (#10584)."""
+"""Reject new PAI_* and LAMP_* behaviour switches in the proposed tree (#10584)."""
 import re
 import subprocess
 import sys
@@ -12,7 +12,10 @@ def workspace(ref):
 
 
 
-KEY = r"LAMP_[A-Z0-9_]+"
+# The fallback is still executable, so a switch under either spelling counts.
+# git grep uses extended POSIX regex, while the Python patterns capture the whole key.
+GIT_KEY = r"(PAI|LAMP)_[A-Z0-9_]+"
+KEY = r"(?:PAI|LAMP)_[A-Z0-9_]+"
 # Injected getters often take a constant declared in another module. Count
 # literal keys at their definition, independent of what the getter is called.
 LITERAL = re.compile(r"""["'](""" + KEY + r""")["']""")
@@ -27,7 +30,7 @@ def sources(ref):
     root = workspace(ref)
     roots = [f"{root}/{part}" for part in ("crates", "deploy/product", "deploy/units")]
     result = subprocess.run(
-        ["git", "grep", "-lIzE", KEY, ref, "--", *roots], stdout=subprocess.PIPE,
+        ["git", "grep", "-lIzE", GIT_KEY, ref, "--", *roots], stdout=subprocess.PIPE,
     )
     if result.returncode not in (0, 1):  # 1 means an empty set
         result.check_returncode()
@@ -72,7 +75,7 @@ def product_lines(source):
         if previous == "#[cfg(test)]" and re.fullmatch(r"mod \w+ \{", stripped):
             test_indent = text[:len(text) - len(stripped)]
         previous = stripped
-        if "LAMP_" in text and not stripped.startswith(("//", "/*", "*", "#", ";")):
+        if ("PAI_" in text or "LAMP_" in text) and not stripped.startswith(("//", "/*", "*", "#", ";")):
             yield number, re.split(r"\s+(?://|#)\s*", text)[0]
 
 
@@ -138,12 +141,18 @@ def argument_is_bool(source, start, end):
 def check(base, head):
     before = inventory(base)
     after = inventory(head)
-    added = sorted(after.keys() - before.keys())
+    # Match the installed rename in one direction only. The updater keeps
+    # its namespace. The cloud's UPDATE_NOW and voice's UPDATE_AUTO_SAY
+    # are product settings despite sharing that prefix.
+    migrated = {"PAI_" + name[len("LAMP_"):] for name in before
+                if name.startswith("LAMP_") and
+                (not name.startswith("LAMP_UPDATE_") or name in {"LAMP_UPDATE_NOW", "LAMP_UPDATE_AUTO_SAY"})}
+    added = sorted(after.keys() - before.keys() - migrated)
     for name in added:
         path, line = after[name]
         print(f"{path}:{line}: new switch {name}. Remove the flag. "
               "Document a genuine value in docs/switches.md as a setting.")
-    print(f"New LAMP_* switches: {len(added)}")
+    print(f"New PAI_* or LAMP_* switches: {len(added)}")
     return int(bool(added))
 
 

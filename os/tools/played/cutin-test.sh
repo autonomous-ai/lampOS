@@ -13,7 +13,7 @@ cat >"$T/lamp_ssh" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_DIR/calls"
 case "$*" in
-  *"systemctl show"*) printf 'ActiveState=active\nEnvironment=PAI_STOP_WORDS=heard %s\nExecStart={ path=/opt/pai/voice/current/pai-voice ; argv[]=/opt/pai/voice/current/pai-voice serve --turn-taking %s ; }\n' "${FAKE_ENV:-}" "$FAKE_TT" ;;
+  *"systemctl show"*"pai-voice"*) printf 'ActiveState=active\nEnvironment=PAI_STOP_WORDS=heard PAI_API_KEY=private %s\nExecStart={ path=/opt/pai/voice/current/pai-voice ; argv[]=/opt/pai/voice/current/pai-voice serve --turn-taking %s ; }\n' "${FAKE_ENV:-}" "$FAKE_TT" ;;
   *sha256sum*) echo "0123456789abcdef0123  /opt/pai/voice/current/pai-voice" ;;
   *"tee "*) echo on >"$FAKE_DIR/dropin" ;;
   *"rm -f "*) rm -f "$FAKE_DIR/dropin"; echo removed >>"$FAKE_DIR/put-back"; [[ -z ${FAKE_RESTORE_FAIL:-} ]] || exit 1 ;;
@@ -140,11 +140,12 @@ run normal 0 \
 [[ -s $T/out/scenarios/cutin-normal.txt ]] || { echo "FAIL normal: no report file"; fail=1; }
 
 # A switch for the run rides on a /run drop-in, removed once at the end.
+if grep -q 'PAI_API_KEY' <<<"$out"; then echo 'FAIL: reported a key'; fail=1; fi
 CUTIN_ENV="PAI_TEST_CUTIN=on" run switched 0 'pai-voice restarted with PAI_TEST_CUTIN=on' \
   'drop-in removed, pai-voice restarted without it'
 grep -qF 'Environment=PAI_TEST_CUTIN=on' "$T/d/calls" || { echo "FAIL switched: the drop-in never put on"; fail=1; }
 [[ $(grep -c removed "$T/d/put-back") == 1 ]] || { echo "FAIL switched: not put back exactly once"; fail=1; }
-CUTIN_ENV="rm -rf" run bad-env 2 "is not PAI_NAME=value"
+CUTIN_ENV="rm -rf" run bad-env 2 "is not LAMP_NAME=value or PAI_NAME=value"
 
 # A failed scene or journal read is not a clean measurement: the run exits 1, and still takes the drop-in off.
 CUTIN_ENV="PAI_TEST_CUTIN=on" FAKE_SCENE_FAIL=1 run scene-fail 1 \

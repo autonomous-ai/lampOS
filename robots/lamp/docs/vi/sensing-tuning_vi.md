@@ -1,9 +1,11 @@
 # Hướng dẫn tinh chỉnh ngưỡng Sensing
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Cách tinh chỉnh các ngưỡng sensing của Lamp trên phần cứng thật.
 Mọi hằng số nằm trong `hal/config.py` và `hal/drivers/voice/_internal/config.py`.
 
-> Bản tiếng Anh: [sensing-tuning.md](../sensing-tuning.md). Kiến trúc SER: [speech-emotion_vi.md](../../../../docs/vi/speech-emotion_vi.md).
+> Bản tiếng Anh: [sensing-tuning.md](../sensing-tuning.md). Kiến trúc SER: [speech-emotion_vi.md](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/speech-emotion_vi.md).
 
 ## Xem log
 
@@ -348,7 +350,7 @@ Per-face motion mở WS session riêng cho từng khuôn mặt và chạy action
 
 ## Speech Emotion Recognition (SER)
 
-**File:** `hal/config.py`, `hal/drivers/voice/voice_service.py` (`_submit_speech_emotion_from_session`, `_identify_and_decorate`, `_session_wav_for_ser`) — xem thêm [speech-emotion_vi.md](../../../../docs/vi/speech-emotion_vi.md) cho toàn bộ kiến trúc. **Tiếng Anh:** [sensing-tuning.md](../sensing-tuning.md) (phần SER), [speech-emotion.md](../../../../docs/speech-emotion.md).
+**File:** `hal/config.py`, `hal/drivers/voice/voice_service.py` (`_submit_speech_emotion_from_session`, `_identify_and_decorate`, `_session_wav_for_ser`) — xem thêm [speech-emotion_vi.md](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/speech-emotion_vi.md) cho toàn bộ kiến trúc. **Tiếng Anh:** [sensing-tuning.md](../sensing-tuning.md) (phần SER), [speech-emotion.md](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/speech-emotion.md).
 
 **Tích hợp voice (cuối phiên mic, độc lập transcript):** trong khối `finally` của mọi phiên mic (VAD trigger → ~2.5 giây im lặng), `_stream_session` `_identify_and_decorate(final_text, audio_buffer)` chạy **đúng 1 lần** để lấy đồng thời `final_msg` (cho Lamp POST khi STT có chữ) và `user_name` (cho SER submit). Sau đó gọi `_submit_speech_emotion_from_session(audio_buffer, user=...)` — chỉ build WAV và `SpeechEmotionService.submit`, không gọi speaker lần 2. Người không match / lỗi speaker vẫn enqueue SER dưới key dedup chung `unknown` nếu audio đủ dài.
 

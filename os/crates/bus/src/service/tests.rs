@@ -350,3 +350,39 @@ fn only_discoverable_service_pairs_are_declared() {
         );
     }
 }
+
+#[test]
+fn legacy_private_service_stems_share_the_native_declarations() {
+    let legacy = "lamp_msgs/Recall";
+    for (server, client) in [(legacy, TY), (TY, legacy)] {
+        let root = Root::new();
+        let client = Client::new_private(&root.0, NAME, client, "voice").unwrap();
+        let mut server = Server::bind_private_for_test(
+            &root.0,
+            NAME,
+            server,
+            "memory",
+            ALLOWED,
+            Caller {
+                uid: 0,
+                pid: 1,
+                unit: Some(UNIT.into()),
+            },
+        )
+        .unwrap();
+        let task = call(client, "mixed");
+        let req = server.recv(WAIT).unwrap().unwrap();
+        server.reply(req, Ok(json!("answer"))).unwrap();
+        assert_eq!(task.join().unwrap().unwrap(), json!("answer"));
+        for (topic, ty) in [
+            ("request", "pai_msgs/RecallRequest"),
+            ("reply", "pai_msgs/RecallReply"),
+            ("done", "pai_msgs/ServiceDone"),
+        ] {
+            assert_eq!(
+                root.0.declaration(&format!("{NAME}/{topic}")).unwrap(),
+                Some(Declaration::new(ty, 1, Kind::Event))
+            );
+        }
+    }
+}

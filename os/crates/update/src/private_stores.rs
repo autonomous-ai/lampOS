@@ -115,6 +115,18 @@ pub fn valid_pair(old: &str, new: &str) -> bool {
         })
 }
 
+/// Reset can be interrupted with a partially erased database. Only inspect
+/// path components here, never parse records that are being retired.
+pub(crate) fn remaining_originals(root: &Path) -> Result<Vec<String>, String> {
+    let mut remaining = Vec::new();
+    for (old, _) in candidates(root, false)? {
+        if present(&root.join(&old))? {
+            remaining.push(old);
+        }
+    }
+    Ok(remaining)
+}
+
 // DynamicUser exposes a public symlink. Only copy the real private state.
 // The service manager recreates the public alias after the switch.
 fn candidates(root: &Path, renamed: bool) -> Result<Vec<(String, String)>, String> {

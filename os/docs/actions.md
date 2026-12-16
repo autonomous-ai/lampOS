@@ -38,7 +38,7 @@ leaves the call it was in unanswered, and the voice tells its model so.
 
 With `--bus-root`, the same executive also answers the private bus service
 `actions/call` (`pai_msgs/ActionsCall`). Voice (root), control, skills and
-cloud (lampos) can send the JSON object they would write to `call.sock`.
+cloud (pai) can send the JSON object they would write to `call.sock`.
 The reply body is the same object, including `ok: false` on refusal. Both
 paths take turns on one executive, with one mixer and the same output caps.
 Reuse the same `call_id` when retrying a bus call. Only the receipt on
@@ -128,7 +128,7 @@ no length it sets nothing and asks only "For how long?", and `set_reminder`'s
 the same with "What time?" (`schedule::asking_how_long`), and that a question
 about what it is for is asked only as "What's the timer for?" or "What should
 I remind you about?"; the voice's second
-route refuses such a call by the heard line ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-lamp_timer_asks_how_long)).
+route refuses such a call by the heard line ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-pai_timer_asks_how_long)).
 
 Labels contain 1–300 UTF-8 bytes, nonblank, with no control characters.
 Durations are 1–31,536,000 seconds. Time is exactly `00:00` through `23:59`.

@@ -1,6 +1,6 @@
 # Historical privacy recording
 
-`lamp-bus record-privacy DIR --seconds S [--max-mb N]` is an explicit, recording-only command. It subscribes only to `voice/privacy` as `privacy_record`, expecting `lamp_msgs/MicrophonePrivacy`. Ordinary `record`, live `recv` and `recv_with_deadline` keep their expiry policy. Historical rows never grant or extend live microphone permission.
+`pai-bus record-privacy DIR --seconds S [--max-mb N]` is an explicit, recording-only command. It subscribes only to `voice/privacy` as `privacy_record`, expecting `pai_msgs/MicrophonePrivacy`. Ordinary `record`, live `recv` and `recv_with_deadline` keep their expiry policy. Historical rows never grant or extend live microphone permission.
 
 `S` is a required integer from 1 to 21600. `N` is an integer from 1 to 2048, default 64, in MiB. `DIR` must not exist; its parent must exist. Files use mode0600 and directory0700. No append, replay, audio or journal capture is involved. The command exits0 only with a locally complete final receipt; malformed/unknown evidence, actual gaps, output cap and errors fail. This is not an arm-qualification verdict.
 

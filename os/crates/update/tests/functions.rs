@@ -10,15 +10,15 @@
 //! product's count is pinned here, worked out by each part's own code: the
 //! voice's own from the product voice unit's environment, the actions
 //! part's whole catalog (its sound, its light and Schedule's), and the tools
-//! of `install::PRODUCT_SKILLS` as install writes them and `lamp-skills`
+//! of `install::PRODUCT_SKILLS` as install writes them and `pai-skills`
 //! writes their tools (those of `install::PRODUCT_SKILLS_OFF` are off).
 use pai_update::install;
 use std::process::Command;
 
 const VOICE: &str = include_str!("../../../deploy/product/pai-voice.service");
 /// Set only for the run in a process of its own: the folder of the
-/// catalogs it reads, there as the product's `LAMP_ACTIONS_DIR`.
-const CATALOGS: &str = "LAMP_TEST_PRODUCT_CATALOGS";
+/// catalogs it reads, there as the product's `PAI_ACTIONS_DIR`.
+const CATALOGS: &str = "PAI_TEST_PRODUCT_CATALOGS";
 /// The test run in a process of its own.
 const VOICE_SIDE: &str = "the_product_voice_s_functions_in_a_process_of_their_own";
 /// How that process says each function a Live session is given, and each
@@ -32,7 +32,7 @@ const LIVE_REFUSED: &str = "live refused: ";
 /// Each function a chat request of the product's voice route is given.
 const CHAT: &str = "chat: ";
 /// Each skill a chat request reaches through `use_skill`
-/// (`LAMP_USE_SKILL=on` in the product since #2826), by its own name.
+/// (`PAI_USE_SKILL=on` in the product since #2826), by its own name.
 const REACHED: &str = "reached: ";
 /// Each skill whose line `use_skill`'s section does not tell whole
 /// (shortened, named alone or left out) past its bound
@@ -51,46 +51,46 @@ const UNPLUG: &str = "unplug: ";
 /// link counts them (#8002: with the make flow's switches on, the product's
 /// `make_skill` came to 4,174 bytes and the link left it out).
 const PARAMETER_BYTES: &str = "parameter bytes: ";
-/// `lamp-services`' tools folder in the catalogs' folder: on a lamp it is
-/// `pai_voice::services::FOLDER`, and the product's `LAMP_SERVICES=on`
+/// `pai-services`' tools folder in the catalogs' folder: on a lamp it is
+/// `pai_voice::services::FOLDER`, and the product's `PAI_SERVICES=on`
 /// tells its three functions (#7433: without it this run counted three
 /// fewer than a lamp's voice tells).
 const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
-/// product's route (`LAMP_VOICE_ROUTE=second`, bound
+/// product's route (`PAI_VOICE_ROUTE=second`, bound
 /// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 36 (the
 /// voice asked out loud's `change_voice` beside it, #10737, with
-/// `LAMP_CHOSEN_VOICE` on in the product; before it 35: the language asked out loud's `change_language`
+/// `PAI_CHOSEN_VOICE` on in the product; before it 35: the language asked out loud's `change_language`
 /// since #10737, declared wherever root's change helper's socket is, a
 /// set-up lamp; before it 34:
 /// the desk
-/// time's `desk_time` since `LAMP_DESK_TIME` is on in the product, #7694,
+/// time's `desk_time` since `PAI_DESK_TIME` is on in the product, #7694,
 /// and before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
 /// `make_skill`'s parameters stay within
 /// `pai_voice::make_skill_local::PRODUCT_MOST_PARAMETERS_BYTES`; before
 /// it 32: seen activity's `look_at_my_desk` and `stop_looking_at_my_desk`,
 /// #6543, its
-/// `offer_desk_noticing` not, `LAMP_SEEN_VOICE_OFFER` being off in the
-/// product, and before them 30: lamp-services'
+/// `offer_desk_noticing` not, `PAI_SEEN_VOICE_OFFER` being off in the
+/// product, and before them 30: pai-services'
 /// `services_connected`, `service_read` and `service_write` since
-/// `LAMP_SERVICES` is on in the product, and before them 27, with
+/// `PAI_SERVICES` is on in the product, and before them 27, with
 /// onboarding's two and memory's `forget_everything` since 25 Oct,
 /// reports' `reports_stop` and `reports_state` since #2862, a made
 /// skill's `make_skill` since fourteen-P15 (its `put_on_made_skill` gone
 /// since #5977: a made skill goes on as soon as it is kept), and
 /// the Harness sign-in's `sign_in_computer` and `sign_in_answer` since
-/// `LAMP_TASKS_SIGN_IN` is on in the product, #5198, a person's role's
-/// `set_role` and `end_role` since `LAMP_MEMORY_ROLE` is on in the
+/// `PAI_TASKS_SIGN_IN` is on in the product, #5198, a person's role's
+/// `set_role` and `end_role` since `PAI_MEMORY_ROLE` is on in the
 /// product, the memory owner's call of 9 Nov, and a face from a photo's
-/// `photo_face_yes` and `photo_face_no` since `LAMP_PHOTO_FACES` is on in
+/// `photo_face_yes` and `photo_face_no` since `PAI_PHOTO_FACES` is on in
 /// the product, #5750, and Harness's `harness_status` since
-/// `LAMP_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
-/// sleep's `go_to_sleep` since `LAMP_SLEEP_ASKED` is on in the product,
+/// `PAI_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
+/// sleep's `go_to_sleep` since `PAI_SLEEP_ASKED` is on in the product,
 /// #6853, and `stop_agent_task` since stopping work by voice is always on
 /// with the tasks part, #8995), the
 /// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
-/// skill's function (`LAMP_USE_SKILL=on` since #2826; Dance's `dance`,
+/// skill's function (`PAI_USE_SKILL=on` since #2826; Dance's `dance`,
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
 /// `light_show` since #5745, Light scenes' `light_scene` and Point the
@@ -120,7 +120,7 @@ fn voice_environment(unit: &str) -> Vec<(String, String)> {
 
 /// The voice's side, run in a process of its own by
 /// [`a_product_lamp_declares_every_function_it_has_within_the_bound`] with
-/// the product voice unit's environment and no other `LAMP_` setting, as
+/// the product voice unit's environment and no inherited `PAI_` or legacy `LAMP_` setting, as
 /// the voice's provider worker works it out: its flags from that
 /// environment, its memory started (the rules' functions are told only
 /// then), a Live session's functions, the product's second route's, and
@@ -133,7 +133,7 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
         return;
     }
     let mut flags = pai_voice::tools::arguments_from_environment();
-    // lamp-services' folder as a lamp has it, here beside the catalogs.
+    // pai-services' folder as a lamp has it, here beside the catalogs.
     if let Some(at) = flags
         .iter()
         .position(|flag| flag == pai_voice::services::FLAG)
@@ -183,8 +183,8 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     for why in refused {
         println!("{LIVE_REFUSED}{why}");
     }
-    // The product's route (LAMP_VOICE_ROUTE=second): its chat requests add
-    // the web search's functions, LAMP_SECOND_SEARCH=deepseek's two.
+    // The product's route (PAI_VOICE_ROUTE=second): its chat requests add
+    // the web search's functions, PAI_SECOND_SEARCH=deepseek's two.
     let mut search =
         match std::env::var(pai_voice::second_provider::worker::SEARCH_ENVIRONMENT).as_deref() {
             Ok("deepseek") => pai_voice::second_provider::net::search::Search::deepseek("test")
@@ -275,7 +275,7 @@ struct Product {
 fn product_with(extra: &[(&str, &str)]) -> Product {
     let folder = tempfile::tempdir().unwrap();
     // The actions part's catalog with all it offers: sound and light, both
-    // there, and Schedule's (the product's LAMP_SCHEDULE_TOOLS=on).
+    // there, and Schedule's (the product's PAI_SCHEDULE_TOOLS=on).
     let mut executive = pai_actions::catalog(true, true);
     executive.extend(pai_actions::schedule::catalog());
     std::fs::write(
@@ -283,11 +283,11 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
         pai_actions::catalog_file(&executive),
     )
     .unwrap();
-    // The skills' tools beside it, as `lamp-skills --tools-dir` writes them.
+    // The skills' tools beside it, as `pai-skills --tools-dir` writes them.
     // The skills as install writes them, so those it installs off are off.
     let installed = tempfile::tempdir().unwrap();
     for (path, text) in install::SETTINGS {
-        if let Some(file) = path.strip_prefix("/var/lib/lampOS/skills/") {
+        if let Some(file) = path.strip_prefix("/var/lib/pai/skills/") {
             let at = installed.path().join(file);
             std::fs::create_dir_all(at.parent().unwrap()).unwrap();
             std::fs::write(at, text).unwrap();
@@ -295,11 +295,11 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
     }
     let skills: Vec<pai_skills::Skill> = install::PRODUCT_SKILLS
         .iter()
-        // The product's skills set LAMP_UNPLUG=on (#5747), so the runtime
+        // The product's skills set PAI_UNPLUG=on (#5747), so the runtime
         // catalog keeps prepare-unplug, as this fixture does.
         .map(|name| pai_skills::load(&installed.path().join(name)).unwrap())
         .collect();
-    // lamp-services' catalog, as its folder lists it on a lamp: the voice
+    // pai-services' catalog, as its folder lists it on a lamp: the voice
     // takes only its three names from it.
     let services = folder.path().join(SERVICES);
     std::fs::create_dir(&services).unwrap();
@@ -325,12 +325,13 @@ fn product_with(extra: &[(&str, &str)]) -> Product {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command.args([VOICE_SIDE, "--exact", "--nocapture", "--test-threads=1"]);
     for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("LAMP_") {
+        let key = name.to_string_lossy();
+        if key.starts_with("PAI_") || key.starts_with("LAMP_") {
             command.env_remove(name);
         }
     }
     for (name, value) in voice_environment(VOICE) {
-        if name == "LAMP_ACTIONS_DIR" {
+        if name == "PAI_ACTIONS_DIR" {
             command.env(name, folder.path());
         } else {
             command.env(name, value);
@@ -455,7 +456,7 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
     );
     assert!(chat.len() <= pai_voice::second_provider::MAX_TOOLS);
     assert_eq!(lamps.len(), PRODUCT_FUNCTIONS, "{chat:?}");
-    // The product's voice has `LAMP_REPORTS=on` (#2862): the person can stop
+    // The product's voice has `PAI_REPORTS=on` (#2862): the person can stop
     // reports and ask about them on the product's route.
     for name in [
         pai_voice::reports_stop::NAME,
@@ -490,11 +491,11 @@ fn every_product_skill_s_line_is_whole_in_use_skill_s_section() {
 }
 
 /// Migrate's #4595, option (b) (the first builder, 22:1x on 30 Oct): a lamp
-/// with no `prepare_to_unplug` (`LAMP_UNPLUG` unset), told "I'm unplugging
-/// you", says to turn it off from the app first (`LAMP_SHUTDOWN` on, as in
+/// with no `prepare_to_unplug` (`PAI_UNPLUG` unset), told "I'm unplugging
+/// you", says to turn it off from the app first (`PAI_SHUTDOWN` on, as in
 /// the product since #3697), or with that switch off, that pulling the plug
 /// is the only way for now, naming no app. Since #5747 the product's skills
-/// set `LAMP_UNPLUG=on`, so a product lamp offers the tool and is told
+/// set `PAI_UNPLUG=on`, so a product lamp offers the tool and is told
 /// neither: it folds first.
 #[test]
 fn a_product_lamp_told_it_is_being_unplugged_folds_first() {
@@ -580,7 +581,7 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
     }
 }
 
-/// The reviewer's P3 on #1906: with `LAMP_REPORTS=on` the product voice
+/// The reviewer's P3 on #1906: with `PAI_REPORTS=on` the product voice
 /// declares its two reports functions too, `reports_stop` and
 /// `reports_state`, before the actions part's and the skills'. Then the
 /// voice's own 15, the actions part's 17 and Dance's are 33, and the chat
@@ -592,8 +593,8 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// line, and `dance` stays in both. Since the second route's own bound
 /// (22 Oct) its chat request leaves none of them out; a Live session still
 /// leaves out `reports_state`, and since the memory profile (#9933) its
-/// link refuses `recall` too, since `LAMP_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
-/// `remember` as well, and since `LAMP_MAKE_STANDING_TOLD` (#10046)
+/// link refuses `recall` too, since `PAI_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
+/// `remember` as well, and since `PAI_MAKE_STANDING_TOLD` (#10046)
 /// `make_skill`, each with the product unit's whole environment. Since #2826 Dance's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
@@ -649,13 +650,13 @@ fn with_reports_on_dance_stays_at_the_bound() {
     assert!(left_out.is_empty(), "left out by the link: {left_out:?}");
     // On a Live drop-in (not the product's route, #8785) Live's link refuses
     // recall, remember and make_skill: with the product's memory profile
-    // recall's description is 1,056 bytes (`LAMP_MEMORY_HITS_TOLD`'s
+    // recall's description is 1,056 bytes (`PAI_MEMORY_HITS_TOLD`'s
     // opening, `remember::recall_tool`, beside the span and `history`),
-    // remember's 1,097 (`LAMP_NEXT_WEEKDAY_NEXT_WEEK`'s
+    // remember's 1,097 (`PAI_NEXT_WEEKDAY_NEXT_WEEK`'s
     // `remember::on::NEXT_WEEK_DESCRIBED`, after `on::DESCRIBED`) and
     // make_skill's 2,225. Restoring skill questions (#10529) removes the
     // 93-byte immediate-action instruction and adds 23 bytes to explain
-    // script consent. The full unit environment includes `LAMP_MAKE_STANDING_TOLD`
+    // script consent. The full unit environment includes `PAI_MAKE_STANDING_TOLD`
     // (#10046), which the Live provider worker never receives. See
     // `a_standing_ask_told_make_skill_is_past_live_alone`.
     // All three exceed Live's 1,024-byte limit. The product's
@@ -696,7 +697,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
     );
 }
 
-/// #10046: `LAMP_MAKE_STANDING_TOLD` (on in the product) tells `make_skill`
+/// #10046: `PAI_MAKE_STANDING_TOLD` (on in the product) tells `make_skill`
 /// a standing ask past Live's 1,024 bytes. With the product unit's whole
 /// environment, as for recall, Live's link refuses it and never declares
 /// it: counted as Live-refused, not a product failure (the provider worker,
@@ -728,7 +729,7 @@ fn a_standing_ask_told_make_skill_is_past_live_alone() {
 /// declaration path, in a child so no test shares its environment.
 #[test]
 fn the_generic_voice_declares_the_clock_and_receives_time_and_session_context() {
-    const CHILD: &str = "LAMP_TEST_GENERIC_CLOCK";
+    const CHILD: &str = "PAI_TEST_GENERIC_CLOCK";
     const TEST: &str = "the_generic_voice_declares_the_clock_and_receives_time_and_session_context";
     if std::env::var_os(CHILD).is_some() {
         let flags = pai_voice::tools::arguments_from_environment();
@@ -761,7 +762,8 @@ fn the_generic_voice_declares_the_clock_and_receives_time_and_session_context() 
     let mut command = Command::new(std::env::current_exe().unwrap());
     command.args([TEST, "--exact", "--nocapture", "--test-threads=1"]);
     for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("LAMP_") {
+        let key = name.to_string_lossy();
+        if key.starts_with("PAI_") || key.starts_with("LAMP_") {
             command.env_remove(name);
         }
     }

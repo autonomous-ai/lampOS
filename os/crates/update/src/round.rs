@@ -565,6 +565,11 @@ pub fn round_with_result(
         *result = Some(run.record(&outcome));
         return outcome;
     }
+    if let Err(why) = crate::migration::admission::settled(&config.root) {
+        let outcome = Outcome::Refused(why.into());
+        *result = Some(run.record(&outcome));
+        return outcome;
+    }
     let developer = crate::developer::Paths::under(&config.root);
     if developer.installed() && developer.pending.exists() {
         let mut act = |args: &[&str]| match args {
@@ -818,6 +823,8 @@ impl Run<'_, '_> {
             // before, is put there by the same unit when it differs (#7415).
             Ok(false) => {
                 if crate::writer_swap::holds(&self.config.root, running.bytes())
+                    && (crate::sdk_tree::standalone(&self.config.root)
+                        || crate::sdk_tree::admitted(&self.config.root))
                     && !crate::sdk_tree::present(&self.config.root)
                 {
                     self.writer_op(crate::writer_swap::Op::Sdk, "it differs from this build's");
@@ -859,7 +866,14 @@ impl Run<'_, '_> {
         };
         let folder = self.records.folder().to_owned();
         let ran = crate::writer_swap::request(held, running.bytes(), op, records::unix_ms())
-            .and_then(|()| crate::writer_unit::run(&self.config.root, self.world.systemd));
+            .and_then(|()| {
+                if op == crate::writer_swap::Op::Sdk && crate::sdk_tree::admitted(&self.config.root)
+                {
+                    crate::sdk_unit::run(&self.config.root, self.world.systemd)
+                } else {
+                    crate::writer_unit::run(&self.config.root, self.world.systemd)
+                }
+            });
         let line = match (op, ran) {
             (crate::writer_swap::Op::PutBack, Ok(())) => {
                 format!(
@@ -881,13 +895,17 @@ impl Run<'_, '_> {
             {
                 format!(
                     "the build's lampos SDK is written at {} ({why})",
-                    crate::sdk_tree::DIR
+                    crate::sdk_tree::directory(&self.config.root)
                 )
             }
             (crate::writer_swap::Op::Sdk, Ok(())) => format!(
                 "{} ran, and the build's lampos SDK is still not at {}",
-                crate::writer_unit::UNIT,
-                crate::sdk_tree::DIR
+                if crate::sdk_tree::admitted(&self.config.root) {
+                    crate::sdk_unit::UNIT
+                } else {
+                    crate::writer_unit::UNIT
+                },
+                crate::sdk_tree::directory(&self.config.root)
             ),
             (crate::writer_swap::Op::Sdk, Err(error)) => {
                 crate::writer_swap::forget(&folder);
@@ -1096,23 +1114,29 @@ impl Run<'_, '_> {
         if let Err(outcome) = self.skills_still_load(&manifest, &changes, placing.as_ref()) {
             return outcome;
         }
-        if manifest.rollout_bps.is_some()
-            && let Err(why) = crate::rollout::authorize(
-                self.config,
-                self.records.folder(),
-                self.world.channel,
-                &self.envelope,
-            )
-        {
-            return Outcome::Refused(why.into());
-        }
         self.phase("switching");
         if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
+            if manifest.rollout_bps.is_some()
+                && let Err(why) = crate::rollout::authorize(
+                    self.config,
+                    self.records.folder(),
+                    self.world.channel,
+                    &self.envelope,
+                )
+            {
+                return Outcome::Refused(why.into());
+            }
             // Only the product skills change: lamp-skills reloads its
             // folder by itself, so nothing is restarted.
             return self.place_alone(&mut state, build, placing);
         }
-        self.switch(&mut state, build, changes, placing)
+        self.switch(
+            &mut state,
+            build,
+            changes,
+            placing,
+            manifest.rollout_bps.is_some(),
+        )
     }
 
     /// Each core skill's file put back over what the lamp did to it, said
@@ -1216,6 +1240,13 @@ impl Run<'_, '_> {
                 "the build is of channel {}, and this lamp follows {}",
                 manifest.channel, self.config.channel
             )));
+        }
+        if self.config.apply {
+            crate::migration::admission::ordinary(
+                &self.config.on(&self.config.units),
+                crate::rollout::renamed(&manifest),
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
         }
         self.verified = Some(manifest.sequence);
         self.seen = Some(manifest.clone());
@@ -1338,7 +1369,9 @@ impl Run<'_, '_> {
             .chain(
                 self.setting_writes
                     .iter()
-                    .filter(|path| *path != manifest::RESET_PLAN)
+                    .filter(|path| {
+                        *path != manifest::RESET_PLAN && *path != crate::apply::OLD_RESET
+                    })
                     .cloned(),
             )
             .collect();
@@ -1375,7 +1408,7 @@ impl Run<'_, '_> {
         if self
             .setting_writes
             .iter()
-            .any(|path| path == crate::head_touch::PINS)
+            .any(|path| crate::head_touch::is_pins(path))
             && crate::head_touch::active_pins(
                 &self.config.root,
                 &self.config.on(&self.config.units),
@@ -1383,10 +1416,14 @@ impl Run<'_, '_> {
             )
             .map_err(Outcome::Refused)?
             .as_deref()
-                == Some(crate::head_touch::PINS)
+            .is_some_and(crate::head_touch::is_pins)
             && !changes.iter().any(|change| {
-                change.unit == "lamp-controls.service"
-                    && models::reads(&change.after, crate::head_touch::PINS)
+                matches!(
+                    change.unit.as_str(),
+                    "lamp-controls.service" | "pai-controls.service"
+                ) && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                    .iter()
+                    .any(|path| models::reads(&change.after, path))
             })
         {
             return Err(Outcome::Refused(
@@ -1833,6 +1870,7 @@ impl Run<'_, '_> {
                     && !these.is_empty()
                     && let Some(newer) = manifest.settings.iter().find(|setting| {
                         setting.path == manifest::STORE_ENV
+                            || setting.path == "/etc/lampOS/skills/store.env"
                             || setting.path == manifest::MODELS_ENV
                             || setting.path == manifest::UPDATE_ENV
                     })
@@ -1871,11 +1909,11 @@ impl Run<'_, '_> {
             && manifest
                 .image
                 .iter()
-                .any(|file| manifest::JOURNAL_FILES.contains(&file.path.as_str()));
+                .any(|file| manifest::journal_file(&file.path));
         let others = manifest
             .image
             .iter()
-            .any(|file| !manifest::JOURNAL_FILES.contains(&file.path.as_str()));
+            .any(|file| !manifest::journal_file(&file.path));
         if !manifest.image.is_empty() && !self.config.image && (!journal_only || others) {
             self.say(&format!(
                 "build {}'s image files {}are not written: {}=on is not set",
@@ -1893,7 +1931,7 @@ impl Run<'_, '_> {
                 Ok(Some(variant)) => {
                     let (mut files, shipped) = image::for_variant(&manifest.image, &variant);
                     if journal_only {
-                        files.retain(|file| manifest::JOURNAL_FILES.contains(&file.path.as_str()));
+                        files.retain(|file| manifest::journal_file(&file.path));
                     }
                     apply::plan(
                         &self.config.root,
@@ -1993,15 +2031,14 @@ impl Run<'_, '_> {
             .as_ref()
             .and_then(|seen| seen.reset_plan.as_ref())
             .and_then(|plan| plan.sha256.clone());
-        if self
-            .setting_writes
-            .iter()
-            .any(|path| path == manifest::RESET_PLAN)
-            && state.settings.get(manifest::RESET_PLAN) != plan.as_ref()
-        {
+        if let Some(path) = self.setting_writes.iter().find(|path| {
+            matches!(
+                path.as_str(),
+                manifest::RESET_PLAN | crate::apply::OLD_RESET
+            ) && state.settings.get(*path) != plan.as_ref()
+        }) {
             self.say(&format!(
-                "{} was not written: this lamp's lamp-update-back is older than it, so install again",
-                manifest::RESET_PLAN
+                "{path} was not written: this lamp's lamp-update-back is older than it, so install again"
             ));
         }
     }
@@ -2044,20 +2081,21 @@ impl Run<'_, '_> {
         let wrote = op == apply::Op::Apply && !self.image_writes.is_empty();
         let image = wrote && self.config.image;
         let journal = wrote && !self.config.image;
+        let writer = apply::writer(&self.config.root, self.world.systemd)?;
         apply::stage_journal(&records, op, sequence, envelope, image, journal)
             .map_err(|error| format!("the settings cannot be staged: {error}"))?;
         self.world
             .systemd
-            .restart(apply::UNIT)
-            .map_err(|why| format!("{}: {why}", apply::UNIT))?;
+            .restart(writer)
+            .map_err(|why| format!("{}: {why}", writer))?;
         let mut state = self
             .records
             .state(self.world.say)
             .map_err(|error| format!("the state cannot be read: {error}"))?;
         let done = apply::merge_for(&records, &mut state, op, sequence)
-            .map_err(|error| format!("what {} did cannot be read: {error}", apply::UNIT))?;
+            .map_err(|error| format!("what {} did cannot be read: {error}", writer))?;
         if !done {
-            return Err(format!("{} did nothing (is it installed?)", apply::UNIT));
+            return Err(format!("{} did nothing (is it installed?)", writer));
         }
         self.records
             .save_state(&state)
@@ -2282,17 +2320,28 @@ impl Run<'_, '_> {
         if self.fetching.is_empty() {
             return Ok(());
         }
-        models::make_store(self.config)
-            .map_err(|error| Outcome::Failed(format!("{}: {error}", manifest::STORE)))?;
+        let path = &self.fetching[0].path;
+        let store = models::store_for(path);
+        if self
+            .fetching
+            .iter()
+            .any(|m| models::store_for(&m.path) != store)
+        {
+            return Err(Outcome::Refused("mixed model stores".into()));
+        }
+        models::make_store_for(self.config, path)
+            .map_err(|error| Outcome::Failed(format!("{store}: {error}")))?;
         let mut fetched = Vec::new();
         for model in self.fetching.clone() {
-            let at = self.config.on(&models::store_path(&model.sha256));
+            let at = self
+                .config
+                .on(&models::entry_path(&model.path, &model.sha256));
             match crate::install::fetch_model(self.world.channel, &model, &at) {
                 Ok(()) => {
                     self.say(&format!(
                         "fetched {} into {}",
                         model.path,
-                        models::store_path(&model.sha256)
+                        models::entry_path(&model.path, &model.sha256)
                     ));
                     fetched.push(at);
                 }
@@ -2301,7 +2350,7 @@ impl Run<'_, '_> {
                         let _ = fs::remove_file(at);
                     }
                     // Made for this round and empty: gone too.
-                    let _ = fs::remove_dir(self.config.on(manifest::STORE));
+                    let _ = fs::remove_dir(self.config.on(store));
                     return Err(match why {
                         Fetch::Unreachable(why) => Outcome::Unreachable(why),
                         why => Outcome::Refused(format!("{}: {why}", model.path)),
@@ -2364,9 +2413,10 @@ impl Run<'_, '_> {
                         .map_err(failed)?;
                 }
                 Source::Model { model, from } => {
-                    let from = from
-                        .clone()
-                        .unwrap_or_else(|| self.config.on(&models::store_path(&model.sha256)));
+                    let from = from.clone().unwrap_or_else(|| {
+                        self.config
+                            .on(&models::entry_path(&model.path, &model.sha256))
+                    });
                     if fs::hard_link(&from, &path).is_err() {
                         fs::copy(&from, &path).map_err(failed)?;
                         fs::File::open(&path)
@@ -2957,7 +3007,7 @@ impl Run<'_, '_> {
                 .and_then(|()| fs::remove_file(&path))
                 .map_err(|error| format!("{} cannot be moved aside: {error}", aside.path))?;
             self.say(&format!(
-                "{} is moved aside to {}, the build's lamp-body taking the servo's own acceleration cap (#7946)",
+                "{} is moved aside to {}, the build's pai-body taking the servo's own acceleration cap (#7946)",
                 aside.path,
                 kept.join(&name).display()
             ));
@@ -3095,6 +3145,7 @@ impl Run<'_, '_> {
         build: Build,
         changes: Vec<Change>,
         placing: Option<Placing>,
+        staged: bool,
     ) -> Outcome {
         // A walk begun while this round fetched or waited holds it too, at
         // any look of the wait, before anything is written (crate::walk).
@@ -3130,6 +3181,17 @@ impl Run<'_, '_> {
         };
         if let Err(why) = waited {
             return Outcome::NotQuiet(why);
+        }
+        // A pause or expiry during the quiet wait overrides earlier admission.
+        if staged
+            && let Err(why) = crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                &self.envelope,
+            )
+        {
+            return Outcome::Refused(why.into());
         }
         // A reset that began while the round fetched or waited holds it too,
         // before anything is written (crate::reset_hold, #6266).
@@ -3264,12 +3326,16 @@ impl Run<'_, '_> {
         // Head pins depend on the candidate units; other settings retain
         // their established apply-before-units ordering.
         let head_pins = changes.iter().any(|change| {
-            change.unit == "lamp-controls.service"
-                && models::reads(&change.after, crate::head_touch::PINS)
+            matches!(
+                change.unit.as_str(),
+                "lamp-controls.service" | "pai-controls.service"
+            ) && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                .iter()
+                .any(|path| models::reads(&change.after, path))
         }) && self
             .setting_writes
             .iter()
-            .any(|path| path == crate::head_touch::PINS);
+            .any(|path| crate::head_touch::is_pins(path));
         if head_pins && let Err(why) = self.write_changes(&changes) {
             return self.put_back(state, &build, &backs, None, why, String::new());
         }
@@ -3561,7 +3627,7 @@ impl Run<'_, '_> {
             done => return done,
         };
         self.say(&format!(
-            "lamp-body's restart was refused ({why}); tried once more after {} s, its let-go",
+            "pai-body's restart was refused ({why}); tried once more after {} s, its let-go",
             BODY_LET_GO.as_secs()
         ));
         self.listen(BODY_LET_GO);
@@ -3571,16 +3637,16 @@ impl Run<'_, '_> {
         // body down at start-limit-hit (Twelve's P1 on #7073). Cleared first,
         // the retry spends no more of it than a refused restart did before.
         if let Err(why) = self.world.systemd.reset_failed(unit) {
-            self.say(&format!("lamp-body's start count is not reset: {why}"));
+            self.say(&format!("pai-body's start count is not reset: {why}"));
         }
         match self.world.systemd.restart(unit) {
             Ok(()) => {
-                self.say("lamp-body's restart tried once more: it stands");
+                self.say("pai-body's restart tried once more: it stands");
                 Ok(())
             }
             Err(again) => {
                 self.say(&format!(
-                    "lamp-body's restart tried once more: refused again ({again})"
+                    "pai-body's restart tried once more: refused again ({again})"
                 ));
                 Err(format!("{why}; tried once more: {again}"))
             }
@@ -4150,7 +4216,9 @@ impl Run<'_, '_> {
             // Controls may have read the candidate pins after a reboot even
             // when its binary and unit never changed. Reload restored pins.
             let head_pins_to_restore = journal.settings
-                && models::reads(&text, crate::head_touch::PINS)
+                && [crate::head_touch::PINS, crate::head_touch::NEW_PINS]
+                    .iter()
+                    .any(|path| models::reads(&text, path))
                 && apply::wrote(self.records.folder(), journal.build.sequence);
             if now.is_ok_and(|now| now == text)
                 && link_as_was
@@ -4466,13 +4534,12 @@ impl Run<'_, '_> {
         state.made = left;
         // And whatever a model path links to now: state.json set aside as
         // unreadable names nothing, and a live link is never left dangling.
-        let mut kept: BTreeSet<String> = state
+        let kept: BTreeSet<String> = state
             .models
             .values()
             .chain(state.models_before.values())
             .cloned()
             .collect();
-        kept.extend(models::linked_now(self.config));
         for removed in models::prune(self.config, &kept) {
             match removed {
                 Ok(path) => self.say(&format!("removed {path}, which no kept build names")),
@@ -4577,7 +4644,7 @@ fn describe(
         lines.push(format!(
             "{}: -> {} (model)",
             placing.model.path,
-            models::store_path(&placing.model.sha256)
+            models::entry_path(&placing.model.path, &placing.model.sha256)
         ));
     }
     for model in fetching {
@@ -5338,7 +5405,7 @@ fn to_fetch(config: &Config, changes: &[Change], placings: &[models::Placing]) -
         .iter()
         .map(|placing| &placing.model)
         .chain(folder_models)
-        .filter(|model| !models::stored(config, &model.sha256))
+        .filter(|model| !models::stored_for(config, &model.path, &model.sha256))
         .filter(|model| seen.insert(model.sha256.clone()))
         .cloned()
         .collect()

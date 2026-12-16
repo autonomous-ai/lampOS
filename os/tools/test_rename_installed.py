@@ -13,6 +13,33 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_speaker_hotplug_uses_the_unit_shipped_in_both_images(self):
+        path = "robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules"
+        self.assertTrue(tool["selected"](path))
+        root = Path(__file__).resolve().parents[2]
+        current = (root / path).read_text()
+        unit = "pai-cmedia-speaker.service"
+        self.assertIn('ENV{SYSTEMD_WANTS}+="' + unit + '"', current)
+        old = current.replace(unit, "lamp-cmedia-speaker.service")
+        self.assertEqual(replay.rewrite(path, old), current)
+        self.assertEqual(replay.rewrite(path, current), current)
+        for variant in ("", "overrides/pro/"):
+            self.assertTrue((root / "robots/lamp" / variant / "rootfs/etc/systemd/system" / unit).is_file())
+
+    def test_helper_aliases_survive_replay(self):
+        for unit in ("pai-app@", "pai-app-net@"):
+            path = f"os/deploy/product/{unit}.service"
+            source = (tool["ROOT"] / path).read_text()
+            self.assertIn("BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps", source)
+            self.assertIn(" LAMP_APP_SOCKET=/run/pai-apps/apps.sock", source)
+            self.assertEqual(replay.rewrite(path, source), source)
+        for launcher in ("gateway", "skill_run"):
+            path = f"os/crates/tasks/src/{launcher}.rs"
+            source = (tool["ROOT"] / path).read_text()
+            for key in ("CONTROL_TOKEN", "CONTROL_SOCKET"):
+                self.assertIn(f"LAMP_{key}=$PAI_{key}", source)
+            self.assertEqual(replay.rewrite(path, source), source)
+
     def test_agent_generators_keep_old_bytes_and_updater_switches(self):
         for agent in ("codex", "claude"):
             path = f"os/crates/update/src/{agent}_install.rs"
@@ -23,6 +50,16 @@ class Rewrite(unittest.TestCase):
             expected = f"{switch} {legacy} /usr/local/lib/pai/{agent}-ns PAI_CONTROL_TOKEN"
             self.assertEqual(replay.rewrite(path, source), expected)
             self.assertEqual(replay.rewrite(path, expected), expected)
+
+    def test_task_guide_and_previous_forwarder_key(self):
+        guide = "os/crates/tasks/src/skill_make_guide.md"
+        self.assertTrue(tool["selected"](guide))
+        self.assertEqual(replay.rewrite(guide, "/opt/lampOS/skills/current/lamp-skills pack"),
+                         "/opt/pai/skills/current/pai-skills pack")
+        path = "os/crates/tasks/src/hermes_config.rs"
+        old = 'const PREVIOUS_TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";'
+        self.assertEqual(replay.rewrite(path, old + '\n"LAMP_HERMES_TOKEN"'),
+                         old + '\n"PAI_HERMES_TOKEN"')
 
     def test_service_json_inputs(self):
         for path, field in (

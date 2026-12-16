@@ -13,7 +13,7 @@ cat >"$T/lamp_ssh" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_DIR/calls"
 case "$*" in
-  *"systemctl show"*) printf 'ActiveState=active\nEnvironment=%s\nExecStart={ path=/opt/pai/voice/current/pai-voice ; argv[]=/opt/pai/voice/current/pai-voice serve --turn-taking duplex ; }\n' "$FAKE_ENV" ;;
+  *"systemctl show"*"pai-voice"*) printf 'ActiveState=active\nEnvironment=%s\nExecStart={ path=/opt/pai/voice/current/pai-voice ; argv[]=/opt/pai/voice/current/pai-voice serve --turn-taking duplex ; }\n' "$FAKE_ENV" ;;
   *sha256sum*) echo "0123456789abcdef0123  /opt/pai/voice/current/pai-voice" ;;
   *turn_finished*)
     # The answer's wait sound retired at 3 s, its answer at 4.5 s; the turn finished at 4.6 s, 300 ms before now.
@@ -66,7 +66,7 @@ run() { # run NAME EXPECTED_EXIT GREP...: the script with this test's FAKE_ sett
   [[ $(tail -n 1 "$T/d/volume") == "-e set volume output volume 30" ]] || { echo "FAIL $name: the volume was not put back"; fail=1; }
 }
 
-export FAKE_ENV="PAI_VOICE_ROUTE=second PAI_SPOKEN_STOP_ENDS=on" FAKE_MODE=normal
+export FAKE_ENV="PAI_VOICE_ROUTE=second LAMP_SPOKEN_STOP_ENDS=on" FAKE_MODE=normal
 sleep() { echo "$*" >>"$FAKE_DIR/slept"; }
 export -f sleep
 
@@ -74,7 +74,7 @@ run normal 0 \
   "over: request 8: a stop said over the lamp's answer; played  PASS" \
   "after: request 8: a stop said just after the lamp's answer; played  PASS" \
   "wordless: request 8: a cut-in with no words ended the lamp's answer; played  PASS" \
-  'over-name: 1 of 1 pass'
+  'flags: LAMP_SPOKEN_STOP_ENDS=on PAI_VOICE_ROUTE=second' 'over-name: 1 of 1 pass'
 [[ ! -e $T/d/put-back ]] || { echo "FAIL normal: it put back a drop-in it never put on"; fail=1; }
 # "Stop." 1 s after the turn finished: seen 300 ms after it, so 700 ms more.
 grep -qF 'the poem ended 300 ms before it was seen' "$T/out/scenarios/stop-lines-normal.txt" \

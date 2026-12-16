@@ -140,10 +140,7 @@ fn an_app_sees_only_its_door_under_run_and_only_a_net_app_has_a_resolver() {
         unit_section(&fs::read_to_string(path).unwrap(), "Service")
     };
     let resolver = "BindReadOnlyPaths=/opt/pai/apps/.resolv.conf:/etc/resolv.conf".to_owned();
-    for (file, net) in [
-        ("pai-app@.service", false),
-        ("pai-app-net@.service", true),
-    ] {
+    for (file, net) in [("pai-app@.service", false), ("pai-app-net@.service", true)] {
         let service = read(file);
         assert!(
             service.contains(&"TemporaryFileSystem=/run".to_owned()),
@@ -158,12 +155,25 @@ fn an_app_sees_only_its_door_under_run_and_only_a_net_app_has_a_resolver() {
             net,
             "{file}: the resolver is the net unit's alone"
         );
+        let legacy = "lampos-apps";
+        assert!(service.contains(&format!("BindReadOnlyPaths=/run/pai-apps:/run/{legacy}")));
+        for prefix in ["PAI", "LAMP"] {
+            let assignment = format!("{prefix}_APP_SOCKET=/run/pai-apps/apps.sock");
+            assert!(
+                service
+                    .iter()
+                    .filter_map(|line| line.strip_prefix("Environment="))
+                    .flat_map(str::split_whitespace)
+                    .any(|item| item == assignment),
+                "{file}"
+            );
+        }
         // No other path of /run is let in, and nothing is writable.
         let binds: Vec<_> = service
             .iter()
             .filter(|line| line.starts_with("BindPaths=") || line.starts_with("BindReadOnlyPaths="))
             .collect();
-        assert_eq!(binds.len(), if net { 2 } else { 1 }, "{file}: {binds:?}");
+        assert_eq!(binds.len(), if net { 3 } else { 2 }, "{file}: {binds:?}");
         assert!(service.contains(&"ReadWritePaths=".to_owned()), "{file}");
     }
 }

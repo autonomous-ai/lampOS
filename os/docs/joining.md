@@ -1,5 +1,7 @@
 # Joining as a builder
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 ## How we work, every team (the product owner, 11 Dec 2026)
 
 This comes first and overrides anything below that says otherwise.
@@ -1008,7 +1010,7 @@ ROW #7031 0a997fa7f3 on lamp-c0a4 build 13031: PASS 3/3
 
 The bot reads the lamp and the build in the comment's first 400
 characters. The lamp is its hostname: `lamp-` and four hex characters with
-at least one digit (`lamp-c0a4`). A part's name, such as `lamp-body`, is
+at least one digit (`lamp-c0a4`). A part's name, such as `pai-body`, is
 not a lamp. The build is five digits right after `build`, `installed` or
 `on` (`build 13031`, `installed **12987**`, `on 13000`), or `build
 <commit>`. The journal is a fenced block with a non-empty line, or a quoted

@@ -1,5 +1,7 @@
 # Apps: the contract (#7415)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 An **app** is a program a developer writes with the SDK, publishes to the
 Skills Store, and an owner installs from the app on their phone; it then runs
 on the lamp as its own unprivileged systemd unit (`pai-app@<name>.service`),
@@ -306,7 +308,7 @@ forget-everything.
 
 The first round that adds the apps' part (#8131's build, done by the lamp's stable lamp-update) can start
 `pai-apps-folders.service` before it makes `/opt/pai/apps-manage/current`, which fails it 203/EXEC, and it enables
-`lamp-apps-manage.socket` into `sockets.target`, which no round starts (lamp-9adf, 23 Nov). So the folders unit has
+`pai-apps-manage.socket` into `sockets.target`, which no round starts (lamp-9adf, 23 Nov). So the folders unit has
 `Restart=on-failure`, `RestartSec=2s` and at most five starts a minute, and `pai-control.service`, which that round
 restarts after the links, has `Wants=pai-apps-manage.socket pai-apps-folders.service` and
 `After=pai-apps-manage.socket`: after the round the folders are made and the socket listens, with no reboot and no
@@ -334,6 +336,11 @@ helper takes it once, by its own cgroup. Ops on pai-control's admin socket:
 (piece 3a, built: [control.md](control.md)).
 
 ### The app socket
+
+Both app templates set `PAI_APP_SOCKET` and `LAMP_APP_SOCKET` to
+`/run/pai-apps/apps.sock`. Inside the app's private `/run`, the same folder
+is bound read-only at `/run/pai-apps` and `/run/lampos-apps` so older helpers
+with a fixed path still reach the same socket. The cgroup check is unchanged.
 
 (Built in pieces 3b-1, 3b-2a and 3b-2b; the SDK's fake lamp speaks the first two. The socket's side is [control.md](control.md), "An installed app's socket".) One socket,
 `PAI_APP_SOCKET`, default `/run/pai-apps/apps.sock`, mode 0666 in the folder

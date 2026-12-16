@@ -97,7 +97,8 @@ pub const OFF: &str = "a skill's run steps are not run on this lamp";
 /// once (a test holds it): pai-control's `control.sock` bound to a staging
 /// file in the fresh `/tmp` before anything is hidden, and moved back,
 /// alone, into an otherwise empty `/run/pai-control` once the hidden
-/// paths are covered (`$so` is under `/run`). Nothing else of the fence
+/// paths are covered (`$so` is under `/run`). Only this socket gets a
+/// second name for previously installed scripts. Nothing else of the fence
 /// changes.
 pub const CONTROL_EDITS: [(&str, &str); 2] = [
     (
@@ -111,6 +112,7 @@ pub const CONTROL_EDITS: [(&str, &str); 2] = [
         "mount -n --move \"$t2\" \"$k\" || no \"the skill's folder back\"\n",
         concat!(
             "mkdir -p \"${so%/*}\" && touch \"$so\" && mount -n --move \"$t3\" \"$so\" && rm -f \"$t3\" || no \"pai-control's socket back\"\n",
+            "mkdir /run/lampos-control && ln -s \"$so\" /run/lampos-control/control.sock || no \"legacy control socket\"\n",
             "mount -n --move \"$t2\" \"$k\" || no \"the skill's folder back\"\n",
         ),
     ),
@@ -264,7 +266,7 @@ pub const UNFENCED_TEXT: &str = concat!(
     "ulimit -c 0 && ulimit -v 786432 && ulimit -t 30 || { echo \"the script's caps were not set\" >&2; exit 1; }\n",
     "cd \"$1\" || exit 1\n",
     "exec nice -n 10 env -i PATH=\"$SCRIPT_PATH\" HOME=\"$1\" PAI_CONTROL_SOCKET=\"$2\" PYTHONPATH=\"$3\" ",
-    "/bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; export PAI_CONTROL_TOKEN=\"$t\"; ",
+    "/bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; export PAI_CONTROL_TOKEN=\"$t\"; export LAMP_CONTROL_SOCKET=$PAI_CONTROL_SOCKET LAMP_CONTROL_TOKEN=$PAI_CONTROL_TOKEN; ",
     "printf \"started\\n\" >&4 || exit 1; exec 4>&-; exec \"$@\"' run \"$4\" \"$5\"\n",
 );
 

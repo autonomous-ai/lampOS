@@ -59,8 +59,9 @@ if [[ -z $LABEL || ! $ROUNDS =~ ^[1-9]$ ]]; then
   echo "usage: stop-lines.sh LABEL [ROUNDS, 1 to 9]" >&2
   exit 2
 fi
+# A staged older voice may still read the fallback spelling.
 for pair in ${STOP_LINES_ENV:-}; do
-  [[ $pair =~ ^PAI_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "stop-lines.sh: STOP_LINES_ENV: '$pair' is not PAI_NAME=value" >&2; exit 2; }
+  [[ $pair =~ ^(PAI|LAMP)_[A-Z0-9_]+=[A-Za-z0-9._-]+$ ]] || { echo "stop-lines.sh: STOP_LINES_ENV: '$pair' is not LAMP_NAME=value or PAI_NAME=value" >&2; exit 2; }
 done
 if [[ $(date +%u) -le 5 && $((10#$(date +%H))) -ge 12 && $((10#$(date +%H))) -lt 14 && ${LAMP_PLAY_AT_LUNCH:-} != yes ]]; then
   echo "stop-lines.sh: not between 12:00 and 14:00 local, when the office rests" >&2
@@ -113,7 +114,7 @@ tally=$work/tally.tsv
 {
   echo "stop-lines $LABEL  $(date -u +%Y-%m-%dT%H:%M:%SZ)  lamp $LAMP_HOST"
   echo "build: ${bin:-binary not found} sha256 $(lamp "sudo -n sha256sum ${bin:-/nonexistent} 2>/dev/null" | cut -c1-16)"
-  echo "flags: $(grep -o 'PAI_\(SPOKEN_STOP_ENDS\|CUT_IN_WORDLESS_ASKS\|VOICE_ROUTE\)=[^ ]*' <<<"$unit" | sort -u | tr '\n' ' ')"
+  echo "flags: $(grep -Eo '(PAI|LAMP)_(SPOKEN_STOP_ENDS|CUT_IN_WORDLESS_ASKS|VOICE_ROUTE)=[^ ]*' <<<"$unit" | sort -u | tr '\n' ' ')"
 } | tee -a "$report"
 
 quiet() { # until the lamp has heard and said nothing for 45 s (a voice just restarted counts as busy)
