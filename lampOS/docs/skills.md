@@ -3672,6 +3672,12 @@ gone ([switches.md](switches.md)). What happens:
    the second route's worker only (`process.rs`), which keeps the chat's
    configuration as it read it at start, the person's own keys included
    (`make_skill_local::set_config`); the Live route never offers it.
+   The `request` parameter's description tells the model to write a spoken
+   price mark in dollars at the asset's real price, with one example
+   ("under one forty" written as $1.40 is $140 for a stock near $150). It
+   answers #10680's kit-10046 f18, where 17 of 19 tries made a Bitcoin Cash
+   watch on $2.20; the example is another price, so that ask stays held out.
+   The model reads the mark; no code matches its words.
 2. **The brief** (`made_skill::brief`): fixed words, the skill format and
    what a made skill may use, then the person's request.
    - A time of day is asked for as the trigger's own window,

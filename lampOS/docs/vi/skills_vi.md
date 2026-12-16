@@ -35,6 +35,12 @@ sau:
    hai (`process.rs`), worker này giữ cấu hình chat như khi nó khởi động,
    kể cả khóa riêng của người dùng (`make_skill_local::set_config`); tuyến
    Live không bao giờ có nó.
+   Mô tả của tham số `request` bảo mô hình viết mốc giá được nói ra bằng
+   đô la theo đúng mức giá thật của tài sản, kèm một ví dụ ("under one
+   forty" bị viết thành $1.40 là $140 với một cổ phiếu quanh $150). Nó trả
+   lời f18 của kit-10046 (#10680), nơi 17 trên 19 lần thử tạo lệnh theo dõi
+   Bitcoin Cash ở $2.20; ví dụ dùng giá khác để câu hỏi đó vẫn được giữ ngoài.
+   Mô hình đọc mốc giá; không có code nào so khớp chữ.
 2. **Bản hướng dẫn** (`made_skill::brief`): chữ cố định, gồm định dạng kỹ
    năng và những gì một kỹ năng tạo ra được phép dùng, rồi đến yêu cầu của
    người dùng.
