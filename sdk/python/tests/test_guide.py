@@ -175,7 +175,7 @@ def test_the_repository_front_page_is_this_start_page():
 
 def test_the_front_page_names_the_agents_and_the_robots_then_has_two_sections():
     # The product owner's front page, 16 Dec 2026: under the paragraph, the agents it works with and the
-    # robots it runs on, each robot a photo over its name and how far its support is today; then two
+    # robots it runs on in the order he gave, each robot a photo over its name and how far its support is today; then two
     # sections, a Physical Skill with no code and the SDK, whose parts are numbered 1 to 4.
     front, page = front_page()
     root = GUIDE.parents[1]
@@ -183,7 +183,7 @@ def test_the_front_page_names_the_agents_and_the_robots_then_has_two_sections():
         assert f"\n\n{block}\n" in page and "\n\n" not in block and block.endswith(">\n")
     assert re.findall(r">([^<>]+)</a>", front.AGENTS) == ["Claude Code", "Codex", "OpenClaw", "Hermes"]
     assert re.findall(r"<b>([^<]+)</b>(?:</a>)?<br>([a-z ]+)</td>", front.ROBOTS) == [
-        ("Lamp", "available"), ("Reachy Mini", "preview"), ("Unitree Go2-W", "in development"), ("Intern", "coming")]
+        ("Lamp", "available"), ("Intern", "coming"), ("Reachy Mini", "preview"), ("Unitree Go2-W", "in development")]
     photos = re.findall(r'<td align="center">(?:<a href="[^"]+">)?<img src="([^"]+)" alt="[^"]+" height="(\d+)"><br>', front.ROBOTS)
     assert len(photos) == 4 and len({height for _, height in photos}) == 1, photos
     folders = re.findall(r'<a href="(robots/[^"]+)">', front.ROBOTS)
