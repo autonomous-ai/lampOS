@@ -3,7 +3,9 @@
 Use a private scratch directory outside the checkout. Set B to the absolute
 path of this directory. Use Python 3, xz, cpio and vfkit on Apple Silicon.
 Use a trusted generic Linux ARM64 kernel and matching initramfs-tools initrd
-with virtio block, console and ISO support. Record both SHA-256 sums. Mac 3
+with virtio block, console and ISO support. Give each guest eight virtual
+CPUs. Stock lamp-name binds to CPUs 6 and 7 and fails with status 215
+when neither exists. Record both SHA-256 sums. Mac 3
 used Ubuntu generic 5.15.0-208 with the **Orange Pi userspace**.
 
 ```sh

@@ -12,7 +12,7 @@ class Boot(unittest.TestCase):
             folder = Path(work)
             for name, script in [
                 ("uname", 'echo "Darwin arm64"'),
-                ("vfkit", 'last=${!#}; printf "%s" "$LOG" > "${last#*=}"'),
+                ("vfkit", '[[ $1 == --cpus && $2 == 8 ]] || exit 2; last=${!#}; printf "%s" "$LOG" > "${last#*=}"'),
             ]:
                 tool = folder / name
                 tool.write_text("#!/bin/bash\n" + script + "\n")
