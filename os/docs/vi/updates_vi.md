@@ -354,6 +354,13 @@ vẫn khớp với nội dung đã ghi, giữ nguyên các lần sửa và xóa 
 Tác vụ ghi riêng quyền sở hữu tệp tạm để khi thử lại không xóa tệp của
 tiến trình khác.
 
+Khóa công khai của Store tại `/var/lib/pai/skills/store-key.pub` là một
+thiết lập được ký riêng. Sau khi xác nhận di chuyển, tác vụ ghi khóa còn
+thiếu với quyền `0644` hoặc thay khóa khớp với biên nhận cũ. Khóa trùng
+khớp giữ nguyên inode. Biên nhận thiết lập mới lưu mã băm đã ký. Trước khi
+chốt dữ liệu chuyển về, tác vụ chỉ xóa khóa vừa cài hoặc khôi phục khóa
+trước đó nếu tệp vẫn khớp với nội dung tác vụ đã ghi.
+
 Trên ảnh hệ thống Orange Pi gốc, chỉ `/usr`, `/usr/local`, `/usr/local/bin`
 và `/opt` được phép có quyền ghi theo nhóm khi kiểm tra thư mục cha.
 Trình cập nhật yêu cầu đúng chế độ `0775`, UID và GID bằng 0, không có ACL

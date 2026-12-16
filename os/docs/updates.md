@@ -4740,6 +4740,13 @@ digest before saving state and releasing writers. Undo runs before sealing the l
 so later edits and deletions survive. The job records ownership of staging
 files separately so a retry cannot remove another writer's file.
 
+The signed Store public key at `/var/lib/pai/skills/store-key.pub` is a
+separate setting. After the move commits, the job writes a missing key
+at `0644` or rotates a key matching its old receipt. An identical key
+keeps its inode. The new settings receipt records the signed digest.
+Before sealing a return, undo removes a newly installed key or restores
+the previous key only if the file still matches what the job installed.
+
 On the stock Orange Pi image, only `/usr`, `/usr/local`, `/usr/local/bin`
 and `/opt` may pass the parent check with group write permission. The
 updater requires exactly mode `0775`, UID and GID 0, no access or default

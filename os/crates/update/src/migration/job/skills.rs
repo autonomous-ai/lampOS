@@ -1,7 +1,8 @@
 //! Product files overlay the verified private store only while writers are
 //! stopped. Undo removes the overlay before sealing post-switch changes.
 use crate::{
-    manifest::{self, Manifest},
+    install::STORE_KEY_SETTING as KEY,
+    manifest::{self, Manifest, Setting},
     private_stores::present,
     product_skills::{self as product, Act, Bundle, FOLDER, Step},
     records::{self, SkillBack, State},
@@ -35,7 +36,7 @@ fn check_path(root: &Path, path: &str) -> Result<(), String> {
         .strip_prefix(FOLDER)
         .and_then(|s| s.strip_prefix('/'))
         .ok_or(BAD)?;
-    if !product::is_skill_path(relative) {
+    if path != KEY && !product::is_skill_path(relative) {
         return Err(BAD.into());
     }
     // The ordinary planner reads through links. Require plain ancestors
@@ -44,14 +45,68 @@ fn check_path(root: &Path, path: &str) -> Result<(), String> {
     Ok(())
 }
 
+// This signed setting shares the directory and the fenced write/undo
+// machinery, but is never a member of the product skill bundle.
+fn store_key(root: &Path, settings: &[Setting], next: &mut State) -> Result<Option<Step>, String> {
+    let old = next.settings.remove(&format!("{OLD}/store-key.pub"));
+    let Some(key) = settings.iter().find(|s| s.path == KEY) else {
+        if let Some(digest) = old {
+            next.settings.insert(KEY.into(), digest);
+        }
+        return Ok(None);
+    };
+    let text = key.text.as_deref().ok_or(BAD)?;
+    if key != &Setting::new(KEY, text) {
+        return Err(BAD.into());
+    }
+    manifest::read_public_keys(text).map_err(|_| BAD)?;
+    check_path(root, KEY)?;
+    let path = root.join(&KEY[1..]);
+    let act = if present(&path)? {
+        let bytes =
+            regular_file::read(&path, manifest::MOST_SETTINGS_BYTES as u64).map_err(|_| BAD)?;
+        let meta = fs::symlink_metadata(&path).map_err(|_| BAD)?;
+        use std::os::unix::fs::MetadataExt;
+        if meta.mode() & 0o7777 != 0o644
+            || meta.nlink() != 1
+            || meta.uid() != fs::metadata(root).map_err(|_| BAD)?.uid()
+        {
+            return Err(BAD.into());
+        }
+        if bytes == text.as_bytes() {
+            Act::Record
+        } else if old == Some(manifest::sha256_hex(&bytes)) {
+            Act::Write
+        } else {
+            return Err("local Store key conflicts with signed setting".into());
+        }
+    } else if old.is_some() {
+        return Err("recorded Store key was deleted".into());
+    } else {
+        Act::Write
+    };
+    let sha256 = key.sha256.clone().ok_or(BAD)?;
+    next.settings.insert(KEY.into(), sha256.clone());
+    Ok(Some(Step {
+        path: KEY.into(),
+        text: text.into(),
+        sha256,
+        act,
+    }))
+}
+
 pub(super) fn plan(
     root: &Path,
     bundle: &Bundle,
+    settings: &[Setting],
     next: &mut State,
 ) -> Result<(Vec<Step>, Vec<SkillBack>), String> {
     let mut recorded = BTreeMap::new();
     for file in &bundle.files {
         let path = format!("{FOLDER}/{}", file.path);
+        if path == KEY {
+            return Err(BAD.into());
+        }
         check_path(root, &path)?;
         if let Some(old) = next.settings.remove(&format!("{OLD}/{}", file.path)) {
             recorded.insert(path.clone(), old);
@@ -59,7 +114,8 @@ pub(super) fn plan(
         next.settings
             .insert(path, manifest::sha256_hex(file.text.as_bytes()));
     }
-    let steps = product::plan(root, bundle, &recorded, &BTreeMap::new()).map_err(|_| BAD)?;
+    let mut steps = product::plan(root, bundle, &recorded, &BTreeMap::new()).map_err(|_| BAD)?;
+    steps.extend(store_key(root, settings, next)?);
     for step in &steps {
         if matches!(step.act, Act::PutBack(_)) {
             return Err("local edit or deletion conflicts with signed product skills".into());
@@ -85,6 +141,16 @@ pub(super) fn install(
     state: &State,
 ) -> Result<(), String> {
     product::write(root, steps).map_err(|_| BAD)?;
+    if let Some(key) = steps.iter().find(|s| s.path == KEY) {
+        let path = root.join(&KEY[1..]);
+        let bytes =
+            regular_file::read(&path, manifest::MOST_SETTINGS_BYTES as u64).map_err(|_| BAD)?;
+        if bytes != key.text.as_bytes()
+            || state.settings.get(KEY) != Some(&manifest::sha256_hex(&bytes))
+        {
+            return Err(BAD.into());
+        }
+    }
     for file in &bundle.files {
         let name = format!("{FOLDER}/{}", file.path);
         let path = root.join(&name[1..]);
@@ -211,6 +277,8 @@ mod tests {
                 .insert(format!("{OLD}/{}", file.path), manifest::sha256_hex(value));
         }
         fs::write(old.join("personal"), "untouched").unwrap();
+        let public = format!("{}=\n", "A".repeat(43));
+        build.settings.push(Setting::new(KEY, &public));
         let baseline = host::capture(&root, &state).unwrap();
         let mut parents = host::Parents::capture(&root).unwrap();
         let graph = baseline.graph(&root, build.sequence).unwrap();
@@ -221,13 +289,15 @@ mod tests {
             .prepare(&baseline.originals(&root).unwrap(), 0, &mut manager)
             .unwrap();
         baseline.install(&root, &build, &mut state).unwrap();
-        let (steps, backs) = plan(&root, &bundle, &mut state).unwrap();
-        assert_eq!(backs.len(), bundle.files.len() - 38);
+        let (steps, backs) = plan(&root, &bundle, &build.settings, &mut state).unwrap();
+        assert_eq!(backs.len(), bundle.files.len() - 38 + 1);
         graph
             .finish_with(true, &mut manager, || {
                 install(&root, &steps, &bundle, &state)
             })
             .unwrap();
+        assert_eq!(fs::read(root.join(&KEY[1..])).unwrap(), public.as_bytes());
+        assert_eq!(state.settings[KEY], manifest::sha256_hex(public.as_bytes()));
         let live = root.join(&FOLDER[1..]);
         for file in &bundle.files {
             assert_eq!(
@@ -255,6 +325,98 @@ mod tests {
         );
         assert_eq!(fs::read(old.join("personal")).unwrap(), b"untouched");
         assert!(!live.exists());
+        assert!(!old.join("store-key.pub").exists());
+    }
+
+    #[test]
+    fn identical_shipped_key_is_recorded_without_replacement_or_removal() {
+        use std::os::unix::fs::MetadataExt;
+        let deploy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy");
+        let key = crate::install::store_key_setting(&deploy).unwrap().unwrap();
+        let text = key.text.as_ref().unwrap();
+        let digest = manifest::sha256_hex(text.as_bytes());
+        for recorded in [false, true] {
+            let (tmp, bundle, mut next) = fixture();
+            let root = tmp.path().canonicalize().unwrap();
+            let file = root.join(&KEY[1..]);
+            records::write_whole(&file, text.as_bytes(), 0o644).unwrap();
+            let inode = file.metadata().unwrap().ino();
+            if recorded {
+                next.settings
+                    .insert(format!("{OLD}/store-key.pub"), digest.clone());
+            }
+            let (steps, backs) =
+                plan(&root, &bundle, std::slice::from_ref(&key), &mut next).unwrap();
+            assert!(backs.iter().all(|back| back.path != KEY));
+            install(&root, &steps, &bundle, &next).unwrap();
+            assert_eq!(next.settings[KEY], digest);
+            restore(&root, &backs).unwrap();
+            assert_eq!(file.metadata().unwrap().ino(), inode);
+            assert_eq!(fs::read(&file).unwrap(), text.as_bytes());
+        }
+    }
+
+    #[test]
+    fn signed_key_cut_before_state_save_restores_absence_or_owned_bytes() {
+        use std::os::unix::fs::PermissionsExt;
+        for prior in [false, true] {
+            let (tmp, bundle, mut next) = fixture();
+            let root = tmp.path().canonicalize().unwrap();
+            let file = root.join(&KEY[1..]);
+            let old = format!("{}=\n", "A".repeat(43));
+            let new = format!("{}=\n", "Q".repeat(43));
+            let legacy = format!("{OLD}/store-key.pub");
+            if prior {
+                records::write_whole(&file, old.as_bytes(), 0o644).unwrap();
+                next.settings
+                    .insert(legacy.clone(), manifest::sha256_hex(old.as_bytes()));
+            }
+            let settings = [Setting::new(KEY, &new)];
+            let (steps, backs) = plan(&root, &bundle, &settings, &mut next).unwrap();
+            let receipt = serde_json::to_vec(&backs).unwrap();
+            assert_eq!(file.exists(), prior);
+            install(&root, &steps, &bundle, &next).unwrap();
+            assert_eq!(
+                fs::metadata(&file).unwrap().permissions().mode() & 0o7777,
+                0o644
+            );
+            assert_eq!(next.settings[KEY], manifest::sha256_hex(new.as_bytes()));
+            assert!(!next.settings.contains_key(&legacy));
+            for _ in 0..2 {
+                let reopened: Vec<SkillBack> = serde_json::from_slice(&receipt).unwrap();
+                restore(&root, &reopened).unwrap();
+                if prior {
+                    assert_eq!(fs::read(&file).unwrap(), old.as_bytes());
+                } else {
+                    assert!(!file.exists());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn signed_key_refuses_conflicts_and_never_replaces_later_edits_on_return() {
+        let (tmp, bundle, mut next) = fixture();
+        let root = tmp.path().canonicalize().unwrap();
+        let file = root.join(&KEY[1..]);
+        let key = Setting::new(KEY, &format!("{}=\n", "A".repeat(43)));
+        let mut bad = key.clone();
+        bad.sha256 = Some("0".repeat(64));
+        assert!(plan(&root, &bundle, &[bad], &mut next.clone()).is_err());
+        let settings = [key];
+        fs::write(&file, "local").unwrap();
+        assert!(plan(&root, &bundle, &settings, &mut next.clone()).is_err());
+        fs::remove_file(&file).unwrap();
+        let mut deleted = next.clone();
+        deleted
+            .settings
+            .insert(format!("{OLD}/store-key.pub"), "0".repeat(64));
+        assert!(plan(&root, &bundle, &settings, &mut deleted).is_err());
+        let (steps, backs) = plan(&root, &bundle, &settings, &mut next).unwrap();
+        install(&root, &steps, &bundle, &next).unwrap();
+        fs::write(&file, "later").unwrap();
+        restore(&root, &backs).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"later");
     }
 
     #[test]
@@ -262,7 +424,7 @@ mod tests {
         for stop in 0..=2 {
             let (tmp, bundle, mut next) = fixture();
             let root = tmp.path().canonicalize().unwrap();
-            let (steps, backs) = plan(&root, &bundle, &mut next).unwrap();
+            let (steps, backs) = plan(&root, &bundle, &[], &mut next).unwrap();
             let folder = root.join(&FOLDER[1..]).join("faq");
             product::write(&root, &steps[..stop]).unwrap();
             if stop == 0 {
@@ -283,22 +445,22 @@ mod tests {
         let root = tmp.path().canonicalize().unwrap();
         let folder = root.join(&FOLDER[1..]).join("faq");
         let file = folder.join("skill.toml");
-        let (_, backs) = plan(&root, &bundle, &mut state.clone()).unwrap();
+        let (_, backs) = plan(&root, &bundle, &[], &mut state.clone()).unwrap();
         let tmp_file = scratch(&file).unwrap();
         fs::write(&tmp_file, "personal").unwrap();
         for _ in 0..2 {
             assert!(check_scratch(&root, &backs).is_err());
-            assert!(plan(&root, &bundle, &mut state.clone()).is_err());
+            assert!(plan(&root, &bundle, &[], &mut state.clone()).is_err());
             assert_eq!(fs::read(&tmp_file).unwrap(), b"personal");
         }
         fs::remove_file(tmp_file).unwrap();
         fs::write(&file, "personal").unwrap();
-        assert!(plan(&root, &bundle, &mut state.clone()).is_err());
+        assert!(plan(&root, &bundle, &[], &mut state.clone()).is_err());
         assert_eq!(fs::read(&file).unwrap(), b"personal");
         fs::remove_file(&file).unwrap();
-        assert!(plan(&root, &bundle, &mut state.clone()).is_err());
+        assert!(plan(&root, &bundle, &[], &mut state.clone()).is_err());
         std::os::unix::fs::symlink("mine", &file).unwrap();
-        assert!(plan(&root, &bundle, &mut state.clone()).is_err());
+        assert!(plan(&root, &bundle, &[], &mut state.clone()).is_err());
         assert!(restore(&root, &backs).is_err());
         assert_eq!(fs::read(folder.join("mine")).unwrap(), b"personal");
     }
@@ -308,7 +470,7 @@ mod tests {
         let (tmp, bundle, mut next) = fixture();
         let root = tmp.path().canonicalize().unwrap();
         let folder = root.join(&FOLDER[1..]).join("faq");
-        let (steps, backs) = plan(&root, &bundle, &mut next).unwrap();
+        let (steps, backs) = plan(&root, &bundle, &[], &mut next).unwrap();
         install(&root, &steps, &bundle, &next).unwrap();
         assert_eq!(next.settings.len(), 2);
         fs::write(folder.join("skill.toml"), "edited").unwrap();
@@ -316,6 +478,6 @@ mod tests {
         restore(&root, &backs).unwrap();
         assert_eq!(fs::read(folder.join("skill.toml")).unwrap(), b"edited");
         assert!(!folder.join("docs/readme").exists());
-        assert!(plan(&root, &bundle, &mut next).is_err());
+        assert!(plan(&root, &bundle, &[], &mut next).is_err());
     }
 }
