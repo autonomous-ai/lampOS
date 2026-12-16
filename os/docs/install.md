@@ -640,7 +640,7 @@ the ship list (#737). It does not install the keeper's unit or setup's yet
 ## What the image must hold
 
 `install` puts lampOS on a lamp; it does not make the image.
-`scripts/imager/build-orangepi-v2.sh` (`make build-v2`, #2538) makes one
+`robots/lamp/imager/build-orangepi-v2.sh` (`make build-v2`, #2538) makes one
 that holds all of this and runs `install --setup on` into it, from one
 signed build (the imager's README, "Lamp V2 image"). The build host authenticates
 the exact manifest with the supplied public key before downloading or executing
@@ -670,7 +670,7 @@ reads itself:
   setup's `free_port` to stop (setup serves its own page,
   `fixtures/serve-own-page.json`); V1's radio scripts `device-ap-mode` and
   `device-sta-mode` with hostapd and dnsmasq, as
-  `scripts/imager/build-orangepi-v2.sh` writes them; no
+  `robots/lamp/imager/build-orangepi-v2.sh` writes them; no
   `/var/lib/lampos-setup/done`.
 - None of the old runtime's units running (`hal`, `os-server`,
   `led-boot`, `led-shutdown`): the voice refuses to start beside them
@@ -1148,7 +1148,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      China whose pool is dropped still sets its clock.
    - **Anything else, no file, or one that cannot be read.** The lamp's
      fallback stays the image's, `name_servers="1.1.1.1 8.8.8.8"`
-     (`scripts/imager/build-orangepi-v2.sh`, which names no Chinese server;
+     (`robots/lamp/imager/build-orangepi-v2.sh`, which names no Chinese server;
      a test holds it so), and timesyncd's own. Nothing more is written or run
      for the region (the options below apply to every lamp), except on a
      lamp no longer placed in China: the `CN` line goes back to
@@ -1164,7 +1164,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      voice's whole 5 s first round. It names no server. On lamp-7271, 3 Dec,
      a dead DHCP server made 29 of 44 lines go unanswered, and none did with
      these options. A new image writes the line too
-     (`scripts/imager/build-orangepi-v2.sh`).
+     (`robots/lamp/imager/build-orangepi-v2.sh`).
 
    A file already so is left and nothing run; a failed `resolvconf -u` or
    `try-restart` is said (the next lease lists the servers); a write that

@@ -73,12 +73,11 @@ def parse_diff(data):
     return sorted(records)
 
 
-SHARED_INPUTS = ("skills/", "dev/", "training/", "examples/", "models/", "production/",
-                 "skill-creator/", "lamp-school/")
+SHARED_INPUTS = ("skills/", "dev/", "examples/", "models/", "skill-creator/", "lamp-school/")
 
 
 def whole_reason(path):
-    if path.startswith("builders/"):
+    if path.startswith("team/builders/"):
         return "read-document" if path in READ_DOCS else None
     if path.startswith(SHARED_INPUTS):
         return "shared-input"
@@ -203,8 +202,8 @@ def quick_tests(argv):
         for prefix, readers in {
             "skills/": ("pai-skills", "pai-update"),
             "examples/": ("pai-skills",),
-            "training/": ("pai-npu",),
-            "production/": ("pai-station",),
+            "models/training/": ("pai-npu",),
+            "os/crates/station/production/": ("pai-station",),
             "models/": ("pai-name", "pai-policy"),
             "dev/tutorials/skills/": ("pai-skills",),
             "dev/product/": ("pai-update",),

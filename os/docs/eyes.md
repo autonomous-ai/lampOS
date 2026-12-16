@@ -782,7 +782,7 @@ and everything after them take them unchanged.
   the Blendshape V2 model (on its own thread; its input is 146 points, not
   a frame), and the seems thread's own mesh of another face's crop.
 
-The models are the int16 conversions made by `training/npu-yunet/` and
+The models are the int16 conversions made by `models/training/npu-yunet/` and
 pinned by lamp-npu (npu.md, "faces", "`mesh`" and "`print`"). In ACUITY's simulator and then on lamp-6baf, it
 matched the float model's faces. On lamp-6baf (4 Dec, the vision builder's
 pack of 150 frames from a recorded session) it found all 129 faces the
@@ -3175,7 +3175,7 @@ newest, whichever reader that was.
 - **The model:** Google's Blendshape V2 (`face_blendshapes.onnx`, Apache
   2.0), 1,882,583 bytes, pinned by SHA-256 in `blendshapes.rs`, run under
   tract. It comes from the same MediaPipe download as the mouth's mesh
-  (`models/blendshapes/SOURCE.md`, made by `training/mouth/make.sh`).
+  (`models/blendshapes/SOURCE.md`, made by `models/training/mouth/make.sh`).
   Install places it at `/opt/lampOS/eyes/models/face_blendshapes.onnx`,
   with the mesh at `face_mesh_v2.onnx` beside it, from the models release
   (`deploy/product/models.json`, 22 Oct). The product's unit passes

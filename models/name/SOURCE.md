@@ -37,17 +37,17 @@ Not used: L2-ARCTIC and the Speech Accent Archive (non-commercial
 licences), Common Voice itself (an account is needed), and every
 Vietnamese Piper voice (fine-tuned from the research-only Lessac voice,
 or trained on non-commercial or unknown data). Each downloaded file's
-SHA-256 is in [`training/name/downloads.sha256`](../../training/name/downloads.sha256)
-and [`training/stop/downloads.sha256`](../../training/stop/downloads.sha256).
+SHA-256 is in [`models/training/name/downloads.sha256`](../../models/training/name/downloads.sha256)
+and [`models/training/stop/downloads.sha256`](../../models/training/stop/downloads.sha256).
 
 ## The command that made it
 
-From `training/name/`, on an Apple M2 Max laptop (macOS 26.6),
-with training/stop's environment (`uv.lock` there):
+From `models/training/name/`, on an Apple M2 Max laptop (macOS 26.6),
+with models/training/stop's environment (`uv.lock` there):
 
     sh make.sh
 
-which, after its downloads and training/stop's shared sets, does:
+which, after its downloads and models/training/stop's shared sets, does:
 
     sh make_speech.sh
     sh run.sh clips.py mswc libri fleurs edacc piper

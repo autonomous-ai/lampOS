@@ -13,7 +13,7 @@ use tract_onnx::prelude::*;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-/// `models/mouth/SOURCE.md`: made by `training/mouth/make.sh`, never
+/// `models/mouth/SOURCE.md`: made by `models/training/mouth/make.sh`, never
 /// committed here.
 pub const MODEL_FILE: &str = "face_mesh_v2.onnx";
 pub const MODEL_BYTES: u64 = 4_915_552;
@@ -785,11 +785,11 @@ mod tests {
         assert!(Mesh::load(Path::new("/nonexistent/face_mesh_v2.onnx")).is_err());
     }
 
-    /// With the model made by `training/mouth/make.sh` in
+    /// With the model made by `models/training/mouth/make.sh` in
     /// `os/.cache/mouth/`: it loads, and a crop of a black frame gives
     /// a number or nothing, never an error.
     #[test]
-    #[ignore = "needs face_mesh_v2.onnx from training/mouth/make.sh"]
+    #[ignore = "needs face_mesh_v2.onnx from models/training/mouth/make.sh"]
     fn the_pinned_model_loads_and_reads_a_crop() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.cache/mouth")

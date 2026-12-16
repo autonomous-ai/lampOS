@@ -429,7 +429,7 @@ coord_takes() {
 }
 # coord_input FILE: prints why FILE is a build input, or nothing. An input is anything under os/crates/, any Cargo.*,
 # anything under .github/workflows/, and anything else the ARM64 run or the SDK check takes: os/** but the docs'
-# Markdown and builders/, with the docs either workflow takes back in (lampos-arm64.yml's list; lampos-sdk.yml's
+# Markdown and team/builders/, with the docs either workflow takes back in (lampos-arm64.yml's list; lampos-sdk.yml's
 # os/docs/control* and skill-format*, Thirteen's P3 on #5289), plus the ARM64 run's .github scripts and the promote
 # tools. Any other file either workflow's pull_request paths take is an input too (Thirteen's P3 on #5297): a path one
 # of them gains outside the cases below would make merge-when-green.sh wait for that run (coord_takes) while the lane
@@ -440,11 +440,11 @@ coord_input() {
     os/crates/*) print "crates" ;;
     Cargo.*|*/Cargo.*) print "Cargo" ;;
     .github/workflows/*) print "workflows" ;;
-    builders/*) ;;
+    team/builders/*) ;;
     os/docs/*.md)
       if (( ! ${#coord_arm_pats} )) || coord_takes $1 coord_arm_pats; then print "a doc the ARM64 run reads"
       elif (( ! ${#coord_sdk_pats} )) || coord_takes $1 coord_sdk_pats; then print "a doc the SDK check reads"; fi ;;
-    os/*|skills/*|dev/*|training/*|examples/*|models/*|production/*|skill-creator/*|lamp-school/*) print "an ARM64 input" ;;
+    os/*|skills/*|dev/*|examples/*|models/*|skill-creator/*|lamp-school/*) print "an ARM64 input" ;;
     .github/scripts/lampos-*|.github/tools/lampos-promote/*) print "an ARM64 input" ;;
     *)
       if coord_takes $1 coord_arm_pats; then print "an ARM64 input"

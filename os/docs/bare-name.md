@@ -140,15 +140,15 @@ already uses (a score of 0.9 for one step):
 
 ## What was made
 
-`training/name/` holds what is the name's own; the rest is task 3's
-code in `training/stop/`, imported from there and not copied
+`models/training/name/` holds what is the name's own; the rest is task 3's
+code in `models/training/stop/`, imported from there and not copied
 (`shared.py` puts that folder on the path after this one):
 
-| From training/stop, unchanged | From training/stop, with one addition | The name's own |
+| From models/training/stop, unchanged | From models/training/stop, with one addition | The name's own |
 |---|---|---|
 | `features.py` (the front end exactly as `hear.rs`), `align.py` (where a word is), `mix.py` (levels, mixing, a room), `hearing.py` (the rule of `said.rs`) | `store.py` (a set of clips may live in another folder), `train.py` (`--inputs` for another folder of inputs, `--leave-out-way` to leave out one way of calling), `make.sh` (`STOP_ONLY_CLIPS=1` stops after the shared sets) | `phrases.py`, `speak.py`, `microphone.py`, `clips.py`, `make_data.py`, `evaluate.py`, `tables.py`, `make.sh` |
 
-The training environment is task 3's (`training/stop/pyproject.toml` and
+The training environment is task 3's (`models/training/stop/pyproject.toml` and
 its `uv.lock`). Task 3's results do not change: its additions are off by
 default.
 
@@ -382,7 +382,7 @@ What stands in for it here is the same recipe as the new model with the
 bare calls left out (`--leave-out-way 3`): trained, as name.md describes
 the current one, on "Hey Lamp" and "Lamp ơi". It is not the lamp's file.
 To put the lamp's file in the same tables, copy it off the lamp and run,
-from `training/name/`:
+from `models/training/name/`:
 
     python evaluate.py /path/to/the/lamps/name.onnx --only calls,near
     python evaluate.py /path/to/the/lamps/name.onnx --only talk,ami,edacc
@@ -410,8 +410,8 @@ files and this `name.onnx` in a directory of their own and run
 `lamp-name check THAT_DIR FILE.wav ...` over recordings of the lamp's own
 microphone (the 2026-10-14 ones in attention.md, or new ones made with
 `lamp-bus record DIR mic2/audio --seconds 600` and turned into WAV with
-`training/stop/from_bus.py`). It prints each hearing at 0.9 and the
-highest score per file. `listen.py` (training/stop) does the same on the
+`models/training/stop/from_bus.py`). It prints each hearing at 0.9 and the
+highest score per file. `listen.py` (models/training/stop) does the same on the
 Mac at any threshold.
 
 ## Where it is most likely to be wrong on the lamp
@@ -443,7 +443,7 @@ swung from 0.01 to 0.89. The installed file heard all six "Hey Lamp" at
 0.97 to 1.00 and no bare call over 0.21. So the generated voices do not
 carry over to this microphone, and lowering the bar would buy one voice.
 
-`training/name/lamp.py` learns from the lamp's own recordings instead, and
+`models/training/name/lamp.py` learns from the lamp's own recordings instead, and
 judges a model only on voices it never heard:
 
 - `python lamp.py lines VOICES.txt`: from `say -v '?'`'s output, the play
@@ -515,7 +515,7 @@ and more of the lamp's own answers as negatives, in another sitting.
 rescued, 1 false in about 8 minutes). The rescue model is the office's and
 is never published. What it learned that the installed model did not is the
 lamp's channel, and that can be measured without a voice
-(`training/name/channel.py`):
+(`models/training/name/channel.py`):
 
 1. `channel.py make` writes three exponential sine sweeps and 20 s of pink
    noise; `channel.py play` plays them from the Mac beside the lamp and
@@ -546,14 +546,14 @@ person; recording people waits for the owner's yes.
 
 ## How to make it again
 
-From `training/name/`, with `uv`, a network and about 60 GB of disk
+From `models/training/name/`, with `uv`, a network and about 60 GB of disk
 for a while:
 
     sh make.sh
 
-It runs training/stop's `make.sh` as far as the sets both tasks use, then
+It runs models/training/stop's `make.sh` as far as the sets both tasks use, then
 downloads its own (each checked against
-[`downloads.sha256`](../../training/name/downloads.sha256)), generates the
+[`downloads.sha256`](../../models/training/name/downloads.sha256)), generates the
 calls, near misses, replies and accented talk (`make_speech.sh`), gathers
 its sets (`clips.py`), builds the inputs (`make_inputs.sh`), trains this
 model and the one without bare calls, measures both and prints the tables.

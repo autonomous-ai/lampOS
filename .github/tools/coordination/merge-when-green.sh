@@ -59,11 +59,11 @@ merge_ready() {
 }
 # behind_ok: behind-unrelated.sh's decision on this PR's head, printed; true only with --behind-unrelated and "merge as is".
 behind_ok() { local d; (( unrelated )) || return 1; d=$($TOOLS_DIR/behind-unrelated.sh ${${nocrates:#0}:+--no-crates} refs/remotes/pr/$P $lvat); local rc=$?; echo "$(date +%T) #$P behind ${COORD_BASE}: $d"; return $rc; }
-# A PR whose every file the lampOS workflows skip (the docs' Markdown no workflow takes back in, and builders/**)
+# A PR whose every file the lampOS workflows skip (the docs' Markdown no workflow takes back in, and team/builders/**)
 # gets no checks at all, so waiting for them timed out trains 41 and 44 (23 Oct): it merges on the same current-base
 # and precheck rules, with nothing to wait for.
 # 26 Oct 12:5x: a PR with no file the ARM64 workflow takes gets no build-and-test or clippy check, only the others its
-# files start (#3536, scripts/imager only: trains 157 and 158 waited 45 min twice for an ARM64 run that never comes).
+# files start (#3536, robots/lamp/imager only: trains 157 and 158 waited 45 min twice for an ARM64 run that never comes).
 # Such a PR merges once every check that did start has passed.
 # 4 Nov (#5212 part 3): both tests read the workflows' own pull_request paths (lib.sh, coord_inputs_init and
 # coord_takes) from the PR's head, not a list kept here: the seven docs written here had fallen behind the workflow's
@@ -77,7 +77,7 @@ nochecks=1; armless=1
 for f in ${(f)files}; do
   if ! (( ${#coord_arm_pats} )) || coord_takes $f coord_arm_pats; then nochecks=0; armless=0; continue; fi
   case $f in
-    builders/*) ;;
+    team/builders/*) ;;
     os/docs/*.md) [[ -z $(coord_input $f) ]] || nochecks=0 ;;
     *) nochecks=0 ;;
   esac

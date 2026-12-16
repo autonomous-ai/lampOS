@@ -1009,7 +1009,7 @@ pub const RESOLVCONF_PATH: &str = "/etc/resolvconf.conf";
 /// other lamp: there a lookup its router misses would go to Alibaba and
 /// Tencent (the Reviewer-lead's privacy HOLD on #6386).
 pub const NAME_SERVERS: &str = r#"name_servers_append="223.5.5.5 119.29.29.29 1.1.1.1 8.8.8.8""#;
-/// The V2 image's line (`scripts/imager/build-orangepi-v2.sh`): every other
+/// The V2 image's line (`robots/lamp/imager/build-orangepi-v2.sh`): every other
 /// lamp's fallback, put back in place of [`NAME_SERVERS`] on a lamp the
 /// backend no longer places in China.
 pub const NAME_SERVERS_IMAGE: &str = r#"name_servers="1.1.1.1 8.8.8.8""#;

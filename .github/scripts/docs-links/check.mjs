@@ -99,7 +99,7 @@ export function checkDocs(root) {
       }
       // A local check must not silently succeed by finding a sibling checkout.
       const canonical = fs.realpathSync(target);
-      const siblings = ['skills', 'dev', 'builders', 'training', 'examples', 'models', 'production', 'skill-creator', 'lamp-school'];
+      const siblings = ['skills', 'dev', 'examples', 'models', 'skill-creator', 'lamp-school', 'team', 'robots'];
       const bundled = path.basename(root) === 'os' && siblings.some(name => {
         const folder = path.resolve(root, '..', name);
         const inside = file => file === folder || file.startsWith(folder + path.sep);

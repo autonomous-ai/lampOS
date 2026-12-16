@@ -231,7 +231,7 @@ signed channel stays `lamp-voice`, and `files_url` still names the original
 immutable `lampos-lamp-voice-<sequence>` release. Stable is a selection feed,
 not a new signature or sequence namespace. A lamp pointed at it still uses
 `--channel lamp-voice`. The product unit (`deploy/product/lamp-update.service`)
-and the V2 image's default (`scripts/imager/build-orangepi-v2.sh`) follow it
+and the V2 image's default (`robots/lamp/imager/build-orangepi-v2.sh`) follow it
 from the first customer lamps on (26 Oct), and since #6256 (F2) through its
 CDN mirror, `--channel-url https://cdn.autonomous.ai/lampos/stable/` ("The
 stable build on the CDN"), so a lamp in China, which can't reach GitHub,

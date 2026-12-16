@@ -88,7 +88,7 @@ use std::{
 
 /// The op's name, on the ask and the answer.
 pub const OP: &str = "faces";
-/// The converted model's file, as `training/npu-yunet/` makes it.
+/// The converted model's file, as `models/training/npu-yunet/` makes it.
 pub const MODEL_FILE: &str = "yunet_2023mar_320x256_int16.nb";
 /// Its exact size and SHA-256: any other file is refused at its load.
 pub const MODEL_BYTES: u64 = 208_480;
@@ -112,7 +112,7 @@ pub const WAIT: Duration = Duration::from_millis(500);
 pub const RUN_DEADLINE: Duration = Duration::from_secs(2);
 
 /// The mesh's op, its converted model and its pin: the hard-calibrated
-/// int16 conversion (`training/npu-yunet/`, mesh), the one with headroom
+/// int16 conversion (`models/training/npu-yunet/`, mesh), the one with headroom
 /// for small, dim and turned faces.
 pub const MESH_OP: &str = "mesh";
 pub const MESH_MODEL_FILE: &str = "face_mesh_v2_256_int16_hard.nb";
@@ -127,7 +127,7 @@ pub const MESH_LAYOUT: &str = "rgb_interleaved";
 pub const MESH_OUTPUTS: usize = 1;
 
 /// The print's op, its converted model and its pin: SFace, int16 inside,
-/// its input half floats (`training/npu-yunet/`, the face print).
+/// its input half floats (`models/training/npu-yunet/`, the face print).
 pub const PRINT_OP: &str = "print";
 pub const PRINT_MODEL_FILE: &str = "face_recognition_sface_112_int16_f16in.nb";
 pub const PRINT_MODEL_BYTES: u64 = 16_334_640;
@@ -144,7 +144,7 @@ pub const PRINT_OUTPUTS: usize = 1;
 
 /// Light-ASD's visual encoder (#9157): its op, its converted model (the
 /// authors' Conv3d, fine-tuned on 14 AMI meetings cut as the lamp cuts
-/// frames, int16 inside; `training/npu-yunet/convert_asd.sh`) and its pin.
+/// frames, int16 inside; `models/training/npu-yunet/convert_asd.sh`) and its pin.
 pub const ASD_VISUAL_OP: &str = "asd_visual";
 pub const ASD_VISUAL_MODEL_FILE: &str = "asd_visual_conv3d_int16.nb";
 pub const ASD_VISUAL_MODEL_BYTES: u64 = 24_684_624;

@@ -393,12 +393,12 @@ class Readme(unittest.TestCase):
 
 class TextLane(unittest.TestCase):
     def test_the_real_filters_and_both_sides_of_renames(self):
-        docs = [{"filename": "os/docs/joining.md"}, {"filename": "goals/dashboard.html"}]
+        docs = [{"filename": "os/docs/joining.md"}, {"filename": "team/goals/dashboard.html"}]
         self.assertTrue(G.text_only(docs, 2))
         self.assertFalse(G.text_only([], 0))
         self.assertFalse(G.text_only(docs, 3))
         for path in ("os/docs/switches.md", "os/docs/install.md", "dev/README.md",
-                     "skills/move/SKILL.md", "os/goals/x.html", "code.py"):
+                     "skills/move/SKILL.md", "os/goals/x.html", "team/builders/x.html", "code.py"):
             with self.subTest(path=path):
                 self.assertFalse(G.text_only(docs + [{"filename": path}], 3))
                 self.assertFalse(G.text_only([dict(docs[0], previous_filename=path)], 1))
