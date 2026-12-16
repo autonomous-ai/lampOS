@@ -203,36 +203,10 @@ pub use pai_msgs::persona::CHAT_INSTRUCTION;
 /// Availability is not sight: only an attached frame supplies visual evidence.
 pub use pai_msgs::persona::CAMERA_CHAT_INSTRUCTION;
 
-/// Where the coordinator reads whether the provider file's unset waits
-/// are filled in ([`ProviderConfig::with_patience`]). Off unless `on`.
-pub const PATIENCE_ENVIRONMENT: &str = "PAI_PROVIDER_PATIENCE";
-/// The provider worker's flag for it.
-pub const PATIENCE_FLAG: &str = "--provider-patience";
 /// The no-reply wait it fills in, in milliseconds.
 pub const PATIENT_NO_REPLY_MS: u32 = 8_000;
 /// The first-output wait it fills in, in milliseconds.
 pub const PATIENT_RESPONSE_MS: u32 = 12_000;
-
-/// The provider worker's argument for it, from the environment.
-pub fn patience_arguments_from_environment() -> Vec<String> {
-    patience_arguments(pai_env::var(PATIENCE_ENVIRONMENT).ok().as_deref())
-}
-
-fn patience_arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![PATIENCE_FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
-/// Take a leading [`PATIENCE_FLAG`] off a worker's flags.
-pub fn take_patience(flags: &[String]) -> (bool, &[String]) {
-    match flags {
-        [flag, rest @ ..] if flag == PATIENCE_FLAG => (true, rest),
-        _ => (false, flags),
-    }
-}
 
 /// The shipped documents end in a pointer for readers with filesystem
 /// access. Voice expands it at startup, before either route sees the text.
@@ -353,7 +327,7 @@ impl ProviderConfig {
     pub fn barrier_policy(&self) -> BarrierPolicy {
         self.silent_response.unwrap_or_default().into()
     }
-    /// With `PAI_PROVIDER_PATIENCE=on`, what the private provider file
+    /// What the private provider file
     /// leaves unset is filled in so that a silent service costs no
     /// connection (#705, 17 Oct: on lamp-cb94 every `barrier_timeout` and
     /// `response_timeout` dropped the session and the line waiting on it):
@@ -407,15 +381,9 @@ impl ProviderConfig {
         );
         Ok((self.checked()?, line))
     }
-    /// The private provider file, with [`Self::with_patience`] when
-    /// `patience` (the worker's `--provider-patience`), and its journal line.
-    pub fn load_with_patience(path: &Path, patience: bool) -> io::Result<(Self, Option<String>)> {
-        let config = Self::load(path)?;
-        if !patience {
-            return Ok((config, None));
-        }
-        let (config, line) = config.with_patience()?;
-        Ok((config, Some(line)))
+    /// Load the worker's configuration and report the effective waits.
+    pub fn load_with_patience(path: &Path) -> io::Result<(Self, String)> {
+        Self::load(path)?.with_patience()
     }
     /// What a lost connection is replaced with. A configuration that opens a
     /// new conversation on every reconnect never holds a handle, so requiring
@@ -661,19 +629,11 @@ mod tests {
         assert!(parsed(r#","silent_response":"ignore""#).is_err());
     }
 
-    /// #705 (17 Oct): `PAI_PROVIDER_PATIENCE=on` fills in what the file
+    /// #705 (17 Oct): the worker fills in what the file
     /// leaves unset, keeps what it sets, and never makes a no-reply wait
     /// the loader would refuse.
     #[test]
     fn patience_fills_in_only_what_the_file_leaves_unset() {
-        assert_eq!(patience_arguments(Some("on")), [PATIENCE_FLAG]);
-        for value in [None, Some(""), Some("1"), Some("ON"), Some("off")] {
-            assert!(patience_arguments(value).is_empty(), "{value:?}");
-        }
-        let flags: Vec<String> = [PATIENCE_FLAG, "--next"].map(str::to_owned).to_vec();
-        assert_eq!(take_patience(&flags), (true, &flags[1..]));
-        assert_eq!(take_patience(&flags[1..]), (false, &flags[1..]));
-
         let patient = |extra: &str| {
             ProviderConfig {
                 credential_file: "/run/credential".into(),
@@ -734,9 +694,9 @@ mod tests {
         }
     }
 
-    /// The worker's own load: the switch reaches the file it reads.
+    /// The worker fills unset waits even with a minimal provider file.
     #[test]
-    fn the_worker_loads_the_file_with_patience_only_when_asked() {
+    fn the_worker_loads_the_file_with_patience() {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         let path = std::env::temp_dir().join(format!(
             "lamp-voice-patience-{}-{:?}.json",
@@ -756,15 +716,10 @@ mod tests {
         )
         .unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-        let (plain, none) = ProviderConfig::load_with_patience(&path, false).unwrap();
-        assert_eq!(
-            (plain.barrier_policy(), none),
-            (BarrierPolicy::Require, None)
-        );
-        let (patient, line) = ProviderConfig::load_with_patience(&path, true).unwrap();
+        let (patient, line) = ProviderConfig::load_with_patience(&path).unwrap();
         assert_eq!(patient.barrier_policy(), BarrierPolicy::AssumeAfterQuiet);
         assert_eq!(patient.no_reply_after_ms, Some(PATIENT_NO_REPLY_MS));
-        assert!(line.unwrap().starts_with("provider patience: "));
+        assert!(line.starts_with("provider patience: "));
         std::fs::remove_file(&path).unwrap();
     }
 

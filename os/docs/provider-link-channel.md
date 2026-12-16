@@ -4,8 +4,8 @@
 stream. It is an additive worker contract. `run_with_reporting()` selects the
 contract explicitly; `run()` continues to select `Legacy`. The directed CLI's
 paired selection is described in the [coordinator contract](coordinator-outage-contract.md).
-The provider's cancellation barrier remains `Require` unless the provider
-file or `PAI_PROVIDER_PATIENCE` says otherwise, and the worker never replays input.
+The provider worker defaults to `AssumeAfterQuiet` when the file leaves
+`silent_response` unset. It respects an explicit `fail` and never replays input.
 
 On each 2 ms worker control tick, after urgent Stop/privacy controls, the worker
 calls `Supervisor::poll_link()`. This runs even when PCM credit is zero, the

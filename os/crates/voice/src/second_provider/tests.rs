@@ -1698,6 +1698,7 @@ async fn a_forget_nobody_asked_for_is_not_run() {
 /// them to say it; a yes that says it ("Yes, forget everything.") runs.
 #[tokio::test]
 async fn a_yes_alone_forgets_nothing_and_one_that_says_it_does() {
+    let _one = crate::provider_worker::tests::one_thread();
     for (then, runs) in [("Yes.", false), ("Yes, forget everything.", true)] {
         let everything = call("c1", crate::remember::FORGET_EVERYTHING, json!({}));
         let script = Arc::new(Script {
@@ -1731,7 +1732,7 @@ async fn a_yes_alone_forgets_nothing_and_one_that_says_it_does() {
         turn(&mut engine).await;
         engine.retire_through(1);
         engine.submit(start(2));
-        engine.submit(audio(2, 1));
+        engine.submit(after_reply(&engine, 2));
         engine.submit(end(2));
         turn(&mut engine).await;
         assert_eq!(calls.lock().unwrap().len(), usize::from(runs), "{then}");
@@ -15877,6 +15878,14 @@ async fn a_line_begun_while_a_join_waits_for_a_print_still_carries_the_words() {
     }
 }
 
+/// A distinct follow-up after the previous reply has finished playing.
+/// The default audio fixture dates every turn at 1 µs, inside any echo tail.
+fn after_reply(engine: &Engine, request: u64) -> ProviderInput {
+    let until = engine.shared.said_until_us.load(Ordering::Relaxed);
+    assert_ne!(until, 0, "expected a played answer before the follow-up");
+    audio_at(request, 1, until + own_echo::TAIL_US + 1)
+}
+
 /// A frame of the line's sound read at `at_us`.
 fn audio_at(request: u64, sequence: u64, at_us: u64) -> ProviderInput {
     ProviderInput::Audio {
@@ -22252,72 +22261,58 @@ fn tool_text_tags_and_stage_directions_are_never_said() {
     }
 }
 
-/// #2997 (`PAI_SECOND_OWN_ECHO`): on lamp-4ace on 22 Oct, 5 of the 8
-/// lines mostly of the lamp's own words were answered. With the switch, its
+/// #2997: on lamp-4ace on 22 Oct, 5 of the 8
+/// lines mostly of the lamp's own words were answered. Its
 /// answer heard back over its voice is held, and its own words leading a
-/// person's line over it are not sent to the model; without, both are asked
-/// as heard, as before.
+/// person's line over it are not sent to the model.
 #[tokio::test(start_paused = true)]
-async fn the_lamps_own_words_heard_back_are_held_or_taken_out_only_with_the_switch() {
-    for on in [false, true] {
-        let script = Arc::new(Script {
-            heard: Mutex::new(
-                [
-                    Ok("What time is it?".to_owned()),
-                    Ok("It's four in the morning.".to_owned()),
-                    Ok("in the morning set an alarm for seven please".to_owned()),
-                ]
-                .into(),
-            ),
-            chats: Mutex::new(
-                [
-                    vec![text("It's four in the morning."), Ok(ChatEvent::Done)],
-                    vec![text("Good night."), Ok(ChatEvent::Done)],
-                    vec![text("Done."), Ok(ChatEvent::Done)],
-                ]
-                .into(),
-            ),
-            ..Script::default()
-        });
-        let (engine, _, _) = scripted(script.clone());
-        let mut engine = engine.holding_own_echo(on);
-        spoken_turn(&mut engine);
-        turn(&mut engine).await;
-        // Its own answer, heard back over its voice.
-        engine.submit(start_over(2));
-        engine.submit(audio(2, 1));
-        engine.submit(end(2));
-        let echo = turn(&mut engine).await;
-        if on {
-            assert_eq!(
-                echo,
-                ["started:2", "heard:It's four in the morning.", "complete"],
-                "on"
-            );
-        } else {
-            assert!(echo.contains(&"said:Good night.".to_owned()), "{echo:?}");
-        }
-        // A person's line over it, led by three of its words.
-        engine.submit(start_over(3));
-        engine.submit(audio(3, 1));
-        engine.submit(end(3));
-        let mixed = turn(&mut engine).await;
-        assert!(
-            mixed.contains(&"heard:in the morning set an alarm for seven please".to_owned()),
-            "{mixed:?}"
-        );
-        let asked = script.asked.lock().unwrap();
-        assert_eq!(asked.len(), if on { 2 } else { 3 }, "on {on}");
-        assert_eq!(
-            asked.last().unwrap().last(),
-            Some(&Message::user(if on {
-                "set an alarm for seven please"
-            } else {
-                "in the morning set an alarm for seven please"
-            })),
-            "on {on}"
-        );
-    }
+async fn the_lamps_own_words_heard_back_are_held_or_taken_out() {
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("What time is it?".to_owned()),
+                Ok("It's four in the morning.".to_owned()),
+                Ok("in the morning set an alarm for seven please".to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![text("It's four in the morning."), Ok(ChatEvent::Done)],
+                vec![text("Good night."), Ok(ChatEvent::Done)],
+                vec![text("Done."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (mut engine, _, _) = scripted(script.clone());
+    spoken_turn(&mut engine);
+    turn(&mut engine).await;
+    // Its own answer, heard back over its voice.
+    engine.submit(start_over(2));
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    let echo = turn(&mut engine).await;
+    assert_eq!(
+        echo,
+        ["started:2", "heard:It's four in the morning.", "complete"],
+    );
+    // A person's line over it, led by three of its words.
+    engine.submit(start_over(3));
+    engine.submit(audio(3, 1));
+    engine.submit(end(3));
+    let mixed = turn(&mut engine).await;
+    assert!(
+        mixed.contains(&"heard:in the morning set an alarm for seven please".to_owned()),
+        "{mixed:?}"
+    );
+    let asked = script.asked.lock().unwrap();
+    assert_eq!(asked.len(), 2);
+    assert_eq!(
+        asked.last().unwrap().last(),
+        Some(&Message::user("set an alarm for seven please")),
+    );
 }
 
 /// A waiting read-back's own words returned by the room never send it (App
@@ -22356,8 +22351,7 @@ async fn the_lamps_own_send_phrase_heard_back_never_agrees_for_the_person() {
             ),
             ..Script::default()
         });
-        let (engine, _, _) = scripted(script.clone());
-        let mut engine = engine.holding_own_echo(true);
+        let (mut engine, _, _) = scripted(script.clone());
         spoken_turn(&mut engine);
         turn(&mut engine).await;
         let mut kept = crate::services::Pending::new(
@@ -22518,8 +22512,7 @@ async fn a_read_backs_own_words_in_its_tail_are_held_and_never_sent() {
             ),
             ..Script::default()
         });
-        let (engine, _, _) = scripted(script.clone());
-        let mut engine = engine.holding_own_echo(true);
+        let (mut engine, _, _) = scripted(script.clone());
         spoken_turn(&mut engine);
         turn(&mut engine).await;
         let mut kept = crate::services::Pending::new(
@@ -22597,7 +22590,7 @@ async fn the_lamps_own_stop_heard_back_is_held_not_answered_as_a_stop() {
         ..Script::default()
     });
     let (engine, _, _) = scripted(script.clone());
-    let mut engine = engine.holding_own_echo(true).ending_spoken_stops(true);
+    let mut engine = engine.ending_spoken_stops(true);
     spoken_turn(&mut engine);
     turn(&mut engine).await;
     engine.submit(start_over(2));

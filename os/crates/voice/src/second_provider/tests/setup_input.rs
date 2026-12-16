@@ -489,7 +489,7 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         )
         .unwrap();
         let (engine, _, _) = scripted(script.clone());
-        let mut engine = engine.holding_own_echo(true).with_memory_scope(
+        let mut engine = engine.with_memory_scope(
             pai_turn_owner::BootId::new([91; 16]).unwrap(),
             cache.clone(),
             runner,

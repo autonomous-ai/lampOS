@@ -493,6 +493,8 @@ async fn a_refused_second_send_in_one_batch_never_hides_the_first() {
 /// prepared again.
 #[tokio::test]
 async fn an_older_slow_send_finishing_late_never_hides_a_newer_one() {
+    // The send receipt updates the same process-wide thread read by other rigs.
+    let _one = crate::provider_worker::tests::one_thread();
     let send = |id: &str, send_id: &str| {
         call(
             id,
@@ -615,14 +617,15 @@ async fn an_older_slow_send_finishing_late_never_hides_a_newer_one() {
     // The read-back's "send", cut while S is under way.
     engine.submit(start(3));
     engine.retire_through(2);
-    engine.submit(audio(3, 1));
+    engine.submit(after_reply(&engine, 3));
     engine.submit(end(3));
-    loop {
-        if s_under_way.try_recv().is_ok() {
-            break;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while s_under_way.try_recv().is_err() {
+            let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
         }
-        let _ = tokio::time::timeout(Duration::from_millis(20), engine.next()).await;
-    }
+    })
+    .await
+    .expect("the newer send never started");
     engine.submit(start(4));
     engine.retire_through(3);
     engine.submit(audio(4, 1));

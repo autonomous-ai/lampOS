@@ -1101,8 +1101,6 @@ struct Lamp {
     provider_refused: Option<crate::provider_worker::Fault>,
     /// The microphone starts only this long after it is asked to (#1567).
     capture_after: Option<Duration>,
-    /// `PAI_START_OFFLINE`, for this run's thread (#830).
-    start_offline: Option<bool>,
     /// Run as the service does (`Lifetime::Serve`), ended by `mute_at`,
     /// not after `seconds`: starting offline is only for a service.
     serve: bool,
@@ -1334,7 +1332,6 @@ fn run_policy_with_peers_held(
     }
     let mut reply = None;
     let started = Instant::now();
-    crate::session_lifetime::set_start_offline_for_test(lamp.start_offline);
     crate::listen_gaps::set_for_test(Some(lamp.listen_gaps));
     let result = if let Some(gate) = fixture_privacy {
         conversation_with_fixture_privacy(
@@ -1368,7 +1365,6 @@ fn run_policy_with_peers_held(
         )
     };
     let elapsed = started.elapsed();
-    crate::session_lifetime::set_start_offline_for_test(None);
     crate::listen_gaps::set_for_test(None);
     // Only the endpoint record matters here.
     let _ = rig.shutdown(&mut trace);
@@ -3339,16 +3335,16 @@ fn a_speaker_lapse_mid_answer_cuts_it_and_the_next_question_is_answered() {
 }
 
 /// #830, the first builder's 07:26: "listening with no link" never printed
-/// on lamp-4ace. With `PAI_START_OFFLINE=on`, a service whose link is down
+/// on lamp-4ace. A service whose link is down
 /// past the startup budget keeps listening, says so once, and becomes ready
-/// when the link comes; without it, it ends at the budget, as before.
+/// when the link comes.
 #[test]
 fn a_service_started_with_no_link_says_so_once_and_is_ready_when_the_link_comes() {
     // The link comes 3 s past the budget; a mute 5 s after that ends the
     // service's cycle, as a person's mute does.
     let link_after = INPUT_READINESS_TIMEOUT + Duration::from_secs(3);
     let mute_block = (link_after.as_millis() as u64 + 5_000) / 10;
-    let run = |start_offline: bool, link_after: Duration| {
+    let run = |link_after: Duration| {
         run_policy_with_peers(
             TurnTaking::V1Baseline,
             0,
@@ -3359,14 +3355,12 @@ fn a_service_started_with_no_link_says_so_once_and_is_ready_when_the_link_comes(
             PeerMode::Stepped,
             Lamp {
                 provider_ready_after: Some(link_after),
-                start_offline: Some(start_offline),
                 serve: true,
                 ..Lamp::default()
             },
         )
     };
-    let late = |start_offline: bool| run(start_offline, link_after);
-    let waited = late(true);
+    let waited = run(link_after);
     // It lived past the budget to the mute that ends the cycle.
     let end = format!("{:?}", waited.result.as_ref().unwrap_err());
     assert!(end.contains("PhysicalMute"), "{end}");
@@ -3384,9 +3378,9 @@ fn a_service_started_with_no_link_says_so_once_and_is_ready_when_the_link_comes(
         (2_900_000..=3_100_000).contains(&before),
         "said {before} us before ready, not about 3 s"
     );
-    // A normal start with the switch on: the link up within the budget, and
+    // A normal start: the link up within the budget, and
     // no line at all.
-    let normal = run(true, Duration::from_secs(1));
+    let normal = run(Duration::from_secs(1));
     let end = format!("{:?}", normal.result.as_ref().unwrap_err());
     assert!(end.contains("PhysicalMute"), "{end}");
     assert!(
@@ -3394,28 +3388,22 @@ fn a_service_started_with_no_link_says_so_once_and_is_ready_when_the_link_comes(
         "no line when the link comes in time"
     );
     assert_eq!(normal.events("provider_link_current").len(), 1);
-    // Without the switch the startup budget covers the link, as before.
-    let ended = late(false);
-    let error = ended.result.as_ref().unwrap_err().to_string();
-    assert!(error.contains("voice input never became ready"), "{error}");
-    assert!(ended.events("waiting_for_link").is_empty());
 }
 
 /// #1567, lamp-75c9 on 2026-10-19: the model's account was out of quota, the
 /// provider said the first session was refused (`unavailable`, quota) a
 /// second after boot, and 25 s later the voice ended, "voice input never
 /// became ready", until systemd gave up. A refused session is a link that is
-/// not up yet. With `PAI_START_OFFLINE=on` the service keeps listening past
+/// not up yet. The service keeps listening past
 /// the budget, says so once and becomes ready on the session that comes
 /// later; asking again is the provider worker's, after its refusal pause
-/// (`RecoveryPolicy::refusal_pause`). Without the switch the budget covers
-/// the link and the voice ends at it, as on that lamp.
+/// (`RecoveryPolicy::refusal_pause`).
 #[test]
 fn a_session_refused_at_start_does_not_end_a_service_started_offline() {
     use crate::provider_worker::Fault;
     let link_after = INPUT_READINESS_TIMEOUT + Duration::from_secs(3);
     let mute_block = (link_after.as_millis() as u64 + 5_000) / 10;
-    let run = |start_offline: bool, refused: Fault| {
+    let run = |refused: Fault| {
         run_policy_with_peers(
             TurnTaking::V1Baseline,
             0,
@@ -3427,33 +3415,25 @@ fn a_session_refused_at_start_does_not_end_a_service_started_offline() {
             Lamp {
                 provider_ready_after: Some(link_after),
                 provider_refused: Some(refused),
-                start_offline: Some(start_offline),
                 serve: true,
                 ..Lamp::default()
             },
         )
     };
     for refused in [Fault::QuotaExceeded, Fault::RateLimited] {
-        let waited = run(true, refused);
+        let waited = run(refused);
         let end = format!("{:?}", waited.result.as_ref().unwrap_err());
         assert!(end.contains("PhysicalMute"), "{refused:?}: {end}");
         assert_eq!(waited.events("provider_unavailable").len(), 1);
         assert_eq!(waited.events("waiting_for_link").len(), 1);
         assert_eq!(waited.events("provider_link_current").len(), 1);
-        let ended = run(false, refused);
-        let error = ended.result.as_ref().unwrap_err().to_string();
-        assert!(
-            error.contains("voice input never became ready"),
-            "{refused:?}: {error}"
-        );
-        assert!(ended.events("waiting_for_link").is_empty());
     }
 }
 
 /// #1567, slow ears: the startup budget's other half. A microphone that
 /// starts late but within the budget, with the session refused, still makes
 /// a service that waits for its link. One that has not started by the
-/// budget ends the voice even with the switch on: input that is not
+/// budget ends the voice. Input that is not
 /// retained is not proven, and readiness is never said without it.
 #[test]
 fn slow_ears_within_the_budget_are_waited_for_and_past_it_end_the_voice() {
@@ -3472,7 +3452,6 @@ fn slow_ears_within_the_budget_are_waited_for_and_past_it_end_the_voice() {
                 provider_ready_after: Some(link_after),
                 provider_refused: Some(crate::provider_worker::Fault::QuotaExceeded),
                 capture_after: Some(capture_after),
-                start_offline: Some(true),
                 serve: true,
                 ..Lamp::default()
             },

@@ -416,10 +416,6 @@ pub struct Files {
     /// name one of the staff (`--staff-note`, `crate::staff_note`). Only
     /// with the tasks part.
     pub staff_note: bool,
-    /// Whether the provider file's unset waits are filled in
-    /// (`--provider-patience`, `PAI_PROVIDER_PATIENCE`,
-    /// [`ProviderConfig::with_patience`]).
-    pub provider_patience: bool,
     /// Whether a holding-only answer is reported for one continuation.
     pub holding_answer: bool,
     /// Whether a line goes only into a session opened for the person it was
@@ -506,7 +502,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (policy_holds, flags) = crate::policy_holds::take(flags);
     let (follows_run, flags) = crate::policy_holds::take_follows(flags);
     let (staff_note, flags) = crate::staff_note::take(flags);
-    let (provider_patience, flags) = crate::config::take_patience(flags);
     let (cut_in_told, flags) = crate::cut_in_told::take(flags);
     let (spoken_stop_ends, flags) = crate::spoken_stop::take(flags);
     let (misheard_hum, flags) = crate::misheard_hum::take(flags);
@@ -559,7 +554,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         policy_holds,
         follows_run,
         staff_note,
-        provider_patience,
         cut_in_told,
         spoken_stop_ends,
         misheard_hum,
@@ -1953,13 +1947,10 @@ pub async fn run_with_continuation(
     if files.tools.watch {
         crate::watches::resume();
     }
-    let (provider_config, patience) =
-        ProviderConfig::load_with_patience(config_path, files.provider_patience)?;
+    let (provider_config, patience) = ProviderConfig::load_with_patience(config_path)?;
     // What came from the file and what was filled in, so a lamp shows it
     // without its provider file being opened (the reviewer on #1394).
-    if let Some(line) = patience {
-        eprintln!("pai-voice provider: {line}");
-    }
+    eprintln!("pai-voice provider: {patience}");
     let barrier = provider_config.barrier_policy();
     let recovery = if files.keep_link {
         provider_config.serving_recovery_policy()

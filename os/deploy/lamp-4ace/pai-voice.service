@@ -52,7 +52,6 @@ Environment=PAI_SAY=on
 Environment=PAI_SAY_GROUP=orangepi
 Environment=PAI_FIRST_WORDS=kept
 Environment=PAI_OTHER_LANGUAGE=sorry
-Environment=PAI_START_OFFLINE=on
 Environment=PAI_HEAD_TOUCH=on
 Environment=PAI_NAME_IN_PASSING=ignored
 Environment=PAI_SELFTEST_SPEAKER=on

@@ -409,10 +409,9 @@ mod tests {
         // "For the services only").
         // `PAI_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 10] = [
+        const NOT_THE_GROUP: [&str; 9] = [
             "PAI_FIRST_OUTPUT",
             "PAI_HEAD_TOUCH",
-            "PAI_PROVIDER_PATIENCE",
             "PAI_REPORTS",
             "PAI_SAME_VOICE_FOR",
             "PAI_SAME_VOICE_MODEL",

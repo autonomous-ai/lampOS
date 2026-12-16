@@ -773,7 +773,7 @@ sau:
      chờ lời đồng ý, một dòng chỉ gồm lời của chính đèn, theo các chuỗi mà
      câu trả lời của nó nói theo thứ tự, bắt đầu khi đèn đang nói hoặc
      trong 1,5 s đuôi, bị giữ dù dài bao nhiêu, có tên đèn hay là câu hỏi,
-     dù `PAI_SECOND_OWN_ECHO` bật hay tắt và cả trong phòng riêng; yêu cầu
+     kể cả trong phòng riêng; yêu cầu
      của nó được ghi lại và việc đồng ý trong đó bị từ chối.
    - **Đọc lại, và đồng ý khi đó** (chủ đèn, 11/11;
      `make_skill_local::read_back`): một kỹ năng ghi vẫn còn chờ lời đồng

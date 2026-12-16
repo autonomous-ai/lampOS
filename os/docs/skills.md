@@ -4389,8 +4389,8 @@ gone ([switches.md](switches.md)). What happens:
    - **The echo hold** (`second_provider::own_echo::yes_echo`): while the
      yes is awaited, a line made only of the lamp's own words, in runs its
      answer says in order, begun over its voice or within the 1.5 s tail,
-     is held whatever its length, its name or a question, with
-     `PAI_SECOND_OWN_ECHO` on or off and in the private room; its request
+     is held whatever its length, its name or a question, even
+     in the private room. Its request
      is kept and an approval in it refused.
    - **The name alone answers nothing** (`skill_write_yes::line_heard`;
      lamp-9adf, 17 Nov 13:58): a line that is a call with nothing past
