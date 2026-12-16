@@ -1387,6 +1387,7 @@ fn robot_guidance_in_fresh_homes_only_with_installed_files() {
         (&codex_install::ENGINE, "AGENTS.md"),
         (&claude_install::ENGINE, "CLAUDE.md"),
         (&gemini_install::ENGINE, ".gemini/GEMINI.md"),
+        (&grok_install::ENGINE, "AGENTS.md"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
@@ -1551,10 +1552,10 @@ fn grok_config_keys_sit_in_the_tables_grok_reads() {
         let line = line.trim();
         if let Some(table) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             at = table.to_owned();
-        } else if let Some((key, value)) = line.split_once(" = ") {
-            if !line.starts_with('#') {
-                found.push((at.clone(), key.to_owned(), value.to_owned()));
-            }
+        } else if let Some((key, value)) = line.split_once(" = ")
+            && !line.starts_with('#')
+        {
+            found.push((at.clone(), key.to_owned(), value.to_owned()));
         }
     }
     let has = |table: &str, key: &str, value: &str| {
