@@ -51,7 +51,7 @@ Other ways to get Python 3.10+: [Python setup](sdk/guide/python-setup.md).
 On the desk lamp, open the lamp in its app and choose **</> → Connect SDK**.
 Run `pai robots` to see names, kinds and addresses. Older bridges may show `unknown`.
 
-Use your robot’s address in place of the example below. Both the CLI and Python read `ROBOT`.
+Use your robot’s address in place of the example below. The CLI, Python and Node.js all read `ROBOT`.
 
 <!-- checked: read-only -->
 ```sh
@@ -126,7 +126,7 @@ or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
 ```
 [More about topics, services and actions](os/docs/bus.md#services-and-actions).
 
-- Use Python or talk to the bridge directly over [WebSocket with JSON](sdk/reference/wire.md).
+- Use Python or [JavaScript](sdk/js/README.md), or talk to the bridge directly over [WebSocket with JSON](sdk/reference/wire.md).
 - Play moves and gestures, or borrow the light ring and give it back.
 - Ask the robot’s chat model for a quick reply in character.
 - Give longer tasks to the robot’s agent (OpenClaw or Hermes). By voice, you can also use Claude Code, Codex or OpenCode.
@@ -162,7 +162,7 @@ two small files, no code. Try them on the full virtual lamp first.
 
 ## Part 3: Code your robot
 
-Each step does in Python what its Part 1 twin did. [Other languages](sdk/reference/wire.md) talk to the bridge directly.
+For [JavaScript and TypeScript](sdk/js/README.md), start with the Node or browser examples. The nine lessons below use Python.
 
 1. [Connect](sdk/guide/tutorials/01-connect.md): your first program.
 2. [Topics](sdk/guide/tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -205,4 +205,4 @@ It runs on the lamp, no laptop needed.
 
 https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
 
-**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md#services-and-actions) · [Any language](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)
+**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md#services-and-actions) · [JavaScript kit](sdk/js/README.md) · [Wire protocol](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)
