@@ -2459,8 +2459,9 @@ always there, zeros when nothing went wrong.
   start), and the lamp hands the report over again, with the same `seq`,
   once it is back.
 - **The queue,** `/var/lib/lampos-cloud/reports/`: crash reports are files
-  there (0600), read back when `lamp-cloud` starts; only the newest health
-  waits, in memory, so flash is written only when something crashes.
+  there (0600), read back when `lamp-cloud` starts. The newest ordinary
+  health waits in memory. One health carrying update counts can also wait
+  in the private queue state until acknowledgement, expiry or opt-out.
   Bounded at 64 reports or 256 KiB, nothing older than 7 days; when full,
   the oldest health goes first, and a crash only when nothing but crashes
   is left, each counted in `dropped.queue_full`.
@@ -2521,7 +2522,10 @@ in the accumulator. Additional groups contribute only their number of
 attempts to `overflow`. Rows that exceed the report byte limit wait for a
 later report. The lamp remembers the last observed end across restarts,
 counts repeated attempts even when alerts are suppressed, subtracts sent
-counts on acknowledgement and clears pending counts on opt-out. A round
+counts on acknowledgement and clears pending counts on opt-out. The
+outstanding report keeps its original payload, sequence and send time
+across restarts and reconnects. New attempts wait for its acknowledgement.
+Expiry discards its counts so they cannot get a second identity. A round
 overwritten before lamp-cloud observes it cannot be counted.
 
 After normal report deduplication, sum `count` for rounds. Count distinct
