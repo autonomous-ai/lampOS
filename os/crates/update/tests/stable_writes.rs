@@ -269,6 +269,15 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
         }
+        "product/pai-memory.service" => text.replacen(
+            "ReadWritePaths=/run/pai-bus\n",
+            concat!(
+                "ReadWritePaths=/run/pai-bus\n",
+                "# A selective forget must also erase this person's retained pre-rename memory.\n",
+                "ReadWritePaths=-/var/lib/lampos-memory\n",
+            ),
+            1,
+        ),
         "product/pai-eyes.service" => text
             .replacen(
                 "Environment=PAI_EYES_VISITS=\n",
