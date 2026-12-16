@@ -6,12 +6,12 @@ name: lampOS guide parity (container)
 # Actions cache is full of the ARM64 build's, and this image's compile layers would push it out. The
 # nightly run takes the image the nightly of `lampOS virtual lamp image` published (nightly-<10 of the sha>).
 # --strict: a row that differs fails the job, as does a program that errors or changed (run.py).
-# lampos-guide-parity.yml runs the same programs on `lm sim`, in minutes.
+# lampos-guide-parity.yml runs the same programs on `pai sim`, in minutes.
 on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
-      - 'dev/**'
+      - 'sdk/**'
       - 'os/sdk/**'
       - 'os/tools/virtual-lamp/**'
       - 'os/tools/virtual-lamp-docker.sh'
@@ -62,7 +62,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: the kit, as a developer installs it
-        run: python -m pip install -e dev/python
+        run: python -m pip install -e sdk/python
       - name: start the virtual lamp
         run: |
           # Silent: nobody listens here, and this run compares timings with a real lamp's recordings (a fresh Phonon would still be downloading).

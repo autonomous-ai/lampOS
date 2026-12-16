@@ -79,45 +79,56 @@ fn a_build_whose_parts_are_put_back_never_switches_the_updater() {
     let mut lamp = Lamp::installed_switching_itself();
     let old = lamp.own_build();
     product_build_with_crashing_body(&mut lamp, 2, "lamp-update 2");
-    let outcome = lamp.round();
-    assert!(
-        matches!(
-            outcome,
-            Outcome::RolledBack {
-                sequence: 2,
-                after: Ok(()),
-                ..
-            }
-        ),
-        "{outcome:?}: {:?}",
-        lamp.said
-    );
-    assert_eq!(
-        lamp.read("/opt/lampOS/body/current/lamp-body"),
-        "lamp-body 1"
-    );
-    assert_eq!(lamp.own_build(), old);
-    assert_eq!(
-        lamp.read("/opt/lampOS/update/current/lamp-update"),
-        "lamp-update 1"
-    );
-    assert!(lamp.pending().is_none());
-    assert!(
-        !lamp
-            .said
-            .iter()
-            .any(|said| said.starts_with("lamp-update switches")),
-        "{:?}",
-        lamp.said
-    );
-    // Refused from then on: the next round takes neither its parts nor its
-    // updater.
+    // The first failed start buys one more parts switch after the old
+    // build passes its watch. Neither attempt may switch lamp-update.
+    for attempt in 1..=2 {
+        let outcome = lamp.round();
+        assert!(
+            matches!(
+                outcome,
+                Outcome::RolledBack {
+                    sequence: 2,
+                    after: Ok(()),
+                    ..
+                }
+            ),
+            "{outcome:?}: {:?}",
+            lamp.said
+        );
+        assert_eq!(
+            lamp.read("/opt/lampOS/body/current/lamp-body"),
+            "lamp-body 1"
+        );
+        assert_eq!(lamp.own_build(), old);
+        assert_eq!(
+            lamp.read("/opt/lampOS/update/current/lamp-update"),
+            "lamp-update 1"
+        );
+        assert!(lamp.pending().is_none());
+        assert!(
+            !lamp
+                .said
+                .iter()
+                .any(|said| said.starts_with("lamp-update switches")),
+            "{:?}",
+            lamp.said
+        );
+        let status = pai_update::status::status(&lamp.records(), "idle", None, None);
+        let retry = status.retry.expect("startup failure");
+        assert_eq!(retry.sequence, 2);
+        assert_eq!(retry.cause, "part_unwell");
+        assert_eq!(retry.attempts, attempt);
+    }
+    // A third round must refuse the same target before any restart.
+    let calls = lamp.calls();
     let next = lamp.round();
     assert!(
         matches!(&next, Outcome::Refused(why) if why.contains("was put back")),
         "{next:?}: {:?}",
         lamp.said
     );
+    assert_eq!(lamp.calls(), calls);
+    assert!(lamp.pending().is_none());
     assert_eq!(
         lamp.read("/opt/lampOS/body/current/lamp-body"),
         "lamp-body 1"

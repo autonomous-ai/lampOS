@@ -3,7 +3,7 @@
 Every robot needs two files in `robots/<id>/`. **`robot.toml` gives programs
 the facts. `ROBOT.md` gives the brain its words.** Start with voice and add
 one part at a time. Run commands from the repository root. Use a checkout
-and signed image with the [two-file reader and installer](https://github.com/autonomous-ai/lampOS/issues/10751#issuecomment-7735249433).
+and signed image with the [two-file reader and installer](https://github.com/autonomous-ai/physical-ai/issues/10751#issuecomment-7735249433).
 
 ## 1. Check the robot
 
@@ -20,7 +20,7 @@ live privacy permission for conversation. Add ears for separate listening.
 
 ## 2. Write both files
 
-Copy the [voice-only template](https://github.com/autonomous-ai/lampOS/tree/lamp-voice/robots/_template) into a new folder.
+Copy the [voice-only template](https://github.com/autonomous-ai/physical-ai/tree/main/robots/_template) into a new folder.
 The reader reserves the exact ID `_template` for this example. Give the copy
 an ID matching its folder and a display name matching its introduction.
 
@@ -70,7 +70,7 @@ lamp-bus tap voice/state
 ```
 
 On a running robot, watch a turn, then press Ctrl-C. Follow the
-[Reachy body](https://github.com/autonomous-ai/lampOS/pull/10774) pattern.
+[Reachy body](https://github.com/autonomous-ai/physical-ai/pull/10774) pattern.
 Keep reading during movement. Let one loop send poses to the local driver.
 
 | Read | Reachy response |
@@ -130,8 +130,8 @@ starting the robot. Setting `program` alone launches nothing.
 ```
 
 Run this in the full checkout before installation. The
-[profile tests](https://github.com/autonomous-ai/lampOS/pull/10759) read
-each pair. The [virtual robot check](https://github.com/autonomous-ai/lampOS/pull/10787)
+[profile tests](https://github.com/autonomous-ai/physical-ai/pull/10759) read
+each pair. The [virtual robot check](https://github.com/autonomous-ai/physical-ai/pull/10787)
 checks markers, health, skills and a reply offline in CI. It simulates
 voice and the microphone lease. Hardware and privacy still need live checks.
 
@@ -156,8 +156,8 @@ Confirm one audible answer.
 **Reachy Mini Wireless.** `ROBOT.md` tells Reachy how to express a reply
 with a nod or tilt. `robot.toml` selects the camera, body program and
 Codex preference. Use an installer that accepts the shipped `[agent]` table
-([#10898](https://github.com/autonomous-ai/lampOS/pull/10898)).
-Follow the [Reachy installer guide](https://github.com/autonomous-ai/lampOS/blob/lamp-voice/robots/reachy-mini/INSTALL.md)
+([#10898](https://github.com/autonomous-ai/physical-ai/pull/10898)).
+Follow the [Reachy installer guide](https://github.com/autonomous-ai/physical-ai/blob/main/robots/reachy-mini/INSTALL.md)
 on Pollen's Debian 13 arm64 image. Prepare its matching tools, wheels,
 signed channel and trusted key. Stop `lampos.target` before reinstalling.
 
@@ -177,7 +177,7 @@ Stop after validating both files for now. Verify the developer
 dock's Linux image and board. [Unitree](https://www.unitree.com/mobile/go2-w/) lists
 several options including the Jetson Orin NX. Prove simultaneous audio
 and live privacy handling on the dock, even with a USB speakerphone.
-Built-in audio access and Go2 camera calls still need [Go2-W verification](https://github.com/autonomous-ai/lampOS/issues/10751#issuecomment-7731213557).
+Built-in audio access and Go2 camera calls still need [Go2-W verification](https://github.com/autonomous-ai/physical-ai/issues/10751#issuecomment-7731213557).
 Leave motion disabled. Before adding a body, require an explicit request
 for every move, enforced speed and distance caps, obstacle protection,
 a stop on lost contact and an independent emergency stop that always wins.

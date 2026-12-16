@@ -4,9 +4,9 @@ This file provides guidance to Codex and other coding agents when working in
 this repository. Treat `CLAUDE.md` as the upstream source of truth; this file is
 the Codex-compatible mirror of those project rules.
 
-When your person says **"open the lamp dashboard"**: open `goals/index.html` from this repo in their browser (`open goals/index.html` on a Mac, `xdg-open goals/index.html` on Linux). It reads the newest `goals/Goals.md` by itself; nothing else is needed.
+When your person says **"open the lamp dashboard"**: open `team/goals/index.html` from this repo in their browser (`open team/goals/index.html` on a Mac, `xdg-open team/goals/index.html` on Linux). It reads the newest `team/goals/Goals.md` by itself; nothing else is needed.
 
-A session that opens with "you are <name>" is a lampOS builder's: read `os/docs/joining.md` as it is on `origin/lamp-voice` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
+A session that opens with "you are <name>" is a lampOS builder's: read `os/docs/joining.md` as it is on `origin/main` and follow its "Starting a session". A session that takes over a builder from a Harness hand-over is one too: after the hand-over note, read that file's "How we work, every team" before your first post or message.
 
 ## Rust workspace
 
@@ -29,8 +29,8 @@ interaction checks to the appropriate runners and devices.
 
 Read [the workspace rules](os/AGENTS.md), [architecture](os/docs/architecture.md)
 and [joining guide](os/docs/joining.md) before changing the runtime.
-The [developer guide](dev/README.md) supplies the root tutorial.
-After editing the guide or its generator, run `python3 dev/root_readme.py`
+The [developer guide](sdk/README.md) supplies the root tutorial.
+After editing the guide or its generator, run `python3 sdk/root_readme.py`
 from the repository root and check the generated `README.md`.
 
 ## Development rules
@@ -82,13 +82,13 @@ from the repository root and check the generated `README.md`.
 - **Exception for lampOS builders** (the owner, 2026-10-15 19:36: "change it!",
   after builders stopped at every commit waiting for a person; the same rule as
   `CLAUDE.md`'s Committing section). A lampOS builder, meaning a session working
-  as a builder named in `builders/` as `os/docs/joining.md` describes,
+  as a builder named in `team/builders/` as `os/docs/joining.md` describes,
   **commits and pushes its own branches without asking**: `<name>/*` and
   `lamp-<name>`, once the change passes its gate (the checks its task and role
-  file name). It opens the pull request onto `lamp-voice` itself. The rest still
+  file name). It opens the pull request onto `main` itself. The rest still
   holds: one-line messages, the exact files only, never `git add -A`, no
-  attribution. It never pushes to `lamp-voice`, `main` or another builder's
-  branch: work reaches `lamp-voice` only by a pull request, merged by the
+  attribution. It never pushes to `main`, `v1` or another builder's
+  branch: work reaches `main` only by a pull request, merged by the
   reviewer or the first builder. A reviewer commits and pushes only its own
   review log. Outside lampOS builder work, the rule above stands unchanged.
 - **The lampOS PM assigns work for the owner** (the owner, 2026-12-15 18:3x:
@@ -101,11 +101,11 @@ from the repository root and check the generated `README.md`.
   requests, posts on GitHub, cuts and pushes a train's branch when that is its
   job, and may delete or move repository files inside its pull request,
   **without asking the owner and without ringing his dial**. A question goes to
-  the PM. The limits above still hold: it never pushes to `lamp-voice`, `main`
+  the PM. The limits above still hold: it never pushes to `main`, `v1`
   or another builder's branch, never merges unless merging is its role, never
   deletes a branch, a release or data that is not its own, and the Device
   Access Rules below are unchanged. Read this file as it is on
-  `origin/lamp-voice`, not as an old checkout holds it.
+  `origin/main`, not as an old checkout holds it.
 - Work in small, reviewable chunks. When a task spans multiple concerns, split
   it by concern and verify each batch before moving to the next.
 - Stay in scope. Flag unrelated issues instead of fixing them opportunistically.
@@ -190,7 +190,7 @@ Rules:
 **Exception for lampOS builders (the owner, 2026-12-11: "don't ask for
 permission for normal work"; 2026-12-13 09:05: "The team should never go to
 me. They should go to you and you approve it.").** A lampOS builder (a session
-working as a builder named in `builders/`, as `os/docs/joining.md`
+working as a builder named in `team/builders/`, as `os/docs/joining.md`
 describes) **does not ask the owner**. It may `ssh` to its team's test lamp
 for its own reviewed work under the lamp's lock, with no one's yes, as
 joining.md's "How we work, every team" says. Anything beyond that (another

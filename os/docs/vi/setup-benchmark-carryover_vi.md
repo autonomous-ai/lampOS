@@ -1,6 +1,6 @@
 # Chuyển các sửa lỗi kiểm thử thiết lập vào #9013
 
-Nguồn là [mười mục của Mobile](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7296639011)
+Nguồn là [mười mục của Mobile](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7296639011)
 tại `ea656385433c429abef175815b2ecca33f861d0e`; nhánh đích bắt đầu ở
 `b6c2f2801e37bccf3f6ec100b7d6c237bfe936aa`.
 Điểm 60/61 và 56/61 thuộc bản nguồn trên lamp-9adf, không phải kết quả của
@@ -68,8 +68,8 @@ tường minh mới vẫn dùng được với kiểm tra chứng cứ và đặ
 như trước. Im lặng giữ bước chờ và vòng đèn tắt; vẫn có tối đa hai lần
 mời báo lỗi đã lưu bền vững, và phải hủy lần cũ trước khi bắt đầu lần mới.
 Builder thứ nhất xác nhận các quyết định chỉ thử lại theo lời người lúc
-[13:43](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7270897055)
-và [16:20](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7274007721)
+[13:43](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7270897055)
+và [16:20](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7274007721)
 ngày 30 tháng 11 thay thế đề xuất tự thử lại trước đó.
 
 Lệnh xóa mặt từ app đã xác thực nay dùng bộ ghi xóa typed của Eyes mà không
@@ -131,7 +131,7 @@ nhật ký xóa này. Nếu setup cũ ghi chủ sở hữu khi marker đã xóa 
 động lại. Không xóa marker hay khôi phục danh tính đã xóa để bỏ qua chốt; giữ
 v2 tắt cho đến khi có quy trình phục hồi xung đột được duyệt rõ ràng.
 
-Xác minh gắn với từng commit đã thử. [Bản ghi EVAL của PR](https://github.com/autonomous-ai/lampOS/pull/9013)
+Xác minh gắn với từng commit đã thử. [Bản ghi EVAL của PR](https://github.com/autonomous-ai/physical-ai/pull/9013)
 ghi chính xác lệnh chạy, số đạt/thất bại, manifest mã nguồn và trạng thái CI
 hiện tại. Kiểm thử mã nguồn đơn thuần không chứng minh một lần chạy trên đèn.
 

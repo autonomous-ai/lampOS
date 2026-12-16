@@ -70,7 +70,7 @@ what any such program could read anyway.
 The PM ruled yes to that (Queue/PR comment c7719145864, ruling 2: the kit is
 fully open and developer mode is its only switch), with three
 conditions Bridge holds at every look of the camera, in this order
-(`dev/bridge/src/feeds.rs`; the unit's comment names their tests):
+(`sdk/bridge/src/feeds.rs`; the unit's comment names their tests):
 
 - **The kit on.** Asked before anything else: the Connect SDK switch,
   developer.conf, validated as lamp-control and the Setup check validate it
@@ -177,7 +177,7 @@ with `StateDirectory=lampos-bridge`, mode 0700, and sets
 `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps`.
 
 Bridge-bearing releases require updater level 14, since older compiled product
-lists do not include Bridge. Kit implementation lives under `dev/`: `bridge`,
+lists do not include Bridge. Kit implementation lives under `sdk/`: `bridge`,
 `mirror`, and this `product` lifecycle helper. Camera publication, Tasks'
 think/fast endpoint, and the skills helper are separate implementation cuts;
 they must use the shared Connect SDK check. Physical privacy, software mute,

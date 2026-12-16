@@ -1,7 +1,7 @@
 # Requested local audio (#1685)
 
 Requested audio preserves admitted Memory scope through the same spoken
-owner. The current integration uses the second voice route from #1712. The [host verification record](https://github.com/autonomous-ai/lampOS/blob/lamp-second/os/docs/work-log.md)
+owner. The current integration uses the second voice route from #1712. The [host verification record](https://github.com/autonomous-ai/physical-ai/blob/lamp-second/os/docs/work-log.md)
 keeps implementation revisions, local gates, native CI and previous failures
 separate. Software qualification does not establish audible behavior on a lamp.
 
@@ -515,11 +515,11 @@ The [planned lamp-4ace run](requested-audio-lamp-run.md) covers first and
 repeated requests, audible onset, Stop/privacy/mute and the disabled paths.
 First owns that device run; this document records no lamp qualification.
 
-[`examples/relaxing-music`](../../examples/relaxing-music/README.md) is an original
+[`sdk/examples/relaxing-music`](../../sdk/examples/relaxing-music/README.md) is an original
 48-second instrumental source example. Its score and integer Rust renderer
 generate the recording at build time, never while a lamp plays it. The
 source, renderer and generated recording are Apache-2.0; the example carries
-its [provenance](../../examples/relaxing-music/PROVENANCE.md) and license.
+its [provenance](../../sdk/examples/relaxing-music/PROVENANCE.md) and license.
 Generated WAVs, staged packages and disposable installs live under ignored
 `artifacts/skills/relaxing-music/`; no WAV is committed and the source template
 is not placed in live `skills/`.
@@ -579,7 +579,7 @@ The earlier integration on `1c6b0152a2bf8d936a9ca729a49426f6fd96fa78` preserves
 the reviewed Actions correction alongside the current Voice and Skills APIs.
 It keeps sign-in sanitization before the final output check, current
 held-forget and query-aware search behavior, and separate add-on and
-recording formats. Its [complete Mac gate](https://github.com/autonomous-ai/lampOS/tree/c00616bb10715a84496fc4903e59bff59e6e1e04/lampOS/docs/verification/second-music-integration-mac-20261021)
+recording formats. Its [complete Mac gate](https://github.com/autonomous-ai/physical-ai/tree/c00616bb10715a84496fc4903e59bff59e6e1e04/lampOS/docs/verification/second-music-integration-mac-20261021)
 finished with **9,268 passed, two failed, 49 ignored and none filtered**
 across 37 consumers, actual process exit **1**, and all 17 stages terminal.
 The inherited Eyes `/dev/full` fixture and Add-ons' missing idle ring request
@@ -587,7 +587,7 @@ both failed. Workspace formatting, strict all-target Clippy, workspace build,
 renderer, packaging and disposable installation passed. Neither failed test
 was waived or rerun for a passing result. The proof binds the working source's
 **2,291 non-document inputs plus 30 parent fixtures**; the base commit alone
-does not identify the tested bytes. The [complete local Linux ARM64 gate](https://github.com/autonomous-ai/lampOS/tree/c1f31fc1afa48d5b8a4e35c16daa6694737c739c/lampOS/docs/verification/second-music-integration-linux-20261021)
+does not identify the tested bytes. The [complete local Linux ARM64 gate](https://github.com/autonomous-ai/physical-ai/tree/c1f31fc1afa48d5b8a4e35c16daa6694737c739c/lampOS/docs/verification/second-music-integration-linux-20261021)
 on those identical frozen inputs also exited **1**: **9,280 passed,
 86 failed and 52 ignored**, plus two doctest targets that failed before
 summaries. Formatting, strict workspace Clippy and workspace build passed.
@@ -601,11 +601,11 @@ cache contention; that instrumented result does not establish the original
 failure's cause or replace the failed gate. Current qualification follows
 the Mac checks and new-head PR ARM64 CI plan above. Authorized lamp checks
 remain separate and pending. The current runtime head and its CI results
-are recorded on [PR #1757](https://github.com/autonomous-ai/lampOS/pull/1757).
+are recorded on [PR #1757](https://github.com/autonomous-ai/physical-ai/pull/1757).
 
-On this integrated Mac snapshot, the [scan check](https://github.com/autonomous-ai/lampOS/blob/c00616bb10715a84496fc4903e59bff59e6e1e04/lampOS/docs/verification/second-music-integration-mac-20261021/scan-timing.json)
+On this integrated Mac snapshot, the [scan check](https://github.com/autonomous-ai/physical-ai/blob/c00616bb10715a84496fc4903e59bff59e6e1e04/lampOS/docs/verification/second-music-integration-mac-20261021/scan-timing.json)
 read **46,085,516 bytes on each pass**, taking **24.126208 ms first,
-23.963417 and 23.460833 ms repeated**. The [prepared-handoff check](https://github.com/autonomous-ai/lampOS/blob/c00616bb10715a84496fc4903e59bff59e6e1e04/lampOS/docs/verification/second-music-integration-mac-20261021/handoff-timing.json)
+23.963417 and 23.460833 ms repeated**. The [prepared-handoff check](https://github.com/autonomous-ai/physical-ai/blob/c00616bb10715a84496fc4903e59bff59e6e1e04/lampOS/docs/verification/second-music-integration-mac-20261021/handoff-timing.json)
 measured **194 us first and 194 us repeated**. The stated host boundaries and
 limitations apply; these are not cold-disk or acoustic measurements.
 The records below qualify their own earlier source snapshots only.
@@ -627,7 +627,7 @@ The [focused Actions record](verification/requested-audio-actions-20261021/focus
 retains the old-runtime regression failure and intermediate cap-fixture
 timestamp failure, followed by the corrected 120-test Actions pass. Focused
 repeats and four renderer tests are not added to the complete-suite total.
-The reviewer's separate [fresh-source correction gate](https://github.com/autonomous-ai/lampOS/pull/1757#issuecomment-6318619095)
+The reviewer's separate [fresh-source correction gate](https://github.com/autonomous-ai/physical-ai/pull/1757#issuecomment-6318619095)
 passed **120 Actions tests and 17 Voice lifetime tests**, with the old runtime
 failing the deterministic heartbeat control and the restored correction
 passing. That result qualifies the correction checkpoint on `c74b0f710`, not
@@ -652,11 +652,11 @@ passed; every frozen source hash still matched after completion. Focused
 repeats and the four renderer tests are recorded separately. These host
 results bind the pre-rebase feature head
 `ae3384f301c364938eb02afb23e68096b2d0825e`.
-[ARM64 run 39550250450](https://github.com/autonomous-ai/lampOS/actions/runs/39550250450)
+[ARM64 run 39550250450](https://github.com/autonomous-ai/physical-ai/actions/runs/39550250450)
 passed 9,271 tests (one leaky), with 62 skipped, four doctests and 12 own-harness
 tests, on merge `0629e393242da32565286b3ad90c81bb30315d67` against
 `796d53b2490f8622a30f7746657642a954c1dd78`; x86 Clippy also passed.
-The [native receipts](https://github.com/autonomous-ai/lampOS/tree/dbc1cc5f05684ff667c78f58e89bb3736143be52/lampOS/docs/verification/second-current-checkpoint-20261021)
+The [native receipts](https://github.com/autonomous-ai/physical-ai/tree/dbc1cc5f05684ff667c78f58e89bb3736143be52/lampOS/docs/verification/second-current-checkpoint-20261021)
 retain the known Voice journal-test leak, four shared-example filename
 warnings and verified artifact inventory. The 21 October rebase snapshot
 `c74b0f710ecac48f8668c6ab8258777788068c0a`, on
@@ -664,7 +664,7 @@ warnings and verified artifact inventory. The 21 October rebase snapshot
 and added documentation clarifications. Its green CI predates the later
 Actions publication-failure correction and does not qualify that correction.
 Current qualification is recorded on
-[#1757](https://github.com/autonomous-ai/lampOS/pull/1757).
+[#1757](https://github.com/autonomous-ai/physical-ai/pull/1757).
 
 That earlier gate's completed [scan check](verification/requested-audio-content-20261021/scan-timing.json)
 read **46,085,516 bytes on each pass** across sixteen 60-second recordings:
@@ -682,15 +682,15 @@ seven installed files matched their staged hashes. Its generated WAV SHA-256 is
 These are local artifact checks and do not enable or deploy the skill.
 
 Historical results remain tied to their recorded source revisions. The
-[earlier host gate](https://github.com/autonomous-ai/lampOS/blob/d2e171f9ac5af88955e631812fa0038b24fa1af8/lampOS/docs/verification/requested-audio-host-20261021/README.md)
+[earlier host gate](https://github.com/autonomous-ai/physical-ai/blob/d2e171f9ac5af88955e631812fa0038b24fa1af8/lampOS/docs/verification/requested-audio-host-20261021/README.md)
 passed 8,620 tests, with zero failures and 36 ignored. The
-[subsequent host record](https://github.com/autonomous-ai/lampOS/blob/d2e171f9ac5af88955e631812fa0038b24fa1af8/lampOS/docs/verification/requested-audio-host-20261021-current/README.md)
+[subsequent host record](https://github.com/autonomous-ai/physical-ai/blob/d2e171f9ac5af88955e631812fa0038b24fa1af8/lampOS/docs/verification/requested-audio-host-20261021-current/README.md)
 retains its initial 8,682 passes, one unchanged Setup failure and 44 ignored,
 plus the separate unchanged Setup invocation that passed all 133 tests. Its
 intermittent connection assertion was not diagnosed as duplicate keyed HTTP
 requests. Neither that later pass nor this correction replaces the failed run.
 
-[Native ARM64 run 39542590327](https://github.com/autonomous-ai/lampOS/actions/runs/39542590327)
+[Native ARM64 run 39542590327](https://github.com/autonomous-ai/physical-ai/actions/runs/39542590327)
 then failed the immediate same-size WAV rewrite regression: 4,684 passed, one
 failed, 59 skipped and 4,525 not run after fail-fast. It did not record actual
 stamp values. The [retained failure](verification/requested-audio-content-20261021/earlier-native-failure.json)

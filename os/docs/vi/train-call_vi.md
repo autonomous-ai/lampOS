@@ -10,8 +10,8 @@ openWakeWord cùng giọng Piper và tệp cấu hình. Tác vụ kiểm tra SHA
 khi dùng. Chạy thử như sau.
 
 ```sh
-sh training/name/run.sh test_quick.py
-sh training/name/run.sh quick "Hey Reachy" --near "Hey Richie" --near "Hey Ricky" \
+sh models/training/name/run.sh test_quick.py
+sh models/training/name/run.sh quick "Hey Reachy" --near "Hey Richie" --near "Hey Ricky" \
     --near "Hey peechy" --near "Hey Rita" --near "Hey Richard"
 ```
 

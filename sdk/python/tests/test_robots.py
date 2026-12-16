@@ -1,0 +1,73 @@
+"""Discovery and selection only talk to local test bridges."""
+from contextlib import closing
+import json
+
+import pytest
+
+from pai import cli, robots
+from pai.testing import lamp_bridge
+
+
+@pytest.fixture(autouse=True)
+def isolated(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("ROBOT", raising=False)
+    monkeypatch.setenv("LAMP", "ignored.local")
+
+
+def test_discovery_is_read_only_and_deduplicated(monkeypatch, capsys):
+    with closing(lamp_bridge(metadata={"robot_kind": "reachy-mini"})) as bridge:
+        addr = f"127.0.0.1:{bridge.port}"
+        monkeypatch.setattr(cli, "_lamps_here", lambda: [("mini.local", addr)] * 2)
+        assert cli.main(["robots", "--json"]) == 0
+        assert json.loads(capsys.readouterr().out) == [
+            {"name": "mini.local", "address": addr, "kind": "reachy-mini"}
+        ]
+        assert not bridge.calls and not robots.selected()
+
+
+def test_saved_robot_and_explicit_overrides(monkeypatch, capsys):
+    def target(*argv):
+        args = cli._parser().parse_args(list(argv))
+        cli._explicit_target(args)
+        return cli._destination(args)
+
+    assert target("ls") == ""
+    with closing(lamp_bridge()) as bridge:
+        addr = f"127.0.0.1:{bridge.port}"
+        assert cli.main(["use", addr, "--json"]) == 0
+        assert json.loads(capsys.readouterr().out) == {"robot": addr, "kind": "unknown", "overridden": False}
+        assert target("ls") == addr
+        monkeypatch.setenv("ROBOT", "desk")
+        assert target("ls") == "desk.local"
+        assert target("--robot", "mini", "ls") == "mini.local"
+        assert target("skill", "ls", "--robot", "mini") == "mini.local"
+        assert target("doctor", "other") == "other.local"
+        assert robots.selected() == addr
+        assert cli.main(["use", "--clear"]) == 0
+        assert not robots.selected()
+
+
+def test_ambiguous_name_keeps_previous_selection(monkeypatch):
+    robots.save("old.local")
+    monkeypatch.setattr(robots.socket, "getaddrinfo", lambda *a, **kw: [
+        (None, None, None, None, (addr, 8765)) for addr in ("192.0.2.1", "192.0.2.2")
+    ])
+    with pytest.raises(ValueError, match="multiple addresses"):
+        robots.choose("mini")
+    assert robots.selected() == "old.local"
+
+
+def test_hello_without_body_never_moves(capsys):
+    with closing(lamp_bridge(metadata={"robot_kind": "cart"})) as bridge:
+        bridge.remove_service("body/mood")
+        assert cli.main(["hello", "--robot", f"127.0.0.1:{bridge.port}", "--json"]) == 0
+        assert json.loads(capsys.readouterr().out)["moved"] is False
+        assert not bridge.calls
+
+
+@pytest.mark.parametrize("argv", [["--lamp", "desk", "ls"], ["--robot", "a", "ls", "--robot", "b"]])
+def test_invalid_targets_are_usage_errors(argv):
+    with pytest.raises(SystemExit) as error:
+        cli.main(argv)
+    assert error.value.code == 2

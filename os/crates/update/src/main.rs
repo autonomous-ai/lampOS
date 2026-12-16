@@ -1174,14 +1174,10 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         app_check = app_check
             .map(|check| check.with_now(pai_update::update_now::Marks::under(&config.root)));
     }
-    // An old lamp's GitHub stable feed moved to its CDN mirror (#7728): off
-    // unless set, here or in the carried /etc/lampOS/update.env (on in the
-    // product), read with the other switches, so the round that first
-    // carries the file starts lamp-update again and it moves in that round;
-    // only a `serve` that acts. Its GitHub fallback is not this switch's.
-    let cdn_feed = config.apply && command == "serve" && switches.cdn_feed;
+    // Only an applying service can move its own legacy stable feed.
+    let cdn_feed = config.apply && command == "serve";
     let mut cdn_feed_said = String::new();
-    // Every lamp on the CDN feed, switch or not: GitHub after an hour of
+    // Every lamp on the CDN feed: GitHub after an hour of
     // CDN failures (#7728).
     let falls_back = pai_update::cdn_feed::falls_back(&config, command == "serve");
     // The agents' switches (#5197, #5978, #6226), read in the one place the
@@ -1410,6 +1406,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         if let Some(first) = &mut first {
             first.begin(pai_update::records::unix_ms(), &mut say);
         }
+        let mut result = None;
         let outcome = {
             let mut phase = |now: &'static str| {
                 if let Some(telling) = telling.borrow_mut().as_mut() {
@@ -1446,11 +1443,11 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     &config,
                     &records,
                     pai_update::records::unix_ms(),
-                    &mut |config| round(config, &mut world),
+                    &mut |config| round::round_with_result(config, &mut world, &mut result),
                     &mut say,
                 )
             } else {
-                round(&config, &mut world)
+                round::round_with_result(&config, &mut world, &mut result)
             }
         };
         // Hermes's gateway switched off: taken out before OpenClaw's step may
@@ -1670,7 +1667,11 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 let at_unix_ms = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis() as u64);
-                telling.ended(&outcome, at_unix_ms);
+                if let Some(end) = result {
+                    telling.finish(&outcome, end);
+                } else {
+                    telling.ended(&outcome, at_unix_ms);
+                }
             } else {
                 telling.let_go();
             }

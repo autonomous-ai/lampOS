@@ -84,7 +84,7 @@ name: lampOS on ARM64
 on:
   push:
     branches: ['lamp-voice', 'main']
-    paths: ['os/**', 'skills/**', 'dev/**', 'training/**', 'examples/**', 'models/**', 'production/**', 'skill-creator/**', 'lamp-school/**', 'builders/**', '!os/docs/**/*.md', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
+    paths: ['os/**', 'skills/**', 'sdk/**', 'models/**', 'team/builders/**', '!os/docs/**/*.md', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
   # Docs Markdown skips builds. Embedded docs still require a reader
   # (READ_DOCS) and force full coverage in a mixed change. Skills still build.
   pull_request:
@@ -92,15 +92,10 @@ on:
     paths:
       - 'os/**'
       - 'skills/**'
-      - 'dev/**'
-      - 'training/**'
-      - 'examples/**'
+      - 'sdk/**'
       - 'models/**'
-      - 'production/**'
-      - 'skill-creator/**'
-      - 'lamp-school/**'
       - '!os/docs/**/*.md'
-      - '!builders/**'
+      - '!team/builders/**'
       - '.github/workflows/lampos-arm64.yml'
       - '.github/scripts/lampos-pr-crates.py'
       - '.github/scripts/lampos-pr-crates-test.py'
@@ -611,6 +606,22 @@ jobs:
           --build-log os/arm64-schedule-example.jsonl
           --build-log os/arm64-expression-example.jsonl
           --out os/arm64-out
+      # Exercise the exact release export before a train can lend it to a push.
+      # Shared startup code can live anywhere in the workspace.
+      - name: unit start smoke (product services under systemd)
+        id: unit_smoke
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          python3 -B os/tools/unit-smoke/test_smoke.py
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends systemd-container
+          bash os/tools/unit-smoke/run.sh os/arm64-out
+      - name: report product unit startup before artifact upload
+        env:
+          SMOKE_OUTCOME: ${{ steps.unit_smoke.outcome }}
+          # Record the first confirmed train pass here in UTC, then enforce after seven days.
+          FIRST_GREEN_TRAIN_UTC: ''
+        run: python3 -I os/tools/unit-smoke/report.py
       # The tree built and tested here (a pull request's: its merge's), which publish
       # checks against the commit it publishes (#6556). Not in SHA256SUMS: not a binary.
       - name: record the tested tree

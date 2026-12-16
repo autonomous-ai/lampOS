@@ -6,7 +6,7 @@
 //! 2. The channel's envelope is read. No network, or nothing published:
 //!    nothing changes, and it says so.
 //! 3. Its signature is checked with the lamp's own key, and it must be a
-//!    newer build than the one the lamp runs, and not one put back before.
+//!    newer build than the one the lamp runs and pass the refusal check.
 //! 4. Each part the lamp runs (a unit in `/etc/systemd/system` starting
 //!    `/opt/lampOS/<folder>/<sha256>/lamp-<part>`) is compared with the
 //!    build: its binary, the other binaries in its folder, and its unit as
@@ -23,7 +23,7 @@
 //!    and the parts restarted in the candidate units' startup order.
 //! 8. For a minute each restarted part must stay up with one process and
 //!    not say it is worse; otherwise every part is put back in the saved
-//!    old startup order, and the build is refused from then on.
+//!    old startup order, and the refusal and any startup retry are recorded.
 //!
 //! Without `apply` it stops after step 5 and says what it would do, having
 //! written nothing.
@@ -448,9 +448,23 @@ impl Placing {
 
 /// One round. What goes wrong in the world is the outcome, never a panic.
 pub fn round(config: &Config, world: &mut World) -> Outcome {
+    round_with_result(config, world, &mut None)
+}
+
+/// Pass the exact end to the live publisher too. A CDN fallback replaces
+/// the first attempt, and a dry check never records an end.
+pub fn round_with_result(
+    config: &Config,
+    world: &mut World,
+    result: &mut Option<pai_msgs::UpdateResult>,
+) -> Outcome {
+    *result = None;
     let records = Records::new(config.on(&config.records));
     let quiet = Quiet::new(world.clock.now_ms());
     let mut run = Run {
+        phase: None,
+        cause: pai_msgs::UpdateCause::Other,
+        verified: None,
         config,
         world,
         records,
@@ -473,6 +487,7 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
         asked_now: false,
         auto: false,
         gave_way: false,
+        startup: None,
         lines: Vec::new(),
     };
     if !config.apply {
@@ -516,7 +531,7 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
         }
         Err(error) => return Outcome::Failed(error.to_string()),
     });
-    (run.world.phase)("checking");
+    run.phase("checking");
     // An Update now that started this round (#7517).
     run.hear_now();
     // A switch of lamp-update's own not yet confirmed: no round acts, so
@@ -547,8 +562,7 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
     };
     if let Some(why) = waits {
         let outcome = Outcome::Refused(why);
-        run.records
-            .log_round(outcome.kind(), &outcome.kept(), outcome.sequence());
+        *result = Some(run.record(&outcome));
         return outcome;
     }
     let developer = crate::developer::Paths::under(&config.root);
@@ -636,8 +650,7 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
     // What the round said, before its end (which `update/status` reads back).
     run.keep_lines(&outcome);
     if crate::first_update::kept(crate::first_update::before_setup(config), &outcome) {
-        run.records
-            .log_round(outcome.kind(), &outcome.kept(), outcome.sequence());
+        *result = Some(run.record(&outcome));
     } else {
         run.records.log(outcome.kind(), &outcome.kept());
     }
@@ -645,6 +658,9 @@ pub fn round(config: &Config, world: &mut World) -> Outcome {
 }
 
 struct Run<'r, 'w> {
+    phase: Option<&'static str>,
+    cause: pai_msgs::UpdateCause,
+    verified: Option<u64>,
     config: &'r Config,
     world: &'r mut World<'w>,
     records: Records,
@@ -694,6 +710,7 @@ struct Run<'r, 'w> {
     /// give way, once.
     auto: bool,
     gave_way: bool,
+    startup: Option<records::Startup>,
     /// What this round said, kept for [`Self::keep_lines`] (#6266 5b): at most
     /// [`MOST_LINES`] lines of [`MOST_LINE`] characters.
     lines: Vec<String>,
@@ -721,6 +738,21 @@ struct Back {
 }
 
 impl Run<'_, '_> {
+    fn phase(&mut self, phase: &'static str) {
+        self.phase = Some(phase);
+        (self.world.phase)(phase);
+    }
+
+    fn record(&self, outcome: &Outcome) -> pai_msgs::UpdateResult {
+        let mut end = crate::status::ended(outcome, records::unix_ms(), self.phase, None);
+        if end.cause.is_some() {
+            end.sequence = end.sequence.or(self.verified);
+            end.cause = Some(self.cause);
+        }
+        self.records.log_result(&end, &outcome.kept());
+        end
+    }
+
     /// The settings writer refreshed from this lamp-update (#3689,
     /// crate::writer_swap), before the round looks at a build, so this
     /// round's settings are written by it. Asked under the round's lock
@@ -1009,6 +1041,7 @@ impl Run<'_, '_> {
             if let Some(placing) = &placing {
                 record_skills(&mut state, &placing.steps);
             }
+            state.installed_retry(build.sequence);
             state.installed = Some(build);
             state.cut_short = None;
             return match self.records.save_state(&state) {
@@ -1056,14 +1089,14 @@ impl Run<'_, '_> {
             }
             Err(why) => return Outcome::Failed(format!("systemd cannot be asked: {why}")),
         }
-        (self.world.phase)("fetching");
+        self.phase("fetching");
         if let Err(outcome) = self.install(&mut state, &manifest, &changes) {
             return outcome;
         }
         if let Err(outcome) = self.skills_still_load(&manifest, &changes, placing.as_ref()) {
             return outcome;
         }
-        (self.world.phase)("switching");
+        self.phase("switching");
         if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
             // Only the product skills change: lamp-skills reloads its
             // folder by itself, so nothing is restarted.
@@ -1174,6 +1207,7 @@ impl Run<'_, '_> {
                 manifest.channel, self.config.channel
             )));
         }
+        self.verified = Some(manifest.sequence);
         self.seen = Some(manifest.clone());
         if let Some(installed) = &state.installed {
             if manifest.sequence == installed.sequence {
@@ -1197,12 +1231,49 @@ impl Run<'_, '_> {
                 manifest.sequence
             ));
         }
+        self.check_refusal(state, &manifest)?;
+        self.plan_build(state, manifest, envelope)
+    }
+
+    /// Check health before fetching the build, and again after the quiet
+    /// wait before committing the second attempt. Both run under the lock.
+    fn check_refusal(&mut self, state: &State, manifest: &Manifest) -> Result<(), Outcome> {
+        let target = Build {
+            sequence: manifest.sequence,
+            commit: manifest.commit.clone(),
+        };
+        if self.config.apply
+            && let Some(start) = state.retry_for(&manifest.channel, &target)
+            && self.restored_well(start)
+        {
+            return Ok(());
+        }
         if let Some(refusal) = state.refusal(manifest.sequence) {
+            self.cause = match refusal.kind.as_deref() {
+                Some("part_unwell") => pai_msgs::UpdateCause::PartUnwell,
+                Some("cut_short") => pai_msgs::UpdateCause::CutShort,
+                _ => pai_msgs::UpdateCause::Other,
+            };
             return Err(Outcome::Refused(format!(
                 "build {} was put back on this lamp ({}); waiting for a newer one",
                 manifest.sequence, refusal.why
             )));
         }
+        if state.spent(manifest.sequence) {
+            return Err(Outcome::Refused(format!(
+                "build {} has spent its startup retry",
+                manifest.sequence
+            )));
+        }
+        Ok(())
+    }
+
+    fn plan_build(
+        &mut self,
+        state: &mut State,
+        manifest: Manifest,
+        envelope: Vec<u8>,
+    ) -> Result<(Manifest, Vec<Change>, Option<Placing>), Outcome> {
         if self.config.apply {
             (self.world.target)(&Build {
                 sequence: manifest.sequence,
@@ -2412,6 +2483,8 @@ impl Run<'_, '_> {
             }
             return Ok(());
         }
+        // Only blockers from the typed SkillRefusal match reach here.
+        self.cause = pai_msgs::UpdateCause::SkillIncompatible;
         Err(Outcome::Refused(format!(
             "build {}'s lamp-skills would not load these skills of {dir}, which load now: {}; \
              nothing is switched until they load under it (a round places the build's product \
@@ -3102,7 +3175,33 @@ impl Run<'_, '_> {
             .collect();
         self.exit_notes = self.exit_notes_owed(&changes);
         self.aside = self.acceleration_drop_ins(&changes);
+        // Only now have fetch, compatibility, quiet and reset checks passed.
+        // Spend before the journal: even a cut between the two writes cannot
+        // permit a third switch. Leave the refusal in place until success.
+        let retry = if let Some(mut start) = state.retry_for(&self.config.channel, &build).cloned()
+        {
+            if !self.restored_well(&start) {
+                return Outcome::Refused(format!(
+                    "build {} waits for healthy restored parts",
+                    build.sequence
+                ));
+            }
+            start.armed = false;
+            state.startup = Some(start.clone());
+            state.spent_through = Some(build.sequence);
+            Some(start)
+        } else {
+            None
+        };
+        // An automatic held expiry can still be in memory only. Recovery
+        // needs the same prior-attempt history as a normal put-back.
+        if (retry.is_some() || state.held_retried.contains(&build.sequence))
+            && let Err(error) = self.records.save_state(state)
+        {
+            return Outcome::Failed(format!("cannot record the second attempt: {error}"));
+        }
         let journal = Journal {
+            startup: retry,
             build: build.clone(),
             rollback_order: self.rollback_order.clone(),
             units: backs
@@ -3287,6 +3386,18 @@ impl Run<'_, '_> {
             backs[at].restarted = true;
             let back = &backs[at];
             if let Err(why) = self.restart_part(&back.unit) {
+                if self
+                    .world
+                    .systemd
+                    .states(std::slice::from_ref(&back.unit))
+                    .is_ok_and(|states| {
+                        states
+                            .iter()
+                            .any(|s| s.unit == back.unit && s.failed_start())
+                    })
+                {
+                    self.note_startup(state, &build, &backs, &back.unit);
+                }
                 let unit = back.unit.clone();
                 let told = self.told(&unit);
                 return self.put_back(state, &build, &backs, Some(&unit), why, told);
@@ -3303,10 +3414,13 @@ impl Run<'_, '_> {
                     .conditions_unchanged(unchanged),
             );
         }
-        (self.world.phase)("watching");
+        self.phase("watching");
         let watched = self.watch(&mut watches);
         let held = watches.iter().find_map(|watch| watch.held.clone());
         if let Err((unit, why, judged)) = watched {
+            if watches.iter().any(|w| w.unit == unit && w.failed_start) {
+                self.note_startup(state, &build, &backs, &unit);
+            }
             let told = if judged {
                 self.told(&unit)
             } else {
@@ -3315,6 +3429,7 @@ impl Run<'_, '_> {
             return self.put_back(state, &build, &backs, Some(&unit), why, told);
         }
         record_skills(state, &steps);
+        state.installed_retry(build.sequence);
         state.previous = state.installed.replace(build.clone());
         // A finished switch ends any count of cut-shorts (#6266).
         state.cut_short = None;
@@ -3353,6 +3468,57 @@ impl Run<'_, '_> {
             }
             None => Outcome::Switched(build.sequence),
         }
+    }
+
+    fn note_startup(&mut self, state: &State, build: &Build, backs: &[Back], unit: &str) {
+        let Some(previous) = state.installed.clone() else {
+            return;
+        };
+        if state.spent(build.sequence) || state.refusal(build.sequence).is_some() {
+            return;
+        }
+        let Some(failed) = backs
+            .iter()
+            .find(|b| b.unit == unit && b.was_active && b.added.is_none())
+        else {
+            return;
+        };
+        self.startup = Some(records::Startup {
+            target: build.clone(),
+            previous,
+            channel: self.config.channel.clone(),
+            unit: unit.to_owned(),
+            part: failed.part.clone(),
+            restored: backs
+                .iter()
+                .filter(|b| b.restarted && b.was_active && b.added.is_none())
+                .map(|b| b.unit.clone())
+                .collect(),
+            armed: false,
+        });
+    }
+
+    fn restored_well(&mut self, start: &records::Startup) -> bool {
+        let Some(health) = self.world.ears.health() else {
+            return false;
+        };
+        if health.level != pai_msgs::Level::Ok
+            || !health
+                .items
+                .iter()
+                .any(|i| i.name == start.part && i.level == pai_msgs::Level::Ok)
+        {
+            return false;
+        }
+        let Ok(states) = self.world.systemd.states(&start.restored) else {
+            return false;
+        };
+        start.restored.contains(&start.unit)
+            && start.restored.iter().all(|unit| {
+                states.iter().any(|s| {
+                    s.unit == *unit && s.running() && s.held().is_none() && !s.failed_start()
+                })
+            })
     }
 
     /// A part restarted for the switch. lamp-body's one refused restart is
@@ -3604,8 +3770,8 @@ impl Run<'_, '_> {
         }
     }
 
-    /// Every changed unit back as it was, then the build refused from then
-    /// on.
+    /// Every changed unit back as it was, then the build refused according
+    /// to its cause.
     fn put_back(
         &mut self,
         state: &mut State,
@@ -3634,6 +3800,13 @@ impl Run<'_, '_> {
         told: String,
         cut_short: bool,
     ) -> Outcome {
+        self.cause = if cut_short {
+            pai_msgs::UpdateCause::CutShort
+        } else if failed.is_some() {
+            pai_msgs::UpdateCause::PartUnwell
+        } else {
+            pai_msgs::UpdateCause::Other
+        };
         // `told` carries a unit's own last journal line: it is said, never
         // kept in the log (the log keeps `why` alone, as the refusal does).
         self.say_apart(
@@ -3645,7 +3818,11 @@ impl Run<'_, '_> {
         // state below is written, refuses the build as this one would have,
         // and does not take it for a cut-short (#6266; Thirteen's P3 on
         // #6416). A cut-short leaves the journal unmarked: tried again.
-        if !cut_short && let Err(error) = self.records.mark_journal_refusing(&why) {
+        if !cut_short
+            && let Err(error) = self
+                .records
+                .mark_journal_refusing(&why, self.startup.as_ref())
+        {
             self.say(&format!(
                 "the journal cannot be marked with why build {} is put back: {error}",
                 build.sequence
@@ -3665,7 +3842,19 @@ impl Run<'_, '_> {
             };
         }
         if !cut_short {
-            let kind = refusal_kind(&why, failed);
+            let kind = if let Some(mut start) = self.startup.take() {
+                // A held or owner-released switch can itself fail to start.
+                // Count it as attempt two even when replaying this journal.
+                if state.held_retried.contains(&build.sequence) {
+                    state.spent_through =
+                        Some(state.spent_through.unwrap_or(0).max(build.sequence));
+                }
+                start.armed = after.is_ok() && !state.spent(build.sequence);
+                state.startup = Some(start);
+                "part_unwell"
+            } else {
+                refusal_kind(&why, failed)
+            };
             state.refuse_as(
                 build,
                 &why,
@@ -3674,7 +3863,7 @@ impl Run<'_, '_> {
             );
         } else {
             let times = state.count_cut_short(build);
-            if times >= CUT_SHORTS_REFUSE {
+            if times >= CUT_SHORTS_REFUSE || state.spent(build.sequence) {
                 state.cut_short = None;
                 state.refuse_as(
                     build,
@@ -3810,7 +3999,7 @@ impl Run<'_, '_> {
             }
         }
         let mut told = String::new();
-        (self.world.phase)("restoring");
+        self.phase("restoring");
         if let Err((unit, why, judged)) = self.watch(&mut watches) {
             if judged {
                 told = self.told(&unit);
@@ -3963,6 +4152,11 @@ impl Run<'_, '_> {
             Ok(state) => state,
             Err(error) => return Outcome::Failed(format!("the state cannot be read: {error}")),
         };
+        if let Some(start) = journal.startup.filter(|s| s.target == journal.build)
+            && !state.spent(journal.build.sequence)
+        {
+            self.startup = Some(start);
+        }
         self.put_back_as(
             &mut state,
             &journal.build,
@@ -3980,6 +4174,9 @@ impl Run<'_, '_> {
     /// lamp runs and not put back before, that one alone is taken: then
     /// `check` says so and a round with `--apply on` switches to it.
     fn too_old(&mut self, state: &State, too_old: TooOld) -> Outcome {
+        if too_old.channel.as_deref() == Some(self.config.channel.as_str()) {
+            self.verified = too_old.sequence;
+        }
         let why = too_old.why();
         let Some(carried) = too_old.carried.as_ref() else {
             return Outcome::Refused(why);
@@ -4147,7 +4344,7 @@ impl Run<'_, '_> {
         }
         own::note_began(self.records.folder(), &self.config.root, &file.sha256)
             .map_err(|error| format!("self-began cannot be written: {error}"))?;
-        own::begin(self.records.folder(), &old, &file.sha256)
+        own::begin(self.records.folder(), &old, &file.sha256, manifest.sequence)
             .map_err(|error| format!("self.json cannot be written: {error}"))?;
         replace_link(&link, &file.sha256).map_err(|error| {
             format!(

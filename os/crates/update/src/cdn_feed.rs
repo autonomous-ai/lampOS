@@ -1,9 +1,9 @@
 //! A lamp already in a home moves its updater from the GitHub stable feed
-//! to the stable feed's CDN mirror (#7728, `LAMP_UPDATE_CDN_FEED=on`).
+//! to the stable feed's CDN mirror (#7728).
 //!
 //! No round rewrites lamp-update's own unit (`round::OWN_UNIT`), so a lamp
-//! installed before #6589 keeps `--channel-url` [`GITHUB_STABLE`]. With the
-//! switch on, after each `serve` round (an up-to-date one too, so the build
+//! installed before #6589 keeps `--channel-url` [`GITHUB_STABLE`]. After
+//! each applying `serve` round (an up-to-date one too, so the build
 //! that carries this moves the lamp itself, as #7018 asks of a new unit)
 //! lamp-update: reads its own `ExecStart` (the unit, then its drop-ins);
 //! only when that feed and the one it runs with are exactly
@@ -15,7 +15,7 @@
 //! reloads systemd. Any failure leaves the drop-in as it was, so the lamp
 //! keeps the feed it had.
 //!
-//! On the CDN feed, switch or not (a product unit follows it from its
+//! On the CDN feed (a product unit follows it from its
 //! install, [`falls_back`]), every round reads the CDN first;
 //! once the CDN has failed for an hour ([`DOWN_SINCE`] in the records) a
 //! round that fails on it is done again on [`GITHUB_STABLE`]
@@ -28,9 +28,6 @@ use crate::{
 use pai_msgs::harness_hold::feed;
 use std::{fs, path::Path};
 
-/// The switch: `on` exactly in lamp-update's environment, or, not set
-/// there, in the carried `/etc/lampOS/update.env` (`switches::update_switch`).
-pub const SWITCH: &str = "LAMP_UPDATE_CDN_FEED";
 /// The GitHub stable feed a lamp installed before #6589 follows: the only
 /// feed moved.
 pub const GITHUB_STABLE: &str =
@@ -40,6 +37,7 @@ pub const CDN: &str = pai_msgs::harness_hold::STABLE_FEED;
 /// The drop-in written beside lamp-update's unit. Removing it and
 /// `systemctl daemon-reload` puts the GitHub feed back.
 pub const DROP_IN: &str = "zz-cdn-feed.conf";
+const ALTERNATE: &str = "zzz-lamp-update-cdn.conf";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Moved {
@@ -151,25 +149,49 @@ pub fn move_to_cdn(
         .map(|word| if word == GITHUB_STABLE { CDN } else { word })
         .collect();
     let text = format!(
-        "# lamp-update follows the stable feed's CDN mirror (#7728, {SWITCH}).\n\
+        "# lamp-update follows the stable feed's CDN mirror (#7728).\n\
          # Remove this file and run systemctl daemon-reload to go back to GitHub.\n\
          [Service]\nExecStart=\nExecStart={}\n",
         moved.join(" ")
     );
     let folder = units.join(format!("{OWN_UNIT}.d"));
     let path = folder.join(DROP_IN);
-    let before = fs::read(&path).ok();
-    let put_back = || match &before {
-        Some(bytes) => crate::records::write_whole(&path, bytes, 0o644),
-        None => fs::remove_file(&path),
+    // A local file may already use our preferred name. Keep all of its
+    // settings, including on success. Never overwrite either destination.
+    let path = match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() => folder.join(ALTERNATE),
+        Ok(_) => return Moved::Kept(format!("{} is not a regular file", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => path,
+        Err(error) => return Moved::Kept(format!("{} cannot be checked: {error}", path.display())),
     };
-    if let Err(error) = fs::create_dir_all(&folder)
-        .and_then(|()| crate::records::write_whole(&path, text.as_bytes(), 0o644))
-    {
-        let _ = put_back();
+    // Publish a complete file without replacing a concurrent local edit.
+    let staged = folder.join(format!(".lamp-update-cdn-{}", std::process::id()));
+    let publish = || -> std::io::Result<()> {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        fs::create_dir_all(&folder)?;
+        let mut file = fs::File::create_new(&staged)?;
+        let result = (|| {
+            file.set_permissions(fs::Permissions::from_mode(0o644))?;
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
+            fs::hard_link(&staged, &path)
+        })();
+        let _ = fs::remove_file(&staged);
+        result
+    };
+    if let Err(error) = publish() {
         return Moved::Kept(format!("{} cannot be written: {error}", path.display()));
     }
-    let read_back = fs::read(&path).ok().as_deref() == Some(text.as_bytes())
+    let put_back = || {
+        if fs::read(&path).ok().as_deref() == Some(text.as_bytes()) {
+            fs::remove_file(&path)?;
+            crate::records::sync_folder(&folder)?;
+        }
+        Ok::<_, std::io::Error>(())
+    };
+    let read_back = crate::records::sync_folder(&folder).is_ok()
+        && fs::read(&path).ok().as_deref() == Some(text.as_bytes())
         && exec_start(units).as_deref().and_then(feed) == Some(CDN);
     if !read_back {
         let _ = put_back();
@@ -237,8 +259,7 @@ pub fn on_github(config: &Config) -> Config {
 
 /// Whether `config`'s rounds, and its own confirm, fall back to
 /// [`GITHUB_STABLE`] after an hour of CDN failures: a `serve` (`serve`)
-/// that acts, on [`CDN`]: every such lamp, a product unit's too, with
-/// [`SWITCH`] or without it (the lead, #7728).
+/// that acts, on [`CDN`]: including the product unit (#7728).
 pub fn falls_back(config: &Config, serve: bool) -> bool {
     serve && config.apply && config.channel_url == CDN
 }
@@ -465,6 +486,78 @@ mod tests {
     }
 
     #[test]
+    fn a_successful_reload_preserves_local_settings_and_removal_restores_github() {
+        let mut lamp = Lamp::on(GITHUB_STABLE);
+        let path = lamp.drop_in();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let previous = b"[Service]\nEnvironment=LOCAL=1\n";
+        fs::write(&path, previous).unwrap();
+        assert_eq!(lamp.run(GITHUB_STABLE), Moved::Moved);
+        assert_eq!(lamp.reloads, 1);
+        assert_eq!(feed(&exec_start(&lamp.units).unwrap()), Some(CDN));
+        assert_eq!(fs::read(&path).unwrap(), previous);
+        fs::remove_file(path.with_file_name(ALTERNATE)).unwrap();
+        assert_eq!(feed(&exec_start(&lamp.units).unwrap()), Some(GITHUB_STABLE));
+        assert_eq!(fs::read(&path).unwrap(), previous);
+    }
+
+    #[test]
+    fn neither_local_drop_in_is_overwritten_when_both_names_are_taken() {
+        let mut lamp = Lamp::on(GITHUB_STABLE);
+        let path = lamp.drop_in();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let other = path.with_file_name(ALTERNATE);
+        fs::write(&path, b"# first").unwrap();
+        fs::write(&other, b"# second").unwrap();
+        assert!(matches!(lamp.run(GITHUB_STABLE), Moved::Kept(_)));
+        assert_eq!(lamp.reloads, 0);
+        assert_eq!(fs::read(path).unwrap(), b"# first");
+        assert_eq!(fs::read(other).unwrap(), b"# second");
+    }
+
+    #[test]
+    fn failed_reload_restores_the_previous_drop_in_before_reloading_again() {
+        let mut lamp = Lamp::on(GITHUB_STABLE);
+        let path = lamp.drop_in();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let previous = b"[Service]\nEnvironment=LOCAL=1\n";
+        fs::write(&path, previous).unwrap();
+        let key = lamp.key.public_key().as_ref().try_into().unwrap();
+        let mut tries = 0;
+        let result = move_to_cdn(
+            &lamp.units,
+            GITHUB_STABLE,
+            &key,
+            "lamp-voice",
+            &mut lamp.feeds,
+            &mut || {
+                tries += 1;
+                if tries == 1 {
+                    assert_eq!(feed(&exec_start(&lamp.units).unwrap()), Some(CDN));
+                    Err("reload failed".into())
+                } else {
+                    assert_eq!(fs::read(&path).unwrap(), previous);
+                    assert_eq!(feed(&exec_start(&lamp.units).unwrap()), Some(GITHUB_STABLE));
+                    Ok(())
+                }
+            },
+        );
+        assert!(matches!(result, Moved::Kept(_)));
+        assert_eq!(tries, 2);
+    }
+
+    #[test]
+    fn a_masked_drop_in_is_never_replaced() {
+        let mut lamp = Lamp::on(GITHUB_STABLE);
+        let path = lamp.drop_in();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("/dev/null", &path).unwrap();
+        assert!(matches!(lamp.run(GITHUB_STABLE), Moved::Kept(_)));
+        assert_eq!(fs::read_link(path).unwrap(), Path::new("/dev/null"));
+        assert_eq!(lamp.reloads, 0);
+    }
+
+    #[test]
     fn the_canary_a_file_feed_the_cdn_and_others_are_left_alone() {
         for url in [
             CANARY,
@@ -481,33 +574,6 @@ mod tests {
         let mut lamp = Lamp::on(GITHUB_STABLE);
         assert_eq!(lamp.run(CANARY), Moved::NotGitHub);
         assert!(!lamp.drop_in().exists());
-    }
-
-    #[test]
-    fn the_switch_is_off_unless_set_and_the_product_file_sets_it_on() {
-        let folder = tempfile::tempdir().unwrap();
-        assert!(!crate::switches::update_switch(folder.path(), SWITCH, None));
-        let product = include_str!("../../../deploy/product/settings/update.env");
-        assert!(crate::models::file_says_on(product.as_bytes(), SWITCH));
-        // A lamp in a home takes it from the carried file, its unit not setting it.
-        let at = folder
-            .path()
-            .join(manifest::UPDATE_ENV.trim_start_matches('/'));
-        fs::create_dir_all(at.parent().unwrap()).unwrap();
-        fs::write(&at, product).unwrap();
-        assert!(crate::switches::update_switch(folder.path(), SWITCH, None));
-        // Its environment set off still holds it off.
-        assert!(!crate::switches::update_switch(
-            folder.path(),
-            SWITCH,
-            Some("off".as_ref())
-        ));
-        fs::remove_file(&at).unwrap();
-        assert!(crate::switches::update_switch(
-            folder.path(),
-            SWITCH,
-            Some("on".as_ref())
-        ));
     }
 
     fn following(url: &str) -> crate::round::Config {
@@ -659,9 +725,7 @@ mod tests {
     }
 
     #[test]
-    fn a_product_unit_lamp_on_the_cdn_falls_back_with_the_switch_unset() {
-        // The product unit's own feed, and no switch in its environment or
-        // under its root.
+    fn a_product_unit_lamp_on_the_cdn_falls_back_after_an_hour() {
         assert!(
             include_str!("../../../deploy/product/lamp-update.service")
                 .contains(&format!("serve --channel-url {CDN} "))
@@ -672,11 +736,6 @@ mod tests {
             root: folder.path().into(),
             ..following(CDN)
         };
-        assert!(!crate::switches::update_switch(
-            &config.root,
-            SWITCH,
-            std::env::var_os(SWITCH).as_deref()
-        ));
         // The round falls back (main.rs: `round_on` when this holds), and so
         // does its own confirm, done again on GitHub once `due`.
         assert!(falls_back(&config, true));

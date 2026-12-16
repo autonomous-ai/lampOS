@@ -2117,7 +2117,7 @@ pub const BRIDGE: &str = "/lampos.slice/lampos-parts.slice/lamp-bridge.service";
 
 /// Where the developer kit's bridge stages a skill's package for the
 /// helper: its own state folder's `skills/`, one file a push,
-/// `<SHA-256>.tar` (`dev/bridge/src/skills.rs`). The helper only reads it.
+/// `<SHA-256>.tar` (`sdk/bridge/src/skills.rs`). The helper only reads it.
 pub const KIT_DIR: &str = "/var/lib/lampos-bridge/skills";
 /// Who a skill the developer kit pushed says pushed it, in its
 /// [`super::PUSHED_FROM`].

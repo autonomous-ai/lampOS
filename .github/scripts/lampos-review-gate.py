@@ -6,7 +6,7 @@
 
 A pull request passes when:
 - it is open and not a draft;
-- it is text only (Markdown or root goals/ skipped by both build filters), or has a READ-OK
+- it is text only (Markdown or team/goals/ skipped by both build filters), or has a READ-OK
   by a reader other than its author at its head, or at an earlier head with the same patch
   (each commit's own +/- lines identical: a plain rebase keeps a read, joining.md);
 - every HOLD on it is lifted: by a later READ-OK from the HOLD's own writer, or by the PM's recorded lift: a
@@ -14,10 +14,10 @@ A pull request passes when:
   later "PM-HOLD-STANDS c<id>" takes it back). No sentence lifts anything. Another reader's READ-OK never lifts someone else's HOLD (joining.md:
   "A HOLD still blocks until its writer lifts it"). A writer's later HOLD takes the place of their earlier
   one, so their newest verdict is where they stand;
-- it breaks no README rule (the owner, 10 Dec): README.md and dev/README.md not longer, the
+- it breaks no README rule (the owner, 10 Dec): README.md and sdk/README.md not longer, the
   guide's "## Part 1" sections not longer, and no line adding ROS to any of them.
-  README.md's "## How your lamp works" section, from that heading to the next "## " line, is left out of its
-  length (the product owner, 16 Dec 2026: the front page carries the full diagrams there); dev/README.md
+  README.md's "## How your robot works" section, from that heading to the next "## " line, is left out of its
+  length (the product owner, 16 Dec 2026: the front page carries the full diagrams there); sdk/README.md
   is still counted whole.
 
 A train pull request (head branch first/train-*) passes when the train itself has no standing HOLD and
@@ -52,9 +52,9 @@ from pathlib import Path
 BASE_BRANCH = "main" if os.environ.get("LAMPOS_BASE_BRANCH") == "main" else "lamp-voice"
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 CONTEXT = "lampOS review gate"
-README_FILES = ("README.md", "dev/README.md")  # not os/README.md (the PM, 10 Dec 20:53)
-DIAGRAMS = "## How your lamp works"  # README.md's section left out of its length (the product owner, 16 Dec 2026)
-PART_ONE = ("dev/README.md", "dev/tutorials/README.md")
+README_FILES = ("README.md", "sdk/README.md")  # not os/README.md (the PM, 10 Dec 20:53)
+DIAGRAMS = "## How your robot works"  # README.md's section left out of its length (the product owner, 16 Dec 2026)
+PART_ONE = ("sdk/README.md", "sdk/guide/tutorials/README.md")
 ROS = re.compile(r"\bROS\b")
 VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9a-f]{10,40})\b", re.M)
 BARE_HOLD = re.compile(r"\s*(?:Pipeline:\s*)?\**\s*HOLD\b")
@@ -315,7 +315,7 @@ def text_only(files, count):
     if not files or len(files) != count:
         return False
     paths = [f["filename"] for f in files] + [f["previous_filename"] for f in files if "previous_filename" in f]
-    if not all(path.endswith(".md") or path.startswith("goals/") for path in paths):
+    if not all(path.endswith(".md") or path.startswith("team/goals/") for path in paths):
         return False
     scripts = Path(__file__).resolve().parent
     # A document embedded by a crate still needs a reader even without a build.

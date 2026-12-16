@@ -104,7 +104,7 @@ class Planning(unittest.TestCase):
             "os/Cargo.lock", "os/crates/leaf/Cargo.toml", "os/.config/nextest.toml",
             "os/deploy/product/a", "skills/x/SKILL.md", "outside.rs",
             "os/crates/msgs/a", "os/crates/bus/a", "os/crates/ipc/a",
-            "dev/bridge/src/lib.rs", *sorted(selector.READ_DOCS)]]
+            "sdk/bridge/src/lib.rs", *sorted(selector.READ_DOCS)]]
         for diff in cases:
             with self.subTest(diff=diff):
                 result, _, calls = self.run_plan(diff=diff)
@@ -113,15 +113,15 @@ class Planning(unittest.TestCase):
 
     def test_bridge_outside_workspace_and_its_shared_inputs(self):
         self.meta["packages"].append(dict(id="bridge", name="lamp-bridge", dependencies=[],
-                                          manifest_path=str(ROOT / "dev/bridge/Cargo.toml")))
+                                          manifest_path=str(ROOT / "sdk/bridge/Cargo.toml")))
         self.meta["workspace_members"].append("bridge")
-        self.assertEqual(selector.workspace(self.meta)[0]["../dev/bridge"], "lamp-bridge")
+        self.assertEqual(selector.workspace(self.meta)[0]["../sdk/bridge"], "lamp-bridge")
         for prefix in selector.SHARED_INPUTS:
             self.assertEqual(selector.whole_reason(prefix + "data"), "shared-input")
             for workflow in (ARM, CLIPPY):
                 self.assertIn("      - '" + prefix + "**'", workflow)
-        with patch.object(selector, "changes", return_value=[("M", ("dev/bridge/src/main.rs",)),
-                                                             ("M", ("production/matrix-v1.toml",))]), patch.object(
+        with patch.object(selector, "changes", return_value=[("M", ("sdk/bridge/src/main.rs",)),
+                                                             ("M", ("os/crates/station/production/matrix-v1.toml",))]), patch.object(
                 selector.subprocess, "check_output", return_value=json.dumps(self.meta)):
             self.assertEqual(list(selector.quick_tests([])),
                              [("os", ["-p", "lamp-bridge", "-p", "pai-station"])])
@@ -219,20 +219,20 @@ class Contracts(unittest.TestCase):
             ["git", "ls-files", "-z", "--", "os/crates/**/*.rs"], cwd=ROOT)
         count = len([p for p in paths.split(b"\0") if p])
         lines = subprocess.check_output(
-            ["git", "grep", "-I", "-h", "-e", "docs/", "-e", "builders/", "--",
+            ["git", "grep", "-I", "-h", "-e", "docs/", "-e", "team/builders/", "--",
              "os/crates/**/*.rs", ":(exclude)os/crates/update/tests/it/ci_paths.rs"],
             cwd=ROOT).decode(errors="replace")
         for line in lines.splitlines():
             for literal in line.split("//", 1)[0].split('"')[1::2]:
-                match = re.search(r"(?:^|/)((?:docs|builders)/[A-Za-z0-9_./-]+)$", literal)
-                if match and (match[1].startswith("builders/") or match[1].endswith(".md")):
-                    reads.add(match[1] if match[1].startswith("builders/") else "os/" + match[1])
+                match = re.search(r"(?:^|/)((?:docs|team/builders)/[A-Za-z0-9_./-]+)$", literal)
+                if match and (match[1].startswith("team/builders/") or match[1].endswith(".md")):
+                    reads.add(match[1] if match[1].startswith("team/builders/") else "os/" + match[1])
         self.assertGreater(count, 100)
         self.assertIn("os/docs/switches.md", reads)
         for workflow in (ARM, CLIPPY):
             paths = re.findall(r"^      - '([^']+)'$", workflow.split("  pull_request:\n")[1].split("  workflow_dispatch:")[0], re.M)
             for path in reads:
-                excluded = "!builders/**" if path.startswith("builders/") else "!os/docs/**/*.md"
+                excluded = "!team/builders/**" if path.startswith("team/builders/") else "!os/docs/**/*.md"
                 self.assertIn(excluded, paths)
                 self.assertNotIn(path, paths)
                 self.assertEqual(selector.whole_reason(path), "read-document", path)
@@ -284,6 +284,24 @@ class Contracts(unittest.TestCase):
             self.assertEqual(list(selector.quick_tests([])),
                              [("os", ["-p", "leaf", "-p", "user"]), tool])
             cargo.side_effect = subprocess.CalledProcessError(1, "cargo")
+            with self.assertRaises(subprocess.CalledProcessError):
+                selector.main(["--quick"])
+
+    def test_unsafe_quick_plan_warns_without_running_partial_targets(self):
+        def partial(_):
+            yield "os", ["-p", "pai-bus"]
+            raise selector.UnsafePlan("unknown-status")
+
+        with patch.object(selector, "quick_tests", partial), patch.object(
+                selector.subprocess, "run") as run, patch("builtins.print") as notice:
+            selector.main(["--quick"])
+        run.assert_not_called()
+        notice.assert_called_once()
+        self.assertIn("::warning::Skipping x86 package tests (unknown-status)", notice.call_args.args[0])
+
+    def test_quick_test_failures_still_fail_the_job(self):
+        with patch.object(selector, "quick_tests", return_value=[("os", ["-p", "pai-bus"])]), patch.object(
+                selector.subprocess, "run", side_effect=[None, subprocess.CalledProcessError(1, "cargo test")]):
             with self.assertRaises(subprocess.CalledProcessError):
                 selector.main(["--quick"])
 

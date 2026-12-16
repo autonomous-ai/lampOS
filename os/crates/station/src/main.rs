@@ -500,7 +500,7 @@ mod tests {
 
     const ALL: [&str; 24] = [
         "--matrix",
-        "production/matrix-v0.toml",
+        "os/crates/station/production/matrix-v0.toml",
         "--answers",
         "answers.json",
         "--device",

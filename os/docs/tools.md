@@ -1090,7 +1090,7 @@ and made up what became of the work. Two causes, both mended:
   the descriptions as they are (`second_provider::net::chat`), held to its
   own bound, `second_provider::MOST_DESCRIPTION_BYTES`
   (`Tool::validate_within`), 16,384 bytes, from one probe through the relay
-  (lamp-52e6, build 16345, 26 Nov 20:35, 56 tools a request, DeepSeek through the relay with thinking off, `probe.sh` 049beb521f7c, [#8756](https://github.com/autonomous-ai/lampOS/issues/8756#issuecomment-7193573590)):
+  (lamp-52e6, build 16345, 26 Nov 20:35, 56 tools a request, DeepSeek through the relay with thinking off, `probe.sh` 049beb521f7c, [#8756](https://github.com/autonomous-ai/physical-ai/issues/8756#issuecomment-7193573590)):
   every size was taken (HTTP 200) at 1,024, 2,048, 4,096, 8,192 and 16,384 bytes; the first byte came 192, 177, 204, 223 and 224 ms after the ask, the whole answer 1,361, 919, 1,267, 1,178 and 1,210 ms: flat, no growth with size. 16,384 is the largest measured; nothing above it was tried. CI holds
   the hand-over's descriptions (`agent_tasks`' tests) to the second route's
   bound; a description a rule grows (`agent_tasks::tell_make`,

@@ -1929,6 +1929,15 @@ impl StandAsked {
     }
 }
 
+/// Installation attempts for a target put back after a failed start.
+/// The original cause survives a successful second attempt.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateRetry {
+    pub sequence: u64,
+    pub cause: String,
+    pub attempts: u8,
+}
+
 /// What lamp-update is doing and last did (`update/status`, #2194), for the
 /// app's Lamp 2 page through lamp-cloud. Read from lamp-update's own records
 /// and where its round is, never kept anywhere else: `running` is the build
@@ -1966,6 +1975,8 @@ pub struct UpdateStatus {
     /// reader passes over it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refused: Option<UpdateRefused>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry: Option<UpdateRetry>,
 }
 
 /// A refused build, for the app (#6266): `reason` one of
@@ -2354,9 +2365,38 @@ pub struct UpdateBuild {
     pub commit: String,
 }
 
+/// Only these fixed decision codes may cross the update boundary. The local
+/// explanation can include file names, skill names and journal output.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateCause {
+    SkillIncompatible,
+    PartUnwell,
+    CutShort,
+    SelfUnconfirmed,
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+impl UpdateCause {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::SkillIncompatible => "skill_incompatible",
+            Self::PartUnwell => "part_unwell",
+            Self::CutShort => "cut_short",
+            Self::SelfUnconfirmed => "self_unconfirmed",
+            Self::Other => "other",
+        }
+    }
+}
+
 /// One round's end.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateResult {
+    /// Why the attempt stopped, independent of the phase in `reason`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<UpdateCause>,
     pub outcome: String,
     pub sequence: Option<u64>,
     pub at_unix_ms: u64,
@@ -2364,8 +2404,7 @@ pub struct UpdateResult {
     /// found no quiet moment, a fixed name for where it stopped, one of
     /// [`UpdateResult::REASONS`]: never the reason's text, which may carry
     /// paths. None for a round that switched or had nothing to do, for one
-    /// that ended before its first phase, and for one read back from the
-    /// records at start (#1683's update alerts).
+    /// that ended before its first phase, and for legacy records without a phase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// When the round began, its `checking`, in Unix milliseconds. None for
@@ -4704,6 +4743,7 @@ mod tests {
             harness: None,
             round: None,
             engines: None,
+            retry: None,
             refused: None,
         };
         round_trip(&idle, r#"{"running":null,"now":"idle","last":null}"#);
@@ -4757,6 +4797,7 @@ mod tests {
             harness: None,
             round: None,
             engines: None,
+            retry: None,
             refused: None,
         };
         round_trip(&without, r#"{"running":null,"now":"idle","last":null}"#);
@@ -4769,6 +4810,7 @@ mod tests {
         round_trip(
             &UpdateStatus {
                 engines: Some(BTreeMap::from([("hermes".into(), installed.clone())])),
+                retry: None,
                 refused: None,
                 ..without.clone()
             },
@@ -4878,6 +4920,7 @@ mod tests {
             harness: None,
             round: None,
             engines: None,
+            retry: None,
             refused: None,
         };
         round_trip(&without, r#"{"running":null,"now":"idle","last":null}"#);
@@ -5148,6 +5191,7 @@ mod update_status_tests {
             last: None,
             harness: None,
             engines: None,
+            retry: None,
             refused: None,
             round: (now != "idle").then(|| UpdateRound {
                 started_at_unix_ms: 1,

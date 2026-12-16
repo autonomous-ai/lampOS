@@ -2789,8 +2789,8 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
         }
     }
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    // The kit's crates under `dev/` (lamp-bridge) are parts too.
-    let kit = fs::read_dir(crates.join("../../dev"))
+    // The kit's crates under `sdk/` (lamp-bridge) are parts too.
+    let kit = fs::read_dir(crates.join("../../sdk"))
         .into_iter()
         .flatten()
         .flatten()

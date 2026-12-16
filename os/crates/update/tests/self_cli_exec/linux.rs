@@ -293,7 +293,8 @@ impl Fixture {
         assert_eq!(pending["old"], payload.old_hash);
         assert_eq!(pending["new"], payload.new_hash);
         assert!(pending["at_unix_ms"].as_u64().unwrap() > 0);
-        assert_eq!(pending.as_object().unwrap().len(), 4);
+        assert_eq!(pending["sequence"], 2);
+        assert_eq!(pending.as_object().unwrap().len(), 5);
         let state = self.json("state.json");
         assert_eq!(
             state["installed"],

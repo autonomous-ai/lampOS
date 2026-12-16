@@ -705,8 +705,10 @@ models switch. A round's end says when it began, `started_at_unix_ms`. A
 round that ends before its first phase, such as one that finds the update's
 lock taken, has neither. A new lamp-update's confirmation of its own
 switch is an end too, `self-confirmed`, after the `self-switched` that
-began it. Both are absent from a value read back from the
-records at start, and from an older lamp-update. lamp-cloud answers from that value and never
+began it. A restart restores the phase and verified target when recorded,
+but omits the start time. A refused, failed, rolled-back or self-put-back
+end also carries an optional fixed `last.cause` (see [update counts](#update-counts)).
+Older records may lack these fields. lamp-cloud answers from that value and never
 reads lamp-update's records, which stay root's alone (0700). Before
 lamp-update has said anything, `now` is `unknown`. Only a round that acts
 (`--apply on`) says it. The last result is read back from lamp-update's own
@@ -790,16 +792,22 @@ muted), and `--apply` as set, so a tap never installs in the middle of a
 conversation. The reply is `update.status`'s object with
 `"check": "started"`; the app then follows the round on `update.status`.
 
+**Failed start.** When present, `update.status.retry` carries only
+`sequence`, `cause` (`part_unwell`) and `attempts` (1 or 2). It reports
+installation attempts, including a successful retry. The original cause
+stays separate from the last outcome. An owner check cannot clear this
+refusal or renew a spent attempt. The next eligible round rechecks health.
+
 **A refused build and the owner's retry (#6266).** `update.status` says
 `refused` when the lamp has put back a build newer than the one it runs and
-will not take it again: `{"sequence", "reason", "at_unix_ms"}`, `reason` a
+blocks it: `{"sequence", "reason", "at_unix_ms"}`, `reason` a
 fixed name and never the refusal's text (which names paths and parts):
 `cut_short` (switches cut short by power loss or a reboot, three in a row),
 `held` (a part held still by a passing local state, a kept unplug request,
 right after the switch), `part_unwell` (a part not well after it) or `other`
 (the switch's own steps). Absent when none is. The app offers a retry:
-`update.check` with `{"retry": SEQUENCE}`, a whole number, which drops that
-build's refusal before the round, so the round takes it again. A sequence that
+`update.check` with `{"retry": SEQUENCE}`, a whole number. Outside the startup
+limit this drops the refusal before the round, so the round takes it again. A sequence that
 is not refused is a plain check, and a build that is really unwell is refused
 again by the round itself, so a retry never loops. A `retry` that is not a
 whole number is refused, `retry must be the refused build's sequence, a whole
@@ -948,7 +956,7 @@ not set there, its carried `/etc/lampOS/update.env`
 (`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, `tap` in both in the product since
 ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS,
 `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`:
-https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895) and
+https://github.com/autonomous-ai/physical-ai/pull/9947#issuecomment-7664944895) and
 OpenClaw is on (under Harness, always since #10300; `docs/install.md`,
 "Codex and Claude Code on the lamp").
 Otherwise one Harness says installed stays as Harness says it, and one
@@ -2135,9 +2143,9 @@ If something on a lamp breaks in a home, the company should know and fix it
 in an update. The owner's verdict (`v1-verdicts.md`): "Health and crash
 reports reaching the company: **System**, opt-in at setup: only health and
 crashes, never sound, pictures or words." Agreed on #1683
-([the design](https://github.com/autonomous-ai/lampOS/issues/1683#issuecomment-6259598135)
+([the design](https://github.com/autonomous-ai/physical-ai/issues/1683#issuecomment-6259598135)
 and the first builder's yes; the backend agreed the record on #1683, with
-[two changes](https://github.com/autonomous-ai/lampOS/issues/1683#issuecomment-6259804444):
+[two changes](https://github.com/autonomous-ai/physical-ai/issues/1683#issuecomment-6259804444):
 a sub-topic and `id`). This is the lamp side
 (`crates/cloud/src/reports.rs`); the app's screen and the backend's store
 are built by their own builders. **On by default since 25 Nov 2026** (the
@@ -2457,8 +2465,9 @@ always there, zeros when nothing went wrong.
   start), and the lamp hands the report over again, with the same `seq`,
   once it is back.
 - **The queue,** `/var/lib/lampos-cloud/reports/`: crash reports are files
-  there (0600), read back when `lamp-cloud` starts; only the newest health
-  waits, in memory, so flash is written only when something crashes.
+  there (0600), read back when `lamp-cloud` starts. The newest ordinary
+  health waits in memory. One health carrying update counts can also wait
+  in the private queue state until acknowledgement, expiry or opt-out.
   Bounded at 64 reports or 256 KiB, nothing older than 7 days; when full,
   the oldest health goes first, and a crash only when nothing but crashes
   is left, each counted in `dropped.queue_full`.
@@ -2502,6 +2511,34 @@ Core dumps and backtraces are never sent; step 2's panic hook
 (`{file, line}` only) comes after step 1 has run
 a week.
 
+### Update counts
+
+With health reporting permitted, the health report can carry `updates`
+independently of the optional timing metrics. For example,
+
+```json
+{"updates":{"rows":[{"target":21161,"outcome":"refused","cause":"skill_incompatible","count":2}],"overflow":0}}
+```
+
+Each row counts observed ends for one verified target sequence (null if
+unknown), outcome (`refused`, `failed`, `rolled-back`, `self-put-back`) and
+cause (`skill_incompatible`, `part_unwell`, `cut_short`, `self_unconfirmed`
+or `other`). Older ends without a cause count as `other`. Eight groups fit
+in the accumulator. Additional groups contribute only their number of
+attempts to `overflow`. Rows that exceed the report byte limit wait for a
+later report. The lamp remembers the last observed end across restarts,
+counts repeated attempts even when alerts are suppressed, subtracts sent
+counts on acknowledgement and clears pending counts on opt-out. The
+outstanding report keeps its original payload, sequence and send time
+across restarts and reconnects. New attempts wait for its acknowledgement.
+Expiry discards its counts so they cannot get a second identity. A round
+overwritten before lamp-cloud observes it cannot be counted.
+
+After normal report deduplication, sum `count` for rounds. Count distinct
+values of the existing device field `id` per group for affected lamps. Two
+refusals by one lamp count as two rounds and one lamp. No extra identifier,
+skill name, path, diagnostic or utterance is sent.
+
 ### Software update alerts
 
 When the lamp updates itself, the company is told at each stage, so a
@@ -2510,8 +2547,7 @@ a report kind: `lamp-cloud` posts to the backend's alert endpoint, the
 `/v1/alert` under the account's `llm_base_url`, whether that ends in `/v1`
 or not, with the voice's key as the bearer and the body
 `{"device_id", "type": "ops", "message", "ts", "alert_id"}`
-(`crates/cloud/src/update_alerts.rs`). Health and crash reports are
-untouched.
+(`crates/cloud/src/update_alerts.rs`). The health counts above travel separately.
 
 **Off unless set,** by the same three gates as the reports: `LAMP_CLOUD=on`,
 `LAMP_REPORTS=on`, and the person's choice (on unless they kept a no),
@@ -2591,16 +2627,16 @@ time (the end's time less `last.started_at_unix_ms`, the round's
 `checking`, in whole seconds, never negative) come from lamp-update's
 `last.reason` and `last.started_at_unix_ms` when it says them; absent, the
 lines are left out. A reason that is not on `update_alerts::REASONS` is not
-told. Every value is
+told. An optional `cause:` line gives the fixed decision code beside the phase. Every value is
 typed so that no text that came in can reach an alert (the part, a build,
 a stage, a number); a canary test plants secrets in every input.
 
 **A repeat is told once.** A lamp that keeps being refused, failing, or
 talked to through every update window would send the same alert each round.
-A `refused`, `failed` or `not-switched` end is told once per stage, build
-and code (a missing build or code counts as its own value), and told again
+A `refused`, `failed` or `not-switched` end is told once per stage, build,
+code and cause (a missing field counts as its own value), and told again
 only after a round ends some other way (`done`, `rolled-back`,
-`self-switched`, or a different stage, build or code). While such a streak
+`self-switched`, or a different stage, build, code or cause). While such a streak
 holds, the `started` of the next rounds is not told either, since its end
 would not be. The streak is kept in `update-alerts.json` too, so a restart
 mid-streak tells nothing again; a file from before this field loads as no

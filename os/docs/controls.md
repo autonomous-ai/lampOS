@@ -288,7 +288,7 @@ its owed sleep lands N ms after its cue ended".
 
 Sleep and Wake are separate, idempotent requested transitions. They never
 toggle microphone mute. First's 18:23 decision in
-[#711](https://github.com/autonomous-ai/lampOS/issues/711) makes Voice close
+[#711](https://github.com/autonomous-ai/physical-ai/issues/711) makes Voice close
 microphones for Sleep and reopen on Wake, subject to physical privacy and
 its existing independent mute gate. Controls grants no capture permission.
 The lifecycle owner must bind awake/asleep **at `began_us` for the entire
@@ -351,7 +351,7 @@ not turn the reset off (#1209). The journal's
 ### Geometry, qualification and missing evidence
 
 The pins file lists **3–12 working electrodes**, each once, in physical order.
-First's [20:05 hardware answer](https://github.com/autonomous-ai/lampOS/issues/711#issuecomment-6169047710)
+First's [20:05 hardware answer](https://github.com/autonomous-ai/physical-ai/issues/711#issuecomment-6169047710)
 confirms E4/E8 are faulty on lamp-4ace: its set is E0–E3, E5–E7, E9–E11.
 That exclusion belongs to this unit, not every lamp. The hardware specification
 orders E11→E0 from right to left. A complete twelve-pad order may be any
@@ -730,7 +730,7 @@ First's on-lamp sequence is:
    (`lamp-controls` itself included: calibration takes the same per-chip lock),
    and determine the unit's working electrodes. On lamp-4ace use the confirmed
    ten; other units must establish their own set. Then calibrate, following
-   the hardware team's MPR121 procedure ([#711](https://github.com/autonomous-ai/lampOS/issues/711#issuecomment-6187078361)):
+   the hardware team's MPR121 procedure ([#711](https://github.com/autonomous-ai/physical-ai/issues/711#issuecomment-6187078361)):
 
    ```sh
    lamp-controls calibrate-touch --pins <unit-touch-pins.json> \
@@ -2082,7 +2082,7 @@ The unchanged workspace built on Third's x86_64 development Mac before this
 task. The new tests exercise pure clocks, historical/written touch masks, local
 Unix datagrams, source/owner restarts, input loss, private mute files, a real
 CLI child and SIGTERM. The final gate and standalone-copy evidence are recorded
-in [Third's log](https://github.com/autonomous-ai/lampOS/blob/lamp-third/os/docs/work-log-third.md) and the
+in [Third's log](https://github.com/autonomous-ai/physical-ai/blob/lamp-third/os/docs/work-log-third.md) and the
 [host evidence](verification/controls-host-20261014/results.json); none is an
 on-lamp result. The Controls crate has 121 tests and the new message contracts
 have 13. The source-only copy passed all 159 Controls/message checks, including
@@ -2127,7 +2127,7 @@ ignored; the new timing probe was run explicitly above. Both workspace builds
 passed. Native strict Clippy passed; ARM64 strict dependency Clippy found an
 inherited Body dead-code warning, while selected-crate `--no-deps` checking
 passed. Earlier test failures, their fixes and the repeated timing-sensitive
-cases remain in [Fourth's log](https://github.com/autonomous-ai/lampOS/blob/lamp-fourth/os/docs/work-log-fourth.md) and
+cases remain in [Fourth's log](https://github.com/autonomous-ai/physical-ai/blob/lamp-fourth/os/docs/work-log-fourth.md) and
 [task 21 evidence](verification/controls-voice-host-20261014/results.json).
 No ARM program or lamp hardware was run by Fourth.
 

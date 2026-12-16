@@ -1,4 +1,4 @@
-"""The recorder and the comparer, against lamp.testing: no lamp. `pytest os/tools/guide-parity`."""
+"""The recorder and the comparer, against pai.testing: no lamp. `pytest os/tools/guide-parity`."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import lamp  # noqa: E402
-from lamp.testing import FakeRing, lamp_bridge  # noqa: E402
+import pai  # noqa: E402
+from pai.testing import FakeRing, lamp_bridge  # noqa: E402
 
 from compare import compare, normal, shape  # noqa: E402
 from programs import DEV, PROGRAMS  # noqa: E402
@@ -34,7 +34,7 @@ def bridge():
 def test_it_keeps_what_the_program_asks_in_order_and_the_lamp_still_gets_it(bridge):
     relay = Relay(f"127.0.0.1:{bridge.port}")
     try:
-        with lamp.connect(f"127.0.0.1:{relay.port}") as here:
+        with pai.connect(f"127.0.0.1:{relay.port}") as here:
             assert here.call("body/mood", {"gesture": "nod"}) == {"sent": True}
             here.publish("guide/hello", {"stage": "ready"})
             bridge.wait_for(lambda: bridge.published)
@@ -50,7 +50,7 @@ def test_it_keeps_what_the_program_asks_in_order_and_the_lamp_still_gets_it(brid
 def test_a_scripted_sense_replaces_the_lamps_and_never_reaches_its_bus(bridge):
     relay = Relay(f"127.0.0.1:{bridge.port}", SCENARIOS["arrive"])
     try:
-        with lamp.connect(f"127.0.0.1:{relay.port}") as here:
+        with pai.connect(f"127.0.0.1:{relay.port}") as here:
             with here.listen("room/presence", timeout=5, queue_size=8) as messages:
                 first = next(messages)
     finally:
@@ -62,7 +62,7 @@ def test_a_scripted_sense_replaces_the_lamps_and_never_reaches_its_bus(bridge):
 def test_a_replayed_sense_is_kept_and_never_reaches_the_lamps_bus(bridge):
     relay = Relay(f"127.0.0.1:{bridge.port}", SCENARIOS["arrive"])
     try:
-        with lamp.connect(f"127.0.0.1:{relay.port}") as here:
+        with pai.connect(f"127.0.0.1:{relay.port}") as here:
             here.publish("room/presence", {"someone": True, "nobody_s": 0})
             here.publish("guide/after", {})
             bridge.wait_for(lambda: bridge.published)
@@ -83,9 +83,9 @@ def test_the_lamps_whole_light_is_put_back(bridge, before):
 
 def test_a_light_that_cannot_be_set_is_said_and_does_not_end_the_run(bridge, monkeypatch):
     def fails(*_, **__):
-        raise lamp.ServiceError("actions/call failed: no such socket")
-    monkeypatch.setattr(lamp.Lamp, "services", lambda *_, **__: ["actions/call"])
-    monkeypatch.setattr(lamp.Lamp, "call", fails)
+        raise pai.ServiceError("actions/call failed: no such socket")
+    monkeypatch.setattr(pai.Lamp, "services", lambda *_, **__: ["actions/call"])
+    monkeypatch.setattr(pai.Lamp, "call", fails)
     assert "no such socket" in light(f"127.0.0.1:{bridge.port}", True, "warm")
 
 
@@ -183,10 +183,10 @@ def test_a_known_row_never_fails_and_an_exit_the_real_lamp_had_too_is_not_broken
 
 def test_the_count_heads_the_report_and_the_ci_jobs_summary(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
-    report(["py01: match", "py08: DIFFERS: exit"], 1, 2, "lm sim")
-    assert capsys.readouterr().out.startswith("py01: match\npy08: DIFFERS: exit\n1 of 2 match (lm sim against the recordings)\n")
+    report(["py01: match", "py08: DIFFERS: exit"], 1, 2, "pai sim")
+    assert capsys.readouterr().out.startswith("py01: match\npy08: DIFFERS: exit\n1 of 2 match (pai sim against the recordings)\n")
     assert (tmp_path / "summary.md").read_text() == (
-        "**1 of 2 match** (lm sim against the recordings)\n\n- py08: DIFFERS: exit\n")
+        "**1 of 2 match** (pai sim against the recordings)\n\n- py08: DIFFERS: exit\n")
 
 
 @pytest.mark.parametrize("kept_value, refused", [({"share": 30}, True), ({"share": 100}, False), (None, False)])
@@ -194,9 +194,9 @@ def test_a_lamp_asked_to_sit_is_not_recorded_and_says_why(bridge, monkeypatch, k
     def latest(_, topic, **__):
         assert topic == "body/stand_asked"
         if kept_value is None:
-            raise lamp.Timeout("nothing kept")
+            raise pai.Timeout("nothing kept")
         return kept_value
-    monkeypatch.setattr(lamp.Lamp, "latest", latest)
+    monkeypatch.setattr(pai.Lamp, "latest", latest)
     why = asked_to_sit(f"127.0.0.1:{bridge.port}")
     assert ("30%" in why and "back to normal" in why) if refused else why is None
 
@@ -234,7 +234,7 @@ def test_lm_sims_known_rows_are_not_excused_on_the_container(monkeypatch, tmp_pa
     kept = json.loads((run.HERE / "real" / "py07.json").read_text())
     monkeypatch.setattr(run, "record", lambda *_: {**kept, "exit": 1})
     monkeypatch.setattr(run, "fill_room", lambda: None)
-    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("lm sim"))
+    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("pai sim"))
     monkeypatch.setattr(sys, "argv", ["run.py", *argv, "py07"])
     assert run.main() == failed
     assert ("(known:" in capsys.readouterr().out) == (not failed)
@@ -247,14 +247,14 @@ def test_a_strict_run_ends_by_naming_each_failed_row_its_program_and_what_differ
     extra = {**kept, "actions": [*kept["actions"], {"t": 9.0, "kind": "publish", "name": "focus/state", "payload": {}}]}
     monkeypatch.setattr(run, "record", lambda *_: extra)
     monkeypatch.setattr(run, "fill_room", lambda: None)
-    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("lm sim"))
+    monkeypatch.setattr(run, "Simulated", lambda: nullcontext("pai sim"))
     monkeypatch.setattr(sys, "argv", ["run.py", "--strict", "py01"])
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     monkeypatch.setenv("GITHUB_ACTIONS", "true") if on_github else monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     assert run.main() == 1
     out = capsys.readouterr().out
     count = len(kept["actions"])
-    why = (f"py01 (dev/tutorials/01-connect.md): actions: {count + 1} virtual, {count} real; "
+    why = (f"py01 (sdk/guide/tutorials/01-connect.md): actions: {count + 1} virtual, {count} real; "
            f"first differ at [{count}]: publish focus/state virtual, nothing real")
     assert out.rstrip().splitlines()[-1] == (f"::error title=guide parity py01::{why}" if on_github else f"  {why}")
     assert "1 row(s) failed this run:" in out
@@ -347,15 +347,15 @@ def test_a_programs_own_words_stay_when_the_models_answer_is_in_them():
 
 def test_a_cli_page_is_its_lm_lines_without_finding_a_lamp_or_opening_a_browser():
     lines = source(next(p for p in PROGRAMS if p.id == "cli01")).splitlines()
-    assert lines == ["lm doctor", "lm ls"]
-    assert source(next(p for p in PROGRAMS if p.id == "cli08")) == "lm mirror --no-open\n"
+    assert lines == ["pai doctor", "pai ls"]
+    assert source(next(p for p in PROGRAMS if p.id == "cli08")) == "pai mirror --no-open\n"
 
 
 def test_every_row_has_its_program_and_every_lesson_a_row():
     for program in PROGRAMS:
         assert source(program).strip(), program.id
-    lessons = {f"tutorials/{p.name}" for p in (DEV / "tutorials").glob("0*.md")}
-    pages = {f"tutorials/cli/{p.name}" for p in (DEV / "tutorials" / "cli").glob("0*.md")}
+    lessons = {f"guide/tutorials/{p.name}" for p in (DEV / "guide" / "tutorials").glob("0*.md")}
+    pages = {f"guide/tutorials/cli/{p.name}" for p in (DEV / "guide" / "tutorials" / "cli").glob("0*.md")}
     assert lessons | pages <= {p.path for p in PROGRAMS}
 
 
@@ -390,3 +390,13 @@ def test_a_failed_row_says_what_its_program_printed_last(tmp_path, capsys, monke
     assert code == 1 and len(lines) == run.OUTPUT_LINES and lines[-1] == "::error::the body: dropped"
     run.name_failures([(PROGRAMS[0], "exit: 1 virtual, 0 real")], {PROGRAMS[0].id: lines})
     assert "\n    | ::error::the body: dropped" in capsys.readouterr().out
+
+
+def test_renamed_command_keeps_only_the_same_arguments(monkeypatch):
+    program = next(p for p in PROGRAMS if p.id == "cli01")
+    monkeypatch.setattr(run, "source", lambda _: "lm doctor\n")
+    old = run.digest(program)
+    monkeypatch.setattr(run, "source", lambda _: "pai doctor\n")
+    assert run.matches_recording(program, old, run.digest(program))
+    monkeypatch.setattr(run, "source", lambda _: "pai doctor --features\n")
+    assert not run.matches_recording(program, old, run.digest(program))

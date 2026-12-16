@@ -1,4 +1,4 @@
-//! The developer kit's door (`dev/bridge`: `lm` and `import lamp`) beside the lamp, when asked
+//! The developer kit's door (`sdk/bridge`: `pai` and `import pai`) beside the lamp, when asked
 //! (`lamp-sim run DIR --kit`), as the container's entrypoint starts it. The bridge looks for each
 //! part's socket under a lamp's `/run`; on a desktop that is `DIR/kit-run`, links into the lamp's
 //! folder. It asks no pairing, so it listens on loopback only, and it may not deploy programs
@@ -17,7 +17,7 @@ pub const PROGRAM: &str = "lamp-bridge";
 pub const PORT: u16 = 8765;
 /// The refusal the kit is given for `apps/deploy`: the bridge says the folder's name.
 const NO_APPS: &str =
-    "/dev/null/off: this virtual lamp deploys no programs; run yours with LAMP set";
+    "/dev/null/off: this virtual lamp deploys no programs; run yours with ROBOT set";
 
 /// Where the bridge finds each part's socket under its `/run`, and where the lamp's folder has it.
 const LINKS: [(&str, &str); 7] = [

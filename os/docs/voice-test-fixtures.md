@@ -1,6 +1,6 @@
 # Voice fixtures on a loaded development host
 
-Task [#739](https://github.com/autonomous-ai/lampOS/issues/739) concerns host
+Task [#739](https://github.com/autonomous-ai/physical-ai/issues/739) concerns host
 tests, not a change to the lamp's timing policy. `scenario_clock` and the
 fixture helpers are compiled only under `cfg(test)`. There is no runtime
 flag, environment setting or wider production deadline. Ordinary builds
@@ -53,7 +53,7 @@ revocation lock remain unchanged, and unconfigured instances use the same
 raw clock as before. A control that admits four-second-old audio still
 fails the original audio-count assertion.
 
-The [verification record](https://github.com/autonomous-ai/lampOS/tree/lamp-tests/os/docs/verification/voice-boot-clock-20261023)
+The [verification record](https://github.com/autonomous-ai/physical-ai/tree/lamp-tests/os/docs/verification/voice-boot-clock-20261023)
 keeps original failures, exact case lists and Linux x86/Mac clock controls.
 These fixture results do not establish lamp latency or qualify the separate
 Policy service clock, privacy-lease history or ignored host-latency probe.
@@ -417,9 +417,9 @@ services and temperature, without widening the bound on synthetic evidence.
 
 ## Endpoint fixture cleanup after an expected failure
 
-Task [#860](https://github.com/autonomous-ai/lampOS/issues/860) follows the two
+Task [#860](https://github.com/autonomous-ai/physical-ai/issues/860) follows the two
 endpoint-session `LEAK` warnings in full ARM64 run
-[38737583302](https://github.com/autonomous-ai/lampOS/actions/runs/38737583302).
+[38737583302](https://github.com/autonomous-ai/physical-ai/actions/runs/38737583302).
 Both tests passed their assertions while a fixture could still hold inherited
 stderr. That run remains the original evidence; a passing assertion does not
 establish clean child teardown.
@@ -504,7 +504,7 @@ FIFO. Neither a completion marker nor an empty queue certifies child reaping.
 
 ## Reminder round trip on real Stores
 
-Task [#935](https://github.com/autonomous-ai/lampOS/issues/935). One consumer
+Task [#935](https://github.com/autonomous-ai/physical-ai/issues/935). One consumer
 tick runs under one 250 ms socket budget (`REQUEST_BUDGET`), and the budget
 also spans the ledger's durable writes between exchanges: the Get, the Ack
 plan committed to the ledger, and the Ack that Schedule commits before it
@@ -718,7 +718,7 @@ and under `cargo nextest` each test is its own process.
 
 ## Replaying saved lamp journals
 
-[#7772](https://github.com/autonomous-ai/lampOS/issues/7772): a row on a lamp
+[#7772](https://github.com/autonomous-ai/physical-ai/issues/7772): a row on a lamp
 waits for the lamp; a replay of what a row kit already saved runs in seconds
 in CI. `crates/voice/src/replay.rs` (test only) reads every case in
 `crates/voice/tests/replay/*.json` and feeds it the way the second route's

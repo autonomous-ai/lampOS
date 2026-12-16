@@ -88,7 +88,7 @@ The coordinator clears worker environments, then forwards only the exact
 `LAMP_MEMORY_DAYS=on` value to the provider role. Unset, invalid and
 non-Unicode values pass nothing; all other roles retain their empty
 environment. This narrow exception was approved in
-[Fourth-Q29](https://github.com/autonomous-ai/lampOS/issues/698#issuecomment-6165838226).
+[Fourth-Q29](https://github.com/autonomous-ai/physical-ai/issues/698#issuecomment-6165838226).
 Task 29 changed no deployment. The switch has been on since: on lamp-4ace from
 15 Oct (#743), and now in the product's `deploy/product/lamp-voice.service`
 ([switches.md](switches.md)). Host checks, retained failures and first and
@@ -134,7 +134,7 @@ on 6 Nov (PASS bd98421414, #5331), and `LAMP_MEMORY_STRENGTH` after its
 played check on lamp-06c1 on 6 Nov showed kept entry 579 with
 `strength:"maybe"` and "Am I doing pottery?" answered "You told me you might
 take up pottery next spring, but you weren't sure yet." (#5503,
-[the run](https://github.com/autonomous-ai/lampOS/pull/5503#issuecomment-6678298333)).
+[the run](https://github.com/autonomous-ai/physical-ai/pull/5503#issuecomment-6678298333)).
 
 The memory benchmark can request `"newer_first":true` on `search`. Days
 also accepts it on `recall`. Of the records the query
@@ -948,7 +948,7 @@ context after forgetting. None of these scenes has been run for task 29.
 
 ## Service records (`service_record`, the voice's `LAMP_SERVICE_RECORDS`)
 
-The voice's `LAMP_SERVICE_RECORDS` (off by default, on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064; the connector records
+The voice's `LAMP_SERVICE_RECORDS` (off by default, on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064; the connector records
 plan, PR 1a, 10 Nov) keeps one record for each thing a known person asked of
 a linked service, in `service_records(person, key, service, action, status,
 reason, detail, result_id, asked_unix_ms, changed_unix_ms, links,
@@ -1132,7 +1132,7 @@ The agent's rows (`LAMP_SERVICE_RECORDS_AGENT`, with lamp-services'
 `--run-calls`) and the told caps (`LAMP_SERVICE_RECORDS_LINKED_TOLD`) are on
 in the product since 19 Nov (`lamp-voice.service`), by the product owner's
 rule of 18 Nov that everything is on by default
-(https://github.com/autonomous-ai/lampOS/issues/6811#issuecomment-6977525471), with their
+(https://github.com/autonomous-ai/physical-ai/issues/6811#issuecomment-6977525471), with their
 own legs owed (#7960's ROW passed the connector legs beside them). The
 reminder rows (`LAMP_SERVICE_RECORDS_REMINDERS`) are on too, since #7970, the
 Harness task rows (`LAMP_SERVICE_RECORDS_TASKS`) since 20 Nov by the same rule,
@@ -1517,7 +1517,7 @@ The bounds are the thread's, none this store's own:
 
 ## Service contacts (`service_contact`, the voice's `LAMP_SERVICE_CONTACTS`)
 
-The voice's `LAMP_SERVICE_CONTACTS` (off by default, on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/lampOS/pull/6312#issuecomment-6789879064, beside
+The voice's `LAMP_SERVICE_CONTACTS` (off by default, on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, beside
 `LAMP_SERVICE_RECORDS`; the connector records plan, PR 1c) keeps the
 owner's mail contacts in `service_contacts(person, name_key, name, address,
 saved_unix_ms, changed_unix_ms)`, keyed `(person, name_key)`, `name_key`

@@ -95,6 +95,9 @@ pub(crate) fn recovery_ready(root: &Path, systemd: &mut dyn Systemd) -> Result<(
 /// `self.json`: a switch of lamp-update's own waiting to be confirmed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pending {
+    /// The signed build that supplied this updater. Older switches lack it.
+    #[serde(default)]
+    pub sequence: Option<u64>,
     pub version: u32,
     /// The build `update/current` named before: 64 hex.
     pub old: String,
@@ -120,8 +123,9 @@ pub fn pending(records: &Path) -> io::Result<Option<Pending>> {
 }
 
 /// Written by the round, before the link moves.
-pub(crate) fn begin(records: &Path, old: &str, new: &str) -> io::Result<()> {
+pub(crate) fn begin(records: &Path, old: &str, new: &str, sequence: u64) -> io::Result<()> {
     let pending = Pending {
+        sequence: Some(sequence),
         version: VERSION,
         old: old.to_owned(),
         new: new.to_owned(),
@@ -570,7 +574,7 @@ pub fn back(
     say(&line);
     // A round's end, so `update/status` says it as the last one when the
     // old updater starts telling again (#1683's update alerts).
-    held.log_round("self-put-back", &line, None);
+    held.log_round("self-put-back", &line, pending.sequence);
     Ok(Back::PutBack(pending))
 }
 
@@ -733,7 +737,7 @@ mod tests {
     #[test]
     fn a_switch_waiting_to_be_confirmed_is_left_to_its_phases() {
         let (root, exe, records) = lamp(B, A);
-        begin(&records, A, B).unwrap();
+        begin(&records, A, B, 123).unwrap();
         assert_eq!(reexec(root.path(), &exe, &records, None), Reexec::Waits);
     }
 

@@ -939,7 +939,7 @@ mod tests {
         let made = make(
             &out,
             &root.join("deploy"),
-            &root.join("skills"),
+            &root.join("../skills"),
             "lamp-voice",
             7,
             &"c".repeat(40),
@@ -996,7 +996,7 @@ mod tests {
         let made = make(
             folder.path(),
             &root.join("deploy"),
-            &root.join("skills"),
+            &root.join("../skills"),
             "lamp-voice",
             7,
             &"c".repeat(40),

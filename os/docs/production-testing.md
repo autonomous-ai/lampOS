@@ -1,12 +1,12 @@
 # Production testing: the coverage matrix and the run record
 
-Deliverables 1 and 4 of [#1700](https://github.com/autonomous-ai/lampOS/issues/1700),
+Deliverables 1 and 4 of [#1700](https://github.com/autonomous-ai/physical-ai/issues/1700),
 drafted by the first builder from what the software reports today:
 
 1. **The coverage matrix:** every check a production run may hold, which
    are automated and which manual, which are routine and which are
    qualification tests that could wear or damage a unit, and what stays
-   untested. In the repository as `production/matrix-v0.toml`.
+   untested. In the repository as `os/crates/station/production/matrix-v0.toml`.
 2. **The run record (fleet evidence):** one JSON record for every test
    station run, passes included, made by the station tool `lamp-station`
    (`crates/station`), which also decides the run's verdict.
@@ -26,7 +26,7 @@ writes one; it opens no device and sends nothing anywhere.
 Carried over from the first draft on #1700 (19 Oct, 08:4x). It is built from
 what `lamp-selftest` checks ([selftest.md](selftest.md), "How each part is
 checked"), so a station and the lamp's own check can't disagree. The last
-column is the checks' ids in `production/matrix-v0.toml`.
+column is the checks' ids in `os/crates/station/production/matrix-v0.toml`.
 
 | Part | Production check (automated unless said) | From the self-test today | Missing for production | Kind | Check ids |
 |---|---|---|---|---|---|
@@ -60,7 +60,7 @@ which limits catch real faults and which pass bad units.
 
 ### The matrix file
 
-`production/matrix-v0.toml` is the matrix as data. It is versioned: a changed
+`os/crates/station/production/matrix-v0.toml` is the matrix as data. It is versioned: a changed
 limit, duration or "mandatory" is a new file (`matrix-v1.toml`, …) with a new
 `version`, the hardware lead's decision, never an edit made to pass a unit.
 Each record names the version and the file's SHA-256, so an edited file that
@@ -72,7 +72,7 @@ kept its version shows.
   does not name its lamp (below, "Whose report it is"): `incomplete` (the
   default, and version 0's) or `refused`. The hardware lead's to set.
 
-**Version 1** (`production/matrix-v1.toml`, 21 Oct) is version 0 with `approved = true`, every check, limit and rule unchanged, for the pilot (batch `pilot-1`). The lead gave the three decisions to the hardware team on 21 Oct (#1764): the limits as version 0 proposed them unless the hardware team objects; the pilot lamps theirs to pick, not the office lamps, which have been taken apart and run hard; and the records kept in their own private place. A limit the pilot shows wrong is version 2.
+**Version 1** (`os/crates/station/production/matrix-v1.toml`, 21 Oct) is version 0 with `approved = true`, every check, limit and rule unchanged, for the pilot (batch `pilot-1`). The lead gave the three decisions to the hardware team on 21 Oct (#1764): the limits as version 0 proposed them unless the hardware team objects; the pilot lamps theirs to pick, not the office lamps, which have been taken apart and run hard; and the records kept in their own private place. A limit the pilot shows wrong is version 2.
 - `[[revision]]`: the hardware revisions the matrix knows, each with an
   `id` and a line saying `what` it has. Version 0's two are placeholders the
   hardware lead names: `draft-a` (every part fitted, the air sensor among
@@ -182,7 +182,7 @@ is that name.
 ### The command
 
 ```sh
-lamp-station --matrix production/matrix-v1.toml --answers answers.json \
+lamp-station --matrix os/crates/station/production/matrix-v1.toml --answers answers.json \
   --selftest latest.json --device lamp-4ace --revision draft-a --batch pilot-1 \
   --lampos-build dab3f1242486 --suite 1+dab3f1242486 --station station-01 \
   --operator op-7 --occasion routine --out records/
@@ -233,7 +233,7 @@ right to the place removes them.
 ### One lamp's records
 
 ```sh
-lamp-station records --records PLACE --device lamp-4ace [--matrix production/matrix-v1.toml]
+lamp-station records --records PLACE --device lamp-4ace [--matrix os/crates/station/production/matrix-v1.toml]
 ```
 
 lists the lamp's records in the place, oldest first (a run id begins with
@@ -252,7 +252,7 @@ not be read.
 ### Every lamp's records against one matrix
 
 ```sh
-lamp-station complete --records PLACE --matrix production/matrix-v1.toml [--device lamp-4ace]...
+lamp-station complete --records PLACE --matrix os/crates/station/production/matrix-v1.toml [--device lamp-4ace]...
 ```
 
 asks the pilot's question (#2795): is every lamp's record complete against

@@ -7,11 +7,11 @@ lamp is the team's own; one lamp, not every lamp.
 
 The number is **rows that match, out of 28**, from `python run.py --virtual HOST:8765` against the
 running container, with the real recordings in `real/`. A row matches by the rule in `compare.py` (see [README.md](README.md)). A row with no real
-recording does not count as a match. `KNOWN` (lm sim's known gaps) applies only to an lm sim run; on the container every row must match.
+recording does not count as a match. `KNOWN` (pai sim's known gaps) applies only to an pai sim run; on the container every row must match.
 
 ## The dataset
 
-The 28 programs of [dev](../../../dev/README.md), as listed in `programs.py`. Their senses are
+The 28 programs of [dev](../../../sdk/README.md), as listed in `programs.py`. Their senses are
 scripted (`scenarios.py`), the same on both lamps. The 6 Physical Skills pages are not in it. No
 model is trained on or tuned to these rows; the think fast and think slow rows call the lamp's models.
 
@@ -75,8 +75,8 @@ the end, also one it leaves later: a real lamp keeps its head raised for some se
 Two jobs say how many rows match, in their log and summary. `lampOS guide parity (container)` runs
 the programs on the container: the goal's number. A pull request that touches the guide's programs,
 the kit, the container or this test builds the image from its own tree; the nightly run takes the
-image the virtual lamp image's nightly published. `lampOS guide parity` runs them on `lm sim`, in
-minutes: `lm sim`'s count, not the goal's. The container job runs with `--strict`: a row that differs fails it. The `lm sim` job does not (`KNOWN`).
+image the virtual lamp image's nightly published. `lampOS guide parity` runs them on `pai sim`, in
+minutes: `pai sim`'s count, not the goal's. The container job runs with `--strict`: a row that differs fails it. The `pai sim` job does not (`KNOWN`).
 
 ## What may differ in time
 
@@ -86,11 +86,11 @@ minutes: `lm sim`'s count, not the goal's. The container job runs with `--strict
   second beside it, so which look sees a message is chance. Two runs of one virtual lamp differed so.
 - `p4-turn-to-face` also by 0.5 s: it sends a gaze at most every 0.5 s (and the scripted face is seen every 0.1 s),
   so the gaze before the face settles lands 0.1 to 0.6 s ahead of the clearing one, by where the throttle's beat
-  fell. Not a body timing. The gap, from `runs/p4-turn-to-face/` (its README lists each source): `lm sim` 3 of 3 at
+  fell. Not a body timing. The gap, from `runs/p4-turn-to-face/` (its README lists each source): `pai sim` 3 of 3 at
   0.2 to 0.3 s; the container 1 of 5 differed, at 0.6 s (CI job run 48266744113), and 4 of 5 matched: three runs with
   `tick=0.5` at 0.1 to 0.2 s, and CI job run 48276192050 (its gap not kept); a lamp 0.1 s (`real/p4-turn-to-face.json`).
 
-- A CLI page's real gap may be longer by 0.15 s for each `lm` command in it (`LINK_S` in `compare.py`): a command reaches a
+- A CLI page's real gap may be longer by 0.15 s for each `pai` command in it (`LINK_S` in `compare.py`): a command reaches a
   real lamp over a network and a container on the same computer without one. Never the other way. The numbers it rests on,
   with their files: `runs/link-cost/README.md`.
 

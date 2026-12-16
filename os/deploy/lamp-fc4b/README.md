@@ -1,6 +1,6 @@
 # lamp-fc4b, heron's lamp, a product lamp on stable
 
-lamp-fc4b is heron's ([LAMP.md](LAMP.md), [the role file](../../../builders/heron.md)).
+lamp-fc4b is heron's ([LAMP.md](LAMP.md), [the role file](../../../team/builders/heron.md)).
 It is a product lamp: its units are the product's (`deploy/product/`),
 written by `lamp-update` from the stable channel, and it updates itself. No
 builder has installed anything on it by hand. This folder holds only what

@@ -2,11 +2,11 @@
 
 ## 2026-10-31: #4746, isolated store and validated sleep
 
-Ready for lamp-voice: no ([PR #4750](https://github.com/autonomous-ai/lampOS/pull/4750), draft).
+Ready for lamp-voice: no ([PR #4750](https://github.com/autonomous-ai/physical-ai/pull/4750), draft).
 
 Revision `eecb9cd36`, based on `d06603109`; branch `tiers/store-sleep`.
 The first builder accepted the role/scope and assigned #4746 then #4747 on
-[Queue #4710](https://github.com/autonomous-ai/lampOS/issues/4710#issuecomment-6541830902).
+[Queue #4710](https://github.com/autonomous-ai/physical-ai/issues/4710#issuecomment-6541830902).
 
 Built the isolated SQLite record, episodes, quoted facts and typed memory lines;
 bounded nightly/weekly consolidation, cumulative owner-model rewrite limits,

@@ -2,11 +2,11 @@
 *
 !os/
 !skills/
-!dev/
+!sdk/
 !models/policy/local-weights.json
-dev/**/node_modules
-dev/**/__pycache__
-dev/**/.venv
+sdk/**/node_modules
+sdk/**/__pycache__
+sdk/**/.venv
 !robots/lamp/hardware/cad/glb/lamp.glb
 os/target
 os/fixtures

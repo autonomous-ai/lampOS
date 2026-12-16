@@ -342,7 +342,7 @@ fn on_this_repository_a_file_install_never_places_turns_nothing_on() {
 
 /// The real units: lamp-update's own switch file, which install never writes
 /// but every round carries, is read, so a switch the product turns on only
-/// there (`LAMP_UPDATE_CDN_FEED`, #7728) counts as on, not as waiting.
+/// there (`LAMP_HERMES_GATEWAY`) counts as on, not as waiting.
 #[test]
 fn on_this_repository_the_carried_update_switch_file_turns_switches_on() {
     let lamp_os = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../os");
@@ -351,13 +351,13 @@ fn on_this_repository_the_carried_update_switch_file_turns_switches_on() {
     assert!(files.contains_key("update.env"), "update.env is not read");
     let on = turned_on(&files);
     assert_eq!(
-        on.get("LAMP_UPDATE_CDN_FEED").map(String::as_str),
+        on.get("LAMP_HERMES_GATEWAY").map(String::as_str),
         Some("update.env")
     );
     assert!(
         !waiting(&page, &on)
             .iter()
-            .any(|w| w.switch == "LAMP_UPDATE_CDN_FEED")
+            .any(|w| w.switch == "LAMP_HERMES_GATEWAY")
     );
 }
 

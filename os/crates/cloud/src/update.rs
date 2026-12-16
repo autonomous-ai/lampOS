@@ -71,7 +71,7 @@ pub fn now_from_environment() -> bool {
 
 /// `update.status`: `{"running": {"sequence", "commit"} | null, "now":
 /// "idle" | "checking" | "fetching" | "switching" | "watching" | "unknown",
-/// "last": {"outcome", "sequence", "at_unix_ms", "reason"?,
+/// "last": {"outcome", "sequence", "at_unix_ms", "reason"?, "cause"?,
 /// "started_at_unix_ms"?} | null, "stale": flag}`, `last` as lamp-update said
 /// it (`pai_msgs::UpdateResult`).
 /// Before lamp-update has said anything, `now` is `unknown` and the rest
@@ -118,6 +118,12 @@ pub fn status(kept: Option<pai_bus::Message>, engines: bool) -> Result<Option<Va
     // with `retry` set to `sequence`).
     if let Some(refused) = status.refused.filter(pai_msgs::UpdateRefused::check) {
         reply["refused"] = json!(refused);
+    }
+    if let Some(retry) = status
+        .retry
+        .filter(|r| r.cause == "part_unwell" && (1..=2).contains(&r.attempts))
+    {
+        reply["retry"] = json!(retry);
     }
     if let Some(round) = status.round.filter(|round| {
         status.now != "idle" && round.step_started_at_unix_ms >= round.started_at_unix_ms
@@ -520,6 +526,7 @@ mod tests {
             last: None,
             harness: None,
             round: None,
+            retry: None,
             refused: None,
             engines: Some(std::collections::BTreeMap::from([
                 ("hermes".into(), engine("failed", Some("no_memory"))),
@@ -590,6 +597,7 @@ mod tests {
         says.publish_json(
             0,
             &UpdateStatus {
+                retry: None,
                 refused: None,
                 engines: None,
                 ..idle
@@ -707,6 +715,11 @@ mod tests {
                 last: None,
                 harness: None,
                 round: None,
+                retry: Some(pai_msgs::UpdateRetry {
+                    sequence: 12226,
+                    cause: reason.into(),
+                    attempts: 2,
+                }),
                 refused: Some(pai_msgs::UpdateRefused {
                     sequence: 12226,
                     reason: reason.into(),
@@ -736,6 +749,7 @@ mod tests {
                 .latest()
                 .unwrap();
             let reply = status(message, false).unwrap().unwrap();
+            assert_eq!(reply.get("retry").is_some(), reason == "part_unwell");
             assert_eq!(reply.get("refused").is_some(), kept, "{reason}: {reply}");
             if kept {
                 assert_eq!(

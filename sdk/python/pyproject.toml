@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "physical-ai-sdk"
+# 0.1.<n>: each change to the library takes the next n, here and in src/pai/_version.py (the
+# lamp's bridge reads it here; tests/test_version.py checks the two agree, and that it moves).
+version = "0.1.113rc2"
+description = "Control your robot from Python or the pai command line (Foxglove WebSocket protocol v1, JSON)"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+# websockets: 15.0 is the first whose sync client takes proxy=None (the lamp is on this network);
+# 17.x needs Python 3.11. Tested on 15.0.1 and 16.1.1. Its sync server also serves the tests' fake
+# bridge. tomli: pai app check reads a skill's skill.toml, with Python's own tomllib from 3.11.
+dependencies = ["websockets>=15,<17", "tomli>=2; python_version < '3.11'"]
+
+[project.optional-dependencies]
+# pai app check holds a skill.toml to the skill format's schema with it, as the SDK's lampos[check];
+# without it the check says so and refuses (a push to the Store needs the whole check).
+check = ["jsonschema>=4.20"]
+# mcp: pai mcp writes out its own stdio side; a test holds it to the MCP package's client.
+test = ["pytest>=8", "jsonschema>=4.20", "mcp>=1.22,<2"]
+
+[project.scripts]
+pai = "pai.cli:main"
+
+[project.urls]
+Source = "https://github.com/autonomous-ai/physical-ai/tree/main/sdk/python"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pai = ["py.typed", "catalog.json"]
+"pai.store" = ["skill-format.schema.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

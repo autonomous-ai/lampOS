@@ -6,7 +6,7 @@
 //!   plan, so the real bridge publishes its own `think/slow/events`. Not with `--tasks` or `--tasks-outside`, which own `request.sock`.
 //! - who is there: `RUN/lampos-eyes/who.sock` answers as eyes that know nobody (tools/virtual-lamp/who-standin.mjs). Not while
 //!   `--faces=who` recognises: this lamp then keeps faces, and the kit's door, which asks no pairing, is not led to them.
-//! - the camera: with none asked for, `lm sim`'s still test picture ([`test_card`]), which lamp-sim's stand-in eyes say on `camera/image` while
+//! - the camera: with none asked for, `pai sim`'s still test picture ([`test_card`]), which lamp-sim's stand-in eyes say on `camera/image` while
 //!   the kit asks for the camera (eyes.rs `Frames::with_card`), so the kit's `camera/jpeg` shows it, and every other reader of the lamp's camera
 //!   (lamp-control's snapshot and stream, the voice's look) gets it too while the kit watches. The host's camera is not opened.
 use serde_json::{Value, json};
@@ -24,14 +24,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// What `lm sim` answers think fast.
+/// What `pai sim` answers think fast.
 const TEXT: &str = "Time for a short walk.";
 /// And think slow: as long as a lamp's plan, so what a program does with it takes as long.
 const ANSWER: &str = "Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes with the lamp dimmed warm, and go to bed early.";
 /// A lamp's think fast, as recorded; a refusal is at once.
 const FAST: Duration = Duration::from_millis(800);
-/// `lm sim`'s test picture, read from the kit's own file so that there is one copy.
-const SENSES: &str = include_str!("../../../../dev/python/src/lamp/sim_senses.py");
+/// `pai sim`'s test picture, read from the kit's own file so that there is one copy.
+const SENSES: &str = include_str!("../../../../sdk/python/src/pai/sim_senses.py");
 /// The newest tasks kept.
 const KEPT: u64 = 64;
 

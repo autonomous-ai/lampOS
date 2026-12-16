@@ -30,7 +30,7 @@ use std::{
 /// The switch, in lamp-update.service's environment: `on`, or off.
 pub const SWITCH: &str = "LAMP_UPDATE_IMAGE";
 /// Where the image says which variant it is: none, empty or `standard` is
-/// the standard lamp (scripts/imager, `apply-overrides.py`).
+/// the standard lamp (robots/lamp/imager, `apply-overrides.py`).
 pub const PROFILE: &str = "/etc/autonomous/hardware-profile";
 pub const STANDARD: &str = "standard";
 /// The speaker's level unit: started once when written.

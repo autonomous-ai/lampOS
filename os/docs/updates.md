@@ -1,6 +1,6 @@
 # Updates: a lamp keeps its lampOS current by itself
 
-Task 45 ([#737](https://github.com/autonomous-ai/lampOS/issues/737), the
+Task 45 ([#737](https://github.com/autonomous-ai/physical-ai/issues/737), the
 second builder, proposal `second-P5`). Until now a lamp took new lampOS
 software only when the first builder copied binaries to it over SSH from
 the office Mac (`~/lamp-4ace-v2-deploy-20261012/*_deploy.sh`). This is the
@@ -59,7 +59,7 @@ Read for this task: `docs/bootstrap-ota.md` (sections 1, 2, 4 and 5) and
 | GO-3.5 | The signed feed: an `autonomous-ota/v1` envelope, Ed25519 over the exact payload bytes, the public key given at setup and never read from the feed, a key fingerprint (first 16 hex of its SHA-256) | `rebuild from the idea` | Right, and small. Taken: Ed25519 over the manifest's exact bytes, one envelope so the two are always read together, a local key, the fingerprint. Not taken: the unsigned "legacy" mode and the unsigned top-level copy kept for old workers (`security.go`: "Compatibility feeds keep legacy top-level entries"); here an unsigned build is never one. Added: a sequence that only goes up, which V1's envelope lacks, so an old signed manifest cannot be played back | `lamp-update` | built |
 | GO-3.5 | Each cycle downloads a new updater script and runs it after `bash -n` (`updater_refresh.go`) | `ignore` | Code fetched and run is a second, unsigned path. `lamp-update` runs nothing it fetches but the parts' binaries, each named by its SHA-256 in a signed manifest | Nowhere | none |
 | GO-3.4 | `min_version` floor beside `version`; `software-update KEY` over SSH ignores the floor | `ignore` | A channel replaces it: the lamp follows the newest build of one branch, and a build is tried by hand from a folder on the lamp (`--channel-url file:///...`), not by a second number | Nowhere | none |
-| GO-3.4 | `rollback_versions`: the version a rollback removed is skipped by later polls until another is published | `rebuild from the idea` | Taken as "refused builds": a build put back is never tried again; the next one is. A switch cut short is put back but tried again, and refused only on its third cut-short in a row (#6266). A refusal because a part was held by a passing local state (`held`) gets one more try after 24 hours or on another boot, and is final after that; a real fault is never retried by the lamp (#6266). A refusal is said to the app (`update.status`'s `refused`, by a fixed reason: `cut_short`, `held`, `part_unwell`, `other`) and the owner's retry (`update.check` with `retry`) drops it before the round (#6266) | `lamp-update`, `state.json` | built |
+| GO-3.4 | `rollback_versions`: the version a rollback removed is skipped by later polls until another is published | `rebuild from the idea` | Taken as "refused builds": a put-back blocks the build except for the bounded retries below. A switch cut short is put back but tried again, and refused only on its third cut-short in a row (#6266). A refusal because a part was held by a passing local state (`held`) gets one more try after 24 hours or on another boot, and is final after that; a failed start can get one more switch after a healthy restoration. A refusal is said to the app (`update.status`'s `refused`, by a fixed reason: `cut_short`, `held`, `part_unwell`, `other`) and an owner retry cannot renew the startup allowance | `lamp-update`, `state.json` | built |
 | GO-3.4 | State written to a temporary file, synced, renamed; a corrupt state kept aside as `state.json.corrupt-<time>` and begun again, its key paths marked as once written (#1263) | `rebuild from the idea` | Taken as it is, for every record, with the folder synced too | `lamp-update`, `records.rs` | built |
 | GO-3.4 | `componentInstalled`: a component the device does not have is not updated | `rebuild from the idea` | Taken: only parts with a unit installed on this lamp are updated; a binary the build carries and the lamp does not run is not fetched | `lamp-update` | built |
 | GO-3.6 | Five safeguards "learned the hard way" (`bootstrap-ota.md`, "Invariants") | `take the cases` | (1) One run at a time: taken, `flock` on the records' `lock`. (2) A missing installation is a reinstall: taken, a unit whose folder is gone gets the build's binary afresh. (3) Publish with the live tree's mode: taken, folders 0755 and binaries 0755, never a temporary folder's 0700. (4) A virtualenv is not relocatable: nothing here is relocated; files are installed under their final folder's parent and renamed. (5) Failure feedback is temporary: no light at all (the ring is the voice's) | `lamp-update` | built, (5) not needed |
@@ -104,7 +104,7 @@ artifact's own `lamp-update manifest`, `public-key`, `sign` and `check`.
 There is no second updater or signing implementation. Publication is **off
 by default**: the helper requires repository variable
 **`LAMPOS_UPDATE_PUBLISH` to be exactly lowercase `on`**. Only a push to
-`autonomous-ai/lampOS`'s `lamp-voice` can publish; pull requests and manual
+`autonomous-ai/physical-ai`'s `main` can publish; pull requests and manual
 runs cannot. [Actions string comparisons ignore case](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators),
 so `ON` can enter the protected publication job path, but
 the helper rejects it before executing an artifact binary.
@@ -145,11 +145,11 @@ variable, key or lamp configuration is provisioned by this implementation.
 An authorized operator selects an already published sequence, for example:
 
 ```sh
-gh workflow run lampos-arm64.yml --repo autonomous-ai/lampOS \
-  --ref lamp-voice -f promote_sequence=6819
+gh workflow run lampos-arm64.yml --repo autonomous-ai/physical-ai \
+  --ref main -f promote_sequence=6819
 ```
 
-The tool accepts only the public repository's `lamp-voice` manual workflow
+The tool accepts only the public repository's `main` manual workflow
 context. It verifies the selected immutable release, its recorded original
 ARM64 run and attempt, the successful build/publication jobs and source commit.
 It uses `pai_update::manifest` to verify the signature with the trusted
@@ -159,7 +159,7 @@ and sizes. An unsupported manifest, updater level or enum value is refused.
 A build's signed `models` (every published build carries the product's
 pinned models since #5221) are checked, not refused (#3008): each model's
 URL must be an asset of a published (not draft) release of this repository,
-`https://github.com/autonomous-ai/lampOS/releases/download/<tag>/<name>`,
+`https://github.com/autonomous-ai/physical-ai/releases/download/<tag>/<name>`,
 the selected build's own release or another such as `models-2026-10-16`,
 and that asset must be there with the size and SHA-256 the envelope signs
 for what the URL fetches: the model's own, or its archive's when the model
@@ -225,29 +225,29 @@ the signed manifest's files). A release that can't take it says so in the
 step, and the promotion stands.
 
 The stable feed is
-`https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/lampos-manifest.json`.
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-stable/lampos-manifest.json`.
 Its envelope is an exact copy of the selected release's signed bytes. The
 signed channel stays `lamp-voice`, and `files_url` still names the original
 immutable `lampos-lamp-voice-<sequence>` release. Stable is a selection feed,
 not a new signature or sequence namespace. A lamp pointed at it still uses
 `--channel lamp-voice`. The product unit (`deploy/product/lamp-update.service`)
-and the V2 image's default (`scripts/imager/build-orangepi-v2.sh`) follow it
+and the V2 image's default (`robots/lamp/imager/build-orangepi-v2.sh`) follow it
 from the first customer lamps on (26 Oct), and since #6256 (F2) through its
 CDN mirror, `--channel-url https://cdn.autonomous.ai/lampos/stable/` ("The
 stable build on the CDN"), so a lamp in China, which can't reach GitHub,
-updates too. Every lamp on the CDN feed, a product unit's too, switch or
-not, falls back to GitHub only after an hour of CDN failures, one round at a
-time ("GitHub after an hour of CDN failures", below); any other feed is read
-alone. No round switches its own unit, so a lamp installed before keeps the
-GitHub stable feed, unless `LAMP_UPDATE_CDN_FEED=on` moves it ("Moving a lamp
-to the CDN feed", below; on in the product by the carried
-`/etc/lampOS/update.env`). A model has two sources (#7709, `install::model_urls`):
+updates too. After an hour of CDN failures an applying service tries GitHub
+for one round at a time. A lamp installed before the move checks the signed
+CDN feed and switches through a drop-in ("Moving a lamp to the CDN feed").
+A model has two sources (#7709, `install::model_urls`):
 `lamp-update install` and `lamp-keeper prepare` ask for a model of
 `deploy/product/models.json` (a GitHub release URL) at the CDN's
 sequence-free copy `lampos/models/<release>/<name>` first, then at GitHub; a
 round takes the manifest's URL, which the mirror points at
-`lampos/stable/<sequence>/models/...`, and falls back to that model's GitHub
-release. The URL the manifest or `models.json` names is always asked as
+`lampos/stable/<sequence>/models/...`, then tries the sequence-free CDN
+copy with full waits before falling back to the original GitHub repository.
+A direct sequence-free CDN URL is fetched only from there. Both
+`autonomous-ai/lampOS` and `autonomous-ai/physical-ai` release URLs map to
+the same CDN copy when the release tag and file are plain names. The URL the manifest or `models.json` names is always asked as
 before, with a whole fetch's waits and asks again: for a lamp in China the
 CDN is the only way. Only the sequence-free copy put in front of a GitHub
 URL is asked once, given 5 s (`MIRROR_QUICK`) to connect and begin
@@ -265,7 +265,8 @@ a lamp.
 **Harness on the two feeds (#6300, (B)).** Which feed a lamp's updater
 follows also decides whether Harness may update itself there. On the
 lamp-voice feed (`--channel-url` exactly
-`https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/`:
+`https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/` or
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/`:
 a dev or beta lamp, which takes each lamp-voice publish) the
 hold on Harness's updates is lifted, so Harness's own updater runs and
 these lamps are the canary for Harness's releases. On the stable feed, every
@@ -312,9 +313,8 @@ until repository variable `LAMPOS_CDN_MIRROR` is exactly `on`, and a failure
 in it never fails the promotion. A lamp installed or imaged with the product
 unit since #6256 (F2) reads this feed, so when the mirror fails such a lamp
 keeps the build it has until a later promotion is mirrored; a lamp installed
-before reads the GitHub stable feed above until `LAMP_UPDATE_CDN_FEED=on`, which
-the carried `/etc/lampOS/update.env` sets in the product, moves it to this feed
-("Moving a lamp to the CDN feed", below).
+before checks the signed mirror after each applying service round and
+moves when it is ready ("Moving a lamp to the CDN feed", below).
 
 The job builds `lamp-update` from its own commit and never runs an updater
 it downloads. It reads the stable envelope, refuses it unless its files
@@ -341,22 +341,13 @@ only, never for a pull request or a tag. The `lampos-cdn-probe` workflow,
 run by hand on `lamp-voice`, writes one file under `lampos/_probe/`, reads it
 back with `gcloud` and through the CDN, and deletes it.
 
-### Moving a lamp to the CDN feed (`LAMP_UPDATE_CDN_FEED`, on)
+### Moving a lamp to the CDN feed
 
-A lamp installed before #6589 follows
-`--channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/`,
-and no round rewrites lamp-update's unit. With `LAMP_UPDATE_CDN_FEED=on`
-(#7728; in lamp-update's environment, or, not set there, in the carried
-`/etc/lampOS/update.env`, which turns it on in the product, so a lamp in a
-home takes it from the file every round carries: off unless set), a `serve`
-that acts does this after every round, an up-to-date or unreachable one too
-(`cdn_feed::move_to_cdn`). It is read with lamp-update's other switches
-(`switches::update_switches`, "The update switch file"), so the round that
-first carries the file turning it on leaves them differing from the
-start's, lamp-update starts itself again in its own place
-(`switches::restart_for`), and on that start it moves: the build that
-carries it moves the lamp itself, not one build later (the rule #7018
-gives a new unit):
+An older lamp may still follow
+`--channel-url https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/`.
+After each `serve --apply on` round, including an up-to-date or unreachable
+round, the updater checks whether to move it. This happens even without
+`/etc/lampOS/update.env`. Earlier settings for this move have no effect.
 
 1. It reads lamp-update's own `ExecStart` from the unit and its `.conf`
    drop-ins in name order, the last one winning and an empty `ExecStart=`
@@ -381,14 +372,17 @@ gives a new unit):
    `update.env` does: no restart through systemd, so `OnFailure=` is not
    involved.
 
-Any failure in 2 to 4 puts the drop-in back as it was (removed when there
-was none, and systemd reloaded again after a failed reload), says one line
-(`kept on the GitHub stable feed: ...`, said again only when the reason
-changes), and the lamp keeps updating from GitHub; it is tried again after
-the next round. Removing the drop-in and `systemctl daemon-reload` put the
-GitHub feed back by hand. While the drop-in is there it wins over the
-unit's own `ExecStart`, so a lamp moved by hand to another feed (the
-canary, say) has the drop-in removed too. The GitHub stable feed keeps being promoted until
+A failed signature or freshness check leaves the feed alone. The updater
+never replaces an existing drop-in. If a regular file already occupies
+`zz-cdn-feed.conf`, it writes `zzz-lamp-update-cdn.conf` instead. A masked
+primary name or an occupied fallback when needed leaves the feed alone.
+A failed read-back or reload removes only the new override. After a failed
+reload the updater reloads again. If the new
+process cannot start, the loaded CDN line applies at the next start.
+Removing only the generated drop-in and reloading systemd restores the installed line.
+An applying service on GitHub stable will try migration again. When
+selecting a custom feed by hand, remove the migration drop-in too.
+The GitHub stable feed keeps being promoted until
 the fleet has moved. Shown on lamps as well as in `cdn_feed::tests`: on
 52e6 by kit-8054 (a round on the GitHub feed moved it, the next round was
 on the CDN), and on lamp-06c1, which took three promotes from the CDN by
@@ -397,7 +391,7 @@ its own rounds, its lamp-update changing 0074158a872d → 80f8d01ce2b7 →
 
 **GitHub after an hour of CDN failures.** Every `serve` that acts and runs
 with `--channel-url https://cdn.autonomous.ai/lampos/stable/` (moved there,
-or a product unit's own), with `LAMP_UPDATE_CDN_FEED` set or not
+or a product unit's own)
 (`cdn_feed::falls_back`, the lead's call on #7728), reads the CDN first on
 every round (`cdn_feed::round_on`). A round that can't read it (out of reach, or no
 build published there) starts a clock: the unix ms of that first failure,
@@ -421,6 +415,26 @@ as in `cdn_feed::tests`: on 52e6 by kit-8054, an hour of the CDN blocked
 gave one round on GitHub, and with it unblocked the next round read the
 CDN again; on lamp-06c1, three promotes taken from the CDN with no
 fallback line (#7814).
+
+### Checking an update without GitHub access on the lamp
+
+Before changing the source repository, keep the current signed releases and
+their URLs valid. The publisher, promotion tool and mirror must agree on the
+repository and validate each source release and asset. For each pinned model,
+including notices, serve identical bytes at both
+`/lampos/models/<tag>/<file>` and
+`/lampos/stable/<sequence>/models/<tag>/<file>` on `cdn.autonomous.ai`.
+For an archive serve the original archive. Verify its size and digest and
+the extracted member's size and digest. Keep old objects for older installs.
+Mirror binaries, units and product skills under the versioned `files/` prefix.
+Verify every copy before publishing the signed CDN envelope last. Confirm
+a fresh install, an ordinary round and recovery with GitHub unavailable.
+Keep GitHub fallback until that path is proven. This covers the updater,
+not independent downloads by other software.
+
+Run `cargo test -p pai-update --lib -- --ignored a_release_file_` with
+network access to exercise the lamp's HTTPS client on a direct GitHub release
+and a historical repository address that redirects to its new owner.
 
 ### The build and its identity
 
@@ -457,7 +471,7 @@ fallback line (#7814).
   pull request: it restores lamp-voice's newest build and gives unchanged
   source files their cached times back, so cargo rebuilds only the crates
   that changed (the owner's yes on
-  [#6021](https://github.com/autonomous-ai/lampOS/issues/6021), 10 Nov 2026;
+  [#6021](https://github.com/autonomous-ai/physical-ai/issues/6021), 10 Nov 2026;
   a cold build held every promote about 35 minutes, against about 13
   cached). Only lamp-voice's own runs save that cache; pull requests restore
   it and never save it.
@@ -501,7 +515,7 @@ fallback line (#7814).
   refuses the run before any artifact executable can run.
 - The helper then strictly reads the same checkout's
   [`deploy/package-binaries.json`](../deploy/package-binaries.json), from
-  [#2481](https://github.com/autonomous-ai/lampOS/pull/2481). It requires
+  [#2481](https://github.com/autonomous-ai/physical-ai/pull/2481). It requires
   the four named lists, safe binary names, no duplicate membership and a
   classification for every artifact binary. Malformed JSON, unknown
   groups or a missing classification refuse publication; the `_comment`
@@ -589,7 +603,7 @@ this build's own release is deleted and uploaded again by a re-run (#4103);
 one anywhere else refuses the run. The earlier proposed 30-build retention
 limit for build releases is not implemented.
 
-For a measured size baseline, [ARM64 run 39543873384](https://github.com/autonomous-ai/lampOS/actions/runs/39543873384)
+For a measured size baseline, [ARM64 run 39543873384](https://github.com/autonomous-ai/physical-ai/actions/runs/39543873384)
 at `f41a24c185` produced 49 CI files: **300,709,350 bytes** uncompressed,
 **111,046,340 bytes** in the downloaded archive. Applying the merged
 classification to that inventory retains **30 binaries totaling
@@ -682,7 +696,7 @@ manifest-named download is involved in this verification.
 
 The channel release is `lampos-lamp-voice`. Its canonical asset remains
 `lampos-manifest.json`, polled by lamps every 15 minutes at
-`https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/lampos-manifest.json`.
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/lampos-manifest.json`.
 A public release download needs no lamp token. The signed `files_url`
 points to the immutable build release, so an envelope cannot pick up a
 later build's binary.
@@ -840,7 +854,7 @@ commands and log hashes; native ARM64 results qualify their published head
 separately.
 
 This delivers #1812's host workflow and documentation scope under the
-[lead's direction](https://github.com/autonomous-ai/lampOS/issues/1812#issuecomment-6305700703).
+[lead's direction](https://github.com/autonomous-ai/physical-ai/issues/1812#issuecomment-6305700703).
 The owner decides when to provision the real key, resolve the sequence
 namespace and bootstrap choice, and activate publication. Migrate owns the
 wider update path afterward; the separate Tests/Migrate whole-lamp row
@@ -880,7 +894,7 @@ each under the quiet rule. A round
    cycle or unsupported ordering syntax leaves the journal and the existing
    recovery prefix in place for another attempt. A cut-short says nothing
    of the build (#6266: lamp-29e7 was held off two good builds this way),
-   so a completed put-back does **not** refuse it: the next round tries the
+   so outside a spent startup retry a completed put-back does **not** refuse it: the next round tries the
    same build again. `state.json` counts the cut-shorts in a row as
    `cut_short` (`{"sequence", "commit", "times"}`, absent when there are
    none, and absent from a state written before, which still loads); the
@@ -938,7 +952,34 @@ each under the quiet rule. A round
    of the channel followed, every name plain (`lamp-<name>`, never a path),
    every hash 64 hex, every size within 256 MiB, and no field unknown. Its
    sequence must be greater than the one the lamp runs (equal: up to date;
-   less: refused), and it must not be a build put back on this lamp before.
+   less: refused). A refusal blocks the sequence unless a retry is due.
+
+   **One more switch after a failed start.** A previously active unit must
+   fail to start (systemd reports failure or automatic restart before the
+   unit was seen running). A stop error, missing systemd answer, later
+   health failure, skill refusal, interrupted switch or legacy refusal
+   text cannot grant this retry. Both starts in lamp-body's existing
+   restart procedure belong to the same attempt.
+
+   The updater keeps the refusal. It records the startup failure in the
+   journal and arms a retry only after restoring the files and passing
+   the previous build's watch. The next ordinary apply round must match
+   the signed channel, sequence and commit and the previous installed
+   build. Before fetching and again before switching, the restored units
+   must be running and unheld. Fresh lamp health and the failed part must
+   both report OK. Ordinary checks still apply. No timer starts.
+
+   Under the lock, the updater saves `spent_through` in `state.json`
+   before writing the second switch journal. A cut between writes spends
+   the attempt. A second failure, even a cut or a hold, cannot start a
+   third switch. If a hold expires or the owner releases a refusal first,
+   a startup failure on that next switch counts as attempt 2, including
+   when recovery finishes the put-back. Owner checks and eviction cannot
+   reopen spent sequences. Success removes the refusal. The optional
+   `update/status.retry` reports the sequence, original cause
+   `part_unwell` and attempts (1 or 2) through completion, until a
+   newer install or startup record supersedes it.
+
 4. **What changes.** A part is a unit in `/etc/systemd/system` named
    `lamp-<name>.service`, a file and not a link, whose `ExecStart=` starts
    `/opt/lampOS/<folder>/<64 hex>/lamp-<name>` (a part that names its
@@ -1293,7 +1334,7 @@ each under the quiet rule. A round
     heard or said for 5 s; at once if its state cannot be seen). If that
     bounded wait expires, the voice is put back anyway and this is said.
     They are watched again, the outcome says how the previous build is,
-    and the build is refused from then on.
+    and the build is refused subject to the bounded retries in steps 1–3.
     If installed units cannot be read during cleanup, all build folders
     and their `made` records are kept, with one journal line; unreadable
     inventory is never treated as proof that a live build is unused.
@@ -1510,8 +1551,7 @@ one-shot unit of its own, as the settings writer's (below) and
 `lamp-update-apply.service` do. Widening this line never reaches a lamp
 already in a home. A test pins the product unit's sandbox to 7071's and
 each folder a round writes itself to inside it (`own_unit_line_tests` in
-`main.rs`, #4540). The one exception is the feed: with
-`LAMP_UPDATE_CDN_FEED=on`, a drop-in beside this unit moves a lamp on the
+`main.rs`, #4540). The feed changes through a drop-in beside this unit that moves a lamp on the
 GitHub stable feed to the CDN feed, its `ExecStart` otherwise the same and
 the unit file untouched ("Moving a lamp to the CDN feed", above).
 
@@ -1560,7 +1600,12 @@ bus instead: a round that acts says `update/status` (#2194,
 `state.json` says the lamp runs and no reason text. For a round that refused,
 failed, rolled back, was unreachable or found no quiet moment, the end also
 says where it stopped by a fixed name (`reason`: the last phase it said, or
-`models` for `WaitsForModels`). An end says when its round began
+`models` for `WaitsForModels`). A refusal, failure or rollback also keeps
+the verified sequence when known and a [fixed cause](cloud.md#update-counts)
+in the synced end. Restart restores these and the phase. A self-update
+that failed to confirm uses the sequence saved in `self.json` when available.
+A failed signature check never supplies a target from the untrusted file.
+An end says when its round began
 (`started_at_unix_ms`, its `checking`), for #1683's update alerts. A round
 that ends before its first phase, such as one whose lock is taken
 (`round.rs`, the lock before `checking`), says neither. One whose lock is
@@ -1673,6 +1718,10 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `build N is not refused: cut short T of 3 times in a row; the next round tries it again` | that put-back finished, below the third cut-short in a row of build N: the next round takes it again (#6266) |
 | `the journal cannot be marked with why build N is put back: …` | a put-back for a fault of the build left the journal, and its reason couldn't be written into it: the next start would take it for a cut-short |
 | **What the build brings** | |
+| `build N keeps its startup refusal and attempt limit` | an owner check asked to retry a refused build whose attempt limit still applies. The check cannot erase the refusal or grant another switch. |
+| `refused, nothing switched: build N has spent its startup retry` | the sequence is at or below the saved retry limit, even though its individual refusal is no longer in the list. A newer build can still be considered. |
+| `refused, nothing switched: build N waits for healthy restored parts` | the restored services or their health no longer pass the check just before switching. The retry is still available. |
+| `failed: cannot record the second attempt: …` | saving the attempt history failed before the switch journal was written. No switch began. |
 | `build … was put back while a part was held by a passing local state; after … it is tried once more` | a build refused as `held` (a kept unplug request, #6266) after 24 hours or on another boot than it was refused on: its refusal is dropped and the round goes on; one more try, a refusal of it again is final |
 | `/var/lib/lampos-setup/reset.json is beside the setup marker and is not new: a failed unlink or a restore left it, not a reset, so it holds nothing` | a reset journal over 60 s old with the setup marker there (#6266): said, and the round goes on |
 | `lamp-update.service is not carried by rounds; its installed unit is kept` | a new product build is planned and the installed updater unit is a regular file; policy only, since the manifest has no candidate text for it |
@@ -2859,8 +2908,8 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   updater 12 (`manifest::UPDATE_ENV_UPDATER`, #6607):
   `LAMP_SKILL_DEFAULT_AGENT=on` (the one run
   path, #6685) and
-  `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp), and `LAMP_UPDATE_CDN_FEED=on` (the move to the
-  CDN feed, #7728, on any lamp, as `LAMP_UPDATE_NOW` is), and
+  `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp),
+  `LAMP_HERMES_GATEWAY=on` and
   `LAMP_CODEX_ON_LAMP=tap` / `LAMP_CLAUDE_ON_LAMP=tap` (Codex and Claude
   Code on the app's tap, #9646, #9647, on any lamp, read as
   `LAMP_UPDATE_NOW` is but on `tap` exactly, `switches::update_switch_is`;
@@ -3407,13 +3456,13 @@ On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
 ### Lamp trials: local channels signed with test keys
 
 - **19 October 2026, 10:54–10:59 (+07), lamp-4ace:** the first builder's
-  [parts update proof on #737](https://github.com/autonomous-ai/lampOS/issues/737#issuecomment-6259361314)
+  [parts update proof on #737](https://github.com/autonomous-ai/physical-ai/issues/737#issuecomment-6259361314)
   ran `lamp-update once --apply on`. Build 3005 installed 15 parts beside
   the old ones, switched at a quiet moment and passed the health watch.
   Build 3006 deliberately failed the voice and was put back automatically.
   The body was excluded from the channel and kept its build.
 - **20 October 2026, 05:54–06:11 (+07), lamp-4ace:**
-  [the self-update proof on #1788](https://github.com/autonomous-ai/lampOS/pull/1788#issuecomment-6279387052)
+  [the self-update proof on #1788](https://github.com/autonomous-ai/physical-ai/pull/1788#issuecomment-6279387052)
   ran `run-1788.sh` v3b on merged commit `647f1ee63`. Cases A, B and C and
   restoration passed: a good updater confirmed; one that exited was put
   back 107 s after the restart; one that never confirmed was put back about
@@ -3460,7 +3509,7 @@ committed, never the owner's real key). `L` is the runbook's SSH alias.
    ```sh
    umask 077; openssl genpkey -algorithm ed25519 -outform DER | base64 > ~/lampos-update-test.key
    cargo run -q -p pai-update -- public-key --key-file ~/lampos-update-test.key > ~/lampos-update-test.pub
-   gh run download B -R autonomous-ai/lampOS -n lampos-arm64-<sha of B> -D ~/lampos-channel
+   gh run download B -R autonomous-ai/physical-ai -n lampos-arm64-<sha of B> -D ~/lampos-channel
    cargo run -q -p pai-update -- manifest --binaries ~/lampos-channel --deploy deploy --skills skills \
      --channel lamp-voice --sequence <run number of B> --commit <sha of B> \
      --files-url file:///var/tmp/lampos-channel/
@@ -3533,7 +3582,7 @@ committed, never the owner's real key). `L` is the runbook's SSH alias.
 
 9. **On:** `@UPDATE_APPLY@` `on`, and, once the CI job publishes,
    `@UPDATE_CHANNEL_URL@`
-   `https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/`
+   `https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/`
    with the owner's public key in `key.pub`.
 
 ## What parts say to each other, one build apart
@@ -3856,7 +3905,7 @@ test does (#1512):
 
 - A published release put back on failure, and an attended run with the
   body. These remain
-  [#1812](https://github.com/autonomous-ai/lampOS/issues/1812)'s acceptance
+  [#1812](https://github.com/autonomous-ai/physical-ai/issues/1812)'s acceptance
   checks. A published release fetched over the internet, checked with the
   stable key and switched at a quiet moment has run on real lamps: lamp-9adf
   8899 → 8999 → 9063, lamp-52e6 and lamp-0c89 (30 and 31 Oct), each
@@ -3871,7 +3920,7 @@ test does (#1512):
 - Independent trust and device acceptance of the published release. Real
   CI publication itself has run: release `lampos-lamp-voice-6449`, source
   `be16c3327`, came from successful ARM64 build and publisher run
-  [39973722029](https://github.com/autonomous-ai/lampOS/actions/runs/39973722029).
+  [39973722029](https://github.com/autonomous-ai/physical-ai/actions/runs/39973722029).
   Matching downloaded bytes to its asset digest and manifest entry does not
   substitute for independent signature verification or an attended install.
 - A power cut during a switch, on the lamp's storage: the journal is
@@ -3931,7 +3980,7 @@ package metadata and a private MQTT peer, both directions. Fixed install
 paths require a fresh network-disabled native container with private tmpfs;
 no host lamp state or real account is used. The two explicit native cases
 passed in official ARM64
-[run 40070585559](https://github.com/autonomous-ai/lampOS/actions/runs/40070585559)
+[run 40070585559](https://github.com/autonomous-ai/physical-ai/actions/runs/40070585559)
 on `2ad786f91`, with 14 matching child exits and verified container removal.
 The linked qualification record retains the exact head, proof and limits.
 Different Cloud payloads contain the same provenance parser; this is not

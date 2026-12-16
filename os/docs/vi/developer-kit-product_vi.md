@@ -69,7 +69,7 @@ trước đây nó chỉ đọc được ảnh tĩnh 320 điểm ảnh ngang c�
 PM đã đồng ý (bình luận Queue/PR c7719145864, phán quyết 2: kit mở hoàn toàn,
 và chế độ nhà phát triển là công tắc duy nhất của nó), với ba điều kiện
 mà Bridge giữ ở mỗi lần nhìn camera, theo thứ tự này
-(`dev/bridge/src/feeds.rs`; chú thích của unit nêu tên các test):
+(`sdk/bridge/src/feeds.rs`; chú thích của unit nêu tên các test):
 
 - **Kit bật.** Được hỏi trước mọi thứ: công tắc Connect SDK, developer.conf,
   được kiểm như lamp-control và bước kiểm của Setup kiểm (`pai_msgs::kit`).
@@ -176,7 +176,7 @@ bộ kho `/var/lib/lampos-bridge`. Unit tạo kho bằng `StateDirectory`, quy�
 và dùng `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps`.
 
 Bản phát hành có Bridge yêu cầu updater cấp 14 vì danh sách sản phẩm của
-updater cũ chưa có Bridge. Mã kit nằm dưới `dev/`: `bridge`, `mirror`, `product`.
+updater cũ chưa có Bridge. Mã kit nằm dưới `sdk/`: `bridge`, `mirror`, `product`.
 Công bố camera, endpoint think/fast của Tasks và helper skills là các phần
 triển khai riêng, phải dùng kiểm tra Connect SDK chung. Công tắc riêng tư, tắt tiếng,
 quyền camera và giới hạn cơ cấu chấp hành vẫn có hiệu lực. Kit không tự cấp

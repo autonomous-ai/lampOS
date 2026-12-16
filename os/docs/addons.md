@@ -1,9 +1,9 @@
 # Add-ons
 
 Proposed by blue as blue-P1 on 2026-10-21
-([#1722](https://github.com/autonomous-ai/lampOS/issues/1722#issuecomment-6309164481)),
+([#1722](https://github.com/autonomous-ai/physical-ai/issues/1722#issuecomment-6309164481)),
 shaped by the first builder's answer the same day
-([#1722, 13:1x](https://github.com/autonomous-ai/lampOS/issues/1722#issuecomment-6309437399)).
+([#1722, 13:1x](https://github.com/autonomous-ai/physical-ai/issues/1722#issuecomment-6309437399)).
 **Built so far** (blue, 2026-10-21, off unless `LAMP_ADDONS=on`): the
 `addon` kind and its load-time refusals, the read allowlist,
 `pai_msgs::AddonProposal` on `addon/proposal`, and `lamp-skills` writing it
@@ -410,9 +410,9 @@ everything").
 ## Remote add-ons (design; code after the 70 shipping rows)
 
 Proposed as `devin-0-P1` on 2026-10-23, at the owner's request
-([#3126](https://github.com/autonomous-ai/lampOS/issues/3126#issuecomment-6361684886)),
+([#3126](https://github.com/autonomous-ai/physical-ai/issues/3126#issuecomment-6361684886)),
 and shaped by the first builder's answers the same day
-([#3126, 16:30](https://github.com/autonomous-ai/lampOS/issues/3126#issuecomment-6361854408)).
+([#3126, 16:30](https://github.com/autonomous-ai/physical-ai/issues/3126#issuecomment-6361854408)).
 **Design only.** The code comes after the 70 shipping rows, off by default,
 unless the owner says it is for this release; `AGENTS.md` keeps Harness out
 of this release. This section replaces the draft for the Harness team that

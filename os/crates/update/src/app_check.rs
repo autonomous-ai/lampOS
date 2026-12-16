@@ -319,6 +319,10 @@ pub fn drop_refusals(
                 "the owner asked to retry build {sequence}: its refusal is dropped"
             ));
             dropped = true;
+        } else if state.refusal(*sequence).is_some() {
+            say(&format!(
+                "build {sequence} keeps its startup refusal and attempt limit"
+            ));
         } else {
             say(&format!(
                 "the owner asked to retry build {sequence}: it is not refused, so a plain check"

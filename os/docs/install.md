@@ -1,6 +1,6 @@
 # Installing lampOS on a new lamp
 
-Task [#811](https://github.com/autonomous-ai/lampOS/issues/811) (the ninth
+Task [#811](https://github.com/autonomous-ai/physical-ai/issues/811) (the ninth
 builder), for shipping to homes on 27 November (Queue #705). Today every part
 reaches a lamp by hand: the first builder's scripts and unit files
 (`deploy/lamp-4ace/`, fourteen `*_deploy.sh` kept off the repository), or the
@@ -127,7 +127,9 @@ and ONNX Runtime library (beside the voice in its folder,
 [endpoint-detection.md](endpoint-detection.md)), the eyes' models, the
 ears' YAMNet pair and the name's models, all from `deploy/product/models.json`, which install fetches
 (each from the CDN's copy, `https://cdn.autonomous.ai/lampos/models/<release>/<name>`,
-first, given 5 s to connect and begin answering, then from its GitHub release when
+first for either repository name, `autonomous-ai/lampOS` or
+`autonomous-ai/physical-ai`, given 5 s to connect and begin answering,
+then from the original GitHub URL when
 the CDN has none, can't be reached or serves one that does not match its SHA-256,
 which is never taken; the journal says which served it, #7709)
 (a published build carries the same list as its manifest's models, which a
@@ -638,7 +640,7 @@ the ship list (#737). It does not install the keeper's unit or setup's yet
 ## What the image must hold
 
 `install` puts lampOS on a lamp; it does not make the image.
-`scripts/imager/build-orangepi-v2.sh` (`make build-v2`, #2538) makes one
+`robots/lamp/imager/build-orangepi-v2.sh` (`make build-v2`, #2538) makes one
 that holds all of this and runs `install --setup on` into it, from one
 signed build (the imager's README, "Lamp V2 image"). The build host authenticates
 the exact manifest with the supplied public key before downloading or executing
@@ -668,7 +670,7 @@ reads itself:
   setup's `free_port` to stop (setup serves its own page,
   `fixtures/serve-own-page.json`); V1's radio scripts `device-ap-mode` and
   `device-sta-mode` with hostapd and dnsmasq, as
-  `scripts/imager/build-orangepi-v2.sh` writes them; no
+  `robots/lamp/imager/build-orangepi-v2.sh` writes them; no
   `/var/lib/lampos-setup/done`.
 - None of the old runtime's units running (`hal`, `os-server`,
   `led-boot`, `led-shutdown`): the voice refuses to start beside them
@@ -971,13 +973,12 @@ local selection. Hardware conditions and health take effect on startup.
 The product unit it writes follows the CDN feed,
 `https://cdn.autonomous.ai/lampos/stable/` (#6589). A lamp installed before
 that keeps `--channel-url .../lampos-stable/` on GitHub, since no round
-rewrites lamp-update's unit; with `LAMP_UPDATE_CDN_FEED=on` (on in the
-product by the carried `/etc/lampOS/update.env`, #7728) its own lamp-update
+rewrites lamp-update's unit. Its applying service automatically
 moves it to the CDN with the drop-in
 `lamp-update.service.d/zz-cdn-feed.conf`, only once the CDN's signed
 envelope is read and checked, and keeps the GitHub feed otherwise
 ([updates.md](updates.md), "Moving a lamp to the CDN feed"). On the CDN
-feed, a product unit's own too and with the switch unset, a round reads
+feed, a round reads
 GitHub only after an hour of CDN failures, never sticking (updates.md,
 "GitHub after an hour of CDN failures").
 
@@ -1147,7 +1148,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      China whose pool is dropped still sets its clock.
    - **Anything else, no file, or one that cannot be read.** The lamp's
      fallback stays the image's, `name_servers="1.1.1.1 8.8.8.8"`
-     (`scripts/imager/build-orangepi-v2.sh`, which names no Chinese server;
+     (`robots/lamp/imager/build-orangepi-v2.sh`, which names no Chinese server;
      a test holds it so), and timesyncd's own. Nothing more is written or run
      for the region (the options below apply to every lamp), except on a
      lamp no longer placed in China: the `CN` line goes back to
@@ -1163,7 +1164,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      voice's whole 5 s first round. It names no server. On lamp-7271, 3 Dec,
      a dead DHCP server made 29 of 44 lines go unanswered, and none did with
      these options. A new image writes the line too
-     (`scripts/imager/build-orangepi-v2.sh`).
+     (`robots/lamp/imager/build-orangepi-v2.sh`).
 
    A file already so is left and nothing run; a failed `resolvconf -u` or
    `try-restart` is said (the next lease lists the servers); a write that
@@ -2832,7 +2833,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      failure. npm took 297 s. The one-shot finished with the gateway down
      because the agent selection was unknown. The next update round reset
      the limit and started the gateway, 14 min 49 s after its exit. These
-     timestamps measure exit to start. [Build 16748 gate journal](https://github.com/autonomous-ai/lampOS/issues/7570#issuecomment-7251571278) · [Unattended recovery](https://github.com/autonomous-ai/lampOS/issues/9007#issuecomment-7252533495)
+     timestamps measure exit to start. [Build 16748 gate journal](https://github.com/autonomous-ai/physical-ai/issues/7570#issuecomment-7251571278) · [Unattended recovery](https://github.com/autonomous-ai/physical-ai/issues/9007#issuecomment-7252533495)
    - **Preparing the replacement.** The build carries
      `crates/update/openclaw/package.json` and `package-lock.json`,
      with exact pins for OpenClaw and its official SearXNG provider.
@@ -3287,7 +3288,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      and port 18789 listening. Record the final unit state and restart
      count, verify that a repeat round leaves npm alone, and post the next
      gate's install result. The interval between successful RPCs bounds the
-     client-visible interruption at the recorded probe cadence. [Fleet acceptance criteria](https://github.com/autonomous-ai/lampOS/issues/9007)
+     client-visible interruption at the recorded probe cadence. [Fleet acceptance criteria](https://github.com/autonomous-ai/physical-ai/issues/9007)
 
    **Codex and Claude Code on the lamp** (#9646, #9647, part 2: install on
    the app's tap; `crates/update/src/tap_install.rs`, `codex_install.rs`,
@@ -3302,7 +3303,7 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      (ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS:
      I1, D and U2 1/1 and Q1 10/10 on each engine, the switches set by a
      lamp-update drop-in; `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`,
-     https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895);
+     https://github.com/autonomous-ai/physical-ai/pull/9947#issuecomment-7664944895);
      `tap` exactly lets a tap install the agent, any other value or none is
      off. Each needs OpenClaw on (under Harness, always since #10300): its
      Node runs npm. Off, a round that reached the channel

@@ -38,7 +38,7 @@ Event times (`at`) are UTC, `…Z`, on every build.
 **Install** (Linux or Mac; the SDKs aren't on PyPI or npm yet; on Debian or Ubuntu, `sudo apt install python3-venv` first):
 
 ```sh
-git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS   # the branch matters: main has no SDK
+git clone --branch main https://github.com/autonomous-ai/physical-ai.git && cd physical-ai
 python3 --version                                    # Python 3.10 or newer (a Mac's own 3.9 will not do)
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
 pip install './os/sdk/python[check]'             # Python SDK and the `lamp` command
@@ -52,7 +52,7 @@ Every call on one page: [cheat-sheet.md](cheat-sheet.md).
 simulated lamp (the real parts; Linux x86_64 or Apple-silicon Mac, no build):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/os/tools/native-sim.sh | bash
+curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash
 # in another terminal:
 sim=$(echo ~/.cache/lampos-sim/bin/lamp-sim-*/lamp-sim)
 $sim code ~/.lampsim/native                  # a code and a pin

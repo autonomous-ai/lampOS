@@ -4,7 +4,7 @@ The updater must pair Controls pins with the units that will read them.
 `crates/update/src/head_touch.rs` keeps that existing policy and introduces
 two internal read methods: text and lazy directory entries. Its ordinary
 entry points still use the existing filesystem reader. This is a prerequisite
-for [#3689](https://github.com/autonomous-ai/lampOS/issues/3689), not a frozen
+for [#3689](https://github.com/autonomous-ai/physical-ai/issues/3689), not a frozen
 settings plan or an executable writer guard.
 
 ## Existing behavior stays in one evaluator

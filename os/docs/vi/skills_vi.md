@@ -7035,7 +7035,7 @@ camera, so I can't take photos…" với `calls=none`.
   được phép quanh một tên, không bao giờ "wait", và chạy theo cùng một
   cách. "take a photo" chạy photo booth có cụm đó; "Hey Lamp, play me
   something to relax." và "Lamp, can you play some relaxing music?" chạy
-  `relaxing-music` (`examples/relaxing-music` có "relaxing music" và
+  `relaxing-music` (`sdk/examples/relaxing-music` có "relaxing music" và
   "play me something to relax"). "is there a camera?", "don't take a
   photo" và "Take a photo, wait." là của model. Một cụm hai kỹ năng cùng
   có không chạy kỹ năng nào, và một cụm chứa tên của một kỹ năng khác đã

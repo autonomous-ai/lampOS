@@ -943,8 +943,8 @@ privacy gate cannot revive the old receipt; an explicit new retry request
 still needs the existing capture proof and durable allowance reset.
 Silence leaves the required step waiting with its ring held; the lamp never
 treats its own promised retry as person input. This follows the first builder's
-[13:43 ruling](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7270897055)
-and [16:20 reaffirmation](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7274007721)
+[13:43 ruling](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7270897055)
+and [16:20 reaffirmation](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7274007721)
 on 30 November, confirmed on 1 December; they replace the earlier automatic
 retry proposal. Every accepted retry still waits for the durable allowance
 reset and cancellation of the old attempt. These words must come from the

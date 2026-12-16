@@ -1,7 +1,7 @@
 //! A production test station's record of one run (#1700, deliverable 4).
 //! See `docs/production-testing.md`.
 //!
-//! - [`matrix`]: the versioned coverage matrix, `production/matrix-v<N>.toml`:
+//! - [`matrix`]: the versioned coverage matrix, `os/crates/station/production/matrix-v<N>.toml`:
 //!   each check's id, part, kind, method, whether it is mandatory, and the
 //!   hardware revisions on which `not_fitted` is fine.
 //! - [`inputs`]: what the station gives: the lamp's self-test report, read

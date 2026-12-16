@@ -2,7 +2,7 @@
 //! the folders a lamp gets (lamp-update's product skills, off where a lamp has them off). They are
 //! copied into `DIR/skills`, as a lamp's update places them, then the real lamp-skills serves
 //! them, and what a paired computer pushed, with their tools in `DIR/skills-tools` (the bridge's
-//! `skills/call`). `lm skill push` works too ([`push`]): the bridge and the manage helper are
+//! `skills/call`). `pai skill push` works too ([`push`]): the bridge and the manage helper are
 //! given this lamp's folders, and the kit's switch is on. A skill's `run` step needs lamp-tasks,
 //! which is not here: no skill's script runs on the developer's computer.
 use std::{
@@ -26,7 +26,7 @@ pub const SWITCHES: [&str; 8] = [
     "LAMP_REQUESTED_AUDIO=on",
 ];
 
-/// What `lm skill check|push|ls|rm` needs on this computer.
+/// What `pai skill check|push|ls|rm` needs on this computer.
 pub struct Push {
     /// Where the bridge stages a package and the manage helper reads it (`asked --kit-dir`).
     pub stage: PathBuf,

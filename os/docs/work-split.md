@@ -8,10 +8,10 @@ todo, build, test, merge."
 
 **Since 2026-10-14, 16:41: the tasks are GitHub issues.** Each open task is
 an issue labelled with its builder (`builder:<name>`); the order is the
-pinned [Queue issue #705](https://github.com/autonomous-ai/lampOS/issues/705);
+pinned [Queue issue #705](https://github.com/autonomous-ai/physical-ai/issues/705);
 how a builder starts, claims, asks and hands back is
 [joining.md](joining.md), and each builder has a role file in
-[builders/](../../builders/). This file keeps "Rules for all", "What the lamp
+[team/builders/](../../team/builders/). This file keeps "Rules for all", "What the lamp
 showed", the answers given before the move, and the history of finished
 tasks. Where the loops below differ from joining.md, joining.md holds.
 
@@ -378,7 +378,7 @@ measure on speakers it never heard: how many it catches at each level,
 against how often an hour of the other voice alone, and of ordinary talk,
 sets it off. "Don't stop", "stopped" and "bus stop" are in the talk.
 
-**Hand back:** the training code (`training/stop/`), the model
+**Hand back:** the training code (`models/training/stop/`), the model
 (`models/stop/`), the document with the tables. The first builder
 measures it on recordings of the lamp's own microphone and on the lamp,
 and wires it in.
@@ -439,7 +439,7 @@ silence and muffles a voice played from a loudspeaker, so train with both
 done to the speech. Many voices, accents among them, and Vietnamese
 speakers of English.
 
-**Hand back:** as task 3 (`training/name/`, `models/name/`,
+**Hand back:** as task 3 (`models/training/name/`, `models/name/`,
 the document), with the catch rate for each of the three ways of calling
 and the false alarms for each kind of near miss.
 

@@ -357,34 +357,34 @@ class Readme(unittest.TestCase):
 
     def test_the_front_pages_diagrams_section_is_not_counted(self):
         # The product owner, 16 Dec 2026: the front page carries the full diagrams in that section.
-        before = "# lampOS\n## How your lamp works\nx\n## Reference\ny\n"
-        after = "# lampOS\n## How your lamp works\nx\nz\n### How you build for it\nz\n## Reference\ny\n"
+        before = "# lampOS\n## How your robot works\nx\n## Reference\ny\n"
+        after = "# lampOS\n## How your robot works\nx\nz\n### How you build for it\nz\n## Reference\ny\n"
         self.files["README.md"] = (before, after, "+z\n+### How you build for it\n+z")
         self.assertEqual(G.readme_flags(OLD, HEAD), [])
 
     def test_the_front_page_outside_that_section_is_counted(self):
-        before = "# lampOS\n## How your lamp works\nx\n## Reference\ny\n"
-        for after in ("# lampOS\nz\n## How your lamp works\nx\n## Reference\ny\n",   # above the section
-                      "# lampOS\n## How your lamp works\nx\n## Reference\ny\nz\n"):  # below it
+        before = "# lampOS\n## How your robot works\nx\n## Reference\ny\n"
+        for after in ("# lampOS\nz\n## How your robot works\nx\n## Reference\ny\n",   # above the section
+                      "# lampOS\n## How your robot works\nx\n## Reference\ny\nz\n"):  # below it
             self.files["README.md"] = (before, after, "+z")
             self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (3 -> 4 lines)"], after)
 
     def test_the_guides_section_of_that_name_is_counted(self):
         # The exception is the front page's alone: the guide's start page is counted whole.
-        before = "# Guide\n## How your lamp works\nx\n## Reference\ny\n"
-        after = "# Guide\n## How your lamp works\nx\nz\n## Reference\ny\n"
-        self.files["dev/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["dev/README.md longer (5 -> 6 lines)"])
+        before = "# Guide\n## How your robot works\nx\n## Reference\ny\n"
+        after = "# Guide\n## How your robot works\nx\nz\n## Reference\ny\n"
+        self.files["sdk/README.md"] = (before, after, "+z")
+        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md longer (5 -> 6 lines)"])
 
     def test_a_longer_part_one_is_flagged(self):
         before = "# Guide\n## Part 1\nx\n## Part 2\ny\n"
         after = "# Guide\n## Part 1\nx\nz\n## Part 2\n"
-        self.files["dev/tutorials/README.md"] = (before, after, "+z")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["dev/tutorials/README.md Part 1 longer (2 -> 3 lines)"])
+        self.files["sdk/guide/tutorials/README.md"] = (before, after, "+z")
+        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/guide/tutorials/README.md Part 1 longer (2 -> 3 lines)"])
 
     def test_an_added_ros_line_is_flagged(self):
-        self.files["dev/README.md"] = ("a\n", "b\n", "-a\n+b, like ROS")
-        self.assertEqual(G.readme_flags(OLD, HEAD), ["dev/README.md adds ROS"])
+        self.files["sdk/README.md"] = ("a\n", "b\n", "-a\n+b, like ROS")
+        self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md adds ROS"])
 
     def test_the_lamps_own_readme_is_not_ruled(self):
         self.files["os/README.md"] = ("a\n", "a\nb\nROS\n", "+b\n+ROS")
@@ -393,12 +393,12 @@ class Readme(unittest.TestCase):
 
 class TextLane(unittest.TestCase):
     def test_the_real_filters_and_both_sides_of_renames(self):
-        docs = [{"filename": "os/docs/joining.md"}, {"filename": "goals/dashboard.html"}]
+        docs = [{"filename": "os/docs/joining.md"}, {"filename": "team/goals/dashboard.html"}]
         self.assertTrue(G.text_only(docs, 2))
         self.assertFalse(G.text_only([], 0))
         self.assertFalse(G.text_only(docs, 3))
-        for path in ("os/docs/switches.md", "os/docs/install.md", "dev/README.md",
-                     "skills/move/SKILL.md", "os/goals/x.html", "code.py"):
+        for path in ("os/docs/switches.md", "os/docs/install.md", "sdk/README.md",
+                     "skills/move/SKILL.md", "os/goals/x.html", "team/builders/x.html", "code.py"):
             with self.subTest(path=path):
                 self.assertFalse(G.text_only(docs + [{"filename": path}], 3))
                 self.assertFalse(G.text_only([dict(docs[0], previous_filename=path)], 1))

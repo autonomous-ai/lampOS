@@ -121,7 +121,7 @@ ways (`faces::Settings`):
   input, `[1, 3, 256, 320]`, planes of blue, green and red (OpenCV's order),
   and `crop()` (which writes red, green, blue) never feeds it. A model of
   any other input is refused at its load. How it is made and checked is in
-  `training/npu-yunet/README.md`. Like the pose model, it is not in the
+  `models/training/npu-yunet/README.md`. Like the pose model, it is not in the
   image or the repository: the Store serves it, under `faces/<board>/`, with
   its licence's SPDX id (`MIT`, YuNet's) in its manifest.
 - **Its own heat budget,** apart from apps' `pose`: at most one frame each
@@ -187,7 +187,7 @@ converted at its 256x256 input.
   SHA-256 `da9102e9a7227314c8308ae71f9275449a3b390713bc5b265d14e3a3ad5c3352`:
   int16 dynamic fixed point, calibrated on 304 plain and 171 hard
   non-personal crops (small, dim, tilted, turned, covered, blurred), cut to
-  its landmarks (`training/npu-yunet/README.md`, "The face mesh"). Checked at
+  its landmarks (`models/training/npu-yunet/README.md`, "The face mesh"). Checked at
   each load as YuNet's is, loaded at start beside it, and kept.
 - **Its input:** one u8 tensor `[1, 256, 256, 3]`, the crop as
   `pai_eyes::mesh::crop` cuts it (the face turned level, its box widened by
@@ -235,7 +235,7 @@ Its Store manifest's head is `sface` (`faces::PRINT_HEAD`).
   `d16976172f70aa009f7c022128d2a3b2aaec094315dba45c595dd8353365041c`:
   int16 dynamic fixed point inside, calibrated on 748 crops of generated
   faces (plain, with glasses, dim, turned, small, blurred), each cut by the
-  eyes' own `who::align` (`training/npu-yunet/README.md`, "The face print").
+  eyes' own `who::align` (`models/training/npu-yunet/README.md`, "The face print").
   Checked at each load as YuNet's is (from the Store, also against its
   signature and manifest), loaded at start beside it, and kept.
 - **Its input is half floats, not bytes:** one F16 tensor
@@ -310,7 +310,7 @@ back through its quantisation. All of it but the socket, with no heat
 budget. It writes each print as `<name>.print` (128 f32), the times to
 `prints.tsv` and a summary (the first print with the load, then p50 and p95
 of a print and of the NPU's part) to `summary.txt`. The detector is never
-loaded. `training/npu-yunet/run_print_check.sh` runs it over a pack and
+loaded. `models/training/npu-yunet/run_print_check.sh` runs it over a pack and
 removes the pack's faces after; `compare_print_lamp.py` compares the prints
 with the CPU's (`check:` source).
 
@@ -334,9 +334,9 @@ them lamp-npu backs off, the eyes' reads fail, and the eyes' SPAN reads as
 without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
 
 - **The models, pinned** (converted with ACUITY, int16 dynamic fixed point
-  inside; `training/npu-yunet/convert_asd.sh`). Their weights are Light-ASD's AVA
+  inside; `models/training/npu-yunet/convert_asd.sh`). Their weights are Light-ASD's AVA
   weights fine-tuned on 14 AMI meetings cut the way the lamp cuts frames
-  (9 Dec; `training/npu-yunet/asd/README.md`). On the lamp's replay, at bars
+  (9 Dec; `models/training/npu-yunet/asd/README.md`). On the lamp's replay, at bars
   picked on validation only, the held-out IS1009a and ES2004a read 75.4 and
   75.1% of speaking seconds (494 of 655 and 538 of 716) at 2.6 and 2.4%
   false (67 of 2,535 and 79 of 3,334 silent seconds; gated by heard lines),

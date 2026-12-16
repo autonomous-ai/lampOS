@@ -73,12 +73,11 @@ def parse_diff(data):
     return sorted(records)
 
 
-SHARED_INPUTS = ("skills/", "dev/", "training/", "examples/", "models/", "production/",
-                 "skill-creator/", "lamp-school/")
+SHARED_INPUTS = ("skills/", "sdk/", "models/")
 
 
 def whole_reason(path):
-    if path.startswith("builders/"):
+    if path.startswith("team/builders/"):
         return "read-document" if path in READ_DOCS else None
     if path.startswith(SHARED_INPUTS):
         return "shared-input"
@@ -116,8 +115,8 @@ def workspace(meta):
         if not manifest.is_absolute() or manifest.name != "Cargo.toml":
             raise UnsafePlan("invalid-metadata")
         folder = manifest.resolve().parent
-        if name == "lamp-bridge" and folder == root.parent / "dev/bridge":
-            directory = "../dev/bridge"
+        if name == "lamp-bridge" and folder == root.parent / "sdk/bridge":
+            directory = "../sdk/bridge"
         else:
             directory = folder.relative_to(root).as_posix()
         if directory in by_dir:
@@ -202,15 +201,15 @@ def quick_tests(argv):
                   if any(path.startswith(os.path.normpath(f"os/{directory}") + "/") for path in paths)}
         for prefix, readers in {
             "skills/": ("pai-skills", "pai-update"),
-            "examples/": ("pai-skills",),
-            "training/": ("pai-npu",),
-            "production/": ("pai-station",),
+            "sdk/examples/": ("pai-skills",),
+            "models/training/": ("pai-npu",),
+            "os/crates/station/production/": ("pai-station",),
             "models/": ("pai-name", "pai-policy"),
-            "dev/tutorials/skills/": ("pai-skills",),
-            "dev/product/": ("pai-update",),
-            "dev/python/tests/jpeg/": ("pai-camera",),
-            "dev/python/src/": ("pai-sim",),
-            "dev/mirror/": ("lamp-bridge",),
+            "sdk/guide/tutorials/skills/": ("pai-skills",),
+            "sdk/product/": ("pai-update",),
+            "sdk/python/tests/jpeg/": ("pai-camera",),
+            "sdk/python/src/": ("pai-sim",),
+            "sdk/apps/mirror/": ("lamp-bridge",),
         }.items():
             if any(path.startswith(prefix) for path in paths):
                 owners.update(readers)
@@ -293,7 +292,11 @@ def plan(argv, evidence):
 
 def main(argv):
     if argv[:1] == ["--quick"]:
-        targets = list(quick_tests(argv[1:]))
+        try:
+            targets = list(quick_tests(argv[1:]))
+        except UnsafePlan as error:
+            print(f"::warning::Skipping x86 package tests ({error}). ARM64 uses the full suite for unsafe plans.")
+            return
         if not targets:
             print("No changed package. Shared inputs are tested on ARM64.")
         if any(cwd == "os" for cwd, _ in targets):

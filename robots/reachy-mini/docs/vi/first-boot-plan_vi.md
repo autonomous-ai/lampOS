@@ -546,7 +546,7 @@ Sau khi mọi thứ hoạt động, cập nhật:
 
 Việc build image Reachy theo **đúng pattern lamp/intern-v2 đang dùng**: imager
 không build trên stock vendor image — mà build trên base image **chụp từ một
-device đã biết chạy tốt**. Xem `scripts/imager/README.md` ("Base image — per
+device đã biết chạy tốt**. Xem `robots/lamp/imager/README.md` ("Base image — per
 device type"). Pollen GitHub release image (`recovery.md` Cấp D) chỉ là **phao
 recovery**, KHÔNG phải build base.
 
@@ -571,7 +571,7 @@ sudo dd if=/dev/rdiskX bs=8m | xz -T0 -c > reachy-mini-base-v<pollen-ver>.img.xz
 ```
 
 Lưu thành base của imager theo layout lamp/intern:
-`scripts/imager/input/reachy-mini/golden-reachy-dev.img.xz`. Tuỳ chọn mirror lên
+`robots/lamp/imager/input/reachy-mini/golden-reachy-dev.img.xz`. Tuỳ chọn mirror lên
 CDN Autonomous như các base khác:
 `gs://s3-autonomous-upgrade-3/os/imager/base/golden-reachy-dev.img.xz`.
 
@@ -631,4 +631,4 @@ ship NHIỀU con Reachy; với 1 con dev, `spike.sh` + `setup.sh`-cài-chồng l
 - [Hướng dẫn reflash](https://huggingface.co/docs/reachy_mini/platforms/reachy_mini/reflash_the_rpi_ISO)
 - [BLE reset](https://wiki.seeedstudio.com/reachymini_platforms_reachy_mini_reset/)
 - [Autonomous setup.sh](../../../../scripts/provision/setup.sh)
-- [Autonomous imager](../../../../scripts/imager/README.md)
+- [Autonomous imager](../../../../robots/lamp/imager/README.md)

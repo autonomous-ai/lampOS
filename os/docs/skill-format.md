@@ -476,7 +476,7 @@ gap's code change is its own follow-up PR.
    answer), and never a name of the lamp's own skills in `--dir` (the
    product's skills folder unless given). It says one plain line a folder,
    ready to push or why not, and exits 1 if one is not ready. The kit's
-   `lm skill check` runs it on the lamp ([the kit's guide](../../dev/tutorials/skills/02-first-skill.md)).
+   `lm skill check` runs it on the lamp ([the kit's guide](../../sdk/guide/tutorials/skills/02-first-skill.md)).
 
 ## Checking a skill
 

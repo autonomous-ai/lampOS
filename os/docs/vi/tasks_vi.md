@@ -349,7 +349,7 @@ gap(s), its words H of W frames written: heard (#8700)`. Test:
 
 Bật trong sản phẩm từ 20/11 (`lamp-voice.service`), theo quy tắc của chủ
 sản phẩm ngày 18/11 là mọi thứ bật mặc định
-(https://github.com/autonomous-ai/lampOS/issues/6811#issuecomment-6977525471); trong code
+(https://github.com/autonomous-ai/physical-ai/issues/6811#issuecomment-6977525471); trong code
 tắt trừ khi `LAMP_SERVICE_RECORDS_TASKS=on`. Cùng với `LAMP_SERVICE_RECORDS`,
 chỉ trên tuyến thứ hai, việc được giao trên
 tiếng "có" nghe được của chủ đèn được giữ trong bộ nhớ Days của họ thành một
@@ -3770,7 +3770,7 @@ Khi môi trường của lamp-tasks có `LAMP_TASKS_CODEX_DIRECT=on` (hoặc
 `LAMP_TASKS_CLAUDE_DIRECT=on`; đúng `on`, bật trong `lamp-tasks.service` của
 sản phẩm, theo ROW #9646/#9647 kit-9646: A/AT/AQ/B trên lamp-b028 + lamp-9adf
 build 19145 (11-12/12), AR trên lamp-52e6 build 19938 (13/12),
-[ROW của AR](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)),
+[ROW của AR](https://github.com/autonomous-ai/physical-ai/pull/9947#issuecomment-7664944895)),
 một việc nói cho Codex (#9646) hoặc Claude Code (#9647), agent mặc định
 của đèn, đi đường trực tiếp ở trên mà không có gateway: mỗi lượt là một tiến
 trình CLI của agent (`pai_agent_gateway::process`), `codex exec --json
@@ -4775,7 +4775,7 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   nào không vừa thì giữ nguyên. Giới hạn của tuyến thứ hai là 16.384 byte, từ một lần đo qua
   relay (lamp-52e6, build 16345, 20:35 ngày 26/11, 56 tool mỗi yêu cầu, DeepSeek qua relay
   với thinking tắt, `probe.sh` 049beb521f7c,
-  [#8756](https://github.com/autonomous-ai/lampOS/issues/8756#issuecomment-7193573590)): mọi
+  [#8756](https://github.com/autonomous-ai/physical-ai/issues/8756#issuecomment-7193573590)): mọi
   kích thước đều được nhận (HTTP 200) ở 1.024, 2.048, 4.096, 8.192 và 16.384 byte; byte đầu
   tiên đến sau 192, 177, 204, 223 và 224 ms, toàn bộ câu trả lời 1.361, 919, 1.267, 1.178 và
   1.210 ms: phẳng, không tăng theo kích thước. 16.384 là mức lớn nhất đã đo; chưa thử mức nào
@@ -6882,7 +6882,7 @@ Voice bỏ qua mọi lời báo tự phát của việc `no_news`, kể cả ti�
 Chương trình tự trình bày câu trả lời. `say:true` cho phép lời báo Task thông
 thường, vẫn qua các điều kiện yên tĩnh/hiện diện và điều kiện khác; không gọi
 thẳng `voice/say` và không bảo đảm lời nói sẽ phát. Tư thế và đèn khi làm việc
-không đổi. Xem [hợp đồng slow](../../../dev/think-slow.md).
+không đổi. Xem [hợp đồng slow](../../../sdk/guide/think-slow.md).
 
 Không chuyển đổi việc cũ thiếu cờ. Chỉ `say:true` cho phép bridge gửi lại một lần
 không có cờ khi parser cũ trả đúng phản hồi từ chối, giữ guard/request ID và ghi

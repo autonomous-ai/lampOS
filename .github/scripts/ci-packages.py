@@ -25,7 +25,8 @@ def check(root):
             yield f"{manifest.relative_to(root)}: stale package {name}"
         packages.add(name)
 
-    for path in sorted((root / ".github/workflows").glob("*.y*ml")):
+    workflows = sorted((root / ".github/workflows").glob("*.y*ml"))
+    for path in [*workflows, workspace / ".config/nextest.toml"]:
         for number, line in enumerate(path.read_text().splitlines(), 1):
             for name in SELECTOR.findall(line):
                 if name != "pai-$part" and name not in packages:
@@ -37,7 +38,7 @@ def check(root):
             if path.name == "lampos-publish-artifact.py" and not line.startswith("EXAMPLES ="):
                 continue
             names = re.findall(r"""(?:["']|binary_id\(|-p )(lamp-[\w-]+)""", line)
-            if not line.lstrip().startswith("#") and any(name not in packages and not (name == "lamp-school" and "lamp-school/" in line) for name in names):
+            if not line.lstrip().startswith("#") and any(name not in packages and not (name == "lamp-school" and "sdk/apps/lamp-school/" in line) for name in names):
                 yield f"{path.relative_to(root)}:{number}: stale package selector"
 
 

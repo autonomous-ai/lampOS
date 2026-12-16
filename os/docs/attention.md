@@ -1100,7 +1100,7 @@ for the face, the head, the room or the voice's state. Each tap writes a
 Its default level is -20 dBFS RMS while it sounds, raised from -35 after
 Thirteen's tap-hum comparison on lamp-c0a4 at product speaker level:
 -30 dBFS was ear-only, -25 faint, and -20 clear. First approved -20 at
-11:40; the [#3275 carry instruction](https://github.com/autonomous-ai/lampOS/pull/3275#issuecomment-6368135260)
+11:40; the [#3275 carry instruction](https://github.com/autonomous-ai/physical-ai/pull/3275#issuecomment-6368135260)
 records that choice.
 The level is fixed at -20 dBFS (`head_cue::DBFS`; the setting that tuned it
 by ear is gone). The same level sets the wake hum, the hand-sleep breath,

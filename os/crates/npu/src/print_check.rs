@@ -5,7 +5,7 @@
 //! values checked and made half floats, the run and the answer's tensors,
 //! all but the socket. Each answer's print is written back as 128 f32
 //! values, for a comparison with the CPU's prints of the same faces off the
-//! lamp (`training/npu-yunet/compare_print_check.py`).
+//! lamp (`models/training/npu-yunet/compare_print_check.py`).
 //!
 //! The budget is the only thing changed from `serve`'s: none, so the faces
 //! go through one after another. The detector is never loaded.

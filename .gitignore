@@ -57,7 +57,7 @@ integrations/companions/claude-desktop-buddy/claude-desktop-buddy
 __pycache__
 *.egg-info
 
-scripts/imager/output/*.img
+robots/lamp/imager/output/*.img
 scripts/release/.skill-hashes
 
 

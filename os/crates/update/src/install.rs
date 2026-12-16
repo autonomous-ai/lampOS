@@ -939,8 +939,7 @@ pub const MODELS_SETTING: (&str, &str) = (
 );
 
 /// lamp-update's own switch file a build carries (`manifest::UPDATE_ENV`,
-/// from updater 12, #6607): `LAMP_UPDATE_NOW`,
-/// `LAMP_SKILL_DEFAULT_AGENT`, `LAMP_UPDATE_NOW`, `LAMP_UPDATE_CDN_FEED` and
+/// from updater 12, #6607): `LAMP_SKILL_DEFAULT_AGENT`, `LAMP_UPDATE_NOW` and
 /// `LAMP_HERMES_GATEWAY` on.
 /// Read by lamp-update itself, so a lamp in a home takes them with no change
 /// to its own unit. Install doesn't write it: the product unit it writes
@@ -1010,7 +1009,7 @@ pub const RESOLVCONF_PATH: &str = "/etc/resolvconf.conf";
 /// other lamp: there a lookup its router misses would go to Alibaba and
 /// Tencent (the Reviewer-lead's privacy HOLD on #6386).
 pub const NAME_SERVERS: &str = r#"name_servers_append="223.5.5.5 119.29.29.29 1.1.1.1 8.8.8.8""#;
-/// The V2 image's line (`scripts/imager/build-orangepi-v2.sh`): every other
+/// The V2 image's line (`robots/lamp/imager/build-orangepi-v2.sh`): every other
 /// lamp's fallback, put back in place of [`NAME_SERVERS`] on a lamp the
 /// backend no longer places in China.
 pub const NAME_SERVERS_IMAGE: &str = r#"name_servers="1.1.1.1 8.8.8.8""#;
@@ -3797,6 +3796,9 @@ pub(crate) fn fetch_model(
 
 /// Where a model's own release is on GitHub.
 const MODEL_RELEASES: &str = "https://github.com/autonomous-ai/lampOS/releases/download/";
+/// Recognize future signed model locations without changing any emitted URLs.
+const PHYSICAL_AI_RELEASES: &str =
+    "https://github.com/autonomous-ai/physical-ai/releases/download/";
 /// Where the CDN mirror keeps each model at a path no sequence names
 /// (`.github/scripts/lampos-mirror.py`).
 const MODEL_MIRROR: &str = "https://cdn.autonomous.ai/lampos/models/";
@@ -3810,8 +3812,8 @@ pub const MIRROR_QUICK: Duration = Duration::from_secs(5);
 /// it is asked quickly, once within [`MIRROR_QUICK`] (#7709): a model of a
 /// GitHub release from the CDN's sequence-free copy first, quickly, then
 /// from GitHub; one at a promoted build's CDN folder
-/// (`lampos/stable/<sequence>/models/<tag>/<file>`) from there, then from
-/// GitHub; any other only where it is. The URL the manifest or
+/// (`lampos/stable/<sequence>/models/<tag>/<file>`) from there, then the
+/// sequence-free copy and finally GitHub; any other only where it is. The URL the manifest or
 /// `models.json` names is always asked as before, with a whole fetch's
 /// waits: for a lamp in China, which can't reach GitHub, the CDN is the only
 /// way. Only the copy put in front of it is quick, so a CDN copy not made
@@ -3830,7 +3832,10 @@ pub fn model_urls(url: &str) -> Vec<(String, bool)> {
         let (tag, file) = rest.split_once('/')?;
         (plain(tag) && plain(file)).then_some((tag, file))
     }
-    if let Some((tag, file)) = url.strip_prefix(MODEL_RELEASES).and_then(tag_file) {
+    if let Some((tag, file)) = [MODEL_RELEASES, PHYSICAL_AI_RELEASES]
+        .into_iter()
+        .find_map(|prefix| url.strip_prefix(prefix).and_then(tag_file))
+    {
         return vec![
             (format!("{MODEL_MIRROR}{tag}/{file}"), true),
             (url.to_owned(), false),
@@ -3846,6 +3851,7 @@ pub fn model_urls(url: &str) -> Vec<(String, bool)> {
     match mirrored {
         Some((tag, file)) => vec![
             (url.to_owned(), false),
+            (format!("{MODEL_MIRROR}{tag}/{file}"), false),
             (format!("{MODEL_RELEASES}{tag}/{file}"), false),
         ],
         None => vec![(url.to_owned(), false)],
@@ -4926,7 +4932,7 @@ mod tests {
 
     /// #7709: a GitHub release's model is asked at the CDN first, quickly;
     /// one at a promoted build's CDN folder there as before, then at its
-    /// GitHub release; any other URL, or one that is not plainly
+    /// sequence-free copy and GitHub release; any other URL, or one that is not plainly
     /// `<tag>/<file>`, only where it is, as before.
     #[test]
     fn a_model_is_asked_at_the_cdn_first_and_then_at_github() {
@@ -4936,9 +4942,17 @@ mod tests {
         );
         assert_eq!(
             model_urls(STABLE_MODEL),
-            asks(&[(STABLE_MODEL, false), (GITHUB_MODEL, false)])
+            asks(&[
+                (STABLE_MODEL, false),
+                (CDN_MODEL, false),
+                (GITHUB_MODEL, false)
+            ])
         );
         for alone in [
+            "https://github.com/autonomous-ai/physical-ai/releases/download/../a.onnx",
+            "https://github.com/autonomous-ai/physical-ai/releases/download/t/x/a.onnx",
+            "https://github.com/autonomous-ai/physical-ai/releases/download/t/a.onnx?x=1",
+            "https://github.com/other/physical-ai/releases/download/t/a.onnx",
             "https://models.test/a.onnx",
             "file:///tmp/a.onnx",
             CDN_MODEL,
@@ -5022,6 +5036,35 @@ mod tests {
         let sha = manifest::hex(digest::digest(&digest::SHA256, genuine).as_ref());
         let fetched = fetch_checked(channel, url, genuine.len() as u64, &sha, &to);
         (fetched, fs::read(&to).unwrap_or_default())
+    }
+
+    #[test]
+    fn both_repository_names_and_both_cdn_addresses_can_use_the_same_verified_copy() {
+        let future = GITHUB_MODEL.replace("/lampOS/", "/physical-ai/");
+        assert_eq!(
+            model_urls(&future),
+            asks(&[(CDN_MODEL, true), (&future, false)])
+        );
+        let genuine = b"genuine model".to_vec();
+        for url in [GITHUB_MODEL, &future, CDN_MODEL, STABLE_MODEL] {
+            let mut channel = Mirrors::default();
+            channel.files.insert(CDN_MODEL.into(), genuine.clone());
+            let served = fetch_genuine(&mut channel, url);
+            assert_eq!(served, (Ok(()), genuine.clone()), "{url}");
+            assert!(
+                channel
+                    .asked
+                    .iter()
+                    .all(|(u, _)| u.starts_with("https://cdn.autonomous.ai/"))
+            );
+        }
+        let mut channel = Mirrors::default();
+        channel
+            .files
+            .insert(CDN_MODEL.into(), b"changed model".to_vec());
+        channel.files.insert(future.clone(), genuine.clone());
+        assert_eq!(fetch_genuine(&mut channel, &future), (Ok(()), genuine));
+        assert_eq!(channel.asked, asks(&[(CDN_MODEL, true), (&future, false)]));
     }
 
     /// #7709: the CDN is asked first, quickly, and GitHub only when the CDN

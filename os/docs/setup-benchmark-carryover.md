@@ -1,9 +1,9 @@
 # Setup benchmark carry-over into #9013
 
-Source: Mobile's [ten-item record](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7296639011),
+Source: Mobile's [ten-item record](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7296639011),
 with exact source `ea656385433c429abef175815b2ecca33f861d0e` from #8929.
 Target begins at `b6c2f2801e37bccf3f6ec100b7d6c237bfe936aa`.
-The [unattended benchmark](https://github.com/autonomous-ai/lampOS/issues/8871#issuecomment-7296630033)
+The [unattended benchmark](https://github.com/autonomous-ai/physical-ai/issues/8871#issuecomment-7296630033)
 reports 60/61 and 56/61 provable points on that source. Those scores are not
 measurements of this candidate. No lamp was accessed by this change.
 
@@ -65,8 +65,8 @@ in the same poll; restoring those gates cannot revive it. A fresh explicit retry
 request remains available under its existing proof and durable-reset checks.
 Silence waits with the ring held; the two durable fault-offer ceiling and old
 attempt cancellation remain. The first builder confirmed the later 30 November
-[13:43](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7270897055)
-and [16:20](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7274007721)
+[13:43](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7270897055)
+and [16:20](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7274007721)
 person-only rulings supersede the earlier automatic-retry proposal.
 
 The authenticated app forget now uses Eyes' typed erasure writer without a
@@ -121,7 +121,7 @@ holds with an erased-marker setup conflict on every restart. Do not delete the
 marker or restore erased identity to bypass it; keep v2 off until that conflict
 has an explicitly reviewed recovery procedure.
 
-Validation is per tested head. The [PR EVAL record](https://github.com/autonomous-ai/lampOS/pull/9013)
+Validation is per tested head. The [PR EVAL record](https://github.com/autonomous-ai/physical-ai/pull/9013)
 provides the exact commands, pass/fail counts, source manifest and current CI
 status. Source tests alone do not qualify a lamp run.
 

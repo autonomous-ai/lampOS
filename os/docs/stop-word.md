@@ -166,7 +166,7 @@ score of 0.9 for one step):
 
 ## What was made
 
-All of it is in `training/stop/` and runs from nothing with one
+All of it is in `models/training/stop/` and runs from nothing with one
 command, `sh make.sh` ("How to make it again").
 
 **The numbers it works on** (`features.py`) are made exactly as `hear.rs`
@@ -700,7 +700,7 @@ In the order I would look:
 
        lamp-bus record /var/tmp/stop-own mic2/audio --seconds 600
 
-   Then, on the Mac, from `training/stop/`:
+   Then, on the Mac, from `models/training/stop/`:
 
        python from_bus.py /var/tmp/stop-own/mic2_audio.jsonl own.wav
        python listen.py ../../models/stop/stop.onnx own.wav --least 0.9 --run 1
@@ -767,13 +767,13 @@ time a step took on the lamp.
 
 ## How to make it again
 
-From `training/stop/`, on a Mac or Linux machine with `uv`, about
+From `models/training/stop/`, on a Mac or Linux machine with `uv`, about
 45 GB of free disk for a while, and a network:
 
     sh make.sh
 
 It downloads into `os/.cache/stop/` (git-ignored) and checks each file
-against [`downloads.sha256`](../../training/stop/downloads.sha256), then:
+against [`downloads.sha256`](../../models/training/stop/downloads.sha256), then:
 unpacks (`unpack.py`); generates speech (`make_speech.sh`, `speak.py`);
 aligns, cuts and splits by speaker (`clips.py`); builds the inputs
 (`make_inputs.sh`, `make_data.py`); trains (`train.py`, which with no

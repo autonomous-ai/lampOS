@@ -539,7 +539,7 @@ backpressure fixture fills nonblocking, restores a blocking control sender, and
 checks the API under the original one-second deadline. A separate three-second
 control-peer rescue cancels and joins on normal exit or unwinding; it cannot
 revoke a camera witness. Current qualification is recorded on
-[the standalone IPC pull request](https://github.com/autonomous-ai/lampOS/pull/3632).
+[the standalone IPC pull request](https://github.com/autonomous-ai/physical-ai/pull/3632).
 
 On Darwin only, the validated first grant send can return EMSGSIZE when the
 UNIX peer has consumed the remaining send high-water mark. For the fixed

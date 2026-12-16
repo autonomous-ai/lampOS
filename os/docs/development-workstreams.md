@@ -1,6 +1,6 @@
 # Voice development coordination
 
-Use [Git coordination](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/README.md) for current assignments,
+Use [Git coordination](https://github.com/autonomous-ai/physical-ai/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/README.md) for current assignments,
 requests, checkpoints and acknowledgments. The owner has authorized tests on
 two alternate Lamps; the main agent schedules exclusive device access. The
 [three-agent completion plan](rust-completion-plan.md) remains the implementation

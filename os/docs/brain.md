@@ -5,7 +5,7 @@ terminologies of human brain and our design ... and review that doc to see what 
 brain and apply to our robot brain."
 
 This page is that map, what it teaches, and the designs that follow from it. The product owner owns the design of
-the brain. Each design below is a goal in the Brain section of the goals (`goals/Goals.md`), and gets its own
+the brain. Each design below is a goal in the Brain section of the goals (`team/goals/Goals.md`), and gets its own
 section here when it is written.
 
 ## How to read it

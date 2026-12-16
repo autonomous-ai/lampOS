@@ -782,7 +782,7 @@ and everything after them take them unchanged.
   the Blendshape V2 model (on its own thread; its input is 146 points, not
   a frame), and the seems thread's own mesh of another face's crop.
 
-The models are the int16 conversions made by `training/npu-yunet/` and
+The models are the int16 conversions made by `models/training/npu-yunet/` and
 pinned by lamp-npu (npu.md, "faces", "`mesh`" and "`print`"). In ACUITY's simulator and then on lamp-6baf, it
 matched the float model's faces. On lamp-6baf (4 Dec, the vision builder's
 pack of 150 frames from a recorded session) it found all 129 faces the
@@ -1115,7 +1115,7 @@ has its own crash recovery and two exact-head privacy reads. The trial stays
 off pending those reads and the existing run approval.
 
 External retained copies and opaque identifying root metadata are outside the
-store's scoped erasure. Under the [owner-confirmed trial erasure policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),
+store's scoped erasure. Under the [owner-confirmed trial erasure policy](https://github.com/autonomous-ai/physical-ai/pull/9013#issuecomment-7267794462),
 the lamp holder must erase the participant's identifying records from every
 retained trial copy as well. Keep only aggregates and a non-identifying erasure
 record; never restore an erased snapshot or its old legacy data. The product
@@ -1125,7 +1125,7 @@ This is scoped logical erasure, not forensic storage erasure.
 
 **Recognition after setup.** The runtime recognizes against the complete
 imported-v1 plus v2 snapshot, using a frozen `0.395` maximum-print threshold
-for this trial. This is First's [29 November trial setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663),
+for this trial. This is First's [29 November trial setting](https://github.com/autonomous-ai/physical-ai/issues/8971#issuecomment-7254559663),
 applied to the complete v2 snapshot, including imported identities. The legacy
 reader retains `SAME_PERSON = 0.363` when the switch is off. The stricter
 `0.50`/`0.15` rules above remain setup verification rules. A new print uses the
@@ -3175,7 +3175,7 @@ newest, whichever reader that was.
 - **The model:** Google's Blendshape V2 (`face_blendshapes.onnx`, Apache
   2.0), 1,882,583 bytes, pinned by SHA-256 in `blendshapes.rs`, run under
   tract. It comes from the same MediaPipe download as the mouth's mesh
-  (`models/blendshapes/SOURCE.md`, made by `training/mouth/make.sh`).
+  (`models/blendshapes/SOURCE.md`, made by `models/training/mouth/make.sh`).
   Install places it at `/opt/lampOS/eyes/models/face_blendshapes.onnx`,
   with the mesh at `face_mesh_v2.onnx` beside it, from the models release
   (`deploy/product/models.json`, 22 Oct). The product's unit passes

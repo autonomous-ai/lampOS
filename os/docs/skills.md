@@ -299,7 +299,7 @@ The numbers are in the data, never in prose. The runtime applies them.
 
 The seventh builder wrote this on 2026-10-16 (#938) from the code in
 `crates/skills`. It includes the fields the lamp skill creator proposed (Ten,
-#947, `skill-creator/references/skill-folder.md`) that the runtime took.
+#947, `sdk/skill-creator/references/skill-folder.md`) that the runtime took.
 Where the design above says nothing, the runtime does the smallest thing, and
 each such choice is marked *(chosen)*. A skill that breaks any rule here is
 not loaded and the program says why in its journal. The other skills still
@@ -443,7 +443,7 @@ confirmed retirement, not the ordinary `voice/state` wait described above.
 Skills returns a private offer to Voice and never sends the media to Say or
 plays it itself. Written/Messages calls, including Messages `speak=true`, lack
 the required spoken context and cannot start it. The existing autonomous
-`do.sound` limit remains three seconds. The [source example](../../examples/relaxing-music/README.md)
+`do.sound` limit remains three seconds. The [source example](../../sdk/examples/relaxing-music/README.md)
 is rendered into ignored artifacts before packaging; it is not a live skill
 until installed, and installation grants no execution switch.
 Requested-audio definitions also refuse automatic `[limits]`, rest and cue
@@ -1580,7 +1580,7 @@ camera, so I can't take photos…" with `calls=none`.
   it, never "wait", and runs the same way. "take a photo" runs the photo
   booth that asks it; "Hey Lamp, play me something to relax." and "Lamp,
   can you play some relaxing music?" run `relaxing-music`
-  (`examples/relaxing-music` asks "relaxing music" and "play me something
+  (`sdk/examples/relaxing-music` asks "relaxing music" and "play me something
   to relax"). "is there a camera?", "don't take a photo" and "Take a
   photo, wait." are the model's. A phrase two skills share runs neither,
   and one that holds another installed skill's name, a core skill's or
@@ -2890,7 +2890,7 @@ it (0755 root), since the helper's unit may write it only if it is there.
 (`crates/skills/tests/it/pushed.rs`): `a_pushed_skill_*`.
 
 **Skills pushed from the developer kit** ([developer-kit-product.md](developer-kit-product.md);
-the kit's guide, [../dev/tutorials/skills/](../../dev/tutorials/skills/01-on-your-lamp.md)). The kit's bridge
+the kit's guide, [../sdk/guide/tutorials/skills/](../../sdk/guide/tutorials/skills/01-on-your-lamp.md)). The kit's bridge
 (`lamp-bridge`) puts a skill folder from a laptop on its own lamp, with no
 pairing and no Store: it writes the folder into its own state folder, runs
 `lamp-skills check` and `lamp-skills pack` as itself with exactly the
@@ -2901,7 +2901,7 @@ lamp's own switches, `LAMP_AGENT_SERVICES` among them, and its developer
 folder hold at the check as at the run; no unit there, no check), stages
 the package as
 `/var/lib/lampos-bridge/skills/<SHA-256>.tar` (`package::KIT_DIR`) and asks
-the manage helper for it (`dev/bridge/src/skills.rs`). The skill lands in
+the manage helper for it (`sdk/bridge/src/skills.rs`). The skill lands in
 the developer folder beside the computers' pushes, and the running program
 loads it as it loads theirs, within 2 s:
 - **Only while the kit is on.** The helper takes `lamp-bridge` as an
@@ -3636,7 +3636,7 @@ over seconds are skills.
 
 "Lamp, learn to …": the lamp hands the request to Claude Code with the lamp
 skill creator (V1's `skill-creator`, taught the topics, the services,
-`skill.toml` and the tests; it is `skill-creator/`, installed into
+`skill.toml` and the tests; it is `sdk/skill-creator/`, installed into
 Claude Code as `~/.claude/skills/lamp-skill-creator`, and the skills it wrote
 first are `skills/stretch-break/` and `skills/stuffy-air/`).
 Claude Code writes the skill, tests it on the
@@ -8126,7 +8126,7 @@ the same code for both writers.
   and rule (4), which have unit tests only so far (the OKR's 100 asks × Hermes and OpenClaw made by text on a
   build host with gpt-4.1-mini through the relay as the lamp's model and
   one chat call of it as the agent's stand-in, 2 runs per arm, off 1, off 2 → on 1, on 2; per ask on
-  #10046: https://github.com/autonomous-ai/lampOS/issues/10046#issuecomment-7583456251): price
+  #10046: https://github.com/autonomous-ai/physical-ai/issues/10046#issuecomment-7583456251): price
   watches f01-f18 35/36, 35/36 → 35/36, 36/36; o01-o10 reaching OpenClaw
   6/10, 5/10 → 10/10, 9/10; OpenClaw's route to the agent 45/50, 43/50 →
   48/50, 49/50; Hermes' route 38/40 in all four. The PASS cells move both
@@ -8141,7 +8141,7 @@ the same code for both writers.
   spoken sample on art 1213b with this branch (e98f7d93bc, OpenClaw on
   lamp-9adf, 14 Dec) is a ROW PASS, 5 gains and 0 losses against the
   same-day release
-  (https://github.com/autonomous-ai/lampOS/pull/10065#issuecomment-7688511064);
+  (https://github.com/autonomous-ai/physical-ai/pull/10065#issuecomment-7688511064);
   it does not show a failed price-watch draft, so (1) still rests on its
   unit tests.
   **Told once until it stops holding

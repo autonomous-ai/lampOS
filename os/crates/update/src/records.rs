@@ -1,7 +1,7 @@
 //! What lamp-update keeps, in its own folder (`/var/lib/lampos-update`):
 //!
 //! - `state.json`: the build the lamp runs and the one before, the builds
-//!   refused after a failed switch (so the same build is not tried again),
+//!   refused after a failed switch and the startup retry budget,
 //!   the folders it made (the only ones it ever removes), and the product
 //!   settings as `install` last wrote them (a setting changed since is the
 //!   lamp's own and is kept).
@@ -65,7 +65,7 @@ pub struct Refusal {
     /// refusal gets one more try on another boot (#6266, [`State::lapse_held`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boot_id: Option<String>,
-    /// This refusal is of a build already tried once more after a `held` one:
+    /// This refusal follows a spent startup or held retry:
     /// final.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retried: bool,
@@ -93,6 +93,17 @@ impl Refusal {
             "other"
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Startup {
+    pub target: Build,
+    pub previous: Build,
+    pub channel: String,
+    pub unit: String,
+    pub part: String,
+    pub restored: Vec<String>,
+    pub armed: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,11 +144,16 @@ pub struct State {
     /// different build starts it again. Absent from a state written before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut_short: Option<CutShort>,
-    /// Builds whose `held` refusal was lapsed and tried once more (#6266): a
-    /// refusal of one of them is final, so a passing local state that comes
-    /// back is not retried for ever. Absent from a state written before.
+    /// Sequences released for one more switch, by held expiry or an owner
+    /// retry. Keep the original on-disk key for compatibility with #6266.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held_retried: Vec<u64>,
+    /// One pending or completed startup retry. Never infer it from old refusal text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup: Option<Startup>,
+    /// Signed build sequences increase. Refusal eviction must not renew a spent retry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spent_through: Option<u64>,
     /// Fields a later build wrote that this one does not know: kept as
     /// they were across a save, for that build to read again (#1505).
     #[serde(flatten)]
@@ -145,6 +161,52 @@ pub struct State {
 }
 
 impl State {
+    pub fn spent(&self, sequence: u64) -> bool {
+        self.spent_through.is_some_and(|last| sequence <= last)
+    }
+
+    pub fn retry_status(&self) -> Option<pai_msgs::UpdateRetry> {
+        let sequence = self.startup.as_ref()?.target.sequence;
+        if self
+            .installed
+            .as_ref()
+            .is_some_and(|running| running.sequence > sequence)
+        {
+            return None;
+        }
+        Some(pai_msgs::UpdateRetry {
+            sequence,
+            cause: "part_unwell".into(),
+            attempts: if self.spent(sequence) { 2 } else { 1 },
+        })
+    }
+
+    pub fn retry_for(&self, channel: &str, target: &Build) -> Option<&Startup> {
+        self.startup.as_ref().filter(|start| {
+            start.armed
+                && start.channel == channel
+                && start.target == *target
+                && self.installed.as_ref() == Some(&start.previous)
+                && !self.spent(target.sequence)
+                && self.refusal(target.sequence).is_some_and(|r| {
+                    r.kind.as_deref() == Some("part_unwell")
+                        && r.commit == target.commit
+                        && !r.retried
+                })
+        })
+    }
+
+    /// Successful installation clears the refusal, retaining the count for status.
+    pub fn installed_retry(&mut self, sequence: u64) {
+        if self
+            .startup
+            .as_ref()
+            .is_some_and(|r| r.target.sequence == sequence)
+        {
+            self.refused.retain(|r| r.sequence != sequence);
+        }
+    }
+
     /// How long a `held` refusal stands before its one more try.
     pub const HELD_RETRY_AFTER_MS: u64 = 24 * 60 * 60 * 1000;
 
@@ -163,7 +225,11 @@ impl State {
         boot: Option<&str>,
     ) -> Option<&'static str> {
         let refusal = self.refusal(sequence)?;
-        if refusal.reason() != "held" || refusal.retried || self.held_retried.contains(&sequence) {
+        if self.spent(sequence)
+            || refusal.reason() != "held"
+            || refusal.retried
+            || self.held_retried.contains(&sequence)
+        {
             return None;
         }
         let day = now_ms.saturating_sub(refusal.at_unix_ms) >= Self::HELD_RETRY_AFTER_MS;
@@ -175,19 +241,36 @@ impl State {
         } else {
             return None;
         };
+        self.release_for_retry(sequence);
+        Some(after)
+    }
+
+    // Dropping a refusal must not lose the first attempt. The next
+    // failure can have a different cause, including a failed start.
+    fn release_for_retry(&mut self, sequence: u64) {
         self.refused.retain(|refusal| refusal.sequence != sequence);
         self.held_retried.push(sequence);
         let extra = self.held_retried.len().saturating_sub(MOST_REFUSED);
         self.held_retried.drain(..extra);
-        Some(after)
     }
 
     /// The owner's retry (#6266): the refusal of `sequence` dropped, so the next
     /// round takes the build again. Whether there was one.
     pub fn forget_refusal(&mut self, sequence: u64) -> bool {
-        let before = self.refused.len();
-        self.refused.retain(|refusal| refusal.sequence != sequence);
-        self.refused.len() != before
+        // An owner check goes through the same startup gate and never
+        // consumes or renews the allowance outside a real switch.
+        if self.spent(sequence)
+            || self.held_retried.contains(&sequence)
+            || self.refusal(sequence).is_none_or(|r| r.retried)
+            || self
+                .startup
+                .as_ref()
+                .is_some_and(|r| r.target.sequence == sequence)
+        {
+            return false;
+        }
+        self.release_for_retry(sequence);
+        true
     }
 
     pub fn refusal(&self, sequence: u64) -> Option<&Refusal> {
@@ -231,7 +314,7 @@ impl State {
             at_unix_ms: unix_ms(),
             kind: kind.map(str::to_owned),
             boot_id: boot.map(str::to_owned),
-            retried: self.held_retried.contains(&build.sequence),
+            retried: self.spent(build.sequence) || self.held_retried.contains(&build.sequence),
         });
         let extra = self.refused.len().saturating_sub(MOST_REFUSED);
         self.refused.drain(..extra);
@@ -321,6 +404,9 @@ pub struct Journal {
     /// until the third in a row. Absent from a journal written before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refusing: Option<String>,
+    /// Typed proof of a failed start on attempt one, or the spent second attempt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup: Option<Startup>,
 }
 
 impl Journal {
@@ -585,9 +671,9 @@ impl Records {
     }
 
     /// The journal of a switch, if any, marked with why its build is being
-    /// put back ([`Journal::refusing`]). Only that member is added: every
+    /// put back ([`Journal::refusing`]). Startup evidence is saved alongside it. Every
     /// other one, a later build's included, is kept as it was.
-    pub fn mark_journal_refusing(&self, why: &str) -> io::Result<()> {
+    pub fn mark_journal_refusing(&self, why: &str, startup: Option<&Startup>) -> io::Result<()> {
         let path = self.folder.join("journal.json");
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
@@ -601,6 +687,12 @@ impl Records {
         };
         if members.get("refusing").and_then(serde_json::Value::as_str) == Some(why) {
             return Ok(());
+        }
+        if let Some(start) = startup {
+            members.insert(
+                "startup".into(),
+                serde_json::to_value(start).map_err(io::Error::other)?,
+            );
         }
         members.insert("refusing".into(), serde_json::Value::from(why));
         let bytes = serde_json::to_vec_pretty(&value).map_err(io::Error::other)?;
@@ -708,12 +800,28 @@ impl Records {
     /// about: what `update/status` says as the last result, read back when
     /// lamp-update starts again (#2194, `crate::status`).
     pub fn log_round(&self, event: &str, line: &str, sequence: Option<u64>) {
+        self.log_result(
+            &pai_msgs::UpdateResult {
+                outcome: event.into(),
+                sequence,
+                at_unix_ms: unix_ms(),
+                cause: (event == "self-put-back").then_some(pai_msgs::UpdateCause::SelfUnconfirmed),
+                reason: None,
+                started_at_unix_ms: None,
+            },
+            line,
+        );
+    }
+
+    pub(crate) fn log_result(&self, result: &pai_msgs::UpdateResult, line: &str) {
         self.log_entry(serde_json::json!({
-            "at_unix_ms": unix_ms(),
-            "event": event,
+            "at_unix_ms": result.at_unix_ms,
+            "event": result.outcome,
             "line": line,
             "round": true,
-            "sequence": sequence,
+            "sequence": result.sequence,
+            "cause": result.cause,
+            "phase": result.reason,
         }));
         // A round's end is the last result `update/status` reads back at
         // start: synced, file and folder, so a power cut within the root
@@ -732,6 +840,11 @@ impl Records {
     /// The last round's end the log holds, newest file first: its event,
     /// build and time. Lines a round did not write are passed over.
     pub fn last_round(&self) -> Option<(String, Option<u64>, u64)> {
+        self.last_result()
+            .map(|r| (r.outcome, r.sequence, r.at_unix_ms))
+    }
+
+    pub(crate) fn last_result(&self) -> Option<pai_msgs::UpdateResult> {
         for name in ["log.jsonl", "log.jsonl.1"] {
             // As bytes, a line at a time: a write cut short (power lost) can
             // leave a broken last line, even one that stops inside a
@@ -742,12 +855,16 @@ impl Records {
             };
             let found = bytes.rsplit(|byte| *byte == b'\n').find_map(|line| {
                 let entry: serde_json::Value = serde_json::from_slice(line).ok()?;
-                (entry["round"] == true).then(|| {
-                    (
-                        entry["event"].as_str().unwrap_or_default().to_owned(),
-                        entry["sequence"].as_u64(),
-                        entry["at_unix_ms"].as_u64().unwrap_or(0),
-                    )
+                (entry["round"] == true).then(|| pai_msgs::UpdateResult {
+                    outcome: entry["event"].as_str().unwrap_or_default().to_owned(),
+                    sequence: entry["sequence"].as_u64(),
+                    at_unix_ms: entry["at_unix_ms"].as_u64().unwrap_or(0),
+                    cause: serde_json::from_value(entry["cause"].clone()).ok(),
+                    reason: entry["phase"]
+                        .as_str()
+                        .filter(|s| pai_msgs::UpdateResult::REASONS.contains(s))
+                        .map(str::to_owned),
+                    started_at_unix_ms: None,
                 })
             });
             if found.is_some() {
@@ -908,6 +1025,7 @@ mod tests {
             exit_notes: vec!["/etc/systemd/system/lamp-tasks.service.d/exit-note.conf".into()],
             aside: Vec::new(),
             refusing: None,
+            startup: None,
         };
         records.save_journal(&journal).unwrap();
         assert_eq!(records.journal().unwrap(), Some(journal));
@@ -1036,6 +1154,8 @@ mod tests {
             .into(),
             cut_short: None,
             held_retried: Vec::new(),
+            startup: None,
+            spent_through: None,
             later: Default::default(),
         };
         let journal = Journal {
@@ -1068,6 +1188,7 @@ mod tests {
             exit_notes: Vec::new(),
             aside: Vec::new(),
             refusing: None,
+            startup: None,
         };
         (state, journal)
     }

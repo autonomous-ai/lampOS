@@ -5,13 +5,10 @@ on:
     branches: [lamp-voice, main]
     paths:
       - 'skills/**'
-      - 'dev/**'
-      - 'training/**'
-      - 'examples/**'
+      - 'sdk/**'
       - 'models/**'
-      - 'production/**'
-      - 'skill-creator/**'
-      - 'lamp-school/**'
+      - 'team/builders/**'
+      - 'os/crates/station/production/**'
       - 'os/docs/**'
       - '.github/scripts/docs-links/**'
       - '.github/workflows/lampos-doc-links.yml'

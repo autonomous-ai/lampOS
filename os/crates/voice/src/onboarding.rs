@@ -12654,6 +12654,7 @@ mod tests {
             last: None,
             harness: None,
             engines: None,
+            retry: None,
             refused: None,
             round: None,
         };
@@ -12748,6 +12749,7 @@ mod tests {
                 running: None,
                 now: "idle".into(),
                 last: Some(pai_msgs::UpdateResult {
+                    cause: None,
                     outcome: outcome.into(),
                     sequence: Some(2),
                     at_unix_ms: started + 1_000,
@@ -12756,6 +12758,7 @@ mod tests {
                 }),
                 harness: None,
                 engines: None,
+                retry: None,
                 refused: None,
                 round: None,
             };
@@ -12822,6 +12825,7 @@ mod tests {
                 running: None,
                 now: "idle".into(),
                 last: Some(pai_msgs::UpdateResult {
+                    cause: None,
                     outcome: outcome.into(),
                     sequence: Some(2),
                     at_unix_ms: started + 1_000,
@@ -12830,6 +12834,7 @@ mod tests {
                 }),
                 harness: None,
                 engines: None,
+                retry: None,
                 refused: None,
                 round: None,
             };
@@ -12867,6 +12872,7 @@ mod tests {
             running: None,
             now: "idle".into(),
             last: Some(pai_msgs::UpdateResult {
+                cause: None,
                 outcome: "up-to-date".into(),
                 sequence: Some(2),
                 at_unix_ms: at + 2_000,
@@ -12875,6 +12881,7 @@ mod tests {
             }),
             harness: None,
             engines: None,
+            retry: None,
             refused: None,
             round: None,
         };

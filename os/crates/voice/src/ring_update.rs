@@ -509,6 +509,7 @@ mod tests {
             running: Some(build(812)),
             now: now.into(),
             last: last.map(|(outcome, started)| UpdateResult {
+                cause: None,
                 outcome: outcome.into(),
                 sequence: Some(813),
                 at_unix_ms: END,
@@ -523,6 +524,7 @@ mod tests {
                 ..UpdateRound::default()
             }),
             engines: None,
+            retry: None,
             refused: None,
         }
     }
