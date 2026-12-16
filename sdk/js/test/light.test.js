@@ -77,3 +77,21 @@ test("two robots in one process do not reuse the same light claim", async () => 
   await second.robot.light("blue", 4, 1);
   assert.notEqual(first.requests[0].source, second.requests[0].source);
 });
+
+test("browser light claims need no Node globals and fit 64 UTF-8 bytes", async () => {
+  const { robot, requests } = recordingRobot();
+  const { process, Buffer } = globalThis;
+  try {
+    globalThis.process = globalThis.Buffer = undefined;
+    await robot.light("blue", 4, 1);
+    await robot.light("blue", 4, 1, { source: "🌙".repeat(16) });
+    await assert.rejects(robot.light("blue", 4, 1, { source: "🌙".repeat(17) }), RangeError);
+  } finally {
+    globalThis.process = process;
+    globalThis.Buffer = Buffer;
+  }
+  assert.equal(requests.length, 2);
+  assert.ok(requests[0].source.startsWith("skill:pai-js#"));
+  assert.match(requests[1].source, /^(?:🌙)+#/u);
+  assert.ok(new TextEncoder().encode(requests[1].source).length <= 64);
+});
