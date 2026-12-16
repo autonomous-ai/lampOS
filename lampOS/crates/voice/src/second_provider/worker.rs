@@ -16608,6 +16608,17 @@ mod tests {
 
     use super::*;
 
+    /// #10683: the route's real declare offers `stay_quiet` beside what it
+    /// wraps; only `withheld` keeps it from every turn but a moment's.
+    #[test]
+    fn the_spoken_declare_offers_stay_quiet() {
+        let declare = with_stay_quiet(Arc::new(Vec::new));
+        let names: Vec<String> = declare().into_iter().map(|tool| tool.name).collect();
+        assert_eq!(names, [crate::say::STAY_QUIET]);
+        assert!(!super::super::withheld(None, true).contains(&crate::say::STAY_QUIET));
+        assert!(super::super::withheld(None, false).contains(&crate::say::STAY_QUIET));
+    }
+
     /// lamp-c0a4 on #2449 (17:31): the held gap's window is measured from
     /// when the lamp's answer ends playing, not from its turn completing,
     /// which comes about as its first sound goes out.
