@@ -1,15 +1,17 @@
 # Lamp hackathon
 
 <p align="center">
-  <a href="https://www.autonomous.ai/lamp-hackathon"><img src="images/hackathon-hero.webp" alt="The Lamp at a desk beside a laptop and a monitor, its ring lit, a hand on its head" width="640"></a>
+  <a href="https://www.autonomous.ai/lamp-hackathon"><img src="images/hackathon-banner.webp" alt="#1 Lamp Hackathon, Dec 17 to Jan 3: win a real Lamp. The Lamp at a desk, its ring lit." width="900"></a>
 </p>
 
-**Lamp at Work** · online, free, worldwide · 17 December to 3 January (PST).
+**Teach Lamp, our desk robot, a new trick.** Theme: **Lamp at Work**.
 
-Build a skill or an app that helps at work. No lamp needed: build on the simulated lamp on your
-computer (macOS or Linux, Python 3.10+) and watch it in 3D in your browser. Submit by 3 January,
-11:59 pm PST; the most-loved entry wins a real Lamp. The starter kit and rules come by email on
-17 December. Start below.
+- 🗓️ **Dec 17 – Jan 3** (PST) · online, free, worldwide
+- 💻 **No lamp needed:** build a skill or an app on the simulator (macOS or Linux, Python 3.10+)
+- 🏆 **The most-loved entry wins a real Lamp** · submit by Jan 3, 11:59 pm PST
+- ✉️ Starter kit and rules by email on Dec 17 · [join the waitlist](https://www.autonomous.ai/lamp-hackathon)
+
+Start building below. 👇
 
 ## Build for your lamp
 
