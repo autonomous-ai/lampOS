@@ -1166,13 +1166,15 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     /// One read's outcome, how long it took, and when its face was seen.
     type SeemsRead = (Result<pai_msgs::HumanSeems, String>, Duration, u64);
     /// The look's mesh points or crop, the eye line, the time of the look,
-    /// and with PAI_EYES_NPU's `,expression` the face as the print cuts it
-    /// (`who::align`), for the expression model (#1671).
+    /// with PAI_EYES_NPU's `,expression` the face's box cut for the
+    /// expression model (`expression::box_bytes`, #1671), and the face read
+    /// (its box and marks, for the friend's judgement over seconds).
     type SeemsOffer = (
         pai_eyes::blendshapes::Input,
         (f32, f32),
         u64,
-        Option<Vec<f32>>,
+        Option<Vec<u8>>,
+        pai_eyes::faces::Face,
     );
     enum Reader {
         FerPlus(pai_eyes::seems::Reader),
@@ -1214,14 +1216,17 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         });
         if expression_npu {
             eprintln!(
-                "pai-eyes: {} ,expression: the seems read asks pai-npu's expression model at {} for the near face's mood",
+                "pai-eyes: {} ,expression: the seems read asks pai-npu's expression model at {} for the near face's mood, and the friend at the desk judges the sitting's last seconds of reads together (friend.rs)",
                 pai_eyes::npu::ENVIRONMENT,
                 pai_eyes::npu::SOCKET
             );
         }
+        // The sitting's reads, on the seems thread only: dropped with the
+        // sitting (no read for 15 s, or another face), never written.
+        let mut friend = pai_eyes::friend::Friend::new();
         let (latest, done) = pai_eyes::latest::worker(
             "eyes-seems",
-            move |(input, eye_line, at_us, aligned): SeemsOffer| -> SeemsRead {
+            move |(input, eye_line, at_us, face_bytes, face): SeemsOffer| -> SeemsRead {
                 let began = Instant::now();
                 let landmarks = match input {
                     pai_eyes::blendshapes::Input::Landmarks(landmarks) => Ok(landmarks),
@@ -1235,21 +1240,15 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     reader.scores(&points).map_err(|error| error.to_string())
                 });
                 // The expression model's eight scores, when it answers.
-                let scores = match (expression_breaker.as_mut(), aligned) {
-                    (Some(breaker), Some(aligned)) if movements.is_ok() => {
+                let scores = match (expression_breaker.as_mut(), face_bytes) {
+                    (Some(breaker), Some(face_bytes)) if movements.is_ok() => {
                         let now = Instant::now();
                         if breaker.allows(now) {
-                            let answer = pai_eyes::expression::face_bytes(&aligned)
-                                .ok_or_else(|| {
-                                    pai_eyes::npu::Failure::Failed("no aligned face".to_owned())
-                                })
-                                .and_then(|face| {
-                                    pai_eyes::npu::ask_expression(
-                                        std::path::Path::new(pai_eyes::npu::SOCKET),
-                                        &face,
-                                        pai_eyes::npu::EXPRESSION_WAIT,
-                                    )
-                                });
+                            let answer = pai_eyes::npu::ask_expression(
+                                std::path::Path::new(pai_eyes::npu::SOCKET),
+                                &face_bytes,
+                                pai_eyes::npu::EXPRESSION_WAIT,
+                            );
                             if let Some(said) =
                                 breaker.answered(answer.as_ref().err(), Instant::now())
                             {
@@ -1263,11 +1262,24 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     _ => None,
                 };
                 // Without `,expression`, Blendshape V2's read exactly as
-                // before; with it, the yawn and the model's mood, or else
-                // Blendshape V2's kind with its smile.
+                // before; with it, this read's kind from the yawn and the
+                // model, or else Blendshape V2's kind with its smile, and the
+                // mood the sitting's last seconds name together.
                 let read = movements.and_then(|movements| {
                     if expression_npu {
-                        pai_eyes::expression::read(scores.as_deref(), &movements)
+                        pai_eyes::expression::read(scores.as_deref(), &movements).map(|mut read| {
+                            let shares = scores.as_deref().and_then(pai_eyes::expression::shares);
+                            if let Some(glance) = pai_eyes::friend::Glance::of(
+                                at_us,
+                                shares.as_ref(),
+                                &movements,
+                                &face,
+                            ) {
+                                read.mood =
+                                    Some(friend.see(glance).unwrap_or(pai_msgs::SeemsMood::None));
+                            }
+                            read
+                        })
                     } else {
                         pai_eyes::blendshapes::judge(&movements)
                     }
@@ -3591,12 +3603,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 .iter()
                                 .position(|(at, _)| *at == index)
                                 .map(|at| meshed.swap_remove(at));
-                            // The face as the print cuts it, for the expression
-                            // model (#1671), only when it is asked.
-                            let aligned = expression_npu
+                            // The face's box for the expression model (#1671),
+                            // from the full look when the print uses it, only
+                            // when it is asked.
+                            let face_bytes = expression_npu
                                 .then(|| match full_frame.as_ref().filter(|_| full_crop) {
-                                    Some(full) => pai_eyes::who::align_full(full, &face.marks),
-                                    None => pai_eyes::who::align(&picture, &face.marks),
+                                    Some(full) => pai_eyes::expression::box_bytes_full(full, face),
+                                    None => pai_eyes::expression::box_bytes(&picture, face),
                                 })
                                 .flatten();
                             match pai_eyes::blendshapes::input(points, index, || {
@@ -3613,7 +3626,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         input,
                                         eye_line,
                                         pai_ipc::monotonic_us(),
-                                        aligned,
+                                        face_bytes,
+                                        *face,
                                     ));
                                 }
                                 None => {
