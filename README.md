@@ -32,6 +32,8 @@ curl -LsSf https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/sdk/
 
 ## No robot? Use the simulator
 
+Start a simulator:
+
 ```sh
 pai sim --background     # a simulated robot, no hardware
 export ROBOT=localhost
