@@ -4935,3 +4935,12 @@ Compare the returned tree and people against the live inventory taken under
 the lock. Before releasing old readers, check the memory and gallery formats
 and the schedule and task snapshot versions read-only. These checks do not
 run the services or repair a store.
+
+From the checkout, run `python3 os/tools/return-readers/check.py` with the
+21233 and 21434 commits available locally and Cargo dependencies cached.
+The test builds each release's reader in a temporary worktree, seeds two
+synthetic people, moves the stores, forgets one person and adds a memory
+for the other. The current programs also create a reminder and prepare a
+task without launching it. After moving back, the test checks file hashes
+and opens each store twice with the released code. It uses local directory
+renames. The native guest test covers the updater journal and service starts.

@@ -570,3 +570,13 @@ với bản kiểm kê hiện tại lập khi đang khóa. Trước khi cho chư
 đọc, kiểm tra ở chế độ chỉ đọc định dạng bộ nhớ, danh sách khuôn mặt và
 phiên bản dữ liệu lịch và tác vụ. Các bước này không chạy dịch vụ hay sửa
 dữ liệu.
+
+Chạy `python3 os/tools/return-readers/check.py` từ gốc kho mã khi đã có
+hai bản mã 21233 và 21434 cùng các phụ thuộc Cargo trong bộ nhớ đệm.
+Bài kiểm tra biên dịch trình đọc của từng bản trong thư mục làm việc tạm,
+tạo hai người giả lập, di chuyển dữ liệu, quên một người rồi thêm một ký
+ức cho người còn lại. Chương trình hiện tại cũng tạo lời nhắc và chuẩn bị
+một tác vụ nhưng không chạy tác vụ. Sau khi chuyển về, bài kiểm tra đối
+chiếu mã băm của từng tệp và mở từng kho hai lần bằng mã đã phát hành.
+Bài này đổi tên thư mục cục bộ. Bài kiểm tra trên máy ảo cùng kiến trúc
+kiểm tra nhật ký cập nhật và việc khởi động các dịch vụ.
