@@ -1,4 +1,4 @@
-# Physical AI for JavaScript
+# PhysicalAI for JavaScript
 
 Connect to your robot from Node.js 22 or newer, TypeScript or a browser. The kit uses
 the built-in WebSocket client and has no runtime dependencies.

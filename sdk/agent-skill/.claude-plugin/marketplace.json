@@ -1,8 +1,8 @@
 {
   "name": "physical-ai",
-  "metadata": { "description": "Coding agent skills for the Physical AI developer kit." },
+  "metadata": { "description": "Coding agent skills for the PhysicalAI developer kit." },
   "owner": { "name": "Autonomous" },
   "plugins": [
-    { "name": "physical-ai", "source": "./", "description": "Write and test robot programs with the Physical AI kit and a virtual lamp." }
+    { "name": "physical-ai", "source": "./", "description": "Write and test robot programs with the PhysicalAI kit and a virtual lamp." }
   ]
 }

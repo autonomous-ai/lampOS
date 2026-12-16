@@ -1,7 +1,7 @@
 # Teach a coding agent to program a robot
 
 The [physical-ai skill](physical-ai/SKILL.md) helps an agent write Python for the
-Physical AI kit, inspect the robot's bridge and try its code on a virtual lamp.
+PhysicalAI kit, inspect the robot's bridge and try its code on a virtual lamp.
 It runs on your development computer. Installing the skill grants no robot access.
 
 From the repository root, point the agent at `sdk/agent-skill/physical-ai/SKILL.md`
