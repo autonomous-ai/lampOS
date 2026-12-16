@@ -204,7 +204,7 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             .then(|| format!("{name}: expected reviewed bytes {installed}, installed {digest}"));
     }
     // Exact compatibility edits applied after the installed-name replay.
-    let expected = match name {
+    let mut expected = match name {
         "product/pai-app@.service" | "product/pai-app-net@.service" => text.replacen(
             "BindReadOnlyPaths=/run/pai-apps\n",
             concat!(
@@ -248,8 +248,29 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             1,
         ),
         _ => text.clone(),
+    };
+    // #10790 deliberately turns the expression model on in the product: `,expression` and its comment in both
+    // units' PAI_EYES_NPU line. Keep the original fixtures and allow only this exact change.
+    let expression = [
+        (
+            "product/pai-eyes.service",
+            "# `,expression`: the seems read asks the expression model for the near face's mood, Blendshape V2 alone without its\n\
+             # answer (#1671; the owner's decision, 15 Dec, relayed by scholes on #10529, approves its AffectNet training).\n",
+        ),
+        (
+            "product/pai-npu.service",
+            "# `,expression`: the expression read's model, from the Store's expression/ folder (#1671); until the Store has it, the\n\
+             # op is refused `unavailable` and the eyes' seems read is Blendshape V2's alone.\n",
+        ),
+    ];
+    if let Some((_, comment)) = expression.iter().find(|(unit, _)| *unit == name) {
+        expected = expected.replacen(
+            "Environment=PAI_EYES_NPU=on,mesh,print,asd\n",
+            &format!("{comment}Environment=PAI_EYES_NPU=on,mesh,print,asd,expression\n"),
+            1,
+        );
     }
-    .into_bytes();
+    let expected = expected.into_bytes();
     (actual != expected).then(|| {
         let offset = actual
             .iter()

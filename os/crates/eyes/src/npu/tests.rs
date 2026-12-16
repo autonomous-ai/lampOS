@@ -600,6 +600,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             mesh: false,
             print: None,
             asd: false,
+            expression: false,
         })
     );
     assert_eq!(
@@ -609,6 +610,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             mesh: true,
             print: None,
             asd: false,
+            expression: false,
         })
     );
     assert_eq!(
@@ -618,6 +620,7 @@ fn the_switch_takes_mesh_only_after_shadow_or_on() {
             mesh: true,
             print: None,
             asd: false,
+            expression: false,
         })
     );
     for refused in [
@@ -977,6 +980,7 @@ fn the_switch_takes_print_after_shadow_or_on_in_either_order_with_its_own_mode()
         mesh,
         print,
         asd: false,
+        expression: false,
     };
     assert_eq!(
         parse("on,print"),
@@ -1023,6 +1027,7 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             mesh: true,
             print: Some(Mode::On),
             asd: true,
+            expression: false,
         })
     );
     assert_eq!(
@@ -1032,8 +1037,23 @@ fn the_switch_takes_asd_for_lamp_npu_and_changes_nothing_else_the_eyes_read() {
             mesh: false,
             print: None,
             asd: true,
+            expression: false,
         })
     );
+    // `,expression` (#1671): the seems read asks the expression model.
+    assert_eq!(
+        parse("on,mesh,print,asd,expression"),
+        Ok(Switch {
+            mode: Mode::On,
+            mesh: true,
+            print: Some(Mode::On),
+            asd: true,
+            expression: true,
+        })
+    );
+    for refused in ["expression", "off,expression", "on,expression,expression"] {
+        assert!(parse(refused).is_err(), "{refused}");
+    }
     for refused in ["asd", "off,asd", "on,asd,asd", "on,asd=on"] {
         assert!(parse(refused).is_err(), "{refused}");
     }
@@ -1679,6 +1699,47 @@ fn the_breaker_says_when_it_opens_and_closes() {
     assert_eq!((BREAK_AFTER, COOL_OFF), (3, Duration::from_secs(30)));
 }
 
+/// The expression read's breaker (#1671): Blendshape V2's read stands in,
+/// for 5 minutes each time, and a model still `unavailable` at each try is
+/// said once, not every 5 minutes; a new word is said, and so is the close.
+#[test]
+fn the_expression_breaker_names_its_stand_in_and_says_a_kept_refusal_once() {
+    let start = Instant::now();
+    let mut breaker =
+        Breaker::new("expression").standing_in("Blendshape V2's read", EXPRESSION_COOL_OFF);
+    let missing = Failure::Refused("unavailable".to_owned());
+    assert_eq!(breaker.answered(Some(&missing), start), None);
+    assert_eq!(breaker.answered(Some(&missing), start), None);
+    assert_eq!(
+        breaker.answered(Some(&missing), start).unwrap(),
+        "PAI_EYES_NPU expression: 3 failures in a row (unavailable): Blendshape V2's read alone for 300 s (breaker open)"
+    );
+    let mut at = start;
+    for _ in 0..3 {
+        assert!(!breaker.allows(at + EXPRESSION_COOL_OFF - Duration::from_millis(1)));
+        at += EXPRESSION_COOL_OFF;
+        assert!(breaker.allows(at));
+        assert_eq!(breaker.answered(Some(&missing), at), None, "said once");
+    }
+    at += EXPRESSION_COOL_OFF;
+    assert!(breaker.allows(at));
+    // A late answer is said, and keeps it open only the usual 30 s.
+    let late = Failure::Failed("late".to_owned());
+    assert!(breaker.answered(Some(&late), at).unwrap().ends_with(
+        "the NPU failed again (failed): Blendshape V2's read alone for 30 s (breaker open)"
+    ));
+    assert!(!breaker.allows(at + COOL_OFF - Duration::from_millis(1)));
+    at += COOL_OFF;
+    assert!(breaker.allows(at));
+    assert!(
+        breaker
+            .answered(None, at)
+            .unwrap()
+            .ends_with("(breaker closed)")
+    );
+    assert_eq!((breaker.opened, breaker.closed), (1, 1));
+}
+
 #[test]
 fn an_ask_withdrawn_before_it_was_sent_leaves_the_breaker_as_it_was() {
     let start = Instant::now();
@@ -1854,4 +1915,23 @@ fn saved_faces_are_read_unchanged_with_print_on_and_no_one_reenrols() {
     assert!(!print::may_ask(true, false));
     assert!(!print::may_ask(false, true));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The expression answer's one tensor, `[1, 8]` at fl 10, read back as its
+/// eight scores; any other shape is refused (#1671).
+#[test]
+fn the_expression_answer_is_its_eight_scores() {
+    let described = json!({"dims": [1, 8], "format": "i16", "quant": {"dfp": 10}});
+    let bytes: Vec<u8> = (0..8i16).flat_map(|v| (v * 1024).to_le_bytes()).collect();
+    assert_eq!(
+        expression_scores_of(std::slice::from_ref(&described), &bytes).unwrap(),
+        vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+    );
+    let other = json!({"dims": [1, 7], "format": "i16", "quant": {"dfp": 10}});
+    assert!(expression_scores_of(&[other], &bytes[..14]).is_err());
+    assert!(expression_scores_of(&[described.clone(), described], &bytes).is_err());
+    assert_eq!(
+        expression_ask_line(),
+        json!({"op": "expression", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
+    );
 }

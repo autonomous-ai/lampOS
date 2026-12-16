@@ -79,7 +79,11 @@ pub fn measure(reads: &str, labels: &str) -> Result<Vec<Row>, String> {
         .map(|(n, v)| serde_json::from_value(v).map_err(|_| format!("label {} isn't one", n + 1)))
         .collect::<Result<_, _>>()?;
     let mut rows = Vec::new();
-    for from in [SeemsReader::FerPlus, SeemsReader::Blendshapes] {
+    for from in [
+        SeemsReader::FerPlus,
+        SeemsReader::Blendshapes,
+        SeemsReader::Expression,
+    ] {
         for at in AT_CONFIDENCE {
             let mut row = Row {
                 from,
@@ -130,6 +134,7 @@ pub fn table(rows: &[Row]) -> String {
             match row.from {
                 SeemsReader::FerPlus => "fer_plus",
                 SeemsReader::Blendshapes => "blendshapes",
+                SeemsReader::Expression => "expression",
             },
             row.at,
             row.judged,

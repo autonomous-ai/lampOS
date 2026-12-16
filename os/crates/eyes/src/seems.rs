@@ -174,6 +174,7 @@ pub fn judge(shares: &[f32; 8]) -> HumanSeems {
         kind,
         confidence: confidence.clamp(0.0, 1.0),
         from: SeemsReader::FerPlus,
+        mood: None,
     }
 }
 
