@@ -110,7 +110,7 @@ impl<'a> Cutover<'a> {
         let selection = self.selection();
         if running && selection == Gateway::Unknown {
             say(
-                "OpenClaw's package switch deferred: the gateway is running and lamp-tasks has not confirmed the selection",
+                "OpenClaw's package switch deferred: the gateway is running and pai-tasks has not confirmed the selection",
             );
             return Ok(false);
         }
@@ -285,13 +285,13 @@ impl<'a> Cutover<'a> {
         }
         if self.previous && self.tasks_merge_requested {
             if let Err(why) =
-                run(&["systemctl", "try-restart", "lamp-tasks.service"].map(str::to_owned))
+                run(&["systemctl", "try-restart", "pai-tasks.service"].map(str::to_owned))
             {
                 say(&format!(
-                    "lamp-tasks could not reconcile the restored OpenClaw package: {why}"
+                    "pai-tasks could not reconcile the restored OpenClaw package: {why}"
                 ));
             }
-            // lamp-tasks owns this merge and preserves concurrent config edits.
+            // pai-tasks owns this merge and preserves concurrent config edits.
             // The old package may predate the candidate's search plugin.
             if !on(self.root, SEARXNG_DIR).is_dir() {
                 for _ in 0..SEARCH_MERGE_AT_MOST.as_secs() / SETTLE_EVERY.as_secs() {
@@ -302,7 +302,7 @@ impl<'a> Cutover<'a> {
                 }
                 if names_searxng(self.root) {
                     say(
-                        "lamp-tasks has not removed the old search path; checking the restored gateway's startup",
+                        "pai-tasks has not removed the old search path; checking the restored gateway's startup",
                     );
                 }
             }

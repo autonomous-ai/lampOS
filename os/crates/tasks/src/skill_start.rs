@@ -1606,7 +1606,7 @@ mod tests {
                 link: LAUNCHER_AT.into(),
                 exe: launcher_file(),
                 launcher: launcher_file(),
-                environ: b"PATH=/usr/bin\0HOME=/var/lib/lampos\0".to_vec(),
+                environ: b"PATH=/usr/bin\0HOME=/var/lib/pai-tasks\0".to_vec(),
                 maps: good_maps(),
                 files: [(LIBC.into(), root_file(100)), (LD.into(), root_file(101))].into(),
                 tracer: 0,
@@ -1768,7 +1768,7 @@ mod tests {
     #[test]
     fn a_peer_with_an_ld_variable_is_refused() {
         for set in [
-            "LD_PRELOAD=/var/lib/lampos/x.so",
+            "LD_PRELOAD=/var/lib/pai/x.so",
             "LD_AUDIT=/tmp/a.so",
             "LD_LIBRARY_PATH=/tmp",
         ] {
@@ -1853,8 +1853,8 @@ mod tests {
                 "the caller runs code from \"/memfd:x\"",
             ),
             (
-                "eeee0000-eeee1000 r-xp 00000000 b3:02 5 /var/lib/lampos/x.so",
-                "the caller runs code from \"/var/lib/lampos/x.so\"",
+                "eeee0000-eeee1000 r-xp 00000000 b3:02 5 /var/lib/pai/x.so",
+                "the caller runs code from \"/var/lib/pai/x.so\"",
             ),
             (
                 "eeee0000-eeee1000 r-xp 00000000 b3:02 5 /dev/shm/x",

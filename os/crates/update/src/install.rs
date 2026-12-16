@@ -943,7 +943,8 @@ pub fn body_port(
 // networking, time and accounting on this host, including on a later boot,
 // update round or reinstall with no explicit robot argument.
 fn pollen_host(root: &Path) -> bool {
-    on(root, "/etc/systemd/system/lampos-reachy-media.service").exists()
+    on(root, "/etc/systemd/system/pai-reachy-media.service").exists()
+        || on(root, "/etc/systemd/system/lampos-reachy-media.service").exists()
 }
 
 /// The name and time servers for the region the backend places the lamp
@@ -4847,6 +4848,15 @@ mod tests {
             "https://cdn.autonomous.ai/lampos/stable/14202/files/lamp-update",
         ] {
             assert_eq!(model_urls(alone), asks(&[(alone, false)]), "{alone}");
+        }
+    }
+
+    #[test]
+    fn every_installed_model_and_notice_uses_the_product_root() {
+        let pins = models().unwrap();
+        assert!(!pins.is_empty());
+        for pin in pins {
+            assert!(crate::manifest::is_model_path(&pin.path), "{}", pin.path);
         }
     }
 

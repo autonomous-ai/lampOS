@@ -153,11 +153,20 @@ impl Journal {
             serde_json::from_slice(&bytes).map_err(|_| "invalid migration receipt")?;
         if journal.version != 1
             || journal.sequence != sequence
-            || !journal.matches(&inventory::inspect(root, &journal.secret)?)
+            || (!journal.retired() && !journal.matches(&inventory::inspect(root, &journal.secret)?))
         {
             return Err("wrong migration receipt".into());
         }
         Ok(journal)
+    }
+
+    // After rollback the previous setup program knows nothing of this
+    // receipt. Keep only the durable decision and unit index for replay.
+    fn retired(&self) -> bool {
+        self.phase == Phase::Reversed
+            && self.items.is_empty()
+            && self.secret == [0; 32]
+            && self.people == people::Proof::default()
     }
 
     fn matches(&self, plan: &crate::private_stores::Plan) -> bool {

@@ -2462,6 +2462,10 @@ an optional `archive` for a file inside a pinned `.tgz`).
 raises `min_updater` to 2 (`manifest::MODELS_UPDATER`), so an updater from
 before the field climbs first. The current `UPDATER` is 17; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
 without models doesn't write the field and is byte for byte what it was.
+Product model and voice notice destinations in `deploy/product/models.json`
+are under `/opt/pai/`. Their download URLs, sizes, archive members and digests
+are unchanged.
+
 The publish (`.github/scripts/lampos-publish.py`) passes `--models` with
 the product's `deploy/product/models.json`, so every published build
 carries its pinned models; a lamp fetches them only where
@@ -4514,6 +4518,11 @@ copies. After reversal the originals are live and belong to the normal
 wipe. The migration receipt, including its private verification key, goes
 last. An incomplete reset must keep its journal and retry before enrolment.
 
+Before restarting the original services after rollback, the updater removes
+withdrawn private copies and clears the verification key and personal proofs.
+The previous setup program can then reset its original stores on its own.
+A cleanup failure keeps the services stopped for recovery.
+
 The unit switch stages the reviewed files, old-name aliases and previously
 enabled links under a private directory on the systemd volume. It publishes
 the index before changing any live unit. Recovery checks file identities and
@@ -4555,6 +4564,16 @@ leaves the product waiting. Admission is checked again before switching.
 
 ### Two product layouts
 
+The agent templates and wrappers use `PAI_NS_*`, the `pai` account and
+the same `/var/lib/pai-*` homes and `/run/pai-*` sockets as Tasks. The
+Harness installer prepares `/usr/local/lib/pai` for scripts. The fixed SDK writer still uses its original path.
+The updater still reads `LAMP_HERMES_GATEWAY` from its own settings.
+
+Install checks the new Controls pins against all four shipped readers
+before writing anything. Ordinary updates select the reader family from
+Controls and keep its pins, drop-ins, bus defaults and calibration paths
+together. A local override that can change touch delivery blocks the switch.
+
 The installer writes the setup page and reset plan under `/etc/pai/setup`.
 Both use `/var/lib/pai-setup/done`. Reset stops `pai.target` before wiping
 the renamed stores. During cutover the updater checks both setup journals.
@@ -4565,6 +4584,11 @@ A fresh install uses the filenames embedded with its unit texts. The image creat
 slices. The manifest reader checks settings, reset plans and models against
 the release’s product names. Only the installed layout is writable by the
 settings writer. The update channel, keys, records and updater paths stay put.
+
+The writer selects one set of paths from the signed program and unit names.
+Its undo record keeps that choice. Older records use the original paths.
+Model links and their rollback copies use the store under the same product
+root as the model.
 
 An unfinished data receipt or a migration barrier stops the ordinary round
 before writer refresh. A first rename cannot count as an empty update.

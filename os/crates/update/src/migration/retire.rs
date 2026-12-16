@@ -84,6 +84,29 @@ fn erase(path: &Path) -> Result<(), String> {
     records::sync_parent(path).map_err(|_| BAD.into())
 }
 
+// Called under the round lock, with both generations still fenced. A
+// reversed copy may contain a prior owner's data even after an old setup
+// resets the originals. Never release legacy writers with such a copy.
+pub(in crate::migration) fn withdrawn(root: &Path, sequence: u64) -> Result<(), String> {
+    let mut journal = Journal::load(root, sequence)?;
+    if journal.phase != Phase::Reversed {
+        return Err(BAD.into());
+    }
+    if journal.retired() {
+        stages(root, None)?;
+        return Ok(());
+    }
+    for path in stages(root, Some(sequence))? {
+        erase(&path)?;
+    }
+    records::sync_folder(&root.join(BASE)).map_err(|_| BAD)?;
+    stages(root, None)?;
+    journal.items.clear();
+    journal.secret.fill(0);
+    journal.people = people::Proof::default();
+    journal.save(root)
+}
+
 fn run(root: &Path, mut cut: impl FnMut() -> Result<(), String>) -> Result<(), String> {
     let records = Records::new(root.join("var/lib/lampos-update"));
     let _lock = records
