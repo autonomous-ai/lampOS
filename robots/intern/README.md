@@ -1,0 +1,33 @@
+# Autonomous Intern 2
+
+[Intern 2](https://www.autonomous.ai/intern) is a desktop pyramid with a
+glowing tip. People text it through Telegram, Slack, Discord or iMessage,
+talk to it, or check work in the web dashboard.
+
+<p align="center">
+  <img src="images/intern.webp" alt="Black Intern 2 pyramid with a glowing blue tip" width="480">
+</p>
+
+## Product hardware
+
+| Component | Specification |
+| --- | --- |
+| Size | 4.7 × 4.7 × 4.7 inches |
+| Board | Orange Pi 4 Pro, eight cores (2 Cortex-A76 and 6 Cortex-A55), up to 2.0 GHz |
+| Memory and storage | 6 GB LPDDR5, 64 GB storage with up to 256 GB expansion |
+| Audio | Dual microphones with pickup up to 3 m, 5 W speaker |
+| Power and connectivity | USB-C (5 V, 5 A), Wi-Fi 6, Bluetooth 5.4 |
+
+The [product page](https://www.autonomous.ai/intern) lists Hermes and OpenClaw
+as preloaded on the standard edition. The Developer edition comes ready for
+Claude Code and supports installing Codex and OpenCode.
+
+## OS v2 port
+
+The [profile](robot.toml) declares Voice and Ears and prefers OpenClaw for
+tasks. It does not install agents, connect accounts or supply the dashboard.
+The tip light still needs driver work. No camera is documented for Intern 2.
+Audio routing, privacy controls and end-to-end operation need bench testing.
+
+- [Orange Pi 4 Pro bring-up, older Pi 5 and migration](docs/bring-up.md) · [Tiếng Việt](docs/vi/bring-up.md)
+- [Voice instructions](ROBOT.md) · [Safety](SAFETY.md) · [Character](SOUL.md)
