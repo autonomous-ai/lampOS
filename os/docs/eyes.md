@@ -3750,8 +3750,8 @@ reads in a row) are as before.
   - the head's turn and the face's place, in face heights.
 - **The sitting:**
   - it keeps those numbers for its last 300 reads (10 minutes at one every 2 s), in memory only;
-  - no read for 15 s (`GAP_US`), or a face more than a face's height from the last one (`SAME_PLACE`), ends it, and
-    everything seen is dropped;
+  - no read for 15 s (`GAP_US`), or a face more than a face's height from the last one (`SAME_PLACE`), ends it: the
+    next read drops everything seen (reads come only with the face-expressions yes and a near face);
   - nothing is written, and nothing leaves the eyes but the mood said.
 - **The judgement (`Friend::see`), in this order:**
   - **Tired, by a yawn:** `jawOpen` at 0.5 or more with the eyes 0.3 closed on 2 reads within 6 s, tired for 10 s.
