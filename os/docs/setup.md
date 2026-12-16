@@ -388,7 +388,10 @@ lamp-setup reset-now`). That unit, in this order:
    in `home`, only Codex's `config.toml` and Claude Code's `.claude.json`,
    each written again as exactly the install's text: a person's sessions,
    history, logins and anything else go; the work root `work` (each
-   spoken turn's folder, #9671) is kept, emptied. The Hermes a pin
+   spoken turn's folder, #9671) is kept, emptied. Gemini CLI's
+   (`/var/lib/lampos-gemini`, #10676) the same, `home` keeping only its
+   system settings `settings.json`, written again as the install's text
+   (a person's sign-in under `home/.gemini` goes). The Hermes a pin
    change moved aside (`/var/lib/lampos-hermes.old`,
    `hermes_install::ASIDE`), with the old Hermes's sessions, memories and
    keys, is removed whole, and so is the Hermes a pin bump cut off before

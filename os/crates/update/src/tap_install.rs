@@ -1,15 +1,17 @@
 //! The agents installed only on the app's tap (#9646 Codex, #9647 Claude
-//! Code, part 2; docs/install.md, "Codex and Claude Code on the lamp"):
-//! what [`crate::codex_install`] and [`crate::claude_install`] share, each
-//! an [`Engine`] of constants. Shaped like [`crate::openclaw_install`]
-//! (#6226), with three differences:
+//! Code, part 2, #10676 Gemini CLI; docs/install.md, "Codex and Claude
+//! Code on the lamp" and "Gemini CLI on the lamp"): what
+//! [`crate::codex_install`], [`crate::claude_install`] and
+//! [`crate::gemini_install`] share, each an [`Engine`] of constants.
+//! Shaped like [`crate::openclaw_install`] (#6226), with three differences:
 //!
 //! - **Only on a tap.** [`Engine::switch`], in lamp-update's environment
 //!   or its carried switch file `/etc/lampOS/update.env`
 //!   (crate::switches::update_switches, the environment winning), is off
 //!   unless [`TAP`] exactly; the product's unit and that file set it `tap`
-//!   (after the #9646/#9647 ROW), and `PRODUCT_DEFAULT` (unset) is false. With it `tap`, a round never installs the
-//!   agent on its own: only the app's `update/engine_install` for it
+//!   (after the #9646/#9647 ROW), and `PRODUCT_DEFAULT` (unset) is false;
+//!   Gemini CLI has none ([`switched_on`], #10584): a tap alone. With it
+//!   `tap`, a round never installs the agent on its own: only the app's `update/engine_install` for it
 //!   (`crate::engines::Asks`, marking it pending) has the next round's
 //!   step ([`after_round`]) ask Harness's one-shot, in
 //!   [`crate::hermes_schedule::Window::Asked`], with the same memory and
@@ -42,8 +44,9 @@
 //!   each run with the agent's config pinned read-only; the skills and
 //!   [`Engine::reads`] read-only; lamp-tasks' skill-start socket folder
 //!   ([`START_DIR`]) shown read-only and the launcher first on `PATH` as
-//!   `skill-start`; `/run` read-only. The agent's config names the
-//!   forwarder, `http://127.0.0.1:7741/v1/deepseek`, and no key. A round
+//!   `skill-start`; `/run` read-only. Codex's and Claude Code's config
+//!   names the forwarder, `http://127.0.0.1:7741/v1/deepseek`, and no key;
+//!   Gemini CLI's names no route and no key. A round
 //!   keeps [`START_DIR`] there at each boot by [`START_UNIT`], while an
 //!   agent of the tap's is there ([`keep_start_dir`]).
 //!
@@ -99,8 +102,8 @@ pub struct Pin {
     pub integrity: &'static str,
 }
 
-/// One agent installed on the tap: everything that differs between Codex
-/// and Claude Code.
+/// One agent installed on the tap: everything that differs between Codex,
+/// Claude Code and Gemini CLI.
 pub struct Engine {
     /// Its name among the engines, as the app reads it and Harness's engine
     /// id: also the command the wrapper is.
@@ -108,7 +111,11 @@ pub struct Engine {
     /// As said in the journal.
     pub title: &'static str,
     /// Its switch, in lamp-update's environment or its carried switch file
-    /// (crate::switches::update_switches): [`TAP`] exactly, else off.
+    /// (crate::switches::update_switches): [`TAP`] exactly, else off. `""`
+    /// for none (Gemini CLI, #10676): always on ([`switched_on`]), so only
+    /// the person's tap installs it, and it is taken out only on a `serve`
+    /// with no Harness (Harness off, or before the sign-in), which is what
+    /// turns OpenClaw off there.
     pub switch: &'static str,
     /// Where the install is, in lamp-update's records (0600).
     pub record: &'static str,
@@ -154,10 +161,12 @@ pub struct Engine {
     pub old_wrappers: &'static [&'static str],
     /// The namespace script the wrapper runs: [`ns_text`], root's, 0755.
     pub ns: &'static str,
-    /// The variable the agent reads the forwarder's token from.
+    /// The variable the agent reads the forwarder's token from (Gemini
+    /// CLI's `GEMINI_API_KEY`, the forwarder's route #10688), `""` for none:
+    /// its namespace then reads no token.
     pub token_env: &'static str,
     /// A folder shown read-only beside the agent's own, `""` for none:
-    /// Codex's Node, OpenClaw's.
+    /// Codex's and Gemini CLI's Node, OpenClaw's.
     pub reads: &'static str,
     /// Shell lines run in the namespace before the agent: its environment.
     pub run_lines: &'static str,
@@ -166,7 +175,8 @@ pub struct Engine {
     /// The instruction file the engine reads from its fresh home.
     pub guidance: &'static str,
     /// Files root writes for the agent, 0644, checked by [`present`]: its
-    /// config, with no key in it.
+    /// config (Codex's `config.toml`, Gemini CLI's system settings), with
+    /// no key in it.
     pub config: &'static [(&'static str, &'static str)],
     /// Files the namespace writes fresh into each run's home (a new tmpfs),
     /// left writable: what the agent changes itself as it runs (Claude
@@ -307,7 +317,7 @@ pub const START_DIR: &str = hermes_gateway::START_SOCKET_DIR;
 pub const LAUNCHER_DIR: &str = hermes_gateway::LAUNCHER_DIR;
 
 /// The unit that makes [`START_DIR`] at each boot while an agent of the
-/// tap's is there ([`keep_start_dir`]): a lamp with Codex or Claude Code
+/// tap's is there ([`keep_start_dir`]): a lamp with a tap's agent
 /// alone may run neither OpenClaw's nor Hermes's gateway, whose units are
 /// otherwise the folder's only makers. Written by a round (its sandbox
 /// writes `/etc/systemd/system`, never `/run`), enabled by [`START_WANTS`].
@@ -319,9 +329,9 @@ pub const START_WANTS: &str =
 /// (`lampos`'s, 0755, kept past a stop), and nothing run.
 pub const START_UNIT_TEXT: &str = "\
 # lamp-skill-start-dir: the folder of lamp-tasks' socket for /usr/local/lib/lampos/skill-start, /run/lampos-skill-start, made
-# at each boot while Codex or Claude Code from the app's tap is there (#9646 #9647; os/docs/install.md, \"Codex and
-# Claude Code on the lamp\"), as OpenClaw's and Hermes's gateway units make it. Written by a round of lamp-update; taken
-# out once neither is there (the folder then stays, empty, until the next boot).
+# at each boot while Codex, Claude Code or Gemini CLI from the app's tap is there (#9646 #9647 #10676; os/docs/install.md,
+# \"Codex and Claude Code on the lamp\"), as OpenClaw's and Hermes's gateway units make it. Written by a round of lamp-update;
+# taken out once none is there (the folder then stays, empty, until the next boot).
 [Unit]
 Description=lampOS skill-start socket folder (lamp-skill-start-dir)
 Before=lamp-tasks.service
@@ -473,12 +483,27 @@ pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
     let (name, place, home) = (engine.name, engine.place, engine.home);
     let token = hermes_install::TOKEN;
     let token_env = engine.token_env;
+    let tmp = "mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n";
+    // No token: the forwarder's is never read.
+    let (reads_token, given) = if token_env.is_empty() {
+        ("no forwarder token".to_owned(), String::new())
+    } else {
+        (
+            "the forwarder token before /var/lib is hidden".to_owned(),
+            format!(
+                "T=$(cat {token} 2>/dev/null) && [ -n \"$T\" ] || fail \"no forwarder token at {token}\"\n\
+                 {token_env}=$T\n\
+                 export {token_env}\n\
+                 unset T\n"
+            ),
+        )
+    };
     [
         (
             "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; os/docs/install.md,\n".to_owned(),
             format!(
                 "# lampOS: {name}-ns, {title} for lamp-tasks' direct runs (#9646 #9647), as Hermes's gateway's namespace. It reads\n\
-                 # the forwarder token before /var/lib is hidden, shows {place} and lamp-tasks' work folder, lamp-tasks'\n\
+                 # {reads_token}, shows {place} and lamp-tasks' work folder, lamp-tasks'\n\
                  # skill-start socket folder /run/lampos-skill-start read-only and puts skill-start first on PATH; the rest as\n\
                  # Hermes's own, inside the namespace /usr/local/bin/{name} makes (#5978; os/docs/install.md,\n",
                 title = engine.title
@@ -499,16 +524,7 @@ pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
             "S=/tmp/.lampos-ns\n".to_owned(),
             format!("S=/tmp/.lampos-ns\nQ={START_DIR}\nN={}\n", engine.reads),
         ),
-        (
-            "mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n".to_owned(),
-            format!(
-                "T=$(cat {token} 2>/dev/null) && [ -n \"$T\" ] || fail \"no forwarder token at {token}\"\n\
-                 {token_env}=$T\n\
-                 export {token_env}\n\
-                 unset T\n\
-                 mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n"
-            ),
-        ),
+        (tmp.to_owned(), format!("{given}{tmp}")),
         (
             "if [ -d \"$K\" ]; then mount --bind \"$K\" \"$S/k\" || fail \"no $K\"; else K=; fi\n".to_owned(),
             "if [ -d \"$K\" ]; then mount --bind \"$K\" \"$S/k\" || fail \"no $K\"; else K=; fi\n\
@@ -611,10 +627,19 @@ pub fn stopped(records: &Path, engine: &Engine, error: &str, now_unix_ms: u64) -
 }
 
 /// The tap agents this build has, in the order the one-shot installs them.
-pub const ENGINES: [&Engine; 2] = [
+pub const ENGINES: [&Engine; 3] = [
     &crate::codex_install::ENGINE,
     &crate::claude_install::ENGINE,
+    &crate::gemini_install::ENGINE,
 ];
+
+/// Each of [`ENGINES`] on as far as its switch goes: `switched`
+/// (crate::switches::UpdateSwitches::taps) for one with a switch, always
+/// for one with none (Gemini CLI, #10676: the person's tap is its only
+/// gate, under the owner's no-new-flags rule, #10584).
+pub fn switched_on(switched: [bool; 3]) -> [bool; 3] {
+    std::array::from_fn(|at| ENGINES[at].switch.is_empty() || switched[at])
+}
 
 /// The engine named `name`, if this build installs it on a tap.
 pub fn named(name: &str) -> Option<&'static Engine> {

@@ -680,6 +680,27 @@ them off. `LAMP_UPDATE_MODELS` works the same way from `/etc/lampOS/models.env`.
 | `LAMP_PHONON_PIN` (`lamp-phonon`) | `big` or `all`; `big` unless set (#8754, [phonon.md](phonon.md)). `big` pins the process, before any thread, to the cores with the highest `cpuinfo_max_freq`, journalled; with no cpufreq it stays on every core | — | `big` (product `lamp-phonon.service`) | #8754 | lamp-361f: unpinned 1.02-2.09 of real time, on cpu6-7 0.80-0.86 | `big` | Phonon under 1× real time on the lamp's A76 cores | setting |
 
 
+## Gemini CLI installed on the app's tap (#10676, no switch)
+
+No switch of its own (the owner's no-new-flags rule, #10584): only when the
+person taps install in the app (`engines.install` for `gemini`) and OpenClaw
+is on (its Node runs npm) does lamp-update install Gemini CLI at the next
+round: `@google/gemini-cli` 0.73.0 and `@lydell/node-pty-linux-arm64` 1.1.0 by
+`npm ci` from the build's lockfile (SHA-256 and sha512 checked) into
+`/var/lib/lampos-gemini`, with `/usr/local/bin/gemini` running it only inside
+its own namespace `/usr/local/lib/lampos/gemini-ns`. No round installs it on
+its own. It is given no forwarder token: the person signs in with their own
+Google account or key. A round takes it out only when lamp-update has no
+Harness (Harness off, or before the person's sign-in), as only then is
+OpenClaw off; on a signed-in lamp nothing takes it out, and a factory reset
+keeps its program (`npm/`) and settings. A Remove in the app
+(`engines.uninstall`, #9648) is not built yet. The package unpacks to
+98,895,589 B (the npm registry's `dist.unpackedSize` for 0.73.0); the 2 GiB
+free-disk floor is not yet measured on a lamp. Code only; its ROW (install
+by tap on a test lamp) is owed.
+
+Details: [install.md](install.md), "Gemini CLI on the lamp".
+
 ## Test seams (not product switches)
 
 Read by the code only for a test or a check from a desk. No product unit

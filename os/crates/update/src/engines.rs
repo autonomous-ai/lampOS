@@ -23,8 +23,9 @@
 //! not hold, takes its turn after Hermes's in Harness's one-shot, and runs
 //! under the same watch, with the same freeze, stop and floors.
 //!
-//! Codex and Claude Code (#9646, #9647 part 2) are said and installed as
+//! Codex, Claude Code and Gemini CLI (#9646, #9647 part 2, #10676) are said and installed as
 //! OpenClaw is, each from its own record ([`tap_record`]), but only with
+//! OpenClaw on and (Codex and Claude Code; Gemini CLI has no switch, #10584)
 //! its switch `tap` in lamp-update's environment or its carried switch file
 //! ([`Tap::on`], `crate::switches::UpdateSwitches::taps`), and only on a
 //! tap ([`Tap::pending`]): no round installs them on its own
@@ -41,7 +42,7 @@
 //! and each engine it says of the lamp's own machine is said beside Hermes
 //! and OpenClaw, `installed` (with `version` when Harness gives one) or
 //! `not_installed`. A look that fails keeps the last good one. Only Hermes,
-//! OpenClaw, Codex and Claude Code can be installed from the app, as only
+//! OpenClaw, Codex, Claude Code and Gemini CLI can be installed from the app, as only
 //! they have an installer in this build ([`INSTALLABLE`]).
 //!
 //! An agent the lamp has is never told as `not_installed` (#9210,
@@ -69,14 +70,16 @@ use std::{
 
 /// The engines this build's lamp-update can install when the app asks: the
 /// only ones with an installer here (`hermes_install`, `openclaw_install`,
-/// and on a tap only `codex_install` and `claude_install`, #9646, #9647).
+/// and on a tap only `codex_install`, `claude_install` and
+/// `gemini_install`, #9646, #9647, #10676).
 /// What the app is shown comes from Harness; this is only what a tap may
 /// start. lamp-cloud's `update::INSTALLABLE` is the same list.
-pub const INSTALLABLE: [&str; 4] = [
+pub const INSTALLABLE: [&str; 5] = [
     HERMES,
     OPENCLAW,
     crate::codex_install::NAME,
     crate::claude_install::NAME,
+    crate::gemini_install::NAME,
 ];
 
 /// How often lamp-update asks the lamp's Harness for its engines (#6240):
@@ -553,9 +556,9 @@ pub struct Engines {
     pub openclaw_on: bool,
     /// The app asked for OpenClaw and no round has started its install yet.
     pub openclaw_pending: Arc<AtomicBool>,
-    /// Codex and Claude Code (#9646, #9647), in
+    /// Codex, Claude Code and Gemini CLI (#9646, #9647, #10676), in
     /// [`tap_install::ENGINES`]' order.
-    pub taps: [Tap; 2],
+    pub taps: [Tap; 3],
     /// What the lamp's Harness last said of its engines
     /// ([`Engines::look_at_harness_every`]): none until a look is good.
     pub harness: Arc<Mutex<HarnessLook>>,
@@ -571,8 +574,8 @@ pub struct Tap {
 }
 
 impl Engines {
-    /// Each engine now, by name: Hermes, OpenClaw, Codex and Claude Code
-    /// from their records, then every other engine the lamp's Harness last
+    /// Each engine now, by name: Hermes, OpenClaw, Codex, Claude Code and
+    /// Gemini CLI from their records, then every other engine the lamp's Harness last
     /// said it has.
     pub fn read(&self, records: &Path) -> BTreeMap<String, EngineInstall> {
         self.read_with(records, &unit_active)
@@ -777,7 +780,7 @@ pub struct Asks {
     engines: Engines,
     last: Option<Instant>,
     last_openclaw: Option<Instant>,
-    last_taps: [Option<Instant>; 2],
+    last_taps: [Option<Instant>; 3],
 }
 
 impl Asks {
@@ -807,7 +810,7 @@ impl Asks {
             engines,
             last: None,
             last_openclaw: None,
-            last_taps: [None; 2],
+            last_taps: [None; 3],
         }
     }
 
@@ -860,9 +863,12 @@ impl Asks {
                 let engine = tap_install::ENGINES[at];
                 let title = engine.title;
                 if !self.engines.taps[at].on {
+                    let switch = match engine.switch {
+                        "" => String::new(),
+                        switch => format!("{switch} is not tap, or "),
+                    };
                     say(&format!(
-                        "the app asked to install {title}: ignored, {title} is off on this lamp ({} is not tap, or OpenClaw is off with Harness)",
-                        engine.switch
+                        "the app asked to install {title}: ignored, {title} is off on this lamp ({switch}OpenClaw is off with Harness)"
                     ));
                     continue;
                 }
@@ -1376,7 +1382,7 @@ mod tests {
         assert!(lines[2].contains("not missing"), "{lines:?}");
     }
 
-    /// #9646, #9647: a tap for Codex or Claude Code marks it pending only
+    /// #9646, #9647, #10676: a tap for a tap's agent marks it pending only
     /// with its switch `tap` ([`Tap::on`]) and the agent missing or failed,
     /// at most once a minute each; the round's step settles it once its
     /// record left `absent` and `failed`. Off, it is dropped with a line.
@@ -1395,11 +1401,14 @@ mod tests {
         let claude = tap_install::ENGINES[1];
         cloud.publish_json(0, &ask("codex")).unwrap();
         cloud.publish_json(0, &ask("claude")).unwrap();
+        cloud.publish_json(0, &ask("gemini")).unwrap();
         std::thread::sleep(Duration::from_millis(100));
         assert!(asks.take(now, &mut say));
         assert!(engines.tap_pending(codex) && !engines.tap_pending(claude));
         assert_eq!(engines.read(records.path())["codex"].state, "waiting");
         assert!(!engines.read(records.path()).contains_key("claude"));
+        assert!(!engines.tap_pending(tap_install::ENGINES[2]));
+        assert!(!engines.read(records.path()).contains_key("gemini"));
         // Again within the minute: dropped.
         engines.taps[0].pending.store(false, Ordering::Relaxed);
         cloud.publish_json(0, &ask("codex")).unwrap();
@@ -1414,12 +1423,39 @@ mod tests {
         .unwrap();
         engines.settle_tap(records.path(), codex);
         assert!(!engines.tap_pending(codex));
-        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert_eq!(lines.len(), 3, "{lines:?}");
         assert!(
             lines[0].contains("Codex: the next round may start it"),
             "{lines:?}"
         );
         assert!(lines[1].contains("Claude Code is off"), "{lines:?}");
+        assert!(lines[2].contains("Gemini CLI is off"), "{lines:?}");
+    }
+
+    /// #10676: with OpenClaw on, a tap for Gemini CLI (no switch) is taken
+    /// as any tap agent's: pending for the next round, `waiting` to the app.
+    #[test]
+    fn a_tap_for_gemini_is_taken_with_no_switch() {
+        let root = tempfile::tempdir().unwrap();
+        let records = tempfile::tempdir().unwrap();
+        let mut engines = Engines::default();
+        engines.taps[2].on = true;
+        let mut asks = Asks::new(root.path(), records.path(), engines.clone(), &mut |_| {});
+        let mut cloud = cloud(&Bus::new(root.path()).unwrap());
+        let mut lines = Vec::new();
+        let gemini = tap_install::ENGINES[2];
+        assert_eq!(gemini.name, "gemini");
+        cloud.publish_json(0, &ask("gemini")).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(asks.take(Instant::now(), &mut |line: &str| {
+            lines.push(line.to_owned())
+        }));
+        assert!(engines.tap_pending(gemini));
+        assert!(
+            lines[0].contains("Gemini CLI: the next round may start it"),
+            "{lines:?}"
+        );
+        assert_eq!(engines.read(records.path())["gemini"].state, "waiting");
     }
 
     /// A tap for Hermes, on and missing, marks it pending at most once a
@@ -1575,6 +1611,12 @@ mod tests {
         let mut tap_on = engines.clone();
         tap_on.taps[1].on = true;
         assert_eq!(tap_on.read(folder.path())["claude"].state, "not_installed");
+        // Gemini CLI (#10676, no switch): Harness cannot say it yet
+        // (`null`), so it is left out while it is off (OpenClaw off: no
+        // Harness), and `not_installed` while it is on, so the app lists it.
+        assert!(!told.contains_key("gemini"));
+        tap_on.taps[2].on = true;
+        assert_eq!(tap_on.read(folder.path())["gemini"].state, "not_installed");
         // Hermes off: still `off`, whatever Harness says.
         let off = Engines {
             hermes_on: false,
@@ -1764,10 +1806,13 @@ mod tests {
         assert_eq!(calls.lock().unwrap().len(), after, "the thread ended");
     }
 
-    /// Only Hermes, OpenClaw, Codex and Claude Code have an installer in
-    /// this build.
+    /// Only Hermes, OpenClaw, Codex, Claude Code and Gemini CLI have an
+    /// installer in this build.
     #[test]
     fn only_engines_with_an_installer_are_installable() {
-        assert_eq!(INSTALLABLE, ["hermes", "openclaw", "codex", "claude"]);
+        assert_eq!(
+            INSTALLABLE,
+            ["hermes", "openclaw", "codex", "claude", "gemini"]
+        );
     }
 }
