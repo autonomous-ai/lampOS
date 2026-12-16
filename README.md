@@ -6,7 +6,7 @@ PhysicalAI is an open-source OS that joins AI agents and robots. Agents have a m
 
 People are starting to call this agentic robotics. PhysicalAI makes it simple, and every part is open for you to change.
 
-<p><b>Works with these agents</b> · <a href="agents/_template">Bring your own agent</a></p>
+<p><b>Works with these agents</b> · <a href="agents">Bring your own agent</a></p>
 <p>
   <a href="https://claude.com/claude-code"><img src="sdk/media/cards/agent-claude-code.webp" alt="Claude Code" width="24%"></a>
   <a href="https://github.com/openai/codex"><img src="sdk/media/cards/agent-codex.webp" alt="Codex" width="24%"></a>
