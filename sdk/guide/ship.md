@@ -13,7 +13,7 @@ sign-up for outside developers yet (these tools cannot make one).
 | Send it to the Store | `pai app submit my-app` | Needs an Autonomous account (see above). |
 | List it for everyone | `lamp app request-public ID` | After a submitted app passes review; staff decide. |
 
-**No app runs in the simulator.** `pai sim` runs programs (`import pai`), never apps, and `pai deploy` of an app's folder is refused with that said. To try an app with no robot, use the `FakeLamp` file below; to run it, use a lamp.
+**No app runs in the simulator.** `pai sim` runs programs (`import pai`), never apps, and `pai deploy` of an app's folder with no `main.py` is refused with that said. To try an app with no robot, use the `FakeLamp` file below; to run it, use a lamp.
 
 **Program or app?** A Python program uses `import pai`. Try [`pai deploy`](cli.md#deploy--put-a-program-on-the-lamp)
 on your robot or on `pai sim`. The full virtual lamp bundle runs Physical Skills but does
