@@ -1,10 +1,17 @@
 # Lamp hackathon
 
-For teams building for the Autonomous Lamp without a lamp: the simulator on your computer stands in
-for it. The generic kit is in [the SDK start page](../../sdk/README.md); this page is the lamp's
-quick card, the relay key, and the organisers' checklist.
+**Lamp at Work** · online, free, worldwide · 17 December to 3 January (PST).
 
-## Teams: quick card
+Build something for the Autonomous Lamp that helps at work: a skill or an app. No lamp is needed:
+you build and test on the simulator on your own computer (macOS or Linux, Python 3.10+), and watch
+the lamp move and light in 3D in your browser. Submit by 3 January, 11:59 pm PST; the most-loved
+entry wins a real Lamp (likes on its post on X and stars on its GitHub repository). The starter kit
+and the rules come by email on 17 December.
+
+This page is the lamp's: the first steps, the step-by-step lessons, a quick card, the relay key and
+ideas to build. The generic kit is [the SDK start page](../../sdk/README.md).
+
+## First steps
 
 **Set up.** Python 3.10+, macOS or Linux. In a new virtual environment
 ([Python setup](../../sdk/guide/python-setup.md)):
@@ -36,6 +43,45 @@ pai mirror
 The simulator plays the lamp: it speaks into its log, moves in Mirror, takes light requests and
 runs your programs; its think answers are samples. Play the room yourself, for example
 `pai pub room/presence '{"someone": false}' --latest`. Nothing here needs a lamp.
+
+## Step by step
+
+The start page's lessons, each about 5 minutes, all on the simulator:
+
+**Part 1: CLI** (no code, the `pai` command):
+[at a glance](../../sdk/guide/tutorials/cli/01-at-a-glance.md) ·
+[topics](../../sdk/guide/tutorials/cli/02-topics.md) ·
+[services](../../sdk/guide/tutorials/cli/03-services.md) ·
+[your topic](../../sdk/guide/tutorials/cli/04-your-topic.md) ·
+[move and light](../../sdk/guide/tutorials/cli/05-move-and-light.md) ·
+[think fast](../../sdk/guide/tutorials/cli/06-think-fast.md) ·
+[think slow](../../sdk/guide/tutorials/cli/07-think-slow.md) ·
+[Mirror](../../sdk/guide/tutorials/cli/08-mirror.md).
+
+**Part 2: Physical Skills** (two small files, no code; they run on the
+[full virtual lamp](#the-relay-key-the-full-virtual-lamp-with-a-real-voice-and-agent), not on `pai sim`):
+[on your robot](../../sdk/guide/tutorials/skills/01-on-your-lamp.md) ·
+[your first Physical Skill](../../sdk/guide/tutorials/skills/02-first-skill.md) ·
+[proactive skills](../../sdk/guide/tutorials/skills/03-proactive-skills.md) ·
+[celebrate](../../sdk/guide/tutorials/skills/04-celebrate.md) ·
+[goodnight](../../sdk/guide/tutorials/skills/05-goodnight.md) ·
+[plan my evening](../../sdk/guide/tutorials/skills/06-plan-my-evening.md).
+
+**Part 3: Code your robot** (Python):
+[connect](../../sdk/guide/tutorials/01-connect.md) ·
+[topics](../../sdk/guide/tutorials/02-topics.md) ·
+[services](../../sdk/guide/tutorials/03-services.md) ·
+[publish](../../sdk/guide/tutorials/04-publish.md) ·
+[a reflex](../../sdk/guide/tutorials/05-reflex.md) ·
+[a move](../../sdk/guide/tutorials/06-move.md) ·
+[camera and microphone](../../sdk/guide/tutorials/07-camera-and-mic.md) ·
+[think fast](../../sdk/guide/tutorials/08-think-fast.md) ·
+[think slow](../../sdk/guide/tutorials/09-think-slow.md).
+
+**Part 4: Full programs** to start from: [showcase](../../sdk/examples/showcase/) and
+[examples](../../sdk/examples/).
+
+## Quick card
 
 **Ten calls.** Put one row inside the connection below, indented four spaces, save as `team.py`
 and run `python team.py`. One row at a time.
@@ -143,3 +189,17 @@ can be revoked when the hackathon ends.
 
 Known limits: the simulator runs no apps (only programs; apps run on the Python fake lamp); there is
 no JavaScript package on npm yet; nothing here moves a real lamp.
+
+## Ideas to build
+
+From the hackathon page, for the theme **Lamp at Work**:
+
+- **Skills** (no code, on the full virtual lamp): *Build light* (tests pass: a happy wiggle; the build
+  breaks: a sad droop) · *Rubber duck* (asks the question you missed) · *Inbox nudge* · *Review ping* ·
+  *Standup host* · *Ticket triage*.
+- **Apps and programs**: *Meeting sidekick* (glows orange five minutes before a call; the ring has no
+  amber) · *Do not disturb* · *Focus timer* · *Talk coach* · *Demo buddy* · *Desk greeter* · *Day recap* ·
+  *Agent watcher* (reads out a coding agent's summary).
+- **Your own.** More in [20 things to build](../../sdk/guide/ideas.md).
+
+A program deploys to `pai sim` with `pai deploy`; an app runs on the Python fake lamp for now.
