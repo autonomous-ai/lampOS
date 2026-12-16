@@ -1758,6 +1758,13 @@ source IDs and an optional `supersedes` ID. Its date is the newest timestamp
 among its cited journal exchanges, not the time inference finished. It
 may supersede only a still-current observation of the same category that
 was included in the prepared input and is no newer than its evidence.
+A `supersedes` naming a supplied observation of another category loses
+only that link (`tidy::supersedes_another_category`): the observation is
+kept, the old one stays current (nightly settle only retires nightly `fact`/`profile`
+items and kept entries, never an observation), the job's other proposals are kept, and
+the log counts the links dropped, never their words (#10078's row, 13 Dec:
+one such link refused the whole job). Any other invalid supersession still
+refuses the job.
 Both versions remain stored; normal search and new notes exclude the old
 version. `history:true` exposes it for inspection. The pass does not
 overwrite or delete evidence. A model's choice of category and correction
