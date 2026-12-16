@@ -5419,8 +5419,25 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   khi chưa xong, và harness trống được đóng như một việc của đèn đã báo
   (`close_due`). Không thử lại, không chuyển sang Hermes (quy tắc của lead).
   Việc đã được hỏi, đã trả lời hoặc đã dùng công cụ trước giới hạn, việc từ
-  lần khởi động trước, phiên của chính người dùng, Hermes và các agent trên
-  máy tính đều như trước.
+  lần khởi động trước, và phiên của chính người dùng (joined) đều như trước.
+- **Mọi agent khác cũng vậy** (#560): Hermes trên đèn và các agent trên máy
+  tính (Claude Code, Codex, OpenCode, Devin, ...; Gemini không phải engine
+  giao việc) theo cùng cách, với giới hạn `START_WINDOW_MS` (15 phút)
+  (`begin_within`): việc đã nhận mà agent chưa bao giờ bắt đầu được báo một
+  lần là đã dừng. Giới hạn này được dùng lại như một mức rộng rãi, không
+  phải số đo: đó là thời gian đèn tìm một lần bắt đầu bị quá giờ. Harness
+  trên máy tính không bị đóng vì việc này. Watch không giữ lần đọc nào chưa
+  xong, nên bản `failed` được giữ này là đường duy nhất để việc đó tới giọng
+  nói. Chưa được xử lý, như trước: máy tính đọc `offline` vẫn được chờ (P2
+  của Twelve trên #8666), và agent đã bắt đầu (đã được hỏi) rồi rảnh mà
+  không trả lời vẫn được theo dõi. Việc nói ra cho agent mặc định của đèn
+  là việc joined, nên quy tắc này không áp dụng: đường trực tiếp kết thúc
+  lượt im lặng là `failed` sau `direct::STUCK_AFTER`, và pane one-session
+  được thay khi bị kẹt (#7906). Test:
+  `hermes_never_begun_past_the_start_window_is_failed` và
+  `a_computers_agent_never_begun_past_the_start_window_is_failed_and_told`
+  (`engine.rs`), và test của giọng nói
+  `work_whose_agent_never_answers_after_it_was_accepted_is_told`.
 - **Run đã mất: báo và kết thúc** (họ hàng của #8601, việc 85 trên
   lamp-ee17 đọc `working` 3,75 giờ qua nhiều lần khởi động lại, giữ chân
   mọi lần giao việc sau): một việc mà các lần đọc thấy run của agent đã mất
@@ -6869,6 +6886,50 @@ Fixture `crates/tasks/tests/fixtures/openclaw-session-research.jsonl` có
 mỗi dòng là một `event_json`, mọi chữ đều là chữ bịa ra. Test nạp nó vào một
 database SQLite có các bảng của OpenClaw. Đây là bản tạm (placeholder) cho
 tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
+
+## Dữ liệu của brain trên bus (#10724, bước 1-2)
+
+Với `pai-tasks serve --progress` (bật trong unit sản phẩm), như
+`tasks/status`, có thêm hai topic mang dữ liệu của brain, chỉ có id, số và
+tên trong danh sách cố định, không bao giờ có lời của việc, của câu trả lời
+hay của lỗi gateway (quyết định của Lead trên #10724: không có lời trên
+topic của brain):
+
+- **`tasks/engines`** (`TaskEngines`, latest, bước 1): engine được chọn
+  (`default`, agent mặc định của đèn lúc này: lựa chọn của chủ trong app,
+  nếu không thì của bản build, như lần đọc gần nhất; vắng cho đến khi đọc được) và, với mỗi engine có
+  phiên trực tiếp trong pai-tasks (OpenClaw, Hermes, Codex, Claude Code,
+  theo thứ tự đó, chỉ những engine đã dựng phiên), sức khoẻ và độ sẵn sàng:
+  `ready`, và khi chưa sẵn sàng thì `why` (`not_ready`, `refused`, `lost`,
+  `timed_out`, `busy`, `resetting`, `other`: `pai_agent_gateway::Error`
+  của phiên thành một mã, `direct::not_ready_code`) và `since_unix_ms` (lúc bắt
+  đầu đổi agent, lúc thấy chưa sẵn sàng, hoặc lúc bắt đầu reset); cả hai
+  vắng trước lần nhìn đầu tiên. Đang đổi agent thì đọc là chưa sẵn sàng. Vòng
+  chính của pai-tasks đọc mỗi 250 ms (`ENGINES_LOOK_EVERY`,
+  `direct::engines_now`: trạng thái phiên trong bộ nhớ, và agent mặc định
+  như lần nhìn đổi agent đọc gần nhất, mỗi giây; không đọc file nào) và chỉ publish khi có thay đổi: một giá trị lúc
+  khởi động, rồi một cho mỗi thay đổi.
+- **`brain/events`** (`BrainEvent`, event, bước 2): với mỗi việc trong
+  store có revision thay đổi (trạng thái giao việc đổi, một kết quả được
+  giữ, hoặc bất cứ gì khác của nó đổi), một message: store, số của việc,
+  engine, revision của store lúc nó đổi, trạng thái giao việc (`prepared`
+  … `invalidated`) và kết quả mới nhất được giữ (`observation`,
+  `AgentState` của agent trong đó, và kích thước câu trả lời theo byte).
+  Mọi việc lúc pai-tasks khởi động, rồi một lần cho mỗi thay đổi
+  (`publish_brain_events`; cái publish lỗi được thử lại sau ít nhất 250 ms,
+  `ENGINES_LOOK_EVERY`). Giọng
+  nói đọc tin của nó ngay khi nhận mỗi message, thay cho lần đọc mỗi 10 giây
+  khi topic đang live (có publisher sống và subscription của giọng nói đang
+  đọc, nhìn mỗi giây); sau một lần đọc như vậy (hoặc lần đọc đầu tiên), nó còn đọc ở mỗi lượt 10 giây
+  trong 30 giây (`EVENT_FOLLOW`), để đọc lại một lần đọc bị lỗi hoặc một
+  thay đổi chạy đua với nó. Không có việc nào thay đổi thì không đọc gì.
+  Một message bus làm rơi của subscription này cũng đánh thức lần đọc.
+  Publisher mất (pai-tasks dừng hoặc đang khởi động lại) thì giọng nói đọc
+  ngay và quay lại đọc mỗi 10 giây. Lời vẫn nằm trên socket của phần tasks.
+- **Không kỹ năng nào được đọc:** cả hai topic nằm trong `NEVER_READ` của
+  `pai-skills` ([skills_vi.md](skills_vi.md)). Các engine và việc giao cho
+  chúng là trạng thái brain của chủ, và kỹ năng nào có lần chạy giao việc cho
+  brain sẽ bị chính lần giao việc và kết quả của nó trên `brain/events` đánh thức.
 
 ## Việc từ kit và lời báo của sản phẩm (#9419, TEAM-2)
 

@@ -1,19 +1,21 @@
 # Any language: the bridge's wire
 
-Python has the library. Any other language talks to the lamp's bridge itself: one WebSocket,
-JSON messages. This page is all of it. A whole program: [hello.mjs](../examples/hello.mjs), in
-Node 22 or newer with no packages. From `dev`, use your lamp's name, or
-`127.0.0.1:8765` for the [virtual lamp](../../os/docs/simulator-lamp.md):
+Use the [JavaScript kit](../js/README.md) or [Python kit](../python/README.md) to let the library
+handle the connection. To see the WebSocket messages directly, run the standalone
+[hello.mjs](../examples/hello.mjs) with Node 22 or newer. It needs no npm packages.
+
+From the repository’s `sdk/` directory, set `ROBOT` to your robot’s address
+or use the `export ROBOT=…` line printed by `pai sim`. Here the simulator uses port 8765.
 
 ```sh
-export ROBOT=lamp-1a2b.local
+export ROBOT=127.0.0.1:8765
 node examples/hello.mjs
 ```
 
-It prints:
+The simulator prints these results. The lists are shortened.
 
 ```text
-topics: air/state body/gesture body/joint_states …
+topics: account/state actions/coverage … body/gesture body/joint_states …
 services: actions/call actions/tools … voice/say
 room/presence: {"someone":true,"nobody_s":0,"by":"face"}
 voice/say: {"outcome":"spoken"}
@@ -27,7 +29,7 @@ demo/hello: {"text":"hi","from":"node"}
 
 ## Connect
 
-Open `ws://<lamp>:8765` (the virtual lamp: `ws://127.0.0.1:8765`) and ask for the subprotocol `foxglove.websocket.v1`. It is
+Open `ws://<robot>:8765` (the virtual lamp: `ws://127.0.0.1:8765`) and ask for the subprotocol `foxglove.websocket.v1`. It is
 [Foxglove's WebSocket protocol](https://github.com/foxglove/ws-protocol/blob/main/docs/spec.md),
 so a Foxglove client library for your language works too. The bridge starts after setup.
 Anyone on the robot's network can connect without a password or approval.

@@ -7803,15 +7803,8 @@ câu khác) trước khi lời gọi tới pai-skills, không gọi mô hình l�
   stretch break reminders" chỉ là stretch, không thêm Comfort break);
   sit-back: "sit back", "lean"; posture: "posture", "slouch"; wind-down:
   "wind down", "bedtime", "evening"; meal: "meal", "eat", "food", "lunch",
-  "dinner"; focus: "focus") đứng ngay trước "nudge", "reminder" hay "one", hoặc (từ
-  kit-10682 lượt 1, #10682: "the posture hints" và "the break suggestions"
-  đã dừng cả tám) "hint", "suggestion", "tip", "prompt" hay "alert"
-  (số ít hay số nhiều, `NOUNS`; giới hạn đã biết: cảnh báo của ứng dụng
-  khác mang từ của một loại, "mute the stand-up alerts from slack", "stop
-  the dinner alerts from doordash", "turn off the focus alerts", được đọc
-  là loại đó; việc này chỉ thu hẹp một lần dừng `wellbeing_nudges` mô hình
-  đã gọi, nên tác hại nhỏ, và `another_apps_alerts_name_no_kind` chỉ phủ
-  cảnh báo không có từ chỉ loại), hoặc trước từ của một loại khác như vậy,
+  "dinner"; focus: "focus") đứng ngay trước "nudge", "reminder" hay "one"
+  (số ít hay số nhiều, `NOUNS`), hoặc trước từ của một loại khác như vậy,
   sau "and" hay "or" ("the water and eye nudges", danh sách cả hai,
   `["water","eyes"]`). Chỉ các loại hàm có, trọn từ, không phân biệt hoa
   thường. Cho `kind` đó, bỏ `all`. Từ chỉ loại ở chỗ khác không gọi tên gì
@@ -8053,8 +8046,11 @@ và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `pai-seen` sẽ phát c
 ([cloud.md](../cloud.md)). Riêng `tasks/step` (các bước của agent),
 `voice/decision` (các tool mà một lượt nói đã gọi), `robot/did` (đèn đã làm gì
 và vì sao, #7757) và `voice/exchange` (trao đổi của một lượt với model: các
-tool theo thứ tự gọi và thời gian từng chặng, #9211) nằm trong `NEVER_READ`
-(#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong bốn chủ đề
+tool theo thứ tự gọi và thời gian từng chặng, #9211), `brain/events` và
+`tasks/engines` (việc giao cho brain và độ sẵn sàng của các engine, trạng
+thái brain của chủ; kỹ năng có lần chạy giao việc sẽ bị chính nó đánh thức,
+#10724) nằm trong `NEVER_READ`
+(#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong sáu chủ đề
 này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
 chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao

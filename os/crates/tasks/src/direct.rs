@@ -728,6 +728,9 @@ struct Inner {
     ready: bool,
     not_ready_since: Option<Instant>,
     not_ready_why: String,
+    /// [`Self::not_ready_why`] as a code from a fixed list, for
+    /// `tasks/engines` ([`Direct::readiness`], #10724).
+    not_ready_code: Option<pai_msgs::EngineNotReady>,
     told_getting_ready: bool,
     /// Waiters on readiness now (`Direct::wait_ready`).
     waiting_ready: u32,
@@ -998,6 +1001,38 @@ impl Direct {
         self.lock().switch_since.is_some()
     }
 
+    /// This engine's health and readiness for `tasks/engines` (#10724):
+    /// ready, or why not and since when. A reset of the kept session
+    /// running is not ready ([`RESETTING_WHY`]): no turn is sent until it
+    /// ends. Never the gateway's words: a code from a fixed list.
+    pub fn readiness(&self) -> pai_msgs::EngineReadiness {
+        let inner = self.lock();
+        let (ready, why, since) = match inner.resetting_since {
+            Some(since) => (
+                false,
+                Some(pai_msgs::EngineNotReady::Resetting),
+                Some(since),
+            ),
+            None if inner.ready && inner.switch_since.is_none() => (true, None, None),
+            // Before its first look (a waiter may have set the time): no
+            // why, so no since either.
+            None => (
+                false,
+                inner.not_ready_code,
+                inner
+                    .switch_since
+                    .or(inner.not_ready_since)
+                    .filter(|_| inner.not_ready_code.is_some()),
+            ),
+        };
+        pai_msgs::EngineReadiness {
+            engine: self.engine.bus_name(),
+            ready,
+            why,
+            since_unix_ms: since.and_then(wall_ms),
+        }
+    }
+
     /// Whether this session's gateway is not serving now, for the app
     /// (#9210, [`gateway_said`]): `None` while it answers ready and no
     /// switch is under way; else `Some` of since when, the switch's start
@@ -1028,6 +1063,7 @@ impl Direct {
             "{}'s gateway is starting after the agent switch",
             label(self.engine)
         );
+        inner.not_ready_code = Some(pai_msgs::EngineNotReady::NotReady);
         inner.switch_since = Some(Instant::now());
         drop(inner);
         self.changed.notify_all();
@@ -1423,6 +1459,7 @@ impl Direct {
         inner.ready = false;
         inner.not_ready_since.get_or_insert_with(Instant::now);
         inner.not_ready_why = error.to_string();
+        inner.not_ready_code = Some(not_ready_code(error));
         let waiting = inner.waiting();
         let tell = self.tell_due(&mut inner);
         drop(inner);
@@ -2900,6 +2937,20 @@ fn last_default_swap(now: Option<EngineKind>) -> Option<Option<EngineKind>> {
         .replace(now)
 }
 
+/// The default [`switch_check`] last saw, without reading it again.
+#[cfg(not(test))]
+fn last_default() -> Option<EngineKind> {
+    LAST_DEFAULT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .flatten()
+}
+
+#[cfg(test)]
+fn last_default() -> Option<EngineKind> {
+    TEST_LAST_DEFAULT.with(std::cell::Cell::get).flatten()
+}
+
 #[cfg(test)]
 thread_local! {
     /// A test's last default seen by [`switch_check`], on its thread only.
@@ -3016,6 +3067,30 @@ fn wall_ms(at: Instant) -> Option<u64> {
         None => wall.checked_sub(mono.duration_since(at))?,
     };
     unix_ms(wall)
+}
+
+/// The lamp's own engines now, for `tasks/engines` (#10724 step 1): the
+/// engine choice (the lamp's default agent as [`switch_check`] last read
+/// it, each [`SWITCH_LOOK_EVERY`]: no file is read here) and each direct
+/// session's health and readiness ([`Direct::readiness`], in memory).
+pub fn engines_now() -> pai_msgs::TaskEngines {
+    pai_msgs::TaskEngines {
+        default: last_default().map(EngineKind::bus_name),
+        engines: lamps().iter().map(|direct| direct.readiness()).collect(),
+    }
+}
+
+/// A gateway's error as a code from a fixed list, never its words.
+fn not_ready_code(error: &Error) -> pai_msgs::EngineNotReady {
+    use pai_msgs::EngineNotReady as Why;
+    match error {
+        Error::NotReady(_) => Why::NotReady,
+        Error::Refused(_) => Why::Refused,
+        Error::Lost(_) => Why::Lost,
+        Error::TimedOut => Why::TimedOut,
+        Error::Busy(_) => Why::Busy,
+        Error::UnknownRun(_) | Error::Unsupported(_) => Why::Other,
+    }
 }
 
 /// Whether `engine` is the lamp's default now, or none is read.
