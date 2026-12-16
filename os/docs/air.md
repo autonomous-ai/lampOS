@@ -1,5 +1,7 @@
 # Air: the air sensor
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 `pai-air` (`crates/air`) reads the lamp's Sensirion SEN63C every five
 seconds and says on the bus what the air is like. It decides nothing. With
 it stopped the lamp runs on as before.

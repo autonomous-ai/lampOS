@@ -1,5 +1,7 @@
 # The same voice (#829)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Whether two things said to the lamp are the same voice. The question
 comes from two people at the lamp: when B follows up on A's question
 ("And what about tomorrow?"), or A and B go on talking to each other after
@@ -341,7 +343,7 @@ speakers, both judged right.)
   false "another voice" held one line; now it holds every unnamed line
   after it until the lamp speaks. **So before `PAI_SAME_VOICE_MODEL`
   goes on anywhere for the conversation** (not for the services alone,
-  `LAMP_SAME_VOICE_FOR=services`), #829's battery on lamp-4ace gets a TV line and a
+  `PAI_SAME_VOICE_FOR=services`), #829's battery on lamp-4ace gets a TV line and a
   raised-voice line between a call and its follow-up. If those end the
   conversation, the fallback is to end it only when the other voice was
   near the lamp (`set_near`) or a second face is in view.

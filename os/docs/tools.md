@@ -201,7 +201,7 @@ same way, at the same session open and within the same deadline:
 
 Until 19 Oct they were in `<dir>/skills`, inside the executive's folder,
 which systemd removes at each restart of `pai-actions`: the voice then had
-no skill functions until `lamp-skills` restarted (lamp-4ace, 04:33). That
+no skill functions until `pai-skills` restarted (lamp-4ace, 04:33). That
 folder is still read and called after `<skills>` for one release, so a
 voice and skills from different builds still meet, but only while
 `<skills>` has no socket: after the update, until actions restarts, it
@@ -833,7 +833,7 @@ Off unless set; with it off both are as above.
 
 **Another place's time** (#1547), with `PAI_TIME_PLACES=on` as well (the
 worker's `--time-places`, right after `--clock`; nothing without
-`LAMP_CLOCK`). On lamp-4ace on 18 October at 16:40, in the same-voice A/B,
+`PAI_CLOCK`). On lamp-4ace on 18 October at 16:40, in the same-voice A/B,
 "Hey Lamp, what time is it in London right now?" got "It's twenty to five
 in the afternoon in London.": the lamp's own time, in Ho Chi Minh City,
 said as London's (London was at 10:40). The model knew only the lamp's
@@ -846,7 +846,7 @@ time, from its opening note, and nothing said whose it was.
   taken only there or as `UTC`: the folder's top-level `EST`, `MST` and
   `HST` have no summer time, so "EST" for the East Coast would be an hour
   off New York's half the year (the reviewer on #1552). The zone file is read from
-  `/usr/share/zoneinfo` and read by `lamp-local-time`, as every part
+  `/usr/share/zoneinfo` and read by `pai-local-time`, as every part
   reads the lamp's own zone (#820). Only
   `[A-Za-z0-9_+/-]` is taken, with no `..`, no `//` and no leading or
   trailing `/`, and the file must be a zone file. A slim zone file, which
@@ -889,9 +889,9 @@ time, from its opening note, and nothing said whose it was.
   in the call the model already made for a question about the time. Not
   yet timed on the lamp; the check below measures first audio with and
   without it.
-- **Beside `lamp-local-time`** (#820, #1380), which resolves zone names with
+- **Beside `pai-local-time`** (#820, #1380), which resolves zone names with
   a zone database of its own: the voice reads the system's zone files, and
-  `lamp-local-time`'s `offset_seconds_in` works out a slim file's closing
+  `pai-local-time`'s `offset_seconds_in` works out a slim file's closing
   rule (`local_time::offset_at`). Jarvis's 64
   moments across 2026's changes (London, New York, Sydney, Lord Howe,
   Kathmandu; fat and slim files) match Python's `zoneinfo`, but the two can

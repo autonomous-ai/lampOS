@@ -695,7 +695,7 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   stale renewal with nothing fresh behind it; the 250 ms lease still ends it
   when the coordinator stops renewing.
 - **A worker's full control socket on an authority renewal (#8204).** On
-  lamp-06c1 (stock 15322, a frozen lamp-memory) a one-face forget's two
+  lamp-06c1 (stock 15322, a frozen pai-memory) a one-face forget's two
   listings waited up to 1.5 s each (`tools::ASK_DEADLINE`) on the second
   worker's only runtime thread, so its control loop read nothing. The
   coordinator's 20 ms renewals filled its socket, the send returned

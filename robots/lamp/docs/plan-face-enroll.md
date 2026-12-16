@@ -1,5 +1,7 @@
 # Plan: Face Enroll via Telegram Chat
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 **Status: IMPLEMENTED** (2026-04)
 
 ## Context

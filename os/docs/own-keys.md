@@ -1,5 +1,7 @@
 # A person's own keys (#2094, built, on in the product since #8367)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Product lamps answer through the Autonomous relay and hold no provider key of
 the company's (the lead on #1711, 20 Oct 07:34). A person may bring their
 own instead, as in V1: a **DeepSeek** endpoint and key for the text model,
@@ -50,7 +52,7 @@ there.
   refused (the reviewer's P3 1 on #2167). Any other peer is refused before
   its line is read (Third's P2 on #2094). Peer credentials are read on
   Linux only.
-- **What the check can't stop:** a `lampos` process that can attach to
+- **What the check can't stop:** a `pai` process that can attach to
   `pai-cloud` (same user, with `kernel.yama.ptrace_scope` at 0) can make
   it ask. The check holds against a part that connects itself, not against
   one that controls `pai-cloud`.
@@ -242,7 +244,7 @@ The person's own ElevenLabs API key and voice ID, set from the app on the
 same `keys.*` path, speak the lamp's live speech in their voice. Agreed on
 #8367 (Mobile 12:02, the first builder 12:03 and 12:18) on #8362's
 contract (the first builder 11:44, Mobile 11:46). The same switch,
-`LAMP_OWN_KEYS`, and nothing new with it off. Run on lamp-52e6 through the
+`PAI_OWN_KEYS`, and nothing new with it off. Run on lamp-52e6 through the
 relay (#8394's row, ROW 7116296452); not yet against ElevenLabs' own
 service.
 
@@ -438,7 +440,7 @@ yet run on a lamp.
   file 0600, which only pai-voice loads (`LoadCredential=own:`), as
   `own_gemini_voice.key` and `own_gemini_voice.voice`. No other unit names
   the folder, so neither the agent runtimes nor any other part running as
-  `lampos` can read the key (the first builder's rule on #7814; test
+  `pai` can read the key (the first builder's rule on #7814; test
   `the_own_voice_keys_are_read_by_the_voice_alone`). Never in a reply, an
   error, a journal line or a report.
 - **The check:** one request, at most 5 s, no redirect followed:
@@ -895,7 +897,7 @@ person's own model too, through pai-cloud's forwarder (docs/cloud.md,
   back is refused`.
 - **Who can read the key:** pai-cloud's credentials are readable by its
   user, `pai`, as the relay's key is. The agent runtimes run as
-  `lampos` too, so they can read the person's model key, as they can read
+  `pai` too, so they can read the person's model key, as they can read
   the relay's key today.
 
 ## The agent's tool check (#8735, PR2: setup side)

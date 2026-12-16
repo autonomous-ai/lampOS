@@ -7,7 +7,7 @@ You can read and drive your own lamp from a program on your computer: light it, 
 - **Pairing a computer with your lamp.** The owner turns developer access on in the Autonomous app, then pairs a computer once with a code, choosing what it may do. The computer then connects to the lamp on your home network. The owner can revoke it at any time. The person always wins: a hand on the lamp's head, "stop", the privacy switch, or a conversation takes control back from your program ([develop.md](../develop.md), "What takes control back").
 - **The SDK.** Python (`pai`) and JavaScript (`pai`), the same calls in both: events (`person.arrived`, `phrase.heard`, `touch`...), state (`get`), and actions (`light`, `say`, `gesture`, `express`, `sound`...). Each needs a grant the owner gave. See [the SDK map](../../../sdk/README.md) for every call and its status.
 - **A fake lamp** on your own computer, so you can try everything with no lamp.
-- **Also there:** `lamp-mcp`, to let an agent drive the lamp ([sdk/mcp](../../../sdk/mcp/README.md)), and skills you push to the lamp ([develop.md](../develop.md), part 5).
+- **Also there:** `pai-mcp`, to let an agent drive the lamp ([sdk/mcp](../../../sdk/mcp/README.md)), and skills you push to the lamp ([develop.md](../develop.md), part 5).
 
 What your program never gets: camera frames or audio unless the owner grants `camera` or `microphone` and the lamp isn't private, face prints, names, or the words around a phrase it listens for.
 
@@ -119,7 +119,7 @@ The SDK checks the lamp's certificate against the pin before it sends anything, 
 
 ## Where next
 
-- [develop.md](../develop.md): events, state, leases, `lamp-mcp`, skills.
+- [develop.md](../develop.md): events, state, leases, `pai-mcp`, skills.
 - [The SDK map](../../../sdk/README.md): every capability, its call in each SDK, its status, whether it was validated on a lamp.
 - [control.md](../control.md): the protocol.
 - [JavaScript](../../../sdk/js/README.md)

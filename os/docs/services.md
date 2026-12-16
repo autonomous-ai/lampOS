@@ -1,5 +1,7 @@
 # Connectors: a person's services on the lamp (Queue #4710, built, off unless set)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 A person links their own accounts in the app, as in V1: Gmail (and on a
 Lamp 2 a send-only Google sign-in for it), Google Calendar and Drive, Figma, GitHub, Linear, Asana, Ahrefs and a
 Facebook Page, V1's MCP services, Slack, monday.com, HubSpot and
@@ -130,8 +132,8 @@ connected apps.
 |---|---|---|
 | `PAI_SERVICES=on` | `pai-cloud` (with `PAI_CLOUD=on`), `pai-voice` and `pai-services` | `pai-cloud` answers the app's `connector.*` and `services.list` with V1's "not on this lamp: <kind>" and puts nothing in `can`; the voice declares none of the three functions and routes none; `pai-services` opens no socket and exits |
 | `PAI_SERVICES_TOLD=on` (#5523) | `pai-voice`'s two routes, with `PAI_SERVICES=on` | The owner's line is told nothing of what is linked: the model knows only the three functions and asks `services_connected` when it thinks to ("The voice is told what is linked", below) |
-| `PAI_SKILL_WRITES=on` (#6066; on in the product's four units since 11 Nov) | `pai-services`, `pai-skills` (and its `lamp-skills-manage@` helper) and `pai-voice` | A made skill writes to no service: a skill with a `write` step or a `"write"` permission does not load, `pai-services` refuses `skill_write` and `skill_write_approve`, and the voice makes none ("I can't do that yet: sending or writing on its own") nor takes a yes ("A made skill's write", below) |
-| `PAI_SKILL_READS=on` (on in the product's four units) | `pai-services`, `pai-skills` (and its `lamp-skills-manage@` helper) and `pai-voice` | A made skill reaches no service: `pai-services` refuses `pai-skills` on its tools socket, a skill's `read` step does nothing at its run ("not made: PAI_SKILL_READS is not on"), and the making model is told to answer a request for a skill naming a service with `cannot:` ("A made skill's read", below) |
+| `PAI_SKILL_WRITES=on` (#6066; on in the product's four units since 11 Nov) | `pai-services`, `pai-skills` (and its `pai-skills-manage@` helper) and `pai-voice` | A made skill writes to no service: a skill with a `write` step or a `"write"` permission does not load, `pai-services` refuses `skill_write` and `skill_write_approve`, and the voice makes none ("I can't do that yet: sending or writing on its own") nor takes a yes ("A made skill's write", below) |
+| `PAI_SKILL_READS=on` (on in the product's four units) | `pai-services`, `pai-skills` (and its `pai-skills-manage@` helper) and `pai-voice` | A made skill reaches no service: `pai-services` refuses `pai-skills` on its tools socket, a skill's `read` step does nothing at its run ("not made: PAI_SKILL_READS is not on"), and the making model is told to answer a request for a skill naming a service with `cannot:` ("A made skill's read", below) |
 | `pai-services --run-calls` (the linked-service memory plan, slice 4; in `pai-services.service` since 19 Nov) | `pai-services` | No skill run's calls are kept and the voice's `run_calls_since` is refused ("The last 64 calls across all runs kept", below) |
 | `PAI_SERVICE_READ_IDS_KEPT=on` (tracker row C132; on in the product's pai-voice unit, beside #6410) | `pai-voice`'s second route, with `PAI_SERVICES=on` | A calendar read keeps nothing: a move or cancel of an event from an earlier conversation reads in each request and is refused by the after-read rule there ("After a read", below) |
 
@@ -151,7 +153,7 @@ does: systemd fails a unit whose `LoadCredential=` file is missing, and on
 lamp-75c9, a dev lamp never set up from the app, it failed in a loop on
 4 Nov. Without them it is skipped and stays inactive. The product's three
 units, `pai-services.service`, `pai-cloud.service` and
-`lamp-voice.service`, each set `LAMP_SERVICES=on`: read on lamp-9adf on
+`pai-voice.service`, each set `PAI_SERVICES=on`: read on lamp-9adf on
 build 9928's own binaries on 4 Nov. A drop-in setting `PAI_SERVICES=off`
 turns them off. Since 4 November `pai-voice.service` sets
 `PAI_SAME_VOICE_MODEL` (CAM++, pinned in `deploy/product/models.json`) with
@@ -174,7 +176,7 @@ switch, and the voice then declares no services' functions.
 | Part | Runs as | What it does here |
 |---|---|---|
 | `pai-services` (`crates/services`, package and binary `pai-services`) | root with no capability (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, network allowed, the system read-only but its two folders, the kernel, clock, hostname and control groups protected, no namespaces, realtime, set-id or write-and-execute memory, system calls held to `@system-service` less `@privileged` and `@resources` (`setrlimit` and `prlimit64` back, for the PDF reader's memory cap) | Keeps the tokens; makes every call to a service; holds a prepared write for its "send" |
-| `pai-cloud` (`crates/cloud/src/services.rs`) | `lampos` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
+| `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Declares the three functions to the model and holds the send gate |
 
 `pai-services` has two doors under `/run/pai-services`
@@ -1850,7 +1852,7 @@ The read half of proposal #5288: a made skill may read one of the owner's
 linked services, any that has something to read, when the owner is alone
 with the lamp. It never writes. All of it is off unless
 `PAI_SKILL_READS=on` (exactly `on`) is in the environment of
-`pai-services`, `pai-skills`, `lamp-skills-manage@` and `pai-voice`; all
+`pai-services`, `pai-skills`, `pai-skills-manage@` and `pai-voice`; all
 four product units set it since 5 Nov (`lamp-update`'s install test
 `the_product_lets_a_made_skill_read_a_linked_service`), and a drop-in with
 `PAI_SKILL_READS=off` on each turns it off.
@@ -1932,7 +1934,7 @@ none). A query of search words with an order in it ("budget sorted by
 date") is left out whole, so such a skill reads wider, any latest file or
 mail, under the same permission. pai-skills says so in the journal once a
 skill when it first loads it, by the skill's name. Refused at load, it stranded the lamp: build 10300's round
-on lamp-9adf (5 Nov) would not switch, as its lamp-skills would not load
+on lamp-9adf (5 Nov) would not switch, as its pai-skills would not load
 a skill made there before the check. A made skill's brief gives Drive's step whole and says so
 (`made_skill::DRIVE_READ`): the step, then "no other key" and why, in
 words that name no key. On 10300 its note in brackets right after the
@@ -2112,7 +2114,7 @@ runtime half is `pai_services::skill_writes` and
 `pai_skills::service_write`; the voice's make, say-back, yes and "I
 sent …" are below ("The voice's side").
 All of it is off unless `PAI_SKILL_WRITES=on` (exactly `on`) is in the
-environment of `pai-services`, `pai-skills` and `lamp-skills-manage@`,
+environment of `pai-services`, `pai-skills` and `pai-skills-manage@`,
 which loads a skill as it installs it, and of `pai-voice`, which passes
 it to both its routes. The four product units set it on since 11 Nov
 (the owner's ask, so the testers can try #6142 and #6066); a drop-in with
@@ -2208,7 +2210,7 @@ yes didn't cover public.
 `PAI_SKILL_READS` or `PAI_SKILL_WRITES` is on, and then only
 `service_read` (with reads on) or `skill_write` (with writes on). Any other
 name gets "a skill may only read a linked service or make its approved
-write". Any other cgroup (`lamp-skills-manage@`, `pai-cloud`, a login
+write". Any other cgroup (`pai-skills-manage@`, `pai-cloud`, a login
 shell) is refused at the door (`Services::skill_caller`). The run's line is
 `{"op":"call","name":"skill_write","args":{"skill","write"}}`.
 
@@ -2725,9 +2727,9 @@ never through an open socket.
   uneven indent) is the person's and is kept byte for byte, on or off (on,
   without the lamp's entry), and never stops the rest of the merge, so the
   provider lines are still written. Set the switch alike in pai-tasks,
-  pai-skills, lamp-skills-manage@, pai-voice and pai-control: pai-voice
+  pai-skills, pai-skills-manage@, pai-voice and pai-control: pai-voice
   makes a connector skill as a `do.task` ([skills.md](skills.md)),
-  pai-skills and lamp-skills-manage@ take its service grants as they load
+  pai-skills and pai-skills-manage@ take its service grants as they load
   and put it on, and pai-control keeps them in the yes and the token.
   All five product units set `PAI_AGENT_SERVICES=on` since 13 Nov (the
   owner's ask, test
@@ -3028,7 +3030,7 @@ the store's side in [memory-days](memory-days.md)):
 - **Off**, nothing is kept or written, and the receipts are kept exactly as
   before.
 
-### Records told (`LAMP_SERVICE_RECORDS_TOLD`, off unless set; on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, then off again the same night: with the records told, lamp-9adf spoke a read-back and said a move and a mail were done with no `service_write`; on again 12 Nov, its cause fixed by #6453 and its lamp-06c1 rows passed)
+### Records told (`PAI_SERVICE_RECORDS_TOLD`, off unless set; on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, then off again the same night: with the records told, lamp-9adf spoke a read-back and said a move and a mail were done with no `service_write`; on again 12 Nov, its cause fixed by #6453 and its lamp-06c1 rows passed)
 
 With `PAI_SERVICE_RECORDS_TOLD=on` too (the second route only; it acts only
 with `PAI_SERVICE_RECORDS` on; the connector records plan, PR 1b,

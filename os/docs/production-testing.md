@@ -233,7 +233,7 @@ right to the place removes them.
 ### One lamp's records
 
 ```sh
-lamp-station records --records PLACE --device lamp-4ace [--matrix os/crates/station/production/matrix-v1.toml]
+pai-station records --records PLACE --device lamp-4ace [--matrix os/crates/station/production/matrix-v1.toml]
 ```
 
 lists the lamp's records in the place, oldest first (a run id begins with
@@ -252,7 +252,7 @@ not be read.
 ### Every lamp's records against one matrix
 
 ```sh
-lamp-station complete --records PLACE --matrix os/crates/station/production/matrix-v1.toml [--device lamp-4ace]...
+pai-station complete --records PLACE --matrix os/crates/station/production/matrix-v1.toml [--device lamp-4ace]...
 ```
 
 asks the pilot's question (#2795): is every lamp's record complete against

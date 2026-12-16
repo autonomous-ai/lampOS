@@ -1,5 +1,7 @@
 # What the lamp sees for its skills (`pai-seen`, #6543)
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 V1's proactive skills could see what was happening: a drink, a meal, a
 break, a slump. The current lamp only counts time at the desk, so
 `sip-of-water` can nudge just after a drink and `meal-check` just after a
@@ -360,7 +362,7 @@ lamp also says once when the opt-in is turned off.
     (`not_said_yet`) until the on line for the kept yes has begun. A lamp
     with no say service never opens the gate: this fails closed by
     design. The product unit runs as `pai`, the say socket's group
-    (the voice's `PAI_SAY_GROUP=lampos`), so it may reach it.
+    (the voice's `PAI_SAY_GROUP=pai`), so it may reach it.
   - **No posture frame before the posture line.** With posture sending,
     the on line owed is the posture line. A yes whose plain line was said
     before posture was switched on is owed the posture line once, and
@@ -620,7 +622,7 @@ that one too, aborts a burst under way.
   `frames_sent`, `frames_wiped`, `wrong_frame` and `last_failure`.
 
 The crates are the ones the other lampOS clients use, pinned as
-`lamp-gemini` and `pai-voice` pin them: `tokio-tungstenite` 0.30.0,
+`pai-gemini` and `pai-voice` pin them: `tokio-tungstenite` 0.30.0,
 `rustls` 0.23 with the ring provider and the webpki roots, `reqwest` 0.13
 with no provider of its own, so no OpenSSL; the lock gains no package
 ([reuse-decisions.md](reuse-decisions.md)).
@@ -1178,7 +1180,7 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   long when it stops.
 - **As `pai`**, in `pai-parts.slice`, `Nice=10`. That one user covers
   the three it reaches: the bus (group `pai`), the voice's say socket
-  (`PAI_SAY_GROUP=lampos`) and `camera/image`'s folder
+  (`PAI_SAY_GROUP=pai`) and `camera/image`'s folder
   (`/run/pai-eyes-image`), the eyes' own user's with no group access,
   which every other part's unit has inaccessible but the voice's, whose
   take a look reads `camera/image` too (#10242). Least privilege:
@@ -1191,7 +1193,7 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   `StateDirectory=`, wiped by the reset plan), for the "said once" record,
   `said-back.json`, passed as `--state-folder` (also its default), and
   `/run/pai-seen` (0700, kept across its own stop until the lamp
-  restarts). **The consent folder is only read**, as a member of `lampos`
+  restarts). **The consent folder is only read**, as a member of `pai`
   (`root:pai` 0750, the file 0640): `ProtectSystem=strict` leaves it
   read-only, so `pai-seen` never writes it (Fourteen's ruling). The reset
   plan removes the yes, `seen-activity.json`, beside the other two.

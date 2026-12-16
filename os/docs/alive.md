@@ -326,7 +326,7 @@ change (#820); `--utc-offset-minutes` is the same all year, as before. The two
 together are refused; an unknown zone ends the start (never a silent UTC).
 `--zone system` follows `/etc/localtime`: when setup points it at the home's
 zone while Expression runs, the next minute's reading takes the new zone, with
-no restart. A change that cannot be read keeps the last zone (`lamp-local-time`,
+no restart. A change that cannot be read keeps the last zone (`pai-local-time`,
 shared with Memory and the policy).
 `pai-expression import --zone NAME` or `--utc-offset-minutes N` adds the same
 time of day to an imported recording, from the recording's own wall clock, so
@@ -514,10 +514,10 @@ Smallest first. Nothing below moves the lamp until step 3.
    should fall asleep. (The import needs the boot of the recording: run it
    before the lamp restarts, or give that boot's id.)
 2. **Install the catalogue** (copied to
-   `/opt/lampOS/expression/catalogues/alive-lamp-4ace.json`) and add to
-   the `lamp-expression serve` command lamp-4ace runs (the unit made from
+   `/opt/pai/expression/catalogues/alive-lamp-4ace.json`) and add to
+   the `pai-expression serve` command lamp-4ace runs (the unit made from
    `deploy/units/pai-expression.service`, with `--enable`):
-   `--catalogue /opt/lampOS/expression/catalogues/alive-lamp-4ace.json --utc-offset-minutes 420`.
+   `--catalogue /opt/pai/expression/catalogues/alive-lamp-4ace.json --utc-offset-minutes 420`.
    The body keeps `PAI_EXPRESSION_BODY=on` and `--rest-glance on` (without
    it a resting lamp takes nothing from Expression). For one idle author,
    the body's `--idle on` should go off.
@@ -530,7 +530,7 @@ Smallest first. Nothing below moves the lamp until step 3.
 
 ## On lamp-4ace (first builder, 2026-10-14)
 
-Merged at 23:03 (pull request #729). Its CI build of `lamp-expression`
+Merged at 23:03 (pull request #729). Its CI build of `pai-expression`
 (`321e44e3…`, run 38581248942) ran on lamp-4ace from 23:02 with lamp-4ace's
 catalogue as it was, without an `alive` part: a minute, no restart,
 Expression `ok`. From 23:07 it runs `deploy/lamp-4ace/expression-alive-lamp-4ace.json`

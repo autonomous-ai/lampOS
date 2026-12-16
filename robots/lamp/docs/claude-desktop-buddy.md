@@ -1,5 +1,7 @@
 # Claude Desktop Buddy — Integration Spec
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 > Turns the Lamp lamp into a Hardware Buddy for Claude Desktop. Runs as a
 > standalone Go plugin on the Pi and bridges Claude's BLE state into the
 > existing HAL (LED/audio) and Lamp (OpenClaw/sensing) stacks.

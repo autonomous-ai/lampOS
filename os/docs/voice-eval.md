@@ -19,7 +19,7 @@ runtime/playback events with bounded deadlines, an append-only attempt ledger,
 and reports that keep software, simulated and acoustic evidence apart. It reuses
 `pai-sound-fixtures` (catalog, verified cache, rendering), `pai-observer` (iMac
 playback; room recording through the signed bundle), `pai-voice` (`TurnDetector`,
-VAD, `CueSink`, trace vocabulary) and `lamp-ipc` (clock).
+VAD, `CueSink`, trace vocabulary) and `pai-ipc` (clock).
 
 ## One command per suite
 
@@ -794,7 +794,7 @@ clock (`at_us`): only the ends from it on are counted, while a worker state
 set before it still holds. Counts and states only, no words.
 
 Run it after each arm of a played test (the first builder on #1722, 20 Oct
-2026 07:20; nothing here runs it for you yet): from 19 Oct lamp-4ace's `lamp-turn-end` was the 14 Oct build,
+2026 07:20; nothing here runs it for you yet): from 19 Oct lamp-4ace's `pai-turn-end` was the 14 Oct build,
 refused its new options and failed, so every end of speech waited its whole
 600 ms, on every arm of every played test, and no table said so.
 `arm-hour.sh --preflight` checks the same worker before an arm hour.

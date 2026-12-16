@@ -1,5 +1,7 @@
 # The lamp's character
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 ## Voice on a robot
 
 At startup, `pai-voice` reads [the robot profile](robot-file.md) from
@@ -370,7 +372,7 @@ when it is ready" and to say so in its own words when told it can't right
 now, and its reminders line the same; these two sentences are in every
 session, 161 bytes. Without the runtime's line, a session opened while
 the ring was down said "your light is all set to orange now" five times and
-made no call (lamp-4ace, 18 Oct 13:57), and with `lamp-actions` down one said
+made no call (lamp-4ace, 18 Oct 13:57), and with `pai-actions` down one said
 "I've turned my voice down" for "turn your light down a little", having no
 function at all (the first builder's lamp run on #1513).
 

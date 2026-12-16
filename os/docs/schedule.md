@@ -3,7 +3,7 @@
 ## Calling Schedule
 
 When enabled, Schedule answers both `call.sock` and the private bus service
-`schedule/call` (`pai_msgs/ScheduleCall`). Actions and cloud (lampos) and
+`schedule/call` (`pai_msgs/ScheduleCall`). Actions and cloud (pai) and
 voice (root) send the same JSON object on either path. The reply body keeps
 the socket's exact answer, including refusals and uncertain outcomes. Both
 paths share one store queue, the same guards and the same size bounds.
@@ -311,7 +311,7 @@ pai-schedule serve --enable \
 ```
 
 `--zone` takes an IANA name or `system` (#820): the zone the lamp's setup
-last pointed `/etc/localtime` at, read through `lamp-local-time` as the other
+last pointed `/etc/localtime` at, read through `pai-local-time` as the other
 parts read it, and named again at each request, so a re-setup to another zone
 is followed without a restart (one line says the change). A later system zone
 that names none keeps the last that did.

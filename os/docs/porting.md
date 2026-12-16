@@ -1,5 +1,7 @@
 # Bring pai to a new robot in a day
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Every robot needs two files in `robots/<id>/`. **`robot.toml` gives programs
 the facts. `ROBOT.md` gives the brain its words.** Start with voice and add
 one part at a time. Run commands from the repository root. Use a checkout

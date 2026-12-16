@@ -8,8 +8,8 @@ unit and user allowed to call, and the JSON body inside a service request.
 |---|---|---|---|
 | eyes/who | EyesWho | pai-voice.service as root | `{"who":true}` |
 | eyes/permit | EyesPermit | pai-voice.service as root | `{"camera":true}`, `{"camera":false}` or `{"allowed":false,"close_receipt":7}` |
-| npu/infer | NpuInfer | pai-control.service as lampos | `{"op":"status"}` or `{"op":"pose","client":"app","image":REF}` |
-| npu/faces | NpuFaces | pai-eyes.service as lampos | `{"op":"faces","image":REF}` |
+| npu/infer | NpuInfer | pai-control.service as pai | `{"op":"status"}` or `{"op":"pose","client":"app","image":REF}` |
+| npu/faces | NpuFaces | pai-eyes.service as pai | `{"op":"faces","image":REF}` |
 
 With the eyes bus enabled, the private who service runs when the identity
 socket does. A directed reply gives who and likeness for a match under

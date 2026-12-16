@@ -1,5 +1,7 @@
 # Realtime tests
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 **Status: temporary, to be reviewed.** Since 2026-10-15 the tests that wait
 on the real clock form the nextest test group `realtime`
 ([`.config/nextest.toml`](../.config/nextest.toml)). Until 2026-10-17 pull
