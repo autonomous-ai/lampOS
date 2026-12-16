@@ -1713,6 +1713,10 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `build N is not refused: cut short T of 3 times in a row; the next round tries it again` | that put-back finished, below the third cut-short in a row of build N: the next round takes it again (#6266) |
 | `the journal cannot be marked with why build N is put back: …` | a put-back for a fault of the build left the journal, and its reason couldn't be written into it: the next start would take it for a cut-short |
 | **What the build brings** | |
+| `build N keeps its startup refusal and attempt limit` | an owner check asked to retry a refused build whose attempt limit still applies. The check cannot erase the refusal or grant another switch. |
+| `refused, nothing switched: build N has spent its startup retry` | the sequence is at or below the saved retry limit, even though its individual refusal is no longer in the list. A newer build can still be considered. |
+| `refused, nothing switched: build N waits for healthy restored parts` | the restored services or their health no longer pass the check just before switching. The retry is still available. |
+| `failed: cannot record the second attempt: …` | saving the attempt history failed before the switch journal was written. No switch began. |
 | `build … was put back while a part was held by a passing local state; after … it is tried once more` | a build refused as `held` (a kept unplug request, #6266) after 24 hours or on another boot than it was refused on: its refusal is dropped and the round goes on; one more try, a refusal of it again is final |
 | `/var/lib/lampos-setup/reset.json is beside the setup marker and is not new: a failed unlink or a restore left it, not a reset, so it holds nothing` | a reset journal over 60 s old with the setup marker there (#6266): said, and the round goes on |
 | `lamp-update.service is not carried by rounds; its installed unit is kept` | a new product build is planned and the installed updater unit is a regular file; policy only, since the manifest has no candidate text for it |
