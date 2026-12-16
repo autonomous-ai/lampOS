@@ -196,6 +196,14 @@ def expected_inventory(root, absent):
                 require(re.fullmatch("[a-z][a-z0-9-]{0,23}", suffix)
                         and not child.is_symlink() and child.is_dir(), "invalid dynamic root")
                 pairs["var/lib/private/lampapp-" + suffix] = "var/lib/private/paiapp-" + suffix
+    public = root / "var/lib"
+    if public.is_dir():
+        for child in public.iterdir():
+            if child.name.startswith(("lampapp-", "paiapp-")):
+                suffix = child.name.split("-", 1)[1]
+                require(re.fullmatch("[a-z][a-z0-9-]{0,23}", suffix) and child.is_symlink(),
+                        "invalid public app alias")
+                pairs["var/lib/private/lampapp-" + suffix] = "var/lib/private/paiapp-" + suffix
     # An app removed after commit can survive only as an absence.
     for old in absent:
         if re.fullmatch("var/lib/private/lampapp-[a-z][a-z0-9-]{0,23}", old):
@@ -205,6 +213,9 @@ def expected_inventory(root, absent):
         if os.path.lexists(root / old) or os.path.lexists(root / new):
             live.add((old, new))
         else:
+            if old.startswith("var/lib/private/"):
+                require(not any(os.path.lexists(public / Path(path).name) for path in (old, new)),
+                        "deleted app has a public alias")
             missing.add(old)
     require(missing == set(absent) and len(missing) == len(absent), "wrong planned absences")
     return live

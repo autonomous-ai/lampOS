@@ -81,7 +81,8 @@ Không tính mốc bị bỏ lỡ. Kiểm thử Rust ngắt riêng tại các l�
 
 Bộ quan sát kiểm kê cả hai tên của từng cặp cố định và quét cả hai tiền tố
 DynamicUser. Mỗi cặp hiện có phải xuất hiện đúng một lần với định danh
-đã ghi. Cả hai đường dẫn của mỗi kho vắng mặt phải trống. Chỉ Reversed
+đã ghi. Cả hai đường dẫn của mỗi kho vắng mặt phải trống. Ứng dụng đã xóa không được còn liên kết
+công khai ở bên nào, kể cả liên kết mất đích. Chỉ Reversed
 đã xóa bằng chứng mới được bỏ danh sách. Nếu Restoring ghi nhận thiếu
 thư mục cha, lần ghi kế tiếp phải chốt định danh từng thư mục trước
 Withdrawing. Nếu không thiếu thì không chấp nhận lần ghi thêm này.

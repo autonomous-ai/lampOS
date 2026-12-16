@@ -79,7 +79,8 @@ sync and Hermes link cuts separately from these guest journal rows.
 
 The observer inventories both names of every fixed pair and scans both
 DynamicUser prefixes. Every present pair must occur exactly once with the
-pinned identity. Both paths of each planned absence must be vacant.
+pinned identity. Both paths of each planned absence must be vacant. A deleted app must have no public
+alias on either side, including dangling links.
 Only a scrubbed Reversed record can omit the inventory. If Restoring
 declares missing parent directories, the next write must pin every parent
 before Withdrawing. A separate parent write is unexpected otherwise.

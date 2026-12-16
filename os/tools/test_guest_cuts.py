@@ -53,6 +53,30 @@ class Cuts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 c.check_locations(root, data, "move")
 
+    def test_deleted_app_has_no_dangling_alias_in_either_direction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old = "var/lib/lampos-memory"
+            missing = c.catalog()
+            new = missing.pop(old)
+            deleted = "var/lib/private/lampapp-demo"
+            for phase, source in (("Restoring", new), ("Reversed", old)):
+                path = root / source
+                path.mkdir(parents=True)
+                info = path.stat()
+                data = dict(phase=phase, items=[dict(old=old, new=new, original=[info.st_dev, info.st_ino])],
+                            moves=dict(absent=[*missing, deleted]))
+                c.check_locations(root, data, "back")
+                for name in ("lampapp-demo", "paiapp-demo"):
+                    link = root / "var/lib" / name
+                    link.symlink_to("private/" + name)
+                    for absent in ([*missing, deleted], list(missing)):
+                        with self.assertRaises(ValueError):
+                            c.check_locations(root, dict(data, moves=dict(absent=absent)), "back")
+                    link.unlink()
+                c.check_locations(root, data, "back")
+                path.rmdir()
+
     def test_complete_inventory_required_before_credit(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
