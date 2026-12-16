@@ -38,7 +38,26 @@ impl Profile {
                 Err(e) => return Err(format!("{}: {e}", dir.display())),
             }
         }
-        let path = source.unwrap_or(&installed);
+        let legacy = config.on("/etc/lampOS/robot.toml");
+        let path = if let Some(path) = source {
+            path
+        } else if !installed.try_exists().map_err(|e| e.to_string())?
+            && !config
+                .on(WORDS_PATH)
+                .try_exists()
+                .map_err(|e| e.to_string())?
+            && config.first_layout_install()?
+        {
+            // Never splice a partial pair or resurrect the backup on later installs.
+            for file in [&installed, &config.on(WORDS_PATH)] {
+                if file.is_symlink() {
+                    return Err("linked robot profile".into());
+                }
+            }
+            &legacy
+        } else {
+            &installed
+        };
         if source.is_some() && path.file_name() != Some("robot.toml".as_ref()) {
             return Err("--robot expects robots/<id>/robot.toml".into());
         }

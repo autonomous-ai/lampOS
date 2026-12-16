@@ -42,8 +42,48 @@ pub fn inspect(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
     Ok(plan)
 }
 
+/// Both consumers default to PAI_SKILLS_STORE=on. Only the offline copy
+/// carries the original file, so a direct install cannot preserve either off.
+pub(crate) fn check_store(root: &Path, copies_file: bool) -> Result<(), String> {
+    let why = "verify Store settings before switching cloud and skills management";
+    let bytes = match crate::regular_file::read(&root.join("etc/lampOS/skills/store.env"), 65536) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(why.into()),
+    };
+    let text = std::str::from_utf8(&bytes).map_err(|_| why)?;
+    let mut settings = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with(';'));
+    let safe = match settings.next() {
+        Some("LAMP_SKILLS_STORE=on" | "PAI_SKILLS_STORE=on") => true,
+        Some("PAI_SKILLS_STORE=off") => copies_file,
+        _ => false,
+    };
+    if !safe || settings.next().is_some() {
+        return Err(why.into());
+    }
+    Ok(())
+}
+
 pub fn preflight(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
     let plan = inspect(root, secret)?;
+    check_store(root, true)?;
+    for (old, _) in plan.paths() {
+        match old {
+            "etc/lampOS/robot.toml" | "etc/lampOS/ROBOT.md" => {
+                pai_robot_file::RobotFile::read(&root.join("etc/lampOS/robot.toml"))
+                    .map_err(|_| "invalid legacy robot profile pair")?;
+            }
+            "etc/lampOS/sysstat-on" | "etc/lampOS/skills/store-key.pub"
+                if !root.join(old).is_file() =>
+            {
+                return Err("invalid legacy configuration file".into());
+            }
+            _ => (),
+        }
+    }
     private_stores::empty_destination(root)?;
     Ok(plan)
 }
@@ -61,6 +101,31 @@ mod tests {
         let root = tmp.path().canonicalize().unwrap();
         create_dir_all(root.join("var/lib")).unwrap();
         (tmp, root)
+    }
+
+    #[test]
+    fn store_conflicts_stop_before_either_consumer_can_enable_installs() {
+        let (_tmp, root) = fixture();
+        let dir = root.join("etc/lampOS/skills");
+        create_dir_all(&dir).unwrap();
+        write(dir.join("store-key.pub"), b"factory").unwrap();
+        for text in [
+            "LAMP_SKILLS_STORE=off",
+            "LAMP_SKILLS_STORE=off\nPAI_SKILLS_STORE=on",
+            "LAMP_SKILLS_STORE='off'",
+            "PAI_SKILLS_STORE=off\nPAI_SKILLS_STORE=on",
+        ] {
+            write(dir.join("store.env"), text).unwrap();
+            assert!(preflight(&root, &[1; 32]).is_err_and(|e| e.contains("Store")));
+        }
+        for text in ["# product\nLAMP_SKILLS_STORE=on\n", "PAI_SKILLS_STORE=off"] {
+            write(dir.join("store.env"), text).unwrap();
+            let plan = preflight(&root, &[1; 32]).unwrap();
+            assert!(
+                plan.paths()
+                    .any(|(_, new)| new == "etc/pai/skills/store-key.pub")
+            );
+        }
     }
 
     #[test]
