@@ -177,6 +177,8 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
+Khi cài đặt, trình cập nhật đọc cả `PAI_ZONE` và `LAMP_ZONE` trong `/etc/pai/zone.env`, ưu tiên `PAI_ZONE`. Nếu múi giờ khớp, tệp được giữ nguyên từng byte. Tệp mới hoặc được cập nhật dùng `PAI_ZONE` và `PAI_UTC_OFFSET_MINUTES`.
+
 Các mẫu và tập lệnh chạy tác tử dùng `PAI_NS_*`, tài khoản `pai`, thư mục
 `/var/lib/pai-*` và socket `/run/pai-*` như Tasks. Trình cài Harness chuẩn
 bị `/usr/local/lib/pai` cho tập lệnh. Trình ghi SDK vẫn dùng đường dẫn cũ. Trình cập nhật vẫn đọc

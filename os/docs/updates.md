@@ -4571,6 +4571,8 @@ leaves the product waiting. Admission is checked again before switching.
 
 ### Two product layouts
 
+Install reads both `PAI_ZONE` and `LAMP_ZONE` from `/etc/pai/zone.env`, preferring `PAI_ZONE`. A matching file stays byte-for-byte unchanged. New or refreshed files use `PAI_ZONE` and `PAI_UTC_OFFSET_MINUTES`.
+
 The agent templates and wrappers use `PAI_NS_*`, the `pai` account and
 the same `/var/lib/pai-*` homes and `/run/pai-*` sockets as Tasks. The
 Harness installer prepares `/usr/local/lib/pai` for scripts. The fixed SDK writer still uses its original path.
