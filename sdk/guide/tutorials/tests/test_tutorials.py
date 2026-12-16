@@ -62,6 +62,7 @@ def bridge(monkeypatch):
     server.tutorial_presence = True
     server.tutorial_camera = True
     server.tutorial_transition_at = None
+    server.tutorial_senses = False
 
     def produce():
         count = 0
@@ -69,6 +70,16 @@ def bridge(monkeypatch):
             while not stop.wait(0.02):
                 count += 1
                 server.emit("body/joint_states", fixtures.JOINTS)
+                if server.tutorial_senses:
+                    topics = server.subscribed()
+                    if "controls/pet" in topics and "controls/touch" in topics:
+                        server.emit("controls/touch", {"source": "head", "contact_id": 4})
+                        server.emit("controls/pet", {"contact_id": 4})
+                    if "ears/sudden" in topics:
+                        server.emit("ears/sudden", {"peak_db": -18})
+                    if "air/state" in topics and server.tutorial_transition_at is not None:
+                        server.emit("air/state", {"feel": "fresh", "co2_ppm": 612})
+                        server.emit("air/state", {"feel": "stuffy", "co2_ppm": 1520})
                 if server.tutorial_camera and "camera/jpeg" in server.subscribed():
                     server.emit("camera/jpeg", {"format": "jpeg", "data": base64.b64encode(b"\xff\xd8\xff\xd9").decode()})
                 if "mic2/audio" in server.subscribed():
@@ -100,6 +111,12 @@ def bridge(monkeypatch):
 def test_exact_program(page, bridge, capsys):
     if page.stem.startswith("06"):
         fixtures.FakeBody(bridge, stale=True)
+    if page.stem.startswith("10"):
+        bridge.kept["air/state"] = {"feel": "stuffy", "co2_ppm": 1520}
+        bridge.add_topic("ears/level", kept={"level_db": -58}, kind="latest")
+        for topic in ("controls/touch", "controls/pet", "ears/sudden"):
+            bridge.add_topic(topic, kind="event")
+        bridge.tutorial_senses = True
     started = time.monotonic()
     exec(program(page.stem), {"__name__": "__main__"})
     assert time.monotonic() - started < 6 + STALL, "fake success must not wait for a tutorial deadline"
@@ -138,6 +155,10 @@ def test_exact_program(page, bridge, capsys):
         assert [name for name, _ in bridge.calls] == ["think/fast"]
     elif page.stem.startswith("09"):
         assert output == "Step: call\nStep: reply\nFinal: Take a short stretch break.\n"
+    elif page.stem.startswith("10"):
+        assert "Sound (dBFS): -58" in output and "Peak (dBFS): -18" in output
+        assert "Pet: 4" in output and bridge.tutorial_transition_at is not None
+        assert bridge.calls == [("voice/say", {"text": "It's getting stuffy. Shall we open a window?", "exact": True})]
     if page.stem[:2] in ("01", "02", "07"):
         assert bridge.calls == [] and bridge.published == []
 
@@ -230,7 +251,7 @@ def test_fast_error_never_speaks(bridge):
 
 
 def test_pages_have_short_background_next_link_and_valid_shell():
-    assert len(PAGES) == 9
+    assert len(PAGES) == 10
     for page in PAGES:
         text = page.read_text()
         opening = re.match(r"^# [^\n]+\n\n## Background\n\n(.*?)\n\n", text, re.S)

@@ -32,6 +32,19 @@ something is relevant. The articulated arm physically turns to look at you.
 | Colors | Meteor Grey · Pearl White · Stone Beige · Onyx Black |
 | Warranty | 2 years |
 
+## What the lamp senses
+
+| Sense | What it tells you | Topic |
+| --- | --- | --- |
+| Air | Particles, CO₂, humidity, temperature inside the base and how the air feels | `air/state` |
+| Touch | A touch on the head and a back-and-forth stroke | `controls/touch`, `controls/pet` |
+| Sound | Sound level and sudden peaks | `ears/level`, `ears/sudden` |
+| Presence | Someone nearby and how much of the image a face fills | `room/presence`, `eyes/near` |
+| Board heat | The computer's temperature | `board/heat` |
+
+Try it in the [terminal](../../sdk/guide/tutorials/cli/09-senses.md) or [Python](../../sdk/guide/tutorials/10-senses.md).
+Parts vary by lamp. Check `pai ls --topics`.
+
 ## Capabilities
 
 The [robot profile](robot.toml) selects the lamp’s devices. See
