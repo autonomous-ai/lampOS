@@ -199,7 +199,6 @@ pub fn busy(holder: Priority) -> &'static str {
 /// person always wins.
 pub const PERSON_USING: &str = "dropped: the person is using the lamp";
 
-/// Whether an asker's name is lamp-control's, for a paired computer:
 /// Only the paired control source can replace a motion. During migration
 /// accept either installed prefix, with exactly the same control suffix.
 pub fn from_control(source: &str) -> bool {
