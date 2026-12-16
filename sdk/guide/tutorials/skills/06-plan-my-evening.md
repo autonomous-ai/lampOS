@@ -115,4 +115,4 @@ pai call skills/call '{"name":"evening_plan"}'
 Look for `ok: true` and a `next` instruction. This confirms the request. The simulator does not produce a plan.
 
 
-Next → [Part 2: Code your robot](../01-connect.md)
+Next → [Part 3: Code your robot](../01-connect.md)

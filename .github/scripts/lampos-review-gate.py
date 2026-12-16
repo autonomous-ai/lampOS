@@ -16,10 +16,9 @@ A pull request passes when:
   one, so their newest verdict is where they stand;
 - it breaks no README rule (the owner, 10 Dec): README.md and sdk/README.md not longer, the
   guide's "## Part 1" sections not longer, and no line adding ROS to any of them.
-  README.md's "### How your robot works" section, from that heading to the next one of its level or above, is
-  left out of its length (the product owner, 16 Dec 2026: the front page carries the full diagrams there);
-  sdk/README.md is still counted whole. A Part 1 section starts at "## Part 1" in the tutorials' index and at
-  "### Part 1" on the start page, and ends the same way.
+  README.md's "## How your robot works" section, from that heading to the next "## " line, is left out of its
+  length (the product owner, 16 Dec 2026: the front page carries the full diagrams there); sdk/README.md
+  is still counted whole.
 
 A train pull request (head branch first/train-*) passes when the train itself has no standing HOLD and
 every member its body lists ("#N `sha`") passes the same two rules at that sha.
@@ -54,9 +53,7 @@ BASE_BRANCH = "main" if os.environ.get("LAMPOS_BASE_BRANCH") == "main" else "lam
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 CONTEXT = "lampOS review gate"
 README_FILES = ("README.md", "sdk/README.md")  # not os/README.md (the PM, 10 Dec 20:53)
-# The heading sdk/root_readme.py puts the diagrams under, a section of "## Build with the PhysicalAI SDK"
-# since the front page's new order (the product owner, 16 Dec 2026): one name and one level, there and here.
-DIAGRAMS = "### How your robot works"  # README.md's section left out of its length (the product owner, 16 Dec 2026)
+DIAGRAMS = "## How your robot works"  # README.md's section left out of its length (the product owner, 16 Dec 2026)
 PART_ONE = ("sdk/README.md", "sdk/guide/tutorials/README.md")
 ROS = re.compile(r"\bROS\b")
 VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9a-f]{10,40})\b", re.M)
@@ -289,34 +286,25 @@ def read_ok_at(found, head, same=None):
     return None
 
 
-def level(line):
-    """A Markdown heading's level, 1 for "# " to 6 for "###### ", and 0 for any other line."""
-    marks = len(line) - len(line.lstrip("#"))
-    return marks if 0 < marks < 7 and line[marks:marks + 1] == " " else 0
-
-
 def part_one(text):
-    """Lines of the first Part 1 section: from its heading ("## Part 1" in the tutorials' index, "### Part 1" on the
-    start page) to the next heading of its level or above."""
     if text is None:
         return None
-    part, n = 0, 0
+    inside, n = False, 0
     for line in text.split("\n"):
-        here = level(line)
-        if part and 0 < here <= part:
-            break
-        if not part and here in (2, 3) and line[here:].startswith(" Part 1"):
-            part = here
-        n += bool(part)
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = line.startswith("## Part 1")
+        n += inside
     return n or None
 
 
 def readme_lines(path, text):
-    """Lines outside README.md's DIAGRAMS section, which ends at the next heading of its level or above (the product owner, 16 Dec 2026: the front page carries the full diagrams in that section)."""
+    """Lines outside README.md's DIAGRAMS section (the product owner, 16 Dec 2026: the front page carries the full diagrams in that section)."""
     n, inside = text.count("\n"), False
     if path == "README.md":
         for line in text.split("\n")[:-1]:   # the lines that end in a newline, the ones counted above
-            if 0 < level(line) <= level(DIAGRAMS):
+            if line.startswith("## "):
                 inside = line.rstrip() == DIAGRAMS
             n -= inside
     return n

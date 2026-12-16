@@ -143,58 +143,63 @@ def test_every_output_block_says_it_is_what_the_command_prints():
     assert not unlabelled, unlabelled
 
 
-def front_page() -> tuple[Any, str]:
-    """The front page's generator (root_readme.py, beside the start page) and the page as it is kept."""
+def test_the_repository_front_page_is_this_start_page():
+    # The owner, 3 Dec: whoever finds the repository lands in the guide, under the robot's video.
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("root_readme", GUIDE.parent / "root_readme.py")
     front = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(front)
-    return front, (GUIDE.parents[1] / "README.md").read_text()
-
-
-def test_the_repository_front_page_is_this_start_page():
-    # The owner, 3 Dec: whoever finds the repository lands in the guide, under the robot's video.
-    front, page = front_page()
+    page = (GUIDE.parents[1] / "README.md").read_text()
     assert page == front.build(GUIDE.read_text()), "the front page is behind the start page: run python3 sdk/root_readme.py"
-    # The top, in the product owner's order of 16 Dec 2026: the robots' video before all else, its bare
+    # The top, in the product owner's order of 16 Dec 2026: the demo video before all else, its bare
     # address alone on the first line, where GitHub puts a player; then the project's name and one paragraph.
     top = page.split("\n")[:6]
     assert top[0] == front.VIDEO and top[2] == "# PhysicalAI"
     assert top[4].startswith('**The "Android" for physical AI agents.**') and top[1] == top[3] == top[5] == ""
-    assert front.VIDEO.startswith("https://github.com/user-attachments/assets/")
+    # The page ends with the two robots' video, alone between blank lines, then one line of links.
+    end = page.rstrip("\n").split("\n")[-4:]
+    assert end[1] == front.ROBOTS_VIDEO != front.VIDEO and end[0] == end[2] == "" and end[3].startswith("**More:** ")
+    assert end[3].endswith(front.ABOUT) and page.endswith("\n") and not page.endswith("\n\n")
+    for video in (front.VIDEO, front.ROBOTS_VIDEO):
+        assert video.startswith("https://github.com/user-attachments/assets/") and page.count(video) == 1
     # The banner before it, a GIF, stays in the repository.
     assert (GUIDE.parents[1] / front.GIF).stat().st_size < 10_000_000
     for target in re.findall(r"\]\((sdk/[^)#]*)", page):
         assert (GUIDE.parents[1] / target).exists(), target
 
 
-def test_the_front_page_names_the_agents_and_the_robots_then_has_two_sections():
-    # The product owner's front page, 16 Dec 2026: under the paragraph, the agents it works with and the
-    # robots it runs on in the order he gave, each robot a photo over its name and how far its support is today; then two
-    # sections, a Physical Skill with no code and the SDK, whose parts are numbered 1 to 4.
-    front, page = front_page()
+def test_the_front_page_shows_the_agents_marks_and_the_robots_at_the_left():
+    # The product owner, 16 Dec 2026: under the paragraph, the agents it works with, each under its
+    # mark, and the robots it works with in the order he gave, each a photo over its name and nothing
+    # under it; both rows at the left margin. Then the start page's own parts, numbered as before.
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("root_readme", GUIDE.parent / "root_readme.py")
+    front = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(front)
     root = GUIDE.parents[1]
+    page = (root / "README.md").read_text()
     for block in (front.AGENTS, front.ROBOTS):  # an HTML block ends at a blank line: one before and after, none inside
         assert f"\n\n{block}\n" in page and "\n\n" not in block and block.endswith(">\n")
-    assert re.findall(r">([^<>]+)</a>", front.AGENTS) == ["Claude Code", "Codex", "OpenClaw", "Hermes"]
-    assert re.findall(r"<b>([^<]+)</b>(?:</a>)?<br>([a-z ]+)</td>", front.ROBOTS) == [
-        ("Lamp", "available"), ("Intern", "coming"), ("Reachy Mini", "preview"), ("Unitree Go2-W", "in development")]
-    photos = re.findall(r'<td align="center">(?:<a href="[^"]+">)?<img src="([^"]+)" alt="[^"]+" height="(\d+)"><br>', front.ROBOTS)
-    assert len(photos) == 4 and len({height for _, height in photos}) == 1, photos
-    folders = re.findall(r'<a href="(robots/[^"]+)">', front.ROBOTS)
-    assert folders == ["robots/_template", "robots/lamp", "robots/reachy-mini", "robots/unitree-go2w"]
+        assert 'align="center"' not in block.replace('<td align="center">', "")  # the row itself is not centred
+    agents = re.findall(r'<td align="center"><a href="([^"]+)"><img src="([^"]+)" alt="[^"]+" height="(\d+)"><br><b>([^<]+)</b></a></td>', front.AGENTS)
+    assert [name for *_, name in agents] == ["Claude Code", "Codex", "OpenClaw", "Hermes"]
+    assert len({height for _, _, height, _ in agents}) == 1
+    # Each mark is the picture its maker shows on GitHub, loaded from there.
+    assert all(re.fullmatch(r"https://github\.com/[A-Za-z0-9-]+\.png\?size=96", mark) for _, mark, _, _ in agents), agents
+    robots = re.findall(r'<td align="center"><a href="([^"]+)"><img src="([^"]+)" alt="[^"]+" height="(\d+)"><br><b>([^<]+)</b></a></td>', front.ROBOTS)
+    assert [name for *_, name in robots] == ["Lamp", "Intern", "Reachy Mini", "Unitree Go2-W"]
+    assert len({height for _, _, height, _ in robots}) == 1 and front.ROBOTS.count("</td>") == 4
+    assert [link for link, *_ in robots] == ["robots/lamp", "https://autonomous.ai/intern", "robots/reachy-mini", "robots/unitree-go2w"]
     # Each photo and folder is in the repository. CI tests an export of it that has no robots/
     # (lampos-dev.yml), so there only Intern's photo, kept beside the banner, is looked for.
-    for path in [photo for photo, _ in photos] + folders:
+    for path in [photo for _, photo, _, _ in robots] + [link for link, *_ in robots if not link.startswith("https://")] + ["robots/_template"]:
         assert (root / path).exists() or not (root / path.split("/")[0]).is_dir(), path
     prose = re.sub(r"^```.*?^```$", "", page, flags=re.S | re.M)  # a "#" line in a code block is a comment
-    headings = [line for line in prose.split("\n") if line.startswith("#")]
-    assert [line for line in headings if not line.startswith("###")] == [
-        "# PhysicalAI", "## Build a physical skill (no coding required)", "## Build with the PhysicalAI SDK"]
-    assert [line[4:] for line in headings if line.startswith("### ")] == [
-        "Set up (5 minutes)", "How your robot works", "Part 1: CLI", "Part 2: Code your robot",
-        "Part 3: Build full programs", "Part 4: Deploy on your robot", "Concepts", "Reference"]
+    assert [line for line in prose.split("\n") if line.startswith("#") and not line.startswith("###")] == [
+        "# PhysicalAI", "## Build for your robot", "## Set up (5 minutes)", "## How your robot works", "## Part 1: CLI",
+        "## Part 2: Physical Skills", "## Part 3: Code your robot", "## Part 4: Build full programs", "## Deploy on your robot"]
 
 
 def test_every_console_block_says_how_it_is_checked():
