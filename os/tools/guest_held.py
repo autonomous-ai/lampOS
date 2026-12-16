@@ -1,13 +1,16 @@
 """Exceptional rollback on a marked synthetic guest. Never retry a held job."""
 from contextlib import closing, contextmanager, nullcontext
+import ctypes
 import hashlib
 import json
 import os
 from pathlib import Path
+import select
 import shutil
 import signal
 import sqlite3
 import stat
+import struct
 import subprocess
 import tempfile
 import time
@@ -98,7 +101,7 @@ def live_parts():
             light = True
             break
     parts = dict(light=light)
-    for name in ("voice", "body"):
+    for name in ("voice", "expression", "body"):
         state = subprocess.run(["systemctl", "is-active", f"lamp-{name}.service"],
                                capture_output=True, timeout=15)
         parts[name] = state.returncode == 0 and state.stdout.strip() == b"active"
@@ -138,6 +141,43 @@ def limited_space():
         yield
 
 
+def stop_fenced(proc, fd):
+    # After republication, restore_state reads the journal before fencing.
+    # reverse::run reads it again after systemd has stopped both generations.
+    # Do not confuse a preflight refusal with a failed copy-back.
+    fence = Path("/etc/systemd/system/.lampos-rename-fence")
+    journal = guest.RECORDS / cuts.DATA
+    libc = ctypes.CDLL(None, use_errno=True)
+    watch = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+    require(watch >= 0, "cannot watch reverse journal")
+    try:
+        wd = libc.inotify_add_watch(watch, os.fsencode(journal), 0x20)
+        require(wd > 0, "no open watch")
+        deadline = time.monotonic() + 180
+        proc.send_signal(signal.SIGCONT)
+        while True:
+            require(proc.poll() is None and time.monotonic() < deadline, "missed reverse read")
+            if not select.select([watch], [], [], 0.25)[0]:
+                continue
+            raw = os.read(watch, 65536)
+            require(raw == struct.pack("=iIII", wd, 0x20, 0, 0), "ambiguous reverse read")
+            if fence.is_file():
+                break
+        proc.send_signal(signal.SIGSTOP)
+        _, status = os.waitpid(proc.pid, os.WUNTRACED)
+        if not os.WIFSTOPPED(status):
+            proc.returncode = os.waitstatus_to_exitcode(status)
+            raise ValueError("reverse exited before fault")
+        require(not cuts.changes(fd) and guest.read(journal)["phase"] == "Committed"
+                and fence.is_file(), "past reverse boundary")
+        for unit in (UNIT, "pai-memory.service"):
+            state = subprocess.run(["systemctl", "is-active", unit], capture_output=True, timeout=15)
+            require(state.returncode in (3, 4) and state.stdout.strip() == b"inactive",
+                    "unfenced memory service")
+    finally:
+        os.close(watch)
+
+
 def attempt(command, identity, manifest, fields, fault):
     pin, prior, target = identity
     require(not os.path.lexists(HELD), "stale hold")
@@ -157,6 +197,8 @@ def attempt(command, identity, manifest, fields, fault):
         if fault == "changed":
             # Change the source only after the updater has sealed its bytes.
             fixture(LIVE, "new-" + fields["nonce"][:16], True)
+        else:
+            stop_fenced(proc, fd)
         before = snapshot(OLD), snapshot(LIVE)
         cuts.event("boundary", **fields)
         guard = {"changed": nullcontext, "space": limited_space,

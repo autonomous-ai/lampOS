@@ -109,13 +109,14 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
 
 Riêng sáu trường hợp `held` chỉ chạy bước `cut`. Mỗi bản gốc thử cơ sở dữ
 liệu đang dùng không đọc được, thay đổi nguồn sau khi ghi CopyBack và thiếu
-chỗ sao chép lại (để trống khoảng 6 MiB, dưới mức tối thiểu 8 MiB). Chèn
-một người giả vào bảng people trước khi chuyển rồi xóa ở bản mới. Sau lỗi,
+chỗ sao chép lại (để trống khoảng 6 MiB, dưới mức tối thiểu 8 MiB). Chỉ gây lỗi không đọc được hoặc thiếu chỗ khi mở nhật ký sau khi đã chặn
+ghi, cả hai dịch vụ bộ nhớ đều dừng và giao dịch vẫn ở Committed. Không
+tính trường hợp bị từ chối trước khi chặn ghi. Chèn một người giả vào bảng people trước khi chuyển rồi xóa ở bản mới. Sau lỗi,
 bản cũ vẫn có hàng đó nhưng bị cách ly, bản mới không có. So sánh từng byte
 của hai cây bộ nhớ với thời điểm gây lỗi. Yêu cầu chỉ lampos.target chạy,
 cả hai dịch vụ bộ nhớ dừng, `migration-held.json` và `migration-health`
 (mã 1) cùng báo lamp-memory.service, lý do và `automatic_retry=false`.
-Trường `parts` phải xác nhận cả lamp-voice.service và
+Trường `parts` phải xác nhận cả lamp-voice.service, lamp-expression.service và
 lamp-body.service hoạt động. Vòng đèn chạy trong Voice. Trong 3 giây,
 phải thấy số thứ tự `light/state` tăng từ cùng nguồn ring, kể cả khi
 người dùng tắt đèn. Chỉ chuyển `boundary`, `held` và xác nhận của máy chủ. Không gửi lý do

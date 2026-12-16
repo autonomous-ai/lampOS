@@ -104,7 +104,7 @@ class Cuts(unittest.TestCase):
             _, stage, name, pin, nonce, _ = args
             self.assertEqual(stage, "cut")
             row = dict(event="held", sequence=21609, status=1, reported=True,
-                       parts=dict(voice=True, light=True, body=True),
+                       parts=dict(voice=True, light=True, expression=True, body=True),
                        stopped=True, preserved=True, forgotten=True, automatic_retry=False,
                        product=dict(legacy="active", candidate="inactive", pending=False))
             if bad in row["parts"]:
@@ -119,19 +119,19 @@ class Cuts(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, data.encode())
 
         for bad in ("reported", "stopped", "preserved", "forgotten", "automatic_retry",
-                    "voice", "light", "body", None):
+                    "voice", "light", "expression", "body", None):
             with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
                 path = Path(tmp) / "case"
                 if bad:
-                    with self.assertRaisesRegex(ValueError, "missing live part" if bad in ("voice", "light", "body") else "missing held"):
+                    with self.assertRaisesRegex(ValueError, "missing live part" if bad in ("voice", "light", "expression", "body") else "missing held"):
                         matrix.run_row(cases[0], PIN, path, "driver", set())
                 else:
                     result = matrix.run_row(cases[0], PIN, path, "driver", set())
                     self.assertTrue(result["held"])
                     self.assertFalse(result["retry"])
 
-    def test_live_parts_require_advancing_ring_and_both_services(self):
-        for missing in ("voice", "light", "body", None):
+    def test_live_parts_require_advancing_ring_and_all_services(self):
+        for missing in ("voice", "light", "expression", "body", None):
             def state(args, **kwargs):
                 active = args[-1] != f"lamp-{missing}.service"
                 return subprocess.CompletedProcess(args, 0 if active else 3,
@@ -141,7 +141,7 @@ class Cuts(unittest.TestCase):
             with patch.object(held, "light_sample", side_effect=samples), \
                     patch.object(held.time, "monotonic", side_effect=[0, 1, 4]), \
                     patch.object(held.time, "sleep"), patch.object(held.subprocess, "run", state):
-                self.assertEqual(held.live_parts(), {k: k != missing for k in ("voice", "light", "body")})
+                self.assertEqual(held.live_parts(), {k: k != missing for k in ("voice", "light", "expression", "body")})
 
     def test_light_sample_off_is_valid_but_stale_is_not(self):
         header = dict(topic="light/state", source="ring", kind="latest", enc="json",
@@ -154,6 +154,28 @@ class Cuts(unittest.TestCase):
                 self.assertEqual(held.light_sample(), ("publisher", 1))
                 with self.assertRaises(ValueError):
                     held.light_sample()
+
+    def test_fenced_read_skips_preflight_and_refuses_late_stop(self):
+        for late in (True, False):
+            with patch.object(held.ctypes, "CDLL") as libc, patch.object(held, "Path") as path, \
+                    patch.object(held.select, "select", return_value=([9], [], [])), \
+                    patch.object(held.os, "read", return_value=struct.pack("=iIII", 7, 32, 0, 0)) as read, \
+                    patch.object(held.os, "close"), patch.object(held.os, "waitpid", return_value=(1, 0)), \
+                    patch.object(held.os, "WIFSTOPPED", return_value=True), \
+                    patch.object(c, "changes", return_value=[c.DATA] if late else []), \
+                    patch.object(held.guest, "read", return_value={"phase": "Committed"}), \
+                    patch.object(held.subprocess, "run", return_value=subprocess.CompletedProcess([], 3, b"inactive")), \
+                    patch.object(held.subprocess, "Popen") as proc:
+                libc.return_value.inotify_init1.return_value = 9
+                libc.return_value.inotify_add_watch.return_value = 7
+                path.return_value.is_file.side_effect = [False, True, True]
+                proc.poll.return_value = None
+                if late:
+                    with self.assertRaisesRegex(ValueError, "past reverse"):
+                        held.stop_fenced(proc, 8)
+                else:
+                    held.stop_fenced(proc, 8)
+                self.assertEqual(read.call_count, 2)
 
     def test_held_fixture_and_byte_drift(self):
         with tempfile.TemporaryDirectory() as tmp:

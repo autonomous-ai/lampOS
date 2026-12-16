@@ -166,7 +166,7 @@ def run_row(case, pin, folder, driver, seen):
                 check_product(sample, "legacy")
                 if route == "held":
                     require(all(rows[-1]["parts"].get(name) is True
-                                for name in ("voice", "light", "body")), "missing live part")
+                                for name in ("voice", "light", "expression", "body")), "missing live part")
                     require(sample["pending"] is False and rows[-1]["automatic_retry"] is False
                             and all(rows[-1][k] is True for k in
                                     ("reported", "stopped", "preserved", "forgotten")),

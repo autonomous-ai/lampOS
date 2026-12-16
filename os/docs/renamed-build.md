@@ -112,13 +112,16 @@ For manual ISO preparation, use
 The six `held` cases run **cut only**. Each baseline exercises an unreadable
 live database, a source changed after CopyBack sealing and insufficient
 copy-back space (about 6 MiB available, below the 8 MiB journal minimum).
+Inject unreadable and low-space faults on the first journal open after
+the fence is armed, with both memory services inactive and the transaction
+still Committed. A preflight refusal does not count.
 A synthetic people row is inserted before switching and deleted on the live
 side. After failure the fenced old copy must still contain it and the live
 copy must lack it. Compare every file in both memory trees byte for byte
 against the fault-time snapshots. Require only lampos.target active, both
 memory services stopped and lamp-memory.service named with a reason and
 `automatic_retry=false` in both `migration-held.json` and `migration-health`
-(exit 1). The `parts` evidence requires active lamp-voice.service and
+(exit 1). The `parts` evidence requires active lamp-voice.service, lamp-expression.service and
 lamp-body.service. The light ring runs inside Voice. Within three seconds,
 require an advancing `light/state` sequence from the same ring publisher,
 even when the light is intentionally off. Relay only `boundary`, `held` and the host attestation. Keep the
