@@ -70,16 +70,39 @@ class ReturnTests(unittest.TestCase):
             capture(self.root, a["pin"], self.root, set(a["active"]) | {"lampos.target"},
                     set(a["enabled"]), set(a["wanted"]), set(a["healthy"]))
 
+    def test_lost_installer_units_from_capture(self):
+        for unit in ("pai-setup-done.path", "pai-region.path", "pai.slice",
+                     "pai-parts.slice", "pai-voice.slice"):
+            for fields in (("active",), ("enabled",), ("wanted",), ("active", "enabled")):
+                with self.subTest(unit=unit, fields=fields):
+                    a = self.stage(1, "old")
+                    observed = [set(a[key]) | ({unit} if key in fields else set())
+                                for key in ("active", "enabled", "wanted", "healthy")]
+                    first = capture(self.root, a["pin"], self.root, *observed)
+                    b, c = self.stage(2, "new"), self.stage(3, "old")
+                    with self.assertRaises(ValueError):
+                        compare(first, b, c)
+
+    def test_incomplete_earlier_capture_is_refused(self):
+        a, b, c = self.stage(1, "old"), self.stage(2, "new"), self.stage(3, "old")
+        for stage in (a, b, c):
+            stage.pop("unit_inventory", None)
+        with self.assertRaises(ValueError):
+            compare(a, b, c)
+
     def test_guest_observation(self):
         report = json.dumps(dict(health=dict(level="warn", missing=[], items=[
             dict(name="body", level="warn", message="private"),
             dict(name="voice", level="ok")])))
         with patch("guest_return.subprocess.check_output", side_effect=[
             "pai.target loaded active active Lamp\npai-health.service loaded active running Health",
-            "pai-health.service enabled enabled", "pai-health.service network.target"
-        ]), patch("guest_return.subprocess.run", return_value=CompletedProcess([], 1, report)):
+            "pai-health.service enabled enabled", "pai-health.service pai.slice network.target"
+        ]) as query, patch("guest_return.subprocess.run", return_value=CompletedProcess([], 1, report)):
             self.assertEqual(observe(), ({"pai.target", "pai-health.service"},
-                                        {"pai-health.service"}, {"pai-health.service"}, {"voice"}))
+                                        {"pai-health.service"}, {"pai-health.service", "pai.slice"}, {"voice"}))
+            for call in query.call_args_list[:2]:
+                self.assertIn("pai.slice", call.args[0])
+                self.assertIn("pai-*", call.args[0])
 
     def test_only_healthy_names_are_kept(self):
         items = [dict(name="voice", level="ok", message="private"),

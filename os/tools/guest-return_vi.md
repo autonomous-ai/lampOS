@@ -15,6 +15,9 @@ Giữ nguyên danh sách đơn vị sản phẩm được bật và danh sách W
 pai.target trong phạm vi sản phẩm. Mỗi đơn vị đang hoạt động và mỗi thành
 phần OK phải tiếp tục như vậy ở bước sau. Thành phần lỗi được phép phục hồi.
 Kiểm tra các đơn vị sản phẩm đã ký, hai cổng tác tử và dịch vụ tạo thư mục
-khởi động kỹ năng. Không tính lỗi của dịch vụ ngoài sản phẩm. Giữ các bước
+khởi động kỹ năng, pai.target, pai-setup-done.path, pai-region.path,
+pai.slice, pai-parts.slice và pai-voice.slice. Cả hai truy vấn danh sách
+đều nêu rõ pai.slice. Công cụ từ chối dữ liệu cũ thiếu phạm vi kiểm tra
+này. Hãy chụp lại cả ba bước bằng phiên bản này. Không tính lỗi của dịch vụ ngoài sản phẩm. Giữ các bước
 kiểm tra bản phát hành, quyền sở hữu kỹ năng và tình trạng trước di chuyển.
 Bài thử chỉ đổi kỹ năng không thay thế bài kiểm tra chuyển dịch vụ.

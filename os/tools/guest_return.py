@@ -54,6 +54,17 @@ def healthy_parts(data, status):
     return {name for name, level in parts.items() if level == "ok"}
 
 
+# The installer embeds paths, slices and the target independently of the
+# manifest. The agent gateways and skill-start directory unit are generated.
+EXTRA_UNITS = {
+    "pai.target", "pai-setup-done.path", "pai-region.path",
+    "pai.slice", "pai-parts.slice", "pai-voice.slice",
+    "pai-hermes-gateway.service", "pai-openclaw-gateway.service",
+    "pai-skill-start-dir.service",
+}
+UNIT_INVENTORY = "product-paths-slices-v1"
+
+
 def observe():
     def query(*args):
         return subprocess.check_output(
@@ -63,10 +74,10 @@ def observe():
     def names(output):
         return {line.split()[0] for line in output.splitlines() if line.strip()}
 
-    active = names(query("list-units", "--state=active", "pai-*", "pai.target", "lampos.target"))
-    enabled = names(query("list-unit-files", "--state=enabled,enabled-runtime", "pai-*", "pai.target"))
+    active = names(query("list-units", "--state=active", "pai-*", "pai.slice", "pai.target", "lampos.target"))
+    enabled = names(query("list-unit-files", "--state=enabled,enabled-runtime", "pai-*", "pai.slice", "pai.target"))
     wanted = {name for name in query("show", "pai.target", "--property=Wants", "--value").split()
-              if name.startswith("pai-")}
+              if name.startswith("pai-") or name == "pai.slice"}
     report = subprocess.run(["/opt/pai/health/current/pai-health", "show", "--json",
                              "--bus-root", "/run/pai-bus"],
                             capture_output=True, timeout=15)
@@ -77,8 +88,7 @@ def capture(folder, pin, root, active, enabled, wanted, healthy):
     manifest, skills = release(folder, pin)
     # Observe deployed units, excluding transient instances and outside services.
     product = {u["unit"] for u in manifest["units"] if u["lamp"] == "product"}
-    product.update({"pai.target", "pai-hermes-gateway.service", "pai-openclaw-gateway.service",
-                    "pai-skill-start-dir.service"})
+    product.update(EXTRA_UNITS)
     enabled = enabled & product
     wanted = wanted & product
     active = active & (product | {"lampos.target"})
@@ -120,6 +130,7 @@ def capture(folder, pin, root, active, enabled, wanted, healthy):
     parts["units"] = [u for u in parts["units"]
                       if (u["lamp"], u["unit"]) != ("product", unit.name)]
     return dict(pin=pin, installed=installed, previous=state.get("previous"),
+                unit_inventory=UNIT_INVENTORY,
                 migration=rename["sequence"], active=sorted(active), skills=skills,
                 enabled=sorted(enabled), wanted=sorted(wanted), healthy=sorted(healthy),
                 health=sha(health), health_body=body, payload=payload,
@@ -127,6 +138,8 @@ def capture(folder, pin, root, active, enabled, wanted, healthy):
 
 
 def compare(a, b, c, *, skills_only=False):
+    require(all(stage.get("unit_inventory") == UNIT_INVENTORY for stage in (a, b, c)),
+            "incomplete unit inventory, recapture all stages")
     first, second, third = [x["installed"]["sequence"] for x in (a, b, c)]
     require(first < second < third and all(x["migration"] == first for x in (a, b, c)),
             "wrong migration or sequence order")

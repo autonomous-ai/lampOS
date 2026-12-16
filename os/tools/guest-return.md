@@ -34,8 +34,11 @@ wanted by that target. Capture fresh evidence on all three builds. Each active
 product unit and each OK health part must remain so at the next step.
 A previously failing part may recover. A missing report invalidates the
 capture. Only names of healthy parts are saved, never diagnostic text.
-The check covers the signed product units and generated gateways and skill
-start unit. Keep the observer’s separate service and pre-migration checks.
+The check covers signed product units, generated gateways, the skill start
+unit, pai.target, pai-setup-done.path, pai-region.path, pai.slice,
+pai-parts.slice and pai-voice.slice. Both list queries name pai.slice
+explicitly. Older captures lack this coverage and are rejected. Recapture
+all three stages with this version. Keep the observer’s separate service and pre-migration checks.
 The installed health unit must match its signed product hash in all three
 captures. Only its Description may change. The migration fence must be absent.
 A missing hash is a failure. Never supply it manually. Compare the
