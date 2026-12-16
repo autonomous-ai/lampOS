@@ -6919,3 +6919,37 @@ fn a_lamp_update_back_from_before_the_plan_writes_the_rest_and_the_round_says_so
         lamp.said
     );
 }
+
+#[test]
+fn ordinary_skill_update_and_reissue_after_a_legacy_receipt() {
+    let skills = skills_with_checks("1", "");
+    let mut lamp = Lamp::new().with_skills(&skills, &[("dance", NEW_SKILL)]);
+    let doc = "dance/SKILL.md";
+    lamp.put_skill_file(doc, "original");
+    // The migration copies the skill but keeps the old path in the updater record.
+    let initial = serde_json::json!({
+        "installed": {"sequence": 1, "commit": "1".repeat(40)},
+        "previous": null, "refused": [], "made": [],
+        "settings": {"/var/lib/lampOS/skills/dance/SKILL.md": sha("original")},
+    });
+    let records = lamp.root.join("var/lib/lampos-update");
+    fs::create_dir_all(&records).unwrap();
+    fs::write(
+        records.join("state.json"),
+        serde_json::to_vec(&initial).unwrap(),
+    )
+    .unwrap();
+    for (sequence, text) in [(2, "successor"), (3, "original")] {
+        let product = bundle(&[("dance/skill.toml", NEW_SKILL), (doc, text)]);
+        build_with_product_skills(&mut lamp, sequence, "voice 1", &skills, &product);
+        assert_eq!(lamp.round(), Outcome::UpToDate(sequence), "{:?}", lamp.said);
+        assert_eq!(lamp.state()["installed"]["sequence"], sequence);
+        assert_eq!(
+            lamp.state()["settings"]["/var/lib/pai/skills/dance/SKILL.md"],
+            sha(text)
+        );
+        assert_eq!(lamp.skill_file(doc).unwrap(), text);
+        assert!(!records.join("journal.json").exists());
+        assert!(lamp.calls().is_empty());
+    }
+}
