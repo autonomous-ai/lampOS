@@ -271,6 +271,15 @@ impl Fence {
     /// The outer journal must first make the selected graph bootable.
     /// Finish the durable data decision before removing any condition.
     pub fn finish(&self, forward: bool, manager: &mut dyn Systemd) -> Result<(), String> {
+        self.finish_with(forward, manager, || Ok(()))
+    }
+
+    pub(super) fn finish_with(
+        &self,
+        forward: bool,
+        manager: &mut dyn Systemd,
+        after_commit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
         let dir = self.dir()?;
         let mark = dir.join(MARK);
         let armed = exists(&mark, &self.marker)?;
@@ -280,6 +289,7 @@ impl Fence {
         } else {
             if forward {
                 transaction::commit(&self.root, sequence)?;
+                after_commit()?;
             } else {
                 transaction::put_back(&self.root, sequence)?;
                 transaction::retire::withdrawn(&self.root, sequence)?;
