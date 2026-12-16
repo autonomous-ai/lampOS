@@ -4508,6 +4508,11 @@ copies. After reversal the originals are live and belong to the normal
 wipe. The migration receipt, including its private verification key, goes
 last. An incomplete reset must keep its journal and retry before enrolment.
 
+Before restarting the original services after rollback, the updater removes
+withdrawn private copies and clears the verification key and personal proofs.
+The previous setup program can then reset its original stores on its own.
+A cleanup failure keeps the services stopped for recovery.
+
 The unit switch stages the reviewed files, old-name aliases and previously
 enabled links under a private directory on the systemd volume. It publishes
 the index before changing any live unit. Recovery checks file identities and

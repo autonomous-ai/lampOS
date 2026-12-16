@@ -109,6 +109,11 @@ khi hoàn tác, bản gốc đang dùng sẽ do bước xóa thông thường x�
 chuyển đổi cùng khóa kiểm chứng riêng được xóa cuối cùng. Nếu chưa xong,
 phải giữ nhật ký và thử lại trước khi đăng ký chủ mới.
 
+Trước khi chạy lại các dịch vụ cũ sau khi hoàn tác, trình cập nhật xóa
+bản sao đã thu hồi, khóa và bằng chứng kiểm tra từng người. Trình thiết lập
+cũ có thể đặt lại các kho gốc. Nếu dọn dẹp thất bại, dịch vụ vẫn dừng để
+chờ khôi phục.
+
 Bộ chuyển dịch vụ chuẩn bị các tệp đã duyệt, bí danh cũ và liên kết đã
 bật trong thư mục riêng trên cùng phân vùng với systemd. Chỉ mục được lưu
 trước khi thay đổi dịch vụ hiện hành. Khi khôi phục, bộ cập nhật kiểm tra
