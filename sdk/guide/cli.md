@@ -95,7 +95,7 @@ Lists every topic with its type, then every service. `--topics` or `--services` 
 pai ls
 ```
 
-Two entries from the `physical-ai-sdk==0.1.113rc3` simulator are shown below.
+The `physical-ai-sdk` 0.1.113rc3 simulator printed these two entries.
 That release prints `lamp_msgs/`. The renamed bridge uses `pai_msgs/` for
 the same types.
 

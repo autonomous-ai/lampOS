@@ -122,7 +122,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           # Required after #9429 integrates: no conditional skip for missing examples.
-          LAMP_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
+          PAI_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/examples/tests" --junitxml="$RUNNER_TEMP/kit-examples.xml"
       - name: Showcase programs, using the installed wheel and local fake lamp
         run: |
           cd "$RUNNER_TEMP"
@@ -163,7 +163,7 @@ jobs:
       - name: Beginner tutorials, using the installed wheel
         run: |
           cd "$RUNNER_TEMP"
-          LAMP_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/guide/tutorials/tests"
+          PAI_PYTHON_SOURCE="$KIT_ROOT/sdk/python" python -I -m pytest -q -p no:cacheprovider -o junit_family=xunit1 "$KIT_ROOT/sdk/guide/tutorials/tests"
       - name: Fresh source installation using the guide package path
         run: |
           python -m venv "$RUNNER_TEMP/guide-venv"
@@ -190,11 +190,11 @@ jobs:
           cargo +1.96.0 fmt -p lamp-bridge --check
           cargo +1.96.0 clippy --locked -q -p lamp-bridge --all-targets -- -D warnings
           cargo +1.96.0 test --locked -q -p lamp-bridge
-          cargo +1.96.0 build --locked -q -p lamp-bridge --bin lamp-bridge
+          cargo +1.96.0 build --locked -q -p lamp-bridge --bin pai-bridge
       - name: Bridge/client transport against local fake producers
         if: matrix.bridge
         env:
-          LAMP_BRIDGE_BIN: ${{ runner.temp }}/kit-target/debug/lamp-bridge
+          PAI_BRIDGE_BIN: ${{ runner.temp }}/kit-target/debug/pai-bridge
         run: |
           cd "$RUNNER_TEMP"
           # Required suite: a missing directory/no tests is a failure, never a skip.
