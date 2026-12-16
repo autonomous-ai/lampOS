@@ -341,7 +341,10 @@ fn the_bridge_reaches_no_other_parts_state_config_or_credentials() {
 
     let mut private: Vec<(String, String)> = vec![
         ("/var/lib/lampos-memory".into(), "retained memory".into()),
-        ("/var/lib/lampos-eyes".into(), "retained face gallery".into()),
+        (
+            "/var/lib/lampos-eyes".into(),
+            "retained face gallery".into(),
+        ),
     ];
     for (name, lines) in &units {
         if name == BRIDGE {
