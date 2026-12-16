@@ -2423,7 +2423,8 @@ of `skill` or lower) is taken at once, with or without `replace`, and the
 first one's fate is `ended: handed on to the next motion`. A gesture asked at
 the conversation's level (the voice's) is never laid over one: it is dropped
 while one plays or ends it and waits for the ease, as before,
-and built-in clips have no hand-over point yet. The new clip plays from its own
+and built-in clips have no hand-over point, with one exception: a long dance
+(below). The new clip plays from its own
 first frame, laid over the pose and speed the lamp has (`src/blend.rs`): that
 pose fades to nothing over 2.4 s (a quintic that starts with its position and
 speed and ends still, so no goal jumps). Before it begins the sum of the two is
@@ -2449,6 +2450,14 @@ moved more than 20 counts under a blend the sum is looked at again; if it no
 longer fits the reach or the anti-tip share the gesture ends, eased out, said
 `ended early: the pose under it moved and it no longer fits`. A lease let go and sleep do not: a
 playing gesture, blended or not, plays to its end first.
+
+A long dance is what uses this today. `pai-skills` sends the second dance as
+soon as the body says the first began (a long dance's asks name the skill
+even without `PAI_BODY_REQUESTS`), and the body holds it until that dance's
+point (`blend::REPEAT_TAILS`, 1.0 to 1.5 s before its end), then lays it over
+the first as above; if the sum does not fit, the first eases out and the second
+plays after it. Only the same dance from the same skill waits this way, and it
+is dropped if the first is ended by anything else.
 
 Added on 2026-10-16 (the V1 moves judged on lamp-4ace, `docs/skills.md`, "V1's moves and emotions: what we take"):
 each is the most active stretch of its recording of the length given, begun at its stillest frame nearby, scaled

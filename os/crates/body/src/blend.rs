@@ -179,6 +179,48 @@ pub fn hand_over_at(clip: &Clip) -> Option<Duration> {
         .map(|ms| Duration::from_millis(u64::from(*ms)))
 }
 
+/// The dances a long dance plays twice, and how long before each one's end
+/// its second is taken (clip time, ms). They dance until a short fade at the
+/// very end, so the point is early enough for the look-ahead to finish while
+/// the first is still dancing, and each is one where that dance laid over
+/// itself stays inside the reach (the waltz at 1.5 s does not). These points are for that repeat alone: they
+/// are not registered, so nothing else is laid over a dance.
+pub const REPEAT_TAILS: [(&str, u32); 5] = [
+    ("dance_chill", 1_500),
+    ("dance_waltz", 1_000),
+    ("dance_groove", 1_500),
+    ("dance_hype", 1_500),
+    ("dance_jazz", 1_200),
+];
+
+/// Whether a skill may send `name` again as soon as the body says it began:
+/// the body holds the repeat for the clip's point ([`REPEAT_TAILS`]).
+pub fn repeats(name: &str) -> bool {
+    REPEAT_TAILS.iter().any(|(dance, _)| *dance == name)
+}
+
+/// Whether `clip`, `elapsed` into its play at `stretch`, has reached the point
+/// where its own repeat is taken. `None` for a clip that has no such point.
+pub fn repeat_due(clip: &Clip, stretch: Option<f32>, elapsed: Duration) -> Option<bool> {
+    #[allow(unused_mut)]
+    let mut tail = REPEAT_TAILS.iter().find(|(name, _)| *name == clip.name)?.1;
+    #[cfg(test)]
+    {
+        tail = TEST_TAIL.with(std::cell::Cell::get).unwrap_or(tail);
+    }
+    let real = clip.duration_within_us(stretch);
+    let written =
+        (clip.frames.len().saturating_sub(1) as u64 * u64::from(clip.step_ms) * 1_000).max(1);
+    let tail = u64::from(tail) * 1_000 * real / written;
+    Some(elapsed.as_micros() as u64 + tail >= real)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's own point for every dance's repeat, in place of the table's.
+    pub(crate) static TEST_TAIL: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
 /// What the lamp had when a gesture was begun over it: its offsets and
 /// speed (counts, counts a second), faded to nothing over `len` seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]

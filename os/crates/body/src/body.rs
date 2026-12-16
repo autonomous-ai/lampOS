@@ -7267,6 +7267,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // it is laid over, from the ask until the gesture waiting begins, then
     // with the time it began.
     // A blend being looked at ahead while the old gesture plays on.
+    // The second dance of a long one, waiting for the first's point: the clip
+    // asked, who asked, and the play it waits on.
+    #[allow(clippy::type_complexity)]
+    let mut repeat: Option<(&'static Clip, Option<Source>, (&'static Clip, Duration))> = None;
     let mut planning: Option<Plan> = None;
     let mut carry: Option<(crate::blend::Carry, Duration, crate::blend::Looked)> = None;
     // The blend's clip worked out at each tick once, and a re-look under way
@@ -7537,7 +7541,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             heard = Some((mood, level, now));
         }
         // What its eyes saw and a gesture asked of it, since the last step.
-        let (mut asked_now, asked_by, asked_source) = asked();
+        let (mut asked_now, mut asked_by, mut asked_source) = asked();
         test_misses = test_misses.max(asked_now.missed_by_test);
         // A new energy level only once settled, so that a cap never drops
         // under a joint still moving: no gesture playing or waiting, the
@@ -8338,6 +8342,60 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some(_) => {}
             }
         }
+        // A long dance: the same skill's ask for the dance it is playing
+        // waits here for the dance's point, and is then taken as any skill's
+        // ask on a way home. Ended by anything else first, it is dropped.
+        let mut repeat_now = false;
+        if let Some((clip, source, began)) = repeat {
+            let dancing = playing.filter(|(old, _)| old.name == clip.name);
+            let ran_out = playing.is_none()
+                && paused.is_none()
+                && !yielding
+                && now.saturating_sub(began.1)
+                    >= Duration::from_micros(began.0.duration_within_us(stretch));
+            let dropped = if asked_now.gesture.is_some() {
+                Some("dropped: another was asked after it")
+            } else if dancing.is_none() && paused.is_none() && !ran_out {
+                Some("dropped: the dance before it was ended")
+            } else {
+                None
+            };
+            if let Some(why) = dropped {
+                repeat = None;
+                gesture_fates.push_told((clip.name, why), Told { source, by: None });
+            } else if ran_out
+                || (paused.is_none()
+                    && dancing.is_some_and(|(old, since)| {
+                        crate::blend::repeat_due(old, stretch, now.saturating_sub(since))
+                            == Some(true)
+                    }))
+            {
+                repeat = None;
+                repeat_now = !ran_out;
+                asked_now.gesture = Some(clip);
+                asked_now.replace = false;
+                asked_by = Priority::Skill;
+                asked_source = source;
+            }
+        } else if let Some(clip) = asked_now.gesture
+            && asked_by == Priority::Skill
+            && !asked_now.replace
+            && !asked_now.paused
+            && !asked_now.asleep
+            && asked_source.is_some()
+            && asked_source == playing_by.1
+            && playing_by.0 == Priority::Skill
+            && pending.is_none()
+            && paused.is_none()
+            && !yielding
+            && let Some((old, since)) = playing
+            && from_outside(old)
+            && old.name == clip.name
+            && crate::blend::repeat_due(old, stretch, now.saturating_sub(since)) == Some(false)
+        {
+            repeat = Some((clip, asked_source, (old, since)));
+            asked_now.gesture = None;
+        }
         if let Some(clip) = asked_now.gesture {
             // Why it is dropped, if it is, and who holds the body then: a
             // skill or the conversation that named itself, or nobody.
@@ -8390,7 +8448,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     from_outside(old)
                         && !idle::is_move(old)
                         && from_outside(clip)
-                        && crate::blend::past_hand_over(old, stretch, now.saturating_sub(since))
+                        && (repeat_now
+                            || crate::blend::past_hand_over(
+                                old,
+                                stretch,
+                                now.saturating_sub(since),
+                            ))
                 }) && asked_by == Priority::Skill
                     && by.0 <= Priority::Skill;
                 if handing_on || (asked_now.replace && by.0 <= Priority::Skill && asked_by >= by.0)
@@ -8467,11 +8530,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         // Only one on its way home (its `hand_over_at_ms`
                         // reached) is blended over; any other ended for a
                         // newer ask eases out as before.
-                        let on_its_way = crate::blend::past_hand_over(
-                            old,
-                            stretch,
-                            now.saturating_sub(old_since),
-                        );
+                        let on_its_way = repeat_now
+                            || crate::blend::past_hand_over(
+                                old,
+                                stretch,
+                                now.saturating_sub(old_since),
+                            );
                         let ended_old = from_outside(old) && on_its_way;
                         let handed_on =
                             !asked_now.replace && on_its_way && asked_by == Priority::Skill;

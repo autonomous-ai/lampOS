@@ -25373,3 +25373,176 @@ fn a_blended_gesture_is_not_refused_for_the_lean_of_the_one_it_is_laid_over() {
         ]
     );
 }
+
+/// A long dance's two asks, as pai-skills sends them: the dance, and the same
+/// dance again just after the first began, from the same skill.
+fn long_dance(
+    clip: &'static Clip,
+    level: u8,
+    stop_at: Duration,
+    flags: impl FnMut(Duration) -> Asked,
+) -> (BodyReport, Fated, Vec<Beat>) {
+    let ms = Duration::from_millis;
+    let asks = vec![
+        (ms(8_000), clip, Priority::Skill, Some("skill:dance")),
+        (ms(9_200), clip, Priority::Skill, Some("skill:dance")),
+    ];
+    // `Some(source)` marks a replace in this helper's asks, so the source is
+    // set and the flag cleared here.
+    let (mut lamp, mut clock) = folded(stop_at);
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asks = VecDeque::from(asks);
+    let mut flags = flags;
+    let (mut fates, mut seen) = (Vec::new(), Vec::new());
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        blend_limits((level > 0).then_some(1_000)),
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Reading, 60)),
+        move || {
+            let base = Asked {
+                energy: level,
+                ..flags(time.get())
+            };
+            match asks.front() {
+                Some((at, clip, by, source)) if time.get() >= *at => {
+                    let asked = Asked {
+                        gesture: Some(*clip),
+                        lively: false,
+                        ..base
+                    };
+                    let told = (asked, *by, source.and_then(Source::new));
+                    asks.pop_front();
+                    told
+                }
+                _ => (base, Priority::Conversation, None),
+            }
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates);
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.goals,
+                glimpse.arm_goals,
+                glimpse.stand,
+                glimpse.hand,
+            ));
+        },
+    );
+    (report, fates, seen)
+}
+
+#[test]
+fn a_long_dance_lays_its_second_dance_over_the_first_once() {
+    for (name, _) in crate::blend::REPEAT_TAILS {
+        let clip = crate::clips::named(name).unwrap();
+        let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+        assert_eq!(
+            report.blends.taken, 1,
+            "{name} {:?} {fates:?}",
+            report.blends
+        );
+        assert_eq!(
+            report.blends.fell_back, 0,
+            "{name} {:?} {fates:?}",
+            report.blends
+        );
+        assert_eq!(report.gestures, 2, "{name} {fates:?}");
+        assert_eq!(
+            fates,
+            [
+                (name, "taken: it plays"),
+                (name, crate::moves::HANDED_ON),
+                (name, "taken: it plays"),
+            ],
+            "{name}"
+        );
+    }
+}
+
+/// When the second cannot be laid over the first (here the hype dance with
+/// its point 2.5 s out, where the sum is too fast), the first eases out and
+/// the second plays after it: it still dances twice.
+#[test]
+fn a_long_dance_that_cannot_blend_still_dances_twice() {
+    let clip = crate::clips::named("dance_hype").unwrap();
+    crate::blend::TEST_TAIL.with(|tail| tail.set(Some(2_500)));
+    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |_| Asked::default());
+    crate::blend::TEST_TAIL.with(|tail| tail.set(None));
+    assert_eq!(report.blends.taken, 0, "{:?} {fates:?}", report.blends);
+    assert_eq!(report.blends.fell_back, 1, "{:?} {fates:?}", report.blends);
+    assert_eq!(report.gestures, 2, "{fates:?}");
+    assert_eq!(
+        fates,
+        [
+            ("dance_hype", "taken: it plays"),
+            ("dance_hype", crate::moves::HANDED_ON),
+            ("dance_hype", "taken: it plays"),
+        ]
+    );
+}
+
+/// The first dance ended by something else (a pause by the person) takes the
+/// waiting second with it: nothing dances on by itself afterwards.
+#[test]
+fn a_long_dance_ended_before_its_point_does_not_dance_again() {
+    let clip = crate::clips::named("dance_groove").unwrap();
+    let (report, fates, _) = long_dance(clip, 0, Duration::from_secs(34), |at| Asked {
+        paused: at >= Duration::from_millis(11_000) && at < Duration::from_millis(14_000),
+        ..Asked::default()
+    });
+    assert_eq!(report.blends.taken, 0, "{:?} {fates:?}", report.blends);
+    assert!(report.gestures <= 1, "{fates:?}");
+}
+
+/// Another skill asking for the same dance is not the repeat: it is dropped
+/// while one plays, as before.
+#[test]
+fn another_skills_ask_for_the_same_dance_is_not_the_repeat() {
+    let ms = Duration::from_millis;
+    let clip = crate::clips::named("dance_groove").unwrap();
+    let asks = vec![
+        (ms(8_000), clip, Priority::Skill, None),
+        (ms(9_200), clip, Priority::Skill, None),
+    ];
+    let (report, fates, _, _) = replace_run(false, asks, 22);
+    assert_eq!(report.blends.taken, 0, "{fates:?}");
+    assert!(
+        fates.contains(&("dance_groove", "dropped: another gesture plays")),
+        "{fates:?}"
+    );
+}
+
+/// Each dance's point, at every energy level (which changes its size, its
+/// pace and at 5 its length): it dances twice, and the second is never begun
+/// over the first and then cut short, which would be worse than easing home
+/// between them. Where the sum does not fit it is not laid over at all.
+#[test]
+fn a_long_dance_dances_twice_and_is_never_cut_at_any_energy_level() {
+    let mut laid_over = 0;
+    for (name, _) in crate::blend::REPEAT_TAILS {
+        let clip = crate::clips::named(name).unwrap();
+        for level in 1..=5 {
+            let (report, fates, _) =
+                long_dance(clip, level, Duration::from_secs(60), |_| Asked::default());
+            assert_eq!(report.gestures, 2, "{name} {level} {fates:?}");
+            assert_eq!(report.blends.cut, 0, "{name} {level} {fates:?}");
+            assert_eq!(
+                report.blends.taken + report.blends.fell_back,
+                1,
+                "{name} {level} {:?}",
+                report.blends
+            );
+            laid_over += report.blends.taken;
+        }
+    }
+    assert!(laid_over >= 20, "{laid_over}");
+}
