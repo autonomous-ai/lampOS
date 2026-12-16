@@ -9255,7 +9255,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     velocity[index] = 0.0;
                 }
             }
-            if standing.is_some() {
+            if let Some(up) = standing {
                 for index in 0..2 {
                     // A resting arm's goal is kept from step to step, not
                     // made again: held where a hand lifted it, that goal
@@ -9265,7 +9265,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // it rested at, it is held only as long as a joint that
                     // gave way is, and then goes back down; a hand still on
                     // it is given way to again.
-                    let wanted = match stalls[3 + index].hold {
+                    let stall = &stalls[3 + index];
+                    let wanted = match stall.hold {
+                        // #8659: the stall can precede the end of the fold.
+                        // After the temporary hold, keep the reached stop
+                        // instead of pushing back into it every two seconds.
+                        Some((was, at))
+                            if arm_rests
+                                && stall.held >= EASE_STEPS
+                                && arm_came[index]
+                                && !stall.carried
+                                && !stall.again
+                                && was == up.folded[index]
+                                && at > was
+                                && at - was <= ARM_GOAL_STEP =>
+                        {
+                            at
+                        }
                         Some((was, _)) if arm_rests => was,
                         _ => arm_goals[index],
                     };
