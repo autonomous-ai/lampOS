@@ -30,3 +30,19 @@ In a skill script, call `await Lamp.local()` without a path. The lamp supplies b
 If you connect directly to the WebSocket bridge, send `X-PAI-Names: robot` to see the new names. Without that header you see the old names. Each topic appears once per connection.
 
 The updater keeps its names and paths, including `lamp-update` and `/opt/lampOS/update`. Python scripts still use `import lampos`.
+
+## Check an updater-only handover in a disposable guest
+
+Start with the legacy product and real Hermes and OpenClaw installations. Let the old updater finish its first round and wait for the installer to exit. From the repository root inside the guest, save a baseline outside the measured folders.
+
+```sh
+python3 -B os/tools/agent_update_bench.py / > /var/tmp/agents-before.json
+```
+
+Repeat this comparison against that same baseline after the updater confirms itself and after its first service round, once the installer is idle.
+
+```sh
+python3 -B os/tools/agent_update_bench.py / --compare /var/tmp/agents-before.json
+```
+
+Any difference fails the check. It compares file contents, link targets, ownership and modes under the system unit directory, local launchers and both helper directories, plus install records and queued requests. It includes the recovery executable. Separately verify the running updater hash, unchanged product sequence and absence of a new harness start in the journal. Unchanged files alone cannot prove the new updater ran.
