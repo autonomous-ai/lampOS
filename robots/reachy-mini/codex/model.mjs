@@ -11,7 +11,7 @@ createServer(async (req, res) => {
   for await (const chunk of req) raw += chunk;
   const body = JSON.parse(raw);
   assert.ok(JSON.stringify(body.input).includes('Reachy check 5617'));
-  assert.ok(raw.includes('Test Mini') && raw.includes('/etc/lampOS/robot.toml'));
+  assert.ok(raw.includes('Test Mini') && raw.includes('/etc/pai/robot.toml'));
   const item = {type:'message', id:'msg_1', role:'assistant', status:'completed',
     content:[{type:'output_text', text:'REACHY_OK_9284', annotations:[]}]};
   const events = [
