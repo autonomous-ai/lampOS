@@ -1078,7 +1078,7 @@ missing, negative or out-of-range values fail argument validation. The option
 is independent of audio diagnostics and software noise suppression.
 
 ```sh
-target/release/lamp-voice directed /absolute/private/provider.json 45 /new/private/run --diagnostics --ring-channel-ceiling 24
+target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/run --diagnostics --ring-channel-ceiling 24
 ```
 
 This flag isolates qualification experiments; light remains part of the full

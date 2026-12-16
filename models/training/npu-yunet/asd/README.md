@@ -1,6 +1,6 @@
 # Light-ASD's encoders for the A733's NPU (#9157)
 
-The conversion's record for `lamp-npu`'s `asd_visual` and `asd_audio` ops (docs/npu.md): what
+The conversion's record for `pai-npu`'s `asd_visual` and `asd_audio` ops (docs/npu.md): what
 `../convert_asd.sh` wrote for the two models this build pins, so a test can check the pins and fixed
 points against it (`os/crates/npu/tests/faces.rs`, `the_pinned_asd_models_are_the_converted_files`).
 
@@ -18,13 +18,13 @@ points against it (`os/crates/npu/tests/faces.rs`, `the_pinned_asd_models_are_th
   `docs/verification/attention-20261208-10/asd/per-second-counts.txt`). Earlier records:
   the 2-meeting fine-tune 24,700,752 / 529,776 bytes, fl 10 out; the AVA weights 24,627,024 / 521,328, fl 11.
 - **These numbers need this fine-tune's own head and bar,** neither of which is in this folder:
-  - the head (the GRUs and classifier, run by lamp-eyes on the CPU): `asd_head_f32.bin`, 793,624 bytes, SHA-256
+  - the head (the GRUs and classifier, run by pai-eyes on the CPU): `asd_head_f32.bin`, 793,624 bytes, SHA-256
     `20080c028d185a3ffeb83d31c4e9d20ff146a2c34b07637a6f0d1ec3f0065bcd`. The 2-meeting fine-tune's head was
     `72090f9e…`; that head beside these encoders scores wrong with no error;
   - the bar 0.4: a second reads speaking when at least half its 25 frames score over it. It was picked on
     validation only. Bar 0, gated, catches 80.5 and 81.7% of speaking seconds (527 of 655 and 585 of 716), but
     at 4.1 and 4.4% false (105 of 2,535 and 148 of 3,334), in the same file.
-  - lamp-eyes pins the head by SHA-256, refusing any other, and reads at 0.4 (`asd::HEAD_SHA256`, `asd::ASD_BAR`,
+  - pai-eyes pins the head by SHA-256, refusing any other, and reads at 0.4 (`asd::HEAD_SHA256`, `asd::ASD_BAR`,
     #9827).
 
 The ONNX exports, calibration sets and lamp checks are in the vision evals

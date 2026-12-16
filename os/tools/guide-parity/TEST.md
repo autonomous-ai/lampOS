@@ -20,14 +20,14 @@ model is trained on or tuned to these rows; the think fast and think slow rows c
 1. Write down the lamp's build, the switches that differ from the stable build, the commit of this
    folder and the kit's version.
 2. Take the lamp lock, so nothing else drives the lamp. Switch Connect SDK on
-   (`sudo /opt/lampOS/setup/current/lamp-setup kit on`).
+   (`sudo /opt/pai/setup/current/pai-setup kit on`).
 3. Write down the room: who is in front of the lamp, how far, and how loud it is. The senses are
    scripted, but the lamp's own behaviour can still move it or change its light.
 4. Write down the volume.
 5. Record: `python run.py --lamp HOST:8765`
 6. Record again: `python run.py --lamp HOST:8765 --real /tmp/second`
 7. Check the volume is as it was (the light is put back by `run.py`). Switch Connect SDK off again
-   (`sudo /opt/lampOS/setup/current/lamp-setup kit off`) and give the lock back.
+   (`sudo /opt/pai/setup/current/pai-setup kit off`) and give the lock back.
 8. Rows that differ between the two real recordings are not steady and are named:
 
        python -c 'import json, pathlib, compare
@@ -122,5 +122,5 @@ The seven that differ in the second row:
 - `p4-hello-nod`, `p4-plan-evening`, `p4-focus-buddy`: the real lamp's `light/request` is not sent
   (the image has no `lamp-expression`).
 
-Since then `lamp-actions` and `lamp-expression` are on `lamp-voice` and both run in the container
+The current container runs both `pai-actions` and `pai-expression`
 ([simulator-lamp.md](../../docs/simulator-lamp.md)); the 28 programs were not measured again on it.
