@@ -132,7 +132,11 @@ pub const ENGINE: Engine = Engine {
     lockfile_sha256: LOCKFILE_SHA256,
     wrapper: WRAPPER,
     wrapper_text: WRAPPER_TEXT,
-    old_wrappers: &[OLD_WRAPPER_TEXT],
+    // Build 21365 changed a comment. Accept its exact bytes during refresh.
+    old_wrappers: &[
+        OLD_WRAPPER_TEXT,
+        include_str!("tap_install/claude-21365.sh"),
+    ],
     ns: NS,
     token_env: "ANTHROPIC_AUTH_TOKEN",
     reads: "",
