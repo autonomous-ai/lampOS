@@ -215,7 +215,7 @@ fn a_held_index_up_whose_chance_dips_is_said_once_and_again_only_once_let_go() {
 }
 
 #[test]
-fn the_chin_zone_ends_at_half_a_face_width_across_and_one_point_three_down() {
+fn the_chin_zone_ends_where_chin_across_chin_up_and_chin_down_say() {
     // The face's middle is at (0.5, 0.385), a face width 0.1 across and
     // 0.1 * 4 / 3 down.
     let place = |across: f32, down: f32| (0.5 + across * 0.1, 0.385 + down * 0.1 * ASPECT);
@@ -226,8 +226,11 @@ fn the_chin_zone_ends_at_half_a_face_width_across_and_one_point_three_down() {
         (-(CHIN_ACROSS + 0.02), 0.0, true),
         (0.0, CHIN_DOWN - 0.02, false),
         (0.0, CHIN_DOWN + 0.02, true),
-        // Above the face's middle, over the face: at the chin's column.
+        // Above the face's middle, over the face: in the zone.
         (0.3, -0.5, false),
+        // Above the head: out of it.
+        (0.0, -(CHIN_UP - 0.02), false),
+        (0.0, -(CHIN_UP + 0.02), true),
     ] {
         let (x, y) = place(across, down);
         for pose in [Pose::ThumbsUp, Pose::IndexUp] {

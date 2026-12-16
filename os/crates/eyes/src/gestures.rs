@@ -20,9 +20,11 @@
 //! - **Where a person shows it.** A raised hand is an open, upright palm
 //!   above the neck and beside the head ([`RAISED_BESIDE`] face widths or
 //!   more from the face's middle): not a hand over the face, at the mouth
-//!   or in the hair. A thumbs-up or an index up is anywhere in reach but at
-//!   the chin ([`CHIN_ACROSS`], [`CHIN_DOWN`]): a hand at the mouth or the
-//!   chin, thinking, is not one.
+//!   or in the hair. A thumbs-up or an index up is anywhere in reach but
+//!   over the face or at the chin ([`CHIN_ACROSS`], from [`CHIN_UP`] above
+//!   the face's middle to [`CHIN_DOWN`] below it): a hand at the mouth or
+//!   the chin, thinking, or held in front of the face, is not one; one held
+//!   up above the head, or beside the face, is.
 //! - **Only a near person's.** Hands are judged only in a look that found
 //!   a near face, and only inside the square they were looked for in around
 //!   it ([`Face::reaches`], `hands::Square::around_face`).
@@ -38,11 +40,15 @@ pub const HOLD_LOOKS: u32 = 5;
 /// row.
 pub const HAND_SIGN_HOLD_LOOKS: u32 = 4;
 /// A thumbs-up or an index up whose hand is less than this many face
-/// widths across from the face's middle and less than [`CHIN_DOWN`] below
-/// it is a hand at the chin or the mouth, not one.
+/// widths across from the face's middle, and between [`CHIN_UP`] above it
+/// and [`CHIN_DOWN`] below it, is a hand at the chin or the mouth or over
+/// the face, not one.
 pub const CHIN_ACROSS: f32 = 0.5;
 /// See [`CHIN_ACROSS`].
 pub const CHIN_DOWN: f32 = 1.3;
+/// See [`CHIN_ACROSS`]: the zone's top, about the top of the head; a hand
+/// held higher, above the head, is out of it.
+pub const CHIN_UP: f32 = 0.8;
 /// A hold starts again when the hand moved more than this share of its
 /// palm since the look before: a gesture shown is held still.
 pub const STILL_PALMS: f32 = 0.5;
@@ -271,7 +277,7 @@ impl Gestures {
                 });
             let at_chin = face.is_some_and(|face| {
                 let (across, down) = face.from_middle(hand.x, hand.y, aspect);
-                across.abs() < CHIN_ACROSS && down < CHIN_DOWN
+                across.abs() < CHIN_ACROSS && down > -CHIN_UP && down < CHIN_DOWN
             });
             let now = [
                 hand.pose == Some(Pose::ThumbsUp) && !at_chin,

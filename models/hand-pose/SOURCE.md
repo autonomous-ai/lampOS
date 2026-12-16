@@ -1,0 +1,49 @@
+# The hand pose net (thumbs-up and index up)
+
+pai-eyes uses a small net to read a thumbs-up and an index finger held up from a hand's 21 landmarks (the NPU's
+MediaPipe hand landmarks, `os/docs/eyes.md`, "Gestures"). The net is ours: it was trained here, not taken from a
+published model. Its weights are generated Rust constants in `os/crates/eyes/src/hands/pose_net/weights.rs`, which
+`os/crates/eyes/src/hands/pose_net.rs` runs, so no model file ships.
+
+| | |
+|---|---|
+| Shape | 63 numbers in (the 21 points from the wrist, x, y and depth, in palm lengths, the picture's up kept); two hidden layers of 64 and 32 (ReLU); 4 chances out (other, thumbs-up, index up, open palm). 6,208 multiply-adds |
+| Made by | `classifier.py train` in `lamp-vision-evals/tools/gestures`: scikit-learn's `MLPClassifier` (seed 15, each class repeated to the largest's count), then `export_rust.py` |
+| The weights it writes | `weights.rs`, SHA-256 `2303b5aee8576cb92ae4deee237fa2fb1676c4da3693c018acf4d39d6c71a41a` (with its licence header). They come from `clf-v3.npz` (51,915 bytes, SHA-256 `21639d0775a3bda1715d17040792cad49cc042aa983d2bb4a0d136b6a7b47a7e`) |
+| Its bar | a thumbs-up or an index up at a chance of 0.95 or more (`LEAST_SURE`) |
+
+## What it learnt from
+
+All of it as numbers: the landmarks the lamp's own hand path gives on each picture or frame. That path is MediaPipe's
+palm detector and hand landmarks, OpenCV Zoo's 2023feb conversions (Apache-2.0), run in float on a Mac. No picture
+is in the net or in this repository.
+
+| Set | Licence | Used as | Hands |
+|---|---|---|---|
+| HaGRID, its 30k sample at 384p (`cj-mills/hagrid-sample-30k-384p` on Hugging Face, the 18 gestures of HaGRID v1). 600 stills a class were drawn; dropped from them: every still of a person with any still in the offline test or dev rows or in the gestures kit's played stills, and any still also in those rows (`hagrid-train-ids-drop-v3.txt`, 5,980). Each hand is labelled by the box it falls in (`like` thumbs-up, `one` index up, `palm`, `stop` and `four` open palm, the rest other) | HaGRID's own: its licensor's reworking of CC BY-SA 4.0, commercial use allowed (`HAGRID-LICENSE.txt`) | all four classes | 4,687, from 4,820 stills: 197 thumbs-up, 201 index up, 660 open palm, 3,629 other |
+| AMI Meeting Corpus close-ups, ES2004a (people at a meeting table, nobody gesturing at a lamp) | CC BY 4.0 | other | 5,647 |
+| HMDB51 clips of people who talk, eat, drink, chew, smile, laugh or smoke (the even-numbered half) | CC BY 4.0 from its lab; the clips are cut from movies and YouTube | other | 2,133 |
+| Half of this lamp's own recordings of people at its desk | ours (people at the lamp's desk, recorded for its development) | other | 6,187 |
+
+The other half of the desk video and HaGRID's test stills are held out. The net's numbers in `os/docs/eyes.md` are
+measured on them: thumbs-up 148 of 167 (88.6%) and index up 141 of 157 (89.8%) of HaGRID's test stills with a near
+face, and none of either in 2.3 hours of the desk video's held-out half.
+
+## Licence of the weights
+
+The weights are made from HaGRID, so they are offered under **CC BY-SA 4.0**
+(https://creativecommons.org/licenses/by-sa/4.0/). That is the condition HaGRID's licence (its section 3(b)) sets on
+material adapted from it: the same licence elements, or a BY-SA-compatible licence. `LICENSE.md` beside this file
+holds the notice and the attribution.
+
+## Attribution
+
+- **HaGRID:** Alexander Kapitanov, Karina Kvanchiani, Alexander Nagaev, Roman Kraynov and Andrei Makhliarchuk,
+  "HaGRID – HAnd Gesture Recognition Image Dataset", WACV 2024, pages 4572–4581; https://github.com/hukenovs/hagrid;
+  licence https://github.com/hukenovs/hagrid/blob/master/license/en_us.pdf.
+  - What was changed: the pictures were neither kept nor changed. The lamp's hand path read each hand's 21 landmarks
+    from them, and a net was trained on those numbers.
+- **AMI Meeting Corpus** (CC BY 4.0), https://groups.inf.ed.ac.uk/ami/corpus/.
+- **HMDB51:** H. Kuehne, H. Jhuang, E. Garrote, T. Poggio and T. Serre, CC BY 4.0,
+  https://serre-lab.clps.brown.edu/resource/hmdb-a-large-human-motion-database/.
+- AMI and HMDB51 were both used the same way: landmarks read from frames, as the "other" class.

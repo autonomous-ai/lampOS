@@ -3255,9 +3255,14 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   It was trained by `lamp-vision-evals/tools/gestures/classifier.py` on
   4,687 HaGRID hands (none of a person in HaGRID's dev or test stills below
   or in the gestures kit's played stills)
-  and 13,967 hands of half the desk video below (nobody gesturing), all
-  through the lamp's palm and landmark path; `export_rust.py` wrote its
-  weights into `hands/pose_net/weights.rs`. The fingers' rules for these
+  and 13,967 hands of half the desk video below (nobody gesturing: 5,647
+  from AMI's ES2004a, 2,133 from HMDB51's clips, 6,187 from this lamp's own
+  recordings of people at its desk), all through the lamp's palm and
+  landmark path; `export_rust.py` wrote its weights into
+  `hands/pose_net/weights.rs`. Its weights are adapted from HaGRID and
+  licensed CC BY-SA 4.0 (`models/hand-pose/SOURCE.md` and `LICENSE.md`: the
+  training data's table with each set's licence, the attribution, HaGRID's
+  licence). The fingers' rules for these
   two said 1.75 and 10.5 an hour on the desk video's other half, over the
   bar.
 - **The fingers' rules** (`hands::pose`, for the raised hand): an open palm
@@ -3275,9 +3280,11 @@ needs the body's points (`humans/bodies/tracked`) faster than the looks.
   raised hand is held still, one passing on its way, or waving, is not. A
   thumbs-up or an index up is said when held four looks in a row
   (`HAND_SIGN_HOLD_LOOKS`), still the same way, anywhere in the square but
-  at the chin: less than half a face width across from the face's middle
-  and less than 1.3 face widths below it (`CHIN_ACROSS`, `CHIN_DOWN`), a
-  hand at the mouth or the chin, thinking, is not one. Each gesture is said
+  over the face or at the chin: less than half a face width across from
+  the face's middle, from 0.8 face widths above it to 1.3 below it
+  (`CHIN_ACROSS`, `CHIN_UP`, `CHIN_DOWN`). A hand at the mouth or the
+  chin, thinking, or held in front of the face, is not one; held above the
+  head, or beside the face, it is. Each gesture is said
   once, again only after the hand is seen without it three looks
   (`RE_ARM_LOOKS`: a finger misread for a look says nothing twice), four
   for a thumbs-up or an index up (`HAND_SIGN_RE_ARM_LOOKS`), or is gone
