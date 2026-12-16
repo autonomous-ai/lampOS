@@ -47,7 +47,7 @@ pub fn file_says_on(bytes: &[u8], switch: &str) -> bool {
 
 /// Whether the switch file's text gives the switch `switch` exactly
 /// `value`, by the rule of [`file_on`] with `value` for `on` (`tap` for
-/// Codex's and Claude Code's, #9646, #9647).
+/// the tap's agents', #9646, #9647, #10676).
 pub fn file_says(bytes: &[u8], switch: &str, value: &str) -> bool {
     if bytes.len() > MOST_FILE_BYTES {
         return false;

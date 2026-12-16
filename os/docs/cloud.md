@@ -254,7 +254,7 @@ lamp says so.
 | `quiet.set` (`{"on": false}`, or `{"on": true, "from": "HH:MM", "to": "HH:MM"}`) | with `PAI_SETTINGS_CHANGE=on`, as the other settings changes: the owner's quiet hours, off by default. On, the lamp keeps quiet from `from` to `to` local each day (across midnight when `to` comes first; the two times differ). Answered `starting`, then setup's change helper keeps it (`{"quiet_hours": "HH:MM-HH:MM"}` writes `/etc/pai/setup/quiet-hours`, `{"quiet_hours": "off"}` removes it) and its result follows, `{"on", "from", "to"}`; anything else is refused with nothing asked. Nothing restarts: every part reads the file at each check (`pai_local_time::quiet_window`) |
 | `quiet.get` (`{}`) | with the same switch: the owner's quiet hours as kept, answered at once, `{"on", "from", "to"}`; off says the window the app offers, 22:00 to 07:00, so a switch turned on starts there |
 | `update.now` (`{}`) | with `LAMP_UPDATE_NOW=on` (#7517, "Update now" below): the owner's Update now. Between rounds it starts one; a round waiting for its quiet moment (`update.status`'s `round.waiting` `quiet`) is taken over. Either way the switch waits for no quiet moment, only the voice's moment to say so (`round.waiting` `give_way`, at most 10 s). `update.status`'s object with `"check": "started"`, or `failure` with `the lamp is being set up; it updates by itself once setup is done` (the walk under way), `a round is running` (any other moment of a round, or a second tap), `the lamp could not mark the ask; try again`, or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
-| `engines.install` (`{"engine": "hermes"}`, `"openclaw"`, `"codex"` or `"claude"`) | always (#6240, "The lamp's agents" below): asks `lamp-update serve` to install a missing agent at its next round. `{"install": "started"}`, or `failure` with `no such agent on this lamp` (lamp-update says no such engine), `the agent is not missing or failed` (its `state` is not `not_installed` or `failed`), `asked less than a minute ago`, `not installable from the app on this build` (an agent this build has no installer for: any but Hermes, OpenClaw, Codex and Claude Code), or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
+| `engines.install` (`{"engine": "hermes"}`, `"openclaw"`, `"codex"`, `"claude"` or `"gemini"`) | always (#6240, "The lamp's agents" below): asks `lamp-update serve` to install a missing agent at its next round. `{"install": "started"}`, or `failure` with `no such agent on this lamp` (lamp-update says no such engine), `the agent is not missing or failed` (its `state` is not `not_installed` or `failed`), `asked less than a minute ago`, `not installable from the app on this build` (an agent this build has no installer for: any but Hermes, OpenClaw, Codex, Claude Code and Gemini CLI), or `lamp-update is not listening for a check`. Without the switches, V1's "not on this lamp" |
 | `engines.default` (`{"engine": "<engine>"}`, any engine Harness reports on the lamp) | always, as `engines.install` (#6492, "The lamp's default agent" below): the owner's choice of the lamp's default agent, handed to pai-tasks (`app_engine_default`). `{"default": "<engine>", "chosen_in_app": true, "gateway"?, "gateway_reason"?, "gateway_at_unix_ms"?}` (the gateway's fields as `update.status` gives them, #9210), or `failure` with pai-tasks' code and a `message` the app shows: `engine_unknown` (an empty or missing name, refused here before pai-tasks is asked, or a name pai-tasks does not know; "That isn't an agent this lamp knows."), `engine_not_installed` ("That engine isn't installed on the lamp."), `engine_default_unsaved` (pai-tasks could not keep it), or `unreachable` and other codes ("The lamp could not be reached just now. Try again in a moment."). Without the switches, V1's "not on this lamp" |
 | `mic.set` | `{"muted": false}` clears a sleep or the voice's software mute (#9036): pai-cloud asks the voice's say socket `{"skill":"app","listen":true}` and answers `{"asked": true}` once the voice took the ask: that reply means only that the ask was served, not that the lamp is open; the app learns the outcome from `mic.get` (or `voice/mute`) once the clear is saved at the voice's next poll. Only pai-cloud may ask it: the voice takes `skill: "app"` only from a peer in `pai-cloud.service`'s cgroup (`say::Caller::Cloud`), since its user `pai` is the skills' too; a voice not running, or one with no software mute, is the error. It never opens the privacy switch. Anything else, `{"muted": true}` among it, is refused: "the app can only unmute this lamp; its privacy switch is moved by hand" (controls.md, "The app's `mic.set`") |
 | `device.soft_reset` | refused until the owner says otherwise: a destructive act from anywhere is the owner's call |
@@ -960,10 +960,14 @@ ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS,
 `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`:
 https://github.com/autonomous-ai/physical-ai/pull/9947#issuecomment-7664944895) and
 OpenClaw is on (under Harness, always since #10300; `docs/install.md`,
-"Codex and Claude Code on the lamp").
+"Codex and Claude Code on the lamp"). `gemini` (#10676) is said the same
+way, from `gemini-install.json`, but with no switch (the owner's
+no-new-flags rule, #10584): only OpenClaw on, so it is `off` only on a
+`serve` with no Harness (`LAMP_HARNESS_AT_ONBOARDING` off;
+`docs/install.md`, "Gemini CLI on the lamp"; its ROW is owed).
 Otherwise one Harness says installed stays as Harness says it, and one
 Harness says anything else of is `off`; pai-cloud answers a tap for a
-`codex` or `claude` that is `off` with `no such agent on this lamp`
+`codex`, `claude` or `gemini` that is `off` with `no such agent on this lamp`
 (`update::TAP_ONLY`), as for an engine the lamp does not have. Each
 is installed only on a tap: with no tap a missing one stays
 `not_installed`, a failed one `failed`, and no round tries again. Their
@@ -1013,8 +1017,8 @@ missing one. pai-cloud reads the kept status first: only an agent whose
 this lamp`, `not installable from the app on this build` (one with no
 installer in this build, as every engine but Hermes and OpenClaw: the list
 is Harness's, the installers are this build's; pai-cloud's `INSTALLABLE`
-and lamp-update's `engines::INSTALLABLE` are `hermes`, `openclaw`, `codex`
-and `claude`) or `the
+and lamp-update's `engines::INSTALLABLE` are `hermes`, `openclaw`, `codex`,
+`claude` and `gemini`) or `the
 agent is not missing or failed`. It says one
 `update/engine_install` (`pai_msgs::EngineInstallAsk`, a stream nothing
 keeps), at most one a minute (`EngineInstallAsk::AGAIN_AFTER`, `asked less
@@ -1023,9 +1027,9 @@ check` when no running lamp-update reads it; the reply is
 `{"install": "started"}`. `lamp-update serve` (with its own switch on)
 hears it beside the app's checks: a tap for Hermes, on and missing or
 failed, ends the wait between rounds (one said during a round is kept), and
-the status says `waiting`; a tap for OpenClaw, Codex or Claude Code the
+the status says `waiting`; a tap for OpenClaw, Codex, Claude Code or Gemini CLI the
 same, each agent with its own minute (Codex and Claude Code only with their
-switch `tap`; else refused by pai-cloud as above, or dropped with a line). An unknown engine, an agent off, or one not missing is dropped
+switch `tap`, Gemini CLI with no switch, #10676; else refused by pai-cloud as above, or dropped with a line). An unknown engine, an agent off, or one not missing is dropped
 with a journal line. A tap for OpenClaw opens `Window::Asked` for the next
 round's OpenClaw step in the same way, which takes its turn after Hermes's
 in Harness's one-shot. The next round's Hermes step then

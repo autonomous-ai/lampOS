@@ -241,8 +241,8 @@ pub fn ns_text(shown: Shown) -> String {
 /// script with `shown`'s skills and tasks switches, and with the tasks
 /// switch on, no voice make's home, the pushed skills shown whenever they
 /// are there, and the wait for pai-control's socket. Shared with the
-/// namespace of Codex and Claude Code installed on the app's tap
-/// ([`crate::tap_install::ns_text`], #9646 #9647), so a direct agent's
+/// namespace of Codex, Claude Code and Gemini CLI installed on the app's
+/// tap ([`crate::tap_install::ns_text`], #9646 #9647 #10676), so a direct agent's
 /// namespace shows the lamp's sockets by the same switches as this one.
 pub fn base_text(shown: Shown) -> String {
     let mut text = hermes_install::ns_text(shown.skills, shown.tasks);

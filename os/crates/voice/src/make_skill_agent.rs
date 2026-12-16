@@ -478,7 +478,7 @@ const MOST_ANSWER_BYTES: usize = 20 * 1024;
 /// pai-tasks' refusals that mean no make run can be had here.
 /// `no_namespace`: the wrapper or the namespace script has no make-home
 /// line yet (an older lamp-update round).
-/// `not_taken`: the lamp's default agent (Codex, Claude Code) takes no
+/// `not_taken`: the lamp's default agent (Codex, Claude Code, Gemini CLI) takes no
 /// make here, off its direct path or outside its namespace
 /// (`pai_tasks::skill_make::NOT_TAKEN`, #9646, #9647).
 const NOT_HELD_OFF_CODES: [&str; 4] = ["off", "not_held_off", "no_namespace", "not_taken"];
@@ -492,16 +492,22 @@ pub const MAKE_ENGINE: &str = "Hermes";
 /// 11 Dec), kept as the name the coordinator passes on.
 pub const ONE_PATH_ENVIRONMENT: &str = "PAI_MAKE_AGENT_ONE_PATH";
 /// The engines a make is handed to on the one run path:
-/// pai-tasks takes each through the one run path (#7133), Codex and Claude
-/// Code on their direct path only while their program is lamp-update's
+/// pai-tasks takes each through the one run path (#7133), Codex, Claude
+/// Code and Gemini CLI on their direct path only while their program is lamp-update's
 /// namespaced one, as its targets answer says ([`DIRECT_ONLY_ENGINES`]),
-/// refused there otherwise (#9646, #9647).
-pub const ONE_PATH_ENGINES: [&str; 4] = [MAKE_ENGINE, "OpenClaw", "Codex", "Claude Code"];
+/// refused there otherwise (#9646, #9647, #10676).
+pub const ONE_PATH_ENGINES: [&str; 5] = [
+    MAKE_ENGINE,
+    "OpenClaw",
+    "Codex",
+    "Claude Code",
+    "Gemini CLI",
+];
 /// Of [`ONE_PATH_ENGINES`], those handed a make only while pai-tasks says
 /// it takes theirs on their direct path (the targets answer's
 /// `"direct":true`, [`Agent::takes`]): off, as before this path (#9646,
 /// #9647).
-pub const DIRECT_ONLY_ENGINES: [&str; 2] = ["Codex", "Claude Code"];
+pub const DIRECT_ONLY_ENGINES: [&str; 3] = ["Codex", "Claude Code", "Gemini CLI"];
 
 /// Hermes's lasting settings on the lamp (`HERMES_HOME`'s `config.yaml`),
 /// where pai-tasks merges the lamp's provider in at its start
@@ -2143,7 +2149,7 @@ pub(crate) mod tests {
         assert_eq!(ONE_PATH_ENVIRONMENT, "PAI_MAKE_AGENT_ONE_PATH");
         assert_eq!(
             ONE_PATH_ENGINES,
-            ["Hermes", "OpenClaw", "Codex", "Claude Code"]
+            ["Hermes", "OpenClaw", "Codex", "Claude Code", "Gemini CLI"]
         );
     }
 

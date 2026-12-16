@@ -11,6 +11,9 @@ use pai_update::{
     install, openclaw_install, sdk_tree, tap_install, writer_unit,
 };
 
+// The tap agents 21233 shipped; later ones (#10676 Gemini CLI) have no stable bytes.
+const TAP_21233: [&str; 2] = ["codex", "claude"];
+
 // Use the installers' final output, including edits applied to the templates.
 fn generated(mut check: impl FnMut(&str, &[u8])) {
     for (name, text) in install::PRODUCT {
@@ -38,7 +41,7 @@ fn generated(mut check: impl FnMut(&str, &[u8])) {
     ] {
         check(name, text.as_bytes());
     }
-    for engine in tap_install::ENGINES {
+    for engine in TAP_21233.map(|name| tap_install::named(name).unwrap()) {
         check(engine.name, engine.wrapper_text.as_bytes());
     }
     for skills in [false, true] {
@@ -74,7 +77,7 @@ fn generated(mut check: impl FnMut(&str, &[u8])) {
                 "example-agent",
                 wrapper::text_for("example", shown).unwrap(),
             );
-            for engine in tap_install::ENGINES {
+            for engine in TAP_21233.map(|name| tap_install::named(name).unwrap()) {
                 script(
                     &format!("{}-ns", engine.name),
                     tap_install::ns_text(engine, shown),

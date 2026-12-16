@@ -572,14 +572,20 @@ pub struct AgentFolder {
 ///   exactly the install's text: a person's sessions, history, logins and
 ///   anything else go; the work root `work` (`codex_install::WORK`,
 ///   `claude_install::WORK`: each spoken turn's folder, #9671) kept,
-///   emptied.
+///   emptied;
+/// - Gemini CLI's folder (`gemini_install::PLACE`, #10676), as theirs:
+///   `npm` and `home` kept, `home` only with its settings
+///   `.gemini/settings.json` written again as the install's text (no sign-in is
+///   kept there: Gemini CLI signs in with the forwarder token its
+///   namespace gives it, #10688, its home a fresh tmpfs each run; anything
+///   else goes), `work` kept, emptied.
 ///
 /// Beside them, the Hermes a pin change moved aside
 /// (`hermes_install::ASIDE`, kept until a new Hermes runs) is removed
 /// whole: it holds the old Hermes's sessions, memories and keys; so is the
 /// one a pin bump cut off before its rename left staged
 /// (`hermes_install::STAGE`), with the person's state carried into it.
-pub const AGENT_FOLDERS: [AgentFolder; 12] = [
+pub const AGENT_FOLDERS: [AgentFolder; 15] = [
     AgentFolder {
         folder: "/var/lib/pai-hermes",
         keep: &[".hermes", ".local", ".bashrc", ".profile"],
@@ -664,6 +670,21 @@ pub const AGENT_FOLDERS: [AgentFolder; 12] = [
     AgentFolder {
         folder: "/var/lib/pai-claude/home",
         keep: &[".claude.json"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: "/var/lib/pai-gemini",
+        keep: &["npm", "home"],
+        empty: &["work"],
+    },
+    AgentFolder {
+        folder: "/var/lib/pai-gemini/home",
+        keep: &[".gemini"],
+        empty: &[],
+    },
+    AgentFolder {
+        folder: pai_update::gemini_install::SETTINGS_DIR,
+        keep: &["settings.json"],
         empty: &[],
     },
 ];
@@ -1003,7 +1024,7 @@ fn walk_agents(
             },
         )?);
     }
-    // Codex's and Claude Code's one file each, as their install writes it.
+    // Codex's, Claude Code's and Gemini CLI's one file each, as their install writes it.
     for (folder, name, cut) in [
         (
             pai_update::codex_install::HOME,
@@ -1014,6 +1035,11 @@ fn walk_agents(
         (pai_update::claude_install::HOME, ".claude.json", |_| {
             Some(pai_update::claude_install::SEED_TEXT.as_bytes().to_vec())
         }),
+        (
+            pai_update::gemini_install::SETTINGS_DIR,
+            "settings.json",
+            |_| Some(pai_update::gemini_install::CONFIG_TEXT.as_bytes().to_vec()),
+        ),
     ] {
         removed += usize::from(kept.cut(
             folder,

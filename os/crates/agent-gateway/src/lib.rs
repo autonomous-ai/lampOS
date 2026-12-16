@@ -7,10 +7,11 @@
 //! narrowed to what pai-tasks needs). [`openclaw`] implements it over
 //! OpenClaw's gateway WebSocket (`ws://127.0.0.1:18789`, token auth, as V1's
 //! `runtimes/openclaw` does). [`hermes`] implements it over Hermes' own API
-//! server, its Runs API (`http://127.0.0.1:8642`, Bearer key). [`codex`]
-//! and [`claude`] have no gateway: each task is one process of the agent's
-//! own CLI (`codex exec --json`, `claude -p --output-format stream-json`)
-//! run by [`process`], its JSON stream read into the same run events.
+//! server, its Runs API (`http://127.0.0.1:8642`, Bearer key). [`codex`],
+//! [`claude`] and [`gemini`] have no gateway: each task is one process of
+//! the agent's own CLI (`codex exec --json`, `claude -p --output-format
+//! stream-json`, `gemini --output-format stream-json -p`) run by
+//! [`process`], its JSON stream read into the same run events.
 //!
 //! Fully non-interactive: nothing here ever waits on a person. The gateway
 //! is configured so no run asks (exec `security`/`ask` off, no ask tools),
@@ -21,6 +22,7 @@ use std::time::{Duration, SystemTime};
 
 pub mod claude;
 pub mod codex;
+pub mod gemini;
 pub mod hermes;
 pub mod openclaw;
 pub mod process;
@@ -39,6 +41,7 @@ pub enum Engine {
     Hermes,
     Codex,
     Claude,
+    Gemini,
 }
 
 /// What pai-tasks hands over: one task, or one make, into the kept session.

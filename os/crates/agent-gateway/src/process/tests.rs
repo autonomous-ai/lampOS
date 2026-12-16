@@ -1,4 +1,4 @@
-//! The process runner against a fake `codex` / `claude`: a shell script
+//! The process runner against a fake `codex` / `claude` / `gemini`: a shell script
 //! that prints a recorded stream (`tests/fixtures`) and then does what the
 //! test needs (sleeps, ignores SIGTERM, starts a child of its own).
 
@@ -13,6 +13,8 @@ const CODEX: &str = include_str!("../../tests/fixtures/codex-0.165/tool-and-answ
 const CODEX_FAILED: &str = include_str!("../../tests/fixtures/codex-0.165/failed.jsonl");
 const CLAUDE: &str = include_str!("../../tests/fixtures/claude-2.1.293/tool-and-answer.jsonl");
 const CLAUDE_FAILED: &str = include_str!("../../tests/fixtures/claude-2.1.293/failed.jsonl");
+const GEMINI: &str = include_str!("../../tests/fixtures/gemini-0.73.0/tool-and-answer.jsonl");
+const GEMINI_FAILED: &str = include_str!("../../tests/fixtures/gemini-0.73.0/failed.jsonl");
 
 /// A fake program in its own folder: prints `stream`, then runs `then`.
 /// Its arguments are kept in `args` there.
@@ -104,6 +106,42 @@ fn a_claude_answer_is_its_result() {
     };
     assert_eq!(text, "Done: hi");
     assert_eq!(progress.last_tool.unwrap().name, "Bash");
+}
+
+/// #10676: Gemini CLI's stream-json, from a stub `gemini`: its deltas
+/// after the last tool are the answer, its arguments one headless run in
+/// the turn's own fresh folder (trusted for that run) with the words last.
+#[test]
+fn a_gemini_answer_is_its_words_after_the_last_tool() {
+    let (dir, cfg) = fake(GEMINI, "");
+    let mut s = quiet(crate::gemini::session(cfg));
+    s.ready(Duration::ZERO).unwrap();
+    let run = s.send(&turn("t1")).unwrap();
+    let Outcome::Answered { text, progress } = s.wait(&run, Duration::from_secs(5)).unwrap() else {
+        panic!("not answered")
+    };
+    assert_eq!(text, "Done: hi");
+    assert_eq!(progress.tools_done, 1);
+    assert_eq!(progress.last_tool.unwrap().name, "run_shell_command");
+    let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+    assert_eq!(
+        args.lines().collect::<Vec<_>>(),
+        [
+            "--skip-trust",
+            "--output-format",
+            "stream-json",
+            "-p",
+            "New task t1: say hi"
+        ]
+    );
+
+    let (_dir, cfg) = fake(GEMINI_FAILED, "exit 1");
+    let mut s = quiet(crate::gemini::session(cfg));
+    let run = s.send(&turn("t2")).unwrap();
+    let Outcome::Failed { why, .. } = s.wait(&run, Duration::from_secs(5)).unwrap() else {
+        panic!("not failed")
+    };
+    assert_eq!(why, "[API Error: 400 API key not valid]");
 }
 
 #[test]
@@ -257,6 +295,11 @@ fn the_lamps_work_root_is_not_the_config_home() {
     assert_eq!(
         Config::lamp("claude").work_dir,
         Path::new("/var/lib/pai-claude/work")
+    );
+    // lamp-update's `gemini_install::WORK` (#10676).
+    assert_eq!(
+        Config::lamp("gemini").work_dir,
+        Path::new("/var/lib/pai-gemini/work")
     );
     let (dir, mut cfg) = fake(CODEX, "");
     cfg.work_dir = dir.path().join("work");

@@ -51,18 +51,21 @@ pub const NO_ENGINE: &str = "no such agent on this lamp";
 pub const NOT_MISSING: &str = "the agent is not missing or failed";
 /// `engines.install`, refused: lamp-update says the agent (every engine the
 /// lamp's Harness has is said, #6240), but this build has no installer for
-/// it: any but Hermes, OpenClaw, Codex and Claude Code.
+/// it: any but Hermes, OpenClaw, Codex, Claude Code and Gemini CLI.
 pub const NOT_INSTALLABLE: &str = "not installable from the app on this build";
 /// The agents this build's lamp-update can install when asked: the only
 /// ones it has an installer for (`hermes_install`, `openclaw_install`, and
-/// Codex's and Claude Code's on a tap, #9646, #9647; lamp-update's
-/// `engines::INSTALLABLE`). Not a list of what is shown: `engines` lists
-/// whatever Harness has on the lamp.
-pub const INSTALLABLE: [&str; 4] = ["hermes", "openclaw", "codex", "claude"];
-/// Of [`INSTALLABLE`], those installed only with lamp-update's switch
-/// `tap` (`PAI_CODEX_ON_LAMP`, `PAI_CLAUDE_ON_LAMP`): `off` is
-/// [`NO_ENGINE`], as an agent this lamp does not have.
-pub const TAP_ONLY: [&str; 2] = ["codex", "claude"];
+/// Codex's, Claude Code's and Gemini CLI's on a tap, #9646, #9647, #10676;
+/// lamp-update's `engines::INSTALLABLE`). Not a list of what is shown:
+/// `engines` lists whatever Harness has on the lamp.
+pub const INSTALLABLE: [&str; 5] = ["hermes", "openclaw", "codex", "claude", "gemini"];
+/// Of [`INSTALLABLE`], those installed only on a tap, said `off` when
+/// lamp-update will not install them (Codex's and Claude Code's switch,
+/// `PAI_CODEX_ON_LAMP`, `PAI_CLAUDE_ON_LAMP`, not `tap`; Gemini CLI, with
+/// no switch, only with OpenClaw off, that is no Harness:
+/// `PAI_HARNESS_AT_ONBOARDING` off): `off` is [`NO_ENGINE`], as an agent
+/// this lamp does not have.
+pub const TAP_ONLY: [&str; 3] = ["codex", "claude", "gemini"];
 
 /// [`NOW_ENVIRONMENT`] `on` exactly.
 pub fn now_from_environment() -> bool {
@@ -171,7 +174,7 @@ pub fn installable(status: &Value, engine: &str) -> Result<(), String> {
     if state.is_some() && !INSTALLABLE.contains(&engine) {
         return Err(NOT_INSTALLABLE.to_owned());
     }
-    // Codex or Claude Code `off` (#9646, #9647): lamp-update's switch for
+    // A tap's agent `off` (#9646, #9647, #10676): lamp-update's switch for
     // it is not `tap`, so it is no agent this lamp installs.
     if state == Some("off") && TAP_ONLY.contains(&engine) {
         return Err(NO_ENGINE.to_owned());
@@ -582,10 +585,11 @@ mod tests {
                 "{state}"
             );
         }
-        // Codex and Claude Code, installed on a tap (#9646, #9647): as
-        // OpenClaw, missing or failed may be installed; `off` (lamp-update's
-        // switch not `tap`) is no agent this lamp installs.
-        for engine in ["codex", "claude"] {
+        // Codex, Claude Code and Gemini CLI, installed on a tap (#9646,
+        // #9647, #10676): as OpenClaw, missing or failed may be installed;
+        // `off` (lamp-update's switch not `tap`) is no agent this lamp
+        // installs.
+        for engine in ["codex", "claude", "gemini"] {
             for state in ["not_installed", "failed"] {
                 let told = json!({"engines": {engine: {"state": state}}});
                 assert_eq!(installable(&told, engine), Ok(()), "{engine} {state}");

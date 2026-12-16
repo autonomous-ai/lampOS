@@ -1,5 +1,5 @@
 //! [`Session`]: the [`AgentSession`] for an agent with no gateway of its
-//! own (Codex, Claude Code; #9646, #9647): each turn is one process of the
+//! own (Codex, Claude Code, Gemini CLI; #9646, #9647, #10676): each turn is one process of the
 //! agent's CLI, started in its turn's own folder (a spoken turn in a fresh
 //! folder under the work root, removed when it ends; a skill's run in its
 //! `skill-*` run folder; a make in its `make-` folder) through
@@ -19,7 +19,7 @@
 //! - Hand-over: the process started in a process group of its own, stdin
 //!   closed, its stdout's JSON lines read on a thread of its own and
 //!   turned by the engine's [`Translate`] ([`crate::codex`],
-//!   [`crate::claude`]) into Hermes's run events (`message.interim`,
+//!   [`crate::claude`], [`crate::gemini`]) into Hermes's run events (`message.interim`,
 //!   `tool.started`, `tool.completed`, `run.completed`, `run.failed`), so
 //!   a run moves exactly as a Hermes run does (`hermes::runs`).
 //! - Done: the stream's terminal event; the process ending without one
@@ -55,8 +55,9 @@ pub const CODEX_WORK: &str = "/var/lib/pai-codex/work";
 /// Claude Code's work root, as [`CODEX_WORK`].
 pub const CLAUDE_WORK: &str = "/var/lib/pai-claude/work";
 
-/// The work root of the agent `name` (`codex`, `claude`): [`CODEX_WORK`],
-/// [`CLAUDE_WORK`], else `/var/lib/pai-<name>/work`.
+/// The work root of the agent `name` (`codex`, `claude`, `gemini`):
+/// [`CODEX_WORK`], [`CLAUDE_WORK`], else `/var/lib/pai-<name>/work`
+/// (Gemini CLI's, lamp-update's `gemini_install::WORK`).
 pub fn work_of(name: &str) -> PathBuf {
     match name {
         crate::codex::NAME => PathBuf::from(CODEX_WORK),
