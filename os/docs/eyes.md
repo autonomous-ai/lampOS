@@ -939,7 +939,10 @@ second row and column. In office light the camera holds it near 120.
     any face. No print is made from a lifted look: no recognition check, no
     remembering (`taking`) and no sitter's print. A lifted dark crop is not
     the face its person is known by, and "remember me" in the dark would
-    keep a dark print. Only faces at least 8% of the picture tall count
+    keep a dark print. Nor is a lifted look's face read for how it seems
+    (`seems::face_to_read`): FER+ and Blendshape V2 take it from the plain
+    picture, near black there, so nothing goes on `humans/seems` until a
+    plain look finds the face. Only faces at least 8% of the picture tall count
     from it: someone at the desk is about 20%, and the lift otherwise turns
     up specks of 4 to 5% in empty dark pictures.
   - **Recognition waits for a plain look** (`dark::PrintDue`,
@@ -966,6 +969,14 @@ second row and column. In office light the camera holds it near 120.
     is followed, and a name already held stays held for as long as the
     hold keeps it. No new check can name or confirm anyone there; on the
     base the face is not even seen.
+  - **The hold while only the lift finds the face.** Who is held is
+    decided by a check, and no check is made from a lifted look or a
+    passed-over try. So while the lift follows the face the hold neither
+    renews nor lets go: the known file keeps what the last check wrote, and
+    is not removed. Its readers judge it by its age, so for them the name
+    lapses as it would with no look at all, and no one else can be named
+    meanwhile, since nobody is checked. The next plain look with the face
+    checks it again; a closed camera lets the hold go at once.
   - The look loop's whole step is `dark::Dark::look`: what asks for a
     print, the look and what it found. It is tested with a fake detector.
   - A `--record` look says `"lifted": true` when it was lifted and

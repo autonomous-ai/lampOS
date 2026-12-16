@@ -105,6 +105,25 @@ pub fn near_face(faces: &[crate::faces::Face], tall: f32) -> Option<(usize, &cra
         })
         .max_by(|a, b| a.1.height.total_cmp(&b.1.height))
 }
+
+/// The face a look reads for how it seems ([`near_face`]), or none from a
+/// lifted look (`dark::Looked::Lifted`). A lifted look's faces were found in
+/// the dark picture lifted, but both readers take the face from the look's
+/// plain picture, near black there: FER+ its aligned crop as raw grey 0 to
+/// 255 ([`grey`]), Blendshape V2 the mesh's points of it. A read of that
+/// would say what the dark does, not the face. As a lifted look gives no
+/// print (`dark.rs`), it gives no read: the next plain look with the face
+/// does, and until then nothing goes on `humans/seems`.
+pub fn face_to_read(
+    faces: &[crate::faces::Face],
+    tall: f32,
+    lifted: bool,
+) -> Option<(usize, &crate::faces::Face)> {
+    if lifted {
+        return None;
+    }
+    near_face(faces, tall)
+}
 /// A kind is named only at or over this share of the eight; under it, the
 /// read is `unsure`. Authored, to be set from the week's measure (#1671).
 pub const NAMED_FROM: f32 = 0.6;
@@ -272,6 +291,21 @@ mod tests {
         let mut turned = face(0.12, 0.0);
         turned.marks[1] = (140.0 + 7.5, 90.0 + 7.5);
         assert!(near_face(&[turned], 240.0).is_some());
+    }
+
+    /// A lifted look's face is not read for how it seems: its crop would
+    /// come from the plain picture, near black. The same face on a plain
+    /// look is read.
+    #[test]
+    fn a_lifted_looks_face_is_not_read_for_how_it_seems() {
+        let at_the_desk = face(0.2, 14.0);
+        assert_eq!(
+            face_to_read(&[at_the_desk], 240.0, false).map(|(at, _)| at),
+            Some(0)
+        );
+        assert_eq!(face_to_read(&[at_the_desk], 240.0, true), None);
+        // As without the lift, a far face gets no read on a plain look.
+        assert_eq!(face_to_read(&[face(0.12, 9.8)], 240.0, false), None);
     }
 
     /// The yes to face reads is read as the ears read the yes to room

@@ -3124,10 +3124,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         let mut seems_face = None;
                         for seems in seems.iter_mut() {
                             // A far face, its eyes too close together to
-                            // read, gets no read rather than `unsure`.
-                            let near = pai_eyes::seems::near_face(
+                            // read, gets no read rather than `unsure`; nor
+                            // does a lifted look's, whose crop would be the
+                            // plain picture's, near black (`dark.rs`).
+                            let near = pai_eyes::seems::face_to_read(
                                 &faces,
                                 picture.filled.1.max(1) as f32,
+                                lifted_look,
                             );
                             let due = !read_this_look
                                 && near.is_some()
