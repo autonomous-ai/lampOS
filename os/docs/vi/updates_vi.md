@@ -494,6 +494,16 @@ dữ liệu và bằng chứng theo từng người. Kho đã xóa và liên k�
 tương ứng vẫn vắng mặt. Khi thử lại, inode đã ghi phải có ở đúng một bên
 và mã kiểm tra phải khớp.
 
+Sau khi khởi động lại các dịch vụ, tác vụ hoàn tác thông thường chờ tối đa
+hai phút để xác nhận chỉ đích cũ hoạt động, các dịch vụ từng chạy đã sẵn
+sàng, các tác vụ cần thiết từng hoàn tất vẫn thành công và các mục chẩn
+đoán từng tốt vẫn tốt. Tác vụ đã hoàn tất có thể được bỏ qua nếu điều kiện
+khởi chạy không còn đúng. Tác vụ lỗi, còn chờ hoặc Body đang bị giữ không
+đủ để xác nhận. Health cũ tính thời gian từ lúc tiến trình bắt đầu nên
+trình cập nhật chờ nguồn phát mới hoặc số thứ tự tăng sau khi khởi động
+lại dịch vụ. Nếu chưa xác nhận được, tác vụ giữ trạng thái khôi phục và
+không ghi biên nhận đã hoàn tác.
+
 Chỉ nhật ký v1 dùng bản sao tạm cho dữ liệu đã đổi. Tác vụ chuyển các kho
 dự phòng sang một bên, đặt bản sao dưới tên cũ rồi đối chiếu hai danh mục.
 Nếu gián đoạn, tác vụ sao chép lại từ nguồn đã xác minh.
