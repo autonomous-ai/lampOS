@@ -2,7 +2,11 @@ https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
 # PhysicalAI: Where Agents Meet Robots
 
-Welcome to the age of **agentic robotics**. AI agents have a mind but no body. Robots have a body but no mind. **PhysicalAI** is the open-source OS that joins them: **any agent, any robot**. Give Claude Code, Codex, OpenClaw or Hermes **a body**: eyes, ears, a voice, and joints it can move. Give any robot **a mind**: it sees, hears, thinks, talks and gets things done.
+AI agents have a mind but no body. Robots have a body but no mind.
+
+**PhysicalAI** is the open-source OS that joins them: **any agent, any robot**. Give Claude Code, Codex, OpenClaw or Hermes **a body**: eyes, ears, a voice, and joints it can move. Give any robot **a mind**: it sees, hears, thinks, talks and gets things done.
+
+Welcome to the age of **agentic robotics**.
 
 <p><b>Works with these agents</b> · <a href="agents">Bring your own agent</a></p>
 <p>
