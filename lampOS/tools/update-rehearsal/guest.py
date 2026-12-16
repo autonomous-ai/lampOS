@@ -1,0 +1,87 @@
+"""Real signed release pair, inside the throwaway guest only."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+ROOT = Path("/rehearse")
+RELEASES = "https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-"
+STABLE_SHA = "fb9436d3a0d1da29b0cdc93e9a92b80deb99dc29011d94ed7efa63ba24245d28"
+RECORDS = Path("/var/lib/lampos-update/state.json")
+UPDATE = "/opt/lampOS/update/current/lamp-update"
+NPU = "lamp-npu.service"
+SERVICES = "actions control expression health memory mood npu schedule seen skills tasks world".split()
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def state():
+    saved = json.loads(RECORDS.read_text())
+    print("installed", saved["installed"], "refused", saved.get("refused"))
+    return saved["installed"]["sequence"]
+
+
+def main(n):
+    if (n not in (21214, 21208) or os.uname().machine != "aarch64"
+            or Path("/proc/1/comm").read_text().strip() != "systemd"
+            or Path("/run/systemd/container").read_text().strip() != "systemd-nspawn"
+            or Path("/opt/lampOS").exists() or not ROOT.is_dir()):
+        raise RuntimeError("fresh ARM64 rehearsal guest required")
+    start = time.monotonic()
+    base = RELEASES + "21161/"
+    candidate = RELEASES + str(n) + "/"
+    installer = ROOT / "lamp-update"
+    run("curl", "--proto", "=https", "--retry", "3", "-fsSL", base + "lamp-update", "-o", installer)
+    if hashlib.sha256(installer.read_bytes()).hexdigest() != STABLE_SHA:
+        raise ValueError("stable updater digest mismatch")
+    installer.chmod(0o755)
+    run(installer, "install", "--channel-url", base, "--channel", "lamp-voice")
+    if state() != 21161 or hashlib.sha256(Path(UPDATE).read_bytes()).hexdigest() != STABLE_SHA:
+        raise RuntimeError("wrong baseline")
+    print("Stable install seconds", round(time.monotonic() - start, 1))
+    run("install", "-d", "-o", "lampos", "-g", "lampos", "-m", "0700", "/var/lib/lampos-setup")
+    Path("/var/lib/lampos-setup/done").touch()
+    Path("/etc/lampOS/zone.env").write_text("LAMP_ZONE=UTC\nLAMP_UTC_OFFSET_MINUTES=0\n")
+    probe = ["systemd-run", "--quiet", "--wait", "--pipe", "-p", "User=lampos",
+             "-p", "ProtectSystem=strict"]
+    run(*probe, "/usr/bin/test", "!", "-w", "/run/lampos-bus")
+    run(*probe, "-p", "ReadWritePaths=/run/lampos-bus", "/usr/bin/test", "-w", "/run/lampos-bus")
+    units = ["lamp-" + name + ".service" for name in SERVICES]
+    run("systemctl", "start", "lamp-update-back.timer", *units)
+    time.sleep(6)
+    for unit in units:
+        run("systemctl", "is-active", "--quiet", unit)
+    print("Active baseline", units)
+    before = time.monotonic()
+    env = dict(os.environ, LAMP_UPDATE_SELF="on", LAMP_UPDATE_APPLY="on", LAMP_UPDATE_MODELS="on",
+               LAMP_BUS_ROOT="/run/lampos-bus")
+    args = [UPDATE, "once", "--apply", "on", "--channel-url", candidate, "--channel", "lamp-voice"]
+    result = subprocess.run(args, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    print(result.stdout, "exit", result.returncode, "round seconds", round(time.monotonic()-before, 1))
+    installed = state()
+    run("systemctl", "show", NPU, "-p", "ActiveState,SubState,MainPID,NRestarts,Result")
+    if n == 21214:
+        ok = (result.returncode == 0 and installed == n
+              and f"switched to build {n}; every part is well" in result.stdout)
+    else:
+        ok = (installed == 21161 and f"build {n} put back" in result.stdout and NPU in result.stdout)
+        if ok:
+            run("systemctl", "is-active", "--quiet", NPU)
+            retry = subprocess.run(args, env=env, capture_output=True, text=True)
+            print("same build again", retry.returncode, retry.stdout, retry.stderr)
+            ok = "was put back on this lamp" in retry.stdout + retry.stderr and state() == 21161
+    if ok:
+        (ROOT / "expected").touch()
+
+
+if __name__ == "__main__":
+    try:
+        main(int(sys.argv[1]))
+    finally:
+        if Path("/run/systemd/container").read_text().strip() == "systemd-nspawn":
+            subprocess.run(["journalctl", "-b", "-u", NPU, "-n", "40", "--no-pager"])
