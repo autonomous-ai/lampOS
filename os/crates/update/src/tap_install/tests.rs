@@ -1462,7 +1462,7 @@ fn codex_and_claude_namespaces_are_unchanged_by_gemini() {
 }
 
 /// #10734: Grok is one prebuilt binary, pinned by our own SHA-256 and size
-/// (xAI publishes no checksum): fetched by `curl` as `lampos` beside its
+/// (xAI publishes no checksum): fetched by `curl` as `pai` beside its
 /// kept name, kept 0755 only when both match, with no Node needed; other
 /// bytes, of its size or not, are taken out and the install fails
 /// `pin_mismatch` with no wrapper; a failed fetch is `installer`.
@@ -1486,6 +1486,7 @@ fn grok_is_kept_only_with_its_pinned_sha256() {
     );
     assert_eq!(grok_install::VERSION, "1.0.98");
     let argv = fetch_argv(&grok_install::ENGINE, binary);
+    assert_eq!(argv[..4], ["runuser", "-u", "pai", "--"]);
     for word in ["curl", "-q", "=https", "179488168", binary.url] {
         assert!(argv.iter().any(|arg| arg == word), "{word}: {argv:?}");
     }

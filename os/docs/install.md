@@ -3555,12 +3555,12 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `https://storage.googleapis.com/grok-build-public-artifacts/cli/grok-1.0.98-linux-aarch64`,
      both the same bytes (`grok_install::SHA256` says where and when). The
      one-shot runs `curl -q` (https only, at most the pinned size) **as
-     `lampos`** into `bin/grok-1.0.98-linux-aarch64.download`, then root
+     `pai`** into `bin/grok-1.0.98-linux-aarch64.download`, then root
      reads it back by descriptor with no link followed: a regular file of
      exactly the pinned size and SHA-256 is made 0755, synced and renamed
      to `bin/grok-1.0.98-linux-aarch64` (the name must then still be that
      file), and anything else in `bin/` (an earlier version's binary) is
-     taken out; it stays `lampos`'s, as an npm agent's tree does. **Any
+     taken out; it stays `pai`'s, as an npm agent's tree does. **Any
      mismatch is taken out and the
      install fails `pin_mismatch`**, with no wrapper written; a failed fetch
      is `installer`. A round finds it there by its size alone (the hash was

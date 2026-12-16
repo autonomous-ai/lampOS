@@ -22,12 +22,12 @@
 //!   ([`Engine::package`] at [`Engine::version`]) and its tree are installed
 //!   by `npm ci` from a lockfile shipped in this build ([`Engine::lockfile`],
 //!   checked by its SHA-256 and every [`Pin`]'s registry tarball and sha512
-//!   integrity, [`lockfile_pinned`]), as `lampos`, into the agent's own
+//!   integrity, [`lockfile_pinned`]), as `pai`, into the agent's own
 //!   prefix ([`Engine::prefix`]), with no package's install scripts, by
 //!   the Node OpenClaw's install unpacked
 //!   ([`crate::openclaw_install::NODE`]). No Node there: `no_node`.
 //!   Grok (#10734) is no npm package but one prebuilt binary
-//!   ([`Engine::binary`]): fetched by `curl` as `lampos` into its own
+//!   ([`Engine::binary`]): fetched by `curl` as `pai` into its own
 //!   folder and kept only when its size and SHA-256 are the ones this build
 //!   pins ([`Binary`], our own hash: none is published), else taken out
 //!   (`pin_mismatch`); it needs no Node.
@@ -70,7 +70,7 @@
 //! installer's text byte for byte: never Harness's own nor the one agent
 //! namespace's), its namespace script and the agent's whole folder ([`Engine::place`]: the
 //! package, npm's tree and the agent's home), so the disk is freed, and
-//! the record with them. Root writes in that folder (`lampos`'s) only by
+//! the record with them. Root writes in that folder (`pai`'s) only by
 //! descriptor, no link followed ([`write_own`]).
 use crate::{
     harness_install, hermes_gateway,
@@ -153,18 +153,18 @@ pub struct Engine {
     pub ask: &'static str,
     /// One install of it at a time.
     pub lock: &'static str,
-    /// Its folder: `lampos`'s, 0700, the `HOME` npm runs with. Removed
+    /// Its folder: `pai`'s, 0700, the `HOME` npm runs with. Removed
     /// whole by an uninstall.
     pub place: &'static str,
-    /// The npm folder, `lampos`'s: the manifest and lockfile written there
+    /// The npm folder, `pai`'s: the manifest and lockfile written there
     /// by root, then `npm ci` run there; for a [`Binary`], the folder it is
     /// kept in.
     pub prefix: &'static str,
-    /// The agent's own home (its config and state), `lampos`'s, 0700. In
+    /// The agent's own home (its config and state), `pai`'s, 0700. In
     /// [`Engine::ns`] a fresh tmpfs over it each run, its files written
     /// from [`Engine::config`] and [`Engine::seeds`] ([`fresh_home_lines`]).
     pub home: &'static str,
-    /// The work root, `lampos`'s, 0700: pai-tasks makes each spoken turn's
+    /// The work root, `pai`'s, 0700: pai-tasks makes each spoken turn's
     /// fresh folder in it, the one folder of it [`Engine::ns`] shows
     /// read-write, for that turn (a skill run's or make's is pai-tasks').
     pub work: &'static str,
@@ -263,7 +263,7 @@ impl TapInstall {
     /// Why the last try failed: a wrapper there that this installer did
     /// not write (Harness's own, the agent namespace's: never written
     /// over), a lockfile not this build's pin, no
-    /// `lampos`, no Node of OpenClaw's, too little memory or disk, `npm ci`
+    /// `pai`, no Node of OpenClaw's, too little memory or disk, `npm ci`
     /// failing, a package not at its pin after it, an entry point not
     /// written, the one-shot not started, or stopped by the watch.
     pub const ERRORS: [&str; 12] = [
@@ -362,7 +362,7 @@ pub const START_UNIT: &str = "pai-skill-start-dir.service";
 pub const START_WANTS: &str =
     "/etc/systemd/system/multi-user.target.wants/pai-skill-start-dir.service";
 /// [`START_UNIT`]'s text: the folder as the gateways' units make it
-/// (`lampos`'s, 0755, kept past a stop), and nothing run.
+/// (`pai`'s, 0755, kept past a stop), and nothing run.
 pub const START_UNIT_TEXT: &str = "\
 # lamp-skill-start-dir: the folder of pai-tasks' socket for /usr/local/lib/pai/skill-start, /run/pai-skill-start, made
 # at each boot while Codex or Claude Code from the app's tap is there (#9646 #9647; lampOS/docs/install.md, \"Codex and
@@ -428,7 +428,7 @@ pub fn keep_start_dir(root: &Path, systemd: &mut dyn Systemd, say: &mut dyn FnMu
 
 /// No agent of the tap's left: [`START_UNIT`] disabled and taken out
 /// (systemd reloaded). [`START_DIR`] is left until the next boot: empty,
-/// `lampos`'s, and a gateway's unit may keep it too.
+/// `pai`'s, and a gateway's unit may keep it too.
 fn drop_start_dir(root: &Path, systemd: &mut dyn Systemd, say: &mut dyn FnMut(&str)) {
     let unit = root.join(crate::writer_unit::FOLDER).join(START_UNIT);
     let mut changed = false;
@@ -480,7 +480,7 @@ pub const TEXT_END: &str = "LAMPOS_TEXT_END";
 pub const ROBOT_POINTER: &str = "Read /etc/pai/robot.toml for this robot’s parts and limits.";
 
 /// The lines that make [`Engine::home`] fresh for each run: a tmpfs over
-/// it (the agent's, as the namespace's root is `lampos`), then each of
+/// it (the agent's, as the namespace's root is `pai`), then each of
 /// [`Engine::config`] written from this script's text (its folder made
 /// first when that is not the home itself: Gemini CLI's `.gemini`) and
 /// bound read-only over itself (the agent, in its nested user namespace,
@@ -1083,9 +1083,9 @@ fn remove(root: &Path, engine: &Engine, say: &mut dyn FnMut(&str)) {
     remove_path(root, engine.place, say);
 }
 
-/// `args` as `lampos`, with [`Engine::place`] as `HOME`, OpenClaw's Node
+/// `args` as `pai`, with [`Engine::place`] as `HOME`, OpenClaw's Node
 /// first on the `PATH`, npm's cache in [`Engine::place`].
-fn as_lampos(engine: &Engine, args: &[&str]) -> Vec<String> {
+fn as_install_user(engine: &Engine, args: &[&str]) -> Vec<String> {
     let mut argv: Vec<String> = ["runuser", "-u", USER, "--", "env"]
         .map(str::to_owned)
         .into();
@@ -1099,10 +1099,10 @@ fn as_lampos(engine: &Engine, args: &[&str]) -> Vec<String> {
     argv
 }
 
-/// `npm ci` in [`Engine::prefix`], as `lampos`, by OpenClaw's Node: the
+/// `npm ci` in [`Engine::prefix`], as `pai`, by OpenClaw's Node: the
 /// pinned tree only (`--omit=dev`), no package's install scripts.
 pub fn npm_ci_argv(engine: &Engine) -> Vec<String> {
-    as_lampos(
+    as_install_user(
         engine,
         &[
             openclaw_install::NODE,
@@ -1139,12 +1139,12 @@ pub fn runs_long_step(argv: &[String]) -> bool {
         })
 }
 
-/// `curl` fetching `binary` as `lampos` into [`Binary::partial`]: https
+/// `curl` fetching `binary` as `pai` into [`Binary::partial`]: https
 /// only, no `.curlrc` read (`-q`), at most its pinned size.
 pub fn fetch_argv(engine: &Engine, binary: &Binary) -> Vec<String> {
     let bytes = binary.bytes.to_string();
     let partial = binary.partial();
-    as_lampos(
+    as_install_user(
         engine,
         &[
             "curl",
@@ -1162,15 +1162,15 @@ pub fn fetch_argv(engine: &Engine, binary: &Binary) -> Vec<String> {
     )
 }
 
-/// [`Binary::partial`], fetched as `lampos` ([`fetch_argv`]), read back by
+/// [`Binary::partial`], fetched as `pai` ([`fetch_argv`]), read back by
 /// root by descriptor with no link followed (and never blocking on a FIFO
 /// put there): a regular file of exactly [`Binary::bytes`] whose SHA-256 is
 /// [`Binary::sha256`] is made 0755, synced and renamed onto
 /// [`Binary::file`], and the name must then still be that file; any other
 /// is taken out (`pin_mismatch`). Every other file in its folder (an
 /// earlier version's binary) is then taken out, so a version bump frees the
-/// old one. Not fetched: `installer`. The file stays `lampos`'s, as an npm
-/// agent's tree does: the agent runs as `lampos` anyway, so one it changed
+/// old one. Not fetched: `installer`. The file stays `pai`'s, as an npm
+/// agent's tree does: the agent runs as `pai` anyway, so one it changed
 /// later gains it nothing it did not have.
 fn fetch_binary(
     root: &Path,
@@ -1257,7 +1257,7 @@ fn fetch_binary(
     }
 }
 
-/// `lampos`'s ids, as the install found them.
+/// `pai`'s ids, as the install found them.
 #[derive(Clone, Copy)]
 struct Ids {
     uid: rustix::process::Uid,
@@ -1281,9 +1281,9 @@ fn parts<'a>(engine: &Engine, path: &'a str) -> io::Result<(Vec<&'a str>, &'a st
     Ok((names, leaf))
 }
 
-/// The agent's folder (`lampos`'s, so `lampos` may plant a link in it),
+/// The agent's folder (`pai`'s, so `pai` may plant a link in it),
 /// then each of `dirs` under it, each opened by its descriptor with no
-/// link followed: root never writes through a link `lampos` planted
+/// link followed: root never writes through a link `pai` planted
 /// (RL's P3 on #9671). [`Engine::place`]'s own parent, `/var/lib`, is
 /// root's.
 fn open_own(root: &Path, engine: &Engine, dirs: &[&str]) -> io::Result<OwnedFd> {
@@ -1295,7 +1295,7 @@ fn open_own(root: &Path, engine: &Engine, dirs: &[&str]) -> io::Result<OwnedFd> 
 }
 
 /// [`Engine::place`], [`Engine::prefix`], [`Engine::home`] and
-/// [`Engine::work`], each made when not there and given to `lampos`, by
+/// [`Engine::work`], each made when not there and given to `pai`, by
 /// descriptor: a link where one should be is refused, never followed.
 fn make_folders(root: &Path, engine: &Engine, ids: Ids) -> io::Result<()> {
     match fs::DirBuilder::new()
@@ -1380,7 +1380,7 @@ fn own_there(root: &Path, engine: &Engine, path: &str) -> io::Result<bool> {
 }
 
 /// The agent's entry points once its tree is there: its config (root's,
-/// in its home), its seeds (`lampos`'s, only when not there), its
+/// in its home), its seeds (`pai`'s, only when not there), its
 /// namespace script for `shown` (root's, 0755), then its wrapper in
 /// `/usr/local/bin`, last.
 fn write_entry_points(root: &Path, engine: &Engine, shown: Shown, ids: Ids) -> Result<(), String> {
@@ -1415,7 +1415,7 @@ fn write_entry_points(root: &Path, engine: &Engine, shown: Shown, ids: Ids) -> R
 }
 
 /// The install itself: already there, recorded `installed`; else, in
-/// order, `lampos`, OpenClaw's Node, the pinned lockfile, the memory and
+/// order, `pai`, OpenClaw's Node, the pinned lockfile, the memory and
 /// disk floors, the agent's folders, `npm ci`, each pin's version, then the
 /// entry points. Each failure is recorded with its error.
 #[allow(clippy::too_many_arguments)]

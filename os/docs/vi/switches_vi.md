@@ -1634,7 +1634,7 @@ Không có công tắc riêng (quy tắc không thêm công tắc mới, #10584)
 CLI: chỉ khi người dùng bấm cài trong ứng dụng (lệnh `engines.install` cho
 `grok`) và OpenClaw đang bật, lamp-update cài Grok (Grok Build của xAI) ở
 vòng cập nhật kế tiếp: một tệp nhị phân, `grok-1.0.98-linux-aarch64`
-(179.488.168 B), được `curl` tải với quyền `lampos` từ `https://x.ai/cli/` và
+(179.488.168 B), được `curl` tải với quyền `pai` từ `https://x.ai/cli/` và
 chỉ được giữ khi kích thước và SHA-256 đúng với giá trị bản build tự ghim
 (xAI không công bố checksum; byte nào khác đều bị xoá, lỗi `pin_mismatch`),
 vào `/var/lib/pai-grok`, cùng `/usr/local/bin/grok` chỉ chạy bên trong
