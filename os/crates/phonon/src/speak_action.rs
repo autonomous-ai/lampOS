@@ -77,7 +77,9 @@ fn serve(
     loop {
         let Some(goal) = server.recv_goal(Duration::from_millis(50))? else {
             // Drain requests for an already completed goal.
-            server.recv_cancel(Duration::ZERO)?;
+            if let Err(error) = server.recv_cancel(Duration::ZERO) {
+                eprintln!("lamp-phonon: idle cancellation failed: {}", error.kind());
+            }
             continue;
         };
         perform(server, audio, speaker, turn, goal)?;
@@ -142,7 +144,12 @@ fn perform(
     } else {
         Outcome::Succeeded
     };
-    server.finish(&id, outcome, &json!({}))
+    // finish retires this goal before replying to cancel waiters. A caller
+    // that timed out while the speaker stopped may have closed its socket.
+    if let Err(error) = server.finish(&id, outcome, &json!({})) {
+        eprintln!("lamp-phonon: completion delivery failed: {}", error.kind());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -274,6 +281,76 @@ mod tests {
         let client =
             Client::new_private(&bus, "phonon/speak", "lamp_msgs/PhononSpeak", "voice").unwrap();
         (temp, _sub, publisher, server, client)
+    }
+
+    #[test]
+    fn dropped_cancel_client_does_not_stop_the_next_goal() {
+        use std::sync::mpsc;
+        let timeout = Duration::from_secs(3);
+        let (release, wait) = mpsc::channel();
+        struct Fake(Mutex<mpsc::Receiver<()>>);
+        impl Speaker for Fake {
+            fn speak(
+                &self,
+                text: &str,
+                _: &str,
+                out: &mut dyn FnMut(&[f32]) -> bool,
+            ) -> Result<(), String> {
+                if text == "next" {
+                    assert!(out(&[0.0]));
+                    return Ok(());
+                }
+                for _ in 0..200 {
+                    if !out(&[0.0]) {
+                        // Hold the speaker until the stop caller has disconnected.
+                        self.0
+                            .lock()
+                            .unwrap()
+                            .recv_timeout(Duration::from_secs(3))
+                            .unwrap();
+                        return Ok(());
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                panic!("no cancellation received");
+            }
+        }
+        let (temp, _sub, mut publisher, mut server, mut first) = fixture();
+        let bus = Bus::new(temp.path().join("b")).unwrap();
+        let mut next = pai_bus::action::Client::new_private(
+            &bus,
+            "phonon/speak",
+            "lamp_msgs/PhononSpeak",
+            "voice",
+        )
+        .unwrap();
+        let body = |text: &str| json!({"say":text,"voice":pai_msgs::phonon::VOICES[0].name});
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let speaker = Fake(Mutex::new(wait));
+                let turn = Mutex::new(());
+                for _ in 0..2 {
+                    let goal = server.recv_goal(timeout).unwrap().unwrap();
+                    perform(&mut server, &mut publisher, &speaker, &turn, goal).unwrap();
+                }
+            });
+            let id = first
+                .goal("first", &body("wait"), timeout)
+                .unwrap()
+                .unwrap();
+            first.feedback(timeout).unwrap().unwrap();
+            let lost = first.cancel("stop", &id, Duration::from_millis(250));
+            drop(first);
+            release.send(()).unwrap();
+            assert_eq!(lost.unwrap_err().kind(), io::ErrorKind::TimedOut);
+            let stopped = next.result(timeout).unwrap().unwrap();
+            assert_eq!(stopped.goal_id, id);
+            assert_eq!(stopped.outcome, Outcome::Cancelled);
+            let id = next.goal("next", &body("next"), timeout).unwrap().unwrap();
+            let done = next.result(timeout).unwrap().unwrap();
+            assert_eq!(done.goal_id, id);
+            assert_eq!(done.outcome, Outcome::Succeeded);
+        });
     }
 
     #[test]
