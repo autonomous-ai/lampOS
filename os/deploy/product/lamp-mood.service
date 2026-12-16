@@ -1,5 +1,5 @@
 # lampOS mood: the lamp's one inner state, awake, energy and warmth, said on the bus as
-# mood/state for every behaviour to read (os/docs/mood.md, #1670). It reads metadata only:
+# mood/state for every behaviour to read (lampOS/docs/mood.md, #1670). It reads metadata only:
 # no words, no faces kept, no actuator, microphone or speaker of its own.
 [Unit]
 Description=lampOS mood (lamp-mood)

@@ -12,6 +12,20 @@ PR = dict(number=7, state="open", created_at="2026-12-15T00:00:00Z", base=dict(r
 
 
 class Request(unittest.TestCase):
+    def test_asks_only_start_deferred_tests_and_edits_still_revoke_verdicts(self):
+        workflow = Path(__file__).parents[1] / "workflows" / "lampos-review-gate.yml"
+        if not workflow.is_file():
+            self.skipTest("scripts-only checkout")
+        gate, start = workflow.read_text().split("\n  start:")
+        condition = gate.split("    if: >-")[1].split("    runs-on:")[0]
+        self.assertNotIn("READ ASK", condition)
+        self.assertIn("startsWith(github.event.comment.body, 'READ ASK ')", start)
+        for job in (condition, start):
+            self.assertIn('["OWNER","MEMBER","COLLABORATOR"]', job)
+        for field in ("comment.body", "changes.body.from"):
+            for token in ("READ-OK", "HOLD", "PM-LIFT", "PM-HOLD-STANDS"):
+                self.assertIn(f"startsWith(github.event.{field}, '{token}')", condition)
+
     def setUp(self):
         self.run_info = dict(id=8, run_number=7, run_attempt=1, conclusion="success", head_sha=SHA,
                              head_repository=dict(id=2), head_branch="topic", pull_requests=[PR],

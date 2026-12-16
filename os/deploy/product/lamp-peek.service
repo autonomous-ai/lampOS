@@ -1,5 +1,5 @@
-# lampOS peek as the owner's dev monitor (os/docs/peek.md, "Monitor mode", #5883). The product unit
-# (os/docs/install.md): installed and enabled on every lamp, and off unless the owner's dev monitor in
+# lampOS peek as the owner's dev monitor (lampOS/docs/peek.md, "Monitor mode", #5883). The product unit
+# (lampOS/docs/install.md): installed and enabled on every lamp, and off unless the owner's dev monitor in
 # the app (`monitor.set`, through root's `lamp-setup change`) writes
 #   [Service]
 #   Environment=LAMP_PEEK=monitor

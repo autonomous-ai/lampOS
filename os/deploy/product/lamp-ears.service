@@ -1,5 +1,5 @@
 # lampOS ears: the room microphone: how loud the room is, and a rise, on the bus.
-# The product unit (os/docs/install.md).
+# The product unit (lampOS/docs/install.md).
 [Unit]
 Description=lampOS ears (lamp-ears)
 # A lamp updated before its first robot file still has every part.

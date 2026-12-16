@@ -1,5 +1,5 @@
 # lampOS cloud: the lamp on the company broker, so the Autonomous app sees it online and its
-# page can ask it things (os/docs/cloud.md, #1396). On in the product (#1815): a Lamp 2
+# page can ask it things (lampOS/docs/cloud.md, #1396). On in the product (#1815): a Lamp 2
 # set up from the app shows online at once, and again after a reboot, since lampos.target
 # starts it once setup's marker is there (lampos-setup-done.path), and install enables it.
 # V1's os-server connects with the same client id (os-server-{device_id}), so only one of them

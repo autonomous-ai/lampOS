@@ -1,4 +1,4 @@
-# lampOS Wi-Fi changed after setup (#1959, os/docs/setup.md, "The Wi-Fi changed after setup"):
+# lampOS Wi-Fi changed after setup (#1959, lampOS/docs/setup.md, "The Wi-Fi changed after setup"):
 # one request from lamp-cloud on lamp-setup-wifi.socket, as standard input and output. The new
 # network is kept only once joined, with an address and the broker reached, within 60 s, and the
 # app's confirmation within 120 s; else the old file comes back, `wpa_cli reconfigure` first, and

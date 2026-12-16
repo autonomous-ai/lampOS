@@ -1,4 +1,4 @@
-# lampOS restart from the app (#2193, os/docs/keeper.md, "A restart asked from the app"):
+# lampOS restart from the app (#2193, lampOS/docs/keeper.md, "A restart asked from the app"):
 # the socket lamp-cloud asks the keeper on for the app's system.reboot. Wanted by the target but
 # not PartOf it, as the keeper's own unit: the restart it starts must not stop it. One at a time.
 # Which app ask reaches it is lamp-cloud's to say, not this socket's: the socket trusts the lampos
