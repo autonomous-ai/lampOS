@@ -3407,7 +3407,13 @@ and it is never said.
   asked, nor its patch cut, with under 10 ms left or its breaker open: the
   mesh's gaze then, counted), so the gaze's asks are off lamp-npu's socket
   before the next look's, which begins 250 ms after this one did, however
-  long this look's own work took. Its counts are
+  long this look's own work took. Until the model has answered (since the
+  eyes began, or since lamp-npu last said it `unavailable`: a product
+  lamp's lamp-npu has no `gaze/` from the Store and says `busy` or
+  `unavailable`), the patch is cut and asked at most every 5 s
+  (`gaze_worker::PROBE_EVERY`), not each look, and the mesh's gaze is read
+  alone between; once it answers, every look's patch is, and a `busy`
+  behind Light-ASD's encoder skips only its own look. Its counts are
   added under their lock only once a read is done, so the look's minute
   report never waits for an ask. The gaze read comes back by the next look,
   which votes it at its own look's time: a face's first `looking` comes a
@@ -3431,9 +3437,9 @@ and it is never said.
   mesh to the CPU; lamp-npu's `busy` while a model loads, and its `rate`,
   never count toward them. Each minute the journal says `gaze, last
   minute: N crops meshed by the NPU, M not answered (R over its budget); P
-  patches read by the gaze model, Q not answered; L offers too late, D
-  patches past the deadline, S faces too small; a gaze p50 A p95 B ms; NPU
-  failed: …`. A linear map, fitted on MPIIFaceGaze, gives the fused gaze's
+  patches read by the gaze model, Q not answered, W not cut while it doesn't
+  answer; L offers too late, D patches past the deadline, S faces too small;
+  a gaze p50 A p95 B ms; NPU failed: …`. A linear map, fitted on MPIIFaceGaze, gives the fused gaze's
   angle from the ray to the camera, and another the mesh's alone; the eyes'
   reader (`gaze::Blend`) says 0.4 of the fused angle and 0.6 of the mesh's
   (the mesh's alone when the model doesn't answer or isn't fetched yet). The camera's focal length

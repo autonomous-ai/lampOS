@@ -869,6 +869,16 @@ pub fn ask_gaze_mesh(socket: &Path, crop: &[f32], wait: Duration) -> Result<Mesh
     ask_mesh_as(socket, &gaze_mesh_ask_line(), crop, wait)
 }
 
+/// [`ask_gaze_mesh`] for a crop already its bytes (`npu::crop_bytes` of
+/// `mesh::crop_full`, made on the gaze's thread).
+pub fn ask_gaze_mesh_bytes(
+    socket: &Path,
+    crop: &[u8],
+    wait: Duration,
+) -> Result<MeshAnswer, Failure> {
+    ask_mesh_bytes_as(socket, &gaze_mesh_ask_line(), crop, wait, Instant::now())
+}
+
 fn ask_mesh_as(
     socket: &Path,
     line: &Value,
@@ -879,7 +889,21 @@ fn ask_mesh_as(
     if crop.len() != 3 * MESH_SIDE * MESH_SIDE {
         return Err(Failure::Failed(format!("a crop of {} numbers", crop.len())));
     }
-    let (answer, bytes) = exchange(socket, line, &crop_bytes(crop), wait)?;
+    ask_mesh_bytes_as(socket, line, &crop_bytes(crop), wait, began)
+}
+
+/// The ask of a crop as its bytes; its answer's `took` counts from `began`.
+fn ask_mesh_bytes_as(
+    socket: &Path,
+    line: &Value,
+    crop: &[u8],
+    wait: Duration,
+    began: Instant,
+) -> Result<MeshAnswer, Failure> {
+    if crop.len() != 3 * MESH_SIDE * MESH_SIDE {
+        return Err(Failure::Failed(format!("a crop of {} bytes", crop.len())));
+    }
+    let (answer, bytes) = exchange(socket, line, crop, wait)?;
     let tensors = answer["tensors"]
         .as_array()
         .ok_or_else(|| Failure::Failed("an answer without tensors".to_owned()))?;

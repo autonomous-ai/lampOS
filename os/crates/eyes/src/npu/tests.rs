@@ -1962,6 +1962,13 @@ fn the_gaze_asks_send_their_bytes_and_read_their_answers() {
     let answer = ask_gaze_mesh(&socket, &crop, Duration::from_secs(5)).unwrap();
     assert_eq!((answer.landmarks[0], answer.landmarks[3]), (0.0, 0.375));
     assert_eq!(sent.lock().unwrap()[0], crop_bytes(&crop));
+    // The gaze's thread sends its crop already bytes: the same ask.
+    let answer = ask_gaze_mesh_bytes(&socket, &crop_bytes(&crop), Duration::from_secs(5)).unwrap();
+    assert_eq!((answer.landmarks[0], answer.landmarks[3]), (0.0, 0.375));
+    assert_eq!(sent.lock().unwrap()[1], crop_bytes(&crop));
+    // A crop of another size is never sent.
+    assert!(ask_gaze_mesh_bytes(&socket, &crop_bytes(&crop)[1..], Duration::from_secs(5)).is_err());
+    assert_eq!(sent.lock().unwrap().len(), 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
