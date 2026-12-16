@@ -4517,6 +4517,13 @@ withdrawn private copies and clears the verification key and personal proofs.
 The previous setup program can then reset its original stores on its own.
 A cleanup failure keeps the services stopped for recovery.
 
+The static unit inventory checks the 61 original product files against
+the shipped hashes in `migration/original-units.txt`. It accepts the two
+recorded revisions of Eyes, Schedule and Peek. A missing or edited unit
+blocks that profile. The manifest must match the running updater and all
+product unit attachments. Targets and slices come from that same binary.
+The original updater units and their two real slices stay in place.
+
 The unit switch stages the reviewed files, old-name aliases and previously
 enabled links under a private directory on the systemd volume. It publishes
 the index before changing any live unit. Recovery checks file identities and
