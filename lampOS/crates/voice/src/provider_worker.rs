@@ -926,6 +926,12 @@ pub enum ProviderInput {
         /// it is left off the wire, as before.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         look_of: Option<u64>,
+        /// A skill's own note marked `moment` (`say::Ticket::moment`,
+        /// #10683): the second route frames it as a moment and offers
+        /// `stay_quiet` on it alone. Left off the wire when false; the Live
+        /// worker reads nothing from it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        moment: bool,
         /// An add-on's quoted line (#2530 part 2, `say::Words::Quoted`):
         /// the second route asks it with no functions declared and runs none
         /// called, and keeps it out of memory. The Live route never gets one
@@ -6773,6 +6779,7 @@ pub(crate) mod tests {
                 handoff
                     .submit(
                         ProviderInput::Written {
+                            moment: false,
                             request,
                             session: 1,
                             privacy_generation: generation(&handoff),

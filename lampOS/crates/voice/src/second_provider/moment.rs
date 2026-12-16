@@ -1,14 +1,24 @@
-//! A moment's silence is the model's own choice (#10683). A skill's note
-//! nobody asked for is written as a moment ([`crate::say::moment_turn`]),
-//! and only that turn is offered [`crate::say::STAY_QUIET`]. The model's
+//! A moment's silence is the model's own choice (#10683). A skill's own
+//! note marked `moment` by lamp-skills' trigger run is framed as a moment
+//! here ([`crate::say::moment_turn`]), and only that turn is offered
+//! [`crate::say::STAY_QUIET`]. The model's
 //! call of it, never the words of its answer, ends the turn: the round's
 //! other calls (a glance) run, no round follows, and the say is answered
 //! `unsaid` when none of the answer's words went out.
 use super::*;
 
-/// Whether the turn the lamp wrote is a moment, known from the turn alone.
-pub(super) fn of_turn(written: bool, said: &str) -> bool {
-    written && crate::say::is_moment(said)
+/// Whether the turn is a moment: a written turn marked so by its source
+/// (`ProviderInput::Written`'s `moment`), never by its words.
+pub(super) fn of_asker(asked: Asker) -> bool {
+    matches!(
+        asked,
+        Asker::Written {
+            moment: true,
+            looking: false,
+            search: false,
+            quoted: false,
+        }
+    )
 }
 
 /// Whether `name`, called in this turn, is the model leaving it unsaid.
@@ -47,12 +57,17 @@ mod tests {
 
     #[test]
     fn only_a_moments_own_call_leaves_it_unsaid() {
-        let moment = crate::say::moment_turn("They are back at their desk. Say hello.");
-        assert!(of_turn(true, &moment));
-        // A person's line, or any other turn the lamp wrote, is no moment,
-        // whatever its words say.
-        assert!(!of_turn(false, &moment));
-        assert!(!of_turn(true, "They are back at their desk. Say hello."));
+        let written = |moment, quoted| Asker::Written {
+            looking: false,
+            search: false,
+            quoted,
+            moment,
+        };
+        assert!(of_asker(written(true, false)));
+        // Unmarked, quoted, or a person's line: no moment.
+        assert!(!of_asker(written(false, false)));
+        assert!(!of_asker(written(true, true)));
+        assert!(!of_asker(Asker::Spoken));
         assert!(quiet_call(true, crate::say::STAY_QUIET));
         assert!(!quiet_call(false, crate::say::STAY_QUIET));
         assert!(!quiet_call(true, "look_at"));

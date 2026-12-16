@@ -385,6 +385,7 @@ async fn after_the_lamps_own_turn(own: OwnTurn) -> bool {
     rig.parent
         .data
         .send(ProviderInput::Written {
+            moment: false,
             request: news,
             session: dial.session.get(),
             privacy_generation: rig.snapshot.microphone_generation(),
@@ -484,6 +485,7 @@ async fn after_queued_news(cancelled: bool) -> bool {
     rig.parent
         .data
         .send(ProviderInput::Written {
+            moment: false,
             request: news,
             session: dial.session.get(),
             privacy_generation: rig.snapshot.microphone_generation(),

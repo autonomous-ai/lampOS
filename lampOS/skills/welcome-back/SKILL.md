@@ -27,8 +27,8 @@ people walking past or speak into a conversation.
 - **Do:** look at the face, warm the light (`lights/warm_glow.toml`), and
   give the voice a note to say a hello and the name only, if it knows it,
   in one short line: nothing else. The note is a moment the model
-  decides (#10683): if a hello does not fit now, it calls `stay_quiet`
-  and the lamp says nothing (`say: unsaid (the brain chose to stay
+  decides (#10683, second route): if a hello does not fit now, it calls
+  `stay_quiet` and the lamp says nothing (`say: unsaid (the brain chose to stay
   quiet)`). With
   `who = true` in its permissions (no other skill has it), the voice tells
   the note a known face's name, and to be one beat warmer to someone who

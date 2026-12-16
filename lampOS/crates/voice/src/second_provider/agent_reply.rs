@@ -315,7 +315,8 @@ mod tests {
             Asker::Written {
                 looking: false,
                 search: false,
-                quoted: true
+                quoted: true,
+                moment: false,
             }
         ));
         for timer in [false, true] {
@@ -360,6 +361,7 @@ mod tests {
                     looking: false,
                     search: false,
                     quoted: false,
+                    moment: false,
                 },
             ] {
                 let chunks = reply
