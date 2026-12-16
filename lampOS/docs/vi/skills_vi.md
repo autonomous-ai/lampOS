@@ -38,7 +38,7 @@ sau:
    Mô tả của tham số `request` bảo mô hình viết mốc giá được nói ra bằng
    đô la theo đúng mức giá thật của tài sản, kèm một ví dụ ("under one
    forty" bị viết thành $1.40 là $140 với một cổ phiếu quanh $150). Nó trả
-   lời f18 của kit-10046 (#10680), nơi 17 trên 19 lần thử tạo lệnh theo dõi
+   lời f18 của kit-10046 (#10680), nơi phần lớn lần thử tạo lệnh theo dõi
    Bitcoin Cash ở $2.20; ví dụ dùng giá khác để câu hỏi đó vẫn được giữ ngoài.
    Mô hình đọc mốc giá; không có code nào so khớp chữ.
 2. **Bản hướng dẫn** (`made_skill::brief`): chữ cố định, gồm định dạng kỹ
