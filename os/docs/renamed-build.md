@@ -8,7 +8,7 @@
 
 Use the new names in new work. `pai` names the software, `robot` names the machine and `lamp` still names the product.
 
-**For one release, every previously published name for a setting, topic, message type, script helper socket setting or agent tool keeps working.** Use this release to update your integrations. If your scripts start services or read files directly, update those commands and paths when you upgrade.
+**For one release, every previously published name for a setting, topic, message type, script helper socket or agent tool keeps working.** Use this release to update your integrations. If your scripts start services or read files directly, update those commands and paths when you upgrade.
 
 | Example | Previous name | New name |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Use the new names in new work. `pai` names the software, `robot` names the machi
 
 For renamed environment settings, the `PAI_` value wins even when it’s empty. The program reads the `LAMP_` value only if the new name is absent.
 
-In a skill script, call `await Lamp.local()` without a path. The lamp supplies both variable names for the same socket at `/run/pai-control/control.sock`. An explicit `path` overrides both settings. The renamed runtime does not expose `/run/lampos-control/control.sock` inside a skill run.
+In a skill script, call `await Lamp.local()` without a path. The lamp supplies both variable names for the same socket at `/run/pai-control/control.sock`. An explicit `path` overrides both settings. For one release, the old path `/run/lampos-control/control.sock` also points to that same socket inside a private skill run.
 
 If you connect directly to the WebSocket bridge, send `X-PAI-Names: robot` to see the new names. Without that header you see the old names. Each topic appears once per connection.
 
