@@ -203,7 +203,10 @@ impl Unconfirmeds {
 
     /// Offline rename backup. Unlike startup, never treat a damaged file
     /// as an empty gallery or discard other people's pending prints.
-    pub(crate) fn forget_retained(people: &Path, name: &str) -> io::Result<()> {
+    pub(crate) fn forget_retained(
+        people: &Path,
+        belongs: impl Fn(&str, &[f32]) -> io::Result<bool>,
+    ) -> io::Result<()> {
         use std::os::unix::fs::MetadataExt;
         let path = Self::beside(people);
         if !Self::drop_staging(&path) {
@@ -224,7 +227,16 @@ impl Unconfirmeds {
             seen: Vec::new(),
             staging_left: std::cell::Cell::new(false),
         };
-        while photos.let_go(name)? {}
+        let before = photos.kept.len();
+        for i in (0..before).rev() {
+            let entry = &photos.kept[i];
+            if belongs(&entry.name, &entry.print)? {
+                photos.kept.remove(i);
+            }
+        }
+        if photos.kept.len() != before {
+            photos.save()?;
+        }
         Ok(())
     }
 
