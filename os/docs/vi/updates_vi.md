@@ -269,6 +269,14 @@ Khi cài mới, tên tệp đơn vị lấy từ chính tệp nhúng. Bản đ�
 cấu hình, kế hoạch đặt lại và mô hình theo tên trong bản phát hành. Bộ ghi
 chỉ ghi theo bố cục đã cài. Kênh, khóa, hồ sơ và đường dẫn trình cập nhật giữ nguyên.
 
+Các lệnh chuyển đổi của trình cập nhật đã xác nhận dùng cú pháp sau.
+
+```text
+lamp-update migration-check|migrate --channel-url URL --release-sha256 HEX
+lamp-update migrate-back --release-sha256 HEX
+lamp-update migration-health
+```
+
 Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệnh
 `/opt/lampOS/update/current/lamp-update migration-check --channel-url URL --release-sha256 HEX`.
 Dùng thư mục đã ghim và SHA256 của phong bì có chữ ký đã duyệt. Lệnh
