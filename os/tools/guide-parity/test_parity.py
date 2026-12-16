@@ -443,3 +443,60 @@ def test_renamed_command_keeps_only_the_same_arguments(monkeypatch):
     assert run.matches_recording(program, old, run.digest(program))
     monkeypatch.setattr(run, "source", lambda _: "pai doctor --features\n")
     assert not run.matches_recording(program, old, run.digest(program))
+
+
+@pytest.mark.parametrize("case", ["steady", "warning", "lowered", "volume", "words", "changed", "drift"])
+def test_py07_capture_is_a_fresh_checked_pair(monkeypatch, tmp_path, case):
+    import capture_py07 as capture
+
+    calls = []
+    target = tmp_path / "pair"
+
+    def fake(command, **kwargs):
+        assert command[1:5] == [str(run.HERE / "run.py"), "--lamp", "fake:8765", "--real"]
+        assert command[-1] == "py07"
+        folder = Path(command[-2])
+        assert folder != run.REAL and folder not in calls
+        calls.append(folder)
+        row = json.loads((run.REAL / "py07.json").read_text())
+        row["source"] = run.digest(capture.ROW)
+        if case == "words":
+            row["output"] = ["private"]
+        if case == "changed":
+            row["source"] = "stale"
+        if case == "drift" and len(calls) == 2:
+            row["end"]["joints"]["base_yaw"] += 1
+        (folder / "py07.json").write_text(json.dumps(row))
+        return subprocess.CompletedProcess(command, 0, stderr=b"warning" if case == "warning" else b"")
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    monkeypatch.setattr(run, "asked_to_sit", lambda _: case == "lowered")
+    monkeypatch.setattr(capture, "state", lambda _: 40 if calls and case == "volume" else 30)
+    if case == "steady":
+        capture.capture("fake:8765", target)
+        assert len(calls) == 2
+        assert (target / "first/py07.json").read_bytes() == (target / "second/py07.json").read_bytes()
+        with pytest.raises(FileExistsError):
+            capture.capture("fake:8765", target)
+    else:
+        with pytest.raises(ValueError):
+            capture.capture("fake:8765", target)
+        if case != "drift":
+            assert not list(target.iterdir())
+        if case == "lowered":
+            assert not calls
+    assert all(not folder.exists() for folder in calls)
+
+
+@pytest.mark.parametrize("topic", ["speaker/volume", "voice/privacy", "voice/mute"])
+def test_py07_stops_before_motion_for_privacy_or_mute(monkeypatch, tmp_path, topic):
+    import capture_py07 as capture
+
+    class Lamp:
+        def latest(self, name, timeout):
+            return {"muted": name == topic, "volume": 50, "permitted": name != topic}
+
+    monkeypatch.setattr(pai, "connect", lambda *a, **kw: nullcontext(Lamp()))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: pytest.fail("started a capture"))
+    with pytest.raises(ValueError):
+        capture.capture("fake:8765", tmp_path / "blocked")
