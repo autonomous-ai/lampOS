@@ -11,7 +11,7 @@ import tempfile
 proof = runpy.run_path(str(Path(__file__).with_name("rebuild-proof.py")))
 bins = proof["artifacts"]("build", "lamp-actions", "lamp-schedule", "lamp-memory")
 tests = proof["artifacts"]("test", "lamp-voice", "lamp-skills")
-actual = proof["check"]
+edges = set()
 timings = {"1": [], "3": [], "stop": [], "10": []}
 names = ["answer", "follow", "stop", "reminder"]
 failed = {}
@@ -28,6 +28,7 @@ def capture(test, case, root, env):
         failed[case] = failed.get(case, 0) + 1
         raise RuntimeError(case)
     if case.endswith(("::rebuild_conversation", "::stop_latency")):
+        edges.update(re.findall(r"FRAMES (\d+) (\d+)",result.stdout))
         for key, ns in re.findall(r'LAT (1|3|stop|10) (\d+)',result.stdout):
             row[key] = int(ns)
     return result.stdout
@@ -52,6 +53,7 @@ for i in range(runs):
             if key in row:
                 timings[key].append(row[key])
         print("SAMPLE_NS",i,json.dumps(row),flush=True)
+print("EDGES_MS end onset",sorted(edges))
 print("CONTROL",passed,"of",runs,"runs passed 15/15",failed)
 for name, values in zip(names,timings.values()):
     if values:

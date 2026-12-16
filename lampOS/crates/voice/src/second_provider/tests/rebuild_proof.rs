@@ -21,6 +21,32 @@ fn report(step: &str, input: &str, outcome: &str, reason: &str) {
     );
 }
 
+// Same synthetic frames and scores as check 9. Time in 10 ms capture
+// blocks, independent of how quickly the host can push them.
+fn detector_edges(over: bool) -> (u64, u64) {
+    use crate::activity::{Activity, ObservedAudio, TurnDetector};
+    let mut detector = TurnDetector::default().with_end_silence(60).unwrap();
+    detector.duplex_history(true);
+    let mut trigger = None;
+    let base = lamp_ipc::monotonic_us();
+    for tick in 0..350_u64 {
+        let voiced = tick < 100;
+        let frame = ObservedAudio {
+            sequence: tick + 1,
+            captured_at_us: base + tick * 10_000,
+            samples: [if voiced { 222 } else { 0 }; lamp_audio::CAPTURE_SAMPLES],
+        };
+        detector.lamp_silent(!over);
+        match detector.push(frame, if voiced { 1.0 } else { 0.0 }) {
+            Activity::Start(_) => trigger = Some((tick + 1) * 10),
+            Activity::End(_) => return (trigger.unwrap(), (tick + 1 - 100) * 10),
+            Activity::Fault(why) => panic!("{why}"),
+            _ => {}
+        }
+    }
+    panic!("no detector endpoint")
+}
+
 thread_local! {
     static ORIGIN: std::cell::Cell<Option<(u64, Instant)>> = const { std::cell::Cell::new(None) };
 }
@@ -249,6 +275,11 @@ async fn rebuild_conversation() {
             .unwrap()
             .lamp_did(Did::Said(id, base + seconds * SECOND))
     };
+    println!(
+        "FRAMES {} {}",
+        detector_edges(false).1,
+        detector_edges(true).0
+    );
     answer(&mut engine, 1, lines[0]).await;
     played(1, 2);
     report(
