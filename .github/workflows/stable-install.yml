@@ -1,0 +1,33 @@
+name: Stable install comparison
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: stable-install-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  compare:
+    name: Compare units and settings with signed stable
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Trusted code only. The PR merge tree is data in a separate bare repo.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - run: python3 -IB .github/scripts/stable-install-test.py
+      - name: Verify stable and update the PR file list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          VERIFY_KEY: ${{ vars.LAMPOS_UPDATE_PUBLIC_KEY }}
+        run: python3 -IB .github/scripts/stable-install.py
