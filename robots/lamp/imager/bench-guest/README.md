@@ -34,6 +34,6 @@ Boot a **clone** of each installed disk with `normal` and a fresh read-only
 ISO containing the trusted test as check.sh. Normal mode keeps the default
 boot target. The script must wait for readiness and check activation itself.
 The observer powers off on exit. Require successful exit and all three
-observer markers. Keep serial output private. Use an outer timeout.
+observer markers in order. Control also requires BENCH:control-20876 before completion. Keep serial output private. Use an outer timeout.
 For emulated recipe checks use the kernel arguments in boot.sh, hvc0,
 writable vda and read-only vdb, with no network. Only native runs count.

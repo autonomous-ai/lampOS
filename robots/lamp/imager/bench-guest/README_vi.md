@@ -21,6 +21,6 @@ kiểm tra ngoại tuyến.
 Khởi động bản sao của mỗi ảnh đã cài bằng chế độ normal và ISO chỉ đọc mới
 chứa check.sh tin cậy. Chế độ này giữ đích khởi động mặc định. Kịch bản phải
 chờ hệ thống sẵn sàng và kiểm tra trạng thái kích hoạt. Máy tự tắt khi kết thúc.
-Yêu cầu mã thoát thành công và đủ ba dấu xác nhận. Giữ kín nhật ký, đặt thời
+Yêu cầu mã thoát thành công và đủ ba dấu xác nhận theo thứ tự. Chế độ control còn yêu cầu BENCH:control-20876 trước khi kết thúc. Giữ kín nhật ký, đặt thời
 hạn từ bên ngoài. Khi giả lập, dùng tham số nhân trong boot.sh, hvc0, vda
 ghi được, vdb chỉ đọc, không có mạng. Chỉ tính lần chạy ARM64 trực tiếp.

@@ -21,6 +21,10 @@ vfkit --cpus 6 --memory 12288 --kernel "$2" --initrd "$3" \
     --device "virtio-blk,path=$5,readonly" --device virtio-rng \
     --device "virtio-serial,logFilePath=$6"
 # A clean poweroff alone also happens when the observer fails.
-for marker in started bookworm-252-ext4 completed; do
-    tr -d '\r' < "$6" | grep -ax "BENCH:$marker" >/dev/null
-done
+tr -d '\r' < "$6" | awk -v mode="$1" '
+    /^BENCH:started$/ { step = 1 }
+    /^BENCH:bookworm-252-ext4$/ && step == 1 { step = 2 }
+    /^BENCH:control-20876$/ && step == 2 && mode == "control" { step = 3 }
+    /^BENCH:completed$/ && step == (mode == "control" ? 3 : 2) { step = 4 }
+    END { exit step != 4 }
+'
