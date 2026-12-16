@@ -19,8 +19,8 @@ main() {
         shift
         if [ "$arg" = --js ]; then js=1; else set -- "$@" "$arg"; fi
     done
-    version=0.1.113rc1
-    kit=${LAMPOS_KIT:-https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-$version/physical_ai-$version-py3-none-any.whl}
+    version=0.1.113rc2
+    kit=${LAMPOS_KIT:-https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-$version/physical_ai_sdk-$version-py3-none-any.whl}
     given_path=$PATH
     PATH="$HOME/.local/bin:$PATH"
     # Piped from curl, $0 is the shell's name, whatever folder it runs in: the release.
@@ -29,7 +29,7 @@ main() {
         start.sh | */start.sh)
             if [ -z "${LAMPOS_KIT:-}" ] && [ -f "$0" ]; then
                 source=$(cd "$(dirname "$0")" && pwd)/python
-                if grep -qx 'name = "physical-ai"' "$source/pyproject.toml" 2>/dev/null; then
+                if grep -qx 'name = "physical-ai-sdk"' "$source/pyproject.toml" 2>/dev/null; then
                     kit=$source
                     checkout=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$source/pyproject.toml")
                 fi
@@ -58,7 +58,7 @@ main() {
     if [ -n "$checkout" ]; then
         echo "kit $checkout from this checkout"
         # Built again every time: uv would keep the last build of an unchanged version number.
-        uv tool install --quiet --force --reinstall-package physical-ai --python 3.12 "$kit"
+        uv tool install --quiet --force --reinstall-package physical-ai-sdk --python 3.12 "$kit"
     else
         uv tool install --quiet --force --python 3.12 "$kit"
     fi
@@ -110,7 +110,7 @@ main() {
         printf '  export%s%s\n' "$path" "${lamp:+ ROBOT=$lamp}"
     fi
     # The kit's own Python, where `import pai` works (the start page's Parts 3 and 4).
-    printf 'for Python (import pai), this too:\n  . "%s/physical-ai/bin/activate"\n' "$(uv tool dir)"
+    printf 'for Python (import pai), this too:\n  . "%s/physical-ai-sdk/bin/activate"\n' "$(uv tool dir)"
     return "$status"
 }
 

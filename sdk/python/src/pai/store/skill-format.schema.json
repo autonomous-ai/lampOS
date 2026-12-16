@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lampos.dev/schema/skill-format/1",
-  "title": "lampOS skill.toml, format 1",
+  "title": "PhysicalAI skill.toml, format 1",
   "description": "The shape of a skill package's skill.toml, as lamp-skills reads it (docs/skill-format.md). A TOML file is read as the JSON value of its tables. Shape only: the rules between keys (a trigger or a tool, a field test, permissions that cover every read and call) are lamp-skills' load check, listed in docs/skill-format.md. Tables marked core are read only for core skills and are checked by their own part.",
   "type": "object",
   "additionalProperties": false,

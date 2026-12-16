@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ._catalog import catalog
-from ._version import __version__
+from ._version import DISTRIBUTION, __version__
 
 
 def add(command: Callable[[str, Callable[[argparse.Namespace], int], str], argparse.ArgumentParser]) -> None:
@@ -30,7 +30,7 @@ def _info(args: argparse.Namespace) -> int:
         close = difflib.get_close_matches(name, [*topics, *services], n=3)
         return _fail(
             FAILED,
-            f"no topic or service named {name} in the reference of physical-ai {__version__}"
+            f"no topic or service named {name} in the reference of {DISTRIBUTION} {__version__}"
             + (f"; did you mean {', '.join(close)}?" if close else "; pai ls lists what your robot has"),
             args.json,
         )

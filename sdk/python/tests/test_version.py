@@ -18,7 +18,7 @@ from pai import _version
 
 HERE = Path(__file__).resolve().parents[1]
 # This build: its version, and the digest of its files.
-BUILD = ("0.1.113rc1", "95909551f7df5396")
+BUILD = ("0.1.113rc2", "fa30ddf5be5164c6")
 
 
 def build_files() -> list[Path]:
@@ -78,12 +78,12 @@ def test_the_install_line_is_a_releases_wheel_on_github():
     # The owner (3 Dec): one line, the library's wheel on its GitHub release; never the robot's
     # /pip/, nor a branch's archive (some 600 MB a laptop).
     assert _version.install_line() == (
-        f"pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-{pai.__version__}/"
-        f"physical_ai-{pai.__version__}-py3-none-any.whl"
+        f"pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-{pai.__version__}/"
+        f"physical_ai_sdk-{pai.__version__}-py3-none-any.whl"
     )
     assert _version.install_line("0.1.40") == (
-        "pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-0.1.40/"
-        "physical_ai-0.1.40-py3-none-any.whl"
+        "pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-0.1.40/"
+        "physical_ai_sdk-0.1.40-py3-none-any.whl"
     )
 
 
@@ -91,7 +91,7 @@ def test_the_changelog_names_this_version_and_what_the_start_page_installs():
     dev = Path(__file__).resolve().parents[2]
     log = (dev / "CHANGELOG.md").read_text()
     assert f"\n## {pai.__version__} " in log, "say what this version has in sdk/CHANGELOG.md"
-    pinned = re.search(r"physical-ai-(0\.1\.\d+(?:rc\d+)?)/", (dev / "README.md").read_text()).group(1)
+    pinned = re.search(r"physical-ai-sdk-(0\.1\.\d+(?:rc\d+)?)/", (dev / "README.md").read_text()).group(1)
     heading = next(line for line in log.splitlines() if line.startswith("## ") and pinned in line)
     assert "not released" not in heading, f"the start page installs {pinned}: it is released, say so"
 
@@ -99,11 +99,11 @@ def test_the_changelog_names_this_version_and_what_the_start_page_installs():
 def test_every_install_line_and_the_start_script_name_one_kit():
     # A release moves all of them at once, or the start script installs another kit than the pages name.
     dev = HERE.parent
-    wheel = r"physical-ai-(0\.1\.\d+(?:rc\d+)?)/"
+    wheel = r"physical-ai-sdk-(0\.1\.\d+(?:rc\d+)?)/"
     found = {
         "README.md": re.findall(wheel, (dev.parent / "README.md").read_text()),
         "sdk/README.md": re.findall(wheel, (dev / "README.md").read_text()),
-        "sdk/AGENTS.md": re.findall(wheel + r"|`physical-ai` (0\.1\.\d+(?:rc\d+)?) on", (dev / "AGENTS.md").read_text()),
+        "sdk/AGENTS.md": re.findall(wheel + r"|`physical-ai-sdk` (0\.1\.\d+(?:rc\d+)?) on", (dev / "AGENTS.md").read_text()),
         "sdk/start.sh": re.findall(r"^ +version=(0\.1\.\d+(?:rc\d+)?)$", (dev / "start.sh").read_text(), re.M),
     }
     assert all(found.values()), found

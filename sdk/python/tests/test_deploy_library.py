@@ -16,7 +16,7 @@ from pai.testing import SimApps, lamp_bridge
 
 # The library it runs with, and whether it came from the program's own folder.
 PROGRAM = "import pai, os\nprint(pai.__version__, os.path.realpath(pai.__file__).startswith(os.path.realpath('.')), flush=True)\n"
-OLD = {"library": "physical-ai", "library_version": "0.1.23"}
+OLD = {"library": "physical-ai-sdk", "library_version": "0.1.23"}
 
 
 def until(ready, timeout: float = 10.0) -> None:
@@ -58,7 +58,7 @@ def test_a_lamp_with_an_older_library_gets_this_one_and_the_program_imports_it(t
 def test_a_lamp_with_this_library_or_none_said_gets_the_program_alone(tmp_path):
     program = tmp_path / "which.py"
     program.write_text(PROGRAM)
-    for metadata in ({"library": "physical-ai", "library_version": pai.__version__}, {}):
+    for metadata in ({"library": "physical-ai-sdk", "library_version": pai.__version__}, {}):
         done, sent, lines = run_on(metadata, program)
         assert set(sent) == {"which.py"} and done["library"]["shipped"] is None
         assert f"{pai.__version__} False" in lines, lines  # the library pai sim runs programs with
@@ -78,9 +78,9 @@ def test_lm_deploy_says_in_a_line_what_it_took_along_or_why_not(tmp_path, capsys
         assert cli.main(["deploy", str(program), "--robot", at]) == 0
         out = capsys.readouterr().out.splitlines()
         assert out[0].startswith("deployed which: 1 file, ")
-        assert out[1] == f"shipped physical-ai {pai.__version__} with the program; the robot has 0.1.23"
+        assert out[1] == f"shipped physical-ai-sdk {pai.__version__} with the program; the robot has 0.1.23"
         assert cli.main(["deploy", str(own), "--robot", at]) == 0
-        assert (f"runs with the robot's physical-ai 0.1.23, older than this {pai.__version__}: the program has its own "
+        assert (f"runs with the robot's physical-ai-sdk 0.1.23, older than this {pai.__version__}: the program has its own "
                 "lamp or websockets folder") in capsys.readouterr().out.splitlines()
     finally:
         bridge.close()

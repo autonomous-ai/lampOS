@@ -1,6 +1,6 @@
 # The `pai` command
 
-[Install physical-ai](../README.md#1-set-up), then run `pai robots`. Each row gives the network
+[Install physical-ai-sdk](../README.md#1-set-up), then run `pai robots`. Each row gives the network
 name, robot kind and address. A bridge without profile metadata shows `unknown`.
 If discovery is unavailable, use the address directly.
 
@@ -33,7 +33,7 @@ pai --version
 It prints:
 
 ```text
-pai 0.1.113rc1 (physical-ai)
+pai 0.1.113rc2 (physical-ai-sdk)
 ```
 
 ## `hello` · The first thing to run (0.1.53)
@@ -78,7 +78,7 @@ pai doctor
 It prints:
 
 ```text
-ok    python 3.12.9, websockets 16.1.1, physical-ai 0.1.113rc1
+ok    python 3.12.9, websockets 16.1.1, physical-ai-sdk 0.1.113rc2
 ok    the robot: 127.0.0.1:64522
 ok    the address is 127.0.0.1
 ok    127.0.0.1:64522 takes connections
@@ -479,7 +479,7 @@ A program that fails starts again, after 1 second, then 2, 4, up to 30. One that
 exit 0 is finished, until `pai start` or the next deploy; `--always` starts it again after any
 exit. In a deployed program, `pai.deployed()` gives its name. A lamp whose library is older than
 yours gets yours with the program, about 1 MB, and `pai deploy` says so in one line: `shipped
-physical-ai 0.1.46 with the program; the robot has 0.1.23`.
+physical-ai-sdk 0.1.46 with the program; the robot has 0.1.23`.
 
 ## `apps` · List deployed programs
 
@@ -634,7 +634,7 @@ computer; `login` and `submit` talk to the Store. None of them needs a robot.
 `LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `LAMP_STORE_TOKEN`
 overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
-`jsonschema`: `pip install 'physical-ai[check]'`.
+`jsonschema`: `pip install 'physical-ai-sdk[check]'`.
 
 These examples assume an existing app folder named `gym-coach`. Substitute your app’s path. See [the app format](../../os/docs/apps.md) for the required files.
 

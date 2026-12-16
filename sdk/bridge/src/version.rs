@@ -55,7 +55,7 @@ fn fields_for(apps: &AppsConfig, kind: Option<&str>) -> Map<String, Value> {
 }
 
 /// The distribution `pyproject` names and its version, `[project]`'s `name`
-/// and `version`: `("physical-ai", "0.1.32")`. Each is one string, in double
+/// and `version`: `("physical-ai-sdk", "0.1.32")`. Each is one string, in double
 /// or single quotes, a comment after it allowed; what else the file says is
 /// passed over.
 pub fn distribution(pyproject: &[u8]) -> Option<(String, String)> {
@@ -106,13 +106,15 @@ mod tests {
     fn the_fields_name_the_bridge_and_the_library_built_in() {
         let mut apps = AppsConfig {
             library: vec![("pai/__init__.py".into(), Vec::new())],
-            pyproject: Some(b"[project]\nname = \"physical-ai\"\nversion = \"0.2.0\"\n".to_vec()),
+            pyproject: Some(
+                b"[project]\nname = \"physical-ai-sdk\"\nversion = \"0.2.0\"\n".to_vec(),
+            ),
             ..AppsConfig::default()
         };
         let fields = fields(&apps);
         assert_eq!(fields["bridge_version"], env!("CARGO_PKG_VERSION"));
         assert!(!COMMIT.is_empty() && fields["bridge_commit"] == COMMIT);
-        assert_eq!(fields["library"], "physical-ai");
+        assert_eq!(fields["library"], "physical-ai-sdk");
         assert_eq!(fields["library_version"], "0.2.0");
         assert!(
             fields.values().all(Value::is_string),
@@ -131,14 +133,17 @@ mod tests {
     #[test]
     fn the_distribution_is_the_projects_name_and_version_whatever_else_the_file_says() {
         let pyproject = b"[build-system]\nrequires = [\"setuptools>=77\"]\nname = \"not this\"\n\n\
-                          [project]\n# a comment = with an equals sign\nname = \"physical-ai\"\n\
+                          [project]\n# a comment = with an equals sign\nname = \"physical-ai-sdk\"\n\
                           version = '0.1.32'  # the next n, here and in _version.py\n\n\
                           [project.optional-dependencies]\nversion = \"not this either\"\n";
         assert_eq!(
             distribution(pyproject),
-            Some(("physical-ai".into(), "0.1.32".into()))
+            Some(("physical-ai-sdk".into(), "0.1.32".into()))
         );
-        assert_eq!(distribution(b"[project]\nname = \"physical-ai\"\n"), None);
+        assert_eq!(
+            distribution(b"[project]\nname = \"physical-ai-sdk\"\n"),
+            None
+        );
         assert_eq!(distribution(b"[project]\nversion = \"0.1.0\"\n"), None);
         // The library's own, where this build has it.
         if let Some(pyproject) = AppsConfig::default().pyproject {

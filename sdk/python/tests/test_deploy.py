@@ -425,7 +425,7 @@ def until(ready, timeout: float = 3.0) -> None:
 def test_python_I_ignores_PYTHONPATH_so_a_launcher_puts_lamp_on_sys_path():
     # DESIGN's `python3 -I <entry>` with PYTHONPATH can't import pai: -I ignores PYTHON* variables
     # (and leaves the app's own folder off sys.path). The bridge must put the paths in sys.path.
-    # Without site-packages (-S), so a physical-ai installed beside this Python changes nothing (the
+    # Without site-packages (-S), so a physical-ai-sdk installed beside this Python changes nothing (the
     # RC2 auditor: it failed wherever the venv had one); PYTHONPATH alone finds it without -I.
     env = {**os.environ, "PYTHONPATH": f"{SRC}{os.pathsep}{VENDOR}"}
     found = subprocess.run([LAMP_PYTHON, "-S", "-c", "import pai"], env=env, capture_output=True, text=True)

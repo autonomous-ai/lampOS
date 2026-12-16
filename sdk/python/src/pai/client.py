@@ -1422,7 +1422,7 @@ class Lamp:
 
         Its files go to the bridge (apps/deploy), which keeps them and starts it, once (apps/start
         only when its answer doesn't say it started, as a bridge that doesn't start on deploy):
-        Python 3 on the robot, with ``lamp`` importable and ROBOT set, so ``pai.connect()`` with no
+        Python 3 on the robot, with ``pai`` importable and ROBOT set, so ``pai.connect()`` with no
         host reaches the robot it runs on, and LAMP_APP its name (``deployed()``). It is started
         again after a failure (an exit code other than 0, a signal); an exit 0 is the program done
         (ask, speak, exit): "finished", not started again until ``start_app(name)`` or another

@@ -94,7 +94,7 @@ jobs:
           assert all(callable(getattr(pai, name)) for name in ('connect', 'topics', 'services', 'listen', 'subscribe', 'latest', 'publish', 'call', 'think_fast', 'think_slow', 'close'))
           assert Path(pai.__file__).with_name('py.typed').is_file()
           owners = md.packages_distributions()['pai']
-          assert len(owners) == 1 and owners[0] == 'physical-ai'
+          assert len(owners) == 1 and owners[0] == 'physical-ai-sdk'
           new = md.distribution(owners[0])
           assert new.read_text('top_level.txt').split() == ['pai']
           assert {e.name: e.value for e in new.entry_points if e.group == 'console_scripts'} == {

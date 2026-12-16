@@ -49,7 +49,7 @@ def commands(page):
 
 @pytest.fixture
 def tutorial_bridge(monkeypatch):
-    bridge = lamp_bridge(metadata={"library": "physical-ai", "library_version": pai.__version__}, rescan=0.05)
+    bridge = lamp_bridge(metadata={"library": "physical-ai-sdk", "library_version": pai.__version__}, rescan=0.05)
     FakeBody(bridge, limits=LIMITS_WITH_REACH)
     FakeAgent(bridge)  # pai sim's agent: its states, three progress steps, then its answer
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
