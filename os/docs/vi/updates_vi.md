@@ -135,13 +135,13 @@ tra lại quyền trước khi chuyển bản.
 
 ### Hai bố cục sản phẩm
 
+Khi đặt lại, hệ thống dừng các dịch vụ trợ giúp `pai-setup-*` và `pai-skills-manage`, xóa ứng dụng ở `/opt/pai/apps`, trạng thái ở `/var/lib/pai-apps-state`, gói tạm ở `/var/lib/pai-apps-staging` và dọn thư mục thật `/run/lampos-bus` mà `/run/pai-bus` trỏ tới.
+
 Trình cài đặt ghi trang thiết lập và kế hoạch đặt lại vào `/etc/pai/setup`.
 Cả hai dùng dấu `/var/lib/pai-setup/done`. Khi đặt lại, hệ thống dừng
 `pai.target` trước khi xóa dữ liệu ở các kho mới. Trong lúc chuyển đổi,
 trình cập nhật kiểm tra cả hai nhật ký, mỗi nhật ký chỉ dùng dấu hoàn tất
 trong chính thư mục chứa nó.
-
-Khi đặt lại, hệ thống dừng các dịch vụ trợ giúp `pai-setup-*` và `pai-skills-manage`, xóa ứng dụng ở `/opt/pai/apps`, trạng thái ở `/var/lib/pai-apps-state`, gói tạm ở `/var/lib/pai-apps-staging` và dọn thư mục thật `/run/lampos-bus` mà `/run/pai-bus` trỏ tới.
 
 Khi cài mới, tên tệp đơn vị lấy từ chính tệp nhúng. Bản đổi tên tạo tài khoản `pai` và `pai-memory`, cài
 `pai.conf` và giữ hai slice gốc của trình cập nhật. Bộ đọc kiểm tra đường dẫn

@@ -1410,7 +1410,38 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
         "the product's files were walked: {files:?}"
     );
     for path in files {
-        named.extend(product_file_data_paths(&fs::read_to_string(&path).unwrap()));
+        // Only the frozen updater units still declare access to the retained
+        // side. Check those exact stores against the migration inventory and
+        // account for the live side below. Other users of old paths must fail.
+        let unit = path.strip_prefix(&product).unwrap().to_str().unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        let (access, other): (Vec<_>, Vec<_>) = text.lines().partition(|line| {
+            line.starts_with("ReadWritePaths=")
+                && matches!(unit, "lamp-update.service" | "lamp-update-apply.service")
+        });
+        named.extend(product_file_data_paths(&other.join("\n")));
+        for store in product_file_data_paths(&access.join("\n")) {
+            let live = match (unit, store.as_str()) {
+                ("lamp-update-apply.service", "/var/lib/lampOS") => {
+                    // Parent of the retained skills tree, not a store itself.
+                    named.push("/var/lib/pai".to_owned());
+                    continue;
+                }
+                ("lamp-update.service", "/var/lib/lampOS/skills") => "/var/lib/pai/skills",
+                ("lamp-update.service", "/var/lib/lampos-skills-state") => {
+                    "/var/lib/pai-skills-state"
+                }
+                _ => {
+                    named.push(store);
+                    continue;
+                }
+            };
+            assert!(pai_update::private_stores::valid_pair(
+                &store[1..],
+                &live[1..]
+            ));
+            named.push(live.to_owned());
+        }
     }
     assert!(
         named.iter().any(|path| path == "/var/lib/pai/skills"),
@@ -3119,7 +3150,10 @@ fn reset_clears_the_bus_without_removing_its_product_alias() {
     for folder in reset::VOLATILE {
         reset::wipe(&root.path(folder.trim_start_matches('/'))).unwrap();
     }
-    assert_eq!(fs::canonicalize(alias).unwrap(), fs::canonicalize(bus).unwrap());
+    assert_eq!(
+        fs::canonicalize(alias).unwrap(),
+        fs::canonicalize(bus).unwrap()
+    );
     assert!(!root.path("run/lampos-bus/latest").exists());
 }
 
@@ -4657,9 +4691,9 @@ fn the_reset_empties_the_engines_homes_after_the_agents_are_forgotten() {
     assert_eq!(none.agents_before_homes, Some(true), "still run, after");
 }
 
-/// #7771: each engine's home under `lampos-agents` (Claude Code's, Codex's:
+/// #7771: each engine's home under `pai-agents` (Claude Code's, Codex's:
 /// its transcripts, memory files and sign-ins) is emptied and kept, with
-/// its owner and mode, as the next round expects it; `lampos-agents` stays;
+/// its owner and mode, as the next round expects it; `pai-agents` stays;
 /// anything else in it is removed, a link as a link. The dry run changes
 /// nothing and names what the reset then does, by path only.
 #[test]
@@ -4705,7 +4739,7 @@ fn the_engines_homes_are_emptied_and_kept_and_the_dry_run_says_so() {
     assert!(!lines.concat().contains("synthetic"));
 
     assert_eq!(reset::forget_engine_homes(&root.0).unwrap(), 4);
-    assert!(homes.is_dir(), "lampos-agents stays");
+    assert!(homes.is_dir(), "pai-agents stays");
     for engine in ["claude", "codex", "opencode"] {
         let home = homes.join(engine);
         assert!(home.is_dir(), "{engine}'s home stays");
@@ -4736,7 +4770,7 @@ fn the_engines_homes_are_emptied_and_kept_and_the_dry_run_says_so() {
             .kind(),
         io::ErrorKind::InvalidInput
     );
-    // lampos-agents reached through a link is passed over, never followed.
+    // pai-agents reached through a link is passed over, never followed.
     let linked = Root::new();
     fs::create_dir_all(linked.path("var/lib")).unwrap();
     fs::create_dir_all(linked.path("elsewhere/claude")).unwrap();
