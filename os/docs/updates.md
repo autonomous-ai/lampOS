@@ -4767,3 +4767,9 @@ other catalogued eye models if installed. Check sizes and SHA-256 against
 the compiled product catalog and reject any conflicting signed entry.
 Only regular files and exact product store links are valid sources. The
 originals stay in place. Use a fresh clone for this rehearsal.
+
+For the hourly Records service, an inactive successful exit and a job
+waiting for its first trigger are both healthy. The latter requires the
+expected configuration bytes, a loaded and waiting timer, no restarts,
+and zero condition evaluation and start timestamps. A failed condition
+after an actual evaluation still blocks the comparison.

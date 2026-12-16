@@ -390,3 +390,9 @@ mục nếu đã cài. Đối chiếu kích thước và SHA-256 với danh mụ
 và từ chối nếu bản ký ghi thông tin khác. Nguồn phải là tệp thường hoặc
 liên kết chính xác tới kho mô hình. Giữ nguyên bản gốc. Dùng bản sao máy
 thử mới cho lần diễn tập này.
+
+Đối với dịch vụ Records chạy mỗi giờ, cả khi đã kết thúc thành công và
+khi đang chờ lần kích hoạt đầu tiên đều được coi là bình thường. Trường
+hợp chờ yêu cầu tệp cấu hình khớp từng byte, bộ hẹn giờ đã nạp và đang
+chờ, chưa khởi động lại, cả thời điểm xét điều kiện và thời điểm chạy
+đều bằng không. Điều kiện đã được xét mà không đạt vẫn chặn phép so sánh.
