@@ -3,6 +3,8 @@ import contextlib
 import io
 import json
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -175,6 +177,110 @@ class Runtime(unittest.TestCase):
             Path(str(path) + "-wal").touch()
             with self.assertRaises(ValueError):
                 rt.read_tasks(path)
+
+    def test_streamed_comparison(self):
+        # Run the exact stdin script, intercepting only SSH, the guest root,
+        # its clocks and systemd output. Both SQLite readers see real files.
+        from test_lamp_people import put, seed
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            put(root / "etc/machine-id", "1" * 32)
+            put(root / "proc/sys/kernel/random/boot_id", "test-boot")
+            records = root / "var/lib/lampos-update"
+            for engine in rt.AGENTS:
+                put(records / (engine + "-install.json"), {"install": "installed"})
+            args = argparse.Namespace(host="test", root=True, file=root / "baseline")
+            for phase, now in (("before", 10000), ("after", 11000)):
+                args.phase = phase
+                old = phase == "before"
+                seed(root, old)
+                privacy = root / "run/lampos-bus/voice/privacy/latest"
+                privacy.write_text(
+                    privacy.read_text().replace(
+                        '"at_unix_ms": 10000', f'"at_unix_ms": {now}'
+                    )
+                )
+                dbdir = (
+                    root
+                    / ("var/lib/lampos-tasks" if old else "var/lib/pai-tasks")
+                    / "store"
+                )
+                dbdir.mkdir(parents=True)
+                state = json.loads(
+                    (
+                        check.HERE.parent
+                        / "crates/tasks/tests/fixtures/stores/state-2026-10-21.json"
+                    ).read_bytes()
+                )
+                template = state["tasks"][0]
+                state["tasks"] = []
+                for i, engine in enumerate(rt.AGENTS):
+                    task = json.loads(json.dumps(template))
+                    task["id"] = i + (1 if old else 3)
+                    task["launch"]["target"].update(
+                        engine=engine, machine_id="12345678-0000-1111-2222-123456789abc"
+                    )
+                    task["created"]["monotonic_ms"] = now - 300
+                    task["observations"][0]["observed"]["monotonic_ms"] = now - 100
+                    state["tasks"].append(task)
+                state["next_task_id"] = task["id"] + 1
+                db = sqlite3.connect(dbdir / "tasks.sqlite3")
+                db.execute("CREATE TABLE state(singleton INTEGER, snapshot BLOB)")
+                db.execute(
+                    "INSERT INTO state VALUES(1, ?)", (json.dumps(state).encode(),)
+                )
+                db.commit()
+                db.close()
+                put(
+                    records / "log.jsonl",
+                    {"round": True, "at_unix_ms": now - 100, "event": "up-to-date"},
+                )
+                prelude = f"""
+import time, subprocess, json
+now = {now}
+time.time_ns = time.monotonic_ns = lambda: now * 1000000
+time.CLOCK_BOOTTIME = 7
+time.clock_gettime_ns = lambda _: now * 1000000
+def run(cmd, **kwargs):
+    prefix = 'lamp' if phase == 'before' else 'pai'
+    if cmd[0] == 'systemctl':
+        if cmd[1] == 'show':
+            text = str((now - 500)*1000)
+        elif cmd[-1] == '--state=failed':
+            text = ''
+        else:
+            text = 'lampos.target' if phase == 'before' else 'pai.target'
+    else:
+        assert cmd[0] == 'journalctl'
+        events = ['name: heard its name: score=0.96', 'voice second: request 2: its answer is played: its name was heard plainly', 'voice second: request 2 first answer audio 44 ms']
+        text = chr(10).join(json.dumps(dict(__REALTIME_TIMESTAMP=str((now-200+i)*1000), _PID='1', _SYSTEMD_UNIT=prefix+('-name.service' if not i else '-voice.service'), MESSAGE=prefix+'-'+event)) for i,event in enumerate(events))
+    return subprocess.CompletedProcess(cmd,0,text)
+subprocess.run = run
+"""
+                real_run = subprocess.run
+
+                def transport(
+                    cmd, *, input, prelude=prelude, real_run=real_run, **kwargs
+                ):
+                    self.assertEqual(cmd[-4:], ["python3", "-I", "-B", "-"])
+                    source = prelude + input.replace(
+                        "capture(Path('/'),", f"capture(Path({str(root)!r}),"
+                    )
+                    return real_run(
+                        [sys.executable, "-I", "-B", "-"], input=source, **kwargs
+                    )
+
+                with (
+                    patch.object(check.subprocess, "run", transport),
+                    contextlib.redirect_stdout(io.StringIO()) as out,
+                ):
+                    code = check.check(args)
+                self.assertEqual(code, 0, out.getvalue())
+                self.assertNotIn(
+                    "private example", args.file.read_text() + out.getvalue()
+                )
+                self.assertNotIn(template["launch"]["prompt"], args.file.read_text())
 
     def test_before_after(self):
         with (
