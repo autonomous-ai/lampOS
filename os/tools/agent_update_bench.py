@@ -64,6 +64,23 @@ def require_baseline(root):
         raise ValueError("expected the legacy product target")
 
 
+def check_confirmation(root, sequence):
+    records = root / RECORDS
+    try:
+        (records / "self.json").lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        raise ValueError("self.json still pending")
+    receipt = records / "self-confirmed-sequence"
+    if not 0 < sequence < 2**64:
+        raise ValueError("expected a positive 64-bit release sequence")
+    if not stat.S_ISREG(receipt.lstat().st_mode):
+        raise ValueError("expected a regular self-confirmed-sequence")
+    if receipt.read_bytes() != str(sequence).encode("ascii"):
+        raise ValueError(f"self-confirmed-sequence does not match {sequence}")
+
+
 def differences(before, after):
     for path in sorted(before.keys() | after.keys()):
         if path not in before:
@@ -78,7 +95,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--compare", type=Path, help="baseline JSON from the same guest")
+    parser.add_argument("--expect-confirmed", type=int, help="signed candidate sequence")
     args = parser.parse_args()
+    if args.expect_confirmed is not None and args.compare is None:
+        parser.error("--expect-confirmed requires --compare")
     if args.compare is None:
         require_baseline(args.root)
         print(json.dumps(snapshot(args.root), sort_keys=True, indent=1))
@@ -89,6 +109,9 @@ def main():
     for change in changes:
         print(change)
     print(f"{len(before)} before, {len(after)} after, {len(changes)} differences")
+    if args.expect_confirmed is not None:
+        check_confirmation(args.root, args.expect_confirmed)
+        print(f"confirmed updater sequence {args.expect_confirmed}")
     return int(bool(changes))
 
 

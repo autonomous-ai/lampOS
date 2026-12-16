@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from agent_update_bench import RECORDS, TREES, differences, require_baseline, snapshot
+from agent_update_bench import RECORDS, TREES, check_confirmation, differences, require_baseline, snapshot
 
 
 class AgentUpdateBench(unittest.TestCase):
@@ -53,3 +53,20 @@ class AgentUpdateBench(unittest.TestCase):
             "removed /usr/local/bin/openclaw",
             "changed /var/lib/lampos-update/openclaw-install.json",
         ])
+
+    def test_unchanged_files_do_not_prove_confirmation(self):
+        before = snapshot(self.root)
+        records = self.root / RECORDS
+        receipt = records / "self-confirmed-sequence"
+        with self.assertRaises(FileNotFoundError):
+            check_confirmation(self.root, 21525)
+        for bad in (b"0", b"21524", b"21525\n"):
+            receipt.write_bytes(bad)
+            with self.assertRaises(ValueError):
+                check_confirmation(self.root, 21525)
+        receipt.write_bytes(b"21525")
+        check_confirmation(self.root, 21525)
+        (records / "self.json").symlink_to("missing")
+        with self.assertRaisesRegex(ValueError, "pending"):
+            check_confirmation(self.root, 21525)
+        self.assertEqual(before, snapshot(self.root))

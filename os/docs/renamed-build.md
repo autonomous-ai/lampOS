@@ -41,8 +41,10 @@ python3 -B os/tools/agent_update_bench.py / > /var/tmp/agents-before.json
 
 Repeat this comparison against that same baseline after the updater confirms itself and after its first service round, once the installer is idle.
 
+Set SEQUENCE to the candidate’s signed release number. Check again after restarting the updater. The check requires a matching `self-confirmed-sequence` and no pending `self.json`. The original 21233 updater omits the sequence from its pending record, so use the shipped binary for this test.
+
 ```sh
-python3 -B os/tools/agent_update_bench.py / --compare /var/tmp/agents-before.json
+python3 -B os/tools/agent_update_bench.py / --compare /var/tmp/agents-before.json --expect-confirmed "$SEQUENCE"
 ```
 
 Any difference fails the check. It compares file contents, link targets, ownership and modes under the system unit directory, local launchers and both helper directories, plus install records and queued requests. It includes the recovery executable. Separately verify the running updater hash, unchanged product sequence and absence of a new harness start in the journal. Unchanged files alone cannot prove the new updater ran.
