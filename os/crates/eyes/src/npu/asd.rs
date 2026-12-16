@@ -187,20 +187,20 @@ mod tests {
 
     #[test]
     fn a_refusal_a_wrong_shape_or_no_lamp_npu_is_a_failure() {
-        let (stand_in, _) = stand_in(
+        let (refusing, _) = stand_in(
             json!({"ok": false, "code": "unavailable", "why": "not loaded", "retry_ms": 30000}),
             vec![],
         );
         assert_eq!(
-            ask_audio(&stand_in.link, &vec![0.0; MFCC * MFCC_FRAMES], WAIT),
+            ask_audio(&refusing.link, &vec![0.0; MFCC * MFCC_FRAMES], WAIT),
             Err(Failure::Refused("unavailable".to_owned()))
         );
-        let (stand_in, _) = stand_in(
+        let (misshapen, _) = stand_in(
             json!({"ok": true, "shape": [24, 128], "bytes": 12288}),
             vec![0.0; 24 * 128],
         );
         assert!(matches!(
-            ask_audio(&stand_in.link, &vec![0.0; MFCC * MFCC_FRAMES], WAIT),
+            ask_audio(&misshapen.link, &vec![0.0; MFCC * MFCC_FRAMES], WAIT),
             Err(Failure::Failed(_))
         ));
         let gone = StandIn::nobody(NpuAsd::NAME);

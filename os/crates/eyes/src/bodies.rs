@@ -588,7 +588,6 @@ mod tests {
     /// silent for 8.5 minutes with a person there.
     #[test]
     fn twelve_preparing_then_a_slow_first_load_waits_a_second_not_eight_minutes() {
-        use std::io::{BufRead, BufReader, Read, Write};
         let root = PathBuf::from(format!("/tmp/lbo-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
