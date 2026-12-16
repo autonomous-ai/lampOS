@@ -4,14 +4,14 @@ lamp-06c1, unheld until the lead's 2 Dec split ([LAMP.md](LAMP.md)), brought
 from V1 to lampOS by el on 2026-10-16 with #811's one install, then setup
 with a phone (#806), as the first builder asked on #705 at 11:52. Its units
 are the product's (`deploy/product/`), written by `lamp-update install`; this
-folder holds only what install did not write, each file as it is on the lamp.
+folder holds only what install did not write, with paths updated for the renamed product. The steps below record the original install.
 
 | File | On the lamp | Why it is here |
 |---|---|---|
-| `lamp.env` | `/etc/lampOS/body/lamp.env` | This lamp's poses; install never writes it |
-| `serve.json` | `/etc/lampOS/setup/serve.json` | Setup's own page (`crates/setup/fixtures/serve-own-page.json`) |
-| `reset-plan.json` | `/etc/lampOS/setup/reset-plan.json` | A copy of `crates/setup/fixtures/reset-plan-product.json`, kept equal by hand: copy it again whenever the product plan gains a path (by 17 Oct it was nine behind, #1401's backend link and the Harness sign-in among them). A product install writes the product plan itself. |
-| `provider.json` | `/etc/lampOS/voice/provider.json` (0600) | The voice's service; no key in it |
+| `lamp.env` | `/etc/pai/body/lamp.env` | This lamp's poses; install never writes it |
+| `serve.json` | `/etc/pai/setup/serve.json` | Setup's own page (`crates/setup/fixtures/serve-own-page.json`) |
+| `reset-plan.json` | `/etc/pai/setup/reset-plan.json` | A copy of `crates/setup/fixtures/reset-plan-product.json`, checked by the setup tests: copy it again whenever the product plan gains a path (by 17 Oct it was nine behind, #1401's backend link and the Harness sign-in among them). A product install writes the product plan itself. |
+| `provider.json` | `/etc/pai/voice/provider.json` (0600) | The voice's service; no key in it |
 
 ## How it was done
 

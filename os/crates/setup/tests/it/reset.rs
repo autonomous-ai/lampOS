@@ -1147,17 +1147,36 @@ fn the_example_plan_wipes_every_store_of_the_person() {
 }
 
 #[test]
+fn lamp_06c1_uses_the_product_reset_plan() {
+    let plan = include_str!("../../../../deploy/lamp-06c1/reset-plan.json");
+    assert_eq!(plan, include_str!("../../fixtures/reset-plan-product.json"));
+    let serve: pai_setup::serve::Config =
+        serde_json::from_str(include_str!("../../../../deploy/lamp-06c1/serve.json")).unwrap();
+    let provider: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../deploy/lamp-06c1/provider.json")).unwrap();
+    let plan: Plan = serde_json::from_str(plan).unwrap();
+    assert_eq!(plan.marker, serve.marker);
+    assert_eq!(
+        serve.credential,
+        Path::new(provider["credential_file"].as_str().unwrap())
+    );
+    for path in [serve.credential, serve.name, serve.policy_key] {
+        assert!(
+            plan.wipe.iter().any(|wipe| path.starts_with(wipe)),
+            "{}",
+            path.display()
+        );
+    }
+}
+
+#[test]
 fn current_reset_plans_wipe_people_and_both_temporaries_without_widening_the_directory() {
     let home = Path::new("/var/lib/pai-eyes");
     let files = ["people.json", "people.json.new", "people.json.repair.new"];
-    // 06c1 is an on-device receipt from before the rename.
-    for (source, home) in [
-        (include_str!("../../fixtures/reset-plan-product.json"), home),
-        (include_str!("../../fixtures/reset-plan-example.json"), home),
-        (
-            include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
-            Path::new("/var/lib/lampos-eyes"),
-        ),
+    for source in [
+        include_str!("../../fixtures/reset-plan-product.json"),
+        include_str!("../../fixtures/reset-plan-example.json"),
+        include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
     ] {
         let plan: Plan = serde_json::from_str(source).unwrap();
         plan.check().unwrap();
@@ -5282,14 +5301,10 @@ fn the_cuts_check_joins_a_running_gateway_and_runs_alone_with_none() {
 #[test]
 fn the_privacy_look_is_wiped_by_the_reset() {
     let look = Path::new(pai_msgs::privacy_light::PATH);
-    // 06c1 is an on-device receipt from before the rename.
-    for (source, look) in [
-        (include_str!("../../fixtures/reset-plan-product.json"), look),
-        (include_str!("../../fixtures/reset-plan-example.json"), look),
-        (
-            include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
-            Path::new("/var/lib/lampOS/light/privacy.json"),
-        ),
+    for source in [
+        include_str!("../../fixtures/reset-plan-product.json"),
+        include_str!("../../fixtures/reset-plan-example.json"),
+        include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
     ] {
         let plan: Plan = serde_json::from_str(source).unwrap();
         plan.check().unwrap();
