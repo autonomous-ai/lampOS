@@ -239,6 +239,12 @@ system-call or scheduler delays. Existing `recv`, including its zero-timeout
 drain, is unchanged. The [action-receipt auditor](actions-done.md) uses one
 deadline for its whole observation interval.
 
+`Subscriber::recv_queued(&mut datagrams)` reads only what is already queued on
+the socket, without waiting and without a deadline: at most `datagrams`, those
+passed over included, each taken off the count. It is for a bounded reader
+that must not leave a newer value behind because its thread was preempted. It
+does not read the topic's kept value.
+
 A program that waits on several topics at once can `poll` their sockets: a
 `Subscriber` is `AsFd`, readable when a datagram waits. One already read
 ahead (to find out whether anything was waiting) is no longer in the socket,

@@ -1,5 +1,8 @@
 # Nhân vật của robot khi trò chuyện
 
+> Trình cập nhật `lamp-update` giữ nguyên tên chương trình, đường dẫn và các biến riêng.
+
+
 Khi khởi động, `pai-voice` đọc `/etc/pai/robot.toml` và
 `/etc/pai/ROBOT.md`. Cần cài cả hai tệp cùng nhau. Nếu chỉ có một
 tệp hoặc nội dung không hợp lệ, hệ thống dừng tải cấu hình.

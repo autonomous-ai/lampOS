@@ -1826,8 +1826,10 @@ credential check leaves the command sockets working. Checked subscriptions
 never read retained files.
 
 Each 20 ms step
-takes the newest valid target from each bounded drain (up to 32 messages
-and a 500 µs deadline per topic), then reads the sockets. The socket wins
+takes the newest valid target from each bounded drain (up to 32 messages per
+topic: what is already queued is read whatever the clock says, so a preempted
+step does not act on an older target, and a 500 µs deadline bounds only the
+look for what arrived meanwhile), then reads the sockets. The socket wins
 a same-step tie and reading retains its usual priority. A topic failure
 leaves the other inputs available. Gestures, whole moves and quiet holds
 remain socket commands. The body lease remains a separate lock. All
@@ -1867,9 +1869,17 @@ The camera is in the head, so turning toward a face moves the picture too.
 The gaze (`src/gaze.rs`) therefore works in small corrections with stillness
 between them:
 
-- A sight counts only if no joint has been asked to move for 0.4 s, the lamp
-  is listening or speaking, and it is not folded or folding. A picture taken
-  while the head moved shows where the face was.
+- A sight counts only if no joint has been asked to move for 0.4 s and the
+  lamp is not folded or folding. A picture taken while the head moved shows
+  where the face was.
+- The head turns only while the lamp is listening or speaking. Sights are
+  also taken while it rests or thinks, so when it begins to listen it turns
+  at once from what it already saw, with the listening pose, if the newest
+  sight is no older than 1.5 s. Until 2026-12-15 it took three new sights
+  after the pose had settled. Not yet run on a lamp.
+- It lets go 2.5 s after the lamp last listened, thought or spoke, even with
+  the face still in view: the offset goes back at 60 counts a second, so a
+  person who sits there quietly is not stared at. Not yet run on a lamp.
 - After three such sights in a row with a face in them it takes the middle
   one, across and down separately (their mean until 2026-10-13, when one
   stray face at the corner of a picture moved lamp-4ace's head).

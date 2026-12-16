@@ -118,26 +118,38 @@ impl<T> Targets<T> {
         })
     }
 
-    /// At most one sample per step. Bound rejected traffic too, since these
-    /// reads run on the 20 ms servo loop.
+    /// At most one sample per step: the newest of what is already queued.
     pub fn newest(&mut self) -> Option<T> {
-        let deadline = Instant::now() + Duration::from_micros(500);
+        self.newest_before(Instant::now() + Duration::from_micros(500), 32)
+    }
+
+    /// What is already queued is read whatever the clock says, so a thread
+    /// preempted here does not return an older sample while a newer one
+    /// waits. These reads run on the 20 ms servo loop, so `most` bounds
+    /// them, rejected traffic included. `deadline` bounds only the look for
+    /// what arrived while the queue was read.
+    fn newest_before(&mut self, deadline: Instant, most: usize) -> Option<T> {
         let mut target = None;
-        for _ in 0..32 {
+        let mut left = most;
+        while let Ok(Some(message)) = self.input.recv_queued(&mut left) {
+            target = self.accept(&message).or(target);
+        }
+        for _ in 0..left {
             let Ok(Some(message)) = self.input.recv_with_deadline(Duration::ZERO, deadline) else {
                 break;
             };
-            let h = &message.header;
-            if h.kind == Kind::Latest
-                && h.type_name.as_deref() == Some(self.expected)
-                && fresh(h, self.input.now())
-                && message.payload.len() <= 512
-                && let Some(value) = (self.decode)(&message)
-            {
-                target = Some(value);
-            }
+            target = self.accept(&message).or(target);
         }
         target
+    }
+
+    fn accept(&self, message: &Message) -> Option<T> {
+        let h = &message.header;
+        let wanted = h.kind == Kind::Latest
+            && h.type_name.as_deref() == Some(self.expected)
+            && fresh(h, self.input.now())
+            && message.payload.len() <= 512;
+        wanted.then(|| (self.decode)(message)).flatten()
     }
 }
 
@@ -320,6 +332,51 @@ mod tests {
         eyes.publish_json(4, &gone).unwrap();
         assert_eq!(input.newest(), Some(gone));
         assert_eq!(input.newest(), None);
+    }
+
+    fn face_at(x: f32) -> Seen {
+        Seen {
+            face: Some(Sight {
+                x,
+                y: -0.3,
+                size: 0.4,
+                turned: 0.0,
+            }),
+        }
+    }
+
+    // The deadline has passed before the first read, as it has for a thread
+    // that was preempted, and the bus clocks stand still: nothing here
+    // depends on how long anything takes.
+    #[test]
+    fn two_queued_samples_give_the_newer_one_with_the_deadline_already_passed() {
+        let root = Scratch::new();
+        let bus = Bus::new(&root.0).unwrap().clocks(|| 1000, || 0);
+        let mut input = fixture(&bus, Targets::gaze(&bus).unwrap(), "pai-eyes.service", 0);
+        let mut eyes = bus
+            .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
+            .unwrap();
+        eyes.publish_json(1, &Seen { face: None }).unwrap();
+        eyes.publish_json(2, &face_at(0.2)).unwrap();
+        let passed = Instant::now();
+        assert_eq!(input.newest_before(passed, 32), Some(face_at(0.2)));
+        assert_eq!(input.newest_before(passed, 32), None);
+    }
+
+    #[test]
+    fn one_step_reads_no_more_of_the_queue_than_its_share() {
+        let root = Scratch::new();
+        let bus = Bus::new(&root.0).unwrap().clocks(|| 1000, || 0);
+        let mut input = fixture(&bus, Targets::gaze(&bus).unwrap(), "pai-eyes.service", 0);
+        let mut eyes = bus
+            .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
+            .unwrap();
+        for (at, x) in [(1, 0.1), (2, 0.2), (3, 0.3)] {
+            eyes.publish_json(at, &face_at(x)).unwrap();
+        }
+        let passed = Instant::now();
+        assert_eq!(input.newest_before(passed, 2), Some(face_at(0.2)));
+        assert_eq!(input.newest_before(passed, 2), Some(face_at(0.3)));
     }
 
     #[test]
