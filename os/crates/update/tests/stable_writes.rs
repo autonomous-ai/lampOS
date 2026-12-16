@@ -153,8 +153,18 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
     let text = expected_files()
         .get(name)
         .unwrap_or_else(|| panic!("unexpected installed file {name}"));
-    // These three units read both generations of settings.
+    // Exact compatibility edits applied after the installed-name replay.
     let expected = match name {
+        "product/pai-app@.service" | "product/pai-app-net@.service" => text.replacen(
+            "BindReadOnlyPaths=/run/pai-apps\n",
+            concat!(
+                "BindReadOnlyPaths=/run/pai-apps\n",
+                "# Older installed helpers use the old variable or the fixed path directly.\n",
+                "BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps\n",
+                "Environment=PAI_APP_SOCKET=/run/pai-apps/apps.sock LAMP_APP_SOCKET=/run/pai-apps/apps.sock\n",
+            ),
+            1,
+        ),
         "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
