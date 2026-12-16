@@ -411,6 +411,28 @@ topic, F2 of #10152's plan) that this one does not provide.
 | `body/gaze_command` | lamp-eyes, lamp-skills or lamp-bridge services as `lampos` | lamp-body (`crates/body/src/targets.rs`) |
 | `body/mood_command` | lamp-voice as `root`, lamp-skills or lamp-bridge as `lampos` | lamp-body (`crates/body/src/targets.rs`) |
 
+
+### Who sent a message (`Bus::subscribe_passing_callers`)
+
+A part that judges its senders itself, and refuses nobody at the bus, makes
+its subscriber with `Bus::subscribe_passing_callers(topic, name)`. Its socket
+passes credentials as a writer-checked one does (from before its bind), and
+`Subscriber::recv_from` gives each message with its `Caller` (pid, uid and
+unit, as above): the same one way of naming a sender, with no writer list and
+no refusing. A subscriber made with `subscribe` or `subscribe_typed` gets
+`None`. One made with a writer list (`subscribe_from`) passes credentials too,
+so its `recv_from` gives the `Caller` of each message it took (only listed
+writers' messages come through, and `None` only off Linux or for a kept value).
+
+Only Linux names a sender (`SCM_CREDENTIALS`); on any other system, the
+laptop simulator's Mac included, `recv_from` gives `None` for every message,
+so a part that drops what it cannot name drops all of it there. The user does
+not tell parts apart on a lamp (they may share one); the unit and the pid do.
+
+A message that comes from the topic's kept value (the `latest` file, when
+nothing is queued) has no datagram, so it comes with `None`: a part that acts
+on who sent a message treats `None` as nobody it knows and drops it.
+
 ## Actions
 
 Use `lamp_bus::action` for work that can outlive the first answer. One
