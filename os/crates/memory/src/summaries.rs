@@ -315,7 +315,8 @@ impl Days {
     /// person's own current summary ([`Self::summary`]'s, or null) and up to
     /// [`ABOUT_ME_LINES`] ([`ABOUT_ME_MORE_LINES`] with
     /// [`ABOUT_ME_MORE_SWITCH`]) of their own kept things, preferences and
-    /// profile lines (`{"id","at_unix_ms","kind","text"}`), newest first, in one
+    /// profile lines (`{"id","at_unix_ms","kind","text"}`, a preference or
+    /// profile line with its `category` too), newest first, in one
     /// answer; with [`ABOUT_ME_THREADS_SWITCH`], then up to
     /// [`ABOUT_ME_FACT_LINES`] of their said fact observations with no end
     /// day whose words read as said ([`Strength::of`]; kind `fact`), then
@@ -330,13 +331,18 @@ impl Days {
         } else {
             ABOUT_ME_LINES
         };
-        let mut statement = self.db.prepare("SELECT id,at_unix_ms,kind,text FROM entries WHERE person=?1 AND active=1 AND (kind='kept' OR (kind='observation' AND category IN ('preference','profile'))) AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2")?;
+        // An observation carries its category: the voice tells a preference
+        // or profile line, which lasts as a fact does, without when it was
+        // said (`remember::about_me_note`).
+        let mut statement = self.db.prepare("SELECT id,at_unix_ms,kind,text,CASE WHEN kind='observation' THEN category END FROM entries WHERE person=?1 AND active=1 AND (kind='kept' OR (kind='observation' AND category IN ('preference','profile'))) AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY at_unix_ms DESC,id DESC LIMIT ?2")?;
         let mut lines = statement
             .query_map(params![person.as_str(), most as i64], |r| {
-                Ok(
-                    json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
-                    "kind":r.get::<_, String>(2)?,"text":r.get::<_, String>(3)?}),
-                )
+                let mut line = json!({"id":r.get::<_, u64>(0)?,"at_unix_ms":r.get::<_, u64>(1)?,
+                    "kind":r.get::<_, String>(2)?,"text":r.get::<_, String>(3)?});
+                if let Some(category) = r.get::<_, Option<String>>(4)? {
+                    line["category"] = json!(category);
+                }
+                Ok(line)
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         if self.about_me_threads {
@@ -1268,8 +1274,9 @@ mod tests {
     }
 
     /// #9916 pre-review: `about_me`'s lines are kept things and preference
-    /// and profile observations, each with its kind; never another
-    /// category, an inactive line or an app's fact.
+    /// and profile observations, each with its kind, and an observation
+    /// with its category (the voice tells those without when they were
+    /// said); never another category, an inactive line or an app's fact.
     #[test]
     fn about_me_gives_only_kept_preference_and_profile_lines_with_their_kind() {
         let mut s = Scratch::new("about-me-kinds");
@@ -1297,21 +1304,29 @@ mod tests {
             )
             .unwrap();
         let got = s.ask(json!({"op":"about_me","person":MAI}), NOW + 50);
-        let lines: Vec<(&str, &str)> = got["entries"]
+        let lines: Vec<(&str, &str, Option<&str>)> = got["entries"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|e| (e["text"].as_str().unwrap(), e["kind"].as_str().unwrap()))
+            .map(|e| {
+                (
+                    e["text"].as_str().unwrap(),
+                    e["kind"].as_str().unwrap(),
+                    e["category"].as_str(),
+                )
+            })
             .collect();
         assert_eq!(
             lines,
             [
-                ("Mai line 5.", "observation"),
-                ("Mai line 4.", "observation"),
-                ("Mai line 0.", "kept")
+                ("Mai line 5.", "observation", Some("preference")),
+                ("Mai line 4.", "observation", Some("profile")),
+                ("Mai line 0.", "kept", None)
             ],
             "{got}"
         );
+        // A kept thing has no category key at all.
+        assert!(got["entries"][2].get("category").is_none(), "{got}");
     }
 
     /// `PAI_MEMORY_ABOUT_ME_THREADS` (#9774): off, no thread line; on, the
