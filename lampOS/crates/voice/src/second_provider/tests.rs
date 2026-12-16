@@ -16924,6 +16924,9 @@ async fn requested_audio_runner_preserves_news_until_engine_takes_out_its_key() 
 /// a cut-in note known at Start is reusable, but a later Called note is not.
 #[tokio::test(start_paused = true)]
 async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching_words() {
+    // Scoped early preparation runs in the product's private room. In a
+    // shared room a known speaker must wait for final attribution.
+    crate::person::set_private_room_for_test(Some(true));
     for mode in [
         "kept",
         "changed",
@@ -17171,6 +17174,7 @@ async fn prepared_music_calls_wait_for_final_admission_and_survive_only_matching
             }
         }
     }
+    crate::person::set_private_room_for_test(None);
 }
 
 /// A held request cannot continue a cancelled tool call or authorize a recording.
