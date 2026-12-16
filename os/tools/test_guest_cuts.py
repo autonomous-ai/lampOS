@@ -313,6 +313,22 @@ class Cuts(unittest.TestCase):
                 marker.unlink()
             undo.assert_not_called()
 
+    def test_light_colour_and_level(self):
+        header = dict(topic="light/state", source="ring", kind="latest", enc="json",
+                      seq=1, boot="publisher", at_unix_ms=1000, at_us=33,
+                      type="lamp_msgs/Light", expires_ms=3000)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(held.time, "time_ns", return_value=2000000000):
+            path = Path(tmp) / "latest"
+            with patch.object(held, "Path", return_value=path):
+                for colour, level in (("bogus", 1), ("warm", 0), ("red", 6), ("red", True)):
+                    with self.subTest(colour=colour, level=level):
+                        state = dict(on=True, colour=colour, level=level)
+                        path.write_text(json.dumps(header) + "\n" + json.dumps(state))
+                        with self.assertRaisesRegex(ValueError, "invalid ring sample"):
+                            held.light_sample()
+                path.write_text(json.dumps(header) + "\n" + json.dumps(dict(on=False, colour="blue", level=5)))
+                self.assertEqual(held.light_sample(), ("publisher", 1, 33))
+
     def test_light_sample_off_is_valid_but_stale_is_not(self):
         header = dict(topic="light/state", source="ring", kind="latest", enc="json",
                       seq=1, boot="publisher", at_unix_ms=1000, at_us=33,

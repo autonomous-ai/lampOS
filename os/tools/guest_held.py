@@ -74,6 +74,10 @@ def snapshot(root):
     return files
 
 
+# Match Light::check on both legacy baselines and the renamed build.
+COLOURS = ("yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm")
+
+
 def light_sample():
     path = Path("/run/lampos-bus/light/state/latest")
     with path.open("rb") as stream:
@@ -87,8 +91,8 @@ def light_sample():
             and type(header["seq"]) is int and header["seq"] > 0
             and type(header["at_us"]) is int and header["at_us"] >= 0
             and 0 <= time.time_ns() // 1000000 - header["at_unix_ms"] <= 3000
-            and type(state["on"]) is bool and isinstance(state["colour"], str)
-            and type(state["level"]) is int, "invalid ring sample")
+            and type(state["on"]) is bool and state["colour"] in COLOURS
+            and type(state["level"]) is int and 1 <= state["level"] <= 5, "invalid ring sample")
     return header["boot"], header["seq"], header["at_us"]
 
 

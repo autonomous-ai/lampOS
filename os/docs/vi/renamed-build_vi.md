@@ -136,7 +136,9 @@ Trường `parts` phải xác nhận cả lamp-voice.service, lamp-expression.se
 lamp-body.service hoạt động. Vòng đèn chạy trong Voice. Trong 3 giây,
 hai mẫu `light/state` mới từ cùng nguồn ring phải tăng cả số thứ tự và
 `at_us`, với PID của ba dịch vụ không đổi, kể cả khi
-người dùng tắt đèn. Chỉ chuyển `boundary`, `held` và xác nhận của máy chủ. Không gửi lý do
+người dùng tắt đèn. Cả hai mẫu phải dùng một trong mười màu thuộc
+`Light::COLOURS` và mức sáng nguyên từ 1 đến 5.
+Chỉ chuyển `boundary`, `held` và xác nhận của máy chủ. Không gửi lý do
 hay biên nhận riêng. Giữ đĩa, không khởi động lại để thử lại.
 
 Bốn lượt `held-copyback-blocks` và `held-copyback-inodes` trên hai bản

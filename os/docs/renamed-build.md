@@ -141,7 +141,9 @@ memory services stopped and lamp-memory.service named with a reason and
 lamp-body.service. The light ring runs inside Voice. Within three seconds,
 require two fresh `light/state` samples from the same ring publisher with
 increasing sequence and `at_us`, while the three service PIDs remain stable,
-even when the light is intentionally off. Relay only `boundary`, `held` and the host attestation. Keep the
+even when the light is intentionally off. Both samples must use one of the
+ten colours in `Light::COLOURS` and an integer level from 1 to 5.
+Relay only `boundary`, `held` and the host attestation. Keep the
 reason and private receipt local. Preserve the disk without a retry boot.
 
 The four `held-copyback-blocks` and `held-copyback-inodes` rows across
