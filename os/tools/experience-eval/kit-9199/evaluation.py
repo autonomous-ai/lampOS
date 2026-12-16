@@ -25,7 +25,7 @@ GRAMMAR = {
 BODY_CALLED = re.compile(r"lamp-body: (?:step \d+ )?gesture called$")
 CALL_MOVE_S = 1.0
 # #10173: a held line's rule, kept by journal_counts.held_kept as "held (LAMP_X)" or "held (#N)".
-HELD_BY = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d{1,6})\)\s*$")
+HELD_BY = re.compile(r"\(((?:PAI|LAMP)_[A-Z0-9_]+|#\d{1,6})\)\s*$")
 STARTS = [
     re.compile(PREFIX + r"request (\d+): a line with no call yet: not said on voice/state \(LAMP_SIMPLE_CALL, #\d+\)$"),
     re.compile(PREFIX + r"request (\d+): the line after the bare name, taken at once \(LAMP_CALL_TAKES_NEXT_LINE\)$"),
@@ -50,6 +50,16 @@ class Unit(str):
         return value
 
 
+# Keep the saved report vocabulary stable. Translate only the unit and
+# the service label at the start of a message, never the person's words.
+def journal_event(ts, name, pid, boot, message):
+    if name.startswith("pai-"):
+        name = "lamp-" + name[4:]
+    if message.startswith("pai-"):
+        message = "lamp-" + message[4:]
+    return ts, Unit(name, pid, boot), message
+
+
 def parse(lines):
     events = []
     year = datetime.date.today().year
@@ -66,7 +76,7 @@ def parse(lines):
             if not m:
                 continue
             ts = datetime.datetime.strptime(f"{year} {m[1]}", "%Y %b %d %H:%M:%S.%f").timestamp()
-        events.append((ts, Unit(m[2], m[3], boot), m[4]))
+        events.append(journal_event(ts, m[2], m[3], boot, m[4]))
     return sorted(events, key=lambda e: e[0])
 
 

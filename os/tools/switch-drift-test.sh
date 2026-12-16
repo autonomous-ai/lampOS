@@ -70,5 +70,38 @@ check "an env file as the reference, no drift" '[[ $(grep -c "^  (none)$" "$T/ou
 check "no lamp is a usage error" '[[ $status == 2 ]]'
 "$DRIFT" --env-file "$T/nothing" >/dev/null 2>&1; status=$?
 check "an unreadable env file is an error" '[[ $status == 1 ]]'
+printf 'PAI_ROUTE=local\nPAI_API_KEY=hidden\nLAMP_OLD=on\n' >"$T/current"
+printf 'Environment=PAI_ROUTE=remote PAI_API_KEY=private LAMP_OLD=off\n' >"$T/unit"
+"$DRIFT" --env-file "$T/current" --against-file "$T/unit" >"$T/out" 2>&1
+check "both prefixes and redaction" 'grep -qx "  PAI_ROUTE: local vs remote" "$T/out" && grep -qx "  LAMP_OLD: on vs off" "$T/out" && grep -qx "  PAI_API_KEY: <set> vs <set>" "$T/out" && ! grep -Eq "hidden|private" "$T/out"'
+"$DRIFT" --env-file "$T/current" >"$T/out" 2>&1
+check "working tree uses the installed voice unit" 'grep -q "^  PAI_" "$T/out" && grep -q "product unit" "$T/out"'
+# Exercise the actual remote pipeline without contacting a lamp.
+cat >"$T/ssh" <<'SSH'
+#!/usr/bin/env bash
+systemctl() {
+  case "$*" in
+    *pai-voice) echo "${CURRENT_PID:-0}" ;;
+    *lamp-voice) echo 123 ;;
+    *) return 1 ;;
+  esac
+}
+sudo() {
+  case "$*" in
+    *state.json) echo '{}' ;;
+    */456/environ) printf 'PAI_ROUTE=local\0LAMP_OLD=on\0OTHER=ignored\0' ;;
+    */123/environ) printf 'LAMP_OLD=on\0' ;;
+    *) return 1 ;;
+  esac
+}
+eval "$2"
+SSH
+chmod +x "$T/ssh"
+printf 'PAI_ROUTE=local\nLAMP_OLD=on\n' >"$T/both"
+LAMP_SSH="$T/ssh" CURRENT_PID=456 "$DRIFT" lamp-1234 --against-file "$T/both" >"$T/out" 2>&1
+check "renamed voice takes priority and reports both prefixes" 'grep -qx "missing 0, extra 0, different 0" "$T/out"'
+echo LAMP_OLD=on >"$T/old"
+LAMP_SSH="$T/ssh" CURRENT_PID=0 "$DRIFT" lamp-1234 --against-file "$T/old" >"$T/out" 2>&1
+check "a pre-upgrade voice can still be read" 'grep -qx "missing 0, extra 0, different 0" "$T/out"'
 echo "$failures failed"
 [[ $failures == 0 ]]

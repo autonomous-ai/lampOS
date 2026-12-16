@@ -70,6 +70,17 @@ PRODUCT = [
 
 
 class SanitizeTests(unittest.TestCase):
+    def test_current_and_recorded_services_give_identical_counts(self):
+        for unit, message, _ in PRODUCT:
+            current = raw(1796000000.25, unit, message).replace('lamp-', 'pai-')
+            self.assertEqual(journal_counts.sanitize(current),
+                             journal_counts.sanitize(raw(1796000000.25, unit, message)))
+        line = "1796000000.250000 h pai-voice[42]: pai-voice second: request 7 heard 3 words"
+        self.assertEqual(ev.parse([line]), ev.parse([line.replace('pai-', 'lamp-')]))
+        tag = journal_counts.held_kept("PRIVATE_CANARY (PAI_EXAMPLE)")
+        self.assertEqual(tag, "held (PAI_EXAMPLE)")
+        self.assertEqual(ev.HELD_BY.search(tag)[1], "PAI_EXAMPLE")
+
     def test_product_lines_are_kept_count_only_and_idempotent(self):
         for unit, message, fixed in PRODUCT:
             with self.subTest(message=message):

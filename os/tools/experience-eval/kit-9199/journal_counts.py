@@ -19,7 +19,7 @@ NAME_LOOKS_HELD = "its answer is held back: only the lamp's name: the lamp looks
 NAME_LOOKED = "its answer is held back: only the lamp's name, looked at (LAMP_NAME_ALONE_LOOKS)"   # its kept form
 # #10173 (Core Loop): which rule held a line, kept as its trailing tag alone (a switch name or an issue number, a code
 # the voice writes), so a run says per scene what held its calls; the reason's words are never kept.
-HELD_TAG = re.compile(r"\((LAMP_[A-Z0-9_]+|#\d{1,6})\)\s*$")
+HELD_TAG = re.compile(r"\(((?:PAI|LAMP)_[A-Z0-9_]+|#\d{1,6})\)\s*$")
 
 
 # The join's why (second_provider.rs said_by_the_name, LAMP_SECOND_NAME_CARRIES): a closed grammar of the voice's own
@@ -149,7 +149,7 @@ def sanitize(raw):
         try:
             item=json.loads(raw)
             service=item.get('_SYSTEMD_UNIT','')
-            if service not in {f'lamp-{part}.service' for part in ('voice','name','policy','actions','controls','schedule','body','skills')}:
+            if service not in {f'{prefix}-{part}.service' for prefix in ('pai','lamp') for part in ('voice','name','policy','actions','controls','schedule','body','skills')}:
                 return None
             boot=item.get('_BOOT_ID'); pid=item.get('_PID'); stamp=item.get('__REALTIME_TIMESTAMP')
             if not (isinstance(stamp,str) and re.fullmatch('[0-9]+',stamp) and 10**14 <= int(stamp) < 10**17):
@@ -159,7 +159,7 @@ def sanitize(raw):
             message=item.get('MESSAGE')
             if not isinstance(message,str):
                 return INVALID_METADATA
-            parsed=[(int(stamp)/1_000_000,ev.Unit(service[:-8],pid,boot),message)]
+            parsed=[ev.journal_event(int(stamp)/1_000_000,service[:-8],pid,boot,message)]
         except (ValueError,TypeError,AttributeError,OverflowError):
             return INVALID_METADATA
     else:

@@ -57,6 +57,17 @@ let e = get(E).as_deref() == Some("on");
 ''', PAGE: "| LAMP_E | x | x | x | x | x | x | x | setting |\n"},
                      "LAMP_A", "LAMP_B", "LAMP_C", "LAMP_D_PATH", "LAMP_E")
 
+    def test_both_installed_prefixes(self):
+        self.compare({SRC + "more.rs": 'let a = flag("PAI_ONE");',
+                      SRC + "run.sh": 'test "$PAI_TWO" = on',
+                      "os/deploy/product/pai-voice.service": "Environment=PAI_THREE=off LAMP_FOUR=true"},
+                     "PAI_ONE", "PAI_TWO", "PAI_THREE", "LAMP_FOUR")
+
+    def test_renamed_setting_is_a_value_until_read_as_a_switch(self):
+        self.compare({PAGE: "| PAI_REGION | country | x | x | x | x | x | x | setting |\n",
+                      SRC + "more.rs": 'let region = var("PAI_REGION");'})
+        self.compare({SRC + "more.rs": 'let region = on("PAI_REGION");'}, "PAI_REGION")
+
     def test_shell(self):
         self.compare({SRC + "launch.sh": 'if [ "$LAMP_MODE" = on ]; then run "$LAMP_LOG_DIR"; fi'},
                      "LAMP_MODE")

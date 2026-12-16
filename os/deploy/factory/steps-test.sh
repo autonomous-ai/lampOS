@@ -262,7 +262,7 @@ check "the voice and ears are stopped before Controls is, started after Controls
 lamp; ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
 # The voice as the first unit named: the reset's stop names it among the
 # target's parts.
-check "a voice and ears not running are neither stopped nor started" '[[ $status == 0 ]] && ! grep -q "^systemctl \(stop\|start\|restart\) lamp-\(voice\|ears\)" "$T/log"'
+check "a voice and ears not running are neither stopped nor started" '[[ $status == 0 ]] && ! grep -q "^systemctl \(stop\|start\|restart\) pai-\(voice\|ears\)" "$T/log"'
 lamp; FAKE_VOICE_STATE=active FAKE_DISCOVERY_EXIT=1 ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
 check "a failed touch step still starts the voice and ears again, after Controls" '[[ $status == 1 ]] && before "$(line "^systemctl start pai-controls$" tail)" "$(line "^systemctl start pai-voice pai-ears$")"'
 lamp; run --from 3 --to 2; status=$?
