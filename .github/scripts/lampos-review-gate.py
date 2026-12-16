@@ -16,6 +16,9 @@ A pull request passes when:
   one, so their newest verdict is where they stand;
 - it breaks no README rule (the owner, 10 Dec): README.md and os/dev/README.md not longer, the
   guide's "## Part 1" sections not longer, and no line adding ROS to any of them.
+  README.md's "## How your lamp works" section, from that heading to the next "## " line, is left out of its
+  length (the product owner, 16 Dec 2026: the front page carries the full diagrams there); os/dev/README.md
+  is still counted whole.
 
 A train pull request (head branch first/train-*) passes when the train itself has no standing HOLD and
 every member its body lists ("#N `sha`") passes the same two rules at that sha.
@@ -49,6 +52,7 @@ from pathlib import Path
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 CONTEXT = "lampOS review gate"
 README_FILES = ("README.md", "os/dev/README.md")  # not os/README.md (the PM, 10 Dec 20:53)
+DIAGRAMS = "## How your lamp works"  # README.md's section left out of its length (the product owner, 16 Dec 2026)
 PART_ONE = ("os/dev/README.md", "os/dev/tutorials/README.md")
 ROS = re.compile(r"\bROS\b")
 VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9a-f]{10,40})\b", re.M)
@@ -294,6 +298,17 @@ def part_one(text):
     return n or None
 
 
+def readme_lines(path, text):
+    """Lines outside README.md's DIAGRAMS section (the product owner, 16 Dec 2026: the front page carries the full diagrams in that section)."""
+    n, inside = text.count("\n"), False
+    if path == "README.md":
+        for line in text.split("\n")[:-1]:   # the lines that end in a newline, the ones counted above
+            if line.startswith("## "):
+                inside = line.rstrip() == DIAGRAMS
+            n -= inside
+    return n
+
+
 def text_only(files, count):
     """Use the required check's own filters. A truncated compare or a code rename needs a read."""
     if not files or len(files) != count:
@@ -327,8 +342,10 @@ def readme_flags(base, head, compare=None):
         after = api(f"repos/{REPO}/contents/{path}?ref={head}", raw=True)
         if after is None:
             continue
-        if path in README_FILES and before is not None and after.count("\n") > before.count("\n"):
-            flags.append(f"{path} longer ({before.count(chr(10))} -> {after.count(chr(10))} lines)")
+        if path in README_FILES and before is not None:
+            a, b = readme_lines(path, before), readme_lines(path, after)
+            if b > a:
+                flags.append(f"{path} longer ({a} -> {b} lines)")
         if path in PART_ONE:
             a, b = part_one(before), part_one(after)
             if a is not None and b is not None and b > a:

@@ -111,6 +111,15 @@ class Planning(unittest.TestCase):
                 self.assertEqual(result, selector.full())
                 self.assertEqual(calls, 0)
 
+    def test_padded_similarity_scores(self):
+        for status in ("R000", "R076", "C099", "C100", "R7", "C75"):
+            with self.subTest(status=status):
+                self.assertEqual(selector.parse_diff(status.encode() + b"\0old\0new\0"),
+                                 [(status, ("old", "new"))])
+        for status in ("R101", "C101", "R999", "C0000"):
+            with self.subTest(status=status), self.assertRaisesRegex(selector.UnsafePlan, "unknown-status"):
+                selector.parse_diff(status.encode() + b"\0old\0new\0")
+
     def test_status_diagnostics_keep_both_paths(self):
         _, evidence, _ = self.run_plan(b"R100\0os/crates/leaf/a\0os/crates/user/b\0")
         self.assertEqual(evidence["changes"], [("R100", ("os/crates/leaf/a", "os/crates/user/b"))])
