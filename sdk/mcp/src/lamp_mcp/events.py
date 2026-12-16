@@ -1,0 +1,276 @@
+"""One bounded, session-local stream for tools and resources."""
+
+import asyncio
+import math
+from collections import defaultdict, deque
+from functools import partial
+
+from anyio import BrokenResourceError, ClosedResourceError
+from mcp.server.fastmcp.exceptions import ToolError
+from pai.errors import UnknownTopic
+from pai.mcp_server import _without_media, is_private_topic
+from pydantic import AnyUrl
+
+from .gaps import unavailable
+
+STATES = {
+    "presence": ("room/presence", "world/state"),
+    "light": ("light/state",),
+    "mood": ("mood/state",),
+    "lamp": ("voice/state", "lamp/pause", "privacy/state", "voice/mute"),
+    "air": ("air/state",),
+    "device": ("board/state", "board/heat"),
+    "volume": ("speaker/volume",),
+    "body": ("body/limits", "body/joint_states"),
+}
+EVENTS = {
+    "controls/touch": "touch",
+    "controls/pet": "touch",
+    "controls/gesture": "button",
+    "name/heard": "name.heard",
+    "ears/classes": "sound.heard",
+    "humans/hands/tracked": "hand",
+    "room/stood_up": "person.stood_up",
+    "body/joint_states": "body.state",
+    "speaker/volume": "volume.changed",
+    "air/state": "air.changed",
+    "voice/said": "lamp.said",
+    **{topic: "lamp.changed" for topic in STATES["lamp"]},
+}
+EDGES = {"person.arrived", "person.left", "person.facing"}
+TASKS = {"task.done", "task.progress"}
+NO_EVENT = {
+    "phrase.heard": "on-device phrase matching",
+    "time": "the robot clock and time zone",
+}
+
+
+class Stream:
+    def __init__(self, lamp, private, jobs):
+        self.lamp = lamp
+        self.private = private
+        self.jobs = jobs
+        self.rows = deque(maxlen=200)
+        self.latest = 0
+        self.changed = asyncio.Event()
+        self.listeners = {}
+        self.previous = {}
+        self.clients = defaultdict(set)
+        self.tasks = set()
+        self.notifying = set()
+        self.pending = deque(maxlen=200)
+        self.submitting = False
+
+    def visible(self, topic):
+        return self.private or not is_private_topic(topic)
+
+    def read(self, which):
+        result = {}
+        available = {row["topic"] for row in self.lamp.topics()}
+        for name in dict.fromkeys(which or STATES):
+            if name not in STATES:
+                raise ToolError(f"unknown state {name}")
+            parts = {}
+            for topic in STATES[name]:
+                if not self.visible(topic):
+                    continue
+                try:
+                    value = self.lamp.latest(topic, timeout=0.35) if topic in available else None
+                except UnknownTopic:
+                    value = None
+                if topic == "world/state" and isinstance(value, dict):
+                    value = {k: value[k] for k in ("people_in_view", "facing_lamp") if k in value}
+                parts[topic] = _without_media(value)
+            result[name] = next(iter(parts.values())) if len(STATES[name]) == 1 else parts
+        return result
+
+    def start(self, extra=()):
+        loop = asyncio.get_running_loop()
+        topics = [*EVENTS, "room/presence", "world/state", *extra]
+        if self.jobs:
+            topics.append("think/slow/events")
+        for topic in topics:
+            if topic in self.listeners or not self.visible(topic):
+                continue
+            send = partial(loop.call_soon_threadsafe, self.receive, topic)
+            self.listeners[topic] = self.lamp.subscribe(topic, send, queue_size=16)
+
+    def receive(self, topic, data):
+        if not isinstance(data, dict):
+            return
+        data = _without_media(data)
+        if topic == "think/slow/events":
+            key = (data.get("store"), data.get("task_id"))
+            if not all(isinstance(k, str) for k in key):
+                return
+            if key not in self.tasks:
+                if self.submitting:
+                    self.pending.append(data)
+                return
+            done = data.get("state") in {
+                "finished",
+                "failed",
+                "stopped",
+                "cancelled",
+                "needs_input",
+            } or (data.get("state") == "unknown" and "error" in data)
+            if done:
+                self.tasks.remove(key)
+            self.record("task.done" if done else "task.progress", topic, data)
+            return
+        old = self.previous.get(topic)
+        self.previous[topic] = data
+        if old is not None and old != data:
+            for name, topics in STATES.items():
+                if topic in topics:
+                    self.changed_resource(f"lamp://state/{name}")
+        if topic in ("room/presence", "world/state"):
+            key = "someone" if topic == "room/presence" else "facing_lamp"
+            if (
+                old
+                and isinstance(old.get(key), bool)
+                and isinstance(data.get(key), bool)
+                and old[key] != data[key]
+            ):
+                event = (
+                    "person.facing"
+                    if key == "facing_lamp"
+                    else ("person.arrived" if data[key] else "person.left")
+                )
+                self.record(event, topic, {key: data[key]})
+            return
+        if topic not in EVENTS:
+            return
+        event = EVENTS[topic]
+        if event.endswith(".changed"):
+
+            def fields(row):
+                return {k: v for k, v in row.items() if k not in ("stamp", "seq", "at_ms")}
+
+            if old is None or fields(old) == fields(data):
+                return
+        self.record(event, topic, data)
+
+    def record(self, event, topic, data):
+        self.latest += 1
+        self.rows.append({"ev": event, "seq": self.latest, "topic": topic, "data": data})
+        self.changed.set()
+        self.changed = asyncio.Event()
+        self.changed_resource("lamp://events")
+        self.changed_resource("lamp://events/recent")
+
+    def changed_resource(self, uri):
+        for session in self.clients.get(uri, ()):
+            if (session, uri) not in self.notifying:
+                self.notifying.add((session, uri))
+                asyncio.create_task(self.notify(session, uri))
+
+    async def notify(self, session, uri):
+        try:
+            await session.send_resource_updated(AnyUrl(uri))
+        except (BrokenResourceError, ClosedResourceError, ConnectionError):
+            self.clients[uri].discard(session)
+        finally:
+            self.notifying.discard((session, uri))
+
+    async def after(self, since, seconds, events=None):
+        if since < 0 or not math.isfinite(seconds) or not 0 <= seconds <= 120:
+            raise ToolError("use a nonnegative cursor and wait 0 to 120 seconds")
+        self.start()
+        loop = asyncio.get_running_loop()
+        end = loop.time() + seconds
+        while True:
+            found = [row for row in self.rows if row["seq"] > since and (not events or row["ev"] in events)]
+            if self.lamp.closed and not found:
+                raise ToolError("robot disconnected. Restart lamp-mcp to reconnect")
+            if found or loop.time() >= end:
+                return found
+            try:
+                await asyncio.wait_for(self.changed.wait(), min(1, end - loop.time()))
+            except asyncio.TimeoutError:  # noqa: UP041 - Python 3.10
+                continue
+
+
+def register(server, stream):
+    @server.tool()
+    async def lamp_state(which: list[str] | None = None) -> dict:
+        """Read presence, light, mood, lamp, air, device, volume or body. Missing readings are null."""
+        return await asyncio.to_thread(stream.read, which)
+
+    @server.tool()
+    async def lamp_events(since: int = 0, wait_s: float = 0) -> dict:
+        """Read up to 200 events after a sequence number. Wait up to 120 seconds for new events."""
+        rows = await stream.after(since, wait_s)
+        return {"events": rows, "latest": stream.latest}
+
+    @server.tool()
+    async def lamp_wait_for(
+        events: list[str], phrases: list[str] | None = None, timeout_s: float = 60
+    ) -> dict:
+        """Wait for the first requested event, such as touch, name.heard or person.arrived."""
+        allowed = {ev for topic, ev in EVENTS.items() if stream.visible(topic)} | EDGES
+        if not stream.visible("world/state"):
+            allowed.discard("person.facing")
+        if stream.jobs:
+            allowed.update(TASKS)
+        for event in events:
+            if event in NO_EVENT:
+                unavailable(NO_EVENT[event])
+        if not events or phrases or set(events) - allowed:
+            raise ToolError(f"choose events from {sorted(allowed)}")
+        rows = await stream.after(stream.latest, timeout_s, events)
+        return rows[0] if rows else {"timed_out": True}
+
+    def reader(name):
+        async def state() -> dict:
+            return (await lamp_state([name]))[name]
+
+        return state
+
+    for name in STATES:
+        server.resource(f"lamp://state/{name}", name=name, mime_type="application/json")(reader(name))
+
+    @server.resource("lamp://events", mime_type="application/json")
+    async def events() -> dict:
+        return await lamp_events()
+
+    @server.resource("lamp://events/recent", mime_type="application/json")
+    async def recent() -> list:
+        stream.start()
+        return list(stream.rows)[-20:]
+
+    @server.resource("lamp://lease", mime_type="application/json")
+    async def lease() -> dict:
+        return {
+            "available": False,
+            "why": "not available on the kit yet — missing caller-owned leases",
+        }
+
+    low = server._mcp_server
+    uris = {
+        "lamp://events",
+        "lamp://events/recent",
+        *(f"lamp://state/{name}" for name in STATES),
+    }
+
+    @low.subscribe_resource()
+    async def subscribe(uri):
+        if str(uri) not in uris:
+            raise ValueError("resource has no updates")
+        stream.start(STATES.get(str(uri).removeprefix("lamp://state/"), ()))
+        stream.clients[str(uri)].add(low.request_context.session)
+
+    @low.unsubscribe_resource()
+    async def unsubscribe(uri):
+        stream.clients[str(uri)].discard(low.request_context.session)
+
+    # MCP 1.x doesn't advertise installed resource subscription handlers itself.
+    capabilities = low.get_capabilities
+
+    def subscribed(*args, **kwargs):
+        result = capabilities(*args, **kwargs)
+        if result.resources is not None:
+            result.resources.subscribe = True
+        return result
+
+    low.get_capabilities = subscribed

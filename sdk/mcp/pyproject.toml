@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lamp-mcp"
+version = "0.3.0"
+description = "Lamp tools for MCP agents over the Physical AI developer bridge"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+dependencies = ["physical-ai>=0.1.113rc1", "mcp>=1.22,<2"]
+
+[project.scripts]
+lamp-mcp = "lamp_mcp.server:main"
+
+[project.optional-dependencies]
+test = ["pytest>=8", "jsonschema>=4.20"]
+
+[tool.setuptools.package-data]
+lamp_mcp = ["*.json"]
