@@ -2823,8 +2823,8 @@ impl Days {
     }
 
     /// [`Days::session_open_rich`], and with `habits` (the voice's
-    /// the habits note, #9425, off unless set): a known person's
-    /// own note also holds their habits in its own field, `"habits"`
+    /// the habits note, #9425, off unless set): the owner's own note (the
+    /// voice asks only on the owner's open) also holds their habits in its own field, `"habits"`
     /// (`[{id,text}]`, [`Days::note_habits`]): at most [`HABITS_MOST`],
     /// adding at most [`HABITS_BYTES`], taken from the cap before the facts
     /// as the summary is. Not facts: not in `source_ids`, never marked

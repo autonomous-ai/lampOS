@@ -1947,10 +1947,18 @@ kept as the person, not a guest's line in their record (`lamp_words`); and
 the pattern's own text, re-checked at each grow, names no health,
 medicine or money (`nightly::private`, unless every record is a kept
 thing) and no other person (`sensitive::sensitive_text`), else
-`private_kind`. Then each cited record becomes the pattern's source
-(`INSERT OR IGNORE`), the day joins its `detail.days`, and it is used now;
-it counts as an accepted pattern with its own id. Its day already there, or
-past 16 sources (`nightly::GROWN_CITES`), it is only used now (`restates`).
+`private_kind`; two live patterns cited in one item is `shape`, and with
+patterns off every item is `off`. Then the day joins its `detail.days`, it
+is used now, and each cited record becomes the pattern's source
+(`INSERT OR IGNORE`) while it stays within 16 sources
+(`nightly::GROWN_CITES`); past that the day is still added with no new
+source, so the 28-day quiet clock keeps moving while the habit goes on (a
+forget of that day's records then does not take the pattern, since no link
+was made; one of an earlier linked day still does). It
+counts as an accepted pattern with its own id. Its day already there, it is
+only used now (`restates`). Known limit: the cites are not checked for
+relatedness (no word matching, #10529), so an unrelated own record of the
+day cited with the pattern adds that day and keeps the habit told.
 It is never written again as a new row, and a cite of another person's
 pattern is an `unknown_source`. A forget of any record it gained takes it
 (`nightly::with_doomed`), as for its first cites; a record forgotten
@@ -1970,6 +1978,8 @@ ship together. Tests: `nightly::tests::a_live_pattern_grows_only_from_a_cited_re
 `a_pattern_grows_only_from_its_own_persons_lines`,
 `a_forgotten_record_adds_no_day`,
 `a_quiet_habit_is_not_told_and_comes_back_when_seen_again`,
+`past_sixteen_sources_a_seen_day_still_counts_and_the_habit_stays_told`,
+`grown_sources_keep_a_habit_told_after_its_first_exchanges_expire`,
 `with_patterns_off_nothing_is_listed_or_grows`; the voice's
 `nightly_tests::knowledge_goes_only_to_the_owners_day_with_patterns_on`.
 

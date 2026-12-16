@@ -749,9 +749,13 @@ impl Apply<'_> {
     /// `lamp_words`); and the pattern's own text, re-checked now, names no
     /// health, medicine or money ([`private`], unless every record is a
     /// kept thing) and no other person ([`sensitive_text`]), else
-    /// `private_kind`. Then each record becomes its source and the records'
-    /// day joins its `detail.days`, and it is used `now`. Its day already
-    /// there, or [`GROWN_CITES`] passed, it is only used now (`restates`).
+    /// `private_kind`. Then the records' day joins its `detail.days`, it is
+    /// used `now`, and each record becomes its source while that keeps it
+    /// within [`GROWN_CITES`]; past it the day is still added (so the quiet
+    /// clock moves while the habit goes on), with no new source. Its day
+    /// already there, it is only used now (`restates`). The cites are not
+    /// checked for relatedness (no word matching, #10529): an unrelated own
+    /// record cited with it still adds its day.
     /// A forget of any record it gained takes it ([`with_doomed`]). `None`:
     /// no live pattern cited, an ordinary proposal ([`Self::pattern`]).
     fn grow(
@@ -816,15 +820,17 @@ impl Apply<'_> {
             .filter_map(|day| day.as_str().map(str::to_owned))
             .collect();
         let day = &self.sources[&records[0]].day;
-        if days.contains(day) || held + records.len() as u64 > GROWN_CITES {
+        if days.contains(day) {
             return Ok(Some(Err("restates")));
         }
-        for record in &records {
-            // A replay of the same night adds nothing twice.
-            tx.execute(
-                "INSERT OR IGNORE INTO sources(child,parent) VALUES(?1,?2)",
-                params![rid, self.sources[record].rid],
-            )?;
+        if held + records.len() as u64 <= GROWN_CITES {
+            for record in &records {
+                // A replay of the same night adds nothing twice.
+                tx.execute(
+                    "INSERT OR IGNORE INTO sources(child,parent) VALUES(?1,?2)",
+                    params![rid, self.sources[record].rid],
+                )?;
+            }
         }
         days.insert(day.clone());
         detail["days"] = json!(days);
@@ -3794,6 +3800,92 @@ mod tests {
         assert!(told(&mut s, at + 30));
         s.1.maintain(at + 30 + (FADE_DAYS + 1) * DAY_MS).unwrap();
         assert_eq!(s.active(pattern), None, "unused for {FADE_DAYS} days");
+    }
+
+    /// Whether `person`'s note at `at` tells the jazz habit.
+    fn tells(s: &mut Scratch, person: &str, at: u64) -> bool {
+        let opened = s.ask(
+            json!({"op":"session_open","session":format!("{person}{at}"),"person":person,"habits":true}),
+            at,
+        );
+        opened["snapshot"]["note"].as_str().unwrap().contains(JAZZ)
+    }
+
+    /// Past `GROWN_CITES` a night that sees the habit still adds its day,
+    /// with no new source, so the quiet clock keeps moving and a habit
+    /// that goes on is still told 28 days after its last night.
+    #[test]
+    fn past_sixteen_sources_a_seen_day_still_counts_and_the_habit_stays_told() {
+        let mut s = Scratch::new("grow-cap");
+        let (_, _, pattern) = habit(&mut s, MAI);
+        let mut days = vec![day_of(NOW - 21 * DAY_MS), day_of(NOW - 14 * DAY_MS)];
+        let mut sources = 2;
+        for back in [10, 9, 8] {
+            let at = NOW - back * DAY_MS;
+            let mut cites: Vec<u64> = (0..7)
+                .map(|i| s.say(at + i, "Home now, jazz please.", "Sure."))
+                .collect();
+            cites.push(pattern);
+            let input = kprepare(&mut s, MAI, at, true);
+            let got = papply(
+                &mut s,
+                MAI,
+                &input,
+                json!([{"text":JAZZ,"cites":cites}]),
+                at,
+            );
+            assert_eq!(got["accepted"]["pattern"], 1, "{got}");
+            days.push(day_of(at));
+            if sources + 7 <= GROWN_CITES {
+                sources += 7;
+            }
+            assert_eq!(grown(&s, MAI, pattern), (sources, days.clone()), "{back}");
+        }
+        assert_eq!(sources, GROWN_CITES, "the third night reached the cap");
+        let quiet = u64::from(crate::days::HABIT_QUIET_DAYS);
+        assert!(tells(&mut s, MAI, NOW + (quiet - 8) * DAY_MS));
+        assert!(!tells(&mut s, MAI, NOW + (quiet - 7) * DAY_MS));
+    }
+
+    /// The reason for growing: a pattern's first exchanges expire at 30
+    /// days and their source links with them, so without a grow it falls
+    /// under the note's two-source bar; grown, it keeps two live sources
+    /// and is still told.
+    #[test]
+    fn grown_sources_keep_a_habit_told_after_its_first_exchanges_expire() {
+        let mut s = Scratch::new("grow-expiry");
+        let (_, _, mine) = habit(&mut s, MAI);
+        let (_, _, theirs) = habit(&mut s, BOB);
+        let at = NOW - 10 * DAY_MS;
+        let record = s.say(at, "Home now, jazz please.", "Sure.");
+        let input = kprepare(&mut s, MAI, at, true);
+        let got = papply(
+            &mut s,
+            MAI,
+            &input,
+            json!([{"text":JAZZ,"cites":[record, mine]}]),
+            at,
+        );
+        assert_eq!(got["accepted"]["pattern"], 1, "{got}");
+        assert_eq!(grown(&s, MAI, mine).0, 3);
+        assert_eq!(grown(&s, BOB, theirs).0, 2);
+        // 31 days after the pattern's own exchange: the exchanges of the
+        // first two nights are gone, and their links with them.
+        let later = NOW + 17 * DAY_MS;
+        s.1.maintain(later).unwrap();
+        let exchanges: u64 =
+            s.1.db
+                .query_row(
+                    "SELECT count(*) FROM entries WHERE kind='exchange' AND at_unix_ms<?",
+                    [NOW - 13 * DAY_MS],
+                    |r| r.get(0),
+                )
+                .unwrap();
+        assert_eq!(exchanges, 0);
+        assert_eq!(grown(&s, MAI, mine).0, 2, "the fact and the grown record");
+        assert_eq!(grown(&s, BOB, theirs).0, 1, "under the two-source bar");
+        assert!(tells(&mut s, MAI, later));
+        assert!(!tells(&mut s, BOB, later));
     }
 
     /// Patterns off: a prepare without `knowledge`, or with it false, is as

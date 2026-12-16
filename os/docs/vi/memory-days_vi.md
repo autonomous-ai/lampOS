@@ -683,8 +683,8 @@ nên voice và memory phải đi cùng nhau. Bản tiếng Anh:
 
 ## Thói quen trong ghi chú của một người (`habits`, #9425, bật cùng Days)
 
-Với `habits:true` trong `session_open` (voice gửi khi có Days; chỉ gửi khi mở ghi chú riêng của một người đã biết, không bao giờ cho
-căn phòng), ghi chú riêng của người đó có thêm trường `"habits"`
+Với `habits:true` trong `session_open` (voice gửi khi có Days; chỉ gửi khi mở ghi chú riêng của chủ nhân, không bao giờ cho
+người khác hay căn phòng), ghi chú riêng của chủ nhân có thêm trường `"habits"`
 (`[{id,text}]`, `Days::session_open_habits`): các mẫu lặp lại hằng đêm còn
 hiệu lực của họ, mỗi mẫu được dẫn ít nhất hai lần trên ít nhất hai ngày.
 Tối đa 3 (`HABITS_MOST`), thêm tối đa 300 byte (`HABITS_BYTES`), lấy từ giới
@@ -2683,8 +2683,12 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   mới: nó lớn thêm khi mọi trích dẫn còn lại là bản ghi của chính job này do
   chính người đó nói hoặc giữ, và chữ của mẫu không nói về sức khỏe, tiền hay
   người khác; mỗi bản ghi thành nguồn của nó và ngày đó vào `days`. Bị từ
-  chối thì bỏ với `days`, `unknown_source`, `forgotten`, `lamp_words` hoặc
-  `private_kind`; ngày đã có rồi thì `restates`.
+  chối thì bỏ với `shape` (dẫn hai mẫu), `days`, `unknown_source`,
+  `forgotten`, `lamp_words` hoặc `private_kind` (tắt patterns: `off`); ngày
+  đã có rồi thì `restates`. Quá 16 nguồn thì ngày vẫn được thêm, không thêm
+  nguồn. Trích dẫn không được kiểm tra có liên quan hay không (không so từ,
+  #10529): một bản ghi không liên quan của chính người đó dẫn cùng mẫu vẫn
+  giữ cho thói quen được kể.
 - `nightly_pending {days_back}` (#9396): chỉ đọc; trả `pending:[{person,day}]`,
   những người đã biết có lượt trao đổi trong hôm nay hoặc `days_back` ngày
   trước (tối đa 3) mà chưa có `nightly_apply` nào cho ngày đó (không có dòng

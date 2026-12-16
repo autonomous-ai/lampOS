@@ -3008,7 +3008,7 @@ pub fn switch_note_rich(on: bool, bytes: u64) -> bool {
     *NOTE_RICH.get_or_init(|| on)
 }
 
-/// With the Days memory (#9425): a known person's own session open asks Days
+/// With the Days memory (#9425): the owner's own session open asks Days
 /// for their habits (`"habits":true`), the nightly patterns seen on several
 /// days, and the note tells them after the person's rules ([`habits_note`]) as
 /// a hint for how to treat them. An older Days refuses the field
@@ -15853,9 +15853,8 @@ impl DaysClient {
             open["rich"] = json!(true);
         }
         // Their habits (#9425): only the owner's own open asks.
-        let habits = self.habits.load(Ordering::Acquire);
-        if habits {
-            habits_field(&mut open, person, habits, &crate::person::owner_ids());
+        if person.is_some() && self.habits.load(Ordering::Acquire) {
+            habits_field(&mut open, person, true, &crate::person::owner_ids());
         }
         nightly_summary_field(&mut open, person.is_some(), note_nightly_summary_on());
         about_most_field(&mut open, NOTE_ABOUT_MOST.get().copied().flatten());

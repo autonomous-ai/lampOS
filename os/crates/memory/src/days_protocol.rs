@@ -233,7 +233,8 @@ enum Extra {
         #[serde(default)]
         rich: bool,
         /// The voice's the habits note (#9425, off unless set): a
-        /// known person's own note also holds their habits, `"habits"`
+        /// the owner's own note (the voice asks only on the owner's open)
+        /// also holds their habits, `"habits"`
         /// (`Days::session_open_habits`). Absent, as before; an older
         /// memory refuses the field.
         #[serde(default)]
