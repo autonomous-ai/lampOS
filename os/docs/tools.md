@@ -297,8 +297,10 @@ and none of the skills' own (`crate::use_skill`):
   model often speaks in the same turn as the call, before its answer comes).
   - **The line told:** a skill with a `when` is told it in place of its
     description (`use_skill::section_told`, `tools::skill_whens`): its name,
-    its `when`, then its choice's name and words and its yes-or-no's name, as
-    on a short line. That is the same line whole and short.
+    its `when`, then its choice's name and words, its yes-or-no's name and a
+    stop's kinds ("Its kind is one of …", #10682: told
+    no kinds, the model made no call for "no wind-down droop tonight"). That
+    is the same line whole and short.
   - **The answer:** the skill's whole line, as the session would have been
     told it, comes with its call's answer under `now` ("Now, as dance's own
     words say: …", `use_skill::now`), after `ran`, and never on a refusal.
