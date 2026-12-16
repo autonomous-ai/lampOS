@@ -3,7 +3,7 @@
 //! has no `websockets`; Hermes's venv has both), so `from lampos import Lamp` must not depend on it.
 //!
 //! - **The files are this build's own**, embedded in lamp-update when it is built ([`FILES`]:
-//!   `sdk/python/src/lampos` and `deploy/sdk-runtime/websockets`, a list a test holds to the two folders), so
+//!   `crates/tasks/script-helper/src/lampos` and `crates/tasks/script-helper/runtime/websockets`, a list a test holds to the two folders), so
 //!   the SDK on a lamp is the one of the build that updated it, with no fetch at run time and nothing from an
 //!   index.
 //! - **Where:** [`DIR`], `/usr/local/lib/lampos/sdk-python`, root's, folders 0755 and files 0644. The Hermes
@@ -134,8 +134,8 @@ mod tests {
         let here = Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut listed = BTreeSet::new();
         for (prefix, folder) in [
-            ("lampos", "../../sdk/python/src/lampos"),
-            ("websockets", "../../deploy/sdk-runtime/websockets"),
+            ("lampos", "../tasks/script-helper/src/lampos"),
+            ("websockets", "../tasks/script-helper/runtime/websockets"),
         ] {
             let all = found(&here.join(folder)).unwrap();
             let all: BTreeSet<String> = all

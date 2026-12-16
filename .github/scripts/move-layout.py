@@ -29,7 +29,7 @@ OLD = re.compile(
     r"|production(?=/(?:matrix-|[`)'\"\s]))|lamp-school(?=/)"
     r"|skill-creator(?=/)|examples/relaxing-music\b|scripts/imager(?!/build-orangepi\.sh))"
 )
-SKIP = ("os/sdk/", "os/deploy/sdk-runtime/", "os/crates/update/tests/fixtures/", "os/docs/verification/", "os/docs/vi/verification/", "os/third_party/",
+SKIP = ("os/crates/tasks/script-helper/", "os/tools/sim-control/", "os/crates/update/tests/fixtures/", "os/docs/verification/", "os/docs/vi/verification/", "os/third_party/",
         "os/vendor/", "os/tools/guide-parity/runs/", "os/tools/reply-eval/data/", "sdk/tests/goal1-", "sdk/apps/mirror/dist/")
 
 

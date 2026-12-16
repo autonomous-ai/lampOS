@@ -180,7 +180,7 @@ Stopping your program ends your wait. Accepted motion, speech or tasks may conti
 ## Physical Skills
 
 Two files and no code, written on your laptop and pushed to the lamp
-([Part 2](../README.md#part-2-physical-skills)):
+([Build a physical skill](../README.md#build-a-physical-skill-no-coding-required)):
 
 - **Physical Skill:** most agents' skills are digital (email, files, the web); the lamp is a
   physical agent, so its skills move, light up and speak in the room;

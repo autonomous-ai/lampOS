@@ -1,22 +1,21 @@
 {
-  "name": "lampos-kit",
-  "version": "0.1.113",
-  "description": "Program a lampOS lamp from JavaScript through the kit's bridge (ws://<lamp>:8765), as the Python lamp library does",
+  "name": "@autonomous-ai/physical-ai",
+  "version": "0.1.113-rc.2",
+  "description": "Connect to your robot, read topics and call services over WebSocket from JavaScript or TypeScript",
   "type": "module",
   "license": "Apache-2.0",
   "keywords": [
-    "lampos",
-    "lamp",
+    "physical-ai",
     "robot",
     "websocket"
   ],
   "homepage": "https://github.com/autonomous-ai/physical-ai/tree/main/sdk/js",
   "bugs": {
-    "url": "https://github.com/autonomous-ai/lampOS/issues"
+    "url": "https://github.com/autonomous-ai/physical-ai/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/autonomous-ai/lampOS.git",
+    "url": "git+https://github.com/autonomous-ai/physical-ai.git",
     "directory": "sdk/js"
   },
   "engines": {
@@ -35,5 +34,8 @@
   "scripts": {
     "test": "node --test --test-timeout=60000 test/*.test.js"
   },
-  "types": "./src/index.d.ts"
+  "types": "./src/index.d.ts",
+  "publishConfig": {
+    "access": "public"
+  }
 }

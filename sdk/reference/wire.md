@@ -3,7 +3,7 @@
 Python has the library. Any other language talks to the lamp's bridge itself: one WebSocket,
 JSON messages. This page is all of it. A whole program: [hello.mjs](../examples/hello.mjs), in
 Node 22 or newer with no packages. From `dev`, use your lamp's name, or
-`127.0.0.1:8765` for the [virtual lamp](../../os/sdk/README.md#try-it-without-a-lamp-the-virtual-lamp):
+`127.0.0.1:8765` for the [virtual lamp](../../os/docs/simulator-lamp.md):
 
 ```sh
 export ROBOT=lamp-1a2b.local

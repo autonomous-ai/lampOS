@@ -22484,10 +22484,8 @@ fn a_gesture_under_way_ends_as_the_lamp_begins_to_keep_still() {
 #[test]
 fn the_reach_map_shadow_changes_no_goal() {
     let map: &'static crate::reach_map::ReachMap = Box::leak(Box::new(
-        crate::reach_map::ReachMap::parse(include_str!(
-            "../../../../sdk/js/examples/twin/reach-map-4ace.json"
-        ))
-        .unwrap(),
+        crate::reach_map::ReachMap::parse(include_str!("../../fixtures/reach-map-4ace.json"))
+            .unwrap(),
     ));
     let run_with = |reach_map: Option<&'static crate::reach_map::ReachMap>| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(25));

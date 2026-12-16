@@ -4309,7 +4309,7 @@ Fields of `ServiceCall` (`crates/msgs/src/service_call.rs`):
 |---|---|---|---|
 | `started_us` | integer | µs | — |
 | `duration_us` | integer | µs | — |
-| `result` | one of `Success`, `Refused`, `StorageFault`, `WriteFailed` | — | — |
+| `result` | integer, `0` (Success), `1` (Refused), `2` (StorageFault), `3` (WriteFailed) | — | — |
 
 Example values (made up from the type, not from a lamp):
 

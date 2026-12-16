@@ -26,6 +26,6 @@ for i in $(seq 1 60); do grep -q "listening" "$LOGS/mujoco-body.log" && break; s
   > "$LOGS/lamp-sim.log" 2>&1 &
 SIM=$!
 for i in $(seq 1 60); do grep -q "up on" "$LOGS/lamp-sim.log" && break; sleep 0.5; done
-DEMO_LOOK_AT_S=${LOOK_AT:-23} node "$HERE/demo.mjs" "$LAMPOS/sdk/js" "$DIR" "$BIN" "$PORT" "$YAW" "$PITCH"
+DEMO_LOOK_AT_S=${LOOK_AT:-23} node "$HERE/demo.mjs" "$LAMPOS/tools/sim-control" "$DIR" "$BIN" "$PORT" "$YAW" "$PITCH"
 wait $BODY
 echo "video: $OUT (logs in $LOGS)"

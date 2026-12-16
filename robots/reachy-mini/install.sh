@@ -74,10 +74,10 @@ install -d "$home" "$etc/update"
 if has body; then
     arm64 "$bin/lamp-bus"
     [[ -f $here/body/main.py && -f $here/body/motion.py ]] || die "missing Reachy body"
-    # Offline wheels include the matching lampOS Python SDK. Never change Pollen's venv.
+    # Use offline wheels. Never change Pollen's venv.
     python3 -m venv "$home/venv"
     "$home/venv/bin/python" -m pip install --no-index --find-links "$bin/wheels" \
-        lampos reachy-mini==1.16.0 numpy scipy
+        reachy-mini==1.16.0 numpy scipy
     install -m755 "$bin/lamp-bus" "$home/lamp-bus"
     install -d "$home/body"
     install -m644 "$here"/body/{main,motion}.py "$home/body/"

@@ -14,7 +14,7 @@ from test_store import OTP, TOKEN, fake, make_app  # noqa: F401 - fake is a fixt
 from pai.cli import main
 from pai.store import client as stores
 
-SDK = Path(__file__).resolve().parents[3] / "os" / "sdk" / "python" / "src"
+SDK = Path(__file__).resolve().parents[3] / "os" / "crates" / "tasks" / "script-helper" / "src"
 
 
 def test_check_with_json_is_a_document_a_path(tmp_path, capsys):

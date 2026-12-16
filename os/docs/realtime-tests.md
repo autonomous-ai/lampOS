@@ -9,21 +9,21 @@ test at a time and started first, beside the rest (below). In the ARM64 run
 
 | Run | Runners | nextest profile | Tests at once | Realtime group |
 |---|---|---|---|---|
-| Pull request into `lamp-voice`, manual run with `shards` 1 | 1 | `pr` | one per core | run, one at a time, started first |
-| Push to `lamp-voice` (every merge; its binaries are what [updates](updates.md) downloads), manual run with `shards` 3 (the default) | 3 (1 on the Studio) | `pr` | one per core | run, one at a time, started first |
+| Pull request into `main`, manual run with `shards` 1 | 1 | `pr` | one per core | run, one at a time, started first |
+| Push to `main` (every merge; its binaries are what [updates](updates.md) downloads), manual run with `shards` 3 (the default) | 3 (1 on the Studio) | `pr` | one per core | run, one at a time, started first |
 | Full run: manual with `full` | 4 | `default` | one, as before | run |
 
 The historical nightly dispatcher on `main` was scheduled for 19:00 UTC
-(02:00 in Vietnam), dispatching this workflow on `lamp-voice` with `full`.
+(02:00 in Vietnam), dispatching this workflow on `main` with `full`.
 It is absent from the current default branch, so automatic nightly coverage
 is not established. The historical runs below do not prove current scheduling.
-By hand: Actions, "lampOS on ARM64", "Run workflow", branch `lamp-voice`,
-tick `full`; or `gh workflow run lampos-arm64.yml --ref lamp-voice -f full=true`.
+By hand: Actions, "lampOS on ARM64", "Run workflow", branch `main`,
+tick `full`; or `gh workflow run lampos-arm64.yml --ref main -f full=true`.
 
 When a full run fails, a job opens an issue titled "lampOS: the full ARM64
 run failed", or comments on the open one. Nothing the tests assert was
 changed. The runners are unchanged (`ubuntu-22.04-arm`): larger runners cost
-too much. A push to `lamp-voice`, or a manual run there, can instead go to the
+too much. A push to `main`, or a manual run there, can instead go to the
 internal Mac Studio (`.github/scripts/lampos-route.py`, the switch
 `vars.LAMPOS_STUDIO`). On 31 Oct that switch is `off`, so every run is
 GitHub-hosted.
@@ -172,7 +172,7 @@ lamp-voice-eval and lamp-update, whose tests read other crates' files
 It runs every crate when the diff touches `Cargo.lock`, any `Cargo.toml`,
 `crates/msgs`, `bus` or `ipc`, `deploy/`, `skills/`, `.config/`, the docs
 tests read, the script, the workflow or any other path. A push to
-`lamp-voice` runs every crate. Everything one test at a time, as the full run:
+`main` runs every crate. Everything one test at a time, as the full run:
 `cargo nextest run --release --workspace -j 1`. `cargo test` is unaffected
 and runs everything.
 
@@ -710,7 +710,7 @@ an input with a short limit and before the clock read, longer than that
 limit (200 to 500 ms), still fails. Two injected 1.3 s delays at
 `fe8dd0ebd`, both in throwaway copies:
 - Third's, after the first publication of each fixture (before the
-  reorder): `lamp-voice` `48b3737d5` failed exactly the six, `fe8dd0ebd`
+  reorder): `main` `48b3737d5` failed exactly the six, `fe8dd0ebd`
   passed all 34.
 - The reviewer's, after the faces in the sleeping-name fixture's first step:
   the old order failed 6 of 34 and `fe8dd0ebd` failed the 2 `sleep_name`
@@ -1242,7 +1242,7 @@ so its three tests on the same mock kept the race (the ninth on #1233,
 each Stop. Its `stopping_child` fixture's hook takes the Stop, sends the ring's
 Blanked receipts and closes the child's input there, instead of a peer
 thread. With the 400 ms sleep, all 56 `service_*` tests pass (on
-`lamp-voice` `3462d7858`); on #1233 alone the three failed.
+`main` `3462d7858`); on #1233 alone the three failed.
 
 ## hung_worker on the stepped clock, waiting on its worker (#823)
 
@@ -1508,7 +1508,7 @@ test as it was failed 1 of 3 on its own; with a 400 ms sleep in the worker
 right after it sends its fault, it failed 3 of 3, and this passes 3 of 3
 either way. For #1351: a scratch `service()` right after that test joins its
 worker, with no send due, receives on the gone sockets first; on
-`lamp-voice` it failed 1 of 3 at the refused receive, and with this the
+`main` it failed 1 of 3 at the refused receive, and with this the
 receive never fails. The whole binary passes 9 of 9.
 
 ## lamp-tasks' status waits read the kept value in slices (#1128)

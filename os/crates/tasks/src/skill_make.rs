@@ -307,8 +307,8 @@ pub const FORMAT: &str = include_str!("../../../docs/skill-format.md");
 /// so a skill's code may use any of its calls, not only the few the rules
 /// name.
 pub const SDK_FILE: &str = "sdk.md";
-/// `sdk/python/README.md` as this build has it.
-pub const SDK: &str = include_str!("../../../sdk/python/README.md");
+/// `crates/tasks/script-helper/README.md` as this build has it.
+pub const SDK: &str = include_str!("../script-helper/README.md");
 /// #7245: the folder of complete example skills in a gateway agent's make
 /// folder ([`MAKE_EXAMPLES`]).
 pub const EXAMPLES_FOLDER: &str = "examples";

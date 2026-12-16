@@ -702,10 +702,10 @@ mod tests {
     use serde_json::Value;
 
     /// The map the page uses and the table every reader must answer (`tools/reach`), read from the repository.
-    const MAP: &str = include_str!("../../../sdk/js/examples/twin/reach-map-4ace.json");
+    const MAP: &str = include_str!("../fixtures/reach-map-4ace.json");
     const TABLE: &str = include_str!("../../../tools/reach/pose-table.json");
     /// The same map as a version 2 file, with the base's yaw and the head's roll per pose (`query5.py --export`).
-    const MAP_V2: &str = include_str!("../../../sdk/js/examples/twin/reach-map-4ace-v2.json");
+    const MAP_V2: &str = include_str!("../fixtures/reach-map-4ace-v2.json");
 
     fn table() -> Value {
         serde_json::from_str(TABLE).expect("the pose table is JSON")

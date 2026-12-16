@@ -1519,7 +1519,7 @@ should ever remove one is a separate decision, not taken.
 - **What the remove does.** Under the folder's lock (so never across an
   install), the skill's folder is renamed aside to `.removed-NAME-PID`, so
   it is gone at once and whole for the running program, then deleted.
-  `lamp-skills` keeps no data per skill on `lamp-voice` (a held dim is given
+  `lamp-skills` keeps no data per skill on `main` (a held dim is given
   back at its reload, and #1837's off file, `OFF_FILE` in `--state-dir`,
   is one line a skill), so nothing else is set aside: the folder is the
   skill. A removed skill's line in the off file stays, so a skill installed

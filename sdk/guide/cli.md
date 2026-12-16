@@ -561,7 +561,7 @@ removed heartbeat
 ## `skill` · Put a Physical Skill on the lamp
 
 For a Physical Skill: a folder with `SKILL.md` and `skill.toml`, at most 512 files and 1 MiB.
-It needs a real or simulated lamp; `pai sim` runs no Physical Skills. [Part 2](tutorials/skills/01-on-your-lamp.md)
+It needs a real or simulated lamp; `pai sim` runs no Physical Skills. [Build a physical skill](tutorials/skills/01-on-your-lamp.md)
 walks six.
 
 - `check` asks the lamp whether the skill is ready; nothing goes on the lamp.
@@ -634,7 +634,7 @@ computer; `login` and `submit` talk to the Store. None of them needs a robot.
 `LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `LAMP_STORE_TOKEN`
 overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
-`jsonschema`: `pip install 'physical-ai-sdk[check]'`.
+`jsonschema`: `pip install 'physical-ai-sdk[check]==0.1.113rc2'`.
 
 These examples assume an existing app folder named `gym-coach`. Substitute your app’s path. See [the app format](../../os/docs/apps.md) for the required files.
 
@@ -687,4 +687,4 @@ prints two: the answer, then the body's word on whether it played.
 Ctrl-C ends your wait only: a move, a line or a task the lamp already has goes on.
 
 More: [the Python library](../python/README.md), [Concepts](concepts.md), and whole programs in
-[Part 4](../README.md#part-4-build-full-programs).
+[Part 3](../README.md#part-3-build-full-programs).

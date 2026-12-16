@@ -1,17 +1,47 @@
-# PhysicalAI
-
-**The "Android" for physical AI agents.** Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a body they can control. Runs on the Lamp today, with Reachy Mini and Unitree Go2-W next. [Bring your own robot](robots/_template) · [Build a physical skill](sdk/guide/tutorials/skills/02-first-skill.md)
-
 https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
 
-## Build for your robot
+# PhysicalAI
+
+**The "Android" for physical AI agents.** Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a body they can control.
+
+<p align="center">
+  <b>Works with your agent:</b>
+  <a href="https://claude.com/claude-code">Claude Code</a> ·
+  <a href="https://github.com/openai/codex">Codex</a> ·
+  <a href="https://github.com/openclaw/openclaw">OpenClaw</a> ·
+  <a href="https://nousresearch.com">Hermes</a>
+</p>
+
+<p align="center"><b>Runs on these robots</b> · <a href="robots/_template">Bring your own robot</a></p>
+<table align="center">
+  <tr>
+    <td align="center"><a href="robots/lamp"><img src="robots/lamp/images/lamp-white.webp" alt="Lamp, a white desk lamp on a jointed arm" height="160"><br><b>Lamp</b></a><br>available</td>
+    <td align="center"><img src="sdk/media/intern.webp" alt="Intern, a black pyramid with a glowing tip" height="160"><br><b>Intern</b><br>coming</td>
+    <td align="center"><a href="robots/reachy-mini"><img src="robots/reachy-mini/images/reachy-mini.webp" alt="Reachy Mini, a small white robot with two antennas" height="160"><br><b>Reachy Mini</b></a><br>preview</td>
+    <td align="center"><a href="robots/unitree-go2w"><img src="robots/unitree-go2w/images/go2-w-tile.webp" alt="Unitree Go2-W, a four-legged robot on wheels" height="160"><br><b>Unitree Go2-W</b></a><br>in development</td>
+  </tr>
+</table>
+
+## Build a physical skill (no coding required)
+
+Most agents' skills are digital. Your robot's Physical Skills move, light up and speak in the room:
+two small files, no code. Try them on the [full virtual lamp](#1-set-up) first.
+
+1. [Physical Skills on your robot](sdk/guide/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
+2. [Your first Physical Skill](sdk/guide/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
+3. [Proactive Skills](sdk/guide/tutorials/skills/03-proactive-skills.md): they start themselves when the robot notices something, like you arriving.
+4. [Celebrate](sdk/guide/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
+5. [Goodnight](sdk/guide/tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
+6. [Plan my evening](sdk/guide/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
+
+## Build with the PhysicalAI SDK
 
 Use `pai` to discover your robot, read its sensors and call its services.
 The desk lamp is the worked example. You can also follow along with the simulator.
 
 <a id="1-set-up"></a>
 
-## Set up (5 minutes)
+### Set up (5 minutes)
 
 **Install the kit** in a new Python 3.10+ virtual environment.
 Another Python package also installs a module named `pai`, so use separate environments.
@@ -20,10 +50,10 @@ Another Python package also installs a module named `pai`, so use separate envir
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 . "$HOME/.local/bin/env" 2>/dev/null || true
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-0.1.113rc2/physical_ai_sdk-0.1.113rc2-py3-none-any.whl
+pip install physical-ai-sdk==0.1.113rc2
 ```
 
-For the public package, use `pip install physical-ai-sdk`. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
+This installs release candidate 2 from PyPI. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
 
 Other ways to get Python 3.10+: [Python setup](sdk/guide/python-setup.md).
 
@@ -64,7 +94,7 @@ input, room controls such as **They leave**, or running Physical Skills, use the
 [full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon
 or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
 
-## How your robot works
+### How your robot works
 
 ```text
   TOPICS    One program shares news with anyone listening. Nobody waits.
@@ -91,7 +121,7 @@ or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
 | A **service** | Ask one program for a short answer | Yes, up to a time limit |
 | An **action** | Start longer work such as speaking or running a task | Only for acceptance. Progress and the result follow separately |
 
-### How you build for it
+#### How you build for it
 
 ```text
   YOUR LAPTOP                                 YOUR ROBOT
@@ -115,7 +145,7 @@ The motion lesson uses the lamp’s five joints. On a robot without an arm or a 
 `body/mood` service, skip the move. On a robot without a ring, skip light commands.
 A missing service returns an error, and publishing a topic alone does not confirm a physical change.
 
-## Part 1: CLI
+### Part 1: CLI
 
 No code: the `pai` command, about 5 minutes a step.
 
@@ -128,19 +158,7 @@ No code: the `pai` command, about 5 minutes a step.
 7. [Think slow](sdk/guide/tutorials/cli/07-think-slow.md): a task for your robot's agent, and the available models.
 8. [Mirror](sdk/guide/tutorials/cli/08-mirror.md): watch the simulated lamp in your browser.
 
-## Part 2: Physical Skills
-
-Most agents' skills are digital. Your robot's Physical Skills move, light up and speak in the room:
-two small files, no code. Try them on the full virtual lamp first.
-
-1. [Physical Skills on your robot](sdk/guide/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
-2. [Your first Physical Skill](sdk/guide/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
-3. [Proactive Skills](sdk/guide/tutorials/skills/03-proactive-skills.md): they start themselves when the robot notices something, like you arriving.
-4. [Celebrate](sdk/guide/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
-5. [Goodnight](sdk/guide/tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
-6. [Plan my evening](sdk/guide/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
-
-## Part 3: Code your robot
+### Part 2: Code your robot
 
 Each step does in Python what its Part 1 twin did. [Other languages](sdk/reference/wire.md) talk to the bridge directly.
 
@@ -154,7 +172,7 @@ Each step does in Python what its Part 1 twin did. [Other languages](sdk/referen
 8. [Think fast](sdk/guide/tutorials/08-think-fast.md): a line from your robot's chat model.
 9. [Think slow](sdk/guide/tutorials/09-think-slow.md): a task for your robot's agent, followed to its answer.
 
-## Part 4: Build full programs
+### Part 3: Build full programs
 
 Complete programs, simple to advanced, in [showcase/](sdk/examples/showcase/) and [examples/](sdk/examples/).
 Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai sim`,
@@ -174,20 +192,20 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai s
 
 **Looking for an idea?** [20 things to build](sdk/guide/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
 
-## Deploy on your robot
+### Part 4: Deploy on your robot
 
 It runs on the lamp, no laptop needed.
 
-1. **A Physical Skill:** `pai skill push pep-talk` ([Part 2](#part-2-physical-skills)).
+1. **A Physical Skill:** `pai skill push pep-talk` ([Build a physical skill](#build-a-physical-skill-no-coding-required)).
 2. **A program:** save [heartbeat.py](sdk/guide/cli.md#deploy--put-a-program-on-the-lamp), then
    `pai deploy heartbeat.py`. Read it with `pai logs heartbeat`; stop it with `pai stop heartbeat`.
 3. **No hardware:** `pai deploy` to `pai sim` the same way (programs only).
 
-## Concepts
+### Concepts
 
 [How a lamp program fits together](sdk/guide/concepts.md) covers the body, senses and brains. [Choose a topic, service or action](#how-your-robot-works).
 
-## Reference
+### Reference
 
 - [The Python library](sdk/python/README.md): every call.
 - [The `pai` command](sdk/guide/cli.md): every command.

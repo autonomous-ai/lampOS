@@ -1,4 +1,6 @@
-# Program your lamp in 10 minutes
+# Paired control for internal lamp scripts
+
+For new robot programs start with the [developer kit](../../sdk/README.md). These notes cover existing scripts using the lamp’s internal helper.
 
 A developer's quick-start, for decision 1, developers first. It covers:
 - turning the lamp's door on, and pairing your computer;
@@ -10,11 +12,11 @@ The protocol itself is [control.md](control.md). The skill format is
 [skill-format.md](skill-format.md).
 
 **What runs today.** Customer lamps run the stable build, **11450**
-(lamp-voice `135bc417d4`, promoted 10 Nov). The table below was brought to 11450
+(main `135bc417d4`, promoted 10 Nov). The table below was brought to 11450
 from the git history of that commit (what is in it and what is not); a row was
 last tried on a lamp on 10824, skill push on 11091 and a head tap on 11372.
 Everything below works there, except what this table marks. The full list, with what to do instead, is in
-[sdk/README.md](../sdk/README.md#on-a-customer-lamp-today).
+[the connection guide](guides/connect-your-computer.md).
 
 | step | on a customer lamp (stable 11450) |
 |---|---|
@@ -41,8 +43,7 @@ Event times (`at`) are UTC, `…Z`, on every build.
 git clone --branch main https://github.com/autonomous-ai/physical-ai.git && cd physical-ai
 python3 --version                                    # Python 3.10 or newer (a Mac's own 3.9 will not do)
 python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
-pip install './os/sdk/python[check]'             # Python SDK and the `lamp` command
-npm i --install-links "$PWD/os/sdk/js"           # JavaScript, in your project's folder (Node 20.11+); --install-links, or Node can't find ws
+pip install './os/crates/tasks/script-helper[check]'             # Python SDK and the `lamp` command
 lamp --help                                          # should print the commands
 ```
 
@@ -213,55 +214,11 @@ READMEs' "Everything you can read" gives each one's fields and an example.
   - `mood` (`energy`, `warmth`, `awake`, `asleep`).
   - `lamp`.
   - `air` is planned.
-- **Never:** transcripts, the words around a phrase, face prints or names. The camera's pictures only with the `camera` grant (`sdk/python/examples/camera.py`); the `microphone` grant is not routed yet, so no audio.
+- **Never:** transcripts, the words around a phrase, face prints or names. The camera's pictures only with the `camera` grant (`crates/tasks/script-helper/examples/camera.py`); the `microphone` grant is not routed yet, so no audio.
 
-### The same in JavaScript
+### JavaScript
 
-Node 20.11 or later. In your project, install the SDK as a copy, not a
-link, so Node finds its `ws`:
-
-```sh
-npm i --install-links /path/to/lampOS/os/sdk/js
-```
-
-```js
-// first.mjs
-import { Lamp } from 'lampos';
-
-const lamp = await Lamp.connect();
-console.log('connected to', lamp.info.id, 'with', lamp.grants);
-
-await lamp.on('person.arrived', async () => {
-  try {
-    await lamp.light('warm', 3, 10_000, 'breathe');
-    await lamp.say('Hello there.');
-  } catch (refused) { // private, paused, asleep, quiet_hours, rate...
-    console.log('not now:', refused.message);
-  }
-});
-
-await lamp.on('phrase.heard', async (event) => {
-  console.log('heard:', event.phrase);
-  // Hold the body while it nods, so the lamp's own idle life stands back.
-  await lamp.withLease(['body'], async (lease) => {
-    await lamp.gesture('nod');
-    console.log('lease:', lease.state); // held; "suspended" or "lost" if someone takes it back
-  }, { why: 'quick-start' });
-}, { phrases: ['good night lamp'] });
-
-await lamp.closed();
-```
-
-```sh
-LAMPOS_HOME=/tmp/lampos-try npx --no-install lampos fake    # terminal 1
-LAMPOS_HOME=/tmp/lampos-try node first.mjs                  # terminal 2
-```
-
-The names are the Python SDK's, in camelCase, with promises
-([sdk/js/README.md](../sdk/js/README.md)). The pairing folder is shared, so
-a computer paired by one SDK is paired for both. Run the CLI as
-`npx --no-install lampos`, never `npx lamp`, which is an unrelated npm
-package.
+For JavaScript use the [developer kit](../../sdk/js/README.md) with the bridge. The following paired protocol examples use the internal Python helper.
 
 ## 3. Your lamp (2 minutes)
 
@@ -278,7 +235,7 @@ show the 8-digit code, the lamp's full pin (64 hex) and a 5-minute expiry. If
 the lamp couldn't say its pin, the app cancels the code.
 No lamp announces itself by mDNS yet, so give `lamp pair` the lamp's
 address, its name (`lamp-xxxx.local`) or its IP address. A step-by-step
-walkthrough is in [sdk/README.md](../sdk/README.md#pair-a-computer-with-a-customer-lamp).
+walkthrough is in [the connection guide](guides/connect-your-computer.md).
 
 On a test lamp without the app, its keeper can make a code as root:
 `lamp-control code --grants body,light,speak,look`. It prints the code and
@@ -296,49 +253,30 @@ the real lamp. The ring glows once when a computer pairs for the
 first time. The owner can revoke the computer at any
 time, which closes its connections at once.
 
-## 4. An agent drives the lamp: lamp-mcp (1 minute)
+## 4. Connect an agent
 
-`lamp-mcp` serves one paired lamp as MCP tools, on your computer, through
-the SDK's pairing ([sdk/mcp/README.md](../sdk/mcp/README.md)):
-
-```sh
-pip install ./os/sdk/python ./os/sdk/mcp
-claude mcp add lamp -- lamp-mcp        # or any MCP client; --lamp ID picks one of several
-```
-
-Install the two in one `pip` command: the SDK (`lampos`) isn't on PyPI, so
-`sdk/mcp` installed alone looks for it there and fails.
-
-The tools send every op of the protocol: `lamp_state`, `lamp_wait_for`,
-`lamp_gesture`, `lamp_light`, `lamp_say`, `lamp_sound`, `lamp_look`,
-`lamp_move`, `lamp_play`, `lamp_joints`, `lamp_express`, `lamp_follow_hand`,
-`lamp_follow_stop`, `lamp_start_turn`, `lamp_end_turn`, `lamp_set_listening`
-and `lamp_stop` (the README's table has each one's
-parameters). Each is offered only with the grant it needs. A body tool takes
-a short body lease of its own, or renews the one it holds, and keeps to what
-hello's `limits` says. A refusal comes back as the tool's error,
-in the lamp's words. `lamp_look` works on customer lamps (the product
-lamp-body opens its lease socket, stable 10824 and later) and on `lamp fake`.
-
-### Your coding agent knows the SDK: the agent skill
-
-`sdk/agent-skill/lampos-sdk` is a skill for coding agents (Claude Code,
-Codex, Cursor and others that read `SKILL.md`): when you ask your agent to
-program the lamp, it reads the mental model (grants, leases, who wins,
-limits, quiet hours), the calls side by side in Python, JavaScript and MCP,
-ready patterns, the gotchas, and how to test with the fake lamp. A test in
-the SDK keeps it naming every call, tool, event and error code.
+Use the [kit MCP server](../../sdk/mcp/README.md) with a running bridge. Install from the repository root.
 
 ```sh
-# Claude Code, as a plugin (also adds lamp-mcp's tools when lamp-mcp is installed)
-claude plugin marketplace add ./os/sdk/agent-skill
-claude plugin install lampos-sdk@lampos
-# or as a plain skill, for you or for one project
-cp -r os/sdk/agent-skill/lampos-sdk ~/.claude/skills/        # or .claude/skills/ in a repo
+python -m pip install ./sdk/python ./sdk/mcp
+claude mcp add lamp -- lamp-mcp --robot 127.0.0.1:8765
 ```
 
-For another agent, point it at `lampos-sdk/SKILL.md`, or copy the folder
-where it keeps skills.
+The default session is read-only.
+
+### Teach a coding agent to program the lamp
+
+The [Physical AI skill](https://github.com/autonomous-ai/physical-ai/tree/main/sdk/agent-skill)
+uses the developer kit (`import pai` and `ROBOT`). It teaches a coding agent
+to read topics, call services and verify actions on a virtual lamp.
+From the repository root, with the kit installed, run the example.
+
+```sh
+python sdk/agent-skill/physical-ai/scripts/try_sim.py
+```
+
+Point the agent at `sdk/agent-skill/physical-ai/SKILL.md` or install the
+plugin as described in its README. The skill runs on the developer's computer.
 
 ## 5. A skill the lamp runs on its own (2 minutes)
 
@@ -491,7 +429,7 @@ Each line says what was tried (2 Dec, on the virtual lamp) and what is read from
 
 - [openclaw-quickstart.md](openclaw-quickstart.md): OpenClaw as the brain, driving the lamp through lamp-mcp (the hackathon path).
 - [control.md](control.md): every op, its fields, the rates and errors.
-- [sdk/python/README.md](../sdk/python/README.md), [sdk/js/README.md](../sdk/js/README.md):
+- [crates/tasks/script-helper/README.md](../crates/tasks/script-helper/README.md), [sdk/js/README.md](../../sdk/js/README.md):
   each SDK, its examples (`greet`, `follow`, `phrase`, `pomodoro`,
   `ci_light`) and its `FakeLamp` for your tests.
 - [skill-format.md](skill-format.md) and [skills.md](skills.md): the skill

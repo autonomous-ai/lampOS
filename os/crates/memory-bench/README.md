@@ -1,6 +1,6 @@
 # Memory benchmark implementation
 
-This crate is isolated from the product. See the [registered plan](../../docs/memory-bench.md)
+The `pai-memory-bench` package builds the standalone `lamp-memory-bench` program. See the [registered plan](../../docs/memory-bench.md)
 and [fixtures](../../fixtures/memory-bench). Recorded plumbing is never an
 accuracy score, and the partial current-product arm is never the full baseline.
 

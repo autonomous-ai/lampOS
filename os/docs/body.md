@@ -113,7 +113,7 @@ run on a lamp.
   marks which shoulder, elbow and pitch poses are safe, by the anti-tip rule and
   the CAD's parts not touching each other or the table (V1's masses, lamp-4ace's
   geometry, not measured on a lamp). Its plain-JSON maps and the guard that reads
-  them (`sdk/js/examples/twin/reach-map-4ace.json`, `reach-guard.js`, #7786) are
+  them (`crates/body/fixtures/reach-map-4ace.json`, `reach-guard.js`, #7786) are
   used by the try-it page only. The body itself still uses the fixed reach above.
 - The commanded pose moves at 50 counts a second at most (about 4 degrees a
   second). That is the speed the head was moved at when it was backed off the

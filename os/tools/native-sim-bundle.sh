@@ -25,8 +25,12 @@ cp "$repo/crates/update/openclaw/package.json" "$repo/crates/update/openclaw/pac
 cp "$repo/tools/native-agent/requirements.lock" "$work/$name/agent/"
 for sdk in python mcp; do
   mkdir "$work/$name/agent/sdk/$sdk"
-  cp -R "$repo/sdk/$sdk/pyproject.toml" "$repo/sdk/$sdk/README.md" "$repo/sdk/$sdk/LICENSE" "$repo/sdk/$sdk/src" "$work/$name/agent/sdk/$sdk/"
+  src="$repo/../sdk/$sdk"
+  cp -R "$src/pyproject.toml" "$src/README.md" "$src/src" "$work/$name/agent/sdk/$sdk/"
 done
+cp "$repo/../sdk/mcp/LICENSE" "$work/$name/agent/sdk/mcp/"
+cp "$repo/../sdk/python/setup.py" "$work/$name/agent/sdk/python/"
+cp -R "$repo/../sdk/apps/mirror/dist" "$work/$name/agent/sdk/python/mirror-dist"
 # The skills a lamp gets, as its update places them (no tests: the recorded inputs are 70 MB).
 "$bin/lamp-update" product-skills --skills "$repo/../skills" --out "$work/$name/builtin-skills"
 tar -C "$work" -czf "$out/$name.tar.gz" "$name"

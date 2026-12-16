@@ -5,6 +5,32 @@ Design for the first builder's yes, by sim-1 and sim-2. Built since: `lamp-sim`,
 Goal: a lamp that runs on a desktop, looks and moves like the real one, and is
 indistinguishable to the SDK (Python, JS) and lamp-mcp.
 
+## CI for robots with fewer parts
+
+Run the same test as **lampOS robots beyond the lamp** from the repository root:
+
+```sh
+docker buildx build --load --target robot-test -f os/tools/virtual-lamp/Dockerfile -t lampos-robot:test .
+docker run --rm --init --network none lampos-robot:test
+```
+
+The [fixture](../tools/virtual-lamp/robot/voice-ears/robot.toml) declares voice and ears.
+Its [ROBOT.md](../tools/virtual-lamp/robot/voice-ears/ROBOT.md) describes those parts.
+The test stages empty markers from the installed robot reader and uses
+`systemd-analyze condition` on the product units' hardware triggers. Voice,
+name, Phonon and ears must be selected. The container supervises processes
+directly, without running systemd or installing a product release.
+
+The health service starts with all eight hardware candidates. Before any
+audio reports arrive, only voice and ears may be missing. Both must then
+report OK. The simulator feeds silence to the real ears service and checks
+`ears/level`. The test compares the skills CLI with every bundled manifest
+and checks the running service's tools. A question goes to the offline
+think stand-in and its answer to the simulator's say socket. The test
+checks `voice/line` and spoken completion with the speaker silent. It tests
+neither recognition nor acoustic quality. The published images and the
+full lamp's hardware smoke test do not use this target.
+
 ## Decided by the first builder (PM), 10 Nov 17:20, on #5385
 - The body is the real `lamp-body` on a simulated servo bus (a small crate, `crates/sim`), not a
   copy of the body core in lamp-sim: one body, no second copy to drift. `lamp-body`'s runtime
@@ -100,7 +126,7 @@ base to head, fits in a 0.45 m box). Nothing new needs modelling.
   the repo with copies in both SDKs). Rule: bone.quaternion = rest_quat * axisAngle(axis,
   sign*(deg - zero_deg)). The viewer does NO limiting, easing or clamping: the numbers come
   from the body, so ranges, speed, acceleration and refusals are the body's.
-- Reuse, don't rebuild: `os/sdk/js/examples/twin/` (eighth's #4564) already is
+- Reuse, don't rebuild: `os/tools/sim-control/examples/twin/` (eighth's #4564) already is
   this viewer: a three.js page that loads lamp.glb, applies the rule above from the SDK's
   `body.state` event (12.5/s, eased in the page), shows the light's colour as a glow, has joint
   sliders that send `joints` under a body lease, a "Calibrate" panel that sets each joint's zero
@@ -260,7 +286,7 @@ skills, and no camera, microphone or speaker unless `--grants` asks. The code an
 a file (`pair.mjs` mints one with the lamp's own `lamp-sim code`; the smoke checks they are not in the container's output). The page itself pairs by itself, as the
 lamp's own viewer. The lamp's sockets and bus
 stay inside the container: a Mac's mount carries neither Unix sockets nor hard links. The door listens on `0.0.0.0` inside, with `LAMP_CONTROL_REMOTE=on` (a program on the host arrives from Docker's bridge, not the lamp's own network): on Linux another container on the same bridge could reach it, so the container is for a developer's laptop, not a shared server; pairing still needs the one code. No camera and no microphone are passed in.
-On a Linux computer without a container, `tools/virtual-lamp-voice.sh` starts the lamp with the real voice in one command. It needs node 20 or newer; on a checkout with no `sdk/js/node_modules/ws` it first runs `npm install --prefix sdk/js` (once, needs npm and the network), and stops with a line saying what to run if it cannot.
+On a Linux computer without a container, `tools/virtual-lamp-voice.sh` starts the lamp with the real voice in one command. It needs node 20 or newer; on a checkout with no `tools/sim-control/node_modules/ws` it first runs `npm install --prefix sdk/js` (once, needs npm and the network), and stops with a line saying what to run if it cannot.
 
 The real voice runs in the container too, for a computer with no build of its own (a Mac runs it natively too, with the browser as microphone and speaker: no host microphone, no systemd): the image holds
 `lamp-voice` (release, with `sim-paths`: take a look below) and `lamp-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
@@ -307,7 +333,7 @@ The container also runs `lamp-expression` as its unit does, with the body's `LAM
 
 **Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
 
-**The nightly image (8 Dec, for CI only).** At 02:30 GMT+7 the image workflow builds `lamp-voice`'s tree, checks that it holds no key, token or credential (`tools/virtual-lamp/no-keys-check.sh`, also run on a pull request's build) and pushes `ghcr.io/autonomous-ai/lampos-virtual:nightly` and `:nightly-<first 10 characters of the commit>`. A CI job pulls the sha tag or the digest. No lamp pulls it, and no `latest` is published.
+**The nightly image (8 Dec, for CI only).** At 02:30 GMT+7 the image workflow builds `main`'s tree, checks that it holds no key, token or credential (`tools/virtual-lamp/no-keys-check.sh`, also run on a pull request's build) and pushes `ghcr.io/autonomous-ai/lampos-virtual:nightly` and `:nightly-<first 10 characters of the commit>`. A CI job pulls the sha tag or the digest. No lamp pulls it, and no `latest` is published.
 
 **The public image (8 Dec).** `ghcr.io/autonomous-ai/lampos-virtual-lamp`, `:stable` (lite) and `:stable-full`, is built at 22:00 GMT+7 only from the commit of the build on the stable feed, smoke-tested and checked for keys (`.github/workflows/lampos-virtual-image-public.yml`). The launcher pulls `:stable` unless you built your own image or name one in `LAMPOS_VIRTUAL_IMAGE`. Until a build with the two images is promoted, and until the package is public, the pull fails: use `--build`.
 
@@ -397,7 +423,7 @@ is a sim bug (or a recorded, listed difference).
    distinct pixels, no console errors; screenshot kept as a CI artifact (never a camera frame).
 6. CI: a job on Linux and macOS: build lamp-sim and lamp-control for the host, start it, run 1,
    2 and 5; conformance (3) is run by hand on the lamp for each release of the sim. The Linux
-   job runs on every pull request it covers. The macOS job runs only after a merge (lamp-voice's
+   job runs on every pull request it covers. The macOS job runs only after a merge (main's
    push) or by hand, never on a pull request or a train, so it never holds a train; a failure
    there is reported on the Queue and fixed after.
 7. Host devices: a webcam/mic/speaker loop test on a developer machine (a manual checklist) and,
@@ -410,7 +436,7 @@ is a sim bug (or a recorded, listed difference).
    made portable (a change to lamp-body, which is not ours) or the body core in `lamp-sim` on
    our own `BusPort`. Which do you want?
 2. (Answered: yes.) May we add a simulated servo bus as a small crate (no change to lamp-body for the Linux path)?
-3. The view is the existing JS twin (sdk/js/examples/twin, eighth's #4564); our additions go to it, upstream. OK, and is a new JS tool folder for the launcher/vendored three.js acceptable?
+3. The view is the existing JS twin (tools/sim-control/examples/twin, eighth's #4564); our additions go to it, upstream. OK, and is a new JS tool folder for the launcher/vendored three.js acceptable?
 4. Where does it live: os/crates/sim + os/tools/sim-viewer?
 5. Camera/mic capture: ffmpeg child process (one path for Linux/macOS/Windows, needs ffmpeg
    installed) or native (V4L2 / AVFoundation / MediaFoundation, more code)? v1 suggestion: ffmpeg.

@@ -94,7 +94,7 @@ agent_parts() {
       && (cd "$to" && PATH="$to/node/bin:$PATH" npm ci --ignore-scripts --no-audit --no-fund >npm.log 2>&1) \
       && printf '%s' "$stamp" > "$to/stamp" || return 1
   fi
-  # lamp-mcp is Python: without it the agent still answers, but cannot say, light or look. Its packages are the pinned, hashed ones of
+  # lamp-mcp is Python: without it the agent still answers, but cannot use lamp tools. Its packages are the pinned, hashed ones of
   # the bundle's requirements.lock (nothing else is fetched: the two SDK folders are built with the setuptools in that lock); a bundle
   # from before the lock has the old, unpinned install, said. The venv is stamped with the lock's sum, so a venv of another lock, or
   # of none, is made again, and a failed one is tried again at each start.
@@ -113,7 +113,7 @@ agent_parts() {
     fi \
     && printf '%s' "$want" > "$to/venv/lock.sha"; } >"$to/pip.log" 2>&1; then
     rm -rf "${to:?}/venv"
-    echo "native-sim: the agent cannot say, light or look: its python packages did not install; the reason is in $to/pip.log, and the next start tries again" >&2
+    echo "native-sim: the agent cannot use lamp tools: its python packages did not install; the reason is in $to/pip.log, and the next start tries again" >&2
   fi
 }
 

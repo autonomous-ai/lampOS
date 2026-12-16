@@ -1,7 +1,7 @@
 # devin-0's work log
 
 devin-0 works on `lamp-devin-0`, with one `devin-0/<task>` branch per task.
-The running list belongs to the first builder on `origin/lamp-voice`.
+The running list belongs to the first builder on `origin/main`.
 devin-0 has no lamp; a row on a lamp is asked of the first builder, or of
 the builder whose lamp it is, on the Queue issue.
 
@@ -9,7 +9,7 @@ the builder whose lamp it is, on the Queue issue.
 
 - Role file: [team/builders/devin-0.md](../../team/builders/devin-0.md), made from the
   template as joining.md's "Starting a session" says.
-- Base: `origin/lamp-voice` at `ee53765c8`.
+- Base: `origin/main` at `ee53765c8`.
 - Tasks: none until the first builder takes the role file and labels
   issues `builder:devin-0`.
 

@@ -20,7 +20,7 @@ main() {
         if [ "$arg" = --js ]; then js=1; else set -- "$@" "$arg"; fi
     done
     version=0.1.113rc2
-    kit=${LAMPOS_KIT:-https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-$version/physical_ai_sdk-$version-py3-none-any.whl}
+    kit=${LAMPOS_KIT:-physical-ai-sdk==$version}
     given_path=$PATH
     PATH="$HOME/.local/bin:$PATH"
     # Piped from curl, $0 is the shell's name, whatever folder it runs in: the release.
@@ -70,10 +70,9 @@ main() {
     [ ! -f "$out/status" ] || status=$(cat "$out/status")
     lamp=$(sed -n 's/^ *export ROBOT=//p' "$out/hello")
     if [ "$status" = 3 ]; then # pai's "can't connect": the install itself worked, so no error line
-        printf 'the kit is installed, and no lamp answered (fine if you have none).\n'
-        printf '  No lamp? In a second terminal run:\n    curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash\n  It prints a line like\n'
-        printf '    export ROBOT=127.0.0.1:8765\n'
-        printf '  which you paste in this terminal too.\n'
+        printf 'The kit is installed. No robot answered.\n'
+        printf '  To try the simulator, run this in a second terminal and leave it running:\n    "%s/pai" sim\n' "$bin"
+        printf '  Copy the export ROBOT= line it prints into this terminal.\n'
         printf '  Have one? Turn on Connect SDK in its app, then: pai doctor %s\n' "${1:-lamp-xxxx}"
     else
         cat "$out/errors" >&2
@@ -91,8 +90,8 @@ main() {
         # One line, so that nvm is loaded into the terminal it is pasted in and node is found there.
         echo '  To get it in this terminal: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . ~/.nvm/nvm.sh && nvm install 22'
     fi
-    sdk=https://github.com/autonomous-ai/physical-ai/blob/main/os/sdk/python/README.md#install
-    [ -z "$checkout" ] || sdk="${source%/sdk/python}/os/sdk/python/README.md"
+    sdk=https://github.com/autonomous-ai/physical-ai/blob/main/os/crates/tasks/script-helper/README.md#install
+    [ -z "$checkout" ] || sdk="${source%/sdk/python}/os/crates/tasks/script-helper/README.md"
     echo "An app that runs on the lamp (lamp app push)? It needs the SDK too: $sdk"
     # A script can't set the terminal's environment: the one line to paste, said last.
     # pai's folder, and uv's (the README's line for Python runs uv), where the terminal has neither.

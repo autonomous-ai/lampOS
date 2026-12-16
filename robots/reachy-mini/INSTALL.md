@@ -18,7 +18,7 @@ updater can replace itself during installation. Do not use a Lamp-only build.
   2 GiB minimum, not the size of an arbitrary channel.
 - Prepare a trusted directory with arm64 `lamp-update`, `lamp-bus` and
   `wheels/`. On a matching arm64 Debian 13 build host, use
-  `python3 -m pip wheel -w wheels ./os/sdk/python reachy-mini==1.16.0 numpy scipy`
+  `python3 -m pip wheel -w wheels reachy-mini==1.16.0 numpy scipy`
   from the repository root. Keep this directory and the checkout protected
   from untrusted writes. Supply the release public key independently.
 - For recorded gestures, pre-populate the Hugging Face cache at

@@ -217,6 +217,8 @@ class Enum:
     deserialize: bool = False
     # A variant with fields: its wire value and its fields.
     variants: dict[str, list[Field]] = field(default_factory=dict)
+    # Explicit u8 discriminants for enums serialized as bytes, such as ServiceResult.
+    codes: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -476,6 +478,8 @@ class Rust:
             doc, attrs = doc_before(lines_all, line_of(m.start()))
             rule = serde_attr(attrs, "rename_all")
             tag = serde_attr(attrs, "tag")
+            as_byte = serde_attr(attrs, "into") == "u8" and "#[repr(u8)]" in attrs
+            codes = {}
             close = matching_brace(text, mask, m.end() - 1)
             body = text[m.end():close]
             body_mask = code_mask(body)
@@ -491,6 +495,10 @@ class Rust:
                         vdoc, vattrs = doc_before(lines, idx)
                         wire = serde_attr(vattrs, "rename") or renamed(vm.group(1), rule)
                         if not any(re.search(r"\bskip\b", a) for a in vattrs if "serde" in a):
+                            if as_byte:
+                                code = re.match(r"\w+\s*=\s*(\d+)\s*(?:,|$)", stripped)
+                                need(code, f"{name}::{wire} needs an explicit byte code")
+                                codes[wire] = int(code.group(1))
                             values.append((wire, vdoc))
                 for k, c in enumerate(line):
                     pos = offset + k
@@ -529,7 +537,7 @@ class Rust:
                     vfields.append(Field(serde_attr(fattrs, "rename") or fname, rust, fdoc, optional))
                 variants[wire] = vfields
             keep(Enum(name, doc, values, rel(path), tagged=tag, module=module,
-                      deserialize=deserializes(attrs), variants=variants), self.enums)
+                      deserialize=deserializes(attrs), variants=variants, codes=codes), self.enums)
             self.literals.update(v for v, _ in values)
         for m in re.finditer(r"impl (\w+)\s*\{", text):
             if not mask[m.start()]:
@@ -1257,6 +1265,8 @@ class Page:
             return "any JSON"
         found = self.rust.find(base, module)
         if isinstance(found, Enum):
+            if found.codes:
+                return "integer, " + ", ".join(f"`{code}` ({v})" for v, code in found.codes.items())
             values = [v for v, _ in found.values]
             if found.tagged:
                 return "object, see " + self.link(found)
@@ -1305,6 +1315,8 @@ class Page:
         if override is not None:
             return json.loads(json.dumps(override))
         if isinstance(found, Enum):
+            if found.codes:
+                return next(iter(found.codes.values()))
             if not found.values:
                 return "example"
             # The first value that needs nothing more, else the first.
@@ -1394,8 +1406,6 @@ class Page:
 # values their own code checks (a light's level, a colour's name). Each is
 # read back as its type with the rest, so one gone wrong stops the run.
 EXAMPLES_OF_TYPES: dict[str, object] = {
-    # ServiceResult serializes through u8 (service_call.rs).
-    "ServiceResult": 0,
     # A colour by its name and a level the ring has (arbitration.rs).
     "LightRequest": {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
@@ -1714,6 +1724,9 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
                     field["name"] = field["name"].strip("`")
             elif isinstance(obj, Enum) and obj.tagged:
                 lines += ["", page.tagged_text(obj)]
+            elif isinstance(obj, Enum) and obj.codes:
+                lines += ["", "The value is an integer, " + ", ".join(
+                    f"`{code}` ({v})" for v, code in obj.codes.items()) + "."]
             elif isinstance(obj, Enum):
                 lines += ["", f"The value is a string, one of: " + ", ".join(f"`{v}`" for v, _ in obj.values) + "."]
             elif topic == "camera/jpeg":
@@ -1780,7 +1793,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     check_examples(page.checks)
     services_md = render_services(services, catalog["services"])  # fills the catalog's services
     catalog_json = json.dumps(
-        {**catalog, "stays_on_the_lamp": len([t for t in topics if t in STAYS_HOME])},
+        {**catalog, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME])},
         ensure_ascii=False, separators=(",", ":"), sort_keys=True,
     ) + "\n"
     return {
@@ -2150,12 +2163,12 @@ def js_doc(text: str, indent: str = "  ") -> str:
 
 def render_api_js(catalog: dict) -> str:
     lines = [
-        "// Every topic and service by name, for an editor to complete: lampos-kit's `api`.",
+        "// Every topic and service by name, for an editor to complete: `api` from @autonomous-ai/physical-ai.",
         "//",
-        '//   import * as lamp from "lampos-kit";',
-        '//   await lamp.connect("lamp-xxxx.local");',
-        "//   console.log(await lamp.api.topics.room_presence.latest());",
-        '//   console.log(await lamp.api.services.voice_say.call({ text: "Hello" }));',
+        '//   import * as pai from "@autonomous-ai/physical-ai";',
+        '//   await pai.connect("lamp-xxxx.local");',
+        "//   console.log(await pai.api.topics.room_presence.latest());",
+        '//   console.log(await pai.api.services.voice_say.call({ text: "Hello" }));',
         "//",
         "// Made by sdk/reference/gen.py from the same sources as the reference; do not edit by hand.",
         "",
@@ -2240,6 +2253,8 @@ class TsTypes:
         self.named[name] = None  # a type that holds itself names itself
         if isinstance(obj, Struct):
             body = self.ts(obj.tuple_of, obj.module) if obj.tuple_of is not None else self.object(obj.fields, obj.module)
+        elif obj.codes:
+            body = " | ".join(map(str, obj.codes.values()))
         elif obj.tagged:
             body = " | ".join(
                 f"{{ {self.key(obj.tagged)}: {json.dumps(v)} }}"
@@ -2273,7 +2288,7 @@ class TsTypes:
 
     def render(self, catalog: dict) -> str:
         lines = [
-            "// The types of physical-ai's `api`: each topic's message as the lamp's Rust types have it, each",
+            "// Types for `api` from @autonomous-ai/physical-ai: each topic's message as the Rust types have it, each",
             "// service's request and (loosely: an example may be an excerpt) its answer.",
             "// Made by sdk/reference/gen.py from the same sources as the reference; do not edit by hand.",
             "",

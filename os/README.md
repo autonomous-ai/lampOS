@@ -1,30 +1,35 @@
-# lampOS
+# PhysicalAI operating system
 
-This Rust workspace runs the lamp's voice, vision, motion and lighting services.
-The services share observations and requests over the [bus](docs/bus.md).
-The workspace also includes the skill runtime, simulator and deployment tools.
-To build something for your lamp, start with the [developer guide](../sdk/README.md).
+`os/` is the Rust workspace for PhysicalAI’s operating system. Its services
+handle voice, vision, motion and lighting. They share observations and requests
+over the [bus](docs/bus.md). The workspace also includes the skill runtime,
+simulator and deployment tools.
+
+To build an app or skill for a robot, start with the [developer guide](../sdk/README.md).
 
 ## Repository layout
 
-| Path | What lives here |
+| Root folder | What you’ll find there |
 | --- | --- |
-| [`os/`](./) | The Rust workspace, runtime services, docs, SDK, tools and deployment files. |
-| [`sdk/`](../sdk/) and [`sdk/examples/`](../sdk/examples/) | Developer kit, guides and example projects. |
-| [`skills/`](../skills/) and [`sdk/skill-creator/`](../sdk/skill-creator/) | Bundled skills and authoring tools. |
-| [`models/`](../models/) and [`models/training/`](../models/training/) | Model files and training tools. |
-| [`team/builders/`](../team/builders/) | Builder roles. |
-| [`os/crates/station/production/`](../os/crates/station/production/) | Production station matrices. |
-| [`sdk/apps/lamp-school/`](../sdk/apps/lamp-school/) | The lamp school site. |
-| [`robots/`](../robots/) | Hardware files and instructions for each robot. |
-| [`team/goals/`](../team/goals/Goals.md) | Product goals and the measurements used to track them. |
-| [`robots/lamp/imager/`](../robots/lamp/imager/) | The Orange Pi image builder. See the [installation guide](docs/install.md). |
+| [`models/`](../models/) | Model files and [training tools](../models/training/). |
+| [`os/`](./) | The Rust workspace, runtime services, deployment tools and production tests. |
+| [`robots/`](../robots/) | Robot descriptions, hardware guides and the [lamp image builder](../robots/lamp/imager/). |
+| [`sdk/`](../sdk/README.md) | Developer tools, client libraries, [examples](../sdk/examples/) and the [skill creator](../sdk/skill-creator/). |
+| [`skills/`](../skills/) | Skills bundled with the operating system. |
+| [`team/`](../team/) | [Project goals](../team/goals/Goals.md) and [builder roles](../team/builders/). |
 
-The planned robot format requires two files per robot.
+Inside `os/`, [`Cargo.toml`](Cargo.toml) lists the workspace members.
+Start in [`crates/`](crates/) for Rust code or [`deploy/`](deploy/) for service
+units and settings. Build and test tools live in [`tools/`](tools/) and test
+data in [`fixtures/`](fixtures/). The [documentation](docs/) includes the
+[installation guide](docs/install.md) and architecture notes.
+The OS uses `os/sdk/` internally for compatibility. New projects start with
+the developer kit in [`sdk/`](../sdk/README.md) at the repository root.
 
-- `robots/<id>/robot.toml` lists the parts, devices and limits that programs use.
-- `robots/<id>/ROBOT.md` tells the brain who the robot is and how it behaves.
-  It points to `robot.toml` for hardware details.
+Each robot has two files in `robots/<id>/`.
+
+- `robot.toml` declares the parts, devices and limits the programs use.
+- `ROBOT.md` tells the brain what kind of robot it controls and how it behaves.
 
 Read the [architecture](docs/architecture.md) to follow a signal from
 sensing to action. The [brain guide](docs/brain.md) explains how the
@@ -48,9 +53,14 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-For a smaller first check, run `cargo test --locked -p pai-body --lib` from
-`os/`. macOS can run the portable tests. Linux ARM64 and real hardware
-are needed to verify device behavior.
+To build and test one package, run these commands from `os/`.
+
+```sh
+cargo build --locked -p pai-body
+cargo test --locked -p pai-body --lib
+```
+
+Run portable tests on macOS. Verify device behavior on Linux ARM64 hardware.
 
 The Linux Clippy workflow explicitly runs `cargo +1.96.0 fmt --all --check`
 before Clippy. Installing rustfmt or passing the ARM64 tests alone does not
@@ -58,22 +68,26 @@ establish that Linux formatting was checked.
 
 ## Current components
 
-| Crate | Responsibility |
-|---|---|
-| `lamp-turn-owner` | Immutable turn/output ownership, cancellation, privacy lineage, readiness and observation freshness. |
-| `lamp-ipc` | Private bounded Unix datagrams, shared monotonic timestamps and a separate-process control latency probe. |
-| `lamp-audio` | Pure Rust Sonora AEC3/noise processing in 10 ms blocks; privacy-checked Linux ALSA capture and guarded speaker output. |
-| `lamp-ring` | Fixed-size WS2812 encoding, bounded brightness and ownership-checked Linux SPI writes. |
-| `lamp-camera` | Bounded frame lifecycle, privacy, latest-frame delivery and Linux V4L2 backend; opt-in live context integrated, native teardown correction and physical qualification pending. |
-| `lamp-body` | Five-servo protocol, per-unit calibration, guarded motion core and Linux port; inactive in live interaction, with worker integration and physical qualification pending. |
-| `lamp-environment` | Typed latest sensor values, per-field freshness, partial readiness, faults and worker identity; I/O-free contract, drivers/integration pending. |
-| `lamp-sound-fixtures` | Fixed desk scenarios, cached voices/noise mixes and asset integrity checks. |
-| `lamp-gemini` | Bounded Gemini Live WebSocket transport, explicit activity, immutable response ownership and cancellation barriers. |
-| `lamp-voice` | Finite directed qualification with separate capture, speaker, physical privacy and provider processes, optional ring and camera workers; continuous service and complete failure isolation remain in progress. |
-| `lamp-observer` | Mac room recording and native microphone permission preflight; explicit cached iMac-speaker playback with delivery/failure evidence. |
-| `lamp-voice-eval` | Event-triggered conversation acceptance runner and evaluator: pre-registered scenarios, append-only attempt ledger, fake runtime, trace import and a prepared physical runner. See [voice evaluation](docs/voice-eval.md). |
-| `lamp-station` | A production test station's record of one run, passes included, and its verdict, from the lamp's self-test, the station's answers and the versioned coverage matrix (`os/crates/station/production/`). Runs on the station, never on a lamp. See [production testing](docs/production-testing.md). |
-| `lamp-peek` | The owner's [monitor](docs/peek.md) opens on the local network by one-time link from the app. Off by default. Its timeline includes words heard and said. |
+Cargo packages under `os/crates/` use `pai-`. For now, the programs a lamp
+runs keep their `lamp-` names. For example, `cargo build -p pai-voice`
+produces `target/debug/lamp-voice`.
+
+| Package | Responsibility |
+| --- | --- |
+| [`pai-turn-owner`](crates/turn-owner/) | Tracks which turn owns an output and when that permission expires or is cancelled. |
+| [`pai-ipc`](crates/ipc/) | Exchanges Unix datagrams between services and measures control latency. |
+| [`pai-audio`](crates/audio/) | Processes sound in 10 ms blocks, cancels echo and manages ALSA capture and playback. |
+| [`pai-ring`](crates/ring/) | Encodes frames for the light ring and checks brightness and ownership before SPI writes. |
+| [`pai-camera`](crates/camera/) | Captures V4L2 frames and controls access to the latest frame. |
+| [`pai-body`](crates/body/) | Applies calibration and motion limits to the lamp’s five servos. |
+| [`pai-environment`](crates/environment/) | Tracks the latest sensor values and indicates which readings are fresh. |
+| [`pai-sound-fixtures`](crates/sound-fixtures/) | Builds repeatable desk recordings from cached voices and noise mixes. |
+| [`pai-gemini`](crates/gemini/) | Exchanges audio and events with Gemini Live over a WebSocket. |
+| [`pai-voice`](crates/voice/) | Coordinates listening, replies, playback and interruptions. |
+| [`pai-observer`](crates/observer/) | Records room audio on a Mac and checks microphone access and speaker playback. |
+| [`pai-voice-eval`](crates/voice-eval/) | Runs [conversation evaluations](docs/voice-eval.md) and records each attempt. |
+| [`pai-station`](crates/station/) | Uses the [station matrices](crates/station/production/), self-test results and operator answers to produce a [production test verdict](docs/production-testing.md). |
+| [`pai-peek`](crates/peek/) | Shows the owner a local [timeline](docs/peek.md) of words heard and spoken. |
 
 See the [directed runtime](docs/live-runtime.md),
 [conversation/ring ownership](docs/ring-choreography.md),
@@ -86,6 +100,8 @@ end-to-end conversation, acoustic latency,
 addressee accuracy, physical privacy controls or motor safety.
 
 ## Reusable qualification tools
+
+Run these commands from `os/`.
 
 ```sh
 cargo run -p pai-sound-fixtures -- render .cache/acoustic .cache/render-first.json

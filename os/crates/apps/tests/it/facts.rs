@@ -98,16 +98,21 @@ fn the_door_list_matches_lamp_controls_own() {
 
 #[test]
 fn an_app_can_request_turns_but_never_report_with_or_without_net() {
+    let manifest: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tools/conversation-scorer/app.json"
+    ))
+    .unwrap();
+    let scorer = manifest["name"].as_str().unwrap();
     pai_skills::app_package::with_doctor_turns(true, || {
         for net in [false, true] {
-            let mut app = StubApp::good("lamp-doctor");
+            let mut app = StubApp::good(scorer);
             app.net = net;
             app.grants = vec!["turns".into(), "device".into()];
             assert_eq!(check(&app, Some(200)), Ok(()), "net {net}");
             app.grants.push("report".into());
             assert!(check(&app, Some(200)).is_err());
         }
-        let mut app = StubApp::good("lamp-doctor");
+        let mut app = StubApp::good(scorer);
         app.grants = vec!["turns".into(), "turns".into()];
         assert!(check(&app, Some(200)).is_err(), "turns twice");
         // Not this version's: they are refused until they are built.
@@ -116,7 +121,7 @@ fn an_app_can_request_turns_but_never_report_with_or_without_net() {
             assert!(check(&app, Some(200)).is_err(), "{later}");
         }
     });
-    let mut app = StubApp::good("lamp-doctor");
+    let mut app = StubApp::good(scorer);
     for grant in ["turns", "report"] {
         app.grants = vec![grant.into()];
         assert!(check(&app, Some(200)).is_err(), "{grant} unavailable");

@@ -16,7 +16,7 @@ pub const UNIT: &str = "lamp-sim";
 pub const FILE: &str = "reach-map.json";
 
 /// The map, version 2 (its `turn` tables too), as the try-it page ships it.
-const MAP: &str = include_str!("../../../sdk/js/examples/twin/reach-map-4ace-v2.json");
+const MAP: &str = include_str!("../../body/fixtures/reach-map-4ace-v2.json");
 
 /// lamp-4ace's counts the map is judged in: its folded shoulder and elbow and its head's home pitch (the same `frame.map`
 /// lamp-75c9's file has).

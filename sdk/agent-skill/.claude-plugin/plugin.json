@@ -1,0 +1,9 @@
+{
+  "name": "physical-ai",
+  "version": "1.0.0",
+  "description": "Program a robot through the pai bridge and test on a virtual lamp.",
+  "author": { "name": "Autonomous" },
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/autonomous-ai/physical-ai",
+  "skills": ["./"]
+}
