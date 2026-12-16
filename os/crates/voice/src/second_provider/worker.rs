@@ -4379,11 +4379,7 @@ pub fn serve(
         // Nothing the model writes after its "Let me look." is said before
         // the picture (`LAMP_LOOK_BEFORE_WORDS`, lamp-6baf's look run of
         // 4 Dec: 12 of 76 described a picture not yet taken).
-        if crate::look_first::on(
-            pai_env::var(crate::look_first::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        ) {
+        if crate::look_first::on(pai_env::var(crate::look_first::ENVIRONMENT).ok().as_deref()) {
             eprintln!(
                 "lamp-voice second: once an answer says it will look, nothing more of its round is said before the picture, and the round ends in the look (LAMP_LOOK_BEFORE_WORDS)"
             );

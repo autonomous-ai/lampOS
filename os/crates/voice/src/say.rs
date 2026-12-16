@@ -1641,8 +1641,7 @@ pub type TurnStartTaken = (
 /// workers are given the coordinator's [`SOCKET_ENVIRONMENT`] when it is an
 /// absolute path (`process.rs`), so they ask where it binds.
 pub fn socket_path() -> PathBuf {
-    pai_env::var_os(SOCKET_ENVIRONMENT)
-        .map_or_else(|| PathBuf::from(DEFAULT_SOCKET), PathBuf::from)
+    pai_env::var_os(SOCKET_ENVIRONMENT).map_or_else(|| PathBuf::from(DEFAULT_SOCKET), PathBuf::from)
 }
 
 /// One ask of `words` on the say socket at `socket`, as a client, from a
