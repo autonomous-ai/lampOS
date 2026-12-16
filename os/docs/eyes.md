@@ -2174,6 +2174,13 @@ goes.
   heartbeat; the journal counts waits refused, numbers only.
   `known_subscribe` is the socket's alone (`not_understood` on the bus),
   and `known_wait` the bus's alone (`not_understood` on the socket).
+- **A recording session's eyes serve it apart.** With
+  `PAI_EYES_WHO_SERVICE=eyes/eval_who` (the session's drop-in,
+  `tools/vision-session.sh`; `pai_msgs::known::EVAL_WHO_SERVICE`) the eyes
+  serve `eyes/eval_who` in place of `eyes/who`, as their who socket is then
+  the session's own, so no part asking the lamp's eyes who is known is told
+  a participant's name; any other value is refused at start
+  (`services::who_service`).
 - **Its cost**: a call is a datagram each way and one read of the
   caller's cgroup (`/proc/<pid>/cgroup`), against a connection, a line
   and the same read on the socket. The round trip on the Mac: owed below.

@@ -48,6 +48,15 @@ pub const KNOWN_SUBSCRIBE: &str = r#"{"known_subscribe":true}"#;
 pub const WHO_SERVICE: &str = "eyes/who";
 /// [`WHO_SERVICE`]'s type stem: `pai_msgs/EyesWhoRequest` and `...Reply`.
 pub const WHO_TYPE: &str = "pai_msgs/EyesWho";
+/// The eyes' who service while they record an identity session
+/// (`tools/vision-session.sh`, `docs/vision-eval.md`): served in place of
+/// [`WHO_SERVICE`], so no part that asks the lamp's own eyes who is known
+/// is told a participant's name, as the session's own who socket keeps
+/// them from the socket's callers.
+pub const EVAL_WHO_SERVICE: &str = "eyes/eval_who";
+/// Which of the two the eyes serve: unset is [`WHO_SERVICE`]; the session's
+/// drop-in gives [`EVAL_WHO_SERVICE`]; anything else is refused at start.
+pub const WHO_SERVICE_ENVIRONMENT: &str = "PAI_EYES_WHO_SERVICE";
 
 /// The wait for who is known on [`WHO_SERVICE`], the subscription's form on
 /// the bus: `{"known_wait":REV}` is answered [`KnownAnswer`] with its

@@ -30,7 +30,11 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<Option<Server>> {
         .then(|| {
             Server::bind_private(
                 &bus,
-                pai_msgs::known::WHO_SERVICE,
+                who_service(
+                    std::env::var(pai_msgs::known::WHO_SERVICE_ENVIRONMENT)
+                        .ok()
+                        .as_deref(),
+                )?,
                 pai_msgs::known::WHO_TYPE,
                 bus_out::SOURCE,
                 crate::who_callers::ASKERS,
@@ -54,6 +58,26 @@ pub fn start(permit: Arc<Permit>, who: bool) -> io::Result<Option<Server>> {
             }
         })?;
     Ok(identity)
+}
+
+/// The who service's name: the lamp's own (`eyes/who`) unless the
+/// environment names the session's (`eyes/eval_who`,
+/// `tools/vision-session.sh`); any other name is refused, so the eyes never
+/// serve the lamp's callers under a name they would not look for, nor a
+/// session's people under the lamp's.
+pub fn who_service(given: Option<&str>) -> io::Result<&'static str> {
+    use pai_msgs::known::{EVAL_WHO_SERVICE, WHO_SERVICE, WHO_SERVICE_ENVIRONMENT};
+    match given {
+        None => Ok(WHO_SERVICE),
+        Some(name) if name == WHO_SERVICE => Ok(WHO_SERVICE),
+        Some(name) if name == EVAL_WHO_SERVICE => Ok(EVAL_WHO_SERVICE),
+        Some(name) => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "{WHO_SERVICE_ENVIRONMENT}={name:?} is neither {WHO_SERVICE} nor {EVAL_WHO_SERVICE}"
+            ),
+        )),
+    }
 }
 
 fn permission(
@@ -299,6 +323,16 @@ mod tests {
         header.at_us -= 100;
         assert!(permission(&permit, &json!({"allowed":true}), &header, &now).is_err());
         assert!(!permit.wait(Duration::from_millis(30)));
+    }
+
+    #[test]
+    fn the_who_service_is_the_lamps_unless_a_session_names_its_own() {
+        assert_eq!(who_service(None).unwrap(), "eyes/who");
+        assert_eq!(who_service(Some("eyes/who")).unwrap(), "eyes/who");
+        assert_eq!(who_service(Some("eyes/eval_who")).unwrap(), "eyes/eval_who");
+        for wrong in ["", "eyes/permit", "eyes/eval-who", "eyes/who "] {
+            assert!(who_service(Some(wrong)).is_err(), "{wrong:?}");
+        }
     }
 
     /// The bus's `eyes/who`: the camera loop's handling of `{"who":true}`,
