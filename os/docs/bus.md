@@ -73,6 +73,22 @@ A publisher connects to each subscriber's socket once and sends on that
 connection. A file is removed only while its name is still the socket that
 was found, so a subscriber that has taken the name since keeps it.
 
+A publisher of a `latest` topic writes each value beside `latest`
+(`.latest.<boot>.new`, made new: never a file that was there, never through
+a link, mode 0660 whatever the umask) and renames it over `latest`, through
+the topic's folder's handle. It holds that handle from one message to the
+next, so a message opens no folder: each value used to open every folder
+from the root twice, three folders each time for `camera/image`. Each look
+at `subs/` (every 200 ms unless the `Bus` is told another) opens the topic's
+folder afresh from the root, one name at a time, and holds that one from
+then on. Another folder found at the name is held in place of the old one.
+Nothing there, or a link, lets the old one go, so a link at the topic's name
+is never gone through. A held folder that has been removed (the bus emptied)
+takes no file. The value then goes at once to the folder at the topic's name,
+which is made again if it isn't there. Between two looks, a folder moved away
+from its name and still there keeps the values, the same 200 ms a publisher
+goes on with the subscribers it knows.
+
 A publisher's entry in `pubs/` is a file whose time says when the
 publisher last showed that it was alive. It is empty unless the publisher
 has dropped a message for a subscriber (below). It is there from the publisher's
