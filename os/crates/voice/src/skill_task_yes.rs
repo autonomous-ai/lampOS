@@ -15,8 +15,8 @@
 //!   whether pai-control keeps a yes for exactly that ([`agreed_by`]).
 //! - **The yes covers exactly that, and pai-control keeps it.** The yes
 //!   is taken as a made skill's write yes is ([`crate::skill_write_yes`]:
-//!   said whole and uncut first, a later heard line, the echo held, the
-//!   route with the echo judge). The voice reads the skill on the lamp
+//!   said whole and uncut first, a later heard line on the
+//!   second route). The voice reads the skill on the lamp
 //!   again, and only while its folder still has the SHA-256 and the grants
 //!   said back does it ask pai-control to record the yes
 //!   (`{"task_yes_record": {"name", "sha256", "grants"}}` on its owner's
@@ -574,8 +574,7 @@ pub const QUIET_HOURS: &str = "the lamp's quiet hours: kept for later";
 pub const AGREED_ALREADY: &str = "its task is agreed already";
 /// Why not: no skill of that name has a `do.task` on the lamp.
 pub const NO_TASK: &str = "no skill of that name has a task on the lamp";
-/// Why a task's ask is refused on the Live route, which has no echo judge
-/// and so can't take a yes.
+/// Why a task's ask is refused on the Live route.
 pub const SECOND_ROUTE_ONLY: &str = "a task's yes is taken on the second route only";
 /// Why not: another skill's task ask is kept for its turn. The voice waits
 /// for one yes at a time, so a second ask said now would end the first's
@@ -705,8 +704,7 @@ pub struct Here {
     /// read-back and an app make's code are said).
     pub owner_sees_alone: bool,
     /// The owner asked for this skill by voice within
-    /// [`crate::told_when_asked::WITHIN_MS`], with
-    /// [`crate::told_when_asked::ENVIRONMENT`] on: its ask is said in the
+    /// [`crate::told_when_asked::WITHIN_MS`]. Its ask is said in the
     /// lamp's quiet hours too (#7180), every other guard as it is.
     pub asked_by_voice: bool,
 }
@@ -750,8 +748,7 @@ pub fn asked_aloud(
     }))?;
     if here.quiet_hours {
         eprintln!(
-            "pai-voice: a skill's task ask is said in the lamp's quiet hours: its owner asked for it by voice ({})",
-            crate::told_when_asked::ENVIRONMENT
+            "pai-voice: a skill's task ask is said in the lamp's quiet hours: its owner asked for it by voice"
         );
     }
     eprintln!(
@@ -780,7 +777,6 @@ pub fn asked_aloud_here(skill: &str) -> Result<String, String> {
             // the function the call named (lamp-ee17 on #8437, 24 Nov 05:4x:
             // a skill whose tool is not its name was refused in quiet hours).
             asked_by_voice: quiet_hours
-                && crate::told_when_asked::on()
                 && asked_by_voice_in(
                     Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
                     skill,
@@ -1061,22 +1057,20 @@ pub fn approve_by(manage: &Path, control: &Path, asks: &Asks) -> Result<Value, S
 }
 
 /// Whether the owner asked for `skill` by voice within
-/// [`crate::told_when_asked::WITHIN_MS`] (`PAI_TOLD_WHEN_ASKED`, on in the
-/// product): its run waits on this yes, so the yes runs it (#8415). The ask
+/// [`crate::told_when_asked::WITHIN_MS`]: its run waits on this yes, so the yes runs it (#8415). The ask
 /// is kept under the function the call named (`skill_named::function_of`):
 /// the skill's `tool` when the model called it by its tool, which is often
 /// not the skill's name (`sit-back`'s `wellbeing_nudges`; Thirteen's P2 on
 /// #8437), and under the skill's own name beside it
 /// (`told_when_asked::keep_asked`, #8475), so both are looked for.
 pub fn asked_aloud_now(skill: &str, tool: Option<&str>) -> bool {
-    crate::told_when_asked::on()
-        && asked_aloud_in(
-            Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
-            skill,
-            tool,
-            // The record's own clock, the boot clock (#8475).
-            pai_services::task_no_yes::boot_ms(),
-        )
+    asked_aloud_in(
+        Path::new(crate::told_when_asked::SPOKEN_ASKS_FILE),
+        skill,
+        tool,
+        // The record's own clock, the boot clock (#8475).
+        pai_services::task_no_yes::boot_ms(),
+    )
 }
 
 /// [`asked_aloud_now`] in the spoken asks kept at `path`, at `now_ms`.
@@ -1555,6 +1549,7 @@ mod tests {
         assert_eq!(early["error"], skill_write_yes::NOT_SAID_WHOLE);
         skill_write_yes::lamp_said(5, &line(&booth(false)));
         let mut kept = None;
+        crate::consent::exchange(5, 6, "Yes.");
         let told = skill_write_yes::approve(&id, 6, true, true, now, |asks| {
             kept = Some(asks.clone());
             Ok(json!({"approved": 1}))
@@ -1675,6 +1670,7 @@ mod tests {
         assert!(skill_write_yes::answer_awaited(11, now));
         assert!(skill_write_yes::approve_forced_now(now));
         let mut kept = None;
+        crate::consent::exchange(10, 11, "Yes.");
         let told = skill_write_yes::approve(&id, 11, true, true, now, |asks| {
             kept = Some(asks.clone());
             Ok(json!({"approved": 1}))
@@ -1699,6 +1695,7 @@ mod tests {
         assert!(!skill_write_yes::waits(&first));
         assert_eq!(quoted(&told), whole);
         skill_write_yes::lamp_said(22, &whole);
+        crate::consent::exchange(22, 23, "Yes.");
         let told =
             skill_write_yes::approve(&id, 23, true, true, now, |_| Ok(json!({"approved": 1})));
         assert_eq!(told["approved"], true, "{told}");
@@ -1733,7 +1730,7 @@ mod tests {
         assert_eq!(told["task_waits_for_yes"], true);
     }
 
-    /// Unheard, on a route with no echo judge, or not the owner's line,
+    /// Unheard, on the Live route, or not the owner's line,
     /// nothing waits; a name with no task falls through to the made
     /// skills' read-back.
     #[test]
@@ -2077,6 +2074,7 @@ mod tests {
         // The owner's yes: not refused, and it approves exactly this.
         assert!(crate::make_skill_local::not_owners_yes_refused(&id, || true).is_none());
         let mut approved = None;
+        crate::consent::exchange(5, 6, "Yes.");
         let told = skill_write_yes::approve(&id, 6, true, true, now, |asks| {
             approved = Some(asks.clone());
             Ok(json!({"approved": 1}))
@@ -2121,6 +2119,7 @@ mod tests {
         // yes is taken.
         skill_write_yes::lamp_said(5, &line(&booth(false)));
         assert!(skill_write_yes::waiting_note(6, now).unwrap().contains(&id));
+        crate::consent::exchange(5, 6, "Yes.");
         let told =
             skill_write_yes::approve(&id, 6, true, true, now, |_| Ok(json!({"approved": 1})));
         assert_eq!(told["approved"], true, "{told}");
@@ -2306,6 +2305,7 @@ mod tests {
         );
         // The first's yes: approved, the wait over.
         skill_write_yes::lamp_said(5, &line(&booth(false)));
+        crate::consent::exchange(5, 7, "Yes.");
         let approved = skill_write_yes::approve(&id, 7, true, true, now, |asks| {
             assert_eq!(asks.skill, "photo-booth");
             Ok(json!({"approved": 1}))

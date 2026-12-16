@@ -463,12 +463,6 @@ fn line(skill: &Tool) -> String {
     line.replace('\n', " ")
 }
 
-/// Whether `skill` takes neither a choice nor a yes-or-no: what a call
-/// with no arguments runs whole (`crate::skill_named`).
-pub(crate) fn takes_nothing(skill: &Tool) -> bool {
-    choice(skill).is_none() && flag(skill).is_none()
-}
-
 /// Whether `skill` is a `[stop]` function: its [`STOP_CHOICE`] says the
 /// [`STOP_WAYS`] first, then any `[stop.done]` ways (#7753's `just_drank`).
 fn is_stop(skill: &Tool) -> bool {
@@ -733,7 +727,7 @@ mod tests {
     /// #2826: a skill's answer through `use_skill` says the call already
     /// ran it, so the model does not call it again in the turn's next round;
     /// a refusal (pai-skills' "its run is under way") and an answer that is
-    /// not an object are left as they are. The function says so too.
+    /// not an object are left as they are. The tool also offers about.
     #[test]
     fn an_answer_through_use_skill_says_the_skill_already_ran() {
         let mut told = json!({"next": "Say one short, playful line that you are going to dance."});
@@ -757,7 +751,7 @@ mod tests {
         let tool = function(&installed()).unwrap();
         assert!(
             tool.description
-                .ends_with("don't call it again in this turn for the same ask unless its answer tells you to; a new ask in a later line is a call of its own."),
+                .contains("don't call it again in this turn for the same ask unless its answer tells you to; a new ask in a later line is a call of its own."),
             "{}",
             tool.description
         );

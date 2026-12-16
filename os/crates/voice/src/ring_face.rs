@@ -115,7 +115,7 @@ const LEVEL_GLOW: [(f32, f32); LEVELS as usize] = [
 ];
 /// The offline breath's warm amber (#830), also the restart guard's pulse
 /// on the asleep face (#7224, [`crate::ring_asleep::guard_pixels`]).
-pub const OFFLINE_TINT: [f32; 3] = [1.0, 0.55, 0.12];
+pub const OFFLINE_TINT: [f32; 3] = pai_expression::status::STATUS.offline;
 
 /// A light that is off still shows an ember, in amber: the ring at rest
 /// is also the sign that the lamp can hear, and that sign is not the
@@ -230,7 +230,7 @@ const EASE_US: f32 = 70_000.0;
 const LEVEL_RISE_US: f32 = 20_000.0;
 const LEVEL_FALL_US: f32 = 170_000.0;
 /// How long the face takes to close and open again after a turn it let go.
-const LET_GO_US: u64 = 900_000;
+const LET_GO_US: u64 = thinking::LET_GO_US;
 
 /// The eye's look follows the person this fast, so that it moves as an eye
 /// does and never jumps when a face comes, goes or is found again.
@@ -243,25 +243,7 @@ const GAZE_FULL: f32 = 0.22;
 /// Looking to one side, the far side of the eye dims by this much at most;
 /// the side toward the person keeps its light.
 const LOOK_DIM: f32 = 0.75;
-/// The strong eye ([`Face::eye_strong`]): it leans from a person this near
-/// the middle, fully at [`GAZE_FULL_STRONG`], and its far side dims by
-/// [`LOOK_DIM_STRONG`]. On lamp-4ace on 2026-10-15 the owner found the eye
-/// too subtle: the head turns to a face, so the face sits near the middle
-/// of the picture, inside [`GAZE_STRAIGHT`], and the eye rarely leant.
-const GAZE_STRAIGHT_STRONG: f32 = 0.03;
-const GAZE_FULL_STRONG: f32 = 0.14;
-const LOOK_DIM_STRONG: f32 = 0.9;
-/// The strong eye notices a person: when a face is seen after none for this
-/// long, the eye brightens at once by [`NOTICE_GAIN`] of its light, and
-/// settles back over [`NOTICE_US`], as eyes widen at someone who arrives.
-const NOTICE_AFTER_US: u64 = 3_000_000;
-const NOTICE_GAIN: f32 = 0.35;
-const NOTICE_US: f32 = 300_000.0;
-/// A blink at rest: this long, this far down, and the next one this many
-/// microseconds later, from the first to the first plus the second, so
-/// that blinks never come as a clock's would.
-const BLINK_US: u64 = 150_000;
-const BLINK_LOW: f32 = 0.25;
+include!("../../skills/src/reflex/eye.rs");
 /// The countdown of a hand kept on the head (#711): from the stroke at one
 /// second to sleep at three, as Controls counts them, the face dims to this
 /// share of itself, slowly enough to be seen as a countdown.
@@ -300,7 +282,6 @@ const FADE_EASES: f32 = 4.0;
 /// (not measured on a lamp, `docs/ring-choreography.md`). Speech that begins
 /// in it is a turn, whose own listening face goes on from there.
 pub const TAP_LISTENS_US: u64 = crate::attention::TAPPED_BEFORE_US;
-const BLINK_EVERY_US: (u64, u64) = (7_000_000, 9_000_000);
 
 /// One face. It keeps what is on the ring now, so that a change of mood, or
 /// a resting frame after a spoken one, eases from one look into the other.
@@ -319,7 +300,7 @@ pub struct Face {
     /// toward the person, and at rest it blinks now and then.
     eye: bool,
     /// The strong eye, with the eye only: it leans sooner and further, and
-    /// notices a person who arrives (`PAI_RING_EYE=strong`).
+    /// notices a person who arrives.
     strong: bool,
     /// When a face was last seen, and when the eye last noticed one.
     seen_us: Option<u64>,
@@ -564,33 +545,6 @@ impl Face {
         self.toward = at;
     }
 
-    /// How open the eye is at rest now: 1, or [`BLINK_LOW`] during a blink.
-    fn blink(&mut self, mood: Mood, now_us: u64) -> f32 {
-        if mood != Mood::Resting {
-            self.next_blink_us = None;
-            return 1.0;
-        }
-        let pace = self.breath.map_or(1.0, |(_, pace)| pace);
-        let spacing = |count: u64| {
-            let spread = (count.wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40)
-                % BLINK_EVERY_US.1;
-            // At a pace, blinks come as much sooner or later.
-            ((BLINK_EVERY_US.0 + spread) as f32 / pace) as u64
-        };
-        let next = *self
-            .next_blink_us
-            .get_or_insert_with(|| now_us + spacing(self.blinks));
-        if now_us < next {
-            1.0
-        } else if now_us - next < BLINK_US {
-            BLINK_LOW
-        } else {
-            self.blinks += 1;
-            self.next_blink_us = Some(now_us + spacing(self.blinks));
-            1.0
-        }
-    }
-
     /// Set the lamp's own light. The ring eases into it like any other
     /// change of face.
     pub fn light(&mut self, lit: Lit) {
@@ -701,15 +655,7 @@ impl Face {
             .let_go_us
             .map(|at| now_us.saturating_sub(at))
             .filter(|since| mood == Mood::Resting && *since < LET_GO_US);
-        let open = since_let_go.map_or(1.0, |since| {
-            // Closed by a fifth of the way through, open again by the end.
-            let through = since as f32 / LET_GO_US as f32;
-            if through < 0.2 {
-                1.0 - through / 0.2
-            } else {
-                (through - 0.2) / 0.8
-            }
-        });
+        let open = since_let_go.map_or(1.0, thinking::open);
         // The eye: a look eased toward the person, as an angle around the
         // ring and how far it leans, and a blink at rest.
         let (look_to, blink) = if self.eye {
@@ -1036,12 +982,7 @@ fn look(
             let breath = wave(seconds, 2.5, 0.0, 0.0);
             (OFFLINE_TINT, 0.04 + 0.10 * breath)
         }
-        Mood::Thinking => {
-            // An amber point circling the ring with a fading tail behind it.
-            let head = TAU * (seconds / 1.15).fract();
-            let behind = (head - angle).rem_euclid(TAU);
-            ([1.0, 0.52, 0.04], 0.14 + 0.80 * (-behind / 0.75).exp())
-        }
+        Mood::Thinking => thinking::pixel(seconds, angle),
         Mood::Speaking => {
             // Warm, and as bright as the lamp's own voice is loud, with a
             // slow two-lobed turn so that it is never a flat disc.
@@ -2542,3 +2483,6 @@ mod tests {
         given.map(|[r, g, b]| Rgb::new(r, g, b))
     }
 }
+
+#[path = "../../skills/src/reflex/thinking.rs"]
+mod thinking;

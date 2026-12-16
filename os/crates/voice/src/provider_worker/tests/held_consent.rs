@@ -1,15 +1,4 @@
-//! A call that withdraws consent is done though its line's answer is held
-//! (the first builder on #1722, 16:44; #1683): through the worker's own
-//! loop against the scripted service, with the lamp speaking when spoken
-//! to (`PAI_SPOKEN_TO=on`), a line nobody said to the lamp whose model
-//! calls `reports_stop` stops the reports, on a bus of the test's own, and
-//! none of its sound is played; a light or volume call on the same held
-//! line is still answered and not run; and a line said to the lamp stops
-//! them and is answered aloud, as before. A held stop is kept by
-//! `pai-cloud` as held, the room is not told the line was answered, the
-//! journal says it was done, and nothing of it is said unasked; asked
-//! about reports, the model is told who stopped them and when (Third's
-//! read of #1880, the first builder on #1722, 18:44).
+//! Only an admitted request may change report consent.
 use super::policy_holds::Desk;
 use super::*;
 use crate::provider_worker::seen_in_tests;
@@ -114,14 +103,13 @@ fn cloud(
 /// What came of a line heard as `text` whose answer calls `function`: what
 /// the service was answered, the asks `pai-cloud` took, what the
 /// executive was asked, whether any of the line's sound was played, the
-/// line's request and its call's id, and what else the service was sent
+/// call's id, and what else the service was sent
 /// after the call's answer.
 struct Came {
     answer: serde_json::Value,
     asks: Vec<ReportsRequest>,
     executive: Vec<serde_json::Value>,
     played: bool,
-    request: u64,
     id: String,
     later: Vec<serde_json::Value>,
 }
@@ -182,7 +170,6 @@ async fn line_with(
         asks: asks.try_iter().collect(),
         executive: desk.asked.try_iter().collect(),
         played,
-        request,
         id,
         later,
     }
@@ -204,48 +191,13 @@ impl Came {
     }
 }
 
-/// "Lamp, stop sending reports." held as not the lamp's (#1796's spoken
-/// stop on lamp-06c1): the stop is asked of `pai-cloud` on the bus as
-/// `{"share": false}` and the model is told it is done, while the answer
-/// stays held: none of its sound is played.
 #[tokio::test]
-async fn a_held_lines_reports_stop_is_done_and_its_answer_stays_held() {
+async fn a_held_line_cannot_change_report_consent() {
     let _one = ONE_AT_A_TIME.lock().await;
     let came = line("hcs1", NOT_TO_THE_LAMP, crate::reports_stop::NAME, true).await;
-    assert_eq!(
-        came.answer,
-        came.response(
-            crate::reports_stop::NAME,
-            json!({"ok": true, "say": crate::reports_stop::STOPPED})
-        )
-    );
-    // Asked as held, for `pai-cloud` to keep it so (#1880).
-    assert_eq!(
-        came.asks,
-        [ReportsRequest {
-            share: false,
-            held: true
-        }]
-    );
-    assert!(!came.played, "the held answer was played");
-    assert!(came.executive.is_empty());
-    // The room is not told the line was answered: the held run is not the
-    // lamp answering (Third's read of #1880).
-    assert!(
-        !seen_in_tests::was_told_answered(&came.id),
-        "the room was told a held line was answered"
-    );
-    // The journal says it was done, and only that.
-    assert_eq!(
-        seen_in_tests::held_done_lines(&came.id),
-        [format!(
-            "request {}: reports_stop done though the answer was held (consent withdrawn)",
-            came.request
-        )]
-    );
-    // Nothing of it is said unasked: nothing about reports goes to the
-    // service after the call's answer.
-    assert!(!came.told_of_reports_later(), "{:?}", came.later);
+    assert!(came.asks.is_empty());
+    assert!(!came.played);
+    assert!(!came.told_of_reports_later());
 }
 
 /// Every other call on a held line stays held as before: a light or a
@@ -265,19 +217,6 @@ async fn a_held_lines_other_calls_are_still_not_done() {
         assert!(came.executive.is_empty(), "{function} was run");
         assert!(came.asks.is_empty(), "{function}");
         assert!(!came.played, "{function}");
-    }
-    assert_eq!(
-        crate::attention::DONE_THOUGH_HELD,
-        [crate::reports_stop::NAME]
-    );
-    for function in [
-        "reports_start",
-        "light_on",
-        "volume_up",
-        "remember",
-        "use_skill",
-    ] {
-        assert!(!crate::attention::done_though_held(function), "{function}");
     }
 }
 
@@ -300,45 +239,8 @@ async fn an_unheld_reports_stop_is_done_and_answered_as_before() {
     // Done and heard: the room is told it was answered, and the journal
     // has no held line for it.
     assert!(seen_in_tests::was_told_answered(&came.id));
-    assert!(seen_in_tests::held_done_lines(&came.id).is_empty());
+
     let came = line("hcs5", NOT_TO_THE_LAMP, crate::reports_stop::NAME, false).await;
     assert!(came.asks.is_empty());
     assert!(!came.played);
-}
-
-/// The first builder on #1722, 18:44: asked about reports after a held
-/// stop, the model is told that someone asked the lamp to stop them, when,
-/// and that they are turned back on in the app; and its answer, said to
-/// the lamp, is played.
-#[tokio::test]
-async fn asked_about_reports_after_a_held_stop_it_says_who_and_when() {
-    let _one = ONE_AT_A_TIME.lock().await;
-    let stopped = ReportsState {
-        share: false,
-        queued: 1,
-        by: Some(ReportsBy::Voice),
-        held: true,
-        at_s: Some(wall_s() - 120),
-    };
-    let came = line_with(
-        "hcs6",
-        "Hey Lamp, are you sending reports?",
-        crate::reports_stop::STATE_NAME,
-        true,
-        stopped,
-    )
-    .await;
-    let told = &came.answer["toolResponse"]["functionResponses"][0]["response"];
-    assert_eq!(told["sending"], false, "{told}");
-    let say = told["say"].as_str().unwrap();
-    assert!(say.contains("Someone asked me to stop them at "), "{say}");
-    assert!(say.contains("today") || say.contains("yesterday"), "{say}");
-    assert!(
-        say.ends_with("They can be turned back on in the app."),
-        "{say}"
-    );
-    // A lookup: nothing asked of `pai-cloud`, nothing done.
-    assert!(came.asks.is_empty());
-    assert!(came.played);
-    assert!(!seen_in_tests::was_told_answered(&came.id));
 }

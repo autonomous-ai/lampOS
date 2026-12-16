@@ -1596,3 +1596,14 @@ Nine's, for the first builder (#3504, 12:24):
 4. The script runtime of phase 3: WASM or QuickJS.
 
 The [developer kit product lifecycle](developer-kit-product.md) describes the shared developer setting, updater level 14 and failure recovery.
+
+### Reset pinhole feedback (#10529)
+
+Controls publishes the qualified pinhole phase as `reset_phase` on the reset
+source in `controls/touch_state`. The reader and release handler share
+`pai_msgs::reset_phase`. The phase advances only on an acquired sample.
+The Expression status table selects white from 1 s until 4 s, red from
+4 s until 4.5 s, dark until 5 s, then steady red. Releasing during the
+4–5 s gap triggers neither setup nor reset. A missing phase, an unarmed
+contact or an expired report cannot light the pinhole cue. The ring never
+advances this phase on its own clock.

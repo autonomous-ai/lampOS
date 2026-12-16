@@ -427,7 +427,7 @@ See [the bus contract](bus.md#optional-schedule-topic-third-2026-10-14).
 
 `crates/msgs/src/speaker_state.rs` defines the optional bus type below.
 `speaker_state_topics()` and `declaration_of()` find it; `first_topics()` is
-unchanged. Actions publishes it only with exact `PAI_REQUESTED_AUDIO=on`.
+unchanged. Actions publishes it with a bus and host boot clock.
 
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|

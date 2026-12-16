@@ -7,22 +7,10 @@ use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// The switch for the ways a person asks to turn the lamp off (#3697,
-/// `docs/shutdown.md`): `on` exactly; off unless set. Read by Controls (the
-/// primary button's hold), Voice's ring worker (the warning while held),
-/// pai-cloud (the app's turn off) and `pai-setup watch-reset` (which
-/// starts the shutdown).
-pub const SHUTDOWN_SWITCH: &str = "PAI_SHUTDOWN";
-/// The primary button released after this long asks to turn the lamp off,
-/// with [`SHUTDOWN_SWITCH`] on (V1's shutdown hold, HAL-5.7).
+/// Minimum hold before releasing the primary button asks to turn off.
 pub const SHUTDOWN_HOLD_US: u64 = 5_000_000;
 /// Released after this long, the shutdown is cancelled: nothing is asked.
 pub const SHUTDOWN_HOLD_MOST_US: u64 = 15_000_000;
-
-/// Whether [`SHUTDOWN_SWITCH`] is on in this process's environment.
-pub fn shutdown_switched_on() -> bool {
-    pai_env::var(SHUTDOWN_SWITCH).as_deref() == Ok("on")
-}
 
 /// Whether a primary-button hold of `held_us` asks to turn the lamp off:
 /// from [`SHUTDOWN_HOLD_US`] to [`SHUTDOWN_HOLD_MOST_US`], both included.

@@ -3,7 +3,7 @@
 //! counts one way and the other through `expression/body`, the way
 //! Expression asks, and `body/joint_states` is watched for the body's goal
 //! to move, the joint to follow it and to come back. `pai-body` takes such
-//! a move at rest under `--rest-glance` and cuts it to 50 counts of pitch
+//! a move at rest and cuts it to 50 counts of pitch
 //! and 25 of roll; it never moves the base or the arm for it, and neither
 //! does this check: those three are only read (`listen::joint`).
 //!
@@ -369,7 +369,7 @@ pub fn judge(tried: &[Tried], interrupted: Option<&str>) -> PartResult {
         return PartResult::new(
             PART,
             Verdict::NotChecked,
-            "the body took no move: it runs without PAI_EXPRESSION_BODY=on, or with --rest-glance off",
+            "the body took no move: it runs without PAI_EXPRESSION_BODY=on, or in factory mode",
         );
     }
     // An axis the body moved under `FITTED_FROM` either way isn't fitted

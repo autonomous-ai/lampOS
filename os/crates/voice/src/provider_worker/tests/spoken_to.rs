@@ -20,7 +20,6 @@ fn options(
 ) -> Options {
     Options {
         reporting: Reporting::Typed,
-        holding_answer: false,
         tools,
         attention: Some(room),
         sounds_checked: false,

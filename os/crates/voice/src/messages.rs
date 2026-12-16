@@ -392,6 +392,7 @@ pub(crate) async fn serve_with(
                 continue;
             }
             let request = chats.next_request(text.session_id.as_deref().unwrap_or_default());
+            crate::consent::typed(request, &text.text);
             answer(
                 &model,
                 &system,
@@ -519,8 +520,16 @@ pub async fn answer(
             // "yes" typed in the same chat (`agent_tasks::may_confirm`).
             // A forget runs only when the typed text asks for it, as a
             // spoken turn's words must (the reviewer's P3 on #2317).
-            let result = if crate::remember::is_forget(&call.name)
-                && !crate::remember::forget_unguarded()
+            let result = if call.name == crate::remember::REMEMBER
+                && !crate::speaker_memory::requested(Some(&text.text))
+            {
+                serde_json::json!({"remembered":false,"error":"Save only on an explicit request."})
+            } else if matches!(
+                call.name.as_str(),
+                crate::remember::FORGET | crate::remember::FORGET_EVERYTHING
+            ) {
+                serde_json::json!({"error":"Confirm the memory at the lamp before forgetting."})
+            } else if crate::remember::is_forget(&call.name)
                 && !crate::remember::asks_to_forget(&text.text)
             {
                 serde_json::json!({"error": crate::remember::NOT_ASKED_TO_FORGET})

@@ -25,6 +25,7 @@ READ_DOCS = {
     "os/docs/install.md",
     "os/docs/memory.md",
     "os/docs/msgs.md",
+    "os/docs/rules.md",
     "os/docs/setup.md",
     "os/docs/skill-format.md",
     "os/docs/skills.md",

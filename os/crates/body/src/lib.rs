@@ -20,6 +20,7 @@ pub mod ask;
 pub mod body;
 #[cfg(any(unix, test))]
 pub mod bus_out;
+pub use pai_skills_reflexes as reflexes;
 pub mod energy_in;
 #[cfg(any(unix, test))]
 pub mod exit_report;

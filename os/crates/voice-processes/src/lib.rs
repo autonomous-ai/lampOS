@@ -39,6 +39,10 @@ pub enum Command {
     /// Which function DeepSeek calls for each light-and-volume follow-up
     /// line (`pai-voice probe-tools`, #1712): counts only, run by hand.
     ProbeTools,
+    /// Virtual-lamp tool choices and failed-tool answers in a private file.
+    ProbeToolUse,
+    /// Print the tool probe's simulated action declarations.
+    ProbeToolCatalog,
     /// Which function DeepSeek calls first for a question about a reminder
     /// (`pai-voice probe-reminders`, #4527): counts only, run by hand.
     ProbeReminders,
@@ -48,7 +52,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 17] = [
+    pub const ALL: [Command; 19] = [
         Command::Serve,
         Command::Directed,
         Command::DirectedFixture,
@@ -64,6 +68,8 @@ impl Command {
         Command::ProbeCascade,
         Command::ProbeCache,
         Command::ProbeTools,
+        Command::ProbeToolUse,
+        Command::ProbeToolCatalog,
         Command::ProbeReminders,
         Command::ProbeCutIn,
     ];
@@ -85,6 +91,8 @@ impl Command {
             Command::ProbeCascade => "probe-cascade",
             Command::ProbeCache => "probe-cache",
             Command::ProbeTools => "probe-tools",
+            Command::ProbeToolUse => "probe-tool-use",
+            Command::ProbeToolCatalog => "probe-tool-catalog",
             Command::ProbeReminders => "probe-reminders",
             Command::ProbeCutIn => "probe-cut-in",
         }

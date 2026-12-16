@@ -81,7 +81,7 @@ pub struct Around {
     pub paused: bool,
     /// A hand's sleep (`voice/mute`, #1362).
     pub asleep: bool,
-    /// Let go under load or by a hand (`--limp`): its
+    /// Let go under load or by a hand: its
     /// torque off, the body can't be moved (the reviewer-lead on #3791).
     pub slumped: bool,
 }

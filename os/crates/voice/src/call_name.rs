@@ -110,6 +110,38 @@ pub(crate) fn without_call(text: &str) -> &str {
     robot().and_then(|r| r.after_call(text)).unwrap_or(text)
 }
 
+/// Setup matches whole words after normalizing case and punctuation.
+fn plain(text: &str) -> String {
+    let words: Vec<String> = text
+        .to_lowercase()
+        .replace(['\u{2019}', '`'], "'")
+        .split(|c: char| c.is_whitespace() || (c.is_ascii_punctuation() && c != '\''))
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect();
+    words.join(" ")
+}
+
+pub(crate) fn practice_call(text: &str) -> bool {
+    match robot() {
+        Some(robot) => robot.after_call(text).is_some_and(str::is_empty),
+        None => plain(text) == "hey lamp",
+    }
+}
+
+/// Match the configured address before normalization so compound names
+/// stay intact. Lamp keeps its original normalized setup greeting.
+pub(crate) fn setup_words(text: &str) -> String {
+    if robot().is_some() {
+        return plain(without_call(text));
+    }
+    let words = plain(text);
+    words
+        .strip_prefix("hey lamp ")
+        .map(str::to_owned)
+        .unwrap_or(words)
+}
+
 #[cfg(test)]
 pub(crate) fn reachy() {
     configure(Some(
@@ -201,11 +233,34 @@ name = "Autonomous Lamp"
             assert!(note.contains("Reachy Mini"));
             assert!(!note.contains("Lamp"));
         }
-        assert!(crate::look_asked::asks_to_look(
-            "Hey Reachy Mini, what is this?"
-        ));
+        assert_eq!(
+            without_call("Hey Reachy Mini, what is this?"),
+            "what is this?"
+        );
         assert!(crate::not_speech::short_word("Hello Reachy Mini!"));
         assert!(!crate::not_speech::short_word("Hey Lamp"));
+    }
+
+    #[test]
+    fn a_robot_call_leaves_the_command_for_the_shared_owners() {
+        reachy();
+        let agrees = |line| crate::consent::plain_answer(line, crate::consent::YES_SAID, &[], &[]);
+        assert!(agrees("Hey Reachy Mini, yes, remove it."));
+        assert!(!agrees("Hey Reachy Mini"));
+        assert!(!agrees("Hey Lamp, yes, remove it."));
+        assert!(!agrees("Hey Reachy Mini, remove it?"));
+        assert_eq!(
+            crate::barge_in::interrupt(
+                "Hey Reachy Mini, stop telling the story.",
+                true,
+                false,
+                true,
+                false,
+                || false,
+                || false,
+            ),
+            Some(false)
+        );
     }
 
     #[test]

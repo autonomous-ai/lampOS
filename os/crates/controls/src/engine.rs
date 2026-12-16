@@ -128,7 +128,7 @@ impl Button {
         self.last_release_edge = Some(at_us);
         let pressed = pressed?;
         let held = at_us - pressed;
-        if held >= MUTE_HOLD_US {
+        if crate::gesture::released(held) != crate::gesture::Gesture::Tap {
             self.clicks = 0;
             self.last_click_release = None;
             return Some((Gesture::LongPress, held));
@@ -264,19 +264,10 @@ pub struct Engine {
     event_sequence: u64,
     state_sequence: u64,
     rejected_inputs: u64,
-    /// [`Self::set_shutdown`].
-    shutdown: bool,
     action_evidence: pai_ipc::action_evidence::Reporter,
 }
 
 impl Engine {
-    /// With the shutdown switch on (#3697), a button held 5 s or more asks
-    /// for no mute here: in touch mode that hold is the touch path's
-    /// shutdown ([`crate::touch::TouchEngine::set_shutdown`]).
-    pub fn set_shutdown(&mut self, on: bool) {
-        self.shutdown = on;
-    }
-
     pub fn new(
         config: Config,
         clock_id: impl Into<String>,
@@ -314,7 +305,6 @@ impl Engine {
             event_sequence: 0,
             state_sequence: 0,
             rejected_inputs: 0,
-            shutdown: false,
             action_evidence: Default::default(),
         })
     }
@@ -502,12 +492,7 @@ impl Engine {
                 .unwrap()
                 .active;
             if let Some((gesture, duration_us)) = self.buttons[index].observe(active, at_us) {
-                // With the shutdown switch on, a hold of 5 s or more is the
-                // touch path's shutdown (or its cancel), never this mute.
-                if self.shutdown
-                    && gesture == Gesture::LongPress
-                    && duration_us >= pai_msgs::SHUTDOWN_HOLD_US
-                {
+                if crate::gesture::released(duration_us) == crate::gesture::Gesture::LongHold {
                     continue;
                 }
                 let name = name.clone();

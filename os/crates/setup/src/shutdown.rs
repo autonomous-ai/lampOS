@@ -30,17 +30,6 @@ pub use pai_msgs::GOING_TO_SLEEP;
 /// or has not said it by then is said, and the shutdown goes on.
 pub const SAY_WITHIN: Duration = Duration::from_secs(10);
 
-/// The product switch for the ways a person asks (the app, a long press,
-/// a spoken yes), which later changes add. Off unless `on`. The runner
-/// itself, `pai-setup shutdown-now`, is not behind it: it is only ever
-/// started by one of those, or by hand.
-pub const SWITCH: &str = pai_msgs::SHUTDOWN_SWITCH;
-
-/// Whether [`SWITCH`] is on.
-pub fn switched_on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
 /// How the lamp's parts are stopped: as the reset's plan stops them, each
 /// part named and each read back stopped ([`crate::reset::stop_and_wait`]).
 /// Stopped on its own before the rest (#3697): the voice reads the privacy
@@ -968,13 +957,5 @@ mod tests {
         assert!(started.elapsed() >= Duration::from_millis(300));
         drop(held);
         let _ = std::fs::remove_dir_all(folder);
-    }
-
-    #[test]
-    fn the_switch_is_on_only_when_said_on() {
-        assert!(switched_on(Some("on")));
-        for value in [None, Some(""), Some("off"), Some("1"), Some("ON")] {
-            assert!(!switched_on(value));
-        }
     }
 }

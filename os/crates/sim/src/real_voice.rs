@@ -185,9 +185,7 @@ pub fn same_voice_model(bin: &Path, models: &Path) -> Result<PathBuf, String> {
 /// The program the voice starts beside itself (`pai-voice`'s `same_voice::EXECUTABLE`; pai-sim does not link the voice).
 pub const SAME_VOICE_PROGRAM: &str = "pai-same-voice";
 
-/// What the voice is set to for the check: the three the product's pai-voice.service sets for the check
-/// (`PAI_SAME_VOICE_MODEL`, `PAI_SAME_VOICE_FOR=services`, and `PAI_JOIN_SAME_VOICE=on`, which joins one person's cut words). The
-/// prints it makes stay in the voice's memory and are never written.
+/// Match the product's voice model and its scope for linked services.
 pub fn same_voice_environment(model: &Path) -> Vec<(String, String)> {
     vec![
         (
@@ -195,7 +193,6 @@ pub fn same_voice_environment(model: &Path) -> Vec<(String, String)> {
             model.display().to_string(),
         ),
         ("PAI_SAME_VOICE_FOR".to_owned(), "services".to_owned()),
-        ("PAI_JOIN_SAME_VOICE".to_owned(), "on".to_owned()),
     ]
 }
 
@@ -552,7 +549,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_RULES", "on"),
     ("PAI_MEMORY_DAYS", "on"),
     ("PAI_MEMORY_PERSONAL_NEEDS_FACE", "on"),
-    ("PAI_MEMORY_KEEP_ASKED", "on"),
     ("PAI_MEMORY_OBSERVE", "on"),
     ("PAI_MEMORY_EVENTS", "on"),
     ("PAI_MEMORY_THREADS", "on"),
@@ -620,8 +616,7 @@ pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
 /// sign-in or status, and `PAI_TASK_NEWS`), the same values, for a virtual lamp whose real pai-tasks serves `DIR/tasks` (`--tasks-outside`). `PAI_TASKS_DIR` (the
 /// folder of pai-tasks' sockets) and `PAI_TASKS_NEEDS` (the Harness program the unit's condition names) are the two lines that differ in value: where they are here.
 /// A test below reads the unit and fails when one of these differs from it.
-const TASKS_SWITCHES: &[(&str, &str)] =
-    &[("PAI_TASKS_AFTER_NEWS", "on"), ("PAI_TASK_NEWS", "skill")];
+const TASKS_SWITCHES: &[(&str, &str)] = &[("PAI_TASK_NEWS", "skill")];
 
 /// Whether `pai-sim run` was told the real pai-skills, pai-actions and pai-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
 /// passes it when it starts them, so an image without them does not): the voice's skills and schedule switches are set only then.
@@ -650,7 +645,6 @@ pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
 const SCHEDULE_SWITCHES: &[(&str, &str)] = &[
     ("PAI_SCHEDULE_TOOLS", "on"),
     ("PAI_SCHEDULE_SPEAK", "skill"),
-    ("PAI_TIMER_ASKS_HOW_LONG", "on"),
 ];
 
 /// Timers and reminders for the real voice: the product's switches, the pai-schedule socket (`DIR/schedule/call.sock`, the container runs pai-schedule there)
@@ -704,13 +698,10 @@ pub fn say_environment(dir: &Path) -> Vec<(String, String)> {
 /// has (its behaviour always on) is not set. They matter only when pai-name says `name/heard`, `name/rising` and `name/near` on the bus, which the virtual lamp
 /// has with its microphone on (sounds.rs), and are set then only: with the stand-in default the voice is as it was.
 const NAME_SWITCHES: &[&str] = &[
-    "PAI_SECOND_NAME_CARRIES",
     "PAI_CALL_TAKES_NEXT_LINE",
-    "PAI_CALL_WORDS_OVER_WAIT",
     "PAI_NAME_SECOND_SIGN",
     "PAI_NAME_SIGN_TIED",
     "PAI_NAME_HEY_ONLY",
-    "PAI_SIMPLE_CALL",
     "PAI_NAME_GREETED_STAND_IN",
     "PAI_NAME_SAID_TO_A_PERSON",
     "PAI_NAME_SURE_OVER_A_PERSON_WORD",
@@ -725,7 +716,6 @@ const NAME_SWITCHES: &[&str] = &[
 #[cfg(test)]
 const NAME_NOT_A_CALL: &[&str] = &[
     "PAI_NAMES",
-    "PAI_NAMES_RENAME_ASKED",
     "PAI_NAMES_RENAME_YES",
     "PAI_NAME_LEARN_FIX",
     "PAI_NAME_NOTE",
@@ -807,18 +797,10 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             // pass it (`deploy/product/pai-voice.service`): the speaker (bus:speaker1) and the microphone (bus:mic1) are
             // two clocks here too, and on the default fixed margin their drift ends the voice with `ReferenceBacklog` or
             // `ReferenceLate` within a minute (seen on pai-sim: ~56 s).
-            // And as the product unit passes them, `--turn-taking duplex --reference-recovery bounded`: a capture loop that is held up
-            // with nothing missing is used and counted late, not a fault (reference/recovery.rs); bounded recovery is refused only on
-            // `vad-only`. Duplex alone is a pairing the product never runs without its cut-in switches (`PAI_CUT_IN_*`,
-            // `PAI_FIRST_WORDS`), which stay out here with the other feature switches; the asker's record is always on.
+            // Duplex owns the endpoint and its 600 ms fallback in sentence::configure.
+            // Match the product unit's bounded recovery for late but continuous capture.
             "--turn-taking".to_owned(),
             "duplex".to_owned(),
-            // The turn ends after 600 ms of silence, as the product's unit says: duplex without it falls back to the 1.2 s window
-            // (`V1_END_SILENCE_BLOCKS`), which made every turn here 0.6 s slower than a lamp's. The product's `--endpoint
-            // smart-turn-fast` is left out: it needs the `pai-turn-end` worker and its pinned model beside the executable, which
-            // a laptop's binary folder does not have, and without them every pause is the silence window's anyway.
-            "--end-silence-ms".to_owned(),
-            "600".to_owned(),
             "--reference-clock".to_owned(),
             "capture".to_owned(),
             "--reference-recovery".to_owned(),
@@ -1632,14 +1614,25 @@ mod tests {
     use crate::keys::{self, Origin};
 
     #[test]
-    fn same_voice_is_the_products_three_switches() {
+    fn same_voice_matches_the_product_service_settings() {
         let model = Path::new("/models/campplus.onnx");
         let set = same_voice_environment(model);
         let get = |name: &str| set.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
         assert_eq!(get("PAI_SAME_VOICE_MODEL"), Some("/models/campplus.onnx"));
         assert_eq!(get("PAI_SAME_VOICE_FOR"), Some("services"));
-        assert_eq!(get("PAI_JOIN_SAME_VOICE"), Some("on"));
-        assert_eq!(set.len(), 3);
+        assert_eq!(set.len(), 2);
+        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        let settings: Vec<_> = unit_environment(unit)
+            .filter(|(key, _)| key.starts_with("PAI_SAME_VOICE_") || *key == "PAI_JOIN_SAME_VOICE")
+            .collect();
+        assert_eq!(settings.len(), set.len());
+        for (key, value) in settings {
+            if key == "PAI_SAME_VOICE_MODEL" {
+                assert!(value.ends_with(".onnx"));
+            } else {
+                assert_eq!(get(key), Some(value));
+            }
+        }
     }
 
     #[test]
@@ -2045,12 +2038,14 @@ mod tests {
             .find(|line| line.starts_with("ExecStart="))
             .unwrap();
         let words: Vec<&str> = exec.split_whitespace().collect();
-        for flag in [
-            "--turn-taking",
-            "--end-silence-ms",
-            "--reference-clock",
-            "--reference-recovery",
-        ] {
+        // Neither launcher may override the shared duplex fallback.
+        let retired = "--end-silence-ms";
+        assert!(!words.contains(&retired), "product unit passes {retired}");
+        assert!(
+            !launch.args.iter().any(|arg| arg == retired),
+            "simulator passes {retired}"
+        );
+        for flag in ["--turn-taking", "--reference-clock", "--reference-recovery"] {
             let theirs = words
                 .iter()
                 .position(|w| *w == flag)
@@ -2106,8 +2101,6 @@ mod tests {
                 "plug:test_dev".to_owned(),
                 "--turn-taking".to_owned(),
                 "duplex".to_owned(),
-                "--end-silence-ms".to_owned(),
-                "600".to_owned(),
                 "--reference-clock".to_owned(),
                 "capture".to_owned(),
                 "--reference-recovery".to_owned(),
@@ -3764,8 +3757,6 @@ mod tests {
     #[test]
     fn the_voices_call_switches_are_the_product_units_and_the_unit_gains_none_unseen() {
         let unit = include_str!("../../../deploy/product/pai-voice.service");
-        let set = name_environment();
-        assert!(set.contains(&("PAI_SIMPLE_CALL".to_owned(), "on".to_owned())));
         for (key, _) in unit_environment(unit).filter(|(key, _)| {
             ["PAI_NAME", "PAI_CALL_"]
                 .iter()

@@ -249,8 +249,8 @@ fn pump_subscriptions_open_both_declared_topics_with_a_valid_bus_name() {
             .is_empty()
     );
     drop(subscribed);
-    // The head pads' topics only with PAI_HEAD_TOUCH=on (#711), and
-    // `voice/mute` said only where sleep from the head is on.
+    // The head reader subscribes to the pads. Only a durable mute
+    // enables the publisher of `voice/mute`.
     let (subscribed, mute) =
         subscriptions(&directory.0, true, false).expect("head touch subscriptions");
     assert_eq!(
@@ -1376,7 +1376,7 @@ fn head_touch() -> (TouchState, Vec<TouchEvent>) {
 }
 
 #[test]
-fn a_head_touch_is_taken_once_fresh_and_only_with_lamp_head_touch_on() {
+fn a_head_touch_is_taken_once_fresh_and_only_with_a_head_reader() {
     let (state, events) = head_touch();
     assert_eq!(events.len(), 1);
     let touched = events[0].observed_us;
@@ -2356,7 +2356,7 @@ fn idle_pump_requests_two_millisecond_parks() {
 }
 
 /// The PM on #9697, 11 Dec 02:54 (Amendment 15): a durable mute with head
-/// touch off (`PAI_HEAD_TOUCH=off`, a night kit's setting) made no
+/// touch off in a night kit made no
 /// publisher, so `voice/mute` was never said by the running voice and every
 /// reader saw the last voice's value, 2 h 55 min stale, and held. With a
 /// durable mute it is said whatever head touch says: open at once, again
@@ -4508,7 +4508,7 @@ fn a_buttons_hold_sleeps_after_the_sleep_line_and_never_mutes() {
 
 /// Controls' own button recognizer (`pai_controls::engine`, the legacy
 /// protocol the touch runtime publishes for the primary button), stepped
-/// every 50 ms with the button pressed or not, `PAI_SHUTDOWN=on` as in the
+/// every 50 ms with the button pressed or not, as in the
 /// product: the `controls/state` it would publish at each step (#9036).
 struct TestButton {
     engine: pai_controls::engine::Engine,
@@ -4524,8 +4524,7 @@ impl TestButton {
             head_pads: vec![],
             base_selected_mask: None,
         };
-        let mut engine = pai_controls::engine::Engine::new(config, CLOCK, SESSION).unwrap();
-        engine.set_shutdown(true);
+        let engine = pai_controls::engine::Engine::new(config, CLOCK, SESSION).unwrap();
         Self {
             engine,
             next_us: from_us,
@@ -5089,4 +5088,89 @@ fn the_owed_note_goes_once_its_sleep_lands_or_is_dropped() {
     assert!(!owner.poll_at(START + 1_200_000).unwrap().muted);
     assert!(owner.hold_owed.is_none(), "dropped: onboarding");
     assert!(!owed_note_path(&directory).exists(), "dropped: no note");
+}
+
+#[test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+fn touch_input() {
+    use pai_controls::{
+        input::Level,
+        touch::{GpioSample, TouchConfig, TouchEngine},
+    };
+    let mut pets = Vec::new();
+    for moving in [true, false] {
+        let directory = Directory::new();
+        let (mut owner, sender) = fixture(head_options(Some(&directory)));
+        let config = TouchConfig {
+            enabled: true,
+            head_pads: (1..=4).map(|n| format!("head{n}")).collect(),
+            ..Default::default()
+        };
+        let mut engine = TouchEngine::new(config, CLOCK, "controls").unwrap();
+        let mut slept = Vec::new();
+        for tick in 0..=430u64 {
+            let at = START + tick * 10_000;
+            let mask = match tick {
+                51..=370 if moving => 4 << (((tick - 51) / 20) % 2),
+                51..=351 => 4,
+                _ => 0,
+            };
+            engine
+                .ingest_gpio(
+                    at,
+                    GpioSample {
+                        stamp: ClockStamp {
+                            clock_id: CLOCK.into(),
+                            at_us: at,
+                            sequence: tick + 1,
+                        },
+                        session_id: "gpio".into(),
+                        primary: None,
+                        reset: None,
+                        head_pads: (0..4)
+                            .map(|pad| Level {
+                                name: format!("head{}", pad + 1),
+                                active: mask & (1 << pad) != 0,
+                            })
+                            .collect(),
+                    },
+                )
+                .unwrap();
+            let out = engine.tick(at);
+            for pet in out.pets {
+                assert!(moving);
+                pet.check().unwrap();
+                pets.push((at - START, pet));
+            }
+            if moving {
+                assert!(
+                    out.events
+                        .iter()
+                        .all(|e| e.gesture != pai_msgs::TouchGesture::Hold)
+                );
+            }
+            let (_, seen, _) = feed(
+                &mut owner,
+                &sender,
+                vec![(at, out.state, out.events)],
+                false,
+            )[0];
+            if seen.mute_changed {
+                assert!(seen.asleep && seen.muted);
+                slept.push(at);
+            }
+            assert_eq!(seen.asleep, !moving && tick >= 351);
+        }
+        if moving {
+            assert!(slept.is_empty() && pets.iter().any(|(_, p)| !p.ended));
+        } else {
+            assert_eq!(slept, [START + 3_510_000]);
+        }
+    }
+    let root = std::env::var("PROOF_ROOT").unwrap();
+    fs::write(
+        Path::new(&root).join("pets.json"),
+        serde_json::to_vec(&pets).unwrap(),
+    )
+    .unwrap();
 }

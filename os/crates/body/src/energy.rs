@@ -12,7 +12,7 @@
 //! #8153); under presence (#7301) also the
 //! size of a shift's arm sag (`idle_size`), and for a few minutes after an
 //! arrival or talk the shifts' waits and size are a level or two livelier
-//! than the owner's (`crate::body::LIVELY_FOR`), that switch's own, so with
+//! than the owner's (`body-presence`), that switch's own, so with
 //! this one off (level 1) those minutes still come.
 //! How often clips start of themselves per level is [`GESTURE`]: read by the
 //! voice (a small fill on an answer with no gesture of its own), Expression
@@ -115,7 +115,7 @@ pub const TABLE: [Energy; 5] = [
 
 /// A level as the body takes it: 0 or anything past 5 is level 1.
 pub fn taken(said: u8) -> u8 {
-    if (1..=5).contains(&said) { said } else { 1 }
+    crate::reflexes::program().energy(said)
 }
 
 /// The row of a level.

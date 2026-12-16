@@ -82,30 +82,6 @@ impl LookNote {
             .is_some_and(|search| search.turns.contains(&turn))
     }
 
-    /// `PAI_LOOK_ANSWER_OUTLASTS`: the search's newest look, whose turn
-    /// `before` a line cut before any of its answer played, went again as
-    /// the turn `look_turn`. That turn takes the cut one's place, the same
-    /// look counted once: whether it goes on with the search, as
-    /// [`Self::looked`] answers. Any other turn is no search's (the
-    /// Reviewer-lead's P2 on #9896: a cut search's look went on in a turn
-    /// that took no skill's look, so its search stopped there).
-    pub fn looked_again(&mut self, before: u64, look_turn: u64) -> bool {
-        let Some(search) = self
-            .search
-            .as_mut()
-            .filter(|search| search.look_turn == Some(before))
-        else {
-            return false;
-        };
-        search.look_turn = Some(look_turn);
-        search.took(look_turn);
-        if search.spent_turn == Some(before) {
-            search.spent_turn = Some(look_turn);
-            return false;
-        }
-        true
-    }
-
     /// Whether `turn` is a search's look's turn left as the lamp's own
     /// because the search took its looks: a look dropped there says so.
     pub fn took_its_looks(&self, turn: u64) -> bool {
@@ -151,32 +127,5 @@ pub(super) fn mark_search(queue: &mut VecDeque<ProviderInput>, turn: u64) {
         .find(|input| matches!(input, ProviderInput::Written { request, .. } if *request == turn))
     {
         *search = true;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    /// `PAI_LOOK_ANSWER_OUTLASTS` (the Reviewer-lead's P2 on #9896): a
-    /// search's look whose turn was cut before any of its answer played goes
-    /// on in the turn sent again in its place, which is the search's as the
-    /// cut one was, the look counted once; a turn that was no search's
-    /// newest look's is none.
-    #[test]
-    fn a_search_s_look_sent_again_for_its_cut_answer_goes_on_with_it() {
-        let mut state = LookNote::default();
-        state.asked(1, true);
-        assert!(state.looked(1, 2));
-        // Turn 2 was cut: its look goes again as turn 4.
-        assert!(state.looked_again(2, 4));
-        // The look is counted once, the search's turns are its own.
-        assert_eq!(state.search.as_ref().map(|search| search.looks), Some(1));
-        assert_eq!(state.pushed(Some(4)), Some((None, true)));
-        // No search, or not its newest look's turn: nothing.
-        let mut state = LookNote::default();
-        assert!(!state.looked_again(2, 4));
-        state.asked(1, true);
-        state.looked(1, 2);
-        assert!(!state.looked_again(3, 4));
     }
 }

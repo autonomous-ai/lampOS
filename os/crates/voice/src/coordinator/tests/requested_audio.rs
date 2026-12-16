@@ -379,7 +379,6 @@ impl Test {
                 1,
                 false,
                 false,
-                false,
                 None,
                 None,
                 false,
@@ -407,6 +406,7 @@ impl Test {
                 |state| self.speaker.publish_speaker_snapshot(state),
             ),
             Route::Written | Route::Reminder | Route::Say => commit_written_turn(
+                crate::speak_now::Source::Answer,
                 &mut self.owner,
                 &mut self.reply,
                 &mut queue,

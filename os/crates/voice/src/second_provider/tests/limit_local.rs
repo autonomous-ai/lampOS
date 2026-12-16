@@ -91,7 +91,7 @@ async fn engine_going_on(
             .down
             .as_ref()
             .unwrap()
-            .limit
+            .cannot
             .lock()
             .unwrap()
             .is_none()
@@ -155,7 +155,7 @@ async fn at_the_limit_a_plain_ask_is_done_without_the_model() {
     .await;
     let brighter = format!("audio:{}", "Brighter.".len());
     let quieter = format!("audio:{}", "Quieter.".len());
-    let limit = format!("audio:{}", DOWN_LINE_LIMIT.len());
+    let limit = format!("audio:{}", DOWN_LINE.len());
     let quiet = ["down".to_owned(), "failed".to_owned()];
     // Only `clip`'s audio, then the quiet end: no limit line, no other.
     let only = |turn: &[String], clip: &str| {
@@ -232,11 +232,12 @@ async fn at_the_limit_only_a_line_said_to_the_lamp_is_done() {
     sent_with_down(&mut engine, 1).await;
     let refused = sent_with_down(&mut engine, 2).await;
     assert!(
-        refused.contains(&format!("audio:{}", DOWN_LINE_LIMIT.len())),
+        refused.contains(&format!("audio:{}", DOWN_LINE.len())),
         "{refused:?}"
     );
     let known = sent_with_down(&mut engine, 3).await;
-    assert_eq!(known, ["down", "failed"]);
+    assert!(known.contains(&format!("audio:{}", DOWN_LINE.len())));
+    assert!(known.ends_with(&["down".to_owned(), "failed".to_owned()]));
     assert!(names(&ran).is_empty(), "not said to the lamp: nothing run");
     assert_eq!(
         script.asked.lock().unwrap().len(),
@@ -263,11 +264,12 @@ async fn non_english_users_do_not_trigger_an_english_local_action() {
     sent_with_down(&mut engine, 1).await;
     let first = sent_with_down(&mut engine, 2).await;
     assert!(
-        first.contains(&format!("audio:{}", DOWN_LINE_LIMIT.len())),
+        first.contains(&format!("audio:{}", DOWN_LINE.len())),
         "{first:?}"
     );
     let second = sent_with_down(&mut engine, 3).await;
-    assert_eq!(second, ["down", "failed"]);
+    assert!(second.contains(&format!("audio:{}", DOWN_LINE.len())));
+    assert!(second.ends_with(&["down".to_owned(), "failed".to_owned()]));
     assert!(names(&ran).is_empty());
 }
 
@@ -371,7 +373,7 @@ async fn plain_429s_that_last_do_not_key_the_local_asks() {
     tokio::time::resume();
     let lasted = sent_with_down(&mut engine, 3).await;
     assert!(
-        lasted.contains(&format!("audio:{}", DOWN_LINE_LIMIT.len())),
+        lasted.contains(&format!("audio:{}", DOWN_LINE.len())),
         "429s past the bound still say the limit: {lasted:?}"
     );
     assert!(names(&ran).is_empty(), "nothing run: {lasted:?}");
@@ -510,7 +512,7 @@ async fn at_the_known_limit_a_due_timer_or_reminder_is_rung_with_its_own_line() 
     let mut engine = engine.saying_reminders(true);
     let refused = sent_with_down(&mut engine, 1).await;
     assert!(
-        refused.contains(&format!("audio:{}", DOWN_LINE_LIMIT.len())),
+        refused.contains(&format!("audio:{}", DOWN_LINE.len())),
         "{refused:?}"
     );
     for (request, timer, line) in [(2, true, LIMIT_TIMER_DONE), (3, false, LIMIT_REMINDER_DUE)] {

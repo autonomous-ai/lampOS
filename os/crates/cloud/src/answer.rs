@@ -391,14 +391,12 @@ pub trait Lamp {
     }
 
     /// Asks setup's change helper to turn the lamp off (`system.shutdown`, #3697): its
-    /// answer, given before the lamp goes down, or why not. Only with
-    /// `PAI_SHUTDOWN=on`.
+    /// answer, given before the lamp goes down, or why not.
     fn shut_down(&mut self) -> Result<Value, String> {
         Err(not_here("system.shutdown"))
     }
 
-    /// Whether `system.shutdown` is answered (`PAI_SHUTDOWN=on`), asked of
-    /// nobody.
+    /// Whether `system.shutdown` is available without contacting the helper.
     fn shuts_down(&self) -> bool {
         false
     }

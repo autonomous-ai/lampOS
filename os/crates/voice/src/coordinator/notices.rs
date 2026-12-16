@@ -26,12 +26,6 @@ pub(super) struct FailureNotices {
     wifi_recovering: std::result::Result<Arc<Recording>, Missing>,
     /// The signed-out recording remains part of the manifest and capability report.
     signed_out: std::result::Result<Arc<Recording>, Missing>,
-    /// With a notices folder configured, what a failed line plays when its
-    /// recording can't be loaded (#2943 part 3): the lamp's own sigh, made
-    /// here, so a lamp whose files are missing never meets a question it
-    /// can't answer with silence. None with no folder configured, which
-    /// stays silent as before.
-    fallback: Option<Arc<Recording>>,
     language: Option<String>,
     /// The speech cache, only when the owner's language is not English
     /// (#4473 (c)): a line it keeps in that language is said in place of
@@ -44,11 +38,6 @@ pub(super) struct FailureNotices {
     english: Option<Arc<crate::say::tts_cache::TtsCache>>,
 }
 
-/// How loud the fallback sigh is, as RMS over its loudest tenth of a
-/// second: under the lamp's speech (about -20 dBFS). This fallback level
-/// is independent of the head tap's measured default. Not yet measured
-/// against a lamp's speech.
-pub(super) const FALLBACK_DBFS: f64 = -26.0;
 pub(super) struct Recording {
     /// The provisioned notice; none for a sound made here (the head tap's
     /// "hm?"), which says nothing.
@@ -97,10 +86,6 @@ impl FailureNotices {
             wifi_lost: get(NoticeKind::WifiLost),
             wifi_recovering: get(NoticeKind::WifiRecovering),
             signed_out: get(NoticeKind::SignedOut),
-            fallback: Some(Arc::new(Recording {
-                info: None,
-                samples: crate::head_cue::breath(FALLBACK_DBFS).into_boxed_slice(),
-            })),
             language: Some(options.language().to_owned()),
             owners: crate::language::at_start()
                 .and_then(|_| crate::say::tts_cache::from_environment()),
@@ -121,7 +106,6 @@ impl FailureNotices {
             wifi_lost: Err(Missing::NoDirectory),
             wifi_recovering: Err(Missing::NoDirectory),
             signed_out: Err(Missing::NoDirectory),
-            fallback: None,
             language: None,
             owners: None,
             line_again: false,
@@ -164,13 +148,8 @@ impl FailureNotices {
         let language = self.language.as_deref().unwrap_or("en-US");
         cached_line(self.english.as_ref()?, kind, language, words)
     }
-    /// With the outage's line again (#8235), what a local-only turn of
-    /// an outage of the service alone says: the second route's down line
-    /// ("Sorry, my thoughts are slow just now. Ask me again in a moment."),
-    /// the words a turn the service fails says, in the owner's language
-    /// when kept; none while not kept, and the release's service line then.
-    /// And a lost turn's `turn_lost` from the cache on an English lamp,
-    /// whose release has no file for it.
+    /// A failed response uses the same recording as the provider worker.
+    /// Connectivity and recovery announcements are independent of a response.
     fn switched_line(
         &self,
         kind: NoticeKind,
@@ -179,13 +158,10 @@ impl FailureNotices {
             return None;
         }
         match kind {
-            NoticeKind::VoiceServiceUnreachable => {
+            NoticeKind::VoiceServiceUnreachable | NoticeKind::TurnLost => {
                 let down = crate::second_provider::DOWN_LINE;
                 self.owners_words_line(kind, down)
                     .or_else(|| self.english_line(kind, down))
-            }
-            NoticeKind::TurnLost if self.selected.is_err() => {
-                self.english_line(kind, crate::language::TURN_LOST)
             }
             _ => None,
         }
@@ -201,8 +177,6 @@ impl FailureNotices {
         };
         // The offline pair (#830), only where a directory is configured.
         if self.language.is_some() {
-            // What stands in for a missing line (#2943 part 3).
-            capability["fallback"] = json!(self.fallback.as_ref().map(|_| "sigh"));
             let state = |selected: &std::result::Result<Arc<Recording>, Missing>| match selected {
                 Ok(recording) => json!({"available":recording.info}),
                 Err(reason) => json!({"missing":reason}),
@@ -757,23 +731,19 @@ pub(super) fn select_failure_notice_in(
     // Offline speech gets the line once per outage, or every time with
     // #8235. A model refusal always acknowledges each directed speech turn;
     // any other try gets no words, only the ring's offline breath.
-    let (selected, stands_in, kind) = match current.local_only {
+    let (selected, kind) = match current.local_only {
         // The second route's down line already told the person it broke
         // (#4332, lamp-e82d: "thoughts are slow", then `turn_lost` 1.8 s
         // later). Only that line: an answer cut off mid-sentence still owes
         // `turn_lost`, so `had_audio` is not the key.
         None if current.down_line_said => return Ok(()),
-        None => (&catalog.selected, true, NoticeKind::TurnLost),
+        None => (&catalog.selected, NoticeKind::TurnLost),
         // "Back online" is never stood in for: nothing failed.
-        Some(local) if local.back => (&catalog.back_online, false, NoticeKind::BackOnline),
-        Some(local) if local.speech && (owed || local.refused) && local.service => (
-            &catalog.service_down,
-            true,
-            NoticeKind::VoiceServiceUnreachable,
-        ),
-        Some(local) if local.speech && owed => {
-            (&catalog.offline, true, NoticeKind::ProviderUnavailable)
+        Some(local) if local.back => (&catalog.back_online, NoticeKind::BackOnline),
+        Some(local) if local.speech && (owed || local.refused) && local.service => {
+            (&catalog.service_down, NoticeKind::VoiceServiceUnreachable)
         }
+        Some(local) if local.speech && owed => (&catalog.offline, NoticeKind::ProviderUnavailable),
         Some(_) => return Ok(()),
     };
     // With the outage's line again, the service's outage says the down
@@ -794,22 +764,14 @@ pub(super) fn select_failure_notice_in(
         gaps: 0,
         feed: None,
     };
-    // A line that can't be loaded, with a folder configured: the lamp's own
-    // sigh in its place, and why, in the evidence (#2943 part 3).
-    let mut stood_in_for = None;
-    current.notice = match (selected, &catalog.fallback) {
-        (Ok(recording), _) => selected_recording(recording),
-        (Err(reason), Some(sigh)) if stands_in => {
-            stood_in_for = Some(*reason);
-            selected_recording(sigh)
-        }
-        (Err(reason), _) => NoticeDelivery::Skipped(*reason),
+    current.notice = match selected {
+        Ok(recording) => selected_recording(recording),
+        Err(reason) => NoticeDelivery::Skipped(*reason),
     };
     record(
         trace,
         json!({"kind":"failure_notice_selected","at_us":monotonic_us(),
         "owner":current.owner,"turn":current.owner.turn(),"notice":current.notice.evidence(),
-        "fallback_for":stood_in_for,
         "provider_outcome":current.cloud.outcome,"output_authority_granted":false}),
     )?;
     Ok(())
@@ -855,8 +817,8 @@ impl FailureNotices {
     }
 
     /// A folder configured that isn't there (#2943 part 3): every line
-    /// missing, the lamp's own sigh to stand in.
-    pub(super) fn missing_with_sigh() -> Self {
+    /// missing.
+    pub(super) fn missing_directory() -> Self {
         let gone = std::env::temp_dir().join("lamp-notice-test-never-made-2943");
         Self::load(Some(
             &crate::options::NoticeOptions::new(gone, "en-US".into()).unwrap(),
@@ -889,7 +851,6 @@ impl FailureNotices {
             wifi_lost: Err(Missing::NotProvisioned),
             wifi_recovering: Err(Missing::NotProvisioned),
             // The other tests' catalog stays silent on a missing line.
-            fallback: None,
             language: Some("en-US".into()),
             owners: None,
             line_again: false,
@@ -947,25 +908,14 @@ mod loading_tests {
             wav,
         )
     }
-    /// #2943 part 3: a configured folder that isn't there leaves every line
-    /// missing, with the lamp's own sigh to stand in, said in its
-    /// capability; with no folder configured nothing stands in, as before.
     #[test]
-    fn a_missing_folder_stands_the_sigh_in_and_no_folder_stays_silent() {
+    fn a_missing_recording_has_no_substitute_sound() {
         let gone = std::env::temp_dir().join("lamp-notice-test-never-made-2943");
         let options = crate::options::NoticeOptions::new(gone, "en-US".into()).unwrap();
         let missing = FailureNotices::load(Some(&options));
         assert!(matches!(missing.selected, Err(Missing::NoDirectory)));
-        let sigh = missing.fallback.as_ref().unwrap();
-        assert!(sigh.info.is_none());
-        assert_eq!(
-            &sigh.samples[..],
-            &crate::head_cue::breath(FALLBACK_DBFS)[..]
-        );
-        assert_eq!(missing.capability()["fallback"], "sigh");
         assert_eq!(missing.capability()["missing"], "no_directory");
         let unset = FailureNotices::load(None);
-        assert!(unset.fallback.is_none());
         assert!(unset.capability().get("fallback").is_none());
     }
 

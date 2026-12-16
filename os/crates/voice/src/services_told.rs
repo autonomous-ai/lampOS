@@ -25,22 +25,6 @@
 //! the owner's); and a session whose services are all since unlinked is
 //! told so once.
 //!
-//! Off unless the voice's environment says exactly `on`, and only with the
-//! services' folder (`PAI_SERVICES=on`, `--services-dir`).
-
-/// Where the second worker reads whether what is linked is told. `on` only.
-pub const ENVIRONMENT: &str = "PAI_SERVICES_TOLD";
-
-/// Whether the switch `value` is on.
-pub fn on(value: Option<&str>) -> bool {
-    value == Some("on")
-}
-
-/// [`on`] as the environment says.
-pub fn on_from_environment() -> bool {
-    on(pai_env::var(ENVIRONMENT).ok().as_deref())
-}
-
 /// What the model is told of `names`, the services linked now, and where
 /// one not among them is linked: the words `pai-services` answers a call
 /// to an unlinked service with (`NOT_LINKED`, #6847), for a service of the
@@ -280,13 +264,5 @@ mod tests {
         assert!(!said.contains("Google sign-in"), "{said}");
         assert!(!said.contains("Outlook"), "{said}");
         assert!(note(&names(&["Gmail"])).contains("can't link yet"));
-    }
-
-    #[test]
-    fn the_switch_is_on_only_for_on() {
-        assert!(on(Some("on")));
-        for off in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-            assert!(!on(off), "{off:?}");
-        }
     }
 }

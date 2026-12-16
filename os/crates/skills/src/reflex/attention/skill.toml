@@ -1,0 +1,2 @@
+on = "thinking_or_pause"
+min_pause_gap_us = 2000000

@@ -3393,8 +3393,8 @@ Example, as a lamp sent it (redacted):
 
 Actions session, persisted revision and up to eight source-owned light/volume ceilings
 
-- **Published by:** `pai-actions`, with `PAI_OUTPUT_CAPS=on`
-- **Listened to by:** Voice's ring worker, with `PAI_OUTPUT_CAPS=on`
+- **Published by:** `pai-actions`
+- **Listened to by:** Voice's ring worker
 
 Fields of `OutputCaps` (`crates/msgs/src/output_caps.rs`):
 

@@ -343,3 +343,12 @@ mục tìm kiếm và cài đặt chung. Vẫn kiểm tra sự hiện diện và
 của cơ sở dữ liệu, dữ liệu từng người, các tầng, liên kết khuôn mặt và
 tình trạng thực của sản phẩm. Bản sao lưu, bước sao chép, xác nhận và
 khôi phục vẫn phải khớp từng byte.
+
+## Cập nhật cấu hình tmpfiles
+
+Khi đèn chưa có bản ghi cho `/etc/tmpfiles.d/pai.conf`, trình cập nhật
+nhận diện tệp do bộ cài cung cấp bằng SHA-256 và giữ nguyên tệp người dùng
+đã sửa. Ngay cả khi chỉ sửa chú thích trong `deploy/product/pai.conf`,
+hãy thêm mã băm mới vào `apply::TMPFILES_SHIPPED` và giữ mọi mã băm cũ.
+
+Xem [quy trình cập nhật](../updates.md#settings-and-tmpfiles-lamp_update_apply).

@@ -25,9 +25,11 @@
 //! route's worker says it as is, no chat asked ([`state_words`]). The model
 //! is never told the steps.
 mod bench_guards;
+#[cfg(test)]
+pub(crate) use bench_guards::try_words;
 pub(crate) use bench_guards::{
     after_its_step, blue_try_words, face_announced, make_refused_note, note_make_refused,
-    try_force, try_words, walk_quote_holds,
+    try_force, walk_quote_holds,
 };
 
 use super::{Step, skill::StepWords};
@@ -255,11 +257,7 @@ pub(crate) const NEAR_FALLBACK: &str = "(Say only this, nothing before or after 
 /// Only the bare bounded exercise call counts as practice. Commands after
 /// "Hey Lamp", including pause/stop, remain available to their real handler.
 pub(crate) fn hey_lamp_first(text: &str) -> bool {
-    on() && text.len() <= MAX_COMMAND_BYTES
-        && match crate::call_name::robot() {
-            Some(robot) => robot.after_call(text).is_some_and(str::is_empty),
-            None => plain(text).trim() == "hey lamp",
-        }
+    on() && text.len() <= MAX_COMMAND_BYTES && crate::call_name::practice_call(text)
 }
 
 /// The model's note for a turn while the walk waits for its step (#8871
@@ -980,19 +978,6 @@ impl StateLines {
     }
 }
 
-/// Lowercased words with no punctuation, joined by one space, padded so a
-/// phrase matches only whole words.
-fn plain(text: &str) -> String {
-    let words: Vec<String> = text
-        .to_lowercase()
-        .replace(['\u{2019}', '`'], "'")
-        .split(|c: char| c.is_whitespace() || (c.is_ascii_punctuation() && c != '\''))
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect();
-    format!(" {} ", words.join(" "))
-}
-
 const MAX_COMMAND_BYTES: usize = 256;
 
 /// Bounded complete utterance with only a few explicit address/politeness
@@ -1002,13 +987,8 @@ pub(super) fn command_words(text: &str) -> Option<String> {
     {
         return None;
     }
-    let normalized = plain(crate::call_name::without_call(text));
-    let mut text = normalized.trim();
-    if crate::call_name::robot().is_none()
-        && let Some(rest) = text.strip_prefix("hey lamp ")
-    {
-        text = rest;
-    }
+    let normalized = crate::call_name::setup_words(text);
+    let mut text = normalized.as_str();
     if let Some(rest) = text.strip_prefix("please ") {
         text = rest;
     }

@@ -181,6 +181,8 @@ fn went(heard: &str, rounds: Vec<Vec<net::Result<ChatEvent>>>) -> Went {
         Arc::new(Instant::now),
     )
     .announcing(false);
+    // The fixture prepared the question before constructing this worker.
+    crate::consent::skill_prompt(0, 1, None, Instant::now());
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

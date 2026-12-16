@@ -2758,53 +2758,6 @@ fn setup_has_no_first_tries_switch() {
     }
 }
 
-/// A known face giving another name is asked, and only their yes renames
-/// it (#5485, 9 of 9 on lamp-52e6, 9 Nov): both rename switches are on in
-/// the product, and so is the name-learn fix (#7331). Only `pai-voice`
-/// reads them, which sets each `on` once, and no product file sets any of
-/// them to anything else.
-#[test]
-fn the_rename_switches_are_on_in_the_product() {
-    let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
-    let voice = fs::read_to_string(product.join("pai-voice.service")).unwrap();
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=PAI_NAMES=checked")
-    );
-    for (name, want) in [
-        (
-            pai_voice::known_faces::RENAME_ASKED_ENVIRONMENT,
-            "PAI_NAMES_RENAME_ASKED",
-        ),
-        (
-            pai_voice::known_faces::RENAME_YES_ENVIRONMENT,
-            "PAI_NAMES_RENAME_YES",
-        ),
-        (
-            pai_voice::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-            "PAI_NAME_LEARN_FIX",
-        ),
-    ] {
-        assert_eq!(name, want);
-        let switch = format!("Environment={name}=on");
-        let setting = format!("{name}=");
-        assert_eq!(
-            voice.lines().filter(|line| *line == switch).count(),
-            1,
-            "{name}"
-        );
-        for entry in fs::read_dir(&product).unwrap() {
-            let path = entry.unwrap().path();
-            if let Ok(text) = fs::read_to_string(&path) {
-                for line in text.lines().filter(|line| line.contains(&setting)) {
-                    assert_eq!(line, switch, "{}", path.display());
-                }
-            }
-        }
-    }
-}
-
 /// [`ns_text`] with `tasks`: each of [`TASKS_EDITS`] found
 /// once in [`NS_TEXT`] (and once with [`SKILLS_EDITS`] made) and made, so
 /// the text names [`CONTROL_SOCKET`], the file alone, and stages it before

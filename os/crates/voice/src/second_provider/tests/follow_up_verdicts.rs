@@ -37,7 +37,7 @@ async fn interrupting_an_admitted_line_does_not_repeat_its_verdict() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_held_line_carries_the_cut_answer_without_repeating_its_verdict() {
+async fn a_held_line_never_restarts_the_cut_answer_or_repeats_its_verdict() {
     let round = |words: &str| {
         let mut events: Vec<_> = words.split_inclusive(' ').map(text).collect();
         events.push(Ok(ChatEvent::Done));
@@ -66,7 +66,6 @@ async fn a_held_line_carries_the_cut_answer_without_repeating_its_verdict() {
             (request == 1).then_some(worker::CONVERSATION_ALONE)
         }))
         .noting_whether_called(Arc::new(|_, _| Some(worker::CONVERSATION_ALONE)))
-        .cutting_first_words(4)
         .heeding(Arc::new(|request, _, _, _, _| {
             (request == 2).then_some("held by the one rule")
         }));
@@ -91,7 +90,8 @@ async fn a_held_line_carries_the_cut_answer_without_repeating_its_verdict() {
     let told = told.lock().unwrap().clone();
 
     let spoken = script.spoken.lock().unwrap().concat();
-    assert!(spoken.contains("Hold it up close"), "{spoken:?}");
+    assert!(!spoken.contains("Hold it up close"), "{spoken:?}");
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "no replay chat");
     assert_eq!(
         told.iter()
             .filter(|(id, _)| *id == 1)

@@ -3020,6 +3020,7 @@ dependencies = [
  "pai-lean",
  "pai-local-time",
  "pai-msgs",
+ "pai-skills-reflexes",
  "pai-turn-owner",
  "rustix",
  "serde",
@@ -3510,6 +3511,7 @@ dependencies = [
  "pai-ipc",
  "pai-turn-owner",
  "spidev",
+ "toml",
 ]
 
 [[package]]
@@ -3722,6 +3724,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-skills-reflexes"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "pai-sound-fixtures"
 version = "0.1.0"
 dependencies = [
@@ -3910,6 +3920,7 @@ dependencies = [
  "pai-turn-end-wire",
  "pai-turn-owner",
  "pai-voice-processes",
+ "pai-voice-rule-check",
  "pai-weather-skill",
  "reqwest",
  "rtrb",
@@ -3962,6 +3973,16 @@ dependencies = [
 [[package]]
 name = "pai-voice-processes"
 version = "0.1.0"
+
+[[package]]
+name = "pai-voice-rule-check"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "sha2",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "pai-weather-skill"

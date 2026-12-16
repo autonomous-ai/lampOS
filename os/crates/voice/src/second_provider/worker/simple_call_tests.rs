@@ -1,4 +1,4 @@
-//! `PAI_SIMPLE_CALL`, the product owner on 27 Nov 2026: "we just start with
+//! the call rule, the product owner on 27 Nov 2026: "we just start with
 //! a simple 'hey lamp' + 20s renewing. then we'll slowly add one thing at a
 //! time and always make sure the quality is good.", and then "keep it
 //! strictly 'Hey Lamp'. reason: false positive. someone may say Lamp or a
@@ -100,13 +100,6 @@ fn judged(
     let verdict = heeding.heed_signs(request, (began_us, began_us + 2_200_000), heard, signs);
     *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     verdict
-}
-
-#[test]
-fn simple_call_removes_the_decline_tool() {
-    assert!(!decline_offered(true, true));
-    assert!(decline_offered(true, false));
-    assert!(!decline_offered(false, false));
 }
 
 #[test]
@@ -983,47 +976,6 @@ fn simple_call_a_hearing_outside_a_line_or_at_its_end_does_not_admit_the_next_li
     );
 }
 
-/// An unnamed follow-up is offered an app's tools only in answer to the
-/// lamp's own question (the First builder on #7570, 7 Dec 12:52: "a stray
-/// 'forty five minutes' changing a plan is real harm"). In the 20 s window,
-/// "Forty five minutes." after "Your plan is set." is answered but marked
-/// unasked; after "How long should each workout be?" it is not; a "Hey Lamp"
-/// line is never marked.
-#[test]
-fn simple_call_an_unnamed_follow_up_is_unasked_unless_the_lamp_asked() {
-    let _one = crate::provider_worker::tests::one_thread();
-    use crate::room_told::Room;
-    let marked = |lamp_said: &str, called: bool| {
-        let mut thread = crate::thread::Thread::new();
-        let at = Instant::now() - Duration::from_secs(8);
-        thread.person("Hey Lamp, plan my workouts.", true, at);
-        thread.lamp(8, lamp_said, at);
-        *crate::thread::THREAD.lock().unwrap() = thread;
-        let mut heeding = heeding(true, Some(5));
-        let now = monotonic_us();
-        let signs = if called {
-            call_at(now)
-        } else {
-            signs(None, Room::Unknown, vec![])
-        };
-        let verdict = judged(&mut heeding, 9, now, "Forty five minutes.", signs);
-        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
-        assert_eq!(verdict, None, "{lamp_said}: answered in the window");
-        heeding.unasked_follow_up(9)
-    };
-    assert!(marked("Your plan is set.", false), "the lamp asked nothing");
-    assert!(
-        !marked("How long should each workout be?", false),
-        "the lamp asked"
-    );
-    assert!(!marked("Your plan is set.", true), "\"Hey Lamp\" is a call");
-}
-
-/// `PAI_NAME_WORDS_SHADOW` (#9697): a line with pai-name's hearing at its
-/// start is counted with what its words began with, and its verdict is the
-/// one rule's, the same with the shadow off. A line with no hearing at its
-/// start counts nothing. (A near hearing comes from the bus's `name/near`;
-/// which of the two is counted is `name_words::hearing`'s own test.)
 #[test]
 fn simple_call_the_words_shadow_counts_a_start_hearing_and_changes_no_verdict() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -1715,12 +1667,11 @@ mod same_caller {
             heeding_by_switches(&mut heeding, &switches(pairs));
             heeding.gates_by_caller()
         };
-        assert!(read(&[("PAI_SIMPLE_CALL", "on")]));
-        assert!(!read(&[]));
+        assert!(read(&[]));
     }
 }
 
-/// #9697, a guard (Core Loop's read on #10380): under `PAI_SIMPLE_CALL`,
+/// #9697, a guard (Core Loop's read on #10380): under the call rule,
 /// were the lamp asking again on an unclear line (`asking_again`, set by
 /// hand here: the product's `unless_simple` strips `--ask-unclear` under the
 /// simple call today), a line the one rule holds as no call gets no reply of

@@ -332,6 +332,9 @@ struct SkillFile {
     /// file and plays it as its reflex; here it is checked by Expression's
     /// own check, and the skill is never run.
     startle: Option<pai_expression::startle::Startle>,
+    /// The body reads and runs its own reflexes. Check its definition here too.
+    body_reflex: Option<pai_body::reflexes::Definition>,
+    hold_to_sleep: Option<pai_voice::hold_to_sleep::Definition>,
     /// Local hours when the skill never starts itself.
     quiet: Option<QuietFile>,
     /// The most runs it starts itself a local day (#1685's nudges).
@@ -2146,8 +2149,15 @@ pub struct Permissions {
 /// so its runs ask nobody, the Policy or `PAI_SKILLS_ASK`, and its steps
 /// are its rest alone, no light, sound or words; and `startle`, the glance
 /// at a sudden sound (#2822): its `[startle]` is the move Expression plays
-/// as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 4] = ["onboarding", "prepare_unplug", "sleep", "startle"];
+/// as a reflex. Likewise `body_reflex` grants only a checked body definition.
+pub const CORE_GRANTS: [&str; 6] = [
+    "hold_to_sleep",
+    "onboarding",
+    "prepare_unplug",
+    "sleep",
+    "startle",
+    "body_reflex",
+];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -3501,7 +3511,7 @@ pub enum Call {
         colour: String,
         level: Option<u8>,
         lasting: Option<String>,
-        /// How it moves, asked of the ring with `PAI_LIGHT_REQUESTS=on`.
+        /// How it moves, asked of the ring on the ring clock.
         pattern: Option<LightPattern>,
         keep: bool,
         /// Held until the trigger stops holding, then given back (#1681:
@@ -3542,7 +3552,7 @@ pub enum Call {
         until_ends: bool,
     },
     /// The light goes out (#1677): asked of the ring only
-    /// (`PAI_LIGHT_REQUESTS=on`) as the light shown, off, faded into over
+    /// on the ring clock as the light shown, off, faded into over
     /// `over_ms` when given; with `until_ends`, held until the trigger stops
     /// holding, then given back, and the person's light comes back by itself.
     Out {
@@ -4619,6 +4629,21 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     let manifest_text = read("skill.toml")?;
     let mut table: toml::Table =
         toml::from_str(&manifest_text).map_err(|error| format!("skill.toml: {error}"))?;
+    // A body reflex is configuration only. Check the original keys before
+    // expanding [present] so an overlay cannot attach a trigger or steps.
+    if table.contains_key("body_reflex")
+        && (table.keys().any(|key| {
+            !matches!(
+                key.as_str(),
+                "needs" | "kind" | "version" | "permissions" | "body_reflex"
+            )
+        }) || table
+            .get("permissions")
+            .and_then(toml::Value::as_table)
+            .is_none_or(|p| p.len() != 1 || !p.contains_key("core")))
+    {
+        return Err("[body_reflex] takes only needs, kind, version and [permissions] core".into());
+    }
     let texts = (description_text.as_str(), manifest_text.as_str());
     let read_file = |table: toml::Table| {
         toml::Value::Table(table)
@@ -4675,6 +4700,9 @@ fn manifest(
     }
     let kind = SkillKind::read(file.kind.as_deref())?;
     file.permissions.check_core(kind)?;
+    if file.permissions.grants("body_reflex") && file.body_reflex.is_none() {
+        return Err("the body_reflex grant requires [body_reflex]".into());
+    }
     file.permissions.check_say(kind)?;
     if kind == SkillKind::Addon {
         addon_file(&file, file.trigger.is_none())?;
@@ -4756,9 +4784,25 @@ fn manifest(
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
-    // A watch is turned on and off by its tool alone, and does what its
-    // `[watch]` says: no trigger and no steps ([`watch`]).
-    if file.watch.is_some() {
+    if file.permissions.grants("hold_to_sleep")
+        || file.hold_to_sleep.is_some()
+        || name == "hold-to-sleep"
+    {
+        if name != "hold-to-sleep"
+            || file.permissions.core != ["hold_to_sleep"]
+            || file.hold_to_sleep != Some(pai_voice::hold_to_sleep::Definition::shipped())
+            || file.startle.is_some()
+            || file.watch.is_some()
+            || !triggers.is_empty()
+            || file.tool.is_some()
+            || !file.steps.is_empty()
+            || file.ask.is_some()
+            || !file.conditions.is_empty()
+        {
+            return Err("hold-to-sleep requires its shipped core bindings alone".into());
+        }
+    } else if file.watch.is_some() {
+        // Only the watch tool may start its declared behavior.
         if !triggers.is_empty() {
             return Err(
                 "a watch is turned on only by its tool, when a person asks: never on its own, so no trigger"
@@ -4796,6 +4840,14 @@ fn manifest(
                 );
             }
         }
+    } else if let Some(definition) = &file.body_reflex {
+        if file.permissions.core != ["body_reflex"]
+            || file.needs != ["body"]
+            || file.version.as_deref() != Some("1.0.0")
+        {
+            return Err(r#"[body_reflex] requires core = ["body_reflex"], needs = ["body"] and version = "1.0.0""#.into());
+        }
+        pai_body::reflexes::validate(&name, definition)?;
     } else if file.permissions.grants("startle") {
         // The startle (#2822) is Expression's reflex: its move is this
         // file's `[startle]`, and pai-skills never runs it.
@@ -12757,7 +12809,7 @@ fn sitting_told(note: &str, told: Option<String>) -> String {
 /// Each is in the tools' names' order, whatever order `skills` is in, so
 /// the voice's cut past its bound, the last first, is by name.
 pub fn tools_file(skills: &[Skill]) -> Value {
-    tools_file_with_requested_audio(skills, requested_audio::from_environment())
+    tools_file_with_requested_audio(skills, true)
 }
 
 /// [`tools_file`] with requested audio said by the caller, for
@@ -14470,10 +14522,11 @@ not a name!
 
     #[test]
     fn declared_parts_select_the_exact_bundled_skills_and_list_the_reason() {
+        const BUNDLED: usize = 58;
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 50);
+        assert_eq!(all.len(), BUNDLED);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14489,6 +14542,7 @@ not a name!
                 "bedtime-morning",
                 "faq",
                 "head-pat",
+                "hold-to-sleep",
                 "light-show",
                 "onboarding"
             ])
@@ -14519,7 +14573,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 50);
+        assert_eq!(skills.len(), BUNDLED);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
@@ -14977,18 +15031,9 @@ not a name!
         pai_voice::made_skill::set_asks_here(None);
     }
 
-    /// #8022 case 1 (lamp-52e6, 14951, 20 Nov 07:25): "make me a skill that,
-    /// when I say apple file, has an agent write three apple facts into a
-    /// file for me" was made and kept as `apple-file`, a task for the
-    /// lamp's agent with code of its own and the person's words as its
-    /// asks, and pai-skills loaded it; "Hey Lamp, apple file." 14 s later
-    /// and again 58 s after that ran nothing in code, with no line that the
-    /// heard words named a skill. As pai-skills writes its tools file for
-    /// such a skill, the voice's matcher (`pai_voice::skill_named::Heard`)
-    /// reads the skill's words and its exact name, and both run it now
-    /// (`make_skill` with `run`).
+    /// A made skill retains its declared phrases in the published catalog.
     #[test]
-    fn a_made_agent_task_is_heard_by_its_words_and_its_name() {
+    fn a_made_agent_task_declares_its_words_and_its_name() {
         let dir = tempfile::tempdir().unwrap();
         pai_voice::made_skill::set_asks_here(Some(true));
         let apple = made_here(
@@ -15012,30 +15057,12 @@ not a name!
             json!({"apple-file": ["apple file"]}),
             "{file}"
         );
-        let tools = tempfile::tempdir().unwrap();
-        std::fs::write(
-            tools.path().join(pai_voice::tools::CATALOG_FILE),
-            file.to_string(),
-        )
-        .unwrap();
-        let heard = pai_voice::skill_named::Heard::new(pai_voice::tools::Settings {
-            skills: Some(tools.path().to_path_buf()),
-            use_skill: true,
-            ..Default::default()
-        });
-        let run = Some((
-            pai_voice::made_skill::MAKE.to_owned(),
-            json!({ pai_voice::made_run::RUN: "apple-file" }),
-        ));
-        for line in ["Hey Lamp, apple file.", "Lamp, apple file.", "apple file"] {
-            assert_eq!(heard.heard(line), run, "{line}");
-        }
         pai_voice::made_skill::set_asks_here(None);
     }
 
     /// An uploaded `SKILL.md`'s trigger phrases (`PAI_MADE_SKILL_ASKS`)
     /// are its tool's asks as pai-skills loads it, in its tools file beside
-    /// its tool, as a Store skill's are, so `PAI_SKILL_NAMED` calls it.
+    /// its tool, as a Store skill's are.
     #[test]
     fn an_uploaded_files_trigger_phrases_load_as_its_tools_asks() {
         pai_voice::upload_agent::set_on_here(Some(true));
@@ -16368,4 +16395,49 @@ not a name!
             "{lines:?}"
         );
     }
+}
+
+#[test]
+#[ignore = "run tools/virtual-lamp/rebuild-proof.py"]
+fn head_pat_reply() {
+    let root = pai_env::var("PROOF_ROOT").unwrap();
+    let pets: Vec<(u64, Value)> =
+        serde_json::from_slice(&fs::read(Path::new(&root).join("pets.json")).unwrap()).unwrap();
+    let skill =
+        load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/head-pat")).unwrap();
+    let mut engine = Engine::new(vec![skill], true);
+    let mut runs = Vec::new();
+    engine.clock(0, 1_000_000, 1_700_049_600_000);
+    for at in [1_000_000, 7_000_000] {
+        for (topic, body) in [
+            ("voice/state", json!({"state":"resting"})),
+            ("expression/state", json!({"asleep":false})),
+            ("onboarding/pending", json!({"invitations":[],"walk":false})),
+        ] {
+            runs.extend(engine.observe(topic, at, body.to_string().as_bytes(), Some(30_000)));
+        }
+    }
+    assert!(runs.is_empty());
+    for (offset, pet) in pets {
+        runs.extend(engine.observe(
+            "controls/pet",
+            7_000_000 + offset,
+            pet.to_string().as_bytes(),
+            Some(500),
+        ));
+    }
+    assert_eq!(runs.len(), 1);
+    let [Call::Words(words)] = runs[0].calls.as_slice() else {
+        panic!("expected a pat reply")
+    };
+    assert!(
+        words.exact
+            && !words.words.trim().is_empty()
+            && words.priority == 8
+            && words.expires_ms == 3000
+    );
+    println!(
+        "PROOF {}",
+        json!({"step":"head_touch","input":"stroke, then independent hold","outcome":words.words,"reason":"one pat reply without sleep, stationary hand asleep at 3000 ms"})
+    );
 }

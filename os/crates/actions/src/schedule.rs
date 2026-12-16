@@ -123,47 +123,10 @@ pub fn is_tool(name: &str) -> bool {
     NAMES.contains(&name) || name == MOVE
 }
 
-/// `on` only (#8182), read by pai-voice alone (pai-actions always asks): a
-/// timer or a reminder whose length or time the person's words did not give
-/// is never guessed. Off unless set.
-pub const ASKS_HOW_LONG_SWITCH: &str = "PAI_TIMER_ASKS_HOW_LONG";
-
-/// Whether [`ASKS_HOW_LONG_SWITCH`] is `on` in this process's environment.
-pub fn asks_how_long_from_environment() -> bool {
-    pai_env::var_os(ASKS_HOW_LONG_SWITCH).as_deref() == Some(OsStr::new("on"))
-}
-
-/// The existing provider's small Schema vocabulary. Runtime validation below
-/// is stricter than a model schema; byte limits and unknown fields are checked.
+/// Offered functions with the complete scheduling vocabulary.
 pub fn catalog() -> Vec<Function> {
-    with_move(asking_how_long(catalog_with(true), true))
+    with_move(catalog_with(true))
 }
-
-/// `catalog` with [`ASKS_HOW_LONG_SWITCH`] on (`on`): `set_timer` and
-/// `set_reminder` say to ask for a length or time not given.
-pub fn asking_how_long(mut catalog: Vec<Function>, on: bool) -> Vec<Function> {
-    if on {
-        for function in &mut catalog {
-            match function.name {
-                "set_timer" => function.description = SET_TIMER_ASKS,
-                "set_reminder" => function.description = SET_REMINDER_ASKS,
-                _ => {}
-            }
-        }
-    }
-    catalog
-}
-
-/// `set_timer`'s description with [`ASKS_HOW_LONG_SWITCH`] on: off's, and
-/// to ask for a length the words did not give. When it asks what a timer is
-/// for, its words are fixed and name the timer, so the voice's reply lends
-/// the asked line's length (`reminders::asked_gave_when` in pai-voice; the
-/// Reviewer-lead's P2 on #8274).
-const SET_TIMER_ASKS: &str = "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again. If they change the time of one already set, cancel that one before setting the new one; never leave both.";
-
-/// `set_reminder`'s with the switch on: off's, and to ask for a time the
-/// words did not give, and what it is for in fixed words, as `set_timer`'s.
-const SET_REMINDER_ASKS: &str = "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. If the person's words give no time, never choose one: set nothing and ask only, in a few words, 'What time?', then set it from their answer. Ask for missing or ambiguous intent; to ask what it is for, ask only 'What should I remind you about?'. Never calculate a Unix timestamp.";
 
 /// [`catalog`] with a reminder every so often (`every`), as a lamp has it, or
 /// without, for a test.
@@ -182,7 +145,7 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
     vec![
         function(
             NAMES[0],
-            "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again. If they change the time of one already set, cancel that one before setting the new one; never leave both.",
+            "Set a timer or a relative reminder. Require a duration from now and a label from the person. For 'in two minutes', 'in ten minutes', or 'in an hour', supply the requested label and whole seconds (120, 600, or 3600 respectively), never round to a clock time. Use set_reminder for local clock times.",
             json!({"text":text,"seconds":seconds}),
             json!(["text", "seconds"]),
         ),
@@ -1690,49 +1653,6 @@ mod tests {
         match parse("repeat_reminder", &args, every)? {
             Call::Set { when, .. } => Ok(when),
             _ => Err(Failure::BadArguments),
-        }
-    }
-
-    /// `PAI_TIMER_ASKS_HOW_LONG` (#8182): on, `set_timer` says to ask "For
-    /// how long?" and `set_reminder` "What time?" when the words gave none,
-    /// and never to choose one; off, the catalog is as it was, byte for byte.
-    #[test]
-    fn set_timer_and_set_reminder_say_to_ask_only_with_the_switch() {
-        let off = asking_how_long(catalog_with(false), false);
-        assert_eq!(
-            serde_json::to_string(&off).unwrap(),
-            serde_json::to_string(&catalog_with(false)).unwrap()
-        );
-        let on = asking_how_long(catalog_with(false), true);
-        let said = |name| on.iter().find(|f| f.name == name).unwrap().description;
-        assert!(
-            said("set_timer").contains("For how long?"),
-            "{}",
-            said("set_timer")
-        );
-        assert!(said("set_timer").contains("never choose one"));
-        assert!(
-            said("set_reminder").contains("What time?"),
-            "{}",
-            said("set_reminder")
-        );
-        // The label questions are fixed too, each naming the schedule, so a
-        // reply to one lends the asked line's time (the Reviewer-lead's P2
-        // on #8274: "What's it for?" lent nothing).
-        assert!(
-            said("set_reminder").contains("'What should I remind you about?'"),
-            "{}",
-            said("set_reminder")
-        );
-        assert!(
-            said("set_timer").contains("'What's the timer for?'"),
-            "{}",
-            said("set_timer")
-        );
-        for (was, now) in catalog_with(false).iter().zip(&on) {
-            if !matches!(was.name, "set_timer" | "set_reminder") {
-                assert_eq!(was.description, now.description);
-            }
         }
     }
 

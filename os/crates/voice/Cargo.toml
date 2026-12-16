@@ -5,8 +5,14 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[build-dependencies]
+pai-voice-rule-check = { path = "rule-check" }
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+
 [dependencies]
 pai-env = { path = "../pai-env" }
+# Shared status cues and their timing.
+pai-expression = { path = "../expression" }
 pai-weather-skill = { path = "../weather-skill" }
 serde.workspace = true
 serde_json.workspace = true
@@ -104,8 +110,6 @@ pai-eyes = { path = "../eyes" }
 pai-ears = { path = "../ears" }
 # The early-end fixture shares its acquisition clock with the scripted service.
 pai-gemini = { path = "../gemini", features = ["fixture-clock"] }
-# The reader of what `expression_out` says: tested against, never linked.
-pai-expression = { path = "../expression" }
 # What decides progress news (`tests/progress_news.rs`): tested against,
 # never linked.
 pai-policy = { path = "../policy" }

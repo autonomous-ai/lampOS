@@ -19,11 +19,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::f64::consts::PI;
 
-/// The ring's own resting breath (`crates/voice/src/ring_face.rs`): its
-/// phase is the boot clock's seconds within the hour over 5.2 s. The body,
-/// reading the same clock, breathes with it and not against it.
-pub const RING_BREATH_US: u64 = 5_200_000;
-const RING_HOUR_US: u64 = 3_600_000_000;
 /// The eyes report every 600 ms with nobody there and every 250 ms while
 /// they follow a face (docs/eyes.md). Nothing from them for this long means
 /// they are not looking, and nobody can be said to be absent.
@@ -121,27 +116,10 @@ pub struct Wake {
     pub keyframes: Vec<Keyframe>,
 }
 
+include!("../../skills/src/reflex/idle.rs");
 impl Wake {
     fn duration_us(&self) -> u64 {
         self.keyframes.last().map_or(0, |frame| frame.at_us)
-    }
-
-    fn sample(&self, elapsed_us: u64) -> BodyOffsets {
-        let after = self
-            .keyframes
-            .partition_point(|frame| frame.at_us < elapsed_us);
-        if after == 0 {
-            return self.keyframes[0].offsets;
-        }
-        let Some(b) = self.keyframes.get(after) else {
-            return self.keyframes[self.keyframes.len() - 1].offsets;
-        };
-        let a = self.keyframes[after - 1];
-        blend(
-            a.offsets,
-            b.offsets,
-            ease((elapsed_us - a.at_us) as f64 / (b.at_us - a.at_us) as f64),
-        )
     }
 }
 
@@ -219,26 +197,6 @@ impl Breath {
             )));
         }
         Ok(())
-    }
-
-    /// How far in the breath is at `now_us`, from 0 (out) to 1 (in), as the
-    /// ring's: at the lamp's one breath's phase where Mood keeps it (#1670,
-    /// `mood`), else the boot clock's seconds within the hour, over the period.
-    pub fn share_at(&self, now_us: u64, mood: Option<f64>) -> f64 {
-        let turns = mood.unwrap_or_else(|| {
-            let seconds = (now_us % RING_HOUR_US) as f64 / 1e6;
-            seconds / (self.period_us as f64 / 1e6)
-        });
-        0.5 - 0.5 * (2.0 * PI * turns).cos()
-    }
-
-    /// Where the breath is at `now_us`, as [`Self::share_at`] says.
-    fn at(&self, now_us: u64, size: f64, mood: Option<f64>) -> BodyOffsets {
-        add(
-            BodyOffsets::ZERO,
-            self.inhale,
-            self.share_at(now_us, mood) * size,
-        )
     }
 
     /// The fastest the breath moves on any axis, radians a second.

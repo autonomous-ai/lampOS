@@ -132,8 +132,6 @@ impl PrivacyDelivery {
 #[derive(Clone, Debug)]
 struct SeenRequest {
     request: u64,
-    /// Whether its Start said it goes on with the request before (#782).
-    continues: bool,
     audio_blocks: usize,
     capture: Option<crate::provider_worker::SetupCapture>,
     setup_input: Option<crate::provider_worker::SetupCapture>,
@@ -557,7 +555,6 @@ fn provider_peer(
     ready_after: Option<Duration>,
     refused: Option<crate::provider_worker::Fault>,
     shape: Option<fn(u64) -> i16>,
-    words_end: Option<crate::unfinished_words::Trailing>,
 ) -> PeerStep {
     assert!(reply.is_none_or(|reply| reply.packets <= PEER_STEP_BUDGET));
     let mut ready = false;
@@ -651,15 +648,11 @@ fn provider_peer(
             let mut seen = seen.lock().unwrap();
             match input {
                 ProviderInput::Start {
-                    request,
-                    session,
-                    continues,
-                    ..
+                    request, session, ..
                 } => {
                     seen.provider.push("start");
                     seen.requests.push(SeenRequest {
                         request,
-                        continues,
                         audio_blocks: 0,
                         capture: None,
                         setup_input: None,
@@ -670,12 +663,6 @@ fn provider_peer(
                         session,
                         waiting_for_barrier: false,
                     });
-                    if let Some(class) = words_end {
-                        outbox.push_back(ProviderOutput::WordsEnd {
-                            request,
-                            unfinished: Some(class),
-                        });
-                    }
                 }
                 ProviderInput::Audio {
                     request,
@@ -1082,7 +1069,6 @@ struct Lamp {
     /// A completed legacy walk exists, so spoken setup controls get provenance.
     setup_input: bool,
     end_silence_blocks: Option<u16>,
-    cut_keeps_name: bool,
     asker_first: crate::asker_first::Mode,
     levels: Option<Levels>,
     /// The speaker retires each answer once it is written.
@@ -1114,11 +1100,6 @@ struct Lamp {
     fixture_at_ms: Option<u64>,
     /// `PAI_SECOND_EARLY_FINALIZE`: a line's words asked for at a pause.
     early_finalize: bool,
-    /// `PAI_SECOND_UNFINISHED_WAIT`: a due end held while the words so far
-    /// end unfinished.
-    unfinished_wait: bool,
-    /// The provider tells this end of each line's words so far as it starts.
-    words_end: Option<crate::unfinished_words::Trailing>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1217,7 +1198,6 @@ fn run_policy_with_peers_held(
             lamp.provider_ready_after,
             lamp.provider_refused,
             lamp.reply_shape,
-            lamp.words_end,
         ),
         speaker_peer(
             speaker_peer_channels,
@@ -1258,9 +1238,6 @@ fn run_policy_with_peers_held(
         end_silence_blocks: lamp.end_silence_blocks,
         early_end_blocks: None,
         early_finalize: lamp.early_finalize,
-        open_name: false,
-        call_takes_next: false,
-        unfinished_wait: lamp.unfinished_wait,
         faint_level: None,
         provider,
         capture,
@@ -1279,8 +1256,6 @@ fn run_policy_with_peers_held(
         playout_start: PlayoutStart::default(),
         fixture_at_ms: lamp.fixture_at_ms,
         endpoint: Some(endpoint),
-        call_wait_blocks: None,
-        cut_keeps_name: lamp.cut_keeps_name,
         asker_first: lamp.asker_first,
         follows_on: false,
         paused: Box::new(|| false),
@@ -1618,46 +1593,6 @@ fn a_lines_pause_reaches_the_provider_only_with_the_switch() {
 }
 
 /// The Reviewer-lead on #3045 (P3): through the coordinator, the provider's
-/// `WordsEnd` reaches the detector only with `PAI_SECOND_UNFINISHED_WAIT`,
-/// and the endpoint record's quiet includes the hold. An uncertain verdict
-/// ends on the 1.2 s window, held 1.3 s more; the model's incomplete wait
-/// (1.5 s) is not held again (El's P2).
-#[test]
-fn words_end_holds_the_lines_end_only_with_the_switch() {
-    let _one = one_session();
-    let run = |unfinished_wait, probability| {
-        let session = run_policy_with_peers(
-            TurnTaking::V1Baseline,
-            6,
-            one_question,
-            EndpointRig::double(delayed(probability, Duration::from_millis(60))),
-            None,
-            None,
-            PeerMode::Stepped,
-            Lamp {
-                unfinished_wait,
-                words_end: Some(crate::unfinished_words::Trailing::Filler),
-                ..Lamp::default()
-            },
-        );
-        session.result.as_ref().unwrap();
-        let rows = endpoint_rows(&session);
-        assert_eq!(rows.len(), 1, "{rows:?}");
-        let row = rows[0];
-        (
-            row["endpoint"]["basis"].as_str().unwrap().to_owned(),
-            row["endpoint"]["unfinished_wait_ms"].as_u64(),
-            row["includes_silence_wait_ms"].as_u64().unwrap(),
-        )
-    };
-    assert_eq!(
-        run(true, 0.5),
-        ("model_uncertain".into(), Some(1_300), 2_500)
-    );
-    assert_eq!(run(false, 0.5), ("model_uncertain".into(), None, 1_200));
-    assert_eq!(run(true, 0.001), ("model_incomplete".into(), None, 1_500));
-}
-
 fn endpoint_rows(session: &Session) -> Vec<&Value> {
     session.events("local_endpoint")
 }
@@ -2016,9 +1951,6 @@ fn run_with_endpoint(
         end_silence_blocks: None,
         early_end_blocks: None,
         early_finalize: false,
-        open_name: false,
-        call_takes_next: false,
-        unfinished_wait: false,
         faint_level: None,
         speaker,
         capture,
@@ -2037,8 +1969,6 @@ fn run_with_endpoint(
         playout_start: PlayoutStart::default(),
         fixture_at_ms: None,
         endpoint: Some(endpoint),
-        call_wait_blocks: None,
-        cut_keeps_name: false,
         asker_first: crate::asker_first::Mode::Off,
         follows_on: false,
         paused: Box::new(|| false),
@@ -2493,92 +2423,30 @@ fn duplex_missing_model_session_ends_on_the_unchanged_silence_fallback() {
     assert_eq!(session.events("endpoint_worker_final")[0]["reaped"], true);
 }
 
-/// lamp-4ace's path for #782 (`--endpoint smart-turn-fast`, its 600 ms
-/// window, no `--early-end-ms`), as the reviewer found it on #809: a
-/// confident verdict ends the turn 400 ms into a pause at a comma, and the
-/// person goes on 100 ms later. The rest is a new request. With
-/// `PAI_CUT_KEEPS_NAME=on` its Start says it goes on with the first, so
-/// the busy-room rule keeps the first part's name; without the switch the
-/// Start and the record are as they were.
 #[test]
-fn a_turn_ended_at_a_comma_goes_on_in_the_next_request_only_with_the_switch() {
+fn duplex_verdicts_use_one_quiet_deadline() {
     let _one = one_session();
-    // "Hey Lamp," and more (1 s), a 500 ms pause, the rest (0.8 s).
-    fn comma(block: u64) -> f32 {
-        if (50..150).contains(&block) || (200..280).contains(&block) {
-            SPEECH
-        } else {
-            QUIET
-        }
-    }
-    let run = |cut_keeps_name| {
-        let session = run_comma(comma, None, cut_keeps_name);
-        session.result.as_ref().unwrap();
-        let (basis, _, silence_ms) = &bases(&session)[0];
-        assert_eq!((basis.as_str(), *silence_ms), ("model_complete", 400));
-        assert_eq!(
-            session.seen.requests.len(),
-            2,
-            "{:?}",
-            session.seen.requests
+    for (probability, basis, ms) in [
+        (0.95, "model_complete", 400),
+        (0.51, "model_uncertain", 1200),
+        (0.01, "model_incomplete", 1200),
+    ] {
+        let session = run_policy_with_peers(
+            TurnTaking::Duplex,
+            5,
+            one_question,
+            EndpointRig::double(delayed(probability, Duration::from_millis(60))),
+            None,
+            None,
+            PeerMode::Stepped,
+            Lamp {
+                end_silence_blocks: Some(60),
+                ..Lamp::default()
+            },
         );
-        session
-    };
-    let on = run(true);
-    let starts: Vec<_> = on.seen.requests.iter().map(|r| r.continues).collect();
-    assert_eq!(starts, [false, true]);
-    let admitted = on.events("input_admitted");
-    assert_eq!(admitted[1]["continues"], true, "{admitted:?}");
-    assert!(admitted[0].get("continues").is_none());
-
-    let off = run(false);
-    let starts: Vec<_> = off.seen.requests.iter().map(|r| r.continues).collect();
-    assert_eq!(starts, [false, false]);
-    assert!(
-        off.events("input_admitted")
-            .iter()
-            .all(|row| row.get("continues").is_none())
-    );
-}
-
-/// With the switch, speech is the same utterance going on only within a
-/// second of the end. (Speech over an answer that has begun is cutting in;
-/// `early_end`'s real provider, whose answers are played, covers that.)
-#[test]
-fn a_new_request_long_after_the_end_does_not_go_on() {
-    let _one = one_session();
-    // The pause is 1.8 s: the person spoke again 1.4 s after the end.
-    fn long_pause(block: u64) -> f32 {
-        if (50..150).contains(&block) || (330..410).contains(&block) {
-            SPEECH
-        } else {
-            QUIET
-        }
+        session.result.as_ref().unwrap();
+        assert_eq!(bases(&session), [(basis.into(), None, ms)]);
     }
-    let late = run_comma(long_pause, None, true);
-    late.result.as_ref().unwrap();
-    let (basis, _, silence_ms) = &bases(&late)[0];
-    assert_eq!((basis.as_str(), *silence_ms), ("model_complete", 400));
-    let starts: Vec<_> = late.seen.requests.iter().map(|r| r.continues).collect();
-    assert_eq!(starts, [false, false], "{:?}", late.seen.requests);
-}
-
-/// lamp-4ace's turn taking: duplex, the 600 ms window, a confident model.
-fn run_comma(script: Script, reply: Option<ProviderReply>, cut_keeps_name: bool) -> Session {
-    run_policy_with_peers(
-        TurnTaking::Duplex,
-        6,
-        script,
-        EndpointRig::double(delayed(0.95, Duration::from_millis(60))),
-        reply,
-        None,
-        PeerMode::Stepped,
-        Lamp {
-            end_silence_blocks: Some(60),
-            cut_keeps_name,
-            ..Lamp::default()
-        },
-    )
 }
 
 /// One second of the asker at ±2,000 (blocks 50 to 150), an answer that
@@ -3114,15 +2982,50 @@ fn answer_begins_over_with(
     session
 }
 
-/// The answer arrives while the rule waits on a line from across the room.
-/// Its first block waits for the line's judgement, the line is judged on
-/// its own blocks until its last chance, well under the asker then it is
-/// let go, and the answer plays. Left to the duplex rule, it was admitted a
-/// block into the answer and replaced it, as "¿Qué?" replaced the answer at
-/// 14:21. A line at ±300 begins 0.4 s after the asker's turn ended, and the
-/// answer arrives 0.2 s into it.
+/// The provider answers both lines. Only the second may reach the speaker.
+/// The detector sees a 400 ms call, 900 ms silence, then a 1 s request.
 #[test]
-fn with_asker_first_a_line_the_answer_begins_over_is_let_go_and_the_answer_plays() {
+fn speak_now_name_pause_request_only_the_request_reaches_playback() {
+    let _one = one_session();
+    fn script(block: u64) -> f32 {
+        if (50..90).contains(&block) || (180..280).contains(&block) {
+            SPEECH
+        } else {
+            QUIET
+        }
+    }
+    let session = run_policy_with_peers(
+        TurnTaking::Duplex,
+        6,
+        script,
+        EndpointRig::double(delayed(0.95, Duration::from_millis(60))),
+        Some(ProviderReply {
+            after_end: Duration::from_millis(500),
+            packets: 5,
+            only_first: false,
+        }),
+        None,
+        PeerMode::Stepped,
+        Lamp {
+            retires: true,
+            end_silence_blocks: Some(60),
+            levels: Some(|block| if script(block) == SPEECH { 2_000 } else { 20 }),
+            echo: Some(over_at_1000),
+            ..Lamp::default()
+        },
+    );
+    session.result.as_ref().unwrap();
+    assert_eq!(session.seen.requests.len(), 2);
+    let writes = session.events("speaker_first_write");
+    assert_eq!(writes.len(), 1, "{writes:?}");
+    assert_eq!(writes[0]["turn"], session.seen.requests[1].request);
+    assert_eq!(session.events("speech_final_sample_retired").len(), 1);
+}
+
+/// Even if a quieter voice would previously have been let go, the first
+/// answer cannot wait for the other person to finish and play late.
+#[test]
+fn speak_now_a_quieter_line_cancels_the_waiting_answer() {
     use crate::asker_first::Mode;
     let _one = one_session();
     fn script(block: u64) -> f32 {
@@ -3140,37 +3043,13 @@ fn with_asker_first_a_line_the_answer_begins_over_is_let_go_and_the_answer_plays
         }
     }
     let session = answer_begins_over(Mode::On, script, levels);
-    assert_eq!(
-        session.seen.requests.len(),
-        1,
-        "{:?}",
-        session.seen.requests
-    );
-    let said = session.events("asker_first");
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(
-        (said[0]["acted"].as_bool(), said[0]["judged"].as_str()),
-        (Some(true), Some("at_its_last_chance")),
-        "{said:?}"
-    );
-    // The answer's first block waited for the line's judgement, no more than
-    // 0.3 s, then played and was not cut.
-    let held = session.events("asker_first_answer_held");
-    assert_eq!(held.len(), 1, "{held:?}");
-    let began = session.events("speaker_first_write")[0]["at_us"]
-        .as_u64()
-        .unwrap();
-    let let_go = said[0]["at_us"].as_u64().unwrap();
-    let arrived = session.events("provider_first_audio")[0]["at_us"]
-        .as_u64()
-        .unwrap();
-    assert!(began >= let_go, "{began} {let_go}");
-    assert!(began - arrived <= 300_000, "held {} us", began - arrived);
+    assert!(!session.events("provider_first_audio").is_empty());
+    assert!(session.events("speaker_first_write").is_empty());
     let finished = session.events("turn_finished");
     assert!(
         finished
             .iter()
-            .all(|row| row["outcome"] != "user_interrupted"),
+            .any(|row| row["outcome"] == "person_speaking"),
         "{finished:?}"
     );
     // Without the rule the line takes the turn before the answer comes.
@@ -3187,11 +3066,11 @@ fn with_asker_first_a_line_the_answer_begins_over_is_let_go_and_the_answer_plays
 /// 0.45 s on lamp-4ace the lamp's own sound has not been matched, and the
 /// evidence cannot tell a person from it. The asker's follow-up after a
 /// soft "um", the answer arriving during it, is not judged over the answer
-/// then: the answer's first block waits for the line's judgement, the
+/// then: the first answer is dropped, the
 /// line is judged in the clear, and the asker takes the turn. Judged over
 /// the answer's unmatched blocks, it was let go on its soft start.
 #[test]
-fn with_asker_first_the_answer_waits_for_a_line_judged_in_the_clear() {
+fn with_asker_first_the_line_is_judged_in_the_clear_without_playing_the_answer() {
     use crate::asker_first::Mode;
     let _one = one_session();
     fn script(block: u64) -> f32 {
@@ -3216,6 +3095,7 @@ fn with_asker_first_the_answer_waits_for_a_line_judged_in_the_clear() {
     }
     for mode in [Mode::On, Mode::Record, Mode::Off] {
         let session = answer_begins_over_with(mode, script, levels, unmatched_first);
+        assert!(session.events("speaker_first_write").is_empty(), "{mode:?}");
         assert_eq!(
             session.seen.requests.len(),
             2,
@@ -3257,6 +3137,7 @@ fn with_asker_first_the_askers_soft_start_over_the_answers_start_takes_the_turn(
     }
     for mode in [Mode::On, Mode::Record, Mode::Off] {
         let session = answer_begins_over(mode, script, levels);
+        assert!(session.events("speaker_first_write").is_empty(), "{mode:?}");
         assert_eq!(
             session.seen.requests.len(),
             2,

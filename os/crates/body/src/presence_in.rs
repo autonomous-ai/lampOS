@@ -5,7 +5,7 @@
 //!
 //! Read only with presence, from the topic's kept value at
 //! most once a second. Someone is there while the eyes say so, and for
-//! [`GRACE_S`] after: someone reading face down is not seen. A value past
+//! the body-presence grace period after: someone reading face down is not seen. A value past
 //! its life (`RoomPresence::LASTS`), from the future, past its own life on
 //! the bus or not valid is nobody: with the camera closed nothing is said,
 //! and the lamp folds as it does today.
@@ -20,10 +20,11 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// person reading or writing face down for a minute or two.
 /// ponytail: one number for every desk; per-person timing if a ROW shows
 /// lamps folding over someone still working.
-pub const GRACE_S: u32 = 120;
+#[cfg(test)]
+const GRACE_S: u32 = 120;
 
 /// Whether `message`, read at `now_us` (this boot's monotonic clock), says
-/// someone is at the lamp or was within [`GRACE_S`].
+/// someone is at the lamp or was within the body-presence grace period.
 pub fn present_in(message: &Message, now_us: u64) -> bool {
     if message.expired
         || message.header.at_us > now_us
@@ -35,7 +36,7 @@ pub fn present_in(message: &Message, now_us: u64) -> bool {
         .parse::<RoomPresence>()
         .ok()
         .filter(|said| said.check().is_ok())
-        .is_some_and(|said| said.someone || said.nobody_s < GRACE_S)
+        .is_some_and(|said| crate::reflexes::program().nearby(said.someone, said.nobody_s))
 }
 
 /// The body's end of `room/presence`.

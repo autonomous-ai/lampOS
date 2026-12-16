@@ -1,30 +1,11 @@
-//! A keep the lamp itself doubts is not run (#3504 finding N5). On
-//! lamp-06c1 on 27 Oct (P5) "tulip" was heard as "the two", and the lamp
-//! kept it and then said "Kept: … "the two." I may have misheard that". The
-//! `remember` description now says to ask first when unsure of a key word
-//! ([`super::REMEMBER_DESCRIBED`]). And on the second route, a `remember`
-//! called in a chat round whose own words doubt what was heard ("I may have
-//! misheard", "did you say …?", "nghe nhầm") is not run that round: the
-//! model is told [`NOT_KEPT`], and keeps it once they say it again. A round
-//! with no words, as P5's first was, is not judged: only the description
-//! reaches it. Normal turns do one search of the round's words, no I/O.
-//!
-//! With [`UNDOES_ENVIRONMENT`] (C37, lamp-06c1, 5 Nov) a doubt in the round
-//! right after a keep counts too: round 1 was a bare `remember` with no
-//! words, and round 2 said "Was that 'rhinodulus' right — I want to be
-//! sure", with the word already kept. The second route forgets that new
-//! keep by its id, in the same scope, and holds the call for the same
-//! person's yes, which keeps it again (`second_provider::undo_doubted_keep`).
+//! Historical doubt wording for the comparison probe. A model response
+//! cannot revoke a save requested by the speaker.
 use serde_json::Value;
 use std::time::Duration;
 use unicode_normalization::UnicodeNormalization;
 
-/// The switch, in the voice service's environment: `on` only.
-pub const UNDOES_ENVIRONMENT: &str = "PAI_MEMORY_DOUBT_UNDOES";
-
-/// Whether [`UNDOES_ENVIRONMENT`] is `on`.
 pub fn undoes_on() -> bool {
-    pai_env::var(UNDOES_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// A doubt takes back only a keep at most this old: rounds of one answer
@@ -32,7 +13,7 @@ pub fn undoes_on() -> bool {
 pub const UNDO_WITHIN: Duration = Duration::from_secs(30);
 
 /// What the model is told before its next round when a doubt took back
-/// the keep just before ([`UNDOES_ENVIRONMENT`]).
+/// the keep just before (the undo comparison).
 pub const UNDONE_NOTE: &str = "(For you to know: what you kept just before is taken back, since your words doubt what you heard. It is kept again only when they say yes to your question; if they say it differently, keep what they say then. Never say it is kept.)";
 
 /// The id of a `remember`'s answer as the model was told it, when it kept
@@ -58,43 +39,30 @@ pub const NOT_KEPT: &str = "Not kept: in this same reply you doubted what you he
 /// The journal's line for one not run: no words of it.
 pub const SKIPPED: &str = "a remember was not run: its own round's words doubt what was heard";
 
-/// The switch for #7739, in the voice service's environment: `on` only.
-/// An unsure line is simply not kept, and nothing is asked (the product
-/// owner's no-asks rule, 18 Nov: "An unsure line is simply not acted on,
-/// with no 'did you say…?'"). On, a keep its own round doubts is told
-/// [`NOT_KEPT_NO_ASK`]; a keep the round right after it doubts is taken
-/// back and never held for a yes ([`UNDONE_NO_ASK_NOTE`], with
-/// [`UNDOES_ENVIRONMENT`]). The description of `remember` tells the model not
-/// to ask about a word it doubts (`super::REMEMBER_DESCRIBED_UNSURE`). The
-/// doubt comes from what the model says about the words it
-/// heard. "Forget everything" and its "sure?" are untouched.
-pub const UNSURE_ENVIRONMENT: &str = "PAI_MEMORY_UNSURE_NOT_KEPT";
-
-/// Whether [`UNSURE_ENVIRONMENT`] is `on`.
 pub fn unsure_not_kept_on() -> bool {
-    pai_env::var(UNSURE_ENVIRONMENT).ok().as_deref() == Some("on")
+    false
 }
 
 /// The one true line the person hears of a keep not kept for doubt, with
-/// [`UNSURE_ENVIRONMENT`]: it asks nothing (Twelve's P1 on #7966, as
+/// the no-ask comparison: it asks nothing (Twelve's P1 on #7966, as
 /// #7885's refused line), so they know to say it again.
 pub const NOT_CAUGHT_LINE: &str = "I didn't catch that well enough to keep it.";
 
 /// What the lamp says itself when a keep it already said back is taken
-/// back for doubt and its round has no more calls ([`UNSURE_ENVIRONMENT`]):
+/// back for doubt and its round has no more calls (the no-ask comparison):
 /// one true line, no question.
 pub const TAKEN_BACK_LINE: &str = "Sorry, I didn't keep that after all.";
 
-/// [`NOT_KEPT`] with [`UNSURE_ENVIRONMENT`]: nothing kept, the person told
+/// [`NOT_KEPT`] with the no-ask comparison: nothing kept, the person told
 /// so in [`NOT_CAUGHT_LINE`]'s few words, nothing asked, never said kept.
 pub const NOT_KEPT_NO_ASK: &str = "Not kept: in this same reply you doubted what you heard, so nothing is kept. Tell them so in a few words, with no question, for example \"I didn't catch that well enough to keep it.\", and end your reply there: never ask \"did you say ...?\" or ask them to say it again, spell it or say more, and never say it was kept.";
 
-/// [`UNDONE_NOTE`] with [`UNSURE_ENVIRONMENT`]: taken back for good, the
+/// [`UNDONE_NOTE`] with the no-ask comparison: taken back for good, the
 /// person told so plainly ([`TAKEN_BACK_LINE`]), nothing more asked.
 pub const UNDONE_NO_ASK_NOTE: &str = "(For you to know: what you kept just before is taken back, since your words doubt what you heard, and it stays not kept. Tell them so plainly in a few words, with no question, for example \"Sorry, I didn't keep that after all.\", and end your reply there: never ask them to say it again, spell it or say more, and never say it is kept.)";
 
 /// What the model is told of a keep not run on a line: with
-/// [`UNSURE_ENVIRONMENT`] [`NOT_KEPT_NO_ASK`], else [`NOT_KEPT`].
+/// the no-ask comparison [`NOT_KEPT_NO_ASK`], else [`NOT_KEPT`].
 pub fn not_kept_note(unsure_not_kept: bool) -> &'static str {
     if unsure_not_kept {
         NOT_KEPT_NO_ASK
@@ -765,7 +733,7 @@ mod tests {
     #[test]
     fn the_undone_note_never_says_kept() {
         assert!(UNDONE_NOTE.contains("Never say it is kept"));
-        assert_eq!(UNDOES_ENVIRONMENT, "PAI_MEMORY_DOUBT_UNDOES");
+        assert!(!undoes_on());
     }
 
     #[test]

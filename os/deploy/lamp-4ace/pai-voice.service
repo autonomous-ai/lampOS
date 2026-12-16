@@ -77,7 +77,6 @@ Environment=PAI_STOP_WORDS_COUNTS=/run/pai-voice/stop-words-counts.json
 # word said over the lamp along with the echo (crates/audio/src/duplex.rs).
 Environment=PAI_STOP_WORDS_SOURCE=raw
 Environment=PAI_SKILLS_DIR=/run/pai-skills
-Environment=PAI_CUT_IN_TOLD=on
 Environment=PAI_TIME_PLACES=on
 Environment=PAI_ROOM_FILE=/run/pai-voice/room.json
 Environment=PAI_SPOKEN_TO=on
@@ -85,7 +84,6 @@ Environment=PAI_SPOKEN_TO=on
 Environment=PAI_STALLS=on
 # Switch group 1, 17 Oct 07:5x (the owner: build 100% / quality 90% by Monday; merged features switched on and measured
 # group by group, the battery before and after): conversation and attention.
-Environment=PAI_NAMES=checked
 Environment=PAI_MARK_WEIRD=on
 Environment=PAI_TASK_NEWS_AT_PAUSE=on
 Environment=PAI_MEMORY_RULES=on

@@ -2520,29 +2520,6 @@ fn the_product_loosens_a_made_skill_alike_in_its_three_units() {
     }
 }
 
-/// A holding-only answer is asked once to go on in the product (#7458, the
-/// "Let me check." dead-end): `PAI_HOLDING_ANSWER=on` once in
-/// `pai-voice.service`, the one unit that reads it (`holding_answer::on`,
-/// and `--holding-answer` to its provider and second workers), and no other
-/// product unit names it.
-#[test]
-fn the_product_asks_a_holding_answer_to_go_on_in_the_voice_alone() {
-    let owner = "pai-voice.service";
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|line| **line == "Environment=PAI_HOLDING_ANSWER=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("PAI_HOLDING_ANSWER"))
-            .count();
-        assert_eq!(on, usize::from(*unit == owner), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-    assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
-}
-
 #[test]
 fn product_does_not_bypass_skill_questions_or_schedule_elapsed_time_news() {
     for (unit, text) in install::PRODUCT {
@@ -2550,38 +2527,6 @@ fn product_does_not_bypass_skill_questions_or_schedule_elapsed_time_news() {
             assert!(!line.contains("PAI_MAKE_NO_ASKS"), "{unit}: {line}");
             assert!(!line.contains("PAI_PROGRESS_NEWS"), "{unit}: {line}");
         }
-    }
-}
-
-/// A made skill started on a request said to the lamp (#6526,
-/// `PAI_MADE_SKILL_SAID`): `on` once in the two units that read it,
-/// `pai-voice` (makes the skill, both routes) and `pai-skills`' manage
-/// helper (holds its said start as it is put on,
-/// `made_skill::written_capped`), and in no other product unit: with it on
-/// in the voice alone, such a skill would be refused at install.
-#[test]
-fn the_product_turns_a_said_start_on_in_its_two_units() {
-    let name = pai_voice::made_skill::SAID_ENVIRONMENT;
-    assert_eq!(name, "PAI_MADE_SKILL_SAID");
-    let owners = ["pai-voice.service", "pai-skills-manage@.service"];
-    let line = format!("Environment={name}=on");
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|set| **set == line)
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|set| !set.starts_with('#') && set.contains(name))
-            .count();
-        assert_eq!(on, usize::from(owners.contains(unit)), "{unit}: {line}");
-        assert_eq!(mentioned, on, "{unit}: {name}");
-    }
-    for owner in owners {
-        assert!(
-            install::PRODUCT.iter().any(|(unit, _)| *unit == owner),
-            "{owner} is not a product unit"
-        );
     }
 }
 
@@ -2865,25 +2810,6 @@ fn the_product_turns_offline_rings_on_only_in_lamp_voice() {
     }
 }
 
-/// The product owner, 27 Nov 2026: "we just start with a simple 'hey lamp' +
-/// 20s renewing. then we'll slowly add one thing at a time and always make
-/// sure the quality is good." The product runs the one rule
-/// (`PAI_SIMPLE_CALL`): a call is "Hey Lamp" in a line's words, and a line
-/// within 20 s of the lamp's last words is answered.
-#[test]
-fn the_product_runs_the_simple_hey_lamp_rule() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=PAI_SIMPLE_CALL=on")
-    );
-}
-
 /// #8839 (the lead's test on lamp-52e6 at stable 16443, 27 Nov): a line
 /// begun over the lamp's own answer is a follow-up like any line in the
 /// conversation's 20 s, with no look and no test of its words, by the
@@ -2914,42 +2840,22 @@ fn the_product_takes_a_line_over_the_answer_as_a_follow_up() {
     );
 }
 
-/// The make flow's five switches (the first builder's DEFAULT-ON, 19 Nov
-/// 21:42, on #7814), each `on` once in pai-voice, whose part reads it, and
-/// in no other unit but pai-control for made code's (its no-yes mint and
-/// check, #8180): a make the lamp can't build itself made a task for its
-/// agent (`PAI_MAKE_NO_CANNOT`, #7234), made code on at once with its
-/// declared grants and no yes (`PAI_MADE_CODE_ON_AT_ONCE`), a skill the lamp has
-/// but is off turned on for a make asking for it (`PAI_MAKE_CORE_OFFER`),
-/// "make a skill" listened for (`PAI_SKILL_KEYTERM`) with a thing to do on
-/// a repeat told as a skill, never a reminder
-/// (`PAI_SKILL_RECURRING_TOLD`). Each beside the companions its row
-/// names, on in the same unit.
 #[test]
-fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
+fn the_product_enables_code_and_skill_keyterms_where_read() {
     let voice: &[&str] = &["pai-voice.service"];
-    let switches: [(&str, &[&str]); 5] = [
-        (pai_voice::make_no_cannot::ENVIRONMENT, voice),
+    let switches: [(&str, &[&str]); 2] = [
         (
             pai_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT,
             &["pai-voice.service", "pai-control.service"],
         ),
-        (pai_voice::make_core_offer::ENVIRONMENT, voice),
         (
             pai_voice::second_provider::net::key_terms::SKILL_ENVIRONMENT,
             voice,
         ),
-        (pai_voice::skill_recurring::ENVIRONMENT, voice),
     ];
     assert_eq!(
         switches.map(|(name, _)| name),
-        [
-            "PAI_MAKE_NO_CANNOT",
-            "PAI_MADE_CODE_ON_AT_ONCE",
-            "PAI_MAKE_CORE_OFFER",
-            "PAI_SKILL_KEYTERM",
-            "PAI_SKILL_RECURRING_TOLD",
-        ]
+        ["PAI_MADE_CODE_ON_AT_ONCE", "PAI_SKILL_KEYTERM",]
     );
     for (name, owners) in switches {
         let line = format!("Environment={name}=on");
@@ -3182,40 +3088,16 @@ fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
     }
 }
 
-/// A skill the owner asks for by voice at night is told within its run
-/// (#7180; lamp-9adf, 16 Nov 02:28: its answer waited behind quiet hours and
-/// was skipped): `PAI_TOLD_WHEN_ASKED` on, once, in pai-voice (its second
-/// route and say service; pai-skills' told answer is always on), and in no
-/// other.
 #[test]
-fn the_product_tells_a_skill_asked_for_by_voice_in_quiet_hours() {
-    let readers = ["pai-voice.service"];
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let wanted = usize::from(readers.contains(unit));
-        assert_eq!(
-            service
-                .iter()
-                .filter(|line| line.contains("PAI_TOLD_WHEN_ASKED"))
-                .count(),
-            wanted,
-            "{unit}"
-        );
-        if wanted == 0 {
-            continue;
+fn speech_timing_has_no_product_switches() {
+    for (unit, service) in install::PRODUCT {
+        for name in [
+            "PAI_TOLD_WHEN_ASKED",
+            "PAI_TASK_NEWS_AT_PAUSE",
+            "PAI_SKILL_SAY_WAITS",
+        ] {
+            assert!(!service.contains(name), "{unit} still sets {name}");
         }
-        let line = "Environment=PAI_TOLD_WHEN_ASKED=on";
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "{unit} lacks {line}"
-        );
-    }
-    for unit in readers {
-        assert!(
-            install::PRODUCT.iter().any(|(name, _)| *name == unit),
-            "{unit} is not a product unit"
-        );
     }
 }
 
@@ -3293,177 +3175,6 @@ fn the_product_takes_a_skills_keys_in_the_app() {
     }
 }
 
-/// A stop always gets its one line (#4710: on lamp-06c1 on 30 Oct a stop
-/// left the lamp quiet mid-story), and a cut-in with no words gets its
-/// question (the memory owner's call, 4 Nov; the lamp's own echo can still
-/// be asked, 7 of 15 stories on lamp-06c1, 3 Nov, #4938).
-#[test]
-fn the_product_answers_a_stop_and_asks_after_a_wordless_cut_in() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_SPOKEN_STOP_ENDS=on"),
-        "the voice lacks PAI_SPOKEN_STOP_ENDS"
-    );
-    assert!(
-        service.contains(&"Environment=PAI_CUT_IN_WORDLESS_ASKS=on"),
-        "the voice lacks PAI_CUT_IN_WORDLESS_ASKS"
-    );
-}
-
-/// A skill asked about by voice is answered from the lamp's own records
-/// (`PAI_SKILL_STATE_TOLD`, #7335), and with it the voice tells a skill on
-/// by its `[present]` spacing as pai-skills runs it (`PAI_NUDGES_PRESENT`,
-/// #5207): both `on`, once each, in pai-voice, the only part of the voice
-/// that reads them (Twelve's P2 on #7364).
-#[test]
-fn the_voice_tells_a_skills_state_and_its_present_spacing() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    for name in [
-        pai_voice::skill_about::ENVIRONMENT,
-        pai_voice::skill_about::PRESENT_ENVIRONMENT,
-    ] {
-        let line = format!("Environment={name}=on");
-        assert_eq!(
-            service.iter().filter(|set| **set == line).count(),
-            1,
-            "the voice sets {line} once"
-        );
-    }
-    assert_eq!(
-        [
-            pai_voice::skill_about::ENVIRONMENT,
-            pai_voice::skill_about::PRESENT_ENVIRONMENT,
-        ],
-        ["PAI_SKILL_STATE_TOLD", "PAI_NUDGES_PRESENT"]
-    );
-}
-
-/// A skill the person made is turned off and back on by voice, never
-/// removed for it (`PAI_MADE_SKILL_OFF_SAID`, #7445): on lamp-9adf, 17 Nov
-/// 18:11, with it off in every unit, "turn off the mail count skill" was
-/// asked "Remove mail count?". `on`, once, in pai-voice, the only part
-/// that reads it.
-#[test]
-fn the_voice_turns_a_made_skill_off_never_removing_it() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = format!(
-        "Environment={}=on",
-        pai_voice::made_skill::OFF_SAID_ENVIRONMENT
-    );
-    assert_eq!(
-        service.iter().filter(|set| **set == line).count(),
-        1,
-        "the voice sets {line} once"
-    );
-    assert_eq!(
-        pai_voice::made_skill::OFF_SAID_ENVIRONMENT,
-        "PAI_MADE_SKILL_OFF_SAID"
-    );
-}
-
-/// Each second-route turn is told the light as `light/state` says it now
-/// (`PAI_LIGHT_TOLD`): on lamp-52e6 at 9928 (4 Nov), "what colour is the
-/// light?" was answered "White" three times while the light was warm at
-/// level 1, the voice having no way to read it.
-#[test]
-fn the_product_tells_each_turn_the_light() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_LIGHT_TOLD=on"),
-        "the voice lacks PAI_LIGHT_TOLD"
-    );
-}
-
-/// A reply saying a made skill was removed, turned off or on, with no call
-/// that did it, is asked again, never said (`PAI_SKILL_CLAIM_CHECKED`,
-/// #7730): on lamp-9adf a false "Space facts is off." came with no call.
-/// `on` once in `pai-voice.service`, the one unit that reads it (passed to
-/// its second worker alone), and no other product unit names it.
-#[test]
-fn the_product_never_says_a_made_skill_change_no_call_made() {
-    let owner = "pai-voice.service";
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|line| **line == "Environment=PAI_SKILL_CLAIM_CHECKED=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("PAI_SKILL_CLAIM_CHECKED"))
-            .count();
-        assert_eq!(on, usize::from(*unit == owner), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-    assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
-}
-
-/// A live figure (a price, a rate, a score, the weather) said with no
-/// lookup in its turn is asked again with the lookup required, never said
-/// as it is (`PAI_LIVE_FACT_CHECKED`, #7605, #7719): on lamp-9adf "what is
-/// the gold price today?" got "around $4,050 an ounce" with no search.
-/// `on` once in `pai-voice.service`, the one unit that reads it (passed to
-/// its second worker alone), and no other product unit names it.
-#[test]
-fn the_product_never_gives_a_live_figure_it_did_not_look_up() {
-    let owner = "pai-voice.service";
-    for (unit, text) in install::PRODUCT {
-        let on = section(text, "Service")
-            .iter()
-            .filter(|line| **line == "Environment=PAI_LIVE_FACT_CHECKED=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("PAI_LIVE_FACT_CHECKED"))
-            .count();
-        assert_eq!(on, usize::from(*unit == owner), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-    assert!(install::PRODUCT.iter().any(|(unit, _)| *unit == owner));
-}
-
-/// A line that is only an installed skill's name said plainly ("photo
-/// booth", "run photo booth") calls that skill in code as round 1
-/// (`PAI_SKILL_NAMED`, #6772, #6782): on lamp-52e6 at 12587 (13 Nov)
-/// "photo booth" was answered "I don't have a camera" over the photo-booth
-/// skill it was offered, with no call. On in pai-voice alone, once, whose
-/// second route's worker reads it, and named by no other product unit.
-#[test]
-fn the_product_runs_a_skill_named_plainly() {
-    for (unit, text) in install::PRODUCT {
-        let service = section(text, "Service");
-        let on = service
-            .iter()
-            .filter(|line| **line == "Environment=PAI_SKILL_NAMED=on")
-            .count();
-        let mentioned = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains("PAI_SKILL_NAMED"))
-            .count();
-        assert_eq!(on, usize::from(*unit == "pai-voice.service"), "{unit}");
-        assert_eq!(mentioned, on, "{unit}");
-    }
-}
-
 /// A thing the person already keeps, said again, is that kept thing, not a
 /// second one (`PAI_MEMORY_REMEMBER_ONCE`, #2176): on lamp-06c1 on 28 Oct
 /// the product unit, without it, kept "the meeting room is called orange"
@@ -3500,28 +3211,9 @@ fn the_product_names_a_known_face_only_on_its_own_seen_line() {
     assert!(service.contains(&line), "the voice lacks {line}");
 }
 
-/// A later "go on" is told where a cut answer stopped (`PAI_CUT_IN_TOLD`;
-/// the answer itself is always kept as the words that were played, #4547):
-/// probe-cut-in on lamp-06c1 on 30 Oct took resume from 19/20 to 20/20, and
-/// two played demos picked up from the cut 2 of 2.
-#[test]
-fn the_product_keeps_a_cut_answer_as_heard() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_CUT_IN_TOLD=on"),
-        "the voice lacks PAI_CUT_IN_TOLD=on"
-    );
-}
-
-/// A stop that commits a turn gets the stop line, never the model
-/// (`PAI_SPOKEN_STOP_ENDS`). The stop words heard while the lamp speaks
+/// The stop words heard while the lamp speaks
 /// (`PAI_STOP_WORDS=heard-always`, #5032, #5905) stay off in the product:
-/// turning them on waits for the stop keyword spotted by pai-name's on-mic
+/// turning them on waits for the stop keyword spotted by lamp-name's on-mic
 /// model (the first builder's ruling on #5905, 15 November). The unit keeps
 /// the line parked, commented out.
 #[test]
@@ -3532,10 +3224,6 @@ fn the_product_answers_a_stop_and_leaves_its_stop_words_off() {
         .unwrap()
         .1;
     let service = section(voice, "Service");
-    assert!(
-        service.contains(&"Environment=PAI_SPOKEN_STOP_ENDS=on"),
-        "the voice lacks PAI_SPOKEN_STOP_ENDS"
-    );
     assert!(
         !service
             .iter()
@@ -3901,10 +3589,15 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
     let bedtime = pai_skills::load(&lamp.on("/var/lib/pai/skills/bedtime-morning")).unwrap();
     assert!(bedtime.enabled, "Bedtime and Morning is installed off");
     assert!(bedtime.permissions.output_limits);
-    for name in [
-        "pai-actions.service",
-        "pai-skills.service",
-        "pai-voice.service",
+    for (name, required) in [
+        ("pai-actions.service", "--bus-root /run/pai-bus"),
+        (
+            "pai-skills.service",
+            "--actions-socket /run/pai-actions/call.sock",
+        ),
+        ("pai-skills.service", "--zone system"),
+        ("pai-voice.service", "Environment=PAI_BUS_ROOT=/run/pai-bus"),
+        ("pai-voice.service", "Environment=PAI_BUS=on"),
     ] {
         let unit = install::PRODUCT
             .iter()
@@ -3912,8 +3605,10 @@ fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
             .unwrap()
             .1;
         assert!(
-            section(unit, "Service").contains(&"Environment=PAI_OUTPUT_CAPS=on"),
-            "{name} lacks PAI_OUTPUT_CAPS=on"
+            section(unit, "Service")
+                .iter()
+                .any(|line| line.contains(required)),
+            "{name} lacks {required}"
         );
     }
 }
@@ -4257,28 +3952,6 @@ fn a_locked_down_unit_given_the_bus_root_can_write_it() {
     assert!(checked > 0, "no locked-down unit is given the bus root");
 }
 
-/// Music to relax (#1685, #5749): a spoken request may play a skill's
-/// checked local recording only with `PAI_REQUESTED_AUDIO=on` in all three
-/// parts that read it, so the product sets it in each.
-#[test]
-fn the_product_plays_requested_audio_in_voice_skills_and_actions() {
-    for name in [
-        "pai-voice.service",
-        "pai-skills.service",
-        "pai-actions.service",
-    ] {
-        let unit = install::PRODUCT
-            .iter()
-            .find(|(unit, _)| *unit == name)
-            .unwrap()
-            .1;
-        assert!(
-            section(unit, "Service").contains(&"Environment=PAI_REQUESTED_AUDIO=on"),
-            "{name} lacks PAI_REQUESTED_AUDIO=on"
-        );
-    }
-}
-
 /// #2860: the product sees who speaks, the eyes reading each face's speaking
 /// and the voice reading it, so a full update gives one lamp what the
 /// real-face run had.
@@ -4459,7 +4132,7 @@ fn the_product_keeps_memory_through_a_rename() {
 }
 
 /// #1176 (Nine and the reviewer): Expression's `--head-touch` only beside
-/// the voice's own head touch and its sleep mute (`PAI_HEAD_TOUCH=on` and
+/// the voice's own head reader and its sleep mute (`X-LampOS-HeadReader=1` and
 /// `--controls-mute`). Without the mute a hand held 3 s puts the face to
 /// sleep with the microphones open. Pins that give the head pads to the old
 /// engine (`legacy_head`) are for a voice and an Expression that read
@@ -4479,7 +4152,7 @@ fn head_touch_comes_whole_and_never_beside_the_old_engines_head() {
         "install preflight must check the product Controls reader's active pins"
     );
     let voice = service("pai-voice.service");
-    let voice_head = voice.contains(" Environment=PAI_HEAD_TOUCH=on ");
+    let voice_head = voice.contains(" X-LampOS-HeadReader=1 ");
     let sleep_mute = voice.contains(" --controls-mute ");
     let face_head = service("pai-expression.service").contains(" --head-touch ");
     assert!(
@@ -5043,7 +4716,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
     // Eight desk and air nudges are now installed only by choice.
-    assert_eq!(installed.len(), 31);
+    assert_eq!(installed.len(), 39);
     // The four the desk-noticing yes covers (the owner's call, 23 Nov on
     // #7668) are installed, each core and on.
     for name in pai_skills::SEEN_PRODUCT {
@@ -5075,7 +4748,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     // Sit back and Posture still share wellbeing_nudges.
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 31);
+    assert_eq!(inventory.len(), 39);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -5099,7 +4772,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 26);
+    assert_eq!(live.len(), 34);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     // Each core skill installed off is disabled on the lamp and adds no
     // function, its tool or not: the 10 above are all a session is told.
@@ -5173,28 +4846,6 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         );
         assert!(Path::new(path).starts_with(format!("/var/lib/{directory}")));
     }
-    // Bedtime and Morning's
-    // night caps are on in Actions, Skills and the voice (#5753).
-    for (unit, text) in install::PRODUCT {
-        for line in section(text, "Service") {
-            assert_eq!(
-                line == "Environment=PAI_OUTPUT_CAPS=on",
-                line.contains("PAI_OUTPUT_CAPS=on"),
-                "{unit}: {line}"
-            );
-            if line.contains("PAI_OUTPUT_CAPS=on") {
-                assert!(
-                    [
-                        "pai-actions.service",
-                        "pai-skills.service",
-                        "pai-voice.service"
-                    ]
-                    .contains(unit),
-                    "{line}"
-                );
-            }
-        }
-    }
     // Health and crash reports are on in Cloud, which sends them only after
     // the person's yes, and in the voice, which can only stop them (#2862).
     // No other product unit sets the switch.
@@ -5207,28 +4858,12 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
         assert_eq!(on, owner, "{unit}");
         assert_eq!(mentioned, owner, "{unit}");
     }
-    // Actions needs no caps path while off, and the product's new argument
-    // alone must not open persistent storage or opt into the cap service.
     let caps = Path::new("/var/lib/pai-output-caps");
     let bus = Path::new("/run/pai-bus");
-    assert!(
-        pai_actions::caps_service::Config::configured(None, None, None)
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        pai_actions::caps_service::Config::configured(None, Some(caps), Some(bus))
-            .unwrap()
-            .is_none()
-    );
-    assert!(
-        pai_actions::caps_service::Config::configured(
-            Some(std::ffi::OsStr::new("on")),
-            None,
-            Some(bus)
-        )
-        .is_err()
-    );
+    let config = pai_actions::caps_service::Config::configured(Some(caps), Some(bus)).unwrap();
+    assert_eq!(config.directory, caps);
+    assert_eq!(config.bus_root, bus);
+    assert!(pai_actions::caps_service::Config::configured(None, Some(bus)).is_err());
 }
 
 /// An install takes the units from the updater's own build and the binaries
@@ -8571,7 +8206,7 @@ fn install_review_head_drop_in(disables_head: bool) {
         "disabling_override={disables_head}, install_ok={}, legacy_head={:?}, base_voice_head={}, base_expression_head={}, drop_in_kept={}",
         result.is_ok(),
         after_pins.get("legacy_head"),
-        voice.contains("Environment=PAI_HEAD_TOUCH=on"),
+        voice.contains("X-LampOS-HeadReader=1"),
         expression.contains(" --head-touch"),
         fs::read_to_string(lamp.on(DROP_IN)).unwrap() == drop_in,
     );
@@ -8652,7 +8287,7 @@ fn install_review_head_pair_refuses_a_removed_mute_before_mutation() {
         "removed_mute_override=true, install_ok={}, legacy_head={:?}, base_voice_head={}, base_expression_head={}, drop_in_kept={}, override_has_mute={}",
         result.is_ok(),
         after_pins.get("legacy_head"),
-        voice.contains("Environment=PAI_HEAD_TOUCH=on"),
+        voice.contains("X-LampOS-HeadReader=1"),
         expression.contains(" --head-touch"),
         fs::read_to_string(lamp.on(DROP_IN)).unwrap() == drop_in,
         command.contains("--controls-mute"),
@@ -8774,9 +8409,7 @@ fn second_review_body_head_off_refuses_before_bundle_mutation() {
         "install_ok={}, kept_body_off={}, voice_head_on={}, expression_head_on={}, pins_written={}",
         result.is_ok(),
         fs::read_to_string(lamp.on(DROP_IN)).unwrap() == drop_in,
-        voice
-            .lines()
-            .any(|line| line == "Environment=PAI_HEAD_TOUCH=on"),
+        voice.lines().any(|line| line == "X-LampOS-HeadReader=1"),
         expression.lines().any(|line| line.starts_with("ExecStart=")
             && line.split_whitespace().any(|word| word == "--head-touch")),
         pins.is_some()
@@ -8806,7 +8439,7 @@ fn install_head_body_keeps_factory_calibration() {
             .unwrap()
             .1
     );
-    assert!(body.contains("Environment=PAI_HEAD_TOUCH=on"));
+    assert!(body.contains("X-LampOS-HeadReader=1"));
     assert!(body.contains("EnvironmentFile=/etc/pai/body/lamp.env"));
 }
 
@@ -10576,6 +10209,39 @@ fn the_product_voice_unit_names_no_9303_switch() {
         !voice.contains("PAI_ONE_FACE_FORGETS_ON_YES"),
         "the voice's unit names PAI_ONE_FACE_FORGETS_ON_YES (#9303: in no product unit)"
     );
+}
+
+#[test]
+fn voice_turn_state_and_response_policy_need_no_switches() {
+    let voice = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "pai-voice.service")
+        .unwrap()
+        .1;
+    let service = section(voice, "Service");
+    let present = format!(
+        "Environment={}=on",
+        pai_voice::skill_about::PRESENT_ENVIRONMENT
+    );
+    assert_eq!(service.iter().filter(|line| **line == present).count(), 1);
+    for setting in [
+        "PAI_LIGHT_TOLD",
+        "PAI_SERVICES_TOLD",
+        "PAI_SKILL_STATE_TOLD",
+        "PAI_CUT_IN_TOLD",
+        "PAI_LOOK_SAYS_CANT_TELL",
+        "PAI_LOOK_WAITS_LONGER",
+        "PAI_HOLDING_ANSWER",
+    ] {
+        for (unit, text) in install::PRODUCT {
+            assert!(
+                section(text, "Service")
+                    .iter()
+                    .all(|line| !line.contains(setting)),
+                "{unit} still sets {setting}"
+            );
+        }
+    }
 }
 
 const SMALL_WORDS: &str = "You are a small desktop robot.\n\nSee robot.toml for my parts.\n";

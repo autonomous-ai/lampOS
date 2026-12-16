@@ -38,8 +38,7 @@ pub(super) fn cancel(
     if let Some(current) = &mut cancelled {
         current.pcm.clear();
     }
-    *pending = None;
-    provider_queue.clear();
+    crate::second_provider::output::discard(provider_queue, pending);
     speaker.send(Control::Authority { snapshot })?;
     let speaker_told_at_us = clock();
     if speaker_told_at_us < observed_at_us {
@@ -85,7 +84,6 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
-        | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::TurnFailed { request, .. }
         | ProviderOutput::ReminderDeferred { request, .. }
         | ProviderOutput::InputDiscarded { request, .. } => Some(*request),

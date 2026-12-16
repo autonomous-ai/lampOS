@@ -279,3 +279,13 @@ Sau 4,5 s không có trả lời, pai-control gửi `{"ev":"app.call.stopped","c
 `lamp.on("app.call")`, `lamp.answer(...)` và `lamp.tools` ([control.md](../control.md), [apps.md](../apps.md)).
 
 Xem [vòng đời bộ công cụ phát triển](developer-kit-product_vi.md) về lựa chọn dùng chung, updater cấp 14 và phục hồi khi lỗi.
+
+### Đèn báo khi giữ nút đặt lại (#10529)
+
+Controls gửi trường `reset_phase` của nút đặt lại trên `controls/touch_state`.
+Bộ đọc và bộ xử lý khi thả nút dùng chung hàm `pai_msgs::reset_phase`.
+Chỉ mẫu đo thực tế mới làm pha thay đổi. Bảng trạng thái của Expression
+chọn màu trắng từ 1 đến dưới 4 giây, đỏ từ 4 đến dưới 4,5 giây, tối đến
+dưới 5 giây rồi đỏ liên tục. Thả nút từ 4 đến dưới 5 giây không mở thiết
+lập và không đặt lại máy. Thiếu pha, nút chưa sẵn sàng hoặc bản tin hết
+hạn thì không có đèn báo này. Vòng đèn không tự tính thời gian giữ nút.

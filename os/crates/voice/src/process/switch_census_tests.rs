@@ -88,7 +88,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "PAI_EYES_WHO_SOCKET",
         "the coordinator's, given as an argument",
     ),
-    ("PAI_NAMES", "the coordinator's, given as an argument"),
     ("PAI_ONBOARDING", "the coordinator's, given as an argument"),
     (
         "PAI_ONBOARDING_FILE",
@@ -99,10 +98,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
     (
         "PAI_DEVICES",
         "the coordinator's, given as an argument (--devices, #7470)",
-    ),
-    (
-        "PAI_SLEEP_ASKED",
-        "the coordinator's, given as an argument (--sleep-asked, #3748)",
     ),
     (
         "PAI_SEEN_POSTURE",

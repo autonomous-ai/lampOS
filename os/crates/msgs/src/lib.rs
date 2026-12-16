@@ -50,6 +50,8 @@ use std::{collections::BTreeMap, fmt, io, time::Duration};
 // this crate. The canonical schema is defined once in pai_bus::logging.
 pub use pai_bus::logging::{Log, LogLevel};
 
+pub mod audio_continuity;
+
 /// The independent root-controlled kit choice, shared by runtime readers.
 pub mod kit;
 mod service_call;
@@ -238,8 +240,7 @@ pub const GOING_TO_SLEEP: &str = "Going to sleep now. Unplug me when my light tu
 /// which is keyed by these exact words.
 pub const RESET_STARTING: &str = "Factory reset starting.";
 
-/// The reset pinhole's short press line (`PAI_RESET_OPENS_SETUP`, Queue
-/// #9075, 7 Dec): said by `pai-setup watch-reset` once it has asked for
+/// The reset pinhole's short press line (Queue #9075, 7 Dec): said by `pai-setup watch-reset` once it has asked for
 /// setup's hotspot, so the person knows the press took, as the factory
 /// reset's line does. Played from the voice's speech cache, keyed by these
 /// exact words: the lamp is leaving its network.
@@ -2621,7 +2622,7 @@ pub enum MutedBy {
 }
 
 /// The voice's software mute (`voice/mute`, #711): whether its microphones
-/// are switched off, and why. With `PAI_HEAD_TOUCH=on` and
+/// are switched off, and why. With
 /// `--controls-mute`, the voice says it when it changes and every second, in
 /// a conversation and in the wait while muted. Expression shows sleep from
 /// it. The physical slide is not in it.

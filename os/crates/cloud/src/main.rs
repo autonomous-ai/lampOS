@@ -308,8 +308,8 @@ fn main() -> ExitCode {
         },
         // A restart from the app, asked of setup's change helper (#2193).
         restart: Some(pai_cloud::settings::SOCKET.into()),
-        // The lamp turned off from the app, asked of setup's change helper (#3697): only with PAI_SHUTDOWN=on.
-        shutdown: pai_cloud::lamp::Shutdown::from_environment(),
+        // The lamp turned off from the app, asked of setup's change helper (#3697).
+        shutdown: Some(pai_cloud::lamp::Shutdown::product()),
         // Harness signed in from the app (#5198): only with PAI_TASKS_SIGN_IN_APP=on, and the
         // backend there for the code, which never goes on the broker.
         harness_sign_in: pai_cloud::harness_sign_in::Place::product(&account, &key),
