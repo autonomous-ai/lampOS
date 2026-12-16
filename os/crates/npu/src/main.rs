@@ -529,7 +529,7 @@ fn ask_command(command: &str, args: &[String]) -> Result<(), String> {
     let mut client = pai_bus::service::Client::new_private_from(
         &bus,
         pai_msgs::NpuInfer::NAME,
-        pai_msgs::NpuInfer::TYPE,
+        pai_msgs::NpuInfer::STEM,
         "npu_cli",
         pai_msgs::NPU_SERVER,
     )
