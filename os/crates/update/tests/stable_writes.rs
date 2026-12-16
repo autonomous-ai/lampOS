@@ -96,6 +96,17 @@ fn compare(name: &str, actual: &[u8]) {
             )
             .into_bytes();
     }
+    // #10682 deliberately rewrote faq's when line. Allow only this exact change.
+    if name == "lamp-product-skills" {
+        expected = String::from_utf8(expected)
+            .unwrap()
+            .replacen(
+                "when: When asked how to use it, what it can do, where to link Gmail, its button, agent or model, who made it, where to buy it, or for help; not for their own reminders or timers (list_reminders).",
+                "when: When asked 'what can you do?', 'what are your skills?', how to use it, linking Gmail, its button, agent or model, who made or sells it, or help; not for their own reminders or timers (list_reminders).",
+                1,
+            )
+            .into_bytes();
+    }
     if actual != expected {
         let offset = actual
             .iter()
