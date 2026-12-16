@@ -36,7 +36,7 @@ StandardError=journal
 SyslogIdentifier=lamp-voice
 NoNewPrivileges=yes
 # The conversation's last few exchanges, kept in memory under /run so that a service that ended
-# and was started again carries on where it was (os/docs/conversation-thread.md). Private to
+# and was started again carries on where it was (lampOS/docs/conversation-thread.md). Private to
 # root, never on disk, kept across a restart of the unit and gone at a power cycle.
 RuntimeDirectory=lampos-voice
 RuntimeDirectoryMode=0700
@@ -48,17 +48,17 @@ Environment=LAMP_ATTENTION=busy-near
 # with the room microphone 18 dB over its floor during the request is a call (docs/attention.md).
 # A stuffy room is told to the model once, beside a request, in a room that is not busy, at most every 3 h (docs/air.md).
 Environment=LAMP_AIR_FACTS=on
-# The ring as the lamp's eye (task 34, #712; os/docs/ring-choreography.md, "The eye"): listening, it looks toward the
+# The ring as the lamp's eye (task 34, #712; lampOS/docs/ring-choreography.md, "The eye"): listening, it looks toward the
 # nearest face the eyes see; at rest it blinks now and then. Take this line out and the ring is as before.
 Environment=LAMP_RING_EYE=on
 # A short utterance in a room that is not busy goes to the model to judge, where the noise gate would drop it
-# (os/docs/not-speech.md; on 2026-10-14 the gate dropped 13 of 36 short words such as "Hi.").
+# (lampOS/docs/not-speech.md; on 2026-10-14 the gate dropped 13 of 36 short words such as "Hi.").
 Environment=LAMP_SHORT_SOUNDS=quiet-room
-# Work for Claude Code on the office computer through lamp-tasks.service (os/docs/tasks.md, "The voice's side").
+# Work for Claude Code on the office computer through lamp-tasks.service (lampOS/docs/tasks.md, "The voice's side").
 # Whom it answered: one line per first output the rule judged, private to root on the lamp, never published
-# (os/docs/attention.md, "The record of whom it answered"). Take this line out and nothing is written.
+# (lampOS/docs/attention.md, "The record of whom it answered"). Take this line out and nothing is written.
 Environment=LAMP_FIRST_OUTPUT=/var/lib/lampOS/voice/first-output
-# The lamp's voice is the second route since 19 Oct (the owner, #1712; os/docs/second-voice.md, "Second only"):
+# The lamp's voice is the second route since 19 Oct (the owner, #1712; lampOS/docs/second-voice.md, "Second only"):
 # speech to text, DeepSeek's text model and search, and the configured voice (ElevenLabs, eleven_v4_turbo) answer
 # every turn, all through the Autonomous relay; Gemini Live is not used. Live stays a per-lamp setting: a drop-in with
 # Environment=LAMP_VOICE_ROUTE=gemini. It needs two files in /etc/lampOS/voice, both placed by install and the
@@ -91,7 +91,7 @@ Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock
 Environment=LAMP_FAINT_HOLD_MS=400
 Environment=LAMP_BUS=on
 # What the microphone hears also goes on the bus (mic2/audio), for the part that hears the lamp's name
-# (os/docs/name.md). The one topic that carries sound; nothing on the lamp writes it down.
+# (lampOS/docs/name.md). The one topic that carries sound; nothing on the lamp writes it down.
 Environment=LAMP_BUS_AUDIO=on
 Environment=LAMP_TOOLS=on
 # The model asks the lamp's clock for the time (docs/tools.md).

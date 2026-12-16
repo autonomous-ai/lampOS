@@ -316,7 +316,7 @@ const DOWNLOADS: &str = "lamp-update-openclaw-";
 /// namespaces, found by the unit's `MainPID`, and runs OpenClaw there as
 /// the caller's ids, or fails closed with no gateway running.
 pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
-# lampOS: OpenClaw on the lamp (#6226; os/docs/install.md, "OpenClaw on the lamp"). Written by lamp-update.
+# lampOS: OpenClaw on the lamp (#6226; lampOS/docs/install.md, "OpenClaw on the lamp"). Written by lamp-update.
 # OpenClaw (its gateway and each Harness pane) runs as its caller (lampos), in a user and mount namespace where it sees
 # only its own folder, its work folder and the skills, no lamp service's files or sockets and no camera, mic or serial
 # device; it is given only lamp-cloud's local forwarder and search tokens. Its gateway's unit (LAMP_OPENCLAW_GATEWAY=on) starts it in
@@ -360,8 +360,8 @@ const ENGINE_EDITS: [(&str, &str); 7] = [
         "/var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw \"$@\"",
     ),
     (
-        "(#5978; os/docs/install.md,\n# \"Hermes on the lamp\")",
-        "(#6226; os/docs/install.md,\n# \"OpenClaw on the lamp\")",
+        "(#5978; lampOS/docs/install.md,\n# \"Hermes on the lamp\")",
+        "(#6226; lampOS/docs/install.md,\n# \"OpenClaw on the lamp\")",
     ),
     (
         "LAMP_HERMES_SKILLS=on (#6128)",
@@ -623,7 +623,7 @@ pub fn wrapper_text_for(shown: Shown) -> String {
 /// sees) drains about 80 s (79.9 s on kit-8306b); the default 90 s SIGKILLed
 /// one and left OpenClaw's state unreadable (gate G), so it gets 150 s.
 pub const UNIT_TEXT: &str = "\
-# lamp-openclaw-gateway: OpenClaw's gateway on the lamp, which Harness's OpenClaw panes talk to (os/docs/install.md,
+# lamp-openclaw-gateway: OpenClaw's gateway on the lamp, which Harness's OpenClaw panes talk to (lampOS/docs/install.md,
 # \"OpenClaw on the lamp\", #6226). Written by a round of lamp-update with OpenClaw on, enabled and always
 # on while it is (the owner: every lamp has 6 GB), disabled and stopped with it off. It runs only through
 # /usr/local/bin/openclaw, in the namespaces that wrapper makes for it (LAMP_OPENCLAW_GATEWAY=on: its own PID namespace,

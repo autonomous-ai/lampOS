@@ -21,7 +21,7 @@ once before audio opens; mute/reopen and repeated walks reuse it. A later
 skill-only update or repair needs an operator-managed Voice restart. Missing
 or invalid data disables only the walk until that restart, with no built-in
 fallback; physical privacy and storage handling continue. See
-[`docs/onboarding.md`](../../os/docs/onboarding.md#installed-walk-data) for the
+[`docs/onboarding.md`](../../docs/onboarding.md#installed-walk-data) for the
 schema, byte bounds, loading rules and activation boundary.
 
 For privacy, the runner supplies the verified device profile's switch location.

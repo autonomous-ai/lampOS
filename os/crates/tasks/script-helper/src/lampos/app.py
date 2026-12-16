@@ -459,7 +459,7 @@ def _from_folder(folder: Path, report: Report) -> tuple[dict[str, Any] | None, d
     try:
         source = json.loads((folder / SOURCE).read_text("utf-8"))
     except FileNotFoundError:
-        report.errors.append(f"{SOURCE}: missing: an app's folder holds its manifest there (https://github.com/autonomous-ai/lampOS/blob/lamp-voice/os/docs/apps.md)")
+        report.errors.append(f"{SOURCE}: missing: an app's folder holds its manifest there (https://github.com/autonomous-ai/lampOS/blob/lamp-voice/lampOS/docs/apps.md)")
         return None, {}
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         report.errors.append(f"{SOURCE}: {error}")

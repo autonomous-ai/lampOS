@@ -1,0 +1,14 @@
+#!/bin/sh
+# lampOS: Hermes on the lamp (#5978; lampOS/docs/install.md, "Hermes on the lamp"). Written by lamp-update.
+# Hermes runs as its caller (lampos, Harness's user), in a user, mount and PID namespace with its own /proc, where it
+# sees only its own folder, its work folder and the skills, no lamp service's files or sockets, no camera, mic or
+# serial device and no lamp process; it is given only lamp-cloud's local forwarder token. It is never run any other way.
+T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
+  echo "hermes: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it" >&2
+  exit 1
+}
+logger -t hermes "Harness hooks aren't available inside the lamp's agent namespace yet (openharness#4194)" 2>/dev/null || :
+LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
+export LAMP_HERMES_TOKEN="$T" HERMES_HOME=/var/lib/lampos-hermes/.hermes LAMP_NS_UID LAMP_NS_GID
+unset T HERMES_YOLO_MODE
+exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/hermes-ns "$@"

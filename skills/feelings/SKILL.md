@@ -6,7 +6,7 @@ description: When the lamp feels glad at a smile or a kind touch, lively at a li
 # Feelings
 
 The lamp has one inner state, Mood, and Mood names what it felt
-(`mood/state`'s `felt`, [mood.md](../../os/docs/mood.md)). This skill shows that
+(`mood/state`'s `felt`, [mood.md](../../docs/mood.md)). This skill shows that
 feeling once, small, as a creature would, not as a performance:
 
 | Feeling | What makes it | Move | Light |

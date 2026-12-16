@@ -30,7 +30,7 @@ pub const PROPERTIES: &str = "Id,LoadState,FragmentPath,DropInPaths,UnitFileStat
 /// waiting (`self.json` gone), and the command checks that again itself.
 pub const TEXT: &str = "\
 # lamp-update-writer: puts a checked copy of the confirmed lamp-update at the settings writer's fixed path
-# (os/docs/updates.md, \"The writer's one-shot unit\", #3689). Written and started by a round of lamp-update,
+# (lampOS/docs/updates.md, \"The writer's one-shot unit\", #3689). Written and started by a round of lamp-update,
 # whose own sandbox cannot write /usr/local/lib/lampos; never enabled. Outside lampos.target, as lamp-update is.
 [Unit]
 Description=lampOS updates, the settings writer refreshed (lamp-update-writer)

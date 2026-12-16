@@ -3,7 +3,7 @@
 The FAQ skill's notes (#5790). Each section below is told to the model
 whole when a person asks about its topic, and nothing above the first
 section, nor any line that is wholly a comment, ever is. Written from
-`os/docs/` (the owner's guide `docs/onboarding-guide.html` for the
+`lampOS/docs/` (the owner's guide `docs/onboarding-guide.html` for the
 app's words) as the product ships them; a fact behind a switch names it in
 a comment with its product default from `docs/switches.md`, which
 `crates/skills/tests/it/faq.rs` holds. A skill named in backticks is told

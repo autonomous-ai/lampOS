@@ -1,0 +1,6 @@
+# lampOS: a skill run's lampos SDK on PYTHONPATH (lamp-update writes this file).
+case ${LAMP_CONTROL_SOCKET-} in ?*)
+  case ${PYTHONPATH-} in /usr/local/lib/lampos/sdk-python|/usr/local/lib/lampos/sdk-python:*) ;;
+  *) PYTHONPATH=/usr/local/lib/lampos/sdk-python${PYTHONPATH:+:$PYTHONPATH}; export PYTHONPATH ;;
+  esac ;;
+esac

@@ -5,7 +5,7 @@ description: When someone comes back to the desk after at least five minutes awa
 
 # Welcome back
 
-The lamp's hello on arrival, as a physical skill (`os/docs/skills.md`).
+The lamp's hello on arrival, as a physical skill (`lampOS/docs/skills.md`).
 It is as small as what a person at the next desk does when a colleague
 comes back: look up, a word or two, and nothing more. It does not greet
 people walking past or speak into a conversation.

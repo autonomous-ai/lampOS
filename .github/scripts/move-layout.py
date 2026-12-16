@@ -38,6 +38,8 @@ def as_shipped(name):
     """The product's unit files: a lamp installs them byte for byte, so the path in one of their comments is
     left as stable ships it. A rewritten comment rewrites the unit on every lamp and leaves the updater no way
     back to the build before it (build 21365, 16 Dec 2026)."""
+    if name.startswith(("os/deploy/lamp-4ace/", "os/deploy/lamp-52e6/")) and name.endswith(".service"):
+        return True
     return name.startswith("os/deploy/product/") and name.endswith((".service", ".socket", ".timer", ".path", ".slice", ".target", ".conf"))
 
 

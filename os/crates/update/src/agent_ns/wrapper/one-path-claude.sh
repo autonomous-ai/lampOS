@@ -1,6 +1,6 @@
 #!/bin/sh
 # lampOS: an agent on the lamp, by the one run path (#6510, #6685). Written by lamp-update.
-# os/docs/install.md, "One agent namespace for every engine". It runs the agent below, as its caller (lampos,
+# lampOS/docs/install.md, "One agent namespace for every engine". It runs the agent below, as its caller (lampos,
 # Harness's user), in a user, mount and PID namespace (/usr/local/lib/lampos/agent-ns) with its own home: no lamp
 # service's files or sockets, no camera, mic or serial device, no lamp process. A skill's run, started by lamp-tasks
 # in its own folder, gets its one-run token and a network namespace of its own. Only the agent's data differs from

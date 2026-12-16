@@ -41,6 +41,23 @@ def rewrite(path, line):
 
     def replace(match):
         left, right = line[:match.start()], line[match.end():]
+        # These are installed text, not paths a build resolves. Preserve only
+        # the old references inside the templates, including their edit anchors.
+        name = path.as_posix()
+        if ((name.startswith("os/crates/update/src/") or name == "os/crates/tasks/src/direct/tests.rs")
+                and "#" in left and right.startswith(("/docs/install.md", "/docs/updates.md"))):
+            return OLD
+        if (name in {"skills/faq/SKILL.md", "skills/faq/knowledge.md",
+                     "skills/reminders/SKILL.md", "skills/reminders/skill.toml",
+                     "skills/task-news/SKILL.md", "skills/welcome-back/SKILL.md"}
+                and right.startswith(("/docs/", "/skills/"))):
+            return OLD
+        if (name in {"os/docs/control.schema.json", "os/tools/sim-control/src/control.schema.json",
+                     "os/crates/tasks/script-helper/src/lampos/control.schema.json",
+                     "os/crates/tasks/script-helper/src/lampos/app.py"}
+                and left.endswith("/blob/lamp-voice/")
+                and right.startswith(("/docs/control.schema.json", "/docs/apps.md"))):
+            return OLD
         if right.startswith("/"):
             # A sibling checkout may be called lampOS. Inside CI a relative
             # filter or script can also refer to an os subdirectory.
@@ -84,7 +101,11 @@ def rewrite(path, line):
 
 # Files a lamp installs byte for byte. Their comments still name the workspace
 # by its old folder; they change only together with a real change to the unit.
-AS_SHIPPED = tuple(f":!os/deploy/product/*.{kind}" for kind in ("service", "socket", "timer", "path", "slice", "target", "conf"))
+AS_SHIPPED = (
+    ":!os/crates/update/tests/fixtures/21233/",
+    ":!os/deploy/lamp-4ace/*.service", ":!os/deploy/lamp-52e6/*.service",
+    *(f":!os/deploy/product/*.{kind}" for kind in ("service", "socket", "timer", "path", "slice", "target", "conf")),
+)
 
 
 def git(*args):

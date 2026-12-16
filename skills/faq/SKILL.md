@@ -34,6 +34,6 @@ is true for that lamp, never one fixed name.
 If the notes don't cover the question, it says it can't do that yet, or
 doesn't know, rather than guessing a button or a screen.
 
-The notes are written from `os/docs/` and kept true to them: each
+The notes are written from `lampOS/docs/` and kept true to them: each
 switch they name is checked against `docs/switches.md`, and each skill
-against `skills/` (`crates/skills/tests/it/faq.rs`).
+against `lampOS/skills/` (`crates/skills/tests/it/faq.rs`).

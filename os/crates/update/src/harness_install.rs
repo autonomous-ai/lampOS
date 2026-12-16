@@ -125,11 +125,11 @@ pub const UNIT: &str = "lamp-update-harness.service";
 /// privacy reading held through the whole install.
 pub const TEXT: &str = "\
 # lamp-update-harness: puts Harness on the lamp before its sign-in, with Harness's own installer, installed only
-# (os/docs/install.md, \"Harness before the sign-in\", #5197). Written and started by a round of lamp-update
+# (lampOS/docs/install.md, \"Harness before the sign-in\", #5197). Written and started by a round of lamp-update
 # with LAMP_HARNESS_AT_ONBOARDING=on, whose own sandbox cannot write /usr/local/bin or Harness's home; never
 # enabled. Outside lampos.target, as lamp-update is. With Hermes on it puts the pinned Hermes there
 # after Harness, as lampos, with its wrapper in /usr/local/bin and its namespace script in /usr/local/lib/lampos
-# (os/docs/install.md, \"Hermes on the lamp\", #5978).
+# (lampOS/docs/install.md, \"Hermes on the lamp\", #5978).
 [Unit]
 Description=lampOS updates, Harness put on the lamp (lamp-update-harness)
 After=network-online.target

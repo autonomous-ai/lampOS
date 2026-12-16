@@ -1,0 +1,71 @@
+# lampOS updates: keeps the lamp's lampOS current by itself (lampOS/docs/updates.md).
+# The product unit (lampOS/docs/install.md). Not part of lampos.target: an update restarts the
+# lamp's parts, and what restarts them must not be stopped with them. It runs before setup is
+# done too, so a lamp still in its box is current when it is first set up.
+# On: a lamp in a home installs, switches at a quiet moment and puts a build back by itself.
+# The public key it checks every build with comes with the image (#806), never from the channel.
+# It follows the stable feed: a lamp in a home gets only a build promoted to it after its checks (docs/updates.md,
+# "Selecting a published build for the stable feed"), never each lamp-voice publish. The signed channel stays lamp-voice.
+[Unit]
+Description=lampOS updates (lamp-update serve)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+# A lamp-update that fails, a new build of its own that cannot start among them, starts lamp-update-back, which puts
+# its previous build back while that switch is unconfirmed, and otherwise does nothing (lampOS/docs/updates.md).
+OnFailure=lamp-update-back.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+Slice=lampos-parts.slice
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/opt/lampOS/update/current/lamp-update serve --channel-url https://cdn.autonomous.ai/lampos/stable/ --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on
+Restart=on-failure
+RestartSec=30s
+StandardInput=null
+SyslogIdentifier=lamp-update
+NoNewPrivileges=yes
+ProtectSystem=strict
+# The product skills' folder: a round places the build's own there (lampOS/docs/updates.md);
+# and lamp-skills' state folder, where a round keeps the core skills turned on (its `on`).
+ReadWritePaths=/opt/lampOS /etc/systemd/system -/var/lib/lampOS/skills -/var/lib/lampos-skills-state -/run/lampos-bus
+ProtectHome=yes
+PrivateTmp=yes
+StateDirectory=lampos-update
+StateDirectoryMode=0700
+Environment=LAMP_BUS_ROOT=/run/lampos-bus
+# The updater moves to each build's own lamp-update too, confirmed by a signed dry round and put back by
+# lamp-update-back within 10 min otherwise (docs/updates.md, "lamp-update switching itself"; shown on
+# lamp-4ace 20 Oct). Without it this unit's updater can change only by running install again on the lamp,
+# which a customer's lamp never has: so a later build could never carry units or settings to it (25 Oct).
+Environment=LAMP_UPDATE_SELF=on
+# The signed product carrier writes only the existing allowlisted settings;
+# explicit off keeps a lamp's settings untouched (docs/updates.md).
+Environment=LAMP_UPDATE_APPLY=on
+# The models a build carries (deploy/product/models.json) are fetched, checked by size and SHA-256 and
+# placed with their parts (docs/updates.md, "Models in the manifest"): the same-voice check's CAM++
+# reaches a lamp so (docs/same-voice.md, step 2). No round switches this unit: a lamp in a home gets
+# this line only from an image or `lamp-update install` made from here on, and the switch meanwhile from
+# /etc/lampOS/models.env, which every build carries among its settings. Set here, it wins over that file.
+Environment=LAMP_UPDATE_MODELS=on
+# lamp-update also takes its switches from /etc/lampOS/update.env, which every build carries among its settings
+# (#6607; no round switches this unit). Set here, each wins over that file.
+# The one run path (#6685, docs/install.md): every agent's wrapper is one text with only its own data, Hermes's
+# included, running the one agent namespace; taken from
+# /etc/lampOS/update.env like the two above. lamp-tasks reads the same name. On in the product (13 Nov).
+Environment=LAMP_SKILL_DEFAULT_AGENT=on
+# Codex and Claude Code on the lamp (#9646, #9647, docs/install.md "Codex and Claude Code on the lamp"): `tap` lets
+# the app's tap install each, never a round on its own; each needs OpenClaw, always on under Harness, for its Node.
+# On in the product after ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS (row-AR-1213d-kai.log;
+# lampOS PR 9947, comment 7664944895). No round switches this unit: a lamp in a home takes both from
+# /etc/lampOS/update.env, which every build carries among its settings. Set here, each wins over that file;
+# anything but `tap` is off. Off, what an install left is taken out.
+Environment=LAMP_CODEX_ON_LAMP=tap
+Environment=LAMP_CLAUDE_ON_LAMP=tap
+
+[Install]
+WantedBy=multi-user.target

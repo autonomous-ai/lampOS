@@ -5,7 +5,7 @@ description: When work the lamp handed to Claude Code or Codex comes back, the l
 
 # Task news
 
-The news of work handed over, as a physical skill (`os/docs/skills.md`,
+The news of work handed over, as a physical skill (`lampOS/docs/skills.md`,
 #1021). It is what someone at the next desk does when a colleague's errand
 comes back: look up, say it in a line, and leave it there.
 

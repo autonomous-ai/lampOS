@@ -1,0 +1,3 @@
+# Historical output is reviewed against the generators. Preserve its exact line endings.
+*.fixture -text linguist-generated
+sdk-python/lampos/client.py.fixture whitespace=-blank-at-eof
