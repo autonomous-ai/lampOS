@@ -1538,7 +1538,7 @@ lamp-update sdk-refresh
 lamp-update retire-rename
 lamp-update check-units --cat FILE [--product DIR] [--image DIR [--variant NAME]]
 lamp-update manifest --binaries DIR --deploy DIR --skills DIR --channel NAME --sequence N --commit SHA --files-url URL
-                     [--min-updater N] [--models FILE] [--settings on|off] [--image DIR]
+                     [--min-updater N] [--models FILE] [--settings on|off] [--image DIR | --journal-image DIR]
 lamp-update sign --key-file PRIVATE --manifest FILE --out FILE
 lamp-update public-key --key-file PRIVATE
 lamp-update --help
@@ -3354,6 +3354,11 @@ says so (a build with both says `image files but the journal's are not
 written`) (`build N's image files are not written:
 LAMP_UPDATE_IMAGE=on is not set`). On, a profile or image file that can't be
 read is said, and the rest of the build goes on without the image's files.
+
+The release publisher passes `--journal-image robots/lamp` to include just the
+four journal files below for every hardware variant. The full `--image` option
+remains available separately. The 20 MiB limit controls space. Retention time
+depends on log volume.
 
 **The journal's files, with the switch off (#7254).** A lamp in a home gets
 the journal's size and the clean-shutdown keep from a round, without the
