@@ -28,6 +28,28 @@ kit_versions() {
     | sort -k1,1nr -k2,2nr -k3,3nr -k4,4nr -k5,5nr | cut -d' ' -f6 || true
 }
 sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
+# private_folders DIR: the lamp's body keeps its locks under DIR and refuses any folder from there up that group or others can
+# write, or that another user owns. Said before the download, with a fix that is on every PATH.
+private_folders() {
+  local folder mode owner
+  folder=$(cd "$1" && pwd -P)
+  while :; do
+    read -r mode owner < <(stat -c '%a %u' "$folder") || return 0
+    if [ "$owner" != 0 ] && [ "$owner" != "$(id -u)" ]; then
+      echo "native-sim: the full virtual lamp needs folders that are yours alone, and $folder is another user's. Run pai sim instead, or run this with a HOME of your own" >&2
+      return 1
+    elif [ $(( 8#$mode & 8#22 )) -ne 0 ]; then
+      if [ "$owner" = 0 ]; then
+        echo "native-sim: the full virtual lamp needs folders only you can write, and everyone can write $folder. Run pai sim instead, or run this with a HOME outside it" >&2
+      else
+        echo "native-sim: the full virtual lamp needs folders only you can write, and others can write $folder. Fix it with: chmod go-w '$folder'  (or run pai sim instead)" >&2
+      fi
+      return 1
+    fi
+    [ "$folder" != / ] || return 0
+    folder=$(dirname "$folder")
+  done
+}
 # get URL TO: a large download that died (a computer that slept, a reset stream) goes on from where it stopped, five tries in all.
 get() {
   local url=$1 to=$2 try code
@@ -229,6 +251,8 @@ if [ -n "$log" ]; then
   # An end before lamp-sim takes over is one line on the terminal.
   trap 'status=$?; [ $status = 0 ] || { last=$(tail -n 1 "$log"); echo "native-sim: the lamp did not start: ${last#native-sim: } (log: $log)" >&3; }' EXIT
 fi
+
+[ "$platform" != linux-x64 ] || private_folders "$dir" || exit 1
 
 if [ "${1:-}" != "" ] && [ "${1#--}" = "$1" ]; then
   bundle=$1; shift

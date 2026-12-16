@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import base64
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -35,7 +36,26 @@ class Server(FastMCP):
         tool = next((tool for tool in await self.list_tools() if tool.name == name), None)
         if tool and set(arguments or {}) - tool.inputSchema["properties"].keys():
             raise ToolError(f"unexpected arguments for {name}")
-        return await super().call_tool(name, arguments)
+        try:
+            return await super().call_tool(name, arguments)
+        except ToolError as error:
+            plain = _plain(str(error))
+            if plain != str(error):
+                raise ToolError(plain) from None
+            raise
+
+
+def _plain(message):
+    """A pydantic validation message without its link and its dump of the input: what was wrong, by
+    argument, in a line each."""
+    if "errors.pydantic.dev" not in message:
+        return message
+    kept = []
+    for line in message.splitlines():
+        if "errors.pydantic.dev" in line:
+            continue
+        kept.append(re.sub(r"\s*\[type=.*\]\s*$", "", line).rstrip())
+    return "\n".join(each for each in kept if each)
 
 
 def build(lamp, *, actions=False, private=False, jobs=False, skill_root=None):

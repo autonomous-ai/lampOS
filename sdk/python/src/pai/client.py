@@ -254,6 +254,9 @@ def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0) -> Lam
     serverInfo. Raises NotConnected when the robot can't be reached or doesn't answer as a bridge,
     and ValueError for a ``host`` that is no name or address.
     """
+    if timeout is None:
+        raise ValueError("timeout is a number of seconds above 0, not None")
+    _check_timeout(timeout)
     return Lamp(_url(host, port), timeout=timeout)
 
 
@@ -475,6 +478,7 @@ class Lamp:
         not there within ``timeout`` raises UnknownTopic.
         """
         _check_topic(topic)
+        _check_timeout(timeout)
         topic = _compat.current(topic)
         deadline = time.monotonic() + timeout
         with self._cond:
@@ -605,6 +609,7 @@ class Lamp:
         isn't sent and answered within ``timeout`` seconds (None waits for ever), NotConnected
         when the connection ends first.
         """
+        _check_timeout(timeout)
         return self._ask(service, request, timeout)
 
     def _ask(
@@ -1103,6 +1108,7 @@ class Lamp:
         matters, one of idle, skill, conversation, safety and person, lowest first: a move asked as
         a skill gives way to the conversation. The body reads both as its arbitration does.
         """
+        _check_timeout(timeout)
         name = program_move_name() if name is None else name
         request = move_request(frames, step_ms, name, priority=priority, source=source)
         _count_move_name(name)
@@ -1132,6 +1138,7 @@ class Lamp:
         in its journal, and a wait for it lasted the whole timeout: the RC1 developer's run, 3
         Dec). ``source`` and ``priority`` as move()'s; a move of your own is move(). One deadline,
         ``timeout``, covers it all, the body's names read first: nothing is sent past it."""
+        _check_timeout(timeout)
         deadline = _deadline(timeout)  # an independent pre-read's P2: the names' read had a second of its own
         known = self._gestures(deadline)
         if not isinstance(name, str) or name not in known:
@@ -1445,7 +1452,7 @@ class Lamp:
         it said.
         """
         files, entry, size = app_files(path, entry)
-        name = app_name(path) if name is None else name
+        name = app_name(path) if name is None else name.replace("_", "-")  # as a file name's _ becomes -
         if not _APP_NAME.fullmatch(name):
             raise ValueError(f"an app's name is 1 to 32 of a-z, 0-9 and -, not {name!r}")
         return self._deploy(name, entry, files, size, timeout=timeout, always=always)
@@ -1512,6 +1519,7 @@ class Lamp:
         and ``timeout`` raises Timeout when none comes for that long. ServiceError when no program
         of that name is deployed.
         """
+        name = _named(name)
         topic = f"apps/{name}/log"
 
         def items(lines: list[Any]) -> list[Item]:
@@ -1560,15 +1568,15 @@ class Lamp:
 
     def start_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
         """Start a program deployed on the robot (apps/start): a stopped one, or one finished."""
-        return self.call("apps/start", {"name": name}, timeout=timeout)
+        return self.call("apps/start", {"name": _named(name)}, timeout=timeout)
 
     def stop_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
         """Stop a program on the robot; it stays deployed (apps/stop)."""
-        return self.call("apps/stop", {"name": name}, timeout=timeout)
+        return self.call("apps/stop", {"name": _named(name)}, timeout=timeout)
 
     def remove_app(self, name: str, *, timeout: float | None = 30.0) -> Any:
         """Stop a program on the robot and remove it, files and all (apps/remove)."""
-        return self.call("apps/remove", {"name": name}, timeout=timeout)
+        return self.call("apps/remove", {"name": _named(name)}, timeout=timeout)
 
     def close(self) -> None:
         """End the connection, after what was published has gone out. Listeners end; calls fail.
@@ -2716,6 +2724,14 @@ def _read_plain(file: Path, room: int, *, follow: bool) -> bytes | None:
     return data
 
 
+def _named(name: Any) -> Any:
+    """A program's name as a person types it: ``build_light`` and ``Build-Light`` are the
+    ``build-light`` that pai deploy made of build_light.py (the same rule as app_name)."""
+    if not isinstance(name, str):
+        return name
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or name
+
+
 def app_name(path: str | os.PathLike[str]) -> str:
     """A program's name from its file or folder: lower case, with - for what isn't a-z or 0-9."""
     place = Path(path)
@@ -3296,6 +3312,20 @@ def _think_slow_end(event: dict[str, Any], task_id: str) -> tuple[bool, str | No
 
 def _text(value: Any) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _check_timeout(timeout: float | None, what: str = "timeout") -> None:
+    """A timeout is None (wait for ever, where that is allowed) or a number of seconds above 0:
+    never 0, a negative, NaN, infinity or a bool, which would fail later with another cause."""
+    if timeout is None:
+        return
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ValueError(f"{what} is a number of seconds above 0 (or None to wait for ever), not {timeout!r}")
 
 
 def _deadline(timeout: float | None) -> float | None:

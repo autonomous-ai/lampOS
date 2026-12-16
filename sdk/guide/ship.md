@@ -20,6 +20,7 @@ on your robot or on `pai sim`. The full virtual lamp bundle runs Physical Skills
 not host deployed programs.
 A Store app runs in a separate environment. It uses [`lampos`](../../os/crates/tasks/script-helper/README.md#install) and needs the app socket.
 An app cannot import `pai` on the robot, even if `pai app check` passes.
+An app that uses the internet (a web API) asks for it with `"net": true` in its `app.json`.
 
 ## Run your app
 
