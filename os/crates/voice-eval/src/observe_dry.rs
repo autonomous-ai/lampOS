@@ -13,13 +13,13 @@
 //! What was said and proposed goes only to `labels.jsonl` in `--out` (0600),
 //! for a person to mark each proposal right, wrong or intrusive on the Mac
 //! doing the labelling. What is printed is counts and milliseconds only.
-use lamp_memory::{
+use pai_memory::{
     Options,
     days::{DATABASE, Days},
     store::{LocalTime, Person},
     tidy,
 };
-use lamp_voice_eval::{Result, invalid};
+use pai_voice_eval::{Result, invalid};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -161,7 +161,7 @@ pub fn run(args: &[String]) -> Result<i32> {
     if key.is_empty() {
         return Err(invalid("--key-file is empty"));
     }
-    let observer = lamp_voice::second_provider::worker::observer_at(&args.base, &args.model, &key)?;
+    let observer = pai_voice::second_provider::worker::observer_at(&args.base, &args.model, &key)?;
     let summary = run_with(&args, &observer)?;
     println!("{}", serde_json::to_string_pretty(&summary)?);
     Ok(0)
@@ -180,7 +180,7 @@ fn as_the_lamp_sends(mut output: tidy::Output) -> tidy::Output {
     output
 }
 
-fn run_with(args: &Arguments, observer: &lamp_voice::remember::Observer) -> Result<Value> {
+fn run_with(args: &Arguments, observer: &pai_voice::remember::Observer) -> Result<Value> {
     DirBuilder::new().mode(0o700).create(&args.out)?;
     let copy = args.out.join("store");
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
@@ -508,7 +508,7 @@ mod tests {
         // The scripted model: one preference cited from the conversation's
         // own exchange when there is one to keep, with a `replaces` of its
         // own (dropped, [`as_the_lamp_sends`]), and nothing otherwise.
-        let observer: lamp_voice::remember::Observer = Box::new(|input: &Value| {
+        let observer: pai_voice::remember::Observer = Box::new(|input: &Value| {
             let first = &input["records"][0];
             Some(if first["heard"].as_str()?.contains("sugar") {
                 json!({"observations":[{"text":"They take their tea with no sugar","category":"preference","source_ids":[first["id"]],"supersedes":null,"replaces":1}]})
@@ -577,7 +577,7 @@ mod tests {
             .map(str::to_owned),
         )
         .unwrap();
-        let observer: lamp_voice::remember::Observer = Box::new(|_: &Value| None);
+        let observer: pai_voice::remember::Observer = Box::new(|_: &Value| None);
         assert!(run_with(&args, &observer).is_err());
         assert!(!out.join("store").exists());
         fs::set_permissions(&wal, fs::Permissions::from_mode(0o600)).unwrap();
@@ -614,7 +614,7 @@ mod tests {
         )
         .unwrap();
         let keep: Vec<String> = set.iter().filter_map(|c| c.keep.clone()).collect();
-        let observer: lamp_voice::remember::Observer = Box::new(move |input: &Value| {
+        let observer: pai_voice::remember::Observer = Box::new(move |input: &Value| {
             let first = &input["records"][0];
             let heard = first["heard"].as_str()?;
             let worth = keep.iter().any(|word| heard.contains(word.as_str()))
@@ -673,7 +673,7 @@ mod tests {
         DirBuilder::new().mode(0o700).create(&root).unwrap();
         let file = root.join("set.json");
         fs::write(&file, SET).unwrap();
-        let observer: lamp_voice::remember::Observer =
+        let observer: pai_voice::remember::Observer =
             Box::new(|_: &Value| Some(json!({"observations":[]})));
         for (n, extra) in [["--gap-seconds", "900"], ["--limit", "5"]]
             .iter()

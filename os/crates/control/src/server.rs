@@ -35,8 +35,8 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
 use crate::action_reports::{self, Outgoing};
-use lamp_ipc::actions_done::{Call, Reporter};
-use lamp_msgs::{ActionCaller, ActionServer};
+use pai_ipc::actions_done::{Call, Reporter};
+use pai_msgs::{ActionCaller, ActionServer};
 
 use crate::cert::Identity;
 use crate::parts::Media;
@@ -339,7 +339,7 @@ pub struct Shared {
 /// the turn.
 pub type TookSink = Arc<dyn Fn(&str, u64) + Send + Sync>;
 /// How a call's end is told to the voice (`apps/called`, [`crate::app_calls`]).
-pub type CalledSink = Arc<dyn Fn(&lamp_msgs::AppCalled) + Send + Sync>;
+pub type CalledSink = Arc<dyn Fn(&pai_msgs::AppCalled) + Send + Sync>;
 
 /// Whether the camera's, the microphone's and the speaker's streams are usable on
 /// this lamp: wired to their parts, and for the microphone and the speaker the
@@ -689,7 +689,7 @@ impl Shared {
                 match ask.kind {
                     crate::push::AskKind::Install => {
                         found = std::fs::read(package).ok().and_then(|bytes| {
-                            crate::pushed_moves::found_in(&bytes, &lamp_body::moves::check)
+                            crate::pushed_moves::found_in(&bytes, &pai_body::moves::check)
                                 .map_err(|why| {
                                     eprintln!("lamp-control: skill.push: its moves: {why}")
                                 })
@@ -1320,7 +1320,7 @@ impl Shared {
     /// leases' `lost`) is sent (harness-reviewer's P2 on #3778).
     /// The triggers of the apps running now ([`crate::app_triggers`]): each
     /// running app's manifest triggers, apps with none left out.
-    pub fn running_triggers(&self) -> lamp_msgs::AppTriggers {
+    pub fn running_triggers(&self) -> pai_msgs::AppTriggers {
         let running = self.apps.lock().expect("apps").1.running();
         let apps_dir = self.apps_dir.lock().expect("apps_dir").clone();
         crate::app_triggers::list_of(&apps_dir, &running)
@@ -1330,7 +1330,7 @@ impl Shared {
     /// ([`crate::app_tools`]), and where the installed apps are.
     /// The phrases app `app`'s connections listen for, as a finished line
     /// is told them (`Out::Heard`: the `hear` grant and `phrase.heard`
-    /// subscribed), each once, at most [`lamp_msgs::MOST_PHRASES`]: told on
+    /// subscribed), each once, at most [`pai_msgs::MOST_PHRASES`]: told on
     /// `apps/tools` so the voice offers none of the app's tools in a line
     /// told to it (#8386).
     pub fn listened_phrases(&self, app: &str) -> Vec<String> {
@@ -1344,7 +1344,7 @@ impl Shared {
                 continue;
             }
             for phrase in &open.phrases {
-                if phrases.len() < lamp_msgs::MOST_PHRASES && !phrases.contains(phrase) {
+                if phrases.len() < pai_msgs::MOST_PHRASES && !phrases.contains(phrase) {
                     phrases.push(phrase.clone());
                 }
             }
@@ -1360,14 +1360,14 @@ impl Shared {
 
     /// The help of every installed app with one, started or not
     /// ([`crate::app_triggers::helps_of`], #7415).
-    pub fn installed_help(&self) -> lamp_msgs::AppHelps {
+    pub fn installed_help(&self) -> pai_msgs::AppHelps {
         let apps_dir = self.apps_dir.lock().expect("apps_dir").clone();
         crate::app_triggers::helps_of(&apps_dir)
     }
 
     /// Every installed app, started or not, with its title and summary
     /// ([`crate::app_triggers::installed_of`], `apps/installed`).
-    pub fn installed_apps(&self) -> lamp_msgs::app_installed::InstalledApps {
+    pub fn installed_apps(&self) -> pai_msgs::app_installed::InstalledApps {
         let apps_dir = self.apps_dir.lock().expect("apps_dir").clone();
         crate::app_triggers::installed_of(&apps_dir)
     }
@@ -1376,7 +1376,7 @@ impl Shared {
     /// (`apps/trigger`): offered to the app's sockets, as `app.trigger`, only
     /// when apps are on, the app is running and the manifest's triggers
     /// include exactly these words. True when it was offered.
-    pub fn offer_trigger(&self, said: &lamp_msgs::AppTrigger) -> bool {
+    pub fn offer_trigger(&self, said: &pai_msgs::AppTrigger) -> bool {
         // The voice's own contract: the phrase is the manifest's trigger
         // words, never the line around them.
         if said.phrase != said.trigger {
@@ -1412,7 +1412,7 @@ impl Shared {
     /// A finished turn's record (`voice/turn_record`, #8726) is told, as
     /// `turns.finished`, to every running app whose manifest holds `turns`,
     /// and to no other. How many were told.
-    pub fn offer_turn(&self, record: &lamp_msgs::doctor::TurnRecord) -> usize {
+    pub fn offer_turn(&self, record: &pai_msgs::doctor::TurnRecord) -> usize {
         let apps_dir = self.apps_dir.lock().expect("apps_dir").clone();
         let running = self.apps.lock().expect("apps").1.running();
         let event = crate::app_turns::turn_event(record);
@@ -1422,7 +1422,7 @@ impl Shared {
                 manifest
                     .grants
                     .iter()
-                    .any(|grant| grant == lamp_skills::app_package::TURNS_GRANT)
+                    .any(|grant| grant == pai_skills::app_package::TURNS_GRANT)
             });
             if holds {
                 self.tell_client(&crate::app_socket::app_client(&name), &event);
@@ -1457,7 +1457,7 @@ impl Shared {
 
     /// The calls ended, told to the voice by the sink (after the apps' lock
     /// is let go), each with its journal line (Twelve's P3 4 on #8496).
-    fn tell_called(&self, called: Vec<lamp_msgs::AppCalled>) {
+    fn tell_called(&self, called: Vec<pai_msgs::AppCalled>) {
         if called.is_empty() {
             return;
         }
@@ -1483,7 +1483,7 @@ impl Shared {
     /// sent again is [`crate::app_yes::ALREADY`]: neither sent nor ended.
     pub fn send_call(
         &self,
-        call: &lamp_msgs::AppCall,
+        call: &pai_msgs::AppCall,
         listed: bool,
         now: std::time::Instant,
     ) -> Result<(), &'static str> {
@@ -1511,8 +1511,8 @@ impl Shared {
 
     /// The voice's call `call` ended at once with the lamp's `word`, never
     /// sent to the app.
-    pub fn end_call(&self, call: &lamp_msgs::AppCall, word: &str) {
-        self.tell_called(vec![lamp_msgs::AppCalled {
+    pub fn end_call(&self, call: &pai_msgs::AppCall, word: &str) {
+        self.tell_called(vec![pai_msgs::AppCalled {
             call: call.call.clone(),
             app: call.app.clone(),
             result: None,
@@ -1560,11 +1560,7 @@ impl Shared {
 
     /// App `app`'s checked context line (or its clear) told to the voice:
     /// whether it was published. The journal says the app, never a word.
-    fn tell_context(
-        &self,
-        line: &lamp_msgs::app_fact::AppContext,
-        now: std::time::Instant,
-    ) -> bool {
+    fn tell_context(&self, line: &pai_msgs::app_fact::AppContext, now: std::time::Instant) -> bool {
         let Some(sink) = self.context_sink.lock().expect("context_sink").clone() else {
             eprintln!(
                 "lamp-control: app {}: a context line not told: no voice to tell",
@@ -1589,7 +1585,7 @@ impl Shared {
         let ends = self.apps.lock().expect("apps").1.context_ends(name);
         if ends
             && !self.tell_context(
-                &lamp_msgs::app_fact::AppContext::clear(name),
+                &pai_msgs::app_fact::AppContext::clear(name),
                 std::time::Instant::now(),
             )
         {
@@ -1626,13 +1622,13 @@ impl Shared {
             }
             Some(crate::app_context::Ask::Refused(reply)) => return reply,
             Some(crate::app_context::Ask::Clear { re }) => {
-                (re, lamp_msgs::app_fact::AppContext::clear(&app.name))
+                (re, pai_msgs::app_fact::AppContext::clear(&app.name))
             }
             Some(crate::app_context::Ask::Tell { re, line, for_ms }) => (
                 re,
-                lamp_msgs::app_fact::AppContext {
+                pai_msgs::app_fact::AppContext {
                     app: app.name.clone(),
-                    name: lamp_msgs::app_fact::name(&app.title),
+                    name: pai_msgs::app_fact::name(&app.title),
                     line,
                     for_ms,
                 },
@@ -2836,7 +2832,7 @@ fn forget_app_op(
     ) {
         return json!({"refused": "not the apps helper"});
     }
-    if !lamp_skills::app_package::app_name_ok(name) {
+    if !pai_skills::app_package::app_name_ok(name) {
         return json!({"refused": "bad request: name is not an app's name"});
     }
     // Kept on disk before anything else of it goes, so a refusal here is
@@ -3270,7 +3266,7 @@ pub const TOPICS: [&str; 24] = [
 /// `watch`, delivering what it means through `shared` on the runtime of
 /// the caller.
 pub fn watch_bus(
-    bus: &lamp_bus::Bus,
+    bus: &pai_bus::Bus,
     watch: Arc<Mutex<Watch>>,
     shared: Arc<Shared>,
 ) -> std::io::Result<()> {
@@ -3471,9 +3467,9 @@ mod tests {
     #[test]
     fn a_call_goes_to_a_running_app_and_each_end_is_told_to_the_voice_once() {
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
-        let told = Arc::new(Mutex::new(Vec::<lamp_msgs::AppCalled>::new()));
+        let told = Arc::new(Mutex::new(Vec::<pai_msgs::AppCalled>::new()));
         let into = told.clone();
-        shared.set_called_sink(Arc::new(move |called: &lamp_msgs::AppCalled| {
+        shared.set_called_sink(Arc::new(move |called: &pai_msgs::AppCalled| {
             into.lock().unwrap().push(called.clone());
         }));
         let taken = || std::mem::take(&mut *told.lock().unwrap());
@@ -3492,13 +3488,13 @@ mod tests {
                 body_state,
             },
         );
-        let call = |n: u64| lamp_msgs::AppCall {
+        let call = |n: u64| pai_msgs::AppCall {
             call: format!("app-1-2-{n}"),
             app: "gym-coach".into(),
             name: "set_plan".into(),
             args: json!({"sets": 3}),
         };
-        let word = |called: Vec<lamp_msgs::AppCalled>| {
+        let word = |called: Vec<pai_msgs::AppCalled>| {
             assert_eq!(called.len(), 1, "{called:?}");
             called[0].error.clone()
         };
@@ -3570,9 +3566,9 @@ mod tests {
     #[test]
     fn a_call_timed_out_by_a_late_answer_is_still_told_to_its_app() {
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
-        let told = Arc::new(Mutex::new(Vec::<lamp_msgs::AppCalled>::new()));
+        let told = Arc::new(Mutex::new(Vec::<pai_msgs::AppCalled>::new()));
         let into = told.clone();
-        shared.set_called_sink(Arc::new(move |called: &lamp_msgs::AppCalled| {
+        shared.set_called_sink(Arc::new(move |called: &pai_msgs::AppCalled| {
             into.lock().unwrap().push(called.clone());
         }));
         let (outbox, mut app_inbox) = mpsc::unbounded_channel();
@@ -3591,7 +3587,7 @@ mod tests {
             },
         );
         shared.apps.lock().unwrap().1.connection("gym-coach", true);
-        let call = |n: u64| lamp_msgs::AppCall {
+        let call = |n: u64| pai_msgs::AppCall {
             call: format!("app-1-2-{n}"),
             app: "gym-coach".into(),
             name: "set_plan".into(),
@@ -3685,7 +3681,7 @@ mod tests {
             inboxes.push(inbox);
         }
         // A version 2 record, as the voice tells it now (#8830).
-        let mut record: lamp_msgs::doctor::TurnRecord = serde_json::from_value(json!({
+        let mut record: pai_msgs::doctor::TurnRecord = serde_json::from_value(json!({
             "turn": 3, "at_min": 29_000_000, "heard_to_first_sound_ms": 1_800, "cut_ins": null,
             "tool_calls": 0, "tool_timeouts": 0, "tool_errors": 0, "outcome": "answered",
             "words_heard": 5, "words_said": 4, "heard_wrongly": false, "name_missed": false,
@@ -3694,7 +3690,7 @@ mod tests {
         .unwrap();
         record.epoch = 0x5eed;
         record.seq = 1;
-        record.terminal = lamp_msgs::doctor::Terminal::Completed;
+        record.terminal = pai_msgs::doctor::Terminal::Completed;
         record.build_id = Some("3e8af97d64bd".into());
         assert!(record.check().is_ok());
         // Not running: nobody is told.
@@ -3715,7 +3711,7 @@ mod tests {
         // version 2 stay on the lamp.
         for (key, _) in event.as_object().unwrap() {
             assert!(
-                lamp_msgs::doctor::TurnRecord::APP_FIELDS.contains(&key.as_str()),
+                pai_msgs::doctor::TurnRecord::APP_FIELDS.contains(&key.as_str()),
                 "{key}"
             );
         }
@@ -3772,7 +3768,7 @@ mod tests {
                 body_state,
             },
         );
-        let said = |app: &str, trigger: &str, turn: u64| lamp_msgs::AppTrigger {
+        let said = |app: &str, trigger: &str, turn: u64| pai_msgs::AppTrigger {
             turn,
             app: app.to_owned(),
             trigger: trigger.to_owned(),
@@ -3858,7 +3854,7 @@ mod tests {
             assert_eq!(reply_at("32", 41)["taken"], true);
         }
         // A phrase that is not the trigger's own words is not offered.
-        assert!(!shared.offer_trigger(&lamp_msgs::AppTrigger {
+        assert!(!shared.offer_trigger(&pai_msgs::AppTrigger {
             phrase: "please start english practice".into(),
             ..said("demo", "start english practice", 33)
         }));
@@ -3920,7 +3916,7 @@ mod tests {
         let (shared, _lines, mut inbox, _newest) = stalled_keeping(None);
         *shared.apps_dir.lock().unwrap() = apps_dir;
         assert!(shared.running_triggers().apps.is_empty());
-        let said = lamp_msgs::AppTrigger {
+        let said = pai_msgs::AppTrigger {
             turn: 1,
             app: "demo".into(),
             trigger: "start english practice".into(),
@@ -3943,7 +3939,7 @@ mod tests {
     /// `app.trigger`, and a turn the app took is said on `apps/took`.
     #[test]
     fn the_bus_side_says_the_triggers_offers_one_and_tells_a_took() {
-        use lamp_msgs::{AppTook, AppTrigger, AppTriggers};
+        use pai_msgs::{AppTook, AppTrigger, AppTriggers};
         let base = std::env::temp_dir().join(format!("lampos-trigger-bus-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let apps_dir = base.join("apps");
@@ -3955,7 +3951,7 @@ mod tests {
             "grants": ["hear"], "triggers": ["start english practice"], "settings": [], "files": []
         });
         std::fs::write(dir.join("lamp-skill.json"), manifest.to_string()).unwrap();
-        let bus = lamp_bus::Bus::new(base.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(base.join("bus")).unwrap();
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
         *shared.apps_dir.lock().unwrap() = apps_dir;
         let (outbox, mut app_inbox) = mpsc::unbounded_channel();
@@ -3985,7 +3981,7 @@ mod tests {
             start.elapsed()
         };
         // The list is said, with the running app's words.
-        let reader = lamp_bus::Bus::new(base.join("bus")).unwrap();
+        let reader = pai_bus::Bus::new(base.join("bus")).unwrap();
         until(
             "apps/triggers said",
             Box::new(move || {
@@ -4010,7 +4006,7 @@ mod tests {
         while event.is_none() && sent.elapsed() < Duration::from_secs(5) {
             voice
                 .publish_json(
-                    lamp_ipc::monotonic_us(),
+                    pai_ipc::monotonic_us(),
                     &AppTrigger {
                         turn: 5,
                         app: "demo".into(),
@@ -4050,7 +4046,7 @@ mod tests {
     /// type, with its session's start; once it stops, they are gone.
     #[test]
     fn a_running_apps_tools_file_is_said_on_apps_tools_and_gone_when_it_stops() {
-        use lamp_msgs::AppTools;
+        use pai_msgs::AppTools;
         let base = std::env::temp_dir().join(format!("lampos-tools-bus-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let apps_dir = base.join("apps");
@@ -4075,12 +4071,12 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        let bus = lamp_bus::Bus::new(base.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(base.join("bus")).unwrap();
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
         *shared.apps_dir.lock().unwrap() = apps_dir;
         shared.apps.lock().unwrap().1.connection("gym-coach", true);
         crate::app_tools::start(&bus, shared.clone());
-        let reader = lamp_bus::Bus::new(base.join("bus")).unwrap();
+        let reader = pai_bus::Bus::new(base.join("bus")).unwrap();
         let latest = || {
             reader
                 .latest(AppTools::TOPIC)
@@ -4305,7 +4301,7 @@ mod tests {
     /// once, and so does its remove.
     #[test]
     fn an_apps_context_line_is_told_and_cleared_with_its_session() {
-        use lamp_msgs::app_fact::AppContext;
+        use pai_msgs::app_fact::AppContext;
         let state = std::env::temp_dir().join(format!("lc-context-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&state);
         std::fs::create_dir_all(&state).unwrap();
@@ -4418,10 +4414,10 @@ mod tests {
     /// On a real bus: a line is said on `apps/context` in one hop.
     #[test]
     fn the_bus_side_tells_a_context_line() {
-        use lamp_msgs::app_fact::AppContext;
+        use pai_msgs::app_fact::AppContext;
         let base = std::env::temp_dir().join(format!("lcb-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
-        let bus = lamp_bus::Bus::new(base.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(base.join("bus")).unwrap();
         let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
         shared.set_remember_on(|| true);
         shared.set_private(Arc::new(|| false));

@@ -20,8 +20,8 @@ use crate::{
     ring_wire::{RingBlankReason, RingFeedback, RingFrame, RingPhase},
     wire::{CaptureTiming, ReferenceTiming},
 };
-use lamp_audio::ownership::PlaybackCursor;
-use lamp_turn_owner::BoundaryGuard;
+use pai_audio::ownership::PlaybackCursor;
+use pai_turn_owner::BoundaryGuard;
 use std::{
     collections::BTreeSet,
     sync::{
@@ -457,7 +457,7 @@ struct Run {
     exits: Vec<(&'static str, bool)>,
     /// What the voice said for Expression, as Expression takes it, in the
     /// order it was said (`Script::expression`).
-    expression: Vec<lamp_expression::Input>,
+    expression: Vec<pai_expression::Input>,
 }
 
 fn dedup<T: PartialEq + Clone>(items: &[T]) -> Vec<T> {
@@ -615,7 +615,7 @@ impl Peer {
 thread_local! {
     /// The body, saying `body/hand` on the bus `TEST_HAND_IN` reads
     /// (`Script::push`), and whether it is pushed yet.
-    static TEST_BODY_HAND: std::cell::RefCell<Option<(bool, lamp_bus::Publisher)>> =
+    static TEST_BODY_HAND: std::cell::RefCell<Option<(bool, pai_bus::Publisher)>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -851,7 +851,7 @@ impl Peers {
             {
                 body.publish_json(
                     hand_at_us,
-                    &lamp_msgs::Hand {
+                    &pai_msgs::Hand {
                         pushed: true,
                         since_us: 1,
                     },
@@ -1929,14 +1929,14 @@ impl PrivacyPeer {
 const HAND_CLOCK: &str = "second-route-hand";
 
 /// Controls' state with one tap of the button that stops, at `at_us`.
-fn hand_stop_state(at_us: u64) -> lamp_msgs::ControlsState {
-    use lamp_msgs::{ClockStamp, ControlGesture, ControlIntent, ControlSource, Gesture, HoldTier};
+fn hand_stop_state(at_us: u64) -> pai_msgs::ControlsState {
+    use pai_msgs::{ClockStamp, ControlGesture, ControlIntent, ControlSource, Gesture, HoldTier};
     let stamp = || ClockStamp {
         clock_id: HAND_CLOCK.into(),
         at_us,
         sequence: 1,
     };
-    let state = lamp_msgs::ControlsState {
+    let state = pai_msgs::ControlsState {
         stamp: stamp(),
         session_id: "second-route-controls".into(),
         enabled: true,
@@ -2046,7 +2046,7 @@ fn run(script: Script) -> Run {
     // What the voice says for Expression, on a bus of the run's own, kept by
     // a thread as it comes so that no subscriber's queue fills.
     let expression = script.expression.then(|| {
-        use lamp_msgs::{VoiceProgress, VoiceSound};
+        use pai_msgs::{VoiceProgress, VoiceSound};
         static RUNS: AtomicU64 = AtomicU64::new(0);
         let root = PathBuf::from(format!(
             "/tmp/lv-route-expr-{}-{}",
@@ -2055,7 +2055,7 @@ fn run(script: Script) -> Run {
         ));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         rig.expression_out = Some(
             crate::expression_out::ExpressionOut::on(&bus, EXPRESSION_CLOCK, "voice-route")
                 .unwrap(),
@@ -2072,8 +2072,8 @@ fn run(script: Script) -> Run {
         // to a full queue, so a keeper busy with progress lost sound pieces
         // (Second's read on #1722, 20 Oct 00:01; Eighth's 4 of 6 on Linux).
         let keep = |stop: Arc<AtomicBool>,
-                    mut subscriber: lamp_bus::Subscriber,
-                    input: fn(lamp_bus::Message) -> lamp_expression::Input| {
+                    mut subscriber: pai_bus::Subscriber,
+                    input: fn(pai_bus::Message) -> pai_expression::Input| {
             std::thread::spawn(move || {
                 let mut kept = Vec::new();
                 loop {
@@ -2088,10 +2088,10 @@ fn run(script: Script) -> Run {
             })
         };
         let progress = keep(done.clone(), progress, |message| {
-            lamp_expression::Input::Progress(message.parse().unwrap())
+            pai_expression::Input::Progress(message.parse().unwrap())
         });
         let sound = keep(done.clone(), sound, |message| {
-            lamp_expression::Input::Sound(message.parse().unwrap())
+            pai_expression::Input::Sound(message.parse().unwrap())
         });
         let keeper = std::thread::spawn(move || {
             let mut kept = progress.join().unwrap();
@@ -2938,18 +2938,18 @@ fn pushed_search_answering(
     let root = PathBuf::from(format!("/tmp/lv-hand-loop-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let body = bus
         .publisher_declared(
-            lamp_msgs::Hand::TOPIC,
-            &lamp_msgs::Hand::declaration(),
+            pai_msgs::Hand::TOPIC,
+            &pai_msgs::Hand::declaration(),
             "body",
         )
         .unwrap();
     TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = Some((false, body)));
     TEST_HAND_IN.with(|slot| {
         *slot.borrow_mut() = Some(crate::search_pushed::HandIn::on(
-            lamp_bus::Bus::new(&root).unwrap(),
+            pai_bus::Bus::new(&root).unwrap(),
         ));
     });
     let still = std::env::temp_dir().join(format!(
@@ -4236,15 +4236,15 @@ fn a_still_working_beat_waits_for_no_conversation_even_at_pause() {
             },
             Duration::from_secs(1),
         );
-        let news = news.status_for_test(lamp_msgs::TaskStatus {
+        let news = news.status_for_test(pai_msgs::TaskStatus {
             store_id: "s1".into(),
             run: 1,
             unread: vec![],
             settled: Vec::new(),
-            tasks: vec![lamp_msgs::TaskProgress {
+            tasks: vec![pai_msgs::TaskProgress {
                 task: 2,
                 engine: "openclaw".into(),
-                state: lamp_msgs::AgentState::Working,
+                state: pai_msgs::AgentState::Working,
                 working_s: Some(30),
                 last_active_unix_ms: None,
                 read_unix_ms: 0,
@@ -4322,15 +4322,15 @@ fn a_still_working_beat_after_talk_is_told_while_the_speakers_count_as_there() {
             },
             Duration::from_secs(1),
         );
-        let news = news.status_for_test(lamp_msgs::TaskStatus {
+        let news = news.status_for_test(pai_msgs::TaskStatus {
             store_id: "s1".into(),
             run: 1,
             unread: vec![],
             settled: Vec::new(),
-            tasks: vec![lamp_msgs::TaskProgress {
+            tasks: vec![pai_msgs::TaskProgress {
                 task: 2,
                 engine: "openclaw".into(),
-                state: lamp_msgs::AgentState::Working,
+                state: pai_msgs::AgentState::Working,
                 working_s: Some(30),
                 last_active_unix_ms: None,
                 read_unix_ms: 0,
@@ -4543,7 +4543,7 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
 
 /// #8773, the P1 on #9078, through the loop, on the second route alone:
 /// Stuffy air's line as lamp-skills asks it, at priority 5 with the 30 s
-/// life of a skill that names no `expires` (`lamp_skills::SAY_EXPIRES_MS`),
+/// life of a skill that names no `expires` (`pai_skills::SAY_EXPIRES_MS`),
 /// read some 5 s after the lamp's answer to the person's question ends the
 /// talk (its `[[while]]` waits for 5 s of rest). With the switch off it is
 /// begun at its quiet, 15 s after that turn, as today. With it on it is
@@ -6072,7 +6072,7 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
     let sounds = run
         .expression
         .iter()
-        .filter(|input| matches!(input, lamp_expression::Input::Sound(_)))
+        .filter(|input| matches!(input, pai_expression::Input::Sound(_)))
         .count();
     assert!(sounds > 100, "{sounds} pieces of sound said for Expression");
     // Pieces lost between the voice and this test, by their stamps'
@@ -6082,14 +6082,14 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
         .expression
         .iter()
         .filter_map(|input| match input {
-            lamp_expression::Input::Sound(sound) => Some(sound.playout.stamp.sequence),
+            pai_expression::Input::Sound(sound) => Some(sound.playout.stamp.sequence),
             _ => None,
         })
         .collect();
     sequences.sort_unstable();
     let lost = sequences.windows(2).map(|w| w[1] - w[0] - 1).sum::<u64>();
     // Through Expression's planner, with the product's speaking section.
-    let mut catalogue = lamp_expression::Catalogue::from_json(include_str!(
+    let mut catalogue = pai_expression::Catalogue::from_json(include_str!(
         "../../../../../deploy/product/settings/expression.json"
     ))
     .unwrap();
@@ -6097,16 +6097,16 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
     // says its sound ahead: the speaking motion takes the farthest piece
     // said (#1759, 20 Oct). At 0 here, it once hid that no lamp nodded.
     if catalogue.speaking.is_none() {
-        catalogue.speaking = lamp_expression::Catalogue::from_json(include_str!(
+        catalogue.speaking = pai_expression::Catalogue::from_json(include_str!(
             "../../../../expression/alive-behaviours.json"
         ))
         .unwrap()
         .speaking;
     }
-    let mut engine = lamp_expression::Engine::new(catalogue, true, EXPRESSION_CLOCK).unwrap();
-    let at_of = |input: &lamp_expression::Input| match input {
-        lamp_expression::Input::Progress(p) => p.timing.stamp.at_us,
-        lamp_expression::Input::Sound(s) => s.playout.stamp.at_us,
+    let mut engine = pai_expression::Engine::new(catalogue, true, EXPRESSION_CLOCK).unwrap();
+    let at_of = |input: &pai_expression::Input| match input {
+        pai_expression::Input::Progress(p) => p.timing.stamp.at_us,
+        pai_expression::Input::Sound(s) => s.playout.stamp.at_us,
         _ => 0,
     };
     let mut inputs = run.expression.clone();
@@ -6597,7 +6597,7 @@ fn with_the_switch_the_eyes_camera_is_permitted_with_the_microphone_through_the_
         ));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
-        let bus = lamp_bus::Bus::new(directory.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(directory.join("bus")).unwrap();
         TEST_EYES.with(|eyes| *eyes.borrow_mut() = Some(crate::body_link::EyesLink::on(bus)));
         TEST_CAMERA_FOLLOWS_EYES.with(|follows| follows.set(on));
         let run = run(Script::question(Live::Answer(12)));
@@ -7882,18 +7882,18 @@ fn parked_look_with(
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     if push.is_some() {
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let body = bus
             .publisher_declared(
-                lamp_msgs::Hand::TOPIC,
-                &lamp_msgs::Hand::declaration(),
+                pai_msgs::Hand::TOPIC,
+                &pai_msgs::Hand::declaration(),
                 "body",
             )
             .unwrap();
         TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = Some((false, body)));
         TEST_HAND_IN.with(|slot| {
             *slot.borrow_mut() = Some(crate::search_pushed::HandIn::on(
-                lamp_bus::Bus::new(&root).unwrap(),
+                pai_bus::Bus::new(&root).unwrap(),
             ));
         });
     }
@@ -8451,18 +8451,18 @@ fn cut_look_answer_of(
     if push.is_some() {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let body = bus
             .publisher_declared(
-                lamp_msgs::Hand::TOPIC,
-                &lamp_msgs::Hand::declaration(),
+                pai_msgs::Hand::TOPIC,
+                &pai_msgs::Hand::declaration(),
                 "body",
             )
             .unwrap();
         TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = Some((false, body)));
         TEST_HAND_IN.with(|slot| {
             *slot.borrow_mut() = Some(crate::search_pushed::HandIn::on(
-                lamp_bus::Bus::new(&root).unwrap(),
+                pai_bus::Bus::new(&root).unwrap(),
             ));
         });
     }

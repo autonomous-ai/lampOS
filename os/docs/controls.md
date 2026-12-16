@@ -217,7 +217,7 @@ and no switch of its own.
 
 **The hold says the line (#3748 part 1, `LAMP_SLEEP_LINE=on`, off unless
 on; on in the product unit since #6028).** At the hold's 2 s mark the voice plays the line "Going to sleep. Tap
-my head to wake me." (`lamp_msgs::SLEEP_LINE`, the same words as the
+my head to wake me." (`pai_msgs::SLEEP_LINE`, the same words as the
 `go_to_sleep` function's) in place of the falling breath, as the same sound
 turn of its own. The line comes from the voice's speech cache
 (speaking-first.md, "A cached line"): rendered once at start in the product
@@ -228,7 +228,7 @@ conversation started plays at the next hold; with an owner's language
 other than English, the line in that language when kept, the English
 otherwise (#4473 (c), second-voice.md, "The fixed lines"). In the quiet
 hours (the owner's setting from the app, off by default,
-`lamp_local_time::quiet_hours`, the one definition skills keep too) the breath plays in its place, and the asleep
+`pai_local_time::quiet_hours`, the one definition skills keep too) the breath plays in its place, and the asleep
 face alone shows the sleep (#6028); a local time it cannot read is not quiet.
 The journal says "a hand's hold in the quiet hours: the breath plays, not the
 sleep line". The line is a sound turn of its own, not a line in the chat's
@@ -698,7 +698,7 @@ is made. This checks reported faults; it cannot undo a physical bus fault.
 From `os/`, the checked-in CLI fixture runs without hardware or a bus:
 
 ```sh
-cargo run --offline -p lamp-controls -- replay --touch \
+cargo run --offline -p pai-controls -- replay --touch \
   --config crates/controls/fixtures/strip-711-controls.json \
   --pins crates/controls/fixtures/strip-711-pins-example.json \
   --input crates/controls/fixtures/strip-711-replay.jsonl \
@@ -1002,7 +1002,7 @@ identity, all configured named button/head levels, and an optional 12-bit base
 mask. Logical `active:true` means pressed/touched. Configuration lists at most
 eight buttons, four known head pads and one explicitly selected base mask.
 
-Use the shared `lamp_ipc::monotonic_us()` clock and Linux boot ID. Preserve
+Use the shared `pai_ipc::monotonic_us()` clock and Linux boot ID. Preserve
 actual acquisition times. A queued older edge must not receive the time it
 was drained. Consecutive full observations have strictly increasing source
 times and sequence numbers increasing by exactly one; batch simultaneous
@@ -1059,7 +1059,7 @@ The product's `/etc/lampOS/controls/controls.json` and
 `controls-pins.json` (the touch path's) are written by install's settings,
 so after a put-back an older build may read a newer one's
 (`docs/updates.md`, "Every part's saved data, one version ahead").
-`lamp_controls::forward` reads them one release forward:
+`pai_controls::forward` reads them one release forward:
 
 - A field this build doesn't know, at any depth, is read past, and the
   journal names it once at start, by its path, never its value:
@@ -1632,7 +1632,7 @@ before, the save after the teardown was the floor and such a hold was
 lost); otherwise it is the last save's write. Each is best effort, and a
 hold the voice before took is refused by the watermark however early the
 floor. From those it makes a one-shot window
-(`lamp_controls::touch_receiver::LateSleep`). A retained head **Hold asking
+(`pai_controls::touch_receiver::LateSleep`). A retained head **Hold asking
 for Sleep**, from the same Controls session and source reader and sequence,
 is then taken however old it is, and the lamp sleeps as for a fresh hold, if:
 - it **began after the watermark**, so it is not one the record already
@@ -1835,7 +1835,7 @@ muted from an earlier boot (a sleep, or an older build's mute) is saved listenin
 A restart of the same boot keeps it, and a record this build could not trust
 keeps reading as muted. Only when the cut ended a sleep, never on an ordinary
 boot (nor for an older build's mute, which ends unsaid), the first
-conversation says one kept line, once: `lamp_msgs::BACK_LINE`, "I'm back and
+conversation says one kept line, once: `pai_msgs::BACK_LINE`, "I'm back and
 listening." (`tts_cache::WARM`, `TtsCache::back_line`, played through the
 wake's cue path, `SpeechOrigin::WakeHum`, with its face on the ring, with or
 without the head's hum, `HandControls::take_back_line`); not kept yet,
@@ -2102,14 +2102,14 @@ serialization to a sink: first iteration 3.340848 ms, median 2.975859 ms, worst
 3.340848 ms. Configuration parsing preceded timing. This excludes process
 startup, the bus, disk writing, scheduling jitter and all physical response;
 there is no before/after comparison. Reproduce that host workload with
-`cargo run --offline --release -p lamp-controls --example replay_cost -- 100`.
+`cargo run --offline --release -p pai-controls --example replay_cost -- 100`.
 
 **Fourth, task 21: local Stop dispatch timing.** A release-mode probe on Fourth's
 macOS 26.6.2 (25G83), x86_64 Intel Core i7-10700K at 3.80 GHz, 16 logical CPUs,
 64 GiB, Rust/Cargo 1.96.0 measured 41 µs on the first call. The next 99 calls
 had median 6 µs, nearest-rank p95 9 µs and worst 16 µs; the worst across all
 100 was 41 µs. Timing began immediately before `hand::cancel` and ended at the
-`lamp_ipc::monotonic_us` sample after a successful local speaker Authority
+`pai_ipc::monotonic_us` sample after a successful local speaker Authority
 datagram send. Fixture setup, allocation and teardown were excluded. This
 fixture holds 480 queued PCM samples, one pending speaker receipt and two
 provider input commands; it is not a worst-case backlog measurement. The probe
@@ -2119,7 +2119,7 @@ not a controlled cold-cache or cold-boot measurement. Separate injected cases
 of 0, 700, 1,500 and 2,000 µs use authored clocks to check send-before-sample
 ordering and the 2 ms assertion; they are not wall-clock measurements. From
 `lampOS`, reproduce the release probe with
-`cargo test -p lamp-voice --release --lib coordinator::tests::hand_controls::local_hand_stop_dispatch_latency --offline -- --exact --ignored --nocapture --test-threads=1`.
+`cargo test -p pai-voice --release --lib coordinator::tests::hand_controls::local_hand_stop_dispatch_latency --offline -- --exact --ignored --nocapture --test-threads=1`.
 Task 21's final serial gates passed separately: on the Mac, 142 Controls,
 973 Voice and 284 Voice-eval tests; in the standalone Linux x86_64 source copy,
 142 Controls, 977 Voice and 284 Voice-eval tests. Each had six opt-in probes

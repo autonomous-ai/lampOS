@@ -7,8 +7,8 @@
 //! the voice passes to its ring worker as `--eye`. Off unless set. With
 //! `LAMP_RING_EYE=strong` it is the strong eye as well (`--eye --eye-strong`,
 //! [`crate::ring_face::Face::eye_strong`]).
-use lamp_bus::{Bus, Message};
-use lamp_msgs::Faces;
+use pai_bus::{Bus, Message};
+use pai_msgs::Faces;
 use std::{io, path::Path};
 
 /// Where the coordinator reads whether the ring has an eye: `on`, or
@@ -107,7 +107,7 @@ fn nearest(message: &Message, now_unix_ms: u64) -> Option<[f32; 2]> {
         .map(|face| crate::ring_face::toward(face.xmin, face.ymin, face.xmax, face.ymax))
 }
 
-fn area(face: &lamp_msgs::Face) -> f32 {
+fn area(face: &pai_msgs::Face) -> f32 {
     (face.xmax - face.xmin) * (face.ymax - face.ymin)
 }
 
@@ -120,7 +120,7 @@ fn unix_ms() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::Face;
+    use pai_msgs::Face;
     use std::time::Duration;
 
     #[test]

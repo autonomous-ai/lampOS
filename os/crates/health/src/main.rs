@@ -10,10 +10,10 @@
 //! the two values it kept mean nothing fifteen seconds later.
 //!
 //! What `serve` prints is about itself and the lamp's level
-//! (`lamp_health::serve::Note`): never a line for each message.
+//! (`pai_health::serve::Note`): never a line for each message.
 
-use lamp_bus::Bus;
-use lamp_health::{
+use pai_bus::Bus;
+use pai_health::{
     board::{ClockSource, Places},
     parts,
     serve::{self, DEFAULT_STALE_AFTER, Options, Times},
@@ -331,7 +331,7 @@ fn serve(arguments: &ServeArguments) -> io::Result<()> {
         stale_after: arguments.stale_after,
         times: Times::with_stale_after(arguments.stale_after),
         online: arguments.online,
-        reach: arguments.reach_probe.then(lamp_health::reach::targets),
+        reach: arguments.reach_probe.then(pai_health::reach::targets),
         needs: arguments.needs.clone(),
     };
     // Nothing sets the flag: the process runs until it is killed.
@@ -372,8 +372,8 @@ fn show(arguments: &ShowArguments) -> ExitCode {
 
 fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     match parse(std::env::args().skip(1)) {
         Ok(Command::Help) => {
             println!("{USAGE}\n\n{HELP}");

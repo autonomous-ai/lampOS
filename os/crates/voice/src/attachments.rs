@@ -2,7 +2,7 @@
 //! (`LAMP_ATTACHMENTS=on`, off by default; #7659 slice 1, with the first
 //! builder's rulings of 18 Nov 10:24). `lamp-cloud` keeps it in
 //! `/run/lampos-attachments` and says where on `attachments/arrived`
-//! (`lamp_msgs::AttachRef`, a path, never its bytes); [`start`] listens.
+//! (`pai_msgs::AttachRef`, a path, never its bytes); [`start`] listens.
 //!
 //! - **Who it reaches** (ruling (a)): the owner's next line within 120 s
 //!   carries the photo once, beside their words as a look's picture is
@@ -21,7 +21,7 @@
 //!
 //! The journal says the id, the kind, the bytes and the request, never what
 //! it shows.
-use lamp_msgs::{AttachRef, MicrophonePrivacy};
+use pai_msgs::{AttachRef, MicrophonePrivacy};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -72,7 +72,7 @@ static INBOX: Mutex<Inbox> = Mutex::new(Inbox {
     last_line: None,
 });
 /// The listener's bus, for the faces in view as a line begins.
-static BUS: Mutex<Option<lamp_bus::Bus>> = Mutex::new(None);
+static BUS: Mutex<Option<pai_bus::Bus>> = Mutex::new(None);
 
 #[cfg(test)]
 thread_local! {
@@ -285,7 +285,7 @@ pub fn start(bus_root: &Path) {
 }
 
 fn listen(root: &Path) {
-    let Ok(bus) = lamp_bus::Bus::new(root) else {
+    let Ok(bus) = pai_bus::Bus::new(root) else {
         eprintln!("lamp-voice: no bus, so no attachment from the app is taken (LAMP_ATTACHMENTS)");
         return;
     };
@@ -341,7 +341,7 @@ fn listen(root: &Path) {
 
 /// The attachment `message` tells, only from `lamp-cloud` and only in its
 /// folder (`AttachRef::DIR`): a file the voice, as root, reads and removes.
-pub(crate) fn taken(message: &lamp_bus::Message) -> Option<AttachRef> {
+pub(crate) fn taken(message: &pai_bus::Message) -> Option<AttachRef> {
     if message.header.source != CLOUD {
         return None;
     }
@@ -352,7 +352,7 @@ pub(crate) fn taken(message: &lamp_bus::Message) -> Option<AttachRef> {
 /// Whether the microphone's privacy lease (`voice/privacy`) is closed: not
 /// permitted, the switch read muted, or not renewed for
 /// [`LEASE_SILENT_MS`]. A lamp with no lease on its bus has none to close.
-fn privacy_closed(bus: &lamp_bus::Bus) -> bool {
+fn privacy_closed(bus: &pai_bus::Bus) -> bool {
     let Ok(Some(message)) = bus.latest(MicrophonePrivacy::TOPIC) else {
         return false;
     };

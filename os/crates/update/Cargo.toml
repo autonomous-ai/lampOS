@@ -1,5 +1,5 @@
 [package]
-name = "lamp-update"
+name = "pai-update"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -26,11 +26,11 @@ path = "tests/self_cli_exec.rs"
 harness = false
 
 [dependencies]
-lamp-robot-file = { path = "../robot-file" }
+pai-robot-file = { path = "../robot-file" }
 serde.workspace = true
 serde_json.workspace = true
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
 # Ed25519 signatures and SHA-256. Already in the workspace through rustls; no
 # other cryptography is taken in.
 ring = "0.17"
@@ -45,21 +45,21 @@ httparse = "1.10"
 rustix = { version = "=1.1.5", features = ["fs", "process"] }
 # The lamp's local time, for the Hermes install's quiet hour at night (#5978):
 # the zone setup points /etc/localtime at, as the other parts read it.
-lamp-local-time = { path = "../local-time" }
+pai-local-time = { path = "../local-time" }
 # The one checked replace of a settings file (#7868): OpenClaw's config
 # checked by OpenClaw before the rename, as lamp-tasks' and lamp-setup's.
-lamp-checked-replace = { path = "../checked-replace" }
+pai-checked-replace = { path = "../checked-replace" }
 
 [dev-dependencies]
 tempfile = "3"
 # The functions a product lamp declares to a session, worked out by the
 # voice, the actions part and the skills' own code (tests/functions.rs).
-lamp-voice = { path = "../voice" }
-lamp-actions = { path = "../actions" }
-lamp-skills = { path = "../skills" }
-lamp-gemini = { path = "../gemini" }
+pai-voice = { path = "../voice" }
+pai-actions = { path = "../actions" }
+pai-skills = { path = "../skills" }
+pai-gemini = { path = "../gemini" }
 # Controls' own check of the pins and settings install leaves (#1798).
-lamp-controls = { path = "../controls" }
+pai-controls = { path = "../controls" }
 
 # Linux-only process tracing in the external cut harness, never runtime code.
 [target.'cfg(target_os = "linux")'.dev-dependencies]

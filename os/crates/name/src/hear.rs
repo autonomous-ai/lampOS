@@ -1247,7 +1247,7 @@ mod tests {
     #[test]
     fn only_the_pinned_stop_model_is_taken() {
         let model = std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/stop/stop.onnx"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../models/stop/stop.onnx"),
         )
         .unwrap();
         assert_eq!(is_the_stop_model(&model), Ok(()));
@@ -1261,7 +1261,7 @@ mod tests {
     /// The stop model must match its SHA-256 and score silence from 0 to 1.
     #[test]
     fn a_head_loads_only_with_the_sha256_given_for_it() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models/stop/stop.onnx");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../models/stop/stop.onnx");
         assert!(head(&path, STOP_SHA256, "the one given,").is_ok());
         let wrong = "0".repeat(64);
         let why = head(&path, &wrong, "the one given,").err().unwrap();

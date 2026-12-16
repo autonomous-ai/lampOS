@@ -125,7 +125,7 @@ pub async fn pings(
     keep: &mut impl FnMut(&Account),
     heard: &mut impl FnMut(&ping::Reply),
     mut login: Option<&mut Login>,
-    engines: Option<lamp_bus::Bus>,
+    engines: Option<pai_bus::Bus>,
 ) {
     let mut client = match client() {
         Ok(client) => client,
@@ -164,7 +164,7 @@ pub async fn pings(
                 engines.is_some(),
                 engines
                     .as_ref()
-                    .and_then(|bus| bus.latest(lamp_msgs::UpdateStatus::TOPIC).ok().flatten()),
+                    .and_then(|bus| bus.latest(pai_msgs::UpdateStatus::TOPIC).ok().flatten()),
                 &mut last_engines,
             );
             if let Some(agents) = payload
@@ -491,7 +491,7 @@ mod tests {
     /// of the identity, the key or the rest of the body.
     #[tokio::test]
     async fn the_heartbeat_s_engines_are_said_once_and_again_on_a_change() {
-        use lamp_msgs::UpdateStatus;
+        use pai_msgs::UpdateStatus;
         const PREFIX: &str = "the heartbeat says ";
         let identity = Identity {
             device: "lamp-device-zz91".into(),
@@ -501,7 +501,7 @@ mod tests {
             timezone: "Zone/Tz-vv22".into(),
             local_ip: "10.77.66.55".into(),
         };
-        let run = |engines: Option<lamp_bus::Bus>, identity: Identity| async move {
+        let run = |engines: Option<pai_bus::Bus>, identity: Identity| async move {
             let (base, requests) = backend(vec![]).await;
             let (accounts, watched) = watch::channel(Some(account(&base)));
             let (me_tx, me) = watch::channel(identity);
@@ -621,7 +621,7 @@ mod tests {
     #[tokio::test]
     async fn a_switch_under_a_running_pinger_and_its_next_ping_names_the_new_build() {
         let dir = tempfile::tempdir().unwrap();
-        let bus = lamp_bus::Bus::new(dir.path()).unwrap();
+        let bus = pai_bus::Bus::new(dir.path()).unwrap();
         let places = crate::lamp::Places {
             actions: dir.path().join("call.sock"),
             proc: dir.path().join("proc"),
@@ -665,15 +665,15 @@ mod tests {
             pinged("812+460a1a1aa2b3").await;
             let mut says = bus
                 .publisher_declared(
-                    lamp_msgs::UpdateStatus::TOPIC,
-                    &lamp_msgs::UpdateStatus::declaration(),
+                    pai_msgs::UpdateStatus::TOPIC,
+                    &pai_msgs::UpdateStatus::declaration(),
                     "update",
                 )
                 .unwrap();
             says.publish_json(
-                lamp_ipc::monotonic_us(),
-                &lamp_msgs::UpdateStatus {
-                    running: Some(lamp_msgs::UpdateBuild {
+                pai_ipc::monotonic_us(),
+                &pai_msgs::UpdateStatus {
+                    running: Some(pai_msgs::UpdateBuild {
                         sequence: 813,
                         commit: "9f00aa11bb22cc33dd44".into(),
                     }),
@@ -709,7 +709,7 @@ mod tests {
         let wall = Arc::new(AtomicU64::new(1_790_000_000_000));
         let monotonic = Arc::new(AtomicU64::new(1_000_000_000));
         let (w, m) = (wall.clone(), monotonic.clone());
-        let bus = lamp_bus::Bus::new(dir.path())
+        let bus = pai_bus::Bus::new(dir.path())
             .unwrap()
             .clocks(
                 move || w.load(Ordering::SeqCst),
@@ -756,8 +756,8 @@ mod tests {
         let quiet = async {
             let mut says = bus
                 .publisher_declared(
-                    lamp_msgs::UpdateStatus::TOPIC,
-                    &lamp_msgs::UpdateStatus::declaration(),
+                    pai_msgs::UpdateStatus::TOPIC,
+                    &pai_msgs::UpdateStatus::declaration(),
                     "update",
                 )
                 .unwrap();
@@ -774,7 +774,7 @@ mod tests {
             // 200 s with nothing from lamp-update: its word has expired.
             wall.fetch_add(200_000, Ordering::SeqCst);
             monotonic.fetch_add(200_000_000, Ordering::SeqCst);
-            let kept = bus.latest(lamp_msgs::UpdateStatus::TOPIC).unwrap().unwrap();
+            let kept = bus.latest(pai_msgs::UpdateStatus::TOPIC).unwrap().unwrap();
             assert!(kept.expired, "the status is 200 s old");
             let from = requests.lock().unwrap().len();
             // Long enough for the identity to be looked at again and pinged.

@@ -1,6 +1,6 @@
 //! `lamp-ears`: listen to the room microphone and say how loud the room is
 //! and when a sound rises suddenly out of its quiet. See `docs/ears.md`.
-use lamp_ears::{BLOCK, Listener, Settings};
+use pai_ears::{BLOCK, Listener, Settings};
 use std::{
     io::{self, Write},
     process::ExitCode,
@@ -140,9 +140,9 @@ mod serve {
         Direction, ValueOr,
         pcm::{Access, Format, HwParams, PCM},
     };
-    use lamp_bus::{Bus, Publisher};
-    use lamp_ears::{BLOCK, Listener, RATE, Settings};
-    use lamp_msgs::{Diagnostic, Level, RoomSound, SuddenSound, Voice, VoiceState};
+    use pai_bus::{Bus, Publisher};
+    use pai_ears::{BLOCK, Listener, RATE, Settings};
+    use pai_msgs::{Diagnostic, Level, RoomSound, SuddenSound, Voice, VoiceState};
     use std::{
         io,
         time::{Duration, Instant},
@@ -195,18 +195,18 @@ mod serve {
 
     pub fn run(arguments: &Arguments) -> io::Result<()> {
         let privacy = std::env::var("LAMP_PRIVACY_CONTROLS").ok();
-        lamp_ears::bus_input::refuse_with_export(
+        pai_ears::bus_input::refuse_with_export(
             &arguments.device,
             std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
         )?;
-        lamp_ears::pcm::export_enabled(
+        pai_ears::pcm::export_enabled(
             std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
             privacy.as_deref(),
         )?;
-        if lamp_ears::privacy::enabled(privacy.as_deref()) {
+        if pai_ears::privacy::enabled(privacy.as_deref()) {
             return crate::privacy_runtime::run(arguments);
         }
-        if lamp_ears::bus_input::is_bus_device(&arguments.device) {
+        if pai_ears::bus_input::is_bus_device(&arguments.device) {
             return Err(io::Error::other(
                 "--device bus:mic1 needs LAMP_PRIVACY_CONTROLS=on or no-slide (the lamp's own privacy owner reads it)",
             ));
@@ -346,8 +346,8 @@ mod serve {
 
 fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let given: Vec<String> = std::env::args().skip(1).collect();
     if let [command, rest @ ..] = given.as_slice()
         && command == "check"
@@ -395,10 +395,10 @@ fn main() -> ExitCode {
     #[cfg(not(target_os = "linux"))]
     {
         // The bus's microphone is read on any system (a developer's computer beside lamp-sim).
-        if lamp_ears::bus_input::is_bus_device(&arguments.device)
-            && lamp_ears::privacy::enabled(std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref())
+        if pai_ears::bus_input::is_bus_device(&arguments.device)
+            && pai_ears::privacy::enabled(std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref())
         {
-            return match lamp_ears::bus_input::refuse_with_export(
+            return match pai_ears::bus_input::refuse_with_export(
                 &arguments.device,
                 std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
             )

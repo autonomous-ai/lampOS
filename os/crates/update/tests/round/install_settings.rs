@@ -1,7 +1,7 @@
 //! #5984: a round brings each settings file install writes to its build's,
 //! by the file's rule (docs/updates.md, "Install's settings in a round").
 use super::*;
-use lamp_update::install;
+use pai_update::install;
 
 const EXPRESSION: &str = "/etc/lampOS/expression/expression.json";
 const PINS: &str = "/etc/lampOS/controls/controls-pins.json";

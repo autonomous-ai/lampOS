@@ -1,5 +1,5 @@
 [package]
-name = "lamp-ipc"
+name = "pai-ipc"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,8 +14,8 @@ libc = "0.2"
 
 serde_json.workspace = true
 sha2.workspace = true
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
 
 [lints]
 workspace = true

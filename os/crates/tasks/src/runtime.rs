@@ -19,12 +19,12 @@ use crate::{
     start_check::{Pick, Started},
     store::Store,
 };
-use lamp_bus::{Bus, Publisher};
-use lamp_ipc::{
+use pai_bus::{Bus, Publisher};
+use pai_ipc::{
     actions_done::{Call, Reporter},
     caller::Caller,
 };
-use lamp_msgs::{
+use pai_msgs::{
     ActionOutcome, ActionReason, ActionServer, Diagnostic, Level, TaskStatus, TaskStep,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -1108,8 +1108,8 @@ fn engine_default_unsaved() -> EngineError {
 
 /// Where lamp-update puts each of the lamp's own engines for Harness, by
 /// its name: on `lampos`'s `PATH`, as Harness finds them
-/// (`lamp_update::hermes_install::WRAPPER`, `/usr/local/bin/hermes`;
-/// `lamp_update::openclaw_install::WRAPPER`, `/usr/local/bin/openclaw`).
+/// (`pai_update::hermes_install::WRAPPER`, `/usr/local/bin/hermes`;
+/// `pai_update::openclaw_install::WRAPPER`, `/usr/local/bin/openclaw`).
 pub const LAMP_ENGINES_BIN: &str = "/usr/local/bin";
 
 /// The first of the lamp's engines in [`lamp_order`] (switched on, the
@@ -1144,8 +1144,8 @@ fn installed_here(side: &LampSide, engine: EngineKind) -> bool {
 }
 
 /// The line every wrapper lamp-update writes for an engine on the lamp
-/// carries (`lamp_update::hermes_install::WRAPPER_TEXT`,
-/// `lamp_update::openclaw_install::WRAPPER_TEXT`, #6506), in its first
+/// carries (`pai_update::hermes_install::WRAPPER_TEXT`,
+/// `pai_update::openclaw_install::WRAPPER_TEXT`, #6506), in its first
 /// lines.
 pub const LAMP_WRAPPER_MARK: &str = "Written by lamp-update.";
 
@@ -1200,7 +1200,7 @@ pub const HERMES_HOME: &str = "/var/lib/lampos-hermes/.hermes";
 /// the computers' [`MACHINES_PROJECT`].
 pub const LAMP_PROJECT: &str = "~/harnesses/lamp-tasks/lamp";
 /// lamp-cloud's loopback forwarder for Hermes' DeepSeek
-/// (`lamp_cloud::hermes_llm::PORT`), OpenClaw's too (#6226).
+/// (`pai_cloud::hermes_llm::PORT`), OpenClaw's too (#6226).
 pub const HERMES_FORWARDER_PORT: u16 = 7741;
 /// OpenClaw's own state, `OPENCLAW_STATE_DIR` (#6226), as Harness finds its
 /// sessions by it too: lamp-update's install, outside `lampos`'s home.
@@ -2226,7 +2226,7 @@ impl Drop for Binding {
 }
 
 pub(crate) fn bind(path: &Path) -> io::Result<(UnixListener, Binding)> {
-    if !path.is_absolute() || path.as_os_str().len() > lamp_bus::MOST_SOCKET_PATH_BYTES {
+    if !path.is_absolute() || path.as_os_str().len() > pai_bus::MOST_SOCKET_PATH_BYTES {
         return Err(invalid(
             "socket path must be absolute and at most 103 bytes",
         ));
@@ -3816,7 +3816,7 @@ fn owner<C: Clock>(
         } else {
             Vec::new()
         };
-        let prompts = engine.prompts(&watched, lamp_msgs::TASK_STEP_MOST_ANSWER_BYTES);
+        let prompts = engine.prompts(&watched, pai_msgs::TASK_STEP_MOST_ANSWER_BYTES);
         *current
             .lock()
             .map_err(|_| io::Error::other("Tasks report lock poisoned"))? = Report {
@@ -4268,7 +4268,7 @@ fn make_lamp_folder(home: &Path, engine: EngineKind) {
         home,
         engine,
         Path::new(crate::hermes_config::SEARCH_TOKEN_PATH),
-        Path::new(lamp_update::openclaw_install::SEARXNG_DIR),
+        Path::new(pai_update::openclaw_install::SEARXNG_DIR),
     );
 }
 
@@ -4324,7 +4324,7 @@ fn lamp_folder(home: &Path) -> PathBuf {
 /// journal line, and one per wait; no token is in the file. `web_search`
 /// through lamp-cloud only while its search token (`search_token`) is
 /// there and not empty and the SearXNG plugin's folder (`searxng_dir`,
-/// `lamp_update::openclaw_install::SEARXNG_DIR`, put in by an install
+/// `pai_update::openclaw_install::SEARXNG_DIR`, put in by an install
 /// with it) is there; without either the line says which.
 pub fn set_up_openclaw(
     state_dir: &Path,
@@ -6068,7 +6068,7 @@ pub fn serve<C: Clock>(
     // A simulated lamp (`sim-paths`, a token named) has its settings written
     // by the simulator, which turns the file and command tools off: these
     // writes would put the lamp's own tool grants back.
-    let own_settings = openclaw_on && lamp_agent_gateway::openclaw::sim_token().is_none();
+    let own_settings = openclaw_on && pai_agent_gateway::openclaw::sim_token().is_none();
     let openclaw = lamp_side.as_ref().filter(|_| own_settings).map(|side| {
         let skills = crate::openclaw_config::skills_on(
             std::env::var(crate::openclaw_config::SKILLS_SWITCH)
@@ -6101,7 +6101,7 @@ pub fn serve<C: Clock>(
                             home,
                             *skills,
                             search,
-                            Path::new(lamp_update::openclaw_install::SEARXNG_DIR)
+                            Path::new(pai_update::openclaw_install::SEARXNG_DIR)
                         )
                     );
                 }
@@ -6113,7 +6113,7 @@ pub fn serve<C: Clock>(
         // lamp-voice feed, the canary (#6300), decided once for every
         // writer below.
         let hold =
-            lamp_msgs::harness_hold::harness_hold(crate::hold::lamp_update_exec_start().as_deref());
+            pai_msgs::harness_hold::harness_hold(crate::hold::lamp_update_exec_start().as_deref());
         // Harness's launcher in its pinned shape with the update hold
         // (#5493), so a Harness command run by hand holds it too, or with
         // it taken out on the canary; a missing launcher is only said.
@@ -6124,7 +6124,7 @@ pub fn serve<C: Clock>(
         // Harness's home moved to the XDG folders after all (#7906): said
         // once at the start, in one fixed line; nothing is moved back.
         if let Some(line) = std::env::var_os("HOME")
-            .and_then(|home| lamp_msgs::harness_hold::home_moved_line(Path::new(&home)))
+            .and_then(|home| pai_msgs::harness_hold::home_moved_line(Path::new(&home)))
         {
             eprintln!("{line}");
         }
@@ -6138,7 +6138,7 @@ pub fn serve<C: Clock>(
         cli.resume_closed = true;
         // Harness held at the version installed (#5229); and where the lamp's own Hermes and OpenClaw keep their sessions
         // (#5978, #6226).
-        let held = hold == lamp_msgs::harness_hold::HarnessHold::Held;
+        let held = hold == pai_msgs::harness_hold::HarnessHold::Held;
         let hermes = hermes_on.then(|| Path::new(HERMES_HOME));
         let openclaw = openclaw_on.then(|| Path::new(OPENCLAW_STATE_DIR));
         match crate::hold::env_file_for(hold, &mut cli.environment, hermes, openclaw) {
@@ -6161,7 +6161,7 @@ pub fn serve<C: Clock>(
                         path.display()
                     );
                 }
-                if hold == lamp_msgs::harness_hold::HarnessHold::Lifted {
+                if hold == pai_msgs::harness_hold::HarnessHold::Lifted {
                     eprintln!(
                         "tasks: Harness's own updates not held: this lamp follows the lamp-voice feed, the canary for Harness's releases (#6300)"
                     );
@@ -6182,7 +6182,7 @@ pub fn serve<C: Clock>(
                 }
             }
             Err(why) if held => eprintln!("tasks: Harness's own updates not held: {why}"),
-            Err(why) if hold == lamp_msgs::harness_hold::HarnessHold::Lifted => eprintln!(
+            Err(why) if hold == pai_msgs::harness_hold::HarnessHold::Lifted => eprintln!(
                 "tasks: Harness's hold not taken off on the canary (its env file as it was): {why}"
             ),
             Err(why) => eprintln!("tasks: Harness not told of the lamp's own engines: {why}"),
@@ -6414,8 +6414,8 @@ fn serve_with_port<C: Clock, A: Adapter>(
         // A skill's runs beside it (#7873): `tasks/status` lists only the
         // tasks in the store, which a skill's run never enters.
         crate::skill_task::tell_runs_on(bus.publisher_declared(
-            lamp_msgs::SkillTask::TOPIC,
-            &lamp_msgs::SkillTask::declaration(),
+            pai_msgs::SkillTask::TOPIC,
+            &pai_msgs::SkillTask::declaration(),
             "tasks",
         )?);
         Some(bus.publisher_declared(TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks")?)
@@ -6475,7 +6475,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     }
                 },
                 &mut |step: &TaskStep| {
-                    lamp_ipc::monitor::send_words(TaskStep::TOPIC, || {
+                    pai_ipc::monitor::send_words(TaskStep::TOPIC, || {
                         serde_json::to_value(step).ok()
                     });
                 },
@@ -6687,7 +6687,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                         // there, and nothing else (#8105).
                         let mut route = route;
                         if route == Route::App {
-                            let caller = lamp_ipc::caller::of_stream(&stream);
+                            let caller = pai_ipc::caller::of_stream(&stream);
                             if update_caller_may(caller.as_ref()) {
                                 route = Route::UpdateRead;
                             } else if !(config.app_caller)(caller.as_ref()) {
@@ -7038,7 +7038,7 @@ mod tests {
     #[test]
     fn no_steps_read_outside_monitor_mode() {
         assert!(
-            !lamp_ipc::monitor::on(),
+            !pai_ipc::monitor::on(),
             "a test machine has no lamp-peek in monitor mode"
         );
         assert!(!crate::steps::wanted());
@@ -10485,7 +10485,7 @@ mod tests {
     /// `not_sent` `openclaw_gateway_not_ready` and the fourth passes its
     /// queued life ([`crate::engine::QUEUED_MS`]) and ends `invalidated`
     /// `expired`, said yes to. Each ends once, none left queued; task news
-    /// tells each once (`lamp_voice::task_news`'s
+    /// tells each once (`pai_voice::task_news`'s
     /// `an_expired_hand_over_said_yes_to_is_told_once`).
     #[test]
     fn four_tasks_behind_a_gateway_that_never_answers_each_end_once() {

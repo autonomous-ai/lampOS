@@ -4,7 +4,7 @@
 //! this lamp has `lamp-air`'s newest `air/state` and its line in
 //! `lamp/health`, and tells them in V1's shape, so the app shows the same
 //! figures with no change of its own.
-use lamp_msgs::{AirState, HealthItem, Level};
+use pai_msgs::{AirState, HealthItem, Level};
 use serde_json::{Map, Value, json};
 
 /// `air/state` comes every 5 s; a reading not said again this long is no
@@ -138,7 +138,7 @@ mod tests {
             humidity: Some(38.4),
             temperature: Some(33.9),
             co2_ppm: Some(812),
-            feel: lamp_msgs::AirFeel::Fine,
+            feel: pai_msgs::AirFeel::Fine,
         }
     }
 

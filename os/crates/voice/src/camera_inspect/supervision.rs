@@ -6,8 +6,8 @@ use crate::{
     process::{SessionDirectory, Worker, new_boot},
     wire::{Control, WorkerEvent},
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{Controller, MonoTime, Permission};
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{Controller, MonoTime, Permission};
 use std::{
     fs::OpenOptions, io::Write, os::unix::fs::OpenOptionsExt, path::Path, process::Command,
     time::Duration,
@@ -299,7 +299,7 @@ fn inspect_loop(
             }
             return Ok(());
         }
-        std::thread::sleep(Duration::from_micros(lamp_camera::POLL_TARGET_US));
+        std::thread::sleep(Duration::from_micros(pai_camera::POLL_TARGET_US));
     }
 }
 
@@ -458,7 +458,7 @@ fn shutdown_pair(
             }
         }
         if camera.is_some() || privacy.is_some() {
-            std::thread::sleep(Duration::from_micros(lamp_camera::POLL_TARGET_US));
+            std::thread::sleep(Duration::from_micros(pai_camera::POLL_TARGET_US));
         }
     }
     result

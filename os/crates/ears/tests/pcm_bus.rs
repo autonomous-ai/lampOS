@@ -1,12 +1,12 @@
 //! The opt-in PCM authority reaches the actual guarded Bus boundary.
 //! Real local subscribers exercise expiry; no capture device is opened.
-use lamp_bus::Bus;
-use lamp_ears::{
+use pai_bus::Bus;
+use pai_ears::{
     BLOCK,
     pcm::{Mailbox, Packet, audio_publisher},
     privacy::{Permit, PublicationGate},
 };
-use lamp_msgs::Audio;
+use pai_msgs::Audio;
 use std::{
     io,
     path::PathBuf,

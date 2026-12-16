@@ -7,14 +7,14 @@
 //! Through Voice's production Days client against the real socket and
 //! store, with a scripted model. All content is synthetic; no provider,
 //! credentials, hardware or network are involved.
-use lamp_memory::{
+use pai_memory::{
     Options, Server,
     days::{DATABASE, Days},
     days_protocol,
     protocol::Answer,
     server::{Memory, Stopper},
 };
-use lamp_voice::{
+use pai_voice::{
     known_faces::memory_person,
     remember::{DaysClient, observe_with},
     speaking_faces::{LineSeen, saw_line},
@@ -68,8 +68,8 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(
-                    lamp_voice::local_time::offset_here().unwrap_or(0) / 60,
+                local: pai_memory::store::LocalTime::Offset(
+                    pai_voice::local_time::offset_here().unwrap_or(0) / 60,
                 ),
             },
             now,

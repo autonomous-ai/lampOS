@@ -4,15 +4,15 @@
 //! on for this test process. History only when the person asks about their
 //! own; never the room's. All content is synthetic; no provider,
 //! credentials, hardware or network are involved.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Server,
     days::Days,
     days_protocol,
     protocol::Answer,
     server::{Memory, Stopper},
 };
-use lamp_voice::remember::{
+use pai_voice::remember::{
     DaysClient, FORGET, RECALL, REMEMBER, switch_forget_all, switch_replaces,
 };
 use serde_json::{Value, json};
@@ -57,7 +57,7 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(0),
+                local: pai_memory::store::LocalTime::Offset(0),
             },
             now,
         )

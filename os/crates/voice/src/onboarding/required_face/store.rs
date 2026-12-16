@@ -1,16 +1,16 @@
 //! Voice's 16 KiB required-face checkpoint limit over the shared private CAS writer.
 //! Blocking I/O must run on the caller's one off-thread executor.
 
-pub use lamp_ipc::private_store::{Digest, Expected, Fault, Snapshot, WriteOutcome};
+pub use pai_ipc::private_store::{Digest, Expected, Fault, Snapshot, WriteOutcome};
 use std::{io, path::Path};
 pub const MAX_BYTES: usize = 16 * 1024;
 
 pub fn load(path: &Path) -> io::Result<Option<Snapshot>> {
-    lamp_ipc::private_store::load(path, MAX_BYTES)
+    pai_ipc::private_store::load(path, MAX_BYTES)
 }
 
 pub fn replace(path: &Path, expected: Expected, bytes: &[u8]) -> WriteOutcome {
-    lamp_ipc::private_store::replace_fenced(path, expected, bytes, MAX_BYTES, || Some(()))
+    pai_ipc::private_store::replace_fenced(path, expected, bytes, MAX_BYTES, || Some(()))
 }
 
 /// Attribute old unscoped crash copies before retiring the target binding.
@@ -105,7 +105,7 @@ pub(crate) fn cleanup_private_copies(path: &Path, target: [u8; 32]) -> io::Resul
     }
     dir.sync_all()?;
     drop(lock);
-    lamp_ipc::private_store::cleanup_temps(path)
+    pai_ipc::private_store::cleanup_temps(path)
         .map_err(|_| io::Error::other("checkpoint scoped cleanup"))?;
     Ok(())
 }

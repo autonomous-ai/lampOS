@@ -13,7 +13,7 @@
 //! with `state: "error"`, so the app never waits on a lamp that will not
 //! answer.
 use crate::online::rfc3339;
-use lamp_msgs::{ChatIn, ChatOut, ChatPart};
+use pai_msgs::{ChatIn, ChatOut, ChatPart};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::time::{Duration, UNIX_EPOCH};
@@ -23,7 +23,7 @@ pub const GATHER: Duration = Duration::from_millis(250);
 /// How long a run waits for its answer before it ends as a fault: the
 /// texts' own lifespan on `chat/in`, so a text the app has given up on is
 /// never answered after.
-pub const ANSWER_WITHIN: Duration = lamp_msgs::CHAT_ANSWER_WITHIN;
+pub const ANSWER_WITHIN: Duration = pai_msgs::CHAT_ANSWER_WITHIN;
 /// How much of the reply a `chat_response`'s `summary` shows, as V1's.
 pub const SUMMARY_CHARS: usize = 200;
 /// What the app is told when nothing answered in time.
@@ -448,7 +448,7 @@ mod tests {
         let two = stream.new_run(5);
         assert_ne!(one, two);
         assert!(
-            lamp_msgs::ChatIn {
+            pai_msgs::ChatIn {
                 run_id: one,
                 session_id: None,
                 text: "hi".into(),

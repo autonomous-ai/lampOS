@@ -5076,7 +5076,7 @@ fn run_ns_stubbed(
 
 /// The namespace lamp-update writes for OpenClaw with the one run path
 /// holds, byte for byte, the line lamp-tasks reads as it showing
-/// lamp-control's socket (`lamp_tasks::skill_task::AGENT_NS_TASKS_LINE`,
+/// lamp-control's socket (`pai_tasks::skill_task::AGENT_NS_TASKS_LINE`,
 /// the contract between the two): without it, lamp-tasks refuses every
 /// skill's run on OpenClaw as "doesn't show lamp-control's socket"
 /// (c0a4's #7133 dry run, 15 Nov, when `Q=` went inside that line).
@@ -6162,7 +6162,7 @@ fn a_gateway_block_the_gateway_was_not_there_to_check_is_tried_again() {
 }
 
 /// The words lamp-tasks' and the one-shot's retry look for
-/// (`lamp_checked_replace::NO_GATEWAY`) are the words the installed
+/// (`pai_checked_replace::NO_GATEWAY`) are the words the installed
 /// wrapper says when it finds no gateway to join, so a reworded wrapper
 /// can't turn every retry into a final refusal (#7872's P3).
 #[test]
@@ -6178,7 +6178,7 @@ fn the_wrappers_no_gateway_words_are_the_ones_the_retry_looks_for() {
             .lines()
             .find(|line| line.contains("lamp-openclaw-gateway.service) is not running"))
             .expect("the wrapper's no-gateway line");
-        assert!(line.contains(lamp_checked_replace::NO_GATEWAY), "{line}");
+        assert!(line.contains(pai_checked_replace::NO_GATEWAY), "{line}");
     }
 }
 

@@ -1,7 +1,7 @@
 //! Two fixed background workers; the conversation thread only reads cached
 //! permission and moves already checked samples. Losing permission is terminal.
-use lamp_bus::Bus;
-use lamp_msgs::{
+use pai_bus::Bus;
+use pai_msgs::{
     RequestedAudioLease, RequestedAudioOffer, RequestedAudioOperation, RequestedAudioOutcome,
     RequestedAudioPhase, SPEAKER_STATE_FRESH_US, SpeakerState,
 };
@@ -391,7 +391,7 @@ impl Ticket {
             }
             time.now_us()
         } else {
-            lamp_ipc::monotonic_us()
+            pai_ipc::monotonic_us()
         };
         ready && self.live(now)
     }
@@ -443,8 +443,8 @@ impl Service {
 
     pub(crate) fn new(bus: Bus, skills: PathBuf, clock_id: String) -> io::Result<Self> {
         let socket = skills.join(crate::tools::CALL_SOCKET);
-        lamp_schedule::client::validate_socket(&socket).map_err(io::Error::other)?;
-        lamp_msgs::ClockStamp {
+        pai_schedule::client::validate_socket(&socket).map_err(io::Error::other)?;
+        pai_msgs::ClockStamp {
             clock_id: clock_id.clone(),
             at_us: 0,
             sequence: 1,
@@ -467,7 +467,7 @@ impl Service {
                     let _alive = Alive(&running.monitor);
                     while !running.stop.load(Ordering::Acquire) {
                         let message = bus.latest(SpeakerState::TOPIC).ok().flatten();
-                        let now_us = lamp_ipc::monotonic_us();
+                        let now_us = pai_ipc::monotonic_us();
                         let unix_ms = SystemTime::now()
                             .duration_since(UNIX_EPOCH)
                             .map_or(0, |age| age.as_millis().min(u128::from(u64::MAX)) as u64);
@@ -517,7 +517,7 @@ impl Service {
     /// Capacity one includes the active preparation/playback, not merely the
     /// channel. A second offer is refused rather than becoming a future sound.
     pub(crate) fn offer(&self, offer: RequestedAudioOffer) -> Option<Ticket> {
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         #[cfg(test)]
         let now_us = self
             .fixture
@@ -582,13 +582,13 @@ impl Service {
             .speaker
             .changed
             .wait_timeout_while(cache, timeout, |cache| {
-                let now = lamp_ipc::monotonic_us();
+                let now = pai_ipc::monotonic_us();
                 cache.bind(now, now).is_none()
             })
         else {
             return false;
         };
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         cache.bind(now, now).is_some()
     }
 
@@ -665,7 +665,7 @@ struct RealWorkerTime;
 
 impl WorkerTime for RealWorkerTime {
     fn now_us(&self) -> u64 {
-        lamp_ipc::monotonic_us()
+        pai_ipc::monotonic_us()
     }
 
     fn park(&self, interval: Duration) {
@@ -766,8 +766,8 @@ impl Service {
         now_us: Arc<AtomicU64>,
     ) -> io::Result<Self> {
         let socket = skills.join(crate::tools::CALL_SOCKET);
-        lamp_schedule::client::validate_socket(&socket).map_err(io::Error::other)?;
-        lamp_msgs::ClockStamp {
+        pai_schedule::client::validate_socket(&socket).map_err(io::Error::other)?;
+        pai_msgs::ClockStamp {
             clock_id: clock_id.clone(),
             at_us: 0,
             sequence: 1,
@@ -876,7 +876,7 @@ impl Service {
 fn exchange(socket: &Path, operation: &RequestedAudioOperation) -> Option<serde_json::Value> {
     let value = serde_json::to_value(operation).ok()?;
     let reply =
-        lamp_schedule::client::exchange(socket, &value, Instant::now() + EXCHANGE_WAIT).ok()?;
+        pai_schedule::client::exchange(socket, &value, Instant::now() + EXCHANGE_WAIT).ok()?;
     (reply["ok"] == true).then(|| reply["result"].clone())
 }
 
@@ -991,7 +991,7 @@ fn work(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{ClockStamp, REQUESTED_AUDIO_LEASE_US, RequestedAudioContext};
+    use pai_msgs::{ClockStamp, REQUESTED_AUDIO_LEASE_US, RequestedAudioContext};
     use std::{
         fs,
         io::{BufRead, BufReader, Cursor, Read, Write},
@@ -1469,7 +1469,7 @@ mod tests {
     }
     impl Peer {
         fn new(home: &Path, gate: Option<Receiver<()>>) -> Self {
-            Self::with_clock(home, gate, lamp_ipc::monotonic_us)
+            Self::with_clock(home, gate, pai_ipc::monotonic_us)
         }
 
         fn with_clock(
@@ -1558,7 +1558,7 @@ mod tests {
     }
 
     fn recording(home: &Path) -> RequestedAudioOffer {
-        recording_with_clock(home, lamp_ipc::monotonic_us)
+        recording_with_clock(home, pai_ipc::monotonic_us)
     }
 
     fn recording_with_clock(home: &Path, now_us: impl FnOnce() -> u64) -> RequestedAudioOffer {
@@ -1588,12 +1588,12 @@ mod tests {
         offer
     }
 
-    fn service(home: &Path) -> (Service, lamp_bus::Publisher) {
+    fn service(home: &Path) -> (Service, pai_bus::Publisher) {
         let bus = Bus::new(home.join("bus")).unwrap();
         let mut publisher = bus
             .publisher_declared(SpeakerState::TOPIC, &SpeakerState::declaration(), "actions")
             .unwrap();
-        let mut sample = state(lamp_ipc::monotonic_us(), 1, 0);
+        let mut sample = state(pai_ipc::monotonic_us(), 1, 0);
         sample.session_id = publisher.boot().into();
         publisher.publish_json(sample.stamp.at_us, &sample).unwrap();
         let service = Service::new(bus, home.to_owned(), "fixture-host".into()).unwrap();
@@ -1849,7 +1849,7 @@ mod tests {
 
         // The cache can become fresh and audible again, but this ticket
         // remains terminal and cannot authorize or expose prepared samples.
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         {
             let mut cache = shared.speaker.cache.lock().unwrap();
             cache.observe(Some(state(now, 2, 0)), now);

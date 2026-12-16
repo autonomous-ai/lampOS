@@ -1,4 +1,4 @@
-use lamp_body::{
+use pai_body::{
     Joint,
     calibration::{CalibrationError, CalibrationRecord, DriveMode, UnitCalibration, UnitId},
     protocol::{MatchedReply, ReadOnlyRequest, ReadWindow, StatusParser},

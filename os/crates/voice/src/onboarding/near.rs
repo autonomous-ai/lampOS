@@ -13,14 +13,14 @@
 //! Evidence is only numbers already on the bus: `name/heard` (score),
 //! `ears/level` (mic1's level over the room's quiet) and `voice/state` (when
 //! the lamp spoke). Nothing of the sound is kept; no voice identity and no
-//! mic2 ratio is used. The measurement itself is `lamp_near_call::near_try`.
+//! mic2 ratio is used. The measurement itself is `pai_near_call::near_try`.
 //!
 //! The detector misses some voices on some lamps (#3923, lamp-29e7: three
 //! bare "Lamp"s of four unheard). A line begun while the step waits for a
 //! call whose words speech to text heard as the name alone is a call too
 //! ([`Onboarding::near_text_call`]): its start, as the coordinator heard
 //! the line's speech begin, joins the evidence, and its rise is read from
-//! mic1 as a hearing's is (`lamp_near_call::near_try_with_said`). Only its
+//! mic1 as a hearing's is (`pai_near_call::near_try_with_said`). Only its
 //! start is kept, never its words.
 //!
 //! The name part ends when three accepted tries make a bar and the bar's
@@ -60,11 +60,11 @@ use super::{
     Delivery, FRESH_MS, GONE_US, MOST_UNSAID, NOT_SAID, Onboarding, Outcome, START_QUIET_US,
     STEP_GIVE_UP_US, Step, TIMED_OUT_QUIET_US, fresh_token, storage,
 };
-use lamp_near_call::{
+use pai_near_call::{
     Calibrated, Hearing, Level, MOST_PROMPTS, RISE_MS, Rejected, SCORE, Said, Spoke, Try,
     WINDOW_MS, asks_again, near_try_with_said,
 };
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use serde_json::json;
 use std::time::Duration;
 
@@ -222,7 +222,7 @@ impl Seen {
     /// A final `name/heard` sent at `at_unix_ms`. Non-finite scores, scores
     /// outside 0..=1 and impossible ages are refused here; a valid score under
     /// [`SCORE`] stays a hearing so that `near_try` says it was unsure.
-    pub(crate) fn hearing(at_unix_ms: u64, heard: &lamp_msgs::NameHeard) -> Self {
+    pub(crate) fn hearing(at_unix_ms: u64, heard: &pai_msgs::NameHeard) -> Self {
         let ago = u64::from(heard.ago_ms);
         if heard.check().is_err()
             || !heard.score.is_finite()
@@ -238,7 +238,7 @@ impl Seen {
     }
 
     /// An `ears/level` reading sent at `at_unix_ms`.
-    pub(crate) fn level(at_unix_ms: u64, sound: &lamp_msgs::RoomSound) -> Self {
+    pub(crate) fn level(at_unix_ms: u64, sound: &pai_msgs::RoomSound) -> Self {
         if sound.check().is_err() {
             return Self::Invalid;
         }
@@ -595,9 +595,9 @@ impl NearFlow {
 
 /// The bus topics the step reads, each drained without waiting.
 pub(crate) struct Ears {
-    names: lamp_bus::Subscriber,
-    levels: lamp_bus::Subscriber,
-    states: lamp_bus::Subscriber,
+    names: pai_bus::Subscriber,
+    levels: pai_bus::Subscriber,
+    states: pai_bus::Subscriber,
     looked_at_us: Option<u64>,
 }
 
@@ -608,12 +608,12 @@ impl Ears {
         if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
-        let bus = lamp_bus::Bus::from_environment().ok()?;
+        let bus = pai_bus::Bus::from_environment().ok()?;
         let subscribe = |topic, kind| bus.subscribe_typed(topic, "onboarding", kind);
         Some(Self {
-            names: subscribe(lamp_msgs::NameHeard::TOPIC, lamp_msgs::NameHeard::TYPE).ok()?,
-            levels: subscribe(lamp_msgs::RoomSound::TOPIC, lamp_msgs::RoomSound::TYPE).ok()?,
-            states: subscribe(lamp_msgs::VoiceState::TOPIC, lamp_msgs::VoiceState::TYPE).ok()?,
+            names: subscribe(pai_msgs::NameHeard::TOPIC, pai_msgs::NameHeard::TYPE).ok()?,
+            levels: subscribe(pai_msgs::RoomSound::TOPIC, pai_msgs::RoomSound::TYPE).ok()?,
+            states: subscribe(pai_msgs::VoiceState::TOPIC, pai_msgs::VoiceState::TYPE).ok()?,
             looked_at_us: None,
         })
     }
@@ -628,8 +628,8 @@ impl Ears {
         }
         self.looked_at_us = Some(now_us);
         let mut seen = Vec::new();
-        let mut drain = |subscriber: &mut lamp_bus::Subscriber,
-                         convert: &dyn Fn(&lamp_bus::Message) -> Seen,
+        let mut drain = |subscriber: &mut pai_bus::Subscriber,
+                         convert: &dyn Fn(&pai_bus::Message) -> Seen,
                          events: bool| {
             for _ in 0..32 {
                 let Ok(Some(message)) = subscriber.recv(Duration::ZERO) else {
@@ -645,7 +645,7 @@ impl Ears {
             &mut self.names,
             &|message| {
                 message
-                    .parse::<lamp_msgs::NameHeard>()
+                    .parse::<pai_msgs::NameHeard>()
                     .map_or(Seen::Invalid, |heard| {
                         Seen::hearing(message.header.at_unix_ms, &heard)
                     })
@@ -658,7 +658,7 @@ impl Ears {
             &mut self.levels,
             &|message| {
                 message
-                    .parse::<lamp_msgs::RoomSound>()
+                    .parse::<pai_msgs::RoomSound>()
                     .map_or(Seen::Invalid, |sound| {
                         Seen::level(message.header.at_unix_ms, &sound)
                     })
@@ -669,10 +669,10 @@ impl Ears {
             &mut self.states,
             &|message| {
                 message
-                    .parse::<lamp_msgs::VoiceState>()
+                    .parse::<pai_msgs::VoiceState>()
                     .map_or(Seen::Invalid, |state| Seen::Speaking {
                         at_ms: message.header.at_unix_ms,
-                        speaking: state.state == lamp_msgs::Voice::Speaking,
+                        speaking: state.state == pai_msgs::Voice::Speaking,
                     })
             },
             false,
@@ -849,9 +849,9 @@ impl Onboarding {
         self.near.heard_refused = 0;
     }
 
-    pub(super) fn near_pending(&self) -> Option<lamp_msgs::OnboardingInvitation> {
+    pub(super) fn near_pending(&self) -> Option<pai_msgs::OnboardingInvitation> {
         let offer = self.near.offer.as_ref()?;
-        Some(lamp_msgs::OnboardingInvitation {
+        Some(pai_msgs::OnboardingInvitation {
             invitation: offer.token,
             generation: self.near.generation,
             // The sentence's prompts follow the name's five.
@@ -861,7 +861,7 @@ impl Onboarding {
                 } else {
                     0
                 },
-            step: lamp_msgs::OnboardingStep::HowYouSound,
+            step: pai_msgs::OnboardingStep::HowYouSound,
             ready: offer.ready && offer.persisted && !offer.claimed && self.storage_idle(),
         })
     }
@@ -1200,7 +1200,7 @@ impl Onboarding {
             .map(|done| done.rise_db)
             .reduce(f32::min)
             .map_or(SENTENCE_NO_CALL_DB.min(bar), |quietest| {
-                (quietest - lamp_near_call::UNDER_QUIETEST_DB)
+                (quietest - pai_near_call::UNDER_QUIETEST_DB)
                     .min(bar)
                     .max(SENTENCE_LOWEST_DB)
             })
@@ -1807,6 +1807,6 @@ fn own_hearing(hearing: &Hearing, ended_ms: u64) -> bool {
 /// speech to text with no score (`Try::heard_surely`).
 pub(super) fn valid_try(done: &Try) -> bool {
     done.rise_db.is_finite()
-        && (0.0..=-lamp_msgs::EARS_SILENCE_DB).contains(&done.rise_db)
+        && (0.0..=-pai_msgs::EARS_SILENCE_DB).contains(&done.rise_db)
         && done.heard_surely()
 }

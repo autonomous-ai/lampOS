@@ -323,8 +323,8 @@ impl AppRemember {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/remember";
 
-    pub fn declaration() -> lamp_bus::Declaration {
-        lamp_bus::Declaration::new(Self::TYPE, Self::VERSION, lamp_bus::Kind::Event)
+    pub fn declaration() -> pai_bus::Declaration {
+        pai_bus::Declaration::new(Self::TYPE, Self::VERSION, pai_bus::Kind::Event)
     }
 
     /// The source it is kept under: `app:<app>`.
@@ -367,8 +367,8 @@ impl AppRemembered {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/remembered";
 
-    pub fn declaration() -> lamp_bus::Declaration {
-        lamp_bus::Declaration::new(Self::TYPE, Self::VERSION, lamp_bus::Kind::Event)
+    pub fn declaration() -> pai_bus::Declaration {
+        pai_bus::Declaration::new(Self::TYPE, Self::VERSION, pai_bus::Kind::Event)
     }
 
     pub fn check(&self) -> Result<(), crate::Invalid> {
@@ -409,8 +409,8 @@ impl AppContext {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/context";
 
-    pub fn declaration() -> lamp_bus::Declaration {
-        lamp_bus::Declaration::new(Self::TYPE, Self::VERSION, lamp_bus::Kind::Event)
+    pub fn declaration() -> pai_bus::Declaration {
+        pai_bus::Declaration::new(Self::TYPE, Self::VERSION, pai_bus::Kind::Event)
     }
 
     /// The clear of app `app`'s line.
@@ -515,8 +515,8 @@ impl AppSaid {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/said";
 
-    pub fn declaration() -> lamp_bus::Declaration {
-        lamp_bus::Declaration::new(Self::TYPE, Self::VERSION, lamp_bus::Kind::Event)
+    pub fn declaration() -> pai_bus::Declaration {
+        pai_bus::Declaration::new(Self::TYPE, Self::VERSION, pai_bus::Kind::Event)
     }
 
     /// The source it is told under: `app:<app>`.
@@ -542,7 +542,7 @@ impl AppSaid {
     }
 }
 
-pub fn app_fact_topics() -> Vec<(&'static str, lamp_bus::Declaration)> {
+pub fn app_fact_topics() -> Vec<(&'static str, pai_bus::Declaration)> {
     vec![
         (AppRemember::TOPIC, AppRemember::declaration()),
         (AppRemembered::TOPIC, AppRemembered::declaration()),

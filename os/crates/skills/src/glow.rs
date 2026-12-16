@@ -9,8 +9,8 @@
 //! journal and at its give-back, and keeps asking, so its light comes back
 //! by itself once the other lapses (#940).
 use crate::Call;
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{
     Claim, Light, LightOutranked, LightPattern, LightReached, LightRequest, PatternKind, Priority,
 };
 use std::{
@@ -353,7 +353,7 @@ impl Glow {
             Some(_) => (None, None),
             None => (outranked(&self.glows.bus), reached(&self.glows.bus)),
         };
-        let until_us = lamp_ipc::monotonic_us() + GLOW_HOLDS_US;
+        let until_us = pai_ipc::monotonic_us() + GLOW_HOLDS_US;
         let asking = (light.clone(), pattern, fade);
         let delivered = match ask_ring(&self.glows, &self.source, &asking, until_us) {
             Ok(delivered) => delivered,
@@ -384,7 +384,7 @@ impl Glow {
                         heard(told.as_mut(), &source, &mut by);
                         seen(drawn.as_mut(), &source, &again, &glows.pulses);
                         let asked = locked(&again).clone();
-                        let until_us = lamp_ipc::monotonic_us() + GLOW_HOLDS_US;
+                        let until_us = pai_ipc::monotonic_us() + GLOW_HOLDS_US;
                         if let Err(error) = ask_ring(&glows, &source, &asked, until_us) {
                             eprintln!("lamp-skills: {source}'s light not asked again: {error}");
                         }
@@ -443,7 +443,7 @@ impl Glow {
         let asked = locked(&held).clone();
         // A time already passed: the ring lets it go at once, and shows the
         // person's light again.
-        let until_us = lamp_ipc::monotonic_us().saturating_sub(1);
+        let until_us = pai_ipc::monotonic_us().saturating_sub(1);
         let back = match ask_ring(&glows, &source, &asked, until_us) {
             Ok(_) => "light given back: asked again with a time already passed".into(),
             Err(error) => format!(
@@ -507,7 +507,7 @@ fn ask_ring(
         fade_ms: *fade_ms,
         pixels: None,
     };
-    let published = locked(&glows.out).publish_json(lamp_ipc::monotonic_us(), &request)?;
+    let published = locked(&glows.out).publish_json(pai_ipc::monotonic_us(), &request)?;
     if published.delivered == 0 {
         eprintln!(
             "lamp-skills: {source}'s light/request taken by no subscriber ({} dropped)",
@@ -520,7 +520,7 @@ fn ask_ring(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::{Bus, Subscriber};
+    use pai_bus::{Bus, Subscriber};
 
     fn light(on: bool, colour: &str, level: u8) -> Light {
         Light {
@@ -615,7 +615,7 @@ mod tests {
         assert_eq!(said, "light white: asked of the ring at level 5");
         let first = taken(&mut ring);
         assert_eq!(first.len(), 1);
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         assert_eq!(first[0].light, light(true, "white", 5));
         assert_eq!(first[0].claim.source, "skill:desk-tutor");
         assert_eq!(first[0].claim.priority, Priority::Skill);
@@ -630,9 +630,7 @@ mod tests {
             again[1..]
                 .iter()
                 .all(|request| request.light == light(true, "white", 3)
-                    && request
-                        .claim
-                        .holds_at("boot-test", lamp_ipc::monotonic_us())),
+                    && request.claim.holds_at("boot-test", pai_ipc::monotonic_us())),
             "{again:?}"
         );
         assert_eq!(
@@ -641,11 +639,7 @@ mod tests {
         );
         let back = taken(&mut ring);
         assert_eq!(back.len(), 1, "no renewal after the give-back: {back:?}");
-        assert!(
-            !back[0]
-                .claim
-                .holds_at("boot-test", lamp_ipc::monotonic_us())
-        );
+        assert!(!back[0].claim.holds_at("boot-test", pai_ipc::monotonic_us()));
         std::thread::sleep(Duration::from_millis(120));
         assert!(taken(&mut ring).is_empty(), "the renewals have stopped");
     }

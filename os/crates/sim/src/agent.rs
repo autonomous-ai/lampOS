@@ -573,8 +573,8 @@ mod tests {
     /// product's order, Hermes first, as `lamp_side` builds it. The sim's own gateway is OpenClaw's alone.
     #[test]
     fn a_fresh_signed_out_home_makes_openclaw_the_lamps_task_engine() {
-        use lamp_tasks::harness::EngineKind;
-        use lamp_tasks::runtime::{
+        use pai_tasks::harness::EngineKind;
+        use pai_tasks::runtime::{
             ENGINE_DEFAULT_FILE, lamp_default, lamp_order, lamp_side, read_engine_default,
         };
         let home = crate::test_root().join(format!("lsm-agent-engine-{}", std::process::id()));

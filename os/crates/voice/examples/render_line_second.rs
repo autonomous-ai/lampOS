@@ -6,7 +6,7 @@
 //!
 //! ```sh
 //! LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo \
-//! cargo run --locked -p lamp-voice --example render_line_second -- \
+//! cargo run --locked -p pai-voice --example render_line_second -- \
 //!     /etc/lampOS/voice/second.json NEW_FOLDER KIND "The words to say." production|test
 //! ```
 //!
@@ -22,8 +22,8 @@
 //! `render_line` writes it: the voice's name as `voice` and its model as
 //! `voice_revision`. It prints what it rendered, never a credential, and
 //! opens no microphone or speaker.
-use lamp_voice::second_config::load_from_path;
-use lamp_voice::second_provider::net::{TTS_SAMPLE_RATE, Tts, default_model, voice_name};
+use pai_voice::second_config::load_from_path;
+use pai_voice::second_provider::net::{TTS_SAMPLE_RATE, Tts, default_model, voice_name};
 use sha2::{Digest, Sha256};
 use std::{error::Error, fs, path::Path, time::Duration};
 
@@ -237,7 +237,7 @@ mod tests {
         let value = Notice {
             kind: "back_online",
             words: "I'm back online.",
-            voice: voice_name(lamp_voice::second_config::TtsProvider::ElevenLabs, None),
+            voice: voice_name(pai_voice::second_config::TtsProvider::ElevenLabs, None),
             model: "eleven_v4_turbo",
             approval: "production",
         }

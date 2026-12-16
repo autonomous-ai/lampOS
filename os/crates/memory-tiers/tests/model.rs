@@ -1,4 +1,4 @@
-use lamp_memory_tiers::{model::*, *};
+use pai_memory_tiers::{model::*, *};
 use std::time::Duration;
 const EMPTY: &str = include_str!("fixtures/empty.json");
 struct Fixture {

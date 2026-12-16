@@ -10,7 +10,7 @@ refuses execution there. The outer runner owns its timeout and cleanup.
 LAMP_COMPAT_VOICE_6408=/artifacts/6408/lamp-voice \
 LAMP_COMPAT_VOICE_6498=/artifacts/6498/lamp-voice \
 LAMP_COMPAT_OUTPUT=/tmp/pair-output \
-cargo test -p lamp-voice --test release_pair -- --ignored --test-threads=1
+cargo test -p pai-voice --test release_pair -- --ignored --test-threads=1
 ```
 
 The output parent is optional and must already exist if supplied. Each case

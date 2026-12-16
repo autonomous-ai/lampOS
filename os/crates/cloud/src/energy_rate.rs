@@ -230,16 +230,16 @@ mod tests {
 
     #[tokio::test]
     async fn an_explicit_energy_keeps_character_words_out_of_the_relay() {
-        use lamp_msgs::Energy;
+        use pai_msgs::Energy;
         use std::sync::atomic::Ordering;
         let (base, asks) = relay(r#"{"choices":[{"message":{"content":"5"}}]}"#).await;
         let dir = tempfile::tempdir().unwrap();
         let root = tempfile::tempdir().unwrap();
-        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
 
         let task = tokio::spawn(crate::settings::tell_energy(
             dir.path().to_owned(),
-            Some(lamp_bus::Bus::new(root.path()).unwrap()),
+            Some(pai_bus::Bus::new(root.path()).unwrap()),
             Some(Rater::new(&base, "key").unwrap()),
         ));
         let wait = |level, chosen| {
@@ -283,10 +283,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_choice_while_the_relay_is_busy_wins_without_waiting_or_retrying() {
-        use lamp_msgs::Energy;
+        use pai_msgs::Energy;
         let dir = tempfile::tempdir().unwrap();
         let root = tempfile::tempdir().unwrap();
-        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let energy = dir.path().join("energy");
@@ -294,7 +294,7 @@ mod tests {
         std::fs::write(dir.path().join("character"), "bright").unwrap();
         let task = tokio::spawn(crate::settings::tell_energy(
             dir.path().to_owned(),
-            Some(lamp_bus::Bus::new(root.path()).unwrap()),
+            Some(pai_bus::Bus::new(root.path()).unwrap()),
             Some(Rater::new(&base, "key").unwrap()),
         ));
         let (mut conn, _) = tokio::time::timeout(Duration::from_secs(5), listener.accept())

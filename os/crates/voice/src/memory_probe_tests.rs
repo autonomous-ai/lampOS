@@ -4,7 +4,7 @@
 //! itself again with the environment that says so.
 use super::*;
 use crate::remember::{FORGET_EVERYTHING, RECALL, REMEMBER};
-use lamp_memory::{
+use pai_memory::{
     Server,
     days::Days,
     days_protocol,
@@ -406,7 +406,7 @@ fn a_month_crosses_midnight_and_daylight_saving_drains_checkpoints_and_restores(
     // A complete one.
     let drained = drain(&client, Duration::from_secs(5), &Cancel::default()).unwrap();
     let first = checkpoint(&client, drained, &store.dir, &into, &Cancel::default()).unwrap();
-    assert!(first.dir().join(lamp_memory::days::DATABASE).is_file());
+    assert!(first.dir().join(pai_memory::days::DATABASE).is_file());
 
     // Something kept after it goes with a restore.
     store.start();
@@ -429,7 +429,7 @@ fn a_month_crosses_midnight_and_daylight_saving_drains_checkpoints_and_restores(
     // written.
     let child = root.join("child");
     copy_store(&first, &child).unwrap();
-    assert!(child.join(lamp_memory::days::DATABASE).is_file());
+    assert!(child.join(pai_memory::days::DATABASE).is_file());
 
     // After a forget, a restore is refused: what it removed stays removed.
     assert!(client.end_conversation());

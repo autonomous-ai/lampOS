@@ -95,7 +95,7 @@ chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `n
 **Lượt chạy của một lệnh ghi cố định** (quyết định của
 chủ đèn, 13/11): khi cấp token cho một skill không có lời đồng ý task nào mà
 bước `[[do]]` duy nhất là một lệnh ghi cố định
-(`lamp_skills::service_write::fixed_write_of`, đọc từ thư mục của nó), token
+(`pai_skills::service_write::fixed_write_of`, đọc từ thư mục của nó), token
 nêu một quyền duy nhất, `-write` của dịch vụ của lệnh ghi
 (`task_yes::KeptYes::fixed_write_grant`), và lượt chạy được đánh dấu, giữ
 lệnh ghi đó như tệp của skill ghi trong suốt lượt chạy
@@ -208,7 +208,7 @@ một phút, tối đa 16 cụm từ, mỗi cụm tối đa 64 ký tự.
 **Giờ yên lặng cho skill run (#7625):** `say` (trừ `say` của lượt chạy thử của một lần tạo, xem
 dưới), `sound` và `turn.start` của một skill run trên run socket bị từ chối `quiet_hours` ("quiet hours: 22:00 to 07:00 local, a
 skill's run", theo khung chủ đèn đặt) trong đúng khung giờ yên lặng mà
-lamp-skills và đường "told" đọc (`lamp_local_time::quiet_window`, giờ yên
+lamp-skills và đường "told" đọc (`pai_local_time::quiet_window`, giờ yên
 lặng chủ đèn đặt trong app, `/etc/lampOS/setup/quiet-hours`, đọc lại mỗi
 lần), không bao giờ là khung riêng của lamp-control, và cả khi chưa biết giờ
 địa phương của đèn. Khi chủ đèn tắt giờ yên lặng (mặc định) thì run không bao

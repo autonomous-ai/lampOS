@@ -32,7 +32,7 @@ case "$observer_profile" in
     *) echo 'profile must be release or debug' >&2; exit 1 ;;
 esac
 "$observer_cargo" build --manifest-path "$observer_root/Cargo.toml" --locked \
-    --target-dir "$observer_target" -p lamp-observer "${observer_flags[@]}"
+    --target-dir "$observer_target" -p pai-observer "${observer_flags[@]}"
 /usr/bin/plutil -lint "$observer_script_dir/Info.plist" "$observer_script_dir/Entitlements.plist"
 /bin/mkdir -m 700 "$observer_app"
 /bin/mkdir -m 700 "$observer_app/Contents" "$observer_app/Contents/MacOS" "$observer_app/Contents/Resources"

@@ -338,7 +338,7 @@ when Open-Meteo could not supply the forecast because no
 connection to it opened, its name wasn't found or a step timed out, or it
 answered only with a server error (HTTP 500 to 599); never after a forecast
 Open-Meteo gave, nor for a 4xx or an answer it couldn't read
-(`lamp_weather_skill::backs_up`). What goes to it is the place's latitude and longitude, to
+(`pai_weather_skill::backs_up`). What goes to it is the place's latitude and longitude, to
 4 decimals (about 11 m), and a `User-Agent` naming the program, as MET's
 terms ask (`os/<version> (+https://github.com/autonomous-ai/physical-ai)`,
 `met::USER_AGENT`): never the place's name, which only Open-Meteo's

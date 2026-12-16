@@ -158,11 +158,11 @@ pub struct Ruler {
 impl Ruler {
     /// With lamp-name's steps read from the bus at `root`.
     pub fn on(root: &FilePath, bars: Bars) -> std::io::Result<Self> {
-        let bus = lamp_bus::Bus::new(root)?;
+        let bus = pai_bus::Bus::new(root)?;
         let steps = bus.subscribe_typed(
-            lamp_msgs::NameHeard::STEP_TOPIC,
+            pai_msgs::NameHeard::STEP_TOPIC,
             SUBSCRIBER,
-            lamp_msgs::NameHeard::TYPE,
+            pai_msgs::NameHeard::TYPE,
         )?;
         let mut ruler = Self::unread(bars);
         ruler.reader = Some(
@@ -535,7 +535,7 @@ impl Ruler {
             )
         };
         let early = self.ruled().rule(began_us, line.as_ref(), &self.kept.bars);
-        let after_ms = lamp_ipc::monotonic_us().saturating_sub(began_us) / 1_000;
+        let after_ms = pai_ipc::monotonic_us().saturating_sub(began_us) / 1_000;
         if let Some((score, ruling, read)) = early {
             eprintln!(
                 "{}",
@@ -549,7 +549,7 @@ impl Ruler {
         // nothing, says so as `path=late shadow`, and the line's ruling
         // stands.
         let say = |late: &super::name_rule::Late, shadow: bool| {
-            let now = lamp_ipc::monotonic_us();
+            let now = pai_ipc::monotonic_us();
             eprintln!(
                 "{}",
                 ruled_late(
@@ -575,7 +575,7 @@ impl Ruler {
                 late.inspect(|late| say(late, false))
             }
         };
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         for anchored in &anchored {
             eprintln!("{}", anchored_line(request, anchored, line_end, now));
         }
@@ -622,7 +622,7 @@ async fn second_read(listening: Listening, sound: Vec<i16>, live: &Mutex<bool>) 
     let Ok(listener) = listening.await else {
         return Read::Failed;
     };
-    for block in sound.chunks(lamp_audio::CAPTURE_SAMPLES) {
+    for block in sound.chunks(pai_audio::CAPTURE_SAMPLES) {
         // `send` never waits: a full queue refuses the block and keeps
         // nothing of it, so it is offered again until taken.
         loop {
@@ -668,16 +668,16 @@ fn given_up_ruled(request: u64, call: Option<(f32, Path)>, still: bool) -> Strin
     )
 }
 
-fn read(mut steps: lamp_bus::Subscriber, kept: &Kept, stop: &AtomicBool) {
+fn read(mut steps: pai_bus::Subscriber, kept: &Kept, stop: &AtomicBool) {
     let mut failing = false;
     while !stop.load(Ordering::Relaxed) {
         match steps.recv(READ_EVERY) {
             Ok(Some(message)) => {
                 failing = false;
-                let Ok(step) = message.parse::<lamp_msgs::NameHeard>() else {
+                let Ok(step) = message.parse::<pai_msgs::NameHeard>() else {
                     continue;
                 };
-                let now_us = lamp_ipc::monotonic_us();
+                let now_us = pai_ipc::monotonic_us();
                 let now_ms = SystemTime::now()
                     .duration_since(SystemTime::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis().try_into().unwrap_or(u64::MAX));
@@ -812,12 +812,12 @@ mod tests {
         let root = std::path::PathBuf::from("/tmp").join(format!("lvr-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let subscribe = |name: &str| {
             bus.subscribe_typed(
-                lamp_msgs::NameHeard::STEP_TOPIC,
+                pai_msgs::NameHeard::STEP_TOPIC,
                 name,
-                lamp_msgs::NameHeard::TYPE,
+                pai_msgs::NameHeard::TYPE,
             )
             .map(|_| ())
         };
@@ -862,7 +862,7 @@ mod tests {
         assert!(
             taken
                 .iter()
-                .all(|block| *block <= lamp_audio::CAPTURE_SAMPLES)
+                .all(|block| *block <= pai_audio::CAPTURE_SAMPLES)
         );
         assert_eq!(ruler.missed(), (0, 0));
     }

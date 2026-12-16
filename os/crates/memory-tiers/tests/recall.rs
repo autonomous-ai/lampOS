@@ -1,4 +1,4 @@
-use lamp_memory_tiers::*;
+use pai_memory_tiers::*;
 use serde_json::json;
 use std::time::{Duration, Instant};
 const NOW: i64 = DAY_MS * 100;

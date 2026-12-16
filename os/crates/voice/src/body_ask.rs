@@ -1,6 +1,6 @@
 //! The body's ask, said aloud (#2938). A body that refuses to start for
 //! its pose lets go (or holds a head tipped up) and says on `diagnostics`
-//! what it needs a person to do ([`lamp_body::ask::asks`]); a body that runs
+//! what it needs a person to do ([`pai_body::ask::asks`]); a body that runs
 //! but will not stand says so too, on every report of that run (#6834). The voice
 //! says that line once when the body first lets go, and again only when the
 //! lamp's name is heard (`name/heard`, at the called note's score), at most
@@ -8,7 +8,7 @@
 //! does not repeat its plea at each mention): never for each report, and
 //! never for another part's diagnostic. An ask that changes within one
 //! let-go is not said by itself; a call says the last one read.
-//! "Stopped asking" (`lamp_body::ask::STOPPED_ASKING`) is never said;
+//! "Stopped asking" (`pai_body::ask::STOPPED_ASKING`) is never said;
 //! called by name after it, the last ask read is, and nothing if this voice
 //! read none (started after the body stopped asking).
 //!
@@ -19,13 +19,13 @@
 //!   and an ask is handed over without waiting.
 //! - **An episode** is the body's asks without a break: another body
 //!   report (well, or stopped) ends it, and so do [`GONE_AFTER_US`] without
-//!   one (the body resends every 2 s, `lamp_body::bus_out::WAITING_RESEND`),
+//!   one (the body resends every 2 s, `pai_body::bus_out::WAITING_RESEND`),
 //!   so a body started again and let go again is said again.
 //!
 //! Requires `LAMP_SAY=on` and `LAMP_BUS=on`.
 use crate::say::{Answer, OwnAsks};
-use lamp_bus::Bus;
-use lamp_msgs::{Diagnostic, NameHeard};
+use pai_bus::Bus;
+use pai_msgs::{Diagnostic, NameHeard};
 use std::{thread, time::Duration};
 
 /// The ask's skill name, for the say service's journal.
@@ -66,14 +66,14 @@ impl BodyAsk {
     /// A diagnostic read at `now_us`: the line to say now, if any. Only
     /// the first ask of an episode is said.
     pub fn read(&mut self, report: &Diagnostic, now_us: u64) -> Option<String> {
-        if report.name != lamp_body::ask::SOURCE {
+        if report.name != pai_body::ask::SOURCE {
             return None;
         }
-        let Some(ask) = lamp_body::ask::asks(report) else {
+        let Some(ask) = pai_body::ask::asks(report) else {
             self.episode = None;
             return None;
         };
-        let line = (ask != lamp_body::ask::STOPPED_ASKING).then(|| ask.to_owned());
+        let line = (ask != pai_body::ask::STOPPED_ASKING).then(|| ask.to_owned());
         if let Some(episode) = self.episode.as_mut() {
             episode.seen_us = now_us;
             if line.is_some() {
@@ -134,11 +134,11 @@ pub fn start_from_environment(asks: OwnAsks) {
     }
 }
 
-fn run(mut reports: lamp_bus::Subscriber, mut names: lamp_bus::Subscriber, asks: &OwnAsks) {
+fn run(mut reports: pai_bus::Subscriber, mut names: pai_bus::Subscriber, asks: &OwnAsks) {
     let mut ask = BodyAsk::default();
     loop {
         let read = reports.recv(READ_WITHIN);
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         let mut line = match read {
             Ok(message) => message
                 .and_then(|message| message.parse::<Diagnostic>().ok())
@@ -188,8 +188,8 @@ fn say(asks: &OwnAsks, line: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_body::ask::STOPPED_ASKING;
-    use lamp_msgs::{KeyValue, Level};
+    use pai_body::ask::STOPPED_ASKING;
+    use pai_msgs::{KeyValue, Level};
 
     const ASK: &str = "My base is turned too far. Please turn it gently back toward the middle, and I will start by myself.";
 
@@ -329,7 +329,7 @@ mod tests {
                 say(&says.own_asks(), &line);
             }
         }
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         says.poll(now);
         let (turn, priority, ticket, quoted) = says.take(now).unwrap();
         assert_eq!(turn, format!("{} {ASK}", crate::say::AS_WRITTEN));
@@ -348,7 +348,7 @@ mod tests {
                 Ok(Answer::Done(crate::say::Outcome::Refused(_)))
             ));
         }
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         says.poll(now);
         assert!(says.take(now).is_none());
     }

@@ -51,7 +51,7 @@ until its model is put there and the voice is told where.
   frames left open, so a clip of any length runs.
 - `lamp-same-voice pairs MODEL.onnx LIST.tsv` prints the cosine of every
   pair of clips and how long each took.
-- `cargo run --release -p lamp-voice-eval --example same_voice_pairs --
+- `cargo run --release -p pai-voice-eval --example same_voice_pairs --
   MODEL.onnx INDEX.tsv [--end-silence-ms 600] [--pairs]` reads the bars on
   labelled clips (`file<TAB>voice`) as the voice prints them. Each clip is
   cut into lines by the voice's `TurnDetector` (its silence window alone),
@@ -125,7 +125,7 @@ plainly not the conversation's is no part of it
   MODEL`, installed beside `lamp-voice`, as it starts, so the model loads
   while the link opens. The child reads each line's sound on standard input
   and answers its print on standard output, one line of JSON
-  (`lamp_same_voice::serve`). It takes one line at a time: a line asked for
+  (`pai_same_voice::serve`). It takes one line at a time: a line asked for
   while it is busy, loading or being started again gets no print. A child
   that ends, or answers something that is not an answer to the line asked,
   is started again after 5 s. Without the child the rule is as without the
@@ -134,7 +134,7 @@ plainly not the conversation's is no part of it
   round-robin priority 20 (`CPUSchedulingPolicy=rr` in lamp-4ace's unit and
   the product's), and a process it starts takes that policy. Before it
   loads its model, the child takes the ordinary policy at nice 10
-  (`lamp_same_voice::ordinary_priority`, `NICE`). One that can't, ends, and
+  (`pai_same_voice::ordinary_priority`, `NICE`). One that can't, ends, and
   after three such starts the check is off. **Why:** on lamp-4ace on
   18 October at 08:34, with the model set, the provider worker missed its
   controller's heartbeat (`provider controller heartbeat expired`) before
@@ -575,7 +575,7 @@ Tests: `same_voice::tests` (which lines are judged and when, the
 conversation's voice, a line judged once, a late print, a refused one and a
 busy child, the flag, the child's answers, a child that never gets ready
 and one that hangs after it is ready, with stand-in programs),
-`lamp_same_voice::tests::serving_answers_each_request_with_its_print_or_why_not_until_its_input_ends`,
+`pai_same_voice::tests::serving_answers_each_request_with_its_print_or_why_not_until_its_input_ends`,
 and through the worker's own loop
 `with_the_switch_and_a_voice_check_another_voice_is_no_part_of_the_conversation`
 and `with_the_switch_and_a_voice_check_a_line_held_as_another_voice_counts_as_talk`.

@@ -1,6 +1,6 @@
 //! A reminder every so many minutes or hours (`When::Every`;
 //! the first builder's yes on #4710, 2 Nov 17:4x).
-use lamp_schedule::time::{
+use pai_schedule::time::{
     ClockSample, Deadline, Repeat, TimeError, When, advance, newest_due, resolve,
 };
 

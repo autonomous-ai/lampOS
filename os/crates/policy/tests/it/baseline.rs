@@ -1,5 +1,5 @@
 //! Authored comparisons of decision rules, not replayed or labelled lamp data.
-use lamp_policy::{
+use pai_policy::{
     attention::{Choice, Context, Room as PolicyRoom},
     policy::{
         Seen,
@@ -199,7 +199,7 @@ fn a_later_transcript_must_not_be_substituted_for_the_first_output_prefix() {
 
 #[test]
 fn a_small_facing_face_opens_voice_even_when_the_policy_near_count_is_zero() {
-    let face = lamp_msgs::Face {
+    let face = pai_msgs::Face {
         pitch: None,
         looking: None,
         speaking: None,

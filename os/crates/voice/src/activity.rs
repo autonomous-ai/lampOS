@@ -2,8 +2,8 @@
 //! This detector does not identify a speaker or an addressee. Its thresholds
 //! are initial experiment settings, not socially qualified release defaults.
 use crate::unfinished_words::{Trailing, WAIT_BLOCKS as UNFINISHED_WAIT_BLOCKS, Waited};
-use lamp_audio::{CAPTURE_RATE, CAPTURE_SAMPLES, CaptureBlock, duplex, evidence::EchoEvidence};
-use lamp_turn_end_wire::{
+use pai_audio::{CAPTURE_RATE, CAPTURE_SAMPLES, CaptureBlock, duplex, evidence::EchoEvidence};
+use pai_turn_end_wire::{
     Availability, Classifier, Outcome, Submit, Token, Verdict, WINDOW_SAMPLES,
 };
 use serde::Serialize;
@@ -1661,30 +1661,30 @@ mod tests {
     }
 
     /// A classifier that answers every request at once with `probability`.
-    struct Answers(f32, Option<lamp_turn_end_wire::Token>);
+    struct Answers(f32, Option<pai_turn_end_wire::Token>);
     impl Classifier for Answers {
         fn submit(
             &mut self,
-            token: lamp_turn_end_wire::Token,
+            token: pai_turn_end_wire::Token,
             _pcm: &[i16],
-        ) -> lamp_turn_end_wire::Submit {
+        ) -> pai_turn_end_wire::Submit {
             self.1 = Some(token);
-            lamp_turn_end_wire::Submit::Accepted
+            pai_turn_end_wire::Submit::Accepted
         }
-        fn poll(&mut self) -> Option<lamp_turn_end_wire::Outcome> {
+        fn poll(&mut self) -> Option<pai_turn_end_wire::Outcome> {
             let token = self.1.take()?;
-            Some(lamp_turn_end_wire::Outcome {
+            Some(pai_turn_end_wire::Outcome {
                 token,
                 worker: 1,
                 request: 1,
-                result: Ok(lamp_turn_end_wire::Verdict {
+                result: Ok(pai_turn_end_wire::Verdict {
                     probability: self.0,
                     ..Default::default()
                 }),
             })
         }
-        fn availability(&self) -> lamp_turn_end_wire::Availability {
-            lamp_turn_end_wire::Availability::Ready
+        fn availability(&self) -> pai_turn_end_wire::Availability {
+            pai_turn_end_wire::Availability::Ready
         }
         fn cancel(&mut self) {}
     }
@@ -1877,7 +1877,7 @@ mod tests {
     /// capture is the render's, with a fresh alignment; or the room clear of
     /// the lamp.
     fn evidence(explained: Option<u8>) -> EchoEvidence {
-        use lamp_audio::evidence::{EchoMatch, Level};
+        use pai_audio::evidence::{EchoMatch, Level};
         EchoEvidence {
             blocks: 1_000,
             render_active_blocks: if explained.is_some() { 50 } else { 0 },

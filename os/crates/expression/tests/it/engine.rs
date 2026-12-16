@@ -1,5 +1,5 @@
-use lamp_expression::{Catalogue, Engine, Input, LEASE_US, MAX_PLAYOUT_FRAMES, Output, Trigger};
-use lamp_msgs::{
+use pai_expression::{Catalogue, Engine, Input, LEASE_US, MAX_PLAYOUT_FRAMES, Output, Trigger};
+use pai_msgs::{
     BodyOffsets, ClockStamp, ExpressionFace, Face, Faces, JointState, Light, NameHeard,
     PersonActivity, Room, RoomState, Speech, Voice, VoiceEvent, VoicePlayout, VoiceState,
     VoiceTiming,
@@ -990,7 +990,7 @@ fn a_stale_voice_cannot_revive_queued_audio_by_renewing_the_same_turn() {
 #[test]
 fn many_voice_restarts_keep_expression_running_and_a_recent_session_retired() {
     let mut engine = engine();
-    let sessions = lamp_expression::MAX_VOICE_SESSIONS as u64 + 8;
+    let sessions = pai_expression::MAX_VOICE_SESSIONS as u64 + 8;
     for index in 1..=sessions {
         let mut next = voice(index, 1, Voice::Listening, VoiceEvent::State);
         next.session_id = format!("voice-{index}");
@@ -1081,6 +1081,6 @@ fn a_pause_nod_comes_sooner_only_above_level_one_and_never_under_three_seconds()
         .unwrap();
     assert_eq!(
         nod.cooldown_us as f64,
-        f64::from(lamp_body::energy::GESTURE[0].pause_gap_s) * 1e6
+        f64::from(pai_body::energy::GESTURE[0].pause_gap_s) * 1e6
     );
 }

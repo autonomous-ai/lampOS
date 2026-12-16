@@ -4,8 +4,8 @@
 //! `remind::MOST_A_DAY` a day, never stacked on the same words, and its
 //! words fixed plain text checked when it loads. The actions part is stood
 //! in for by a socket that keeps a list as the schedule does.
-use lamp_skills::Permissions;
-use lamp_skills::remind::{self, MOST_A_DAY, Remind, RemindFile, Tally};
+use pai_skills::Permissions;
+use pai_skills::remind::{self, MOST_A_DAY, Remind, RemindFile, Tally};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -94,7 +94,7 @@ fn socket_dir() -> tempfile::TempDir {
 }
 
 /// A skill folder `name` with this `skill.toml`, loaded.
-fn load(dir: &Path, name: &str, toml: &str) -> Result<lamp_skills::Skill, String> {
+fn load(dir: &Path, name: &str, toml: &str) -> Result<pai_skills::Skill, String> {
     let folder = dir.join(name);
     fs::create_dir_all(&folder).unwrap();
     fs::write(
@@ -103,7 +103,7 @@ fn load(dir: &Path, name: &str, toml: &str) -> Result<lamp_skills::Skill, String
     )
     .unwrap();
     fs::write(folder.join("skill.toml"), toml).unwrap();
-    lamp_skills::load(&folder)
+    pai_skills::load(&folder)
 }
 
 /// "At 10 pm, remind me to drink water", as a skill writes it: set when

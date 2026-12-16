@@ -126,7 +126,7 @@ starting the robot. Setting `program` alone launches nothing.
 ## 5. Check before and after startup
 
 ```sh
-(cd os && cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest)
+(cd os && cargo test --locked -p pai-selftest --test robots --bin lamp-selftest)
 ```
 
 Run this in the full checkout before installation. The

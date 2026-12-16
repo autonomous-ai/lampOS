@@ -6,10 +6,10 @@
 //! nothing failing: it fails here instead. A field removed, renamed or
 //! retyped here is `version` 2. `skills.remove` answers with the same
 //! reply, the page as it now is, and its refusals in the same envelope.
-use lamp_cloud::answer::answer;
-use lamp_cloud::lamp::{Places, Real, Ring, Texts, Wifi};
-use lamp_cloud::skills;
-use lamp_cloud::wire::{Identity, not_here};
+use pai_cloud::answer::answer;
+use pai_cloud::lamp::{Places, Real, Ring, Texts, Wifi};
+use pai_cloud::skills;
+use pai_cloud::wire::{Identity, not_here};
 use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::net::UnixListener;
@@ -144,7 +144,7 @@ fn the_skills_page_reads_the_agreed_reply_and_its_refusal() {
     assert!(off.get("data").is_none());
 
     // On, over lampOS's own skills, read in place.
-    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let root = PathBuf::from(format!("/tmp/lcsc-{}", std::process::id()));
     let mut real = real(Some(skills::Places {
         folder,
@@ -261,7 +261,7 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
     let _ = fs::remove_dir_all(&root);
     let folder = root.join("skills");
     copied(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills"),
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills"),
         &folder,
     );
     // The manage helper on a real socket on a short path, each connection
@@ -272,11 +272,11 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
     let state = root.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let _ = lamp_skills::package::asked(
+            let _ = pai_skills::package::asked(
                 &served,
                 &served.join("no-made"),
                 &state,
-                lamp_skills::package::ASKED_LOCK_WAIT,
+                pai_skills::package::ASKED_LOCK_WAIT,
                 None,
                 None,
                 &stream,
@@ -397,11 +397,11 @@ fn removing_answers_the_page_as_it_now_is_and_refuses_in_the_envelope() {
 /// null.
 #[test]
 fn a_skill_from_a_package_is_listed_with_its_sha256_and_version() {
-    use lamp_skills::package::{install, pack, sha256_hex};
+    use pai_skills::package::{install, pack, sha256_hex};
     let root = PathBuf::from(format!("/tmp/lcsh-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let folder = root.join("skills");
-    let ours = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+    let ours = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     copied(&ours, &folder);
     let mut real = real(Some(skills::Places {
         folder: folder.clone(),
@@ -483,7 +483,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     let _ = fs::remove_dir_all(&root);
     let folder = root.join("skills");
     copied(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../skills"),
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills"),
         &folder,
     );
     let tired = folder.join("tired-glow");
@@ -506,11 +506,11 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     let state = root.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let _ = lamp_skills::package::asked(
+            let _ = pai_skills::package::asked(
                 &served,
                 &served.join("no-made"),
                 &state,
-                lamp_skills::package::ASKED_LOCK_WAIT,
+                pai_skills::package::ASKED_LOCK_WAIT,
                 None,
                 None,
                 &stream,
@@ -554,7 +554,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
         !listed.to_string().contains("seen_more_allowed"),
         "{listed}"
     );
-    let can = lamp_cloud::answer::can(&off);
+    let can = pai_cloud::answer::can(&off);
     assert!(can.contains(&"skills.camera") && !can.contains(&"skills.seen_more"));
     let refused = asked(
         &mut off,
@@ -562,10 +562,10 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
         &json!({"name": "tired-glow", "allow": true}),
     );
     assert_eq!(refused["error"], not_here("skills.seen_more"));
-    assert!(!root.join(lamp_skills::SEEN_MORE_FILE).exists());
+    assert!(!root.join(pai_skills::SEEN_MORE_FILE).exists());
 
     // On: the one row that names the topic says no yes yet.
-    let can_on = lamp_cloud::answer::can(&on);
+    let can_on = pai_cloud::answer::can(&on);
     assert!(can_on.contains(&"skills.seen_more"));
     assert_eq!(
         can_on
@@ -628,7 +628,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
         json!({"name": "tired-glow", "allowed": true})
     );
     assert_eq!(
-        fs::read_to_string(root.join(lamp_skills::SEEN_MORE_FILE)).unwrap(),
+        fs::read_to_string(root.join(pai_skills::SEEN_MORE_FILE)).unwrap(),
         "tired-glow\n"
     );
     // The switch off, the page is still as before with the yes kept.
@@ -656,7 +656,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     // owner's call, 23 Nov on #7668): allowed while it stands, with no
     // seen_more line, as lamp-skills gives them the topic; tired-glow still
     // needs its own; taken back, the four are not allowed again.
-    let four = lamp_skills::SEEN_PRODUCT;
+    let four = pai_skills::SEEN_PRODUCT;
     let allowed_of = |page: &Value, name: &str| {
         rows(page)
             .into_iter()
@@ -671,7 +671,7 @@ fn the_seen_more_yes_is_on_the_page_only_with_its_switch_and_set_as_the_camera()
     }
     fs::write(
         root.join("seen-activity.json"),
-        lamp_msgs::consent::bytes(lamp_msgs::consent::SEEN_ACTIVITY, 1, "app"),
+        pai_msgs::consent::bytes(pai_msgs::consent::SEEN_ACTIVITY, 1, "app"),
     )
     .unwrap();
     let page = sent(&mut on);

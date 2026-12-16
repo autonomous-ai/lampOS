@@ -1,8 +1,8 @@
-![The lamp, moving and lighting up](os/dev/media/banner.gif)
+# PhysicalAI
 
-# lampOS
+**The "Android" for physical AI agents.** Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a body they can control. Runs on the Lamp today, with Reachy Mini and Unitree Go2-W next. [Bring your own robot](robots/_template) · [Build a physical skill](dev/tutorials/skills/02-first-skill.md)
 
-lampOS is an operating system for robots with a living character. Our desk lamp comes first, with Reachy Mini and Unitree Go2-W next.
+https://github.com/user-attachments/assets/c80f1255-4355-4f59-9114-6d3b8d4007a2
 
 ## Build for your lamp
 
@@ -16,7 +16,7 @@ Make your lamp sense, move, light up, talk and think, with or without code.
 name from its label in place of `lamp-1a2b`. Your lamp nods; paste the lines it prints.
 
 ```sh
-curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/os/dev/start.sh | sh -s -- lamp-1a2b
+curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/dev/start.sh | sh -s -- lamp-1a2b
 ```
 
 A lamp put to sleep won't nod: tap its head first.
@@ -32,7 +32,7 @@ uv venv --seed --python 3.12 .venv && . .venv/bin/activate
 uv pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.106/lampos_kit-0.1.106-py3-none-any.whl
 ```
 
-Other ways to get Python 3.10+: [Python setup](os/dev/python-setup.md).
+Other ways to get Python 3.10+: [Python setup](dev/python-setup.md).
 
 **2. Have a lamp?** In the app, open your lamp → `</>` → **Connect SDK**, then find it by the name on its label:
 
@@ -110,7 +110,7 @@ LAMP_RELAY_KEY=your-key
 ```
 [More about topics, services and actions](os/docs/bus.md#services-and-actions).
 
-- Use Python or talk to the bridge directly over [WebSocket with JSON](os/dev/reference/wire.md).
+- Use Python or talk to the bridge directly over [WebSocket with JSON](dev/reference/wire.md).
 - Play moves and gestures, or borrow the light ring and give it back.
 - Ask the lamp’s chat model for a quick reply in character.
 - Give longer tasks to the lamp’s agent (OpenClaw or Hermes). By voice, you can also use Claude Code, Codex or OpenCode.
@@ -119,81 +119,81 @@ LAMP_RELAY_KEY=your-key
 
 No code: the `lm` command, about 5 minutes a step.
 
-1. [At a glance](os/dev/tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
-2. [Topics](os/dev/tutorials/cli/02-topics.md): read what the lamp senses, live.
-3. [Services](os/dev/tutorials/cli/03-services.md): make it speak and nod.
-4. [Your topic](os/dev/tutorials/cli/04-your-topic.md): publish your own messages.
-5. [Move and light](os/dev/tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
-6. [Think fast](os/dev/tutorials/cli/06-think-fast.md): a quick line from the lamp's chat model.
-7. [Think slow](os/dev/tutorials/cli/07-think-slow.md): a task for the lamp's agent, and the brains a lamp can use.
-8. [Mirror](os/dev/tutorials/cli/08-mirror.md): watch the lamp live in your browser.
+1. [At a glance](dev/tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
+2. [Topics](dev/tutorials/cli/02-topics.md): read what the lamp senses, live.
+3. [Services](dev/tutorials/cli/03-services.md): make it speak and nod.
+4. [Your topic](dev/tutorials/cli/04-your-topic.md): publish your own messages.
+5. [Move and light](dev/tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
+6. [Think fast](dev/tutorials/cli/06-think-fast.md): a quick line from the lamp's chat model.
+7. [Think slow](dev/tutorials/cli/07-think-slow.md): a task for the lamp's agent, and the brains a lamp can use.
+8. [Mirror](dev/tutorials/cli/08-mirror.md): watch the lamp live in your browser.
 
 ## Part 2: Physical Skills
 
 Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
 two small files, no code. Runs on either lamp.
 
-1. [Physical Skills on your lamp](os/dev/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
-2. [Your first Physical Skill](os/dev/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
-3. [Proactive Skills](os/dev/tutorials/skills/03-proactive-skills.md): they start themselves when the lamp notices something, like you arriving.
-4. [Celebrate](os/dev/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
-5. [Goodnight](os/dev/tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
-6. [Plan my evening](os/dev/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
+1. [Physical Skills on your lamp](dev/tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
+2. [Your first Physical Skill](dev/tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
+3. [Proactive Skills](dev/tutorials/skills/03-proactive-skills.md): they start themselves when the lamp notices something, like you arriving.
+4. [Celebrate](dev/tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
+5. [Goodnight](dev/tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
+6. [Plan my evening](dev/tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
 
 ## Part 3: Code your lamp
 
-Each step does in Python what its Part 1 twin did. [Other languages](os/dev/reference/wire.md) talk to the bridge directly.
+Each step does in Python what its Part 1 twin did. [Other languages](dev/reference/wire.md) talk to the bridge directly.
 
-1. [Connect](os/dev/tutorials/01-connect.md): your first program.
-2. [Topics](os/dev/tutorials/02-topics.md): listen to the joints, read a kept value.
-3. [Services](os/dev/tutorials/03-services.md): say one word, request one nod.
-4. [Publish](os/dev/tutorials/04-publish.md): your own topic, read back.
-5. [A reflex](os/dev/tutorials/05-reflex.md): a nod when someone sits down.
-6. [A move](os/dev/tutorials/06-move.md): three poses, in degrees from standing.
-7. [Camera and microphone](os/dev/tutorials/07-camera-and-mic.md): frames and sound, without recording.
-8. [Think fast](os/dev/tutorials/08-think-fast.md): a line from the lamp's chat model.
-9. [Think slow](os/dev/tutorials/09-think-slow.md): a task for the lamp's agent, followed to its answer.
+1. [Connect](dev/tutorials/01-connect.md): your first program.
+2. [Topics](dev/tutorials/02-topics.md): listen to the joints, read a kept value.
+3. [Services](dev/tutorials/03-services.md): say one word, request one nod.
+4. [Publish](dev/tutorials/04-publish.md): your own topic, read back.
+5. [A reflex](dev/tutorials/05-reflex.md): a nod when someone sits down.
+6. [A move](dev/tutorials/06-move.md): three poses, in degrees from standing.
+7. [Camera and microphone](dev/tutorials/07-camera-and-mic.md): frames and sound, without recording.
+8. [Think fast](dev/tutorials/08-think-fast.md): a line from the lamp's chat model.
+9. [Think slow](dev/tutorials/09-think-slow.md): a task for the lamp's agent, followed to its answer.
 
 ## Part 4: Build full programs
 
-Complete programs, simple to advanced, in [showcase/](os/dev/showcase/) and [examples/](os/dev/examples/).
+Complete programs, simple to advanced, in [showcase/](dev/showcase/) and [examples/](dev/examples/).
 Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
-[play the room yourself](os/dev/concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+[play the room yourself](dev/concepts.md#real-lamp-and-simulated-lamp-lm-sim).
 
-1. [Hello nod](os/dev/showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
-2. [A curious look](os/dev/examples/new_gesture.py): a gesture of your own.
-3. [Clap twice for light](os/dev/showcase/clap-light/README.md): two claps switch the light, in your colour.
-4. [See you](os/dev/showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
-5. [Light that listens](os/dev/examples/sound_light.py): the room's loudness gently brightens the light.
-6. [Stretch reminder](os/dev/examples/sitting_nudge.py): one nudge after a long sitting.
-7. [Look this way](os/dev/examples/turn_to_face.py): it turns toward your face.
-8. [Replay a minute](os/dev/examples/record_replay.py): record a minute of topics, play it back.
-9. [A little dance](os/dev/showcase/little-dance/README.md): music plays, it sways in time, then listens.
-10. [Plan my evening](os/dev/showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
-11. [Focus buddy](os/dev/showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+1. [Hello nod](dev/showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
+2. [A curious look](dev/examples/new_gesture.py): a gesture of your own.
+3. [Clap twice for light](dev/showcase/clap-light/README.md): two claps switch the light, in your colour.
+4. [See you](dev/showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
+5. [Light that listens](dev/examples/sound_light.py): the room's loudness gently brightens the light.
+6. [Stretch reminder](dev/examples/sitting_nudge.py): one nudge after a long sitting.
+7. [Look this way](dev/examples/turn_to_face.py): it turns toward your face.
+8. [Replay a minute](dev/examples/record_replay.py): record a minute of topics, play it back.
+9. [A little dance](dev/showcase/little-dance/README.md): music plays, it sways in time, then listens.
+10. [Plan my evening](dev/showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
+11. [Focus buddy](dev/showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
 
-**Looking for an idea?** [20 things to build](os/dev/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
+**Looking for an idea?** [20 things to build](dev/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
 
 ## Deploy on your lamp
 
 It runs on the lamp, no laptop needed.
 
 1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
-2. **A program:** save [heartbeat.py](os/dev/cli.md#deploy--put-a-program-on-the-lamp), then
+2. **A program:** save [heartbeat.py](dev/cli.md#deploy--put-a-program-on-the-lamp), then
    `lm deploy heartbeat.py`. Read it with `lm logs heartbeat`; stop it with `lm stop heartbeat`.
 3. **No lamp:** `lm deploy` to `lm sim` the same way (programs only).
 
 ## Concepts
 
-[How a lamp program fits together](os/dev/concepts.md) covers the body, senses and brains. [Choose a topic, service or action](#how-your-lamp-works).
+[How a lamp program fits together](dev/concepts.md) covers the body, senses and brains. [Choose a topic, service or action](#how-your-lamp-works).
 
 ## Reference
 
-- [The Python library](os/dev/python/README.md): every call.
-- [The `lm` command](os/dev/cli.md): every command.
-- [For coding agents](os/dev/AGENTS.md): one page for an AI coding agent.
-- [Bridge topics and services](os/dev/reference/) and [on-lamp topics, services and actions](os/docs/bus.md#services-and-actions).
-- [Any language](os/dev/reference/wire.md): the bridge's wire, with a whole program in Node.
+- [The Python library](dev/python/README.md): every call.
+- [The `lm` command](dev/cli.md): every command.
+- [For coding agents](dev/AGENTS.md): one page for an AI coding agent.
+- [Bridge topics and services](dev/reference/) and [on-lamp topics, services and actions](os/docs/bus.md#services-and-actions).
+- [Any language](dev/reference/wire.md): the bridge's wire, with a whole program in Node.
 
 - [Repository layout](os/README.md#repository-layout)
 - [Build and test](os/README.md#build-and-test)

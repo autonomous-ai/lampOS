@@ -1,6 +1,6 @@
-use lamp_bus::Bus;
-use lamp_msgs::{Diagnostic, Level, ScheduleDue};
-use lamp_schedule::{
+use pai_bus::Bus;
+use pai_msgs::{Diagnostic, Level, ScheduleDue};
+use pai_schedule::{
     runtime::{Clock, Config, SystemClock, serve},
     time::ClockSample,
 };
@@ -103,7 +103,7 @@ impl Running {
             // A report every 50 ms, not the lamp's second, so a test that
             // reads it waits a fraction of a second (#1806).
             report_every: Duration::from_millis(50),
-            request_deadline: lamp_schedule::runtime::REQUEST_DEADLINE,
+            request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
         };
         let clock = Injected(Arc::new(Mutex::new(sample(0))));
         let stop = Arc::new(AtomicBool::new(false));
@@ -230,7 +230,7 @@ fn disabled_service_never_reads_clock_or_creates_any_path() {
         utc_offset_minutes: None,
         run_for: None,
         report_every: Duration::from_millis(50),
-        request_deadline: lamp_schedule::runtime::REQUEST_DEADLINE,
+        request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
     };
     serve(config, Unreadable, Arc::new(AtomicBool::new(false))).unwrap();
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
@@ -412,7 +412,7 @@ fn a_store_set_aside_is_said_in_health_until_it_is_gone() {
         .unwrap();
     let kept = s.config.dir.join("schedule.sqlite3.newer-2-1791964800");
     fs::write(&kept, b"kept").unwrap();
-    let said = |sub: &mut lamp_bus::Subscriber, warned: bool| {
+    let said = |sub: &mut pai_bus::Subscriber, warned: bool| {
         let start = Instant::now();
         loop {
             if let Some(message) = sub.recv(Duration::from_millis(100)).unwrap() {
@@ -664,7 +664,7 @@ fn kernel_clock_is_trusted_only_when_named_and_the_kernel_says_set() {
         .with_kernel_clock(true);
     assert_eq!(
         kernel.sample().unwrap().wall_trusted,
-        marker || lamp_ipc::clock_synced() == Some(true)
+        marker || pai_ipc::clock_synced() == Some(true)
     );
 }
 

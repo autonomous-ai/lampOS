@@ -1,6 +1,6 @@
 //! The lamp's own agent spoken to directly: every turn of the lamp's
 //! OpenClaw or the lamp's Hermes handed straight to that agent's gateway
-//! through [`lamp_agent_gateway::AgentSession`], one connection and one kept
+//! through [`pai_agent_gateway::AgentSession`], one connection and one kept
 //! session, in place of the Harness CLI (`harness new/reply/ensure/wait/
 //! show/close/ps`, `openclaw tui` or `hermes chat -q` in tmux: the stuck
 //! sessions of #7906, #8001 and #6226) and, for OpenClaw, the `openclaw …
@@ -11,7 +11,7 @@
 //! Codex (`LAMP_TASKS_CODEX_DIRECT`, #9646) and Claude Code
 //! (`LAMP_TASKS_CLAUDE_DIRECT`, #9647) have no gateway: their session runs
 //! one process of the agent's CLI per turn
-//! ([`lamp_agent_gateway::process`]) and is ready only once lamp-update
+//! ([`pai_agent_gateway::process`]) and is ready only once lamp-update
 //! installed the agent, and every turn only while that program is
 //! lamp-update's namespaced wrapper ([`fence_gate`]): spoken tasks, a
 //! skill's run and a make alike ([`takes_runs`]).
@@ -62,7 +62,7 @@
 //!    has no exec allow-list: its approvals are answered by the same fence
 //!    policy (allow once only the launcher, deny the rest), so its read
 //!    always says allowed.
-//! 5. **Progress.** Each run's [`lamp_agent_gateway::Progress`] is kept here
+//! 5. **Progress.** Each run's [`pai_agent_gateway::Progress`] is kept here
 //!    and given as `harness ps`'s and `harness show`'s rows were
 //!    ([`listed_of`], [`observation_of`]), so `progress::Tracker`,
 //!    `works::Board` and `now` are fed with the same state enum and fields;
@@ -93,7 +93,7 @@
 //!    read. A gateway down is reconnected to for ever;
 //!    a queued turn waits [`QUEUED_MOST`] of it, then ends not ready.
 //!    A gateway drop under a run ends it, and every turn queued behind it,
-//!    with the shared [`lamp_agent_gateway::DROPPED`] words; nothing is
+//!    with the shared [`pai_agent_gateway::DROPPED`] words; nothing is
 //!    run again.
 //! 7. **The kept session across restarts (Hermes).** Hermes's kept
 //!    session's id is lamp-tasks' own (`lamp-main-<ms>`): the session keeps
@@ -120,7 +120,7 @@
 //!    (#9210, [`gateway_said`]).
 use crate::engine::{MAX_ANSWER_BYTES, MAX_ASK_BYTES, Watched};
 use crate::harness::{EngineKind, Launch, LaunchOutcome, Listed, Observation};
-use lamp_agent_gateway::{AgentSession, Error, Outcome, Phase, Progress, RunId, Turn, TurnKind};
+use pai_agent_gateway::{AgentSession, Error, Outcome, Phase, Progress, RunId, Turn, TurnKind};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -159,12 +159,12 @@ pub fn slot(engine: EngineKind) -> Option<&'static OnceLock<Arc<Direct>>> {
 }
 
 /// lamp-tasks' engine for a gateway's.
-pub fn engine_kind(engine: lamp_agent_gateway::Engine) -> EngineKind {
+pub fn engine_kind(engine: pai_agent_gateway::Engine) -> EngineKind {
     match engine {
-        lamp_agent_gateway::Engine::Openclaw => EngineKind::Openclaw,
-        lamp_agent_gateway::Engine::Hermes => EngineKind::Hermes,
-        lamp_agent_gateway::Engine::Codex => EngineKind::Codex,
-        lamp_agent_gateway::Engine::Claude => EngineKind::Claude,
+        pai_agent_gateway::Engine::Openclaw => EngineKind::Openclaw,
+        pai_agent_gateway::Engine::Hermes => EngineKind::Hermes,
+        pai_agent_gateway::Engine::Codex => EngineKind::Codex,
+        pai_agent_gateway::Engine::Claude => EngineKind::Claude,
     }
 }
 
@@ -207,7 +207,7 @@ pub trait DirectSession: AgentSession {
 /// One approvals call's bound over the session.
 const APPROVALS_WITHIN: Duration = Duration::from_secs(10);
 
-impl DirectSession for lamp_agent_gateway::openclaw::Session {
+impl DirectSession for pai_agent_gateway::openclaw::Session {
     fn skill_start_allowed(&mut self) -> Result<bool, Error> {
         let read = self.approvals_get(APPROVALS_WITHIN)?;
         // Not such a read: never blocks the run, as the CLI read's was.
@@ -232,7 +232,7 @@ impl DirectSession for lamp_agent_gateway::openclaw::Session {
 /// session's approval policy (allow once only the launcher, deny the rest,
 /// never left waiting), so the launcher is always "allowed" here and the
 /// fence guards the run's grant.
-impl DirectSession for lamp_agent_gateway::hermes::Session {
+impl DirectSession for pai_agent_gateway::hermes::Session {
     fn skill_start_allowed(&mut self) -> Result<bool, Error> {
         Ok(true)
     }
@@ -256,12 +256,12 @@ impl DirectSession for lamp_agent_gateway::hermes::Session {
 }
 
 /// Codex and Claude Code have no gateway and no kept conversation: each
-/// turn is its own process ([`lamp_agent_gateway::process`]). No exec
+/// turn is its own process ([`pai_agent_gateway::process`]). No exec
 /// allow-list to read or put back (a skill's run, [`takes_runs`], gets its
 /// rules in its arguments, Claude Code's `--allowedTools` naming the
 /// launcher alone, inside the agent's namespace) and no size to read, so a
 /// rotation's reset is a no-op.
-impl DirectSession for lamp_agent_gateway::process::Session {
+impl DirectSession for pai_agent_gateway::process::Session {
     fn skill_start_allowed(&mut self) -> Result<bool, Error> {
         Ok(true)
     }
@@ -275,8 +275,8 @@ impl DirectSession for lamp_agent_gateway::process::Session {
 
 /// The file in lamp-tasks' state folder where Hermes's session keeps its
 /// kept session's id, turns and tokens across restarts, 0600
-/// (`lamp_agent_gateway::hermes::Config::state_path`, its default).
-pub const KEPT_FILE: &str = lamp_agent_gateway::hermes::STATE_PATH;
+/// (`pai_agent_gateway::hermes::Config::state_path`, its default).
+pub const KEPT_FILE: &str = pai_agent_gateway::hermes::STATE_PATH;
 
 /// Hermes's gateway's API key, as lamp-update makes it (`hermes_gateway::KEY`),
 /// read by lamp-tasks at each check.
@@ -320,10 +320,10 @@ pub fn desk_gateway(value: Option<&str>) -> Option<String> {
 pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
     match engine {
         EngineKind::Openclaw => {
-            let mut cfg = lamp_agent_gateway::openclaw::Config {
+            let mut cfg = pai_agent_gateway::openclaw::Config {
                 url: format!("ws://127.0.0.1:{}", crate::gateway::port()),
                 fence: crate::skill_start::LAUNCHER.into(),
-                ..lamp_agent_gateway::openclaw::Config::default()
+                ..pai_agent_gateway::openclaw::Config::default()
             };
             // A virtual lamp on a developer's desk (lamp-sim's `--tasks`): its own gateway on loopback and its token
             // file. The product's unit sets neither.
@@ -333,24 +333,23 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             if let Ok(path) = std::env::var(DESK_GATEWAY_TOKEN) {
                 cfg.token_path = path.into();
             }
-            Some(Box::new(lamp_agent_gateway::openclaw::Session::new(cfg)))
+            Some(Box::new(pai_agent_gateway::openclaw::Session::new(cfg)))
         }
         EngineKind::Hermes => {
-            let cfg = lamp_agent_gateway::hermes::Config {
+            let cfg = pai_agent_gateway::hermes::Config {
                 fence: crate::skill_start::LAUNCHER.into(),
                 key_path: HERMES_KEY_PATH.into(),
-                ..lamp_agent_gateway::hermes::Config::default()
+                ..pai_agent_gateway::hermes::Config::default()
             };
-            Some(Box::new(lamp_agent_gateway::hermes::Session::new(cfg)))
+            Some(Box::new(pai_agent_gateway::hermes::Session::new(cfg)))
         }
         // Every turn, a spoken one too, only while the agent's program is
         // lamp-update's namespaced one ([`fenced_here`]): never ready
         // otherwise, so nothing is handed to an agent outside it.
         EngineKind::Codex => process_config(engine)
-            .map(|cfg| Box::new(lamp_agent_gateway::codex::session(cfg)) as Box<dyn DirectSession>),
-        EngineKind::Claude => process_config(engine).map(|cfg| {
-            Box::new(lamp_agent_gateway::claude::session(cfg)) as Box<dyn DirectSession>
-        }),
+            .map(|cfg| Box::new(pai_agent_gateway::codex::session(cfg)) as Box<dyn DirectSession>),
+        EngineKind::Claude => process_config(engine)
+            .map(|cfg| Box::new(pai_agent_gateway::claude::session(cfg)) as Box<dyn DirectSession>),
         _ => None,
     }
 }
@@ -359,19 +358,19 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
 /// ([`lamp_session`]): its `gate` is [`fence_gate`], so every turn waits
 /// until the agent's program is lamp-update's namespaced one. Other
 /// engines have none.
-pub fn process_config(engine: EngineKind) -> Option<lamp_agent_gateway::process::Config> {
+pub fn process_config(engine: EngineKind) -> Option<pai_agent_gateway::process::Config> {
     let (name, gate): (_, fn() -> Result<(), String>) = match engine {
-        EngineKind::Codex => (lamp_agent_gateway::codex::NAME, || {
+        EngineKind::Codex => (pai_agent_gateway::codex::NAME, || {
             fence_gate(EngineKind::Codex)
         }),
-        EngineKind::Claude => (lamp_agent_gateway::claude::NAME, || {
+        EngineKind::Claude => (pai_agent_gateway::claude::NAME, || {
             fence_gate(EngineKind::Claude)
         }),
         _ => return None,
     };
-    Some(lamp_agent_gateway::process::Config {
+    Some(pai_agent_gateway::process::Config {
         gate: Some(gate),
-        ..lamp_agent_gateway::process::Config::lamp(name)
+        ..pai_agent_gateway::process::Config::lamp(name)
     })
 }
 
@@ -471,7 +470,7 @@ pub const QUEUED_NOT_READY: &str =
 /// switched ([`switch_check`]): the owner's rule is that the switch stops
 /// the old agent's work rather than letting it run on a gateway lamp-update
 /// is stopping. Carried as the observation's answer, as the drop's words
-/// are ([`lamp_agent_gateway::DROPPED`]), so the voice's news of a stopped
+/// are ([`pai_agent_gateway::DROPPED`]), so the voice's news of a stopped
 /// task says it; a skill run fails with it.
 pub const SWITCHED: &str =
     "This task ended because the lamp switched to another agent. Please ask again.";
@@ -2060,7 +2059,7 @@ impl Direct {
                 // The gateway dropped under the run (a restart, a crash):
                 // the turns queued behind it end too, with the same "try
                 // again" words, not left waiting for a recovery.
-                if why == lamp_agent_gateway::DROPPED {
+                if why == pai_agent_gateway::DROPPED {
                     for queued in inner.runs.iter_mut().filter(|run| run.queued()) {
                         queued.end = Some(End::Failed(why.clone()));
                     }
@@ -2099,7 +2098,7 @@ impl Direct {
             // The gateway's link no longer knows the run (lost in a
             // restart): the person hears the drop's "try again" words.
             Err(Error::UnknownRun(_)) => {
-                Some((End::Failed(lamp_agent_gateway::DROPPED.into()), None))
+                Some((End::Failed(pai_agent_gateway::DROPPED.into()), None))
             }
             Err(error) => Some((End::Failed(error.to_string()), None)),
         };
@@ -3291,7 +3290,7 @@ fn scrub(line: &str) -> String {
             !(word.contains('/')
                 || word.contains('\\')
                 || word.starts_with('~')
-                || crate::progress::signs_in(word).contains(&lamp_msgs::Sign::Done))
+                || crate::progress::signs_in(word).contains(&pai_msgs::Sign::Done))
         })
         .collect::<Vec<_>>()
         .join(" ")
@@ -3406,7 +3405,7 @@ fn observation_of_run(run: &Run) -> Observation {
         // A drop's failure carries the person's "try again" words as its
         // last words: the voice's news of a stopped task says them, in the
         // person's language. An agent switch's end is told the same way.
-        Some(End::Failed(why)) if why == lamp_agent_gateway::DROPPED || why == SWITCHED => {
+        Some(End::Failed(why)) if why == pai_agent_gateway::DROPPED || why == SWITCHED => {
             (why.clone(), false)
         }
         // Stopped by the person: the code the store and the voice read.

@@ -10,7 +10,7 @@
 //! the observation pass at all ([`observes`]): the room's would keep a
 //! guest's news worded without a pronoun (reviewer-three's P2 on #3450).
 //! Off, all three are what they were.
-use lamp_gemini::ToolCall;
+use pai_gemini::ToolCall;
 use serde_json::{Value, json};
 
 /// Only the exact value `on`; off unless set.

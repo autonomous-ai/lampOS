@@ -1455,10 +1455,10 @@ mod tests {
         let root = std::path::PathBuf::from("/tmp").join(format!("lvb-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let taken = lamp_bus::Bus::new(&root).unwrap().subscribe_typed(
-            lamp_msgs::NameHeard::STEP_TOPIC,
+        let taken = pai_bus::Bus::new(&root).unwrap().subscribe_typed(
+            pai_msgs::NameHeard::STEP_TOPIC,
             SUBSCRIBER,
-            lamp_msgs::NameHeard::TYPE,
+            pai_msgs::NameHeard::TYPE,
         );
         let taken = taken.map(|_| ()).map_err(|why| why.to_string());
         let _ = std::fs::remove_dir_all(&root);

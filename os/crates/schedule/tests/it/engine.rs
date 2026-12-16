@@ -1,5 +1,5 @@
-use lamp_msgs::{ClockStamp, ScheduleDue};
-use lamp_schedule::{
+use pai_msgs::{ClockStamp, ScheduleDue};
+use pai_schedule::{
     engine::{Engine, MAX_ITEMS, Persistence},
     protocol::{Asker, Guard, MAX_REPLY_BYTES, Request},
     time::{ClockSample, When},
@@ -165,7 +165,7 @@ fn a_timer_due_while_an_update_restarts_the_lamp_is_kept_and_said_late_after() {
     let notice = due(&e, &back).oldest.expect("still pending");
     assert!(notice.late);
     assert_eq!(notice.late_by_ms, Some(60_000));
-    assert!(notice.late_by_ms.unwrap() < lamp_schedule::engine::TIMER_TOO_LATE_MS);
+    assert!(notice.late_by_ms.unwrap() < pai_schedule::engine::TIMER_TOO_LATE_MS);
 }
 #[test]
 fn exact_due_time_is_pending_without_lateness() {
@@ -884,7 +884,7 @@ fn maximum_text_and_repeat_metadata_fit_a_whole_list_reply() {
             guard: g,
             text: "\"".repeat(300),
             when: When::Weekly {
-                weekday: lamp_schedule::time::Weekday::Monday,
+                weekday: pai_schedule::time::Weekday::Monday,
                 time: "09:00".into(),
                 zone: Some("America/Argentina/ComodRivadavia".into()),
             },
@@ -1004,8 +1004,8 @@ fn point(root: &std::path::Path, name: &str) {
 fn with_the_system_zone_a_new_reminder_follows_a_re_setup_and_an_old_one_keeps_its_own() {
     let root = tempfile::tempdir().unwrap();
     point(root.path(), "Asia/Ho_Chi_Minh");
-    let system = lamp_local_time::LocalTime::System(
-        lamp_local_time::SystemZone::open(
+    let system = pai_local_time::LocalTime::System(
+        pai_local_time::SystemZone::open(
             root.path().join("localtime"),
             root.path().join("timezone"),
         )
@@ -1042,10 +1042,10 @@ fn with_the_system_zone_a_new_reminder_follows_a_re_setup_and_an_old_one_keeps_i
 }
 
 /// A system zone pointed at `name` in a folder of its own.
-fn system_at(root: &std::path::Path, name: &str) -> lamp_local_time::LocalTime {
+fn system_at(root: &std::path::Path, name: &str) -> pai_local_time::LocalTime {
     point(root, name);
-    lamp_local_time::LocalTime::System(
-        lamp_local_time::SystemZone::open(root.join("localtime"), root.join("timezone")).unwrap(),
+    pai_local_time::LocalTime::System(
+        pai_local_time::SystemZone::open(root.join("localtime"), root.join("timezone")).unwrap(),
     )
 }
 
@@ -1196,7 +1196,7 @@ fn with_no_known_zone_or_offset_a_clock_time_is_refused_and_minutes_still_work()
                 zone: None,
             },
             When::Weekly {
-                weekday: lamp_schedule::time::Weekday::Monday,
+                weekday: pai_schedule::time::Weekday::Monday,
                 time: "07:00".into(),
                 zone: None,
             },
@@ -1240,8 +1240,8 @@ fn with_no_known_zone_or_offset_a_clock_time_is_refused_and_minutes_still_work()
         jiff_tzdb::get("Asia/Ho_Chi_Minh").unwrap().1,
     )
     .unwrap();
-    let nameless = lamp_local_time::LocalTime::System(
-        lamp_local_time::SystemZone::open(
+    let nameless = pai_local_time::LocalTime::System(
+        pai_local_time::SystemZone::open(
             root.path().join("localtime"),
             root.path().join("timezone"),
         )
@@ -1907,7 +1907,7 @@ fn four_late_reminders_said_are_kept_as_said_and_wait_for_an_answer() {
     for one in said {
         assert_eq!(one["waiting_for_answer"], true, "{one}");
         assert_eq!(one["on_time"], false);
-        assert!(one["late_by_ms"].as_u64().unwrap() > lamp_schedule::engine::SAID_LATE_MS);
+        assert!(one["late_by_ms"].as_u64().unwrap() > pai_schedule::engine::SAID_LATE_MS);
         assert!(one["said_local"].as_str().is_some() && one["said_day"].as_str().is_some());
     }
     // They survive a restart.
@@ -2083,7 +2083,7 @@ fn the_said_record_keeps_the_last_twenty_and_none_past_a_week() {
     }
     let at = now(30 * 60_000);
     let kept = said(&mut e, &at, None);
-    assert_eq!(kept.len(), lamp_schedule::engine::SAID_KEPT);
+    assert_eq!(kept.len(), pai_schedule::engine::SAID_KEPT);
     assert_eq!(kept[0]["text"], "Timer 24");
     assert_eq!(kept[19]["text"], "Timer 5");
     // A plain list, the app's, is as it was: no said record.
@@ -2172,7 +2172,7 @@ fn list_set_says_when_each_was_set_to_the_millisecond() {
 // #5258, #5219: a reminder or timer too late to mean anything is dropped,
 // never said, and the store keeps it as dropped late.
 
-use lamp_schedule::engine::{REMINDER_TOO_LATE_MS, TIMER_TOO_LATE_MS};
+use pai_schedule::engine::{REMINDER_TOO_LATE_MS, TIMER_TOO_LATE_MS};
 
 /// The store's record of those dropped too late, as written.
 fn dropped_late(disk: &Disk) -> Vec<Value> {
@@ -2384,7 +2384,7 @@ fn nothing_is_dropped_on_a_clock_not_yet_trusted() {
 /// its last read before the cut-off; reads after it don't renew that.
 #[test]
 fn a_timer_offered_before_its_cut_off_and_acked_after_it_is_kept_as_said() {
-    use lamp_schedule::engine::OFFERED_HOLD_MS;
+    use pai_schedule::engine::OFFERED_HOLD_MS;
     let disk = Disk::default();
     let mut e = open(disk.clone(), &now(0));
     set(&mut e, &now(0), 60);
@@ -2433,7 +2433,7 @@ fn snooze_said(
     id: u64,
     delivery: u64,
     asker: Option<Asker>,
-) -> Result<Value, lamp_schedule::engine::Error> {
+) -> Result<Value, pai_schedule::engine::Error> {
     engine.answer(
         Request::Snooze {
             guard: guard(engine),
@@ -2448,7 +2448,7 @@ fn snooze_said(
 
 #[test]
 fn a_one_time_reminder_just_said_is_snoozed_again_within_its_window_across_a_restart() {
-    use lamp_schedule::engine::SAID_SNOOZABLE_MS;
+    use pai_schedule::engine::SAID_SNOOZABLE_MS;
     let disk = Disk::default();
     let mut e = open(disk.clone(), &now(0));
     let id = set(&mut e, &now(0), 60)["id"].as_u64().unwrap();
@@ -2478,7 +2478,7 @@ fn a_one_time_reminder_just_said_is_snoozed_again_within_its_window_across_a_res
 
 #[test]
 fn a_one_time_reminder_said_longer_ago_than_its_window_is_never_snoozed_or_cancelled() {
-    use lamp_schedule::engine::SAID_SNOOZABLE_MS;
+    use pai_schedule::engine::SAID_SNOOZABLE_MS;
     let disk = Disk::default();
     let mut e = open(disk.clone(), &now(0));
     let id = set(&mut e, &now(0), 60)["id"].as_u64().unwrap();

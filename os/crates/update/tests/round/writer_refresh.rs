@@ -2,7 +2,7 @@
 //! round looks at a build (#3689 item 1): asked under the round's lock, and
 //! done by the writer's one-shot unit.
 use super::*;
-use lamp_update::{fixed_copy, writer_swap, writer_unit};
+use pai_update::{fixed_copy, writer_swap, writer_unit};
 
 const BACK: &str = "/usr/local/lib/lampos/lamp-update-back";
 const PREV: &str = "/usr/local/lib/lampos/lamp-update-back.prev";
@@ -20,7 +20,7 @@ fn lamp() -> Lamp {
             &root,
             &records,
             b"lamp-update 1",
-            &lamp_update::records::unix_ms,
+            &pai_update::records::unix_ms,
             &mut |path: &Path| Ok(fixed_copy::answer(&sha256_hex(&fs::read(path).unwrap()))),
         )
         .map(|_| ())
@@ -248,7 +248,7 @@ fn a_new_writer_whose_first_apply_fails_is_put_back_after_that_apply() {
             &root,
             &records,
             b"lamp-update 1",
-            &lamp_update::records::unix_ms,
+            &pai_update::records::unix_ms,
             &mut |path: &Path| Ok(fixed_copy::answer(&sha256_hex(&fs::read(path).unwrap()))),
         )
         .map(|_| ())
@@ -394,7 +394,7 @@ fn far_jump_from(updater: u64) {
             &root,
             &records,
             b"lamp-update 10",
-            &lamp_update::records::unix_ms,
+            &pai_update::records::unix_ms,
             &mut |path: &Path| Ok(fixed_copy::answer(&sha256_hex(&fs::read(path).unwrap()))),
         )
         .map(|_| ())
@@ -430,13 +430,13 @@ fn older_sdk() -> Lamp {
     writer_swap::note_back(&lamp.records(), b"lamp-update 1", done.at_unix_ms + 1).unwrap();
     lamp.round();
     assert!(!writer_swap::unproven(&lamp.root, &lamp.records()));
-    assert!(lamp_update::sdk_tree::present(&lamp.root));
+    assert!(pai_update::sdk_tree::present(&lamp.root));
     fs::write(
         lamp.root.join(SDK_CLIENT.trim_start_matches('/')),
         "class Lamp: pass\n",
     )
     .unwrap();
-    assert!(!lamp_update::sdk_tree::present(&lamp.root));
+    assert!(!pai_update::sdk_tree::present(&lamp.root));
     lamp.systemd.calls.borrow_mut().clear();
     lamp.said.clear();
     lamp
@@ -451,7 +451,7 @@ fn a_round_puts_this_builds_sdk_over_an_older_one_and_a_second_round_changes_not
     let done_before = lamp.read("/var/lib/lampos-update/writer-refresh.done");
     lamp.round();
     assert!(started_writer(&lamp), "{:?}", lamp.calls());
-    assert!(lamp_update::sdk_tree::present(&lamp.root));
+    assert!(pai_update::sdk_tree::present(&lamp.root));
     assert!(lamp.read(SDK_CLIENT).contains("def connect_app"));
     assert!(
         lamp.said.iter().any(|line| line
@@ -482,17 +482,17 @@ fn a_lamp_with_no_hermes_gets_the_builds_sdk_too() {
     fs::remove_dir_all(lamp.root.join("usr/local/lib/lampos/sdk-python")).unwrap();
     lamp.round();
     assert!(started_writer(&lamp), "{:?}", lamp.calls());
-    assert!(lamp_update::sdk_tree::present(&lamp.root));
+    assert!(pai_update::sdk_tree::present(&lamp.root));
 }
 
 /// A writer's refresh lands the build's SDK in the same run, so a newer build's SDK comes with its writer.
 #[test]
 fn a_writer_refreshed_brings_the_builds_sdk_with_it() {
     let mut lamp = lamp();
-    assert!(!lamp_update::sdk_tree::present(&lamp.root));
+    assert!(!pai_update::sdk_tree::present(&lamp.root));
     lamp.round();
     assert_eq!(lamp.read(BACK), "lamp-update 1");
-    assert!(lamp_update::sdk_tree::present(&lamp.root));
+    assert!(pai_update::sdk_tree::present(&lamp.root));
 }
 
 /// A unit that cannot run leaves the older SDK and the writer as they are, says so, and takes its request
@@ -502,7 +502,7 @@ fn an_sdk_the_unit_cannot_write_is_said_and_its_request_taken_back() {
     let mut lamp = older_sdk();
     lamp.systemd.writer = None;
     lamp.round();
-    assert!(!lamp_update::sdk_tree::present(&lamp.root));
+    assert!(!pai_update::sdk_tree::present(&lamp.root));
     assert!(!lamp.exists("/var/lib/lampos-update/writer-refresh.request"));
     assert!(
         lamp.said

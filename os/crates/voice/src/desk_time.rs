@@ -3,7 +3,7 @@
 //! break?". One function the model calls with no arguments, declared only
 //! with `LAMP_DESK_TIME=on` in the voice's unit; never a skill. lamp-skills
 //! reads the same switch to put the sitting in the wellbeing nudges' notes
-//! (`lamp_skills::SITTING_SLOT`), so the follow-up to a nudge agrees with it.
+//! (`pai_skills::SITTING_SLOT`), so the follow-up to a nudge agrees with it.
 //!
 //! It reads `room/activity`'s `sitting_s`: the current sitting as the eyes
 //! measure it for the nudges (lamp-eyes' `LAMP_ACTIVITY`), the same message
@@ -25,8 +25,8 @@
 //!   other's, and it is never about another person;
 //! - the minutes rounded and the clock time it began, never the eyes' state
 //!   label.
-use lamp_gemini::Tool;
-use lamp_msgs::{Activity, RoomActivity};
+use pai_gemini::Tool;
+use pai_msgs::{Activity, RoomActivity};
 use serde_json::{Value, json};
 
 /// `on` for the function to be declared. Anything else: never.
@@ -81,7 +81,7 @@ pub fn told_now(heard: bool) -> Value {
     if !heard {
         return told(false, None, None, 0, None);
     }
-    let bus = lamp_bus::Bus::from_environment().ok();
+    let bus = pai_bus::Bus::from_environment().ok();
     let read = bus.as_ref().and_then(|bus| {
         bus.latest(RoomActivity::TOPIC)
             .ok()

@@ -18,7 +18,7 @@
 //! runs `lamp-update harness-install` ([`install_now`]).
 //!
 //! What the app reads is [`RECORD`] in lamp-update's records, said on
-//! `update/status` as `harness` ([`lamp_msgs::HarnessInstall`]), which
+//! `update/status` as `harness` ([`pai_msgs::HarnessInstall`]), which
 //! lamp-cloud's `update.status` answers. A failed try is tried again after
 //! the next round, which the app's `update.check` starts at once; one that
 //! would only fail the same way (`installer`, `no_user`) waits
@@ -56,7 +56,7 @@ use crate::{
     records::write_whole,
     world::Systemd,
 };
-use lamp_msgs::HarnessInstall;
+use pai_msgs::HarnessInstall;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

@@ -181,7 +181,7 @@ pub fn handed_over(
     if !on() {
         return Handed::Off;
     }
-    let Some(person) = person.filter(|person| lamp_msgs::known::is_person_id(person)) else {
+    let Some(person) = person.filter(|person| pai_msgs::known::is_person_id(person)) else {
         eprintln!(
             "lamp-voice: task {id} handed over with no known person's yes: no linked record (LAMP_SERVICE_RECORDS_TASKS)"
         );

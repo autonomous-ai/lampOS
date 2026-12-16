@@ -147,7 +147,7 @@ impl TouchPinsConfig {
                     .into(),
             );
         }
-        if self.head_pads.len() > lamp_msgs::CONTROL_MAX_HEAD_PADS {
+        if self.head_pads.len() > pai_msgs::CONTROL_MAX_HEAD_PADS {
             return Err("more head pads than the controls take".into());
         }
         let mut names = BTreeSet::new();
@@ -281,7 +281,7 @@ impl TouchPinsConfig {
                     .map(|level| level.active)
                     .ok_or_else(|| {
                         InputError::new(
-                            lamp_msgs::ControlFault::Missing,
+                            pai_msgs::ControlFault::Missing,
                             "configured GPIO absent from acquisition",
                         )
                     })
@@ -291,7 +291,7 @@ impl TouchPinsConfig {
         let expected = self.buttons.len() + usize::from(self.reset.is_some());
         if observation.buttons.len() != expected || observation.base_mask.is_some() {
             return Err(InputError::new(
-                lamp_msgs::ControlFault::Invalid,
+                pai_msgs::ControlFault::Invalid,
                 "GPIO observation has unexpected inputs",
             ));
         }
@@ -402,7 +402,7 @@ impl HeadLines {
     /// the lines; a warning when none does, or none could be told, or a pad
     /// has read touched since the head was first read and is left out
     /// (`left_out`, its lines; [`crate::touch::TouchEngine::head_left_out`]).
-    pub fn health(&self, left_out: &[u32]) -> lamp_msgs::Diagnostic {
+    pub fn health(&self, left_out: &[u32]) -> pai_msgs::Diagnostic {
         let mut message = self.said();
         if !left_out.is_empty() {
             // Since the head's lines were first read: Controls' start, or the
@@ -413,11 +413,11 @@ impl HeadLines {
             );
         }
         let level = if self.wired.is_empty() || !left_out.is_empty() {
-            lamp_msgs::Level::Warn
+            pai_msgs::Level::Warn
         } else {
-            lamp_msgs::Level::Ok
+            pai_msgs::Level::Ok
         };
-        lamp_msgs::Diagnostic::new(level, HEAD_ITEM, &message)
+        pai_msgs::Diagnostic::new(level, HEAD_ITEM, &message)
             .with("wired", list(&self.wired, ","))
             .with("bare", list(&self.bare, ","))
             .with("unprobed", list(&self.unprobed, ","))
@@ -455,7 +455,7 @@ pub struct FailedGpio(Option<InputError>);
 impl FailedGpio {
     pub fn new(message: impl Into<String>) -> Self {
         Self(Some(InputError::new(
-            lamp_msgs::ControlFault::Missing,
+            pai_msgs::ControlFault::Missing,
             message,
         )))
     }

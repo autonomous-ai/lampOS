@@ -6,7 +6,7 @@
 //! neither their sight file nor their full look's file for a look.
 //!
 //! As the lamp says it will look, [`TopicLook::ask`] starts the wait for
-//! the head ([`lamp_msgs::head_settle`], the eyes' own rule, read from
+//! the head ([`pai_msgs::head_settle`], the eyes' own rule, read from
 //! `body/joint_states` with every frame that comes, 25 a second at the
 //! camera's one rate, and every 50 ms without one), and the first
 //! `camera/image` frame captured after the head settled is the look's
@@ -23,7 +23,7 @@
 //! The voice subscribes to `camera/image` (as
 //! [`ImageRef::LOOK_SUBSCRIBER`]) only while a look waits for its frame:
 //! the eyes then keep their camera as it is, as they did while their own
-//! still was asked for (`lamp_eyes::full_look::look_listens`). The first
+//! still was asked for (`pai_eyes::full_look::look_listens`). The first
 //! frame comes within about 200 ms of the ask (the eyes find a new
 //! subscriber at their next rescan, and the subscription reads the topic's
 //! kept frame meanwhile), well within the "Let me look." said meanwhile.
@@ -68,8 +68,8 @@
 //! root, so its whole unit, its workers included, can read every frame the
 //! eyes write while the camera is open; only this thread reads one, and it
 //! subscribes only while a look waits.
-use lamp_bus::{Bus, Header, Now, StampClock, Subscriber};
-use lamp_msgs::{
+use pai_bus::{Bus, Header, Now, StampClock, Subscriber};
+use pai_msgs::{
     ImageRef, JointState,
     head_settle::{self, Head, Wanted},
 };
@@ -95,7 +95,7 @@ use zune_jpeg::{
 /// look's still (`--eyes-look PATH --eyes-look-full`).
 pub const STILL_FILE: &str = "/run/lampos-voice/look.jpg";
 /// The one file a `camera/image` message may name for the voice to read:
-/// the eyes' (`lamp_eyes::camera_image::PATH`, which a test holds this
+/// the eyes' (`pai_eyes::camera_image::PATH`, which a test holds this
 /// to), in a folder of its own since #10303. Every product unit that runs
 /// as a part hides that folder (`InaccessiblePaths=`, as `lampos` or
 /// `lampos-memory`) but the three that read the camera: the eyes', which
@@ -106,7 +106,7 @@ pub const STILL_FILE: &str = "/run/lampos-voice/look.jpg";
 pub const EYES_IMAGE: &str = "/run/lampos-eyes-image/camera.jpg";
 
 /// The folder that stands for `/run` on a simulated lamp, read in a
-/// `sim-paths` build only (lamp-sim names it, `lamp_sim::eyes::RUN`): a
+/// `sim-paths` build only (lamp-sim names it, `pai_sim::eyes::RUN`): a
 /// laptop has no `/run`, and the virtual lamp's container runs the voice as
 /// a user who can't make `/run/lampos-voice`. [`STILL_FILE`] and
 /// [`EYES_IMAGE`] are then that folder's `lampos-voice/look.jpg` and
@@ -215,7 +215,7 @@ fn say_sim_run() {
     }
 }
 
-/// The eyes' name on the bus (`lamp_eyes::bus_out::SOURCE`).
+/// The eyes' name on the bus (`pai_eyes::bus_out::SOURCE`).
 pub const EYES_SOURCE: &str = "eyes";
 /// A frame captured longer ago than this when it is handled is stale.
 pub const FRESH: Duration = Duration::from_secs(1);
@@ -223,13 +223,13 @@ pub const FRESH: Duration = Duration::from_secs(1);
 /// takes it for (`sight::FULL_FRESH`), as the eyes keep theirs.
 pub const KEPT: Duration = crate::sight::FULL_FRESH;
 /// The most bytes of the still with its id: what a full look's still may be
-/// (`lamp_gemini::MAX_LOOK_IMAGE_BYTES`, 184 KiB).
-pub const MOST_BYTES: usize = lamp_gemini::MAX_LOOK_IMAGE_BYTES;
+/// (`pai_gemini::MAX_LOOK_IMAGE_BYTES`, 184 KiB).
+pub const MOST_BYTES: usize = pai_gemini::MAX_LOOK_IMAGE_BYTES;
 /// What the id adds to a frame, at most.
 pub const TAG_BYTES: usize = 64;
 /// The most bytes of a frame read, before it is shrunk to fit: any the
-/// camera can give (`lamp_camera::MAX_FRAME_BYTES`).
-pub const MOST_READ: usize = lamp_camera::MAX_FRAME_BYTES;
+/// camera can give (`pai_camera::MAX_FRAME_BYTES`).
+pub const MOST_READ: usize = pai_camera::MAX_FRAME_BYTES;
 /// How much later than its message's wall time (`at_unix_ms`, whole
 /// milliseconds) a frame's file may have been written: that millisecond's
 /// rest. The eyes write the file, rename it into place and only then say
@@ -252,7 +252,7 @@ const WAIT: Duration = Duration::from_millis(50);
 /// time is looked at this often.
 const IDLE: Duration = Duration::from_millis(250);
 /// The qualities a frame too large is encoded at, best first, as the eyes
-/// make a still (`lamp_eyes::full_look`).
+/// make a still (`pai_eyes::full_look`).
 const QUALITIES: [u8; 4] = [85, 75, 65, 50];
 /// The largest side a frame is decoded at.
 const MOST_SIDE: usize = 4_096;
@@ -299,7 +299,7 @@ pub fn jpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// Whether `jpeg` begins with a start of image and ends with an end of
-/// image, as every frame the eyes keep does (`lamp_eyes::kept::whole_jpeg`).
+/// image, as every frame the eyes keep does (`pai_eyes::kept::whole_jpeg`).
 pub fn whole_jpeg(jpeg: &[u8]) -> bool {
     jpeg.len() >= 4 && jpeg.starts_with(&[0xff, 0xd8]) && jpeg.ends_with(&[0xff, 0xd9])
 }
@@ -307,7 +307,7 @@ pub fn whole_jpeg(jpeg: &[u8]) -> bool {
 /// The frame as it is when it fits in `most` bytes; otherwise decoded,
 /// encoded again at the best of [`QUALITIES`] that fits, and shrunk by a
 /// quarter at a time until one does, as the eyes make a still fit
-/// (`lamp_eyes::full_look::encode_within`). Its width and height with it.
+/// (`pai_eyes::full_look::encode_within`). Its width and height with it.
 pub fn fit(frame: &[u8], most: usize) -> Result<(Vec<u8>, (u32, u32)), String> {
     let size = jpeg_size(frame).ok_or("a frame with no size")?;
     if frame.len() <= most {
@@ -363,7 +363,7 @@ fn encode(rgb: &[u8], (across, down): (usize, usize), quality: u8) -> Result<Vec
 
 /// Red, green and blue bytes shrunk so that the longer side is at most
 /// `longest`, each pixel the average of those it covers, as the eyes shrink
-/// a still (`lamp_eyes::full_look::shrink`). Never enlarged.
+/// a still (`pai_eyes::full_look::shrink`). Never enlarged.
 fn shrink(
     rgb: &[u8],
     (width, height): (usize, usize),
@@ -904,7 +904,7 @@ impl TopicLook {
     /// The lamp said it will look: [`Keeper::ask`], and the thread woken.
     pub fn ask(&self, id: u64) {
         if let Ok(mut keeper) = self.shared.0.lock() {
-            keeper.ask(id, lamp_ipc::monotonic_us());
+            keeper.ask(id, pai_ipc::monotonic_us());
         }
         self.shared.1.notify_one();
     }
@@ -912,7 +912,7 @@ impl TopicLook {
     /// The camera's permission as the eyes are told it: [`Keeper::permit`].
     pub fn permit(&self, allowed: bool) {
         if let Ok(mut keeper) = self.shared.0.lock() {
-            keeper.permit(allowed, lamp_ipc::monotonic_us());
+            keeper.permit(allowed, pai_ipc::monotonic_us());
         }
     }
 }
@@ -946,11 +946,11 @@ fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
             // The subscription goes with the look: the eyes may reopen
             // their camera again.
             images = None;
-            held.tick(lamp_ipc::monotonic_us());
+            held.tick(pai_ipc::monotonic_us());
             let Ok((mut held, _)) = woken.wait_timeout(held, IDLE) else {
                 return;
             };
-            held.tick(lamp_ipc::monotonic_us());
+            held.tick(pai_ipc::monotonic_us());
             continue;
         }
         drop(held);
@@ -992,7 +992,7 @@ fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
         let Ok(mut held) = keeper.lock() else {
             return;
         };
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         held.body(head, now_us);
         let taken = image.as_ref().map(|(message, image)| {
             let said = Said {
@@ -1011,13 +1011,13 @@ fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
             };
             match fitted {
                 Ok(taken) => {
-                    held.keep(taken, lamp_ipc::monotonic_us(), unix_us());
+                    held.keep(taken, pai_ipc::monotonic_us(), unix_us());
                 }
                 Err(why) => {
                     held.refuse(why);
                 }
             }
-            held.tick(lamp_ipc::monotonic_us());
+            held.tick(pai_ipc::monotonic_us());
             continue;
         }
         held.tick(now_us);
@@ -1031,8 +1031,8 @@ fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
 fn head_now(bus: &Bus) -> Head {
     let now = Now {
         unix_ms: head_settle::unix_ms(),
-        monotonic_us: lamp_ipc::monotonic_us(),
-        boot_id: lamp_bus::kernel_boot_id(),
+        monotonic_us: pai_ipc::monotonic_us(),
+        boot_id: pai_bus::kernel_boot_id(),
     };
     bus.latest(JointState::TOPIC)
         .ok()

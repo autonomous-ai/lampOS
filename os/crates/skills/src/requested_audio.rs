@@ -13,7 +13,7 @@
 //! A lease adds at most 500 ms to that detection bound. Voice independently
 //! checks the offer's digest against the immutable bytes it will dispatch.
 use crate::{Call, Skill, Step, package};
-use lamp_msgs::{
+use pai_msgs::{
     REQUESTED_AUDIO_LEASE_US, REQUESTED_AUDIO_PLAY_US, REQUESTED_AUDIO_START_US,
     RequestedAudioContext, RequestedAudioLease, RequestedAudioOffer, RequestedAudioOperation,
     RequestedAudioPhase,
@@ -362,7 +362,7 @@ impl Asset {
         let bytes = files.get(relative).ok_or("requested audio asset missing")?;
         let root = fs::canonicalize(root).map_err(|_| "audio skill folder missing")?;
         let path = root.join(relative);
-        let sound = lamp_voice::requested_audio::read_sound(&path)?;
+        let sound = pai_voice::requested_audio::read_sound(&path)?;
         if sound.sha256 != audio_hash(bytes) {
             return Err("requested audio changed while loading".into());
         }
@@ -395,7 +395,7 @@ impl Asset {
         let mut recording = plain_file(
             &root,
             relative,
-            lamp_voice::requested_audio::MOST_BYTES,
+            pai_voice::requested_audio::MOST_BYTES,
             FileRole::Recording,
         )?;
         let mut read = 0;
@@ -473,7 +473,7 @@ impl Asset {
         let mut recording = plain_file_with(
             &self.root,
             &self.relative,
-            lamp_voice::requested_audio::MOST_BYTES,
+            pai_voice::requested_audio::MOST_BYTES,
             FileRole::Recording,
             stamp_of,
         )?;

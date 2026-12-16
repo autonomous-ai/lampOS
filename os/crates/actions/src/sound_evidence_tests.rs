@@ -1,7 +1,7 @@
 //! Real Unix bus observations from the sole mixer owner. No device required.
 use super::*;
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::{ActionCapability, ActionDone, ActionDoneV2, ActionServer};
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{ActionCapability, ActionDone, ActionDoneV2, ActionServer};
 
 #[derive(Default)]
 struct MeasuredMixer {
@@ -101,7 +101,7 @@ impl Rig {
         assert_eq!(effect.effect_kind, ActionEffectKind::Volume);
         assert_eq!(
             effect.speech_context,
-            lamp_msgs::ActionSpeechContext::Unknown
+            pai_msgs::ActionSpeechContext::Unknown
         );
         effect
     }
@@ -472,9 +472,9 @@ fn source_coverage_tracks_actual_reader_loss_and_recovery() {
     let bus = Bus::new(rig._root.path()).unwrap();
     let mut coverage = bus
         .subscribe_typed(
-            lamp_msgs::ActionCoverage::TOPIC,
+            pai_msgs::ActionCoverage::TOPIC,
             "c",
-            lamp_msgs::ActionCoverage::TYPE,
+            pai_msgs::ActionCoverage::TYPE,
         )
         .unwrap();
     let await_state = |input: &mut Subscriber, known: bool| {
@@ -484,7 +484,7 @@ fn source_coverage_tracks_actual_reader_loss_and_recovery() {
                 .recv(deadline.saturating_duration_since(Instant::now()))
                 .unwrap()
                 .expect("coverage heartbeat");
-            let sample = lamp_msgs::ActionCoverage::from_message(&wire).unwrap();
+            let sample = pai_msgs::ActionCoverage::from_message(&wire).unwrap();
             if sample.source_known == known {
                 return sample;
             }

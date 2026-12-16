@@ -176,9 +176,9 @@ room, cabinet, posture, or actuator safety is claimed by host tests.
 
 The only added dependency is the sibling standalone Rust crate `lamp-turn-owner`.
 There is no Python/Go runtime, new external crate, driver I/O in tests, or network
-dependency. Validation commands are `cargo fmt -p lamp-body -- --check`,
-`cargo test --locked --offline -p lamp-body`, and
-`cargo clippy --locked --offline -p lamp-body --all-targets -- -D warnings`.
+dependency. Validation commands are `cargo fmt -p pai-body -- --check`,
+`cargo test --locked --offline -p pai-body`, and
+`cargo clippy --locked --offline -p pai-body --all-targets -- -D warnings`.
 
 ## Opt-in Linux writer boundary
 

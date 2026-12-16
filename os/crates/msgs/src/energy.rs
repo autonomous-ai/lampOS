@@ -2,7 +2,7 @@
 //! `docs/chosen-voice.md`, "Energy"): one level kept with the character
 //! words, said by `lamp-cloud` for the body. Level 1 is the lamp as it
 //! always moved.
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

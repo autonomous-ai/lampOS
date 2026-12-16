@@ -1,5 +1,5 @@
 //! Isolated benchmark copies live only in this development executable.
-use lamp_memory_tiers::{Error, Result, Store};
+use pai_memory_tiers::{Error, Result, Store};
 use rusqlite::{Connection, OpenFlags, backup};
 use std::{fs::OpenOptions, io::Write, path::Path};
 

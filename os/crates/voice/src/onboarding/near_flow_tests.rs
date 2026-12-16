@@ -4,7 +4,7 @@ use super::near::{
     SENTENCE_FIRST, SENTENCE_LOUDER, Seen, words_cover,
 };
 use super::*;
-use lamp_msgs::{NameHeard, RoomSound};
+use pai_msgs::{NameHeard, RoomSound};
 use std::cell::Cell;
 use std::sync::{
     Arc,
@@ -31,7 +31,7 @@ fn set_clock(ms: u64) {
 fn an_exhausted_legacy_name_part_finishes_before_the_next_prompt_cooldown() {
     let store = Store::new(None);
     let mut walk = store.cycle(S);
-    walk.desired.near_call_prompts = lamp_near_call::MOST_PROMPTS as u8;
+    walk.desired.near_call_prompts = pai_near_call::MOST_PROMPTS as u8;
     walk.save();
     walk.drain_storage_for_test(S);
     walk.near.retry_after_us = 2 * S;
@@ -172,7 +172,7 @@ fn offer(walk: &mut Onboarding, now: u64) -> u64 {
     }
     let pending = walk.pending();
     let invitation = &pending.invitations[0];
-    assert_eq!(invitation.step, lamp_msgs::OnboardingStep::HowYouSound);
+    assert_eq!(invitation.step, pai_msgs::OnboardingStep::HowYouSound);
     assert!(invitation.ready, "{pending:?}");
     invitation.invitation
 }
@@ -333,7 +333,7 @@ fn three_calls_from_the_seat_keep_a_bar_and_only_they_mark_the_step_done() {
     assert_eq!(outcome(&walk), None, "nothing done before the bar is kept");
     assert_eq!(settle(&mut walk, 60 * S), [NEAR_DONE]);
     assert_eq!(named(&walk), Some(Outcome::Done));
-    assert_eq!(lamp_near_call::read(&store.near_file()), Some(19.4));
+    assert_eq!(pai_near_call::read(&store.near_file()), Some(19.4));
     use std::os::unix::fs::PermissionsExt;
     let mode = std::fs::metadata(store.near_file())
         .unwrap()
@@ -416,10 +416,10 @@ fn a_call_heard_only_by_text_counts_with_its_rise_and_says_so() {
     assert_eq!(judged["rise_db"].as_f64().unwrap() as f32, 21.0);
     assert_eq!(
         walk.kept().near_call_tries,
-        [lamp_near_call::Try {
+        [pai_near_call::Try {
             rise_db: 21.0,
             score: None,
-            heard_by: lamp_near_call::HeardBy::Text,
+            heard_by: pai_near_call::HeardBy::Text,
         }]
     );
     // A cough, the TV or "Lamp is broken": nothing told, nothing counted.
@@ -627,7 +627,7 @@ fn three_calls_heard_only_by_text_keep_a_bar() {
     }
     assert_eq!(settle(&mut walk, 90 * S), [NEAR_DONE]);
     assert_eq!(named(&walk), Some(Outcome::Done));
-    assert_eq!(lamp_near_call::read(&store.near_file()), Some(19.4));
+    assert_eq!(pai_near_call::read(&store.near_file()), Some(19.4));
 }
 
 #[test]
@@ -1110,7 +1110,7 @@ fn the_step_follows_privacy_that_is_not_available() {
     let pending = walk.pending();
     assert_eq!(
         pending.invitations[0].step,
-        lamp_msgs::OnboardingStep::HowYouSound,
+        pai_msgs::OnboardingStep::HowYouSound,
         "{pending:?}"
     );
 }
@@ -1218,10 +1218,10 @@ fn persisted_samples_are_validated_on_load() {
     let good = || Progress {
         near_call_prompts: 3,
         near_call_tries: vec![
-            lamp_near_call::Try {
+            pai_near_call::Try {
                 rise_db: 22.4,
                 score: Some(0.98),
-                heard_by: lamp_near_call::HeardBy::Name,
+                heard_by: pai_near_call::HeardBy::Name,
             };
             3
         ],
@@ -1229,17 +1229,17 @@ fn persisted_samples_are_validated_on_load() {
     };
     assert!(good().check().is_ok());
     let mut by_text = good();
-    by_text.near_call_tries[1] = lamp_near_call::Try {
+    by_text.near_call_tries[1] = pai_near_call::Try {
         rise_db: 23.0,
         score: None,
-        heard_by: lamp_near_call::HeardBy::Text,
+        heard_by: pai_near_call::HeardBy::Text,
     };
     assert!(by_text.check().is_ok());
     let bad: [fn(&mut Progress); 9] = [
         |p| p.near_call_tries[0].rise_db = f32::NAN,
         // No score is only for a call heard by text (#3923), and text has none.
         |p| p.near_call_tries[0].score = None,
-        |p| p.near_call_tries[0].heard_by = lamp_near_call::HeardBy::Text,
+        |p| p.near_call_tries[0].heard_by = pai_near_call::HeardBy::Text,
         |p| p.near_call_tries[0].rise_db = -1.0,
         |p| p.near_call_tries[0].score = Some(1.2),
         |p| p.near_call_tries[0].score = Some(0.9),
@@ -1320,7 +1320,7 @@ fn too_few_calls_or_too_far_apart_keep_no_file_and_the_default() {
     assert_eq!(named(&walk), Some(Outcome::Failed));
     assert!(!store.near_file().exists());
     assert_eq!(walk.kept().near_call_prompts, 3);
-    assert_eq!(lamp_near_call::read(&store.near_file()), None);
+    assert_eq!(pai_near_call::read(&store.near_file()), None);
     // Three calls more than 10 dB apart: no bar either.
     let store = Store::new(None);
     let mut walk = store.cycle(S);
@@ -1496,7 +1496,7 @@ fn a_held_near_call_write_never_holds_the_loop_and_nothing_is_done_before_it() {
     drop(release);
     assert_eq!(settle(&mut walk, 100 * S), [NEAR_DONE]);
     assert_eq!(named(&walk), Some(Outcome::Done));
-    assert_eq!(lamp_near_call::read(&store.near_file()), Some(19.4));
+    assert_eq!(pai_near_call::read(&store.near_file()), Some(19.4));
 }
 
 // The sentence part (#1803, the first builder's ruling (a)).
@@ -1649,7 +1649,7 @@ fn a_sentence_said_close_with_its_words_covering_it_ends_the_step_done_and_keeps
     assert_eq!(settle(&mut walk, 100 * S), [SENTENCE_DONE]);
     assert_eq!(outcome(&walk), Some(Outcome::Done));
     assert_eq!(walk.kept().sentence_prompts, 1);
-    assert_eq!(lamp_near_call::read(&store.near_file()), Some(19.4));
+    assert_eq!(pai_near_call::read(&store.near_file()), Some(19.4));
     // Only counts are kept: the file has no field for the sentence.
     let kept: Value =
         serde_json::from_slice(&std::fs::read(store.path.join("progress.json")).unwrap()).unwrap();
@@ -1711,7 +1711,7 @@ fn too_quiet_is_coached_a_little_louder_once_and_a_fragment_a_little_closer() {
     assert_eq!(outcome(&walk), Some(Outcome::Failed));
     assert!(walk.pending().invitations.is_empty());
     assert_eq!(walk.kept().sentence_prompts, 2);
-    assert_eq!(lamp_near_call::read(&store.near_file()), Some(19.4));
+    assert_eq!(pai_near_call::read(&store.near_file()), Some(19.4));
 }
 
 /// lamp-52e6, row 10, in an office: the calls from the seat rose 3.9 dB
@@ -1944,7 +1944,7 @@ fn late_lines_skip_redo_and_a_new_cycle_in_the_sentence_part() {
             .any(|row| row["kind"] == "onboarding_sentence_try")
     );
     assert_eq!(outcome(&walk), Some(Outcome::Skipped));
-    assert_eq!(lamp_near_call::read(&store.near_file()), Some(19.4));
+    assert_eq!(pai_near_call::read(&store.near_file()), Some(19.4));
 }
 
 /// Seventh's P2 on #4192: a silent first walk leaves the name part failed in
@@ -2287,7 +2287,7 @@ fn a_heard_call_is_asked_for_again_twice_at_most() {
         walk.pending()
             .invitations
             .iter()
-            .all(|invitation| invitation.attempt > lamp_near_call::MOST_PROMPTS as u64),
+            .all(|invitation| invitation.attempt > pai_near_call::MOST_PROMPTS as u64),
         "no call prompt after the third heard call refused"
     );
 }
@@ -2370,8 +2370,9 @@ fn a_skip_while_teaching_the_call_moves_the_walk_on() {
 fn a_skip_of_the_last_step_still_ends_with_the_closing_line() {
     let store = Store::new(None);
     let mut walk = store.teaching(S);
-    walk.definition =
-        Arc::new(skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap());
+    walk.definition = Arc::new(
+        skill::parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap(),
+    );
     assert_eq!(walk.definition.order.last(), Some(&Step::HowYouSound));
     walk.finish(Step::Touch, Outcome::Done, None, S);
     walk.drain_storage_for_test(S);
@@ -2386,8 +2387,9 @@ fn a_skip_of_the_last_step_still_ends_with_the_closing_line() {
 /// step, taught as shipped.
 fn shipped_last(store: &Store) -> Onboarding {
     let mut walk = store.teaching(S);
-    walk.definition =
-        Arc::new(skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap());
+    walk.definition = Arc::new(
+        skill::parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap(),
+    );
     assert_eq!(walk.definition.order.last(), Some(&Step::HowYouSound));
     walk.finish(Step::Touch, Outcome::Done, None, S);
     walk.drain_storage_for_test(S);
@@ -2424,8 +2426,9 @@ fn a_walk_ending_on_how_you_sound_done_says_the_closing_after_its_line() {
 fn a_walk_without_how_you_sound_ends_with_the_closing_after_touch() {
     let store = Store::new(None);
     let mut walk = store.teaching(S);
-    walk.definition =
-        Arc::new(skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap());
+    walk.definition = Arc::new(
+        skill::parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap(),
+    );
     walk.set_near_available(false);
     walk.desired.owner = Some("Walter".into());
     walk.finish(Step::Touch, Outcome::Done, None, S);
@@ -2641,7 +2644,7 @@ fn v2_three_complete_misses_finish_later_without_resetting_the_budget() {
             walk.pending()
                 .invitations
                 .iter()
-                .all(|i| i.step != lamp_msgs::OnboardingStep::HowYouSound)
+                .all(|i| i.step != pai_msgs::OnboardingStep::HowYouSound)
         );
     }
     assert_eq!(walk.kept().near_call_prompts, 3);

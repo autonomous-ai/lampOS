@@ -1,10 +1,10 @@
-use lamp_ipc::monotonic_us;
-use lamp_ring::{EncodedFrame, FrameSink};
-use lamp_turn_owner::{
+use pai_ipc::monotonic_us;
+use pai_ring::{EncodedFrame, FrameSink};
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, OutputKind,
     Permission, TurnOwner,
 };
-use lamp_voice::{
+use pai_voice::{
     process::{SessionDirectory, new_boot},
     ring_wire::{RingBlankReason, RingFeedback, RingFrame, RingPhase, RingRejection},
     ring_worker::{RingLink, Senses, run_with_sink, run_with_sink_senses},
@@ -44,7 +44,7 @@ impl FrameSink for Sink {
         writes.frames.push(frame.clone());
         writes.written_us.push(monotonic_us());
         let call = writes.frames.len();
-        // Over lamp_ring::WRITE_BUDGET_US, as a bus held by SD/MMC re-tuning.
+        // Over pai_ring::WRITE_BUDGET_US, as a bus held by SD/MMC re-tuning.
         // Said through the sink's seam, not slept, so host load cannot
         // change it.
         writes.last_us = match writes.late_at.iter().find(|(at, _)| *at == call) {
@@ -554,7 +554,7 @@ fn required_face_hold_reports_first_and_warm_host_round_trips() {
 }
 
 fn cap_peak(frame: &EncodedFrame) -> u8 {
-    frame.bytes()[lamp_ring::PRIMER_BYTES..lamp_ring::PRIMER_BYTES + lamp_ring::PIXEL_COUNT * 24]
+    frame.bytes()[pai_ring::PRIMER_BYTES..pai_ring::PRIMER_BYTES + pai_ring::PIXEL_COUNT * 24]
         .chunks_exact(8)
         .map(|bits| {
             bits.iter()
@@ -564,20 +564,20 @@ fn cap_peak(frame: &EncodedFrame) -> u8 {
         .unwrap_or(0)
 }
 
-fn publish_cap(publisher: &mut lamp_bus::Publisher, revision: u64, limit: u16) {
+fn publish_cap(publisher: &mut pai_bus::Publisher, revision: u64, limit: u16) {
     let wall = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_millis() as u64;
-    let value = lamp_msgs::OutputCaps {
-        stamp: lamp_msgs::ClockStamp {
+    let value = pai_msgs::OutputCaps {
+        stamp: pai_msgs::ClockStamp {
             clock_id: "caps-test-boot".into(),
             at_us: monotonic_us(),
             sequence: publisher.totals().published + 1,
         },
         session_id: publisher.boot().into(),
         revision,
-        entries: vec![lamp_msgs::OutputCap {
+        entries: vec![pai_msgs::OutputCap {
             source: "daily-rest".into(),
             token: format!("revision-{revision}"),
             issued_unix_ms: wall,
@@ -593,19 +593,19 @@ fn cap_input(
     limit: u16,
 ) -> (
     SessionDirectory,
-    lamp_bus::Publisher,
-    lamp_voice::ring_caps::RingCaps,
+    pai_bus::Publisher,
+    pai_voice::ring_caps::RingCaps,
 ) {
     let directory = SessionDirectory::create().unwrap();
-    let bus = lamp_bus::Bus::new(&directory.path).unwrap();
+    let bus = pai_bus::Bus::new(&directory.path).unwrap();
     let mut publisher = bus
         .publisher_declared(
-            lamp_msgs::OutputCaps::TOPIC,
-            &lamp_msgs::OutputCaps::declaration(),
-            lamp_msgs::OutputCaps::SOURCE,
+            pai_msgs::OutputCaps::TOPIC,
+            &pai_msgs::OutputCaps::declaration(),
+            pai_msgs::OutputCaps::SOURCE,
         )
         .unwrap();
-    let mut caps = lamp_voice::ring_caps::RingCaps::on(&directory.path, "caps-test-boot").unwrap();
+    let mut caps = pai_voice::ring_caps::RingCaps::on(&directory.path, "caps-test-boot").unwrap();
     publish_cap(&mut publisher, 1, limit);
     let until = Instant::now() + Duration::from_secs(1);
     while caps.tick(monotonic_us()) != limit {
@@ -618,7 +618,7 @@ fn cap_input(
 #[test]
 fn output_caps_start_dark_before_any_snapshot_even_with_a_valid_turn() {
     let mut rig = Rig::start_with_senses(Senses {
-        caps: Some(lamp_voice::ring_caps::RingCaps::dark()),
+        caps: Some(pai_voice::ring_caps::RingCaps::dark()),
         ..Senses::default()
     });
     rig.ready();
@@ -843,10 +843,10 @@ impl TestClock {
     }
 }
 
-/// Which thread, if either, was held up [`lamp_voice::stalls::OVER`] or
+/// Which thread, if either, was held up [`pai_voice::stalls::OVER`] or
 /// more inside the permit `from_us..to_us`, and how: the retry's reason.
 fn held_up(rig: &Rig, clock: &TestClock, from_us: u64, to_us: u64) -> Option<String> {
-    let over = lamp_voice::stalls::OVER.as_micros() as u64;
+    let over = pai_voice::stalls::OVER.as_micros() as u64;
     let into = |at: u64| (at as i64 - from_us as i64) / 1_000;
     let worker = rig
         .worker_gap(from_us, to_us)
@@ -888,7 +888,7 @@ struct Undimmed {
 
 /// A cap tightened from 30 to 12 dims the latched turn frame before its
 /// permit ends. An attempt that missed the dim with the worker or the
-/// test's own thread held up [`lamp_voice::stalls::OVER`] or more inside
+/// test's own thread held up [`pai_voice::stalls::OVER`] or more inside
 /// that permit, which a loaded runner does (#8466), says nothing either way
 /// and is made again, saying why; a missed dim with neither held up fails,
 /// and so does anything else. The number of attempts made, or why it
@@ -978,7 +978,7 @@ fn dim_attempt(
     rig: &Rig,
     controller: &mut Controller,
     owner: TurnOwner,
-    publisher: &mut lamp_bus::Publisher,
+    publisher: &mut pai_bus::Publisher,
     revision: &mut u64,
     case: DimCase,
 ) -> Result<(), Undimmed> {
@@ -1088,21 +1088,21 @@ fn dim_attempt(
 #[test]
 fn output_caps_clamp_resting_frames_and_preserve_the_persons_light_off_setting() {
     let (directory, publisher, caps) = cap_input(12);
-    let bus = lamp_bus::Bus::new(&directory.path).unwrap();
+    let bus = pai_bus::Bus::new(&directory.path).unwrap();
     let mut person = bus
         .publisher_declared(
-            lamp_msgs::Light::TOPICS[0],
-            &lamp_msgs::Light::declaration(),
+            pai_msgs::Light::TOPICS[0],
+            &pai_msgs::Light::declaration(),
             "actions",
         )
         .unwrap();
     person
         .publish_json(
             monotonic_us(),
-            &lamp_msgs::Light::new(true, "white", 5).unwrap(),
+            &pai_msgs::Light::new(true, "white", 5).unwrap(),
         )
         .unwrap();
-    let light = lamp_voice::ring_light::RingLight::on(&directory.path).unwrap();
+    let light = pai_voice::ring_light::RingLight::on(&directory.path).unwrap();
     let mut rig = Rig::start_full(
         &[],
         false,
@@ -1147,7 +1147,7 @@ fn output_caps_clamp_resting_frames_and_preserve_the_persons_light_off_setting()
     person
         .publish_json(
             monotonic_us(),
-            &lamp_msgs::Light::new(false, "white", 5).unwrap(),
+            &pai_msgs::Light::new(false, "white", 5).unwrap(),
         )
         .unwrap();
     let off = Instant::now();
@@ -1165,9 +1165,9 @@ fn output_caps_clamp_resting_frames_and_preserve_the_persons_light_off_setting()
             snapshot: controller.snapshot(now()).unwrap(),
         });
         let person_is_off = bus
-            .latest(lamp_voice::ring_light::DRAWN_TOPIC)
+            .latest(pai_voice::ring_light::DRAWN_TOPIC)
             .unwrap()
-            .is_some_and(|message| !message.parse::<lamp_msgs::Light>().unwrap().on);
+            .is_some_and(|message| !message.parse::<pai_msgs::Light>().unwrap().on);
         let peak = cap_peak(rig.writes.lock().unwrap().frames.last().unwrap());
         if person_is_off && (1..=3).contains(&peak) {
             break;
@@ -1930,8 +1930,8 @@ fn local_socket_request_to_fake_sink_latency_is_measured_without_physical_claim(
 }
 
 /// A tap on the head as `--touch` Controls says it (#711).
-fn head_tap() -> lamp_msgs::TouchEvent {
-    use lamp_msgs::{ClockStamp, TouchEvent, TouchGesture, TouchIntent, TouchSource};
+fn head_tap() -> pai_msgs::TouchEvent {
+    use pai_msgs::{ClockStamp, TouchEvent, TouchGesture, TouchIntent, TouchSource};
     let at = monotonic_us();
     let event = TouchEvent {
         stamp: ClockStamp {
@@ -1967,22 +1967,22 @@ fn head_tap() -> lamp_msgs::TouchEvent {
 /// hand on it, stepped every 10 ms of this host's clock. Its states are the
 /// ones `--touch` Controls publishes on `controls/touch_state`, each fresh.
 struct HeldHead {
-    engine: lamp_controls::touch::TouchEngine,
+    engine: pai_controls::touch::TouchEngine,
     next_us: u64,
     sequence: u64,
-    state: Option<lamp_msgs::TouchState>,
+    state: Option<pai_msgs::TouchState>,
 }
 
 impl HeldHead {
     fn new() -> Self {
-        let config = lamp_controls::touch::TouchConfig {
+        let config = pai_controls::touch::TouchConfig {
             enabled: true,
             head_pads: vec!["head-1".into()],
-            ..lamp_controls::touch::TouchConfig::default()
+            ..pai_controls::touch::TouchConfig::default()
         };
         let now = monotonic_us();
         let mut head = Self {
-            engine: lamp_controls::touch::TouchEngine::new(config, "boot", "controls").unwrap(),
+            engine: pai_controls::touch::TouchEngine::new(config, "boot", "controls").unwrap(),
             next_us: now - 600_000,
             sequence: 0,
             state: None,
@@ -1995,8 +1995,8 @@ impl HeldHead {
         while self.next_us <= until_us {
             let at = self.next_us;
             self.sequence += 1;
-            let sample = lamp_controls::touch::GpioSample {
-                stamp: lamp_msgs::ClockStamp {
+            let sample = pai_controls::touch::GpioSample {
+                stamp: pai_msgs::ClockStamp {
                     clock_id: "boot".into(),
                     at_us: at,
                     sequence: self.sequence,
@@ -2004,7 +2004,7 @@ impl HeldHead {
                 session_id: "gpio".into(),
                 primary: None,
                 reset: None,
-                head_pads: vec![lamp_controls::input::Level {
+                head_pads: vec![pai_controls::input::Level {
                     name: "head-1".into(),
                     active: on,
                 }],
@@ -2016,7 +2016,7 @@ impl HeldHead {
     }
 
     /// The state with the hand on the head now: its newest 10 ms step.
-    fn now(&mut self) -> &lamp_msgs::TouchState {
+    fn now(&mut self) -> &pai_msgs::TouchState {
         self.run(monotonic_us(), true);
         self.state.as_ref().unwrap()
     }
@@ -2049,11 +2049,11 @@ impl Flood {
                 let (root, flooding, sent) = (root.to_path_buf(), flooding.clone(), sent.clone());
                 thread::spawn(move || {
                     let going = || flooding.load(Ordering::Acquire) && Instant::now() < deadline;
-                    let bus = lamp_bus::Bus::new(&root).unwrap();
+                    let bus = pai_bus::Bus::new(&root).unwrap();
                     let mut out = bus
                         .publisher_declared(
-                            lamp_msgs::TouchState::TOPIC,
-                            &lamp_msgs::TouchState::declaration(),
+                            pai_msgs::TouchState::TOPIC,
+                            &pai_msgs::TouchState::declaration(),
                             if number == 2 { "replay" } else { "controls" },
                         )
                         .unwrap();
@@ -2108,9 +2108,9 @@ impl Drop for Flood {
 fn a_flood_of_head_requests_never_holds_back_revocation_or_expiry() {
     let root = std::path::PathBuf::from(format!("/tmp/lrw-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let head = lamp_voice::ring_head::RingHead::on(&root).unwrap();
+    let head = pai_voice::ring_head::RingHead::on(&root).unwrap();
     // Reading the same bus as the ring's own head does.
-    let mut looking = lamp_voice::ring_head::RingHead::on(&root).unwrap();
+    let mut looking = pai_voice::ring_head::RingHead::on(&root).unwrap();
     // The flood is at full strength before the ring starts: 1,000 sent.
     // Counted after a fixed 100 ms instead, its two bus senders once sent
     // fewer on a loaded Mac, and `sent > 1_000` below failed (Fourth on
@@ -2186,7 +2186,7 @@ fn a_flood_of_head_requests_never_holds_back_revocation_or_expiry() {
     assert!(sent > 1_000 || !cfg!(target_os = "linux"), "{sent}");
     // Its fade (#8615) is the only time past the old bound.
     assert!(
-        expired_after < Duration::from_millis(150) + Duration::from_micros(lamp_ring::FADE_US),
+        expired_after < Duration::from_millis(150) + Duration::from_micros(pai_ring::FADE_US),
         "{expired_after:?}"
     );
     assert!(

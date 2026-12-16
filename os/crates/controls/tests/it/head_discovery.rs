@@ -1,4 +1,4 @@
-use lamp_controls::head_discovery::Discovery;
+use pai_controls::head_discovery::Discovery;
 
 fn feed(discovery: &mut Discovery, start: u64, end: u64, mask: u8) {
     for at in (start..=end).step_by(5_000) {
@@ -123,7 +123,7 @@ fn a_first_read_after_the_hands_away_phase_cannot_qualify_head_pads() {
 }
 
 fn hold_two_pads(scan: &mut Discovery, start: u64) {
-    use lamp_controls::touch_pins::Reads;
+    use pai_controls::touch_pins::Reads;
     feed(scan, start, start + 25_000, 0);
     feed(scan, start + 30_000, start + 625_000, 0b1100);
     feed(scan, start + 630_000, start + 655_000, 0);
@@ -212,7 +212,7 @@ fn gaps_outside_rest_do_not_prevent_a_fresh_baseline_and_held_pads() {
 /// level held.
 #[test]
 fn the_hands_away_phase_counts_a_rest_that_changes_and_each_candidate_says_how_it_reads() {
-    use lamp_controls::touch_pins::Reads;
+    use pai_controls::touch_pins::Reads;
     // Lines 37 and 96 rest low, 97 high, 98 low.
     let mut scan = Discovery::with_rest(
         0,
@@ -290,7 +290,7 @@ fn two_quick_touches_on_a_level_pad_say_nothing_of_how_it_reads() {
 /// at rest.
 #[test]
 fn one_long_hold_finds_a_pad_and_a_lone_short_press_does_not() {
-    use lamp_controls::touch_pins::Reads;
+    use pai_controls::touch_pins::Reads;
     // 37 and 97 rest low; 96 and 98 low too.
     let mut scan = Discovery::with_rest(0, [(false, false); 4], 1_000_000).unwrap();
     feed(&mut scan, 0, 1_995_000, 0);
@@ -321,7 +321,7 @@ fn one_long_hold_finds_a_pad_and_a_lone_short_press_does_not() {
 /// found too.
 #[test]
 fn two_pads_touched_together_then_held_one_by_one_are_both_found() {
-    use lamp_controls::touch_pins::Reads;
+    use pai_controls::touch_pins::Reads;
     let mut scan = Discovery::with_rest(0, [(false, false); 4], 1_000_000).unwrap();
     feed(&mut scan, 0, 1_995_000, 0);
     // 37 and 97 together, briefly.
@@ -359,7 +359,7 @@ fn two_pads_touched_together_then_held_one_by_one_are_both_found() {
 /// `discover-head --lines-from FILE` (#2818): the candidates' levels from a
 /// test input, so the factory step runs with no hand on the head.
 mod lines_from {
-    use lamp_controls::head_discovery::{Report, run};
+    use pai_controls::head_discovery::{Report, run};
     use std::{fs, path::PathBuf, thread, time::Duration};
 
     fn file(name: &str) -> PathBuf {

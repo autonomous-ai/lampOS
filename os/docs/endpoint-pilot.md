@@ -532,7 +532,7 @@ The hash of the docs and status commit is in
 | Size | 32,411,198 bytes |
 | SHA256 | `ab8dc64b88713f90b571c15b714bd1330e6c883cad8763dacf65c9376dc539be` |
 | License | BSD-2-Clause |
-| Pinned in | `lamp_turn_end_wire::SMART_TURN_MODEL_SHA256` (core) and `lamp_turn_end::SMART_TURN_V3_2` (worker) |
+| Pinned in | `pai_turn_end_wire::SMART_TURN_MODEL_SHA256` (core) and `pai_turn_end::SMART_TURN_V3_2` (worker) |
 | Not used | The int8 `smart-turn-v3.2-cpu.onnx`: tract 0.23.8 mis-executes its uint8 quantize/dequantize pairs |
 
 The core refuses a worker whose `Ready` reports any other SHA256. The worker
@@ -560,7 +560,7 @@ refuses any other bytes before the ONNX parser reads them.
     `lamp-turn-end agree`.
 - **`lamp-turn-end-wire`** depends only on `lamp-ipc`. It adds nothing to
   `lamp-voice`'s third-party tree:
-  `cargo tree --locked -p lamp-voice -e normal --target all` lists no new
+  `cargo tree --locked -p pai-voice -e normal --target all` lists no new
   third-party package.
 - **Lockfile.** The 63 third-party lock entries added against `892ec0a1` are
   listed in the [appendix](#appendix-added-lock-entries), with versions,
@@ -612,7 +612,7 @@ These are not A733 numbers.
 ## Preparation and check (Rust only)
 
 ```sh
-cargo build --locked --release -p lamp-voice -p lamp-turn-end
+cargo build --locked --release -p pai-voice -p pai-turn-end
 curl -fsSL --max-filesize 33000000 -o target/release/smart-turn-v3.2-gpu.onnx \
   https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-gpu.onnx
 target/release/lamp-turn-end --check-model target/release/smart-turn-v3.2-gpu.onnx
@@ -989,7 +989,7 @@ on after and before 49% of finished ends, and the level fell before both.
 A rule built on it would hold about as many finished turns as it keeps
 pauses whole, so it was not built.
 
-**The replay.** `cargo run --release -p lamp-voice-eval --example
+**The replay.** `cargo run --release -p pai-voice-eval --example
 turn_end_replay -- MODEL CLIPS.json --profile NAME:COMMIT_MS:P:LEAST_MS[:recheck][:short][:start] …`
 feeds 16 kHz mono WAV files through `TurnDetector` with the model in its own
 process, each verdict handed over a fixed 130 ms later on the replay's own
@@ -1001,7 +1001,7 @@ the policy as the lamp would:
 - `short` asks lines under the commit's floor from 0.2 s, as the voice always does since 11 Dec. Each turn says its `short_asks`.
 - `start` counts the line's start toward `LEAST_MS` (`ConfirmPolicy::count_start`), as the voice's lower floor does with its floor in `LEAST_MS`; so `lower:400:0.9:500:start` is the voice's 500 ms floor (always on since 11 Dec) beside `lamp:400:0.9:800`. Each turn says its `speech_ms`, as counted.
 
-`--unfinished-below P` and `--unsure-ms MS` are the night dials (the voice's are fixed since 11 Dec, with no switch: 0.5 and 1200 ms, `coordinator::endpoint::UNFINISHED_BELOW` and `UNSURE_MS`), read as the voice read them (`lamp_voice::activity::unfinished_below` and `unsure_ms`: 0.01 to 0.6, and 600 to 1500 ms in steps of 10). A value out of range is refused, not ignored. With either, each clip and profile is replayed twice, `"dials": "before"` as the profile is and `"dials": "after"` with them, and each line says the `unfinished_below` and `unsure_ms` it ran with (0 is the silence window). Each turn's `basis`, `p` and `silence_ms` are its end's.
+`--unfinished-below P` and `--unsure-ms MS` are the night dials (the voice's are fixed since 11 Dec, with no switch: 0.5 and 1200 ms, `coordinator::endpoint::UNFINISHED_BELOW` and `UNSURE_MS`), read as the voice read them (`pai_voice::activity::unfinished_below` and `unsure_ms`: 0.01 to 0.6, and 600 to 1500 ms in steps of 10). A value out of range is refused, not ignored. With either, each clip and profile is replayed twice, `"dials": "before"` as the profile is and `"dials": "after"` with them, and each line says the `unfinished_below` and `unsure_ms` it ran with (0 is the silence window). Each turn's `basis`, `p` and `silence_ms` are its end's.
 
 On 21 Oct (#2135, #1722 07:45) neither paid. On 53 real-speech lines the second ask ended 1 line 140 ms sooner. On 428 played lines it ended 12 sooner and cut 2 in two. The short verdict changed no End on either, for 340 more inferences. Both are kept to measure the next real bundles. Its evidence for #782 is in
 [verification/comma-pause-20261015/](verification/comma-pause-20261015/).
@@ -1179,7 +1179,7 @@ Record for each session:
 Against `892ec0a1`, `Cargo.lock` gains these 63 third-party entries and the two
 workspace crates `lamp-turn-end` and `lamp-turn-end-wire`. No entry is removed
 or changed. "Compiled" means the package is in
-`cargo tree --locked -p lamp-turn-end -e normal --target aarch64-unknown-linux-gnu`.
+`cargo tree --locked -p pai-turn-end -e normal --target aarch64-unknown-linux-gnu`.
 
 | Crate | Version | License | Compiled | Cargo.lock checksum (SHA256) |
 | --- | --- | --- | --- | --- |

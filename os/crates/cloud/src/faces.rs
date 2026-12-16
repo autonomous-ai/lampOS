@@ -122,7 +122,7 @@ pub fn removed(name: &str, answer: &Value) -> Result<Value, String> {
 /// the lower-cased name. Their rules are kept under `r-` and the same
 /// digits (`rules::scope`).
 pub fn person_id(name: &str) -> String {
-    lamp_msgs::known::person_id(name)
+    pai_msgs::known::person_id(name)
 }
 
 /// The memory's requests for `name`: one `forget_person` for each id, which
@@ -143,7 +143,7 @@ pub fn person_id(name: &str) -> String {
 pub fn memory_asks(name: &str, id: Option<&str>, name_id_free: bool) -> Vec<Value> {
     let by_name = person_id(name);
     let mut people = vec![];
-    match id.filter(|id| lamp_msgs::known::is_person_id(id)) {
+    match id.filter(|id| pai_msgs::known::is_person_id(id)) {
         Some(id) if id == by_name => people.push(by_name),
         Some(id) => {
             people.push(id.to_owned());
@@ -205,7 +205,7 @@ pub fn entirely(data: &Value) -> Result<bool, String> {
 pub fn remove(
     eyes: &Eyes,
     data: &Value,
-    schedule: Option<&lamp_actions::schedule::Adapter>,
+    schedule: Option<&pai_actions::schedule::Adapter>,
 ) -> Result<Value, String> {
     remove_asking(eyes, data, schedule).map(|(told, _)| told)
 }
@@ -215,7 +215,7 @@ pub fn remove(
 pub fn remove_asking(
     eyes: &Eyes,
     data: &Value,
-    schedule: Option<&lamp_actions::schedule::Adapter>,
+    schedule: Option<&pai_actions::schedule::Adapter>,
 ) -> Result<(Value, Vec<Value>), String> {
     // A lamp that takes `entirely` says so in a nameless remove's refusal:
     // that refusal is the app's probe for its two choices (Mobile on
@@ -293,7 +293,7 @@ pub fn remove_asking(
 
 /// The reminders each of `asks`' people set, cancelled ([`memory_asks`]'
 /// ids): `{"cancelled": n}`, or `{"kept": reason}`.
-pub fn reminders_forgotten(schedule: &lamp_actions::schedule::Adapter, asks: &[Value]) -> Value {
+pub fn reminders_forgotten(schedule: &pai_actions::schedule::Adapter, asks: &[Value]) -> Value {
     let mut cancelled = 0;
     for person in asks.iter().filter_map(|ask| ask["person"].as_str()) {
         match schedule.forget_person(person)["result"]["forgotten"].as_u64() {

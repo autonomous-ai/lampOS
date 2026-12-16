@@ -330,7 +330,7 @@ single-turn encoder counts in canonical order. It limits file reads to 64 KiB
 and 128 KiB. This command uses only the invented standing fixture:
 
 ```sh
-cargo run -p lamp-lean --release --example check --offline --locked -- \
+cargo run -p pai-lean --release --example check --offline --locked -- \
   crates/lean/geometry.stand-in.json crates/expression/behaviours.json \
   2048,2048,2048,2048,2048
 ```
@@ -375,11 +375,11 @@ using `/Users/autonomous/.cargo/bin/cargo` on this machine:
 
 ```sh
 cargo fmt --all --check
-cargo clippy -p lamp-lean --all-targets --offline --locked -- -D warnings
-cargo test -p lamp-lean --all-targets --offline --locked
+cargo clippy -p pai-lean --all-targets --offline --locked -- -D warnings
+cargo test -p pai-lean --all-targets --offline --locked
 cargo build --workspace --offline --locked
 cargo tree -i lamp-lean --offline --locked
-cargo +stable clippy -p lamp-lean --all-targets --target aarch64-unknown-linux-gnu --offline --locked -- -D warnings
+cargo +stable clippy -p pai-lean --all-targets --target aarch64-unknown-linux-gnu --offline --locked -- -D warnings
 ```
 
 All six commands passed. Native tests: 63 passed (10 footprint, 30 pose,
@@ -405,7 +405,7 @@ Rust/Cargo 1.96.0. Exact command:
   -v /Users/autonomous/.cargo/registry:/root/.cargo/registry:ro \
   -v /Users/autonomous/.cargo/git:/root/.cargo/git:ro \
   -w /source localhost/lampos-arm64-cross:latest \
-  /bin/sh -c 'CARGO_TARGET_DIR=/tmp/lean-target cargo test -p lamp-lean --all-targets --offline --locked --target x86_64-unknown-linux-gnu'
+  /bin/sh -c 'CARGO_TARGET_DIR=/tmp/lean-target cargo test -p pai-lean --all-targets --offline --locked --target x86_64-unknown-linux-gnu'
 ```
 
 The release example command above exited 0 and produced the expected 16
@@ -426,8 +426,8 @@ per ordinary 1,000-step movement check. One finite release invocation ran
 `arithmetic_cost`; a second ran `inconclusive_cost`:
 
 ```sh
-cargo test -p lamp-lean --release --test it cost::arithmetic_cost --offline --locked -- --ignored --nocapture
-cargo test -p lamp-lean --release --test it cost::inconclusive_cost --offline --locked -- --ignored --nocapture
+cargo test -p pai-lean --release --test it cost::arithmetic_cost --offline --locked -- --ignored --nocapture
+cargo test -p pai-lean --release --test it cost::inconclusive_cost --offline --locked -- --ignored --nocapture
 ```
 
 The first command initially ran before `inconclusive_cost` existed, so its

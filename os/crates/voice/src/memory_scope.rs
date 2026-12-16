@@ -16,7 +16,7 @@
 //! when a known person walks in. Without it, only a line begun cold keeps,
 //! and only for a face first named within [`REFRESH_EVERY`] of its start.
 use crate::known_faces::{FaceObservation, KnownMark};
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use std::{
     sync::{
         Arc, Mutex, OnceLock,
@@ -2268,7 +2268,7 @@ mod tests {
     #[test]
     fn only_the_marked_own_keeps_forget_undoes_it() {
         let key = RequestKey {
-            worker: lamp_turn_owner::BootId::new([56; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([56; 16]).unwrap(),
             session: 1,
             request: 1,
         };
@@ -2291,7 +2291,7 @@ mod tests {
     #[test]
     fn a_one_face_line_with_reads_is_read_as_its_persons_and_forgets_need_the_mouth() {
         let key = RequestKey {
-            worker: lamp_turn_owner::BootId::new([55; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([55; 16]).unwrap(),
             session: 1,
             request: 1,
         };
@@ -2351,7 +2351,7 @@ mod tests {
     #[test]
     fn in_view_by_one_face_is_false_on_carried_sticky_held_and_narrowed_lines() {
         let key = RequestKey {
-            worker: lamp_turn_owner::BootId::new([0x86; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([0x86; 16]).unwrap(),
             session: 1,
             request: 1,
         };

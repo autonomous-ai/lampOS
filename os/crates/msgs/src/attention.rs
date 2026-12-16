@@ -2,7 +2,7 @@
 //! (`attention/addressed`, `docs/attention.md`). No sound, no words and no
 //! picture are in it: levels, a face's size and a score.
 use crate::{EARS_SILENCE_DB, Invalid};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// One request the voice heard, and the signs that it was said to the lamp

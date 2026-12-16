@@ -1,8 +1,8 @@
 //! Request-local unplug proof. Bus I/O stays on the existing bounded say client
 //! worker. The coordinator only reads its atomic deadline. Once evidence fails,
 //! this request can never regain authority, even if a later ready packet arrives.
-use lamp_body::unplug::{Phase, State};
-use lamp_bus::Bus;
+use pai_body::unplug::{Phase, State};
+use pai_bus::Bus;
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
@@ -63,7 +63,7 @@ impl Monitor {
         let Some(request) = request else {
             return Ok(None);
         };
-        if !lamp_body::unplug::enabled() {
+        if !pai_body::unplug::enabled() {
             return Err("unplug preparation is disabled");
         }
         let bus = Bus::from_environment().map_err(|_| "unplug bus unavailable")?;
@@ -88,7 +88,7 @@ impl Monitor {
         if self.failed {
             return;
         }
-        if !self.guard.valid(lamp_ipc::monotonic_us()) {
+        if !self.guard.valid(pai_ipc::monotonic_us()) {
             self.invalidate();
             return;
         }
@@ -104,7 +104,7 @@ impl Monitor {
             .flatten()
             .and_then(|message| {
                 let state = message.parse::<State>().ok()?;
-                let now_us = lamp_ipc::monotonic_us();
+                let now_us = pai_ipc::monotonic_us();
                 if message.expired
                     || message.header.source != "body"
                     || message.header.type_name.as_deref() != Some(State::TYPE)
@@ -113,7 +113,7 @@ impl Monitor {
                 }
                 deadline(&self.request, &state, message.header.at_us, now_us)
             });
-        if previous_deadline != 0 && lamp_ipc::monotonic_us() >= previous_deadline {
+        if previous_deadline != 0 && pai_ipc::monotonic_us() >= previous_deadline {
             self.invalidate();
             return;
         }
@@ -205,18 +205,18 @@ mod tests {
         source: &str,
         state: State,
         age_us: u64,
-    ) -> (Monitor, lamp_bus::Publisher) {
+    ) -> (Monitor, pai_bus::Publisher) {
         let root = std::env::temp_dir().join(format!(
             "say-guard-{name}-{}-{}",
             std::process::id(),
-            lamp_ipc::monotonic_us()
+            pai_ipc::monotonic_us()
         ));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let mut publisher = bus
             .publisher_declared(State::TOPIC, &State::declaration(), source)
             .unwrap();
-        let at_us = lamp_ipc::monotonic_us().saturating_sub(age_us);
+        let at_us = pai_ipc::monotonic_us().saturating_sub(age_us);
         publisher.publish_json(at_us, &state).unwrap();
         let mut monitor = Monitor {
             bus,
@@ -244,7 +244,7 @@ mod tests {
     fn the_monitor_refuses_a_stale_foreign_other_or_unrefreshed_proof() {
         let (fresh, _publisher) = monitor_after("fresh", "body", ready("one"), 0);
         assert!(!fresh.failed);
-        assert!(fresh.guard().valid(lamp_ipc::monotonic_us()));
+        assert!(fresh.guard().valid(pai_ipc::monotonic_us()));
         for (name, source, state, age_us) in [
             ("stale", "body", ready("one"), BODY_FRESH_US),
             ("foreign", "expression", ready("one"), 0),
@@ -261,7 +261,7 @@ mod tests {
         ] {
             let (monitor, _publisher) = monitor_after(name, source, state, age_us);
             assert!(monitor.failed, "{name}");
-            assert!(!monitor.guard().valid(lamp_ipc::monotonic_us()), "{name}");
+            assert!(!monitor.guard().valid(pai_ipc::monotonic_us()), "{name}");
             drop(monitor);
         }
         // A monitor not refreshed within 100 ms lapses on its own, and a
@@ -269,13 +269,13 @@ mod tests {
         let (mut late, mut publisher) = monitor_after("late", "body", ready("one"), 0);
         let ticket = late.guard();
         std::thread::sleep(std::time::Duration::from_micros(MONITOR_FRESH_US + 20_000));
-        assert!(!ticket.valid(lamp_ipc::monotonic_us()));
+        assert!(!ticket.valid(pai_ipc::monotonic_us()));
         publisher
-            .publish_json(lamp_ipc::monotonic_us(), &ready("one"))
+            .publish_json(pai_ipc::monotonic_us(), &ready("one"))
             .unwrap();
         late.refresh();
         assert!(late.failed);
-        assert!(!ticket.valid(lamp_ipc::monotonic_us()));
+        assert!(!ticket.valid(pai_ipc::monotonic_us()));
     }
 
     #[test]

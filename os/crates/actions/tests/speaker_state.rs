@@ -1,5 +1,5 @@
 //! The real Actions socket and bus, with a mixer that can stop at its I/O edge.
-use lamp_actions::{
+use pai_actions::{
     Executive, caps,
     caps_service::{Config, Moment, Service as CapsService},
     light::Light,
@@ -7,8 +7,8 @@ use lamp_actions::{
     sound::{Mixer, Volume},
     speaker_state::Service,
 };
-use lamp_bus::Bus;
-use lamp_msgs::{OutputCaps, SpeakerState};
+use pai_bus::Bus;
+use pai_msgs::{OutputCaps, SpeakerState};
 use serde_json::{Value, json};
 use std::{
     io::{self, BufRead, BufReader, Write},
@@ -41,23 +41,23 @@ impl Light for NoLight {
     fn there(&mut self) -> bool {
         false
     }
-    fn shown(&mut self) -> Option<lamp_msgs::Light> {
+    fn shown(&mut self) -> Option<pai_msgs::Light> {
         None
     }
-    fn ask(&mut self, _: &lamp_msgs::Light) -> bool {
+    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
         false
     }
 }
 
-struct WorkingLight(Arc<Mutex<lamp_msgs::Light>>);
+struct WorkingLight(Arc<Mutex<pai_msgs::Light>>);
 impl Light for WorkingLight {
     fn there(&mut self) -> bool {
         true
     }
-    fn shown(&mut self) -> Option<lamp_msgs::Light> {
+    fn shown(&mut self) -> Option<pai_msgs::Light> {
         Some(self.0.lock().unwrap().clone())
     }
-    fn ask(&mut self, light: &lamp_msgs::Light) -> bool {
+    fn ask(&mut self, light: &pai_msgs::Light) -> bool {
         *self.0.lock().unwrap() = light.clone();
         true
     }
@@ -908,7 +908,7 @@ fn heartbeat_is_bounded_and_missing_readback_is_unknown() {
 
 #[test]
 fn heartbeat_publication_failure_keeps_mute_and_ordinary_actions_serving() {
-    let light = Arc::new(Mutex::new(lamp_msgs::Light {
+    let light = Arc::new(Mutex::new(pai_msgs::Light {
         on: false,
         colour: "white".into(),
         level: 2,

@@ -1,5 +1,5 @@
 [package]
-name = "lamp-turn-end-wire"
+name = "pai-turn-end-wire"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ publish.workspace = true
 # The interaction core links only this crate: a bounded client for the separate
 # end-of-turn inference process. No model runtime belongs in this dependency tree.
 [dependencies]
-lamp-ipc = { path = "../ipc" }
+pai-ipc = { path = "../ipc" }
 
 # The process test asks the kernel whether its workers still exist.
 [dev-dependencies]

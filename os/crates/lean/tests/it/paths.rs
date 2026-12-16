@@ -1,5 +1,5 @@
-use lamp_lean::{Angles, Clip, Geometry, Model, OffsetFrame, Step, Verdict};
-use lamp_msgs::BodyOffsets;
+use pai_lean::{Angles, Clip, Geometry, Model, OffsetFrame, Step, Verdict};
+use pai_msgs::BodyOffsets;
 use std::f64::consts::{FRAC_PI_2, PI};
 
 fn geometry() -> Geometry {

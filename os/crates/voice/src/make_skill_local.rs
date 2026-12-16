@@ -127,7 +127,7 @@ When someone is back at the lamp, it glows cyan for a moment.
 
 /// How a light "blinks" or "flashes" in a made skill, and what `out` is,
 /// told the model with the other light steps: the format has no blink or
-/// flash (`lamp_skills::light_call` takes a breathe, candle or pulse
+/// flash (`pai_skills::light_call` takes a breathe, candle or pulse
 /// pattern only), and `out` takes nothing but `over` and `until`. On
 /// lamp-9adf, 11 Nov 17:0x, "blink the light green twice when I arrive"
 /// was written as an `out` step with a colour and a pattern, and refused on
@@ -267,7 +267,7 @@ const NET_CODE_SAID: &str = "Said aloud through the lamp.";
 /// script reaches the web from its own skill-start fence, and Codex and
 /// Claude Code (#9646, #9647), whose makes lamp-tasks takes only on their
 /// direct path, where a run granted `net` goes through that same fence
-/// (`lamp_tasks::direct`, `skill_task`'s `gateway_way_out`); `engine` is
+/// (`pai_tasks::direct`, `skill_task`'s `gateway_way_out`); `engine` is
 /// only ever one [`crate::make_skill_agent::Agent::takes`] gave, so Codex
 /// or Claude Code only while lamp-tasks says it takes their make there
 /// (its targets answer's `"direct":true`); with
@@ -1522,7 +1522,7 @@ fn services(
 fn write_rules(own: &[(String, String)], today: Option<&(String, String)>) -> String {
     let cannot = made_skill::CANNOT;
     let cant_yet = made_skill::CANT_YET;
-    let kinds: Vec<String> = lamp_services::skill_writes::KINDS
+    let kinds: Vec<String> = pai_services::skill_writes::KINDS
         .iter()
         .map(|(code, action, keys)| format!("{code} {action}: {}", keys.join(", ")))
         .collect();
@@ -1703,7 +1703,7 @@ pub fn new_make_argument(name: &str) -> Option<bool> {
 
 /// The function the model is given with the switch: the lamp makes it
 /// itself, at once, and puts it on as soon as it is kept.
-pub fn tool() -> lamp_gemini::Tool {
+pub fn tool() -> pai_gemini::Tool {
     let writes = made_skill::writes_on();
     let mut description = "Make a new skill for the lamp: something the lamp then does by itself, \
              whatever the lamp can do (its light, its head, a few exact words it says, its hum, a read of a linked service), at a time each day, when someone comes or goes, a face comes \
@@ -1773,7 +1773,7 @@ pub fn tool() -> lamp_gemini::Tool {
     if crate::make_queue::on() {
         crate::make_queue::with_parameters(&mut parameters);
     }
-    lamp_gemini::Tool {
+    pai_gemini::Tool {
         name: made_skill::MAKE.into(),
         description,
         parameters: Some(parameters),
@@ -1852,7 +1852,7 @@ fn parameters(writes: bool, code: bool) -> Value {
 
 /// The most bytes `make_skill`'s parameters come to with every switch the
 /// product's `lamp-voice` unit sets on (#8002): short of the link's 4,096
-/// ([`lamp_gemini::MAX_TOOL_JSON_BYTES`]) by the room one more parameter
+/// ([`pai_gemini::MAX_TOOL_JSON_BYTES`]) by the room one more parameter
 /// needs, about 336 bytes for #7765's `remake_old` and `put_back`. Each
 /// description is said in as few words as keep its meaning.
 pub const PRODUCT_MOST_PARAMETERS_BYTES: usize = 3_750;
@@ -6777,7 +6777,7 @@ pub const NO_REQUEST: &str =
     "nothing was made: a new skill needs request, what it should do and when";
 
 pub fn answer(
-    call: &lamp_gemini::ToolCall,
+    call: &pai_gemini::ToolCall,
     request: u64,
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
@@ -7593,7 +7593,7 @@ pub(crate) mod tests {
     /// told why. A heard turn goes on to make it, as the tests below.
     #[test]
     fn a_make_in_a_turn_nobody_spoke_makes_and_puts_on_nothing() {
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: "c1".to_owned(),
             name: crate::made_skill::MAKE.to_owned(),
             args: serde_json::json!({"request": "Glow green when I come back to my desk."}),
@@ -7614,7 +7614,7 @@ pub(crate) mod tests {
             serde_json::json!({"request": "  "}),
             serde_json::json!({"choice": "keep"}),
         ] {
-            let call = lamp_gemini::ToolCall {
+            let call = pai_gemini::ToolCall {
                 id: "c1".to_owned(),
                 name: crate::made_skill::MAKE.to_owned(),
                 args,
@@ -8934,7 +8934,7 @@ light = { dim = 1 }
             .unwrap();
         let mut args = args;
         args[crate::skill_write_yes::APPROVE_ID] = json!(format!("{MAKING_ID}{id}"));
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: "c1".to_owned(),
             name: crate::made_skill::MAKE.to_owned(),
             args,
@@ -9522,7 +9522,7 @@ light = { dim = 1 }
         use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
         crate::person::set_private_room_for_test(Some(false));
         let key = RequestKey {
-            worker: lamp_turn_owner::BootId::new([79; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([79; 16]).unwrap(),
             session: 1,
             request: 1,
         };
@@ -9624,7 +9624,7 @@ light = { dim = 1 }
             remove: false,
         };
         let id = crate::skill_write_yes::wait_for_yes(asks, 97, std::time::Instant::now());
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: "c1".to_owned(),
             name: crate::made_skill::MAKE.to_owned(),
             args: json!({"approve_id": id, "answer": "change", "request": "at nine", "named": "none"}),
@@ -13789,7 +13789,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// bytes on 25 Nov, 15,270 with none, the measure #8630's bound was
     /// set by; rules of 47,199 in all, 1,953 to spare),
     /// still fits the rules the lamp's agent's make run takes
-    /// (`lamp_tasks::skill_make`) with 500 bytes to spare, and the lamp's
+    /// (`pai_tasks::skill_make`) with 500 bytes to spare, and the lamp's
     /// own chat is handed the same two. Nothing of a brief goes to the
     /// tasks part's 2,000 bytes any more. This is the test that sizes
     /// `MOST_REQUEST_CHARS`: a system prompt grown past the spare fails
@@ -13836,10 +13836,10 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                     &repair,
                 );
                 assert!(
-                    rules.len() + 500 <= lamp_tasks::skill_make::MOST_RULES_BYTES,
+                    rules.len() + 500 <= pai_tasks::skill_make::MOST_RULES_BYTES,
                     "{} + 500 > {}",
                     rules.len(),
-                    lamp_tasks::skill_make::MOST_RULES_BYTES
+                    pai_tasks::skill_make::MOST_RULES_BYTES
                 );
                 // The hand-over of a fixed say with its value left out
                 // (#8732): the brief with the longest note told beside it,
@@ -13853,10 +13853,10 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 let rules =
                     crate::make_skill_agent::rules_of(&system_net(reads, agent, net), &handed);
                 assert!(
-                    rules.len() <= lamp_tasks::skill_make::MOST_RULES_BYTES,
+                    rules.len() <= pai_tasks::skill_make::MOST_RULES_BYTES,
                     "{} > {}",
                     rules.len(),
-                    lamp_tasks::skill_make::MOST_RULES_BYTES
+                    pai_tasks::skill_make::MOST_RULES_BYTES
                 );
             }
         }
@@ -14767,7 +14767,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     fn a_repeat_for_the_lamp_to_do_is_told_a_skill_with_its_switch_alone() {
         crate::skill_recurring::set_on_here(Some(false));
         let off = tool();
-        let request = |tool: &lamp_gemini::Tool| {
+        let request = |tool: &pai_gemini::Tool| {
             tool.parameters.as_ref().unwrap()["properties"]["request"]["description"]
                 .as_str()
                 .unwrap()
@@ -14804,7 +14804,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// the repeat told on, the request says so too; off, as before.
     #[test]
     fn a_watch_on_what_only_the_web_knows_is_told_a_skill_on_the_request() {
-        let request = |tool: lamp_gemini::Tool| {
+        let request = |tool: pai_gemini::Tool| {
             tool.parameters.unwrap()["properties"]["request"]["description"]
                 .as_str()
                 .unwrap()
@@ -14847,7 +14847,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// told on the request), the link takes it whole: its description
     /// within 1,024 bytes and its parameters within
     /// [`PRODUCT_MOST_PARAMETERS_BYTES`], short of
-    /// [`lamp_gemini::MAX_TOOL_JSON_BYTES`] by a later parameter's room.
+    /// [`pai_gemini::MAX_TOOL_JSON_BYTES`] by a later parameter's room.
     /// Before, they came to 4,490 bytes (3,942 on lamp-voice, the core
     /// offer's undo and the repeat's words adding 548) and the product
     /// lamp's chat requests left `make_skill` out; 4,174 in the product's
@@ -21050,7 +21050,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let note = making_note_where(request, |at| at == directory);
         let mut args = args;
         args[crate::skill_write_yes::APPROVE_ID] = json!(format!("{MAKING_ID}{id}"));
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: "c1".to_owned(),
             name: crate::made_skill::MAKE.to_owned(),
             args,

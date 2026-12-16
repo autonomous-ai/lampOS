@@ -377,7 +377,7 @@ The parent's Supervisor measures its deadlines on the same clock:
 `Supervisor<C: Clock = SystemClock>` in `crates/body/src/runtime/supervisor.rs`,
 with `spawn_with_clock`, and the qualification's polls read `supervisor.now()`.
 Production builds name `SystemClock` everywhere, through `Supervisor::spawn`,
-and the voice's motor adapter and head driver read `lamp_ipc::monotonic_us`;
+and the voice's motor adapter and head driver read `pai_ipc::monotonic_us`;
 only `cfg(test)` builds read the scenario clock, which is the host clock in a
 test that enters no scope. Every production constant, deadline and order is
 unchanged, and the fixtures again use their original 30 ms segment, 100 ms
@@ -397,9 +397,9 @@ Run from `os/`:
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked --offline -- -D warnings
-cargo test --locked --offline -p lamp-voice -- --test-threads=1
-cargo test --locked --offline -p lamp-voice-eval -- --test-threads=1
-cargo test --locked --offline -p lamp-memory -- --test-threads=1
+cargo test --locked --offline -p pai-voice -- --test-threads=1
+cargo test --locked --offline -p pai-voice-eval -- --test-threads=1
+cargo test --locked --offline -p pai-memory -- --test-threads=1
 cargo build --workspace --locked --offline
 ```
 
@@ -726,7 +726,7 @@ worker does (`Heeding::not_said_to_me`): the eyes' looks into a
 `SpeakingFaces`, `said_to_me::Line::with_eyes` over the line's window (the
 worker builds its own line through `with_eyes` too, so the replay runs the
 product's reads, not a copy), then `said_to_me::judge` inside
-`said_to_me::awaiting_yes`. Run it with `cargo test -p lamp-voice --lib replay`.
+`said_to_me::awaiting_yes`. Run it with `cargo test -p pai-voice --lib replay`.
 It holds 38 cases: `said-to-me.json` 12 (#7442's rows, head down and facing),
 `short-yes.json` 14 (rows 7422c and 7422f, #7964), `read-back-yes.json` 10 and
 `bare-yes-out-of-window.json` 2 (#7698).

@@ -28,8 +28,8 @@ Mã thoát 0 là đạt, 1 là không khớp, 2 là sai tham số hoặc không 
 bus, 3 là thiếu dữ liệu để kiểm tra, kể cả bản cũ chưa có tệp cấu hình.
 
 Trong thư mục `lampOS` của kho mã đầy đủ, chạy
-`cargo test --locked -p lamp-robot-file` và
-`cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest`.
+`cargo test --locked -p pai-robot-file` và
+`cargo test --locked -p pai-selftest --test robots --bin lamp-selftest`.
 CI dùng bộ đọc của sản phẩm cho mọi `robots/*/robot.toml` cùng `ROBOT.md`
 trong cùng thư mục và so sánh từng byte của cả hai tệp với bản đèn độc lập.
 Hướng dẫn trong `ROBOT.md` phải nhắc đến `robot.toml` và không vượt quá

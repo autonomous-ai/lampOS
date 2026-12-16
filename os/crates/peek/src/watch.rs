@@ -6,8 +6,8 @@
 //! turns' timeline is fed from here too ([`crate::timeline`]), which keeps
 //! words only in monitor mode.
 use crate::timeline::{self, Timeline};
-use lamp_bus::{Bus, Message};
-use lamp_msgs::{Diagnostic, Level, Speech, VoiceTurn};
+use pai_bus::{Bus, Message};
+use pai_msgs::{Diagnostic, Level, Speech, VoiceTurn};
 use std::{
     collections::{BTreeMap, VecDeque},
     io,
@@ -61,7 +61,7 @@ const CAMERA_STATES: [&str; 4] = ["open", "closed", "not opening", "failed"];
 const BODY: &str = "body";
 /// The body's values the page shows, by key, and nothing else of them.
 pub const BODY_VALUES: [&str; 7] = [
-    lamp_keeper::STATE,
+    pai_keeper::STATE,
     "mood",
     "standing",
     "warmest_joint",
@@ -106,7 +106,7 @@ pub fn body_of(message: &Message, before: Option<&BodyReport>) -> Option<BodyRep
         .collect();
     let stopping = values
         .iter()
-        .any(|(key, value)| key == lamp_keeper::STATE && value == STOPPING);
+        .any(|(key, value)| key == pai_keeper::STATE && value == STOPPING);
     let last_stop = if stopping {
         Some((diagnostic.message.clone(), message.header.at_unix_ms))
     } else {

@@ -14,9 +14,9 @@
 //! the voice goes on.
 use super::*;
 use crate::speaker_check::{self, Turns};
-use lamp_audio::evidence::EchoEvidence;
-use lamp_bus::{Bus, Message, Publisher, Subscriber};
-use lamp_msgs::{SpeakerCheck, SpeakerCheckRequest};
+use pai_audio::evidence::EchoEvidence;
+use pai_bus::{Bus, Message, Publisher, Subscriber};
+use pai_msgs::{SpeakerCheck, SpeakerCheckRequest};
 
 /// The switch.
 pub(super) const ENVIRONMENT: &str = "LAMP_SELFTEST_SPEAKER";

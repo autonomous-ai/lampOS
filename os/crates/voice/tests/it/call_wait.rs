@@ -1,7 +1,7 @@
 //! A bare call ends nothing (#782): with a call wait, an utterance that is
 //! only the lamp's name waits for the rest; every other utterance, and
 //! every utterance without it, ends as before.
-use lamp_voice::activity::{Activity, CALL_SPEECH_BLOCKS, ObservedAudio, TurnDetector};
+use pai_voice::activity::{Activity, CALL_SPEECH_BLOCKS, ObservedAudio, TurnDetector};
 
 fn frame(sequence: u64) -> ObservedAudio {
     ObservedAudio {

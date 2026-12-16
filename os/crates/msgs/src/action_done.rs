@@ -1,6 +1,6 @@
 //! Content-free receipts from the direct command servers (#9145).
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind, Message};
+use pai_bus::{Declaration, Kind, Message};
 use serde::{Deserialize, Serialize};
 
 /// The boundary which answered, not necessarily the final actuator.
@@ -284,7 +284,7 @@ impl ActionDone {
         if message.header.topic != Self::TOPIC
             || message.header.kind != Kind::Event
             || message.header.type_name.as_deref() != Some(Self::TYPE)
-            || message.header.enc != lamp_bus::JSON
+            || message.header.enc != pai_bus::JSON
             || message.payload.len() > Self::MAX_BYTES
         {
             return Err(Invalid("not a declared action receipt".into()));

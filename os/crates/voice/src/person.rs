@@ -244,7 +244,7 @@ pub fn told_to_line(name: &str, seen: InView<'_>) -> String {
 /// ([`other_known_face`]).
 pub fn told_from_bus(
     name: Option<&str>,
-    bus: Option<&lamp_bus::Bus>,
+    bus: Option<&pai_bus::Bus>,
     person: Option<&str>,
 ) -> String {
     let Some(name) = name else {
@@ -271,7 +271,7 @@ pub const TOLD_TO_OWNER_LINE: &str = "lamp-voice: the typed setup name is told t
 
 /// Whether a line that begins now, with `person`, may be told the typed
 /// name: [`told_from_bus`]'s judgement, counted nowhere.
-pub fn may_tell_now(name: &str, bus: Option<&lamp_bus::Bus>, person: Option<&str>) -> bool {
+pub fn may_tell_now(name: &str, bus: Option<&pai_bus::Bus>, person: Option<&str>) -> bool {
     may_tell(
         name,
         InView {
@@ -842,7 +842,7 @@ pub const OFTEN: &str = "(The person at the lamp comes by often: speak to them a
 /// did: the known face's name (`known_faces::note`), and [`OFTEN`] for a
 /// remembered person Mood calls `regular` or `close`. Nothing for nobody
 /// known. The typed name is in the model's instruction already ([`told`]).
-pub fn at_the_lamp(known: Option<&str>, familiar: Option<lamp_msgs::FamiliarLevel>) -> String {
+pub fn at_the_lamp(known: Option<&str>, familiar: Option<pai_msgs::FamiliarLevel>) -> String {
     let mut told = String::new();
     if let Some(name) = known {
         told.push_str("\n\n");
@@ -850,7 +850,7 @@ pub fn at_the_lamp(known: Option<&str>, familiar: Option<lamp_msgs::FamiliarLeve
     }
     if matches!(
         familiar,
-        Some(lamp_msgs::FamiliarLevel::Regular | lamp_msgs::FamiliarLevel::Close)
+        Some(pai_msgs::FamiliarLevel::Regular | pai_msgs::FamiliarLevel::Close)
     ) {
         told.push_str("\n\n");
         told.push_str(OFTEN);
@@ -865,7 +865,7 @@ pub fn at_the_lamp(known: Option<&str>, familiar: Option<lamp_msgs::FamiliarLeve
 pub fn told_who(
     turn: String,
     who: bool,
-    here: Option<(Option<String>, Option<lamp_msgs::FamiliarLevel>)>,
+    here: Option<(Option<String>, Option<pai_msgs::FamiliarLevel>)>,
 ) -> String {
     match here {
         Some((known, familiar)) if who => turn + &at_the_lamp(known.as_deref(), familiar),
@@ -909,8 +909,8 @@ pub fn told_hello(
 /// name or the words.
 pub fn told_record(
     who: bool,
-    here: Option<&(Option<String>, Option<lamp_msgs::FamiliarLevel>)>,
-) -> (bool, Option<lamp_msgs::FamiliarLevel>) {
+    here: Option<&(Option<String>, Option<pai_msgs::FamiliarLevel>)>,
+) -> (bool, Option<pai_msgs::FamiliarLevel>) {
     match here {
         Some((_, familiar)) if who => (true, *familiar),
         _ => (false, None),
@@ -1130,7 +1130,7 @@ mod tests {
 
     #[test]
     fn a_says_record_keeps_the_level_its_note_was_told_and_no_name() {
-        use lamp_msgs::FamiliarLevel;
+        use pai_msgs::FamiliarLevel;
         let here = Some((Some("Minh".to_owned()), Some(FamiliarLevel::Regular)));
         let fields = |(told, familiar): (bool, Option<FamiliarLevel>)| serde_json::json!({"told_who": told, "familiar": familiar});
         let told = fields(told_record(true, here.as_ref()));
@@ -1152,7 +1152,7 @@ mod tests {
     /// beat warmer for someone who comes by often; nobody known, nothing.
     #[test]
     fn a_skills_note_is_told_who_is_at_the_lamp() {
-        use lamp_msgs::FamiliarLevel;
+        use pai_msgs::FamiliarLevel;
         assert_eq!(at_the_lamp(None, None), "");
         assert_eq!(at_the_lamp(None, Some(FamiliarLevel::New)), "");
         let named = at_the_lamp(Some("Minh"), None);
@@ -1170,7 +1170,7 @@ mod tests {
     /// and only while someone is there; another skill's note names nobody.
     #[test]
     fn only_a_note_that_asked_is_told_who_is_at_the_lamp() {
-        use lamp_msgs::FamiliarLevel;
+        use pai_msgs::FamiliarLevel;
         let here = || Some((Some("Minh".to_owned()), Some(FamiliarLevel::Close)));
         let told = told_who("Greet them.".into(), true, here());
         assert!(told.starts_with("Greet them.") && told.contains("Minh") && told.contains(OFTEN));
@@ -1371,16 +1371,16 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lpn-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "eyes",
             )
             .unwrap();
         let mut room = crate::bus_out::RoomOut::on(&root).unwrap();
-        let face = || lamp_msgs::Face {
+        let face = || pai_msgs::Face {
             pitch: None,
             looking: None,
             id: "f".into(),
@@ -1398,7 +1398,7 @@ mod tests {
             let now = crate::scenario_clock::monotonic_us();
             eyes.publish_json(
                 now,
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: (0..faces).map(|_| face()).collect(),
                 },
             )
@@ -1641,7 +1641,7 @@ mod tests {
         }
         crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([9; 16]).unwrap(),
                 session: 1,
                 request,
             },

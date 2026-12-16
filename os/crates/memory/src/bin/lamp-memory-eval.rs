@@ -2,7 +2,7 @@
 //! network, live memory directory, or lamp is used. See `--help` for the
 //! distinction between this untruncated benchmark and the live service.
 
-use lamp_memory::search::{self, SearchIndex};
+use pai_memory::search::{self, SearchIndex};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

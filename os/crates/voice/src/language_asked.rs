@@ -20,7 +20,7 @@
 //! Anyone heard at the lamp may ask, as for the volume (the Lead's call on
 //! #10737). Only for a line heard at the lamp (`heard`), never a typed one
 //! or a skill's, and not while onboarding is under way. Never a skill.
-use lamp_gemini::Tool;
+use pai_gemini::Tool;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Duration;
@@ -33,7 +33,7 @@ pub const VOICE_NAME: &str = "change_voice";
 pub const SOCKET: &str = "/run/lampos-setup-change/change.sock";
 /// How long the helper is waited on: it answers once the file is written,
 /// before the voice restarts, after waiting up to its own 8 s for
-/// lamp-update's lock (`lamp_setup::change::CLOSE_LOCK_MOST`). Well past
+/// lamp-update's lock (`pai_setup::change::CLOSE_LOCK_MOST`). Well past
 /// that, so a lock freed at the helper's last look is still answered here;
 /// a reply lost even so is told as unconfirmed, never as nothing changed.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(15);
@@ -207,10 +207,9 @@ pub fn answer(name: &str, args: &Value, heard: bool, onboarding: bool, socket: &
     let (told, line) = if name == VOICE_NAME {
         let now = crate::chosen_voice::voice(|key| std::env::var_os(key)).unwrap_or_else(|| {
             crate::language::at_start()
-                .map_or(
-                    lamp_msgs::chosen_voice::ELEVENLABS_VOICES[0].0,
-                    |language| language.voice(),
-                )
+                .map_or(pai_msgs::chosen_voice::ELEVENLABS_VOICES[0].0, |language| {
+                    language.voice()
+                })
                 .to_owned()
         });
         let told = voice_answer_with(args, heard, onboarding, &now, left, ask);
@@ -296,7 +295,7 @@ pub const VOICE_ASK_WHICH: &str = "Nothing was changed. Ask in a few words which
 pub const NO_SUCH_VOICE: &str = "Nothing was changed: there is no voice by that name. Say in a few words that you have no voice by that name, and offer two or three of these by name:";
 
 fn voice_names() -> String {
-    lamp_msgs::chosen_voice::ELEVENLABS_VOICES
+    pai_msgs::chosen_voice::ELEVENLABS_VOICES
         .iter()
         .map(|(name, _)| *name)
         .collect::<Vec<_>>()
@@ -317,11 +316,11 @@ fn known_voice(asked: &str) -> Option<&'static str> {
     if asked.is_empty() {
         return None;
     }
-    lamp_msgs::chosen_voice::ELEVENLABS_VOICES
+    pai_msgs::chosen_voice::ELEVENLABS_VOICES
         .iter()
         .map(|(name, _)| *name)
         .find(|name| folded(name) == asked)
-        .filter(|name| lamp_msgs::chosen_voice::fit_voice(name).is_ok())
+        .filter(|name| pai_msgs::chosen_voice::fit_voice(name).is_ok())
 }
 
 /// What became of the helper's exchange, as the journal names it.

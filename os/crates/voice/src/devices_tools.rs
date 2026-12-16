@@ -18,8 +18,8 @@
 //! change each time, so no line here is a fixed line. A reading the cloud
 //! has not got (a desk's height before it reports) is said as not known,
 //! never made up.
-use lamp_gemini::Tool;
-use lamp_msgs::{
+use pai_gemini::Tool;
+use pai_msgs::{
     DeviceAnswer, DeviceAsk, DeviceCommand, DeviceRow, DeviceState, DeviceStatus, DeviceType,
     DevicesAnswer, DevicesAsk, NoAnswer,
 };
@@ -142,12 +142,12 @@ pub trait Link {
 }
 
 /// The lamp's bus.
-pub struct Bus(pub Option<lamp_bus::Bus>);
+pub struct Bus(pub Option<pai_bus::Bus>);
 
 impl Bus {
     /// The lamp's bus (`LAMP_BUS_ROOT`, or its default), the call's own.
     pub fn of_the_lamp() -> Self {
-        Self(lamp_bus::Bus::from_environment().ok())
+        Self(pai_bus::Bus::from_environment().ok())
     }
 }
 
@@ -186,7 +186,7 @@ impl Link for Bus {
         };
         let mut waiting: Vec<String> = Vec::new();
         for ask in &asks {
-            if out.publish_json(lamp_ipc::monotonic_us(), ask).is_ok() {
+            if out.publish_json(pai_ipc::monotonic_us(), ask).is_ok() {
                 waiting.push(ask.req_id.clone());
             }
         }
@@ -505,7 +505,7 @@ pub fn run_stop(link: &mut impl Link, cache: &mut Cache, within: Duration) -> (V
 /// is in flight until `until`: a touch of the lamp stops the desk (S3b calls
 /// this when a move's command goes).
 pub fn arm_guard(device_id: String, until: Instant) {
-    if let Ok(bus) = lamp_bus::Bus::from_environment() {
+    if let Ok(bus) = pai_bus::Bus::from_environment() {
         let _ = arm_guard_on(&bus, device_id, until);
     }
 }
@@ -517,21 +517,21 @@ pub fn arm_guard(device_id: String, until: Instant) {
 /// Controls, enabled, fresh and valid, sends `Stop` at once, once, and ends
 /// the guard. None if the bus cannot be listened to: then the move must not go.
 pub fn arm_guard_on(
-    bus: &lamp_bus::Bus,
+    bus: &pai_bus::Bus,
     device_id: String,
     until: Instant,
 ) -> Option<std::thread::JoinHandle<()>> {
     let mut touches = bus
         .subscribe_typed(
-            lamp_msgs::TouchEvent::TOPIC,
+            pai_msgs::TouchEvent::TOPIC,
             SOURCE,
-            lamp_msgs::TouchEvent::TYPE,
+            pai_msgs::TouchEvent::TYPE,
         )
         .ok()?;
     let mut out = bus
         .publisher_declared(DevicesAsk::TOPIC, &DevicesAsk::declaration(), SOURCE)
         .ok()?;
-    let armed_us = lamp_ipc::monotonic_us();
+    let armed_us = pai_ipc::monotonic_us();
     set_moving(Some(Moving {
         device_id: device_id.clone(),
         until,
@@ -545,7 +545,7 @@ pub fn arm_guard_on(
             let Ok(Some(message)) = touches.recv(Duration::from_millis(20)) else {
                 continue;
             };
-            let Ok(event) = message.parse::<lamp_msgs::TouchEvent>() else {
+            let Ok(event) = message.parse::<pai_msgs::TouchEvent>() else {
                 continue;
             };
             if message.expired
@@ -564,7 +564,7 @@ pub fn arm_guard_on(
                 },
             };
             set_moving(None);
-            if out.publish_json(lamp_ipc::monotonic_us(), &stop).is_err() {
+            if out.publish_json(pai_ipc::monotonic_us(), &stop).is_err() {
                 eprintln!("lamp-voice devices: a touch could not stop the desk on the bus");
             } else {
                 eprintln!("lamp-voice devices: a touch stopped the desk");

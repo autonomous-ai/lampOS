@@ -27,7 +27,7 @@ use std::{
 pub const SESSIONS: &str = "/var/lib/lampOS/voice/sessions";
 const ROUTES: [&str; 2] = ["live", "second"];
 /// A follow-up is short under this many speech blocks
-/// (`lamp_voice::not_speech::SHORT_BLOCKS`).
+/// (`pai_voice::not_speech::SHORT_BLOCKS`).
 const SHORT_BLOCKS: u64 = 80;
 /// A session's folder is made a moment after its run's start is journaled.
 const PAIR_SLACK_S: i64 = 30;

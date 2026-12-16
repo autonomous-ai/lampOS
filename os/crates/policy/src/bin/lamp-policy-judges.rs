@@ -1,7 +1,7 @@
 //! A finite, explicitly enabled qualification of the two shadow judges.
 //! The original lamp-policy binary and its defaults are unchanged.
-use lamp_bus::Bus;
-use lamp_policy::{
+use pai_bus::Bus;
+use pai_policy::{
     decide::{Asked, DEFAULT_ENDPOINT, DEFAULT_MODEL, Decider, Endpoint, Failed, Jev, Question},
     gather::PAUSE,
     policy::{self, Note, judges, local::Weights},

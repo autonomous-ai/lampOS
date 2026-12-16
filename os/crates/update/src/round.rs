@@ -156,7 +156,7 @@ pub struct World<'a> {
     pub clock: &'a dyn Clock,
     /// One line for a person: the journal.
     pub say: &'a mut dyn FnMut(&str),
-    /// Where the round is, one of `lamp_msgs::UpdateStatus::NOW`, for
+    /// Where the round is, one of `pai_msgs::UpdateStatus::NOW`, for
     /// `update/status` (#2194): said as each phase begins.
     pub phase: &'a mut dyn FnMut(&'static str),
     /// The build the round goes to (#5473), for `update/status`: said once
@@ -2392,9 +2392,7 @@ impl Run<'_, '_> {
             }
             match reason {
                 SkillRefusal::MissingPart(part)
-                    if lamp_robot_file::Part::ALL
-                        .iter()
-                        .any(|p| p.as_str() == part) =>
+                    if pai_robot_file::Part::ALL.iter().any(|p| p.as_str() == part) =>
                 {
                     missing.push(format!("{name} (needs {part})"));
                 }
@@ -2471,7 +2469,7 @@ impl Run<'_, '_> {
         } else {
             "Auto update"
         };
-        self.tell_waiting(Some(lamp_msgs::UpdateRound::WAITING_GIVE_WAY));
+        self.tell_waiting(Some(pai_msgs::UpdateRound::WAITING_GIVE_WAY));
         let start = self.world.clock.now_ms();
         self.quiet = Quiet::new(start);
         let until = start + crate::update_now::GIVE_WAY_MOST.as_millis() as u64;
@@ -3018,7 +3016,7 @@ impl Run<'_, '_> {
                 return Outcome::NotQuiet(crate::auto::OFF_WAITS.to_owned());
             }
         }
-        self.tell_waiting(Some(lamp_msgs::UpdateRound::WAITING_QUIET));
+        self.tell_waiting(Some(pai_msgs::UpdateRound::WAITING_QUIET));
         let waited = self.wait_quiet(self.quiet_needed(), self.config.quiet_wait, false, walk);
         self.tell_waiting(None);
         let waited = match waited {
@@ -5130,7 +5128,7 @@ fn conditions(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// A refusal's fixed name for the app (#6266, `lamp_msgs::UpdateRefused`): a
+/// A refusal's fixed name for the app (#6266, `pai_msgs::UpdateRefused`): a
 /// part held still by a passing local state right after the switch
 /// (`judge::HELD`, a kept unplug request) is `held`; any other part not well
 /// (`failed` names its unit) is `part_unwell`; the rest (the switch's own

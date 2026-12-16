@@ -15,7 +15,7 @@ use crate::{
     trajectory::{JointEnvelope, RawProfile, Segment, TrajectoryError},
     units::{EncoderCounts, NormalizedPosition},
 };
-use lamp_turn_owner::{
+use pai_turn_owner::{
     BootId, BoundaryGuard, CameraGrant, MonoTime, OutputKind, OutputPermit, Snapshot, TurnOwner,
 };
 use std::{fmt, io};
@@ -221,7 +221,7 @@ pub enum Error {
     Stopped,
     Calibration(CalibrationError),
     Trajectory(TrajectoryError),
-    Authority(lamp_turn_owner::Error),
+    Authority(pai_turn_owner::Error),
     ClockRegression,
     TimeOverflow,
     Io {

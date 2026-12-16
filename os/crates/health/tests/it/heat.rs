@@ -1,10 +1,10 @@
 //! The board's heat (`board/heat`, #7879): each line at which the level
 //! changes, from both sides, at the board's reading of every five seconds.
-use lamp_health::{
+use pai_health::{
     board::{CpuCap, Reading, Zone},
     heat::{self, Change, Heat},
 };
-use lamp_msgs::{BoardHeat, HeatLevel};
+use pai_msgs::{BoardHeat, HeatLevel};
 use std::time::{Duration, Instant};
 
 /// The lamp reads its board this often.

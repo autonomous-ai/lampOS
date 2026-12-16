@@ -4,10 +4,10 @@
 //! lamp. The new updater's confirm line is `main.rs`'s, pinned by
 //! `self_cli_exec` on Linux.
 
-use lamp_update::manifest::{File, TooOld};
-use lamp_update::records::Records;
-use lamp_update::round::Told;
-use lamp_update::{Outcome, walk};
+use pai_update::manifest::{File, TooOld};
+use pai_update::records::Records;
+use pai_update::round::Told;
+use pai_update::{Outcome, walk};
 use std::{fs, path::Path};
 
 const OLD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

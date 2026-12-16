@@ -1,5 +1,5 @@
-use lamp_bus::Bus;
-use lamp_controls::{
+use pai_bus::Bus;
+use pai_controls::{
     engine::Config,
     input::{Level, Observation, ScriptedPins},
     pace::rest_us,
@@ -11,7 +11,7 @@ use lamp_controls::{
     touch_pins::{NoGpio, TouchPinsConfig},
     touch_runtime,
 };
-use lamp_msgs::{ClockStamp, ControlFault, ControlsState, PrivacySwitch};
+use pai_msgs::{ClockStamp, ControlFault, ControlsState, PrivacySwitch};
 use std::{
     cell::Cell,
     ffi::OsStr,
@@ -98,7 +98,7 @@ fn only_exact_on_selects_the_factorys_privacy_section() {
         assert!(!privacy::selected(value.map(OsStr::new)));
     }
     assert!(privacy::selected(Some(OsStr::new("on"))));
-    let pins: lamp_controls::pins::PinsConfig =
+    let pins: pai_controls::pins::PinsConfig =
         serde_json::from_str(include_str!("../../fixtures/privacy-pins.json")).unwrap();
     pins.check(&Config::default()).unwrap();
     // The factory's section is taken as written (#9865): any chip under
@@ -141,7 +141,7 @@ fn only_exact_on_selects_the_factorys_privacy_section() {
 /// LOW is open. v1's active-low slide is as before: LOW is muted.
 #[test]
 fn the_slides_active_level_is_muted_v1_low_and_hat_v2_high() {
-    let v2: lamp_controls::pins::PinsConfig =
+    let v2: pai_controls::pins::PinsConfig =
         serde_json::from_str(include_str!("../../fixtures/privacy-pins-hat-v2.json")).unwrap();
     v2.check(&Config::default()).unwrap();
     let v2 = v2.privacy.unwrap();
@@ -150,7 +150,7 @@ fn the_slides_active_level_is_muted_v1_low_and_hat_v2_high() {
         ("/dev/gpiochip1", 9, false, Pull::Up)
     );
     assert_eq!(v2.muted_level(), "HIGH");
-    let v1: lamp_controls::pins::PinsConfig =
+    let v1: pai_controls::pins::PinsConfig =
         serde_json::from_str(include_str!("../../fixtures/privacy-pins.json")).unwrap();
     let v1 = v1.privacy.unwrap();
     assert_eq!(v1.muted_level(), "LOW");
@@ -204,10 +204,10 @@ fn the_reader_reads_the_sections_own_line() {
 #[test]
 fn the_privacy_line_cannot_also_be_a_button_or_head_pad() {
     for head in [false, true] {
-        let mut pins: lamp_controls::pins::PinsConfig =
+        let mut pins: pai_controls::pins::PinsConfig =
             serde_json::from_str(include_str!("../../fixtures/privacy-pins.json")).unwrap();
         pins.chip = "/dev/gpiochip1".into();
-        let pin = lamp_controls::pins::Pin {
+        let pin = pai_controls::pins::Pin {
             name: "hand".into(),
             line: 9,
             active_low: true,
@@ -518,7 +518,7 @@ fn with_privacy_attached_a_still_second_says_controls_state_fifty_times() {
     service.strip_unavailable(0, "no strip");
     let mut legacy = bus.subscribe(ControlsState::TOPIC, "test_legacy").unwrap();
     let mut touch = bus
-        .subscribe(lamp_msgs::TouchState::TOPIC, "test_touch")
+        .subscribe(pai_msgs::TouchState::TOPIC, "test_touch")
         .unwrap();
     let mut counts = (0, 0);
     for at in (0..2_000_000u64).step_by(2_000) {
@@ -645,14 +645,14 @@ fn privacy_only_touch_recording_replays_the_actual_tagged_acquisitions() {
         .unwrap();
     assert!(stats.finished && !stats.failed);
     assert_eq!(stats.dropped, 0);
-    let records = lamp_controls::touch_replay::read(fs::File::open(&path).unwrap()).unwrap();
+    let records = pai_controls::touch_replay::read(fs::File::open(&path).unwrap()).unwrap();
     assert_eq!(records.len(), 3);
     assert!(records.iter().all(|record| matches!(
         record.input,
-        lamp_controls::touch_replay::Input::Privacy { .. }
+        pai_controls::touch_replay::Input::Privacy { .. }
     )));
     let mut output = vec![];
-    lamp_controls::touch_replay::run_privacy_only(
+    pai_controls::touch_replay::run_privacy_only(
         Config::default(),
         CLOCK,
         &records,
@@ -686,7 +686,7 @@ fn privacy_only_touch_recording_replays_the_actual_tagged_acquisitions() {
 #[test]
 #[ignore = "host measurement: injected GPIO read to retained Bus observation, no hardware"]
 fn synthetic_line_to_bus_latency_with_stalled_strip() {
-    use lamp_controls::{input::InputError, strip_worker::StripReader, touch::StripSample};
+    use pai_controls::{input::InputError, strip_worker::StripReader, touch::StripSample};
     use std::time::Instant;
     struct TimedLine {
         high: Rc<Cell<bool>>,
@@ -793,7 +793,7 @@ fn health_says_the_switch_open_or_closed_and_whether_it_has_moved() {
     let said = |source: &mut Source, at: u64| {
         source.poll(|| at);
         let report = source.health(at);
-        assert_eq!(report.name, lamp_controls::privacy::SWITCH_ITEM);
+        assert_eq!(report.name, pai_controls::privacy::SWITCH_ITEM);
         let changes = report
             .values
             .iter()
@@ -805,7 +805,7 @@ fn health_says_the_switch_open_or_closed_and_whether_it_has_moved() {
     assert_eq!(
         said(&mut source, 1_000),
         (
-            lamp_msgs::Level::Ok,
+            pai_msgs::Level::Ok,
             "open, not moved since Controls started".to_owned(),
             changes("0")
         )
@@ -813,16 +813,16 @@ fn health_says_the_switch_open_or_closed_and_whether_it_has_moved() {
     high.set(false);
     assert_eq!(
         said(&mut source, 7_000),
-        (lamp_msgs::Level::Ok, "closed".to_owned(), changes("1"))
+        (pai_msgs::Level::Ok, "closed".to_owned(), changes("1"))
     );
     high.set(true);
     assert_eq!(
         said(&mut source, 13_000),
-        (lamp_msgs::Level::Ok, "open".to_owned(), changes("2"))
+        (pai_msgs::Level::Ok, "open".to_owned(), changes("2"))
     );
     fail.set(true);
     let (level, message, moved) = said(&mut source, 19_000);
-    assert_eq!(level, lamp_msgs::Level::Warn);
+    assert_eq!(level, pai_msgs::Level::Warn);
     assert!(message.starts_with("unknown: Some("), "{message}");
     assert_eq!(moved, changes("2"));
 }
@@ -843,9 +843,9 @@ fn controls_says_the_switch_on_diagnostics_beside_its_own_report() {
         let bus = root.bus();
         let mut reports = bus
             .subscribe_typed(
-                lamp_msgs::Diagnostic::TOPIC,
+                pai_msgs::Diagnostic::TOPIC,
                 "test",
-                lamp_msgs::Diagnostic::TYPE,
+                pai_msgs::Diagnostic::TYPE,
             )
             .unwrap();
         let (lines, _, _, _) = line(false);
@@ -883,7 +883,7 @@ fn controls_says_the_switch_on_diagnostics_beside_its_own_report() {
         }
         let mut said = Vec::new();
         while let Ok(Some(message)) = reports.recv(std::time::Duration::from_millis(100)) {
-            let report: lamp_msgs::Diagnostic = message.parse().unwrap();
+            let report: pai_msgs::Diagnostic = message.parse().unwrap();
             said.push((report.name, report.message));
         }
         said
@@ -896,7 +896,7 @@ fn controls_says_the_switch_on_diagnostics_beside_its_own_report() {
         );
         assert!(
             said.contains(&(
-                lamp_controls::privacy::SWITCH_ITEM.to_owned(),
+                pai_controls::privacy::SWITCH_ITEM.to_owned(),
                 "closed, not moved since Controls started".to_owned()
             )),
             "{touch}: {said:?}"

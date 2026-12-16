@@ -1,7 +1,7 @@
 //! A finite camera worker. JPEG bytes never enter a control or data channel.
 //! Without frame consumers it publishes metadata only (camera inspection).
 //! With consumers it also serves frames over the separate bounded frame link
-//! (`lamp_camera::frames`), copying each frame into the waiting consumers' own
+//! (`pai_camera::frames`), copying each frame into the waiting consumers' own
 //! buffers before releasing the library slot. Capture, privacy control and
 //! metadata never wait for a consumer.
 //! `Ready` means this closed loop exists, not that capture or sight is ready.
@@ -10,11 +10,11 @@ use crate::{
     transport::WorkerChannels,
     wire::Control,
 };
-use lamp_camera::{
+use pai_camera::{
     Capture, Clock, DeliveryToken, FrameObservation, NegotiatedMode, Phase, PortIo,
     frames::{CloseReason, FrameServer, LinkCounts, LinkEvent, Role},
 };
-use lamp_turn_owner::{BootId, CameraGrant};
+use pai_turn_owner::{BootId, CameraGrant};
 use serde::{Deserialize, Serialize};
 use std::io;
 
@@ -35,7 +35,7 @@ pub fn serve<P: InspectPort, C: Clock>(
 ) -> io::Result<()> {
     // No camera open or permission was obtained to reach this handshake.
     channels.control.send(crate::wire::WorkerEvent::Ready)?;
-    let mut clock = lamp_ipc::monotonic_us;
+    let mut clock = pai_ipc::monotonic_us;
     // With LAMP_STALLS=on, a step or an overrun wait of 50 ms or more is
     // recorded with what held it (#1178).
     let mut stalls = crate::stalls::Stalls::from_environment("camera");
@@ -46,9 +46,7 @@ pub fn serve<P: InspectPort, C: Clock>(
         }
         stall_pass.done();
         // This is a cooperative target, not a scheduler/kernel guarantee.
-        std::thread::sleep(std::time::Duration::from_micros(
-            lamp_camera::POLL_TARGET_US,
-        ));
+        std::thread::sleep(std::time::Duration::from_micros(pai_camera::POLL_TARGET_US));
     }
 }
 
@@ -92,8 +90,8 @@ pub struct Timing {
     pub started_at_us: u64,
     pub completed_at_us: u64,
 }
-impl From<lamp_camera::CallTiming> for Timing {
-    fn from(t: lamp_camera::CallTiming) -> Self {
+impl From<pai_camera::CallTiming> for Timing {
+    fn from(t: pai_camera::CallTiming) -> Self {
         Self {
             started_at_us: t.started_at.as_micros(),
             completed_at_us: t.completed_at.as_micros(),
@@ -145,19 +143,19 @@ pub struct DriverTimestamp {
     pub domain: ClockDomain,
     pub point: TimestampPoint,
 }
-impl From<lamp_camera::DriverTimestamp> for DriverTimestamp {
-    fn from(t: lamp_camera::DriverTimestamp) -> Self {
+impl From<pai_camera::DriverTimestamp> for DriverTimestamp {
+    fn from(t: pai_camera::DriverTimestamp) -> Self {
         Self {
             micros: t.micros,
             domain: match t.domain {
-                lamp_camera::TimestampDomain::HostMonotonic => ClockDomain::HostMonotonic,
-                lamp_camera::TimestampDomain::Realtime => ClockDomain::Realtime,
-                lamp_camera::TimestampDomain::Unknown => ClockDomain::Unknown,
+                pai_camera::TimestampDomain::HostMonotonic => ClockDomain::HostMonotonic,
+                pai_camera::TimestampDomain::Realtime => ClockDomain::Realtime,
+                pai_camera::TimestampDomain::Unknown => ClockDomain::Unknown,
             },
             point: match t.point {
-                lamp_camera::TimestampPoint::StartOfExposure => TimestampPoint::StartOfExposure,
-                lamp_camera::TimestampPoint::EndOfFrame => TimestampPoint::EndOfFrame,
-                lamp_camera::TimestampPoint::Unknown => TimestampPoint::Unknown,
+                pai_camera::TimestampPoint::StartOfExposure => TimestampPoint::StartOfExposure,
+                pai_camera::TimestampPoint::EndOfFrame => TimestampPoint::EndOfFrame,
+                pai_camera::TimestampPoint::Unknown => TimestampPoint::Unknown,
             },
         }
     }
@@ -172,8 +170,8 @@ pub struct Counts {
     pub completed: u64,
     pub driver_sequence_gaps: u64,
 }
-impl From<lamp_camera::Counters> for Counts {
-    fn from(c: lamp_camera::Counters) -> Self {
+impl From<pai_camera::Counters> for Counts {
+    fn from(c: pai_camera::Counters) -> Self {
         Self {
             received: c.frames_received,
             pending_replaced: c.pending_replaced,
@@ -272,7 +270,7 @@ pub enum CameraEvent {
         counts: Counts,
         last_read: Option<Timing>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        startup_discards: Option<lamp_camera::StartupDiscards>,
+        startup_discards: Option<pai_camera::StartupDiscards>,
     },
     /// Local slots/tokens and downstream frame links are sealed. This is not
     /// evidence that STREAMOFF, close or physical sensor shutdown completed.
@@ -283,9 +281,9 @@ pub enum CameraEvent {
         teardown_deadline_us: u64,
         error: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        timestamp_rejection: Option<lamp_camera::TimestampRejection>,
+        timestamp_rejection: Option<pai_camera::TimestampRejection>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        startup_discards: Option<lamp_camera::StartupDiscards>,
+        startup_discards: Option<pai_camera::StartupDiscards>,
     },
     Stopped {
         at_us: u64,
@@ -429,7 +427,7 @@ impl<P: InspectPort, C: Clock> CameraLoop<P, C> {
             self.start_pending = false;
             let at_us = now();
             let deadline_us = at_us
-                .checked_add(lamp_camera::START_BUDGET_US)
+                .checked_add(pai_camera::START_BUDGET_US)
                 .ok_or_else(|| io::Error::other("camera start deadline overflow"))?;
             link.publish(CameraEvent::Opening { at_us, deadline_us })?;
             let started = self.capture.start().map_err(io::Error::other)?;
@@ -553,12 +551,12 @@ impl<P: InspectPort, C: Clock> CameraLoop<P, C> {
                             return Ok(Drain::Stopped);
                         }
                     }
-                    Err(lamp_camera::Error {
+                    Err(pai_camera::Error {
                         kind:
-                            lamp_camera::ErrorKind::Authority(
-                                lamp_turn_owner::Error::StaleSnapshot
-                                | lamp_turn_owner::Error::WrongBoot
-                                | lamp_turn_owner::Error::FutureState,
+                            pai_camera::ErrorKind::Authority(
+                                pai_turn_owner::Error::StaleSnapshot
+                                | pai_turn_owner::Error::WrongBoot
+                                | pai_turn_owner::Error::FutureState,
                             ),
                         ..
                     }) if self.capture.fault().is_none() => {}
@@ -612,7 +610,7 @@ impl<P: InspectPort, C: Clock> CameraLoop<P, C> {
         );
         let revoked_at = now();
         let deadline = self.capture.teardown_deadline().map_or_else(
-            || revoked_at.saturating_add(lamp_camera::DRIVER_TEARDOWN_BUDGET_US),
+            || revoked_at.saturating_add(pai_camera::DRIVER_TEARDOWN_BUDGET_US),
             |t| t.as_micros(),
         );
         // This receipt, including any original fault, precedes the first

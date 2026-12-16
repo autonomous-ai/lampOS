@@ -228,7 +228,7 @@ pub struct Wider<'a> {
     pub not_ids: &'a [u64],
     /// The voice's `LAMP_MEMORY_GUEST_MARKED` (`guest`, #8639): only the
     /// room's lines and kept facts marked a guest's
-    /// ([`lamp_msgs::known::GUEST_SPEAKER`] in `speakers`), the kept facts
+    /// ([`pai_msgs::known::GUEST_SPEAKER`] in `speakers`), the kept facts
     /// with or without a day. The limit and bytes are the same. A known
     /// person's own scope is never filtered: there it is ignored.
     pub guest: bool,
@@ -414,14 +414,14 @@ pub struct Days {
     forgot_rest_base: Option<u64>,
     forgot_rests_made: u64,
     /// Whether this request's forget was asked with
-    /// `lamp_msgs::MEMORY_HISTORY_UNSENT_FIELD` (set by the request's
+    /// `pai_msgs::MEMORY_HISTORY_UNSENT_FIELD` (set by the request's
     /// answer, never on disk): its removed ids are then kept in its own
     /// transaction ([`crate::history_unsent::keep`]), and the rows' range
     /// told in its answer ([`Self::take_unsent`]).
     pub(crate) unsent_asked: bool,
     unsent: Option<(u64, u64)>,
     /// This store's epoch for the account's history ids
-    /// ([`lamp_msgs::history_turn_id`], #7771), kept in `settings`.
+    /// ([`pai_msgs::history_turn_id`], #7771), kept in `settings`.
     epoch: String,
     /// Meaning search's backend (#9388), none unless
     /// [`Self::enable_semantic`].
@@ -718,7 +718,7 @@ impl Days {
         // An app's fact lasts `app_fact::KEPT_DAYS` local days, the day it
         // was kept the first (#7415).
         let app_facts = Day::at(self.now, &self.local)
-            .and_then(|today| today.before(lamp_msgs::app_fact::KEPT_DAYS))
+            .and_then(|today| today.before(pai_msgs::app_fact::KEPT_DAYS))
             .map_or_else(|| "1970-01-01".into(), |d| d.to_string());
         let tx = self.db.transaction()?;
         keep_origins(&tx)?;
@@ -728,7 +728,7 @@ impl Days {
         // 17:58) expires as the exchanges do, by the same `keep_days`.
         tx.execute(
             "INSERT OR IGNORE INTO doomed SELECT e.rid FROM entries e JOIN speakers s ON s.rid=e.rid WHERE e.kind='kept' AND e.day<?1 AND e.person=?2 AND s.speaker=?3",
-            params![day, Person::EVERYONE, lamp_msgs::known::GUEST_SPEAKER],
+            params![day, Person::EVERYONE, pai_msgs::known::GUEST_SPEAKER],
         )?;
         tx.execute(
             "INSERT OR IGNORE INTO doomed SELECT rid FROM app_facts WHERE kept_day<=?1",
@@ -933,7 +933,7 @@ impl Days {
             && let Some(id) = self.kept_already(
                 person,
                 &text,
-                speaker == Some(lamp_msgs::known::GUEST_SPEAKER),
+                speaker == Some(pai_msgs::known::GUEST_SPEAKER),
             )?
         {
             let tx = self.db.transaction()?;
@@ -1079,7 +1079,7 @@ impl Days {
         // and the guest's words are kept beside it as the guest's, so a
         // guest's "actually …" never takes away the household's fact (theirs
         // expires at 30 days; nothing would bring the household's back).
-        let replaced = (speaker != Some(lamp_msgs::known::GUEST_SPEAKER)
+        let replaced = (speaker != Some(pai_msgs::known::GUEST_SPEAKER)
             || self.guest_ids(person)?.contains(&old))
         .then_some(old);
         self.add(
@@ -1178,7 +1178,7 @@ impl Days {
         let mut rows = statement.query(params![
             person.as_str(),
             guest,
-            lamp_msgs::known::GUEST_SPEAKER
+            pai_msgs::known::GUEST_SPEAKER
         ])?;
         while let Some(row) = rows.next()? {
             let kept: String = row.get(1)?;
@@ -1487,7 +1487,7 @@ impl Days {
         // before.
         let fused = wider.fused
             && self.recall_fused
-            && lamp_msgs::known::is_person_id(person.as_str())
+            && pai_msgs::known::is_person_id(person.as_str())
             && (also.is_empty()
                 || ask
                     .query
@@ -1619,7 +1619,7 @@ impl Days {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
     /// The ids of the room's lines and kept facts marked a guest's (#8639,
-    /// [`lamp_msgs::known::GUEST_SPEAKER`]); none for a person's own scope,
+    /// [`pai_msgs::known::GUEST_SPEAKER`]); none for a person's own scope,
     /// which is never marked. In one query, as [`Self::event_days`].
     pub fn guest_ids(&self, person: &Person) -> Result<BTreeSet<u64>> {
         if person.as_str() != Person::EVERYONE {
@@ -1629,7 +1629,7 @@ impl Days {
             "SELECT e.id FROM speakers s JOIN entries e ON e.rid=s.rid WHERE e.person=?1 AND s.speaker=?2",
         )?;
         let rows = statement.query_map(
-            params![person.as_str(), lamp_msgs::known::GUEST_SPEAKER],
+            params![person.as_str(), pai_msgs::known::GUEST_SPEAKER],
             |row| row.get::<_, u64>(0),
         )?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -2431,7 +2431,7 @@ impl Days {
     /// what goes to its other sources, and takes no sibling (the #3127
     /// shape). Nothing of any person's own scope is reached. How many went.
     pub fn forget_said(&mut self, speaker: &str) -> Result<u64> {
-        if !lamp_msgs::known::is_person_id(speaker) {
+        if !pai_msgs::known::is_person_id(speaker) {
             return Err(bad("a speaker is the id of one person the eyes know"));
         }
         let tx = self.db.transaction()?;
@@ -2535,7 +2535,7 @@ impl Days {
         let epoch = &self.epoch;
         self.forgot
             .extend(gone.into_iter().map(|(scope, id)| Forgot {
-                turn: lamp_msgs::history_turn_id(epoch, &scope, id),
+                turn: pai_msgs::history_turn_id(epoch, &scope, id),
                 scope,
                 id,
             }));
@@ -2895,7 +2895,7 @@ impl Days {
         } else {
             "caller-supplied person; identity not verified"
         };
-        let own = rich && lamp_msgs::known::is_person_id(person.as_str());
+        let own = rich && pai_msgs::known::is_person_id(person.as_str());
         let room = SUMMARY_BYTES.min(cap / 2);
         // Their nightly summary first (#9395): only their own, by their id.
         let mut about = if own && nightly {
@@ -2939,7 +2939,7 @@ impl Days {
         }
         // Habits (#9425): before the facts, each while it fits.
         let mut told: Vec<serde_json::Value> = vec![];
-        if habits && lamp_msgs::known::is_person_id(person.as_str()) {
+        if habits && pai_msgs::known::is_person_id(person.as_str()) {
             let without = render_with(&facts, &about, &summary, &[]).len();
             for habit in self.note_habits(person)? {
                 if told.len() == HABITS_MOST {
@@ -4169,7 +4169,7 @@ fn keeper_of<'a>(
     if person.as_str() != Person::EVERYONE {
         return Err(bad("a keeper is linked only on the room's lines"));
     }
-    if !lamp_msgs::known::is_person_id(keeper) {
+    if !pai_msgs::known::is_person_id(keeper) {
         return Err(bad("a keeper is the id of one person the eyes know"));
     }
     let keeper = Person::new(keeper).ok_or_else(|| bad("a keeper is a person's own scope"))?;
@@ -4181,8 +4181,8 @@ fn keeper_of<'a>(
 
 /// A write's `speaker` (#2849), checked before anything is written: only
 /// on the room's lines, and only the id of one person the eyes know
-/// (`lamp_msgs::known::is_person_id`), or a guest's mark
-/// ([`lamp_msgs::known::GUEST_SPEAKER`], #8639); else `bad_request`.
+/// (`pai_msgs::known::is_person_id`), or a guest's mark
+/// ([`pai_msgs::known::GUEST_SPEAKER`], #8639); else `bad_request`.
 fn speaker_of<'a>(person: &Person, speaker: Option<&'a str>) -> Result<Option<&'a str>> {
     let Some(speaker) = speaker else {
         return Ok(None);
@@ -4190,7 +4190,7 @@ fn speaker_of<'a>(person: &Person, speaker: Option<&'a str>) -> Result<Option<&'
     if person.as_str() != Person::EVERYONE {
         return Err(bad("a speaker is kept only on the room's lines"));
     }
-    if speaker != lamp_msgs::known::GUEST_SPEAKER && !lamp_msgs::known::is_person_id(speaker) {
+    if speaker != pai_msgs::known::GUEST_SPEAKER && !pai_msgs::known::is_person_id(speaker) {
         return Err(bad("a speaker is the id of one person the eyes know"));
     }
     Ok(Some(speaker))
@@ -4439,7 +4439,7 @@ pub const ROLE_BYTES: usize = 60;
 
 /// Only a known person (`p-` ids) has a role.
 fn known_only(person: &Person) -> Result<()> {
-    if lamp_msgs::known::is_person_id(person.as_str()) {
+    if pai_msgs::known::is_person_id(person.as_str()) {
         Ok(())
     } else {
         Err(Error::new(
@@ -4706,7 +4706,7 @@ const PLAIN_FACT: &str = "preference";
 /// at most [`RICH_NOTE_MOST`] for a known person's own note with `rich`,
 /// else at most [`NOTE_BYTES`].
 pub fn note_cap(person: &Person, max_bytes: usize, rich: bool) -> usize {
-    if rich && lamp_msgs::known::is_person_id(person.as_str()) {
+    if rich && pai_msgs::known::is_person_id(person.as_str()) {
         max_bytes.min(RICH_NOTE_MOST)
     } else {
         max_bytes.min(NOTE_BYTES)
@@ -5117,7 +5117,7 @@ fn empty(
     // was theirs by the one-face rule. No other room line.
     // A rules scope's (`r-…`) is never one: a room line cites only the
     // room's rules.
-    if let Some(person) = person.filter(|person| lamp_msgs::known::is_person_id(person.as_str())) {
+    if let Some(person) = person.filter(|person| pai_msgs::known::is_person_id(person.as_str())) {
         tx.execute(
             "INSERT OR IGNORE INTO doomed SELECT DISTINCT s.child FROM sources s JOIN entries c ON c.rid=s.child JOIN entries k ON k.rid=s.parent WHERE k.person=?1 AND k.kind='kept' AND c.person=?2 AND c.kind='exchange'",
             params![person.as_str(), Person::EVERYONE],
@@ -5355,7 +5355,7 @@ fn talk_fitted(text: &str, room: usize) -> Option<String> {
     Some(lines.join("\n"))
 }
 /// An exchange a forget removed (#7771): its scope and id, and its turn id
-/// on the account ([`lamp_msgs::history_turn_id`]) under the epoch it was
+/// on the account ([`pai_msgs::history_turn_id`]) under the epoch it was
 /// given in.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Forgot {
@@ -5736,7 +5736,7 @@ mod tests {
     /// #9813 (RL): what the pull adds to a search, on a store of 5,000 of
     /// one person's lines over 30 days (one in ten a change), the same 200
     /// searches off then on. Run by hand:
-    /// `cargo test -p lamp-memory --lib -- correction_pull_cost --ignored --nocapture`.
+    /// `cargo test -p pai-memory --lib -- correction_pull_cost --ignored --nocapture`.
     #[test]
     #[ignore]
     fn correction_pull_cost() {
@@ -7197,7 +7197,7 @@ mod tests {
 
     /// #3871's numbers on the machine that runs this, with and without
     /// #3613's rule, its forget inside the voice's 1.5 s when optimized:
-    /// `cargo test -p lamp-memory --release --lib forget_timing --
+    /// `cargo test -p pai-memory --release --lib forget_timing --
     /// --ignored --nocapture`, alone, as the disk is part of it.
     #[test]
     #[ignore]

@@ -1,11 +1,11 @@
-use lamp_controls::{
+use pai_controls::{
     engine::Config,
     input::{Level, Observation, PinReader},
     mpr121,
     pins::{Pin, PinsConfig, Pull},
     touch_pins::{HEAD_CANDIDATES, HEAD_ITEM, HeadLines, NoGpio, TouchPinsConfig},
 };
-use lamp_msgs::{ClockStamp, ControlFault};
+use pai_msgs::{ClockStamp, ControlFault};
 use serde_json::json;
 use std::{
     fs,
@@ -222,7 +222,7 @@ fn the_probe_at_start_says_which_head_lines_a_pad_drives() {
             .map(|(i, &line)| pin(&format!("head-{}", i + 1), line))
             .collect()
     };
-    let value = |report: &lamp_msgs::Diagnostic, key: &str| {
+    let value = |report: &pai_msgs::Diagnostic, key: &str| {
         report
             .values
             .iter()
@@ -234,14 +234,14 @@ fn the_probe_at_start_says_which_head_lines_a_pad_drives() {
     assert_eq!((old.wired.len(), &old.bare[..]), (0, &[37, 96][..]));
     let report = old.health(&[]);
     assert_eq!(report.name, HEAD_ITEM);
-    assert_eq!(report.level, lamp_msgs::Level::Warn);
+    assert_eq!(report.level, pai_msgs::Level::Warn);
     assert_eq!(
         report.message,
         "nothing wired on lines 37, 96: the head reads no touch"
     );
     let four = HeadLines::probed(&pads(&HEAD_CANDIDATES), lamp_52e6);
     let report = four.health(&[]);
-    assert_eq!(report.level, lamp_msgs::Level::Ok);
+    assert_eq!(report.level, pai_msgs::Level::Ok);
     assert_eq!(report.message, "wired on lines 97, 98; nothing on 37, 96");
     assert_eq!(value(&report, "wired"), "97,98");
     assert_eq!(value(&report, "bare"), "37,96");
@@ -258,10 +258,10 @@ fn the_probe_at_start_says_which_head_lines_a_pad_drives() {
     });
     assert_eq!(held.said(), "wired on line 97; line 98 not probed");
     let none = HeadLines::probed(&pads(&[97]), |_| Err(std::io::Error::other("busy")));
-    assert_eq!(none.health(&[]).level, lamp_msgs::Level::Warn);
+    assert_eq!(none.health(&[]).level, pai_msgs::Level::Warn);
     // A pad left out since the start warns, with its line.
     let report = four.health(&[97]);
-    assert_eq!(report.level, lamp_msgs::Level::Warn);
+    assert_eq!(report.level, pai_msgs::Level::Warn);
     assert_eq!(
         report.message,
         "wired on lines 97, 98; nothing on 37, 96; line 97 touched since the head was first read: left out until let go"
@@ -332,11 +332,11 @@ fn hat_v2s_factory_file_and_a_button_on_chip_one_are_taken() {
     chip_one.chip = "/dev/gpiochip1".into();
     chip_one.check(&config()).unwrap();
     // The slide's line is never also a hand input on its chip.
-    chip_one.privacy = Some(lamp_controls::privacy::Pins {
+    chip_one.privacy = Some(pai_controls::privacy::Pins {
         chip: "/dev/gpiochip1".into(),
         line: 99,
         active_low: false,
-        pull: lamp_controls::pins::Pull::Up,
+        pull: pai_controls::pins::Pull::Up,
     });
     assert_eq!(
         chip_one.check(&config()).unwrap_err(),
@@ -649,7 +649,7 @@ fn the_products_files_one_release_ahead_are_read_and_their_new_fields_named() {
     controls["hold_tiers_ms"] = json!([2000, 5000]);
     let path = directory.join("controls.json");
     let bytes = serde_json::to_vec_pretty(&controls).unwrap();
-    let (read, line) = lamp_controls::forward::read::<Config>(&path, &bytes).unwrap();
+    let (read, line) = pai_controls::forward::read::<Config>(&path, &bytes).unwrap();
     assert_eq!(read, ours);
     assert_eq!(
         line.as_deref(),
@@ -883,7 +883,7 @@ fn head_rest_names_each_pad_in_order_with_its_polarity_and_how_it_reads() {
     unknown["head_rest"][0]["idle"] = json!("high");
     let file = Path::new("/etc/lampOS/controls/controls-pins.json");
     let bytes = serde_json::to_vec(&unknown).unwrap();
-    let (read, line) = lamp_controls::forward::read::<TouchPinsConfig>(file, &bytes).unwrap();
+    let (read, line) = pai_controls::forward::read::<TouchPinsConfig>(file, &bytes).unwrap();
     assert_eq!(read, measured);
     assert!(line.unwrap().ends_with("ignored: head_rest[0].idle"));
     // Without it, every pad reads its level, as before.

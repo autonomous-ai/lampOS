@@ -171,7 +171,7 @@ pub struct Run {
 }
 
 /// A skill's fixed write as lamp-control read it from the skill's own file
-/// at the mint (`lamp_skills::service_write::fixed_write_of`): `service`,
+/// at the mint (`pai_skills::service_write::fixed_write_of`): `service`,
 /// `action` and the action's fields. The run's agent is never given it in
 /// words (the Reviewer-lead's P2 on #6824): its `service_write` names the
 /// service alone and is given this write here, which lamp-services sends

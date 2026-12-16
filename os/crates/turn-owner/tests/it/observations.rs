@@ -1,4 +1,4 @@
-use lamp_turn_owner::{
+use pai_turn_owner::{
     BootId, Confidence, Error, Freshness, MonoTime, Observation, ObservationTracker,
 };
 use std::num::NonZeroU64;

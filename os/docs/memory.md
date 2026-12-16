@@ -218,7 +218,7 @@ unlinked-journal rejection, forgetting and empty recall checks remain.
 ## Forgets told on the bus (`memory/forgot`)
 
 With `--bus-root`, each `forget_all` that was done is told on
-`memory/forgot` (`lamp_msgs::MemoryForgot`), so the lamp's other parts let
+`memory/forgot` (`pai_msgs::MemoryForgot`), so the lamp's other parts let
 what they keep under that person go too (the first builder, 10:5x on #2467).
 A `forget_person` that was done is told the same way, with the person's id
 ([Forgetting a person](#forgetting-a-person)). That covers a forget asked by
@@ -278,7 +278,7 @@ existing files and tests. The current voice worker starts neither service.
   random base and a count) is refused `rest_gone`, never answered with another forget's
   ids. Nothing removed, no field. The legacy store names none.
 - **The turn id** is `<epoch>.<scope>:<id>`, made only by
-  `lamp_msgs::history_turn_id`. The epoch is the store's own, 8 hex
+  `pai_msgs::history_turn_id`. The epoch is the store's own, 8 hex
   characters in its `settings` (`history_epoch`, in the 0600 database),
   minted when the store is made (or first opened by a build with epochs)
   and again by a forget everything of every person (`forget_all` with
@@ -305,7 +305,7 @@ existing files and tests. The current voice worker starts neither service.
   account's history than the lamp forgot: a whole-history delete is a known
   person's forget everything only, and never sent without a person, but
   the lamp's whole history (below). Only memory's forgets and their pages
-  are read (the list shared in `lamp_msgs::MEMORY_FORGETS_TELLING_EXCHANGES`).
+  are read (the list shared in `pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES`).
   A page that can't be read or is refused (`rest_gone`) is read again from
   what the memory kept (below).
 - **The lamp's whole history** (the first builder's privacy read on #8125,
@@ -467,7 +467,7 @@ socket is refused before the eyes forget anything.
   the reply write attempt. Idle waits and incomplete requests dropped
   without an answer are excluded. A failed write takes precedence over
   the operation result and cannot tell you whether data changed.
-  The shared `lamp_ipc::service_call` worker publishes in order from a
+  The shared `pai_ipc::service_call` worker publishes in order from a
   bounded queue of 64. A full queue, shutdown or bus failure can lose
   events. When the worker drains again it logs the number of queue drops.
   Never infer a successful deletion or a complete count from this
@@ -662,7 +662,7 @@ result, or `"ok":false`, an `"error"` (`bad_json`, `bad_request`, `unknown_op`,
   request but `status` refuses `null`.
 - `forget_person` empties one person the eyes know and their rules scope
   (`r-` for `p-`) together: `{"ok":true,"removed":14,"rules":2}`, counts
-  only. It takes only an id of `lamp_msgs::known::is_person_id`'s shape
+  only. It takes only an id of `pai_msgs::known::is_person_id`'s shape
   (`p-` and 16 hex digits, maybe `-N`); the room, an `r-` scope, `null` or
   any other id is `bad_person` ([Forgetting a person](#forgetting-a-person)).
 - `status`: `people`, each `{person, exchanges, kept, bytes, oldest_day,
@@ -1565,7 +1565,7 @@ conversation beyond its exchanges, and for how long:
   S8), a
   recall's talk notes are told only while the whole answer, its partial
   span's note included, fits the 4,096
-  bytes of one tool answer (`lamp_gemini::MAX_TOOL_JSON_BYTES`, less the
+  bytes of one tool answer (`pai_gemini::MAX_TOOL_JSON_BYTES`, less the
   64 bytes `records_recalled` leaves), counted with the note a partial
   span is marked with after them (`remember::told_bytes`): the first note
   past that room, and every note after it (the room's after theirs), is
@@ -4893,7 +4893,7 @@ night away).
   other value is said once and the 20 minutes hold. The journal's
   `nightly on` line says the quiet in use, in seconds.
 - **Who:** only a known person's own scope (`p-` and 16 hex,
-  `lamp_msgs::known::is_person_id`), never the room, a rules scope or a
+  `pai_msgs::known::is_person_id`), never the room, a rules scope or a
   guest. At each minute's look after someone spoke or a line was handed
   on, the person the eyes know at the lamp (`known_faces`) is noted for
   that day (the memory's writer runs in the route workers, not the night's
@@ -5001,7 +5001,7 @@ then use that person's scope:
 - **One id through a rename** (`LAMP_MEMORY_STABLE_ID=on`, read by the
   eyes and the voice; off unless set; on in the product's `lamp-eyes` and
   `lamp-voice` units since 4 Nov, the memory owner's yes after lamp-0c4e's
-  rename to an empty memory (#4710); #2176 row 3; `lamp_msgs::known`).
+  rename to an empty memory (#4710); #2176 row 3; `pai_msgs::known`).
   Off, a rename (`replace`, A to B) moves the person's memory: B's scope
   is `person_id("B")`, and what they told the lamp as A is left under A's.
   With the switch, the eyes give each person a memory id when first
@@ -5843,11 +5843,11 @@ facts stay `remember`.
   the rule. Limit: a room rule told in a known person's session is in the
   room's scope, so it is not linked from their exchanges, as for room facts.
 - **The policy's typed fact.** At each session open, and after each rule
-  kept or forgotten, the voice publishes `lamp_msgs::Rules` on the bus's
+  kept or forgotten, the voice publishes `pai_msgs::Rules` on the bus's
   kept topic `memory/rules` ([msgs.md](msgs.md)): the person id, `quiet`
   (asked never to speak first), `quiet_mornings` (asked not to speak first
   in the mornings, or never), the count of rules, and `hello` and `news`
-  (`lamp_msgs::Unprompted`: `never`, `not_before_minute`,
+  (`pai_msgs::Unprompted`: `never`, `not_before_minute`,
   `not_from_minute`, `not_while_talking`), every typed rule of the room's
   and theirs merged, the strictest winning: the latest `not_before`, the
   earliest `not_from`. `quiet` and `quiet_mornings` are not copied into
@@ -6019,7 +6019,7 @@ long-lived bus filesystem stalls and the real Health unit remain for First.
 ### Request-bound tool scope
 
 Both voice routes bind memory tool calls to an immutable observation at input
-admission. The face file's freshness deadline (`lamp_msgs::known::FRESH`, 4 s) is preserved
+admission. The face file's freshness deadline (`pai_msgs::known::FRESH`, 4 s) is preserved
 across cache refreshes. Admission reads a nonblocking cache; a missing, expired,
 or contended observation uses the room scope. It does not fall back to a sticky
 conversation owner or a shadow voice candidate. The Second route refreshes off

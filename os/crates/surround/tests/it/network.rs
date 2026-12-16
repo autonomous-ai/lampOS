@@ -1,4 +1,4 @@
-use lamp_surround::{
+use pai_surround::{
     config::Secret,
     network::*,
     setup::{Addressing, LinkKind, NetworkEvidence, RECEIPT_MAX_AGE_US, Reachability},

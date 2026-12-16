@@ -3,11 +3,11 @@
 //! preview at once, and a drag that goes on after it stays given way, so
 //! "make your light blue" is never answered with a light the ring does not
 //! show.
-use lamp_bus::Bus;
-use lamp_cloud::answer::Lamp;
-use lamp_cloud::lamp::{Places, Real, Ring, Texts, Wifi};
-use lamp_msgs::{Light, LightOutranked};
-use lamp_voice::ring_light::RingLight;
+use pai_bus::Bus;
+use pai_cloud::answer::Lamp;
+use pai_cloud::lamp::{Places, Real, Ring, Texts, Wifi};
+use pai_msgs::{Light, LightOutranked};
+use pai_voice::ring_light::RingLight;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 fn settle(ring: &mut RingLight, mut done: impl FnMut(&RingLight) -> bool) {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
-        ring.tick(lamp_ipc::monotonic_us());
+        ring.tick(pai_ipc::monotonic_us());
         if done(ring) {
             return;
         }
@@ -104,7 +104,7 @@ fn a_light_asked_at_the_lamp_ends_the_apps_preview_and_a_drag_after_it_stays_giv
     settle(&mut ring, |ring| ring.face() == &pink);
     assert_eq!(ring.face(), &pink);
     // "Lamp, make your light blue": shown at once, the preview given way.
-    voice.publish_json(lamp_ipc::monotonic_us(), &blue).unwrap();
+    voice.publish_json(pai_ipc::monotonic_us(), &blue).unwrap();
     settle(&mut ring, |ring| {
         (ring.now(), ring.face()) == (&blue, &blue)
     });

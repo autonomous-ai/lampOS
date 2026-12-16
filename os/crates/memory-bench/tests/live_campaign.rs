@@ -1,5 +1,5 @@
 use futures_util::{SinkExt, StreamExt};
-use lamp_memory_bench::{
+use pai_memory_bench::{
     audio, campaign, evaluation, files, hash,
     ledger::{self, Ledger, Manifest, Mode},
     live_http,
@@ -487,7 +487,7 @@ fn fake_services_drive_shared_speech_then_complete_month_with_null_scores() {
         fs::read(path.join("source/events.jsonl")).unwrap(),
         fs::read(source().join("events.jsonl")).unwrap()
     );
-    let card = lamp_memory_bench::comparison::report(&p, approval(&p), &root, true).unwrap();
+    let card = pai_memory_bench::comparison::report(&p, approval(&p), &root, true).unwrap();
     let setups = card["fixtures"][0]["setups"].as_array().unwrap();
     assert_eq!(setups.len(), 15);
     for setup in setups {
@@ -502,7 +502,7 @@ fn fake_services_drive_shared_speech_then_complete_month_with_null_scores() {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
     fs::write(&executable, b"tampered adapter").unwrap();
-    let invalid = lamp_memory_bench::comparison::report(&p, approval(&p), &root, true).unwrap();
+    let invalid = pai_memory_bench::comparison::report(&p, approval(&p), &root, true).unwrap();
     assert_eq!(
         invalid["fixtures"][0]["setups"][0]["runs"][0]["status"],
         "invalid"
@@ -524,7 +524,7 @@ fn fake_services_drive_shared_speech_then_complete_month_with_null_scores() {
         b"damaged speech evidence",
     )
     .unwrap();
-    let invalid = lamp_memory_bench::comparison::report(&p, approval(&p), &root, true).unwrap();
+    let invalid = pai_memory_bench::comparison::report(&p, approval(&p), &root, true).unwrap();
     assert_eq!(invalid["fixtures"][0]["speech"]["status"], "unavailable");
     assert_eq!(
         invalid["fixtures"][0]["setups"].as_array().unwrap().len(),
@@ -564,7 +564,7 @@ fn empty_campaign_card_keeps_all_registered_slots_and_refuses_a_substituted_pare
     let p = policy();
     let root = d.0.join("campaign");
     live_run::initialize(&p, approval(&p), &root, true).unwrap();
-    let card = lamp_memory_bench::comparison::report(&p, approval(&p), &root, true).unwrap();
+    let card = pai_memory_bench::comparison::report(&p, approval(&p), &root, true).unwrap();
     let setups = card["fixtures"][0]["setups"].as_array().unwrap();
     assert_eq!(setups.len(), 15);
     for setup in setups {
@@ -583,7 +583,7 @@ fn empty_campaign_card_keeps_all_registered_slots_and_refuses_a_substituted_pare
     let other = d.0.join("other");
     fs::DirBuilder::new().mode(0o700).create(&other).unwrap();
     symlink(&other, root.join("runs")).unwrap();
-    assert!(lamp_memory_bench::comparison::report(&p, approval(&p), &root, true).is_err());
+    assert!(pai_memory_bench::comparison::report(&p, approval(&p), &root, true).is_err());
 }
 #[test]
 fn preliminary_policy_is_one_development_run_of_three_setups() {
@@ -694,7 +694,7 @@ fn score_card_refuses_a_preliminary_ledger() {
             .ends_with(PRELIMINARY_LABEL)
     );
     let card =
-        lamp_memory_bench::comparison::preliminary_report(&p, approval(&p), &root, true).unwrap();
+        pai_memory_bench::comparison::preliminary_report(&p, approval(&p), &root, true).unwrap();
     assert!(card["label"].as_str().unwrap().contains(PRELIMINARY_LABEL));
     let setups = card["setups"].as_array().unwrap();
     assert_eq!(setups.len(), 3);
@@ -719,7 +719,7 @@ fn score_card_refuses_a_preliminary_ledger() {
         assert!(example["setups"]["tiers"].is_null());
     }
     assert!(
-        lamp_memory_bench::comparison::report(&p, approval(&p), &root, true)
+        pai_memory_bench::comparison::report(&p, approval(&p), &root, true)
             .unwrap_err()
             .to_string()
             .contains("preliminary")
@@ -735,7 +735,7 @@ fn score_card_refuses_a_preliminary_ledger() {
     let registered = d.0.join("registered");
     live_run::initialize(&r, approval(&r), &registered, true).unwrap();
     copy_tree(&path, &registered.join("runs").join(&id));
-    let card = lamp_memory_bench::comparison::report(&r, approval(&r), &registered, true).unwrap();
+    let card = pai_memory_bench::comparison::report(&r, approval(&r), &registered, true).unwrap();
     let slot = &card["fixtures"][0]["setups"][0]["runs"][0];
     assert_eq!(slot["status"], "invalid");
     assert!(slot["scores"].is_null());
@@ -746,7 +746,7 @@ fn score_card_refuses_a_preliminary_ledger() {
             .contains("preliminary ledger is not a registered result")
     );
     assert!(
-        lamp_memory_bench::comparison::preliminary_report(&r, approval(&r), &registered, true)
+        pai_memory_bench::comparison::preliminary_report(&r, approval(&r), &registered, true)
             .is_err()
     );
 }

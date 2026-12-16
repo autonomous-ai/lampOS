@@ -8,7 +8,7 @@ use super::required_face_flow::{
     tests::{Generated, Peer},
 };
 use super::*;
-use lamp_msgs::{
+use pai_msgs::{
     TouchEvent,
     required_face::{Request, Unavailable},
 };
@@ -51,8 +51,8 @@ struct Trace {
     shared: Option<Shared>,
     walk: Option<Onboarding>,
     peer: Arc<Mutex<Peer>>,
-    bus: lamp_bus::Bus,
-    touches: lamp_bus::Publisher,
+    bus: pai_bus::Bus,
+    touches: pai_bus::Publisher,
     at: u64,
     boot: BootId,
     turn: u64,
@@ -95,7 +95,7 @@ impl Trace {
         let shared = Arc::new(Mutex::new(super::required_face_flow::ServiceDriver::new(
             Driver::new(required_face::Config { enabled: true }, boot(90), worker),
         )));
-        let bus = lamp_bus::Bus::new(root.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(root.join("bus")).unwrap();
         let touches = bus
             .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
             .unwrap();
@@ -144,7 +144,7 @@ impl Trace {
         })
         .unwrap();
         let definition = Arc::new(
-            skill::parse(include_str!("../../../../skills/onboarding/skill.toml")).unwrap(),
+            skill::parse(include_str!("../../../../../skills/onboarding/skill.toml")).unwrap(),
         );
         let mut walk = Onboarding::with_definition(file, owner.client(), definition);
         walk.fixture_storage = Some(owner);
@@ -280,7 +280,7 @@ impl Trace {
 
     fn touch(&mut self) {
         let (_, touches) =
-            crate::hand_controls::test_head_touch("generated-boot", lamp_ipc::monotonic_us());
+            crate::hand_controls::test_head_touch("generated-boot", pai_ipc::monotonic_us());
         assert!(!touches.is_empty());
         for (index, touch) in touches.iter().enumerate() {
             self.touches.publish_json(index as u64 + 1, touch).unwrap();

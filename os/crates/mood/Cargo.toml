@@ -1,14 +1,14 @@
 [package]
-name = "lamp-mood"
+name = "pai-mood"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-lamp-bus = { path = "../bus" }
-lamp-local-time = { path = "../local-time" }
-lamp-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-local-time = { path = "../local-time" }
+pai-msgs = { path = "../msgs" }
 serde.workspace = true
 serde_json.workspace = true
 jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
@@ -20,3 +20,7 @@ tempfile = "3"
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "lamp-mood"
+path = "src/main.rs"

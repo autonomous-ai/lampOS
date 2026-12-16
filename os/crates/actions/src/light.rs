@@ -3,7 +3,7 @@
 //! The executive does not write the ring. It publishes the light it wants
 //! on the bus (`light/command`, the newest value kept) and reads what the
 //! ring's owner says it is showing (`light/state`), both
-//! `lamp_msgs::Light`: on or off, one of ten colours by name, a level
+//! `pai_msgs::Light`: on or off, one of ten colours by name, a level
 //! from 1 to 5. A lamp whose ring owner has never said what it shows, or
 //! stopped saying it more than [`LIGHT_GRACE`] ago, has no light to ask
 //! for, and the light's functions are not offered.
@@ -22,7 +22,7 @@
 //! from the person is what ends the glow (the reviewer on #993).
 
 use crate::Outcome;
-use lamp_msgs::Light as Wanted;
+use pai_msgs::Light as Wanted;
 use std::time::{Duration, Instant};
 
 /// A light that can be asked for and read back.
@@ -261,8 +261,8 @@ fn warmth<L: Light>(light: &mut L, warmer: bool) -> Outcome {
 
 /// The light through the bus.
 pub struct BusLight {
-    bus: lamp_bus::Bus,
-    wanted: lamp_bus::Publisher,
+    bus: pai_bus::Bus,
+    wanted: pai_bus::Publisher,
     started: Instant,
     /// When a state was last fresh, and how long after it the light is
     /// still offered ([`LIGHT_GRACE`]).
@@ -291,13 +291,13 @@ pub const DRAWN: &str = "light/drawn";
 const STATE_LASTS_MS: u64 = 3_000;
 
 impl BusLight {
-    pub fn new(bus: lamp_bus::Bus) -> std::io::Result<Self> {
+    pub fn new(bus: pai_bus::Bus) -> std::io::Result<Self> {
         Self::graced(bus, LIGHT_GRACE)
     }
 
     /// The same, the light still offered `grace` after its state was last
     /// fresh.
-    pub fn graced(bus: lamp_bus::Bus, grace: Duration) -> std::io::Result<Self> {
+    pub fn graced(bus: pai_bus::Bus, grace: Duration) -> std::io::Result<Self> {
         let wanted = bus.publisher_declared(WANTED, &Wanted::declaration(), "actions")?;
         Ok(Self {
             bus,
@@ -719,9 +719,8 @@ pub(crate) mod tests {
             unix_ms()
         ));
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
-        let mut lamp =
-            BusLight::graced(lamp_bus::Bus::new(&root).unwrap(), Duration::ZERO).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut lamp = BusLight::graced(pai_bus::Bus::new(&root).unwrap(), Duration::ZERO).unwrap();
         // Nobody says what the ring shows: there is no light to ask for.
         assert!(!lamp.there());
         let mut ring = bus
@@ -777,12 +776,12 @@ pub(crate) mod tests {
             unix_ms()
         ));
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         // Seconds apart from the 300 ms steps, so a stalled thread cannot
         // carry a "within" look past it (Ten on #1514); the "past" look
         // needs only to come after.
         let grace = Duration::from_secs(2);
-        let mut lamp = BusLight::graced(lamp_bus::Bus::new(&root).unwrap(), grace).unwrap();
+        let mut lamp = BusLight::graced(pai_bus::Bus::new(&root).unwrap(), grace).unwrap();
         assert!(!lamp.there(), "never seen");
         let mut ring = bus
             .publisher_declared(STATE, &Wanted::declaration(), "ring")

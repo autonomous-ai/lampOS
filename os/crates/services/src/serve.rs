@@ -85,7 +85,7 @@ pub fn read_back_sha256(read_back: &str) -> String {
 /// The room a skill run's read-back has in the voice's note, in bytes as
 /// the note writes it ([`run_read_back_bytes`]), before the skill's name
 /// (said twice there) and the service's code ([`run_read_back_room`]):
-/// `lamp_gemini::wire::MAX_NOTE_BYTES` (1,024) less the note's fixed words,
+/// `pai_gemini::wire::MAX_NOTE_BYTES` (1,024) less the note's fixed words,
 /// its 32-character send id and three digits of time left (lamp-voice's
 /// `run_write_yes::RunWrite::note`, whose test holds it to this exactly).
 /// The voice never cuts a longer one, only says it was too long and sends
@@ -122,7 +122,7 @@ pub const FIXED_RUNS_KEPT: usize = 32;
 pub const RUN_HELD: &str = "Nothing is sent. The lamp reads it back to the person and sends it only if they say yes; say nothing of it as sent.";
 /// The most a skill run's whole answer line may be, its line break with
 /// it: lamp-control reads at most 8 KiB of it
-/// (`lamp_control::services::ANSWER_MOST`), and 1 KiB is kept spare. A run
+/// (`pai_control::services::ANSWER_MOST`), and 1 KiB is kept spare. A run
 /// is not the voice, so the voice's 4 KB ([`ANSWER_MOST`]) is not its
 /// bound; a longer read is cut to fit ([`run_read_fitted`]).
 pub const RUN_ANSWER_MOST: usize = 7 * 1024;
@@ -756,7 +756,7 @@ impl<H: Http, M: Mail> Services<H, M> {
     /// (`#6824`, the owner's ruling, 13 Nov): `args` the
     /// run's `service_write` as lamp-control sends it on (the skill's own
     /// write, held from the mint, when the call named no content of its
-    /// own, `lamp_control::runs::FixedWrite`; else as asked), which goes
+    /// own, `pai_control::runs::FixedWrite`; else as asked), which goes
     /// only through [`Self::skill_write`] (the owner's kept yes to that
     /// exact content, the link it was said under, the day's bounds and the
     /// sent-log), never held for a spoken yes, and once a run: a second,
@@ -799,7 +799,7 @@ impl<H: Http, M: Mail> Services<H, M> {
 
     /// The code a skill run's call goes to, for catalog code `code`: a run's
     /// grant names a service's pair of codes as one ([`RUN_PAIRS`], as
-    /// `lamp_control::protocol::SERVICE_CODES_FOLDED` folds them), so the
+    /// `pai_control::protocol::SERVICE_CODES_FOLDED` folds them), so the
     /// call goes to whichever of the pair is linked, the folded name's own
     /// (`gmail`, `figma`) when both are, and as asked when neither is.
     fn run_code(&self, code: &'static str) -> &'static str {
@@ -2987,7 +2987,7 @@ mod tests {
     }
 
     /// The most lamp-control reads of a run's answer line, its line break
-    /// with it (`lamp_control::services::ANSWER_MOST`, less the one byte
+    /// with it (`pai_control::services::ANSWER_MOST`, less the one byte
     /// that tells it the line is longer).
     const CONTROL_READS: usize = 8 * 1024;
 
@@ -6886,7 +6886,7 @@ mod tests {
         }
         let old = ["Skills,", "then", "Connectors"].join(" ");
         let lamp_os = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let mut dirs = vec![lamp_os.join("crates"), lamp_os.join("skills")];
+        let mut dirs = vec![lamp_os.join("crates"), lamp_os.join("../skills")];
         let mut seen = 0;
         while let Some(dir) = dirs.pop() {
             for entry in std::fs::read_dir(&dir).unwrap() {

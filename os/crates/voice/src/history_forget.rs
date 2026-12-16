@@ -40,7 +40,7 @@
 //! id (the eyes' person id), or `""` for the room's (`everyone`), as the
 //! server's `person` is "the lamp's own person key, or empty". A saved
 //! turn's id is the memory's own, `<epoch>.<scope>:<id>`
-//! ([`lamp_msgs::history_turn_id`], the store's epoch changed by a wipe, so
+//! ([`pai_msgs::history_turn_id`], the store's epoch changed by a wipe, so
 //! an exchange id given again after one never names an older turn): the
 //! memory makes it in its forget answers and this sends it as told; the
 //! turn's save (#7771's other half) makes the same with the same function.
@@ -92,7 +92,7 @@ pub fn on() -> bool {
 pub fn person_key(scope: &str) -> Option<&str> {
     if scope == ROOM {
         Some("")
-    } else if lamp_msgs::known::is_person_id(scope) {
+    } else if pai_msgs::known::is_person_id(scope) {
         Some(scope)
     } else {
         None
@@ -278,10 +278,9 @@ impl Pending {
     /// reaches nothing on the account, said in the journal.
     pub fn add_answered(&mut self, line: &Value, answer: &Value) {
         let op = line["op"].as_str().unwrap_or_default();
-        let forget = lamp_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op);
-        let unsent = op == lamp_msgs::MEMORY_HISTORY_UNSENT_OP;
-        if answer["ok"] != true
-            || !(forget || unsent || op == lamp_msgs::MEMORY_FORGOT_EXCHANGES_OP)
+        let forget = pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op);
+        let unsent = op == pai_msgs::MEMORY_HISTORY_UNSENT_OP;
+        if answer["ok"] != true || !(forget || unsent || op == pai_msgs::MEMORY_FORGOT_EXCHANGES_OP)
         {
             return;
         }
@@ -289,17 +288,14 @@ impl Pending {
             // A known person's forget everything the memory kept for us:
             // their whole history, never without one.
             for person in answer["all"].as_array().into_iter().flatten() {
-                if let Some(person) = person
-                    .as_str()
-                    .filter(|p| lamp_msgs::known::is_person_id(p))
-                {
+                if let Some(person) = person.as_str().filter(|p| pai_msgs::known::is_person_id(p)) {
                     self.add_all(person);
                 }
             }
         }
         if op == "forget_all" {
             match line.get("person") {
-                Some(Value::String(person)) if lamp_msgs::known::is_person_id(person) => {
+                Some(Value::String(person)) if pai_msgs::known::is_person_id(person) => {
                     self.add_all(person);
                 }
                 // Every person's: the lamp's whole history.
@@ -314,14 +310,14 @@ impl Pending {
                     continue;
                 };
                 // Each the memory's own turn id, made by
-                // `lamp_msgs::history_turn_id` with its store's epoch, and
+                // `pai_msgs::history_turn_id` with its store's epoch, and
                 // of the scope it is told under: none else is sent.
                 let ids = ids
                     .as_array()
                     .into_iter()
                     .flatten()
                     .filter_map(Value::as_str)
-                    .filter(|turn| lamp_msgs::history_turn_scope(turn) == Some(scope.as_str()))
+                    .filter(|turn| pai_msgs::history_turn_scope(turn) == Some(scope.as_str()))
                     .map(str::to_owned);
                 self.add_ids(person, ids);
             }
@@ -381,7 +377,7 @@ fn epoch_path(path: &Path) -> PathBuf {
 fn read_epoch(path: &Path) -> Option<String> {
     let epoch = fs::read_to_string(epoch_path(path)).ok()?;
     let epoch = epoch.trim();
-    lamp_msgs::is_history_epoch(epoch).then(|| epoch.to_owned())
+    pai_msgs::is_history_epoch(epoch).then(|| epoch.to_owned())
 }
 
 fn write_epoch(path: &Path, epoch: &str) -> io::Result<()> {
@@ -473,7 +469,7 @@ pub fn asking(line: &Value) -> std::borrow::Cow<'_, Value> {
 /// for a forget).
 pub fn asking_when(line: &Value, keep: impl FnOnce() -> bool) -> std::borrow::Cow<'_, Value> {
     let op = line["op"].as_str().unwrap_or_default();
-    if lamp_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op) && keep() {
+    if pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op) && keep() {
         asking_with(line)
     } else {
         std::borrow::Cow::Borrowed(line)
@@ -499,11 +495,11 @@ pub fn ever_sent_at(files: &[&Path]) -> bool {
 /// [`asking`], the switch taken as on.
 pub fn asking_with(line: &Value) -> std::borrow::Cow<'_, Value> {
     let op = line["op"].as_str().unwrap_or_default();
-    if !lamp_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op) || !line.is_object() {
+    if !pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op) || !line.is_object() {
         return std::borrow::Cow::Borrowed(line);
     }
     let mut asked = line.clone();
-    asked[lamp_msgs::MEMORY_HISTORY_UNSENT_FIELD] = Value::Bool(true);
+    asked[pai_msgs::MEMORY_HISTORY_UNSENT_FIELD] = Value::Bool(true);
     std::borrow::Cow::Owned(asked)
 }
 
@@ -705,7 +701,7 @@ impl Worker {
     /// said as stopped and started again once.
     pub fn hand(&self, socket: &Path, line: &Value, answer: &Value) -> bool {
         let op = line["op"].as_str().unwrap_or_default();
-        if answer["ok"] != true || !lamp_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op) {
+        if answer["ok"] != true || !pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op) {
             return false;
         }
         let job = Job {
@@ -922,9 +918,9 @@ pub fn work(
 
 /// The memory store's epoch, asked of it.
 fn epoch_of(ask: impl Fn(&Value) -> Option<Value>) -> Option<String> {
-    let answer = ask(&serde_json::json!({"op": lamp_msgs::MEMORY_HISTORY_EPOCH_OP}))?;
+    let answer = ask(&serde_json::json!({"op": pai_msgs::MEMORY_HISTORY_EPOCH_OP}))?;
     let epoch = answer["epoch"].as_str()?;
-    (answer["ok"] == true && lamp_msgs::is_history_epoch(epoch)).then(|| epoch.to_owned())
+    (answer["ok"] == true && pai_msgs::is_history_epoch(epoch)).then(|| epoch.to_owned())
 }
 
 /// At a start: the memory's epoch compared with the last start's, kept
@@ -972,7 +968,7 @@ pub fn delete_posted(ids: &[String]) {
 pub fn delete_posted_into(queue: &Queue, bell: &tokio::sync::Notify, ids: &[String]) {
     let mut scopes: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for turn in ids {
-        if let Some(person) = lamp_msgs::history_turn_scope(turn).and_then(person_key) {
+        if let Some(person) = pai_msgs::history_turn_scope(turn).and_then(person_key) {
             scopes.entry(person).or_default().push(turn.clone());
         }
     }
@@ -1001,14 +997,14 @@ pub fn delete_posted_into(queue: &Queue, bell: &tokio::sync::Notify, ids: &[Stri
 /// The memory's rows `from` to `to` said done: they are on the queue.
 fn done(ask: impl Fn(&Value) -> Option<Value>, from: u64, to: u64) -> bool {
     let line =
-        serde_json::json!({"op": lamp_msgs::MEMORY_HISTORY_UNSENT_DONE_OP, "from": from, "to": to});
+        serde_json::json!({"op": pai_msgs::MEMORY_HISTORY_UNSENT_DONE_OP, "from": from, "to": to});
     ask(&line).is_some_and(|answer| answer["ok"] == true)
 }
 
 /// What the memory kept for the account and the worker never said done (a
 /// forget waiting in the hand-off at a crash or a stop, one not handed, a
 /// rest let go or lost to the memory's restart), read oldest first, a page
-/// at a time ([`lamp_msgs::MEMORY_HISTORY_UNSENT_OP`], at most
+/// at a time ([`pai_msgs::MEMORY_HISTORY_UNSENT_OP`], at most
 /// [`MOST_PAGES`]): each page given to `seen`, queued, and only then said
 /// done up to its last row. Whether all of it was. Read twice is harmless:
 /// the queue is a set, and the server takes a turn already gone as done.
@@ -1021,7 +1017,7 @@ pub fn recover(
     let (mut after, mut turns, mut wholes) = (0u64, 0usize, 0usize);
     let mut whole = false;
     for _ in 0..MOST_PAGES {
-        let line = serde_json::json!({"op": lamp_msgs::MEMORY_HISTORY_UNSENT_OP, "after": after});
+        let line = serde_json::json!({"op": pai_msgs::MEMORY_HISTORY_UNSENT_OP, "after": after});
         let Some(answer) = ask(&line).filter(|answer| answer["ok"] == true) else {
             break;
         };
@@ -1063,7 +1059,7 @@ const PAGE_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 /// rest let go, or the memory restarted: `rest_gone`), ends them, said in
 /// the journal as not reached; another forget's rest is never read.
 pub fn pages(token: &str, ask: impl Fn(&Value) -> Option<Value>) -> (Vec<(Value, Value)>, bool) {
-    let line = serde_json::json!({"op": lamp_msgs::MEMORY_FORGOT_EXCHANGES_OP, "token": token});
+    let line = serde_json::json!({"op": pai_msgs::MEMORY_FORGOT_EXCHANGES_OP, "token": token});
     let mut pages = Vec::new();
     for _ in 0..MOST_PAGES {
         match ask(&line) {
@@ -1144,7 +1140,7 @@ impl FakeMemory {
         self.asked.lock().unwrap().push(line.clone());
         let mut rows = self.rows.lock().unwrap();
         match line["op"].as_str() {
-            Some(lamp_msgs::MEMORY_HISTORY_UNSENT_OP) => {
+            Some(pai_msgs::MEMORY_HISTORY_UNSENT_OP) => {
                 let after = line["after"].as_u64().unwrap_or(0);
                 let next: Vec<_> = rows.iter().filter(|row| row.0 > after).cloned().collect();
                 let mut exchanges: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -1163,10 +1159,10 @@ impl FakeMemory {
                     "to":next[..next.len().min(2)].last().map(|row| row.0),"more":next.len() > 2}),
                 )
             }
-            Some(lamp_msgs::MEMORY_HISTORY_EPOCH_OP) => {
+            Some(pai_msgs::MEMORY_HISTORY_EPOCH_OP) => {
                 Some(serde_json::json!({"ok":true,"epoch":"0a1b2c3d"}))
             }
-            Some(lamp_msgs::MEMORY_HISTORY_UNSENT_DONE_OP) => {
+            Some(pai_msgs::MEMORY_HISTORY_UNSENT_DONE_OP) => {
                 let (from, to) = (line["from"].as_u64()?, line["to"].as_u64()?);
                 rows.retain(|row| row.0 < from || row.0 > to);
                 Some(serde_json::json!({"ok":true}))
@@ -1200,7 +1196,7 @@ mod tests {
     const EPOCH: &str = "0a1b2c3d";
 
     fn turn_id(scope: &str, id: u64) -> String {
-        lamp_msgs::history_turn_id(EPOCH, scope, id)
+        pai_msgs::history_turn_id(EPOCH, scope, id)
     }
 
     fn turns(scope: &str, ids: impl IntoIterator<Item = u64>) -> Vec<String> {
@@ -1738,7 +1734,7 @@ mod tests {
     /// account and the memory lets them go.
     #[test]
     fn a_forget_with_the_switch_off_after_a_send_is_kept_until_on() {
-        use lamp_memory::{days::Days, days_protocol, store};
+        use pai_memory::{days::Days, days_protocol, store};
         let state = scratch("off-after-send").parent().unwrap().to_path_buf();
         let files = [
             state.join("history-forget.json"),
@@ -1770,7 +1766,7 @@ mod tests {
                 .unwrap()
         };
         let (one, two) = (said(1), said(2));
-        let kept = || ask(&json!({"op": lamp_msgs::MEMORY_HISTORY_UNSENT_OP, "after": 0}));
+        let kept = || ask(&json!({"op": pai_msgs::MEMORY_HISTORY_UNSENT_OP, "after": 0}));
         // Nothing ever sent: the forget is as it was, and nothing is kept.
         assert!(!ever_sent_at(&files));
         let line = json!({"op":"forget","person":MINH,"id":one});
@@ -1789,7 +1785,7 @@ mod tests {
         assert_eq!(answer["ok"], true, "{answer}");
         assert!(answer["unsent"].is_array(), "{answer}");
         let epoch = store.borrow().history_epoch().to_owned();
-        let turn = lamp_msgs::history_turn_id(&epoch, MINH, two);
+        let turn = pai_msgs::history_turn_id(&epoch, MINH, two);
         assert_eq!(kept()["exchanges"][MINH], json!([turn.clone()]));
         // Off, nothing goes anywhere: no queue file was written.
         assert!(!files[0].exists());
@@ -1866,7 +1862,7 @@ mod tests {
                 .lock()
                 .unwrap()
                 .iter()
-                .filter(|line| line["op"] == lamp_msgs::MEMORY_HISTORY_UNSENT_DONE_OP)
+                .filter(|line| line["op"] == pai_msgs::MEMORY_HISTORY_UNSENT_DONE_OP)
                 .count()
         };
         assert_eq!(dones(&memory), 1);
@@ -1920,7 +1916,7 @@ mod tests {
             .lock()
             .unwrap()
             .iter()
-            .filter(|line| line["op"] != lamp_msgs::MEMORY_HISTORY_EPOCH_OP)
+            .filter(|line| line["op"] != pai_msgs::MEMORY_HISTORY_EPOCH_OP)
             .map(|line| {
                 (
                     line["op"].as_str().unwrap().to_owned(),
@@ -1932,8 +1928,8 @@ mod tests {
                 )
             })
             .collect();
-        let unsent = lamp_msgs::MEMORY_HISTORY_UNSENT_OP.to_owned();
-        let done = lamp_msgs::MEMORY_HISTORY_UNSENT_DONE_OP.to_owned();
+        let unsent = pai_msgs::MEMORY_HISTORY_UNSENT_OP.to_owned();
+        let done = pai_msgs::MEMORY_HISTORY_UNSENT_DONE_OP.to_owned();
         // The start's pages first, two rows each, each said done after its
         // own write; the later forget's own range only after them.
         assert_eq!(
@@ -2090,7 +2086,7 @@ mod tests {
             test_worker(
                 &path,
                 Arc::new(move |_: &Path, line: &Value| {
-                    if line["op"] == lamp_msgs::MEMORY_HISTORY_EPOCH_OP {
+                    if line["op"] == pai_msgs::MEMORY_HISTORY_EPOCH_OP {
                         let epoch = if wiped.load(std::sync::atomic::Ordering::SeqCst) {
                             "11223344"
                         } else {

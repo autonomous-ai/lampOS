@@ -25,7 +25,7 @@ pub use speaking::Speaking;
 /// The proposed planner cadence; this is not a measured motor or acoustic lag.
 pub const TICK_US: u64 = 20_000;
 /// No expression command may outlive this lease from its issue time.
-pub const LEASE_US: u64 = lamp_msgs::EXPRESSION_LEASE_US;
+pub const LEASE_US: u64 = pai_msgs::EXPRESSION_LEASE_US;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error(pub String);
@@ -38,8 +38,8 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-impl From<lamp_msgs::Invalid> for Error {
-    fn from(value: lamp_msgs::Invalid) -> Self {
+impl From<pai_msgs::Invalid> for Error {
+    fn from(value: pai_msgs::Invalid) -> Self {
         Self(value.0)
     }
 }

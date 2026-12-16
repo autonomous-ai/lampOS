@@ -18,7 +18,7 @@
 
 use super::*;
 use crate::hermes_gateway::{self, UNIT};
-use lamp_bus::files as at;
+use pai_bus::files as at;
 use std::{ffi::OsStr, os::fd::OwnedFd};
 
 /// What the install did to the gateway and to [`PLACE`].
@@ -113,7 +113,7 @@ impl Cut {
 }
 
 /// What lamp-tasks' merge writes in Hermes's `config.yaml` (its
-/// `model.provider`, `lamp_tasks::hermes_config::PROVIDER`): the sign the
+/// `model.provider`, `pai_tasks::hermes_config::PROVIDER`): the sign the
 /// forwarder and the skills are in.
 pub(super) const MERGED: &str = "provider: \"custom:lamp\"";
 /// How long the gateway's start waits for that merge, at most: it counts in

@@ -1,5 +1,5 @@
-use lamp_bus::{Header, Kind, Message};
-use lamp_msgs::{ClockStamp, MicrophonePrivacy};
+use pai_bus::{Header, Kind, Message};
+use pai_msgs::{ClockStamp, MicrophonePrivacy};
 
 fn lease() -> MicrophonePrivacy {
     MicrophonePrivacy {
@@ -34,7 +34,7 @@ fn message(value: &MicrophonePrivacy) -> Message {
         header: Header {
             topic: MicrophonePrivacy::TOPIC.into(),
             kind: Kind::Latest,
-            enc: lamp_bus::JSON.into(),
+            enc: pai_bus::JSON.into(),
             type_name: Some(MicrophonePrivacy::TYPE.into()),
             source: "voice".into(),
             boot: value.session_id.clone(),
@@ -135,15 +135,15 @@ fn topic_is_additive_and_json_roundtrips() {
         value
     );
     assert_eq!(
-        lamp_msgs::declaration_of(MicrophonePrivacy::TOPIC),
+        pai_msgs::declaration_of(MicrophonePrivacy::TOPIC),
         Some(MicrophonePrivacy::declaration())
     );
     assert_eq!(
-        lamp_msgs::declaration_of(lamp_msgs::CameraClosed::TOPIC),
-        Some(lamp_msgs::CameraClosed::declaration())
+        pai_msgs::declaration_of(pai_msgs::CameraClosed::TOPIC),
+        Some(pai_msgs::CameraClosed::declaration())
     );
     assert!(
-        !lamp_msgs::first_topics()
+        !pai_msgs::first_topics()
             .iter()
             .any(|(topic, _)| *topic == MicrophonePrivacy::TOPIC)
     );
@@ -224,7 +224,7 @@ fn a_lamp_with_no_slide_permits_only_with_its_marker_and_a_fresh_observation() {
 /// one writer the eyes take it from (the permit socket's caller check, #10556).
 #[test]
 fn the_camera_permit_is_the_voices_alone_and_reads_as_sent() {
-    use lamp_msgs::CameraPermit;
+    use pai_msgs::CameraPermit;
     let yes = CameraPermit {
         allowed: true,
         close_receipt: None,
@@ -248,16 +248,16 @@ fn the_camera_permit_is_the_voices_alone_and_reads_as_sent() {
     assert_eq!(CameraPermit::TOPIC, "voice/camera_permit");
     let declared = CameraPermit::declaration();
     assert_eq!(
-        lamp_msgs::declaration_of(CameraPermit::TOPIC),
+        pai_msgs::declaration_of(CameraPermit::TOPIC),
         Some(declared.clone())
     );
-    assert_eq!(declared.kind, lamp_bus::Kind::Latest);
+    assert_eq!(declared.kind, pai_bus::Kind::Latest);
     assert_eq!(
         (declared.period_ms, declared.lifespan_ms),
         (Some(500), Some(1_500))
     );
     assert_eq!(
         CameraPermit::WRITERS,
-        [lamp_bus::Writer::new("lamp-voice.service", "root")]
+        [pai_bus::Writer::new("lamp-voice.service", "root")]
     );
 }

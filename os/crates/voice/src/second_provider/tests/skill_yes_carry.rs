@@ -5,7 +5,7 @@
 //! Everything else of the carry (#4339) stays.
 use super::*;
 use crate::speaking_faces::SpeakingFaces;
-use lamp_msgs::SpeakingState::{self, No, Yes};
+use pai_msgs::SpeakingState::{self, No, Yes};
 
 /// The say-back the lamp says whole in the make's request.
 const SAY_BACK: &str = "It mails Mai from your Gmail when you say you're leaving.";
@@ -73,10 +73,10 @@ fn yes_seen(
     let eyes = SpeakingFaces::default();
     let start = Instant::now();
     for (seq, ms) in (0..=2000u64).step_by(250).enumerate() {
-        let faces = lamp_msgs::Faces {
+        let faces = pai_msgs::Faces {
             faces: at(ms)
                 .into_iter()
-                .map(|(id, state)| lamp_msgs::Face {
+                .map(|(id, state)| pai_msgs::Face {
                     id: id.to_owned(),
                     xmin: 0.1,
                     ymin: 0.1,
@@ -87,7 +87,7 @@ fn yes_seen(
                     pitch: None,
                     facing: Some(true),
                     looking: None,
-                    speaking: Some(lamp_msgs::Speaking {
+                    speaking: Some(pai_msgs::Speaking {
                         state,
                         score: 0.9,
                         from: None,

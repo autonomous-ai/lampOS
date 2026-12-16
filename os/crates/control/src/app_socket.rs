@@ -50,7 +50,7 @@ pub fn app_of_cgroup(cgroup: &str) -> Option<(String, bool)> {
             None => (unit.strip_prefix(UNIT_PREFIX)?, false),
         };
         let name = name.strip_suffix(".service")?.to_owned();
-        lamp_skills::app_package::app_name_ok(&name).then_some((name, net))
+        pai_skills::app_package::app_name_ok(&name).then_some((name, net))
     })
 }
 
@@ -114,7 +114,7 @@ pub struct AppPeer {
     pub remember: bool,
     /// The manifest's `net`: the app runs in the unit with a way out.
     pub net: bool,
-    /// Lamp Doctor's grants the manifest asks (`lamp_skills::app_package::DOCTOR_GRANTS`).
+    /// Lamp Doctor's grants the manifest asks (`pai_skills::app_package::DOCTOR_GRANTS`).
     pub doctor: BTreeSet<String>,
 }
 
@@ -131,10 +131,10 @@ impl AppPeer {
     pub fn said_grants(&self) -> Vec<String> {
         let mut said: Vec<String> = self.grants.iter().map(|grant| grant.wire()).collect();
         if self.remember {
-            said.push(lamp_skills::app_package::REMEMBER_GRANT.to_owned());
+            said.push(pai_skills::app_package::REMEMBER_GRANT.to_owned());
         }
         said.extend(
-            lamp_skills::app_package::DOCTOR_GRANTS
+            pai_skills::app_package::DOCTOR_GRANTS
                 .iter()
                 .filter(|own| self.doctor.contains(**own))
                 .map(|own| (*own).to_owned()),
@@ -157,16 +157,16 @@ pub fn peer_for(apps: &Path, name: &str, net_unit: bool) -> Result<AppPeer, Stri
     let mut grants = BTreeSet::new();
     let mut remember = false;
     let mut doctor = BTreeSet::new();
-    if let Some(why) = lamp_skills::app_package::report_refused(&manifest.grants) {
+    if let Some(why) = pai_skills::app_package::report_refused(&manifest.grants) {
         return Err(why.to_owned());
     }
     for grant in &manifest.grants {
-        if grant == lamp_skills::app_package::REMEMBER_GRANT {
+        if grant == pai_skills::app_package::REMEMBER_GRANT {
             remember = true;
             continue;
         }
-        if lamp_skills::app_package::DOCTOR_GRANTS.contains(&grant.as_str()) {
-            if !lamp_skills::app_package::doctor_on(grant) {
+        if pai_skills::app_package::DOCTOR_GRANTS.contains(&grant.as_str()) {
+            if !pai_skills::app_package::doctor_on(grant) {
                 return Err(format!("a grant this lamp does not know: {grant}"));
             }
             doctor.insert(grant.clone());

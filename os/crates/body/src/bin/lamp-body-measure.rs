@@ -1,11 +1,11 @@
 //! The factory's per-lamp body step (#1682): one read-only inspection of the
 //! lamp at rest, torque off, made into the body's own `lamp.env`
-//! (`lamp_body::poses`). Never a motion controller: it writes no register.
+//! (`pai_body::poses`). Never a motion controller: it writes no register.
 
-use lamp_body::calibration::UnitId;
+use pai_body::calibration::UnitId;
 use std::{ffi::OsString, path::PathBuf};
 
-const USAGE: &str = "lamp-body-measure --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--write ABSOLUTE_FILE] [--seated]\n\nThe factory's per-lamp body step: reads the lamp at rest with torque off (lamp-body-inspect's\nread-only plan: no register writes, no torque, no motion) and prints this lamp's own\nlamp.env (BODY_POSES: --home, --folded-arm, --stand, --pitch-window, --torque). With --write\nit also writes that file, which must not exist yet (/etc/lampOS/body/lamp.env on the product).\nRefused, with why, where the body would refuse the poses. {home}--gaze is not measured here (body.md).\nWith --seated the file holds only --home, --pitch-window and --torque on: a lamp whose first stand\nno person has confirmed yet, whose body then holds and moves the head and base only, never the arm (#2163).\nStop the body and every other bus owner first. Linux only.\n\nlamp-body-measure first-stand --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --body-user USER [--bus-root DIR] [--say-socket FILE] [--lamp-env FILE] [--record FILE]\n\nA seated lamp's first stand, confirmed at the lamp (lamp_body::first_stand, #2396): once someone is near\n(eyes/near on --bus-root's bus)\nit asks through the voice's say service, and a touch on the head or a button held a second, or a short\nspoken yes with a face near, is the yes;\nthen the body is stopped, the arm stood at 30% and 100% as the factory's steps stand it, this arm's\nstand written into --lamp-env (/etc/lampOS/body/lamp.env), and the body started again. A second touch\nwhile it moves stops it, and nothing is written. Nothing moves without the yes. As root.\n\nlamp-body-measure sweep --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --seconds N [--write ABSOLUTE_FILE]\n\nA hand sweep of each joint's range of motion (#3504, #3558): the same read-only plan, run again and\nagain on one open port for N seconds (1 to 600) while a person moves each joint from end to end. No\nregister is written; refused, with why, unless torque is off on all five. Prints each joint's arc, the\npositive way from one end to the other (one across the 0/4095 seam says so: elbow 3900-300), and a\nlamp.env comment line, \"# Swept by hand: ...\". With --write it appends that line to an existing\nlamp.env that has none yet, and changes nothing else. Stop the body and every other bus owner first.\nLinux only.\n\nlamp-body-measure let-go --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--lamp-env FILE]\n\nBefore the power goes (#3697, docs/shutdown.md), once the body has stopped: reads each joint and, only\nfor a lamp that is down (the head within 20 counts of --lamp-env's --home, the arm of its --folded-arm\nwhen it has one), writes torque off to all five and reads each joint's torque back. A lamp found up keeps\nits torque. Prints one JSON line, each joint with where it was and its torque; exits 0 only when every\njoint reads back let go. As the body's user, never root. Linux only.\n";
+const USAGE: &str = "lamp-body-measure --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--write ABSOLUTE_FILE] [--seated]\n\nThe factory's per-lamp body step: reads the lamp at rest with torque off (lamp-body-inspect's\nread-only plan: no register writes, no torque, no motion) and prints this lamp's own\nlamp.env (BODY_POSES: --home, --folded-arm, --stand, --pitch-window, --torque). With --write\nit also writes that file, which must not exist yet (/etc/lampOS/body/lamp.env on the product).\nRefused, with why, where the body would refuse the poses. {home}--gaze is not measured here (body.md).\nWith --seated the file holds only --home, --pitch-window and --torque on: a lamp whose first stand\nno person has confirmed yet, whose body then holds and moves the head and base only, never the arm (#2163).\nStop the body and every other bus owner first. Linux only.\n\nlamp-body-measure first-stand --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --body-user USER [--bus-root DIR] [--say-socket FILE] [--lamp-env FILE] [--record FILE]\n\nA seated lamp's first stand, confirmed at the lamp (pai_body::first_stand, #2396): once someone is near\n(eyes/near on --bus-root's bus)\nit asks through the voice's say service, and a touch on the head or a button held a second, or a short\nspoken yes with a face near, is the yes;\nthen the body is stopped, the arm stood at 30% and 100% as the factory's steps stand it, this arm's\nstand written into --lamp-env (/etc/lampOS/body/lamp.env), and the body started again. A second touch\nwhile it moves stops it, and nothing is written. Nothing moves without the yes. As root.\n\nlamp-body-measure sweep --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --seconds N [--write ABSOLUTE_FILE]\n\nA hand sweep of each joint's range of motion (#3504, #3558): the same read-only plan, run again and\nagain on one open port for N seconds (1 to 600) while a person moves each joint from end to end. No\nregister is written; refused, with why, unless torque is off on all five. Prints each joint's arc, the\npositive way from one end to the other (one across the 0/4095 seam says so: elbow 3900-300), and a\nlamp.env comment line, \"# Swept by hand: ...\". With --write it appends that line to an existing\nlamp.env that has none yet, and changes nothing else. Stop the body and every other bus owner first.\nLinux only.\n\nlamp-body-measure let-go --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY [--lamp-env FILE]\n\nBefore the power goes (#3697, docs/shutdown.md), once the body has stopped: reads each joint and, only\nfor a lamp that is down (the head within 20 counts of --lamp-env's --home, the arm of its --folded-arm\nwhen it has one), writes torque off to all five and reads each joint's torque back. A lamp found up keeps\nits torque. Prints one JSON line, each joint with where it was and its torque; exits 0 only when every\njoint reads back let go. As the body's user, never root. Linux only.\n";
 
 /// [`USAGE`] with the home pitch clamp said from the code's own numbers
 /// (`Limits::FOLDED.pitch_home`, `poses::HOME_PITCH_TOLERANCE`,
@@ -13,9 +13,9 @@ const USAGE: &str = "lamp-body-measure --device ABSOLUTE_PATH --unit-id EXPLICIT
 /// the read are.
 #[cfg(target_os = "linux")]
 fn usage() -> String {
-    let (low, high) = lamp_body::body::Limits::FOLDED.pitch_home;
-    let tolerance = lamp_body::poses::HOME_PITCH_TOLERANCE;
-    let reach = lamp_body::body::WAKE_REACH;
+    let (low, high) = pai_body::body::Limits::FOLDED.pitch_home;
+    let tolerance = pai_body::poses::HOME_PITCH_TOLERANCE;
+    let reach = pai_body::body::WAKE_REACH;
     USAGE.replacen(
         "{home}",
         &format!(
@@ -150,7 +150,7 @@ fn measured_at() -> String {
 /// `first-stand`'s options, with the product's paths where none is given.
 fn first_stand_options(
     args: impl IntoIterator<Item = OsString>,
-) -> Result<lamp_body::first_stand::Options, &'static str> {
+) -> Result<pai_body::first_stand::Options, &'static str> {
     let mut args = args.into_iter();
     let mut values = std::collections::BTreeMap::new();
     while let Some(key) = args.next() {
@@ -190,7 +190,7 @@ fn first_stand_options(
     let unit_id = take("--unit-id", None)?;
     UnitId::new(&unit_id).map_err(|_| "invalid explicit unit ID")?;
     let exe = std::env::current_exe().map_err(|_| "cannot find this program's own path")?;
-    let options = lamp_body::first_stand::Options {
+    let options = pai_body::first_stand::Options {
         unit_id,
         device: take("--device", None)?.into(),
         lock_directory: take("--lock-directory", None)?.into(),
@@ -314,8 +314,8 @@ fn sweep(options: &Sweep) -> Result<(), Box<dyn std::error::Error>> {
 /// the sweep stops there, refused.
 #[cfg(target_os = "linux")]
 fn sweep(options: &Sweep) -> Result<(), Box<dyn std::error::Error>> {
-    use lamp_body::linux::{InspectionConfig, inspect_repeatedly};
-    use lamp_body::poses::{ArcTracker, JOINT_NAMES, rest_read, swept_line};
+    use pai_body::linux::{InspectionConfig, inspect_repeatedly};
+    use pai_body::poses::{ArcTracker, JOINT_NAMES, rest_read, swept_line};
     let config = InspectionConfig::new(
         options.device.clone(),
         options.unit_id.clone(),
@@ -443,8 +443,8 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(target_os = "linux")]
-fn first_stand(options: &lamp_body::first_stand::Options) -> std::process::ExitCode {
-    match lamp_body::first_stand::run(options) {
+fn first_stand(options: &pai_body::first_stand::Options) -> std::process::ExitCode {
+    match pai_body::first_stand::run(options) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("lamp-first-stand: {error}");
@@ -454,7 +454,7 @@ fn first_stand(options: &lamp_body::first_stand::Options) -> std::process::ExitC
 }
 
 #[cfg(not(target_os = "linux"))]
-fn first_stand(_: &lamp_body::first_stand::Options) -> std::process::ExitCode {
+fn first_stand(_: &pai_body::first_stand::Options) -> std::process::ExitCode {
     eprintln!("lamp-body-measure: first-stand is Linux only");
     std::process::ExitCode::FAILURE
 }
@@ -537,7 +537,7 @@ fn let_go(arguments: &Arguments, lamp_env: &std::path::Path) -> std::process::Ex
             return std::process::ExitCode::FAILURE;
         }
     };
-    let config = match lamp_body::linux::InspectionConfig::new(
+    let config = match pai_body::linux::InspectionConfig::new(
         arguments.device.clone(),
         arguments.unit_id.clone(),
         arguments.lock_directory.clone(),
@@ -548,7 +548,7 @@ fn let_go(arguments: &Arguments, lamp_env: &std::path::Path) -> std::process::Ex
             return std::process::ExitCode::FAILURE;
         }
     };
-    let result = lamp_body::linux::let_go_once(&config, home, folded);
+    let result = pai_body::linux::let_go_once(&config, home, folded);
     println!("{}", serde_json::to_string(&result).unwrap_or_default());
     if result.let_go.as_ref().is_some_and(|out| out.let_go) {
         std::process::ExitCode::SUCCESS
@@ -568,13 +568,13 @@ fn let_go(_: &Arguments, _: &std::path::Path) -> std::process::ExitCode {
 #[cfg(target_os = "linux")]
 fn finish(
     arguments: &Arguments,
-    report: &lamp_body::inspection::InspectionReport,
+    report: &pai_body::inspection::InspectionReport,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let read = lamp_body::poses::rest_read(report)?;
+    let read = pai_body::poses::rest_read(report)?;
     let form = if arguments.seated {
-        lamp_body::poses::seated_lamp_env
+        pai_body::poses::seated_lamp_env
     } else {
-        lamp_body::poses::lamp_env
+        pai_body::poses::lamp_env
     };
     let text = form(arguments.unit_id.as_str(), &read, &measured_at())?;
     print!("{text}");
@@ -605,11 +605,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error>> {
 /// (lamp-75c9, 28 Oct: a lock folder refused, twice, with no word of why).
 #[cfg(target_os = "linux")]
 fn why_not(
-    preparation: Option<&lamp_body::linux::Diagnostic>,
-    fault: Option<&lamp_body::inspection::Fault>,
-    cleanup: &[lamp_body::linux::Diagnostic],
+    preparation: Option<&pai_body::linux::Diagnostic>,
+    fault: Option<&pai_body::inspection::Fault>,
+    cleanup: &[pai_body::linux::Diagnostic],
 ) -> String {
-    let said = |diagnostic: &lamp_body::linux::Diagnostic| {
+    let said = |diagnostic: &pai_body::linux::Diagnostic| {
         format!("{}: {}", diagnostic.operation, diagnostic.detail)
     };
     match (preparation, fault, cleanup.first()) {
@@ -625,7 +625,7 @@ fn why_not(
 /// `plan: deadline (partial_bytes 2, pending_ids [3, 4])`, its fields by
 /// name and one with no value left out.
 #[cfg(target_os = "linux")]
-fn fault_said(fault: &lamp_body::inspection::Fault) -> String {
+fn fault_said(fault: &pai_body::inspection::Fault) -> String {
     let Ok(serde_json::Value::Object(mut fields)) = serde_json::to_value(fault) else {
         return format!("plan: {fault:?}");
     };
@@ -662,7 +662,7 @@ fn fault_said(fault: &lamp_body::inspection::Fault) -> String {
 
 #[cfg(target_os = "linux")]
 fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error>> {
-    use lamp_body::linux::{InspectionConfig, inspect_once};
+    use pai_body::linux::{InspectionConfig, inspect_once};
     let config = InspectionConfig::new(
         arguments.device.clone(),
         arguments.unit_id.clone(),
@@ -698,12 +698,12 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn a_read_that_stops_short_says_why() {
-        let lock = lamp_body::linux::Diagnostic {
+        let lock = pai_body::linux::Diagnostic {
             operation: "pre_open_lock",
             code: None,
             detail: "lock directory ancestor has an untrusted owner".into(),
         };
-        let close = lamp_body::linux::Diagnostic {
+        let close = pai_body::linux::Diagnostic {
             operation: "tty_close",
             code: Some(5),
             detail: "input/output error".into(),
@@ -715,7 +715,7 @@ mod tests {
         assert_eq!(
             why_not(
                 None,
-                Some(&lamp_body::inspection::Fault::ClockRegression),
+                Some(&pai_body::inspection::Fault::ClockRegression),
                 &[]
             ),
             "plan: clock regression"
@@ -723,7 +723,7 @@ mod tests {
         assert_eq!(
             why_not(
                 None,
-                Some(&lamp_body::inspection::Fault::Deadline {
+                Some(&pai_body::inspection::Fault::Deadline {
                     pending_ids: vec![3, 4],
                     partial_bytes: 2,
                 }),
@@ -734,7 +734,7 @@ mod tests {
         assert_eq!(
             why_not(
                 None,
-                Some(&lamp_body::inspection::Fault::Io {
+                Some(&pai_body::inspection::Fault::Io {
                     operation: "tty_read",
                     code: None,
                     detail: "input/output error".into(),

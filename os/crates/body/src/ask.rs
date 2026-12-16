@@ -1,7 +1,7 @@
 //! What a body let go for its pose asks of a person (#2602, #2938), or a
 //! running body that will not stand (#6834), as its diagnostic carries it,
-//! readable on any host: the voice says it aloud (`lamp_voice::body_ask`).
-use lamp_msgs::{Diagnostic, Level};
+//! readable on any host: the voice says it aloud (`pai_voice::body_ask`).
+use pai_msgs::{Diagnostic, Level};
 
 /// The name the body reports under on `diagnostics`.
 pub const SOURCE: &str = "body";
@@ -38,9 +38,9 @@ pub fn asks(report: &Diagnostic) -> Option<&str> {
         return Some(ask.value.as_str());
     }
     let starting = report.values.iter().any(|value| {
-        value.key == lamp_keeper::STATE
-            && (value.value == lamp_keeper::PartState::Starting.as_str()
-                || value.value == lamp_keeper::PartState::Paused.as_str())
+        value.key == pai_keeper::STATE
+            && (value.value == pai_keeper::PartState::Starting.as_str()
+                || value.value == pai_keeper::PartState::Paused.as_str())
     });
     (report.level == Level::Error && starting && !report.message.is_empty())
         .then_some(report.message.as_str())

@@ -1,7 +1,7 @@
-use lamp_bus::{Header, Kind, Message};
-use lamp_msgs::{ClockStamp, ControlFault, ControlsState, HoldTier, PrivacySwitch};
-use lamp_turn_owner::MonoTime;
-use lamp_voice::{
+use pai_bus::{Header, Kind, Message};
+use pai_msgs::{ClockStamp, ControlFault, ControlsState, HoldTier, PrivacySwitch};
+use pai_turn_owner::MonoTime;
+use pai_voice::{
     privacy::{PrivacyGate, PrivacyState},
     privacy_bus::{
         NO_SLIDE_FLAG, ROOT_FLAG, Route, SwitchFence, refuse_no_slide_without_mute, selected,
@@ -58,7 +58,7 @@ fn message(value: &ControlsState) -> Message {
         header: Header {
             topic: ControlsState::TOPIC.into(),
             kind: Kind::Latest,
-            enc: lamp_bus::JSON.into(),
+            enc: pai_bus::JSON.into(),
             type_name: Some(ControlsState::TYPE.into()),
             source: "controls".into(),
             boot: value.session_id.clone(),
@@ -408,8 +408,8 @@ fn publisher_and_reader_restart_cannot_rebind_an_active_worker() {
 
 #[test]
 fn low_retires_capture_lease_even_after_slow_drain_with_old_allowed_controller() {
-    use lamp_turn_owner::{BootId, Controller, Permission};
-    use lamp_voice::privacy_bus::CaptureLeaseGate;
+    use pai_turn_owner::{BootId, Controller, Permission};
+    use pai_voice::privacy_bus::CaptureLeaseGate;
     let at = MonoTime::from_micros;
     let mut controller = Controller::new(BootId::new([1; 16]).unwrap(), at(100_000));
     controller
@@ -498,7 +498,7 @@ fn no_slide_selects_the_route_and_reaches_the_worker_only_as_an_argument() {
 
 #[test]
 fn only_an_enabled_controls_conversation_passes_the_worker_its_gap_ride() {
-    use lamp_voice::privacy_bus::{GAP_RIDE_FLAG, conversation_arguments};
+    use pai_voice::privacy_bus::{GAP_RIDE_FLAG, conversation_arguments};
     let root = std::path::Path::new("/tmp/test");
     for route in [Route::Slide, Route::NoSlide] {
         let selected = Some((root, route));
@@ -531,8 +531,8 @@ fn no_slide_without_the_persisted_mute_refuses_to_start() {
 /// 60 ms of steady evidence, and never by a Denied one (the software mute).
 #[test]
 fn with_no_slide_a_fresh_marker_permits_only_with_an_allowed_controller() {
-    use lamp_turn_owner::{BootId, Controller, Permission};
-    use lamp_voice::privacy_bus::{CaptureLeaseGate, Observation, fresh, grants};
+    use pai_turn_owner::{BootId, Controller, Permission};
+    use pai_voice::privacy_bus::{CaptureLeaseGate, Observation, fresh, grants};
     let at = MonoTime::from_micros;
     for permission in [Permission::Allowed, Permission::Denied] {
         let mut controller = Controller::new(BootId::new([1; 16]).unwrap(), at(100_000));
@@ -609,7 +609,7 @@ fn with_no_slide_stale_restarted_or_unmarked_states_are_refused() {
         // follow-up must continue from the last accepted sequence.
         let result = fence.observe_riding(&envelope, now, 1000);
         if mutation == 0 {
-            assert_eq!(result.unwrap(), lamp_voice::privacy_bus::Reading::Stale);
+            assert_eq!(result.unwrap(), pai_voice::privacy_bus::Reading::Stale);
         } else {
             assert!(result.is_err(), "mutation {mutation}");
         }

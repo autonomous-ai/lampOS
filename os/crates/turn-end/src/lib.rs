@@ -22,8 +22,8 @@ pub mod reference;
 
 pub use fast::{FAST_THREADS, FastTurn, ONNX_RUNTIME, RuntimeAsset};
 pub use features::{FRAMES, FeatureExtractor, MELS};
-pub use lamp_turn_end_wire::{SAMPLE_RATE, WINDOW_SAMPLES};
 pub use model::{ModelAsset, SMART_TURN_V3_2, SmartTurn};
+pub use pai_turn_end_wire::{SAMPLE_RATE, WINDOW_SAMPLES};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -55,7 +55,7 @@ pub fn classify(
     model: &mut dyn Network,
     extractor: &mut FeatureExtractor,
     pcm: &[i16],
-) -> std::result::Result<lamp_turn_end_wire::serve::Classified, String> {
+) -> std::result::Result<pai_turn_end_wire::serve::Classified, String> {
     let started = Instant::now();
     let features = extractor.compute(pcm);
     // The waveform and spectra are not needed once the features exist.
@@ -65,7 +65,7 @@ pub fn classify(
     let probability = model
         .probability(features)
         .map_err(|error| error.to_string())?;
-    Ok(lamp_turn_end_wire::serve::Classified {
+    Ok(pai_turn_end_wire::serve::Classified {
         probability,
         features_us,
         inference_us: elapsed_us(started),

@@ -1,6 +1,6 @@
 use super::*;
 use crate::{activity, pose};
-use lamp_bus::Kind;
+use pai_bus::Kind;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The last message said on a real bus, `value` at `at_us`.

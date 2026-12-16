@@ -13,7 +13,7 @@ From the `lampOS` repository root, compile and query permission without opening
 any microphone or displaying a prompt:
 
 ```sh
-cargo build --locked -p lamp-observer
+cargo build --locked -p pai-observer
 target/debug/lamp-observer authorization --out /private/tmp/lamp-permission-check-001
 target/debug/lamp-observer devices
 ```
@@ -396,7 +396,7 @@ Further rules:
   silent buffers, zero submitted frames, cursor at zero.
 
 **Clock.** Every grant and receipt time is `CLOCK_MONOTONIC` from
-`clock_gettime`, in nanoseconds (`lamp_ipc::monotonic_ns`). On this Mac,
+`clock_gettime`, in nanoseconds (`pai_ipc::monotonic_ns`). On this Mac,
 Python's `time.monotonic_ns()` is `mach_absolute_time` (`CLOCK_UPTIME_RAW`);
 it excludes sleep and differed by 4,609 s when checked. A Python parent must
 use `time.clock_gettime_ns(time.CLOCK_MONOTONIC)`. Both processes must be on
@@ -475,9 +475,9 @@ microphone access; the application or terminal launching the binary must also
 have that permission.
 
 ```sh
-cargo fmt -p lamp-observer --check
-cargo clippy -p lamp-observer --all-targets --locked -- -D warnings
-cargo test -p lamp-observer --locked
+cargo fmt -p pai-observer --check
+cargo clippy -p pai-observer --all-targets --locked -- -D warnings
+cargo test -p pai-observer --locked
 ```
 
 

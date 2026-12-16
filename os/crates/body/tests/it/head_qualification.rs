@@ -1,12 +1,12 @@
 use crate::support;
-use lamp_body::{
+use pai_body::{
     control::Clock,
     runtime::{
         qualification::{HeadPlan, HeadQualification, OriginalEvidence, Phase},
         wire::{Control, Event, Motion, Observation},
     },
 };
-use lamp_turn_owner::{AdmittedInput, OutputKind, Permission};
+use pai_turn_owner::{AdmittedInput, OutputKind, Permission};
 use support::*;
 
 fn plan() -> HeadPlan {
@@ -22,7 +22,7 @@ fn plan() -> HeadPlan {
         readback_age_us: 200_000,
     }
 }
-fn setup() -> (Rig, HeadQualification, lamp_turn_owner::TurnOwner, u64) {
+fn setup() -> (Rig, HeadQualification, pai_turn_owner::TurnOwner, u64) {
     let mut r = Rig::new();
     let owner = r
         .controller
@@ -38,7 +38,7 @@ fn setup() -> (Rig, HeadQualification, lamp_turn_owner::TurnOwner, u64) {
 fn evidence(
     r: &mut Rig,
     q: &mut HeadQualification,
-    owner: lamp_turn_owner::TurnOwner,
+    owner: pai_turn_owner::TurnOwner,
     seq: &mut u64,
 ) -> OriginalEvidence {
     let now = r.clock.now();
@@ -175,7 +175,7 @@ fn malformed_or_old_readback_does_not_become_an_exact_return_receipt() {
 }
 #[test]
 fn zero_profile_stays_rejected_and_plan_never_invents_envelope() {
-    assert!(lamp_body::trajectory::RawProfile::new(0, 0, 0).is_err());
+    assert!(pai_body::trajectory::RawProfile::new(0, 0, 0).is_err());
     let mut p = plan();
     p.minimum_count = 2010;
     assert!(p.validate(&calibration()).is_err());

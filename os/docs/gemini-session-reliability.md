@@ -342,10 +342,10 @@ response deadlines are unchanged.
 | Combined-source check | Result |
 |---|---|
 | `cargo fmt --all -- --check` | passed |
-| `cargo clippy --locked --offline -p lamp-gemini -p lamp-voice --all-targets -- -D warnings` | passed on macOS and emulated Linux/ARM64 |
-| `cargo test --locked --offline -p lamp-gemini --lib -- --test-threads=1` | 144 passed, 0 failed, 2 existing ignored |
-| `cargo test --locked --offline -p lamp-voice --lib failure_notice -- --test-threads=1` | 13 passed, 0 failed |
-| `cargo test --locked --offline -p lamp-voice --lib provider_worker -- --test-threads=1` | 62 passed, 0 failed, 2 existing ignored |
+| `cargo clippy --locked --offline -p pai-gemini -p pai-voice --all-targets -- -D warnings` | passed on macOS and emulated Linux/ARM64 |
+| `cargo test --locked --offline -p pai-gemini --lib -- --test-threads=1` | 144 passed, 0 failed, 2 existing ignored |
+| `cargo test --locked --offline -p pai-voice --lib failure_notice -- --test-threads=1` | 13 passed, 0 failed |
+| `cargo test --locked --offline -p pai-voice --lib provider_worker -- --test-threads=1` | 62 passed, 0 failed, 2 existing ignored |
 | ARM64 release `lamp-gemini --lib` filtered to `stop_fence` and `a_stop_with` | 7 passed, 0 failed, 0 ignored |
 | ARM64 release build of `lamp-voice` | linked as little-endian AArch64 ELF |
 
@@ -468,7 +468,7 @@ Holds of 4, 10 and 20 s inside long answers are tested separately (see
 
 ## Connection loss
 
-`lamp_gemini::Supervisor` owns one live connection at a time.
+`pai_gemini::Supervisor` owns one live connection at a time.
 
 1. A failure is noticed at once, by the worker's 2 ms tick through
    `Supervisor::maintain`, not when the next event is asked for. Input is
@@ -669,7 +669,7 @@ cached question and prints one JSON line of event kinds and timings: no
 transcript, audio, handle or credential.
 
 ```sh
-cargo run --locked -p lamp-gemini --example service_probe -- \
+cargo run --locked -p pai-gemini --example service_probe -- \
     /absolute/private/provider.json QUESTION.wav PROBE
 ```
 
@@ -728,7 +728,7 @@ is retained as the historical repeated-question, `AssumeAfterQuiet` / 5 s
 probe; do not use that legacy mode as strict production-policy evidence.
 
 ```sh
-cargo run --locked --offline -p lamp-gemini --example service_probe -- \
+cargo run --locked --offline -p pai-gemini --example service_probe -- \
     /absolute/private/provider.json FIRST.wav continue-before-output SECOND.wav 300 \
     > /absolute/private/continuation-result.json
 ```
@@ -790,8 +790,8 @@ Focused offline verification uses the actual transport with an in-memory
 scripted service and paused clock:
 
 ```sh
-cargo test --locked --offline -p lamp-gemini --example service_probe -- --test-threads=1
-cargo clippy --locked --offline -p lamp-gemini --example service_probe -- -D warnings
+cargo test --locked --offline -p pai-gemini --example service_probe -- --test-threads=1
+cargo clippy --locked --offline -p pai-gemini --example service_probe -- -D warnings
 ```
 
 These tests are not real-service evidence. They cover simultaneous send and
@@ -807,13 +807,13 @@ From `os/`, with a fresh target directory:
 cargo fmt --all -- --check
 cargo clippy --locked --offline --workspace --all-targets -- -D warnings
 cargo test --locked --offline --workspace --no-fail-fast -- --test-threads=1
-cargo build --locked --offline --release -p lamp-voice -p lamp-voice-eval
-cargo test --locked --offline -p lamp-gemini --lib soak -- --ignored --nocapture
-cargo test --locked --offline -p lamp-voice --lib follows_output_capacity -- --ignored --nocapture --test-threads=1
+cargo build --locked --offline --release -p pai-voice -p pai-voice-eval
+cargo test --locked --offline -p pai-gemini --lib soak -- --ignored --nocapture
+cargo test --locked --offline -p pai-voice --lib follows_output_capacity -- --ignored --nocapture --test-threads=1
 ```
 
 The last two are the prolonged conversations (about 150 s of CPU) and the
-real-time 60 s and 180 s answers (270 s). `lamp_gemini::testing` is the
+real-time 60 s and 180 s answers (270 s). `pai_gemini::testing` is the
 scripted service: in-memory, no TLS, socket, credential or cloud request.
 Transport scenarios run on a paused runtime clock, so their timings are exact
 rather than load-dependent. Worker scenarios run in real time, because the IPC
@@ -1012,10 +1012,10 @@ only ignored tests.
 | `cargo fmt --all -- --check` | pass |
 | `cargo clippy --locked --offline --workspace --all-targets -- -D warnings` | pass |
 | `cargo test --locked --offline --workspace --no-fail-fast -- --test-threads=1` | 849 passed, 0 failed, 11 ignored |
-| `cargo build --locked --offline --release -p lamp-voice -p lamp-voice-eval` | pass |
-| `cargo test --locked --offline -p lamp-gemini --lib soak -- --ignored --nocapture --test-threads=1` | 2 passed in 553 s: the earlier prolonged conversation with unchanged tallies, and the adversarial one |
-| `cargo test --locked --offline -p lamp-voice --lib follows_output_capacity -- --ignored --nocapture --test-threads=1` | 2 passed in 270 s: the 60 s answer finished playing at 70.03 s, the 180 s answer at 200.05 s |
-| `cargo test --locked --offline -p lamp-voice --lib stopped -- --ignored --nocapture --test-threads=7` | 7 passed in 118 s; see [a stopped speaker](#a-stopped-speaker) |
+| `cargo build --locked --offline --release -p pai-voice -p pai-voice-eval` | pass |
+| `cargo test --locked --offline -p pai-gemini --lib soak -- --ignored --nocapture --test-threads=1` | 2 passed in 553 s: the earlier prolonged conversation with unchanged tallies, and the adversarial one |
+| `cargo test --locked --offline -p pai-voice --lib follows_output_capacity -- --ignored --nocapture --test-threads=1` | 2 passed in 270 s: the 60 s answer finished playing at 70.03 s, the 180 s answer at 200.05 s |
+| `cargo test --locked --offline -p pai-voice --lib stopped -- --ignored --nocapture --test-threads=7` | 7 passed in 118 s; see [a stopped speaker](#a-stopped-speaker) |
 
 `lamp-gemini` contributes 136 of the 849 (118 unit, 6 setup, 12 codec). The
 eleven ignored tests are the two prolonged conversations, the 60 s and 180 s
@@ -1181,7 +1181,7 @@ coordinator, speaker and room behavior.
 
 What an integrator will notice:
 
-- `lamp_gemini::Event` gained `BarrierAssumed`; `Discard::UnansweredBarrier`
+- `pai_gemini::Event` gained `BarrierAssumed`; `Discard::UnansweredBarrier`
   is gone. `Notice` gained `Unavailable`. Only the provider worker matches them.
 - `Timeouts::deliver` is 30 s. `SessionConfig` gained `barrier_policy` and
   `output_buffer_seconds`.
@@ -1673,7 +1673,7 @@ not part of standalone LampOS. For example, these are separate connections;
 retain each result and exit status without automatically replaying a prompt:
 
 ```sh
-cargo build --locked --release -p lamp-gemini --example service_probe
+cargo build --locked --release -p pai-gemini --example service_probe
 ./target/release/examples/service_probe /path/to/provider.json FIRST.wav continue-before-output SECOND.wav 300 barrier-wait=at-commit keep-start-ms=2500
 ./target/release/examples/service_probe /path/to/provider.json FIRST.wav continue-during-output SECOND.wav barrier-wait=at-commit keep-start-ms=2500
 ```

@@ -17,7 +17,7 @@
 //! any room: it is the lamp's own speech. Off unless the catalogue has a `speaking` section.
 use crate::Error;
 use crate::catalogue::{add, ease};
-use lamp_msgs::BodyOffsets;
+use pai_msgs::BodyOffsets;
 use serde::{Deserialize, Serialize};
 
 /// Under this the lamp is silent between words or sentences, for a voice at

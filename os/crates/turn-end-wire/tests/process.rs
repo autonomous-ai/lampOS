@@ -3,8 +3,8 @@
 //! This binary has no libtest harness: with `LAMP_FAKE_ENDPOINT` set it is a
 //! scripted worker that owns its stdout, otherwise it runs the tests below.
 //! The first sample of each request scripts the worker's behavior.
-use lamp_ipc::monotonic_us;
-use lamp_turn_end_wire::{
+use pai_ipc::monotonic_us;
+use pai_turn_end_wire::{
     Availability, Classifier, Limits, Outcome, ProcessClassifier, Submit, Teardown, Token,
     WINDOW_SAMPLES, WorkerCommand,
     frame::{self, PROTOCOL, Response},

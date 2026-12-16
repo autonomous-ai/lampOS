@@ -1,6 +1,6 @@
 //! `camera/image` as this part's frame source (#10152, "everything over
 //! topics"): the frame is the file the eyes' newest `camera/image` message names
-//! (`lamp_msgs::ImageRef`), in the eyes' folder for it
+//! (`pai_msgs::ImageRef`), in the eyes' folder for it
 //! (`/run/lampos-eyes-image`, which only the camera's readers see).
 //!
 //! The camera's rules ([`crate::frames`]) are kept:
@@ -24,10 +24,10 @@
 //!   new frame (the eyes rename each new one over it), not a close.
 //! - **Never through a link**: the folder is opened by its path and the file
 //!   by its name in it, never followed, a regular file only, at most
-//!   [`lamp_camera::MAX_FRAME_BYTES`].
+//!   [`pai_camera::MAX_FRAME_BYTES`].
 use crate::frames::{Frame, Lineage, Source};
-use lamp_bus::{Bus, Message, Subscriber};
-use lamp_msgs::ImageRef;
+use pai_bus::{Bus, Message, Subscriber};
+use pai_msgs::ImageRef;
 use rustix::fs::{AtFlags, FileType, Mode, OFlags};
 use std::{
     fs::File,
@@ -342,7 +342,7 @@ impl Source for TopicImage {
             said.image.height,
             said.image.encoding.clone(),
         );
-        let most = lamp_camera::MAX_FRAME_BYTES as u64;
+        let most = pai_camera::MAX_FRAME_BYTES as u64;
         // `read` holds the file open through the check below, keeping its inode.
         let Some(read) = read_file(&self.folder, &name, most, jpeg)? else {
             // The camera closed: the eyes removed the file.

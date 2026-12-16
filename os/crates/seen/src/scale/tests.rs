@@ -118,7 +118,7 @@ fn area_scaling_takes_each_boxs_mean() {
 }
 
 /// The time one frame takes, decode, scale and encode: run with
-/// `cargo test --release -p lamp-seen -- --ignored --nocapture scale_time`.
+/// `cargo test --release -p pai-seen -- --ignored --nocapture scale_time`.
 #[test]
 #[ignore = "a measurement, run by hand in release"]
 fn scale_time() {

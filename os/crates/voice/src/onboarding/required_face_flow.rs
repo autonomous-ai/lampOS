@@ -4,8 +4,8 @@
 //! an observed face as the speaker or a cue response as spoof resistance.
 
 use super::{Delivery, Onboarding, Outcome, Step, required_face};
-use lamp_msgs::required_face::Name;
-use lamp_turn_owner::BootId;
+use pai_msgs::required_face::Name;
+use pai_turn_owner::BootId;
 use required_face::driver::{
     Context, Driver, DriverState, Intent, Output, PlaybackToken, Transport, TransportFault, Worker,
 };
@@ -87,7 +87,7 @@ pub(crate) const FAULT: &str = "I couldn't finish learning your face just now. L
 /// Construct once before input starts, retained by SessionState across cycles.
 /// The journal has a separate private directory and never replaces setup data.
 pub(crate) fn start(progress: &Path, socket: PathBuf) -> io::Result<Shared> {
-    lamp_schedule::client::validate_socket(&socket).map_err(io::Error::other)?;
+    pai_schedule::client::validate_socket(&socket).map_err(io::Error::other)?;
     let path = checkpoint_path(progress)?;
     private_directory(path.parent().expect("checkpoint has parent"))?;
     // Also validates every ancestor without following symlinks.
@@ -95,7 +95,7 @@ pub(crate) fn start(progress: &Path, socket: PathBuf) -> io::Result<Shared> {
     let known = crate::known_faces::known_file_of(&socket);
     let transport = Socket {
         path: socket,
-        eyes_uid: lamp_ipc::caller::uid_named("lampos"),
+        eyes_uid: pai_ipc::caller::uid_named("lampos"),
         #[cfg(test)]
         verifier: None,
         runtime: tokio::runtime::Builder::new_current_thread()
@@ -182,7 +182,7 @@ pub(crate) fn finish(shared: Shared) -> io::Result<()> {
 }
 
 #[cfg(test)]
-type PeerVerifier = fn(Option<&lamp_ipc::caller::Caller>, Option<u32>) -> bool;
+type PeerVerifier = fn(Option<&pai_ipc::caller::Caller>, Option<u32>) -> bool;
 
 struct Socket {
     path: PathBuf,
@@ -225,8 +225,8 @@ impl Socket {
                     .map_err(|_| TransportFault::Unavailable)?;
                 if authenticate {
                     let standard = stream.into_std().map_err(|_| TransportFault::Io)?;
-                    let peer = lamp_ipc::caller::of_stream(&standard);
-                    let permitted = lamp_ipc::caller::is_unit_as(
+                    let peer = pai_ipc::caller::of_stream(&standard);
+                    let permitted = pai_ipc::caller::is_unit_as(
                         peer.as_ref(),
                         self.eyes_uid,
                         "lamp-eyes.service",
@@ -1172,7 +1172,7 @@ impl Onboarding {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use lamp_msgs::required_face::{
+    use pai_msgs::required_face::{
         self as wire, Authority, Binding, Cue, CueTicket, Reply, Request, Target,
     };
     use std::{
@@ -1607,12 +1607,12 @@ pub(super) mod tests {
             let record = wire::KnownObservation {
                 person: wire::PersonId::new("p-0123456789abcdef").unwrap(),
                 display_name: None,
-                clock_id: lamp_bus::kernel_boot_id().unwrap().to_owned(),
+                clock_id: pai_bus::kernel_boot_id().unwrap().to_owned(),
                 camera_boot: boot(8),
                 camera_epoch: 1,
                 capture: wire::Capture {
                     sequence: 1,
-                    at_us: lamp_ipc::monotonic_us().saturating_sub(age_us),
+                    at_us: pai_ipc::monotonic_us().saturating_sub(age_us),
                 },
             };
             let mut path = self.known.as_os_str().to_owned();

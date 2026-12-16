@@ -4,7 +4,7 @@
 
 Khi dịch vụ nói và bus đang chạy, tác vụ `voice/say` (`lamp_msgs/Say`)
 nhận một câu qua [dịch vụ riêng tư](bus-services_vi.md). Dùng
-`lamp_bus::action::Client::new_private` và giữ nguyên mã lần gọi khi thử lại.
+`pai_bus::action::Client::new_private` và giữ nguyên mã lần gọi khi thử lại.
 Ví dụ về nội dung yêu cầu
 `{"skill":"timer","text":"Hết giờ rồi.","priority":6,"expires_in_ms":30000}`.
 Nhân hệ điều hành xác định dịch vụ và người dùng gửi yêu cầu. Tác vụ nhận

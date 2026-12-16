@@ -26,7 +26,7 @@
 //! and a heard line kept instead keeps the model's `replaces`: it is the
 //! line the offer was about. With no such offer, a yes alone keeps nothing
 //! ([`yes_alone`]).
-use lamp_gemini::ToolCall;
+use pai_gemini::ToolCall;
 use serde_json::{Value, json};
 use std::{sync::OnceLock, time::Instant};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
@@ -35,7 +35,7 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 pub const ENVIRONMENT: &str = "LAMP_MEMORY_KEEP_HEARD";
 static ON: OnceLock<bool> = OnceLock::new();
 
-/// The memory's own cap on a kept text (`lamp_memory::store::TEXT_BYTES`).
+/// The memory's own cap on a kept text (`pai_memory::store::TEXT_BYTES`).
 const TEXT_BYTES: usize = 300;
 /// How a kept heard line begins, so the note reads as theirs.
 pub(crate) const SAID: &str = "They said: ";
@@ -126,7 +126,7 @@ pub(crate) fn set_done_in_place_for_test(on: bool) {
 }
 
 /// Words nearly every sentence has, in [`fold`]'s form with accents kept:
-/// `lamp_memory::search::COMMON` (#2282, [`super::SEARCH_COMMON`]), with
+/// `pai_memory::search::COMMON` (#2282, [`super::SEARCH_COMMON`]), with
 /// these: "an", and the words a model uses for whoever spoke.
 const COMMON: &[&str] = &["an", "user", "person"];
 
@@ -709,7 +709,7 @@ pub const DONE_ALREADY_TOLD: &str =
 /// The journal's line for it: no words of it.
 pub const DONE_ALREADY_TOLD_LINE: &str = "lamp-voice provider: a line that was only a yes, after a done write: the model is told before it answers that it is done already";
 
-/// NFC, lower case, đ as d: `lamp_memory::search::text`.
+/// NFC, lower case, đ as d: `pai_memory::search::text`.
 fn fold(value: &str) -> String {
     value
         .nfc()

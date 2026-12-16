@@ -24,7 +24,7 @@
 //! No session exists before the person's yes, so a stranger who heard the
 //! code gains nothing. Only a request the lamp heard may start a sign-in or
 //! answer it, never one it wrote, a reminder or a text.
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -1793,9 +1793,9 @@ mod tests {
             agent_tasks::{DEADLINE, Place, run as tasks_run},
             task_news::{News, TaskNews},
         };
-        use lamp_bus::Bus;
-        use lamp_msgs::Diagnostic;
-        use lamp_tasks::{
+        use pai_bus::Bus;
+        use pai_msgs::Diagnostic;
+        use pai_tasks::{
             harness::{Launch, LaunchOutcome, Observation},
             runtime::{
                 Adapter, Config, DAEMON_RETRY_AFTER, REPORT_EVERY, SystemClock, request,
@@ -1894,7 +1894,7 @@ mod tests {
                     set_up_later: None,
                     sign_in_by_code: true,
                     app_socket: None,
-                    app_caller: lamp_tasks::runtime::app_caller_is_lamp_cloud,
+                    app_caller: pai_tasks::runtime::app_caller_is_lamp_cloud,
                     report_every: REPORT_EVERY,
                     daemon_retry_after: DAEMON_RETRY_AFTER,
                 };

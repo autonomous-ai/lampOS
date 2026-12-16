@@ -1,6 +1,6 @@
 //! `probe_handover PROVIDER_CONFIG SECOND_CONFIG [RUNS] [LABEL]`: which
 //! function the second route's model calls for the played hand-over asks,
-//! with two of the staff (`lamp_voice::second_provider::probe::handover`,
+//! with two of the staff (`pai_voice::second_provider::probe::handover`,
 //! #1722). Run only when named, where the voice runs, with the voice unit's
 //! environment. It prints counts only.
 use std::{io, path::PathBuf};
@@ -20,7 +20,7 @@ fn main() -> io::Result<()> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
-        .block_on(lamp_voice::second_provider::probe::handover::run(
+        .block_on(pai_voice::second_provider::probe::handover::run(
             &PathBuf::from(provider),
             &PathBuf::from(second),
             runs,

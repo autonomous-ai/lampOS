@@ -2,7 +2,7 @@
 //! nothing, a span of days is asked, and a day finds what was kept on it.
 //! Only a request that asks for it (`recall_v2`, `day_from`/`day_to`)
 //! changes; the same requests without those fields answer as before.
-use lamp_memory::{
+use pai_memory::{
     Options, Person,
     days::Days,
     days_protocol,

@@ -1,5 +1,5 @@
 [package]
-name = "lamp-actions"
+name = "pai-actions"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,14 +17,14 @@ path = "src/main.rs"
 rustix = { version = "1.1", features = ["event"] }
 serde.workspace = true
 serde_json.workspace = true
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
-lamp-ipc = { path = "../ipc" }
-lamp-schedule = { path = "../schedule" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+pai-ipc = { path = "../ipc" }
+pai-schedule = { path = "../schedule" }
 getrandom = "0.4"
 
 [dev-dependencies]
-lamp-bus = { path = "../bus", features = ["test-seam"] }
+pai-bus = { path = "../bus", features = ["test-seam"] }
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 sha2.workspace = true
 tempfile = "3"

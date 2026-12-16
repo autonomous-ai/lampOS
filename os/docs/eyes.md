@@ -110,7 +110,7 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
 
 Only while the voice service says so. `lamp-voice serve`, when
 `LAMP_EYES_PERMIT_SOCKET` is set (the product sets `voice/camera_permit`),
-says yes on the bus's `voice/camera_permit` (`lamp_msgs::CameraPermit`,
+says yes on the bus's `voice/camera_permit` (`pai_msgs::CameraPermit`,
 `{"allowed":true}`) twice a second while the microphone is permitted, and no
 (`{"allowed":false}`) once, at once, when it is not
 (`crates/voice/src/body_link.rs`, `EyesLink`). The eyes open the camera on
@@ -151,15 +151,15 @@ then).
 **Only the voice service is heard there.** Any part in the bus's group
 (`lampos`: lamp-skills, lamp-cloud, lamp-tasks' agents and the rest) and
 root can publish on any topic, so the eyes take the grant from its one
-writer only: they subscribe with `lamp_msgs::CameraPermit::WRITERS`,
-`lamp-voice.service` run as root (`lamp_bus::Bus::subscribe_from`,
+writer only: they subscribe with `pai_msgs::CameraPermit::WRITERS`,
+`lamp-voice.service` run as root (`pai_bus::Bus::subscribe_from`,
 [bus.md](bus.md), "Writers checked"). The kernel names each datagram's
 sender. The subscriber's socket passes credentials from before it is bound
-(`SO_PASSCRED`, `lamp_bus::caller::bind_passing_credentials`), and each
+(`SO_PASSCRED`, `pai_bus::caller::bind_passing_credentials`), and each
 datagram comes with its sender's pid and uid (`SCM_CREDENTIALS`,
 `recv_with_caller`). Only root can attach credentials other than its own.
 The sender's unit is read from its pid's cgroup when the datagram is read
-(`lamp_bus::caller::unit_of`). A datagram from anyone else, or from a sender
+(`pai_bus::caller::unit_of`). A datagram from anyone else, or from a sender
 the kernel did not name, is passed over before it is parsed: it never
 opens, keeps or extends the camera, and asks for no close receipt. Each one
 is counted (`Permit::refused`). The first from each sender (by unit and uid,
@@ -200,7 +200,7 @@ For the onboarding privacy step the voice may follow its no with a no that
 asks for a receipt (`{"allowed":false,"close_receipt":N}`). Once the camera
 is shut, after the device's stop has
 returned and never while it is open, the eyes say so on `eyes/camera_closed`
-(`lamp_msgs::CameraClosed`, `{"close":N,"released":true|false}`, with
+(`pai_msgs::CameraClosed`, `{"close":N,"released":true|false}`, with
 `LAMP_BUS=on`): `released` is whether that last stop (STREAMOFF, buffers
 freed, file closed) returned without a fault; a camera not opened since the
 eyes started is released. An ask that comes while the camera is open waits
@@ -375,8 +375,8 @@ KiB at an asked side), marked it with the ask's id and kept it in
   The sight file (`/run/lampos-eyes/sight.jpg`) went after them, once its
   readers had moved to `camera/image` ("What the model sees", above).
 
-**The head's settling** (`lamp_msgs::head_settle`, re-exported in
-`lamp_eyes::full_look`, where its tests and
+**The head's settling** (`pai_msgs::head_settle`, re-exported in
+`pai_eyes::full_look`, where its tests and
 `crates/eyes/tests/full_look_replay.rs` stay). A look's picture is taken
 once the head has settled. The rule was first written for the eyes' still
 (#842, #1251); the voice's look from `camera/image` waits by it now, and the
@@ -459,7 +459,7 @@ and every 50 ms without one, and the still is the first `camera/image`
 frame captured after the reading that found the head settled: the
 camera's own 1280 by 960 MJPEG (a median of 136 KB in the eyes'
 recordings), as it is when it fits 184 KiB with the ask's id
-(`lamp_gemini::MAX_LOOK_IMAGE_BYTES`). One that does not (1.6% of the
+(`pai_gemini::MAX_LOOK_IMAGE_BYTES`). One that does not (1.6% of the
 recorded frames) is decoded and encoded again (`jpeg-encoder`, pure Rust)
 at quality 85, 75, 65 or 50, the first that fits, each size tried at 50
 first and shrunk by a quarter, by averaging, when even that does not fit
@@ -515,7 +515,7 @@ opens: on lamp-52e6 on 2026-10-20 a mute was followed by opens refused at
 `StreamOn`, `SetInterval`, `RequestBuffers` or `Controls` until a reboot, a
 restart of lamp-eyes included (#1941, row 17). Each ioctl returned, only
 late: lamp-eyes was not hung, the device was. A stuck camera's USB
-device is reset (`lamp_camera::linux::reset_usb`, USBDEVFS_RESET), as an
+device is reset (`pai_camera::linux::reset_usb`, USBDEVFS_RESET), as an
 unplug would: at the sixth failure, then at most once every ten minutes
 (`reopen::reset_now`), never a reboot. It is found by `--usb`'s topology, or with the ids alone the port the camera was found on at that open (also when it has since lost its capture node, as a probe failing after a reset would leave it)
 and reset only when its vendor and product are the expected ones; the
@@ -618,7 +618,7 @@ room for the look's note (`MAX_NOTE_BYTES`, 1 KiB) and the JSON. Google's
 own request bound is far above that; the 256 KiB message bound is the real
 one. The voice takes it: a full look's still is read up to 184 KiB
 (`sight::fresh_up_to`) and goes in the look's written turn up to
-`lamp_gemini::MAX_LOOK_IMAGE_BYTES`, 184 KiB, the turn refused if it is not
+`pai_gemini::MAX_LOOK_IMAGE_BYTES`, 184 KiB, the turn refused if it is not
 one message under `MAX_WIRE_BYTES`. Pictures with speech (`try_image`) stay
 at 64 KiB. One look may still ask a side (`sight::Look::side_next`, a
 skill tool's `look = { side = N }` once #984 carries it;
@@ -682,7 +682,7 @@ The product sets `on,mesh,print,asd` in both `lamp-eyes.service` and
 switch-on):
 
 - **off:** nothing of this runs. Each look runs the CPU detector alone,
-  exactly as before (`lamp_eyes::npu::Npu::from_environment` is `None`, and
+  exactly as before (`pai_eyes::npu::Npu::from_environment` is `None`, and
   the look calls the detector as it did).
 - **shadow:** each look runs the CPU detector as before, and its faces are
   the look's: the body, the bus and recognition see only them. The same
@@ -1383,7 +1383,7 @@ this room" until someone asks to be recognised.
   there and renewed every two seconds while they are there. The file is
   removed when nobody is near (with `LAMP_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss)). With `LAMP_MEMORY_STABLE_ID=on` the
   person's memory id is on the line after the name (`NAME\nID\n`,
-  `lamp_msgs::known`); off, the name alone, as before. Every reader (the
+  `pai_msgs::known`); off, the name alone, as before. Every reader (the
   voice's `known_faces`, the skills' `known::name_in`) reads the first
   line as the name and passes over an id on the second; any other second
   line is no name.
@@ -1483,8 +1483,8 @@ analysis on #3126). With the switch on:
   the known file's words and `known-face` as they were and only
   sets both their modified times to now (`who::renew_known`, #4493; the
   face too since #7146): the voice takes both as fresh for 4 s after they
-  were written (`lamp_msgs::known::FRESH`, twice the eyes' 2 s check,
-  `lamp_msgs::known::RECOGNISE_EVERY`), so without the renewal it stopped
+  were written (`pai_msgs::known::FRESH`, twice the eyes' 2 s check,
+  `pai_msgs::known::RECOGNISE_EVERY`), so without the renewal it stopped
   naming a held face before the next check. With only the name renewed,
   a held person's face went stale under it and their line was taken as
   another face's (#7146). Someone
@@ -2706,7 +2706,7 @@ off nothing is declared, written or said. Code:
   passed over and the journal says so once, until a frame goes again. The
   file always holds the newest frame: read it when the message comes.
 - **The topic.** After each new frame, `camera/image` says
-  `lamp_msgs::ImageRef`, declared as lamp-msgs declares it (latest, every
+  `pai_msgs::ImageRef`, declared as lamp-msgs declares it (latest, every
   500 ms): `path` (the file's absolute path), `width` and `height` (from
   the frame's own header), `encoding` `jpeg`, and `stamp` (when the camera
   captured it: the driver's monotonic timestamp taken onto the wall clock,
@@ -2714,7 +2714,7 @@ off nothing is declared, written or said. Code:
   Every frame the camera makes, at its one rate of 25 a second (#10152:
   for the app's live view and Mirror, and so a reader gets every frame the
   eyes read). The camera opens at 25 whoever reads it
-  (`lamp_eyes::CAMERA_FPS`): the eyes, Light-ASD and this topic alike, and
+  (`pai_eyes::CAMERA_FPS`): the eyes, Light-ASD and this topic alike, and
   every other program takes its frames from this topic, lamp-control's fast
   stream among them since the eyes' frames socket went (#10152). Until
   12 Dec it ran at 10 unless Light-ASD or a reader of that socket asked
@@ -3059,7 +3059,7 @@ it is on in the product.
 - **Said:** with `LAMP_BUS=on`, at each recognition (every 2 s while a face
   is near) the level of the remembered person at the lamp, or `null` for
   nobody near, someone not remembered or not recognised, on
-  `humans/familiar` (`lamp_msgs::HumanFamiliar`, good for 5 s). No name is
+  `humans/familiar` (`pai_msgs::HumanFamiliar`, good for 5 s). No name is
   in it.
 - **Told:** when someone asks to be remembered, the eyes' answer carries
   `"visits": true`, and the voice tells the model to say in one short
@@ -3101,7 +3101,7 @@ the lamp never says how anyone looks (#1671; the first builder's 14:04).
   `unsure` (`seems::judge`, `NAMED_FROM`, authored, to be set from the
   measure).
 - **Said:** with `LAMP_BUS=on`, each read on `humans/seems`
-  (`lamp_msgs::HumanSeems`, good for 5 s): a kind and a confidence only.
+  (`pai_msgs::HumanSeems`, good for 5 s): a kind and a confidence only.
   No name, print or picture is kept or said. With no face near, nothing is
   said, and a reader treats no fresh value as not known.
 - **Only with the lamp's yes, for everyone it sees** (the reviewer-lead's
@@ -3235,7 +3235,7 @@ and of the crops offered while it reads only the newest is read
 ### Whether anyone is at the lamp (`LAMP_PRESENCE=on`, #1677)
 
 With `LAMP_PRESENCE=on` beside `LAMP_BUS=on`, the eyes also say on
-`room/presence` (`lamp_msgs::RoomPresence`) whether anyone is at the lamp:
+`room/presence` (`pai_msgs::RoomPresence`) whether anyone is at the lamp:
 `someone` while a face was seen or a voice heard within 20 s, else
 `nobody_s`, how long nobody has been there. Once a second while they look
 and at once when `someone` changes, each good for 3 s
@@ -3256,8 +3256,8 @@ presence.md's lamp check.
 ### What the person at the desk is doing (`LAMP_ACTIVITY=on`, #1678)
 
 With `LAMP_ACTIVITY=on` beside `LAMP_BUS=on`, the eyes also say on
-`room/activity` (`lamp_msgs::RoomActivity`) what the face at the desk shows,
-and on `room/stood_up` (`lamp_msgs::StoodUp`, an event) when someone rose
+`room/activity` (`pai_msgs::RoomActivity`) what the face at the desk shows,
+and on `room/stood_up` (`pai_msgs::StoodUp`, an event) when someone rose
 out of the chair and left (`crates/eyes/src/activity.rs`, from
 `bus_out.rs`). It says the side of the picture they left by (`side`, `left`
 or `right`) when their face was last seen less than 0.35 of the picture's
@@ -4054,7 +4054,7 @@ with the known face's id the eyes keep beside the known file
   switch-on, its head named at the path `models.json` places it).** An audio-visual speaker
   model: whether a face's lips move in time with the sound heard. The camera
   runs at 25 frames a second with 4 buffers whoever reads it
-  (`lamp_eyes::CAMERA_FPS`, `CAMERA_BUFFERS`, #10152; about 21 a second
+  (`pai_eyes::CAMERA_FPS`, `CAMERA_BUFFERS`, #10152; about 21 a second
   reached lamp-control through the eyes' frames socket before #10152,
   sdk/GUIDE.md). With it on, a frame that comes
   while no line is heard is only taken from the camera, never decoded for
@@ -4537,7 +4537,7 @@ backpressure. `at_us` is judgement time, not capture time, and missing records
 must not be treated as silent faces. Target host overhead is below 1 ms per
 look for the decision and formatting, with no added inference/frame read.
 The repeatable host-only report is
-`cargo test -p lamp-eyes --lib mouth_diagnostic_cost_report -- --ignored --nocapture`.
+`cargo test -p pai-eyes --lib mouth_diagnostic_cost_report -- --ignored --nocapture`.
 It compares one bounded synthetic stream with diagnostics off/on, including
 bus-payload and diagnostic JSON formatting, without a fragile timing assertion.
 It excludes inference and journal delivery. One macOS ARM64 host run with
@@ -4598,7 +4598,7 @@ served at `/run/lampos-eyes-frames/camera.frames`, and that folder, which
 `lampos.conf` made. Both options are now refused like any unknown one, so a
 unit from before #10393 no longer starts the eyes. An update writes the
 build's own units with its binaries, and a rollback puts both back together. The voice's
-camera worker still serves its own frame link (`lamp_camera::frames`,
+camera worker still serves its own frame link (`pai_camera::frames`,
 [camera-runtime.md](camera-runtime.md)), which this does not touch.
 
 ## Recording looks for measuring (`--record`, scholes-P1)
@@ -4640,7 +4640,7 @@ none dropped
 ## The identity decision (`identity.rs`, scholes-P1)
 
 Who is held after a recognition check is one library function,
-`lamp_eyes::identity::check`, so that a replay of recorded looks runs the
+`pai_eyes::identity::check`, so that a replay of recorded looks runs the
 code the lamp runs. It takes the decision's state (the people, the recent
 matches, the hold, the takeover and the one known), the check's print and
 near face (passing id, detector score, centre across) and the check's time,
@@ -4727,7 +4727,7 @@ Optional inputs here include `--full-look 1280x960` (up to `3264x2448`) and `--m
 may be left out. Without it, at each open the eyes take the one camera with
 those ids, at the port named (#3504) or else on whatever port it is on, its
 capture node found by following each `/sys/class/video4linux` node up to its
-USB device (`lamp_camera::linux::find_camera`), and open it as before, port
+USB device (`pai_camera::linux::find_camera`), and open it as before, port
 checked. None, or two or more (their ports named, so one can be given), is
 refused and said once in the journal ("camera 01da:5875 not opened: no
 camera with those ids at port 3-1.1.4", say), and tried again every five
@@ -4768,12 +4768,12 @@ with how long it took: about 50 ms on lamp-52e6.
 To look at one JPEG file without a camera:
 
 ```sh
-cargo run --release -p lamp-eyes --example look -- MODEL.onnx PHOTO.jpg
+cargo run --release -p pai-eyes --example look -- MODEL.onnx PHOTO.jpg
 ```
 
 ## Verification without a lamp
 
-Host tests, `cargo test -p lamp-eyes` (14 passed, 0 failed, on macOS; the 12
+Host tests, `cargo test -p pai-eyes` (14 passed, 0 failed, on macOS; the 12
 before the kept frame also passed under emulated ARM64). They cover: that the
 kept file is the newest frame, private, never a second file, left alone by a
 frame that is cut, has no tables or is too large, and gone when forgotten or

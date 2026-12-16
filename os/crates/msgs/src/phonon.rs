@@ -12,7 +12,7 @@
 pub const SOCKET: &str = "/run/lampos-phonon/phonon.sock";
 
 /// The person's choice, one voice name a line, in the keys helper's folder
-/// (`lamp_setup::keys::FOLDER`); the voice and the service read it as the
+/// (`pai_setup::keys::FOLDER`); the voice and the service read it as the
 /// credential `own_phonon.voice`. Absent: Phonon is not chosen, the service
 /// idles and the voice speaks as before.
 pub const CHOSEN_FILE: &str = "phonon.voice";

@@ -3,7 +3,7 @@
 //!
 //! A skill from the Skills Store, or pushed by the owner's own paired
 //! computer, may carry a `scripts/` folder and one `do.task` step that
-//! hands that work to the lamp's agent (`lamp_skills::task`). Its
+//! hands that work to the lamp's agent (`pai_skills::task`). Its
 //! `grants = [...]` name what the script may reach through the lamp's
 //! control socket, each one of lamp-control's grants ([`GRANTS`]).
 //!
@@ -31,7 +31,7 @@
 //!   …}`, [`agreed_by`]).
 //! - **Asked unasked too** (#6071's V2): a skill's trigger fired with no yes
 //!   for its folder, `lamp-skills` asks the say service for `task_yes`
-//!   (`lamp_skills::task::ask_yes`, once a folder's SHA-256 a day, three a
+//!   (`pai_skills::task::ask_yes`, once a folder's SHA-256 a day, three a
 //!   day in all). On its client thread the voice reads the skill itself and
 //!   builds the same say-back ([`asked_aloud`]): outside the lamp's quiet
 //!   hours, and in the private room or with the owner seen alone; else it is
@@ -53,7 +53,7 @@ use std::time::{Duration, Instant};
 
 /// lamp-control's owner's socket (`lamp-control serve --admin-socket`),
 /// where the owner's yeses to skills' tasks are recorded and checked
-/// (`lamp_control::task_yes`).
+/// (`pai_control::task_yes`).
 pub const CONTROL_SOCKET: &str = "/run/lampos-control/admin.sock";
 /// The voice's request to lamp-control after the person's yes:
 /// `{"task_yes_record": {"name", "sha256", "grants"}}`.
@@ -69,9 +69,9 @@ pub const NOT_SAID_BACK: &str =
     "the skill on the lamp is not the one said back: nothing was agreed";
 
 /// The grants a `do.task`'s script may hold, as lamp-control's protocol
-/// names them (`lamp_control::protocol::Grant`), each in the plain words
+/// names them (`pai_control::protocol::Grant`), each in the plain words
 /// the say-back uses: the five a pushed skill's own permissions may ask
-/// say what `lamp_skills::package::grants_asked` says of them. `skills`
+/// say what `pai_skills::package::grants_asked` says of them. `skills`
 /// is never one: a script never puts skills on the lamp ([`NEVER`]).
 pub const GRANTS: [(&str, &str); 13] = [
     ("body", "moves the lamp's body"),
@@ -113,7 +113,7 @@ pub fn service_grant(name: &str) -> Option<(&str, bool)> {
 /// Gmail", "prepares sends with your Gmail, each sent only on your yes".
 pub fn service_words(name: &str) -> Option<String> {
     let (code, write) = service_grant(name)?;
-    let service = lamp_services::catalog::service(code)
+    let service = pai_services::catalog::service(code)
         .map_or_else(|| code.replace('_', " "), |service| service.name.to_owned());
     Some(if write {
         format!("prepares sends with your {service}, each sent only on your yes")
@@ -155,7 +155,7 @@ fn beside_net_words(grant: &str) -> Option<String> {
     }
     let (code, write) = service_grant(grant)?;
     (!write).then(|| {
-        let service = lamp_services::catalog::service(code)
+        let service = pai_services::catalog::service(code)
             .map_or_else(|| code.replace('_', " "), |service| service.name.to_owned());
         format!("your {service}")
     })
@@ -263,7 +263,7 @@ pub fn uses_said(grants: &[String]) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskAsks {
     pub name: String,
-    /// The SHA-256 of its folder as read, `lamp_skills::task::folder_sha256`.
+    /// The SHA-256 of its folder as read, `pai_skills::task::folder_sha256`.
     pub sha256: String,
     pub grants: Vec<String>,
     /// The step's `task`, the skill file's own words.
@@ -561,7 +561,7 @@ pub const ASKED_FILE: &str = "/run/lampos-voice/task-asked.json";
 /// How a task's ask said unasked opens: the turn nobody spoke.
 pub const ASKED_OPENS: &str = "(Nobody has spoken. A skill on this lamp waits for the owner's yes before its task runs. Call nothing now.) ";
 /// How long a kept ask waits for its turn, past the say's own expiry
-/// (`lamp_skills::task::ASK_EXPIRES_MS`, a minute).
+/// (`pai_skills::task::ASK_EXPIRES_MS`, a minute).
 pub const ASKED_WITHIN_MS: u64 = 120_000;
 /// Why a task's ask is not said unasked: what only the owner may hear is
 /// not said whole here (outside `LAMP_PRIVATE_ROOM`, the owner not seen
@@ -791,7 +791,7 @@ pub fn asked_aloud_here(skill: &str) -> Result<String, String> {
                             .and_then(|asks| asks.tool)
                     },
                     // The record's own clock, the boot clock (#8475).
-                    lamp_services::task_no_yes::boot_ms(),
+                    pai_services::task_no_yes::boot_ms(),
                     crate::told_when_asked::ASKED_WAIT,
                 ),
         },
@@ -1075,7 +1075,7 @@ pub fn asked_aloud_now(skill: &str, tool: Option<&str>) -> bool {
             skill,
             tool,
             // The record's own clock, the boot clock (#8475).
-            lamp_services::task_no_yes::boot_ms(),
+            pai_services::task_no_yes::boot_ms(),
         )
 }
 

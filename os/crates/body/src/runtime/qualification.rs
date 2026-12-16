@@ -13,7 +13,7 @@ use crate::{
     control::Readback,
     units::{EncoderCounts, NormalizedPosition},
 };
-use lamp_turn_owner::{
+use pai_turn_owner::{
     BootId, BoundaryGuard, MonoTime, OutputKind, OutputPermit, Snapshot, TurnOwner,
 };
 use serde::{Deserialize, Serialize};
@@ -235,8 +235,8 @@ impl HeadQualification {
     pub fn authority(&mut self, now: MonoTime, snapshot: Snapshot) -> io::Result<()> {
         match self.guard.install(now, snapshot) {
             Ok(()) => {}
-            Err(lamp_turn_owner::Error::StaleSnapshot) => return self.maintain(now),
-            Err(lamp_turn_owner::Error::ExpiredState)
+            Err(pai_turn_owner::Error::StaleSnapshot) => return self.maintain(now),
+            Err(pai_turn_owner::Error::ExpiredState)
                 if self
                     .guard
                     .state()
@@ -249,8 +249,8 @@ impl HeadQualification {
                 return Err(invalid(error));
             }
         }
-        if snapshot.microphone_permission() != lamp_turn_owner::Permission::Allowed
-            || snapshot.camera_permission() != lamp_turn_owner::Permission::Allowed
+        if snapshot.microphone_permission() != pai_turn_owner::Permission::Allowed
+            || snapshot.camera_permission() != pai_turn_owner::Permission::Allowed
         {
             self.stop();
             return Err(invalid("privacy revoked"));

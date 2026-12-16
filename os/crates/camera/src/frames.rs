@@ -36,7 +36,7 @@
 //! [`CloseReason::PeerRefused`]. A producer whose consumers are its own
 //! process's workers sets none.
 use crate::{DriverTimestamp, FrameObservation, TimestampDomain, TimestampPoint};
-use lamp_turn_owner::{BootId, CameraGrant};
+use pai_turn_owner::{BootId, CameraGrant};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,

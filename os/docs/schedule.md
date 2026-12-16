@@ -14,7 +14,7 @@ use the socket.
 
 ## Evaluation request observation
 
-`cargo build -p lamp-schedule --example recovery_timer` builds a separate
+`cargo build -p pai-schedule --example recovery_timer` builds a separate
 Linux-only evaluation tool. Product units do not install or invoke it.
 Its observation mode's four arguments are the stored intent's store ID, expected revision,
 request key and duration in seconds. IDs and keys are 32 lowercase hex
@@ -1044,7 +1044,7 @@ that are due now and not yet said; leave it out to list everything that is
 set"), `cancel_reminder` says to list without it, and a list asked
 `pending_only` that left items out carries `not_yet_due` (their count, from
 `Status`) and a `next` telling the model to list again before saying none
-are set (`lamp_actions::schedule::NOT_YET_DUE`). The count is best effort: a
+are set (`pai_actions::schedule::NOT_YET_DUE`). The count is best effort: a
 `Status` that can't be read leaves the list as it was. Test:
 `a_just_set_timer_is_listed_counted_beside_a_due_only_list_and_cancelled_for_good`
 (`crates/actions/tests/it/schedule.rs`, against the real Schedule service).
@@ -1243,7 +1243,7 @@ dropping the field (its items then are no one's: the room's, heard on every line
   also has `hidden`: for a line with no `person`, how many items it may not
   see (with `pending_only`, of those due); 0 on a person's line. A count
   only, never their text, time or whose. `list_reminders` passes a count
-  above 0 on as `hidden`, with `hidden_note` (`lamp_actions::schedule::HIDDEN`):
+  above 0 on as `hidden`, with `hidden_note` (`pai_actions::schedule::HIDDEN`):
   never call the list all that is set, or say none are, never guess what
   they are, and say that many more belong to someone, to ask again where
   their face can be seen. The empty list too: none of the room's, so many
@@ -1271,7 +1271,7 @@ dropping the field (its items then are no one's: the room's, heard on every line
   but can cancel the room's reminders and timers.
 - **The voice sends its line's caller.** Beside each schedule call on the
   executive's socket the voice adds `caller`
-  (`{"asker":{"person","owner"},"setter"}`, `lamp_actions::schedule::Caller`);
+  (`{"asker":{"person","owner"},"setter"}`, `pai_actions::schedule::Caller`);
   a call without one is nobody's: it hears and changes only the room's,
   and what it sets is no one's.
 - **The app is the owner's view.** `schedule.list` and `schedule.cancel`
@@ -1439,7 +1439,7 @@ said to a person ("Hey, Anna, remind me …") is read as said.
 In gate 1126 (lamp-52e6, 21 Nov, #8182) the core timer line asked for one
 minute; speech to text kept its words but lost the number and the unit, the
 model set a ten-minute timer on its own, and the lamp said when it would
-ring. lamp-actions' descriptions always ask. The voice's refusal is behind `LAMP_TIMER_ASKS_HOW_LONG=on` (`lamp_actions::schedule::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's lamp-voice unit):
+ring. lamp-actions' descriptions always ask. The voice's refusal is behind `LAMP_TIMER_ASKS_HOW_LONG=on` (`pai_actions::schedule::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's lamp-voice unit):
 
 - **The descriptions say so.** `set_timer` says that when the person's words
   give no length it sets nothing and asks only "For how long?", then sets it
@@ -2441,7 +2441,7 @@ The temporary directory was removed after its owners stopped.
 **First: build and run.** In the usual ARM64 build environment:
 
 ```sh
-cargo build --release --locked -p lamp-schedule --bin lamp-schedule --example schedule_check
+cargo build --release --locked -p pai-schedule --bin lamp-schedule --example schedule_check
 ```
 
 Copy the example binary through the usual review/deployment process. On the

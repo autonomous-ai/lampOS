@@ -71,13 +71,13 @@ pub struct Part {
 
 /// One agent in the heartbeat (#9210): its whole install state as
 /// `update.status` gives it (`state`, `version`, `reason`, `at_unix_ms`,
-/// `lamp_msgs::EngineInstall`), and `installed` beside it, kept for the
+/// `pai_msgs::EngineInstall`), and `installed` beside it, kept for the
 /// readers of #8881's boolean. Never a path or any other field.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Agent {
     pub installed: bool,
     #[serde(flatten)]
-    pub install: lamp_msgs::EngineInstall,
+    pub install: pai_msgs::EngineInstall,
 }
 
 /// The heartbeat's `engines` (#8881): OpenClaw and Hermes only, each left
@@ -153,7 +153,7 @@ impl Payload {
     pub fn with_engines(
         mut self,
         on: bool,
-        kept: Option<lamp_bus::Message>,
+        kept: Option<pai_bus::Message>,
         last: &mut Option<Engines>,
     ) -> Self {
         if !on {
@@ -182,7 +182,7 @@ impl Payload {
         last.clone_from(&self.engines);
         self.harness = status
             .harness
-            .filter(lamp_msgs::HarnessInstall::check)
+            .filter(pai_msgs::HarnessInstall::check)
             .map(|harness| Part {
                 installed: harness.install == "installed",
                 version: harness.version,
@@ -410,12 +410,10 @@ impl Backoff {
 /// Harness switches on, kept on a bus in a temporary folder: OpenClaw
 /// and Hermes installed, a third engine, and Harness installed.
 #[cfg(test)]
-pub(crate) fn said_status(
-    with_parts: bool,
-) -> (tempfile::TempDir, lamp_bus::Bus, lamp_bus::Message) {
-    use lamp_msgs::{EngineInstall, HarnessInstall, UpdateStatus};
+pub(crate) fn said_status(with_parts: bool) -> (tempfile::TempDir, pai_bus::Bus, pai_bus::Message) {
+    use pai_msgs::{EngineInstall, HarnessInstall, UpdateStatus};
     let root = tempfile::tempdir().unwrap();
-    let bus = lamp_bus::Bus::new(root.path()).unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
     let mut says = bus
         .publisher_declared(UpdateStatus::TOPIC, &UpdateStatus::declaration(), "update")
         .unwrap();
@@ -616,7 +614,7 @@ mod tests {
     /// Harness in the body.
     #[test]
     fn one_engine_dropped_leaves_the_other_and_harness() {
-        use lamp_msgs::UpdateStatus;
+        use pai_msgs::UpdateStatus;
         let identity = beat_identity();
         let (_root, bus, kept) = said_status(true);
         let mut says = bus
@@ -690,7 +688,7 @@ mod tests {
     /// `installed: false`.
     #[test]
     fn the_beat_says_each_agents_whole_install_state() {
-        use lamp_msgs::{EngineInstall, UpdateStatus};
+        use pai_msgs::{EngineInstall, UpdateStatus};
         let identity = beat_identity();
         let (_root, bus, kept) = said_status(true);
         let mut says = bus

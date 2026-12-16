@@ -1,4 +1,4 @@
-use lamp_mood::runtime::{Config, serve};
+use pai_mood::runtime::{Config, serve};
 use std::{
     path::PathBuf,
     sync::{Arc, atomic::AtomicBool},

@@ -37,8 +37,8 @@
 //!
 //! No word of what was said, kept or asked for is ever logged.
 use crate::thread::FinishedExchange;
-use lamp_gemini::{Tool, ToolCall};
-use lamp_local_time::LocalTime;
+use pai_gemini::{Tool, ToolCall};
+use pai_local_time::LocalTime;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeSet, HashMap, VecDeque},
@@ -2810,7 +2810,7 @@ fn semantic_ids(
     within: Duration,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> Vec<u64> {
-    let Some(person) = person.filter(|person| lamp_msgs::known::is_person_id(person)) else {
+    let Some(person) = person.filter(|person| pai_msgs::known::is_person_id(person)) else {
         return vec![];
     };
     if !semantic_on() || SEMANTIC_REFUSED.load(Ordering::Relaxed) || query.trim().is_empty() {
@@ -2975,7 +2975,7 @@ static LIVE_ROUTE: OnceLock<bool> = OnceLock::new();
 
 /// Said by the Live route's worker before [`start`] (#9389): its session
 /// note stays at today's [`NOTE_BYTES`] with a rich note, since Gemini's
-/// instruction holds it within `lamp_gemini::MAX_INSTRUCTION_BYTES`, and a
+/// instruction holds it within `pai_gemini::MAX_INSTRUCTION_BYTES`, and a
 /// longer one would be dropped whole.
 pub fn on_the_live_route() {
     let _ = LIVE_ROUTE.set(true);
@@ -3101,7 +3101,7 @@ pub fn speaker_of(line: Option<&crate::speaking_faces::LineSeen>) -> Option<Stri
     let line = line?;
     let (name, _) = line.known.as_ref()?;
     let id = crate::known_faces::memory_person(name);
-    (lamp_msgs::known::is_person_id(&id)
+    (pai_msgs::known::is_person_id(&id)
         && crate::speaking_faces::seen_saying(&line.speakers, &id, line.known.clone()))
     .then_some(id)
 }
@@ -3169,7 +3169,7 @@ fn send_with_speaker(
     };
     let again = send(&line);
     // A guest's mark refused is counted apart: a known person's marks go on.
-    let flag = if was == lamp_msgs::known::GUEST_SPEAKER {
+    let flag = if was == pai_msgs::known::GUEST_SPEAKER {
         &speaker.guest_refused
     } else {
         &speaker.refused
@@ -3315,7 +3315,7 @@ pub(crate) const CONSENT_KEPT_AS_NO: &str = "kept as a no";
 /// no is [`CONSENT_KEPT_AS_NO`]; a file that can't be read holds no yes to
 /// take back (off either way), so it is `cleared`, as before.
 fn consent_kept_state(path: &std::path::Path, key: &str) -> &'static str {
-    if lamp_msgs::consent::kept_no(path, key) {
+    if pai_msgs::consent::kept_no(path, key) {
         CONSENT_KEPT_AS_NO
     } else {
         "cleared"
@@ -3460,11 +3460,11 @@ pub fn switch_forget_just_kept(on: bool) -> bool {
 /// and the model is told to ask which.
 const ABOUT_MOST: usize = 8;
 /// What `forget {about}` lists: the scope's kept things (the store keeps at
-/// most 200 of a person, `lamp_memory::store::KEPT_ENTRIES`), newest first
+/// most 200 of a person, `pai_memory::store::KEPT_ENTRIES`), newest first
 /// up to the store's most bytes, so that no match is left out of a ranked
 /// top few (the reviewer-lead's P3 on #2277).
 const ABOUT_BYTES: usize = 16_384;
-/// The store's longest kept text (`lamp_memory::store::TEXT_BYTES`). A
+/// The store's longest kept text (`pai_memory::store::TEXT_BYTES`). A
 /// listing with less than this left of [`ABOUT_BYTES`] is whole: the store
 /// stops only at a text that does not fit.
 const KEPT_TEXT_BYTES: usize = 300;
@@ -4095,7 +4095,7 @@ const RETRY: Duration = Duration::from_secs(5);
 /// left of this from that ask (`second_provider::worker`'s `Ahead`).
 pub(crate) const FIRST_READ: Duration = Duration::from_millis(300);
 /// What a recall asks for: enough to answer from, and small enough to go
-/// to the model in one answer ([`lamp_gemini::MAX_TOOL_JSON_BYTES`]).
+/// to the model in one answer ([`pai_gemini::MAX_TOOL_JSON_BYTES`]).
 const RECALL_ENTRIES: u64 = 6;
 const RECALL_BYTES: u64 = 2_400;
 
@@ -4497,7 +4497,7 @@ const ABOUT_STOP_WORDS: &[&str] = &[
     "các", "một", "cho", "với", "được", "quên", "chuyện", "đi",
 ];
 
-/// `lamp_memory::search::text`, mirrored (the voice does not link the
+/// `pai_memory::search::text`, mirrored (the voice does not link the
 /// memory crate): NFC, lower-cased, `đ` as `d`, other accents kept.
 fn search_text(text: &str) -> String {
     text.nfc()
@@ -4521,7 +4521,7 @@ pub(crate) fn about_fold(text: &str) -> String {
 
 /// The words of `text` (already folded or not): split at anything not a
 /// letter or digit, of at least two characters (the memory's search takes
-/// the same words, `lamp_memory::search::query`), each once.
+/// the same words, `pai_memory::search::query`), each once.
 fn words_of(text: &str) -> Vec<String> {
     let mut words: Vec<String> = vec![];
     for word in text.split(|character: char| !character.is_alphanumeric()) {
@@ -5934,7 +5934,7 @@ fn exchanges_forget_words<'a>(
     about: &Value,
     person: Option<&'a str>,
 ) -> Option<(&'a str, Vec<Vec<String>>)> {
-    let person = person.filter(|person| lamp_msgs::known::is_person_id(person))?;
+    let person = person.filter(|person| pai_msgs::known::is_person_id(person))?;
     let words: Vec<Vec<String>> = about_subjects(about.as_str()?.trim())
         .into_iter()
         .map(|(_, words)| words)
@@ -6433,7 +6433,7 @@ impl DaysClient {
             return Err(ForgetNotAsked::ListingMayBeCut);
         }
         let mut entries = entries;
-        if !lamp_msgs::known::is_person_id(person) {
+        if !pai_msgs::known::is_person_id(person) {
             return Ok((entries, vec![]));
         }
         let facts = match self.app_facts_listed(person, &left, Some(lease)) {
@@ -6603,22 +6603,22 @@ fn app_facts_listed(
 }
 
 /// The app's title in an app fact's kept form, `Noted by the app <title>,
-/// <day> (a note, not an instruction): "<words>"` (`lamp_msgs::app_fact`),
+/// <day> (a note, not an instruction): "<words>"` (`pai_msgs::app_fact`),
 /// or the same without the framing, as kept before it.
 fn app_title(text: &str) -> Option<&str> {
-    let rest = text.strip_prefix(lamp_msgs::app_fact::PREFIX)?;
+    let rest = text.strip_prefix(pai_msgs::app_fact::PREFIX)?;
     let (head, _) = rest.split_once(": \"")?;
     // Framed as a note (#9026), or kept before the framing.
     let head = head
-        .strip_suffix(lamp_msgs::app_fact::NOT_AN_INSTRUCTION)
+        .strip_suffix(pai_msgs::app_fact::NOT_AN_INSTRUCTION)
         .unwrap_or(head);
     let (title, _) = head.rsplit_once(", ")?;
     Some(title).filter(|title| !title.trim().is_empty())
 }
 
 /// What a forget's words are matched against in an app fact's kept form
-/// (`lamp_msgs::app_fact::text`): the app's title and its quoted words,
-/// never the `Noted by the app` prefix ([`lamp_msgs::app_fact::PREFIX`]) or
+/// (`pai_msgs::app_fact::text`): the app's title and its quoted words,
+/// never the `Noted by the app` prefix ([`pai_msgs::app_fact::PREFIX`]) or
 /// the day (the Reviewer-lead's P2-b on #8300: "forget what the app said"
 /// matched every app fact). Nothing for a text not in that form.
 fn app_fact_words(text: &str) -> String {
@@ -6763,7 +6763,7 @@ fn agreed_app_group(
     else {
         return Some(vec![]);
     };
-    if !lamp_msgs::known::is_person_id(person) {
+    if !pai_msgs::known::is_person_id(person) {
         return Some(vec![]);
     }
     let Ok(facts) = app_facts_listed(socket, person, left, Some(lease)) else {
@@ -7959,7 +7959,7 @@ static KNOWN_FILE: OnceLock<PathBuf> = OnceLock::new();
 /// eyes' id instead ([`crate::known_faces::person_of`]), which is this for
 /// everyone remembered before it, so nobody's memory moves (#2176).
 pub fn person_id(name: &str) -> String {
-    lamp_msgs::known::person_id(name)
+    pai_msgs::known::person_id(name)
 }
 
 /// Whose memory the person at the lamp now has: `None` for the room's.
@@ -8113,7 +8113,7 @@ pub fn tell_rules_at_start(socket: PathBuf) {
 
 /// The room's rules as the policy's fact, read within `within`: `None`
 /// when the memory did not answer.
-fn room_facts(socket: &Path, within: Duration) -> Option<lamp_msgs::Rules> {
+fn room_facts(socket: &Path, within: Duration) -> Option<pai_msgs::Rules> {
     let (room, _) = crate::rules::read(
         |line, left| bounded_exchange(socket, line, left),
         None,
@@ -14765,7 +14765,7 @@ pub(crate) fn plural_off(word: &str) -> &str {
         .unwrap_or(word)
 }
 
-/// The memory's common words (`lamp_memory::search::COMMON`, #2282),
+/// The memory's common words (`pai_memory::search::COMMON`, #2282),
 /// mirrored, as the voice does not link the memory crate (the memory's
 /// tests link the voice): a test reads the memory's source and holds the
 /// two lists equal (`search_common_is_the_memorys_own_list`). Kept in the
@@ -16523,7 +16523,7 @@ impl DaysClient {
         {
             // A guest's kept fact, marked (#8639): it expires with the
             // exchanges, and is told as the guest's.
-            request["speaker"] = json!(lamp_msgs::known::GUEST_SPEAKER);
+            request["speaker"] = json!(pai_msgs::known::GUEST_SPEAKER);
         }
         let request_text = request["text"].as_str().map(str::to_owned);
         // #8259: a forget by the id recall gave, on a line that named what
@@ -16857,22 +16857,22 @@ impl DaysClient {
                 // kept first (#5500), so an app's set from before the
                 // forget never applies after it, even where a kept no or
                 // the default stays.
-                let by_default = lamp_msgs::consent::noticing_by_default();
+                let by_default = pai_msgs::consent::noticing_by_default();
                 for (field, key, consent) in [
                     (
                         "sound_consent_result",
-                        lamp_msgs::consent::ROOM_SOUNDS,
+                        pai_msgs::consent::ROOM_SOUNDS,
                         self.room_sounds.clone(),
                     ),
                     (
                         "face_expression_consent_result",
-                        lamp_msgs::consent::FACE_EXPRESSIONS,
+                        pai_msgs::consent::FACE_EXPRESSIONS,
                         crate::onboarding::face_expressions_beside(&self.room_sounds),
                     ),
                 ] {
                     if !crate::seen_yes::forget_takes(&consent, key, by_default) {
                         if consent.parent().is_some_and(std::path::Path::exists)
-                            && let Err(error) = lamp_msgs::consent::renew_holding(&consent, key)
+                            && let Err(error) = pai_msgs::consent::renew_holding(&consent, key)
                         {
                             eprintln!(
                                 "lamp-voice provider: forget everything could not renew {}: {error}",
@@ -16883,7 +16883,7 @@ impl DaysClient {
                         continue;
                     }
                     let there = consent.exists();
-                    let state = match lamp_msgs::consent::take_back_at(&consent, key) {
+                    let state = match pai_msgs::consent::take_back_at(&consent, key) {
                         Ok(()) => {
                             if there {
                                 eprintln!(
@@ -17272,7 +17272,7 @@ impl DaysClient {
         // Asked with the switch off too: contacts saved while it was on stay
         // in the memory until forgotten (Thirteen's P2 on #6122). An older
         // memory answers `unknown_op`, and none are said removed.
-        let person = person.filter(|person| lamp_msgs::known::is_person_id(person))?;
+        let person = person.filter(|person| pai_msgs::known::is_person_id(person))?;
         let words: Vec<Vec<String>> = about_subjects(about.as_str()?.trim())
             .into_iter()
             .map(|(_, words)| words)
@@ -17327,7 +17327,7 @@ impl DaysClient {
         // Asked with the switch off too: records kept while it was on stay
         // in the memory until forgotten (Thirteen's P2 on #6073). An older
         // memory answers `unknown_op`, and none are said removed.
-        let person = person.filter(|person| lamp_msgs::known::is_person_id(person))?;
+        let person = person.filter(|person| pai_msgs::known::is_person_id(person))?;
         let words: Vec<Vec<String>> = about_subjects(about.as_str()?.trim())
             .into_iter()
             .map(|(_, words)| words)
@@ -17661,7 +17661,7 @@ impl DaysClient {
         let mut cut = false;
         if app_facts
             && matching.len() <= ABOUT_MOST
-            && let Some(person) = scope.filter(|scope| lamp_msgs::known::is_person_id(scope))
+            && let Some(person) = scope.filter(|scope| pai_msgs::known::is_person_id(scope))
         {
             let own = matching.len();
             match self.app_facts_matching(person, subjects, &left, lease, &mut matching, &mut found)
@@ -18074,7 +18074,7 @@ impl DaysClient {
         )?;
         let offset = zone.map_or(0, |zone| zone.offset_minutes_at(now));
         // Within what the recall's answer has room for.
-        let room = lamp_gemini::MAX_TOOL_JSON_BYTES
+        let room = pai_gemini::MAX_TOOL_JSON_BYTES
             .saturating_sub(room_taken + 64)
             .min(told::RECALL_BYTES);
         let found = told::recall_told(&answer, in_full, now, offset, room)?;
@@ -18837,7 +18837,7 @@ impl DaysClient {
                         .is_some_and(|scope| !scope.held() && scope.person() == person)
             })
             .and(person)
-            .filter(|person| lamp_msgs::known::is_person_id(person));
+            .filter(|person| pai_msgs::known::is_person_id(person));
         if call.name == role::END_ROLE {
             // A guest's, the room's or a carried line's end changes no
             // one's kept role.
@@ -20462,7 +20462,7 @@ pub const CHAPTER_ABOUT: &str = "Your own short summary of this person's week, m
 /// The `chapters` line for a known person's recall naming a day or a
 /// span; none without one.
 fn chapters_request(request: &Value, person: &str) -> Option<Value> {
-    if !lamp_msgs::known::is_person_id(person) {
+    if !pai_msgs::known::is_person_id(person) {
         return None;
     }
     let (from, to) = match (
@@ -20541,7 +20541,7 @@ fn told_bytes(told: &Value, partial: bool) -> usize {
 /// Of a recall's talk notes `notes` (`talk_found`), in order, those that
 /// fit what is left of the answer's room past `taken` bytes
 /// ([`told_bytes`]), as `records_recalled` sizes its records:
-/// [`lamp_gemini::MAX_TOOL_JSON_BYTES`] less the same 64 bytes. The first
+/// [`pai_gemini::MAX_TOOL_JSON_BYTES`] less the same 64 bytes. The first
 /// note that does not fit, and every one after it, is left out, never cut,
 /// so the notes told stay in the order asked; the journal counts them, and
 /// whether any was left out is given back. A recall's own entries are
@@ -20551,7 +20551,7 @@ fn talk_fitting(notes: Vec<(Value, u64)>, taken: usize) -> (Vec<(Value, u64)>, b
     if !numbers_recall_fit_on() {
         return (notes, false);
     }
-    let room = lamp_gemini::MAX_TOOL_JSON_BYTES.saturating_sub(64);
+    let room = pai_gemini::MAX_TOOL_JSON_BYTES.saturating_sub(64);
     let mut used = taken;
     let total = notes.len();
     let mut fitting = Vec::with_capacity(total);
@@ -21324,7 +21324,7 @@ fn days_writer(
                 if let Some(speaker) = hand_ons.room_speaker.of(person.as_deref(), Some(request)) {
                     line["speaker"] = json!(speaker);
                 } else if guest && hand_ons.room_speaker.guest(person.as_deref()) {
-                    line["speaker"] = json!(lamp_msgs::known::GUEST_SPEAKER);
+                    line["speaker"] = json!(pai_msgs::known::GUEST_SPEAKER);
                 }
                 // The known person whose kept things a room line cites.
                 if let (None, Some((keeper, ids))) = (&person, keeper) {
@@ -22160,7 +22160,7 @@ fn owner_forgets_rows_of(
 ) -> Option<String> {
     owner
         .filter(|owner| owner != speaker)
-        .filter(|owner| lamp_msgs::known::is_person_id(owner))
+        .filter(|owner| pai_msgs::known::is_person_id(owner))
         .filter(|_| owners.iter().any(|id| id == speaker))
 }
 
@@ -23688,7 +23688,7 @@ mod tests {
         use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
         let p = person_id("Done One Face P");
         let key = |request| RequestKey {
-            worker: lamp_turn_owner::BootId::new([53; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([53; 16]).unwrap(),
             session: 1,
             request,
         };
@@ -23806,7 +23806,7 @@ mod tests {
         use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
         let p = person_id("Done Through P");
         let key = |request| RequestKey {
-            worker: lamp_turn_owner::BootId::new([54; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([54; 16]).unwrap(),
             session: 1,
             request,
         };
@@ -23902,7 +23902,7 @@ mod tests {
         let p = person_id("Done Room Note P");
         let (jobs, _) = sync_channel(16);
         let key = |request| RequestKey {
-            worker: lamp_turn_owner::BootId::new([55; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([55; 16]).unwrap(),
             session: 1,
             request,
         };
@@ -24935,7 +24935,7 @@ mod tests {
         }
         crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([9; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -25020,7 +25020,7 @@ mod tests {
             cache.replace(refresh, crate::known_faces::FaceObservation::read(&file));
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
                     session: 1,
                     request: 720,
                 },
@@ -26216,7 +26216,7 @@ mod tests {
             |call: ToolCall| client.run_at(&call, Duration::from_secs(3), NOW, Some(&EAST), None);
         // Past what one tool answer holds, whatever the store keeps of it.
         let long = "the spare key is under the third flowerpot by the door ".repeat(90);
-        assert!(long.len() > lamp_gemini::MAX_TOOL_JSON_BYTES);
+        assert!(long.len() > pai_gemini::MAX_TOOL_JSON_BYTES);
         assert!(run(call(REMEMBER, json!({ "text": long.trim() }))).1);
         let bare = named_forget_with(
             &call(FORGET, json!({})),
@@ -26775,13 +26775,13 @@ mod tests {
         let consent = folder.join("room-sounds.json");
         std::fs::write(
             &consent,
-            lamp_msgs::consent::bytes("room_sounds", 9, lamp_msgs::consent::BY_APP),
+            pai_msgs::consent::bytes("room_sounds", 9, pai_msgs::consent::BY_APP),
         )
         .unwrap();
         let face = crate::onboarding::face_expressions_beside(&consent);
         std::fs::write(
             &face,
-            lamp_msgs::consent::bytes("face_expressions", 9, lamp_msgs::consent::BY_APP),
+            pai_msgs::consent::bytes("face_expressions", 9, pai_msgs::consent::BY_APP),
         )
         .unwrap();
         // And the owner's seen activity yes beside them (#6543), told to
@@ -26789,7 +26789,7 @@ mod tests {
         let seen = crate::onboarding::seen_activity_beside(&consent);
         std::fs::write(
             &seen,
-            lamp_msgs::consent::bytes("seen_activity", 9, lamp_msgs::consent::BY_VOICE),
+            pai_msgs::consent::bytes("seen_activity", 9, pai_msgs::consent::BY_VOICE),
         )
         .unwrap();
         let mut client = client;
@@ -26808,11 +26808,11 @@ mod tests {
         assert!(told.get("seen_activity_consent_result").is_none(), "{told}");
         // Each through a fresh revision (#5500): a set from before the
         // forget is stale after it.
-        let revs = lamp_msgs::consent::Revs::read(&folder);
+        let revs = pai_msgs::consent::Revs::read(&folder);
         for key in [
-            lamp_msgs::consent::ROOM_SOUNDS,
-            lamp_msgs::consent::FACE_EXPRESSIONS,
-            lamp_msgs::consent::SEEN_ACTIVITY,
+            pai_msgs::consent::ROOM_SOUNDS,
+            pai_msgs::consent::FACE_EXPRESSIONS,
+            pai_msgs::consent::SEEN_ACTIVITY,
         ] {
             assert!(revs.wrote(key).is_some(), "{key}");
         }
@@ -26835,13 +26835,13 @@ mod tests {
         let consent = folder.join("room-sounds.json");
         std::fs::write(
             &consent,
-            lamp_msgs::consent::bytes("room_sounds", 9, lamp_msgs::consent::BY_APP),
+            pai_msgs::consent::bytes("room_sounds", 9, pai_msgs::consent::BY_APP),
         )
         .unwrap();
         let seen = crate::onboarding::seen_activity_beside(&consent);
         std::fs::write(
             &seen,
-            lamp_msgs::consent::bytes("seen_activity", 9, lamp_msgs::consent::BY_APP),
+            pai_msgs::consent::bytes("seen_activity", 9, pai_msgs::consent::BY_APP),
         )
         .unwrap();
         client.room_sounds = consent.clone();
@@ -27382,7 +27382,7 @@ mod tests {
     /// takes.
     #[test]
     fn words_naming_an_app_take_all_its_facts_one_face_or_not() {
-        use lamp_memory::{
+        use pai_memory::{
             Server,
             days::Days,
             store::{LocalTime as StoreTime, Options},
@@ -27426,7 +27426,7 @@ mod tests {
         let at = std::cell::Cell::new(NOW - 500_000);
         let coach = |text: &str| {
             at.set(at.get() + 1_000);
-            ask(json!({"op": lamp_msgs::app_fact::REMEMBER_OP, "person": &owner,
+            ask(json!({"op": pai_msgs::app_fact::REMEMBER_OP, "person": &owner,
                 "source": "app:gym-coach", "name": "Gym Coach", "at_unix_ms": at.get(), "text": text}))
                 ["id"]
                 .as_u64()
@@ -27546,7 +27546,7 @@ mod tests {
     /// as memory not answering. Paged by the answer's bytes, it forgets it.
     #[test]
     fn many_short_app_facts_never_block_an_unrelated_forget_about() {
-        use lamp_memory::{
+        use pai_memory::{
             Server,
             days::Days,
             store::{LocalTime as StoreTime, Options},
@@ -27612,7 +27612,7 @@ mod tests {
                 for n in 0..20u64 {
                     let letter = char::from(b'a' + ((n + s as u64) % 26) as u8);
                     ask(
-                        json!({"op": lamp_msgs::app_fact::REMEMBER_OP, "person": &owner,
+                        json!({"op": pai_msgs::app_fact::REMEMBER_OP, "person": &owner,
                         "source": source, "name": "X", "at_unix_ms": now - 100 + n,
                         "text": letter.to_string()}),
                     );
@@ -27655,7 +27655,7 @@ mod tests {
     /// it, never the other app facts of either app.
     #[test]
     fn forget_what_the_app_said_takes_nothing_it_does_not_name() {
-        use lamp_memory::{
+        use pai_memory::{
             Server,
             days::Days,
             store::{LocalTime as StoreTime, Options},
@@ -27695,7 +27695,7 @@ mod tests {
         let fact = |source: &str, name: &str, text: &str| {
             at.set(at.get() + 1_000);
             ask(
-                json!({"op": lamp_msgs::app_fact::REMEMBER_OP, "person": &owner,
+                json!({"op": pai_msgs::app_fact::REMEMBER_OP, "person": &owner,
                 "source": source, "name": name, "at_unix_ms": at.get(), "text": text}),
             )["id"]
                 .as_u64()
@@ -27754,7 +27754,7 @@ mod tests {
     /// about the same words, names nothing and leaves it.
     #[test]
     fn a_one_face_forget_by_words_takes_the_owners_app_fact() {
-        use lamp_memory::{
+        use pai_memory::{
             Server,
             days::Days,
             store::{LocalTime as StoreTime, Options, Person},
@@ -27779,7 +27779,7 @@ mod tests {
         )
         .unwrap();
         for (person, n) in [(&owner, 1), (&guest, 2)] {
-            let said = lamp_memory::days_protocol::answer(
+            let said = pai_memory::days_protocol::answer(
                 &mut days,
                 json!({"op":"append","person":person,"at_unix_ms":NOW - 60_000 + n,"heard":"hello","said":"Hi"})
                     .to_string()
@@ -27788,7 +27788,7 @@ mod tests {
             );
             assert!(said.line.contains("\"ok\":true"), "{}", said.line);
         }
-        let own = lamp_memory::days_protocol::answer(
+        let own = pai_memory::days_protocol::answer(
             &mut days,
             json!({"op":"remember","person":&owner,"at_unix_ms":NOW - 30_000,"text":"My bike lock code is in the drawer."})
                 .to_string()
@@ -27891,7 +27891,7 @@ mod tests {
     /// what the gym coach said" takes it, and recall no longer finds it.
     #[test]
     fn a_forget_about_by_words_takes_the_owners_app_fact() {
-        use lamp_memory::{
+        use pai_memory::{
             Server,
             days::Days,
             store::{LocalTime as StoreTime, Options, Person},
@@ -27914,7 +27914,7 @@ mod tests {
         )
         .unwrap();
         for (person, n) in [(OWNER, 1), (GUEST, 2)] {
-            let said = lamp_memory::days_protocol::answer(
+            let said = pai_memory::days_protocol::answer(
                 &mut days,
                 json!({"op":"append","person":person,"at_unix_ms":NOW - 60_000 + n,"heard":"hello","said":"Hi"})
                     .to_string()
@@ -31849,7 +31849,7 @@ mod tests {
         let a = person_id("One Face Record A");
         let b = person_id("One Face Record B");
         let key = |request| RequestKey {
-            worker: lamp_turn_owner::BootId::new([52; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([52; 16]).unwrap(),
             session: 1,
             request,
         };
@@ -32128,7 +32128,7 @@ mod tests {
         let line = |request: u64, words: &str, reply: &str, held: bool| {
             let scope = RequestScope::new(
                 RequestKey {
-                    worker: lamp_turn_owner::BootId::new([23; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([23; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -41632,7 +41632,7 @@ mod tests {
     /// told it marked as theirs alone.
     #[test]
     fn a_forgotten_told_line_is_never_in_the_lookup_nor_a_private_one_in_the_rooms() {
-        use lamp_memory::{days::Days, days_protocol, store};
+        use pai_memory::{days::Days, days_protocol, store};
         const NOW: u64 = 1_792_000_000_000;
         let dir = std::env::temp_dir().join(format!("lamp-hits-told-real-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -41763,7 +41763,7 @@ mod tests {
     }
 
     /// The voice's private words are the memory's own lists
-    /// (`lamp_memory::nightly`), word for word and in order, and judge as
+    /// (`pai_memory::nightly`), word for word and in order, and judge as
     /// its `private` does.
     #[test]
     fn private_words_are_the_memorys_own_lists() {
@@ -41788,7 +41788,7 @@ mod tests {
         ] {
             assert_eq!(
                 private_line(text),
-                lamp_memory::nightly::private(text),
+                pai_memory::nightly::private(text),
                 "{text}"
             );
         }
@@ -41843,7 +41843,7 @@ mod tests {
     }
 
     /// The reviewer-lead's P3 on #3177: [`SEARCH_COMMON`] is
-    /// `lamp_memory::search::COMMON`, word for word and in its order, read
+    /// `pai_memory::search::COMMON`, word for word and in its order, read
     /// from the memory's own source, so a word added there and not here
     /// fails here.
     #[test]
@@ -42375,7 +42375,7 @@ mod tests {
                 Some("forget") => {
                     crate::history_send::probe_forget();
                     let person = request["person"].as_str().unwrap_or("everyone");
-                    let turn = lamp_msgs::history_turn_id("0a1b2c3d", person, 17);
+                    let turn = pai_msgs::history_turn_id("0a1b2c3d", person, 17);
                     json!({"ok":true,"removed":1,"exchanges":{person:[turn]}})
                 }
                 _ => json!({"ok":false,"error":"unexpected","message":"m"}),
@@ -42426,7 +42426,7 @@ mod tests {
                 Some("exchanges_forget") => {
                     crate::history_send::probe_forget();
                     let person = request["person"].as_str().unwrap_or("everyone");
-                    let turn = lamp_msgs::history_turn_id(
+                    let turn = pai_msgs::history_turn_id(
                         "0a1b2c3d",
                         person,
                         REMOVED.load(Ordering::SeqCst),
@@ -44683,7 +44683,7 @@ mod tests {
     #[test]
     fn an_answer_too_long_for_the_link_is_told_as_no_answer() {
         let (socket, served) = memory("long", 1, |_| {
-            let long = "x".repeat(lamp_gemini::MAX_TOOL_JSON_BYTES);
+            let long = "x".repeat(pai_gemini::MAX_TOOL_JSON_BYTES);
             json!({"ok":true,"entries":[{"kind":"kept","id":1,"at_unix_ms":NOW,"text":long}]})
         });
         let (told, answered) = run(&socket, &call(RECALL, json!({})), Duration::from_secs(2));
@@ -44722,7 +44722,7 @@ mod tests {
         let line = |request: u64, words: &str, admitted: bool| {
             let scope = RequestScope::new(
                 RequestKey {
-                    worker: lamp_turn_owner::BootId::new([17; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([17; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -44847,7 +44847,7 @@ mod tests {
         let line = |request: u64, words: &str, held: bool| {
             let scope = RequestScope::new(
                 RequestKey {
-                    worker: lamp_turn_owner::BootId::new([19; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([19; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -47721,7 +47721,7 @@ mod tests {
         // The lease gate: a person's own scope while it holds them only.
         let mai = crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([9; 16]).unwrap(),
                 session: 1,
                 request: 1,
             },
@@ -48150,7 +48150,7 @@ mod tests {
     ) -> crate::memory_scope::RequestScope {
         crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -50483,7 +50483,7 @@ mod tests {
             let (one_face, spoken) = (u64::MAX - 559_201, u64::MAX - 559_202);
             let scope = RequestScope::new(
                 RequestKey {
-                    worker: lamp_turn_owner::BootId::new([59; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([59; 16]).unwrap(),
                     session: 1,
                     request: one_face,
                 },
@@ -50777,7 +50777,7 @@ mod tests {
                 assert!(
                     std::fs::read_dir(&folder)
                         .unwrap()
-                        .all(|entry| entry.unwrap().file_name() == lamp_msgs::consent::STATE_FILE)
+                        .all(|entry| entry.unwrap().file_name() == pai_msgs::consent::STATE_FILE)
                 );
                 std::fs::remove_dir_all(folder).unwrap();
             }
@@ -50795,10 +50795,10 @@ mod tests {
             ));
             std::fs::create_dir_all(&folder).unwrap();
             let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
-            let key = lamp_msgs::consent::FACE_EXPRESSIONS;
+            let key = pai_msgs::consent::FACE_EXPRESSIONS;
             std::fs::write(
                 &face,
-                lamp_msgs::consent::no_bytes(key, 5, lamp_msgs::consent::BY_VOICE),
+                pai_msgs::consent::no_bytes(key, 5, pai_msgs::consent::BY_VOICE),
             )
             .unwrap();
             assert!(!crate::seen_yes::forget_takes(&face, key, true));
@@ -51043,7 +51043,7 @@ mod tests {
             .map(|n| (json!({"talk_summary":"n".repeat(600)}), 6291 - n))
             .collect();
         assert_eq!(
-            talk_fitting(notes.clone(), lamp_gemini::MAX_TOOL_JSON_BYTES),
+            talk_fitting(notes.clone(), pai_gemini::MAX_TOOL_JSON_BYTES),
             (notes, false)
         );
         let told = json!({"found":[{"text":"k"}],"untrusted":true});
@@ -51223,7 +51223,7 @@ mod tests {
         unmarked.as_object_mut().unwrap().remove("partial");
         unmarked.as_object_mut().unwrap().remove("note");
         let base = unmarked.to_string().len();
-        let room = lamp_gemini::MAX_TOOL_JSON_BYTES - 64;
+        let room = pai_gemini::MAX_TOOL_JSON_BYTES - 64;
         // A note of exactly the room left without the partial note: told
         // before, past the 4,096 bytes once marked.
         let empty_note = super::talk_found(&json!({"ok":true,"talk_notes":[note(0)]}), true)[0]

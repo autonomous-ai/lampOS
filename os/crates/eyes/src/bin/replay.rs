@@ -20,7 +20,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use lamp_eyes::{
+use pai_eyes::{
     activity,
     bus_out::{self, Ids},
     faces::{Detector, Face},
@@ -58,11 +58,11 @@ likeness and path, a copy of timeline.jsonl and of the people file, in --out (DI
 default, made new).
 
 With --asd, a recording at 25 frames a second (DIR/frames.bin, DIR/faces.jsonl and DIR/mfcc.f32,
-lamp_eyes::asd::replay) goes through the lamp's own Light-ASD read (LAMP_EYES_SPEAKING_ASD), its
+pai_eyes::asd::replay) goes through the lamp's own Light-ASD read (LAMP_EYES_SPEAKING_ASD), its
 two encoders run by tract from their ONNX files and its head from asd_head_f32.bin; it writes
 scores.jsonl, each face's scores for each second read, in --out (DIR/asd-replay by default).
 --lookahead (5 by default: the lamp's), --interpolate (on), --hop-ms (1000) and --every (1) set the read's
-smoothing for an experiment (lamp_eyes::asd::Smoothing); --region off decodes whole frames with
+smoothing for an experiment (pai_eyes::asd::Smoothing); --region off decodes whole frames with
 zune-jpeg instead of the faces' region with libjpeg-turbo, each frame cut to its faces' rows at its
 restart markers first, as the lamp does; --arrive-fps N
 leaves out frames evenly so only N of each 25 arrive (about 21 on a lamp); --jitter-us US moves
@@ -71,9 +71,9 @@ each frame's timestamp by a fixed pseudo-random amount up to US either way, as a
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // `--asd DIR …`: Light-ASD's read on a recording at 25 frames a second
-    // (`lamp_eyes::asd::replay`), the lamp's own code with tract's encoders.
+    // (`pai_eyes::asd::replay`), the lamp's own code with tract's encoders.
     if args.first().map(String::as_str) == Some("--asd") {
-        if let Err(error) = lamp_eyes::asd::replay::main(&args) {
+        if let Err(error) = pai_eyes::asd::replay::main(&args) {
             eprintln!("lamp-eyes-replay --asd: {error}");
             std::process::exit(2);
         }
@@ -122,7 +122,7 @@ impl Switches {
             follow_near: on(who::FOLLOW_NEAR_NEW_ID_ENVIRONMENT),
             session_person: on(who::SESSION_PERSON_ENVIRONMENT),
             takeover_score: on(who::TAKEOVER_SCORE_ENVIRONMENT),
-            speaking: on(lamp_eyes::speaking::ENVIRONMENT),
+            speaking: on(pai_eyes::speaking::ENVIRONMENT),
             mismatch: on(identity::MISMATCH_ENVIRONMENT),
             strict: on(identity::STRICT_ENVIRONMENT),
         }
@@ -138,7 +138,7 @@ impl Switches {
             follow_near: who::follow_near_new_id_on(),
             session_person: who::session_person_on(),
             takeover_score: who::takeover_score_on(),
-            speaking: lamp_eyes::speaking::from_environment().is_some(),
+            speaking: pai_eyes::speaking::from_environment().is_some(),
             mismatch: identity::Mismatch::from_environment().gate.is_some(),
             strict: identity::strict_on(),
         }

@@ -5,7 +5,7 @@
 //! on `goals/set` (an event). Times and counts only: no words, no person's
 //! name.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// Minutes in a day: a window's ends are minutes after local midnight.

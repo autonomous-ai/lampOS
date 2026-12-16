@@ -1,7 +1,7 @@
 //! Bench-only JSON-lines adapter. No listener, credentials or direct provider.
 #[path = "arm/probe.rs"]
 mod probe;
-use lamp_memory_tiers::{model::PROMPT, *};
+use pai_memory_tiers::{model::PROMPT, *};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -312,7 +312,7 @@ impl Adapter {
             valid_id(&init.owner_id)?;
             if init.owner_id.len() > 128
                 || init.timezone == "system"
-                || lamp_local_time::LocalTime::zone(&init.timezone).is_err()
+                || pai_local_time::LocalTime::zone(&init.timezone).is_err()
             {
                 return Err(Error::Invalid("invalid owner or explicit time zone"));
             }

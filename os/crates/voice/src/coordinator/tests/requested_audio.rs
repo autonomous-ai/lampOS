@@ -7,9 +7,9 @@ use crate::{
     requested_audio::Service,
     wire::PlaybackGap,
 };
-use lamp_audio::ownership::PlaybackCursor;
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{
+use pai_audio::ownership::PlaybackCursor;
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{
     ClockStamp, REQUESTED_AUDIO_LEASE_US, REQUESTED_AUDIO_PLAY_US, REQUESTED_AUDIO_START_US,
     RequestedAudioContext, RequestedAudioLease, RequestedAudioOffer, RequestedAudioOperation,
     RequestedAudioOutcome, RequestedAudioPhase, SpeakerState, Voice, VoiceState,
@@ -358,7 +358,7 @@ impl Test {
             audio: vec![ObservedAudio {
                 sequence: 1,
                 captured_at_us: at,
-                samples: [100; lamp_audio::CAPTURE_SAMPLES],
+                samples: [100; pai_audio::CAPTURE_SAMPLES],
             }],
             ended: true,
         }

@@ -1,4 +1,4 @@
-use lamp_turn_owner::{
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, BoundaryGuard, CaptureState, Controller, Error,
     MonoTime, Permission,
 };

@@ -1,7 +1,7 @@
 //! Comparable file-store and opt-in-store timings on the machine that runs
 //! this. First request means a fresh process/store, not a cold filesystem cache.
-//! Run with `cargo test -p lamp-memory --release --test it days_timing:: -- --ignored --nocapture`.
-use lamp_memory::{Options, Server, Store, days::Days, server::Memory};
+//! Run with `cargo test -p pai-memory --release --test it days_timing:: -- --ignored --nocapture`.
+use pai_memory::{Options, Server, Store, days::Days, server::Memory};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -53,7 +53,7 @@ fn fixture(root: &Path) -> Options {
     Options {
         dir: root.join("store"),
         keep_days: 30,
-        local: lamp_memory::store::LocalTime::Offset(0),
+        local: pai_memory::store::LocalTime::Offset(0),
     }
 }
 
@@ -164,7 +164,7 @@ fn file_and_ranked_reads_have_the_same_socket_boundary_and_corpus() {
                 Options {
                     dir: root.join("store"),
                     keep_days: 30,
-                    local: lamp_memory::store::LocalTime::Offset(0),
+                    local: pai_memory::store::LocalTime::Offset(0),
                 },
                 NOW,
             )

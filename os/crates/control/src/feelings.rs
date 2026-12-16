@@ -7,8 +7,8 @@
 //! hours are the lamp's unprompted life and not carried: a computer asking
 //! is held to `express`'s own rate.
 
-use lamp_body::moves::{self, Move};
-use lamp_msgs::{Light, LightPattern, PatternKind};
+use pai_body::moves::{self, Move};
+use pai_msgs::{Light, LightPattern, PatternKind};
 use serde_json::Value;
 
 /// One feeling as the skill shows it.
@@ -36,7 +36,7 @@ pub struct Feeling {
 pub const FEELINGS: [Feeling; 3] = [
     Feeling {
         name: "glad",
-        move_file: include_str!("../../../skills/feelings/moves/glad-lift.json"),
+        move_file: include_str!("../../../../skills/feelings/moves/glad-lift.json"),
         lasting_ms: 12_000,
         breathe_ms: Some(6_000),
         warm_at_dimmest: true,
@@ -44,7 +44,7 @@ pub const FEELINGS: [Feeling; 3] = [
     },
     Feeling {
         name: "lively",
-        move_file: include_str!("../../../skills/feelings/moves/perk.json"),
+        move_file: include_str!("../../../../skills/feelings/moves/perk.json"),
         lasting_ms: 8_000,
         breathe_ms: Some(4_000),
         warm_at_dimmest: true,
@@ -52,7 +52,7 @@ pub const FEELINGS: [Feeling; 3] = [
     },
     Feeling {
         name: "low",
-        move_file: include_str!("../../../skills/feelings/moves/low-droop.json"),
+        move_file: include_str!("../../../../skills/feelings/moves/low-droop.json"),
         lasting_ms: 20_000,
         breathe_ms: None,
         warm_at_dimmest: false,
@@ -68,11 +68,11 @@ pub const WHOLE_AT: f32 = 0.5;
 /// each its own name (`glad-lift-50`): the body keeps a sent move by name,
 /// and a name sent again with other frames leaves the frames it replaced in
 /// memory, at most 4 MiB of them a run
-/// (`lamp_body::moves::MOST_REPLACED_BYTES`, the Reviewer-lead's P2 on
+/// (`pai_body::moves::MOST_REPLACED_BYTES`, the Reviewer-lead's P2 on
 /// #4020). So the three feelings send at most 12 names, every one fixed.
 pub const STEPS: u8 = 4;
 
-/// The evening's warmth, coolest first, as `lamp_skills::glow` steps it.
+/// The evening's warmth, coolest first, as `pai_skills::glow` steps it.
 const WARMTH: [&str; 2] = ["white", "warm"];
 
 /// The feeling of this name, or why not.
@@ -100,7 +100,7 @@ impl Feeling {
     /// Its move at `strength` (0 to 1): as written from [`WHOLE_AT`] up;
     /// below it the nearest of the [`STEPS`] smaller ones, each count that
     /// share of the skill's and named for it; held to the body's own check
-    /// (`lamp_body::moves::check`) as it will be sent. `None` under an
+    /// (`pai_body::moves::check`) as it will be sent. `None` under an
     /// eighth of the skill's (strength under 0.0625), which moves nothing,
     /// and never under the feeling's own least step.
     /// Only the move's own way is made smaller: a joint's counts the other
@@ -146,7 +146,7 @@ impl Feeling {
     }
 
     /// Its light against the person's own as the ring says it shows it
-    /// (`get`'s `light`, from `light/state`), as `lamp_skills::glow::relative`
+    /// (`get`'s `light`, from `light/state`), as `pai_skills::glow::relative`
     /// makes the skill's: one step warmer and at least one level down, never
     /// up; breathing from the person's level down to that and back, or
     /// steady there; at level 1, Glad and Lively warm a white light alone,
@@ -215,7 +215,7 @@ mod tests {
     fn skill() -> &'static Path {
         Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../skills/feelings"
+            "/../../../skills/feelings"
         ))
     }
 
@@ -293,11 +293,11 @@ mod tests {
     }
 
     /// The light is what lamp-skills makes of the skill's own, for every
-    /// light a person may have on (`lamp_skills::glow::relative`).
+    /// light a person may have on (`pai_skills::glow::relative`).
     #[test]
     fn the_light_is_the_skills_relative_light() {
         for feeling in &FEELINGS {
-            let call = lamp_skills::Call::Relative {
+            let call = pai_skills::Call::Relative {
                 warmer: 1,
                 dimmer: 1,
                 lasting: None,
@@ -312,11 +312,11 @@ mod tests {
                             colour: colour.to_owned(),
                             level,
                         };
-                        let theirs = lamp_skills::glow::relative(Some(&now), &call);
+                        let theirs = pai_skills::glow::relative(Some(&now), &call);
                         let ours = feeling.light(&json!(now));
                         match (theirs, ours) {
                             (
-                                Ok(lamp_skills::Call::Light {
+                                Ok(pai_skills::Call::Light {
                                     colour,
                                     level,
                                     pattern,

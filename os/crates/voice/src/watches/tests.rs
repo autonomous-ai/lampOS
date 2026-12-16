@@ -417,16 +417,16 @@ fn a_tool_call_then_a_reading_on_the_bus_reaches_the_say_socket_in_one_process()
         humidity: None,
         temperature: None,
         co2_ppm: Some(ppm),
-        feel: lamp_msgs::AirFeel::Unknown,
+        feel: pai_msgs::AirFeel::Unknown,
     };
-    air.publish_json(lamp_ipc::monotonic_us(), &reading(800))
+    air.publish_json(pai_ipc::monotonic_us(), &reading(800))
         .unwrap();
     assert!(
         got.recv_timeout(Duration::from_millis(600)).is_err(),
         "below the level"
     );
     let published = std::time::Instant::now();
-    air.publish_json(lamp_ipc::monotonic_us(), &reading(1_250))
+    air.publish_json(pai_ipc::monotonic_us(), &reading(1_250))
         .unwrap();
     let (line, at) = got.recv_timeout(Duration::from_secs(2)).expect("the note");
     let took = at.duration_since(published);
@@ -462,7 +462,7 @@ impl Kept {
     /// A new worker: this process's watches are gone, the file's are taken up.
     fn new_worker(&self) -> usize {
         *WATCHES.lock().unwrap() = Watches::default();
-        restore(lamp_ipc::monotonic_us())
+        restore(pai_ipc::monotonic_us())
     }
 }
 
@@ -535,7 +535,7 @@ fn a_file_that_is_wrong_is_no_watches_and_never_a_crash() {
         assert_eq!(kept.new_worker(), 0, "{bad}");
     }
     // A bad entry among good ones is left out, the good ones kept.
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let text = json!({"watches": [
         {"kind": "co2_above", "n": 1200, "until_us": now + 60 * SECOND},
         {"kind": "nonsense", "n": 0, "until_us": now + 60 * SECOND},
@@ -556,7 +556,7 @@ fn a_file_that_is_wrong_is_no_watches_and_never_a_crash() {
             .unwrap()
             .list
             .iter()
-            .all(|watch| watch.until_us <= lamp_ipc::monotonic_us() + LONGEST_US)
+            .all(|watch| watch.until_us <= pai_ipc::monotonic_us() + LONGEST_US)
     );
     WATCHES.lock().unwrap().stop_all();
 }
@@ -590,7 +590,7 @@ fn a_restored_arrives_or_turns_watch_does_not_fire_on_someone_already_there() {
     // The cycle ends; the new worker restores both, knowing nothing of the room.
     assert_eq!(kept.new_worker(), 2);
     let people = |count, facing| Reading::People { count, facing };
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let mut watches = WATCHES.lock().unwrap();
     // Someone was already there, looking at the lamp: nothing is told.
     assert!(watches.read(&people(1, true), now, true).is_empty());
@@ -675,14 +675,14 @@ fn a_watch_survives_a_cycle_and_is_told_once_by_the_next_worker() {
         humidity: None,
         temperature: None,
         co2_ppm: Some(ppm),
-        feel: lamp_msgs::AirFeel::Unknown,
+        feel: pai_msgs::AirFeel::Unknown,
     };
-    air.publish_json(lamp_ipc::monotonic_us(), &reading(1_250))
+    air.publish_json(pai_ipc::monotonic_us(), &reading(1_250))
         .unwrap();
     let line = got.recv_timeout(Duration::from_secs(2)).expect("the note");
     assert!(line.contains("1250"), "{line}");
     // Once: a second reading says nothing more.
-    air.publish_json(lamp_ipc::monotonic_us(), &reading(1_300))
+    air.publish_json(pai_ipc::monotonic_us(), &reading(1_300))
         .unwrap();
     assert!(got.recv_timeout(Duration::from_millis(700)).is_err());
     // And the file no longer holds it: a worker after this one has none.

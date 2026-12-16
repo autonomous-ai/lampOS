@@ -23,7 +23,7 @@
 //! millimetres are V1's, not a measurement of any lamp (docs/lean.md).
 
 use crate::JOINT_COUNT;
-use lamp_lean::{Angles, Geometry, Joint, Model};
+use pai_lean::{Angles, Geometry, Joint, Model};
 use std::sync::LazyLock;
 
 /// V1's tip-over ceiling for recordings and commanded moves, mm.

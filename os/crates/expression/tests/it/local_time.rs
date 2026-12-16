@@ -1,5 +1,5 @@
 //! #820: the local time of day across a daylight-saving change.
-use lamp_expression::{local_time::LocalTime, runtime::minute_of_day};
+use pai_expression::{local_time::LocalTime, runtime::minute_of_day};
 
 fn ms(at: &str) -> u64 {
     at.parse::<jiff::Timestamp>().unwrap().as_millisecond() as u64

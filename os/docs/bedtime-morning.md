@@ -10,7 +10,7 @@ and Expression still own sleep and waking.
 The earlier presentation rules below document historical behavior and
 the generic routine tests.
 
-The product installer includes the [core skill](../skills/bedtime-morning/skill.toml)
+The product installer includes the [core skill](../../skills/bedtime-morning/skill.toml)
 at `/var/lib/lampOS/skills/bedtime-morning/`, enabled with `enabled = true`
 since #5753, after its nights on lamp-06c1 (#2803, #2804). Before that it
 shipped `enabled = false`, turned on by editing the installed `skill.toml`.
@@ -355,7 +355,7 @@ count toward its required duration.
 
 Live daily and windowed triggers, routine admission, and Skills' cap scheduling
 require both a wall time from 2020-01-01 UTC through the end of 2099 and
-positive synchronization evidence from `lamp_ipc::clock_synced()`. On Linux,
+positive synchronization evidence from `pai_ipc::clock_synced()`. On Linux,
 this reads the kernel's synchronization status and error bound without
 changing time. A plausible date alone is insufficient. Missing, negative or
 unavailable synchronization evidence makes scheduled time unknown; losing

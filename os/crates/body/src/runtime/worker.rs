@@ -9,7 +9,7 @@ use crate::{
     control::{self, BusPort, Clock, MotionId, MotorControl, Placement, Tick},
     units::NormalizedPosition,
 };
-use lamp_turn_owner::{
+use pai_turn_owner::{
     BootId, BoundaryGuard, Error as AuthorityError, MonoTime, OutputPermit, Permission, Snapshot,
 };
 use std::{io, time::Duration};

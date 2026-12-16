@@ -6,7 +6,7 @@
 //! signing, or whose signature names another key than it carries is
 //! refused.
 use base64::{Engine, engine::general_purpose::STANDARD};
-use lamp_skills::package::{self, MANIFEST, SIGNATURE, check_author, read_shared_package_bytes};
+use pai_skills::package::{self, MANIFEST, SIGNATURE, check_author, read_shared_package_bytes};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use std::{
     fs,
@@ -15,7 +15,7 @@ use std::{
 };
 
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
 fn copy(from: &Path, to: &Path) {
@@ -42,7 +42,7 @@ fn store() -> [u8; 32] {
 
 fn fingerprint(key: &Ed25519KeyPair) -> String {
     let public: [u8; 32] = key.public_key().as_ref().try_into().unwrap();
-    lamp_update::manifest::fingerprint(&public)
+    pai_update::manifest::fingerprint(&public)
 }
 
 /// Desk tutor at `version`, packed and signed by `key`, as its author

@@ -1,4 +1,4 @@
-use lamp_voice::{
+use pai_voice::{
     camera_config::CameraConfig, camera_inspect::MetadataReport, process::SessionDirectory,
 };
 use serde_json::json;

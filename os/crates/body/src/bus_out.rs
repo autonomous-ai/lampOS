@@ -1,10 +1,10 @@
 //! What the body says on the lamp's bus (`docs/bus.md`): where every joint
 //! is and where it was last asked to be (`body/joint_states`, the type
-//! `lamp_msgs::JointState`), and once a second how the body is
-//! (`diagnostics`, `lamp_msgs::Diagnostic`; let go for its pose, once per
+//! `pai_msgs::JointState`), and once a second how the body is
+//! (`diagnostics`, `pai_msgs::Diagnostic`; let go for its pose, once per
 //! change, [`WAITING_RESEND`]), whether a hand pushes it
 //! (`body/hand`), and each gesture that began, ended or was dropped
-//! (`body/gesture`, `lamp_msgs::BodyGesture`), as the journal says it.
+//! (`body/gesture`, `pai_msgs::BodyGesture`), as the journal says it.
 //!
 //! The body's loop reads and writes the servos every 20 ms and must never
 //! wait for anything else. So nothing is published from it: it offers a
@@ -14,8 +14,8 @@ use crate::{
     body::{Glimpse, Limits, Standing, Stop, Told},
     gesture::Mood,
 };
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{
     BodyGesture, BodyLimits, Diagnostic, GestureState, Hand, JointLimits, JointState, KeyValue,
     Level,
 };
@@ -291,10 +291,7 @@ pub fn health(glimpse: &Glimpse, resisted: u32, heat_stop: u8) -> Diagnostic {
             message: say.to_owned(),
             values: vec![
                 fact("mood", mood_word(glimpse.mood)),
-                fact(
-                    lamp_keeper::STATE,
-                    lamp_keeper::PartState::Starting.as_str(),
-                ),
+                fact(pai_keeper::STATE, pai_keeper::PartState::Starting.as_str()),
             ],
         };
     }
@@ -412,7 +409,7 @@ pub fn health(glimpse: &Glimpse, resisted: u32, heat_stop: u8) -> Diagnostic {
                 glimpse.eased.iter().map(|n| u32::from(*n)).sum::<u32>(),
             ),
             // A step has run: the start checks are behind it.
-            fact(lamp_keeper::STATE, lamp_keeper::PartState::Ready.as_str()),
+            fact(pai_keeper::STATE, pai_keeper::PartState::Ready.as_str()),
         ]
         .into_iter()
         // Each joint's own, for lamp-control's `body.state`, after the
@@ -427,8 +424,8 @@ pub fn health(glimpse: &Glimpse, resisted: u32, heat_stop: u8) -> Diagnostic {
 /// The state said in `report` becomes `paused`.
 fn said_paused(report: &mut Diagnostic) {
     for value in &mut report.values {
-        if value.key == lamp_keeper::STATE {
-            value.value = lamp_keeper::PartState::Paused.as_str().to_owned();
+        if value.key == pai_keeper::STATE {
+            value.value = pai_keeper::PartState::Paused.as_str().to_owned();
         }
     }
 }
@@ -542,8 +539,8 @@ pub fn stopped(stop: &Stop) -> Diagnostic {
         name: SOURCE.to_owned(),
         message,
         values: vec![fact(
-            lamp_keeper::STATE,
-            lamp_keeper::PartState::Stopping.as_str(),
+            pai_keeper::STATE,
+            pai_keeper::PartState::Stopping.as_str(),
         )],
     }
 }
@@ -1218,7 +1215,7 @@ mod tests {
     }
 
     use super::*;
-    use lamp_msgs::Level;
+    use pai_msgs::Level;
 
     fn glimpse(step: u64) -> Glimpse {
         Glimpse {
@@ -1294,8 +1291,8 @@ mod tests {
             report
                 .values
                 .iter()
-                .any(|value| value.key == lamp_keeper::STATE
-                    && value.value == lamp_keeper::PartState::Starting.as_str())
+                .any(|value| value.key == pai_keeper::STATE
+                    && value.value == pai_keeper::PartState::Starting.as_str())
         );
     }
 
@@ -1536,7 +1533,7 @@ mod tests {
             report
                 .values
                 .iter()
-                .find(|value| value.key == lamp_keeper::STATE)
+                .find(|value| value.key == pai_keeper::STATE)
                 .map(|value| value.value.clone())
         };
         assert_eq!(state(&well).as_deref(), Some("ready"));
@@ -1782,7 +1779,7 @@ mod tests {
 
     #[test]
     fn steps_offered_reach_the_bus_and_the_last_word_is_why_it_stopped() {
-        use lamp_msgs::JointState;
+        use pai_msgs::JointState;
         let root = std::path::PathBuf::from(format!("/tmp/lb-bus-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -2245,7 +2242,7 @@ mod tests {
         let bus = Bus::new(&root).unwrap();
         let mut publishing = Publishing::on(&bus).unwrap();
         publishing.step(&glimpse(0), false, Instant::now());
-        // The bus makes each file it writes new (`lamp_bus::files`), so nothing put at its name can
+        // The bus makes each file it writes new (`pai_bus::files`), so nothing put at its name can
         // hold a write up any more: the step begins 1.15 s back instead, as one that began 900 ms back
         // and then waited 250 ms on its joints write did.
         let mut pushed = glimpse(EVERY_STEPS);

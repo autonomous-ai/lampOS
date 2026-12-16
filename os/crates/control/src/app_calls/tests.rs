@@ -88,8 +88,8 @@ fn an_answer_is_one_result_object_or_one_line_of_the_apps_own_words() {
 fn an_answer_over_its_bound_ends_the_call_as_too_long() {
     let t0 = Instant::now();
     let call = "app-1-2-3";
-    let big = "x".repeat(lamp_msgs::ARGS_MOST_BYTES);
-    let long = "y".repeat(lamp_msgs::ERROR_MOST + 1);
+    let big = "x".repeat(pai_msgs::ARGS_MOST_BYTES);
+    let long = "y".repeat(pai_msgs::ERROR_MOST + 1);
     for over in [
         json!({"id": 4, "op": "app.answer", "call": call, "result": {"text": big}}),
         json!({"id": 4, "op": "app.answer", "call": call, "error": long}),

@@ -22,7 +22,7 @@
 //!
 //! `stop` goes first: it skips the caps, waits behind nothing, and cancels
 //! every command still waiting (never sent), so no move follows it.
-use lamp_msgs::{
+use pai_msgs::{
     DeviceAnswer, DeviceAsk, DeviceCommand, DeviceRow, DeviceState, DeviceStatus, DeviceType,
     DevicesAnswer, DevicesAsk, DevicesEvent, NoAnswer,
 };
@@ -490,7 +490,7 @@ fn rows(data: &Value) -> Vec<DeviceRow> {
             .ok()
             .map(|()| row)
         })
-        .take(lamp_msgs::MOST_DEVICES)
+        .take(pai_msgs::MOST_DEVICES)
         .collect()
 }
 
@@ -557,9 +557,9 @@ pub fn dropped_line(taken: &Taken) -> Option<String> {
 #[derive(Default)]
 pub struct Link {
     pub bridge: Bridge,
-    asks: Option<lamp_bus::Subscriber>,
-    answers: Option<lamp_bus::Publisher>,
-    events: Option<lamp_bus::Publisher>,
+    asks: Option<pai_bus::Subscriber>,
+    answers: Option<pai_bus::Publisher>,
+    events: Option<pai_bus::Publisher>,
 }
 
 /// What [`Link::poll`] hands to the session: what to send up, and the
@@ -578,7 +578,7 @@ impl Link {
         self.bridge.unsent(req_id);
     }
 
-    pub fn poll(&mut self, bus: &lamp_bus::Bus, now_ms: u64, connected: bool) -> Polled {
+    pub fn poll(&mut self, bus: &pai_bus::Bus, now_ms: u64, connected: bool) -> Polled {
         if self.asks.is_none() {
             self.asks = bus
                 .subscribe_typed(DevicesAsk::TOPIC, crate::lamp::SOURCE, DevicesAsk::TYPE)
@@ -625,14 +625,14 @@ impl Link {
 
     /// One `devices.*` kind from the cloud: its answer or news is on the
     /// bus before this returns.
-    pub fn down(&mut self, bus: &lamp_bus::Bus, kind: &str, data: &Value, now_ms: u64) {
+    pub fn down(&mut self, bus: &pai_bus::Bus, kind: &str, data: &Value, now_ms: u64) {
         self.bridge.down(kind, data, now_ms);
         // The journal's lines wait for the next poll.
         let lines = self.flush(bus);
         self.bridge.lines.extend(lines);
     }
 
-    fn flush(&mut self, bus: &lamp_bus::Bus) -> Vec<String> {
+    fn flush(&mut self, bus: &pai_bus::Bus) -> Vec<String> {
         let mut drained = self.bridge.drain();
         for answer in drained.answers {
             if answer.check().is_err() {
@@ -650,7 +650,7 @@ impl Link {
                     .map(|out| empty.insert(out)),
             };
             if out
-                .map(|out| out.publish_json(lamp_ipc::monotonic_us(), &answer))
+                .map(|out| out.publish_json(pai_ipc::monotonic_us(), &answer))
                 .is_none_or(|published| published.is_err())
             {
                 drained
@@ -671,7 +671,7 @@ impl Link {
                     .map(|out| empty.insert(out)),
             };
             if let Some(out) = out {
-                let _ = out.publish_json(lamp_ipc::monotonic_us(), &event);
+                let _ = out.publish_json(pai_ipc::monotonic_us(), &event);
             }
         }
         drained.lines

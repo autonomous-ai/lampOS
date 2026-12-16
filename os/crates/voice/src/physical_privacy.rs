@@ -12,7 +12,7 @@ use gpiocdev::{
     Request,
     line::{Bias, Value},
 };
-use lamp_ipc::monotonic_us;
+use pai_ipc::monotonic_us;
 use std::{io, time::Duration};
 
 /// How often a board not yet known is asked again.

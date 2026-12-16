@@ -1,7 +1,7 @@
 //! A PDF's text through the real child, `lamp-services --pdf-text`
 //! (`mail::pdf`): read, broken, a child that aborts (as on a failed
 //! allocation) or never ends, and, on Linux, the child's memory cap.
-use lamp_services::mail::pdf::{PARSE_WITHIN, PDF_CANT_READ, read_with};
+use pai_services::mail::pdf::{PARSE_WITHIN, PDF_CANT_READ, read_with};
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -132,7 +132,7 @@ fn a_child_that_aborts_is_named_not_read() {
 #[cfg(target_os = "linux")]
 #[test]
 fn the_child_caps_its_own_memory_before_it_reads() {
-    use lamp_services::mail::pdf::{CHILD_ARG, CHILD_MEMORY_MOST};
+    use pai_services::mail::pdf::{CHILD_ARG, CHILD_MEMORY_MOST};
     use std::process::{Command, Stdio};
     let _turn = turn();
     // Standard input held open: the child waits on it, capped.

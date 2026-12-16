@@ -2,16 +2,16 @@
 //! the format does not have is refused, never dropped.
 //!
 //! - [`selftest`]: the lamp's own report (`/var/lib/lamp-selftest/latest.json`,
-//!   `lamp_msgs::SelfTest`), copied off the lamp by the station.
+//!   `pai_msgs::SelfTest`), copied off the lamp by the station.
 //! - [`Answers`]: the station's own account of the run: when it started and
 //!   ended, and each station or manual step with its verdict, its
 //!   measurement if any, and its UTC time; for a retest, the repairs made
 //!   since the run it retests.
 use crate::{Refused, Utc};
-use lamp_msgs::{KeyValue, Occasion as SelfTestOccasion, PartResult, SelfTest, Verdict};
+use pai_msgs::{KeyValue, Occasion as SelfTestOccasion, PartResult, SelfTest, Verdict};
 use serde::{Deserialize, Serialize};
 
-/// The self-test's report as `lamp_msgs::SelfTest` writes it, field for
+/// The self-test's report as `pai_msgs::SelfTest` writes it, field for
 /// field, with nothing more allowed. Kept beside it by the struct literals
 /// in [`selftest`]: a field added there no longer builds here.
 #[derive(Deserialize)]
@@ -41,7 +41,7 @@ struct StrictPart {
 }
 
 /// One reading beside a part's verdict, both sides text, as the self-test
-/// gives them (`lamp_msgs::KeyValue`).
+/// gives them (`pai_msgs::KeyValue`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reading {

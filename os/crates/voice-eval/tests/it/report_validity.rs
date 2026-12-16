@@ -12,7 +12,7 @@
 //! no recording is used and nothing here is acoustic evidence.
 use crate::common;
 
-use lamp_voice_eval::{
+use pai_voice_eval::{
     annotations,
     evaluate::{self, AnswerOutcome, AttemptScore, CheckStatus, FindingKind, Metric, Severity},
     events::{ClockDomain, parse_trace},
@@ -710,8 +710,8 @@ fn the_invalid_room_terminal_report_is_retained_and_surfaced() {
 fn a_verified_or_absent_room_recording_keeps_its_own_state() {
     let dir = common::Private::new("rv-valid");
     let wav = dir.join("room.wav");
-    lamp_sound_fixtures::write_wave(&wav, &vec![0.0; 16_000]).unwrap();
-    let sha = lamp_sound_fixtures::hash(&fs::read(&wav).unwrap());
+    pai_sound_fixtures::write_wave(&wav, &vec![0.0; 16_000]).unwrap();
+    let sha = pai_sound_fixtures::hash(&fs::read(&wav).unwrap());
     let metadata = json!({"valid": true, "status": "captured_unscored", "room_wav_sha256": sha,
         "start_requested_host_ns": 1_000_000_000_u64});
     let mut verified = record(&conversation());
@@ -754,8 +754,8 @@ fn a_verified_or_absent_room_recording_keeps_its_own_state() {
 fn a_valid_wav_from_a_recorder_that_ended_mid_session_certifies_nothing() {
     let dir = common::Private::new("rv-cover");
     let wav = dir.join("room.wav");
-    lamp_sound_fixtures::write_wave(&wav, &vec![0.0; 16_000]).unwrap();
-    let sha = lamp_sound_fixtures::hash(&fs::read(&wav).unwrap());
+    pai_sound_fixtures::write_wave(&wav, &vec![0.0; 16_000]).unwrap();
+    let sha = pai_sound_fixtures::hash(&fs::read(&wav).unwrap());
     let metadata = json!({"valid": true, "status": "captured_unscored", "room_wav_sha256": sha,
         "start_requested_host_ns": 1_000_000_000_u64});
     let lost = |kind: &str| {
@@ -802,13 +802,13 @@ fn a_valid_wav_from_a_recorder_that_ended_mid_session_certifies_nothing() {
 /// WAV must not score timing or content when its recorder exited early.
 #[test]
 fn a_listened_annotation_cannot_certify_a_recording_whose_recorder_exited_early() {
-    use lamp_voice_eval::annotations::{AttemptAnnotation, StepAnnotation};
+    use pai_voice_eval::annotations::{AttemptAnnotation, StepAnnotation};
     use std::collections::BTreeMap;
     let dir = common::Private::new("rv-r1");
     let wav = dir.join("room.wav");
     // 30 s at 16 kHz: the annotated boundaries lie inside it.
-    lamp_sound_fixtures::write_wave(&wav, &vec![0.0; 480_000]).unwrap();
-    let sha = lamp_sound_fixtures::hash(&fs::read(&wav).unwrap());
+    pai_sound_fixtures::write_wave(&wav, &vec![0.0; 480_000]).unwrap();
+    let sha = pai_sound_fixtures::hash(&fs::read(&wav).unwrap());
     let metadata = json!({"valid": true, "status": "captured_unscored", "room_wav_sha256": sha,
         "start_requested_host_ns": 1_000_000_000_u64});
     let annotations = |record: &AttemptRecord| {

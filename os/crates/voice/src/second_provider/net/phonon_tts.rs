@@ -5,7 +5,7 @@
 //! the service: a barge-in or a stop costs it no more than one piece.
 use super::{Error, Result, tts::without_tags};
 use futures_util::stream::{self, BoxStream, StreamExt};
-use lamp_msgs::phonon::{Head, head, request};
+use pai_msgs::phonon::{Head, head, request};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::{
     io::AsyncReadExt,
@@ -119,8 +119,8 @@ impl Drop for Queued {
 
 impl PhononTts {
     /// The service at `socket`, speaking in `voice` (a name
-    /// `lamp_msgs::phonon::voice` took).
-    pub fn new(socket: impl Into<PathBuf>, voice: lamp_msgs::phonon::Voice) -> Self {
+    /// `pai_msgs::phonon::voice` took).
+    pub fn new(socket: impl Into<PathBuf>, voice: pai_msgs::phonon::Voice) -> Self {
         Self {
             socket: socket.into(),
             voice: voice.name,
@@ -306,7 +306,7 @@ async fn read_within(connection: &mut UnixStream, bytes: &mut [u8], stall: Durat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::phonon::{END, FAIL, frame, parse_request};
+    use pai_msgs::phonon::{END, FAIL, frame, parse_request};
     use tokio::{io::AsyncBufReadExt, net::UnixListener};
 
     /// A service at a socket of its own that answers one connection with
@@ -363,8 +363,8 @@ mod tests {
         }
     }
 
-    fn freya() -> lamp_msgs::phonon::Voice {
-        lamp_msgs::phonon::voice("Freya").unwrap()
+    fn freya() -> pai_msgs::phonon::Voice {
+        pai_msgs::phonon::voice("Freya").unwrap()
     }
 
     /// The sentence is asked without its speech tags, in the chosen voice,

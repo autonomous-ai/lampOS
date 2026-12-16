@@ -1,7 +1,7 @@
 //! The capture worker's microphone read off the bus: `--microphone-device bus:mic1`
 //! (`options::MicrophoneDevice`), for a developer's computer beside `lamp-sim
 //! --microphone`, which publishes the host's microphone on `mic1/audio` as
-//! `lamp_msgs::Audio` (20 ms, 320 samples, 16 kHz mono S16LE). Off unless asked for and
+//! `pai_msgs::Audio` (20 ms, 320 samples, 16 kHz mono S16LE). Off unless asked for and
 //! in no product unit. It is a [`CaptureDevice`], so the capture loop above it is the
 //! board's own and does not know the sound came off the bus. Each 20 ms block is read
 //! out as whatever the loop asks for (it asks for 10 ms, 160 samples), so one block
@@ -15,12 +15,12 @@
 //! receive that finds nothing is an idle tick, not an error (`take_in` returns, `read` then says
 //! `EAGAIN`, not ready, which the loop treats as no sound yet). An idle bus is about 500 such
 //! passes a second, never a busy loop. What that costs a laptop's CPU is for the lamp-sim run that uses it to measure.
-use lamp_audio::{
+use pai_audio::{
     capture::{CaptureConfig, CaptureFormat},
     device::{CaptureDevice, CaptureStatus, ConfigureError, DeviceFault, DeviceState, errno},
 };
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::Audio;
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::Audio;
 use std::{collections::VecDeque, time::Duration};
 
 /// The topic read.
@@ -195,7 +195,7 @@ mod tests {
             "nothing yet"
         );
         publisher
-            .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block(0))
+            .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block(0))
             .unwrap();
         assert_eq!(read_when_ready(&mut device, &mut into).unwrap(), 160);
         assert_eq!(into[..3], [0, 1, 2]);
@@ -205,10 +205,10 @@ mod tests {
         assert!(device.read(&mut into).unwrap_err().would_block(), "a gap");
         // Two blocks at once come out in order; a discard drops them.
         publisher
-            .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block(1000))
+            .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block(1000))
             .unwrap();
         publisher
-            .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block(2000))
+            .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block(2000))
             .unwrap();
         assert_eq!(read_when_ready(&mut device, &mut into).unwrap(), 160);
         assert_eq!(into[0], 1000);
@@ -292,11 +292,11 @@ mod tests {
         .unwrap();
         for _ in 0..3 {
             publisher
-                .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &stereo)
+                .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &stereo)
                 .unwrap();
         }
         publisher
-            .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block(7))
+            .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block(7))
             .unwrap();
         let mut into = [0i16; 160];
         assert_eq!(read_when_ready(&mut device, &mut into).unwrap(), 160);

@@ -11,8 +11,8 @@ use crate::{
     termination::Termination,
     wire::{Control, WorkerEvent},
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{BootId, Controller, MonoTime, Permission};
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{BootId, Controller, MonoTime, Permission};
 use std::{
     collections::VecDeque,
     fmt, fs, io,

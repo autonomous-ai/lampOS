@@ -1,7 +1,7 @@
 //! Production dispatch/ownership with private Unix sockets. No audio device.
 use super::*;
 use crate::provider_worker::{FailedStage, Fault};
-use lamp_audio::playout::{OpenedBy, START_HORIZON_US};
+use pai_audio::playout::{OpenedBy, START_HORIZON_US};
 
 fn fresh_reply() -> (Controller, Reply) {
     let (mut owner, mut reply, _) = active_reply();

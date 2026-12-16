@@ -1,5 +1,5 @@
-use lamp_controls::{replay, touch_replay};
-use lamp_msgs::ControlFault;
+use pai_controls::{replay, touch_replay};
+use pai_msgs::ControlFault;
 use std::{
     fs,
     path::{Path, PathBuf},

@@ -111,7 +111,7 @@ impl Process {
 
     /// Its log once it says `said`, or as it is after [`LOG_WAIT`]. A line
     /// reaches the file through the process's log relay
-    /// (`lamp_ipc::log_relay`), a moment after it is written, so an answer
+    /// (`pai_ipc::log_relay`), a moment after it is written, so an answer
     /// on the socket can come before it.
     fn log_saying(&self, said: &str) -> String {
         let started = Instant::now();
@@ -405,7 +405,7 @@ fn a_killed_process_leaves_a_store_the_next_one_loads_and_a_socket_it_replaces()
 fn opted_in_memory_migrates_and_forgets_linked_facts_across_sigkill_restarts() {
     let scratch = Scratch::new("days-killed");
     let socket = scratch.0.join("m.sock");
-    let database = scratch.0.join("store").join(lamp_memory::days::DATABASE);
+    let database = scratch.0.join("store").join(pai_memory::days::DATABASE);
     let now = || {
         u64::try_from(
             SystemTime::now()
@@ -514,7 +514,7 @@ fn opted_in_memory_migrates_and_forgets_linked_facts_across_sigkill_restarts() {
         .as_str()
         .unwrap()
         .to_owned();
-    let turn = |id| lamp_msgs::history_turn_id(&epoch, "everyone", id);
+    let turn = |id| pai_msgs::history_turn_id(&epoch, "everyone", id);
     assert_eq!(
         ask(&socket, json!({"op":"forget","id":fact})),
         json!({"ok":true,"removed":3,"exchanges":{"everyone":[turn(source), turn(linked)]}})
@@ -675,7 +675,7 @@ fn memory_services_are_declared_and_a_claimed_voice_source_cannot_erase() {
     fs::create_dir(&path).unwrap();
     let scratch = Scratch(path);
     let bus_path = scratch.path("b");
-    let bus = lamp_bus::Bus::new(&bus_path).unwrap();
+    let bus = pai_bus::Bus::new(&bus_path).unwrap();
     let _process = Process::start_with(
         &scratch,
         "store",
@@ -705,13 +705,13 @@ fn memory_services_are_declared_and_a_claimed_voice_source_cannot_erase() {
                 .unwrap()
                 .unwrap_or_else(|| panic!("missing {topic}"));
             assert_eq!(declaration.type_name, format!("lamp_msgs/{stem}{ty}"));
-            assert_eq!(declaration.kind, lamp_bus::Kind::Event);
+            assert_eq!(declaration.kind, pai_bus::Kind::Event);
         }
     }
     // The actual program takes the caller from the kernel. This test
     // process is not a lamp unit, even with a plausible source and body.
     let mut caller =
-        lamp_bus::service::Client::new(&bus, "memory/forget", "lamp_msgs/Forget", "voice").unwrap();
+        pai_bus::service::Client::new(&bus, "memory/forget", "lamp_msgs/Forget", "voice").unwrap();
     let denied = caller
         .call("erase", &json!({"op":"forget_all"}), LOG_WAIT)
         .unwrap_err();

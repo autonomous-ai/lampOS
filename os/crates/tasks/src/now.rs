@@ -13,7 +13,7 @@ use crate::{
     engine::Recent,
     progress::{Tracker, agent_state},
 };
-use lamp_msgs::AgentState;
+use pai_msgs::AgentState;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 

@@ -14,7 +14,7 @@ import re
 import subprocess
 import sys
 
-ALWAYS = {"lamp-cloud", "lamp-voice-eval", "lamp-update"}
+ALWAYS = {"pai-cloud", "pai-voice-eval", "pai-update"}
 SHARED_CRATES = {"msgs", "bus", "ipc"}
 READ_DOCS = {
     "os/docs/attention.md",
@@ -73,7 +73,15 @@ def parse_diff(data):
     return sorted(records)
 
 
+SHARED_INPUTS = ("skills/", "dev/", "training/", "examples/", "models/", "production/",
+                 "skill-creator/", "lamp-school/")
+
+
 def whole_reason(path):
+    if path.startswith("builders/"):
+        return "read-document" if path in READ_DOCS else None
+    if path.startswith(SHARED_INPUTS):
+        return "shared-input"
     if not path.startswith("os/"):
         return "cross-tree"
     if path == "os/Cargo.lock" or path.endswith("/Cargo.toml"):
@@ -83,7 +91,7 @@ def whole_reason(path):
         return "shared-crate" if parts[2] in SHARED_CRATES else None
     if path in READ_DOCS:
         return "read-document"
-    if len(parts) > 2 and parts[1] in ("docs", "builders") and path.endswith(".md"):
+    if len(parts) > 2 and parts[1] == "docs" and path.endswith(".md"):
         return None
     return "shared-input"
 
@@ -107,7 +115,11 @@ def workspace(meta):
         manifest = Path(p["manifest_path"])
         if not manifest.is_absolute() or manifest.name != "Cargo.toml":
             raise UnsafePlan("invalid-metadata")
-        directory = manifest.resolve().parent.relative_to(root).as_posix()
+        folder = manifest.resolve().parent
+        if name == "lamp-bridge" and folder == root.parent / "dev/bridge":
+            directory = "../dev/bridge"
+        else:
+            directory = folder.relative_to(root).as_posix()
         if directory in by_dir:
             raise UnsafePlan("invalid-metadata")
         by_dir[directory] = name
@@ -181,18 +193,33 @@ def changes(argv, evidence):
 def quick_tests(argv):
     """x86 checks only direct owners. ARM64 keeps the full fallback and reverse users."""
     paths = {path for _, pair in changes(argv, {}) for path in pair}
-    if any(path.startswith("os/") for path in paths):
+    if any(path.startswith(("os/", *SHARED_INPUTS)) for path in paths):
         raw = subprocess.check_output(
             ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"],
             cwd="os", text=True)
         by_dir, _ = workspace(json.loads(raw))
-        owners = sorted(name for directory, name in by_dir.items()
-                        if any(path.startswith(f"os/{directory}/") for path in paths))
+        owners = {name for directory, name in by_dir.items()
+                  if any(path.startswith(os.path.normpath(f"os/{directory}") + "/") for path in paths)}
+        for prefix, readers in {
+            "skills/": ("pai-skills", "pai-update"),
+            "examples/": ("pai-skills",),
+            "training/": ("pai-npu",),
+            "production/": ("pai-station",),
+            "models/": ("pai-name", "pai-policy"),
+            "dev/tutorials/skills/": ("pai-skills",),
+            "dev/product/": ("pai-update",),
+            "dev/python/tests/jpeg/": ("pai-camera",),
+            "dev/python/src/": ("pai-sim",),
+            "dev/mirror/": ("lamp-bridge",),
+        }.items():
+            if any(path.startswith(prefix) for path in paths):
+                owners.update(readers)
+        owners = sorted(owners)
         # The serial voice suite can exhaust the hosted x86 job (#10894).
         # Link its tests here and run them on ARM64. Other owners still run.
-        if "lamp-voice" in owners:
-            owners.remove("lamp-voice")
-            yield "os", ["-p", "lamp-voice", "--no-run"]
+        if "pai-voice" in owners:
+            owners.remove("pai-voice")
+            yield "os", ["-p", "pai-voice", "--no-run"]
         if owners:
             yield "os", [arg for name in owners for arg in ("-p", name)]
     if any(path.startswith(".github/tools/lampos-promote/") for path in paths):

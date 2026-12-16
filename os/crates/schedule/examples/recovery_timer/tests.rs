@@ -1,5 +1,5 @@
 use super::*;
-use lamp_schedule::{
+use pai_schedule::{
     engine::Engine,
     protocol::Guard,
     store::Store,

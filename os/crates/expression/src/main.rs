@@ -1,5 +1,5 @@
-use lamp_bus::Bus;
-use lamp_expression::{Catalogue, Engine, TICK_US, replay, runtime, startle};
+use pai_bus::Bus;
+use pai_expression::{Catalogue, Engine, TICK_US, replay, runtime, startle};
 
 fn bounds(long: bool) -> replay::Bounds {
     if long {
@@ -209,8 +209,8 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Option<Arguments
 /// The local time `--zone` or `--utc-offset-minutes` gives, if either (#820).
 fn local_time(
     args: &Arguments,
-) -> Result<Option<lamp_expression::local_time::LocalTime>, Box<dyn std::error::Error>> {
-    use lamp_expression::local_time::LocalTime;
+) -> Result<Option<pai_expression::local_time::LocalTime>, Box<dyn std::error::Error>> {
+    use pai_expression::local_time::LocalTime;
     Ok(match (&args.zone, args.utc_offset_minutes) {
         (Some(zone), _) => Some(LocalTime::zone(zone)?),
         (None, Some(offset)) => Some(LocalTime::Offset(offset)),
@@ -270,7 +270,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     if args.command == "clock" {
         println!(
             "{}",
-            serde_json::json!({"clock_id":clock,"at_us":lamp_ipc::monotonic_us()})
+            serde_json::json!({"clock_id":clock,"at_us":pai_ipc::monotonic_us()})
         );
         return Ok(());
     }
@@ -351,7 +351,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
         service = service.with_local(local);
     }
     if args.kernel_clock {
-        service = service.with_clock_check(lamp_ipc::clock_synced);
+        service = service.with_clock_check(pai_ipc::clock_synced);
     }
     if args.head_touch {
         service = service.with_head_touch(&bus)?;
@@ -372,13 +372,13 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
             ""
         }
     );
-    let began = lamp_ipc::monotonic_us();
+    let began = pai_ipc::monotonic_us();
     loop {
-        let started = lamp_ipc::monotonic_us();
+        let started = pai_ipc::monotonic_us();
         service.counts.records_lost = recorder
             .as_ref()
             .map_or(0, |r| r.lost.load(Ordering::Relaxed));
-        let output = service.step(lamp_ipc::monotonic_us, runtime::unix_ms());
+        let output = service.step(pai_ipc::monotonic_us, runtime::unix_ms());
         if let Some(recorder) = &recorder {
             recorder.record(output.state.stamp.at_us, output);
         }
@@ -391,7 +391,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
         // No catch-up storm after a stalled host. Engine and command leases
         // are evaluated against the current shared clock on the next step.
         thread::sleep(Duration::from_micros(
-            TICK_US.saturating_sub(lamp_ipc::monotonic_us().saturating_sub(started)),
+            TICK_US.saturating_sub(pai_ipc::monotonic_us().saturating_sub(started)),
         ));
     }
     eprintln!(
@@ -410,8 +410,8 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let args = match parse(std::env::args().skip(1)) {
         Ok(Some(args)) => args,
         Ok(None) => {
@@ -512,12 +512,12 @@ mod tests {
             .unwrap();
         assert!(matches!(
             local_time(&named).unwrap(),
-            Some(lamp_expression::local_time::LocalTime::Zone(_))
+            Some(pai_expression::local_time::LocalTime::Zone(_))
         ));
         assert!(local_time(&args("serve --zone Nowhere/City").unwrap().unwrap()).is_err());
         assert!(matches!(
             local_time(&serve).unwrap(),
-            Some(lamp_expression::local_time::LocalTime::Offset(420))
+            Some(pai_expression::local_time::LocalTime::Offset(420))
         ));
     }
 

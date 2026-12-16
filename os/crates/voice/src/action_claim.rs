@@ -14,7 +14,7 @@
 //! lines, followed by its end or a sentence mark ('.', '!', ',', ';', ':',
 //! a dash), and never a '?':
 //! - the executive's lines after a light or volume call ([`SAID_LINES`],
-//!   `lamp_actions::SAID_LINES`). Not its line for a colour made ("My light
+//!   `pai_actions::SAID_LINES`). Not its line for a colour made ("My light
 //!   is blue now."): with `LAMP_LIGHT_TOLD` it is also how a turn answers
 //!   "what colour is the light?", and kept colour calls carry their colour
 //!   since #5101 (the first builder's review of #5215);
@@ -246,8 +246,8 @@ pub fn nudge_on() -> bool {
 pub const NUDGE_TOOL: &str = "wellbeing_nudges";
 
 /// The executive's own lines after a light or volume call
-/// (`lamp_actions::short_say` and `already_say`): a test holds this equal
-/// to `lamp_actions::SAID_LINES` (the voice links lamp-actions only in its
+/// (`pai_actions::short_say` and `already_say`): a test holds this equal
+/// to `pai_actions::SAID_LINES` (the voice links lamp-actions only in its
 /// tests).
 pub const SAID_LINES: [&str; 14] = [
     "Brighter.",
@@ -393,7 +393,7 @@ impl Claim {
                 matches!(
                     name,
                     "set_timer" | "set_reminder" | "repeat_reminder" | "snooze_reminder"
-                ) || name == lamp_actions::schedule::MOVE
+                ) || name == pai_actions::schedule::MOVE
             }
             Self::ReminderTime => Self::Schedule.made_by(name) || name == "list_reminders",
             Self::LightKept => {
@@ -654,14 +654,14 @@ const DOING_WORDS: usize = 6;
 /// The light's acts in its own words: each step function's name past
 /// `light_`, its comparative ending off ("warmer" is "warm", "dimmer" is
 /// "dimm"), and every colour `light_colour` takes, as the actions part
-/// declares them (`lamp_actions::catalog`). The lamp's own vocabulary for
+/// declares them (`pai_actions::catalog`). The lamp's own vocabulary for
 /// what it does, read from its functions, not a list of the model's
 /// phrasings.
 fn light_acts() -> &'static [String] {
     static ACTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     ACTS.get_or_init(|| {
         let mut acts = Vec::new();
-        for function in lamp_actions::catalog(false, true) {
+        for function in pai_actions::catalog(false, true) {
             let Some(act) = function.name.strip_prefix("light_") else {
                 continue;
             };
@@ -687,7 +687,7 @@ fn light_acts() -> &'static [String] {
 }
 
 /// The verbs that act on the light, as its functions say them
-/// (`lamp_actions::catalog`: "Make your own light a step warmer", "Switch
+/// (`pai_actions::catalog`: "Make your own light a step warmer", "Switch
 /// your own light off", "set your own light to one of its colours", "can
 /// change colour", "turn"; and the steps themselves, warm, cool, dim,
 /// brighten): a test holds each to the catalog's own text. A reply's
@@ -1283,7 +1283,7 @@ pub fn queued_makes_in(statuses: &[serde_json::Value]) -> usize {
 }
 
 /// The prepare-unplug skill's "never mind" tool, as lamp-skills names it
-/// (`lamp_skills::unplug::STAY_TOOL`; the voice does not link lamp-skills).
+/// (`pai_skills::unplug::STAY_TOOL`; the voice does not link lamp-skills).
 pub const STAY_TOOL: &str = "stay_plugged_in";
 
 /// The unplug tool a call of `name` with `args` runs: `prepare_to_unplug`
@@ -3698,7 +3698,7 @@ pub(crate) mod tests {
     /// name or a description ("brighten" as `light_brighter`'s "brighter").
     #[test]
     fn every_light_verb_is_in_the_light_catalog() {
-        let text: String = lamp_actions::catalog(false, true)
+        let text: String = pai_actions::catalog(false, true)
             .iter()
             .map(|function| format!("{} {} ", function.name, function.description))
             .collect::<String>()
@@ -3938,7 +3938,7 @@ pub(crate) mod tests {
     /// says after a real call and one the model copies are the same words.
     #[test]
     fn the_said_lines_are_the_executives_own() {
-        assert_eq!(SAID_LINES, lamp_actions::SAID_LINES);
+        assert_eq!(SAID_LINES, pai_actions::SAID_LINES);
         for line in ANY_CALL_LINES {
             assert!(SAID_LINES.contains(&line), "{line}");
         }

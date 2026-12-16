@@ -4,13 +4,13 @@
 //! lights the ring as a creature waking: the asleep face's warm glow at the
 //! bottom, opening slowly up the ring like an eye over [`OPENING`],
 //! breathing every [`BREATH`]. When the voice asks for the ring on
-//! [`lamp_ring::waking::RELEASE_SOCKET`] it fades out, sends black, closes
+//! [`pai_ring::waking::RELEASE_SOCKET`] it fades out, sends black, closes
 //! the device and only then answers, so the voice's lock never meets it.
 //! If no voice has asked within [`UNWELL_AFTER`], the face turns pale and
-//! slow ([`lamp_ring::waking::UNWELL`]) and stays so, still waiting to be
+//! slow ([`pai_ring::waking::UNWELL`]) and stays so, still waiting to be
 //! asked: a voice that never started.
 
-use lamp_ring::{
+use pai_ring::{
     FrameSink,
     waking::{ANSWER, ASK_MOST, AT_ONCE_WAIT, Ask, WakingRing},
 };
@@ -65,7 +65,7 @@ pub const CLOSE_WAIT: Duration = Duration::from_millis(1_500);
 /// Asked at once, the face sends its black only this soon after reading
 /// the ask; later, it closes the ring with no frame. Past
 /// [`AT_ONCE_WAIT`] the physical-mute indication may already have taken the
-/// ring without the lock (`lamp_ring::waking::take`), and a black from a
+/// ring without the lock (`pai_ring::waking::take`), and a black from a
 /// slow face would land on its light (#1681 review). The face's clock
 /// starts when it reads the ask, after the indication's, so it stops at
 /// half of it.
@@ -173,7 +173,7 @@ pub enum Ended {
 }
 
 /// Show the waking face until the voice asks for the ring on `listener`.
-/// `open` opens the ring (on a lamp, `lamp_ring::linux::open_waking`); one
+/// `open` opens the ring (on a lamp, `pai_ring::linux::open_waking`); one
 /// that cannot be opened or written is tried again after `retry`, and said
 /// once each time it starts to fail. An ask wakes the painter at once, not
 /// at its next frame: one to let go at once is answered within a frame's
@@ -363,7 +363,7 @@ fn answer(listener: &UnixListener, state: &(Mutex<State>, Condvar), log: impl Fn
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_ring::{PIXEL_COUNT, Rgb, waking::waking_pixels};
+    use pai_ring::{PIXEL_COUNT, Rgb, waking::waking_pixels};
 
     fn ms(ms: u64) -> Duration {
         Duration::from_millis(ms)

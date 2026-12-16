@@ -12,7 +12,7 @@ riêng của bộ nhớ phát một sự kiện `memory/forget_calls` kiểu
 
 Thời gian chờ và yêu cầu dở dang bị bỏ qua mà không có câu trả lời không
 được tính. Socket chính không phát sự kiện này. Sự kiện không chứa nội dung,
-mã người hay tên ứng dụng. Luồng riêng của `lamp_ipc::service_call` phát theo
+mã người hay tên ứng dụng. Luồng riêng của `pai_ipc::service_call` phát theo
 thứ tự từ hàng đợi 64 phần tử sau khi máy chủ gửi câu trả lời. Có thể mất
 sự kiện khi hàng đợi đầy, tiến trình dừng hoặc bus lỗi. Khi đọc tiếp, luồng ghi nhật ký số sự kiện bị loại do hàng đợi đầy.
 Không dùng số sự kiện

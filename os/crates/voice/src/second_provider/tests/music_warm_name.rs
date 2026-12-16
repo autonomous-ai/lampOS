@@ -71,7 +71,7 @@ async fn a_warm_name_prefix_carries_words_and_time_without_reusing_music_authori
             let listener = script.listener(index);
             assert_eq!(
                 *listener.packets.lock().unwrap(),
-                [vec![marker; lamp_audio::CAPTURE_SAMPLES]]
+                [vec![marker; pai_audio::CAPTURE_SAMPLES]]
             );
             assert_eq!(
                 *listener.finished.lock().unwrap(),

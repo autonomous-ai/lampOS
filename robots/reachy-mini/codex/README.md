@@ -108,7 +108,7 @@ from the repository root with the container machine already running.
 
 ```sh
 cd os
-CARGO_BUILD_JOBS=2 cargo test --locked -p lamp-agent-gateway --test reachy_codex -- --ignored --nocapture --test-threads=2
+CARGO_BUILD_JOBS=2 cargo test --locked -p pai-agent-gateway --test reachy_codex -- --ignored --nocapture --test-threads=2
 ```
 
 The host adapter sends a spoken turn into an isolated Debian 13 arm64

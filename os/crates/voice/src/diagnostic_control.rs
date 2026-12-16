@@ -1,6 +1,6 @@
 //! Diagnostic receipts and final certification, separate from audio authority.
 use crate::diagnostics::{FinishOutcome, FinishReport, StreamKind};
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -183,7 +183,7 @@ mod tests {
             stream: DiagnosticStream::Render,
             started_at_us: recorder.started_at_us(),
         };
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         recorder.try_privacy(PrivacyMeta {
             at_us: at,
             generation: 1,
@@ -206,7 +206,7 @@ mod tests {
         );
         let report = recorder.finish(
             EndMeta {
-                at_us: lamp_ipc::monotonic_us(),
+                at_us: pai_ipc::monotonic_us(),
                 reason: EndReason::Stopped,
             },
             DEFAULT_FINISH_WAIT,

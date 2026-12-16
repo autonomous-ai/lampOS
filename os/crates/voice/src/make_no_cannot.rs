@@ -148,8 +148,8 @@ pub const RUN: &str = "scripts/agent.py";
 /// while it doesn't hold, never words ("No rain now." would be read as
 /// holding and mark the watch told; the second read's P3 on #8079), which
 /// lamp-skills says nothing of and reads as "not holding"
-/// (`lamp_skills::task::Ran::Silent`); it then tells a holding watch once
-/// until a run finds it not holding again (`lamp_skills::task::watch_tells`,
+/// (`pai_skills::task::Ran::Silent`); it then tells a holding watch once
+/// until a run finds it not holding again (`pai_skills::task::watch_tells`,
 /// #8089).
 pub const SCRIPT: &str = "print(\"This skill's task is for the lamp's agent to do itself, with its \
 own tools and only the skill's grants; then tell the owner in a sentence or two what it found or \
@@ -439,7 +439,7 @@ const EXAMPLE_ASKED: &str = "every morning at eight, tell me a joke";
 /// stay under lamp-skills' 20 task runs per skill in 24 hours), its one
 /// task granted `net`. Only a watch made to speak when something holds
 /// writes [`TELL_LINE`] ([`tells_once`]), and is told once while it holds
-/// (`lamp_skills::task::watch_tells`, #8089); a plain report every while
+/// (`pai_skills::task::watch_tells`, #8089); a plain report every while
 /// ("every 2 hours, tell me the headlines", [`REPORT_EXAMPLE`]) writes
 /// none and is said every run (the Reviewer-lead's must-check on #8089).
 /// Never a reminder. The model judges the meaning of the request.
@@ -459,7 +459,7 @@ const TELL_LINE: &str = "tell:";
 /// The `tell` of a made `do.task` for a watch made to speak when something
 /// holds (#8089): what its agent found is told once while it holds,
 /// again only after a run finds it not holding
-/// (`lamp_skills::task::TELL_ONCE_WHILE_HOLDING`, `watch_tells`).
+/// (`pai_skills::task::TELL_ONCE_WHILE_HOLDING`, `watch_tells`).
 pub const TELL_ONCE: &str = "once_while_holding";
 
 /// One whole answer for a watch on outside data ([`WATCH`]), shown to the
@@ -1315,7 +1315,7 @@ pub fn skill_text(name: &str, grants: &[String], block: &str, words: &str) -> St
 /// [`skill_text`], its `do.task` carrying `tell = "`[`TELL_ONCE`]`"` when
 /// `once`: a watch the model made to speak when something holds
 /// ([`tells_once`], #8089), which lamp-skills tells once until a run finds
-/// it not holding (`lamp_skills::task::watch_tells`). Not `once`, byte for
+/// it not holding (`pai_skills::task::watch_tells`). Not `once`, byte for
 /// byte [`skill_text`].
 pub fn skill_text_told(
     name: &str,

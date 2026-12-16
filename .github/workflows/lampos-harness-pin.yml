@@ -318,7 +318,7 @@ jobs:
       - name: lamp-update's harness_install tests
         if: steps.pin.outputs.changed == 'true'
         working-directory: os
-        run: cargo test --locked -p lamp-update --lib harness_install
+        run: cargo test --locked -p pai-update --lib harness_install
 
       - uses: docker/setup-qemu-action@v3
         if: steps.pin.outputs.changed == 'true'
@@ -406,7 +406,7 @@ jobs:
           - every file those manifests name for a lamp (the CLI's files, each linux-arm64 build), against its sha256 (and size);
           - each of those files on cdn.autonomous.ai: a URL Harness named elsewhere is rewritten in the copy to the CDN's copy, checked against the same sha256 (#9974). Rewritten: $MOVED;
           - manifests with no linux-arm64 build, copied as they are (the lamp uses its image's own): $NO_ARCH;
-          - \`cargo test --locked -p lamp-update --lib harness_install\`;
+          - \`cargo test --locked -p pai-update --lib harness_install\`;
           - the pinned install on ARM64 from those copies on 127.0.0.1: \`harness version\` says $NEWEST, and \`harness --help\` runs.
 
           **Before it merges:**

@@ -8,7 +8,7 @@ impl Temp {
         let path = std::env::temp_dir().join(format!(
             "lamp-output-test-{}-{}-{}",
             std::process::id(),
-            lamp_ipc::monotonic_ns(),
+            pai_ipc::monotonic_ns(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::create_dir(&path).unwrap();

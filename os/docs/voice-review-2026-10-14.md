@@ -313,11 +313,11 @@ Each command once, in this order:
 | Command | Result |
 |---|---|
 | `cargo fmt --all --check` | clean |
-| `cargo clippy -p lamp-voice --all-targets -- -D warnings`, and the same for `lamp-gemini` and `lamp-name` | clean |
+| `cargo clippy -p pai-voice --all-targets -- -D warnings`, and the same for `lamp-gemini` and `lamp-name` | clean |
 | `cargo build --workspace` | builds |
-| `cargo test -p lamp-gemini` | library 226 passed, 2 ignored; `comparison_config` 10 and `wire` 12 passed; `review_2026_10_14` 1 passed, 1 failed: `review_a_note_for_a_request_given_up_is_not_carried_into_the_next_request` |
-| `cargo test -p lamp-name` | library 3 and program 3 passed; `review_2026_10_14` 1 passed, 1 failed: `review_a_hearing_is_never_said_with_a_score_over_one` |
-| `cargo test -p lamp-voice` | library 726 passed, 5 failed, 5 ignored (below); every file in `tests/` passed except `review_2026_10_14`: 3 passed, 2 failed, `review_the_lamps_own_second_look_does_not_use_up_a_new_sessions_held_requests` and `review_a_plain_hearing_just_before_a_request_is_not_lost_to_a_fainter_one_after_it` |
+| `cargo test -p pai-gemini` | library 226 passed, 2 ignored; `comparison_config` 10 and `wire` 12 passed; `review_2026_10_14` 1 passed, 1 failed: `review_a_note_for_a_request_given_up_is_not_carried_into_the_next_request` |
+| `cargo test -p pai-name` | library 3 and program 3 passed; `review_2026_10_14` 1 passed, 1 failed: `review_a_hearing_is_never_said_with_a_score_over_one` |
+| `cargo test -p pai-voice` | library 726 passed, 5 failed, 5 ignored (below); every file in `tests/` passed except `review_2026_10_14`: 3 passed, 2 failed, `review_the_lamps_own_second_look_does_not_use_up_a_new_sessions_held_requests` and `review_a_plain_hearing_just_before_a_request_is_not_lost_to_a_fainter_one_after_it` |
 
 Of the five library failures in `lamp-voice`, one is this review's
 (`review_a_name_heard_after_a_requests_sound_ended_does_not_let_out_its_answer`).
@@ -331,7 +331,7 @@ many fail changes from run to run: 21 in an earlier full run, all of them
 in `coordinator::motor` and `coordinator::optional_ring`. The same 21
 failed, and nothing else, with `origin/lamp-voice` as it is (this review's
 one line in `provider_worker.rs` taken out again): 708 passed, 21 failed.
-Run one at a time (`cargo test -p lamp-voice --lib -- --test-threads=1
+Run one at a time (`cargo test -p pai-voice --lib -- --test-threads=1
 coordinator::motor optional_ring`), all 46 tests of those two groups pass.
 
 So 5 tests fail because of a fault (one per finding), and 6 tests of edges

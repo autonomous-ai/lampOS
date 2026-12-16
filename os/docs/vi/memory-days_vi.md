@@ -1093,7 +1093,7 @@ khóa của ghi chú, tên khóa hay giá trị.
 Dòng C166 của bảng theo dõi, phần lamp-memory của `apps.remember` và
 `apps.context` (đề xuất của App Only và lời đồng ý của first builder cho cả hai
 thao tác, 16:45 ngày 19/11 trên #7415; hình dạng của Friday, 16:47). Một bản
-duy nhất của giới hạn, cách ghi và các thao tác nằm ở `lamp_msgs::app_fact`;
+duy nhất của giới hạn, cách ghi và các thao tác nằm ở `pai_msgs::app_fact`;
 phần của kho nằm ở `crates/memory/src/app_facts.rs`.
 
 - **`remember_app_fact {person, source, name?, at_unix_ms, text}`** giữ điều
@@ -1325,7 +1325,7 @@ khoản (Backend3, 19/11): `POST <base>/history/turns` với khóa của lamp tr
   giữ `(read from a linked service; not kept)` làm câu trả lời cho bộ nhớ, và
   một lượt trong yêu cầu có lần đọc dịch vụ cũng được lưu với chỗ giữ chỗ đó,
   không bao giờ là nội dung đã đọc.
-- **Id** là `<epoch>.<scope>:<exchange id>` (`lamp_msgs::history_turn_id`, hàm
+- **Id** là `<epoch>.<scope>:<exchange id>` (`pai_msgs::history_turn_id`, hàm
   duy nhất tạo ra nó, mà câu trả lời quên của bộ nhớ cũng dùng):
   `0a1b2c3d.p-0123456789abcdef:12`, hoặc `0a1b2c3d.everyone:7` cho phòng.
   `<epoch>` là epoch của kho Days (`{"op":"history_epoch"}`), 8 chữ số hex viết
@@ -3100,7 +3100,7 @@ voice).
 ## Đầu dò của bộ đo (#4748)
 
 Bộ đo bộ nhớ (`docs/memory-bench.md`) chạy một tháng qua chính client Days của
-Voice và kho thật. `lamp_voice::remember::probe` cho nó những gì cần. Nó chỉ có
+Voice và kho thật. `pai_voice::remember::probe` cho nó những gì cần. Nó chỉ có
 trong bản dựng kiểm thử hoặc bản dựng với `RUSTFLAGS="--cfg lamp_memory_probe"`;
 không bản dựng sản phẩm nào đặt cờ đó, không feature nào bật nó, và `lamp-voice`
 từ chối dựng nó ở chế độ tối ưu (`compile_error!` trong `lib.rs`). Không có nó,

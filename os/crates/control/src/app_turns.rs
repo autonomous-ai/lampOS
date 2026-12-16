@@ -1,12 +1,12 @@
 //! What a running app that holds `turns` is told of the lamp's turns (#8726,
 //! `docs/apps.md`, "Lamp Doctor's grants"): the voice's record of each
 //! finished turn on `voice/turn_record`, as the event `turns.finished`. The
-//! record has no words, a speaker or a name (`lamp_msgs::doctor::TurnRecord`);
+//! record has no words, a speaker or a name (`pai_msgs::doctor::TurnRecord`);
 //! it goes only to a running app whose installed manifest holds `turns`
 //! ([`crate::server::Shared::offer_turn`]). On the same socket as the
 //! app socket.
 use crate::server::Shared;
-use lamp_msgs::doctor::TurnRecord;
+use pai_msgs::doctor::TurnRecord;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,7 +25,7 @@ pub fn turn_event(record: &TurnRecord) -> Value {
 
 /// Reads `voice/turn_record` and offers each record to the apps that hold
 /// `turns`.
-pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
+pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
     match bus.subscribe(TurnRecord::TOPIC, "control") {
         Ok(mut subscriber) => {
             let spawned = std::thread::Builder::new()

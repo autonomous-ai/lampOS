@@ -1,15 +1,15 @@
 //! The optional final microphone boundary. Only Voice's fresh lease permits a
 //! handle to exist; Controls observations and speaking metadata never do.
 use crate::{BLOCK, Heard, Listener, Settings};
-use lamp_bus::Message;
-use lamp_msgs::MicrophonePrivacy;
+use pai_bus::Message;
+use pai_msgs::MicrophonePrivacy;
 use std::{
     collections::BTreeMap,
     io,
     sync::atomic::{AtomicU64, Ordering},
 };
 
-pub const FRESH_US: u64 = lamp_msgs::MICROPHONE_PRIVACY_FRESH_US;
+pub const FRESH_US: u64 = pai_msgs::MICROPHONE_PRIVACY_FRESH_US;
 const MAX_RETIRED: usize = 32;
 
 fn invalid(message: &str) -> io::Error {

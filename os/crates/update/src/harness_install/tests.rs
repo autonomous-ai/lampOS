@@ -1304,7 +1304,7 @@ fn install_on_feed(exec_start: &str, text: &str) -> (String, Vec<String>) {
 #[test]
 fn stable_and_an_unknown_feed_keep_the_launcher_pinned() {
     for shown in [
-        exec_start(lamp_msgs::harness_hold::STABLE_FEED),
+        exec_start(pai_msgs::harness_hold::STABLE_FEED),
         exec_start("file:///var/tmp/lampos-channel/"),
         exec_start(
             "https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice-11308/",
@@ -1329,7 +1329,7 @@ fn stable_and_an_unknown_feed_keep_the_launcher_pinned() {
 /// Harness command run by hand lets Harness's own updater run.
 #[test]
 fn the_lamp_voice_feed_takes_the_hold_out_of_the_launcher() {
-    let shown = exec_start(lamp_msgs::harness_hold::CANARY_FEED);
+    let shown = exec_start(pai_msgs::harness_hold::CANARY_FEED);
     let (launcher, said) = install_on_feed(&shown, PINNED);
     assert_eq!(launcher, lifted());
     assert_eq!(
@@ -3088,7 +3088,7 @@ fn an_install_puts_the_data_folder_in_the_hold_file_lamp_tasks_wrote() {
     let said = after(&lamp);
     assert_eq!(
         fs::read_to_string(&file).unwrap(),
-        format!("{older}{}", lamp_msgs::harness_hold::data_line(DATA_AT))
+        format!("{older}{}", pai_msgs::harness_hold::data_line(DATA_AT))
     );
     assert_eq!(
         fs::metadata(&file).unwrap().permissions().mode() & 0o777,

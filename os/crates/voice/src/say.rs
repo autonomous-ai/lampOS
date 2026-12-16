@@ -97,7 +97,7 @@
 //!   turn ([`may_play_exact_after`]).
 //! - **Another of the lamp's voices** (#7485, the app's voice preview):
 //!   with exact `text` only, `voice` names one of the lamp's voices
-//!   (`lamp_msgs::chosen_voice::ELEVENLABS_VOICES`), and that line alone is
+//!   (`pai_msgs::chosen_voice::ELEVENLABS_VOICES`), and that line alone is
 //!   rendered in it ([`tts_cache::TtsCache::render_once_in`]), the words as
 //!   sent, never kept; the voice in use stays. Empty is the voice in use;
 //!   another name, or `voice` with anything but exact text, is refused.
@@ -113,7 +113,7 @@
 //!   request. It is a sound through the same queue, quiet, rarity, privacy
 //!   and playback gates. Head-tap tuning does not change this cue.
 //! - **An existing start deadline**: optional `start_before_us` is an
-//!   absolute `lamp_ipc::monotonic_us` deadline on this host. It can only
+//!   absolute `pai_ipc::monotonic_us` deadline on this host. It can only
 //!   shorten the relative expiry, including time spent reaching or reading
 //!   the socket. The caller keeps responsibility for its generation checks.
 //!
@@ -201,9 +201,9 @@ static ADDON_SAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 /// An add-on's quoted line, at most, as its folder holds it.
 pub const MOST_QUOTED_BYTES: usize = 300;
 /// The skill name of the lamp's agent's answers
-/// (`lamp_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
+/// (`pai_services::VOICE_ASK_SKILL`): a `quoted` line asked as it is the
 /// agent's answer ([`Words::Agent`]). No skill is ever put on so named
-/// (`lamp_skills::package::RESERVED_NAMES`).
+/// (`pai_skills::package::RESERVED_NAMES`).
 pub const AGENT_SKILL: &str = "voice-ask";
 /// The lamp's agent's quoted answer, at most.
 pub const MOST_AGENT_BYTES: usize = 640;
@@ -310,8 +310,8 @@ pub struct Talk {
 impl Talk {
     /// The voice's state at `now_us`, as `voice/state` says it, of a turn
     /// that is a person's (`persons`) or the lamp's own.
-    pub fn voice(&mut self, state: lamp_msgs::Voice, persons: bool, now_us: u64) {
-        if persons && state != lamp_msgs::Voice::Resting {
+    pub fn voice(&mut self, state: pai_msgs::Voice, persons: bool, now_us: u64) {
+        if persons && state != pai_msgs::Voice::Resting {
             self.open = true;
             self.talked_us = Some(now_us);
         } else if self.open {
@@ -437,7 +437,7 @@ pub const AS_WRITTEN: &str = "Say exactly these words, in your own voice, and no
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
     /// The voice began the turn at this moment of the shared monotonic
-    /// clock (`lamp_ipc::monotonic_us`), in microseconds: its first sound
+    /// clock (`pai_ipc::monotonic_us`), in microseconds: its first sound
     /// follows when the model's comes, about a second later.
     Begun(u64),
     /// A turn asked with `turn: "start"` opened its window at `at_us`, as
@@ -825,7 +825,7 @@ pub struct LineMeta {
     /// The paired computer that asked it (an exact `text`'s `by`).
     pub by: Option<String>,
     /// Its words and where they came from, kept as they are rendered.
-    pub said: Option<(String, lamp_msgs::LineSource)>,
+    pub said: Option<(String, pai_msgs::LineSource)>,
     /// Another of the lamp's voices an exact `text` is said in, by name
     /// (`voice`, the app's voice preview, #7485): that line only.
     pub voice: Option<String>,
@@ -833,7 +833,7 @@ pub struct LineMeta {
     /// socket named it (`app`, `app_name`): its line, once played whole, is
     /// told to the model (`LAMP_APP_MEMORY`, [`crate::app_context::played`]).
     /// Boxed: most lines have none, and every ticket carries the field.
-    pub app: Option<Box<(lamp_msgs::app_fact::Source, String)>>,
+    pub app: Option<Box<(pai_msgs::app_fact::Source, String)>>,
 }
 
 impl Request {
@@ -1242,7 +1242,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
     if let Some(request) = &wire.unplug_request {
         if skill != "prepare-unplug"
             || !matches!(words, Words::Note(_) | Words::Text(_))
-            || !(lamp_body::unplug::Request {
+            || !(pai_body::unplug::Request {
                 request: request.clone(),
             })
             .valid()
@@ -1302,9 +1302,9 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             return Err("app goes only with by".into());
         }
         (Some(id), Some(title)) => {
-            let source = lamp_msgs::app_fact::Source::parse(&format!("app:{id}"))
+            let source = pai_msgs::app_fact::Source::parse(&format!("app:{id}"))
                 .ok_or("app: an installed app's id")?;
-            Some(Box::new((source, lamp_msgs::app_fact::name(title))))
+            Some(Box::new((source, pai_msgs::app_fact::name(title))))
         }
         _ => return Err("app and app_name go together".into()),
     };
@@ -1318,7 +1318,7 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
         Some(_) if !matches!(words, Words::Exact(_)) => {
             return Err("voice goes only with exact text".into());
         }
-        Some(voice) => lamp_msgs::chosen_voice::fit_voice(voice)?,
+        Some(voice) => pai_msgs::chosen_voice::fit_voice(voice)?,
     };
     if wire.answers && !matches!(words, Words::Exact(_)) {
         return Err("answers goes only with exact".into());
@@ -1700,7 +1700,7 @@ pub(crate) fn ask_at(
 
 /// A request handed to the voice, with where its answer goes and when it
 /// expires: its `expires_in_ms` from the moment its line was read, on the
-/// shared monotonic clock (`lamp_ipc::monotonic_us`, the voice's own clock
+/// shared monotonic clock (`pai_ipc::monotonic_us`, the voice's own clock
 /// outside a test's scenario), so that no wait for the voice's loop
 /// lengthens it (the reviewer on #954). An absolute start deadline may
 /// shorten it; the original read time still bounds a `from` ask's lifetime.
@@ -1760,7 +1760,7 @@ impl OwnAsks {
         expires_in_ms: u64,
     ) -> mpsc::Receiver<Answer> {
         let (answer, answered) = mpsc::channel();
-        let read_at_us = lamp_ipc::monotonic_us();
+        let read_at_us = pai_ipc::monotonic_us();
         let line = json!({
             "skill": skill,
             key: words,
@@ -1884,8 +1884,8 @@ impl Ticket {
     /// The line this ticket plays, as `voice/line` tells it: an exact or
     /// cached line taken to play. None for a clip, a sound or a model's
     /// turn, whose words the voice does not hold.
-    pub fn spoken_line(&self) -> Option<lamp_msgs::SaidLine> {
-        use lamp_msgs::{LineBy, LineSource, SaidLine};
+    pub fn spoken_line(&self) -> Option<pai_msgs::SaidLine> {
+        use pai_msgs::{LineBy, LineSource, SaidLine};
         let (text, source) = self.line.said.clone()?;
         let (by, app) = match source {
             LineSource::Cached | LineSource::Recording | LineSource::Reply => (LineBy::Lamp, None),
@@ -2037,7 +2037,7 @@ pub(crate) fn app_ticket_for_test(words: &str) -> Ticket {
     let (mut ticket, _answered) = Ticket::own(TURN_SKILL);
     ticket.said = Some(words.into());
     ticket.line.app = Some(Box::new((
-        lamp_msgs::app_fact::Source::parse("app:gym-coach").unwrap(),
+        pai_msgs::app_fact::Source::parse("app:gym-coach").unwrap(),
         "Gym Coach".into(),
     )));
     ticket
@@ -2322,7 +2322,7 @@ impl Says {
             clips,
             recordings,
             mutes,
-            lamp_ipc::actions_done::Reporter::from_environment(lamp_msgs::ActionServer::Say),
+            pai_ipc::actions_done::Reporter::from_environment(pai_msgs::ActionServer::Say),
         )
     }
 
@@ -2333,7 +2333,7 @@ impl Says {
         clips: &Path,
         recordings: Recordings,
         mutes: crate::control_mute::ControlMutes,
-        observations: lamp_ipc::actions_done::Reporter,
+        observations: pai_ipc::actions_done::Reporter,
     ) -> io::Result<Self> {
         let (listener, bound) = bind(path, group)?;
         let (ask, incoming) = mpsc::channel();
@@ -2556,7 +2556,7 @@ impl Says {
         skill: &str,
         by: Option<&str>,
         text: &str,
-        source: lamp_msgs::LineSource,
+        source: pai_msgs::LineSource,
         samples: Vec<i16>,
     ) -> (Self, mpsc::Receiver<Answer>) {
         let (mut says, answered) = Self::words_for_test(
@@ -3503,7 +3503,7 @@ fn accept(
     sounds: &Arc<Folders>,
     recordings: &Arc<Recordings>,
     mutes: &crate::control_mute::ControlMutes,
-    observations: &lamp_ipc::actions_done::Reporter,
+    observations: &pai_ipc::actions_done::Reporter,
 ) {
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
@@ -3517,13 +3517,13 @@ fn accept(
             );
             if written.is_err() {
                 observed.finish_as(
-                    lamp_msgs::ActionOutcome::Failed,
-                    Some(lamp_msgs::ActionReason::Io),
+                    pai_msgs::ActionOutcome::Failed,
+                    Some(pai_msgs::ActionReason::Io),
                 );
             } else {
                 observed.finish_as(
-                    lamp_msgs::ActionOutcome::Refused,
-                    Some(lamp_msgs::ActionReason::Busy),
+                    pai_msgs::ActionOutcome::Refused,
+                    Some(pai_msgs::ActionReason::Busy),
                 );
             }
             continue;
@@ -3582,7 +3582,7 @@ impl Watch {
     fn refresh(&mut self) {
         match self {
             Self::Unplug(unplug) => unplug.refresh(),
-            Self::Alone(alone) => alone.refresh(lamp_ipc::monotonic_us()),
+            Self::Alone(alone) => alone.refresh(pai_ipc::monotonic_us()),
         }
     }
 }
@@ -3623,7 +3623,7 @@ fn prepare(
             request.words = Words::Sound(recordings.samples(name)?);
         }
         Words::Cached(text) => {
-            request.line.said = Some((text.clone(), lamp_msgs::LineSource::Cached));
+            request.line.said = Some((text.clone(), pai_msgs::LineSource::Cached));
             request.words = Words::Sound(recordings.cached(text)?);
         }
         Words::Exact(text) => {
@@ -3632,7 +3632,7 @@ fn prepare(
                 tts_cache::Played::Whole(samples) => (samples, None),
                 tts_cache::Played::Pieces(pieces) => (Vec::new(), Some(pieces)),
             };
-            request.line.said = Some((said.to_owned(), lamp_msgs::LineSource::Exact));
+            request.line.said = Some((said.to_owned(), pai_msgs::LineSource::Exact));
             request.words = Words::ExactSound {
                 samples,
                 text: crate::language::is_fixed(text).then(|| said.to_owned()),
@@ -3714,7 +3714,7 @@ fn serve_client(
                 Outcome::Refused(crate::speaker_stream::NOT_TAKEN.into())
             }
             Ok(request) => {
-                let read_at_us = lamp_ipc::monotonic_us();
+                let read_at_us = pai_ipc::monotonic_us();
                 let expires_at_us = request.expires_at_us(read_at_us);
                 let mut monitor = match Watch::for_request(&request, owner_seen_alone, read_at_us) {
                     Ok(monitor) => monitor,
@@ -4074,7 +4074,7 @@ fn serve_listen(
 
 /// The recordings an ask may name (#1959): each is one line recorded at
 /// build time in the lamp's own voice, a failure notice of the same name
-/// (`lamp_audio::notice::NoticeKind`, `docs/failure-notices.md`).
+/// (`pai_audio::notice::NoticeKind`, `docs/failure-notices.md`).
 pub const RECORDINGS: &[&str] = &["wifi_lost", "wifi_recovering"];
 
 /// The recordings the voice loaded at start, by name: their samples, or
@@ -5132,15 +5132,15 @@ mod tests {
         // English: today's line and today's file.
         let english = held(cache(None, "en"));
         assert_eq!(
-            english.cached(lamp_msgs::GOING_TO_SLEEP).unwrap(),
-            sound(lamp_msgs::GOING_TO_SLEEP)
+            english.cached(pai_msgs::GOING_TO_SLEEP).unwrap(),
+            sound(pai_msgs::GOING_TO_SLEEP)
         );
         assert_eq!(english.samples("wifi_lost").unwrap(), vec![9_i16; 2_400]);
         // Vietnamese not kept yet: the English line, the English file.
         let vietnamese = held(cache(Some(Language::Vietnamese), "vi"));
         assert_eq!(
-            vietnamese.cached(lamp_msgs::GOING_TO_SLEEP).unwrap(),
-            sound(lamp_msgs::GOING_TO_SLEEP)
+            vietnamese.cached(pai_msgs::GOING_TO_SLEEP).unwrap(),
+            sound(pai_msgs::GOING_TO_SLEEP)
         );
         assert_eq!(vietnamese.samples("wifi_lost").unwrap(), vec![9_i16; 2_400]);
         // Kept: its own words.
@@ -5149,8 +5149,8 @@ mod tests {
         let vietnamese = held(warmed);
         let vi = |english| Language::Vietnamese.fixed(english).unwrap();
         assert_eq!(
-            vietnamese.cached(lamp_msgs::GOING_TO_SLEEP).unwrap(),
-            sound(vi(lamp_msgs::GOING_TO_SLEEP))
+            vietnamese.cached(pai_msgs::GOING_TO_SLEEP).unwrap(),
+            sound(vi(pai_msgs::GOING_TO_SLEEP))
         );
         assert_eq!(
             vietnamese.samples("wifi_lost").unwrap(),
@@ -5367,7 +5367,7 @@ mod tests {
         let mut says = Says::serve(&path, None, &dir, held).unwrap();
         let line = format!(
             "{}\n",
-            json!({"skill": "shutdown", "text": lamp_msgs::GOING_TO_SLEEP, "cache": true,
+            json!({"skill": "shutdown", "text": pai_msgs::GOING_TO_SLEEP, "cache": true,
                 "priority": 9, "expires_in_ms": 10_000})
         );
         let client = {
@@ -5911,7 +5911,7 @@ mod tests {
         client
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
-        let deadline = lamp_ipc::monotonic_us().saturating_sub(1);
+        let deadline = pai_ipc::monotonic_us().saturating_sub(1);
         assert!(deadline > 0);
         writeln!(
             client,
@@ -5923,7 +5923,7 @@ mod tests {
         let (send, received) = mpsc::channel();
         let server = thread::spawn(move || {
             let observed =
-                observe::Client::new(&lamp_ipc::actions_done::Reporter::default(), &server);
+                observe::Client::new(&pai_ipc::actions_done::Reporter::default(), &server);
             serve_client(
                 server,
                 &send,
@@ -5942,7 +5942,7 @@ mod tests {
         assert!(matches!(one.request.words, Words::Sound(_)));
         let (mut says, ask) = Says::by_hand();
         ask.send(one).unwrap();
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         says.poll(now);
         assert_eq!(says.waiting(), 0);
         assert!(says.take_sound(now).is_none());
@@ -6081,7 +6081,7 @@ mod tests {
     /// lamp thinking and then speaking its answer, resting at 100 s, the
     /// last turn.
     fn talk_ended_at_100() -> (Talk, u64) {
-        use lamp_msgs::Voice;
+        use pai_msgs::Voice;
         let mut talk = Talk::default();
         for (state, at) in [
             (Voice::Listening, 90 * S),
@@ -6104,7 +6104,7 @@ mod tests {
     /// that takes the lamp straight from a person's talk ends it.
     #[test]
     fn a_talk_holds_while_it_is_open_and_a_minute_after_it_ends() {
-        use lamp_msgs::Voice;
+        use pai_msgs::Voice;
         assert_eq!(HOLD_AFTER_TALK_US, 60 * S);
         let mut talk = Talk::default();
         assert!(!talk.open() && !talk.holds(0) && talk.held_until_us().is_none());
@@ -6166,7 +6166,7 @@ mod tests {
     /// switch, never held for a talk: one held line never holds the next.
     #[test]
     fn a_skills_worded_say_holds_no_say_after_it() {
-        use lamp_msgs::Voice;
+        use pai_msgs::Voice;
         let (mut says, ask) = Says::by_hand();
         let (first, first_answered) = asked("posture", NORMAL_PRIORITY, 600 * S);
         ask.send(first).unwrap();
@@ -6216,7 +6216,7 @@ mod tests {
         let (note, answered) = asked("stuffy-air", NORMAL_PRIORITY, 600 * S);
         ask.send(note).unwrap();
         let (mut talk, last_turn) = (Talk::default(), 100 * S);
-        talk.voice(lamp_msgs::Voice::Listening, true, 91 * S);
+        talk.voice(pai_msgs::Voice::Listening, true, 91 * S);
         assert_eq!(pass(&mut says, &talk, true, 0, 95 * S), None, "open");
         let (talk, _) = talk_ended_at_100();
         for now in [101 * S, 115 * S, 130 * S, 145 * S, 159 * S, 160 * S - 1] {
@@ -6265,7 +6265,7 @@ mod tests {
     /// unanswered, resting at 140 s) starts the minute again from its end.
     #[test]
     fn a_new_talk_inside_the_minute_starts_it_again() {
-        use lamp_msgs::Voice;
+        use pai_msgs::Voice;
         let (mut says, ask) = Says::by_hand();
         let (note, _answered) = asked("posture", NORMAL_PRIORITY, 600 * S);
         ask.send(note).unwrap();
@@ -6365,7 +6365,7 @@ mod tests {
     /// not begun within the minute after the talk, begun once it is over.
     #[test]
     fn the_first_stands_line_is_held_by_a_talk_by_design_and_said_after() {
-        use lamp_body::first_stand::{GOING, SAY_EXPIRES_MS, SKILL};
+        use pai_body::first_stand::{GOING, SAY_EXPIRES_MS, SKILL};
         let line = json!({"skill": SKILL, "text": GOING, "priority": 5,
             "expires_in_ms": SAY_EXPIRES_MS});
         let request = parse_from(&line.to_string(), Caller::Other).unwrap();
@@ -6464,7 +6464,7 @@ mod tests {
     }
 
     /// lamp-skills' life for a say whose skill names no `expires`
-    /// (`lamp_skills::SAY_EXPIRES_MS`), Stuffy air's.
+    /// (`pai_skills::SAY_EXPIRES_MS`), Stuffy air's.
     const SKILLS_LIFE_MS: u64 = 30_000;
 
     /// A skill's note at priority 5 as lamp-skills asks for it through the
@@ -6556,7 +6556,7 @@ mod tests {
     /// after it was asked with a life of 30 s.
     #[test]
     fn a_say_asked_in_a_long_talk_keeps_its_life_and_is_begun_after_it() {
-        use lamp_msgs::Voice;
+        use pai_msgs::Voice;
         let mut talk = Talk::default();
         talk.voice(Voice::Listening, true, 10 * S);
         let (mut says, ask) = Says::by_hand();
@@ -6610,7 +6610,7 @@ mod tests {
     /// held once, though held twice, and then expired.
     #[test]
     fn a_say_the_hold_lets_go_expires_once_the_life_it_had_left_runs_out() {
-        use lamp_msgs::Voice;
+        use pai_msgs::Voice;
         let (mut talk, _) = talk_ended_at_100();
         let (mut says, ask) = Says::by_hand();
         let (line, answered) = skills_ask("stuffy-air", SKILLS_LIFE_MS, 105 * S);
@@ -6660,7 +6660,7 @@ mod tests {
     /// time held, but never past that hour either.
     #[test]
     fn a_held_say_expires_an_hour_after_it_was_asked_however_long_the_talk() {
-        use lamp_msgs::Voice;
+        use pai_msgs::Voice;
         const HOUR: u64 = LONGEST_EXPIRY_MS * 1_000;
         let mut talk = Talk::default();
         talk.voice(Voice::Listening, true, 10 * S);
@@ -7051,7 +7051,7 @@ mod tests {
     /// so a change there that drops its short `expires` fails here.
     #[test]
     fn a_pets_line_is_said_at_once_or_dropped_never_late() {
-        let toml = include_str!("../../../skills/head-pat/skill.toml");
+        let toml = include_str!("../../../../skills/head-pat/skill.toml");
         assert!(toml.contains("priority = 8, expires = \"3s\""), "{toml}");
         let line =
             r#"{"skill":"head-pat","text":"Mm, that's nice.","priority":8,"expires_in_ms":3000}"#;
@@ -7512,7 +7512,7 @@ mod tests {
             };
             // The lamp's own turn ends as the ask comes in.
             let last_turn_us = loop {
-                let now = lamp_ipc::monotonic_us();
+                let now = pai_ipc::monotonic_us();
                 says.poll(now);
                 if says.quiet_needed_us().is_some() {
                     break now;
@@ -7620,7 +7620,7 @@ mod tests {
             })
         };
         thread::sleep(Duration::from_millis(200));
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         says.poll(now);
         assert!(says.take(now).is_none());
         assert_eq!(client.join().unwrap(), "{\"outcome\":\"expired\"}\n");
@@ -8278,18 +8278,18 @@ mod tests {
             .unwrap_or_else(|e| e.into_inner());
         let root = std::path::PathBuf::from(format!("/tmp/lvsay-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut worker = bus
-            .subscribe(lamp_msgs::app_fact::AppSaid::TOPIC, "test")
+            .subscribe(pai_msgs::app_fact::AppSaid::TOPIC, "test")
             .unwrap();
         crate::app_context::set_out_for_test(Some(root.clone()));
         crate::app_context::set_on_for_test(true);
         crate::app_context::set_private(false);
         crate::app_context::clear_all();
-        let heard = |worker: &mut lamp_bus::Subscriber| {
+        let heard = |worker: &mut pai_bus::Subscriber| {
             let mut heard = Vec::new();
             while let Ok(Some(message)) = worker.recv(std::time::Duration::from_millis(300)) {
-                heard.push(message.parse::<lamp_msgs::app_fact::AppSaid>().unwrap());
+                heard.push(message.parse::<pai_msgs::app_fact::AppSaid>().unwrap());
             }
             heard
         };
@@ -8313,7 +8313,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(
             sent,
-            [lamp_msgs::app_fact::AppSaid {
+            [pai_msgs::app_fact::AppSaid {
                 app: "gym-coach".into(),
                 name: "Gym Coach".into(),
                 words: "Trained before?".into(),
@@ -8440,7 +8440,7 @@ mod tests {
     /// who had it said, for `voice/line`.
     #[test]
     fn a_line_taken_to_play_says_what_it_was_and_who_had_it_said() {
-        use lamp_msgs::{LineBy, LineSource, SaidLine};
+        use pai_msgs::{LineBy, LineSource, SaidLine};
         let said = |skill: &str, by: Option<&str>, text: &str, source| {
             let (mut says, _answered) =
                 Says::exact_said_for_test(skill, by, text, source, vec![1; 8]);
@@ -9023,7 +9023,7 @@ mod tests {
     fn pass_until(says: &mut Says, now: &SoundNow, mut done: impl FnMut(Option<Admitted>) -> bool) {
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(3) {
-            let at_us = lamp_ipc::monotonic_us();
+            let at_us = pai_ipc::monotonic_us();
             says.poll(at_us);
             let admitted = says.admit_stream(now, at_us);
             if done(admitted) {
@@ -9041,12 +9041,12 @@ mod tests {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (bus, bus_dir) = {
             let dir = socket_dir("stream-bus");
-            (lamp_bus::Bus::new(dir.join("bus")).unwrap(), dir)
+            (pai_bus::Bus::new(dir.join("bus")).unwrap(), dir)
         };
         let mut computers = bus
             .publisher_declared(
-                lamp_msgs::Audio::SPEAKER_TOPIC,
-                &lamp_msgs::Audio::declaration(),
+                pai_msgs::Audio::SPEAKER_TOPIC,
+                &pai_msgs::Audio::declaration(),
                 "control",
             )
             .unwrap();
@@ -9090,16 +9090,16 @@ mod tests {
         // the prefill, each chunk 240 samples.
         assert!(!feed.ready(), "nothing is held yet");
         for sequence in 1..=3 {
-            let block = lamp_msgs::Audio {
+            let block = pai_msgs::Audio {
                 sample_rate: 24_000,
                 channels: 1,
-                sample_format: lamp_msgs::Audio::S16LE.to_owned(),
+                sample_format: pai_msgs::Audio::S16LE.to_owned(),
                 sequence,
             }
             .block(&vec![3u8; 2_400])
             .unwrap();
             computers
-                .publish_bytes(lamp_ipc::monotonic_us(), lamp_msgs::Audio::ENCODING, &block)
+                .publish_bytes(pai_ipc::monotonic_us(), pai_msgs::Audio::ENCODING, &block)
                 .unwrap();
         }
         let started = Instant::now();

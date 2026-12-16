@@ -3,13 +3,13 @@
 //! and the legacy one. Nothing is left for the person or their rules scope,
 //! nobody else's is touched, the narrow socket takes that one request and
 //! nothing else, and a removal that was done is told on `memory/forgot`.
-use lamp_memory::{
+use pai_memory::{
     Options, Server, Store,
     days::{DATABASE, Days},
     forgot::ForgotOut,
     server::Memory,
 };
-use lamp_msgs::MemoryForgot;
+use pai_msgs::MemoryForgot;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::{
@@ -56,7 +56,7 @@ impl Scratch {
         Options {
             dir: self.path("store"),
             keep_days: 30,
-            local: lamp_memory::store::LocalTime::Offset(0),
+            local: pai_memory::store::LocalTime::Offset(0),
         }
     }
 }
@@ -92,7 +92,7 @@ fn own_group() -> Option<(String, u32)> {
 struct Lamp {
     socket: PathBuf,
     narrow: PathBuf,
-    stopper: lamp_memory::server::Stopper,
+    stopper: pai_memory::server::Stopper,
     serving: Option<JoinHandle<()>>,
 }
 
@@ -217,7 +217,7 @@ fn nothing_for(lamp: &Lamp, person: &str, word: &str, days: bool) {
     assert!(!seen.to_string().contains(word), "{seen}");
 }
 
-fn told(subscriber: &mut lamp_bus::Subscriber, wait: Duration) -> Option<MemoryForgot> {
+fn told(subscriber: &mut pai_bus::Subscriber, wait: Duration) -> Option<MemoryForgot> {
     subscriber
         .recv(wait)
         .unwrap()
@@ -228,7 +228,7 @@ fn removes_one_person_entirely(days: bool) {
     let scratch = Scratch::new(if days { "d" } else { "l" });
     let root = scratch.path("b");
     fs::create_dir_all(&root).unwrap();
-    let mut bus = lamp_bus::Bus::new(&root)
+    let mut bus = pai_bus::Bus::new(&root)
         .unwrap()
         .subscribe_typed(MemoryForgot::TOPIC, "t", MemoryForgot::TYPE)
         .unwrap();
@@ -498,13 +498,13 @@ fn forget_calls_report_only_numbers_once_per_answer() {
     let scratch = Scratch::new("calls");
     let root = scratch.path("b");
     fs::create_dir_all(&root).unwrap();
-    let mut calls = lamp_bus::Bus::new(&root)
+    let mut calls = pai_bus::Bus::new(&root)
         .unwrap()
         .subscribe_typed("memory/forget_calls", "t", "lamp_msgs/ServiceCall")
         .unwrap();
     let lamp = Lamp::start(&scratch, Days::open(scratch.options(), NOON).unwrap());
     let _ = lamp.ask(json!({"op":"unknown"}));
-    let before = lamp_ipc::monotonic_us();
+    let before = pai_ipc::monotonic_us();
     let mut client = BufReader::new(UnixStream::connect(&lamp.narrow).unwrap());
     client
         .get_mut()
@@ -530,7 +530,7 @@ fn forget_calls_report_only_numbers_once_per_answer() {
         let value = event.parse::<Value>().unwrap();
         let start = value["started_us"].as_u64().unwrap();
         let elapsed = value["duration_us"].as_u64().unwrap();
-        assert!(start >= before && start + elapsed <= lamp_ipc::monotonic_us());
+        assert!(start >= before && start + elapsed <= pai_ipc::monotonic_us());
         assert_eq!(
             value,
             json!({"started_us":start, "duration_us":elapsed, "result":result})

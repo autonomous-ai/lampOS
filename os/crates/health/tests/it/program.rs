@@ -4,9 +4,9 @@
 //! a person would run it, for what it prints and the status it ends with.
 use crate::tree;
 
-use lamp_bus::{Bus, Kind, Notice, Publisher};
-use lamp_health::show;
-use lamp_msgs::{BoardState, Diagnostic, Health, HealthItem, Level};
+use pai_bus::{Bus, Kind, Notice, Publisher};
+use pai_health::show;
+use pai_msgs::{BoardState, Diagnostic, Health, HealthItem, Level};
 use serde_json::{Value, json};
 use std::{
     fs,

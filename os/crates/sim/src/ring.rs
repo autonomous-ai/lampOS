@@ -2,8 +2,8 @@
 //! `light/request`, and the camera's and microphone's marks it must show
 //! (`light/mark`) and say it showed (`light/mark_drawn`). The 32 pixels are
 //! kept for a viewer. No SPI, no timing of a real WS2812 chain.
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{
     Light, LightPattern, LightRequest, MarkKind, PatternKind, Priority, RingMark, RingMarkDrawn,
 };
 use serde_json::{Value, json};
@@ -148,7 +148,7 @@ impl Ring {
 
     /// One look: take what came, draw, say it. Never waits long.
     pub fn step(&mut self, clock_id: &str) -> io::Result<()> {
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         // The newest wall-clock stamp of a person's light read in this look: a request sent at or before it is the older wish.
         let mut person_in_look: Option<u64> = None;
         while let Some(message) = self.commands.recv(Duration::from_millis(1))? {
@@ -364,7 +364,7 @@ fn moving(light: &Light, pattern: LightPattern, age_us: u64) -> [[u8; 3]; PIXELS
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{Claim, Priority};
+    use pai_msgs::{Claim, Priority};
 
     fn light(colour: &str, level: u8) -> Light {
         Light {
@@ -469,7 +469,7 @@ mod tests {
     }
 
     /// A ring on a bus of its own, asked by a test.
-    fn asked(name: &str) -> (Ring, lamp_bus::Publisher, String, std::path::PathBuf) {
+    fn asked(name: &str) -> (Ring, pai_bus::Publisher, String, std::path::PathBuf) {
         let root = crate::test_root().join(format!("lsm-ring-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
@@ -491,7 +491,7 @@ mod tests {
                 source: "skill:test".to_owned(),
                 priority: Priority::Skill,
                 clock_id: clock.to_owned(),
-                until_us: lamp_ipc::monotonic_us() + until_ms * 1_000,
+                until_us: pai_ipc::monotonic_us() + until_ms * 1_000,
             },
             light,
             pattern,
@@ -513,7 +513,7 @@ mod tests {
         let mut said = bus
             .subscribe_typed(RingMarkDrawn::TOPIC, "test", RingMarkDrawn::TYPE)
             .unwrap();
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         for source in ["bridge:camera", "control:c_1"] {
             let mark = RingMark {
                 claim: Claim {
@@ -619,8 +619,8 @@ mod tests {
         name: &str,
     ) -> (
         Ring,
-        lamp_bus::Publisher,
-        lamp_bus::Publisher,
+        pai_bus::Publisher,
+        pai_bus::Publisher,
         String,
         std::path::PathBuf,
     ) {

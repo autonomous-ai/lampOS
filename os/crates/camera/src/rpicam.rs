@@ -5,7 +5,7 @@ use crate::{
     CaptureConfig, CaptureId, FRAME_SILENCE_DEADLINE_US, NegotiatedMode, OperationBudget,
     PixelFormat, PortError, PortFrame, PortIo, SourceId, jpeg::mjpeg_size,
 };
-use lamp_ipc::monotonic_us;
+use pai_ipc::monotonic_us;
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use std::{
     io::{self, Read},
@@ -290,7 +290,7 @@ impl PortIo for RpicamPort {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_turn_owner::{BootId, MonoTime};
+    use pai_turn_owner::{BootId, MonoTime};
     use std::{num::NonZeroU64, path::Path};
 
     fn budget(us: u64) -> OperationBudget {
@@ -322,8 +322,10 @@ mod tests {
     fn replay(script: &str) -> RpicamPort {
         let mut port = RpicamPort::new(config().source);
         let mut cmd = Command::new("/bin/sh");
-        cmd.current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dev/python/tests/jpeg"))
-            .args(["-c", script]);
+        cmd.current_dir(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../dev/python/tests/jpeg"),
+        )
+        .args(["-c", script]);
         port.replay = Some(cmd);
         port
     }
@@ -394,7 +396,7 @@ mod tests {
                 assert_eq!(frame.driver_sequence, 2);
                 assert_eq!(
                     &dst[..frame.bytes_used],
-                    include_bytes!("../../../dev/python/tests/jpeg/restarts-320x240-420.jpg")
+                    include_bytes!("../../../../dev/python/tests/jpeg/restarts-320x240-420.jpg")
                 );
                 break;
             }
@@ -423,7 +425,9 @@ mod tests {
                     assert_eq!(frame.timestamp, None);
                     assert_eq!(
                         &dst[..frame.bytes_used],
-                        include_bytes!("../../../dev/python/tests/jpeg/restarts-320x240-420.jpg")
+                        include_bytes!(
+                            "../../../../dev/python/tests/jpeg/restarts-320x240-420.jpg"
+                        )
                     );
                     count += 1;
                     dst.fill(9);

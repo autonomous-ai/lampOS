@@ -14,7 +14,7 @@ use crate::{
     faces::{self, Faces},
     service::Conditions,
 };
-use lamp_msgs::HeatLevel;
+use pai_msgs::HeatLevel;
 use serde_json::Value;
 use std::{
     io::Write,

@@ -1,4 +1,4 @@
-//! The board's heat (#7879, `board/heat`, `lamp_msgs::BoardHeat`, said by
+//! The board's heat (#7879, `board/heat`, `pai_msgs::BoardHeat`, said by
 //! lamp-health) and the pace it sets for the work nobody waits for here:
 //! activity's bursts and posture's frames.
 //!
@@ -14,8 +14,8 @@
 //!   ([`crate::activity::SPACING_US`]), a burst under way (it finishes),
 //!   the opt-in read every 2 s and every gate closing (a stop, a forget,
 //!   the privacy, sleep), so no yes or stop is ever missed.
-use lamp_bus::{Bus, Message};
-use lamp_msgs::{BoardHeat, HeatLevel};
+use pai_bus::{Bus, Message};
+use pai_msgs::{BoardHeat, HeatLevel};
 use std::time::{Duration, Instant};
 
 pub const TOPIC: &str = BoardHeat::TOPIC;
@@ -119,7 +119,7 @@ impl HeatIn {
         let now = Instant::now();
         if self.looked.is_none_or(|at| now - at >= LOOK_EVERY) {
             self.looked = Some(now);
-            let now_us = lamp_bus::monotonic_us();
+            let now_us = pai_bus::monotonic_us();
             self.level = self
                 .bus
                 .latest(TOPIC)

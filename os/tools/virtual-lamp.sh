@@ -5,7 +5,7 @@
 #
 # What it does:
 #   1. Takes the lamp's parts (lamp-sim, lamp-body, lamp-control, lamp-skills) from the cache, `~/.cache/lampos-virtual/bin/<key>`, where the key
-#      is the commit of this checkout's `os/crates` and its lock file: unchanged code is never built twice.
+#      is a digest of the workspace, bundled skills, developer kit and models: unchanged code is never built twice.
 #   2. If they are not there, builds them ONCE, in a checkout of its own (`~/.cache/lampos-virtual/src`), so changing the branch of your
 #      own checkout while it builds cannot break it. The first build takes about 25 minutes on 4 jobs (lamp-control pulls in the voice
 #      crate); later starts take seconds. Rust comes from rustup (https://rustup.rs): the pinned toolchain installs itself.
@@ -41,6 +41,10 @@ if [ -z "$bin" ]; then
     { echo "virtual-lamp: cannot read the build's inputs from git (is this a checkout of the lamp's repository?)" >&2; exit 2; }
   tree="$(git -C "$here" rev-parse --verify "${commit}:${prefix%/}" 2>/dev/null || git -C "$here" rev-parse --verify "${commit}^{tree}" 2>/dev/null)" ||
     { echo "virtual-lamp: cannot read the build's inputs from git (is this a checkout of the lamp's repository?)" >&2; exit 2; }
+  if [ -n "$prefix" ]; then
+    bundled=$(git -C "$here" ls-tree --full-tree "$commit" -- skills dev models) || exit 2
+    tree=$(printf '%s\n' "$tree" "$bundled" | git hash-object --stdin) || exit 2
+  fi
   key="$(printf '%s' "$tree" | cut -c1-24)"
   if [ -n "${LAMPOS_VIRTUAL_PRINT_KEY:-}" ]; then   # (for the tests: the key, and with "commit" the commit it was made from too)
     if [ "$LAMPOS_VIRTUAL_PRINT_KEY" = commit ]; then echo "$key $commit"; else echo "$key"; fi
@@ -56,7 +60,7 @@ if [ -z "$bin" ]; then
       src="$cache/src"
       if [ ! -d "$src/.git" ] && [ ! -f "$src/.git" ]; then git -C "$here" worktree add -q --detach "$src" "$commit"; else git -C "$src" checkout -q --detach "$commit"; fi
       root="$src"; [ -d "$src/os" ] && root="$src/os"
-      (cd "$root" && CARGO_TARGET_DIR="$cache/target" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_DEBUG=0 cargo build -q --release -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills)
+      (cd "$root" && CARGO_TARGET_DIR="$cache/target" CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_PROFILE_RELEASE_DEBUG=0 cargo build -q --release -p pai-sim -p pai-body -p pai-control -p pai-skills)
       mkdir -p "$bin"
       for part in lamp-sim lamp-body lamp-control lamp-skills; do cp "$cache/target/release/$part" "$bin/$part.new" && mv "$bin/$part.new" "$bin/$part"; done
       # The build folder is the big part (gigabytes); the four binaries are all that is kept.

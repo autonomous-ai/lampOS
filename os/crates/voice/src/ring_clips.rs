@@ -79,16 +79,16 @@ pub const SIDECAR_MOST_BYTES: u64 = 256;
 
 /// The most the folder holds (the first builder's bound on #8708): a clip
 /// and its sidecar for each of Schedule's
-/// [`lamp_schedule::engine::MAX_ITEMS`] (128) items at most, each clip at
+/// [`pai_schedule::engine::MAX_ITEMS`] (128) items at most, each clip at
 /// its largest. A reminder's text is at most 300 bytes
-/// ([`lamp_schedule::engine::MAX_TEXT_BYTES`]), and at the speech's pace
+/// ([`pai_schedule::engine::MAX_TEXT_BYTES`]), and at the speech's pace
 /// (about 15 characters a second, [`crate::say::tts_cache::RENDER_MORE_CHARS`]
 /// in 2 s) 300 characters and the prefix reach the 20 s cap, so the cap is
 /// the real worst case: 128 × (960,044 + 256) = 122,918,400 bytes, about
 /// 123 MB. At 16 kHz it would be about 82 MB; the speech service renders at
 /// 24 kHz. Past it nothing more is rendered, and the journal says so once.
 pub const MOST_BYTES: u64 =
-    lamp_schedule::engine::MAX_ITEMS as u64 * (CLIP_MOST_BYTES + SIDECAR_MOST_BYTES);
+    pai_schedule::engine::MAX_ITEMS as u64 * (CLIP_MOST_BYTES + SIDECAR_MOST_BYTES);
 
 /// What a reminder rings with offline, in the owner's language: the
 /// offline ring's reminder line ([`ring_words`], "You have a reminder.")

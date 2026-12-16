@@ -20,7 +20,7 @@ set -euo pipefail
 out=$1
 triple=${LAMP_TASKS_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}
 RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static" \
-  cargo build --locked --release -p lamp-tasks --bin lamp-tasks \
+  cargo build --locked --release -p pai-tasks --bin lamp-tasks \
   --target "$triple" --target-dir target/lamp-tasks-static
 bin=target/lamp-tasks-static/$triple/release/lamp-tasks
 headers=$(readelf -l "$bin") || { echo "readelf could not read $bin" >&2; exit 1; }

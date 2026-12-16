@@ -1,4 +1,4 @@
-use lamp_ipc::camera_authority::{HoldWitness, ReceiveGrant, Ticket, Token};
+use pai_ipc::camera_authority::{HoldWitness, ReceiveGrant, Ticket, Token};
 use rustix::io::Errno;
 use rustix::net::{
     AddressFamily, RecvFlags, SendAncillaryBuffer, SendAncillaryMessage, SendFlags, SocketType,
@@ -41,7 +41,7 @@ fn finish(receiver: &mut ReceiveGrant, control: &UnixStream) -> io::Result<Ticke
         let left = until
             .checked_duration_since(Instant::now())
             .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "fixture receiver timeout"))?;
-        if !lamp_ipc::readable(control, left)? {
+        if !pai_ipc::readable(control, left)? {
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 "fixture not readable",
@@ -266,7 +266,7 @@ fn missing_extra_and_truncated_rights_refuse_without_leaking_descriptors() {
         drop(observer);
         let mut data = [0u8; 49];
         let mut storage = [MaybeUninit::uninit();
-            rustix::cmsg_space!(ScmRights(lamp_ipc::camera_authority::CONTROL_FD_CAPACITY))];
+            rustix::cmsg_space!(ScmRights(pai_ipc::camera_authority::CONTROL_FD_CAPACITY))];
         let mut ancillary = RecvAncillaryBuffer::new(&mut storage);
         let flags = RecvFlags::DONTWAIT;
         #[cfg(target_os = "linux")]
@@ -558,7 +558,7 @@ fn full_control_recovers_one_grant_after_exact_drain_without_renewing_deadline()
     );
     let mut flag_bytes = [0; 48];
     let mut flag_storage = [MaybeUninit::uninit();
-        rustix::cmsg_space!(ScmRights(lamp_ipc::camera_authority::CONTROL_FD_CAPACITY))];
+        rustix::cmsg_space!(ScmRights(pai_ipc::camera_authority::CONTROL_FD_CAPACITY))];
     let mut ancillary = RecvAncillaryBuffer::new(&mut flag_storage);
     assert_eq!(
         recvmsg(
@@ -644,7 +644,7 @@ fn full_control_recovers_one_grant_after_exact_drain_without_renewing_deadline()
     // the exact filler. Safe ancillary ownership also cleans unexpected rights
     // if this assertion fails; no raw/global descriptor inspection.
     let mut empty_storage = [MaybeUninit::uninit();
-        rustix::cmsg_space!(ScmRights(lamp_ipc::camera_authority::CONTROL_FD_CAPACITY))];
+        rustix::cmsg_space!(ScmRights(pai_ipc::camera_authority::CONTROL_FD_CAPACITY))];
     let mut empty = RecvAncillaryBuffer::new(&mut empty_storage);
     assert!(matches!(
         recvmsg(

@@ -1,6 +1,12 @@
 # The build context is the repository root; only the lamp's workspace, the SDK and the rigged CAD go in.
 *
 !os/
+!skills/
+!dev/
+!models/policy/local-weights.json
+dev/**/node_modules
+dev/**/__pycache__
+dev/**/.venv
 !robots/lamp/hardware/cad/glb/lamp.glb
 os/target
 os/fixtures

@@ -1,6 +1,6 @@
 //! Synthetic trace regression: playback retirement is not whole-turn completion.
 use crate::common;
-use lamp_voice_eval::{
+use pai_voice_eval::{
     evaluate::{self, AnswerOutcome, Outcome},
     import::{ImportOptions, import_trace},
     plan::LoadedPlan,
@@ -42,7 +42,7 @@ fn score_with_identity(body: Vec<Value>, identified: bool) -> evaluate::AttemptS
     )
     .unwrap();
     let run = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&run).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&run).unwrap();
     let record = import_trace(
         &plan,
         &catalog,
@@ -243,7 +243,7 @@ fn recognized_lifecycle_records_cannot_disappear_when_identity_or_time_is_missin
             }
             let result = score(vec![broken.clone(), completed(9_000_000)]);
             assert_eq!(result.outcome, Outcome::Invalid, "silently lost {broken}");
-            let summary = lamp_voice_eval::report::summarize(&[&result]);
+            let summary = pai_voice_eval::report::summarize(&[&result]);
             assert_eq!(summary.invalid_excluded, 1);
             assert_eq!(summary.complete_answers.count, 0);
             assert_eq!(summary.complete_playbacks.count, 0);

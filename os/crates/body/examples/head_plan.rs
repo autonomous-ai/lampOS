@@ -1,5 +1,5 @@
 //! Offline-only preflight. It has no serial open or worker-spawn path.
-use lamp_body::runtime::{
+use pai_body::runtime::{
     config::{Config, bounded_path},
     qualification::HeadPlan,
 };

@@ -1,12 +1,12 @@
 //! Real Actions socket with private storage, bus and deterministic cap clocks.
-use lamp_actions::{
+use pai_actions::{
     Executive, caps,
     caps_service::{Config, Moment, Service},
     light::Light,
     server::{self, CALL_SOCKET, CATALOG_FILE, READY_FILE},
     sound::{Mixer, Volume},
 };
-use lamp_msgs::OutputCaps;
+use pai_msgs::OutputCaps;
 use serde_json::{Value, json};
 use std::{
     io::{self, BufRead, BufReader, Write},
@@ -44,10 +44,10 @@ impl Light for NoLight {
     fn there(&mut self) -> bool {
         false
     }
-    fn shown(&mut self) -> Option<lamp_msgs::Light> {
+    fn shown(&mut self) -> Option<pai_msgs::Light> {
         None
     }
-    fn ask(&mut self, _: &lamp_msgs::Light) -> bool {
+    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
         panic!("no light is configured")
     }
 }
@@ -186,7 +186,7 @@ fn socket_restores_before_ready_and_release_keeps_the_persons_newer_volume() {
     let mut running = Running::new(true, true, false);
     wait(|| running.ready());
     assert_eq!(running.raw.load(Ordering::SeqCst), 40);
-    let bus = lamp_bus::Bus::new(running.root.path().join("bus")).unwrap();
+    let bus = pai_bus::Bus::new(running.root.path().join("bus")).unwrap();
     let kept: OutputCaps = bus
         .latest(OutputCaps::TOPIC)
         .unwrap()
@@ -266,7 +266,7 @@ fn unavailable_hardware_removes_readiness_but_exact_state_can_be_recovered_on_th
 fn a_stop_request_cannot_hide_an_already_reported_storage_failure() {
     let mut running = Running::new(true, true, false);
     wait(|| running.ready());
-    let bus = lamp_bus::Bus::new(running.root.path().join("bus")).unwrap();
+    let bus = pai_bus::Bus::new(running.root.path().join("bus")).unwrap();
     let before = bus.latest(OutputCaps::TOPIC).unwrap().unwrap();
     let writes = running.writes.load(Ordering::SeqCst);
     running

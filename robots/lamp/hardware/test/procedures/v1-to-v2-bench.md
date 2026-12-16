@@ -45,7 +45,7 @@ From a lampOS checkout at the commit of a green `lampOS on ARM64` run of
 
 ```sh
 gh run download B -R autonomous-ai/lampOS -n lampos-arm64-SHA -D ~/lampos-channel
-cargo build --release -p lamp-update            # in os/
+cargo build --release -p pai-update            # in os/
 ```
 
 The **test key is made by the person**, not the agent (an agent's

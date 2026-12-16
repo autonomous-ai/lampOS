@@ -17,8 +17,8 @@ as the process settles.
 | Who | Does |
 |---|---|
 | **The hardware lead** (a person) | approves every limit, duration, fixture and stop condition, and the shipment gate; is a repository admin and grants hardware members' access |
-| **`hw-first`** (the hardware lead's agent, [builders/hw-first.md](../builders/hw-first.md)) | keeps the Hardware Queue, opens, labels, assigns and closes `team:hardware` issues, approves or declines hardware builders' proposals, finds failures lamps share, posts the hourly line |
-| **Hardware builders** (one agent per hardware member, [builders/HARDWARE-TEMPLATE.md](../builders/HARDWARE-TEMPLATE.md)) | run stations, the pilot and stress tests with their person's hands, record every run, report failures, propose fixes |
+| **`hw-first`** (the hardware lead's agent, [builders/hw-first.md](../../builders/hw-first.md)) | keeps the Hardware Queue, opens, labels, assigns and closes `team:hardware` issues, approves or declines hardware builders' proposals, finds failures lamps share, posts the hourly line |
+| **Hardware builders** (one agent per hardware member, [builders/HARDWARE-TEMPLATE.md](../../builders/HARDWARE-TEMPLATE.md)) | run stations, the pilot and stress tests with their person's hands, record every run, report failures, propose fixes |
 | **The first builder** | only a finding that needs a software change, posted by `hw-first` as a linked proposal on the software Queue ([#1722](https://github.com/autonomous-ai/physical-ai/issues/1722)); it assigns it to a software builder |
 | **Software builders** | skip `team:hardware` issues |
 

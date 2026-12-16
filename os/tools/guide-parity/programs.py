@@ -1,17 +1,17 @@
-"""The guide's programs (os/dev), one row each."""
+"""The guide's programs (dev), one row each."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
 
-DEV = Path(__file__).resolve().parents[2] / "dev"
+DEV = Path(__file__).resolve().parents[3] / "dev"
 
 
 @dataclass(frozen=True)
 class Program:
     id: str
-    path: str  # under os/dev: a .py file, a lesson (its first Python block) or a CLI page (its lm lines)
+    path: str  # under dev: a .py file, a lesson (its first Python block) or a CLI page (its lm lines)
     timeout: float = 30.0  # then it is ended, as Ctrl-C ends it
     scenario: str | None = None
     args: tuple[str, ...] = ()

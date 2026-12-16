@@ -1,10 +1,10 @@
 //! The speaker worker's sound put on the bus: `--speaker-device bus:speaker1`
 //! (`options::SpeakerDevice::BUS_SPEAKER1`), for a developer's computer beside `lamp-sim`, which
 //! plays what the voice says (the mirror of `bus_capture`'s `--microphone-device bus:mic1`). The
-//! speaker is the board's own `lamp_audio::pcm::Speaker`, with every privacy, ownership,
+//! speaker is the board's own `pai_audio::pcm::Speaker`, with every privacy, ownership,
 //! authority and underrun rule it has; only the queue below it is another, a
-//! [`lamp_audio::soft_pcm::SoftPcm`], and the sink it is given publishes each block it takes on
-//! `speaker1/play` ([`Audio::PLAY_TOPIC`]) as `lamp_msgs::Audio`: 24 kHz mono S16LE, one block a
+//! [`pai_audio::soft_pcm::SoftPcm`], and the sink it is given publishes each block it takes on
+//! `speaker1/play` ([`Audio::PLAY_TOPIC`]) as `pai_msgs::Audio`: 24 kHz mono S16LE, one block a
 //! write (up to 10 ms; a shorter one when the queue had room for only part of a write), the
 //! sequence rising by one a block. Off unless asked for and in no product unit.
 //!
@@ -13,13 +13,13 @@
 //! is counted (`Counts::refused`, said once and every hundredth) and is not waited on; its
 //! sequence is spent, so the reader sees the gap. `discard` (a cut, a privacy stop) empties the
 //! queue, but what was published is out: at most the queue's depth, 40 ms.
-use lamp_audio::{
+use pai_audio::{
     pcm::Speaker,
     soft_pcm::{self, SoftPcm},
 };
-use lamp_bus::Bus;
-use lamp_msgs::Audio;
-use lamp_turn_owner::BootId;
+use pai_bus::Bus;
+use pai_msgs::Audio;
+use pai_turn_owner::BootId;
 use std::{
     io,
     sync::{
@@ -46,7 +46,7 @@ pub struct Counts {
     pub refused: AtomicU64,
 }
 
-/// A sink for a [`SoftPcm`] that frames each block as `lamp_msgs::Audio` and hands the payload to
+/// A sink for a [`SoftPcm`] that frames each block as `pai_msgs::Audio` and hands the payload to
 /// `publish`. The sequence is spent on a block `publish` refuses.
 pub fn framing_sink(
     mut publish: impl FnMut(&[u8]) -> io::Result<()> + Send + 'static,
@@ -94,7 +94,7 @@ pub fn queue_on(bus: &Bus) -> io::Result<(SoftPcm, Arc<Counts>)> {
     let sink = framing_sink(
         move |payload| {
             publisher
-                .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, payload)
+                .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, payload)
                 .map(|_| ())
         },
         counts.clone(),
@@ -104,7 +104,7 @@ pub fn queue_on(bus: &Bus) -> io::Result<(SoftPcm, Arc<Counts>)> {
 
 /// The speaker, over the bus named by the environment (`LAMP_BUS_ROOT`, passed to the worker as to
 /// the capture worker), in the clock mode the worker uses.
-pub fn open(boot: BootId) -> lamp_audio::Result<Speaker> {
+pub fn open(boot: BootId) -> pai_audio::Result<Speaker> {
     let bus = Bus::from_environment()?;
     let (queue, _counts) = queue_on(&bus)?;
     Speaker::with_pcm(Box::new(queue), soft_pcm::FORMAT, boot, true)
@@ -119,7 +119,7 @@ mod tests {
     fn short_root() -> std::path::PathBuf {
         std::path::PathBuf::from("/tmp")
     }
-    use lamp_audio::pcm::PlaybackPcm;
+    use pai_audio::pcm::PlaybackPcm;
     use std::time::Instant;
 
     #[test]

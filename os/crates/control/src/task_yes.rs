@@ -6,7 +6,7 @@
 //! - **Kept in `--state-dir`** ([`FILE`], `/var/lib/lampos-control`, this
 //!   unit's own `StateDirectory=`, 0700, the file 0600): each yes is the
 //!   skill's name, the grants said back, the SHA-256 of its folder as it was
-//!   said back (`lamp_skills::task::folder_sha256`) and when it was given
+//!   said back (`pai_skills::task::folder_sha256`) and when it was given
 //!   ([`Yes`]). Every other part runs as `lampos` too, so what keeps them
 //!   from writing it by hand is each unit's: `lamp-skills` and the other
 //!   `ProtectSystem=strict` parts have no write path here, and `lamp-tasks`
@@ -49,7 +49,7 @@ pub const CHECK: &str = "task_yes_check";
 pub const FORGET: &str = "task_yes_forget";
 
 /// `lamp-voice`, where the system's manager puts it: the one peer that may
-/// record a yes (as `lamp_skills::package::VOICE_LINK`).
+/// record a yes (as `pai_skills::package::VOICE_LINK`).
 pub const VOICE: &str = "/lampos.slice/lampos-voice.slice/lamp-voice.service";
 
 /// What a record from any peer but the voice is told.
@@ -119,7 +119,7 @@ fn grants_ok(grants: &[String]) -> Result<(), String> {
         // The task grant that keeps a run's network (`LAMP_TASK_NET`): kept
         // in the yes as any grant, never one of this part's own, so never
         // in a token ([`KeptYes`]).
-        if grant == lamp_skills::task::NET_GRANT && lamp_skills::task::net_on() {
+        if grant == pai_skills::task::NET_GRANT && pai_skills::task::net_on() {
             if std::mem::replace(&mut net, true) {
                 return Err(format!("grants: {grant} is listed twice"));
             }
@@ -194,21 +194,21 @@ pub fn yes_for_token(state: &Path, name: &str, sha256: &str, grants: &[String]) 
     }
 }
 
-/// The lamp's skills, one folder per name (`lamp_tasks::skill_task::SKILLS`):
+/// The lamp's skills, one folder per name (`pai_tasks::skill_task::SKILLS`):
 /// where a skill's run is hashed at its mint, or, for a name not there, the
 /// pushed skills beside it ([`PUSHED_NAME`]); never another place.
 pub const SKILLS: &str = "/var/lib/lampOS/skills";
 /// The folder beside [`SKILLS`] the owner's own paired computer pushes
-/// skills into (`lamp_skills::PUSHED_DIR`, `/var/lib/lampOS/skills-dev`).
+/// skills into (`pai_skills::PUSHED_DIR`, `/var/lib/lampOS/skills-dev`).
 pub const PUSHED_NAME: &str = "skills-dev";
 
 /// The folder of the skill `name` (a plain name) a mint hashes: under
 /// `skills` when anything of that name is there (as lamp-skills, a pushed
 /// skill never takes the place of one of the lamp's), else the pushed
 /// skills' folder beside it. The one rule lamp-skills and lamp-tasks hold
-/// (`lamp_skills::task::lamp_has_skill_named`).
+/// (`pai_skills::task::lamp_has_skill_named`).
 fn folder_of(skills: &Path, name: &str) -> std::path::PathBuf {
-    if lamp_skills::task::lamp_has_skill_named(skills, name) {
+    if pai_skills::task::lamp_has_skill_named(skills, name) {
         return skills.join(name);
     }
     skills.with_file_name(PUSHED_NAME).join(name)
@@ -224,7 +224,7 @@ pub const CHANGED: &str =
 /// The owner's yes as the one-run token reads it (#6304, `runs::SkillYes`):
 /// at each mint lamp-control hashes the skill's folder in `skills`, or a
 /// pushed one's beside it ([`folder_of`]), itself
-/// (`lamp_skills::task::folder_sha256`, never through a link), reads the
+/// (`pai_skills::task::folder_sha256`, never through a link), reads the
 /// grants it declares now, and names them only if [`yes_for_token`] holds a
 /// yes in `state` for exactly that hash and those grants.
 pub struct KeptYes {
@@ -232,7 +232,7 @@ pub struct KeptYes {
     pub skills: std::path::PathBuf,
 }
 
-/// The reserved skill name for a live ask (`lamp_services::VOICE_ASK_SKILL`).
+/// The reserved skill name for a live ask (`pai_services::VOICE_ASK_SKILL`).
 pub const VOICE_ASK_SKILL: &str = "voice-ask";
 
 /// A live ask cannot receive a token for linked services.
@@ -291,7 +291,7 @@ impl KeptYes {
 
     /// `skill`'s fixed write, read from its folder ([`folder_of`]), with
     /// no task yes kept for it.
-    fn fixed_write_step(&self, skill: &str) -> Option<lamp_skills::service_write::WriteStep> {
+    fn fixed_write_step(&self, skill: &str) -> Option<pai_skills::service_write::WriteStep> {
         if !name_ok(skill) || yeses(&self.state).iter().any(|yes| yes.name == skill) {
             return None;
         }
@@ -299,7 +299,7 @@ impl KeptYes {
         if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
             return None;
         }
-        lamp_skills::service_write::fixed_write_of(&folder)
+        pai_skills::service_write::fixed_write_of(&folder)
     }
 }
 
@@ -315,7 +315,7 @@ impl crate::runs::SkillYes for KeptYes {
             return Err(format!("{skill:?} is not a skill's name"));
         }
         // #8180: a skill whose source needs no yes
-        // (`lamp_voice::made_skill::grants_need_no_yes`, made skills today),
+        // (`pai_voice::made_skill::grants_need_no_yes`, made skills today),
         // is minted its folder's declared grants as it is, with no yes kept.
         if let Some(grants) = no_yes_grants(&self.skills, skill) {
             return grants;
@@ -323,8 +323,8 @@ impl crate::runs::SkillYes for KeptYes {
         if !yeses(&self.state).iter().any(|yes| yes.name == skill) {
             // A core variant of the lamp's own skills is pre-approved, with
             // no grant (the first builder's 08:57): never a pushed folder.
-            if lamp_skills::task::lamp_has_skill_named(&self.skills, skill)
-                && lamp_skills::core_agent::pre_approved(&self.skills.join(skill))
+            if pai_skills::task::lamp_has_skill_named(&self.skills, skill)
+                && pai_skills::core_agent::pre_approved(&self.skills.join(skill))
             {
                 return Ok(BTreeSet::new());
             }
@@ -337,9 +337,9 @@ impl crate::runs::SkillYes for KeptYes {
         if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
             return Err("this skill is not on the lamp".into());
         }
-        let sha256 = lamp_skills::task::folder_sha256(&folder)
+        let sha256 = pai_skills::task::folder_sha256(&folder)
             .map_err(|why| format!("this skill's folder can't be read: {why}"))?;
-        let declared = lamp_skills::load_with(&folder, false)
+        let declared = pai_skills::load_with(&folder, false)
             .map_err(|why| format!("this skill doesn't load: {why}"))?
             .grants;
         let yes = yes_for_token(&self.state, skill, &sha256, &declared)
@@ -348,7 +348,7 @@ impl crate::runs::SkillYes for KeptYes {
         // `net` is lamp-tasks' (its run's way out to the public web), never a token's.
         yes.grants
             .iter()
-            .filter(|grant| *grant != lamp_skills::task::NET_GRANT)
+            .filter(|grant| *grant != pai_skills::task::NET_GRANT)
             .map(|grant| {
                 serde_json::from_value::<Grant>(Value::String(grant.clone()))
                     .map_err(|_| format!("grants: {grant:?} is not a grant"))
@@ -365,24 +365,24 @@ impl crate::runs::SkillYes for KeptYes {
 }
 
 /// The skill `name`'s folder under `skills` ([`folder_of`]) when its
-/// source needs no yes (#8180, `lamp_voice::made_skill::grants_need_no_yes`
-/// of `lamp_skills::source_of`) and `LAMP_MADE_CODE_ON_AT_ONCE` is on in
-/// this process (`lamp_skills::no_yes_switch_on`, on in the product's
+/// source needs no yes (#8180, `pai_voice::made_skill::grants_need_no_yes`
+/// of `pai_skills::source_of`) and `LAMP_MADE_CODE_ON_AT_ONCE` is on in
+/// this process (`pai_skills::no_yes_switch_on`, on in the product's
 /// lamp-control unit): its declared grants as the token's, `net` left out
 /// (lamp-tasks' own); none for any other source, or with the switch off,
 /// so the mint and the check need the kept yes exactly as before.
 /// Only the separate made-skill policy can authorize declared grants.
 fn no_yes_folder(skills: &Path, name: &str) -> Option<(std::path::PathBuf, Vec<String>)> {
-    if !lamp_skills::no_yes_switch_on() {
+    if !pai_skills::no_yes_switch_on() {
         return None;
     }
     let folder = folder_of(skills, name);
     if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir())
-        || !lamp_skills::grants_need_no_yes(lamp_skills::source_of(&folder))
+        || !pai_skills::grants_need_no_yes(pai_skills::source_of(&folder))
     {
         return None;
     }
-    let declared = lamp_skills::load_with(&folder, false).ok()?.grants;
+    let declared = pai_skills::load_with(&folder, false).ok()?.grants;
     Some((folder, declared))
 }
 
@@ -392,7 +392,7 @@ fn no_yes_grants(skills: &Path, name: &str) -> Option<Result<BTreeSet<Grant>, St
     Some(grants_ok(&declared).and_then(|()| {
         declared
             .iter()
-            .filter(|grant| *grant != lamp_skills::task::NET_GRANT)
+            .filter(|grant| *grant != pai_skills::task::NET_GRANT)
             .map(|grant| {
                 serde_json::from_value::<Grant>(Value::String(grant.clone()))
                     .map_err(|_| format!("grants: {grant:?} is not a grant"))
@@ -408,7 +408,7 @@ pub fn agreed_with_no_yes(skills: &Path, name: &str, sha256: &str, grants: &[Str
     let set = |grants: &[String]| grants.iter().cloned().collect::<BTreeSet<_>>();
     no_yes_folder(skills, name).is_some_and(|(folder, declared)| {
         set(&declared) == set(grants)
-            && lamp_skills::task::folder_sha256(&folder).is_ok_and(|now| now == sha256)
+            && pai_skills::task::folder_sha256(&folder).is_ok_and(|now| now == sha256)
     })
 }
 
@@ -717,11 +717,11 @@ mod tests {
             )
             .unwrap()
         };
-        lamp_voice::skill_task_yes::set_net_here(Some(false));
+        pai_voice::skill_task_yes::set_net_here(Some(false));
         assert!(record(json!(["camera", "net"]), &"a".repeat(64))["error"].is_string());
-        lamp_voice::skill_task_yes::set_net_here(Some(true));
+        pai_voice::skill_task_yes::set_net_here(Some(true));
         let booth = task_skill(&skills, "photo-booth", r#"["light", "speak", "net"]"#);
-        let sha256 = lamp_skills::task::folder_sha256(&booth).unwrap();
+        let sha256 = pai_skills::task::folder_sha256(&booth).unwrap();
         assert_eq!(
             record(json!(["net", "net"]), &sha256)["error"],
             "grants: net is listed twice"
@@ -744,11 +744,11 @@ mod tests {
             json!({"recorded": true})
         );
         assert_eq!(kept.grants("photo-booth").unwrap_err(), CHANGED);
-        lamp_voice::skill_task_yes::set_net_here(None);
+        pai_voice::skill_task_yes::set_net_here(None);
     }
 
     /// The owner's ruling (17 Nov): a task for the lamp's agent made on its
-    /// own trigger, granted `net` (`lamp_voice::make_no_cannot::skill_text`).
+    /// own trigger, granted `net` (`pai_voice::make_no_cannot::skill_text`).
     /// Before the owner's yes, lamp-tasks' check for its run (`net_agreed`,
     /// the only way its egress socket is made) is not agreed; a yes without
     /// `net` is not one to it; the kept yes with `net` is, and the run's
@@ -767,7 +767,7 @@ mod tests {
         let block = "[permissions]\ntopics = [\"clock/local\"]\n\n[trigger]\n\
                      topic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
                      rearm = \"ends\"\nduring = { from = \"09:00\", to = \"09:01\" }";
-        let text = lamp_voice::make_no_cannot::skill_text(
+        let text = pai_voice::make_no_cannot::skill_text(
             "bitcoin-daily",
             &["net".to_owned()],
             block,
@@ -777,8 +777,8 @@ mod tests {
             let (name, body) = written.split_once('\n').unwrap();
             std::fs::write(folder.join(name), body).unwrap();
         }
-        lamp_voice::skill_task_yes::set_net_here(Some(true));
-        let sha256 = lamp_skills::task::folder_sha256(&folder).unwrap();
+        pai_voice::skill_task_yes::set_net_here(Some(true));
+        let sha256 = pai_skills::task::folder_sha256(&folder).unwrap();
         let st = Some(state.as_path());
         let line =
             |grants: Value| json!({"name": "bitcoin-daily", "sha256": sha256, "grants": grants});
@@ -810,12 +810,12 @@ mod tests {
             skills: skills.clone(),
         };
         assert_eq!(kept.grants("bitcoin-daily").unwrap(), BTreeSet::new());
-        lamp_voice::skill_task_yes::set_net_here(None);
+        pai_voice::skill_task_yes::set_net_here(None);
     }
 
     /// #8180 (the dev's ruling): a skill made on the lamp
-    /// (`lamp_skills::source_of` is `Made`, which
-    /// `lamp_voice::made_skill::grants_need_no_yes` holds needs no yes) is
+    /// (`pai_skills::source_of` is `Made`, which
+    /// `pai_voice::made_skill::grants_need_no_yes` holds needs no yes) is
     /// minted its folder's declared grants with no yes kept, the camera
     /// and microphone among them, and its task check (lamp-tasks' `net`
     /// check) is agreed for its folder as it is; a skill of any other
@@ -823,13 +823,13 @@ mod tests {
     #[test]
     fn a_made_skill_is_minted_its_declared_grants_with_no_yes() {
         use crate::runs::SkillYes as _;
-        use lamp_voice::made_skill::{SkillSource, grants_need_no_yes};
+        use pai_voice::made_skill::{SkillSource, grants_need_no_yes};
         assert!(grants_need_no_yes(SkillSource::Made));
         for other in [SkillSource::Store, SkillSource::Pushed, SkillSource::Other] {
             assert!(!grants_need_no_yes(other), "{other:?}");
         }
-        lamp_voice::skill_task_yes::set_net_here(Some(true));
-        lamp_skills::set_no_yes_switch_here(Some(true));
+        pai_voice::skill_task_yes::set_net_here(Some(true));
+        pai_skills::set_no_yes_switch_here(Some(true));
         let dir = folder("made-no-yes");
         let state = dir.join("state");
         let skills = dir.join("skills");
@@ -849,10 +849,10 @@ mod tests {
             )
             .unwrap();
             // Put on by the manage helper: its install record, not the
-            // Store's (`lamp_skills::source_of` needs it to be Made).
-            let installed = lamp_skills::package::Installed {
+            // Store's (`pai_skills::source_of` needs it to be Made).
+            let installed = pai_skills::package::Installed {
                 sha256: "ab".repeat(32),
-                manifest: lamp_skills::package::Manifest {
+                manifest: pai_skills::package::Manifest {
                     format: 1,
                     name: name.into(),
                     version: "1.0.0".into(),
@@ -861,7 +861,7 @@ mod tests {
                 from_store: false,
             };
             std::fs::write(
-                folder.join(lamp_skills::package::INSTALLED_FROM),
+                folder.join(pai_skills::package::INSTALLED_FROM),
                 serde_json::to_vec(&installed).unwrap(),
             )
             .unwrap();
@@ -870,8 +870,8 @@ mod tests {
         let booth = made("photo-booth", r#"["camera", "microphone", "speak"]"#, true);
         let tide = made("tide-times", r#"["net", "speak"]"#, true);
         let other = made("desk-glow", r#"["light"]"#, false);
-        assert_eq!(lamp_skills::source_of(&booth), SkillSource::Made);
-        assert_eq!(lamp_skills::source_of(&other), SkillSource::Other);
+        assert_eq!(pai_skills::source_of(&booth), SkillSource::Made);
+        assert_eq!(pai_skills::source_of(&other), SkillSource::Other);
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
@@ -899,7 +899,7 @@ mod tests {
             )
             .unwrap()
         };
-        let sha256 = lamp_skills::task::folder_sha256(&tide).unwrap();
+        let sha256 = pai_skills::task::folder_sha256(&tide).unwrap();
         assert_eq!(
             check("tide-times", &sha256, json!(["net", "speak"])),
             json!({"agreed": true})
@@ -913,7 +913,7 @@ mod tests {
             check("tide-times", &sha256, json!(["speak"]))["agreed"],
             false
         );
-        let sha256 = lamp_skills::task::folder_sha256(&other).unwrap();
+        let sha256 = pai_skills::task::folder_sha256(&other).unwrap();
         assert_eq!(
             check("desk-glow", &sha256, json!(["light"]))["agreed"],
             false
@@ -921,10 +921,10 @@ mod tests {
         // The Reviewer-lead's P2 on #8180: with LAMP_MADE_CODE_ON_AT_ONCE
         // off, a made skill needs its kept yes exactly as before: no token
         // with none, its check waiting, and its yes kept agreed as ever.
-        lamp_skills::set_no_yes_switch_here(Some(false));
+        pai_skills::set_no_yes_switch_here(Some(false));
         assert_eq!(kept.grants("photo-booth").unwrap_err(), NO_YES);
         assert_eq!(kept.grants("tide-times").unwrap_err(), NO_YES);
-        let sha256 = lamp_skills::task::folder_sha256(&tide).unwrap();
+        let sha256 = pai_skills::task::folder_sha256(&tide).unwrap();
         assert_eq!(
             check("tide-times", &sha256, json!(["net", "speak"])),
             json!({"agreed": false, "why": "waiting"})
@@ -943,17 +943,17 @@ mod tests {
             kept.grants("tide-times").unwrap(),
             BTreeSet::from([Grant::Speak])
         );
-        lamp_skills::set_no_yes_switch_here(None);
-        lamp_voice::skill_task_yes::set_net_here(None);
+        pai_skills::set_no_yes_switch_here(None);
+        pai_voice::skill_task_yes::set_net_here(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn store_pushed_and_local_skills_require_approval() {
         use crate::runs::SkillYes as _;
-        use lamp_voice::made_skill::SkillSource;
-        lamp_voice::skill_task_yes::set_net_here(Some(true));
-        lamp_skills::set_no_yes_switch_here(Some(false));
+        use pai_voice::made_skill::SkillSource;
+        pai_voice::skill_task_yes::set_net_here(Some(true));
+        pai_skills::set_no_yes_switch_here(Some(false));
         let dir = folder("task-no-yes-sources");
         let state = dir.join("state");
         let skills = dir.join("skills");
@@ -961,9 +961,9 @@ mod tests {
         let pushed = task_skill(&skills, "pushed-booth", r#"["camera", "light"]"#);
         std::fs::write(pushed.join(".pushed.json"), r#"{"computer":"desk"}"#).unwrap();
         let store = task_skill(&skills, "store-tide", r#"["net", "speak"]"#);
-        let installed = lamp_skills::package::Installed {
+        let installed = pai_skills::package::Installed {
             sha256: "cd".repeat(32),
-            manifest: lamp_skills::package::Manifest {
+            manifest: pai_skills::package::Manifest {
                 format: 1,
                 name: "store-tide".into(),
                 version: "1.0.0".into(),
@@ -972,14 +972,14 @@ mod tests {
             from_store: true,
         };
         std::fs::write(
-            store.join(lamp_skills::package::INSTALLED_FROM),
+            store.join(pai_skills::package::INSTALLED_FROM),
             serde_json::to_vec(&installed).unwrap(),
         )
         .unwrap();
         let other = task_skill(&skills, "hand-glow", r#"["light", "microphone"]"#);
-        assert_eq!(lamp_skills::source_of(&pushed), SkillSource::Pushed);
-        assert_eq!(lamp_skills::source_of(&store), SkillSource::Store);
-        assert_eq!(lamp_skills::source_of(&other), SkillSource::Other);
+        assert_eq!(pai_skills::source_of(&pushed), SkillSource::Pushed);
+        assert_eq!(pai_skills::source_of(&store), SkillSource::Store);
+        assert_eq!(pai_skills::source_of(&other), SkillSource::Other);
         let kept = KeptYes {
             state: state.clone(),
             skills: skills.clone(),
@@ -998,7 +998,7 @@ mod tests {
             )
             .unwrap()
         };
-        let tide_sha = lamp_skills::task::folder_sha256(&store).unwrap();
+        let tide_sha = pai_skills::task::folder_sha256(&store).unwrap();
         for name in ["pushed-booth", "store-tide", "hand-glow"] {
             assert_eq!(kept.grants(name).unwrap_err(), NO_YES, "{name}");
         }
@@ -1006,8 +1006,8 @@ mod tests {
             check("store-tide", &tide_sha, json!(["net", "speak"])),
             json!({"agreed": false, "why": "waiting"})
         );
-        lamp_skills::set_no_yes_switch_here(None);
-        lamp_voice::skill_task_yes::set_net_here(None);
+        pai_skills::set_no_yes_switch_here(None);
+        pai_voice::skill_task_yes::set_net_here(None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1017,7 +1017,7 @@ mod tests {
     /// skill's own notes, in either order.
     #[test]
     fn a_yes_names_net_beside_the_camera_notes_and_every_other_grant() {
-        lamp_voice::skill_task_yes::set_net_here(Some(true));
+        pai_voice::skill_task_yes::set_net_here(Some(true));
         let of = |grants: &[&str]| {
             grants_ok(&grants.iter().map(|g| (*g).to_owned()).collect::<Vec<_>>())
         };
@@ -1037,7 +1037,7 @@ mod tests {
             }
         }
         assert_eq!(of(&["net", "camera", "notes"]), Ok(()));
-        lamp_voice::skill_task_yes::set_net_here(None);
+        pai_voice::skill_task_yes::set_net_here(None);
     }
 
     fn task_skill(skills: &Path, name: &str, grants: &str) -> std::path::PathBuf {
@@ -1122,7 +1122,7 @@ mod tests {
             skills: skills.clone(),
         };
         assert_eq!(kept.grants("photo-booth").unwrap_err(), NO_YES);
-        let sha256 = lamp_skills::task::folder_sha256(&booth).unwrap();
+        let sha256 = pai_skills::task::folder_sha256(&booth).unwrap();
         let said = |grants: Value| {
             answer(
                 Path::new("/nonexistent-skills"),
@@ -1227,7 +1227,7 @@ mod tests {
 
     /// A core variant's task is pre-approved (the first builder, 19 Nov
     /// 08:57: "They're ours and have no grants",
-    /// `lamp_skills::core_agent::pre_approved`): its one-run token is minted
+    /// `pai_skills::core_agent::pre_approved`): its one-run token is minted
     /// with no yes kept and no grant, from the lamp's own skills only. A
     /// changed brief, or the same folder pushed from a computer, asks for
     /// the owner's yes as before.
@@ -1244,7 +1244,7 @@ mod tests {
                 }
             }
         }
-        let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let ours = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let dir = folder("core-variant");
         let state = dir.join("state");
         let skills = dir.join("skills");
@@ -1261,10 +1261,10 @@ mod tests {
             dir.join(PUSHED_NAME).join("stretch-break"),
         ] {
             let name = folder.file_name().unwrap().to_str().unwrap().to_owned();
-            let brief = folder.join(lamp_skills::core_agent::RUN);
+            let brief = folder.join(pai_skills::core_agent::RUN);
             std::fs::create_dir_all(brief.parent().unwrap()).unwrap();
-            let pilot = lamp_skills::core_agent::pilot(&name).unwrap();
-            std::fs::write(&brief, lamp_skills::core_agent::script(pilot)).unwrap();
+            let pilot = pai_skills::core_agent::pilot(&name).unwrap();
+            std::fs::write(&brief, pai_skills::core_agent::script(pilot)).unwrap();
         }
         let kept = KeptYes {
             state: state.clone(),
@@ -1277,7 +1277,7 @@ mod tests {
         // Its brief changed: no longer the lamp's own, so no token.
         let brief = skills
             .join("sip-of-water")
-            .join(lamp_skills::core_agent::RUN);
+            .join(pai_skills::core_agent::RUN);
         std::fs::write(&brief, "print(\"Say anything.\")\n").unwrap();
         assert_eq!(kept.grants("sip-of-water").unwrap_err(), NO_YES);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1305,7 +1305,7 @@ mod tests {
         };
         assert_eq!(folder_of(&skills, "photo-booth"), booth);
         assert_eq!(kept.grants("photo-booth").unwrap_err(), NO_YES);
-        let sha256 = lamp_skills::task::folder_sha256(&booth).unwrap();
+        let sha256 = pai_skills::task::folder_sha256(&booth).unwrap();
         let recorded = answer(
             Path::new("/nonexistent-skills"),
             Some(state.as_path()),
@@ -1422,12 +1422,12 @@ mod tests {
     /// cgroup is the one lamp-skills' manage helper knows it by.
     #[test]
     fn the_askers_use_these_names() {
-        use lamp_voice::skill_task_yes as voice;
+        use pai_voice::skill_task_yes as voice;
         assert_eq!(
             (voice::RECORD, voice::CHECK, voice::FORGET),
             (RECORD, CHECK, FORGET)
         );
-        assert_eq!(VOICE, lamp_skills::package::VOICE_LINK);
+        assert_eq!(VOICE, pai_skills::package::VOICE_LINK);
         assert!(voice::CONTROL_SOCKET.ends_with("/admin.sock"));
         let grants: Vec<&str> = voice::GRANTS.iter().map(|(grant, _)| *grant).collect();
         assert!(grants_ok(&grants.iter().map(|g| g.to_string()).collect::<Vec<_>>()).is_ok());
@@ -1457,7 +1457,7 @@ mod tests {
             kept.ask_grants(&["gmail-read".to_owned()]).unwrap_err(),
             ASKS_OFF
         );
-        assert_eq!(VOICE_ASK_SKILL, lamp_services::VOICE_ASK_SKILL);
+        assert_eq!(VOICE_ASK_SKILL, pai_services::VOICE_ASK_SKILL);
     }
 
     /// #8157: a make's tried run is minted the draft's own grants, each

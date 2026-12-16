@@ -1,7 +1,7 @@
 //! The local robot identity belongs to the machine, not the update channel.
 use super::{Install, sync_parent, write_whole};
 use crate::regular_file;
-use lamp_robot_file::{
+use pai_robot_file::{
     MAX_ROBOT_BYTES, MAX_WORDS_BYTES, PARTS_DIR, Part, ROBOT_PATH, RobotFile, WORDS_PATH,
 };
 use std::{

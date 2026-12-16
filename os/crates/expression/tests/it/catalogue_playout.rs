@@ -1,4 +1,4 @@
-use lamp_expression::Catalogue;
+use pai_expression::Catalogue;
 
 #[test]
 fn existing_catalogues_leave_recent_playout_disabled() {

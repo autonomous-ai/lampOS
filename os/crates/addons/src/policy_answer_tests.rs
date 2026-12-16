@@ -2,7 +2,7 @@
 //! Quiet boundaries are tested separately; no sleep establishes readiness here.
 use super::*;
 use crate::rules::{ASK_WAIT_US, PRIVACY_FRESH_US};
-use lamp_msgs::{ClockStamp, Room, Voice};
+use pai_msgs::{ClockStamp, Room, Voice};
 use std::sync::atomic::AtomicU64;
 
 const START: u64 = 1_000_000;
@@ -55,7 +55,7 @@ impl Case {
 fn publisher(
     bus: &Bus,
     topic: &str,
-    declaration: &lamp_bus::Declaration,
+    declaration: &pai_bus::Declaration,
     source: &str,
 ) -> Publisher {
     let mut publisher = bus.publisher_declared(topic, declaration, source).unwrap();

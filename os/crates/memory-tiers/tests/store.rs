@@ -1,4 +1,4 @@
-use lamp_memory_tiers::*;
+use pai_memory_tiers::*;
 use serde_json::{Value, json};
 const NOW: i64 = DAY_MS;
 const EMPTY: &str = include_str!("fixtures/empty.json");

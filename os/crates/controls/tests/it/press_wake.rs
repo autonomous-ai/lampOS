@@ -1,8 +1,8 @@
-use lamp_controls::{
+use pai_controls::{
     mute::MuteRecord,
     receiver::{Effects, Receiver},
 };
-use lamp_msgs::{
+use pai_msgs::{
     ClockStamp, ControlFault, ControlGesture, ControlIntent, ControlSource, ControlsState, Gesture,
     HoldTier,
 };

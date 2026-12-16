@@ -12,7 +12,7 @@ use crate::{
     stop_signal::StopSignal,
     units::NormalizedPosition,
 };
-use lamp_turn_owner::{
+use pai_turn_owner::{
     BootId, BoundaryGuard, Error as AuthorityError, OutputPermit, Permission, Snapshot,
 };
 use std::{io, time::Duration};
@@ -102,7 +102,7 @@ struct NativeLink {
 impl Link for NativeLink {
     fn control(
         &mut self,
-        now: &mut dyn FnMut() -> io::Result<lamp_turn_owner::MonoTime>,
+        now: &mut dyn FnMut() -> io::Result<pai_turn_owner::MonoTime>,
     ) -> io::Result<Option<Control>> {
         if self.signals.requested()? {
             return Ok(Some(Control::Stop {}));
@@ -117,11 +117,11 @@ impl Link for NativeLink {
     }
     fn command(
         &mut self,
-        now: &mut dyn FnMut() -> io::Result<lamp_turn_owner::MonoTime>,
+        now: &mut dyn FnMut() -> io::Result<pai_turn_owner::MonoTime>,
     ) -> io::Result<Option<wire::Command>> {
         self.channels.command(now)
     }
-    fn publish(&mut self, e: &Event, n: lamp_turn_owner::MonoTime) -> io::Result<()> {
+    fn publish(&mut self, e: &Event, n: pai_turn_owner::MonoTime) -> io::Result<()> {
         self.channels.publish(e, n)
     }
 }

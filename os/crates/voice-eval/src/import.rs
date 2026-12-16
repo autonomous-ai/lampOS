@@ -12,7 +12,7 @@ use crate::{
     },
     stimulus::StimulusCatalog,
 };
-use lamp_sound_fixtures::hash;
+use pai_sound_fixtures::hash;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -923,7 +923,7 @@ pub fn import_trace(
         evidence,
         unmapped_trace_records: unmapped,
         reproduce: format!(
-            "cargo run -p lamp-voice-eval -- import-trace --events {} --scenario {} --out NEW_DIR",
+            "cargo run -p pai-voice-eval -- import-trace --events {} --scenario {} --out NEW_DIR",
             options.events_path.display(),
             scenario.id
         ),

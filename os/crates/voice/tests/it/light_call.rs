@@ -4,12 +4,12 @@
 //! takes it and says what it shows (`light/state`), and the executive
 //! answers once it reads that. The model speaks only after that answer, so
 //! the person hears this wait on every light call (#1806).
-use lamp_actions::{
+use pai_actions::{
     Executive, Outcome,
     light::BusLight,
     sound::{Mixer, Volume},
 };
-use lamp_voice::ring_light::RingLight;
+use pai_voice::ring_light::RingLight;
 use serde_json::json;
 use std::{
     path::PathBuf,
@@ -49,15 +49,15 @@ fn twenty_light_calls_are_each_answered_once_the_ring_says_it_shows_them() {
         thread::spawn(move || {
             let (mut ring, _) = RingLight::on(&root).unwrap();
             while !stop.load(Ordering::Acquire) {
-                ring.tick(lamp_ipc::monotonic_us());
+                ring.tick(pai_ipc::monotonic_us());
                 thread::sleep(PASS);
             }
         })
     };
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     // The ring is there once it has said what it shows.
     let began = Instant::now();
-    while bus.latest(lamp_actions::light::STATE).unwrap().is_none() {
+    while bus.latest(pai_actions::light::STATE).unwrap().is_none() {
         assert!(
             began.elapsed() < Duration::from_secs(5),
             "the ring never said"
@@ -66,7 +66,7 @@ fn twenty_light_calls_are_each_answered_once_the_ring_says_it_shows_them() {
     }
     let mut executive = Executive {
         sound: None::<Volume<NoMixer>>,
-        light: Some(BusLight::new(lamp_bus::Bus::new(&root).unwrap()).unwrap()),
+        light: Some(BusLight::new(pai_bus::Bus::new(&root).unwrap()).unwrap()),
     };
     let mut took = Vec::new();
     for call in 0..20 {

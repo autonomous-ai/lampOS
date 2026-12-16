@@ -2,7 +2,7 @@
 //! atomic state. One worker owns all bus I/O and legacy count scans; it never
 //! asks the socket owner to wait and is never replaced while still running.
 use crate::{health_counts::Counts, protocol::Answer};
-use lamp_msgs::{Diagnostic, Level};
+use pai_msgs::{Diagnostic, Level};
 use std::{
     io,
     path::PathBuf,
@@ -452,7 +452,7 @@ impl Reporter {
             if publisher.is_none() {
                 let cadence = Arc::clone(&publisher_schedule);
                 publisher = Some(
-                    lamp_bus::Bus::new(&root)?.publisher_declared_with_cadence_clock(
+                    pai_bus::Bus::new(&root)?.publisher_declared_with_cadence_clock(
                         Diagnostic::TOPIC,
                         &Diagnostic::declaration(),
                         "memory",
@@ -463,7 +463,7 @@ impl Reporter {
             let result = publisher
                 .as_mut()
                 .expect("just initialized")
-                .publish_json(lamp_ipc::monotonic_us(), report)
+                .publish_json(pai_ipc::monotonic_us(), report)
                 .map(|_| ());
             if result.is_err() {
                 // Publisher suppresses repeated filesystem errors. Recreate it

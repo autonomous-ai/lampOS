@@ -21,7 +21,7 @@ use crate::{
     matrix::{Check, Kind, Limit, Matrix, Method, WithoutLamp},
     plain, refuse,
 };
-use lamp_msgs::{Occasion as SelfTestOccasion, PartResult, SelfTest, Verdict};
+use pai_msgs::{Occasion as SelfTestOccasion, PartResult, SelfTest, Verdict};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -333,7 +333,7 @@ pub fn make(given: Given<'_>) -> Result<Record, Refused> {
             let named = test
                 .lamp
                 .as_deref()
-                .filter(|lamp| lamp_msgs::SelfTest::is_own_name(lamp));
+                .filter(|lamp| pai_msgs::SelfTest::is_own_name(lamp));
             match named {
                 Some(lamp) if lamp != device.id => refuse!(
                     "the self-test report is {lamp}'s, not {}'s: copy the report off the lamp under test",

@@ -6,7 +6,7 @@
 //! sends `"speaker":"guest"` on a guest's room line): no new column, table
 //! or migration. Through the memory's own protocol on a scratch store; all
 //! content is synthetic.
-use lamp_memory::{Options, days::Days, days_protocol};
+use pai_memory::{Options, days::Days, days_protocol};
 use serde_json::{Value, json};
 use std::{
     fs::{self, DirBuilder},
@@ -33,7 +33,7 @@ impl Scratch {
             Options {
                 dir: root.clone(),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(0),
+                local: pai_memory::store::LocalTime::Offset(0),
             },
             NOW,
         )

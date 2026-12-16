@@ -105,17 +105,17 @@ script prints it (#8651; a constant line like "Time to stretch!" stays a
 Other front-matter lines and the body are for people.
 
 **`moves/NAME.json`** is a recorded move, held to the body's own check
-(`lamp_body::moves`). The joints, the bounds and the timing are in
+(`pai_body::moves`). The joints, the bounds and the timing are in
 [body.md](body.md), "Moves from files". It is at most 256 KiB, and its
 inner `name` is `NAME`.
 
 **`sounds/NAME.wav`** is 16-bit mono PCM at 24 kHz, 3 s at most, within the
-voice's loudness bounds (`lamp_voice::say::read_sound`).
+voice's loudness bounds (`pai_voice::say::read_sound`).
 
 ## Versions
 
 - **The format:** a top-level `format` key in `skill.toml` says which
-  rules it is written to, 1 or 2 (`lamp_skills::FORMATS`).
+  rules it is written to, 1 or 2 (`pai_skills::FORMATS`).
   - Left out, it is format 1. Every repo skill is format 1, and needs no
     change.
   - A format the lamp doesn't read is refused by name, never guessed at:
@@ -152,7 +152,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `needs` | list of strings | what the skill needs of the lamp (for the Store's listing) |
 | `tool` | `[a-z][a-z0-9_]{0,47}` | a function the model may call to run the steps. Its description is `SKILL.md`'s, at most 1024 bytes |
 | `still` | 1 to 256 bytes | with `tool`: what the model is told while a run that holds no pose is under way |
-| `asks` | list of at most 8 strings | with a `tool` that has no `[choice]` and no `[flag]`: the phrases that ask for the skill, each 2 to 8 words of letters, digits and apostrophes with one space between, none listed twice whatever its case, and none whose shape is ordinary speech: a negation or a question, a stop, the lamp's own words or its first-round rules' phrases, or only words said around an ask (`lamp_voice::skill_named::ask_refused`); one that holds another skill's name is left out of the tools file. A made skill never gives it, unless `LAMP_MADE_SKILL_ASKS=on`: then a skill made here (`made: here`, never one from the Store, pushed or added from a file) may give at most 3, with no tool and with or without a trigger, the words the person named to start it (each with two words of its own past a greeting or a "please", never another skill's ask or holding another skill's name, `made_skill::made_asks`, `made_skill::asks_taken`); lamp-skills lists them in its tools file as `made_asks`, by the skill's name, and a heard line that is one runs the skill now through the voice's run now (`lamp_voice::made_run`). An uploaded `SKILL.md`'s trigger phrases are its tool's asks with the same switch. A heard line that is one of them, said plainly ("take a photo", "Lamp, can you take a photo?"), calls the tool in code with `LAMP_SKILL_NAMED=on`, as its name said does ([skills.md](skills.md), #6772) |
+| `asks` | list of at most 8 strings | with a `tool` that has no `[choice]` and no `[flag]`: the phrases that ask for the skill, each 2 to 8 words of letters, digits and apostrophes with one space between, none listed twice whatever its case, and none whose shape is ordinary speech: a negation or a question, a stop, the lamp's own words or its first-round rules' phrases, or only words said around an ask (`pai_voice::skill_named::ask_refused`); one that holds another skill's name is left out of the tools file. A made skill never gives it, unless `LAMP_MADE_SKILL_ASKS=on`: then a skill made here (`made: here`, never one from the Store, pushed or added from a file) may give at most 3, with no tool and with or without a trigger, the words the person named to start it (each with two words of its own past a greeting or a "please", never another skill's ask or holding another skill's name, `made_skill::made_asks`, `made_skill::asks_taken`); lamp-skills lists them in its tools file as `made_asks`, by the skill's name, and a heard line that is one runs the skill now through the voice's run now (`pai_voice::made_run`). An uploaded `SKILL.md`'s trigger phrases are its tool's asks with the same switch. A heard line that is one of them, said plainly ("take a photo", "Lamp, can you take a photo?"), calls the tool in code with `LAMP_SKILL_NAMED=on`, as its name said does ([skills.md](skills.md), #6772) |
 | `most_a_day` | 1 to 24 | the most runs it starts itself in a local day |
 | `[permissions]` | table | what it may read and do: see "Permissions" |
 | `[trigger]`, `[[trigger]]` | table, or a list of them | when it starts itself |
@@ -403,7 +403,7 @@ for the first builder on #3504, 27 Oct, from Ten's proposal there):
   presence alone, and `camera` is the only picture:
   - a `look = true` step needs `camera`;
   - `look = true` gives the presence topics without `topics` naming them
-    (`humans/faces/tracked`, `room/stood_up`; `lamp_skills::PRESENCE_TOPICS`,
+    (`humans/faces/tracked`, `room/stood_up`; `pai_skills::PRESENCE_TOPICS`,
     the same two a pushed skill's `look` reads);
   - the app shows it as presence, never as the camera.
 - **The repo's skills** say what they really use:
@@ -476,7 +476,7 @@ gap's code change is its own follow-up PR.
    answer), and never a name of the lamp's own skills in `--dir` (the
    product's skills folder unless given). It says one plain line a folder,
    ready to push or why not, and exits 1 if one is not ready. The kit's
-   `lm skill check` runs it on the lamp ([the kit's guide](../dev/tutorials/skills/02-first-skill.md)).
+   `lm skill check` runs it on the lamp ([the kit's guide](../../dev/tutorials/skills/02-first-skill.md)).
 
 ## Checking a skill
 

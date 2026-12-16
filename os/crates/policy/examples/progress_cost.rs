@@ -4,10 +4,10 @@
 //! loop from a status on the bus to its decision on the bus. No model is
 //! asked; a real one adds its own 0.5 to 1 s.
 //!
-//! `cargo run --release -p lamp-policy --example progress_cost -- --samples 30`
-use lamp_bus::Bus;
-use lamp_msgs::{AgentState, Decision, Sign, TaskProgress, TaskStatus, Voice, VoiceState};
-use lamp_policy::{
+//! `cargo run --release -p pai-policy --example progress_cost -- --samples 30`
+use pai_bus::Bus;
+use pai_msgs::{AgentState, Decision, Sign, TaskProgress, TaskStatus, Voice, VoiceState};
+use pai_policy::{
     attention::Room,
     decide::{Answer, Asked, Decider, Failed, Question},
     policy::{self, Options},

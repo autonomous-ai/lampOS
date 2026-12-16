@@ -1,5 +1,5 @@
-use lamp_bus::Bus;
-use lamp_controls::{
+use pai_bus::Bus;
+use pai_controls::{
     engine::Config,
     input::{InputError, Level as PinLevel, Observation, PinReader},
     mpr121,
@@ -14,7 +14,7 @@ use lamp_controls::{
     touch_receiver::TouchReceiver,
     touch_runtime::{DRAIN_LIMIT, Service},
 };
-use lamp_msgs::{
+use pai_msgs::{
     ClockStamp, ControlFault, ControlGesture, ControlsState, Diagnostic, Gesture, Level,
     TouchGesture, TouchIntent, TouchSource, TouchSourceState, TouchState,
 };
@@ -264,7 +264,7 @@ fn diagnostic_value<'a>(report: &'a Diagnostic, key: &str) -> &'a str {
 /// is no item.
 #[test]
 fn controls_says_the_head_lines_and_a_pad_left_out_on_diagnostics() {
-    let said = |reports: &mut lamp_bus::Subscriber| {
+    let said = |reports: &mut pai_bus::Subscriber| {
         let mut said = Vec::new();
         while let Ok(Some(message)) = reports.recv(Duration::from_millis(50)) {
             let report: Diagnostic = message.parse().unwrap();
@@ -829,8 +829,8 @@ fn a_second_touch_owner_cannot_publish_into_the_same_bus_root() {
 /// anything else, or nothing, is not, so a stopped body never silences the head.
 #[test]
 fn the_bodys_hand_counts_only_fresh_and_from_the_body() {
-    use lamp_controls::touch_runtime::pushed_now;
-    use lamp_msgs::Hand;
+    use pai_controls::touch_runtime::pushed_now;
+    use pai_msgs::Hand;
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
     let now_unix_ms = || {
@@ -873,10 +873,10 @@ fn the_bodys_hand_counts_only_fresh_and_from_the_body() {
 /// freshness predicate or the recognizer's direct `set_head_pushed` input.
 mod body_hand {
     use super::*;
-    use lamp_msgs::{ControlIntent, Hand, TouchEvent};
+    use pai_msgs::{ControlIntent, Hand, TouchEvent};
     use std::ops::Range;
 
-    fn body(rig: &Rig) -> lamp_bus::Publisher {
+    fn body(rig: &Rig) -> pai_bus::Publisher {
         let mut publisher = rig
             .bus
             .publisher_declared(Hand::TOPIC, &Hand::declaration(), "body")
@@ -889,7 +889,7 @@ mod body_hand {
         publisher
     }
 
-    fn say(body: &mut lamp_bus::Publisher, at: u64, pushed: bool) {
+    fn say(body: &mut pai_bus::Publisher, at: u64, pushed: bool) {
         body.publish_json(
             at,
             &Hand {
@@ -1108,8 +1108,8 @@ mod body_hand {
 /// What a still pad's and a hand's states are counted with: the two topics,
 /// read after every step (a Mac's socket queue holds only a few of them).
 struct Heard {
-    touch: lamp_bus::Subscriber,
-    legacy: lamp_bus::Subscriber,
+    touch: pai_bus::Subscriber,
+    legacy: pai_bus::Subscriber,
     counts: (usize, usize),
     /// The last step's touch state, its times set aside.
     last: Option<TouchState>,
@@ -1357,7 +1357,7 @@ fn a_button_held_is_said_at_each_reading_and_its_release_at_once() {
 #[test]
 fn the_strip_is_off_and_the_head_pads_still_work() {
     let (served, served_config, set_aside) =
-        lamp_controls::touch_pins::serving(wiring(), config(true));
+        pai_controls::touch_pins::serving(wiring(), config(true));
     assert!(set_aside);
     assert!(served.base.is_none());
     assert_eq!(served_config.base_selected_mask, None);
@@ -1399,7 +1399,7 @@ fn the_strip_is_off_and_the_head_pads_still_work() {
     assert!(head.ready && head.fault.is_none(), "{head:?}");
     assert!(source(&output, TouchSource::Primary).fault.is_none());
     // A pins file with no strip, as the product's: nothing set aside.
-    let (served, _, set_aside) = lamp_controls::touch_pins::serving(
+    let (served, _, set_aside) = pai_controls::touch_pins::serving(
         TouchPinsConfig {
             base: None,
             ..wiring()
@@ -1616,7 +1616,7 @@ fn strip_touch(rig: &mut Rig, until: u64) -> (Option<u64>, usize) {
 
 #[test]
 fn serving_ignores_a_hand_on_the_strip() {
-    let (served, config, _) = lamp_controls::touch_pins::serving(wiring(), config(true));
+    let (served, config, _) = pai_controls::touch_pins::serving(wiring(), config(true));
     let mut rig = Rig::with_config(config, served);
     assert_eq!(strip_touch(&mut rig, 300_000), (None, 0));
 }
@@ -1625,7 +1625,7 @@ fn serving_ignores_a_hand_on_the_strip() {
 /// none keeps the defaults; a value out of bounds is refused.
 #[test]
 fn the_strip_timing_is_the_boards_and_defaults_without_it() {
-    use lamp_controls::base::strip::StripTiming;
+    use pai_controls::base::strip::StripTiming;
     let touch = wiring().check(&config(true)).unwrap();
     assert_eq!(touch.strip_timing(), StripTiming::default());
     let tuned = TouchPinsConfig {

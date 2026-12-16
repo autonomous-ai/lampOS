@@ -5,7 +5,7 @@ use fixture_protocol::{
     Channel, Checked, HOST_WAIT, Outcome, Step, marker, read_frame, write_frame,
 };
 use fixture_schedule::{FixtureSchedule, ProgressDriver, write_marker};
-use lamp_memory::health::{
+use pai_memory::health::{
     CountSource, PublicationOutcome, REPORT_EVERY, ReportProgress, ReportSchedule, Reporter,
 };
 use std::{
@@ -144,12 +144,12 @@ fn reads_are_pure_and_equal_time_steps_do_not_create_reports() {
 #[test]
 fn pre_deadline_wait_preserves_the_full_period_and_due_requires_real_publication() {
     let mut fixture = Opening::new();
-    let mut subscriber = lamp_bus::Bus::new(fixture.scratch.0.join("bus"))
+    let mut subscriber = pai_bus::Bus::new(fixture.scratch.0.join("bus"))
         .unwrap()
         .subscribe_typed(
-            lamp_msgs::Diagnostic::TOPIC,
+            pai_msgs::Diagnostic::TOPIC,
             "test",
-            lamp_msgs::Diagnostic::TYPE,
+            pai_msgs::Diagnostic::TYPE,
         )
         .unwrap();
     let first = fixture.step(1, 0);
@@ -174,7 +174,7 @@ fn pre_deadline_wait_preserves_the_full_period_and_due_requires_real_publication
         .recv(HOST_WAIT)
         .unwrap()
         .expect("actual Diagnostic datagram");
-    let report: lamp_msgs::Diagnostic = message.parse().unwrap();
+    let report: pai_msgs::Diagnostic = message.parse().unwrap();
     assert_eq!(report.name, "memory");
 }
 
@@ -504,7 +504,7 @@ fn actual_marker_follows_prior_bytes_through_the_real_log_relay() {
     let total = dropped.clone();
     let (done, completed) = mpsc::sync_channel(1);
     let relay = thread::spawn(move || {
-        lamp_ipc::log_relay::relay(input.into(), output.into(), &total);
+        pai_ipc::log_relay::relay(input.into(), output.into(), &total);
         let _ = done.send(());
     });
     producer.write_all(b"prior actual stream bytes\n").unwrap();

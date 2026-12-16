@@ -1,6 +1,6 @@
 //! The manager-owned fixture creation transaction and retained ledger.
 use super::*;
-use lamp_schedule::{engine::Persistence, protocol::Guard, store::Store, time::When};
+use pai_schedule::{engine::Persistence, protocol::Guard, store::Store, time::When};
 use rustix::fs::{self as unix, AtFlags, FlockOperation, Mode, OFlags};
 use serde::{Deserialize, Serialize};
 use std::{fs::File, io::Read, os::unix::fs::MetadataExt, path::Component};

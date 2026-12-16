@@ -2,8 +2,8 @@
 //! and in the form setup writes it: the two had drifted to different paths
 //! once (Fourth on #1404), and a lamp set up with the app would never have
 //! come online.
-use lamp_cloud::account::{self, Account};
-use lamp_setup::serve::{Config, Files, Save, SetupRequest, backend_link};
+use pai_cloud::account::{self, Account};
+use pai_setup::serve::{Config, Files, Save, SetupRequest, backend_link};
 use std::path::PathBuf;
 
 const UNIT: &str = include_str!("../../../../deploy/product/lamp-cloud.service");
@@ -17,7 +17,7 @@ fn product_setup() -> Config {
 /// on the broker, in every reply (#1396).
 #[test]
 fn the_generation_on_every_reply_is_the_one_setups_status_says() {
-    assert_eq!(lamp_cloud::wire::GENERATION, lamp_setup::serve::GENERATION);
+    assert_eq!(pai_cloud::wire::GENERATION, pai_setup::serve::GENERATION);
 }
 
 #[test]

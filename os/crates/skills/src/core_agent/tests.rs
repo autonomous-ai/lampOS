@@ -2,7 +2,7 @@ use super::*;
 use std::path::PathBuf;
 
 fn skills_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
 /// A copy of `name`'s folder with only its `skill.toml` and `SKILL.md`, as
@@ -65,7 +65,7 @@ fn the_posture_brief_names_the_window_lamp_seen_says() {
     // became a minute. It names the said window's length, so a change to
     // one without the other fails here.
     let posture = pilot("posture").unwrap();
-    let words = match lamp_msgs::HumanPosture::SAID_WINDOW_S {
+    let words = match pai_msgs::HumanPosture::SAID_WINDOW_S {
         60 => "the last minute",
         other => panic!("the said window is {other} s: word the posture brief for it"),
     };

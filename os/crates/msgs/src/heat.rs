@@ -4,7 +4,7 @@
 //! that the parts whose work nobody waits for can ease off before the board
 //! slows itself down.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

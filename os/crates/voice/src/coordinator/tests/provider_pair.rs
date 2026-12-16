@@ -2,7 +2,7 @@
 //! service is in memory. These are protocol tests, not process/acoustic timing.
 use super::*;
 use crate::provider_worker::{Continuation, FailedStage, Fault, serve_coordinated_test};
-use lamp_gemini::{
+use pai_gemini::{
     Attempt, BarrierPolicy, Connect, Credential, RecoveryPolicy, Resumption, ResumptionHandle,
     SessionConfig, SessionId, Supervisor,
     testing::{Dial, audio},
@@ -24,7 +24,7 @@ impl Connect for ScriptedConnector {
         let capacity = self.capacity;
         let dials = self.dials.clone();
         Box::pin(async move {
-            let (attempt, service) = lamp_gemini::testing::pair(config, session, capacity).await;
+            let (attempt, service) = pai_gemini::testing::pair(config, session, capacity).await;
             let _ = dials.send(Dial {
                 session,
                 resumed,
@@ -66,11 +66,11 @@ impl Drop for Paired {
 /// (`INPUT_LEASE_US`) is never at risk there. Between a rig's ticks, a
 /// loaded host's await can last longer, and a lapsed lease revokes the turn
 /// (`StaleOwner`, #1569), so a rig's lease is the most the controller takes.
-const RIG_INPUT_LEASE_US: u64 = lamp_turn_owner::MAX_INPUT_LEASE_US;
+const RIG_INPUT_LEASE_US: u64 = pai_turn_owner::MAX_INPUT_LEASE_US;
 
 impl Paired {
     async fn new() -> Self {
-        Self::with_capacity(lamp_gemini::MAX_WIRE_BYTES * 2).await
+        Self::with_capacity(pai_gemini::MAX_WIRE_BYTES * 2).await
     }
 
     async fn with_capacity(capacity: usize) -> Self {
@@ -94,7 +94,7 @@ impl Paired {
         let (mut owner, reply) = current_input();
         let boot = owner.snapshot(now()).unwrap().boot();
         let config = SessionConfig::new(
-            lamp_gemini::GOOGLE_ENDPOINT,
+            pai_gemini::GOOGLE_ENDPOINT,
             Credential::api_key("test-only").unwrap(),
         )
         .unwrap()
@@ -103,7 +103,7 @@ impl Paired {
         let config = continuation.apply(config).unwrap();
         let config = match patience {
             Some(patience) => config
-                .successor_start(lamp_gemini::SuccessorStart::AfterFirstOutput { patience })
+                .successor_start(pai_gemini::SuccessorStart::AfterFirstOutput { patience })
                 .unwrap(),
             None => config,
         };
@@ -745,7 +745,7 @@ fn correlated_link_trace_retains_oldest_and_upper_bounds_without_exact_latency_c
 /// kept-start` starts it.
 mod continuation_or_discard {
     use super::*;
-    use lamp_gemini::testing::sent_audio;
+    use pai_gemini::testing::sent_audio;
 
     const QUIET: Duration = Duration::from_millis(60);
 
@@ -756,7 +756,7 @@ mod continuation_or_discard {
         /// As [`Self::kept`], with the kept start's own patience.
         async fn kept_with(patience: Option<Duration>) -> (Self, Dial, CloudAvailability) {
             let mut rig = Self::with_patience(
-                lamp_gemini::MAX_WIRE_BYTES * 2,
+                pai_gemini::MAX_WIRE_BYTES * 2,
                 Continuation::KeptStart,
                 patience,
             )
@@ -1356,7 +1356,7 @@ mod continuation_or_discard {
             )
         })
         .await;
-        let bound = lamp_gemini::MAX_OPEN_ACTIVITY_REQUESTS as i16;
+        let bound = pai_gemini::MAX_OPEN_ACTIVITY_REQUESTS as i16;
         let mut expected = vec!["start".to_owned()];
         let mut heard = Vec::new();
         for value in 1..=bound {
@@ -1417,7 +1417,7 @@ mod continuation_or_discard {
 mod duplex_through_the_worker {
     use super::super::duplex::{Harness, OVER, OWN, evidence};
     use super::*;
-    use lamp_gemini::testing::sent_audio;
+    use pai_gemini::testing::sent_audio;
 
     struct Link {
         _directory: SessionDirectory,
@@ -1449,7 +1449,7 @@ mod duplex_through_the_worker {
             let config = continuation
                 .apply(
                     SessionConfig::new(
-                        lamp_gemini::GOOGLE_ENDPOINT,
+                        pai_gemini::GOOGLE_ENDPOINT,
                         Credential::api_key("test-only").unwrap(),
                     )
                     .unwrap()
@@ -1462,7 +1462,7 @@ mod duplex_through_the_worker {
                 ScriptedConnector {
                     config,
                     dials: sender,
-                    capacity: lamp_gemini::MAX_WIRE_BYTES * 2,
+                    capacity: pai_gemini::MAX_WIRE_BYTES * 2,
                 },
                 RecoveryPolicy {
                     first_backoff: Duration::from_millis(20),

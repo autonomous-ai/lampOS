@@ -61,7 +61,7 @@ fn prepared(tag: &str, after: Vec<(&'static str, Value)>) -> Prepared {
     let seen = fake::tasks_part(&directory, answers);
     let flags = [tasks::FLAG.to_owned(), directory.display().to_string()];
     let place = tasks::take(&flags).unwrap().0.unwrap();
-    let start = lamp_gemini::ToolCall {
+    let start = pai_gemini::ToolCall {
         id: "c".into(),
         name: tasks::START.into(),
         args: json!({"task": "Write a two-line poem about the moon"}),

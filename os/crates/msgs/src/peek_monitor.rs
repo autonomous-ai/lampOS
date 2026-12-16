@@ -1,10 +1,10 @@
 //! Whether lamp-peek runs in monitor mode (`peek/monitor`, #9211): the voice
 //! and lamp-tasks hand a turn's words to lamp-peek's own socket only while it
 //! does, and lamp-tasks reads its tasks' steps only then. Only the mode goes
-//! on the bus: the words never do (`lamp_ipc::monitor`). It was a file,
+//! on the bus: the words never do (`pai_ipc::monitor`). It was a file,
 //! `monitor` in lamp-peek's runtime folder, until it moved onto the bus
 //! (#10152, "everything talks over topics").
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -30,7 +30,7 @@ impl PeekMonitor {
 
     /// Whether `message`, `peek/monitor`'s latest, says monitor mode is on: an
     /// unexpired message that says so; anything else, no.
-    pub fn on_in(message: Option<&lamp_bus::Message>) -> bool {
+    pub fn on_in(message: Option<&pai_bus::Message>) -> bool {
         message
             .filter(|message| !message.expired)
             .and_then(|message| message.parse::<Self>().ok())

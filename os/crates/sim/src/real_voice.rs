@@ -30,7 +30,7 @@ use std::{
 pub const FLAG: &str = "--real-voice";
 /// The binary, beside `lamp-control` and `lamp-body`.
 pub const PROGRAM: &str = "lamp-voice";
-/// Google's own Live endpoint, as `lamp_gemini::GOOGLE_ENDPOINT` (`crates/gemini/src/config.rs`): the one
+/// Google's own Live endpoint, as `pai_gemini::GOOGLE_ENDPOINT` (`crates/gemini/src/config.rs`): the one
 /// `config.rs`'s `google_credential_file` sends an API key to. The product's `voice-provider.json` names
 /// its relay instead, whose key is never a developer's.
 pub const ENDPOINT: &str = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
@@ -162,7 +162,7 @@ pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
     // `sim-paths`: a look's still and the eyes' `camera/image` file under the lamp's own `/run` (eyes.rs), as a laptop has no `/run`.
     if !bin.join(PROGRAM).is_file() {
         return Err(format!(
-            "{FLAG} needs {PROGRAM} in {} (build it: cargo build --release -p lamp-voice --features sim-paths)",
+            "{FLAG} needs {PROGRAM} in {} (build it: cargo build --release -p pai-voice --features sim-paths)",
             bin.display()
         ));
     }
@@ -175,7 +175,7 @@ pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
 pub fn same_voice_model(bin: &Path, models: &Path) -> Result<PathBuf, String> {
     if !bin.join(SAME_VOICE_PROGRAM).is_file() {
         return Err(format!(
-            "no {SAME_VOICE_PROGRAM} in {} (build it: cargo build --release -p lamp-same-voice)",
+            "no {SAME_VOICE_PROGRAM} in {} (build it: cargo build --release -p pai-same-voice)",
             bin.display()
         ));
     }
@@ -772,7 +772,7 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
         ),
         ("LAMP_REGION_FILE".to_owned(), path("region")),
         ("LAMP_THREAD_FILE".to_owned(), path("thread.json")),
-        // The speech cache and the day's tally in the lamp's own folder, kept between runs (`lamp_voice::sim_state`): a
+        // The speech cache and the day's tally in the lamp's own folder, kept between runs (`pai_voice::sim_state`): a
         // developer's computer may not write the lamp's /var/lib.
         (
             "LAMP_SIM_STATE_DIR".to_owned(),
@@ -1753,7 +1753,7 @@ mod tests {
         assert!(
             without_binary.contains("needs lamp-voice")
                 && without_binary
-                    .contains("cargo build --release -p lamp-voice --features sim-paths"),
+                    .contains("cargo build --release -p pai-voice --features sim-paths"),
             "{without_binary}"
         );
         fs::write(bin.join(PROGRAM), "#!/bin/sh\n").unwrap();
@@ -2091,7 +2091,7 @@ mod tests {
         .unwrap();
         // The voice's own parser takes exactly this argv (`serve CONFIG OUTPUT FLAGS`), whatever else changes in either program.
         let flags = &launch.args[3..];
-        let options = lamp_voice::options::SessionOptions::parse(flags)
+        let options = pai_voice::options::SessionOptions::parse(flags)
             .expect("lamp-voice parses lamp-sim's flags");
         options
             .validate_serve()

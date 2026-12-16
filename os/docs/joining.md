@@ -23,7 +23,7 @@ vision, cloud, hardware, growth); the full post is on #9961 (11 Dec 08:3x).
   PRs, test on your team's lamp (take its lock), ssh to your team's test
   lamp, use GitHub, and decide your own changes on your numbers, with no one's
   yes. Never undo a person's mute, reboot a lamp, restart journald, post
-  people's words, push to `lamp-voice` or `main`, or merge without one
+  people's words, push to `main` or `v1`, or merge without one
   READ-OK at head. For anything truly outside that (money, accounts, keys),
   say it once on your issue and keep working on everything else.
 - **Approvals come from the PM, never from the owner** (the owner, 13 Dec:
@@ -107,10 +107,10 @@ lamps.
   anything. It is not a number or a place in a line. Nothing assumes names
   that count, come in order, or grow by one. A second person working in
   the same area gets a name of their own, not a suffix on someone else's.
-- **A role file**, `os/builders/<name>.md`, made from
-  [the template](../builders/TEMPLATE.md): its person, its lamp or lamps,
+- **A role file**, `builders/<name>.md`, made from
+  [the template](../../builders/TEMPLATE.md): its person, its lamp or lamps,
   the branches it may push, the crates it owns, its log, what it may and
-  may not do. [fifth.md](../builders/fifth.md) is a filled one.
+  may not do. [fifth.md](../../builders/fifth.md) is a filled one.
 - **A person**, who starts its sessions and lends hands at the lamp. The
   person is needed only for hands: an unplug, a push by hand, a scale.
 - **Lamps**, none or more. A lamp belongs to one builder at a time, as its
@@ -157,20 +157,20 @@ you are <name>
 The agent then, in this order:
 
 1. `git fetch origin`.
-2. Reads its role file, `os/builders/<name>.md`, as it is on
-   `origin/lamp-voice` (a new builder has no branch yet; it makes
-   `lamp-<name>` from `origin/lamp-voice` then). If there is none, it makes
+2. Reads its role file, `builders/<name>.md`, as it is on
+   `origin/main` (a new builder has no branch yet; it makes
+   `lamp-<name>` from `origin/main` then). If there is none, it makes
    its own, as the fifth builder did: it copies `builders/TEMPLATE.md` and
    fills what it knows (the person is whoever started the session; no lamp
    unless told; branches `lamp-<name>` and `<name>/*`; it owns nothing
    yet), shows it to its person, pushes it as its first commit on
    `lamp-<name>`, and comments on the Queue issue (currently #6811, see below): "new builder
    <name>, role file at <link>, no tasks yet". It takes no task until the
-   PM has taken the file onto `lamp-voice`, corrected where it
+   PM has taken the file onto `main`, corrected where it
    must be, and labelled issues `builder:<name>`.
 3. Reads this document, `os/AGENTS.md`, and the repository's
    `CLAUDE.md`.
-4. Reads `os/docs/work-split.md` as it is on `origin/lamp-voice`:
+4. Reads `os/docs/work-split.md` as it is on `origin/main`:
    "Rules for all" and "What the lamp showed".
 5. Reads its own log on its own branch, newest first.
 6. If it has a lamp: that lamp's `deploy/<lamp>/LAMP.md` and `README.md`.
@@ -325,7 +325,7 @@ The loops in work-split.md, in short, with the names from your role file:
 1. **Claim.** Take the next task (above). Write it into your log as taken,
    with the date, and push `lamp-<name>`.
 2. **Branch.** Work on `<name>/<task>` from `lamp-<name>`, which is rebased
-   on the newest `origin/lamp-voice` (`--force-with-lease` is allowed only
+   on the newest `origin/main` (`--force-with-lease` is allowed only
    on your own branches). Read what the task points to before writing.
 3. **Build.** Only in the crates your role file gives you, and those the
    task names.
@@ -346,15 +346,15 @@ The loops in work-split.md, in short, with the names from your role file:
    SHA-256 for a week: `gh run list --branch lamp-<name> --workflow "lampOS
    on ARM64"`. A piece is ready only when that run is green; say its run's
    number in the log entry, and the first builder installs those binaries
-   without building again. Every pull request into `lamp-voice` (or onto
-   #1712's branch) and every push to `lamp-voice` also runs the clippy line
+   without building again. Every pull request into `main` (or onto
+   #1712's branch) and every push to `main` also runs the clippy line
    above for every crate and target at once, on x86 Linux
    (`.github/workflows/lampos-clippy.yml`): a crate your change breaks shows
    there even when your ARM64 run doesn't build it. It has to be green too.
 5. **Run on the lamp**, if you have one: install as above, `sudo sync`, run,
    keep the raw readings.
 6. **Pull request.** When the task is finished and shown, open a pull
-   request from `<name>/<task>` into `lamp-voice` (see "One pull request per
+   request from `<name>/<task>` into `main` (see "One pull request per
    task" below) and put its entry in your log, on `lamp-<name>`.
 7. Take the next, in the same minute.
 
@@ -377,7 +377,7 @@ building all the time. never sit idle!"):
   returns to its prompt does nothing until someone types. When your piece
   waits, take the next one in this order, without asking:
   1. findings on your own open pull requests;
-  2. your pull requests rebased onto the newest `origin/lamp-voice`, gates
+  2. your pull requests rebased onto the newest `origin/main`, gates
      run again: the train bot merges only ready, current ones, so never
      wait for the first builder to merge;
   3. a task on #6811 addressed to you, or a row in `docs/build-rows.md`
@@ -418,7 +418,7 @@ during an unplug, say) is not committed under `os/`. It lives in the
 builder's own scratch folder, outside the repository, and the
 verification README says what it did, what it read and how often, so that
 it can be written again. **The one exception is training code under
-`os/training/`** (the first builder, #1507, 18 Oct): the Python that
+`training/`** (the first builder, #1507, 18 Oct): the Python that
 makes a model the lamp runs (`training/name/`, `training/stop/`) may be
 committed there, if it runs on a laptop or the office Mac and never on a
 lamp, makes no network call and holds no credential, keeps no recording in
@@ -432,26 +432,26 @@ one. A result on a lamp is said with that lamp's name.
 ## The ready line
 
 A piece with its evidence is not yet a task done: the first builder once
-took the wake onto `lamp-voice` while it was still being mended, and ran it
+took the wake onto `main` while it was still being mended, and ran it
 on lamp-4ace before its fixes. So (`fifth-P4`):
 
 - Code being made stays on its task branch, `<name>/<task>`. It is offered
-  for `lamp-voice` only when the task, or a part the issue names, is
+  for `main` only when the task, or a part the issue names, is
   finished and shown: as a pull request that is not a draft (since
   `fifth-P6`, below).
 - Every log entry opens with one line the first builder can read without
   judging:
 
   ```text
-  Ready for lamp-voice: no
-  Ready for lamp-voice: yes (#<pull request>)
+  Ready for main: no
+  Ready for main: yes (#<pull request>)
   ```
 
 - The first builder takes only what an open, non-draft pull request
   holds, and only up to its head commit. Running a `no` piece early to help is welcome; it is
-  then said in the answer, and the piece is not on `lamp-voice`.
+  then said in the answer, and the piece is not on `main`.
 
-**What the first builder takes, and how.** `lamp-voice` is what lamp-4ace
+**What the first builder takes, and how.** `main` is what lamp-4ace
 runs, and no two lamps have the same servo zeros, reach or loads. So the
 log entry says which of three kinds each piece is:
 
@@ -462,7 +462,7 @@ log entry says which of three kinds each piece is:
   documents).
 - **Changes what every lamp does by default.**
 
-Before any piece goes onto `lamp-voice`, the first builder builds it for
+Before any piece goes onto `main`, the first builder builds it for
 lamp-4ace and starts it there once with its switch off, for a minute, to
 see that nothing changes. A piece switched on for lamp-4ace, or one that
 changes defaults, runs there for a few minutes first. The builder's
@@ -506,10 +506,10 @@ the lamp, a default that changes what a home hears or sees unprompted,
 hardware and safety bounds, and anything that moves a ship date.
 
 **V2 only** (the lead, 4 November 2026). Lamps ship to customers with the V2
-image. No work goes into V1 (`main`, the old tree) or into moving lamps from
+image. No work goes into V1 (`v1`, the old tree) or into moving lamps from
 V1 to V2; such issues and pull requests are closed as not planned. Porting
 a V1 behaviour into V2 is V2 work, as the V1 baseline in
-[AGENTS.md](../AGENTS.md) says. A pull request into `main` counts in no
+[AGENTS.md](../AGENTS.md) says. A pull request into `v1` counts in no
 figure, table or person's results.
 
 **App, backend and lamp work go in this order:** the backend's contract,
@@ -532,10 +532,10 @@ pieces had been cherry-picked an hour before, so nothing tied the issue to
 the commits, the hashes differed from the builder's, and a piece's
 dependency had to be found by hand. Decided: yes, but as follows.
 
-- **A task branch,** `<name>/<task>`, cut from `lamp-voice` and kept rebased
+- **A task branch,** `<name>/<task>`, cut from `main` and kept rebased
   on it, carries only that task's code, docs and verification folder.
   `lamp-<name>` keeps the log and nothing a lamp runs.
-- **Ready is a pull request** from `<name>/<task>` into `lamp-voice` that is
+- **Ready is a pull request** from `<name>/<task>` into `main` that is
   not a draft. Its body, in this order: `Part of #<issue>` (never
   `Closes`, `Fixes` or `Resolves`, below); its kind (off
   unless set, a lamp's own folder, or changes every lamp's default); the
@@ -543,8 +543,9 @@ dependency had to be found by hand. Decided: yes, but as follows.
   verification folder; the gate as run, with counts. No attribution.
 - **Commit and push your own branches without asking** (the owner,
   2026-10-15, the exception in the repository's `CLAUDE.md`, "Committing"):
-  `<name>/*` and `lamp-<name>`, once your gate passes. Never `lamp-voice`,
-  `main` or another builder's branch. A person is not asked for each commit.
+  `<name>/*` and `lamp-<name>`, once your gate passes. Never `main`,
+  `v1` or another builder's branch. A person is not asked for each commit.
+- **A branch named `lamp-voice` is never pushed again:** the name must stay free since the default branch was renamed `main` on 16 Dec 2026, so that old links still reach `main`.
 - **Each commit in it is one the first builder would write:** one line,
   `lampOS: ...`, passing the gate on its own. Fold fix-ups into it on your
   branch before marking it ready.
@@ -554,7 +555,7 @@ dependency had to be found by hand. Decided: yes, but as follows.
   push cancels the older run. Pushes to `<name>/*` or `lamp-<name>` start
   none: open the pull request as a draft to get one, or start it by hand
   (Actions, "lampOS on ARM64", "Run workflow" on the branch). The run tests
-  the pull request merged with `lamp-voice`, and its artifact is named after
+  the pull request merged with `main`, and its artifact is named after
   the pull request's head commit. The first builder installs that run's
   binaries on lamp-4ace for the minute with the switch off; it does not
   build them again.
@@ -564,12 +565,12 @@ dependency had to be found by hand. Decided: yes, but as follows.
   the only local failures are those tests, mark the piece ready and name
   the tests that failed. Do not run the whole gate again to get a clean
   pass.
-- **"Rebase and merge" only,** so `lamp-voice` stays one line of
+- **"Rebase and merge" only,** so `main` stays one line of
   `lampOS:` commits, and a builder's code comes by no other path. A pull
-  request has no merge commit: rebase it onto `lamp-voice`, never merge
-  `lamp-voice` into it. Nobody merges by hand: the **train bot** carries
+  request has no merge commit: rebase it onto `main`, never merge
+  `main` into it. Nobody merges by hand: the **train bot** carries
   every ready pull request with its `READ-OK` into a merge train (see
-  "Trains, reads and promotes"). A reader ([reviewer.md](../builders/reviewer.md),
+  "Trains, reads and promotes"). A reader ([reviewer.md](../../builders/reviewer.md),
   the Reviewer-lead) reads every ready pull request and posts `READ-OK <sha>`
   or `HOLD <sha>`; a change wanted is a `HOLD` with the file, line and fix,
   and the builder pushes to the same branch and asks the same reader
@@ -584,7 +585,7 @@ dependency had to be found by hand. Decided: yes, but as follows.
   missed it, and it reached stable (#9948).
 - **The builder watches its own pull requests** and answers their comments
   itself; a person is asked only for hands at a lamp or for permissions.
-- **A merge does not close the issue.** Since 10 Nov `lamp-voice` is the
+- **A merge does not close the issue.** Since 10 Nov `main` is the
   repository's default branch, so GitHub would close an issue at the merge
   of any pull request or commit that says `Closes`, `Fixes` or
   `Resolves #N`. So a pull request's body and every commit message say
@@ -602,7 +603,7 @@ dependency had to be found by hand. Decided: yes, but as follows.
   too.** Whoever closes the issue checks it for pull requests still open
   and closes each with the reason (`Superseded by #N`, or not taken), so
   none outlives its issue.
-- **Code reaches `lamp-voice` by its own pull request only** (Leo, 9 Dec).
+- **Code reaches `main` by its own pull request only** (Leo, 9 Dec).
   When its change has already landed through another pull request (a
   train, a combined or profile pull request), the original is closed in
   the same turn, naming the pull request that carried it.
@@ -621,7 +622,7 @@ dependency had to be found by hand. Decided: yes, but as follows.
   takes a change over reopens it or opens a new one from that branch.
 
 Pieces marked ready on a `lamp-<name>` branch before this was decided are
-taken once more as before. A builder never pushes to `lamp-voice` or to
+taken once more as before. A builder never pushes to `main` or to
 another builder's branch.
 
 ## Talking with the first builder
@@ -791,7 +792,7 @@ was busy. Since then:
    Oct 2026): one that changes only the docs' or the role files' Markdown
    merges once the reviewer has read it. The docs that code or tests read,
    listed in `.github/workflows/lampos-arm64.yml`, and every skill's
-   `SKILL.md` still run, and every push to `lamp-voice` still builds the
+   `SKILL.md` still run, and every push to `main` still builds the
    binaries lamps install. A pull request that changes `os/docs/**` also
    runs the docs gate (`.github/workflows/lampos-doc-links.yml`), which
    checks every local link and heading anchor; from
@@ -917,7 +918,7 @@ agent gives the yes with the same checklist; the PM never does.) The kit
 shows, and the lead's agent checks:
 
 - its hashes, and the **product constants** it uses cited as `file:line` on
-  `origin/lamp-voice`;
+  `origin/main`;
 - its **invariants asserted before the lock**, so it fails before it holds
   the lamp;
 - a **calibration abort**, so it stops if the lamp is not calibrated;
@@ -977,11 +978,11 @@ request, `READ-OK <sha>` or `HOLD <sha>` for the head it read, with the
 file, line and fix of a HOLD. The sha is the head's own; a wrong one is not
 a read. The reader is never the task's builder.
 
-**The train bot** builds merge trains onto `lamp-voice`. Its scripts are in
+**The train bot** builds merge trains onto `main`. Its scripts are in
 `.github/tools/coordination/` (see its README), and since the cutover it
 runs on the PM's machine, one bot at a time. A pull request is carried when:
 
-- it is not a draft and is into `lamp-voice`;
+- it is not a draft and is into `main`;
 - its newest `READ-OK` names its head, or a head with the **same patch**
   (a plain rebase keeps a read). A rebase that changed anything, docs
   included, needs a `READ-OK` at the new head;
@@ -989,7 +990,7 @@ runs on the PM's machine, one bot at a time. A pull request is carried when:
   was needed;
 - it has its **lamp row** (below); and
 - its branch has **no merge commit**. A pull request rebased onto a merge of
-  `lamp-voice`, rather than onto `lamp-voice`, has one: rebase it again.
+  `main`, rather than onto `main`, has one: rebase it again.
 
 **A lamp row comes before the train** (the lead, 14 November). Before a
 behaviour pull request rides a train, post its row on the pull request. The
@@ -1140,7 +1141,7 @@ none recurs:
   included. Any open P1 or P2 holds N until its fix lands. On 5 Nov 10395 was
   named with an open P2 on #5414.
 - **The figures, each hour,** on #1711, from `docs/build-rows.md` on
-  `lamp-voice`. A rescore is posted there with its lamp run. The first
+  `main`. A rescore is posted there with its lamp run. The first
   builder regenerates the file (`build-rows-pr.sh` reads the review page,
   which stays off this public repo).
 - **Check what a change can reach before setting its priority.** A shipped
@@ -1289,13 +1290,13 @@ production testing plan and its deliverables are
 How the hardware side works, start to finish, is
 [hardware-process.md](hardware-process.md), and its tasks are ordered on the
 Hardware Queue, [#1764](https://github.com/autonomous-ai/physical-ai/issues/1764),
-kept by `hw-first` ([builders/hw-first.md](../builders/hw-first.md)).
+kept by `hw-first` ([builders/hw-first.md](../../builders/hw-first.md)).
 
 - **Their own GitHub account.** Each hardware member joins with their own
   account, which a repository admin grants (read the queue, comment, push
   their own branches). Access is taken away the same way. Labels route work;
   they don't control access.
-- **A role file** from [builders/HARDWARE-TEMPLATE.md](../builders/HARDWARE-TEMPLATE.md):
+- **A role file** from [builders/HARDWARE-TEMPLATE.md](../../builders/HARDWARE-TEMPLATE.md):
   the agent's name, the person's role, the stations and bench lamps, and
   where the fleet record lives. The person's account is mapped to the role in
   the fleet record, never in this repository.
@@ -1325,7 +1326,7 @@ kept by `hw-first` ([builders/hw-first.md](../builders/hw-first.md)).
 
 - Builders with and without a lamp, and with different people, have
   started from this document since 2026-10-15 (role files in
-  [builders/](../builders/)).
+  [builders/](../../builders/)).
 - `fifth-P1` to `fifth-P8` are answered and written in above (`fifth-P8`,
   only the first builder opens issues, accepted by the first builder on
   2026-10-16 11:38).

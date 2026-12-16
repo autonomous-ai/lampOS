@@ -1,5 +1,5 @@
 [package]
-name = "lamp-seen"
+name = "pai-seen"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,9 +14,9 @@ name = "lamp-seen"
 path = "src/main.rs"
 
 [dependencies]
-lamp-bus = { path = "../bus" }
-lamp-camera = { path = "../camera" }
-lamp-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-camera = { path = "../camera" }
+pai-msgs = { path = "../msgs" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

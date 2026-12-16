@@ -408,7 +408,7 @@ fn opens_as_a_written_call(rest: &str, ended: bool) -> Option<Option<String>> {
 }
 
 /// The actions part's own words after a light or volume step, each with
-/// its function (`lamp_actions::short_say`; a test holds the two the
+/// its function (`pai_actions::short_say`; a test holds the two the
 /// same). They end the chat's earlier turns, kept
 /// in the thread as the lamp's lines, and the model copies them with no
 /// call. "Done." is no step's own and is left out: alone it answers many
@@ -775,9 +775,9 @@ pub fn take_transcription(flags: &[String]) -> (Option<String>, &[String]) {
 
 /// The session with the transcript's language hint, when there is one.
 pub fn with_transcription(
-    session: lamp_gemini::SessionConfig,
+    session: pai_gemini::SessionConfig,
     language: Option<&str>,
-) -> lamp_gemini::SessionConfig {
+) -> pai_gemini::SessionConfig {
     let Some(language) = language else {
         return session;
     };
@@ -1244,14 +1244,14 @@ mod tests {
         );
         assert_eq!(take_transcription(&flags[2..]), (None, &flags[2..]));
         let session = || {
-            lamp_gemini::SessionConfig::new(
+            pai_gemini::SessionConfig::new(
                 "wss://proxy.example/live",
-                lamp_gemini::Credential::api_key("TEST-ONLY-NOT-A-SECRET").unwrap(),
+                pai_gemini::Credential::api_key("TEST-ONLY-NOT-A-SECRET").unwrap(),
             )
             .unwrap()
         };
-        let setup = |config: &lamp_gemini::SessionConfig| -> serde_json::Value {
-            serde_json::from_str(&lamp_gemini::wire::encode_setup(config).unwrap()).unwrap()
+        let setup = |config: &pai_gemini::SessionConfig| -> serde_json::Value {
+            serde_json::from_str(&pai_gemini::wire::encode_setup(config).unwrap()).unwrap()
         };
         let hinted = setup(&with_transcription(session(), Some("en-US")));
         assert_eq!(
@@ -1844,7 +1844,7 @@ mod tests {
     #[test]
     fn the_step_words_are_the_actions_parts_own() {
         for (line, name) in STEP_WORDS {
-            assert_eq!(lamp_actions::short_say(name), line, "{name}");
+            assert_eq!(pai_actions::short_say(name), line, "{name}");
         }
     }
 }

@@ -3,7 +3,7 @@
 //! trust the source header or a field in the caller's JSON for authorization.
 use super::{Memory, Server};
 use crate::protocol;
-use lamp_bus::{
+use pai_bus::{
     Bus,
     service::{self, Writer},
 };
@@ -63,7 +63,7 @@ impl Operation {
             Self::Forget
                 if (unit == Some(CLOUD.unit) && op == Some("forget_person"))
                     || (unit == Some(CONTROL.unit)
-                        && op == Some(lamp_msgs::app_fact::FORGET_OP)) =>
+                        && op == Some(pai_msgs::app_fact::FORGET_OP)) =>
             {
                 // The same strict shape and ID checks as forget.sock, with
                 // each caller limited to its own operation.

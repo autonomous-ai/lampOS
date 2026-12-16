@@ -23,7 +23,7 @@
 //!   `humans/faces/tracked` and `voice/state`. A face keeps its box, its
 //!   confidence, its yaw and whether it faced the lamp; its passing id is
 //!   replaced by the export's own (`f1`, `f2`, ...) and every other field is
-//!   left out and counted. A state keeps one of the four `lamp_msgs::Voice`
+//!   left out and counted. A state keeps one of the four `pai_msgs::Voice`
 //!   words. Every other topic is left out and counted. The eyes write no face
 //!   boxes to the journal, so a recording is the only source of faces. A
 //!   message is in the window by its wall `at_unix_ms`; the case is timed by
@@ -67,7 +67,7 @@
 //! monotonic `at_us` the voice's trace and the bus both carry, so a replay
 //! keeps their order and gaps.
 use crate::{Result, invalid};
-use lamp_local_time::LocalTime;
+use pai_local_time::LocalTime;
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
@@ -668,7 +668,7 @@ fn base64(bytes: &[u8]) -> String {
 /// out and counted.
 const FACES_TOPIC: &str = "humans/faces/tracked";
 const VOICE_STATE_TOPIC: &str = "voice/state";
-/// `lamp_msgs::Voice`, as the bus writes it.
+/// `pai_msgs::Voice`, as the bus writes it.
 const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"];
 
 /// The lampOS bus topics a left-out message is counted under: every
@@ -866,7 +866,7 @@ fn unit(value: Option<&Value>) -> Option<Value> {
         .then(|| value.clone())
 }
 
-/// A `lamp_msgs::Faces` payload with only its boxes, confidences, yaws and
+/// A `pai_msgs::Faces` payload with only its boxes, confidences, yaws and
 /// whether each face was turned to the lamp. A face's passing id is replaced
 /// by one of the export's own (`f1`, `f2`, ...), the same for the same id:
 /// the recorded id never leaves. A face without a whole box is left out.
@@ -1108,7 +1108,7 @@ pub fn export(options: &ExportOptions) -> Result<Value> {
         (Some(offset), _) => (offset, "given"),
         (None, Some(offset)) => (offset, "journal"),
         (None, None) => (
-            (now_ms * 1000) as i64 - lamp_ipc::monotonic_us() as i64,
+            (now_ms * 1000) as i64 - pai_ipc::monotonic_us() as i64,
             "this machine's clocks now",
         ),
     };
@@ -2182,7 +2182,7 @@ mod tests {
     /// `lamp-skills` as its own tests are.
     #[test]
     fn stretch_breaks_cases_rebuilt_from_the_export_replay_the_same() {
-        let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/stretch-break");
+        let skill = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/stretch-break");
         for case in [
             "acts-after-50-minutes",
             "across-the-room",
@@ -2212,7 +2212,7 @@ mod tests {
             };
             export(&rebuilt).unwrap();
             let made = |from: &Path| -> Vec<String> {
-                lamp_skills::replay(&skill, from)
+                pai_skills::replay(&skill, from)
                     .unwrap()
                     .iter()
                     .map(|made| format!("{} {:?}", made.at_us, made.call))

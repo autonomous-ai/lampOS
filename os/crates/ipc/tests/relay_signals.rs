@@ -9,7 +9,7 @@ const CHILD: &str = "LAMP_IPC_RELAY_SIGNALS_CHILD";
 
 fn main() {
     if std::env::var_os(CHILD).is_some() {
-        let _log = lamp_ipc::log_relay::guard();
+        let _log = pai_ipc::log_relay::guard();
         let mut mask = SigSet::empty();
         mask.add(Signal::SIGTERM);
         mask.thread_block().unwrap();

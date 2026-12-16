@@ -2,7 +2,7 @@
 //! the issue): one unasked `data` reply on `fd_channel` per step, kind
 //! [`KIND`], data `{"step", "outcome", "at", "walk_id"}`, as
 //! `onboarding.done` is pushed. Only the four walk steps
-//! (`lamp_msgs::OnboardingPending::steps_ended`), each with the walk's own
+//! (`pai_msgs::OnboardingPending::steps_ended`), each with the walk's own
 //! outcome (`done`, `skipped`, `failed` or `not_available`) and its end in
 //! Unix ms; with the voice's `LAMP_ONBOARDING_WALK_V2` on (#8871), also
 //! `try_skill` and `make_skill`, and a step left for later as `later`. No
@@ -26,7 +26,7 @@
 //! the phone moves as Lamp starts saying it). Under it every event also
 //! carries `onboarding_walk_version` and `onboarding_walk_steps`, as
 //! `system.info` does, so the app knows the step count from the first one.
-use lamp_msgs::OnboardingStepEnded;
+use pai_msgs::OnboardingStepEnded;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -71,7 +71,7 @@ pub fn data(walk_id: u64, ended: &OnboardingStepEnded, walk: &[String]) -> Value
 /// `outcome` `asked`, for [`Steps::due`].
 pub fn with_asked(
     walk: Option<(u64, Vec<OnboardingStepEnded>)>,
-    asking: Option<lamp_msgs::OnboardingStepAsked>,
+    asking: Option<pai_msgs::OnboardingStepAsked>,
 ) -> Option<(u64, Vec<OnboardingStepEnded>)> {
     let (walk_id, mut ended) = walk?;
     // A heartbeat can retain the previous ask after that step closed.
@@ -220,7 +220,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut steps = Steps::new(dir.join("onboarding-done"));
-        let asked = lamp_msgs::OnboardingStepAsked {
+        let asked = pai_msgs::OnboardingStepAsked {
             step: "where_you_sit".into(),
             at: WALK + 10,
             tries: None,
@@ -261,10 +261,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut steps = Steps::new(dir.join("onboarding-done"));
-        let asked = |ok: u8, at: u64| lamp_msgs::OnboardingStepAsked {
+        let asked = |ok: u8, at: u64| pai_msgs::OnboardingStepAsked {
             step: "how_you_sound".into(),
             at,
-            tries: Some(lamp_msgs::OnboardingTries { ok, need: 3 }),
+            tries: Some(pai_msgs::OnboardingTries { ok, need: 3 }),
         };
         let now = Instant::now();
         let (_, due) = steps
@@ -403,7 +403,7 @@ mod tests {
     fn walk_switch_off_preserves_every_step_payload() {
         let walk = ["who_you_are", "how_you_sound", "make_skill"].map(String::from);
         for outcome in [ASKED, "done", "later", "skipped", "failed", "not_available"] {
-            for tries in [None, Some(lamp_msgs::OnboardingTries { ok: 1, need: 1 })] {
+            for tries in [None, Some(pai_msgs::OnboardingTries { ok: 1, need: 1 })] {
                 let mut event = ended("how_you_sound", outcome, WALK + 1);
                 event.tries = tries;
                 let mut old = json!({"step": "how_you_sound", "outcome": outcome,
@@ -438,7 +438,7 @@ mod tests {
             let read = || {
                 with_asked(
                     Some((WALK, vec![closed.clone()])),
-                    Some(lamp_msgs::OnboardingStepAsked {
+                    Some(pai_msgs::OnboardingStepAsked {
                         step: "where_you_sit".into(),
                         at: WALK + 10,
                         tries: None,
@@ -469,7 +469,7 @@ mod tests {
             .due(Instant::now(), WALK + 40, || {
                 with_asked(
                     Some((WALK, vec![closed.clone()])),
-                    Some(lamp_msgs::OnboardingStepAsked {
+                    Some(pai_msgs::OnboardingStepAsked {
                         step: "who_you_are".into(),
                         at: WALK + 30,
                         tries: None,

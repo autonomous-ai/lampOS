@@ -4,8 +4,8 @@
 //! until resumed. Read from the topic's kept value at most once a second:
 //! a pause is asked by a person or an update, and a second is soon enough.
 
-use lamp_bus::Bus;
-use lamp_msgs::Pause;
+use pai_bus::Bus;
+use pai_msgs::Pause;
 use std::time::{Duration, Instant};
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);

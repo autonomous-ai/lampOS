@@ -2,7 +2,7 @@
 //! with the Smart Turn model in this process, for each profile given, and
 //! says where each turn ended and why (#782).
 //!
-//! `cargo run --release -p lamp-voice-eval --example turn_end_replay --
+//! `cargo run --release -p pai-voice-eval --example turn_end_replay --
 //!  MODEL CLIPS.json [--end-silence-ms 600] [--verdict-ms 130]
 //!  [--speech-level-db DB]
 //!  [--unfinished-below P] [--unsure-ms MS] [--pause-join on]
@@ -18,13 +18,13 @@
 //! its speech blocks is that, as the voice's level is measured
 //! after cancellation. `--unfinished-below` and `--unsure-ms` are the voice's night
 //! dials (the product's are `coordinator::endpoint::UNFINISHED_BELOW` and
-//! `UNSURE_MS`), read as the voice read them (`lamp_voice::activity::unfinished_below` and
+//! `UNSURE_MS`), read as the voice read them (`pai_voice::activity::unfinished_below` and
 //! `unsure_ms`, after trimming), and a value out of their range is refused,
 //! not ignored: with either, every clip and profile is replayed twice, once
 //! as the profile is (`"dials": "before"`) and once with them
 //! (`"dials": "after"`). With `--pause-join on` a turn begun within the
 //! grace after a turn a confident verdict ended (`LAMP_ENDPOINT_PAUSE_JOIN`,
-//! #4449, by `lamp_voice::pause_join::paused_end` and `within`, set off
+//! #4449, by `pai_voice::pause_join::paused_end` and `within`, set off
 //! when the detector starts the turn) is decided as the coordinator decides
 //! it while an answer waits: by 1 s after it was set off
 //! (`WAIT_KEEPS_FOR_US`) or the grace's decision point
@@ -36,12 +36,12 @@
 //! joined into it. Prints one JSON
 //! line a clip and profile (and dials): each turn's start and end in milliseconds of
 //! the clip's own audio, and the decision that ended it. Nothing is played.
-use lamp_audio::{CAPTURE_SAMPLES, CaptureBlock};
-use lamp_turn_end::{FeatureExtractor, SMART_TURN_V3_2, SmartTurn};
-use lamp_turn_end_wire::{
+use pai_audio::{CAPTURE_SAMPLES, CaptureBlock};
+use pai_turn_end::{FeatureExtractor, SMART_TURN_V3_2, SmartTurn};
+use pai_turn_end_wire::{
     Availability, Classifier, Outcome, Submit, Token, Verdict, WINDOW_SAMPLES,
 };
-use lamp_voice::activity::{
+use pai_voice::activity::{
     Activity, ConfirmPolicy, ObservedAudio, SpeechProbability, TurnDetector,
     UNFINISHED_BELOW_RANGE, UNSURE_RANGE_MS, unfinished_below, unsure_ms,
 };
@@ -87,7 +87,7 @@ impl Classifier for Delayed {
         let window = &pcm[pcm.len().saturating_sub(WINDOW_SAMPLES)..];
         let mut model = self.model.lock().expect("model");
         let result =
-            lamp_turn_end::classify(&mut *model, &mut self.extractor, window).map(|done| Verdict {
+            pai_turn_end::classify(&mut *model, &mut self.extractor, window).map(|done| Verdict {
                 probability: done.probability,
                 features_us: done.features_us,
                 inference_us: done.inference_us,
@@ -330,10 +330,10 @@ fn replay(
         match detector.push(frame, probability) {
             Activity::Start(prefix) => {
                 grace = paused
-                    .filter(|ended| lamp_voice::pause_join::within(*ended, at_us))
+                    .filter(|ended| pai_voice::pause_join::within(*ended, at_us))
                     .map(|ended| {
                         let by = (at_us + WAIT_KEEPS_FOR_US)
-                            .min(lamp_voice::pause_join::decide_by(ended));
+                            .min(pai_voice::pause_join::decide_by(ended));
                         (by, None)
                     });
                 started = prefix
@@ -374,7 +374,7 @@ fn replay(
                 }
                 // A sound let go leaves the line before it kept as it was.
                 if decided != Some(false) {
-                    paused = lamp_voice::pause_join::paused_end(
+                    paused = pai_voice::pause_join::paused_end(
                         pause_join,
                         decision,
                         frame.captured_at_us,

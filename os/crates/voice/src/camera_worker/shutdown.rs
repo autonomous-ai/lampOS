@@ -1,6 +1,6 @@
 //! Parent validation of local revocation versus separately bounded driver work.
 use super::{CameraEvent, StopReason};
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use std::io;
 
 pub struct ShutdownWatch {
@@ -14,7 +14,7 @@ impl ShutdownWatch {
     pub fn new(worker: BootId, requested_at_us: u64) -> Self {
         Self {
             worker,
-            revoke_deadline_us: requested_at_us.saturating_add(lamp_camera::REVOKE_TARGET_US),
+            revoke_deadline_us: requested_at_us.saturating_add(pai_camera::REVOKE_TARGET_US),
             revoked: None,
             stopped: false,
             failed: false,
@@ -61,7 +61,7 @@ impl ShutdownWatch {
                     || now_us > self.revoke_deadline_us
                     || *teardown_deadline_us < *at_us
                     || teardown_deadline_us.saturating_sub(*at_us)
-                        > lamp_camera::DRIVER_TEARDOWN_BUDGET_US
+                        > pai_camera::DRIVER_TEARDOWN_BUDGET_US
                 {
                     return Err(io::Error::other(
                         "invalid or late camera local-revocation receipt",
@@ -139,7 +139,7 @@ mod tests {
             at_us: at,
             worker: boot(1),
             reason: StopReason::Requested,
-            teardown_deadline_us: at + lamp_camera::DRIVER_TEARDOWN_BUDGET_US,
+            teardown_deadline_us: at + pai_camera::DRIVER_TEARDOWN_BUDGET_US,
             error: None,
             timestamp_rejection: None,
             startup_discards: None,

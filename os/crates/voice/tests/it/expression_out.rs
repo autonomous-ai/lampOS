@@ -1,13 +1,13 @@
 //! What the voice says of its own timing, taken by the part it is said
-//! for: Expression's planner (`lamp_expression::Engine`), which refuses
+//! for: Expression's planner (`pai_expression::Engine`), which refuses
 //! anything out of order, stale, or belonging to a turn that is over.
 //!
 //! One made-up minute of the voice's loop, passed through
-//! `lamp_voice::expression_out::Timing` every 10 ms and into the planner
+//! `pai_voice::expression_out::Timing` every 10 ms and into the planner
 //! as it would arrive on the bus. Nothing may be refused, and the planner
 //! must make of it the behaviours it was written for.
-use lamp_expression::{Catalogue, Engine, Input};
-use lamp_voice::{
+use pai_expression::{Catalogue, Engine, Input};
+use pai_voice::{
     expression_out::{Said, Seen, Timing, sounds},
     ring_wire::RingPhase,
 };
@@ -265,7 +265,7 @@ fn run_as_on_the_lamp(foretell: bool) -> (usize, usize, Vec<String>) {
     let mut late: std::collections::VecDeque<(u64, Input)> = std::collections::VecDeque::new();
     let (mut playout, mut refused) = (0, 0);
     let mut behaviours = Vec::new();
-    let rate_per_ms = u64::from(lamp_audio::RENDER_RATE) / 1_000;
+    let rate_per_ms = u64::from(pai_audio::RENDER_RATE) / 1_000;
     for step in 0..1_200u64 {
         let at = step * 10;
         let now_us = at * MS;
@@ -290,7 +290,7 @@ fn run_as_on_the_lamp(foretell: bool) -> (usize, usize, Vec<String>) {
                 // What the voice still holds: the rest of the answer.
                 let ends_ms: u64 = if turn == 1 { 4_200 } else { 9_700 };
                 let held = ends_ms.saturating_sub(at + 20) * rate_per_ms;
-                let held = (held as usize).min(lamp_voice::expression_out::foretell_samples());
+                let held = (held as usize).min(pai_voice::expression_out::foretell_samples());
                 out.extend(timing.foretell(turn, end_us, &vec![6_000i16; held], now_us));
             }
         }
@@ -357,7 +357,7 @@ fn said_ahead_the_lamps_sound_reaches_the_planner_in_time() {
 /// played sound and the hold for the person who cut in are all planned.
 #[test]
 fn the_held_turn_pair_is_taken_whole_by_the_rest_catalogue() {
-    use lamp_voice::expression_out::{Resumable, ResumableSaid};
+    use pai_voice::expression_out::{Resumable, ResumableSaid};
     let catalogue =
         Catalogue::from_json(include_str!("../../../expression/rest-behaviours.json")).unwrap();
     let mut engine = Engine::new(catalogue, true, BOOT).unwrap();
@@ -366,7 +366,7 @@ fn the_held_turn_pair_is_taken_whole_by_the_rest_catalogue() {
     let mut refused = Vec::new();
     let mut behaviours: Vec<(u64, String)> = Vec::new();
     let (mut progress, mut held, mut sound) = (0, 0, 0);
-    let rate_per_ms = u64::from(lamp_audio::RENDER_RATE) / 1_000;
+    let rate_per_ms = u64::from(pai_audio::RENDER_RATE) / 1_000;
     for step in 0..1_200u64 {
         let at = step * 10;
         let now_us = at * MS;
@@ -393,7 +393,7 @@ fn the_held_turn_pair_is_taken_whole_by_the_rest_catalogue() {
             out.extend(timing.played(turn, start_us, end_us, 150, now_us));
             let ends_ms: u64 = if turn == 1 { 4_200 } else { 9_700 };
             let ahead = (ends_ms.saturating_sub(at + 20) * rate_per_ms) as usize;
-            let ahead = ahead.min(lamp_voice::expression_out::foretell_samples());
+            let ahead = ahead.min(pai_voice::expression_out::foretell_samples());
             out.extend(timing.foretell(turn, end_us, &vec![6_000i16; ahead], now_us));
         }
         let mut activity = Vec::new();

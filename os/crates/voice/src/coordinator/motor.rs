@@ -6,16 +6,16 @@
 use crate::options::MotorOptions;
 #[cfg(test)]
 use crate::scenario_clock::monotonic_us;
-use lamp_body::command::JointSelection;
-use lamp_body::runtime::{
+use pai_body::command::JointSelection;
+use pai_body::runtime::{
     config::Config,
     qualification::{HeadPlan, HeadQualification, OriginalEvidence, Phase},
     supervisor::{Supervisor, new_boot},
     wire::{Command, Control, Event, Motion, Observation},
 };
 #[cfg(not(test))]
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{
     BootId, BoundaryGuard, Error as AuthorityError, MonoTime, OutputKind, OutputPermit, Permission,
     Snapshot,
 };
@@ -50,7 +50,7 @@ fn invalid(message: impl ToString) -> io::Error {
 /// test reads the stepped scenario clock, which is the real clock unless the
 /// test entered a scope.
 #[cfg(not(test))]
-type MotorClock = lamp_body::runtime::SystemClock;
+type MotorClock = pai_body::runtime::SystemClock;
 #[cfg(test)]
 type MotorClock = crate::scenario_clock::Clock;
 
@@ -132,7 +132,7 @@ impl FrozenFile {
         maximum: u64,
         executable: bool,
     ) -> io::Result<(Self, String)> {
-        lamp_body::runtime::config::bounded_path(source)?;
+        pai_body::runtime::config::bounded_path(source)?;
         let fd = rustix::fs::open(
             source,
             rustix::fs::OFlags::RDONLY
@@ -850,7 +850,7 @@ impl OptionalMotor {
         }
         Ok(())
     }
-    fn validate_readback(&self, value: lamp_body::control::Readback, at_us: u64) -> io::Result<()> {
+    fn validate_readback(&self, value: pai_body::control::Readback, at_us: u64) -> io::Result<()> {
         let age = self
             .prepared
             .as_ref()
@@ -859,7 +859,7 @@ impl OptionalMotor {
             .timing
             .readback_age_us;
         value
-            .validate(lamp_turn_owner::MonoTime::from_micros(at_us), age)
+            .validate(pai_turn_owner::MonoTime::from_micros(at_us), age)
             .map_err(invalid)?;
         value.validate(time(), age).map_err(invalid)
     }
@@ -885,7 +885,7 @@ impl OptionalMotor {
         if at
             .as_micros()
             .checked_sub(e.requested_at_us)
-            .is_none_or(|age| age > lamp_body::runtime::channel::MAX_AGE_US)
+            .is_none_or(|age| age > pai_body::runtime::channel::MAX_AGE_US)
             || config.qualification.valid_from_us > at.as_micros()
             || config.qualification.expires_at_us <= at.as_micros()
             || p.source_boot != config.placement_source

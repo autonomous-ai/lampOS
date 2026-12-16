@@ -63,9 +63,17 @@ sum() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 
 # AppleDouble and Finder files are left out of the archive itself: a Mac's tar reads a `._x`
 # entry as metadata for the next file and stops (Fourteen on #3184), so excluding them on
 # extract would be too late.
-git -C "$repo" archive "$commit" os/skills os/crates/update/src/install.rs \
+# Older releases may contain an unrelated v1 skills/ at the root.
+workspace=os
+if ! git -C "$repo" cat-file -e "$commit:$workspace/crates/update/src/install.rs" 2>/dev/null; then
+  workspace=lampOS
+fi
+source_dir=skills
+if git -C "$repo" cat-file -e "$commit:$workspace/skills"; then source_dir=$workspace/skills; fi
+install_path=$workspace/crates/update/src/install.rs
+git -C "$repo" archive "$commit" "$source_dir" "$install_path" \
   ':(exclude,glob)**/._*' ':(exclude,glob)**/.DS_Store' | tar -x -C "$work"
-install_rs=$work/os/crates/update/src/install.rs
+install_rs=$work/$install_path
 block() {  # the lines of install.rs's `pub const $1: …` list
   awk -v list="pub const $1:" 'index($0, list) == 1 { on = 1; next } on && /^\];/ { exit } on' "$install_rs"
 }
@@ -121,7 +129,7 @@ stage=$work/stage
 mkdir -p "$stage"
 : >"$work/kept-off"
 for skill in "${product[@]}"; do
-  from=$work/os/skills/$skill
+  from=$work/$source_dir/$skill
   [[ -f $from/skill.toml ]] || { echo "sync-skills: $skill is in PRODUCT_SKILLS but has no skill.toml at ${commit:0:9}" >&2; exit 1; }
   (cd "$from" && find . -path ./tests -prune -o -type f ! -name '.*' ! -path '*/.*' -print) | sed 's#^\./##' | while IFS= read -r file; do
     mkdir -p "$(dirname "$stage/$skill/$file")"

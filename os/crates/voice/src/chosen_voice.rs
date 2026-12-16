@@ -1,13 +1,13 @@
 //! The voice and the character the owner chose in the app (#5394,
 //! `docs/chosen-voice.md`), with `LAMP_CHOSEN_VOICE=on`: root's helper keeps
-//! them in [`lamp_msgs::chosen_voice::VOICE_FILE`] and
-//! [`lamp_msgs::chosen_voice::CHARACTER_FILE`], and the voice reads them at
+//! them in [`pai_msgs::chosen_voice::VOICE_FILE`] and
+//! [`pai_msgs::chosen_voice::CHARACTER_FILE`], and the voice reads them at
 //! start (the helper restarts it once it rests after a change). Off, or with
 //! no file, nothing changes. A file that does not hold what the rules take
 //! (a voice this build lacks, words that are not plain text) is said once in
 //! the journal and left out: the default voice, no character. Never an error
 //! spoken, never a failed start.
-use lamp_msgs::chosen_voice::{
+use pai_msgs::chosen_voice::{
     CHARACTER_FILE, ENVIRONMENT, VOICE_FILE, fit_character, fit_voice, told,
 };
 use std::{

@@ -3,10 +3,10 @@
 //! "posture" and "slouch" were Sit back's stop words, so an off, a snooze or
 //! a `[stop.done]` rest of `sit-back` from before this build is carried to
 //! `posture` once, at the first load ([`Engine::keep_off_in`]), and never
-//! again ([`lamp_skills::CARRIED_FILE`]). A restart is a new [`Engine`]
+//! again ([`pai_skills::CARRIED_FILE`]). A restart is a new [`Engine`]
 //! reading the files the old one wrote, as the program's start does; a
 //! build from before is one that never called `keep_off_in` with the carry.
-use lamp_skills::{CARRIED_FILE, Engine, OFF_FILE, holds, load, read_names};
+use pai_skills::{CARRIED_FILE, Engine, OFF_FILE, holds, load, read_names};
 use std::{fs, path::Path};
 
 const BOOT: &str = "boot-a";
@@ -15,7 +15,7 @@ const HOLDS: &str = "bus";
 
 /// A nudge on stuffy air named `name`, with its own stop `stop_<name>`
 /// (`more` added to the `[stop]`).
-fn skill(dir: &Path, name: &str, more: &str) -> lamp_skills::Skill {
+fn skill(dir: &Path, name: &str, more: &str) -> pai_skills::Skill {
     let folder = dir.join(name);
     fs::create_dir_all(&folder).unwrap();
     fs::write(
@@ -39,7 +39,7 @@ fn skill(dir: &Path, name: &str, more: &str) -> lamp_skills::Skill {
 
 const DONE: &str = "[stop.done]\nhow = \"sat_back\"\nfor = \"10m\"\nabout = \"they just sat back\"";
 
-fn skills(dir: &Path) -> Vec<lamp_skills::Skill> {
+fn skills(dir: &Path) -> Vec<pai_skills::Skill> {
     vec![skill(dir, "sit-back", DONE), skill(dir, "posture", "")]
 }
 
@@ -50,7 +50,7 @@ fn started(dir: &Path, state: &Path, runtime: &Path, at_s: u64) -> Engine {
     engine.keep_off_in(state).unwrap();
     engine
         .keep_holds_on(
-            &lamp_bus::Bus::new(runtime.join(HOLDS)).unwrap(),
+            &pai_bus::Bus::new(runtime.join(HOLDS)).unwrap(),
             BOOT.into(),
             at_s * 1_000_000,
         )
@@ -64,7 +64,7 @@ fn before(dir: &Path, state: &Path, runtime: &Path, how: &str) {
     let mut engine = Engine::new(skills(dir), true);
     engine
         .keep_holds_on(
-            &lamp_bus::Bus::new(runtime.join(HOLDS)).unwrap(),
+            &pai_bus::Bus::new(runtime.join(HOLDS)).unwrap(),
             BOOT.into(),
             0,
         )
@@ -146,7 +146,7 @@ fn a_done_rest_of_sit_back_from_before_rests_posture_as_long() {
     // Kept as a rest, not a snooze alone: its done_until is written.
     engine.keep_holds(130_000_000);
     let kept: serde_json::Value =
-        holds::kept_on(&lamp_bus::Bus::new(runtime.path().join(HOLDS)).unwrap()).unwrap();
+        holds::kept_on(&pai_bus::Bus::new(runtime.path().join(HOLDS)).unwrap()).unwrap();
     let skills = &kept["limits"]["skills"];
     assert_eq!(skills["posture"]["done_until_us"], 700_000_000u64, "{kept}");
     assert_eq!(

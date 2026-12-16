@@ -1,7 +1,7 @@
 //! The lamp's small expressive body: one process that owns the servo port
 //! and moves the head a few degrees for what the lamp is doing.
 
-use lamp_body::{calibration::UnitId, moves::Asker};
+use pai_body::{calibration::UnitId, moves::Asker};
 use std::{ffi::OsString, path::PathBuf};
 
 const USAGE: &str = "lamp-body exit-report < LINE_OR_JOURNAL\n\nReads the newest exit report the body printed ({\"port\":...,\"body\":{...}}, e.g. from\n`journalctl -u lamp-body -o short-iso`) on stdin and prints it as plain lines: when (the journal\nprefix), the stop, stood and steps, per joint bad_temperatures, temperature_flaps and bad_reads,\nthe settles, the peak temperatures and goal_writes; a field older bodies lack says so. Exits 0 when\nthe newest was read, 1 when stdin holds none, 3 when the newest cannot be read (cut short: said,\nwith the previous readable one after it, labelled) and 4 when stdin cannot be read. It never\nopens the port.\n\nlamp-body --device ABSOLUTE_PATH --unit-id EXPLICIT_ID --lock-directory PRIVATE_ABSOLUTE_DIRECTORY --mood-socket ABSOLUTE_PATH [--home PITCH,ROLL,YAW] [--reach UP,DOWN,ROLL,YAW] [--speed COUNTS_PER_SECOND] [--servo-speed N] [--servo-acceleration N] [--stand PITCH,ROLL,YAW,SHOULDER,ELBOW --folded-arm SHOULDER,ELBOW [--stand-share PERCENT] [--stand-seconds N] [--awake-seconds N] [--arm-load SHOULDER,ELBOW] [--idle on|off]] [--gaze-socket ABSOLUTE_PATH [--gaze YAW,PITCH] [--gaze-reach YAW,PITCH]] [--stand-roll COUNTS] [--head-stall-load LOAD] [--force-limit N] [--recover-force N] [--recover-load N] [--recover-speed N] [--arm-strain-load LOAD] [--arm-strain-seconds N] [--torque on|off] [--wake on|off] [--give-way return|stay|off] [--limp on|off] [--let-go-at-stop on|off [--folded-arm SHOULDER,ELBOW]] [--refused-let-go on|off] [--rest-glance on|off] [--pitch-window LOW,HIGH] [--look-at-name on|off] [--moves ABSOLUTE_DIR] [--arbitration on|off] [--lease-socket ABSOLUTE_PATH] [--hold-from ABSOLUTE_FILE] [--miss-from ABSOLUTE_FILE] [--reach-map-owner-self on|off] [--sleep-from ABSOLUTE_FILE]\n\nOwns the servo port and moves head pitch, head roll and base yaw a few degrees around\na home pose (the one given, in encoder counts, or else where they are found), for the mood\nit is told on the socket. Without --stand it never touches the shoulder or the elbow, and\nwithout --stand or --torque on it writes torque only off, on all five, as a run ends on a surprise\nor a start is refused for heat or load. With --stand (which needs --home and --folded-arm) it also raises the shoulder and\nthe elbow to that pose when a mood other than rest arrives, folds them down again\n--awake-seconds after the last one, and writes torque once to a shoulder or elbow found\nwith an old overload latched. With --gaze-socket and --gaze it takes where a face is from\nlamp-eyes on that socket ({\"face\":{...}} or {\"face\":null}) and, while the lamp listens\nor speaks, turns the head to it in small corrections: --gaze is the counts of base yaw and of\nhead pitch, signed, that bring a face from the right and from the bottom edge of the picture\nto its middle. --gaze-socket without --gaze (a lamp whose gaze is not measured yet), --gaze-reach given or\nnot, runs with gaze off and says so once; with the product's default gaze it instead looks with the product\ncamera's 760,555 and says so once, and a --gaze given still wins. Refuses to start unless the three joints have torque on, a clear\nstatus and the head is inside its start window (a let-go run, --let-go-at-stop on with no --home\nand no --torque on, found outside it with --folded-arm given alone and its shoulder and elbow\neach within 20 counts of those is let go at once, torque off only, no goal written; the folded\ncounts must come from a read the person confirmed was folded, never from this run's own read of\nwhere the arm is now); one found as hot or as loaded as a run stops\nat is refused with torque off on all five, so that nothing pushes on until the next start. With --refused-let-go\non (the default; off is the body as before), a lamp found folded whose start is refused only because\nthe head or the base is out of where it may start is let go instead (torque off on the three, and on\nthe shoulder and the elbow with --stand), says on the bus what it asks of a person (\"My head is tipped\ntoo far...\"), reads the joints ten times a second, and once they have been in range for a second takes\nhold where they are and starts as it would have; a head found tipped up out of range (pitch under\nits range, against its weight) keeps its torque so that it does not drop, and says so; after ten\nminutes nobody has set it straight it stops asking, stays let go and reads twice a second; a lamp\nfound up is refused as before. With --torque on it first takes hold of a\njoint found without torque (the three always, the shoulder and the elbow with --stand):\nits goal is written as where it is, then torque on, and if it then moves more than 12 counts\nit does not start. With --wake on and --home, a joint found outside where it may start\n(the head out of its start window, or a joint farther from home than it may be found) but within\n400 counts of home is not refused: before anything else it is brought home slowly, a small stir,\na pause, then an eased rise at 20 counts a second at most (--recover-speed when given), never away from home, the head\nfirst and the base once the head is up; an arm found off\nits way, or up on it with its head pitched farther than that, is folded first, elbow then shoulder. By default --give-way return and --limp on
@@ -142,8 +142,8 @@ struct GazeChoice {
     socket: PathBuf,
     turn: [i16; 2],
     reach: [u16; 2],
-    /// `turn` is the product's [`lamp_body::gaze::PRODUCT_TURN`], taken for
-    /// a lamp with no `--gaze` under [`lamp_body::gaze::PRODUCT_DEFAULT`].
+    /// `turn` is the product's [`pai_body::gaze::PRODUCT_TURN`], taken for
+    /// a lamp with no `--gaze` under [`pai_body::gaze::PRODUCT_DEFAULT`].
     product: bool,
 }
 
@@ -162,8 +162,8 @@ struct StandingChoice {
 
 #[cfg(unix)]
 /// The lamp's own reach map, read once and kept for the run, or ONE line why not (the body is as before).
-fn reach_map_of(arguments: &Arguments) -> Option<&'static lamp_body::reach_map::ReachMap> {
-    use lamp_body::reach_map as map;
+fn reach_map_of(arguments: &Arguments) -> Option<&'static pai_body::reach_map::ReachMap> {
+    use pai_body::reach_map as map;
     let Some(standing) = arguments.standing.as_ref() else {
         eprintln!("lamp-body: this lamp has no --stand: the reach map is not read");
         return None;
@@ -616,7 +616,7 @@ fn parse_with(
                         .to_str()
                         .and_then(counts_of::<1>)
                         .map(|value| value[0])
-                        .filter(|load| (100..=lamp_body::HEAD_STALL_LOAD_MOST).contains(load))
+                        .filter(|load| (100..=pai_body::HEAD_STALL_LOAD_MOST).contains(load))
                         .ok_or("--head-stall-load is a load from 100 to 230")?,
                 );
             }
@@ -668,7 +668,7 @@ fn parse_with(
         }),
         (Some(socket), None) => Some(GazeChoice {
             socket,
-            turn: lamp_body::gaze::PRODUCT_TURN,
+            turn: pai_body::gaze::PRODUCT_TURN,
             reach: gaze_reach.unwrap_or([250, 120]),
             product: true,
         }),
@@ -825,11 +825,11 @@ fn parse_with(
 
 /// One datagram from the voice service. Anything else is ignored.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-fn mood_of(datagram: &[u8]) -> Option<(lamp_body::gesture::Mood, u8)> {
+fn mood_of(datagram: &[u8]) -> Option<(pai_body::gesture::Mood, u8)> {
     mood_message(datagram).map(|message| (message.mood, message.level))
 }
 
-use lamp_body::targets::MoodCommand as MoodMessage;
+use pai_body::targets::MoodCommand as MoodMessage;
 
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn mood_message(datagram: &[u8]) -> Option<MoodMessage> {
@@ -872,13 +872,13 @@ fn toward_of(datagram: &[u8]) -> Option<f32> {
 /// second). Reading ends when the skill stops saying it.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn of_this_step(
-    heard: &[(lamp_body::gesture::Mood, u8)],
+    heard: &[(pai_body::gesture::Mood, u8)],
     reading: bool,
-) -> Option<(lamp_body::gesture::Mood, u8)> {
+) -> Option<(pai_body::gesture::Mood, u8)> {
     let said = heard
         .iter()
         .rev()
-        .find(|(mood, _)| *mood == lamp_body::gesture::Mood::Reading);
+        .find(|(mood, _)| *mood == pai_body::gesture::Mood::Reading);
     match (said, heard.last()) {
         (Some(said), _) => Some(*said),
         (None, Some(_)) if reading => None,
@@ -892,8 +892,8 @@ fn of_this_step(
 #[cfg(test)]
 fn gesture_of(
     datagram: &[u8],
-    moves: &lamp_body::moves::Loaded,
-) -> Option<&'static lamp_body::clips::Clip> {
+    moves: &pai_body::moves::Loaded,
+) -> Option<&'static pai_body::clips::Clip> {
     gesture_asked(datagram, moves).map(|(clip, _)| clip)
 }
 
@@ -901,21 +901,21 @@ fn gesture_of(
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn gesture_asked(
     datagram: &[u8],
-    moves: &lamp_body::moves::Loaded,
-) -> Option<(&'static lamp_body::clips::Clip, Asker)> {
+    moves: &pai_body::moves::Loaded,
+) -> Option<(&'static pai_body::clips::Clip, Asker)> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Message<'a> {
         gesture: &'a str,
         source: Option<String>,
-        priority: Option<lamp_body::moves::Priority>,
+        priority: Option<pai_body::moves::Priority>,
         #[serde(default)]
         replace: bool,
         #[serde(default)]
         lively: bool,
     }
     let message: Message = serde_json::from_slice(datagram).ok()?;
-    let clip = lamp_body::clips::named(message.gesture).or_else(|| moves.named(message.gesture))?;
+    let clip = pai_body::clips::named(message.gesture).or_else(|| moves.named(message.gesture))?;
     let asker = Asker {
         source: message.source,
         priority: message.priority,
@@ -931,7 +931,7 @@ fn gesture_asked(
 /// on a tie, and the other's name and why it is dropped, naming who holds
 /// the body; off, the newer, as before, and nothing said.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-type Gesture = (&'static lamp_body::clips::Clip, lamp_body::moves::Priority);
+type Gesture = (&'static pai_body::clips::Clip, pai_body::moves::Priority);
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn kept_of(
     held: Option<Gesture>,
@@ -940,9 +940,9 @@ fn kept_of(
 ) -> (Gesture, Option<(&'static str, &'static str)>) {
     match held {
         Some(old) if arbitration && old.1 > asked.1 => {
-            (old, Some((asked.0.name, lamp_body::moves::busy(old.1))))
+            (old, Some((asked.0.name, pai_body::moves::busy(old.1))))
         }
-        Some(old) if arbitration => (asked, Some((old.0.name, lamp_body::moves::busy(asked.1)))),
+        Some(old) if arbitration => (asked, Some((old.0.name, pai_body::moves::busy(asked.1)))),
         _ => (asked, None),
     }
 }
@@ -960,10 +960,10 @@ fn intake_dropped(
     source: Option<&str>,
     held: Option<(&str, &str)>,
 ) -> (
-    Option<lamp_body::moves::Source>,
-    Option<lamp_body::moves::Source>,
+    Option<pai_body::moves::Source>,
+    Option<pai_body::moves::Source>,
 ) {
-    use lamp_body::moves::Source;
+    use pai_body::moves::Source;
     let held = held.and_then(|(_, asker)| Source::new(asker));
     let asked = source.and_then(Source::new);
     if kept_new {
@@ -977,7 +977,7 @@ fn intake_dropped(
 /// (torque off after a slump), or let go and waiting for a hand to set its
 /// pose right (`--refused-let-go`, the reviewer-lead's P3 on #3820).
 #[cfg(unix)]
-fn slumped_now(glimpse: &lamp_body::body::Glimpse) -> bool {
+fn slumped_now(glimpse: &pai_body::body::Glimpse) -> bool {
     glimpse.limp || glimpse.waiting.is_some()
 }
 
@@ -987,7 +987,7 @@ fn slumped_now(glimpse: &lamp_body::body::Glimpse) -> bool {
 /// running as `extra`.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn holder_may(
-    caller: Option<&lamp_ipc::caller::Caller>,
+    caller: Option<&pai_ipc::caller::Caller>,
     lampos: Option<u32>,
     extra: Option<u32>,
 ) -> bool {
@@ -1002,10 +1002,10 @@ fn holder_may(
 /// Whether a caller the kernel named may hold the body.
 // Used by the Linux body and its Linux-only test.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-type Who = Box<dyn Fn(Option<&lamp_ipc::caller::Caller>) -> bool>;
+type Who = Box<dyn Fn(Option<&pai_ipc::caller::Caller>) -> bool>;
 
 /// `--lease-socket` (#3504, phase 0): the door `lamp-control` holds the
-/// body by (`lamp_body::lease`). One holder at a time, let in only if
+/// body by (`pai_body::lease`). One holder at a time, let in only if
 /// `may` says so of who the kernel names; lines of JSON each way. Its
 /// holder gone, the lease ends at once.
 // Used by the Linux body and its Linux-only test.
@@ -1014,18 +1014,18 @@ struct LeaseDoor {
     listener: std::os::unix::net::UnixListener,
     may: Who,
     holder: Option<(std::os::unix::net::UnixStream, Vec<u8>)>,
-    lease: lamp_body::lease::Lease,
+    lease: pai_body::lease::Lease,
     /// The holder's `look`, and how far it may take the head.
-    looking: lamp_body::lease::Looking,
+    looking: pai_body::lease::Looking,
     /// Whether the holder has let the base go limp.
-    limping: lamp_body::lease::Limping,
-    reach: lamp_body::lease::Reach,
+    limping: pai_body::lease::Limping,
+    reach: pai_body::lease::Reach,
     /// The holder's pose of the head's roll and the arm.
-    posing: lamp_body::lease::Posing,
+    posing: pai_body::lease::Posing,
     /// The newest face the eyes showed, for a look at it (kept while the
     /// body is held too), and the gaze's measure of the picture (counts of
     /// yaw and pitch from an edge to the middle); none until measured.
-    face: Option<lamp_body::lease::FaceSeen>,
+    face: Option<pai_body::lease::FaceSeen>,
     picture: Option<[f32; 2]>,
     /// Where the head looked at the last step, to tell when it is moving.
     looked: Option<[f32; 2]>,
@@ -1064,7 +1064,7 @@ impl LeaseDoor {
             picture: None,
             looked: None,
             limping: Default::default(),
-            reach: lamp_body::lease::Reach {
+            reach: pai_body::lease::Reach {
                 yaw: 0.0,
                 up: 0.0,
                 down: 0.0,
@@ -1084,7 +1084,7 @@ impl LeaseDoor {
         if let (Some((stream, _)), Some(why), true) =
             (self.holder.as_mut(), why, self.lease.taken())
         {
-            let _ = stream.write_all(lamp_body::lease::Said::lost(why).line().as_bytes());
+            let _ = stream.write_all(pai_body::lease::Said::lost(why).line().as_bytes());
         }
         self.holder = None;
         self.lease.end();
@@ -1116,7 +1116,7 @@ impl LeaseDoor {
     /// it shows the face from somewhere between.
     fn sight(
         &mut self,
-        seen: Option<lamp_body::gaze::Seen>,
+        seen: Option<pai_body::gaze::Seen>,
         look: [f32; 2],
         now: std::time::Instant,
     ) {
@@ -1125,15 +1125,15 @@ impl LeaseDoor {
             .is_none_or(|before| (0..2).all(|axis| (look[axis] - before[axis]).abs() < 1.0));
         self.looked = Some(look);
         match seen {
-            Some(lamp_body::gaze::Seen { face: Some(sight) }) if still => {
-                self.face = Some(lamp_body::lease::FaceSeen {
+            Some(pai_body::gaze::Seen { face: Some(sight) }) if still => {
+                self.face = Some(pai_body::lease::FaceSeen {
                     x: sight.x,
                     y: sight.y,
                     at: now,
                     head: look,
                 });
             }
-            Some(lamp_body::gaze::Seen { face: None }) => self.face = None,
+            Some(pai_body::gaze::Seen { face: None }) => self.face = None,
             _ => {}
         }
     }
@@ -1146,18 +1146,18 @@ impl LeaseDoor {
     /// and yaw, which say when a look is there.
     fn turn(
         &mut self,
-        around: lamp_body::lease::Around,
+        around: pai_body::lease::Around,
         now: std::time::Instant,
         seen: Option<([u16; 3], [u16; 3])>,
-        posed: Option<lamp_body::lease::PoseSeen>,
+        posed: Option<pai_body::lease::PoseSeen>,
     ) -> bool {
-        use lamp_body::lease::Said;
+        use pai_body::lease::Said;
         use std::io::Write;
         for _ in 0..Self::MOST_ACCEPTS {
             let Ok((mut stream, _)) = self.listener.accept() else {
                 break;
             };
-            let caller = lamp_ipc::caller::of_stream(&stream);
+            let caller = pai_ipc::caller::of_stream(&stream);
             let why = if !(self.may)(caller.as_ref()) {
                 Some("only lamp-control may hold the body")
             } else if self.holder.is_some() {
@@ -1183,14 +1183,14 @@ impl LeaseDoor {
         let mut out = String::new();
         while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
             let line: Vec<u8> = pending.drain(..=end).collect();
-            if lamp_body::lease::Looking::is_look(&line[..end])
+            if pai_body::lease::Looking::is_look(&line[..end])
                 && self.lease.holds(now)
                 && self.limping.on()
             {
-                let said = lamp_body::lease::Limping::look_refused(&line[..end]);
+                let said = pai_body::lease::Limping::look_refused(&line[..end]);
                 look_answered(&said);
                 out += &said;
-            } else if lamp_body::lease::Looking::is_face(&line[..end]) {
+            } else if pai_body::lease::Looking::is_face(&line[..end]) {
                 // A look at the face in view: one turn by the gaze's measure.
                 let held = self.lease.holds(now);
                 let answer = self.looking.ask_face(
@@ -1208,7 +1208,7 @@ impl LeaseDoor {
                     look_answered(&said);
                     out += &said;
                 }
-            } else if lamp_body::lease::Looking::is_look(&line[..end]) {
+            } else if pai_body::lease::Looking::is_look(&line[..end]) {
                 let held = self.lease.holds(now);
                 let answer = self.looking.ask(&line[..end], held, self.reach, now);
                 // A new look, unless it was refused (the one before stays owed).
@@ -1232,7 +1232,7 @@ impl LeaseDoor {
                     look_answered(&said);
                     out += &said;
                 }
-            } else if lamp_body::lease::Posing::is_pose(&line[..end]) {
+            } else if pai_body::lease::Posing::is_pose(&line[..end]) {
                 let held = self.lease.holds(now);
                 let now_posed =
                     posed.map_or(Err("the body has not said its pose yet"), |seen| seen.posed);
@@ -1251,7 +1251,7 @@ impl LeaseDoor {
                     look_answered(&said);
                     out += &said;
                 }
-            } else if lamp_body::lease::Limping::is_limp(&line[..end]) {
+            } else if pai_body::lease::Limping::is_limp(&line[..end]) {
                 let said = self.limping.ask(&line[..end], self.lease.holds(now));
                 eprintln!("lamp-body: a holder's limp answered {}", said.trim_end());
                 out += &said;
@@ -1357,8 +1357,8 @@ mod intake;
 #[derive(Debug, PartialEq)]
 enum Heard {
     /// The body's own clip, a `--moves` file's, or a skill's sent whole.
-    Gesture(&'static lamp_body::clips::Clip),
-    Mood(lamp_body::gesture::Mood, u8),
+    Gesture(&'static pai_body::clips::Clip),
+    Mood(pai_body::gesture::Mood, u8),
     /// Kept still for someone, or no longer ([`quiet_of`]).
     Quiet(bool),
     /// Not taken, and why, as the journal says it.
@@ -1374,8 +1374,8 @@ enum Heard {
 #[cfg(test)]
 fn heard(
     datagram: &[u8],
-    moves: &lamp_body::moves::Loaded,
-    sent: &mut lamp_body::moves::Sent,
+    moves: &pai_body::moves::Loaded,
+    sent: &mut pai_body::moves::Sent,
 ) -> Heard {
     heard_asked(datagram, moves, sent, false).0
 }
@@ -1389,8 +1389,8 @@ fn heard(
 #[cfg(test)]
 fn heard_asked(
     datagram: &[u8],
-    moves: &lamp_body::moves::Loaded,
-    sent: &mut lamp_body::moves::Sent,
+    moves: &pai_body::moves::Loaded,
+    sent: &mut pai_body::moves::Sent,
     arbitration: bool,
 ) -> (Heard, Asker) {
     let (heard, asker, _) = heard_command(datagram, moves, sent, arbitration);
@@ -1402,12 +1402,12 @@ fn heard_asked(
 #[cfg_attr(not(unix), allow(dead_code))]
 fn heard_command(
     datagram: &[u8],
-    moves: &lamp_body::moves::Loaded,
-    sent: &mut lamp_body::moves::Sent,
+    moves: &pai_body::moves::Loaded,
+    sent: &mut pai_body::moves::Sent,
     arbitration: bool,
 ) -> (Heard, Asker, &'static str) {
     // `recv` cuts a longer datagram to the buffer, which would then not parse.
-    if datagram.len() >= lamp_body::moves::MOST_DATAGRAM {
+    if datagram.len() >= pai_body::moves::MOST_DATAGRAM {
         return (
             Heard::Dropped("a datagram longer than 16 KiB, not read".into()),
             Asker::default(),
@@ -1434,7 +1434,7 @@ fn heard_command(
         Some((Err(why), asker)) => (
             Heard::Refused(
                 sent_name(datagram),
-                format!("{}: {why}", lamp_body::moves::REFUSED),
+                format!("{}: {why}", pai_body::moves::REFUSED),
             ),
             weighed(asker),
             "move",
@@ -1505,10 +1505,10 @@ impl Hush {
 /// The same guard determines whether to read the servos' own ranges
 /// and use app reach. Without a guarding map, both stay off (#8983).
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
-fn reach_switches(reach_refuse: bool, yaw_reach: u16) -> (bool, lamp_body::moves::Reach) {
+fn reach_switches(reach_refuse: bool, yaw_reach: u16) -> (bool, pai_body::moves::Reach) {
     (
         reach_refuse,
-        lamp_body::moves::admission_reach(reach_refuse, yaw_reach),
+        pai_body::moves::admission_reach(reach_refuse, yaw_reach),
     )
 }
 
@@ -1516,7 +1516,7 @@ fn reach_switches(reach_refuse: bool, yaw_reach: u16) -> (bool, lamp_body::moves
 /// lamp's own; a body started without `--reach` keeps to what it did before
 /// moves were held to the reach: 150 counts.
 fn moves_yaw_reach(reach: Option<[u16; 4]>) -> u16 {
-    reach.map_or(lamp_body::moves::YAW_REACH_DEFAULT, |reach| reach[3])
+    reach.map_or(pai_body::moves::YAW_REACH_DEFAULT, |reach| reach[3])
 }
 
 /// The moves in `--moves`, read once at start. A refused move and a folder
@@ -1524,12 +1524,12 @@ fn moves_yaw_reach(reach: Option<[u16; 4]>) -> u16 {
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 fn moves_of(
     folder: Option<&std::path::Path>,
-    reach: &lamp_body::moves::Reach,
-) -> lamp_body::moves::Loaded {
+    reach: &pai_body::moves::Reach,
+) -> pai_body::moves::Loaded {
     let Some(folder) = folder else {
-        return lamp_body::moves::Loaded::default();
+        return pai_body::moves::Loaded::default();
     };
-    match lamp_body::moves::load_reach(folder, reach) {
+    match pai_body::moves::load_reach(folder, reach) {
         Ok(loaded) => {
             for (path, why) in &loaded.refused {
                 eprintln!("lamp-body: move {} refused: {why}", path.display());
@@ -1548,15 +1548,15 @@ fn moves_of(
                 "lamp-body: the moves in {} cannot be read, so only the body's own: {error}",
                 folder.display()
             );
-            lamp_body::moves::Loaded::default()
+            pai_body::moves::Loaded::default()
         }
     }
 }
 
 fn main() -> std::process::ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     #[cfg(unix)]
     if std::env::args_os()
         .nth(1)
@@ -1597,12 +1597,12 @@ fn exit_report() -> std::process::ExitCode {
         eprintln!("lamp-body exit-report: stdin cannot be read: {error}");
         return std::process::ExitCode::from(4);
     }
-    match lamp_body::exit_report::summary(&text) {
-        Some(lamp_body::exit_report::Found::Read(summary)) => {
+    match pai_body::exit_report::summary(&text) {
+        Some(pai_body::exit_report::Found::Read(summary)) => {
             print!("{summary}");
             std::process::ExitCode::SUCCESS
         }
-        Some(lamp_body::exit_report::Found::Unreadable(summary)) => {
+        Some(pai_body::exit_report::Found::Unreadable(summary)) => {
             print!("{summary}");
             std::process::ExitCode::from(3)
         }
@@ -1617,7 +1617,7 @@ fn exit_report() -> std::process::ExitCode {
 /// the start checks have passed, and alive at every one (sent at most twice
 /// in a watchdog interval, and never without `$NOTIFY_SOCKET`).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn step_said(notify: &lamp_keeper::Notify, ready: &std::cell::Cell<bool>) {
+fn step_said(notify: &pai_keeper::Notify, ready: &std::cell::Cell<bool>) {
     if !ready.replace(true) {
         notify.ready();
     }
@@ -1672,8 +1672,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // The lamp's own reach map, read before `arguments` is taken apart; read, it holds.
     let reach_map = reach_map_of(&arguments);
     let reach_refuse = reach_map.is_some();
-    use lamp_body::stop_signal::StopSignal;
-    use lamp_body::{
+    use pai_body::stop_signal::StopSignal;
+    use pai_body::{
         body::{Limits, Stop, Tuning},
         linux::{InspectionConfig, run_body},
     };
@@ -1683,9 +1683,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // access, until a reboot clears it: exiting instead restart-looped it
     // (#5777's P1). systemd hears it ready and alive, and why it is still.
     let unplug = {
-        let notify = lamp_keeper::Notify::from_environment();
+        let notify = pai_keeper::Notify::from_environment();
         let mut said: Option<String> = None;
-        lamp_body::unplug::Adapter::held(|error| {
+        pai_body::unplug::Adapter::held(|error| {
             let why = error.to_string();
             if said.as_deref() != Some(why.as_str()) {
                 eprintln!(
@@ -1716,7 +1716,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     moods.set_nonblocking(true)?;
     let moods = intake::Door::new(
         moods,
-        lamp_ipc::actions_done::Reporter::from_environment(lamp_msgs::ActionServer::BodyMood),
+        pai_ipc::actions_done::Reporter::from_environment(pai_msgs::ActionServer::BodyMood),
     );
     // `--lease-socket` (#3504, phase 0): lamp-control may hold the body,
     // and the lamp's own life stands back while it does. What ends or
@@ -1724,7 +1724,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // bus (a pause, a sleep, the person's privacy).
     let mut lease_door = match &arguments.lease_socket {
         Some(path) => {
-            let lampos = lamp_ipc::caller::uid_named("lampos");
+            let lampos = pai_ipc::caller::uid_named("lampos");
             eprintln!(
                 "lamp-body: the body may be held by lamp-control at {} (lampos {lampos:?})",
                 path.display()
@@ -1747,14 +1747,14 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     };
     let mut lease_mute = lease_door
         .as_ref()
-        .and_then(|_| lamp_bus::Bus::from_environment().ok())
-        .map(lamp_body::sleep_in::SleepIn::on);
+        .and_then(|_| pai_bus::Bus::from_environment().ok())
+        .map(pai_body::sleep_in::SleepIn::on);
     if lease_door.is_some() && lease_mute.is_none() {
         eprintln!(
             "lamp-body: no bus: the person's privacy mute won't end a lease (a hand, a pause, a sleep and a lapse still do)"
         );
     }
-    let lease_mood = std::cell::Cell::new(lamp_body::gesture::Mood::Resting);
+    let lease_mood = std::cell::Cell::new(pai_body::gesture::Mood::Resting);
     let lease_hand = std::cell::Cell::new(false);
     let lease_slumped = std::cell::Cell::new(false);
     // The body's last step, for a holder's look to be there.
@@ -1774,7 +1774,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let mut hold = arguments
         .hold_from
         .as_deref()
-        .map(lamp_body::hold_in::HoldIn::from_file);
+        .map(pai_body::hold_in::HoldIn::from_file);
     if let Some(hold) = &hold {
         eprintln!(
             "lamp-body: hold from a test input: {} (--hold-from, a test flag no product unit passes)",
@@ -1786,7 +1786,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let mut miss = arguments
         .miss_from
         .as_deref()
-        .map(lamp_body::miss_in::MissIn::from_file);
+        .map(pai_body::miss_in::MissIn::from_file);
     if let Some(miss) = &miss {
         eprintln!(
             "lamp-body: missed reads from a test input: {} (--miss-from, a test flag no product unit passes)",
@@ -1814,31 +1814,31 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let asked_by: std::cell::RefCell<Option<(&'static str, String)>> = Default::default();
     // What was dropped as it was read, two asks in one step, to be told on
     // `body/gesture` with the step's news.
-    let intake_told: std::cell::RefCell<Vec<lamp_body::bus_out::ToldNews>> = Default::default();
+    let intake_told: std::cell::RefCell<Vec<pai_body::bus_out::ToldNews>> = Default::default();
     // Moves refused as they were read (#8999): name, why, whose and the
     // datagram's mark, told on `body/gesture` with the step's news. At most
     // the 32 read a step.
-    type Refused = (String, String, lamp_body::body::Told, String);
+    type Refused = (String, String, pai_body::body::Told, String);
     let refused_told: std::cell::RefCell<Vec<Refused>> = Default::default();
     let arbitration = arguments.arbitration;
     // Paused by the keeper (`lamp/pause`): it rests and takes nothing new
     // until resumed. Looked at with the moods, once a step.
-    let mut pause = lamp_bus::Bus::from_environment()
+    let mut pause = pai_bus::Bus::from_environment()
         .ok()
-        .map(lamp_body::pause_in::PauseIn::on);
+        .map(pai_body::pause_in::PauseIn::on);
     let paused = std::cell::Cell::new(false);
     // The stand a person asked for by voice (`body/stand_asked`, #4135),
     // in place of `--stand-share`.
-    let mut stand_asked = lamp_bus::Bus::from_environment()
+    let mut stand_asked = pai_bus::Bus::from_environment()
         .ok()
-        .map(lamp_body::stand_in::StandIn::on);
+        .map(pai_body::stand_in::StandIn::on);
     // Put to sleep by a hand on its head (`voice/mute`, #1362): it folds
     // now and takes nothing new until woken. Only with `LAMP_HEAD_TOUCH=on`;
     // looked at with the moods.
-    let mut sleep = lamp_body::sleep_in::enabled_from_environment()
-        .then(|| lamp_bus::Bus::from_environment().ok())
+    let mut sleep = pai_body::sleep_in::enabled_from_environment()
+        .then(|| pai_bus::Bus::from_environment().ok())
         .flatten()
-        .map(lamp_body::sleep_in::SleepIn::on);
+        .map(pai_body::sleep_in::SleepIn::on);
     let asleep = std::cell::Cell::new(false);
     // What the test input (`--sleep-from`) last said, so its journal line is written when it changes, not on every step
     // while a hand's sleep and the file disagree (the Reviewer-lead's P3 on #9371).
@@ -1847,7 +1847,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let mut sleep_test = arguments
         .sleep_from
         .as_deref()
-        .map(lamp_body::hold_in::SleepTestIn::from_file);
+        .map(pai_body::hold_in::SleepTestIn::from_file);
     if let Some(test) = &sleep_test {
         eprintln!(
             "lamp-body: sleep from a test input: {} (--sleep-from, a test flag no product unit passes)",
@@ -1855,10 +1855,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         );
     }
     // The character's energy level (`character/energy`, #6893).
-    let mut energy_in = match lamp_bus::Bus::from_environment() {
+    let mut energy_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {
             eprintln!("lamp-body: the character's energy level is read");
-            Some(lamp_body::energy_in::EnergyIn::on(bus))
+            Some(pai_body::energy_in::EnergyIn::on(bus))
         }
         Err(error) => {
             eprintln!("lamp-body: no bus: the energy level is not read: {error}");
@@ -1866,10 +1866,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         }
     };
     // Whether anyone is at the lamp (`room/presence`, #7301).
-    let mut presence_in = match lamp_bus::Bus::from_environment() {
+    let mut presence_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {
             eprintln!("lamp-body: whether anyone is at the lamp is read");
-            Some(lamp_body::presence_in::PresenceIn::on(bus))
+            Some(pai_body::presence_in::PresenceIn::on(bus))
         }
         Err(error) => {
             eprintln!("lamp-body: no bus: whether anyone is at the lamp is not read: {error}");
@@ -1880,16 +1880,16 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let woken = std::cell::Cell::new(false);
     let mut unknown_said = Hush::default();
     // A skill's move sent whole, played as a gesture (docs/body.md).
-    let mut moves_sent = lamp_body::moves::Sent::reach_besides(moves_reach, &moves);
-    let mut datagram = vec![0u8; lamp_body::moves::MOST_DATAGRAM];
+    let mut moves_sent = pai_body::moves::Sent::reach_besides(moves_reach, &moves);
+    let mut datagram = vec![0u8; pai_body::moves::MOST_DATAGRAM];
     // When a skill last said `reading` (`of_this_step`).
     let mut reading_at: Option<std::time::Instant> = None;
     // Where the newest `reading` turns the lamp, if anywhere (#1679).
     let reading_toward: std::cell::Cell<Option<f32>> = std::cell::Cell::new(None);
     // Subscribe independently: a missing or conflicting topic must leave
     // both sockets and the other command path available.
-    use lamp_body::targets::Targets;
-    let mut mood_targets = lamp_bus::Bus::from_environment()
+    use pai_body::targets::Targets;
+    let mut mood_targets = pai_bus::Bus::from_environment()
         .and_then(|bus| Targets::moods(&bus))
         .inspect_err(|error| eprintln!("lamp-body: mood command topic unavailable: {error}"))
         .ok();
@@ -1899,7 +1899,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         let mut moods_heard = Vec::new();
         // A socket target wins a same-step tie. Reading still has its usual hold.
         if let Some(target) = mood_targets.as_mut().and_then(Targets::newest) {
-            if target.mood == lamp_body::gesture::Mood::Reading {
+            if target.mood == pai_body::gesture::Mood::Reading {
                 reading_toward.set(target.reading_toward());
             }
             moods_heard.push((target.mood, target.level));
@@ -1938,8 +1938,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                                     before.as_ref().map(|(name, asker)| (*name, asker.as_str())),
                                 );
                                 intake_told.borrow_mut().push((
-                                    (name, lamp_msgs::GestureState::Dropped, Some(why)),
-                                    lamp_body::body::Told { source: whose, by },
+                                    (name, pai_msgs::GestureState::Dropped, Some(why)),
+                                    pai_body::body::Told { source: whose, by },
                                 ));
                                 let by = match (&source, &*asked_by.borrow()) {
                                     (Some(source), _) if name == clip.name => {
@@ -1968,12 +1968,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                         (Heard::Quiet(quiet), _) => {
                             quiet_until.set(
                                 quiet.then(|| {
-                                    std::time::Instant::now() + lamp_body::body::MOOD_STALE
+                                    std::time::Instant::now() + pai_body::body::MOOD_STALE
                                 }),
                             );
                         }
                         (Heard::Mood(mood, level), _) => {
-                            if mood == lamp_body::gesture::Mood::Reading {
+                            if mood == pai_body::gesture::Mood::Reading {
                                 reading_toward.set(toward_of(sent));
                             }
                             moods_heard.push((mood, level));
@@ -1997,12 +1997,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                                 let source = asker
                                     .source
                                     .as_deref()
-                                    .and_then(lamp_body::moves::Source::new);
+                                    .and_then(pai_body::moves::Source::new);
                                 refused_told.borrow_mut().push((
                                     name,
                                     format!("dropped: {why}"),
-                                    lamp_body::body::Told { source, by: None },
-                                    lamp_body::moves::mark(sent),
+                                    pai_body::body::Told { source, by: None },
+                                    pai_body::moves::mark(sent),
                                 ));
                             }
                         }
@@ -2018,16 +2018,16 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 Err(_) => break,
             }
         }
-        let reading = reading_at.is_some_and(|at| at.elapsed() < lamp_body::body::MOOD_STALE);
+        let reading = reading_at.is_some_and(|at| at.elapsed() < pai_body::body::MOOD_STALE);
         let latest = of_this_step(&moods_heard, reading);
-        if latest.is_some_and(|(mood, _)| mood == lamp_body::gesture::Mood::Reading) {
+        if latest.is_some_and(|(mood, _)| mood == pai_body::gesture::Mood::Reading) {
             reading_at = Some(std::time::Instant::now());
         }
         if let Some(sleep) = sleep.as_mut() {
             // The voice speaking to a body taken to be asleep has likely
             // woken: looked at again now, so the lift does not wait.
             if asleep.get()
-                && latest.is_some_and(|(mood, _)| mood != lamp_body::gesture::Mood::Resting)
+                && latest.is_some_and(|(mood, _)| mood != pai_body::gesture::Mood::Resting)
             {
                 sleep.look_now();
             }
@@ -2048,7 +2048,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             asleep.set(by_touch || by_test);
         }
         if paused.get() || asleep.get() || unplug.as_ref().is_some_and(|unplug| unplug.latched()) {
-            return Some((lamp_body::gesture::Mood::Resting, 0));
+            return Some((pai_body::gesture::Mood::Resting, 0));
         }
         latest
     };
@@ -2081,8 +2081,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         torque_on: arguments.torque_on,
         wake: arguments.wake,
         give_way: arguments.give_way.map(|choice| match choice {
-            GiveWay::Return => lamp_body::body::GiveWay::Return,
-            GiveWay::Stay => lamp_body::body::GiveWay::Stay,
+            GiveWay::Return => pai_body::body::GiveWay::Return,
+            GiveWay::Stay => pai_body::body::GiveWay::Stay,
         }),
         limp: arguments.limp,
         let_go_at_stop: arguments.let_go_at_stop,
@@ -2092,10 +2092,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         pitch_window: arguments.pitch_window.unwrap_or(folded.pitch_window),
         look_at_name: arguments.look_at_name,
         arbitration: arguments.arbitration,
-        gesture_pause: lamp_body::body::gesture_pause_from(
-            std::env::var(lamp_body::body::GESTURE_PAUSE)
-                .ok()
-                .as_deref(),
+        gesture_pause: pai_body::body::gesture_pause_from(
+            std::env::var(pai_body::body::GESTURE_PAUSE).ok().as_deref(),
         ),
         energy: true,
         presence: true,
@@ -2104,13 +2102,13 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         own_ranges: app_reach_on,
         // #7513's switch-on: the wide reach only behind the map's guard, and only for the joints it holds.
         app_reach: app_reach_on,
-        strain_guard: Some(lamp_body::body::StrainGuard {
+        strain_guard: Some(pai_body::body::StrainGuard {
             load: arguments
                 .arm_strain_load
-                .unwrap_or(lamp_body::body::StrainGuard::LOAD),
+                .unwrap_or(pai_body::body::StrainGuard::LOAD),
             seconds: arguments
                 .arm_strain_seconds
-                .unwrap_or(lamp_body::body::StrainGuard::SECONDS),
+                .unwrap_or(pai_body::body::StrainGuard::SECONDS),
             cools: true,
             rest_cools: true,
         }),
@@ -2128,7 +2126,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // A holder's look goes as far as the gaze would take the head, inside
     // the pose's own reach, never further down than a pose goes.
     if let Some(door) = lease_door.as_mut() {
-        door.reach = lamp_body::lease::Reach {
+        door.reach = pai_body::lease::Reach {
             yaw: limits.yaw.max(
                 arguments
                     .gaze
@@ -2145,14 +2143,14 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // a line every thirty seconds: on lamp-4ace on 2026-10-15 the resting
     // body wrote two lines a second, 92% of the journal, and the 47 MB
     // RAM log held only the last 25 minutes.
-    let mut said: Option<(lamp_body::gesture::Mood, u64, [u16; 3], [u16; 2])> = None;
+    let mut said: Option<(pai_body::gesture::Mood, u64, [u16; 3], [u16; 2])> = None;
     let asked_to_stand = arguments.standing.is_some();
     let mut told_whether_it_stands = false;
     let mut face_said = 0u64;
-    let mut gesture_said = lamp_body::bus_out::GestureSaid::default();
-    let mut fold_said = lamp_body::bus_out::FoldSaid::default();
-    let mut reads_said = lamp_body::bus_out::ReadsSaid::default();
-    let mut tipping_said = lamp_body::body::Tipping::default();
+    let mut gesture_said = pai_body::bus_out::GestureSaid::default();
+    let mut fold_said = pai_body::bus_out::FoldSaid::default();
+    let mut reads_said = pai_body::bus_out::ReadsSaid::default();
+    let mut tipping_said = pai_body::body::Tipping::default();
     let mut looks_said: Option<&'static str> = None;
     // The place last said refused, so that a refused look is said once.
     let mut refused_said: Option<f32> = None;
@@ -2162,7 +2160,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let mut limp = false;
     // Where the joints are and how the body is, for the rest of the lamp,
     // if the unit says so. Offered and never waited for.
-    let mut bus = lamp_body::bus_out::BusOut::from_environment(|why| eprintln!("lamp-body: {why}"));
+    let mut bus = pai_body::bus_out::BusOut::from_environment(|why| eprintln!("lamp-body: {why}"));
     // What the body may do, for `body/limits` (a computer's `get` `body`):
     // the yaw a holder's look may reach, as the lease door has it.
     if let Some(bus) = bus.as_mut() {
@@ -2173,7 +2171,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 .map_or(0.0, |gaze| f32::from(gaze.reach[0])),
         );
         let standing = arguments.standing.and_then(|choice| {
-            lamp_body::body::Standing::new(
+            pai_body::body::Standing::new(
                 choice.folded,
                 choice.pose,
                 choice.share,
@@ -2185,7 +2183,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         });
         bus.limits(Limits { yaw, ..limits }, standing);
     }
-    let notify = lamp_keeper::Notify::from_environment();
+    let notify = pai_keeper::Notify::from_environment();
     let ready = std::cell::Cell::new(false);
     // What the latched body's evidence last said, and when it was journalled.
     let mut unplug_said: Option<(&str, std::time::Instant)> = None;
@@ -2209,43 +2207,43 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // the zone its quiet hours are read in.
     let mut seat_say = None;
     if let Some(guard) = limits.strain_guard {
-        match lamp_bus::Bus::from_environment() {
-            Ok(bus) => unseat_in = Some(lamp_body::unseat_in::UnseatIn::on(bus)),
+        match pai_bus::Bus::from_environment() {
+            Ok(bus) => unseat_in = Some(pai_body::unseat_in::UnseatIn::on(bus)),
             Err(error) => eprintln!(
                 "lamp-body: no bus ({error}): a seated lamp stands again only when it is started again"
             ),
         }
-        let zone = std::rc::Rc::new(lamp_local_time::LocalTime::zone("system").unwrap_or_else(
+        let zone = std::rc::Rc::new(pai_local_time::LocalTime::zone("system").unwrap_or_else(
             |error| {
                 eprintln!("lamp-body: {error}: the day's peaks are kept by UTC days");
-                lamp_local_time::LocalTime::Offset(0)
+                pai_local_time::LocalTime::Offset(0)
             },
         ));
         if guard.cools {
-            seat_say = Some((lamp_body::seat_say::SeatSay::default(), zone.clone()));
+            seat_say = Some((pai_body::seat_say::SeatSay::default(), zone.clone()));
         }
         let today = move || zone.day(unix_now().as_millis() as u64);
         peaks = Some((
-            lamp_body::peaks::Peaks::open(lamp_body::peaks::DIR, today()),
+            pai_body::peaks::Peaks::open(pai_body::peaks::DIR, today()),
             today,
         ));
         eprintln!("lamp-body: strain guard on: {:?}", limits.strain_guard);
     }
-    let watch = |glimpse: &lamp_body::body::Glimpse| {
+    let watch = |glimpse: &pai_body::body::Glimpse| {
         seated_now.set(glimpse.seated.is_some() || glimpse.rest_waits.is_some());
         // #7281: one line as it is seated, on a thread of its own; in the
         // quiet hours the seated pose says it.
         if let Some((say, zone)) = seat_say.as_mut()
             && let Some(line) = say.step(glimpse.seated.is_some(), glimpse.seat_rests, || {
                 let quiet =
-                    lamp_local_time::quiet_hours(zone.minute_of_day(unix_now().as_millis() as u64));
+                    pai_local_time::quiet_hours(zone.minute_of_day(unix_now().as_millis() as u64));
                 if quiet {
                     eprintln!("lamp-body: seated in the quiet hours: nothing said");
                 }
                 quiet
             })
         {
-            lamp_body::seat_say::ask(std::path::Path::new(lamp_body::seat_say::SOCKET), line);
+            pai_body::seat_say::ask(std::path::Path::new(pai_body::seat_say::SOCKET), line);
         }
         if let Some((peaks, today)) = peaks.as_mut() {
             let [pitch, roll, yaw] = glimpse.loads;
@@ -2269,7 +2267,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         lease_seen.set(Some((glimpse.wanted, glimpse.positions)));
         lease_aimed.set(glimpse.look_aimed);
         lease_looked.set(glimpse.look);
-        lease_posed.set(Some(lamp_body::lease::PoseSeen {
+        lease_posed.set(Some(pai_body::lease::PoseSeen {
             posed: match (glimpse.posed, glimpse.unposed) {
                 (Some(posed), None) => Ok(posed),
                 (_, why) => Err(why.unwrap_or("the lamp is not standing still at its full height")),
@@ -2313,7 +2311,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             if unplug.latched() {
                 let now = std::time::Instant::now();
                 let why = match (glimpse.unplug_unsafe, glimpse.unplug_gap) {
-                    (Some(at), _) => lamp_body::unplug::UNPLUG_UNSAFE[usize::from(at)],
+                    (Some(at), _) => pai_body::unplug::UNPLUG_UNSAFE[usize::from(at)],
                     (None, true) => "no evidence: a read missed or bad, or a goal unsent",
                     (None, false) => "folded evidence",
                 };
@@ -2353,7 +2351,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             // how warm the two joints that carry it are getting.
             Some((_, step, _, _)) if glimpse.stand > 0.0 && glimpse.step - step >= 500 => true,
             Some((_, step, goals, arm)) => {
-                let pace = if glimpse.mood == lamp_body::gesture::Mood::Resting {
+                let pace = if glimpse.mood == pai_body::gesture::Mood::Resting {
                     1500
                 } else {
                     25
@@ -2457,7 +2455,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             );
         }
         for (name, why) in glimpse.gesture_fates {
-            if why == lamp_body::moves::REPLACED {
+            if why == pai_body::moves::REPLACED {
                 continue;
             }
             if let Some(line) = fate_said.due(
@@ -2491,7 +2489,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 );
             }
         }
-        lamp_body::bus_out::tell_told(&gestures, glimpse.step, bus.as_mut(), arbitration, |line| {
+        pai_body::bus_out::tell_told(&gestures, glimpse.step, bus.as_mut(), arbitration, |line| {
             eprintln!("{line}");
         });
         for (name, why, told, mark) in refused_told.borrow_mut().drain(..) {
@@ -2587,11 +2585,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let sights = UnixDatagram::bind(&choice.socket)?;
             sights.set_nonblocking(true)?;
             (
-                Some(lamp_body::gaze::Looking::new(choice.turn, choice.reach)?),
+                Some(pai_body::gaze::Looking::new(choice.turn, choice.reach)?),
                 Some(intake::Door::new(
                     sights,
-                    lamp_ipc::actions_done::Reporter::from_environment(
-                        lamp_msgs::ActionServer::BodyGaze,
+                    pai_ipc::actions_done::Reporter::from_environment(
+                        pai_msgs::ActionServer::BodyGaze,
                     ),
                 )),
             )
@@ -2599,7 +2597,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         None => (None, None),
     };
     let mut gaze_targets = sights.as_ref().and_then(|_| {
-        lamp_bus::Bus::from_environment()
+        pai_bus::Bus::from_environment()
             .and_then(|bus| Targets::gaze(&bus))
             .inspect_err(|error| eprintln!("lamp-body: gaze command topic unavailable: {error}"))
             .ok()
@@ -2622,7 +2620,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let standing = arguments
         .standing
         .map(|choice| {
-            lamp_body::body::Standing::new(
+            pai_body::body::Standing::new(
                 choice.folded,
                 choice.pose,
                 choice.share,
@@ -2641,13 +2639,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         .transpose()?;
     // What Expression asks of the head, if the unit says so. Looked at
     // each step and never waited for (docs/expression.md).
-    let mut expression = lamp_body::expression_in::ExpressionIn::from_environment(|why| {
+    let mut expression = pai_body::expression_in::ExpressionIn::from_environment(|why| {
         eprintln!("lamp-body: {why}")
     });
     // The lamp's name, heard, if it is to turn to a call.
     let mut name = if arguments.look_at_name {
-        match lamp_bus::Bus::from_environment().and_then(|bus| lamp_body::name_in::NameIn::on(&bus))
-        {
+        match pai_bus::Bus::from_environment().and_then(|bus| pai_body::name_in::NameIn::on(&bus)) {
             Ok(name) => {
                 eprintln!("lamp-body: it turns to a call, from name/heard");
                 Some(name)
@@ -2668,14 +2665,14 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         looking,
         news,
         || {
-            let now_us = lamp_ipc::monotonic_us();
+            let now_us = pai_ipc::monotonic_us();
             let (gesture, priority) = gesture_asked.take().map_or(
-                (None, lamp_body::moves::Priority::Conversation),
+                (None, pai_body::moves::Priority::Conversation),
                 |(clip, priority)| (Some(clip), priority),
             );
             let replace = gesture_replace.take() && gesture.is_some();
             let lively = gesture_lively.take() && gesture.is_some();
-            let asked = lamp_body::body::Asked {
+            let asked = pai_body::body::Asked {
                 seen: eyes(),
                 gesture,
                 expression: expression
@@ -2712,19 +2709,19 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             // is acted on after it.
             // A gesture is passed on to be dropped and said.
             let asked = if paused.get() || unplug.as_ref().is_some_and(|unplug| unplug.latched()) {
-                lamp_body::body::Asked {
+                pai_body::body::Asked {
                     gesture: asked.gesture,
                     unplug: unplug.as_ref().is_some_and(|unplug| unplug.latched()),
                     energy: asked.energy,
-                    ..lamp_body::body::Asked::PAUSED
+                    ..pai_body::body::Asked::PAUSED
                 }
             } else if asleep.get() {
                 // Asleep, the head still takes Expression's sleeping breath.
-                lamp_body::body::Asked {
+                pai_body::body::Asked {
                     gesture: asked.gesture,
                     expression: asked.expression,
                     energy: asked.energy,
-                    ..lamp_body::body::Asked::ASLEEP
+                    ..pai_body::body::Asked::ASLEEP
                 }
             } else {
                 asked
@@ -2749,7 +2746,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             if let Some(why) = unseat {
                 eprintln!("lamp-body: {why}: the seated lamp may stand again");
             }
-            let asked = lamp_body::body::Asked {
+            let asked = pai_body::body::Asked {
                 held_by_test: held,
                 missed_by_test,
                 held: false,
@@ -2766,18 +2763,18 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     .borrow()
                     .as_ref()
                     .filter(|(name, _)| *name == clip.name)
-                    .and_then(|(_, source)| lamp_body::moves::Source::new(source))
+                    .and_then(|(_, source)| pai_body::moves::Source::new(source))
             });
             // Held by lamp-control: no shift at rest, nothing from
             // Expression, until it lets go, lapses or loses the body.
             let asked = match lease_door.as_mut() {
                 Some(door) => {
-                    use lamp_body::gesture::Mood;
+                    use pai_body::gesture::Mood;
                     let private = lease_mute.as_mut().is_some_and(|mute| {
                         mute.asleep();
                         mute.private()
                     });
-                    let around = lamp_body::lease::Around {
+                    let around = pai_body::lease::Around {
                         // Kept still for someone (#7689): the lease stands
                         // back as in a conversation.
                         conversation: matches!(
@@ -2794,7 +2791,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                     door.sight(asked.seen, lease_looked.get(), now);
                     door.looking.applied(lease_aimed.get());
                     if door.turn(around, now, lease_seen.get(), lease_posed.get()) {
-                        lamp_body::body::Asked {
+                        pai_body::body::Asked {
                             still: true,
                             expression: None,
                             held: true,
@@ -2834,7 +2831,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // body that gave out.
     if let Some(door) = lease_door.as_mut() {
         let why = result.body.as_ref().and_then(|body| match body.stop {
-            lamp_body::body::Stop::Overload { .. } => Some("slumped"),
+            pai_body::body::Stop::Overload { .. } => Some("slumped"),
             _ => None,
         });
         door.ended(why);
@@ -2859,7 +2856,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // journal and the bus, before the body's last word.
     let stopped_making = gesture_said.stopped();
     let last_step = result.body.as_ref().map_or(0, |body| body.steps);
-    lamp_body::bus_out::tell(&stopped_making, last_step, bus.as_mut(), |line| {
+    pai_body::bus_out::tell(&stopped_making, last_step, bus.as_mut(), |line| {
         eprintln!("{line}, as the run stopped");
     });
     // The body's last word on the bus: that it has stopped, and why.
@@ -2895,11 +2892,11 @@ mod tests {
     /// (`reach_refuse` false): no own ranges, no wide reach, a sent move held to today's reach.
     #[test]
     fn a_product_lamp_with_no_map_runs_as_before() {
-        use lamp_body::moves::Reach;
+        use pai_body::moves::Reach;
         assert_eq!(reach_switches(false, 250), (false, Reach::today(250)));
         assert_eq!(reach_switches(true, 250), (true, Reach::ANY));
     }
-    use lamp_body::gesture::Mood;
+    use pai_body::gesture::Mood;
 
     #[test]
     fn each_step_says_alive_and_the_first_says_ready() {
@@ -2911,7 +2908,7 @@ mod tests {
         let path = directory.join("notify");
         let ear = UnixDatagram::bind(&path).unwrap();
         ear.set_nonblocking(true).unwrap();
-        let notify = lamp_keeper::Notify::new(
+        let notify = pai_keeper::Notify::new(
             Some(path.to_str().unwrap().to_owned()),
             Some(std::time::Duration::from_secs(10)),
         );
@@ -3664,7 +3661,7 @@ mod tests {
         ] {
             assert!(with(refused).is_err(), "{refused:?}");
         }
-        let today = lamp_body::moves::Reach::today(250);
+        let today = pai_body::moves::Reach::today(250);
         let unread = moves_of(
             Some(std::path::Path::new("/nonexistent/lamp-moves")),
             &today,
@@ -3730,7 +3727,7 @@ mod tests {
     /// Only lamp-control, run as lampos, or root may hold the body.
     #[test]
     fn only_lamp_control_or_root_may_hold_the_body() {
-        use lamp_ipc::caller::Caller;
+        use pai_ipc::caller::Caller;
         let lampos = Some(990);
         let may = |unit: Option<&str>, uid| {
             holder_may(
@@ -3764,7 +3761,7 @@ mod tests {
     /// and nobody else; without it nothing changes.
     #[test]
     fn a_lease_holder_uid_lets_in_that_uid_only() {
-        use lamp_ipc::caller::Caller;
+        use pai_ipc::caller::Caller;
         let caller = |uid, unit: Option<&str>| Caller {
             pid: 7,
             uid,
@@ -3819,7 +3816,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_lease_door_refuses_a_look_while_the_base_is_limp() {
-        use lamp_body::lease::Around;
+        use pai_body::lease::Around;
         use std::io::{BufRead, BufReader, Write};
         use std::os::unix::net::UnixStream;
         let directory = std::env::temp_dir().join(format!("lamp-body-limp-{}", std::process::id()));
@@ -3866,7 +3863,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_lease_door_aims_its_holders_look_and_says_when_it_is_there() {
-        use lamp_body::lease::{Around, Reach, THERE_STEPS};
+        use pai_body::lease::{Around, Reach, THERE_STEPS};
         use std::io::{BufRead, BufReader, Write};
         use std::os::unix::net::UnixStream;
         let directory = std::env::temp_dir().join(format!("lamp-body-look-{}", std::process::id()));
@@ -3924,8 +3921,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_lease_door_looks_once_at_the_face_the_eyes_last_showed() {
-        use lamp_body::gaze::{Seen, Sight};
-        use lamp_body::lease::{Around, Reach};
+        use pai_body::gaze::{Seen, Sight};
+        use pai_body::lease::{Around, Reach};
         use std::io::{BufRead, BufReader, Write};
         use std::os::unix::net::UnixStream;
         let directory = std::env::temp_dir().join(format!("lamp-body-face-{}", std::process::id()));
@@ -3984,7 +3981,7 @@ mod tests {
         // The head 20 degrees right when the picture was taken (the lamp's
         // own gaze put it there before the lease): a face in the middle keeps
         // it there; a picture taken while the head moved is not kept.
-        let twenty = 20.0 * lamp_body::lease::COUNTS_PER_DEGREE;
+        let twenty = 20.0 * pai_body::lease::COUNTS_PER_DEGREE;
         door.looking.end("test");
         door.sight(face(0.0), [twenty, 0.0], now);
         door.sight(face(0.0), [twenty, 0.0], now);
@@ -4002,7 +3999,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_lease_door_poses_its_holders_arm_and_says_when_it_is_there() {
-        use lamp_body::lease::{Around, PoseSeen, THERE_STEPS};
+        use pai_body::lease::{Around, PoseSeen, THERE_STEPS};
         use std::io::{BufRead, BufReader, Write};
         use std::os::unix::net::UnixStream;
         let directory = std::env::temp_dir().join(format!("lamp-body-pose-{}", std::process::id()));
@@ -4071,7 +4068,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_lease_door_answers_its_one_holder_and_lets_go_when_it_goes() {
-        use lamp_body::lease::Around;
+        use pai_body::lease::Around;
         use std::io::{BufRead, BufReader, Write};
         use std::os::unix::net::UnixStream;
         let directory =
@@ -4144,7 +4141,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_flooding_holder_is_refused_and_the_step_never_waits_on_it() {
-        use lamp_body::lease::Around;
+        use pai_body::lease::Around;
         use std::io::{BufRead, BufReader, Write};
         use std::os::unix::net::UnixStream;
         let directory =
@@ -4242,7 +4239,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_let_go_or_waiting_body_is_slumped_for_its_lease() {
-        use lamp_body::body::Glimpse;
+        use pai_body::body::Glimpse;
         assert!(!slumped_now(&Glimpse::default()));
         assert!(slumped_now(&Glimpse {
             limp: true,
@@ -4259,7 +4256,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_run_that_ends_tells_its_holder_why() {
-        use lamp_body::lease::Around;
+        use pai_body::lease::Around;
         use std::io::{BufRead, BufReader, Write};
         use std::os::unix::net::UnixStream;
         let directory =
@@ -4524,7 +4521,7 @@ mod tests {
                 product: true,
             })
         );
-        assert!(lamp_body::gaze::Looking::new([760, 555], [480, 120]).is_ok());
+        assert!(pai_body::gaze::Looking::new([760, 555], [480, 120]).is_ok());
         let measured = [&line[..], &["--gaze", "782,557"]].concat();
         let own = parse_with(args(&measured), None)
             .unwrap()
@@ -4611,13 +4608,13 @@ mod tests {
 
     #[test]
     fn a_gesture_is_asked_for_by_the_name_of_a_clip_and_nothing_else() {
-        const WIGGLE: lamp_body::clips::Clip = lamp_body::clips::Clip {
+        const WIGGLE: pai_body::clips::Clip = pai_body::clips::Clip {
             name: "wiggle",
             step_ms: 100,
             frames: &[[0; 5], [20, 0, 0, 0, 0], [0; 5]],
         };
-        let none = lamp_body::moves::Loaded::default();
-        let moves = lamp_body::moves::Loaded {
+        let none = pai_body::moves::Loaded::default();
+        let moves = pai_body::moves::Loaded {
             moves: vec![&WIGGLE],
             refused: Vec::new(),
         };
@@ -4656,13 +4653,13 @@ mod tests {
     #[test]
     fn the_mood_socket_reads_a_gesture_a_move_a_mood_or_says_why_not() {
         let (moves, mut sent) = (
-            lamp_body::moves::Loaded::default(),
-            lamp_body::moves::Sent::default(),
+            pai_body::moves::Loaded::default(),
+            pai_body::moves::Sent::default(),
         );
         let mut heard = |datagram: &str| heard(datagram.as_bytes(), &moves, &mut sent);
         assert_eq!(
             heard(r#"{"gesture":"nod"}"#),
-            Heard::Gesture(&lamp_body::clips::NOD)
+            Heard::Gesture(&pai_body::clips::NOD)
         );
         assert_eq!(
             heard(r#"{"mood":"listening","level":3}"#),
@@ -4693,7 +4690,7 @@ mod tests {
         };
         assert!(why.contains("not a mood or a gesture"), "{why}");
         // A datagram `recv` cut at the buffer is said as too long.
-        let long = format!("{sway:<0$}", lamp_body::moves::MOST_DATAGRAM);
+        let long = format!("{sway:<0$}", pai_body::moves::MOST_DATAGRAM);
         assert_eq!(
             heard(&long),
             Heard::Dropped("a datagram longer than 16 KiB, not read".into())
@@ -4705,9 +4702,9 @@ mod tests {
     /// who keeps the body, whichever of the two was read first.
     #[test]
     fn a_gesture_dropped_as_it_is_read_is_told_whose_it_was_and_who_keeps_the_body() {
-        use lamp_body::moves::{Priority, Source};
-        let nod = (&lamp_body::clips::NOD, Priority::Skill);
-        let shy = (&lamp_body::clips::SHY, Priority::Skill);
+        use pai_body::moves::{Priority, Source};
+        let nod = (&pai_body::clips::NOD, Priority::Skill);
+        let shy = (&pai_body::clips::SHY, Priority::Skill);
         // The second of equal priority is kept: the first is told.
         let (kept, dropped) = kept_of(Some(nod), shy, true);
         assert_eq!(kept, shy);
@@ -4725,7 +4722,7 @@ mod tests {
             )
         );
         // A lower one read second is dropped: it is told who holds it.
-        let talking = (&lamp_body::clips::NOD, Priority::Conversation);
+        let talking = (&pai_body::clips::NOD, Priority::Conversation);
         let (kept, dropped) = kept_of(Some(talking), shy, true);
         assert_eq!(kept, talking);
         assert_eq!(dropped, Some(("shy", "dropped: busy, conversation")));
@@ -4741,8 +4738,8 @@ mod tests {
     /// lamp-control (`moves::from_control`) and to name it in the journal.
     #[test]
     fn a_replace_mark_is_read_on_a_gesture_and_a_move() {
-        let moves = lamp_body::moves::Loaded::default();
-        let mut sent = lamp_body::moves::Sent::default();
+        let moves = pai_body::moves::Loaded::default();
+        let mut sent = pai_body::moves::Sent::default();
         for on in [true, false] {
             let mut heard =
                 |datagram: &str| heard_asked(datagram.as_bytes(), &moves, &mut sent, on).1;
@@ -4761,8 +4758,8 @@ mod tests {
     /// gesture and on a move, with or without arbitration; absent, false.
     #[test]
     fn a_lively_mark_is_read_on_a_gesture_and_a_move() {
-        let moves = lamp_body::moves::Loaded::default();
-        let mut sent = lamp_body::moves::Sent::default();
+        let moves = pai_body::moves::Loaded::default();
+        let mut sent = pai_body::moves::Sent::default();
         for on in [true, false] {
             let mut heard =
                 |datagram: &str| heard_asked(datagram.as_bytes(), &moves, &mut sent, on).1;
@@ -4779,15 +4776,15 @@ mod tests {
     /// before it refuses it), it is no word at all.
     #[test]
     fn the_voices_quiet_is_a_datagram_of_its_own() {
-        let moves = lamp_body::moves::Loaded::default();
-        let mut sent = lamp_body::moves::Sent::default();
+        let moves = pai_body::moves::Loaded::default();
+        let mut sent = pai_body::moves::Sent::default();
         let mut heard =
             |datagram: &str| heard_asked(datagram.as_bytes(), &moves, &mut sent, false).0;
         assert!(matches!(heard(r#"{"quiet":true}"#), Heard::Quiet(true)));
         assert!(matches!(heard(r#"{"quiet":false}"#), Heard::Quiet(false)));
         assert!(matches!(
             heard(r#"{"mood":"listening","level":3}"#),
-            Heard::Mood(lamp_body::gesture::Mood::Listening, 3)
+            Heard::Mood(pai_body::gesture::Mood::Listening, 3)
         ));
         for refused in [
             r#"{"quiet":true,"why":"x"}"#,
@@ -4803,9 +4800,9 @@ mod tests {
     /// back as dropped with why, not left for lamp-control's lapse.
     #[test]
     fn a_move_refused_at_the_socket_keeps_its_name_and_asker() {
-        use lamp_body::moves::{Asker, Priority};
-        let moves = lamp_body::moves::Loaded::default();
-        let mut sent = lamp_body::moves::Sent::default();
+        use pai_body::moves::{Asker, Priority};
+        let moves = pai_body::moves::Loaded::default();
+        let mut sent = pai_body::moves::Sent::default();
         // The same name, the largest move (251 frames), its peak one count
         // lower every other time: each sent after the first changes it, so
         // the moves it replaced reach the cap in a few thousand.
@@ -4829,7 +4826,7 @@ mod tests {
         // The first is kept, each change leaves one of 251 frames and the
         // name, and none is taken past 4 MiB of them.
         let left = 251 * 10 + "sway".len();
-        assert_eq!(n, 1 + lamp_body::moves::MOST_REPLACED_BYTES / left);
+        assert_eq!(n, 1 + pai_body::moves::MOST_REPLACED_BYTES / left);
         assert_eq!(name.as_deref(), Some("sway"));
         assert!(why.contains("4096 KB"), "{why}");
         assert_eq!(
@@ -4856,9 +4853,9 @@ mod tests {
     /// --arbitration on is who asks weighed; off it is ignored.
     #[test]
     fn who_asks_is_weighed_only_with_arbitration_and_an_unknown_priority_is_refused() {
-        use lamp_body::moves::{Asker, Priority};
-        let moves = lamp_body::moves::Loaded::default();
-        let mut sent = lamp_body::moves::Sent::default();
+        use pai_body::moves::{Asker, Priority};
+        let moves = pai_body::moves::Loaded::default();
+        let mut sent = pai_body::moves::Sent::default();
         let mut heard =
             |datagram: &str, on: bool| heard_asked(datagram.as_bytes(), &moves, &mut sent, on);
         let skill = Asker {
@@ -4870,10 +4867,10 @@ mod tests {
         let asked = r#"{"gesture":"nod","source":"skill:dance","priority":"skill"}"#;
         assert_eq!(
             heard(asked, true),
-            (Heard::Gesture(&lamp_body::clips::NOD), skill.clone())
+            (Heard::Gesture(&pai_body::clips::NOD), skill.clone())
         );
         let (said, asker) = heard(r#"{"gesture":"nod"}"#, true);
-        assert_eq!(said, Heard::Gesture(&lamp_body::clips::NOD));
+        assert_eq!(said, Heard::Gesture(&pai_body::clips::NOD));
         assert_eq!(asker.priority(), Priority::Conversation);
         let frames: Vec<String> = (0..=30)
             .map(|at| format!("[{},0,0,0,0]", 15 - (at - 15i32).abs()))
@@ -4905,7 +4902,7 @@ mod tests {
         let plain = heard(r#"{"gesture":"nod"}"#, false);
         assert_eq!(
             plain,
-            (Heard::Gesture(&lamp_body::clips::NOD), Asker::default())
+            (Heard::Gesture(&pai_body::clips::NOD), Asker::default())
         );
         let unnamed = Asker {
             source: None,
@@ -4915,7 +4912,7 @@ mod tests {
         };
         assert_eq!(
             heard(asked, false),
-            (Heard::Gesture(&lamp_body::clips::NOD), unnamed.clone())
+            (Heard::Gesture(&pai_body::clips::NOD), unnamed.clone())
         );
         for stamped in [
             r#"{"gesture":"nod","source":null}"#,
@@ -4950,8 +4947,8 @@ mod tests {
     /// on a tie the newer. Off, the newer, as before.
     #[test]
     fn of_two_gestures_in_one_step_the_higher_is_kept_and_the_other_said() {
-        use lamp_body::clips::{NOD, STRETCHING};
-        use lamp_body::moves::Priority::{Conversation, Person, Skill};
+        use pai_body::clips::{NOD, STRETCHING};
+        use pai_body::moves::Priority::{Conversation, Person, Skill};
         let (nod, stretch) = ((&NOD, Person), (&STRETCHING, Skill));
         assert_eq!(
             kept_of(Some(nod), stretch, true),

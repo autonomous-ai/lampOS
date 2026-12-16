@@ -6,7 +6,7 @@ shaped by the first builder's answer the same day
 ([#1722, 13:1x](https://github.com/autonomous-ai/physical-ai/issues/1722#issuecomment-6309437399)).
 **Built so far** (blue, 2026-10-21, off unless `LAMP_ADDONS=on`): the
 `addon` kind and its load-time refusals, the read allowlist,
-`lamp_msgs::AddonProposal` on `addon/proposal`, and `lamp-skills` writing it
+`pai_msgs::AddonProposal` on `addon/proposal`, and `lamp-skills` writing it
 within the rate limits below (`crates/msgs/src/addon.rs`,
 `crates/skills/src/addon.rs`). The judge's part 1 (#2530): `lamp-addons`,
 its own process (`crates/addons`, `deploy/product/lamp-addons.service`),
@@ -142,7 +142,7 @@ A `lamp-msgs` type, `lamp_msgs/AddonProposal`, version 1, an event topic.
 | `addon` | The add-on's skill name, stamped by `lamp-skills` from the folder it loaded, never from the add-on's own words |
 | `version` | The add-on's version, as loaded |
 | `act` | `say`, `light`, `move`, `mood` or `note` |
-| `why` | One of a fixed list of reasons, never free text: `music`, `laughter`, `evening`, `morning`, `arrived`, `left`, `quiet`, `long_sitting`, `mood` (`lamp_msgs::ADDON_WHYS`) |
+| `why` | One of a fixed list of reasons, never free text: `music`, `laughter`, `evening`, `morning`, `arrived`, `left`, `quiet`, `long_sitting`, `mood` (`pai_msgs::ADDON_WHYS`) |
 | `sure` | How sure the add-on is, 0.0 to 1.0, as its manifest states it; the judge may weigh it, never be bound by it |
 | `holds_ms` | How long the proposal stays worth doing: 1 s to 30 s, as a `Claim`'s lease (`msgs/src/arbitration.rs`) |
 | `light` | For `light`: colour, level 1 to 5, and an optional pattern (`breathe`, `candle`, `pulse`), the same shape a skill's light takes |

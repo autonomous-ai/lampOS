@@ -7,8 +7,8 @@
 //! it begins, as the real voice does, so `lamp.said` reaches a computer
 //! holding `speech`. `voice/state` and the `voice/privacy` lease (not private)
 //! are said all the time (`standing`).
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{
     Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine,
     SpeakerVolume, Voice, VoiceEvent, VoiceProgress, VoiceState, VoiceTiming,
 };
@@ -50,7 +50,7 @@ impl State {
         self.now = now;
         let _ = self
             .publisher
-            .publish_json(lamp_ipc::monotonic_us(), &VoiceState { state: now });
+            .publish_json(pai_ipc::monotonic_us(), &VoiceState { state: now });
     }
 }
 
@@ -98,7 +98,7 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
     let told = Arc::clone(&state);
     thread::spawn(move || {
         for sequence in 1_u64.. {
-            let at_us = lamp_ipc::monotonic_us();
+            let at_us = pai_ipc::monotonic_us();
             let lease = MicrophonePrivacy {
                 stamp: ClockStamp {
                     clock_id: clock_id.clone(),
@@ -109,7 +109,7 @@ fn standing(bus: &Bus, for_expression: bool) -> std::io::Result<Arc<Mutex<State>
                 controller_boot: controller_boot.clone(),
                 microphone_generation: 1,
                 observed_us: at_us,
-                expires_at_us: at_us + lamp_msgs::MICROPHONE_PRIVACY_FRESH_US,
+                expires_at_us: at_us + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
                 permitted: true,
                 physical_muted: None,
                 no_slide: true,
@@ -215,7 +215,7 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value) {
         scope: None,
     };
     let mut lines = locked(lines);
-    let _ = lines.publish_json(lamp_ipc::monotonic_us(), &line);
+    let _ = lines.publish_json(pai_ipc::monotonic_us(), &line);
 }
 
 /// How often the voice tells lamp-control how its stream is doing (`stats`).
@@ -488,7 +488,7 @@ fn say(
     writeln!(
         stream,
         "{}",
-        json!({"event": "begun", "at_us": lamp_ipc::monotonic_us(), "id": 1})
+        json!({"event": "begun", "at_us": pai_ipc::monotonic_us(), "id": 1})
     )?;
     tell(lines, &asked);
     locked(state).say(Voice::Speaking);
@@ -729,7 +729,7 @@ pub fn serve_actions(path: &Path, bus: &Bus) -> std::io::Result<()> {
     )?;
     let speaker = Arc::new(Mutex::new(Speaker::new()));
     let _ = publisher.publish_json(
-        lamp_ipc::monotonic_us(),
+        pai_ipc::monotonic_us(),
         &SpeakerVolume {
             volume: Speaker::new().level(),
             muted: false,
@@ -767,7 +767,7 @@ fn action(
         && let Ok(mut publisher) = publisher.lock()
     {
         let _ = publisher.publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &SpeakerVolume {
                 volume: level,
                 muted: level == 0,
@@ -780,7 +780,7 @@ fn action(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{MicrophonePrivacy, Voice, VoiceState};
+    use pai_msgs::{MicrophonePrivacy, Voice, VoiceState};
     use std::process::Command;
 
     /// A folder to run a fake engine from: under the crate, since a temporary
@@ -1085,7 +1085,7 @@ mod tests {
             if let Ok(lease) = MicrophonePrivacy::from_message(
                 &message,
                 &crate::boot_id(),
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
                 now_ms,
             ) {
                 accepted.push(lease);
@@ -1286,7 +1286,7 @@ mod tests {
             BufReader::new(stream).read_line(&mut line).unwrap();
             serde_json::from_str(&line).unwrap()
         };
-        let said = |told: &mut lamp_bus::Subscriber| -> Option<SpeakerVolume> {
+        let said = |told: &mut pai_bus::Subscriber| -> Option<SpeakerVolume> {
             told.recv(Duration::from_millis(500))
                 .unwrap()
                 .map(|m| serde_json::from_slice(&m.payload).unwrap())
@@ -1386,14 +1386,14 @@ mod tests {
         for sequence in 0..3 {
             publisher
                 .publish_bytes(
-                    lamp_ipc::monotonic_us(),
+                    pai_ipc::monotonic_us(),
                     Audio::ENCODING,
                     &block(24_000, sequence),
                 )
                 .unwrap();
         }
         publisher
-            .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block(16_000, 3))
+            .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block(16_000, 3))
             .unwrap();
         // The stats line says what was heard, and carries lamp-control's three counters.
         let stats = next();
@@ -1425,7 +1425,7 @@ mod tests {
         let _other = bus
             .publisher_declared(
                 Audio::SPEAKER_TOPIC,
-                &lamp_msgs::Light::declaration(),
+                &pai_msgs::Light::declaration(),
                 "other",
             )
             .unwrap();
@@ -1496,7 +1496,7 @@ mod tests {
         .unwrap();
         for _ in 0..400 {
             publisher
-                .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block)
+                .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block)
                 .unwrap();
         }
         // Stats still come, again and again, though the player took none of it.
@@ -1525,7 +1525,7 @@ mod tests {
         let _other = bus
             .publisher_declared(
                 Audio::SPEAKER_TOPIC,
-                &lamp_msgs::Light::declaration(),
+                &pai_msgs::Light::declaration(),
                 "other",
             )
             .unwrap();

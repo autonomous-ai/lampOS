@@ -38,10 +38,10 @@ impl InputSink for WrittenSink {
         sequence: u64,
         captured: Instant,
         samples: &[i16],
-    ) -> lamp_gemini::Result<()> {
+    ) -> pai_gemini::Result<()> {
         self.inner.audio(request, sequence, captured, samples)
     }
-    fn end(&self, request: RequestId) -> lamp_gemini::Result<()> {
+    fn end(&self, request: RequestId) -> pai_gemini::Result<()> {
         self.inner.end(request)
     }
     fn written(
@@ -315,7 +315,7 @@ async fn an_older_reminder_tool_event_cannot_escape_after_a_new_reminder_replace
         .reminders
         .prepare(3, 1, "Second", &[], false, None, false)
         .unwrap();
-    let lineage = lamp_gemini::Lineage {
+    let lineage = pai_gemini::Lineage {
         request: RequestId::new(1).unwrap(),
         session: SessionId::new(1).unwrap(),
     };
@@ -323,7 +323,7 @@ async fn an_older_reminder_tool_event_cannot_escape_after_a_new_reminder_replace
         &handoff,
         &Notice::Event(Event::ToolCall {
             lineage,
-            call: lamp_gemini::ToolCall {
+            call: pai_gemini::ToolCall {
                 id: "old".into(),
                 name: "light_on".into(),
                 args: json!({})
@@ -340,7 +340,7 @@ async fn an_older_reminder_tool_event_cannot_escape_after_a_new_reminder_replace
         &provider
     ));
     // A normal later request is not relabelled as reminder data.
-    let next = lamp_gemini::Lineage {
+    let next = pai_gemini::Lineage {
         request: RequestId::new(4).unwrap(),
         ..lineage
     };
@@ -348,7 +348,7 @@ async fn an_older_reminder_tool_event_cannot_escape_after_a_new_reminder_replace
         &handoff,
         &Notice::Event(Event::ToolCall {
             lineage: next,
-            call: lamp_gemini::ToolCall {
+            call: pai_gemini::ToolCall {
                 id: "current".into(),
                 name: "light_on".into(),
                 args: json!({})
@@ -569,10 +569,10 @@ async fn unanswered_reminders_and_sounds_are_not_talk_but_speech_and_actual_audi
         BARRIER,
         false,
         Continuation::Off,
-        lamp_gemini::MAX_WIRE_BYTES * 2,
+        pai_gemini::MAX_WIRE_BYTES * 2,
         |config| {
             config
-                .timeouts(lamp_gemini::Timeouts {
+                .timeouts(pai_gemini::Timeouts {
                     unanswered: Some(Duration::from_millis(100)),
                     ..Default::default()
                 })

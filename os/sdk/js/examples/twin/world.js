@@ -93,7 +93,7 @@ export const coverFit = (texture, imageAspect, wallAspect, mirrored = false) => 
   return texture;
 };
 
-// The room's look is lamp-school's stage (os/lamp-school/src/lamp/stage.ts, PR #9256, the teammate's example the person asked us to follow): a night room,
+// The room's look is lamp-school's stage (lamp-school/src/lamp/stage.ts, PR #9256, the teammate's example the person asked us to follow): a night room,
 // a blue wall that is never a black hole, a wood desk with grain, cool moonlight and the lamp's own ring as the warm light. The colours, materials and the
 // grain are theirs; the room's size and what stands in it come from the MuJoCo body's frames.
 const grain = (THREE) => {

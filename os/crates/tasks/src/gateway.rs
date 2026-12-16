@@ -394,7 +394,7 @@ pub const APPROVALS_READ: [&str; 7] = [
     "{ms}",
 ];
 /// The approvals read's environment, as lamp-update runs OpenClaw's own
-/// calls (`lamp_update::openclaw_install`'s `as_lampos`: `HOME` its
+/// calls (`pai_update::openclaw_install`'s `as_lampos`: `HOME` its
 /// `PLACE`, `OPENCLAW_STATE_DIR` its `STATE`, `PATH` its `INSTALL_PATH`,
 /// `SHELL`): with lamp-tasks' own `HOME` the CLI would not find the
 /// Gateway's config and token, and the read would never succeed. Both
@@ -407,7 +407,7 @@ pub const APPROVALS_ENV: [(&str, &str); 4] = [
 ];
 /// Agent `main`'s exec allow-list entry for the launcher, put back once
 /// per Gateway start (#7280): lamp-update's own add
-/// (`lamp_update::openclaw_install::exec_allowlist_args`, agent `RUN_AGENT`,
+/// (`pai_update::openclaw_install::exec_allowlist_args`, agent `RUN_AGENT`,
 /// path `SKILL_START`), through the same wrapper, as `lampos` with
 /// [`APPROVALS_ENV`]. OpenClaw takes an entry already there without
 /// writing, so a start that keeps it writes nothing.
@@ -616,10 +616,10 @@ pub type RpcRead = Box<dyn FnMut(Duration) -> Result<(), String> + Send>;
 /// session (as `direct::lamp_session`'s, the product's token), opened at
 /// the first read and kept, so a later look reuses the connection.
 fn lamp_rpc_read() -> RpcRead {
-    rpc_read(lamp_agent_gateway::openclaw::Config {
+    rpc_read(pai_agent_gateway::openclaw::Config {
         url: format!("ws://127.0.0.1:{}", port()),
         fence: crate::skill_start::LAUNCHER.into(),
-        ..lamp_agent_gateway::openclaw::Config::default()
+        ..pai_agent_gateway::openclaw::Config::default()
     })
 }
 
@@ -631,8 +631,8 @@ fn lamp_rpc_read() -> RpcRead {
 ///   Zeroed, the connect ends with the read and the CLI read follows;
 /// - it asks for no approval prompts: it only reads, and the task's own
 ///   session answers them (asked here too, a prompt was answered twice).
-fn read_config(cfg: lamp_agent_gateway::openclaw::Config) -> lamp_agent_gateway::openclaw::Config {
-    lamp_agent_gateway::openclaw::Config {
+fn read_config(cfg: pai_agent_gateway::openclaw::Config) -> pai_agent_gateway::openclaw::Config {
+    pai_agent_gateway::openclaw::Config {
         connect_timeout: Duration::ZERO,
         restart_connect_timeout: Duration::ZERO,
         approval_events: false,
@@ -641,12 +641,12 @@ fn read_config(cfg: lamp_agent_gateway::openclaw::Config) -> lamp_agent_gateway:
 }
 
 /// [`lamp_rpc_read`] on `cfg`, as [`read_config`] sets it.
-fn rpc_read(cfg: lamp_agent_gateway::openclaw::Config) -> RpcRead {
+fn rpc_read(cfg: pai_agent_gateway::openclaw::Config) -> RpcRead {
     let mut cfg = Some(read_config(cfg));
-    let mut session: Option<lamp_agent_gateway::openclaw::Session> = None;
+    let mut session: Option<pai_agent_gateway::openclaw::Session> = None;
     Box::new(move |within| {
         let session = session.get_or_insert_with(|| {
-            lamp_agent_gateway::openclaw::Session::new(cfg.take().unwrap_or_default())
+            pai_agent_gateway::openclaw::Session::new(cfg.take().unwrap_or_default())
         });
         session
             .approvals_get(within)
@@ -1632,7 +1632,7 @@ pub fn answers(port: u16) -> bool {
 // joins the gateway's namespaces.
 
 /// The line after `#!/bin/sh` of a gateway agent's wrapper
-/// (`lamp_update::openclaw_install::GATEWAY_MARK`): the same for every
+/// (`pai_update::openclaw_install::GATEWAY_MARK`): the same for every
 /// gateway agent, naming none.
 pub const GATEWAY_MARK: &str = "# lampOS: a gateway agent: a skill's run is one turn on its warm gateway (#6685). Written by lamp-update.\n";
 /// Each of the gateway's data lines starts with this, then its key and a
@@ -2057,7 +2057,7 @@ pub const FENCE_NET_LINE: &str = "m=$(unshare --user --map-user=\"$u\" --map-gro
 /// What [`fence_args`] changes in [`FENCE_TEXT`] for a run granted `net`
 /// (#7742, its grant naming its egress socket), each found exactly once (a
 /// test holds it), the same way out a held Hermes run's namespace script
-/// gives it (`lamp_update::hermes_install`'s `TASKS_EDITS`): in the run's
+/// gives it (`pai_update::hermes_install`'s `TASKS_EDITS`): in the run's
 /// own network namespace (only `lo`), before the script, `lo` brought up
 /// (`ip`; none, the fence fails), port 53 opened to its own ids, a
 /// `resolv.conf` naming `127.0.0.1` bound read-only over the lamp's, and
@@ -4239,11 +4239,11 @@ mod tests {
             ready: true,
         };
         let mut read = RpcFirst::new(
-            rpc_read(lamp_agent_gateway::openclaw::Config {
+            rpc_read(pai_agent_gateway::openclaw::Config {
                 url,
                 token_path: token,
                 fence: dir.path().join("fence"),
-                ..lamp_agent_gateway::openclaw::Config::default()
+                ..pai_agent_gateway::openclaw::Config::default()
             }),
             Box::new(cli.clone()),
         );
@@ -4305,11 +4305,11 @@ mod tests {
             ready: true,
         };
         let mut read = RpcFirst::new(
-            rpc_read(lamp_agent_gateway::openclaw::Config {
+            rpc_read(pai_agent_gateway::openclaw::Config {
                 url,
                 token_path: token,
                 fence: dir.path().join("fence"),
-                ..lamp_agent_gateway::openclaw::Config::default()
+                ..pai_agent_gateway::openclaw::Config::default()
             }),
             Box::new(cli.clone()),
         );
@@ -4423,7 +4423,7 @@ mod tests {
     /// session answers them), and its connect has no floor of its own.
     #[test]
     fn the_read_session_asks_for_no_approval_prompts_and_no_long_connect() {
-        let cfg = read_config(lamp_agent_gateway::openclaw::Config::default());
+        let cfg = read_config(pai_agent_gateway::openclaw::Config::default());
         assert!(!cfg.approval_events);
         assert_eq!(cfg.connect_timeout, Duration::ZERO);
         assert_eq!(cfg.restart_connect_timeout, Duration::ZERO);

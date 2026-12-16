@@ -320,18 +320,18 @@ impl PlayoutStart {
             continuity: true,
         }
     }
-    pub fn policy(self) -> Option<lamp_audio::playout::Continuity> {
+    pub fn policy(self) -> Option<pai_audio::playout::Continuity> {
         self.continuity
-            .then_some(lamp_audio::playout::Continuity::EVALUATED)
+            .then_some(pai_audio::playout::Continuity::EVALUATED)
     }
     /// The plain horizon, or the continuity start's cover.
     pub fn as_micros(self) -> u64 {
         self.gate().horizon_us()
     }
-    pub fn gate(self) -> lamp_audio::playout::StartGate {
+    pub fn gate(self) -> pai_audio::playout::StartGate {
         match self.policy() {
-            Some(policy) => lamp_audio::playout::StartGate::continuous(policy),
-            None => lamp_audio::playout::StartGate::new(u64::from(self.horizon_ms) * 1_000),
+            Some(policy) => pai_audio::playout::StartGate::continuous(policy),
+            None => pai_audio::playout::StartGate::new(u64::from(self.horizon_ms) * 1_000),
         }
     }
 }
@@ -399,10 +399,10 @@ impl EchoReference {
         }
     }
     /// What the canceller is made with.
-    pub fn reference(self) -> lamp_audio::Reference {
+    pub fn reference(self) -> pai_audio::Reference {
         match self {
-            Self::AsGiven => lamp_audio::Reference::AsGiven,
-            Self::Steady => lamp_audio::Reference::Steady,
+            Self::AsGiven => pai_audio::Reference::AsGiven,
+            Self::Steady => pai_audio::Reference::Steady,
         }
     }
 }
@@ -575,7 +575,7 @@ impl DirectedOptions {
                     let value = required_value(&mut arguments)?
                         .parse::<u16>()
                         .map_err(|_| invalid_options())?;
-                    lamp_ring::ChannelCeiling::new(value).map_err(io::Error::other)?;
+                    pai_ring::ChannelCeiling::new(value).map_err(io::Error::other)?;
                     options.ring_channel_ceiling = Some(value);
                 }
                 "--end-silence-ms" if options.end_silence_blocks.is_none() => {
@@ -1478,7 +1478,7 @@ mod tests {
 
     #[test]
     fn continuity_is_explicit_and_takes_the_place_of_a_horizon() {
-        use lamp_audio::playout::Continuity;
+        use pai_audio::playout::Continuity;
         let default = SessionOptions::default().directed.playout_start;
         assert_eq!(
             (default.policy(), default.gate().continuity()),
@@ -1809,7 +1809,7 @@ mod tests {
         assert_eq!(chosen.echo_reference, EchoReference::Steady);
         assert_eq!(
             chosen.echo_reference.reference(),
-            lamp_audio::Reference::Steady
+            pai_audio::Reference::Steady
         );
         assert_eq!(
             serde_json::to_value(EchoReference::Steady).unwrap(),

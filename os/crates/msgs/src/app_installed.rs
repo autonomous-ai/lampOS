@@ -5,7 +5,7 @@
 //! title, and a one-line summary of what it does, from its English `help`
 //! ([`summary_of`]). Local to the lamp, with no audio.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

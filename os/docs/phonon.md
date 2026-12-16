@@ -61,7 +61,7 @@ the choice alone, never the keys beside it). The first time it starts, it
 fetches the model and voices from their pinned Hugging Face commits into
 `/var/lib/lampos-phonon/phonon-31m-en/`. Each file is written as `.part`
 and renamed only when its size and SHA-256 match the pins in
-`lamp_msgs::phonon`. Kept files are hashed again at every start. Then it
+`pai_msgs::phonon`. Kept files are hashed again at every start. Then it
 loads the model, says one unheard warm-up word, and serves
 `/run/lampos-phonon/phonon.sock`.
 
@@ -271,7 +271,7 @@ in `lamp-voice.service` (the product's since #8367):
        echo Freya | sudo install -m 0600 /dev/stdin /etc/lampOS/voice/own/phonon.voice
        sudo systemctl restart lamp-phonon.service lamp-voice.service
 
-   Any name from `lamp_msgs::phonon::VOICES` works, in any case.
+   Any name from `pai_msgs::phonon::VOICES` works, in any case.
 3. Check the journal: `lamp-phonon` says which cores it picked, that the
    model was fetched or checked, and that it is warm. `lamp-voice` says
    `the voice is Phonon on the lamp, voice Freya`. Until `lamp-phonon` is
@@ -286,14 +286,14 @@ it tests the voice's path as the app would use it.
 
 ## Tests
 
-- `cargo test -p lamp-msgs phonon`: the pins (Apache model only, commits,
+- `cargo test -p pai-msgs phonon`: the pins (Apache model only, commits,
   SHA-256s), the voices, English only, the request and the framing.
-- `-p lamp-phonon`: the big cores found from cpufreq (lamp-361f's cpu6-7),
+- `-p pai-phonon`: the big cores found from cpufreq (lamp-361f's cpu6-7),
   one tensor thread by default; a file not matching its pin never kept; the socket
   answering a sentence whole, a bad request or a failure as a failure, a
   closed connection stopping the sentence, and the next sentence said
   after a stopped one.
-- `-p lamp-voice phonon`: the client's packets, tags removed, no service or
+- `-p pai-voice phonon`: the client's packets, tags removed, no service or
   a failure being an error before any speech, a dropped speech closing the
   connection; `Voice::Phonon` speaking each sentence with the lamp's voice
   never asked, and falling back without a service; never near; the choice
@@ -320,7 +320,7 @@ it tests the voice's path as the app would use it.
   `the_phonon_render_asks_lamp_phonon_in_the_chosen_voice_and_fails_without_it`,
   and the pin
   `the_lamps_voice_and_the_persons_elevenlabs_voice_render_as_before`).
-- `-p lamp-setup --test it keys`: offered only in English and only where
+- `-p pai-setup --test it keys`: offered only in English and only where
   the unit is installed (refused `not_on_this_lamp` without it, the
   ElevenLabs files untouched), chosen without a key, one own voice at a
   time with ElevenLabs and with Gemini both ways
@@ -328,4 +328,4 @@ it tests the voice's path as the app would use it.
   `a_phonon_choice_that_fails_to_remove_another_voice_leaves_the_old_one_alone`,
   `saving_a_gemini_voice_turns_off_phonon`), refusals keeping nothing, and
   removal.
-- `-p lamp-cloud keys`: `keys.set` passes a voice name and refuses a key.
+- `-p pai-cloud keys`: `keys.set` passes a voice name and refuses a key.

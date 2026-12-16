@@ -28,7 +28,7 @@ Exact gates, from the standalone project root:
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-cargo build --release --locked -p lamp-audio -p lamp-ipc --bins
+cargo build --release --locked -p pai-audio -p pai-ipc --bins
 ```
 
 The extracted copy independently ran `cargo metadata --no-deps --format-version 1
@@ -142,7 +142,7 @@ excluded. Evidence is in `artifacts/cold-dsp-6bcd4402/`.
 | 1–2 seconds | 47.67 dB | 0.248 |
 | 2–5 seconds | 54.98 dB | 0.231 |
 
-Native `cargo test --locked -p lamp-audio` passed 56 tests. Workspace strict
+Native `cargo test --locked -p pai-audio` passed 56 tests. Workspace strict
 clippy, formatting and the release `lamp-audio` build passed; the source-only
 Mac copy passed 35 applicable tests, strict package clippy and formatting.
 The native `bench-aec 6000` run reported steady processing p50 **0.167 ms**,

@@ -4,7 +4,7 @@
 //! drops it. A proposal is never an order: nothing here reaches a speaker,
 //! a light or a motor by itself.
 use crate::{ClockStamp, Invalid, Light, LightPattern};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// What an add-on may propose.

@@ -25,7 +25,7 @@ use crate::{
     base::strip::{StripDirection, StripEffectKind, StripError, StripRecognizer, StripTiming},
     input::{InputError, Level, check_name},
 };
-use lamp_msgs::{
+use pai_msgs::{
     ClockStamp, ControlFault, HEAD_PET_MOST_PER_SECOND, HEAD_PET_SWAPS, HEAD_PET_WITHIN_US,
     HeadPet, ShutdownRequest, ShutdownSource, TOUCH_INPUT_TTL_US, TouchEvent, TouchGesture,
     TouchIntent, TouchSource, TouchSourceState, TouchState,
@@ -825,14 +825,14 @@ pub struct TouchEngine {
     pet_sequence: u64,
     state_sequence: u64,
     rejected_inputs: u64,
-    /// [`lamp_msgs::SHUTDOWN_SWITCH`] on: the primary button held 5 s or
+    /// [`pai_msgs::SHUTDOWN_SWITCH`] on: the primary button held 5 s or
     /// more asks to turn the lamp off, not for the mute ([`Self::set_shutdown`]).
     shutdown: bool,
-    /// [`lamp_msgs::SETUP_PRESS_SWITCH`] on: the reset pinhole let go after 1
+    /// [`pai_msgs::SETUP_PRESS_SWITCH`] on: the reset pinhole let go after 1
     /// to 4 s asks for setup's hotspot ([`Self::set_setup_press`]).
     setup_press: bool,
-    head_evidence: lamp_ipc::action_evidence::Reporter,
-    strip_evidence: lamp_ipc::action_evidence::Reporter,
+    head_evidence: pai_ipc::action_evidence::Reporter,
+    strip_evidence: pai_ipc::action_evidence::Reporter,
 }
 impl TouchEngine {
     pub fn new(
@@ -901,16 +901,16 @@ impl TouchEngine {
         })
     }
     /// With the shutdown switch on (#3697, `docs/shutdown.md`), the primary
-    /// button released after [`lamp_msgs::SHUTDOWN_HOLD_US`] to
-    /// [`lamp_msgs::SHUTDOWN_HOLD_MOST_US`] asks for [`TouchIntent::Shutdown`];
+    /// button released after [`pai_msgs::SHUTDOWN_HOLD_US`] to
+    /// [`pai_msgs::SHUTDOWN_HOLD_MOST_US`] asks for [`TouchIntent::Shutdown`];
     /// one released later asks for nothing (cancelled). From 2 s to 5 s it is
     /// the mute, as with the switch off.
     pub fn set_shutdown(&mut self, on: bool) {
         self.shutdown = on;
     }
     /// With the setup press's switch on (`docs/setup.md`), the reset pinhole
-    /// let go after [`lamp_msgs::SETUP_PRESS_FROM_US`], before
-    /// [`lamp_msgs::SETUP_PRESS_UNDER_US`], asks for
+    /// let go after [`pai_msgs::SETUP_PRESS_FROM_US`], before
+    /// [`pai_msgs::SETUP_PRESS_UNDER_US`], asks for
     /// [`TouchIntent::OpenSetup`]: a tap of the reset. Off, as any release
     /// under 5 s, it asks for nothing.
     pub fn set_setup_press(&mut self, on: bool) {
@@ -936,8 +936,8 @@ impl TouchEngine {
     /// Independent source scopes: a failed strip never renews head coverage.
     pub fn attach_action_evidence(
         &mut self,
-        head: lamp_ipc::action_evidence::Reporter,
-        strip: lamp_ipc::action_evidence::Reporter,
+        head: pai_ipc::action_evidence::Reporter,
+        strip: pai_ipc::action_evidence::Reporter,
     ) {
         self.head_evidence = head;
         self.strip_evidence = strip;
@@ -1084,9 +1084,8 @@ impl TouchEngine {
                 && let Some(contact) = button.observe(active, at)?
             {
                 let held = at - contact.began;
-                let setup_press = source == TouchSource::Reset
-                    && self.setup_press
-                    && lamp_msgs::setup_press(held);
+                let setup_press =
+                    source == TouchSource::Reset && self.setup_press && pai_msgs::setup_press(held);
                 if source == TouchSource::Reset && held < RESET_HOLD_US && !setup_press {
                     continue;
                 }
@@ -1103,8 +1102,8 @@ impl TouchEngine {
                     TouchIntent::OpenSetup
                 } else if source == TouchSource::Reset {
                     TouchIntent::FactoryReset
-                } else if self.shutdown && held >= lamp_msgs::SHUTDOWN_HOLD_US {
-                    if !lamp_msgs::shutdown_hold(held) {
+                } else if self.shutdown && held >= pai_msgs::SHUTDOWN_HOLD_US {
+                    if !pai_msgs::shutdown_hold(held) {
                         // Held past the window: the shutdown is cancelled.
                         continue;
                     }
@@ -1348,7 +1347,7 @@ impl TouchEngine {
             )
         })?;
         if (self.head_evidence.enabled() || self.strip_evidence.enabled()) && self.config.enabled {
-            use lamp_msgs::ActionEffectKind as Kind;
+            use pai_msgs::ActionEffectKind as Kind;
             let evidence = match (event.source, event.gesture) {
                 (TouchSource::Head, TouchGesture::Touch) => {
                     Some((&self.head_evidence, Kind::Touch))
@@ -1362,9 +1361,9 @@ impl TouchEngine {
             if let Some((reporter, kind)) = evidence
                 && reporter.enabled()
             {
-                reporter.observe(lamp_msgs::ActionEffect::unknown(
+                reporter.observe(pai_msgs::ActionEffect::unknown(
                     kind,
-                    lamp_msgs::ActionOrigin::Physical,
+                    pai_msgs::ActionOrigin::Physical,
                 ));
             }
         }

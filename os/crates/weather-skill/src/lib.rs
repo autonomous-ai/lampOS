@@ -218,7 +218,7 @@ pub fn as_open_meteo(answer: &Value, offset: i64, now: i64) -> Option<Value> {
                 rain = Some(rain.unwrap_or(0.0) + amount);
             }
         }
-        let (year, month, date) = lamp_local_time::civil(day);
+        let (year, month, date) = pai_local_time::civil(day);
         let degrees = |value: f64| value.is_finite().then_some(value);
         for (column, value) in daily.iter_mut().zip([
             json!(format!("{year:04}-{month:02}-{date:02}")),

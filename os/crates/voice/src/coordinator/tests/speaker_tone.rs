@@ -3,9 +3,9 @@
 use super::*;
 use crate::coordinator::speaker_tone::SpeakerEcho;
 use crate::speaker_check::{ROOM_BLOCKS, TURN_BLOCKS};
-use lamp_audio::evidence::{EchoEvidence, Level, QUIET_BLOCKS_CEILING};
-use lamp_bus::Bus;
-use lamp_msgs::{SpeakerCheck, SpeakerCheckRequest};
+use pai_audio::evidence::{EchoEvidence, Level, QUIET_BLOCKS_CEILING};
+use pai_bus::Bus;
+use pai_msgs::{SpeakerCheck, SpeakerCheckRequest};
 
 fn bus(name: &str) -> (Bus, std::path::PathBuf) {
     let root = PathBuf::from(format!("/tmp/lv-echo-{name}-{}", std::process::id()));

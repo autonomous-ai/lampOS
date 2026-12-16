@@ -978,12 +978,12 @@ impl Net {
 
     /// Speech is Phonon's, on the lamp, in `voice` (#8754), over the lamp's
     /// one voice, which says what Phonon can't.
-    /// `lamp-phonon` is asked at `socket` ([`lamp_msgs::phonon::SOCKET`] on
+    /// `lamp-phonon` is asked at `socket` ([`pai_msgs::phonon::SOCKET`] on
     /// a lamp).
     pub fn speaking_on_the_lamp(
         mut self,
         socket: &std::path::Path,
-        voice: lamp_msgs::phonon::Voice,
+        voice: pai_msgs::phonon::Voice,
     ) -> Self {
         self.phonon = Some(Arc::new(net::PhononTts::new(socket, voice)));
         self
@@ -992,7 +992,7 @@ impl Net {
     /// [`Self::speaking_on_the_lamp`] at `socket`: tests only.
     #[cfg(test)]
     fn speaking_on_the_lamp_at(self, socket: &std::path::Path) -> Self {
-        self.speaking_on_the_lamp(socket, lamp_msgs::phonon::VOICES[0])
+        self.speaking_on_the_lamp(socket, pai_msgs::phonon::VOICES[0])
     }
 
     /// Speech is Gemini's, in `voice` (`LAMP_SECOND_SPEECH=gemini`); a
@@ -2502,9 +2502,9 @@ pub(crate) mod tests {
                     kept.lock().unwrap().push(line);
                     let mut connection = connection.into_inner();
                     let _ = connection
-                        .write_all(&lamp_msgs::phonon::frame(&samples))
+                        .write_all(&pai_msgs::phonon::frame(&samples))
                         .await;
-                    let _ = connection.write_all(&lamp_msgs::phonon::END).await;
+                    let _ = connection.write_all(&pai_msgs::phonon::END).await;
                 });
             }
         });
@@ -2554,7 +2554,7 @@ pub(crate) mod tests {
         let voice = Voice::Phonon(
             Arc::new(net::PhononTts::new(
                 folder.socket(),
-                lamp_msgs::phonon::voice("Toby").unwrap(),
+                pai_msgs::phonon::voice("Toby").unwrap(),
             )),
             Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
         );
@@ -2571,7 +2571,7 @@ pub(crate) mod tests {
             .lock()
             .unwrap()
             .iter()
-            .map(|line| lamp_msgs::phonon::parse_request(line).unwrap())
+            .map(|line| pai_msgs::phonon::parse_request(line).unwrap())
             .map(|(text, voice)| (text, voice.name))
             .collect();
         assert_eq!(
@@ -2604,17 +2604,15 @@ pub(crate) mod tests {
                 let mut connection = connection.into_inner();
                 let slow = line.contains("First");
                 let first = vec![1; net::PACKET_SAMPLES];
-                let _ = connection
-                    .write_all(&lamp_msgs::phonon::frame(&first))
-                    .await;
+                let _ = connection.write_all(&pai_msgs::phonon::frame(&first)).await;
                 // The first sentence's making runs past START_WITHIN in
                 // all, each frame well inside the read's own stall.
                 for _ in 0..if slow { 4 } else { 0 } {
                     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-                    let _ = connection.write_all(&lamp_msgs::phonon::frame(&[3])).await;
+                    let _ = connection.write_all(&pai_msgs::phonon::frame(&[3])).await;
                 }
-                let _ = connection.write_all(&lamp_msgs::phonon::frame(&[2])).await;
-                let _ = connection.write_all(&lamp_msgs::phonon::END).await;
+                let _ = connection.write_all(&pai_msgs::phonon::frame(&[2])).await;
+                let _ = connection.write_all(&pai_msgs::phonon::END).await;
             }
         });
         let (lamps_url, lamps_asked) = recording(
@@ -2628,7 +2626,7 @@ pub(crate) mod tests {
         let voice = Voice::Phonon(
             Arc::new(net::PhononTts::new(
                 folder.socket(),
-                lamp_msgs::phonon::voice("Freya").unwrap(),
+                pai_msgs::phonon::voice("Freya").unwrap(),
             )),
             Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
         );
@@ -2662,7 +2660,7 @@ pub(crate) mod tests {
                     let _turn = one_at_a_time.lock().await;
                     let first = vec![1; net::PACKET_SAMPLES];
                     if connection
-                        .write_all(&lamp_msgs::phonon::frame(&first))
+                        .write_all(&pai_msgs::phonon::frame(&first))
                         .await
                         .is_err()
                     {
@@ -2671,14 +2669,14 @@ pub(crate) mod tests {
                     for _ in 0..if line.contains(slow) { frames } else { 0 } {
                         tokio::time::sleep(std::time::Duration::from_millis(every)).await;
                         if connection
-                            .write_all(&lamp_msgs::phonon::frame(&[3]))
+                            .write_all(&pai_msgs::phonon::frame(&[3]))
                             .await
                             .is_err()
                         {
                             return;
                         }
                     }
-                    let _ = connection.write_all(&lamp_msgs::phonon::END).await;
+                    let _ = connection.write_all(&pai_msgs::phonon::END).await;
                 });
             }
         });
@@ -2696,7 +2694,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_piece_is_said_in_the_lamps_voice_while_lamp_phonon_is_busy_with_another_asker() {
         let folder = one_at_a_time_service("say line", 8, 1_000).await;
-        let freya = || lamp_msgs::phonon::voice("Freya").unwrap();
+        let freya = || pai_msgs::phonon::voice("Freya").unwrap();
         // The speech cache's say line, as `tts_cache::render_phonon` asks it.
         let cache = net::PhononTts::new(folder.socket(), freya());
         let say_line = tokio::spawn(async move {
@@ -2754,7 +2752,7 @@ pub(crate) mod tests {
         let voice = Voice::Phonon(
             Arc::new(net::PhononTts::new(
                 folder.socket(),
-                lamp_msgs::phonon::voice("Freya").unwrap(),
+                pai_msgs::phonon::voice("Freya").unwrap(),
             )),
             Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
         );
@@ -2803,7 +2801,7 @@ pub(crate) mod tests {
         let voice = Voice::Phonon(
             Arc::new(net::PhononTts::new(
                 folder.socket(),
-                lamp_msgs::phonon::voice("Freya").unwrap(),
+                pai_msgs::phonon::voice("Freya").unwrap(),
             )),
             Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
         );
@@ -2846,7 +2844,7 @@ pub(crate) mod tests {
         let voice = Voice::Phonon(
             Arc::new(net::PhononTts::new(
                 folder.socket(),
-                lamp_msgs::phonon::voice("Freya").unwrap(),
+                pai_msgs::phonon::voice("Freya").unwrap(),
             )),
             Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
         );
@@ -2896,7 +2894,7 @@ pub(crate) mod tests {
         let voice = Voice::Phonon(
             Arc::new(net::PhononTts::new(
                 folder.socket(),
-                lamp_msgs::phonon::VOICES[0],
+                pai_msgs::phonon::VOICES[0],
             )),
             Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
         );
@@ -2917,7 +2915,7 @@ pub(crate) mod tests {
             Voice::Phonon(_, lamps) => Voice::Phonon(
                 Arc::new(net::PhononTts::new(
                     folder.socket(),
-                    lamp_msgs::phonon::VOICES[0],
+                    pai_msgs::phonon::VOICES[0],
                 )),
                 lamps,
             ),
@@ -2958,7 +2956,7 @@ pub(crate) mod tests {
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
             path
         };
-        private(lamp_msgs::phonon::CHOSEN_CREDENTIAL, "Freya\n");
+        private(pai_msgs::phonon::CHOSEN_CREDENTIAL, "Freya\n");
         let llm = private("llm.key", LAMPS_KEY);
         let provider: crate::config::ProviderConfig = serde_json::from_str(&format!(
             r#"{{"endpoint":"wss://relay.example.invalid/ws","model":"m","voice":"Kore","credential_file":"{}"}}"#,
@@ -2999,7 +2997,7 @@ pub(crate) mod tests {
             .lock()
             .unwrap()
             .iter()
-            .map(|line| lamp_msgs::phonon::parse_request(line).unwrap())
+            .map(|line| pai_msgs::phonon::parse_request(line).unwrap())
             .map(|(text, voice)| (text, voice.name))
             .collect();
         assert_eq!(

@@ -12,7 +12,7 @@
 //! (`photo_yes`, `photo_no`). No answer in that meeting is the eyes' to let
 //! go. Off unless set, and only with the eyes' request socket.
 use crate::known_faces::DEADLINE;
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{path::Path, sync::Mutex, time::Duration};
 

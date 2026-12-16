@@ -53,7 +53,7 @@ COPY os/.cargo ./.cargo
 COPY os/vendor ./vendor
 COPY os/third_party ./third_party
 COPY os/deploy ./deploy
-COPY os/skills ./skills
+COPY skills /src/skills
 COPY os/docs/lamp.model.json os/docs/skill-format.md ./docs/
 COPY os/sdk/python/src ./sdk/python/src
 COPY os/sdk/python/README.md ./sdk/python/README.md
@@ -61,16 +61,16 @@ COPY os/sdk/js/examples/twin/reach-map-4ace-v2.json ./sdk/js/examples/twin/reach
 COPY os/sdk/js/examples/twin/audio.js ./sdk/js/examples/twin/audio.js
 COPY os/crates ./crates
 # lamp-policy includes its checked-in local weights (include_bytes!).
-COPY os/models/policy/local-weights.json ./models/policy/local-weights.json
+COPY models/policy/local-weights.json /src/models/policy/local-weights.json
 # The developer kit's bridge (dev/bridge, a workspace member), and what its build.rs puts into it: the Mirror page, and the lamp's Python library for the
 # programs deployed to the lamp (without the library a deploy is refused).
-COPY os/dev/bridge ./dev/bridge
-COPY os/dev/mirror/dist ./dev/mirror/dist
-COPY os/dev/python/pyproject.toml ./dev/python/pyproject.toml
-COPY os/dev/python/src/lamp ./dev/python/src/lamp
-COPY os/dev/python/vendor/websockets ./dev/python/vendor/websockets
+COPY dev/bridge /src/dev/bridge
+COPY dev/mirror/dist /src/dev/mirror/dist
+COPY dev/python/pyproject.toml /src/dev/python/pyproject.toml
+COPY dev/python/src/lamp /src/dev/python/src/lamp
+COPY dev/python/vendor/websockets /src/dev/python/vendor/websockets
 # lamp-update's lib includes dev/product/lifecycle.rs (include!), so the folder is read by every build that links lamp-update.
-COPY os/dev/product ./dev/product
+COPY dev/product /src/dev/product
 # lamp-voice with `sim-paths`: take a look's still and the eyes' camera/image frame are under the lamp's own /run in its folder (LAMP_SIM_RUN_DIR, lamp-sim's
 # eyes.rs): the voice runs as `lamp` here, which can't make /run/lampos-voice. A product build never has it.
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
@@ -84,15 +84,15 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     for m in $(awk '/^members *=/{f=1} f{print} f && /\]/{exit}' Cargo.toml | grep -o '"[^"]*"' | tr -d '"'); do \
       [ -f "$m/Cargo.toml" ] || { echo "the workspace member $m is not in this layer: add it to the COPY list above (the cargo layer holds only what cargo reads)" >&2; exit 1; }; \
     done \
- && find crates dev deploy skills docs models sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
+ && find crates ../dev deploy ../skills docs ../models sdk vendor third_party .cargo -type f -print0 | xargs -0 sha256sum | LC_ALL=C sort > /tmp/src.sum \
  && if [ -f target/.src.sum ]; then \
       LC_ALL=C comm -13 target/.src.sum /tmp/src.sum | sed 's/^[0-9a-f]\{64\}  //' | tr '\n' '\0' | xargs -0 -r touch; \
     else \
-      find crates dev deploy skills docs models sdk vendor third_party .cargo -type f -exec touch {} +; \
+      find crates ../dev deploy ../skills docs ../models sdk vendor third_party .cargo -type f -exec touch {} +; \
     fi \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls -p lamp-memory -p lamp-tasks -p lamp-bridge -p lamp-actions -p lamp-schedule -p lamp-expression --features lamp-voice/sim-paths \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-cloud --example forwarder \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-phonon -p lamp-same-voice -p lamp-policy \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression --features pai-voice/sim-paths \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice -p pai-policy \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
  && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls lamp-memory lamp-tasks lamp-actions lamp-schedule lamp-bridge lamp-expression; do install -m 0755 "target/release/$part" /out/; done \
@@ -126,7 +126,7 @@ COPY os/tools/mujoco/requirements.txt /tmp/mujoco-requirements.txt
 RUN python3 -m venv /opt/mujoco-venv && /opt/mujoco-venv/bin/pip install --no-cache-dir -r /tmp/mujoco-requirements.txt && rm /tmp/mujoco-requirements.txt
 COPY os/tools/mujoco/ /opt/lampos/lampOS/tools/mujoco/
 # The lamp's built-in skills (a lamp has every core skill installed in /var/lib/lampOS/skills); the entrypoint puts them in the lamp's skills folder.
-COPY os/skills/ /opt/lampos/builtin-skills/
+COPY skills/ /opt/lampos/builtin-skills/
 # The Python SDK (the `lamp` command), in a venv of its own. `full` adds lamp-mcp to it.
 COPY os/sdk/python /tmp/lampos-sdk/python
 RUN python3 -m venv /opt/lampmcp-venv && /opt/lampmcp-venv/bin/pip install --no-cache-dir /tmp/lampos-sdk/python && rm -rf /tmp/lampos-sdk

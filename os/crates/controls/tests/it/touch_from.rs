@@ -2,15 +2,15 @@
 //! input on a lamp, so a run that needs the head touched needs no hand on it.
 //! Only the lines are swapped; the gesture behind them is the real one.
 //! Test-only: no product unit passes the flag.
-use lamp_bus::Bus;
-use lamp_controls::{
+use pai_bus::Bus;
+use pai_controls::{
     engine::Config,
     pins::{FileLines, LinePins, Lines, Pin, Pull},
     strip_worker::NoStrip,
     touch_pins::TouchPinsConfig,
     touch_runtime::Service,
 };
-use lamp_msgs::{TouchEvent, TouchGesture, TouchIntent, TouchSource, TouchState};
+use pai_msgs::{TouchEvent, TouchGesture, TouchIntent, TouchSource, TouchState};
 use std::{
     cell::Cell,
     fs, io,

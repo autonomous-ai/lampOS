@@ -14,14 +14,14 @@ use std::path::{Path, PathBuf};
 /// The note's own words.
 const NOTE: &str = "(For you to know, read just now, not to answer: desk noticing is";
 
-/// A consent folder with the done mark (`lamp_msgs::consent::OLD_NOS_DONE`),
+/// A consent folder with the done mark (`pai_msgs::consent::OLD_NOS_DONE`),
 /// so a missing file is the default's yes: its seen activity file.
 fn consent(name: &str) -> PathBuf {
     let folder =
         std::env::temp_dir().join(format!("second-desk-state-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join(lamp_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
+    std::fs::write(folder.join(pai_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
     crate::onboarding::seen_activity_beside(&folder.join("room-sounds.json"))
 }
 
@@ -81,7 +81,7 @@ fn told(path: Option<&Path>, heard: &[&str], mut between: impl FnMut(u64)) -> Ve
 /// files are read at each line, nothing is cached.
 #[test]
 fn a_line_naming_the_looking_is_told_the_state_read_then() {
-    use lamp_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, file_in, no_bytes};
+    use pai_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, file_in, no_bytes};
     let path = consent("row");
     let folder = path.parent().unwrap().to_path_buf();
     let face = file_in(&folder, FACE_EXPRESSIONS).unwrap();
@@ -181,7 +181,7 @@ fn replied(path: &Path, heard: &str, reply: &str) -> Vec<String> {
 /// both, by voice. A reply that says it is on changes nothing.
 #[test]
 fn a_reply_claiming_a_stop_with_no_call_keeps_the_no() {
-    use lamp_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, file_in};
+    use pai_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, file_in};
     let path = consent("claimed");
     let folder = path.parent().unwrap().to_path_buf();
     let face = file_in(&folder, FACE_EXPRESSIONS).unwrap();
@@ -209,7 +209,7 @@ fn a_reply_claiming_a_stop_with_no_call_keeps_the_no() {
 /// says "I've stopped watching your desk" keeps desk noticing on.
 #[test]
 fn a_written_turn_claiming_a_stop_runs_nothing() {
-    use lamp_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, file_in};
+    use pai_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, file_in};
     let path = consent("claimed-written");
     let folder = path.parent().unwrap().to_path_buf();
     let face = file_in(&folder, FACE_EXPRESSIONS).unwrap();

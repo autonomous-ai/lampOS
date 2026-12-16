@@ -16,8 +16,8 @@
 //! body already looks at the face its own eyes report. Off unless the
 //! body's environment says `on`.
 
-use lamp_bus::Bus;
-use lamp_msgs::{EXPRESSION_LEASE_US, ExpressionBody};
+use pai_bus::Bus;
+use pai_msgs::{EXPRESSION_LEASE_US, ExpressionBody};
 use std::{f64::consts::TAU, io, sync::mpsc, thread, time::Duration};
 
 /// `on` for the body to take what Expression asks. Anything else: never.
@@ -211,7 +211,7 @@ impl ExpressionIn {
     }
 
     /// What to add to the pose at `now_us`, by the machine's own clock
-    /// (`lamp_ipc::monotonic_us`). Never waits.
+    /// (`pai_ipc::monotonic_us`). Never waits.
     pub fn offsets(&mut self, now_us: u64, say: impl Fn(&str)) -> Option<[f32; 3]> {
         while let Ok(request) = self.from_bus.try_recv() {
             if let Err(why) = self.requests.take(request, now_us)
@@ -237,7 +237,7 @@ impl ExpressionIn {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{BodyOffsets, ExpressionLease};
+    use pai_msgs::{BodyOffsets, ExpressionLease};
 
     const MS: u64 = 1_000;
 

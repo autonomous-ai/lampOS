@@ -1,4 +1,4 @@
-use lamp_settings::{
+use pai_settings::{
     client,
     engine::Engine,
     model::Catalog,
@@ -292,11 +292,8 @@ fn save_round_trip_latency_on_this_machine() {
         let started = Instant::now();
         let reply = server.request(request.clone());
         let took = started.elapsed().as_micros() as u64;
-        let parsed: lamp_settings::protocol::Request = serde_json::from_value(request).unwrap();
-        assert!(
-            lamp_settings::protocol::confirms(&parsed, &reply),
-            "{reply}"
-        );
+        let parsed: pai_settings::protocol::Request = serde_json::from_value(request).unwrap();
+        assert!(pai_settings::protocol::confirms(&parsed, &reply), "{reply}");
         times.push(took);
     }
     let first = times.remove(0);

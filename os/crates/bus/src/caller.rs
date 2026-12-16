@@ -16,7 +16,7 @@
 //!   (`Bus::subscribe_from`, bound so from before its bind), since the bus
 //!   is a socket per subscriber with no process in the middle
 //!   (`docs/bus.md`, "Writers checked"). It lives in the bus for that, and
-//!   `lamp_ipc::caller` is this same module.
+//!   `pai_ipc::caller` is this same module.
 //! - The unit is the system service the pid's cgroup names ([`unit_of`]):
 //!   only one under `/system.slice/` or `/lampos.slice/`, as `lamp-skills`'
 //!   manage helper anchors its paths (`crates/skills/src/package.rs`), so a

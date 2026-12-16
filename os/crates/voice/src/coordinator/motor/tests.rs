@@ -1,7 +1,7 @@
 //! Real owned subprocesses and Unix channels, with the unchanged motor core
 //! behind an inert protocol emulator. No serial/GPIO/camera/audio device opens.
 use super::*;
-use lamp_body::{
+use pai_body::{
     control::{self, BusPort, MotorControl},
     runtime::{
         SystemClock,
@@ -13,7 +13,7 @@ use lamp_body::{
     },
     units::NormalizedPosition,
 };
-use lamp_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller};
+use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller};
 use std::{
     cell::Cell,
     collections::VecDeque,
@@ -140,7 +140,7 @@ fn config() -> Config {
     Config {
         device: "/dev/not-a-device-inert-test".into(),
         lock_directory: "/not-opened/lock".into(),
-        expected_device: lamp_body::runtime::config::Identity {
+        expected_device: pai_body::runtime::config::Identity {
             filesystem_device: 1,
             inode: 2,
             character_device: 3,

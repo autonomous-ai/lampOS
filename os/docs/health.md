@@ -179,7 +179,7 @@ time go in, a `Health` comes out):
   voice, for `voice-keys`, when own keys are turned off (the second
   worker's start with `LAMP_OWN_KEYS` off) and when it drops the second
   worker (#960) with the switch on ([own-keys.md](own-keys.md)); and the
-  body, in its last report as it stops (`lamp_body::bus_out::stopped`). A
+  body, in its last report as it stops (`pai_body::bus_out::stopped`). A
   body asked to stop says it at `warn` and is forgotten like any stop on
   purpose. A body stopped on a fault (too warm, pushed against, servos not
   answering) says it at `error`: an `error` is never a stop on purpose
@@ -701,7 +701,7 @@ It is not a service, product readiness policy, or permission to release a
 test lock. The evaluation kit does not invoke it yet. Consume the result
 synchronously with its successful exit; it is not a durable recovery receipt.
 
-Build from `lampOS` with `cargo build -p lamp-health --example recovery_voice`.
+Build from `lampOS` with `cargo build -p pai-health --example recovery_voice`.
 On the target Linux machine, an authorized operator can run the corresponding
 target-built executable with an outer bound:
 

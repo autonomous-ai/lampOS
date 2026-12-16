@@ -31,7 +31,7 @@ V1's `hal/drivers/sensing/presence_service.py`, read on 19 October:
 
 ## `room/presence`
 
-`lamp_msgs::RoomPresence` (`crates/msgs/src/presence.rs`), kept (`latest`),
+`pai_msgs::RoomPresence` (`crates/msgs/src/presence.rs`), kept (`latest`),
 said once a second while the eyes look and at once when `someone` changes,
 each good for 3 s ([msgs.md](msgs.md)):
 
@@ -160,7 +160,7 @@ it. A test holds the install's skills to exactly the core ones.
 | Not at night | Never starts from 23:00 to 06:00, the lamp's local time (`[quiet]`), Expression's night (`sleep.night` in the product catalogue) | The night is the lamp's sleep (below). A desk left since the night goes out at 06:00 |
 | Ask | `[ask] policy = "light"`, an `unprompted` act for the Policy's gate; the product skips the ask (`LAMP_SKILLS_ASK=skip`) | |
 
-**The ring's fade** (`lamp_msgs::LightRequest::fade_ms`, 1 to 60 s, #1677).
+**The ring's fade** (`pai_msgs::LightRequest::fade_ms`, 1 to 60 s, #1677).
 A skill's `out` step asks the ring on `light/request` for the light shown,
 off, with its fade, renewed every 10 s while it holds. While that request is
 the light shown, the face eases into it at rest with a time of a quarter of

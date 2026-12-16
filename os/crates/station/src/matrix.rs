@@ -253,9 +253,9 @@ pub(crate) mod tests {
     use super::*;
 
     /// The matrix in the repository.
-    pub(crate) const V0: &str = include_str!("../../../production/matrix-v0.toml");
+    pub(crate) const V0: &str = include_str!("../../../../production/matrix-v0.toml");
     /// Version 1: version 0 approved for the pilot (#1764).
-    pub(crate) const V1: &str = include_str!("../../../production/matrix-v1.toml");
+    pub(crate) const V1: &str = include_str!("../../../../production/matrix-v1.toml");
 
     /// A small matrix for the verdict tests: two self-test parts, a manual
     /// step, a measured station step, a non-mandatory one, an optional

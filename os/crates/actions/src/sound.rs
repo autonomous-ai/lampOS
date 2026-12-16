@@ -13,8 +13,8 @@
 //! (docs/actions.md). The step is reasoned, not yet heard by a person.
 
 use crate::Outcome;
-use lamp_ipc::action_evidence::Reporter;
-use lamp_msgs::{
+use pai_ipc::action_evidence::Reporter;
+use pai_msgs::{
     ActionEffect, ActionEffectKind, ActionEffectResult, ActionOrigin, SpeakerMuteChange,
     VolumeDirection,
 };

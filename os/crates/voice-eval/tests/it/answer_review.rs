@@ -2,7 +2,7 @@
 //! They test evidence accounting, not listening quality or acoustic latency.
 use crate::common;
 
-use lamp_voice_eval::{
+use pai_voice_eval::{
     annotations::{Annotations, AttemptAnnotation, StepAnnotation},
     evaluate::{self, AnswerOutcome, AttemptScore, CheckStatus, FindingKind, Outcome},
     import::{ImportOptions, import_trace},
@@ -268,7 +268,7 @@ fn readable_report_does_not_describe_unreviewed_playback_as_semantic_success() {
 
 #[test]
 fn separate_source_groups_preserve_reviewed_answer_denominators() {
-    use lamp_voice_eval::record::StimulusSource;
+    use pai_voice_eval::record::StimulusSource;
     let mut accepted = scored(
         json!("complete"),
         json!({"complete":true,"relevant":true}),
@@ -306,7 +306,7 @@ fn separate_source_groups_preserve_reviewed_answer_denominators() {
 
 #[test]
 fn source_specific_headings_do_not_call_humans_loudspeakers() {
-    use lamp_voice_eval::record::Stratum;
+    use pai_voice_eval::record::Stratum;
     for stratum in [Stratum::PhysicalFixture, Stratum::PhysicalGemini] {
         assert!(!stratum.label().contains("loudspeaker"));
     }
@@ -329,7 +329,7 @@ fn imported(dir: &common::Private, two_replies: bool) -> AttemptRecord {
     fs::write(
         &metadata,
         json!({"valid":true,"status":"captured_unscored",
-        "room_wav_sha256":lamp_sound_fixtures::hash(&fs::read(wav).unwrap())})
+        "room_wav_sha256":pai_sound_fixtures::hash(&fs::read(wav).unwrap())})
         .to_string(),
     )
     .unwrap();
@@ -367,7 +367,7 @@ fn imported(dir: &common::Private, two_replies: bool) -> AttemptRecord {
     let catalog = StimulusCatalog::load().unwrap();
     let plan = LoadedPlan::default_plan(&catalog).unwrap();
     let output = dir.join("import");
-    lamp_voice_eval::ledger::create_run_directory(&output).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&output).unwrap();
     import_trace(
         &plan,
         &catalog,
@@ -383,7 +383,7 @@ fn imported(dir: &common::Private, two_replies: bool) -> AttemptRecord {
             room_metadata: Some(&metadata),
             room_receipt: None,
             room_independent: true,
-            source: lamp_voice_eval::record::StimulusSource::Unknown,
+            source: pai_voice_eval::record::StimulusSource::Unknown,
         },
         &output,
     )

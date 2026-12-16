@@ -1,4 +1,4 @@
-use lamp_gemini::{Credential, Error, SessionConfig, ThinkingLevel, wire};
+use pai_gemini::{Credential, Error, SessionConfig, ThinkingLevel, wire};
 use serde_json::{Value, json};
 
 fn configuration() -> SessionConfig {
@@ -96,7 +96,7 @@ fn a_thinking_budget_is_sent_as_given_and_never_with_a_level() {
     }
     assert!(
         configuration()
-            .thinking_budget(lamp_gemini::MAX_THINKING_BUDGET + 1)
+            .thinking_budget(pai_gemini::MAX_THINKING_BUDGET + 1)
             .is_err()
     );
     // One or the other: a level after a budget, or a budget after a level.
@@ -138,7 +138,7 @@ fn a_context_bound_is_sent_as_a_sliding_window_and_must_shrink_the_history() {
     }
     assert!(
         configuration()
-            .context_window(lamp_gemini::MAX_CONTEXT_TOKENS + 1, 3_000)
+            .context_window(pai_gemini::MAX_CONTEXT_TOKENS + 1, 3_000)
             .is_err()
     );
 }

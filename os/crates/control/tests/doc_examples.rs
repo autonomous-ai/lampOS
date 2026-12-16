@@ -3,7 +3,7 @@
 //! apart (the reviewer-lead's P2 on #3714). A request is a line of a ```json
 //! block that starts with `{"id":`; placeholders in angle brackets stand for
 //! the base64 the real request carries.
-use lamp_control::protocol::parse;
+use pai_control::protocol::parse;
 
 const PAGE: &str = include_str!("../../../docs/control.md");
 

@@ -149,13 +149,13 @@ fn a_shared_pure_clock_keeps_original_grants_and_real_datagram_delivery() {
             json!({"schema":1,"kind":"prepared_ready",
                 "attempt_id":format!("fake-{number}-{}", before * 1000),
                 "ready_monotonic_ns":before * 1000,"clock":"CLOCK_MONOTONIC",
-                "source_sha256":lamp_sound_fixtures::hash(&fs::read(&fixture.source).unwrap()),
+                "source_sha256":pai_sound_fixtures::hash(&fs::read(&fixture.source).unwrap()),
                 "max_wait_ms":GRANT_WAIT_MS})
         );
         // Ready acknowledges preparation before the test owner advances time
         // and sends the original grant; no wall-clock delay is used.
         at.store(200_000, Ordering::SeqCst);
-        let expires = 200_000_000 + lamp_observer::playback::MAX_GRANT_HORIZON_NS;
+        let expires = 200_000_000 + pai_observer::playback::MAX_GRANT_HORIZON_NS;
         let input = GrantInput::Line(grant(&prepared.ready, expires).to_string());
         let report = finish(prepared, input);
         assert_eq!(report["valid"], true);
@@ -224,7 +224,7 @@ fn original_grant_validation_still_refuses_invalid_identity_shape_and_horizon() 
             "equal" => line["expires_monotonic_ns"] = json!(100_000),
             "horizon" => {
                 line["expires_monotonic_ns"] =
-                    json!(100_000 + lamp_observer::playback::MAX_GRANT_HORIZON_NS + 1);
+                    json!(100_000 + pai_observer::playback::MAX_GRANT_HORIZON_NS + 1);
             }
             _ => unreachable!(),
         }

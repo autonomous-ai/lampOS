@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     audio, hash,
     model::{Call, Client, Prices, Provenance, Provider, Purpose, Reply},
     model_worker::Worker,
@@ -65,7 +65,7 @@ impl Fake {
     }
 }
 impl Provider for Fake {
-    fn invoke(&mut self, call: &Call, _deadline: Instant) -> lamp_memory_bench::Result<Reply> {
+    fn invoke(&mut self, call: &Call, _deadline: Instant) -> pai_memory_bench::Result<Reply> {
         self.seen.fetch_add(1, Ordering::SeqCst);
         if let Call::Transcribe { audio } = call {
             assert_eq!(audio.pcm().len(), 32_000);
@@ -100,7 +100,7 @@ impl Provider for Fake {
                 }),
             });
             if self.error {
-                return Err(lamp_memory_bench::invalid("fake speech failure"));
+                return Err(pai_memory_bench::invalid("fake speech failure"));
             }
             Ok(Reply {
                 content: Some("heard words".into()),
@@ -109,7 +109,7 @@ impl Provider for Fake {
         } else {
             Ok(Reply {
                 content: Some("answer".into()),
-                usage: Some(lamp_memory_bench::model::Usage {
+                usage: Some(pai_memory_bench::model::Usage {
                     input_tokens: 1,
                     output_tokens: 1,
                 }),
@@ -283,7 +283,7 @@ fn duration_and_chat_share_the_same_worker_and_total_budget() {
 }
 #[test]
 fn duration_receipts_replay_in_the_same_campaign_after_restart() {
-    use lamp_memory_bench::campaign::{Campaign, Plan};
+    use pai_memory_bench::campaign::{Campaign, Plan};
     let root = std::env::temp_dir().join(format!("bench-audio-campaign-{}", std::process::id()));
     let plan = Plan {
         approved_cap_microusd: 1000,
@@ -306,7 +306,7 @@ struct Tweaked {
     change: &'static str,
 }
 impl Provider for Tweaked {
-    fn invoke(&mut self, request: &Call, deadline: Instant) -> lamp_memory_bench::Result<Reply> {
+    fn invoke(&mut self, request: &Call, deadline: Instant) -> pai_memory_bench::Result<Reply> {
         let audio_request = call();
         let forwarded = if self.change == "audio-on-chat" {
             &audio_request
@@ -317,13 +317,13 @@ impl Provider for Tweaked {
         let provenance = self.inner.provenance.as_mut().unwrap();
         match self.change {
             "tokens-in-reply" => {
-                reply.usage = Some(lamp_memory_bench::model::Usage {
+                reply.usage = Some(pai_memory_bench::model::Usage {
                     input_tokens: 1,
                     output_tokens: 1,
                 })
             }
             "tokens-in-provenance" => {
-                provenance.usage = Some(lamp_memory_bench::model::Usage {
+                provenance.usage = Some(pai_memory_bench::model::Usage {
                     input_tokens: 1,
                     output_tokens: 1,
                 })
@@ -337,7 +337,7 @@ impl Provider for Tweaked {
                 provenance.audio.as_mut().unwrap().duration_usage = None;
                 reply = Reply {
                     content: Some("chat answer".into()),
-                    usage: Some(lamp_memory_bench::model::Usage {
+                    usage: Some(pai_memory_bench::model::Usage {
                         input_tokens: 1,
                         output_tokens: 1,
                     }),
@@ -354,7 +354,7 @@ impl Provider for Tweaked {
 }
 #[test]
 fn mixed_billing_and_transcript_mismatches_are_fatal_across_campaign_restart() {
-    use lamp_memory_bench::campaign::{Campaign, Plan};
+    use pai_memory_bench::campaign::{Campaign, Plan};
     for change in [
         "tokens-in-reply",
         "tokens-in-provenance",

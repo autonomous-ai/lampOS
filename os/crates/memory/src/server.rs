@@ -32,8 +32,8 @@ use crate::{
     protocol::{self, MOST_LINE_BYTES},
     store::Store,
 };
-use lamp_ipc::service_call::ServiceCalls;
-use lamp_msgs::{ServiceCall, ServiceResult};
+use pai_ipc::service_call::ServiceCalls;
+use pai_msgs::{ServiceCall, ServiceResult};
 use rustix::event::{PollFd, PollFlags};
 use services::Operation;
 use std::{
@@ -106,7 +106,7 @@ enum Ready {
 }
 
 pub struct Server {
-    services: Vec<(Operation, lamp_bus::service::Server)>,
+    services: Vec<(Operation, pai_bus::service::Server)>,
     listener: UnixListener,
     socket: PathBuf,
     ready: PathBuf,
@@ -460,7 +460,7 @@ impl Server {
                 .calls
                 .as_ref()
                 .filter(|_| narrow)
-                .map(|calls| (calls, lamp_ipc::monotonic_us()));
+                .map(|calls| (calls, pai_ipc::monotonic_us()));
             let answer = match request {
                 // The narrow socket's line is checked and re-encoded before
                 // the store sees it; a refusal never reaches the store.
@@ -482,7 +482,7 @@ impl Server {
             line.push(b'\n');
             let sent = self.send(stream, &line);
             if let Some((calls, start)) = timing {
-                let end = lamp_ipc::monotonic_us();
+                let end = pai_ipc::monotonic_us();
                 let result = call_result(sent.is_ok(), answer.storage_fault, &line);
                 calls.report(start, end, result);
             }

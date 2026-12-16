@@ -3,8 +3,8 @@
 //! taken as lamp-world takes them ([`read::feed`], [`read::look`]).
 use super::*;
 use crate::read::{Clock, Counts, Input, feed, look};
-use lamp_bus::{Bus, Header, Kind, Message, Subscriber, monotonic_us};
-use lamp_msgs::{ClockStamp, Face, FamiliarLevel};
+use pai_bus::{Bus, Header, Kind, Message, Subscriber, monotonic_us};
+use pai_msgs::{ClockStamp, Face, FamiliarLevel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -104,7 +104,7 @@ fn message(topic: &str, type_name: &str, at: u64, value: serde_json::Value) -> M
         header: Header {
             topic: topic.into(),
             kind: Kind::Latest,
-            enc: lamp_bus::JSON.into(),
+            enc: pai_bus::JSON.into(),
             type_name: Some(type_name.into()),
             source: "voice".into(),
             boot: "0123456789abcdef".into(),

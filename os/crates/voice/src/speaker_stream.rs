@@ -26,8 +26,8 @@
 //! The connection's thread is the client's, never the voice's: nothing here
 //! waits on the voice's loop or the voice on it.
 use crate::say::{Answer, Cancel, Outcome, is_cancel};
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::Audio;
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::Audio;
 use std::{
     collections::VecDeque,
     io::{self, Read, Write},
@@ -740,7 +740,7 @@ mod tests {
         for sequence in [1, 2, 4] {
             computers
                 .publish_bytes(
-                    lamp_ipc::monotonic_us(),
+                    pai_ipc::monotonic_us(),
                     Audio::ENCODING,
                     &block(24_000, sequence),
                 )
@@ -748,10 +748,10 @@ mod tests {
         }
         // Another publisher's block, and one at the microphone's rate.
         other
-            .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block(24_000, 1))
+            .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block(24_000, 1))
             .unwrap();
         computers
-            .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block(16_000, 5))
+            .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block(16_000, 5))
             .unwrap();
         let mut stats = serde_json::Value::Null;
         for _ in 0..40 {
@@ -922,7 +922,7 @@ mod tests {
         };
         computers
             .publish_bytes(
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
                 Audio::ENCODING,
                 &header.block(&bytes).unwrap(),
             )

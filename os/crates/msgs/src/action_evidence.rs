@@ -1,7 +1,7 @@
 //! Optional v2 observations beside unchanged v1 action receipts. A reply is
 //! still a reply; only the effect owner publishes an observation record.
 use crate::{ActionDone, ActionServer, Invalid};
-use lamp_bus::{Declaration, Kind, Message};
+use pai_bus::{Declaration, Kind, Message};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,7 +230,7 @@ impl ActionDoneV2 {
         if message.header.topic != ActionDone::TOPIC
             || message.header.type_name.as_deref() != Some(ActionDone::TYPE)
             || message.header.kind != Kind::Event
-            || message.header.enc != lamp_bus::JSON
+            || message.header.enc != pai_bus::JSON
             || message.payload.len() > Self::MAX_BYTES
         {
             return Err(Invalid("invalid action observation envelope".into()));
@@ -370,7 +370,7 @@ impl ActionCoverage {
         if message.header.topic != Self::TOPIC
             || message.header.type_name.as_deref() != Some(Self::TYPE)
             || message.header.kind != Kind::Event
-            || message.header.enc != lamp_bus::JSON
+            || message.header.enc != pai_bus::JSON
             || !message.header.clock.as_deref().is_some_and(clock_id)
             || message.header.seq == 0
             || !publisher_boot(&message.header.boot)

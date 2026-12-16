@@ -27,7 +27,7 @@ pub mod codex_install;
 pub mod companion;
 mod regular_file;
 // Default-off product integration; kit lifecycle implementation lives under dev/.
-#[path = "../../../dev/product/lifecycle.rs"]
+#[path = "../../../../dev/product/lifecycle.rs"]
 pub mod developer;
 pub mod engines;
 pub mod fetch;

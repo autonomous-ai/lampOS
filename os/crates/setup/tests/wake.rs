@@ -1,11 +1,11 @@
 //! The waking face's hand-over (#1681), with a real lock: the ring is a file
-//! locked with `try_lock`, as `lamp_ring::linux` locks the device, so the
+//! locked with `try_lock`, as `pai_ring::linux` locks the device, so the
 //! voice's open fails exactly when the waking face still holds it.
-use lamp_ring::{
+use pai_ring::{
     EncodedFrame, FrameSink,
     waking::{AT_ONCE_WAIT, Ask, LetGo, Lock, RELEASE_WAIT, WakingRing, let_go_at, take_at},
 };
-use lamp_setup::wake::{self, Ended, Fades};
+use pai_setup::wake::{self, Ended, Fades};
 use std::{
     fs::{File, OpenOptions},
     io,

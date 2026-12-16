@@ -205,7 +205,7 @@ socket's group can't tell `lamp-cloud` from another `lampos` process:
   8 KB, and `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}` back
   in one line under 4 KB (`reads::ANSWER_MOST`; a longer one is "the answer
   was too long to give"). 4 KB is what the voice carries to its model
-  (`lamp_gemini::MAX_TOOL_JSON_BYTES`): under the old 8 KB cap, a Notion
+  (`pai_gemini::MAX_TOOL_JSON_BYTES`): under the old 8 KB cap, a Notion
   read of 4 to 8 KB on lamp-9adf (4 Nov, 23:23) reached the voice and was
   told to the person as "not running right now". A list is cut to fit, with
   how many were left out.
@@ -1869,7 +1869,7 @@ exact spoken text, including event titles, senders and subjects, to render
 it as audio; exact words do not imply local-only speech synthesis.
 
 **Which services.** Every service in the catalogue with a read of a
-fixed shape, and none that only sends (`lamp_services::spoken::not_readable`):
+fixed shape, and none that only sends (`pai_services::spoken::not_readable`):
 `gmail`, `google_calendar`, `google_drive`, `figma`, `figma-api`,
 `github`, `linear`, `asana` and `facebook`. `gmail-app` reads nothing
 ("\"gmail-app\" only sends mail, so it has nothing to read"). The MCP
@@ -1950,14 +1950,14 @@ publishes, every 250 ms:
 | An owner face is enrolled | The owner's typed setup name (`LAMP_SKILLS_OWNER_FILE`; the product's `lamp-skills.service` gives it as `%d/owner`, `LoadCredential=owner:/etc/lampOS/person/name` with `SetCredential=owner:\n` as its blank fallback, so a lamp with no name skips the read and still starts the unit; one newline, never empty, since systemd 252 fails an empty `SetCredential=` at CREDENTIALS with the file or its folder missing, lamp-75c9, 5 Nov) and the eyes' known file | "no owner's face enrolled": skipped at once (an empty name too) |
 | Not private: the microphones known open, the lamp not asleep or muted | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
 | Not paused (the lamp's stand-in for do-not-disturb) | `lamp/pause` | "paused" |
-| Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `lamp_local_time::quiet_hours` | "quiet hours" |
+| Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `pai_local_time::quiet_hours` | "quiet hours" |
 | One face in view, at most (`faces_at_most = 1`) | `humans/faces/tracked`, fresh within 3 s | "not alone" |
 | That face is the owner's known face | The eyes' known file (fresh within 2 s), its name the owner's, case aside | "not the owner" / "the owner not in view" |
 | No voice heard in the last minute | Each line on `voice/heard`, marked as it comes by a thread of `lamp-skills`' own (the topic is an event: the bus keeps no latest of it, so before this fix the row never held a read back; lamp-9adf, 5 Nov) | "a voice heard" |
 
 In the private room (`LAMP_PRIVATE_ROOM=on`, set in the product's
 `lamp-skills.service` and read as the voice reads it,
-`lamp_voice::person::private_room`, into `Seen::private_room`) no ownership
+`pai_voice::person::private_room`, into `Seen::private_room`) no ownership
 check runs: the rows for an owner face enrolled and the owner's known face
 don't apply, so one face alone in view will do, known or not, with no name
 typed at setup. One face at most still holds ("not alone"): counting faces
@@ -2002,7 +2002,7 @@ presence trigger held each second wrote four lines a second per skill, 912
 a minute, and the journal rotated in about 15 minutes). A skill changed by a
 reload may try again the same day, and this once a day still decides.
 
-**What is said**: one rule, keyed by service (`lamp_services::spoken`,
+**What is said**: one rule, keyed by service (`pai_services::spoken`,
 `SPOKEN`, so a later ruling for a service changes one table), each line its
 own exact say:
 
@@ -2108,8 +2108,8 @@ fails for it.
 The owner lifted #6066's rule (b) on 10 Nov: a made skill that starts
 itself may send a mail, add a calendar event, or open an issue, a task or
 a comment on a linked service with nobody asking at that moment. The
-runtime half is `lamp_services::skill_writes` and
-`lamp_skills::service_write`; the voice's make, say-back, yes and "I
+runtime half is `pai_services::skill_writes` and
+`pai_skills::service_write`; the voice's make, say-back, yes and "I
 sent …" are below ("The voice's side").
 All of it is off unless `LAMP_SKILL_WRITES=on` (exactly `on`) is in the
 environment of `lamp-services`, `lamp-skills` and `lamp-skills-manage@`,
@@ -2422,7 +2422,7 @@ the service only through lamp-control and then this program. No service
 token ever leaves root's store: neither lamp-control nor the run holds one.
 
 - **The grants.** One per service and kind, `<code>-read` and
-  `<code>-write` (`lamp_control::protocol::SERVICE_CODES`, a `Grant::Service`
+  `<code>-write` (`pai_control::protocol::SERVICE_CODES`, a `Grant::Service`
   in lamp-control's grant list). The code is the catalog's, the one the
   person sees, with each pair of codes for one service folded to the first:
   `gmail-read` covers `gmail` and `gmail-app`, `figma-write` covers
@@ -2483,7 +2483,7 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   so it never drops the person's own. **A run's write whose read-back
   can't fit the voice's one note is refused before it is held**
   (`serve::run_read_back_room`): the room is `serve::RUN_NOTE_ROOM` (591
-  bytes: the note's 1,024, `lamp_gemini::wire::MAX_NOTE_BYTES`, less its
+  bytes: the note's 1,024, `pai_gemini::wire::MAX_NOTE_BYTES`, less its
   fixed words, send id and time left) less twice the skill's name and the
   service's code, counted as the note writes it, a JSON string's bytes (a
   line break or a quote mark two, an accented letter two or three;
@@ -2516,7 +2516,7 @@ token ever leaves root's store: neither lamp-control nor the run holds one.
   owner's, the one face in view, `services::owner_sees_alone`, as a read in
   full is held; otherwise it is not said and the hold lapses quietly); never
   in the lamp's quiet
-  hours (`lamp_local_time::quiet_hours`; a local time not known is quiet
+  hours (`pai_local_time::quiet_hours`; a local time not known is quiet
   while the owner has quiet hours set, as for a skill). The model is told to say this program's read-back word
   for word after the skill's name: "Your <skill> skill wants to send: ….
   Shall I send it?", and to call nothing. The line goes in the note as one
@@ -2600,7 +2600,7 @@ Nov that everything is on by default (https://github.com/autonomous-ai/physical-
   restart starts it empty. Keeping one takes only the ring's lock, never a wait on anything
   else, so a run's answer is not held up.
 - **The run's id.** lamp-control now puts its run's id beside each call
-  it sends on (`"run"`, `lamp_control::services::Services::line`), with
+  it sends on (`"run"`, `pai_control::services::Services::line`), with
   the skill. An older lamp-services passes over it.
 - **The voice's call** (its own on the tools socket, never offered to its
   model, refused to a run, a made skill and anyone else):
@@ -3332,7 +3332,7 @@ still refused (`OWNER_ONLY`).
 
 ## Tests
 
-`cargo test -p lamp-services`: the store root-only (0700/0600) and written
+`cargo test -p pai-services`: the store root-only (0700/0600) and written
 whole, a code never a path, remove and wipe; no secret in a `Debug` or a
 refusal; a token only over https to its own hosts (no port, user, fragment or
 lookalike host), reads only on the allow-list, writes only on the write list;
@@ -3376,7 +3376,7 @@ Drive action refused, the write list taking `POST /upload/drive/v3/files`
 alone, made once on send with its multipart type and answered with its
 name and Google's own link only, a refused upload `ok:false` with no
 `made` and its 403 reason (full, busy, link), a read-back over 3,584 JSON bytes refused (50 rows of 10 blank cells), no send with a link set in its place since the read-back (a Drive or a mail), never from a made skill (and in
-`-p lamp-voice`, every write action of `tools.json` reaching the model
+`-p pai-voice`, every write action of `tools.json` reaching the model
 within the link's bounds, and a failed send told to say why, a made file
 its name); a send or an event the link's listed scopes
 don't allow refused in plain words with nothing held or called, one they
@@ -3388,12 +3388,12 @@ by its name ("Google Drive", "GMAIL") reaching it, and a service the lamp
 can't link told so, a hostile name said as "that service"; the MCP read/write rule, its pinned host, a
 link on another host never called, a write tool read back whole and called
 once on send; the refresh request as V1's; the askers told by their cgroup.
-`-p lamp-cloud` (`services`, `online`, `answer`): both switch words needed,
+`-p pai-cloud` (`services`, `online`, `answer`): both switch words needed,
 the backend's answer read as V1 reads it, the fetched connector checked and
 never said, `starting` at once and the result later without its token,
 remove, list and wipe asking their ops, an unknown code refused at once,
 sign-out wiping once a spell, the sign-out watched with `LAMP_SERVICES`
-alone (`main.rs`), `can`. `-p lamp-services` also: a code in a Slack,
+alone (`main.rs`), `can`. `-p pai-services` also: a code in a Slack,
 GitHub or calendar item left out, a code split across a page's two blocks,
 Slack messages or MCP pieces left out with both, the Gmail and other
 labels, and each Vietnamese (combining accents too), split-digit (space,
@@ -3404,7 +3404,7 @@ build, a price, a flight, "please confirm by replying"); a code next to
 "confirm" or "enter" and a short value on a sign-in path found; only the
 items making a code left out, within a group and across three, never two
 separate mails or two calendar events; one answer's items with no group
-key read as one (the Reviewer-lead's P2 on #5070); "at 1430" kept as a time. `-p lamp-voice` (`services`, `tools`,
+key read as one (the Reviewer-lead's P2 on #5070); "at 1430" kept as a time. `-p pai-voice` (`services`, `tools`,
 `thread`, `made_skill`): the switch giving the flag and folder, the three
 declared and routed only with the switch and the folder, the rule first, only the waiting write's own `send_id` sending it,
 whatever the words (the model decides, the owner, 10 Nov), a made-up id
@@ -3436,14 +3436,14 @@ summary, a made skill never reaching a service with `LAMP_SKILL_READS`
 off, and with it on a calendar, mail or Drive read briefed (Notion, an MCP
 service since #5308, not) (a
 whole text never listed), held to one service read and said with its
-condition. `-p lamp-services` also: a skill told by its own cgroup and
+condition. `-p pai-services` also: a skill told by its own cgroup and
 given `service_read` alone, and a GitHub or Linear `query`, an Ahrefs
 `get`, a Slack `call` and a Gmail `message` refused at its door while the
 voice's own read is unchanged; `spoken` (every service with a fixed read
 readable, and `gmail-app`, the MCP services and Ahrefs not, a query, get or
 call never a skill's, each whole text one the service lists, mail and the
 calendar by the ruling and Drive, GitHub, a Facebook Page and
-Asana by title or name, never a body). `-p lamp-skills`
+Asana by title or name, never a body). `-p pai-skills`
 (`service_read`, `tests/it/skills.rs`, `tests/it/format.rs`): the read
 step loaded only with its permission, alone and in a triggered skill, for
 any service with a fixed read (Drive, GitHub's notifications,
@@ -3453,6 +3453,6 @@ the schema and the loader agreeing; a Drive read said by name; the gate waiting 
 after 60 minutes, stopping before a word, stopping with "I'll tell you the
 rest later." when someone comes, and the lines said; one read at a time
 (two due together said one after the other, a minute apart; one queued
-behind another skipping at its own hour). `-p lamp-update` (the unit installed with `LAMP_SERVICES=on` in it, as in
+behind another skipping at its own hour). `-p pai-update` (the unit installed with `LAMP_SERVICES=on` in it, as in
 `lamp-cloud.service` and `lamp-voice.service`,  `LAMP_SAME_VOICE_FOR=services` beside the
-pinned model in `lamp-voice.service`, no `--enable`, the reset plan's hash) and `-p lamp-setup` (`tests/it/reset.rs`).
+pinned model in `lamp-voice.service`, no `--enable`, the reset plan's hash) and `-p pai-setup` (`tests/it/reset.rs`).

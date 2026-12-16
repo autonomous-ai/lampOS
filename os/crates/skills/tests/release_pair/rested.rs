@@ -1,8 +1,8 @@
 //! A persisted night is history, never a restored active Expression lease.
 //! Every state write/read is made by a pinned released Skills executable.
 use super::*;
-use lamp_ipc::monotonic_us;
-use lamp_msgs::{
+use pai_ipc::monotonic_us;
+use pai_msgs::{
     BodyGesture, ClockStamp, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
     ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionState,
     GestureState, Voice, VoiceState,

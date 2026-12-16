@@ -1,4 +1,4 @@
-use lamp_surround::{
+use pai_surround::{
     atomic,
     config::Secret,
     operator, runtime, setup, startup,
@@ -25,7 +25,7 @@ Maintenance requires BOTH config.enabled=true and --enable. Network ownership ha
 Default HTTP transport is a private Unix socket; loopback TCP is an explicit local preview option.\n\
 doctor and plan do not connect to owners, start services or change networking.\n\
 Configuration, credentials and the setup code are private files, never command-line values.\n\
-Offline written update scenarios: cargo run --offline -p lamp-surround --example update_replay\n\
+Offline written update scenarios: cargo run --offline -p pai-surround --example update_replay\n\
 No command supplies missing physical privacy, quiet, rest, exit or readiness evidence.";
 
 #[derive(Default)]
@@ -156,11 +156,11 @@ fn start_diagnostics(
             let mut failure_reported = false;
             while running.load(Ordering::Acquire) {
                 if publisher.is_none() {
-                    publisher = lamp_bus::Bus::new(root.clone())
+                    publisher = pai_bus::Bus::new(root.clone())
                         .and_then(|bus| {
                             bus.publisher_declared(
-                                lamp_msgs::Diagnostic::TOPIC,
-                                &lamp_msgs::Diagnostic::declaration(),
+                                pai_msgs::Diagnostic::TOPIC,
+                                &pai_msgs::Diagnostic::declaration(),
                                 "surround",
                             )
                         })
@@ -170,10 +170,10 @@ fn start_diagnostics(
                     .view
                     .read()
                     .ok()
-                    .map(|view| runtime::diagnostic(&view, lamp_ipc::monotonic_us()));
+                    .map(|view| runtime::diagnostic(&view, pai_ipc::monotonic_us()));
                 let okay = match (&mut publisher, report) {
                     (Some(publisher), Some(report)) => publisher
-                        .publish_json(lamp_ipc::monotonic_us(), &report)
+                        .publish_json(pai_ipc::monotonic_us(), &report)
                         .is_ok(),
                     _ => false,
                 };
@@ -193,7 +193,7 @@ fn start_diagnostics(
 async fn serve(mut config: runtime::Config, args: Args) -> io::Result<()> {
     config.enabled &= args.enable;
     let clock_id = runtime::clock_id(args.clock.as_deref())?;
-    let clock: operator::Clock = Arc::new(lamp_ipc::monotonic_us);
+    let clock: operator::Clock = Arc::new(pai_ipc::monotonic_us);
     let session = operator::random_id()?;
     let mut code = atomic::read(&config.operator_code_file, 128)?
         .ok_or_else(|| io::Error::other("operator setup code is missing"))?;
@@ -319,7 +319,7 @@ async fn serve(mut config: runtime::Config, args: Args) -> io::Result<()> {
                 config.enabled
             );
             axum::serve(
-                lamp_surround::http_limit::LimitedListener::new(listener),
+                pai_surround::http_limit::LimitedListener::new(listener),
                 router,
             )
             .with_graceful_shutdown(shutdown(args.seconds))
@@ -331,7 +331,7 @@ async fn serve(mut config: runtime::Config, args: Args) -> io::Result<()> {
                 config.enabled
             );
             axum::serve(
-                lamp_surround::http_limit::LimitedListener::new(listener),
+                pai_surround::http_limit::LimitedListener::new(listener),
                 router,
             )
             .with_graceful_shutdown(shutdown(args.seconds))
@@ -345,7 +345,7 @@ async fn serve(mut config: runtime::Config, args: Args) -> io::Result<()> {
 async fn run(args: Args) -> io::Result<()> {
     if args.command == "clock" {
         return print(
-            &serde_json::json!({"clock_id":runtime::clock_id(args.clock.as_deref())?,"at_us":lamp_ipc::monotonic_us(),"unit":"CLOCK_MONOTONIC microseconds"}),
+            &serde_json::json!({"clock_id":runtime::clock_id(args.clock.as_deref())?,"at_us":pai_ipc::monotonic_us(),"unit":"CLOCK_MONOTONIC microseconds"}),
         );
     }
     let config = runtime::Config::read(args.config.as_ref().unwrap())?;
@@ -356,7 +356,7 @@ async fn run(args: Args) -> io::Result<()> {
         ),
         "plan" => {
             let clock = runtime::clock_id(args.clock.as_deref())?;
-            let now = lamp_ipc::monotonic_us();
+            let now = pai_ipc::monotonic_us();
             let mut startup = config.startup;
             startup.enabled &= args.enable && config.enabled;
             let mut monitor =

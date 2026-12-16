@@ -7,7 +7,7 @@
 //! Their producer is `lamp-seen` (bus name `lamp_seen`), coming with
 //! #6543's phases 2 and 3; until then nothing publishes them.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -257,7 +257,7 @@ impl HumanPosture {
     pub const LONGEST_WINDOW_S: u32 = 3600;
     /// The window lamp-seen says when it is full: its newest two samples,
     /// checked 30 s apart, a minute (the owner, #8377). The posture
-    /// pilot's brief names this length (`lamp_skills::core_agent`).
+    /// pilot's brief names this length (`pai_skills::core_agent`).
     pub const SAID_WINDOW_S: u32 = 60;
 
     pub fn declaration() -> Declaration {

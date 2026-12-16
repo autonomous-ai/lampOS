@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     Result, corpus, files, invalid, ledger,
     score::{Answer, Question},
 };
@@ -18,7 +18,7 @@ fn run(args: &[String]) -> Result<()> {
             let approval = files::json_file(Path::new(approval))?;
             println!(
                 "{}",
-                lamp_memory_bench::comparison::report(
+                pai_memory_bench::comparison::report(
                     &policy,
                     approval,
                     Path::new(campaign),
@@ -31,7 +31,7 @@ fn run(args: &[String]) -> Result<()> {
             let approval = files::json_file(Path::new(approval))?;
             println!(
                 "{}",
-                lamp_memory_bench::comparison::preliminary_report(
+                pai_memory_bench::comparison::preliminary_report(
                     &policy,
                     approval,
                     Path::new(campaign),
@@ -44,7 +44,7 @@ fn run(args: &[String]) -> Result<()> {
             let approval = files::json_file(Path::new(approval))?;
             println!(
                 "{}",
-                lamp_memory_bench::live_run::initialize(
+                pai_memory_bench::live_run::initialize(
                     &policy,
                     approval,
                     Path::new(campaign),
@@ -58,7 +58,7 @@ fn run(args: &[String]) -> Result<()> {
             let run = files::json_file(Path::new(run))?;
             println!(
                 "{}",
-                lamp_memory_bench::live_run::execute(
+                pai_memory_bench::live_run::execute(
                     &policy,
                     approval,
                     Path::new(campaign),
@@ -81,7 +81,7 @@ fn run(args: &[String]) -> Result<()> {
             let approval = files::json_file(Path::new(approval))?;
             println!(
                 "{}",
-                lamp_memory_bench::live_run::create_speech(
+                pai_memory_bench::live_run::create_speech(
                     &policy,
                     approval,
                     Path::new(campaign),
@@ -93,7 +93,7 @@ fn run(args: &[String]) -> Result<()> {
             );
         }
         [command, policy, mode] if command == "validate-policy" => {
-            let policy: lamp_memory_bench::live_plan::Policy = files::json_file(Path::new(policy))?;
+            let policy: pai_memory_bench::live_plan::Policy = files::json_file(Path::new(policy))?;
             policy.validate(fixture_mode(mode)?)?;
             println!(
                 "{}",
@@ -101,7 +101,7 @@ fn run(args: &[String]) -> Result<()> {
             );
         }
         [command, month, scenario, destination] if command == "generate-aging" => {
-            let corpus = lamp_memory_bench::aging::write(
+            let corpus = pai_memory_bench::aging::write(
                 Path::new(month),
                 Path::new(scenario),
                 Path::new(destination),
@@ -123,14 +123,14 @@ fn run(args: &[String]) -> Result<()> {
             adapter_revision,
         ] if command == "plumbing-external" => println!(
             "{}",
-            lamp_memory_bench::plumbing::run_with_adapter(
+            pai_memory_bench::plumbing::run_with_adapter(
                 Path::new(fixture),
                 Path::new(output),
                 arm,
                 revision,
                 registration,
                 Path::new(recorded),
-                lamp_memory_bench::plumbing::AdapterSpec {
+                pai_memory_bench::plumbing::AdapterSpec {
                     executable: Path::new(adapter),
                     args: vec![],
                     revision: adapter_revision
@@ -143,7 +143,7 @@ fn run(args: &[String]) -> Result<()> {
                 "fixture" => false,
                 _ => return Err(invalid("cache mode must be live or fixture")),
             };
-            let events = lamp_memory_bench::speech_cache::load(
+            let events = pai_memory_bench::speech_cache::load(
                 Path::new(cache),
                 Path::new(source),
                 pin,
@@ -156,7 +156,7 @@ fn run(args: &[String]) -> Result<()> {
         }
         [command, events, destination, voice, rate] if command == "speech-prepare" => println!(
             "{}",
-            lamp_memory_bench::speech::prepare(
+            pai_memory_bench::speech::prepare(
                 Path::new(events),
                 Path::new(destination),
                 voice,
@@ -173,7 +173,7 @@ fn run(args: &[String]) -> Result<()> {
             recorded,
         ] if command == "plumbing" => println!(
             "{}",
-            lamp_memory_bench::plumbing::run(
+            pai_memory_bench::plumbing::run(
                 Path::new(fixture),
                 Path::new(output),
                 arm,
@@ -183,10 +183,10 @@ fn run(args: &[String]) -> Result<()> {
             )?
         ),
         [command, paths @ ..] if command == "plumbing-card" && !paths.is_empty() => {
-            println!("{}", lamp_memory_bench::plumbing::scorecard(paths)?)
+            println!("{}", pai_memory_bench::plumbing::scorecard(paths)?)
         }
         [command, revision] if command == "arm" => {
-            lamp_memory_bench::arm_server::serve(
+            pai_memory_bench::arm_server::serve(
                 &mut std::io::stdin().lock(),
                 &mut std::io::stdout().lock(),
                 revision,
@@ -195,7 +195,7 @@ fn run(args: &[String]) -> Result<()> {
         [command, adapter, arm, revision, state] if command == "smoke" => {
             println!(
                 "{}",
-                lamp_memory_bench::smoke::run(Path::new(adapter), arm, revision, Path::new(state))?
+                pai_memory_bench::smoke::run(Path::new(adapter), arm, revision, Path::new(state))?
             );
         }
         [command, persona, destination] if command == "generate" => {

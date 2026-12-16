@@ -73,7 +73,7 @@ fn build<T: cpal::SizedSample + Copy + 'static>(
             ingress.receive(
                 data,
                 Times {
-                    host_monotonic_ns: lamp_ipc::monotonic_ns(),
+                    host_monotonic_ns: pai_ipc::monotonic_ns(),
                     capture_stream_ns: u64::try_from(timestamp.device.as_nanos()).unwrap_or(0),
                     callback_stream_ns: u64::try_from(timestamp.callback.as_nanos()).unwrap_or(0),
                 },
@@ -147,7 +147,7 @@ pub fn record(options: &RecordOptions, attempt: &Attempt) -> Result<Value> {
             }
             result
         })?;
-    let build_started = lamp_ipc::monotonic_ns();
+    let build_started = pai_ipc::monotonic_ns();
     let stream_result = match sample_format {
         cpal::SampleFormat::F32 => build(device, config, ingress, state.clone(), |x: f32| x),
         cpal::SampleFormat::F64 => build(device, config, ingress, state.clone(), |x: f64| x as f32),
@@ -179,7 +179,7 @@ pub fn record(options: &RecordOptions, attempt: &Attempt) -> Result<Value> {
         Ok(stream) => {
             audio_stream_opened = true;
             stream_buffer_frames = stream.buffer_size().ok();
-            start_requested_ns = Some(lamp_ipc::monotonic_ns());
+            start_requested_ns = Some(pai_ipc::monotonic_ns());
             match stream.start() {
                 Err(error) => {
                     errors.push(error.to_string());
@@ -188,7 +188,7 @@ pub fn record(options: &RecordOptions, attempt: &Attempt) -> Result<Value> {
                 Ok(()) => {
                     let wait_started = Instant::now();
                     loop {
-                        let now = lamp_ipc::monotonic_ns();
+                        let now = pai_ipc::monotonic_ns();
                         let snapshot = state.snapshot();
                         if !ready
                             && snapshot.written_frames > 0
@@ -257,7 +257,7 @@ pub fn record(options: &RecordOptions, attempt: &Attempt) -> Result<Value> {
                     }
                 }
             }
-            stop_requested_ns = Some(lamp_ipc::monotonic_ns());
+            stop_requested_ns = Some(pai_ipc::monotonic_ns());
             final_stream_buffer_frames = stream.buffer_size().ok();
             if let Err(error) = stream.pause() {
                 errors.push(error.to_string());
@@ -265,7 +265,7 @@ pub fn record(options: &RecordOptions, attempt: &Attempt) -> Result<Value> {
             drop(stream); // Stop callbacks before telling the worker it can finish draining.
         }
     }
-    let stream_closed_ns = lamp_ipc::monotonic_ns();
+    let stream_closed_ns = pai_ipc::monotonic_ns();
     state.producer_stopped.store(true, Ordering::Release);
     let writer = match worker.join() {
         Ok(Ok(result)) => result,

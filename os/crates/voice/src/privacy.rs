@@ -1,6 +1,6 @@
 //! Physical privacy opens only after a stable permitted observation; closing is
 //! immediate. Old, missing or failed observations can never keep input open.
-use lamp_turn_owner::MonoTime;
+use pai_turn_owner::MonoTime;
 
 pub const PRIVACY_FRESH_US: u64 = 50_000;
 pub const REOPEN_STABLE_US: u64 = 60_000;

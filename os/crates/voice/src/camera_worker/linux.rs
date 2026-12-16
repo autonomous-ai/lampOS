@@ -1,6 +1,6 @@
 use super::*;
 use crate::camera_config::CameraConfig;
-use lamp_camera::linux::{ControlReading, ControlState, IntervalStatus, LinuxPort, SystemClock};
+use pai_camera::linux::{ControlReading, ControlState, IntervalStatus, LinuxPort, SystemClock};
 use serde_json::json;
 use std::path::Path;
 
@@ -60,7 +60,7 @@ pub fn run(
     let capture_config = config.capture()?;
     let capture = Capture::new(port, SystemClock, parent, worker, capture_config)
         .map_err(io::Error::other)?;
-    let mut runtime = CameraLoop::new(capture, lamp_ipc::monotonic_us());
+    let mut runtime = CameraLoop::new(capture, pai_ipc::monotonic_us());
     if !consumers.is_empty() {
         let frames = FrameServer::bind(
             &directory.join(FRAME_SOCKET),

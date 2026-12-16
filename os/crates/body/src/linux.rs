@@ -353,7 +353,7 @@ pub fn run_body(
     match owner.prepare(config, None, &mut port, origin, &mut cancelled) {
         Ok(()) => {
             port.prepared_us = Some(micros(origin));
-            let notify = lamp_keeper::Notify::from_environment();
+            let notify = pai_keeper::Notify::from_environment();
             let mut runtime = HostRuntime {
                 origin,
                 cancelled: &mut cancelled,
@@ -541,7 +541,7 @@ struct HostRuntime<'a, F> {
     cancelled: &'a mut F,
     recovery_inhibited: Option<&'a dyn Fn() -> bool>,
     /// systemd, for a start that moves before READY=1 (#5693).
-    notify: Option<&'a lamp_keeper::Notify>,
+    notify: Option<&'a pai_keeper::Notify>,
 }
 impl<F: FnMut() -> io::Result<bool>> Runtime for HostRuntime<'_, F> {
     fn now(&self) -> Duration {

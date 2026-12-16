@@ -643,7 +643,7 @@ The record, for lamp-ears (`onboarding/storage.rs`, `room_sounds`):
   It is never written back from the progress, so once removed it stays
   gone until a new yes. With `LAMP_NOTICING_BY_DEFAULT=on` (#7767,
   [switches.md](switches.md)), where a missing file is on, a kept no
-  (`{"room_sounds":"no",...}`, `lamp_msgs::consent::no_bytes`: the voice's
+  (`{"room_sounds":"no",...}`, `pai_msgs::consent::no_bytes`: the voice's
   stop, the app's off or the walk's own) is left in place by every start
   and progress write, a redo too, and a "no" (`skipped`) at the lamp keeps
   one (`"by":"voice"`, at the "no"'s time) where the write would remove
@@ -657,7 +657,7 @@ The record, for lamp-ears (`onboarding/storage.rs`, `room_sounds`):
   file, at the mark's time. Each is written whole in the yes's mode and
   group, under the mark's lock (a lock not taken writes nothing), never
   over a file already there. Then the done mark
-  `noticing-old-nos.done` (`lamp_msgs::consent::OLD_NOS_DONE`) is written
+  `noticing-old-nos.done` (`pai_msgs::consent::OLD_NOS_DONE`) is written
   in the consent folder, only after every no is kept, so a failed one is
   tried again at the next start and a later yes is never turned back into
   a no; one journal line names the keys, no words. **Until the done mark
@@ -676,11 +676,11 @@ The record, for lamp-ears (`onboarding/storage.rs`, `room_sounds`):
   Every one of these writes and removals, the voice's, the app's and the
   reset's, is made holding the consent folder (`flock`), a fresh random
   revision kept first in `app-revs.json` beside the files
-  (`lamp_msgs::consent::Held`, #5500, from #5884), so the app's
+  (`pai_msgs::consent::Held`, #5500, from #5884), so the app's
   `consent.set` made before it is stale after ([cloud.md](cloud.md), "The
   two yeses from the app").
 - Shape: `{"version":1,"room_sounds":"yes","at_unix_s":<when the yes was kept>,"by":"voice","rev":<revision>}`
-  (keys in that file sorted, as `lamp_msgs::consent::bytes_with_rev` writes
+  (keys in that file sorted, as `pai_msgs::consent::bytes_with_rev` writes
   them, and a kept no the same with `"no"`; files from before `by` have
   none and are the voice's, and files from before `rev` read the same).
 - Read rule: yes only when the file is a JSON object whose `room_sounds`
@@ -714,7 +714,7 @@ no slide (`lamp-cloud`'s own `LAMP_PRIVACY_CONTROLS=no-slide`). The walk asks on
   beside the yeses first, so an old yes resent after a later "no" at the
   lamp stays a no ([cloud.md](cloud.md), "The two yeses from the app"). The
   voice's own changes are made the same way, holding the consent folder
-  (`lamp_msgs::consent::Held`) with a fresh revision kept first: a spoken
+  (`pai_msgs::consent::Held`) with a fresh revision kept first: a spoken
   yes, a take-back on a "no" or a redo (and its retry), a start's or a
   write's removal of a yes that does not stand (read under the same hold),
   and a forget of everything. So a yes and a "no" at the lamp after the
@@ -1682,7 +1682,7 @@ camera no longer waits out the eyes' 1.5 s permit timeout. When a close is
 taken as evidence and the eyes' `eyes/camera_closed` publisher is alive on
 the bus, the voice also sends `{"allowed":false,"close_receipt":N}` (N a fresh random token,
 kept with the close in `privacy-pending.json` as `camera`). The eyes answer
-on `eyes/camera_closed` (`lamp_msgs::CameraClosed`, `{"close":N,"released":
+on `eyes/camera_closed` (`pai_msgs::CameraClosed`, `{"close":N,"released":
 bool}`, kept as the topic's latest) once the capture device's stop has
 returned with the camera shut, never while it is open. On reopening, Done
 needs that receipt: from the source `eyes`, for this N, `released: true`,
@@ -1860,7 +1860,7 @@ same; only a second name heard after the verdict is past the try, not a
 `with_nothing_heard_the_try_is_judged_at_seven_seconds`,
 `a_weak_hearing_with_words_pending_waits_for_them`,
 `a_weak_hearing_whose_line_ends_late_counts_by_text`.
-`lamp_near_call::near_try` judges it: one hearing in the 6 s at 0.95 or more,
+`pai_near_call::near_try` judges it: one hearing in the 6 s at 0.95 or more,
 mic1's largest rise over its quiet in the second after it began, and the lamp
 not speaking from 0.5 s before the hearing to 1 s after (speech elsewhere in
 the window does not spoil it). The prompt itself counts as the lamp speaking
@@ -1917,7 +1917,7 @@ line's place (the Reviewer-lead on #4006). A slow "Hey, … Lamp" whose pause en
 given up (`a_slow_call_whose_pause_ended_early_keeps_its_start`). Known limit: a call heard only by text starts at the line's trigger,
 a few blocks into its speech, so a breath or a sound just before "Lamp" moves its rise
 window earlier, and the call's loudest moment may fall past it. Tests:
-`lamp_near_call::tests::a_line_heard_as_the_name_alone_counts_with_its_rise`,
+`pai_near_call::tests::a_line_heard_as_the_name_alone_counts_with_its_rise`,
 `without_a_line_of_the_name_alone_the_detectors_bar_is_unchanged`,
 `a_line_and_a_hearing_begun_within_a_second_are_one_call`,
 `three_calls_heard_by_text_alone_make_the_bar`,
@@ -2136,7 +2136,7 @@ any malformed progress is. The bar's own file is checked by its reader.
 **Latency and the loop.** From the prompt's end to the outcome: the try is
 judged in memory on the coordinator's loop (at most 256 buffered numbers)
 7.3 s after the prompt; the next prompt waits for the usual 3 s of quiet. After
-the third accepted call, the bar's write (`lamp_near_call::write`, a
+the third accepted call, the bar's write (`pai_near_call::write`, a
 synchronous write, fsync and rename) runs on the onboarding storage worker; the
 loop only submits it and polls. The step is recorded `done` on the poll after
 that write completes and is then committed by the same worker. Nothing on that
@@ -2173,7 +2173,7 @@ turn to the coordinator's `rig.provider`, whichever route that is.
 
 **The rule it uses is the body's** (Fifth's #780, [body.md](body.md), "Giving
 way to a hand" and "A hand on the bus"): a joint that gave way and is then more
-than `HAND_MOVED` counts (15, `lamp_body::HAND_MOVED`, used by
+than `HAND_MOVED` counts (15, `pai_body::HAND_MOVED`, used by
 `in_hand_after` in `crates/body/src/body.rs`) from where it gave way was moved
 by a hand; one within `HAND_MOVED` of its goal is not in a hand. No new number
 is made. From the bus, in the minute after the invitation's end (Unix

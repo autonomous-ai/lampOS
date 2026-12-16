@@ -1,5 +1,5 @@
 //! Numeric fixture observation, manager-owned creation and ledger restoration.
-use lamp_schedule::{client, engine::MAX_ITEMS, protocol::Request};
+use pai_schedule::{client, engine::MAX_ITEMS, protocol::Request};
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -68,7 +68,7 @@ fn arguments(args: &[String]) -> Result<Intent, Incomplete> {
     };
     if !hex32(store)
         || !hex32(key)
-        || !(1..=lamp_schedule::time::MAX_AFTER_SECONDS).contains(&intent.seconds)
+        || !(1..=pai_schedule::time::MAX_AFTER_SECONDS).contains(&intent.seconds)
     {
         return Err(Incomplete::Input);
     }

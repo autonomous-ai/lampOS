@@ -634,7 +634,7 @@ async fn earlier_words_told_first_are_kept_as_the_rooms() {
             Arc::new(|_, _| Joined::Not("two voices (cosine 0.12)".to_owned())),
             move |engine| {
                 let mut engine = engine.with_memory_scope(
-                    lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+                    pai_turn_owner::BootId::new([9; 16]).unwrap(),
                     cache.clone(),
                     runner,
                     None,

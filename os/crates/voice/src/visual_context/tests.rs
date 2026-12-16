@@ -1,6 +1,6 @@
 use super::*;
-use lamp_camera::frames::FrameServer;
-use lamp_turn_owner::{Controller, Permission};
+use pai_camera::frames::FrameServer;
+use pai_turn_owner::{Controller, Permission};
 use std::{
     cell::{Cell, RefCell},
     fs,
@@ -197,7 +197,7 @@ fn stale_wrong_camera_grant_size_future_and_session_fail_closed() {
         match case {
             0 => c.frame.as_mut().unwrap().camera_worker = boot(9),
             1 => c.frame.as_mut().unwrap().copied_at_us = 99,
-            2 => c.jpeg.resize(lamp_gemini::MAX_IMAGE_BYTES + 1, 0),
+            2 => c.jpeg.resize(pai_gemini::MAX_IMAGE_BYTES + 1, 0),
             3 => candidate = Some(turn(1, 8)),
             4 => sink.connected.set(false),
             5 => c.frame.as_mut().unwrap().width = 1080,

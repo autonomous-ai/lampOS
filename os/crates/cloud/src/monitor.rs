@@ -46,13 +46,13 @@ pub const SET_KIND: &str = "monitor.set";
 pub const LINK_KIND: &str = "monitor.link";
 
 /// lamp-peek's drop-in while the dev monitor is on, as root's helper writes
-/// it (`lamp_setup::change::MONITOR_DROPIN`).
+/// it (`pai_setup::change::MONITOR_DROPIN`).
 pub const DROPIN: &str = "/etc/systemd/system/lamp-peek.service.d/monitor.conf";
 
-/// What it holds, exactly (`lamp_setup::change::MONITOR_DROPIN_TEXT`).
+/// What it holds, exactly (`pai_setup::change::MONITOR_DROPIN_TEXT`).
 pub const DROPIN_TEXT: &str = "[Service]\nEnvironment=LAMP_PEEK=monitor\n";
 
-/// lamp-peek's admin socket (`lamp_peek::monitor::DEFAULT_ADMIN_SOCKET`).
+/// lamp-peek's admin socket (`pai_peek::monitor::DEFAULT_ADMIN_SOCKET`).
 pub const ADMIN_SOCKET: &str = "/run/lampos-peek/admin.sock";
 
 /// The HPKE `info` every link is sealed under.
@@ -75,7 +75,7 @@ pub const STARTING: Duration = Duration::from_secs(3);
 /// How often a socket not there yet is tried again within [`STARTING`].
 pub const RETRY_EVERY: Duration = Duration::from_millis(100);
 
-/// A code lasts this long on lamp-peek (`lamp_peek::monitor::CODE_LASTS`).
+/// A code lasts this long on lamp-peek (`pai_peek::monitor::CODE_LASTS`).
 pub const CODE_LASTS_MS: u64 = 5 * 60 * 1_000;
 
 /// The app's refusals, shown as they are.
@@ -256,8 +256,8 @@ fn span(ms: u64) -> String {
 /// [`LOOK_EVERY`]; once it is off, says it stopped on purpose, so the item
 /// goes; once its day is over, asks root's helper at `helper` to turn it
 /// off, as the app's off does, and keeps when in [`OFF_FILE`].
-pub fn keep(place: Place, bus: Option<lamp_bus::Bus>, helper: PathBuf) {
-    use lamp_msgs::Diagnostic;
+pub fn keep(place: Place, bus: Option<pai_bus::Bus>, helper: PathBuf) {
+    use pai_msgs::Diagnostic;
     std::thread::spawn(move || {
         let mut health = bus.and_then(|bus| {
             bus.publisher_declared(
@@ -277,7 +277,7 @@ pub fn keep(place: Place, bus: Option<lamp_bus::Bus>, helper: PathBuf) {
                 &mut |line| eprintln!("lamp-cloud: {line}"),
             );
             if let (Some(publisher), Some(report)) = (health.as_mut(), report) {
-                let _ = publisher.publish_json(lamp_ipc::monotonic_us(), &report);
+                let _ = publisher.publish_json(pai_ipc::monotonic_us(), &report);
             }
             std::thread::sleep(LOOK_EVERY);
         }
@@ -304,8 +304,8 @@ impl Keeping {
         now_ms: u64,
         now: Instant,
         say: &mut dyn FnMut(&str),
-    ) -> Option<lamp_msgs::Diagnostic> {
-        use lamp_msgs::{Diagnostic, Level};
+    ) -> Option<pai_msgs::Diagnostic> {
+        use pai_msgs::{Diagnostic, Level};
         match look(place.since_ms(), place.day, now_ms) {
             Look::On { said, due } => {
                 // On again since it turned itself off: that is no longer

@@ -242,7 +242,7 @@ ring's own: without Mood, or with no fresh state, every frame is what it
 was. The ring worker reads `mood/state` four times a second
 (`crates/voice/src/ring_mood.rs`), Expression's service its own copy as
 often, and both take the phase through the one function
-(`lamp_msgs::MoodState::breath_in`): from `mood` only, checked, no older
+(`pai_msgs::MoodState::breath_in`): from `mood` only, checked, no older
 than its 2.5 s, moved on from its stamp to now at its pace. So the head and
 the ring breathe together at any pace, as [creature.md](creature.md) has it
 ("mood shows only as pace and warmth"). Listening, thinking, speaking and
@@ -255,7 +255,7 @@ muted keep their own faces.
 | Awake under 0.40, dozing | down to 0.7 at 0 | up to 7.4 s | up to every 10 to 23 s |
 | Asleep | 0.7 | 7.4 s | every 10 to 23 s |
 
-Energy and dozing add; the pace stays from 0.7 to 1.25 (`lamp_msgs::mood_pace`).
+Energy and dozing add; the pace stays from 0.7 to 1.25 (`pai_msgs::mood_pace`).
 Mood begins the breath where the plain one is and moves it on at the pace
 whenever its time does, so a change of pace changes the tempo from where the
 breath is: it never jumps. When Mood starts or stops, both the ring and the
@@ -369,7 +369,7 @@ unknown state or stale evidence.
 | Look | Frame | Levels |
 |---|---|---|
 | Red (the default) | today's 4 s cosine breath, all 32 pixels, green and blue zero | red **2–10**, ceiling 10 |
-| Dimmer (`dim`) | the same 4 s breath, `round(1 + 1.5 × (1 − cos))` | red **1–4**, ceiling 4 (`lamp_ring::DIM_CEILING`); 1 keeps it lit at the trough |
+| Dimmer (`dim`) | the same 4 s breath, `round(1 + 1.5 × (1 − cos))` | red **1–4**, ceiling 4 (`pai_ring::DIM_CEILING`); 1 keeps it lit at the trough |
 | Off | one black frame as it begins, then no write | dark |
 
 - **Where it is kept:** `/var/lib/lampOS/light/privacy.json`, `{"look":"dim"}`,
@@ -379,7 +379,7 @@ unknown state or stale evidence.
   wipes the folder, so a factory reset gives red again.
 - **Fail safe:** a missing file, a link, one that is not a plain file, one
   longer than 64 bytes, or a look it does not know reads as red
-  (`lamp_msgs::privacy_light::read`).
+  (`pai_msgs::privacy_light::read`).
 - **How it reaches the ring:** with `LAMP_PRIVACY_LIGHT=on` in the voice, the
   wait passes `--privacy-light PATH` to this worker (its environment is
   cleared). A thread of the worker's own looks at the file every **100 ms**
@@ -456,7 +456,7 @@ so the short wait at the start of every cycle never shows it. It is not red
 and not a line: a sleeping thing closes its eyes and keeps breathing.
 
 It is painted by `ring_asleep` from a thread of the voice, through
-`lamp_ring::asleep::AsleepRing`, the one writer that needs no permit because
+`pai_ring::asleep::AsleepRing`, the one writer that needs no permit because
 the one picture it can show (and black) says only that the lamp cannot hear.
 It opens the device after the cycle's ring worker has gone, and it is black
 with the device closed before the wait returns, so the next cycle's ring
@@ -593,7 +593,7 @@ Expression says it, on a thread of its own (`ring_night::RingNight`). While
 it says `asleep` (falling asleep or asleep), from `expression`, enabled,
 valid and said within 500 ms, the resting face eases into the asleep face:
 the same five warm pixels at the bottom, at most 12, 5, 1 of 255, breathing
-every 6 s (`lamp_ring::asleep::asleep_pixels`), starting 1.5 s into the
+every 6 s (`pai_ring::asleep::asleep_pixels`), starting 1.5 s into the
 sleep and over 1.5 s, as the body folds (`ring_asleep::AFTER`, `FADE_IN`).
 Awake again, or no fresh state, it eases back out as fast, from wherever it
 was, to the resting face (`ring_night::Fade`, `over`).
@@ -744,7 +744,7 @@ While a lamp is not set up, no voice runs, so the ring belongs to
 `lamp-setup`, which breathes soft white while it waits for its person, soft
 blue while it joins the home's Wi-Fi and amber after a join that failed
 (docs/setup.md, "The setup light"). It writes through
-`lamp_ring::setup::SetupRing`, the second writer that needs no permit: it can
+`pai_ring::setup::SetupRing`, the second writer that needs no permit: it can
 show only those colours over the whole ring, no brighter than 24, and black.
 It sends black and closes the device just before the marker that starts the
 lamp, so the voice's ring worker is again the only writer.
@@ -774,16 +774,16 @@ each try, which reads as a lamp trying to wake. Checked in a systemd 252
 container on 29 Oct (a crash restart twice, `systemctl restart
 lampos.target`, `systemctl restart lamp-voice.service`); not yet on a lamp.
 
-It writes through `lamp_ring::waking::WakingRing`, the third writer that
+It writes through `pai_ring::waking::WakingRing`, the third writer that
 needs no permit: it can show only that face and black. The ring opens with
 a lock (`try_lock`), and a ring the voice cannot lock stays off all its
-session, so the hand-over is asked, never raced: `lamp_ring::linux::open`
+session, so the hand-over is asked, never raced: `pai_ring::linux::open`
 (the ring worker) and `open_asleep` (the asleep face) first ask on
 `/run/lampos-waking/release.sock`; the waking face fades out over 600 ms,
 sends black, closes the device and only then answers. `open_privacy` (the
 physical-mute indication) asks for it at once: black and closed with no
 fade, within 100 ms of asking. It waits no longer than 100 ms, and a ring
-still locked then is opened without the lock (`lamp_ring::waking::take`):
+still locked then is opened without the lock (`pai_ring::waking::take`):
 the privacy switch's light never depends on the waking face. A face that
 is alive but stuck may land the frame it was stuck on, and nothing more:
 asked at once, it sends its black only within 50 ms of reading the ask
@@ -1061,10 +1061,10 @@ acoustic measurements. Stillness, silence and an unlit ring are valid behavior.
 ### A computer's mark: seeing or hearing through the lamp
 
 While a paired computer streams the lamp's camera or its microphone, and for a moment at each snapshot, the ring shows **one small steady dot**: the top pixel (`ring_mark::MARK_PIXEL`), red like a camera's recording light. It's bright on a lit ring (`MARK_BRIGHT`, 120/0/0, under the ring's ceiling as everything is) and dim on a dark one (`MARK_DIM`, 24/0/0): on lamp-75c9 (30 Oct) a dim white dot was lost in the person's bright white light. One pixel and steady, so it never reads as the mute's dark-red breath around the whole ring. It's drawn over every frame the ring draws, a turn's face, a resting frame and a skill's light alike, so a person can always tell. It never breathes or moves, so it never reads as the lamp's own mood.
-- **Who asks for it:** `lamp-control` asks on `light/mark` (`lamp_msgs::RingMark`). A stream renews it every second, 2 s ahead (`camera::MARK_EVERY`, `MARK_HOLDS`), from before its first picture or block of sound leaves. A snapshot asks for a blink, the dot for 600 ms (`ring_mark::BLINK_US`).
+- **Who asks for it:** `lamp-control` asks on `light/mark` (`pai_msgs::RingMark`). A stream renews it every second, 2 s ahead (`camera::MARK_EVERY`, `MARK_HOLDS`), from before its first picture or block of sound leaves. A snapshot asks for a blink, the dot for 600 ms (`ring_mark::BLINK_US`).
 - **When it goes:** once every claim has lapsed, so an asker that stops can't leave it lit. A claim more than 3 s ahead, or on another boot's clock, is none.
 - **Always on:** the ring takes it whenever it has the bus, behind no switch. lamp-control gives no camera and no microphone at all where it can't ask for the mark.
-- **It says it drew it:** after each frame shown with the mark, the ring tells `light/mark_drawn` (`lamp_msgs::RingMarkDrawn`) for each asker, at most every 250 ms each (`RingMarkDrawn::EVERY_US`). The asker is the computer (`control:<client>`), not its stream: one word covers the camera and the microphone of that computer, as they share one dot. lamp-control sends a picture or a block of sound only within 1 s of that word, so a mark the ring doesn't draw stops the pictures and the sound.
+- **It says it drew it:** after each frame shown with the mark, the ring tells `light/mark_drawn` (`pai_msgs::RingMarkDrawn`) for each asker, at most every 250 ms each (`RingMarkDrawn::EVERY_US`). The asker is the computer (`control:<client>`), not its stream: one word covers the camera and the microphone of that computer, as they share one dot. lamp-control sends a picture or a block of sound only within 1 s of that word, so a mark the ring doesn't draw stops the pictures and the sound.
 - **Where it isn't drawn:** never over the shutdown's warning, which the ring then shows alone, and not while the ring's own authority has lapsed, its ceiling is 0 or its marks never started. In each case the ring says nothing on `light/mark_drawn`, and the camera and the microphone stop. On a dark ring it is drawn, dim. Privacy ends every stream at once anyway (control.md, "The camera").
 
 ## Explicit qualification option
@@ -1365,7 +1365,7 @@ or malformed fixture markers fail setup and kill/reap only that owned child.
 The process probe additionally starts a separate child with a memory-only sink:
 
 ```sh
-cargo run --locked -p lamp-voice --example ring_process_probe -- --samples 120
+cargo run --locked -p pai-voice --example ring_process_probe -- --samples 120
 ```
 
 It uses synthetic conversation transitions, including simulated accepted
@@ -1422,7 +1422,7 @@ failed and zero ignored**, formatting, strict Clippy and both release builds:
 cargo fmt --all -- --check
 cargo clippy --locked --offline --workspace --all-targets -- -D warnings
 cargo test --locked --offline --workspace --no-fail-fast -- --test-threads=1
-cargo build --locked --offline --release -p lamp-voice -p lamp-voice-eval
+cargo build --locked --offline --release -p pai-voice -p pai-voice-eval
 ```
 
 Rust/Cargo/toolchain manifest: `962c876dae67917da4c831afb29978bb4d011f0b55b04b3257e4ea176033b374` (167 files;

@@ -1,7 +1,7 @@
 //! Voice's production Days client against the real socket/store. All content
 //! is synthetic; no provider, credentials, hardware or network are involved.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Person, Server,
     days::{DATABASE, Days},
     days_protocol,
@@ -10,7 +10,7 @@ use lamp_memory::{
     store::{Day, LocalTime},
     tidy::{Category, Output, Proposal},
 };
-use lamp_voice::remember::{DaysClient, FORGET, RECALL, REMEMBER, gone, person_id};
+use pai_voice::remember::{DaysClient, FORGET, RECALL, REMEMBER, gone, person_id};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use std::{
@@ -101,8 +101,8 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(
-                    lamp_voice::local_time::offset_here().unwrap_or(0) / 60,
+                local: pai_memory::store::LocalTime::Offset(
+                    pai_voice::local_time::offset_here().unwrap_or(0) / 60,
                 ),
             },
             now,
@@ -478,7 +478,7 @@ fn deletion_invalidates_a_frozen_note_and_linked_writes_never_fall_back_to_plain
     );
     let client = fixture.client();
     assert!(opened(&client, 1).is_some());
-    let deleted = lamp_voice::tools::exchange(
+    let deleted = pai_voice::tools::exchange(
         &fixture.socket,
         &json!({"op":"forget_last","kind":"kept"}),
         Duration::from_millis(1500),
@@ -514,7 +514,7 @@ fn forget_that_after(events: bool, asked: bool, journalled: bool) -> (Fixture, V
                 .unwrap();
             if events {
                 let local =
-                    LocalTime::Offset(lamp_voice::local_time::offset_here().unwrap_or(0) / 60);
+                    LocalTime::Offset(pai_voice::local_time::offset_here().unwrap_or(0) / 60);
                 let on = Day::at(now - DAY, &local).unwrap().to_string();
                 store
                     .remember_on(&person, now - 2 * DAY, ABOUT, &[], false, Some(&on))

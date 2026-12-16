@@ -1,6 +1,6 @@
 use super::*;
 use crate::hermes_install::on as at;
-use lamp_msgs::EngineInstall;
+use pai_msgs::EngineInstall;
 use std::{fs, os::unix::fs::MetadataExt, path::Path};
 
 const SHOWN: Shown = Shown {

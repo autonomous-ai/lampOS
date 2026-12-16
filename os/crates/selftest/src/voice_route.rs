@@ -19,7 +19,7 @@
 //! is not made `error` (and "Not feeling well" does not droop) for what
 //! this user cannot see.
 use crate::Check;
-use lamp_msgs::{PartResult, Verdict};
+use pai_msgs::{PartResult, Verdict};
 use std::{
     fs, io,
     path::{Path, PathBuf},

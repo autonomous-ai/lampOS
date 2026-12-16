@@ -1,7 +1,7 @@
 //! Local failure fixtures, not measurements of a stalled disk or lamp timing.
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::{Diagnostic, Level, ScheduleDue};
-use lamp_schedule::{
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{Diagnostic, Level, ScheduleDue};
+use pai_schedule::{
     runtime::{Clock, Config, STALE_AFTER, serve},
     time::ClockSample,
 };
@@ -51,7 +51,7 @@ fn config(root: &Path) -> Config {
         // A report every 50 ms, not the lamp's second, so a test that reads
         // it waits a fraction of a second (#1806).
         report_every: Duration::from_millis(50),
-        request_deadline: lamp_schedule::runtime::REQUEST_DEADLINE,
+        request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
     }
 }
 
@@ -100,7 +100,7 @@ fn ask(path: &Path, request: &Value) -> io::Result<Value> {
         };
         let end = chunk[..n].iter().position(|b| *b == b'\n');
         line.extend_from_slice(&chunk[..end.unwrap_or(n)]);
-        if line.len() > lamp_schedule::protocol::MAX_REPLY_BYTES {
+        if line.len() > pai_schedule::protocol::MAX_REPLY_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "unbounded reply",

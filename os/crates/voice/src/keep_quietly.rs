@@ -318,7 +318,7 @@ pub fn refusal(
 /// person's own ([`refusal`]): a quiet keep with words not heard, or one on
 /// a line they were not seen saying. `None`: run it, as before.
 pub fn unheard(
-    call: &lamp_gemini::ToolCall,
+    call: &pai_gemini::ToolCall,
     request: u64,
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,

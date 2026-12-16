@@ -1,9 +1,9 @@
 //! Private authorization is deterministic; no microphone, output or sleeps.
-use lamp_msgs::{
+use pai_msgs::{
     REQUESTED_AUDIO_LEASE_US, REQUESTED_AUDIO_START_US, RequestedAudioContext,
     RequestedAudioOperation, RequestedAudioPhase,
 };
-use lamp_skills::{
+use pai_skills::{
     Engine, load, load_all, load_each, package,
     requested_audio::{Authority, MOST_DEFINITIONS, MOST_OFFERS, SCAN_FRESH_US, enabled},
     tools_file_with_requested_audio,
@@ -279,7 +279,7 @@ fn requested_audio_cannot_mix_with_proposals_or_unplug_words() {
     );
     fs::write(path.join("skill.toml"), &addon).unwrap();
     let skill = load(&path).unwrap();
-    assert_eq!(skill.kind, lamp_skills::SkillKind::Addon);
+    assert_eq!(skill.kind, pai_skills::SkillKind::Addon);
     assert_eq!(skill.proposals().len(), 1);
     assert!(skill.requested_audio().is_none());
     assert!(
@@ -334,7 +334,7 @@ fn requested_audio_refuses_exact_and_ranked_confirmation_tables() {
             let runs = engine.observe("air/state", 1_000_000, br#"{"pm2_5":200}"#, None);
             assert_eq!(runs.len(), 1);
             assert_eq!(runs[0].calls.len(), 1);
-            let lamp_skills::Call::Words(words) = &runs[0].calls[0] else {
+            let pai_skills::Call::Words(words) = &runs[0].calls[0] else {
                 panic!("automatic speech lost its words: {:?}", runs[0].calls);
             };
             assert_eq!(words.key(), form);
@@ -381,7 +381,7 @@ fn requested_audio_refuses_fully_granted_rise_triggers() {
         assert_eq!(runs.len(), 1);
         assert_eq!(
             runs[0].calls,
-            [lamp_skills::Call::Say(
+            [pai_skills::Call::Say(
                 "Say briefly that you will play the requested sound.".into()
             )]
         );
@@ -463,7 +463,7 @@ fn requested_audio_refuses_history_that_an_ordinary_tool_can_tell() {
         .calls;
     assert!(matches!(
         &calls[..],
-        [lamp_skills::Call::Say(note)] if note.contains("The lamp's record of the room")
+        [pai_skills::Call::Say(note)] if note.contains("The lamp's record of the room")
     ));
 
     // The history is valid and granted, but must not be silently read or
@@ -578,7 +578,7 @@ say = "Say what you see."
             engine
                 .tool_with_requested_audio("find_fixture", &found, 1_000_000, permitted)
                 .unwrap_err(),
-            lamp_skills::FOUND_BEFORE_A_LOOK,
+            pai_skills::FOUND_BEFORE_A_LOOK,
             "audio permission cannot make an unheld found into any run"
         );
 
@@ -591,15 +591,15 @@ say = "Say what you see."
             )
             .unwrap();
         assert_eq!(run.skill, "search-fixture");
-        assert!(run.calls.contains(&lamp_skills::Call::Look));
+        assert!(run.calls.contains(&pai_skills::Call::Look));
         assert!(
             run.calls
-                .contains(&lamp_skills::Call::Say("Say what you see.".into()))
+                .contains(&pai_skills::Call::Say("Say what you see.".into()))
         );
         assert!(
             !run.calls
                 .iter()
-                .any(|call| matches!(call, lamp_skills::Call::RequestedAudio(_))),
+                .any(|call| matches!(call, pai_skills::Call::RequestedAudio(_))),
             "ordinary search stays ordinary even with audio permission"
         );
 
@@ -609,7 +609,7 @@ say = "Say what you see."
             engine
                 .tool_with_requested_audio("find_fixture", &found, 3_000_000, permitted)
                 .unwrap_err(),
-            lamp_skills::FOUND_BEFORE_A_LOOK
+            pai_skills::FOUND_BEFORE_A_LOOK
         );
     }
 }
@@ -674,7 +674,7 @@ fn requested_audio_refuses_a_granted_daily_clock_trigger() {
     assert_eq!(skill.triggers.len(), 1);
     assert!(skill.triggers[0].once_per_day);
     assert!(skill.triggers[0].during.is_some());
-    assert_eq!(skill.triggers[0].topic, lamp_skills::LOCAL_CLOCK_TOPIC);
+    assert_eq!(skill.triggers[0].topic, pai_skills::LOCAL_CLOCK_TOPIC);
 
     fs::write(path.join("skill.toml"), &media).unwrap();
     let why = load(&path).unwrap_err();
@@ -711,7 +711,7 @@ fn requested_audio_refuses_fully_granted_shows_and_choice_steps() {
         .unwrap()
         .calls;
     assert!(calls.iter().any(|call| {
-        matches!(call, lamp_skills::Call::Show { name, frames } if name == "slow" && frames.len() == 2)
+        matches!(call, pai_skills::Call::Show { name, frames } if name == "slow" && frames.len() == 2)
     }));
     // Neither step of the exact media form may inherit a show or a choice
     // selector. In particular, a valid show must not be accepted and then
@@ -963,7 +963,7 @@ fn restored_size_and_modified_time_cannot_hide_audio_or_permission_edits() {
         assert_eq!(after.len(), before.len());
         assert_eq!(after.modified().unwrap(), before.modified().unwrap());
         if relative.ends_with(".wav") {
-            assert!(lamp_voice::requested_audio::read_sound(&edited).is_ok());
+            assert!(pai_voice::requested_audio::read_sound(&edited).is_ok());
         } else {
             assert_eq!(
                 toml::from_str::<toml::Value>(&fs::read_to_string(&edited).unwrap()).unwrap()
@@ -1029,7 +1029,7 @@ fn sixteen_maximum_recordings_report_full_content_scan_costs() {
     const ASSETS: usize = 16;
     const FRAMES: u32 = 24_000 * 60;
     assert_eq!(MOST_DEFINITIONS, ASSETS);
-    assert_eq!(lamp_voice::requested_audio::MOST_FRAMES, FRAMES);
+    assert_eq!(pai_voice::requested_audio::MOST_FRAMES, FRAMES);
     let mut bytes = Vec::new();
     let mut writer = hound::WavWriter::new(
         std::io::Cursor::new(&mut bytes),
@@ -1486,10 +1486,10 @@ impl Service {
         exchange(&self.tools.join("call.sock"), request)
     }
 
-    fn offer(&self, call: u64) -> lamp_msgs::RequestedAudioOffer {
+    fn offer(&self, call: u64) -> pai_msgs::RequestedAudioOffer {
         let response = self.call(json!({
             "op":"call", "name":"play_fixture", "args":{},
-            "requested_audio_context":context(call, lamp_ipc::monotonic_us())
+            "requested_audio_context":context(call, pai_ipc::monotonic_us())
         }));
         assert_eq!(response["ok"], true, "{response}");
         serde_json::from_value(response["result"]["requested_audio"].clone()).unwrap()
@@ -1529,7 +1529,7 @@ fn real_call_socket_keeps_legacy_tools_and_requires_private_spoken_context() {
         service.call(json!({"op":"call","name":"play_fixture","args":{}}))["ok"],
         false
     );
-    let ctx = context(1, lamp_ipc::monotonic_us());
+    let ctx = context(1, pai_ipc::monotonic_us());
     assert_eq!(
         service.call(
             json!({"op":"call","name":"play_fixture","args":{"requested_audio_context":ctx}})
@@ -1539,7 +1539,7 @@ fn real_call_socket_keeps_legacy_tools_and_requires_private_spoken_context() {
     let response = service
         .call(json!({"op":"call","name":"play_fixture","args":{},"requested_audio_context":ctx}));
     assert_eq!(response["ok"], true, "{response}");
-    let offer: lamp_msgs::RequestedAudioOffer =
+    let offer: pai_msgs::RequestedAudioOffer =
         serde_json::from_value(response["result"]["requested_audio"].clone()).unwrap();
     assert_eq!(offer.context, ctx);
     assert_eq!(offer.issued_us, ctx.issued_us);
@@ -1555,7 +1555,7 @@ fn real_call_socket_keeps_legacy_tools_and_requires_private_spoken_context() {
     assert_eq!(response["ok"], true, "{response}");
     assert!(
         response["result"]["until_us"].as_u64().unwrap()
-            <= lamp_ipc::monotonic_us() + REQUESTED_AUDIO_LEASE_US
+            <= pai_ipc::monotonic_us() + REQUESTED_AUDIO_LEASE_US
     );
     assert_eq!(
         service.call(json!({"op":"audio_finish","offer":offer,"outcome":"cancelled"}))["ok"],
@@ -1566,7 +1566,7 @@ fn real_call_socket_keeps_legacy_tools_and_requires_private_spoken_context() {
         false
     );
     let mut duplicate = ctx;
-    duplicate.issued_us = lamp_ipc::monotonic_us();
+    duplicate.issued_us = pai_ipc::monotonic_us();
     assert_eq!(
         service.call(
             json!({"op":"call","name":"play_fixture","args":{},"requested_audio_context":duplicate})
@@ -1574,7 +1574,7 @@ fn real_call_socket_keeps_legacy_tools_and_requires_private_spoken_context() {
         false
     );
 
-    let response = service.call(json!({"op":"call","name":"play_fixture","args":{},"requested_audio_context":context(2, lamp_ipc::monotonic_us())}));
+    let response = service.call(json!({"op":"call","name":"play_fixture","args":{},"requested_audio_context":context(2, pai_ipc::monotonic_us())}));
     assert_eq!(response["ok"], true, "{response}");
     let offered = response["result"]["requested_audio"].clone();
     fs::write(
@@ -1601,7 +1601,7 @@ fn real_service_switch_off_hides_and_refuses_media_with_valid_context() {
         service.call(json!({"op":"call","name":"plain_fixture","args":{}}))["ok"],
         true
     );
-    assert_eq!(service.call(json!({"op":"call","name":"play_fixture","args":{},"requested_audio_context":context(1, lamp_ipc::monotonic_us())}))["ok"], false);
+    assert_eq!(service.call(json!({"op":"call","name":"play_fixture","args":{},"requested_audio_context":context(1, pai_ipc::monotonic_us())}))["ok"], false);
 }
 
 #[test]
@@ -1687,7 +1687,7 @@ rest = { op = "cancel" }
     );
     let refused = service.call(json!({
         "op":"call", "name":"play_fixture", "args":{},
-        "requested_audio_context":context(3, lamp_ipc::monotonic_us())
+        "requested_audio_context":context(3, pai_ipc::monotonic_us())
     }));
     assert_eq!(refused["ok"], false, "{refused}");
     let catalog: serde_json::Value =
@@ -1712,24 +1712,24 @@ struct OpenLease {
 impl OpenLease {
     fn keep(bus_root: &std::path::Path) -> Self {
         let renewing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let bus = lamp_bus::Bus::new(bus_root).unwrap();
+        let bus = pai_bus::Bus::new(bus_root).unwrap();
         let flag = std::sync::Arc::clone(&renewing);
         let renewer = std::thread::spawn(move || {
             let mut lease = bus
                 .publisher_declared(
-                    lamp_msgs::MicrophonePrivacy::TOPIC,
-                    &lamp_msgs::MicrophonePrivacy::declaration(),
+                    pai_msgs::MicrophonePrivacy::TOPIC,
+                    &pai_msgs::MicrophonePrivacy::declaration(),
                     "voice",
                 )
                 .unwrap();
-            let clock = lamp_bus::kernel_boot_id().unwrap_or("host").to_owned();
+            let clock = pai_bus::kernel_boot_id().unwrap_or("host").to_owned();
             for sequence in 1u64.. {
                 if !flag.load(std::sync::atomic::Ordering::Relaxed) {
                     break;
                 }
-                let now = lamp_ipc::monotonic_us();
-                let open = lamp_msgs::MicrophonePrivacy {
-                    stamp: lamp_msgs::ClockStamp {
+                let now = pai_ipc::monotonic_us();
+                let open = pai_msgs::MicrophonePrivacy {
+                    stamp: pai_msgs::ClockStamp {
                         clock_id: clock.clone(),
                         at_us: now,
                         sequence,
@@ -1738,7 +1738,7 @@ impl OpenLease {
                     controller_boot: "0123456789abcdef0123456789abcdef".into(),
                     microphone_generation: 1,
                     observed_us: now,
-                    expires_at_us: now + lamp_msgs::MICROPHONE_PRIVACY_FRESH_US,
+                    expires_at_us: now + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
                     permitted: true,
                     physical_muted: Some(false),
                     no_slide: false,
@@ -1809,7 +1809,7 @@ fn only_the_voice_gives_requested_audio_context_and_audio_ops() {
         &other,
         json!({
             "op":"call", "name":"play_fixture", "args":{},
-            "requested_audio_context":context(1, lamp_ipc::monotonic_us())
+            "requested_audio_context":context(1, pai_ipc::monotonic_us())
         }),
     );
     // The very answer to a call that gave no context at all.
@@ -1831,14 +1831,14 @@ fn only_the_voice_gives_requested_audio_context_and_audio_ops() {
         assert_eq!(response["ok"], false, "{response}");
         assert_eq!(
             response["error"],
-            lamp_skills::watch::NOT_THE_VOICE,
+            pai_skills::watch::NOT_THE_VOICE,
             "{response}"
         );
     }
     // Refused before its line is parsed as an op: even a malformed one.
     assert_eq!(
         open.call(&other, json!({"op":"audio_authorize"}))["error"],
-        lamp_skills::watch::NOT_THE_VOICE
+        pai_skills::watch::NOT_THE_VOICE
     );
 }
 
@@ -1849,7 +1849,7 @@ fn only_the_voice_gives_requested_audio_context_and_audio_ops() {
 /// refused too; on a fresh open lease, renewed, it is served.
 #[test]
 fn another_programs_call_is_refused_while_the_lamp_is_private() {
-    use lamp_msgs::VoiceMute;
+    use pai_msgs::VoiceMute;
     let plain = json!({"op":"call","name":"plain_fixture","args":{}});
     for voice in [false, true] {
         let (_dir, path) = fixture();
@@ -1858,7 +1858,7 @@ fn another_programs_call_is_refused_while_the_lamp_is_private() {
         } else {
             Service::not_the_voice(path.parent().unwrap(), "on")
         };
-        let bus = lamp_bus::Bus::new(&service.bus).unwrap();
+        let bus = pai_bus::Bus::new(&service.bus).unwrap();
         let mut mute = bus
             .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
             .unwrap();
@@ -1869,7 +1869,7 @@ fn another_programs_call_is_refused_while_the_lamp_is_private() {
             control: false,
             hears_name: false,
         };
-        mute.publish_json(lamp_ipc::monotonic_us(), &said(true))
+        mute.publish_json(pai_ipc::monotonic_us(), &said(true))
             .unwrap();
         let response = service.call(plain.clone());
         if voice {
@@ -1878,12 +1878,12 @@ fn another_programs_call_is_refused_while_the_lamp_is_private() {
             assert_eq!(response["ok"], false, "{response}");
             let error = response["error"].as_str().unwrap();
             assert!(
-                error.starts_with(lamp_skills::watch::PRIVATE_FOR_OTHERS),
+                error.starts_with(pai_skills::watch::PRIVATE_FOR_OTHERS),
                 "{response}"
             );
             assert!(error.contains("muted for privacy"), "{response}");
         }
-        mute.publish_json(lamp_ipc::monotonic_us(), &said(false))
+        mute.publish_json(pai_ipc::monotonic_us(), &said(false))
             .unwrap();
         // Unmuted, but with no privacy reading: the voice is served, another
         // program is not (Thirteen's P2: a missing reading is not open).

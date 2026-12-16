@@ -1016,7 +1016,7 @@ fn a_cycle_that_failed_before_it_heard_releases_the_guard() {
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
     let record = directory.join("mute.json");
     let muted_on_disk = || {
-        lamp_controls::mute::MuteRecord::load(&record, "test-hand-clock", monotonic_us())
+        pai_controls::mute::MuteRecord::load(&record, "test-hand-clock", monotonic_us())
             .unwrap()
             .muted
     };
@@ -1122,7 +1122,7 @@ fn a_press_during_the_stops_teardown_keeps_the_guard() {
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
     let record = directory.join("mute.json");
     let muted = || {
-        lamp_controls::mute::MuteRecord::load(&record, "test-hand-clock", monotonic_us())
+        pai_controls::mute::MuteRecord::load(&record, "test-hand-clock", monotonic_us())
             .unwrap()
             .muted
     };
@@ -1196,7 +1196,7 @@ fn a_frame_or_a_spoken_startup_marks_the_run_heard() {
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
     let record = directory.join("mute.json");
     let muted = || {
-        lamp_controls::mute::MuteRecord::load(&record, "test-hand-clock", monotonic_us())
+        pai_controls::mute::MuteRecord::load(&record, "test-hand-clock", monotonic_us())
             .unwrap()
             .muted
     };
@@ -1239,7 +1239,7 @@ fn an_unreadable_switch_then_the_stop_releases_the_guard() {
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
     let record = directory.join("mute.json");
     let muted = || {
-        lamp_controls::mute::MuteRecord::load(&record, "test-hand-clock", monotonic_us())
+        pai_controls::mute::MuteRecord::load(&record, "test-hand-clock", monotonic_us())
             .unwrap()
             .muted
     };
@@ -1279,7 +1279,7 @@ fn an_unreadable_switch_keeps_the_guard_without_a_quiet_stop() {
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
     let record = directory.join("mute.json");
     let muted = || {
-        lamp_controls::mute::MuteRecord::load(&record, "test-hand-clock", monotonic_us())
+        pai_controls::mute::MuteRecord::load(&record, "test-hand-clock", monotonic_us())
             .unwrap()
             .muted
     };

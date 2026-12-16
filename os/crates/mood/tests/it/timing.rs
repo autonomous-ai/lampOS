@@ -1,10 +1,10 @@
 //! Manual host measurements, not lamp or acoustic latency qualification.
-use lamp_bus::Bus;
-use lamp_mood::{
+use pai_bus::Bus;
+use pai_mood::{
     engine::{Engine, Event, EventKind},
     runtime::{Clock, SystemClock},
 };
-use lamp_msgs::{
+use pai_msgs::{
     AttentionTarget, ClockStamp, ControlGesture, ControlIntent, ControlSource, ControlsState,
     Gesture, HoldTier, MoodState, NameHeard,
 };

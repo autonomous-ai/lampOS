@@ -13,8 +13,8 @@
 //! "spoken". Natively the stand-in is heard, so it speaks until Phonon serves. Phonon given up (the container
 //! leaves `phonon.failed` beside the socket), or, once it has served, refusing or failing before its first sound:
 //! the stand-in speaks as it always did (the host's engine, else a silent wait as long as the line).
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{
     Audio,
     phonon::{Head, SAMPLE_RATE, head, request},
 };
@@ -31,7 +31,7 @@ use std::{
 
 /// The socket of `lamp-phonon`: set, Phonon is the stand-in's voice when it is up.
 pub const SOCKET_ENVIRONMENT: &str = "LAMP_SIM_PHONON_SOCKET";
-/// The voice's name (one of `lamp_msgs::phonon::VOICES`); anything else, or none: the first, Freya.
+/// The voice's name (one of `pai_msgs::phonon::VOICES`); anything else, or none: the first, Freya.
 pub const VOICE_ENVIRONMENT: &str = "LAMP_SIM_PHONON_VOICE";
 /// Why a line is not said while the voice is still on its way.
 pub const NOT_READY: &str = "not ready: downloading the voice";
@@ -58,8 +58,8 @@ fn chosen(
         return started;
     };
     let voice = voice
-        .and_then(|name| lamp_msgs::phonon::voice(&name))
-        .unwrap_or(lamp_msgs::phonon::VOICES[0])
+        .and_then(|name| pai_msgs::phonon::voice(&name))
+        .unwrap_or(pai_msgs::phonon::VOICES[0])
         .name;
     Some((socket.into(), voice))
 }
@@ -230,7 +230,7 @@ impl Phonon {
                 .out
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let _ = out.publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &payload);
+            let _ = out.publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &payload);
         }
         *deadline += Duration::from_millis(10);
         !cancelled.load(Ordering::SeqCst)
@@ -240,7 +240,7 @@ impl Phonon {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::phonon::{END, FAIL, frame};
+    use pai_msgs::phonon::{END, FAIL, frame};
     use std::os::unix::net::UnixListener;
 
     fn scratch(name: &str) -> (PathBuf, Bus) {

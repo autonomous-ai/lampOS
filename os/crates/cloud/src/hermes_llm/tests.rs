@@ -483,7 +483,7 @@ const LIMIT: &str = r#"{"error":{"code":"usage_limit","message":"day used"}}"#;
 /// never refuses for it, so the owner's own agent tasks go on.
 #[tokio::test]
 async fn the_meter_keeps_the_day_used_and_every_chat_still_goes() {
-    use lamp_skills::relay_share::{self, Reading};
+    use pai_skills::relay_share::{self, Reading};
     let dir = tempfile::tempdir().unwrap();
     let base = metered_relay(vec![
         (200, Some("0.412"), "text/event-stream", STREAMED),
@@ -556,7 +556,7 @@ async fn without_the_meter_nothing_is_kept() {
 /// the header absent it is let through.
 #[tokio::test]
 async fn the_relays_day_used_through_the_meter_holds_a_skills_run_to_the_voices_share() {
-    use lamp_skills::{relay_share, task};
+    use pai_skills::{relay_share, task};
     let dir = tempfile::tempdir().unwrap();
     let cloud = dir.path().join("cloud");
     let state = dir.path().join("skills");
@@ -770,7 +770,7 @@ async fn an_own_model_takes_the_agents_chat_and_a_removed_one_gives_it_back() {
     let listed: Value = serde_json::from_slice(&listed).unwrap();
     assert_eq!(listed["data"][0]["id"], MODEL);
     assert!(
-        lamp_skills::relay_share::read(meter.path()).is_none(),
+        pai_skills::relay_share::read(meter.path()).is_none(),
         "the person's own spend is not the relay's day"
     );
     assert!(relayed.try_recv().is_err(), "the relay was never asked");
@@ -898,7 +898,7 @@ fn the_route_is_the_voices_model_and_only_with_its_tool_check() {
 /// Nov), and an empty one fails too, so it is one newline.
 #[test]
 fn the_unit_hands_in_only_the_model_keys_each_with_a_blank_fallback() {
-    assert_eq!(OWN_FOLDER, lamp_setup::keys::FOLDER);
+    assert_eq!(OWN_FOLDER, pai_setup::keys::FOLDER);
     let unit = include_str!("../../../../deploy/product/lamp-cloud.service");
     let lines: Vec<&str> = unit.lines().collect();
     let mut loaded = Vec::new();

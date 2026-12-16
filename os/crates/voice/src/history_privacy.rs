@@ -4,12 +4,12 @@
 //! is closed. Both queues wait, and a turn said just before it closed goes
 //! only once it is open again.
 //!
-//! Open only on a valid `voice/privacy` lease (`lamp_msgs::MicrophonePrivacy`,
+//! Open only on a valid `voice/privacy` lease (`pai_msgs::MicrophonePrivacy`,
 //! the voice's own, renewed every 10 ms while the switch is open) that
 //! permits, until its own `expires_at_us` and never past
-//! [`lamp_msgs::MICROPHONE_PRIVACY_FRESH_US`] after it came.
+//! [`pai_msgs::MICROPHONE_PRIVACY_FRESH_US`] after it came.
 //! A closed or stale lease, none, or no bus: closed.
-use lamp_msgs::{MICROPHONE_PRIVACY_FRESH_US, MicrophonePrivacy};
+use pai_msgs::{MICROPHONE_PRIVACY_FRESH_US, MicrophonePrivacy};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,7 +22,7 @@ const SUBSCRIBER: &str = "history_privacy";
 
 /// Whether the switch is open now.
 pub fn open() -> bool {
-    lamp_ipc::monotonic_us() < OPEN_UNTIL_US.load(Ordering::Relaxed)
+    pai_ipc::monotonic_us() < OPEN_UNTIL_US.load(Ordering::Relaxed)
 }
 
 /// `lease`, come at `now_us`: open when valid and permitting, until its
@@ -76,7 +76,7 @@ pub fn start(root: &Path) {
 }
 
 fn read(root: &Path) -> std::io::Result<()> {
-    let bus = lamp_bus::Bus::new(root)?;
+    let bus = pai_bus::Bus::new(root)?;
     let mut leases = bus.subscribe_typed(
         MicrophonePrivacy::TOPIC,
         SUBSCRIBER,
@@ -87,7 +87,7 @@ fn read(root: &Path) -> std::io::Result<()> {
         if let Some(message) = leases.recv(Duration::from_millis(100))?
             && let Ok(lease) = message.parse::<MicrophonePrivacy>()
         {
-            saw(&lease, lamp_ipc::monotonic_us());
+            saw(&lease, pai_ipc::monotonic_us());
         }
         let _ = leases.notices();
     }
@@ -96,7 +96,7 @@ fn read(root: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::ClockStamp;
+    use pai_msgs::ClockStamp;
 
     fn lease(at_us: u64, permitted: bool) -> MicrophonePrivacy {
         MicrophonePrivacy {

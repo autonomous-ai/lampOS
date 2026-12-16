@@ -45,7 +45,7 @@ To see it in 3D, run it from a checkout:
 
 ```sh
 cd os
-cargo build -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills   # lamp-skills: without it skill push is refused
+cargo build -p pai-sim -p pai-body -p pai-control -p pai-skills   # lamp-skills: without it skill push is refused
 cd sdk/js && npm install
 node examples/twin/virtual-lamp.js --lamp-sim ../../target/debug/lamp-sim
 ```

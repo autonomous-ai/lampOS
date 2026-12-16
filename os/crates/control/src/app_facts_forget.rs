@@ -42,7 +42,7 @@ fn read(state: &Path) -> BTreeSet<String> {
         .map(|names| {
             names
                 .into_iter()
-                .filter(|name| lamp_skills::app_package::app_name_ok(name))
+                .filter(|name| pai_skills::app_package::app_name_ok(name))
                 .collect()
         })
         .unwrap_or_default()
@@ -88,7 +88,7 @@ fn unmark(state: &Path, name: &str) {
 
 /// Memory's line for app `name`'s facts.
 pub fn line(name: &str) -> Value {
-    json!({"op": lamp_msgs::app_fact::FORGET_OP, "source": format!("app:{name}")})
+    json!({"op": pai_msgs::app_fact::FORGET_OP, "source": format!("app:{name}")})
 }
 
 /// Asks memory on `socket` to forget app `name`'s facts: how many went.

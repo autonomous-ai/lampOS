@@ -1,5 +1,5 @@
 use futures_util::{SinkExt, StreamExt};
-use lamp_memory_bench::{
+use pai_memory_bench::{
     audio, hash,
     live_speech::{Config, Services, Speech},
     model::{Call, Client, Prices, Provider},
@@ -534,7 +534,7 @@ fn a_later_final_cannot_hide_an_unresolved_earlier_interval() {
     server.finish();
 }
 fn cache_inputs(temp: &Temp) -> (PathBuf, PathBuf) {
-    use lamp_memory_bench::{protocol::*, speech::Audio};
+    use pai_memory_bench::{protocol::*, speech::Audio};
     let events = temp.0.join("events.jsonl");
     let audio_dir = temp.0.join("audio");
     fs::create_dir(&audio_dir).unwrap();
@@ -579,9 +579,9 @@ fn cache_inputs(temp: &Temp) -> (PathBuf, PathBuf) {
 fn cache(temp: &Temp) -> (PathBuf, PathBuf, String) {
     let (events, audio) = cache_inputs(temp);
     let mut server = Server::new(Scenario::normal());
-    let mut worker = lamp_memory_bench::model_worker::Worker::start(client(&server, temp)).unwrap();
+    let mut worker = pai_memory_bench::model_worker::Worker::start(client(&server, temp)).unwrap();
     let output = temp.0.join("cache");
-    let summary = lamp_memory_bench::speech_cache::create(
+    let summary = pai_memory_bench::speech_cache::create(
         &events,
         &audio,
         &temp.artifacts(),
@@ -606,14 +606,14 @@ fn cache(temp: &Temp) -> (PathBuf, PathBuf, String) {
 fn verified_cache_transcribes_identical_audio_once_and_reopens_without_calls() {
     let temp = Temp::new();
     let (events, output, pin) = cache(&temp);
-    let observed = lamp_memory_bench::speech_cache::load(&output, &events, &pin, false).unwrap();
+    let observed = pai_memory_bench::speech_cache::load(&output, &events, &pin, false).unwrap();
     assert_eq!(observed.len(), 2);
     assert!(
         observed
             .iter()
             .all(|e| e.heard == "heard words" && e.stt_confidence == Some(0.9))
     );
-    assert!(lamp_memory_bench::speech_cache::load(&output, &events, &pin, true).is_err());
+    assert!(pai_memory_bench::speech_cache::load(&output, &events, &pin, true).is_err());
 }
 #[test]
 fn cache_reopen_checks_real_audio_request_response_and_receipt_bytes() {
@@ -632,7 +632,7 @@ fn cache_reopen_checks_real_audio_request_response_and_receipt_bytes() {
         *corrupt.last_mut().unwrap() ^= 1;
         fs::write(&path, corrupt).unwrap();
         assert!(
-            lamp_memory_bench::speech_cache::load(&output, &events, &pin, false).is_err(),
+            pai_memory_bench::speech_cache::load(&output, &events, &pin, false).is_err(),
             "{file}"
         );
         fs::write(path, original).unwrap();
@@ -656,7 +656,7 @@ fn self_consistently_rehashed_text_cannot_replace_the_actual_final_transcript() 
     }
     let bytes = serde_json::to_vec(&manifest).unwrap();
     fs::write(path, &bytes).unwrap();
-    assert!(lamp_memory_bench::speech_cache::load(&output, &events, &hash(&bytes), false).is_err());
+    assert!(pai_memory_bench::speech_cache::load(&output, &events, &hash(&bytes), false).is_err());
 }
 #[test]
 fn cache_cannot_be_relabelled_live_and_partial_caches_are_unusable() {
@@ -668,9 +668,9 @@ fn cache_cannot_be_relabelled_live_and_partial_caches_are_unusable() {
     manifest["fixture"] = json!(false);
     let bytes = serde_json::to_vec(&manifest).unwrap();
     fs::write(&path, &bytes).unwrap();
-    assert!(lamp_memory_bench::speech_cache::load(&output, &events, &hash(&bytes), true).is_err());
+    assert!(pai_memory_bench::speech_cache::load(&output, &events, &hash(&bytes), true).is_err());
     fs::remove_file(path).unwrap();
-    assert!(lamp_memory_bench::speech_cache::load(&output, &events, &pin, false).is_err());
+    assert!(pai_memory_bench::speech_cache::load(&output, &events, &pin, false).is_err());
 }
 #[test]
 fn prepared_audio_mismatch_is_rejected_before_a_model_call() {
@@ -699,9 +699,9 @@ fn prepared_audio_mismatch_is_rejected_before_a_model_call() {
     })
     .unwrap();
     fs::create_dir(temp.artifacts()).unwrap();
-    let mut worker = lamp_memory_bench::model_worker::Worker::start(client).unwrap();
+    let mut worker = pai_memory_bench::model_worker::Worker::start(client).unwrap();
     assert!(
-        lamp_memory_bench::speech_cache::create(
+        pai_memory_bench::speech_cache::create(
             &events,
             &audio,
             &temp.artifacts(),
@@ -726,7 +726,7 @@ fn provenance_whitespace_changes_are_detected_even_when_json_is_equivalent() {
     let path = output.join(hash(&wav(640))).join("provenance.json");
     let parsed: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     fs::write(path, serde_json::to_vec(&parsed).unwrap()).unwrap();
-    assert!(lamp_memory_bench::speech_cache::load(&output, &events, &pin, false).is_err());
+    assert!(pai_memory_bench::speech_cache::load(&output, &events, &pin, false).is_err());
 }
 #[test]
 fn a_self_consistent_cached_duration_overrun_is_ineligible() {
@@ -775,7 +775,7 @@ fn a_self_consistent_cached_duration_overrun_is_ineligible() {
     let manifest_bytes = serde_json::to_vec(&manifest).unwrap();
     fs::write(path, &manifest_bytes).unwrap();
     assert!(
-        lamp_memory_bench::speech_cache::load(&output, &events, &hash(&manifest_bytes), false)
+        pai_memory_bench::speech_cache::load(&output, &events, &hash(&manifest_bytes), false)
             .is_err()
     );
 }

@@ -370,7 +370,7 @@ fn interrupted_put_back_keeps_a_runnable_current_and_finishes_on_restart() {
     assert_eq!(refused_bytes, format!("{}\n", sha(NEW)).as_bytes());
     let completed_files = lamp.files();
 
-    lamp_update::records::write_whole(&pending_path, &pending_bytes, 0o600).unwrap();
+    pai_update::records::write_whole(&pending_path, &pending_bytes, 0o600).unwrap();
     let mut reconstructed_files = completed_files.clone();
     reconstructed_files.insert(
         "var/lib/lampos-update/self.json".into(),
@@ -401,7 +401,7 @@ fn interrupted_put_back_keeps_a_runnable_current_and_finishes_on_restart() {
         without_log(completed_files.clone())
     );
     assert!(lamp.files()[log].starts_with(&completed_files[log]));
-    let told = lamp_update::status::last_in_records(&lamp.records()).unwrap();
+    let told = pai_update::status::last_in_records(&lamp.records()).unwrap();
     assert_eq!(told.outcome, "self-put-back");
     boundary(&lamp, OLD);
     assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);

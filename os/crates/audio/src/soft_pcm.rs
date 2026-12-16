@@ -3,7 +3,7 @@
 //! block of sound it takes to a sink. The speaker worker plays into it exactly as it plays into
 //! ALSA's `PCM` (its ownership, authority, privacy and underrun logic sit above the seam), so a
 //! developer's computer beside a simulator can have the voice's sound on the bus instead of a
-//! sound card (`--speaker-device bus:speaker1`, `lamp_voice::bus_speaker`).
+//! sound card (`--speaker-device bus:speaker1`, `pai_voice::bus_speaker`).
 //!
 //! The queue is [`RENDER_SAMPLES`] times four frames deep, as the speaker negotiates of ALSA. A
 //! write is taken up to the room there is, a full queue is `EAGAIN` (the speaker tries again at
@@ -96,7 +96,7 @@ fn error(func: &'static str, errno: rustix::io::Errno) -> PcmError {
 impl SoftPcm {
     /// A queue on the real clock.
     pub fn real_time(sink: impl FnMut(&[i16]) + Send + 'static) -> Self {
-        Self::with_clock(lamp_ipc::monotonic_us, sink)
+        Self::with_clock(pai_ipc::monotonic_us, sink)
     }
 
     /// A queue on `clock` (monotonic microseconds), for tests and for a caller with its own.

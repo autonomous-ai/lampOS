@@ -1,5 +1,5 @@
-use lamp_expression::{Catalogue, Engine, Input, Output, TICK_US, Trigger};
-use lamp_msgs::{
+use pai_expression::{Catalogue, Engine, Input, Output, TICK_US, Trigger};
+use pai_msgs::{
     BodyOffsets, ClockStamp, ExpressionFace, Face, Faces, JointState, Light, PersonActivity, Room,
     RoomState, Voice, VoiceEvent, VoicePlayout, VoiceProgress, VoiceSound, VoiceTiming,
 };

@@ -5,7 +5,7 @@
 //! that turns many switches on at once can't switch on a journal of heard words.
 use std::{fs, path::Path};
 
-use lamp_voice::second_provider::SHORT_LINE_TEXT_ENVIRONMENT;
+use pai_voice::second_provider::SHORT_LINE_TEXT_ENVIRONMENT;
 
 /// Every file under `dir`, with its text, skipping what is not text.
 fn texts(dir: &Path, out: &mut Vec<(String, String)>) {

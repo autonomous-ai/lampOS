@@ -22,7 +22,7 @@
 //! that for the memory, and a turn in a request a service read answered in
 //! is given that placeholder here too.
 //!
-//! **The id** is `lamp_msgs::history_turn_id`, `<epoch>.<scope>:<exchange
+//! **The id** is `pai_msgs::history_turn_id`, `<epoch>.<scope>:<exchange
 //! id>`, the one maker of it, which the memory's forget answers use too: the
 //! Days store's epoch (made with the store, made anew when it is wiped whole
 //! or reset), the memory scope and the exchange's id in it. A wiped or reset
@@ -80,7 +80,7 @@
 //! has not reached the account, no turn it could reach is sent
 //! ([`crate::history_forget::holds`]); a turn a forget covered that was
 //! already on the wire is deleted after its POST answers.
-use lamp_msgs::{MEMORY_HISTORY_EPOCH_OP, history_turn_id, is_history_epoch};
+use pai_msgs::{MEMORY_HISTORY_EPOCH_OP, history_turn_id, is_history_epoch};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
@@ -133,7 +133,7 @@ pub fn on_from(value: Option<&str>) -> bool {
 /// A memory scope a forget can reach on the account: a known person's
 /// `p-` id, or the room's.
 fn reachable(scope: &str) -> bool {
-    scope == ROOM_SCOPE || lamp_msgs::known::is_person_id(scope)
+    scope == ROOM_SCOPE || pai_msgs::known::is_person_id(scope)
 }
 
 /// One turn as the store takes it.

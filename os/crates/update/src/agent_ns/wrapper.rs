@@ -82,7 +82,7 @@ pub const HOMES: &str = "/var/lib/lampos-agents";
 /// ([`hermes_install::RUNS`]).
 pub const RUNS: &str = hermes_install::RUNS;
 /// The variable the engine gets the run's token in: the one a skill's run
-/// already reads (`lamp_tasks::skill_task::TOKEN_ENV`).
+/// already reads (`pai_tasks::skill_task::TOKEN_ENV`).
 pub const TOKEN_ENV: &str = "LAMP_CONTROL_TOKEN";
 /// The longest engine name.
 pub const ENGINE_MAX: usize = 32;
@@ -182,7 +182,7 @@ pub fn wrapper_text(engine: &str) -> Result<String, String> {
 
 /// The line after `#!/bin/sh` of every one run path wrapper
 /// ([`one_path_text`]), [`MARK`] in it, naming no agent: what lamp-tasks
-/// looks for (`lamp_tasks::skill_task::ONE_PATH_MARK`) before a run goes
+/// looks for (`pai_tasks::skill_task::ONE_PATH_MARK`) before a run goes
 /// to the lamp's default agent.
 pub const ONE_PATH_MARK: &str =
     "# lampOS: an agent on the lamp, by the one run path (#6510, #6685). Written by lamp-update.\n";
@@ -287,7 +287,7 @@ pub const ONE_PATH_RUN_LINE: &str = "# The run path, the same for every agent:\n
 /// arguments and starts it with `agent_start`, the same `unshare` as every
 /// other start. Anything else ends it before the agent runs. The same lines
 /// for every agent; lamp-tasks looks for them
-/// (`lamp_tasks::skill_task::TASK_ENTRY_LINES`) before it starts a run so.
+/// (`pai_tasks::skill_task::TASK_ENTRY_LINES`) before it starts a run so.
 macro_rules! task_entry {
     () => {
         r#"# A skill's run lamp-tasks starts with no Harness (#6685): `--lamp-task` alone, in the run's own folder. The agent's data
@@ -323,7 +323,7 @@ pub const TASK_ENTRY: &str = task_entry!();
 /// [`ONE_PATH_EGRESS_GUARD`] then ends a run granted the internet whose
 /// agent took no such home. lamp-tasks makes both only for a run granted
 /// `net`, and only once it finds these lines
-/// (`lamp_tasks::skill_task::ONE_PATH_EGRESS_LINES`).
+/// (`pai_tasks::skill_task::ONE_PATH_EGRESS_LINES`).
 macro_rules! egress_lines {
     () => {
         r#"# A skill's run granted the internet (#7200): lamp-tasks makes its egress socket /run/lampos-tasks/egress/skill-<run-id>.sock
@@ -352,14 +352,14 @@ pub const ONE_PATH_EGRESS_LINES: &str = egress_lines!();
 /// variables, so the run's keys file is found by its run id, as its token
 /// file and way out are. lamp-tasks writes it in the run's own folder,
 /// `<lamp-tasks' work folder>/lamp/make-<run-id>/.run-env`
-/// (`lamp_tasks::skill_keys::ENV_FILE`, 0400, `export NAME='value'` a line,
+/// (`pai_tasks::skill_keys::ENV_FILE`, 0400, `export NAME='value'` a line,
 /// each value one quoted shell word). Only in a run, and only when there:
 /// a file (never a link, in a folder that is no link) is read once, then
 /// deleted whatever came of the read, before the agent's data or
 /// namespace runs, so the keys are in the agent's environment alone, never
 /// an argument, a log line or a file the agent can read; one not read ends
 /// the run. lamp-tasks gives a run its keys on the one run path only once
-/// it finds these lines (`lamp_tasks::skill_task::ONE_PATH_KEY_LINES`), and
+/// it finds these lines (`pai_tasks::skill_task::ONE_PATH_KEY_LINES`), and
 /// removes the folder when the run ends, however it ends.
 macro_rules! key_lines {
     () => {
@@ -450,7 +450,7 @@ agent_start() {
 
 /// The line that begins an agent's `agent_task` in its data block
 /// ([`Agent::task`]), only when it has one: what lamp-tasks looks for
-/// (`lamp_tasks::skill_task::AGENT_TASK_LINE`) before it starts a skill's
+/// (`pai_tasks::skill_task::AGENT_TASK_LINE`) before it starts a skill's
 /// run with no Harness.
 pub const AGENT_TASK_LINE: &str = "agent_task() {\n";
 

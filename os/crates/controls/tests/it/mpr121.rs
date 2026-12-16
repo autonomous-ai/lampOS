@@ -1,4 +1,4 @@
-use lamp_controls::mpr121::{AutoConfig, CONFIG_PARTS, Config, Device, Error, RegisterIo};
+use pai_controls::mpr121::{AutoConfig, CONFIG_PARTS, Config, Device, Error, RegisterIo};
 use serde_json::{Value, json};
 use std::{cell::RefCell, io, rc::Rc};
 
@@ -232,7 +232,7 @@ fn unknown_fields_at_every_configuration_layer_are_read_past_and_named() {
             .unwrap()
             .insert("typo".into(), json!(1));
         let bytes = serde_json::to_vec(&value).unwrap();
-        let (read, line) = lamp_controls::forward::read::<Config>(file, &bytes).unwrap();
+        let (read, line) = pai_controls::forward::read::<Config>(file, &bytes).unwrap();
         assert_eq!(read, ours, "{pointer}");
         assert!(
             line.unwrap().ends_with(&format!("ignored: {named}")),
@@ -242,7 +242,7 @@ fn unknown_fields_at_every_configuration_layer_are_read_past_and_named() {
     let mut value: Value = serde_json::from_str(PROFILE).unwrap();
     value["profile"]["autoconfig"] = json!({"mode":"disabled","target":180});
     let bytes = serde_json::to_vec(&value).unwrap();
-    let (read, line) = lamp_controls::forward::read::<Config>(file, &bytes).unwrap();
+    let (read, line) = pai_controls::forward::read::<Config>(file, &bytes).unwrap();
     assert_eq!(read.profile.autoconfig, AutoConfig::Disabled {});
     assert!(
         line.unwrap()
@@ -251,7 +251,7 @@ fn unknown_fields_at_every_configuration_layer_are_read_past_and_named() {
     // A mode it doesn't know is a known field's bad value: refused.
     value["profile"]["autoconfig"] = json!({"mode":"adaptive"});
     let bytes = serde_json::to_vec(&value).unwrap();
-    assert!(lamp_controls::forward::read::<Config>(file, &bytes).is_err());
+    assert!(pai_controls::forward::read::<Config>(file, &bytes).is_err());
 }
 
 #[test]
@@ -1094,7 +1094,7 @@ fn io_error_display_does_not_copy_arbitrary_transport_text() {
 fn linux_open_checks_configuration_before_opening_device() {
     let mut config = config();
     config.address = 0;
-    let error = lamp_controls::mpr121::LinuxIo::open(&config).err().unwrap();
+    let error = pai_controls::mpr121::LinuxIo::open(&config).err().unwrap();
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
 }
 

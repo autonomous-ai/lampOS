@@ -66,7 +66,7 @@ fn one_did_for_each_kind_of_outward_thing_and_none_for_the_rest() {
 
 #[test]
 fn every_outward_action_is_told_not_only_say_light_and_move() {
-    use lamp_msgs::DidWhat::*;
+    use pai_msgs::DidWhat::*;
     assert_eq!(kinds(&[Call::Cue]), vec![Spoke]);
     assert_eq!(
         kinds(&[Call::Sound {
@@ -154,7 +154,7 @@ fn a_say_the_voice_did_not_play_is_not_told_as_spoken() {
 /// read back whole.
 #[test]
 fn a_did_is_told_in_under_a_millisecond_and_arrives_whole() {
-    use lamp_bus::Bus;
+    use pai_bus::Bus;
     let dir = std::env::temp_dir().join(format!("sd{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -174,8 +174,7 @@ fn a_did_is_told_in_under_a_millisecond_and_arrives_whole() {
     let mut slowest = std::time::Duration::ZERO;
     for _ in 0..1_000 {
         let started = std::time::Instant::now();
-        out.publish_json(lamp_ipc::monotonic_us(), &made[0])
-            .unwrap();
+        out.publish_json(pai_ipc::monotonic_us(), &made[0]).unwrap();
         slowest = slowest.max(started.elapsed());
     }
     eprintln!("lamp/did publish: slowest {slowest:?} over 1,000");

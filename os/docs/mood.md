@@ -138,7 +138,7 @@ publisher's `session_id`, `awake`, `energy`, `warmth`, `asleep`, optional
 lamp, from `humans/familiar`, held only for that message's five-second lease and
 dropped when the eyes say nobody remembered (no name), and optional `breath` (#1670): the lamp's
 one breath, its `phase` from 0 to 1 at the stamp and its `pace` from 0.7 to
-1.25 (`lamp_msgs::mood_pace` of awake, energy and asleep). Mood begins it at
+1.25 (`pai_msgs::mood_pace` of awake, energy and asleep). Mood begins it at
 the plain breath's phase on the boot clock (5.2 s, `MOOD_BREATH_US`) and
 moves it on at the pace whenever its time moves, so it never jumps; a reader
 moves it on from the stamp to its own now at that pace
@@ -459,7 +459,7 @@ against the plain breath instead of Mood's fails both cases.
 `lamp-voice ring: the ring breathes with Mood: pace 0.81` and Expression
 `lamp-expression: Mood's liveliness -0.31`. Each is said first on the first
 fresh state, then on a change of 0.05 or more, at most once a minute
-(`lamp_msgs::MoodTaken`; `ring_mood.rs` `taken_line`, Expression's
+(`pai_msgs::MoodTaken`; `ring_mood.rs` `taken_line`, Expression's
 `runtime::liveliness_line`). A number only. With Mood off there's no fresh
 state, so a lamp's journal is as before. With Mood gone and back, its first
 state is said again once the minute since the last line has passed, even at

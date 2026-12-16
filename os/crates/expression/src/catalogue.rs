@@ -1,5 +1,5 @@
 use crate::{Alive, Error};
-use lamp_msgs::{BodyOffsets, EXPRESSION_MAX_FUTURE_US, EXPRESSION_MAX_OFFSET_RAD, Voice};
+use pai_msgs::{BodyOffsets, EXPRESSION_MAX_FUTURE_US, EXPRESSION_MAX_OFFSET_RAD, Voice};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 

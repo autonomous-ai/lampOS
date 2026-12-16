@@ -1,8 +1,8 @@
-use lamp_turn_owner::{
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, Permission,
     TurnOwner,
 };
-use lamp_voice::{
+use pai_voice::{
     fixture_provider::{
         CUE_MAX_BYTES, CueSink, Fixture, FixtureOptions, FixtureProvider, MAX_REPLY_FRAMES,
     },
@@ -680,13 +680,13 @@ fn cue_event_to_peer_receipt_latency_is_reported_with_a_bounded_send_path() {
     let mut elapsed = Vec::new();
     let mut bytes = [0; CUE_MAX_BYTES];
     for turn in 1..=200_u64 {
-        let at = lamp_ipc::monotonic_us();
+        let at = pai_ipc::monotonic_us();
         trace.push(
             json!({"kind":"input_admitted","at_us":at,"turn":turn,"owner":{"generation":turn+1}}),
         );
-        assert_eq!(sink.scan(&trace, lamp_ipc::monotonic_us()), None);
+        assert_eq!(sink.scan(&trace, pai_ipc::monotonic_us()), None);
         let count = peer.recv(&mut bytes).unwrap();
-        let received = lamp_ipc::monotonic_us();
+        let received = pai_ipc::monotonic_us();
         let cue: Value = serde_json::from_slice(&bytes[..count]).unwrap();
         assert_eq!(cue["sequence"], turn);
         assert!(received < cue["expires_us"].as_u64().unwrap());
@@ -787,7 +787,7 @@ fn real_fixture_worker_exchanges_exact_pcm_and_stops_without_devices_or_cloud() 
         &["--fixture", wav.to_str().unwrap(), &hash],
     )
     .unwrap();
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let mut controller = Controller::new(boot(), time(now));
     controller
         .set_microphone_permission(time(now), Permission::Allowed)
@@ -800,7 +800,7 @@ fn real_fixture_worker_exchanges_exact_pcm_and_stops_without_devices_or_cloud() 
         .unwrap();
     let turn = controller.admit(time(now), AdmittedInput::NewTurn).unwrap();
     controller.input_ended(time(now), turn).unwrap();
-    let state = controller.snapshot(time(lamp_ipc::monotonic_us())).unwrap();
+    let state = controller.snapshot(time(pai_ipc::monotonic_us())).unwrap();
     worker
         .channels
         .control

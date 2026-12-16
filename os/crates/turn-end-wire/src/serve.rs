@@ -6,7 +6,7 @@
 //! reported once and ends the worker; the core supervisor decides whether a
 //! fresh process may replace it.
 use crate::frame::{self, PROTOCOL, Response};
-use lamp_ipc::monotonic_us;
+use pai_ipc::monotonic_us;
 use std::{
     io::{self, Read, Write},
     panic::{AssertUnwindSafe, catch_unwind},

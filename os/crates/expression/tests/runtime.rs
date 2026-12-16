@@ -1,6 +1,6 @@
-use lamp_bus::{Bus, Header, Kind, Message};
-use lamp_expression::{Catalogue, runtime};
-use lamp_msgs::{
+use pai_bus::{Bus, Header, Kind, Message};
+use pai_expression::{Catalogue, runtime};
+use pai_msgs::{
     ClockStamp, Diagnostic, ExpressionBody, ExpressionLight, ExpressionState, JointState, Light,
     Voice, VoiceEvent, VoiceTiming,
 };
@@ -129,7 +129,7 @@ fn shadow_mode_has_diagnostics_but_never_an_actuator_request() {
 #[test]
 fn the_heads_topics_are_read_only_with_head_touch() {
     // #711: off unless `serve --head-touch`.
-    use lamp_msgs::{TouchEvent, TouchState};
+    use pai_msgs::{TouchEvent, TouchState};
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
     let service = runtime::Service::new(&bus, Catalogue::builtin(), false, "test").unwrap();
@@ -184,7 +184,7 @@ fn two_expression_processes_cannot_own_one_bus() {
 
 #[test]
 fn expression_does_not_subscribe_to_remarks() {
-    use lamp_msgs::VoiceRemarked;
+    use pai_msgs::VoiceRemarked;
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
     let _service = runtime::Service::new(&bus, Catalogue::builtin(), false, "test").unwrap();
@@ -297,7 +297,7 @@ fn a_saved_light_setting_remains_valid_after_days_without_a_change() {
     item.header.at_unix_ms = 1;
     let input = runtime::input_from_message(&item, 90_000_000_000, 100_000_000, "test", 1).unwrap();
     assert_eq!(input.stamp().at_us, 90_000_000_000);
-    let lamp_expression::Input::Light { value, .. } = input else {
+    let pai_expression::Input::Light { value, .. } = input else {
         panic!("not a setting");
     };
     assert!(!value.on);
@@ -340,7 +340,7 @@ fn a_full_output_record_stops_growing_and_counts_loss() {
     let root = Root::new();
     let path = root.0.join("output.jsonl");
     let recorder = runtime::Recorder::new(&path, 0).unwrap();
-    let mut engine = lamp_expression::Engine::new(Catalogue::builtin(), false, "test").unwrap();
+    let mut engine = pai_expression::Engine::new(Catalogue::builtin(), false, "test").unwrap();
     recorder.record(0, engine.tick(0));
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while recorder.lost.load(Ordering::Relaxed) == 0 {
@@ -361,7 +361,7 @@ fn a_full_output_record_stops_growing_and_counts_loss() {
 /// cancelled" after a colleague's remark.)
 #[test]
 fn a_note_about_one_turn_is_not_a_warning_and_a_fault_or_a_lacking_input_is() {
-    use lamp_msgs::Level;
+    use pai_msgs::Level;
     let state = |enabled: bool, missing: &[&str], warnings: &[&str]| ExpressionState {
         stamp: ClockStamp {
             clock_id: "test".into(),
@@ -448,7 +448,7 @@ fn a_note_about_one_turn_is_not_a_warning_and_a_fault_or_a_lacking_input_is() {
 /// timing, light setting, body lag) still warns when it is missing.
 #[test]
 fn listening_without_person_activity_is_ordinary_and_a_missing_part_still_warns() {
-    use lamp_msgs::Level;
+    use pai_msgs::Level;
     let state = |missing: &[&str]| ExpressionState {
         stamp: ClockStamp {
             clock_id: "test".into(),
@@ -498,9 +498,9 @@ fn listening_without_person_activity_is_ordinary_and_a_missing_part_still_warns(
 
 mod sleep_name {
     use super::*;
-    use lamp_bus::Publisher;
-    use lamp_expression::{Input, Output};
-    use lamp_msgs::{Faces, NameHeard, PersonActivity, Room, RoomState, VoiceProgress};
+    use pai_bus::Publisher;
+    use pai_expression::{Input, Output};
+    use pai_msgs::{Faces, NameHeard, PersonActivity, Room, RoomState, VoiceProgress};
     use std::{
         process::{Child, Command, Stdio},
         time::{Duration, Instant},
@@ -715,14 +715,14 @@ mod sleep_name {
                 head: head.then(|| {
                     (
                         bus.publisher_declared(
-                            lamp_msgs::TouchEvent::TOPIC,
-                            &lamp_msgs::TouchEvent::declaration(),
+                            pai_msgs::TouchEvent::TOPIC,
+                            &pai_msgs::TouchEvent::declaration(),
                             "controls",
                         )
                         .unwrap(),
                         bus.publisher_declared(
-                            lamp_msgs::MicrophonePrivacy::TOPIC,
-                            &lamp_msgs::MicrophonePrivacy::declaration(),
+                            pai_msgs::MicrophonePrivacy::TOPIC,
+                            &pai_msgs::MicrophonePrivacy::declaration(),
                             "voice",
                         )
                         .unwrap(),
@@ -731,8 +731,8 @@ mod sleep_name {
                 mood: mood.map(|(phase, energy)| {
                     (
                         bus.publisher_declared(
-                            lamp_msgs::MoodState::TOPIC,
-                            &lamp_msgs::MoodState::declaration(),
+                            pai_msgs::MoodState::TOPIC,
+                            &pai_msgs::MoodState::declaration(),
                             "mood",
                         )
                         .unwrap(),
@@ -752,7 +752,7 @@ mod sleep_name {
         fn switch(&mut self, closed: bool) {
             let at = self.now_us;
             let (_, privacy) = self.head.as_mut().expect("with the head");
-            let lease = lamp_msgs::MicrophonePrivacy {
+            let lease = pai_msgs::MicrophonePrivacy {
                 stamp: ClockStamp {
                     clock_id: "test".into(),
                     at_us: at,
@@ -786,18 +786,18 @@ mod sleep_name {
                 at_us: at,
                 sequence: at,
             };
-            let tap = lamp_msgs::TouchEvent {
+            let tap = pai_msgs::TouchEvent {
                 stamp,
                 session_id: "controls-one".into(),
                 reader_session_id: "gpio".into(),
                 enabled: true,
-                source: lamp_msgs::TouchSource::Head,
+                source: pai_msgs::TouchSource::Head,
                 name: "head".into(),
                 contact_id: at,
-                gesture: lamp_msgs::TouchGesture::Tap,
-                when_speaking: lamp_msgs::TouchIntent::Attend,
-                when_quiet: lamp_msgs::TouchIntent::Attend,
-                when_asleep: Some(lamp_msgs::TouchIntent::Wake),
+                gesture: pai_msgs::TouchGesture::Tap,
+                when_speaking: pai_msgs::TouchIntent::Attend,
+                when_quiet: pai_msgs::TouchIntent::Attend,
+                when_asleep: Some(pai_msgs::TouchIntent::Wake),
                 began_us: at - 300_000,
                 observed_us: at,
                 released_us: Some(at - 150_000),
@@ -867,7 +867,7 @@ mod sleep_name {
                 )
                 .unwrap();
             if let Some((mood, phase, energy)) = self.mood.as_mut() {
-                let state = lamp_msgs::MoodState {
+                let state = pai_msgs::MoodState {
                     stamp: ClockStamp {
                         clock_id: "test".into(),
                         at_us: self.now_us,
@@ -879,12 +879,12 @@ mod sleep_name {
                     warmth: 0.6,
                     asleep: false,
                     attention: None,
-                    familiarity: lamp_msgs::Familiarity::Unknown,
+                    familiarity: pai_msgs::Familiarity::Unknown,
                     familiar: None,
                     felt: None,
-                    breath: Some(lamp_msgs::MoodBreath {
+                    breath: Some(pai_msgs::MoodBreath {
                         phase: *phase,
-                        pace: lamp_msgs::mood_pace(0.7, *energy, false),
+                        pace: pai_msgs::mood_pace(0.7, *energy, false),
                     }),
                 };
                 mood.publish_json(987_654_321, &state).unwrap();
@@ -978,7 +978,7 @@ mod sleep_name {
 
     #[test]
     fn a_privacy_read_error_refuses_a_tap_until_a_valid_open_lease() {
-        use lamp_msgs::MicrophonePrivacy;
+        use pai_msgs::MicrophonePrivacy;
 
         let mut lamp = SleepingService::with_head(|service| service, true);
         let bus = Bus::new(&lamp._root.0).unwrap();
@@ -1196,10 +1196,10 @@ mod sleep_name {
 }
 
 /// The keeper's end of `lamp/pause`.
-fn keeper(bus: &Bus) -> lamp_bus::Publisher {
+fn keeper(bus: &Bus) -> pai_bus::Publisher {
     bus.publisher_declared(
-        lamp_msgs::Pause::TOPIC,
-        &lamp_msgs::Pause::declaration(),
+        pai_msgs::Pause::TOPIC,
+        &pai_msgs::Pause::declaration(),
         "keeper",
     )
     .unwrap()
@@ -1212,7 +1212,7 @@ fn paused_by_the_keeper_nothing_is_asked_of_the_body_or_the_light_until_resumed(
     let wall = populate(&bus, 10_000_000);
     let mut keeper = keeper(&bus);
     keeper
-        .publish_json(1, &lamp_msgs::Pause { paused: true })
+        .publish_json(1, &pai_msgs::Pause { paused: true })
         .unwrap();
     let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
     let paused = service.step(|| 10_000_000, wall);
@@ -1220,7 +1220,7 @@ fn paused_by_the_keeper_nothing_is_asked_of_the_body_or_the_light_until_resumed(
     assert!(bus.latest(ExpressionBody::TOPIC).unwrap().is_none());
     assert!(bus.latest(ExpressionLight::TOPIC).unwrap().is_none());
     keeper
-        .publish_json(2, &lamp_msgs::Pause { paused: false })
+        .publish_json(2, &pai_msgs::Pause { paused: false })
         .unwrap();
     // The pause is looked at once a second, as the body looks at it.
     std::thread::sleep(std::time::Duration::from_millis(1_100));
@@ -1240,7 +1240,7 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
         let (bus, _) = bus_on_its_own_clocks(&root.0);
         if let Some(paused) = said {
             keeper(&bus)
-                .publish_json(1, &lamp_msgs::Pause { paused })
+                .publish_json(1, &pai_msgs::Pause { paused })
                 .unwrap();
         }
         let mut service = runtime::Service::new(&bus, Catalogue::builtin(), true, "test").unwrap();
@@ -1263,16 +1263,16 @@ fn without_a_pause_said_expression_asks_exactly_as_before() {
 fn a_closed_switch_reads_from_the_last_privacy_lease_said() {
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
-    let latest = || bus.latest(lamp_msgs::MicrophonePrivacy::TOPIC).unwrap();
+    let latest = || bus.latest(pai_msgs::MicrophonePrivacy::TOPIC).unwrap();
     assert!(!runtime::privacy_muted_in(latest()));
     let mut out = bus
         .publisher_declared(
-            lamp_msgs::MicrophonePrivacy::TOPIC,
-            &lamp_msgs::MicrophonePrivacy::declaration(),
+            pai_msgs::MicrophonePrivacy::TOPIC,
+            &pai_msgs::MicrophonePrivacy::declaration(),
             "voice",
         )
         .unwrap();
-    let lease = |sequence, physical_muted: Option<bool>| lamp_msgs::MicrophonePrivacy {
+    let lease = |sequence, physical_muted: Option<bool>| pai_msgs::MicrophonePrivacy {
         stamp: ClockStamp {
             clock_id: "boot".into(),
             at_us: 1_000_000,
@@ -1336,7 +1336,7 @@ fn a_closed_switch_reads_from_the_last_privacy_lease_said() {
 /// Mood's state only: fresh, valid and from `mood`; else neither.
 #[test]
 fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
-    use lamp_msgs::{Familiarity, MOOD_STATE_TTL_US, MoodBreath, MoodState};
+    use pai_msgs::{Familiarity, MOOD_STATE_TTL_US, MoodBreath, MoodState};
     let root = Root::new();
     let bus = Bus::new(&root.0).unwrap();
     let latest = || bus.latest(MoodState::TOPIC).unwrap();
@@ -1358,7 +1358,7 @@ fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
         felt: None,
         breath: Some(MoodBreath {
             phase: 0.5,
-            pace: lamp_msgs::mood_pace(0.85, energy, false),
+            pace: pai_msgs::mood_pace(0.85, energy, false),
         }),
     };
     let mut mood = bus
@@ -1395,7 +1395,7 @@ fn mood_in_reads_only_a_fresh_valid_state_from_mood() {
 /// (the first builder on #1722, 03:54).
 #[test]
 fn the_liveliness_taken_is_said_and_nothing_with_mood_off() {
-    let mut said = lamp_msgs::MoodTaken::default();
+    let mut said = pai_msgs::MoodTaken::default();
     for at in [0, 60_000_000, 600_000_000] {
         assert_eq!(runtime::liveliness_line(&mut said, None, at), None);
     }

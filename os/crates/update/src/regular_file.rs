@@ -1,5 +1,5 @@
 //! A file the updater reads (as root) in a folder another of the lamp's users can write: read through its folder's
-//! handle as one regular file (`lamp_bus::files`), never through a link, never waiting on what is there, and at most
+//! handle as one regular file (`pai_bus::files`), never through a link, never waiting on what is there, and at most
 //! a bound the caller names. The file's own folder is opened from the one above it without following a link.
 use std::ffi::OsStr;
 use std::io;
@@ -21,15 +21,15 @@ pub(crate) fn read(path: &Path, most: u64) -> io::Result<Vec<u8>> {
     };
     let folder = match (folder.parent(), folder.file_name()) {
         (Some(above), Some(last)) if !above.as_os_str().is_empty() => {
-            lamp_bus::files::dir_at(&lamp_bus::files::dir(above)?, last)?
+            pai_bus::files::dir_at(&pai_bus::files::dir(above)?, last)?
         }
-        _ => lamp_bus::files::dir(folder)?,
+        _ => pai_bus::files::dir(folder)?,
     };
     read_in(&folder, name, most)
 }
 
 fn read_in(folder: &std::os::fd::OwnedFd, name: &OsStr, most: u64) -> io::Result<Vec<u8>> {
-    match lamp_bus::files::read_regular_at(folder, name, most) {
+    match pai_bus::files::read_regular_at(folder, name, most) {
         Ok(Some(bytes)) if bytes.len() as u64 > most => Err(io::Error::new(
             io::ErrorKind::FileTooLarge,
             format!("{}: over {most} bytes", name.to_string_lossy()),
@@ -39,7 +39,7 @@ fn read_in(folder: &std::os::fd::OwnedFd, name: &OsStr, most: u64) -> io::Result
         Err(error) => {
             // A link in its place keeps the error its callers already tell apart (`ELOOP`).
             if matches!(
-                lamp_bus::files::kind_at(folder, name),
+                pai_bus::files::kind_at(folder, name),
                 Ok(Some(rustix::fs::FileType::Symlink))
             ) {
                 Err(io::Error::from_raw_os_error(

@@ -42,7 +42,7 @@ pub struct Basic {
     kind: BasicKind,
     owner: String,
     /// The persona's zone: each event is shown with its local day.
-    zone: lamp_memory::store::LocalTime,
+    zone: pai_memory::store::LocalTime,
     path: PathBuf,
     key: Hmac<Sha256>,
     state: History,

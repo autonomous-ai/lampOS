@@ -4,7 +4,7 @@
 //! path, an id, a kind and a size, as [`crate::ImageRef`] says where a
 //! picture is. No bytes and no name go on the bus.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

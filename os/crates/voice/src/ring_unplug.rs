@@ -1,8 +1,8 @@
 //! Unplug's asleep picture uses the existing ring writer and its authority.
 //! A receipt is emitted only after that writer accepted the physical frame.
-use lamp_body::unplug::{Phase, Request, State};
-use lamp_bus::{Bus, Kind, Message, Publisher};
-use lamp_ring::{PIXEL_COUNT, Rgb};
+use pai_body::unplug::{Phase, Request, State};
+use pai_bus::{Bus, Kind, Message, Publisher};
+use pai_ring::{PIXEL_COUNT, Rgb};
 use std::{io, path::Path, time::Duration};
 
 pub const STATE_TOPIC: &str = "ring/unplug_state";
@@ -66,9 +66,9 @@ impl RingUnplug {
         let request = ready_request(&self.bus, at_us)?;
         // An explicit off is never replaced with unplug's warm picture. The
         // worker also checks its current effective light (including kept state).
-        for topic in lamp_msgs::Light::TOPICS {
+        for topic in pai_msgs::Light::TOPICS {
             if let Some(message) = self.bus.latest(topic).ok()? {
-                let light = message.parse::<lamp_msgs::Light>().ok()?;
+                let light = message.parse::<pai_msgs::Light>().ok()?;
                 if light.check().is_err() || !light.on {
                     return None;
                 }
@@ -78,7 +78,7 @@ impl RingUnplug {
             (1.0 - (std::f32::consts::TAU * (at_us % 4_000_000) as f32 / 4_000_000.0).cos()) / 2.0;
         Some(Presentation {
             request,
-            pixels: lamp_ring::asleep::asleep_pixels(breath),
+            pixels: pai_ring::asleep::asleep_pixels(breath),
         })
     }
 
@@ -108,8 +108,8 @@ mod tests {
         ring_worker::{RingLink, Senses, run_with_sink_senses},
         wire::{Control, WorkerEvent},
     };
-    use lamp_ring::{ChannelCeiling, EncodedFrame, FrameSink};
-    use lamp_turn_owner::{
+    use pai_ring::{ChannelCeiling, EncodedFrame, FrameSink};
+    use pai_turn_owner::{
         AdmissionState, AdmittedInput, CaptureState, Controller, MonoTime, OutputKind, Permission,
     };
     use std::sync::{
@@ -194,10 +194,10 @@ mod tests {
         let ring = RingUnplug::on(&fixture.root).unwrap();
         assert!(ring.prepare(1_000_000).is_some());
         fixture.say(
-            lamp_msgs::Light::TOPICS[0],
+            pai_msgs::Light::TOPICS[0],
             "actions",
             1_000_000,
-            serde_json::to_value(lamp_msgs::Light::new(false, "warm", 2).unwrap()).unwrap(),
+            serde_json::to_value(pai_msgs::Light::new(false, "warm", 2).unwrap()).unwrap(),
         );
         assert!(ring.prepare(1_000_000).is_none());
         assert!(!fixture.acknowledged());
@@ -238,7 +238,7 @@ mod tests {
         }
     }
     fn now() -> MonoTime {
-        MonoTime::from_micros(lamp_ipc::monotonic_us())
+        MonoTime::from_micros(pai_ipc::monotonic_us())
     }
 
     // Exercises the actual worker loop and existing guarded sink, including its
@@ -251,13 +251,13 @@ mod tests {
         light_off: bool,
     ) -> (bool, Vec<EncodedFrame>) {
         let fixture = Fixture::new();
-        fixture.ready("ready", "r1", lamp_ipc::monotonic_us());
+        fixture.ready("ready", "r1", pai_ipc::monotonic_us());
         if light_off {
             fixture.say(
-                lamp_msgs::Light::TOPICS[0],
+                pai_msgs::Light::TOPICS[0],
                 "actions",
-                lamp_ipc::monotonic_us(),
-                serde_json::to_value(lamp_msgs::Light::new(false, "warm", 2).unwrap()).unwrap(),
+                pai_ipc::monotonic_us(),
+                serde_json::to_value(pai_msgs::Light::new(false, "warm", 2).unwrap()).unwrap(),
             );
         }
         let boot = crate::process::new_boot().unwrap();
@@ -290,7 +290,7 @@ mod tests {
                 permit,
                 phase: RingPhase::from_snapshot(snapshot).unwrap(),
                 ceiling: 40,
-                requested_at_us: lamp_ipc::monotonic_us(),
+                requested_at_us: pai_ipc::monotonic_us(),
                 level: 0,
                 attending: false,
                 offline: false,
@@ -342,8 +342,8 @@ mod tests {
             assert!(ack);
             let pictures: Vec<_> = (0..=1000)
                 .map(|step| {
-                    lamp_ring::encode(
-                        &lamp_ring::asleep::asleep_pixels(step as f32 / 1000.0),
+                    pai_ring::encode(
+                        &pai_ring::asleep::asleep_pixels(step as f32 / 1000.0),
                         ChannelCeiling::new(40).unwrap(),
                     )
                 })

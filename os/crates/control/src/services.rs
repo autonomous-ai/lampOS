@@ -15,13 +15,13 @@ use std::{
     time::Duration,
 };
 
-/// lamp-services' tools socket (`lamp_services::tools::DIR`, `call.sock`).
+/// lamp-services' tools socket (`pai_services::tools::DIR`, `call.sock`).
 pub const SOCKET: &str = "/run/lampos-services/tools/call.sock";
 /// How long a call may take: a mail box or a web service takes seconds, as
-/// the voice's own wait for the same socket (`lamp_voice::services::DEADLINE`).
+/// the voice's own wait for the same socket (`pai_voice::services::DEADLINE`).
 pub const WAIT: Duration = Duration::from_secs(20);
 /// The longest answer read: lamp-services answers a run in one line under
-/// 7 KiB (`lamp_services::serve::RUN_ANSWER_MOST`), a longer read cut to
+/// 7 KiB (`pai_services::serve::RUN_ANSWER_MOST`), a longer read cut to
 /// fit and marked `cut`, so 1 KiB of this is spare.
 pub const ANSWER_MOST: u64 = 8 * 1024 + 1;
 
@@ -68,7 +68,7 @@ impl Services {
 
     /// `line` for a run minted for a skill's fixed write
     /// (`#6824`): with its run's id beside it
-    /// (`lamp_services::skill_writes::FIXED_WRITE_RUN`), so lamp-services
+    /// (`pai_services::skill_writes::FIXED_WRITE_RUN`), so lamp-services
     /// sends it only as the owner's kept yes has it, once a run.
     pub fn fixed_write(line: &str, run: &str) -> String {
         let mut value: Value = serde_json::from_str(line).unwrap_or_default();
@@ -79,7 +79,7 @@ impl Services {
     /// Attribute the run to a voice request without granting write permission.
     pub fn asked_aloud(line: &str, run: &str) -> String {
         let mut value: Value = serde_json::from_str(line).unwrap_or_default();
-        value[lamp_skills::TASK_ASKED_ALOUD_RUN] = json!(run);
+        value[pai_skills::TASK_ASKED_ALOUD_RUN] = json!(run);
         value.to_string()
     }
 

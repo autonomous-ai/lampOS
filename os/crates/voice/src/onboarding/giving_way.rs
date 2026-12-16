@@ -40,7 +40,7 @@ use super::{
     SIT_GIVE_UP_US, START_QUIET_US, STEP_GIVE_UP_US, Step, TIMED_OUT_QUIET_US, fresh_token,
     near::CLOCK_SLACK_MS, unix_ms,
 };
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use serde_json::json;
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -48,14 +48,14 @@ use std::time::Duration;
 /// The joints that carry the head, as `body/hand` covers them. The base is
 /// one: "take its head, move it a little" turned only the base on lamp-52e6.
 const HEAD: [&str; 3] = ["base_yaw", "head_pitch", "head_roll"];
-/// The body's "a hand moved it" (`lamp_body::HAND_MOVED`, 15 counts), in
+/// The body's "a hand moved it" (`pai_body::HAND_MOVED`, 15 counts), in
 /// radians: `body/joint_states` says 4,096 counts a turn.
-const MOVED_RADIANS: f64 = lamp_body::HAND_MOVED as f64 * std::f64::consts::TAU / 4_096.0;
+const MOVED_RADIANS: f64 = pai_body::HAND_MOVED as f64 * std::f64::consts::TAU / 4_096.0;
 /// How far back the head's goals before a push are kept: the body's second
 /// in a hand (`HAND_STEPS`), well past its few steps of pushing back before
 /// it gives way.
 const BEFORE_MS: u64 = 1_000;
-/// The body's publisher name (`lamp_body::bus_out::SOURCE`, a Linux-only
+/// The body's publisher name (`pai_body::bus_out::SOURCE`, a Linux-only
 /// module): anything else on its topics is not the body.
 const BODY: &str = "body";
 /// A try is given as long as "where you sit" gives a person to act with
@@ -94,7 +94,7 @@ pub(crate) enum Felt {
 }
 
 impl Felt {
-    pub(crate) fn hand(at_ms: u64, source: &str, hand: &lamp_msgs::Hand) -> Self {
+    pub(crate) fn hand(at_ms: u64, source: &str, hand: &pai_msgs::Hand) -> Self {
         // Not pushed, the body says 0 for when the push began.
         if source != BODY || (!hand.pushed && hand.since_us != 0) {
             return Self::Invalid;
@@ -105,7 +105,7 @@ impl Felt {
         }
     }
 
-    pub(crate) fn joints(at_ms: u64, source: &str, joints: &lamp_msgs::JointState) -> Self {
+    pub(crate) fn joints(at_ms: u64, source: &str, joints: &pai_msgs::JointState) -> Self {
         let count = joints.name.len();
         if source != BODY || joints.position.len() != count || joints.commanded.len() != count {
             return Self::Invalid;
@@ -134,8 +134,8 @@ impl Felt {
 
 /// The body's two topics, each drained without waiting.
 pub(crate) struct Feel {
-    joints: lamp_bus::Subscriber,
-    hands: lamp_bus::Subscriber,
+    joints: pai_bus::Subscriber,
+    hands: pai_bus::Subscriber,
     looked_at_us: Option<u64>,
 }
 
@@ -146,11 +146,11 @@ impl Feel {
         if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
-        let bus = lamp_bus::Bus::from_environment().ok()?;
+        let bus = pai_bus::Bus::from_environment().ok()?;
         let subscribe = |topic, kind| bus.subscribe_typed(topic, "onboarding", kind);
         Some(Self {
-            joints: subscribe(lamp_msgs::JointState::TOPIC, lamp_msgs::JointState::TYPE).ok()?,
-            hands: subscribe(lamp_msgs::Hand::TOPIC, lamp_msgs::Hand::TYPE).ok()?,
+            joints: subscribe(pai_msgs::JointState::TOPIC, pai_msgs::JointState::TYPE).ok()?,
+            hands: subscribe(pai_msgs::Hand::TOPIC, pai_msgs::Hand::TYPE).ok()?,
             looked_at_us: None,
         })
     }
@@ -167,8 +167,8 @@ impl Feel {
         }
         self.looked_at_us = Some(now_us);
         let mut felt = Vec::new();
-        let mut drain = |subscriber: &mut lamp_bus::Subscriber,
-                         convert: &dyn Fn(&lamp_bus::Message) -> Felt| {
+        let mut drain = |subscriber: &mut pai_bus::Subscriber,
+                         convert: &dyn Fn(&pai_bus::Message) -> Felt| {
             for _ in 0..32 {
                 let Ok(Some(message)) = subscriber.recv(Duration::ZERO) else {
                     break;
@@ -181,14 +181,14 @@ impl Feel {
         };
         drain(&mut self.joints, &|message| {
             message
-                .parse::<lamp_msgs::JointState>()
+                .parse::<pai_msgs::JointState>()
                 .map_or(Felt::Invalid, |joints| {
                     Felt::joints(message.header.at_unix_ms, &message.header.source, &joints)
                 })
         });
         drain(&mut self.hands, &|message| {
             message
-                .parse::<lamp_msgs::Hand>()
+                .parse::<pai_msgs::Hand>()
                 .map_or(Felt::Invalid, |hand| {
                     Felt::hand(message.header.at_unix_ms, &message.header.source, &hand)
                 })
@@ -354,13 +354,13 @@ impl Onboarding {
         }
     }
 
-    pub(super) fn giving_pending(&self) -> Option<lamp_msgs::OnboardingInvitation> {
+    pub(super) fn giving_pending(&self) -> Option<pai_msgs::OnboardingInvitation> {
         let offer = self.giving.offer.as_ref()?;
-        Some(lamp_msgs::OnboardingInvitation {
+        Some(pai_msgs::OnboardingInvitation {
             invitation: offer.token,
             generation: self.giving.generation,
             attempt: u64::from(offer.attempt),
-            step: lamp_msgs::OnboardingStep::GivingWay,
+            step: pai_msgs::OnboardingStep::GivingWay,
             ready: offer.ready && !offer.claimed && self.storage_idle(),
         })
     }

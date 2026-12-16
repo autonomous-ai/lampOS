@@ -83,8 +83,8 @@ change the network or start a component. An explicitly configured diagnostics
 bus is independent of maintenance and publishes service health only.
 
 ```sh
-cargo build --locked -p lamp-surround
-cargo run --locked -p lamp-surround -- --help
+cargo build --locked -p pai-surround
+cargo run --locked -p pai-surround -- --help
 lamp-surround doctor --config /etc/lampos/surround.json
 lamp-surround plan --config /etc/lampos/surround.json
 lamp-surround serve --config /etc/lampos/surround.json
@@ -95,7 +95,7 @@ that its paths, board dependencies or network owner are installed. `doctor`
 only validates local files/configuration. `plan` prints proposed starts and
 executes none, even with `--enable`. Linux clock identity defaults to the
 kernel boot ID; host fixtures require an explicit `--clock-id`. All owner
-times are `lamp_ipc::monotonic_us()` on that same host and boot, never browser
+times are `pai_ipc::monotonic_us()` on that same host and boot, never browser
 time or a publisher's unrelated origin.
 
 The default HTTP transport is a private Unix socket. A lamp installation
@@ -135,7 +135,7 @@ The operator must read status before repeating it.
 | Supervisor commands | `Probe`, `Update(update::Action)`, `Reset(reset::Action)`, `Configure { operation_id, expected, target }`. The actual types in `src/owner.rs`, `update.rs`, `reset.rs` are the wire specification; unknown fields/variants are refused. |
 | Startup | `startup::Monitor::{plan,bind,observe,snapshot}` consumes explicitly supplied installed facts, requested launch generations and owner receipts. It returns data; it never spawns, signals or kills a process. |
 | Network | `network::NetworkAdapter::{submit,poll}` with attempt/generation/clock correlation; `Unsupported` is the default. The optional manager adapter changes only the explicitly selected device/profile. |
-| Diagnostics | Existing `lamp_msgs::Diagnostic` on `diagnostics`, component `surround`, once a second when `bus_root` is set. This reports Surround and known maintenance state, never substitutes for Voice or physical privacy. |
+| Diagnostics | Existing `pai_msgs::Diagnostic` on `diagnostics`, component `surround`, once a second when `bus_root` is set. This reports Surround and known maintenance state, never substitutes for Voice or physical privacy. |
 
 Sessions expire after 15 minutes, at most four are retained, and login is
 limited to ten attempts a minute. Cookies are HttpOnly/SameSite=Strict and
@@ -364,7 +364,7 @@ from measured execution time.
 First can run the deterministic installation scenarios with one command:
 
 ```sh
-cargo run --locked -p lamp-surround --example update_replay
+cargo run --locked -p pai-surround --example update_replay
 ```
 
 It must report the happy installation, failed-candidate recovery, missing Body
@@ -373,7 +373,7 @@ fixture's action durations are written values, not physical measurements.
 The corresponding local-handler/persistence benchmark is:
 
 ```sh
-cargo run --locked -p lamp-surround --example operator_bench
+cargo run --locked -p pai-surround --example operator_bench
 ```
 
 It reports first and 100 repeated status/admission measurements, including

@@ -1,7 +1,7 @@
 use super::*;
 use crate::privacy::PrivacyState;
-use lamp_bus::Header;
-use lamp_msgs::{ClockStamp, ControlSource, Gesture, HoldTier};
+use pai_bus::Header;
+use pai_msgs::{ClockStamp, ControlSource, Gesture, HoldTier};
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, sync::atomic::AtomicUsize};
 
 const CLOCK: &str = "test-boot";
@@ -1256,7 +1256,7 @@ fn envelope(state_topic: bool, payload: impl serde::Serialize) -> Message {
             } else {
                 Kind::Event
             },
-            enc: lamp_bus::JSON.into(),
+            enc: pai_bus::JSON.into(),
             type_name: Some(
                 if state_topic {
                     ControlsState::TYPE
@@ -1283,8 +1283,8 @@ fn envelope(state_topic: bool, payload: impl serde::Serialize) -> Message {
 const THIS_BOOT: &str = "6a1c2b3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 
 /// A reader at wall time `unix_ms` and monotonic time `monotonic_us`.
-fn read_at(unix_ms: u64, monotonic_us: u64) -> lamp_bus::Now<'static> {
-    lamp_bus::Now {
+fn read_at(unix_ms: u64, monotonic_us: u64) -> pai_bus::Now<'static> {
+    pai_bus::Now {
         unix_ms,
         monotonic_us,
         boot_id: Some(THIS_BOOT),
@@ -1292,7 +1292,7 @@ fn read_at(unix_ms: u64, monotonic_us: u64) -> lamp_bus::Now<'static> {
 }
 
 /// A reader at wall time `unix_ms`, for a header that says no clock.
-fn wall(unix_ms: u64) -> lamp_bus::Now<'static> {
+fn wall(unix_ms: u64) -> pai_bus::Now<'static> {
     read_at(unix_ms, 0)
 }
 
@@ -1349,7 +1349,7 @@ fn envelopes_require_exact_source_type_kind_expiry_and_state_owner() {
         |m| m.header.source = "replay".into(),
         |m| m.header.type_name = None,
         |m| m.header.kind = Kind::Event,
-        |m| m.header.enc = lamp_bus::NONE.into(),
+        |m| m.header.enc = pai_bus::NONE.into(),
         |m| m.header.seq = 0,
         |m| m.header.boot = "fedcba9876543210".into(),
         |m| m.header.boot = "not-a-boot".into(),
@@ -2491,7 +2491,7 @@ fn head_touch_rounds(rounds: usize) -> Vec<u64> {
                 MuteRecord::new(CLOCK).unwrap(),
                 input,
                 Arc::clone(&shared),
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
             )
             .unwrap();
             let (pump_shared, pump_root) = (Arc::clone(&shared), root.clone());
@@ -2508,16 +2508,16 @@ fn head_touch_rounds(rounds: usize) -> Vec<u64> {
                     }
                     thread::sleep(Duration::from_millis(1));
                 }
-                let (state, touch) = test_head_touch(CLOCK, lamp_ipc::monotonic_us() - 40_000);
-                let published = lamp_ipc::monotonic_us();
+                let (state, touch) = test_head_touch(CLOCK, pai_ipc::monotonic_us() - 40_000);
+                let published = pai_ipc::monotonic_us();
                 states
                     .publish_json(published, &state)
                     .map_err(|error| format!("state publication: {error}"))?;
-                let state_sent = lamp_ipc::monotonic_us();
+                let state_sent = pai_ipc::monotonic_us();
                 events
                     .publish_json(published, &touch[0])
                     .map_err(|error| format!("event publication: {error}"))?;
-                let event_sent = lamp_ipc::monotonic_us();
+                let event_sent = pai_ipc::monotonic_us();
                 publish_took = event_sent.saturating_sub(published);
                 let receipt_until = std::time::Instant::now() + Duration::from_secs(2);
                 loop {
@@ -2527,10 +2527,10 @@ fn head_touch_rounds(rounds: usize) -> Vec<u64> {
                         .head_touch_at_us
                         .is_some()
                     {
-                        return Ok(lamp_ipc::monotonic_us() - published);
+                        return Ok(pai_ipc::monotonic_us() - published);
                     }
                     if std::time::Instant::now() >= receipt_until {
-                        let now = lamp_ipc::monotonic_us();
+                        let now = pai_ipc::monotonic_us();
                         return Err(format!(
                             "touch did not arrive; round={round}, state_publish_us={}, event_publish_us={}, state_age_at_publish_us={}, event_age_at_publish_us={}, receipt_wait_us={}, health={:?}",
                             state_sent.saturating_sub(published),
@@ -2555,7 +2555,7 @@ fn head_touch_rounds(rounds: usize) -> Vec<u64> {
             // it is run again, at most `ROUND_TRIES` times, and said. Any other
             // failure fails at once.
             if result.is_err()
-                && publish_took >= lamp_msgs::TOUCH_INPUT_TTL_US / 2
+                && publish_took >= pai_msgs::TOUCH_INPUT_TTL_US / 2
                 && attempt + 1 < ROUND_TRIES
             {
                 eprintln!(
@@ -2617,7 +2617,7 @@ fn disconnected_bus_input_does_not_reopen_or_fail_healthy_voice() {
 #[cfg(target_os = "linux")]
 mod live_bus {
     use super::*;
-    use lamp_bus::Publisher;
+    use pai_bus::Publisher;
     use std::{os::unix::net::UnixDatagram, time::Instant};
 
     fn publish(
@@ -2627,7 +2627,7 @@ mod live_bus {
         event: Option<ControlGesture>,
     ) {
         *sequence += 1;
-        let at_us = lamp_ipc::monotonic_us();
+        let at_us = pai_ipc::monotonic_us();
         let mut value = state(*sequence, at_us, event);
         value.stamp.clock_id = clock_id.into();
         value.session_id = publisher.boot().into();
@@ -2677,7 +2677,7 @@ mod live_bus {
                 "controls",
             )
             .unwrap();
-        let clock_id = lamp_controls::runtime::clock_id(None).unwrap();
+        let clock_id = pai_controls::runtime::clock_id(None).unwrap();
         let (sender, _input) = mpsc::sync_channel(QUEUE_CAPACITY);
         let shared = Shared::default();
         let mut sequence = 0;
@@ -2700,7 +2700,7 @@ mod live_bus {
 
         publisher
             .publish_json(
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
                 &serde_json::json!({"not": "a state"}),
             )
             .unwrap();
@@ -2724,7 +2724,7 @@ mod live_bus {
             bus_root: Some(bus_root.clone()),
             head_touch: false,
         };
-        let clock_id = lamp_controls::runtime::clock_id(None).unwrap();
+        let clock_id = pai_controls::runtime::clock_id(None).unwrap();
         let mut owner = HandControls::restore(&options).unwrap().unwrap();
         assert!(directory.file().is_file());
         assert!(!owner.muted());
@@ -2744,7 +2744,7 @@ mod live_bus {
         wait_for(&mut owner, |_, health| health.received >= 1);
         assert_eq!(owner.health().rejected, 0);
 
-        let stop = gesture(ControlIntent::Stop, 1, lamp_ipc::monotonic_us());
+        let stop = gesture(ControlIntent::Stop, 1, pai_ipc::monotonic_us());
         publish(&mut first, &clock_id, &mut sequence, Some(stop.clone()));
         let stopped = wait_for(&mut owner, |observation, _| observation.stop);
         assert_eq!(stopped.acquired_at_us, Some(stop.released_us));
@@ -2772,14 +2772,14 @@ mod live_bus {
             &mut replacement,
             &clock_id,
             &mut sequence,
-            Some(gesture(ControlIntent::Stop, 1, lamp_ipc::monotonic_us())),
+            Some(gesture(ControlIntent::Stop, 1, pai_ipc::monotonic_us())),
         );
         wait_for(&mut owner, |observation, _| observation.stop);
 
         // A delayed datagram from the old valid publisher uses a fresh payload
         // here so rejection proves the session fence, not simply stale age.
         let mut old_state: ControlsState = old_message.parse().unwrap();
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         old_state.stamp.at_us = now_us;
         old_state.stamp.sequence += 1;
         let mut late_stop = gesture(ControlIntent::Stop, 2, now_us);
@@ -2815,7 +2815,7 @@ mod live_bus {
             Some(gesture(
                 ControlIntent::SoftwareMute,
                 2,
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
             )),
         );
         wait_for(&mut owner, |observation, _| observation.muted);
@@ -2829,7 +2829,7 @@ mod live_bus {
         }
         assert!(!owner.quiescent().unwrap());
         assert!(
-            MuteRecord::load(&directory.file(), &clock_id, lamp_ipc::monotonic_us())
+            MuteRecord::load(&directory.file(), &clock_id, pai_ipc::monotonic_us())
                 .unwrap()
                 .muted
         );
@@ -3789,7 +3789,7 @@ fn the_late_window_returns_only_a_sleep_hold() {
         let _ = head.run(START + 4_900_000, false);
         let next = head.run(START + 4_910_000, false);
         let (at, state, _) = &next[0];
-        let mut receiver = lamp_controls::touch_receiver::TouchReceiver::new(CLOCK).unwrap();
+        let mut receiver = pai_controls::touch_receiver::TouchReceiver::new(CLOCK).unwrap();
         receiver.allow_late_sleep(window(0, START + 500_000, START + 4_900_000));
         receiver
             .observe(*at, state)
@@ -3798,7 +3798,7 @@ fn the_late_window_returns_only_a_sleep_hold() {
             .map(|event| event.gesture)
             .collect::<Vec<_>>()
     };
-    assert_eq!(late(START + 3_700_000), [lamp_msgs::TouchGesture::Hold]);
+    assert_eq!(late(START + 3_700_000), [pai_msgs::TouchGesture::Hold]);
     assert!(
         late(START + 650_000).is_empty(),
         "a tap and its touch: none"
@@ -4246,8 +4246,8 @@ fn heartbeats(
 }
 
 /// The privacy switch as Controls reads it at `at_us`, closed or open.
-fn switch(at_us: u64, closed: bool) -> lamp_msgs::PrivacySwitch {
-    lamp_msgs::PrivacySwitch {
+fn switch(at_us: u64, closed: bool) -> pai_msgs::PrivacySwitch {
+    pai_msgs::PrivacySwitch {
         stamp: ClockStamp {
             clock_id: CLOCK.into(),
             at_us,
@@ -4506,25 +4506,25 @@ fn a_buttons_hold_sleeps_after_the_sleep_line_and_never_mutes() {
     assert!(!pressed.poll_at(7_000_000).unwrap().muted, "cancelled");
 }
 
-/// Controls' own button recognizer (`lamp_controls::engine`, the legacy
+/// Controls' own button recognizer (`pai_controls::engine`, the legacy
 /// protocol the touch runtime publishes for the primary button), stepped
 /// every 50 ms with the button pressed or not, `LAMP_SHUTDOWN=on` as in the
 /// product: the `controls/state` it would publish at each step (#9036).
 struct TestButton {
-    engine: lamp_controls::engine::Engine,
+    engine: pai_controls::engine::Engine,
     next_us: u64,
     sequence: u64,
 }
 
 impl TestButton {
     fn new(from_us: u64) -> Self {
-        let config = lamp_controls::engine::Config {
+        let config = pai_controls::engine::Config {
             enabled: true,
             buttons: vec!["primary".into()],
             head_pads: vec![],
             base_selected_mask: None,
         };
-        let mut engine = lamp_controls::engine::Engine::new(config, CLOCK, SESSION).unwrap();
+        let mut engine = pai_controls::engine::Engine::new(config, CLOCK, SESSION).unwrap();
         engine.set_shutdown(true);
         Self {
             engine,
@@ -4538,14 +4538,14 @@ impl TestButton {
         while self.next_us <= until_us {
             let at = self.next_us;
             self.sequence += 1;
-            let observation = lamp_controls::input::Observation {
+            let observation = pai_controls::input::Observation {
                 stamp: ClockStamp {
                     clock_id: CLOCK.into(),
                     at_us: at,
                     sequence: self.sequence,
                 },
                 session_id: "reader".into(),
-                buttons: vec![lamp_controls::input::Level {
+                buttons: vec![pai_controls::input::Level {
                     name: "primary".into(),
                     active: pressed,
                 }],

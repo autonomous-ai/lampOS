@@ -254,7 +254,7 @@ pub fn read_back(
     if !on() {
         return ReadBackKept::Off;
     }
-    if !lamp_msgs::known::is_person_id(person) {
+    if !pai_msgs::known::is_person_id(person) {
         eprintln!(
             "lamp-voice: a skill run's write read back to no known person: its run is not named (LAMP_SERVICE_RECORDS_AGENT)"
         );
@@ -608,7 +608,7 @@ fn start_puller() {
                         }
                         let Some(told) = crate::tools::exchange(
                             &socket,
-                            &json!({"op": "call", "name": lamp_services::run_calls::CALL,
+                            &json!({"op": "call", "name": pai_services::run_calls::CALL,
                                 "args": {"after": after()}}),
                             PULL_DEADLINE,
                         ) else {

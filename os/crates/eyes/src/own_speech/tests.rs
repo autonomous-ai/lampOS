@@ -1,7 +1,7 @@
 use super::*;
 use crate::mesh::Heard;
 use crate::speaking::Mouths;
-use lamp_msgs::SpeakingState;
+use pai_msgs::SpeakingState;
 
 /// A model for tests: a window more than half of whose samples are loud is
 /// sure speech, any other sure silence.
@@ -1132,8 +1132,8 @@ fn the_camera_closing_empties_the_reads_ring_and_keeps_it_empty_until_it_opens()
         (sound.len(), sound.oldest_us())
     };
     // Stamped ahead of the clock, so the crop thread's 2 s by age keeps them.
-    let t0_us = lamp_ipc::monotonic_us() + 1_000_000;
-    let now_us = lamp_ipc::monotonic_us();
+    let t0_us = pai_ipc::monotonic_us() + 1_000_000;
+    let now_us = pai_ipc::monotonic_us();
     shared.looked(now_us);
     // Looks made, but the camera not yet open: nothing.
     take_blocks(&mut feed, &mut mfcc, &shared, t0_us, 0..25, now_us);

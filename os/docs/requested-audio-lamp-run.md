@@ -5,14 +5,14 @@ route. It records no lamp result yet. Run in an authorized device slot after
 the exact candidate's host and ARM64 gates pass. Use the existing services and
 speaker owner; no extra player, device-side renderer, volume boost or motor
 test is part of this check. See [requested audio](requested-audio.md) and the
-[source example](../examples/relaxing-music/README.md).
+[source example](../../examples/relaxing-music/README.md).
 
 **Prepare on the build host, from the `lampOS` root at that revision:**
 
 ```sh
-cargo test -p lamp-skills --example render_relaxing_music
-cargo run -p lamp-skills --release --example render_relaxing_music
-cargo run -p lamp-skills --bin lamp-skills -- pack \
+cargo test -p pai-skills --example render_relaxing_music
+cargo run -p pai-skills --release --example render_relaxing_music
+cargo run -p pai-skills --bin lamp-skills -- pack \
   --out artifacts/skills/relaxing-music/packages \
   artifacts/skills/relaxing-music/staged/relaxing-music
 shasum -a 256 \

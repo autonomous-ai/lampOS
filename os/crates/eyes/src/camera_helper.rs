@@ -2,7 +2,7 @@
 //! voice restart that dropped the camera's permit left the USB camera
 //! refusing every open (`DeadlineExceeded` at StreamOn or Controls) until
 //! its USB device was re-authorized by hand. The eyes' own reset
-//! ([`crate::reopen`], `lamp_camera::linux::reset_usb`) needs the device's
+//! ([`crate::reopen`], `pai_camera::linux::reset_usb`) needs the device's
 //! node under `/dev/bus/usb`, root's (0664), and the eyes run as `lampos`,
 //! so it is refused there.
 //!
@@ -138,7 +138,7 @@ pub fn reauthorize_at(
 /// [`plain_port`] takes it: not a root hub's `usbN`, not an interface's
 /// `3-1.1.4:1.0`); none is [`Outcome::NoDevice`], two or more
 /// [`Outcome::Several`], each touching nothing. The same rule as the eyes'
-/// own open by ids (`lamp_camera::linux::find`).
+/// own open by ids (`pai_camera::linux::find`).
 pub fn reauthorize_any(
     devices: &Path,
     vendor: u16,

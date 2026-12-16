@@ -12,7 +12,7 @@
 use crate::second_provider::net::{Chat, ChatEvent, Message, ToolCall};
 use crate::second_provider::{System, ToolRunner};
 use futures_util::future::BoxFuture;
-use lamp_msgs::{ChatIn, ChatOut, ChatPart};
+use pai_msgs::{ChatIn, ChatOut, ChatPart};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -355,7 +355,7 @@ pub(crate) async fn serve_with(
     bus_root: std::path::PathBuf,
     mut unasked: Unasked,
 ) {
-    let bus = lamp_bus::Bus::new(&bus_root);
+    let bus = pai_bus::Bus::new(&bus_root);
     let ends = bus.and_then(|bus| {
         Ok((
             bus.subscribe_typed(ChatIn::TOPIC, "texts", ChatIn::TYPE)?,
@@ -401,7 +401,7 @@ pub(crate) async fn serve_with(
                 &text,
                 request,
                 |piece| {
-                    let _ = output.publish_json(lamp_ipc::monotonic_us(), &piece);
+                    let _ = output.publish_json(pai_ipc::monotonic_us(), &piece);
                 },
             )
             .await;
@@ -424,7 +424,7 @@ pub(crate) async fn serve_with(
                 listened,
                 |piece| {
                     output
-                        .publish_json(lamp_ipc::monotonic_us(), &piece)
+                        .publish_json(pai_ipc::monotonic_us(), &piece)
                         .is_ok_and(|published| published.delivered > 0)
                 },
             );
@@ -492,7 +492,7 @@ pub async fn answer(
         let calls = {
             let mut text = |words: &str| {
                 said.push_str(words);
-                if full || sent + words.len() > lamp_msgs::CHAT_TEXT_BYTES {
+                if full || sent + words.len() > pai_msgs::CHAT_TEXT_BYTES {
                     full = true;
                     return;
                 }
@@ -547,13 +547,13 @@ pub async fn answer(
     chats.remember(&session, &text.text, &reply, Instant::now());
 }
 
-/// `reply` as one message carries it ([`lamp_msgs::CHAT_TEXT_BYTES`]):
+/// `reply` as one message carries it ([`pai_msgs::CHAT_TEXT_BYTES`]):
 /// cut at a character's edge, with "…" to say so, when it is longer.
 pub fn fitted(reply: &str) -> String {
-    if reply.len() <= lamp_msgs::CHAT_TEXT_BYTES {
+    if reply.len() <= pai_msgs::CHAT_TEXT_BYTES {
         return reply.to_owned();
     }
-    let mut end = lamp_msgs::CHAT_TEXT_BYTES - '…'.len_utf8();
+    let mut end = pai_msgs::CHAT_TEXT_BYTES - '…'.len_utf8();
     while !reply.is_char_boundary(end) {
         end -= 1;
     }
@@ -959,7 +959,7 @@ mod tests {
             root: root.clone(),
             worker: None,
         };
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut replies = bus
             .subscribe_typed(ChatOut::TOPIC, "test", ChatOut::TYPE)
             .unwrap();
@@ -992,7 +992,7 @@ mod tests {
         let sent_at = Instant::now();
         let until = sent_at + Duration::from_secs(5);
         while sends
-            .publish_json(lamp_ipc::monotonic_us(), &text("Hi lamp", Some("s1")))
+            .publish_json(pai_ipc::monotonic_us(), &text("Hi lamp", Some("s1")))
             .unwrap()
             .delivered
             == 0
@@ -1177,7 +1177,7 @@ mod tests {
         assert_eq!(words, 14_000);
         let last = out.last().unwrap();
         assert_eq!(last.part, ChatPart::Final);
-        assert!(last.text.len() <= lamp_msgs::CHAT_TEXT_BYTES);
+        assert!(last.text.len() <= pai_msgs::CHAT_TEXT_BYTES);
         assert!(
             last.text.ends_with("é…"),
             "{}",
@@ -1280,7 +1280,7 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lvm-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut replies = bus
             .subscribe_typed(ChatOut::TOPIC, "test", ChatOut::TYPE)
             .unwrap();
@@ -1298,7 +1298,7 @@ mod tests {
         // The worker listens once it has started: send until it has heard.
         let until = Instant::now() + Duration::from_secs(5);
         while sends
-            .publish_json(lamp_ipc::monotonic_us(), &text("Hi lamp", Some("s1")))
+            .publish_json(pai_ipc::monotonic_us(), &text("Hi lamp", Some("s1")))
             .unwrap()
             .delivered
             == 0
@@ -1356,7 +1356,7 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lvs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut replies = bus
             .subscribe_typed(ChatOut::TOPIC, "test", ChatOut::TYPE)
             .unwrap();
@@ -1379,7 +1379,7 @@ mod tests {
         };
         let until = Instant::now() + Duration::from_secs(10);
         while sends
-            .publish_json(lamp_ipc::monotonic_us(), &run("run-1"))
+            .publish_json(pai_ipc::monotonic_us(), &run("run-1"))
             .unwrap()
             .delivered
             == 0
@@ -1392,11 +1392,11 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
         sends.expires_after(Some(Duration::from_millis(50)));
         sends
-            .publish_json(lamp_ipc::monotonic_us(), &run("run-2"))
+            .publish_json(pai_ipc::monotonic_us(), &run("run-2"))
             .unwrap();
         sends.expires_after(ChatIn::declaration().lifespan());
         sends
-            .publish_json(lamp_ipc::monotonic_us(), &run("run-3"))
+            .publish_json(pai_ipc::monotonic_us(), &run("run-3"))
             .unwrap();
         let mut finals = Vec::new();
         while finals.len() < 2 {

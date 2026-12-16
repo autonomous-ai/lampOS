@@ -1,5 +1,5 @@
 [package]
-name = "lamp-expression"
+name = "pai-expression"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,14 +8,14 @@ publish.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-lamp-msgs = { path = "../msgs" }
-lamp-bus = { path = "../bus" }
-lamp-ipc = { path = "../ipc" }
-# The keeper's pause, read as the body reads it (`lamp_body::pause_in`).
-lamp-body = { path = "../body" }
+pai-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-ipc = { path = "../ipc" }
+# The keeper's pause, read as the body reads it (`pai_body::pause_in`).
+pai-body = { path = "../body" }
 base64 = "0.22"
 # Local time across daylight saving (#820).
-lamp-local-time = { path = "../local-time" }
+pai-local-time = { path = "../local-time" }
 # The startle skill's file (`src/startle.rs`, #2822), read as lamp-skills reads it.
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
@@ -24,3 +24,7 @@ jiff = "0.2"
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "lamp-expression"
+path = "src/main.rs"

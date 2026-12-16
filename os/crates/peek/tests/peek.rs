@@ -1,12 +1,12 @@
 //! The page on a real bus, in a directory of the test's own, asked over
 //! HTTP as a browser asks it: the test plays the eyes and the voice.
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{
     BodyOffsets, Diagnostic, ExpressionBody, ExpressionGaze, ExpressionLease, Face, Faces, Health,
     HealthItem, JointState, Level, Light, RoomPresence, SkillEvent, SkillStage, Speech, TaskStatus,
     TurnVerdict, VoiceState, VoiceTurn,
 };
-use lamp_peek::{
+use pai_peek::{
     history::{self, History},
     monitor::{Conn, Monitor, Redeemed, SESSION_LASTS},
     page,
@@ -210,7 +210,7 @@ impl Rig {
     fn publisher(
         &self,
         topic: &str,
-        declaration: &lamp_bus::Declaration,
+        declaration: &pai_bus::Declaration,
         source: &str,
     ) -> Publisher {
         self.bus
@@ -298,7 +298,7 @@ fn every_view_reads_only_and_answers_only_get() {
         .publish_json(
             1,
             &VoiceState {
-                state: lamp_msgs::Voice::Listening,
+                state: pai_msgs::Voice::Listening,
             },
         )
         .unwrap();
@@ -1681,20 +1681,20 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
 
 /// The bus at `root/bus` says lamp-peek is in monitor mode now.
 fn monitor_said(root: &Path) -> bool {
-    lamp_ipc::monitor::on_in(&lamp_bus::Bus::new(root.join("bus")).unwrap())
+    pai_ipc::monitor::on_in(&pai_bus::Bus::new(root.join("bus")).unwrap())
 }
 
 /// Says lamp-peek's monitor mode on the bus at `root/bus`, as another would.
 fn say_monitor(root: &Path, on: bool) {
-    lamp_bus::Bus::new(root.join("bus"))
+    pai_bus::Bus::new(root.join("bus"))
         .unwrap()
         .publisher_declared(
-            lamp_msgs::PeekMonitor::TOPIC,
-            &lamp_msgs::PeekMonitor::declaration(),
+            pai_msgs::PeekMonitor::TOPIC,
+            &pai_msgs::PeekMonitor::declaration(),
             "test",
         )
         .unwrap()
-        .publish_json(1, &lamp_msgs::PeekMonitor { on })
+        .publish_json(1, &pai_msgs::PeekMonitor { on })
         .unwrap();
 }
 
@@ -2156,14 +2156,14 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         assert!(
             html.contains(&format!(
                 "<span class=\"lat {total_class}\">⏱ {}</span>",
-                lamp_peek::view::duration(total)
+                pai_peek::view::duration(total)
             )),
             "{total}: {html}"
         );
         assert!(
             html.contains(&format!(
                 "<span class=\"lat {ttft_class}\">⚡ {}</span>",
-                lamp_peek::view::duration(ttft)
+                pai_peek::view::duration(ttft)
             )),
             "{ttft}: {html}"
         );
@@ -2182,7 +2182,7 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         assert!(
             turns.contains(&format!(
                 "<span class=\"lat {ttft_class}\">⚡ {}</span>",
-                lamp_peek::view::duration(ttft)
+                pai_peek::view::duration(ttft)
             )),
             "{ttft}: {turns}"
         );
@@ -2468,13 +2468,13 @@ fn agent_turns(rig: &Rig, headers: &str, host: &str, wanted: &str) -> String {
     let mut heard = rig.publisher(Speech::TOPICS[0], &Speech::declaration(), "voice");
     let mut said = rig.publisher(Speech::TOPICS[1], &Speech::declaration(), "voice");
     let mut decision = rig.publisher(
-        lamp_msgs::VoiceDecision::TOPIC,
-        &lamp_msgs::VoiceDecision::declaration(),
+        pai_msgs::VoiceDecision::TOPIC,
+        &pai_msgs::VoiceDecision::declaration(),
         "voice",
     );
     let mut steps = rig.publisher(
-        lamp_msgs::TaskStep::TOPIC,
-        &lamp_msgs::TaskStep::declaration(),
+        pai_msgs::TaskStep::TOPIC,
+        &pai_msgs::TaskStep::declaration(),
         "tasks",
     );
     let speech = |request: u64, text: &str| Speech {
@@ -2557,8 +2557,8 @@ fn agent_turns(rig: &Rig, headers: &str, host: &str, wanted: &str) -> String {
     // Tasks 6 and 7 settle, failed and waiting for the person, with no step.
     let settled = |task: u64, state: &str| serde_json::json!({"task": task, "engine": "hermes", "state": state, "settled": true, "at_unix_ms": 5_000});
     rig.publisher(
-        lamp_msgs::TaskStatus::TOPIC,
-        &lamp_msgs::TaskStatus::declaration(),
+        pai_msgs::TaskStatus::TOPIC,
+        &pai_msgs::TaskStatus::declaration(),
         "tasks",
     )
     .publish_json(
@@ -2762,7 +2762,7 @@ fn a_steered_follow_up_nests_under_its_host_turn() {
 /// said at 2 s, with `agent` as its task's agent.
 fn handed_card(agent: Option<timeline::Agent>) -> timeline::Entry {
     let mut decision =
-        lamp_msgs::VoiceDecision::handed(4, 9, Some("openclaw"), lamp_msgs::HandStage::Started);
+        pai_msgs::VoiceDecision::handed(4, 9, Some("openclaw"), pai_msgs::HandStage::Started);
     decision.first_reply_ms = Some(700);
     timeline::Entry {
         request: 4,
@@ -2780,14 +2780,14 @@ fn handed_card(agent: Option<timeline::Agent>) -> timeline::Entry {
 
 /// Request `request` at `at`, handing task 9 to OpenClaw at `stage`, its
 /// agent having replied.
-fn staged_card(request: u64, at: u64, stage: lamp_msgs::HandStage) -> timeline::Entry {
+fn staged_card(request: u64, at: u64, stage: pai_msgs::HandStage) -> timeline::Entry {
     timeline::Entry {
         request,
         steps: vec![
             (at, timeline::Step::Heard(None)),
             (
                 at + 100,
-                timeline::Step::Decided(lamp_msgs::VoiceDecision::handed(
+                timeline::Step::Decided(pai_msgs::VoiceDecision::handed(
                     request,
                     9,
                     Some("openclaw"),
@@ -2797,7 +2797,7 @@ fn staged_card(request: u64, at: u64, stage: lamp_msgs::HandStage) -> timeline::
         ],
         ended_at: Some(at + 500),
         agent: Some(timeline::Agent {
-            steps: vec![task_step(1, lamp_msgs::StepKind::Reply, 9_000)],
+            steps: vec![task_step(1, pai_msgs::StepKind::Reply, 9_000)],
             ..timeline::Agent::default()
         }),
         skill_run: None,
@@ -2811,7 +2811,7 @@ fn staged_card(request: u64, at: u64, stage: lamp_msgs::HandStage) -> timeline::
 /// started card, on the newest naming it.
 #[test]
 fn a_tasks_steps_show_on_its_started_card_only() {
-    use lamp_msgs::HandStage;
+    use pai_msgs::HandStage;
     let reply = "<span class=\"lbl\">REPLY</span>";
     let entries = [
         staged_card(18, 5_000, HandStage::Started),
@@ -2839,8 +2839,8 @@ fn a_tasks_steps_show_on_its_started_card_only() {
 }
 
 /// One step of task 9 at `at`.
-fn task_step(n: u32, kind: lamp_msgs::StepKind, at: u64) -> lamp_msgs::TaskStep {
-    lamp_msgs::TaskStep {
+fn task_step(n: u32, kind: pai_msgs::StepKind, at: u64) -> pai_msgs::TaskStep {
+    pai_msgs::TaskStep {
         task: 9,
         engine: "openclaw".into(),
         n,
@@ -2862,8 +2862,8 @@ fn task_step(n: u32, kind: lamp_msgs::StepKind, at: u64) -> lamp_msgs::TaskStep 
 fn a_handed_turn_times_to_its_agent_reply_and_labels_its_first_reply() {
     let agent = timeline::Agent {
         steps: vec![
-            task_step(1, lamp_msgs::StepKind::Call, 3_000),
-            task_step(2, lamp_msgs::StepKind::Reply, 9_000),
+            task_step(1, pai_msgs::StepKind::Call, 3_000),
+            task_step(2, pai_msgs::StepKind::Reply, 9_000),
         ],
         ..timeline::Agent::default()
     };
@@ -2953,12 +2953,12 @@ fn a_cards_id_stays_when_an_earlier_step_comes_late() {
 }
 
 /// What `skills/tasks` says of mail-check's run (#7873).
-fn skill_run_news(stage: lamp_msgs::SkillTaskStage) -> lamp_msgs::SkillTask {
-    lamp_msgs::SkillTask {
+fn skill_run_news(stage: pai_msgs::SkillTaskStage) -> pai_msgs::SkillTask {
+    pai_msgs::SkillTask {
         skill: "mail-check".into(),
         stage,
         run: Some("task-1795056147468-853891-0".into()),
-        engine: (stage == lamp_msgs::SkillTaskStage::Started).then_some("openclaw".into()),
+        engine: (stage == pai_msgs::SkillTaskStage::Started).then_some("openclaw".into()),
         gate: None,
     }
 }
@@ -2971,13 +2971,13 @@ fn skill_run_news(stage: lamp_msgs::SkillTaskStage) -> lamp_msgs::SkillTask {
 /// is not joined.
 #[test]
 fn the_turn_that_ran_a_skill_carries_its_tasks_agent_badge() {
-    use lamp_msgs::SkillTaskStage::{Ran, Started};
+    use pai_msgs::SkillTaskStage::{Ran, Started};
     let mut timeline = Timeline::new(false);
     timeline.add(6, 1_000, timeline::Step::Heard(None));
     timeline.add(
         6,
         1_400,
-        timeline::Step::Decided(lamp_msgs::VoiceDecision::answered(6, ["make_skill"])),
+        timeline::Step::Decided(pai_msgs::VoiceDecision::answered(6, ["make_skill"])),
     );
     timeline.add(6, 2_000, timeline::Step::Said(None));
     timeline.skill_task(skill_run_news(Started), 3_000);
@@ -2998,7 +2998,7 @@ fn the_turn_that_ran_a_skill_carries_its_tasks_agent_badge() {
     other.add(
         7,
         1_400,
-        timeline::Step::Decided(lamp_msgs::VoiceDecision::answered(7, ["timer"])),
+        timeline::Step::Decided(pai_msgs::VoiceDecision::answered(7, ["timer"])),
     );
     other.skill_task(skill_run_news(Started), 3_000);
     let html = page::timeline(&other.newest(), &current(Vec::new()), false);
@@ -3010,7 +3010,7 @@ fn the_turn_that_ran_a_skill_carries_its_tasks_agent_badge() {
     late.add(
         8,
         1_400,
-        timeline::Step::Decided(lamp_msgs::VoiceDecision::answered(8, ["make_skill"])),
+        timeline::Step::Decided(pai_msgs::VoiceDecision::answered(8, ["make_skill"])),
     );
     late.skill_task(skill_run_news(Started), 1_000 + timeline::TURN_LASTS_MS);
     let html = page::timeline(&late.newest(), &current(Vec::new()), false);
@@ -3022,14 +3022,14 @@ fn the_turn_that_ran_a_skill_carries_its_tasks_agent_badge() {
 /// turn begun before it, and the other turn keeps its own path.
 #[test]
 fn one_skill_run_is_taken_by_one_turn_only() {
-    use lamp_msgs::SkillTaskStage::Started;
+    use pai_msgs::SkillTaskStage::Started;
     let mut timeline = Timeline::new(false);
     for (request, at, tool) in [(6, 1_000, "use_skill"), (7, 5_000, "make_skill")] {
         timeline.add(request, at, timeline::Step::Heard(None));
         timeline.add(
             request,
             at + 400,
-            timeline::Step::Decided(lamp_msgs::VoiceDecision::answered(request, [tool])),
+            timeline::Step::Decided(pai_msgs::VoiceDecision::answered(request, [tool])),
         );
         timeline.add(request, at + 1_000, timeline::Step::Said(None));
     }
@@ -3066,7 +3066,7 @@ fn one_skill_run_is_taken_by_one_turn_only() {
 /// times only.
 #[test]
 fn a_card_shows_its_exchange_words_only_in_monitor_mode() {
-    use lamp_msgs::{ExchangeCall, ExchangeWords, VoiceExchange};
+    use pai_msgs::{ExchangeCall, ExchangeWords, VoiceExchange};
     let exchange = VoiceExchange {
         request: 5,
         calls: vec![ExchangeCall {
@@ -3165,6 +3165,6 @@ fn a_time_reads_in_the_unit_a_person_would_say() {
         (59_950, "1 m 0 s"),
         (342_392, "5 m 42 s"),
     ] {
-        assert_eq!(lamp_peek::view::duration(ms), shown, "{ms}");
+        assert_eq!(pai_peek::view::duration(ms), shown, "{ms}");
     }
 }

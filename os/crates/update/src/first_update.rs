@@ -1,8 +1,8 @@
 //! The first update after a setup (#6284), behind `LAMP_FIRST_UPDATE`
 //! (exactly `on`; anything else changes nothing).
 //!
-//! Setup writes [`lamp_msgs::FIRST_UPDATE_FILE`] with its marker. While it
-//! is there and owed ([`lamp_msgs::FirstUpdate::owed`], 20 minutes from its
+//! Setup writes [`pai_msgs::FIRST_UPDATE_FILE`] with its marker. While it
+//! is there and owed ([`pai_msgs::FirstUpdate::owed`], 20 minutes from its
 //! `at_unix_ms`), `serve` starts a round at once instead of after its
 //! `--every-s`, and the setup walk does not hold that round: the walk has
 //! not begun, as the voice holds its beginning until the file is gone.
@@ -19,7 +19,7 @@
 //! setup's folder (the 7071 image's unit, which no round rewrites), the
 //! file is removed by one transient unit of its own instead (#8874).
 use crate::round::{Config, Outcome};
-use lamp_msgs::{FIRST_UPDATE_FILE, FirstUpdate};
+use pai_msgs::{FIRST_UPDATE_FILE, FirstUpdate};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -565,7 +565,7 @@ mod tests {
         first.ended(&Outcome::UpToDate(2), &mut say);
         assert!(!owed(&lamp.config, later + 1_000));
         // Looks past its 20 minutes remove it again, with no unit.
-        let past = later + lamp_msgs::FIRST_UPDATE_WITHIN_MS + 1;
+        let past = later + pai_msgs::FIRST_UPDATE_WITHIN_MS + 1;
         assert!(!first.due(past, &mut say));
         assert!(!first.due(past + 1_000, &mut say));
         assert!(lamp.there());
@@ -626,7 +626,7 @@ mod tests {
     fn a_stale_file_is_removed_and_starts_nothing() {
         let lamp = Lamp::new(Some("on"));
         let now = unix_ms();
-        lamp.owe(now - lamp_msgs::FIRST_UPDATE_WITHIN_MS);
+        lamp.owe(now - pai_msgs::FIRST_UPDATE_WITHIN_MS);
         let said = std::cell::RefCell::new(Vec::<String>::new());
         let mut say = |line: &str| said.borrow_mut().push(line.to_owned());
         assert!(!owed(&lamp.config, now));

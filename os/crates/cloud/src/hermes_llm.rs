@@ -38,13 +38,13 @@
 //! For the voice's share of the day (#7342, [`Meter`]), each relay
 //! answer's day used (`X-Usage-Day-Used`) and each chat answer's `usage` are
 //! kept in `day-used.json` in the state folder, for lamp-skills' bound on
-//! skills' runs (`lamp_skills::relay_share`), and each chat answer has one
+//! skills' runs (`pai_skills::relay_share`), and each chat answer has one
 //! journal line of its numbers. Only read: every request is forwarded as
 //! before. Off, nothing is read, kept or said.
 //!
 //! With `LAMP_OWN_KEYS=on` and a person's own model key ([`OwnKeys`],
 //! #8735, `docs/own-keys.md`), a chat goes to their model in place of the
-//! relay: the one the voice uses, in `lamp_msgs::own_model::PRECEDENCE`, and
+//! relay: the one the voice uses, in `pai_msgs::own_model::PRECEDENCE`, and
 //! only once its check at `keys.set` saw it make a tool call. The agent
 //! still asks for [`MODEL`]; `model` is changed to theirs, the body and the
 //! stream pass as they are, `/models` is answered here with [`MODEL`], and
@@ -58,7 +58,7 @@
 //! Only these requests get `thinking:{type:disabled}` on a DeepSeek route
 //! (including a relay fallback); own non-DeepSeek bodies stay plain. The
 //! marker is never forwarded, and ordinary agent bodies stay unchanged.
-use lamp_msgs::own_model::{self, Model};
+use pai_msgs::own_model::{self, Model};
 use serde_json::Value;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -279,7 +279,7 @@ impl Started {
     }
 }
 
-/// Root's keys helper's folder (`lamp_setup::keys::FOLDER`): root's alone,
+/// Root's keys helper's folder (`pai_setup::keys::FOLDER`): root's alone,
 /// 0700. lamp-cloud never reads it; its unit hands in only the model
 /// services' files, one credential each.
 pub const OWN_FOLDER: &str = "/etc/lampOS/voice/own";
@@ -460,11 +460,11 @@ impl Drop for Flight {
 }
 
 /// The relay's day as its answers say it, kept for lamp-skills
-/// (`lamp_skills::relay_share`, #7342).
+/// (`pai_skills::relay_share`, #7342).
 #[derive(Clone)]
 struct Meter {
     dir: PathBuf,
-    reading: Arc<Mutex<lamp_skills::relay_share::Reading>>,
+    reading: Arc<Mutex<pai_skills::relay_share::Reading>>,
     /// Held across a write, so the last one written is the newest reading.
     writing: Arc<Mutex<()>>,
 }
@@ -505,7 +505,7 @@ impl Meter {
                 .lock()
                 .unwrap_or_else(|poison| poison.into_inner())
                 .clone();
-            lamp_skills::relay_share::keep(&meter.dir, &reading)
+            pai_skills::relay_share::keep(&meter.dir, &reading)
         })
         .await;
         if !matches!(kept, Ok(Ok(()))) {
@@ -847,10 +847,10 @@ impl Forwarder {
     }
 
     /// The relay's day used and the chats' tokens kept in `dir`'s
-    /// `lamp_skills::relay_share::FILE` (#7342): today's, if it holds them,
+    /// `pai_skills::relay_share::FILE` (#7342): today's, if it holds them,
     /// counted on from there.
     pub fn with_meter(mut self, dir: &Path) -> Self {
-        let reading = lamp_skills::relay_share::read(dir).unwrap_or_default();
+        let reading = pai_skills::relay_share::read(dir).unwrap_or_default();
         self.meter = Some(Meter {
             dir: dir.to_path_buf(),
             reading: Arc::new(Mutex::new(reading)),
@@ -1242,7 +1242,7 @@ impl Forwarder {
         let header = self.meter.as_ref().and_then(|_| {
             answer
                 .headers()
-                .get(lamp_skills::relay_share::HEADER)
+                .get(pai_skills::relay_share::HEADER)
                 .and_then(|value| value.to_str().ok())
                 .map(str::to_owned)
         });
@@ -1536,7 +1536,7 @@ pub async fn serve_at(
             if forwarder.meter.is_some() {
                 say(&format!(
                     "the Hermes forwarder keeps the relay's day used in {}",
-                    lamp_skills::relay_share::FILE
+                    pai_skills::relay_share::FILE
                 ));
             }
             for cut in forwarder.serve_until(listener, stop, DRAIN_ON_STOP).await {

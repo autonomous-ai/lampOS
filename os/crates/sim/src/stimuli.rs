@@ -3,8 +3,8 @@
 //! heard. Each is a file in the lamp's folder that `lamp-sim air|hand|hear`
 //! writes and the running lamp takes (and removes) within 200 ms, then says
 //! on the bus as the part that senses it would. No model runs.
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{
     AirFeel, AirState, ClockStamp, ControlGesture, HandTrack, HeadPet, OwnVoiceEvidence,
     SoundClasses, SoundScores, SoundWindow, Speech, TouchEvent, TouchGesture, TouchIntent,
     TouchSource,
@@ -71,7 +71,7 @@ pub struct Stimuli {
     wave: Option<(u64, Instant)>,
 }
 
-/// The base button's gesture as `lamp_msgs::ControlGesture` is (stamp, source, intent, durations): the real typed contract, so a
+/// The base button's gesture as `pai_msgs::ControlGesture` is (stamp, source, intent, durations): the real typed contract, so a
 /// consumer that deserializes it (not only lamp-control's reading of its fields) accepts it. What it does NOT do: lamp-controls'
 /// own `controls/state` (its `latest_mute`, which the real voice's software mute reads) is made by that process from its sensors,
 /// and lamp-sim runs no sensor, so a long press is told to programs as a `button` event but does not mute the real voice.
@@ -124,7 +124,7 @@ impl Stimuli {
 
     /// One look, a few times a second.
     pub fn step(&mut self) -> io::Result<()> {
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         if let Some(text) = take(&self.dir.join("hear")) {
             let words = Speech {
                 text: text.trim().to_owned(),
@@ -415,7 +415,7 @@ mod tests {
             ("humans/hands/tracked", HandTrack::TYPE),
             ("controls/touch", TouchEvent::TYPE),
             ("controls/pet", HeadPet::TYPE),
-            ("controls/gesture", lamp_msgs::ControlGesture::TYPE),
+            ("controls/gesture", pai_msgs::ControlGesture::TYPE),
         ] {
             let declared = bus.declaration(topic).unwrap();
             assert_eq!(declared.map(|d| d.type_name).as_deref(), Some(type_name));
@@ -442,7 +442,7 @@ mod tests {
 
     #[test]
     fn a_button_gesture_is_the_real_typed_contract_for_both_presses() {
-        use lamp_msgs::{ControlGesture, ControlIntent, Gesture};
+        use pai_msgs::{ControlGesture, ControlIntent, Gesture};
         for (gesture, intent, held, want_gesture, want_intent) in [
             ("tap", "stop", 120_000, Gesture::Tap, ControlIntent::Stop),
             (

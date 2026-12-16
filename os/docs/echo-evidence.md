@@ -244,7 +244,7 @@ once its raw files are at hand.
 ## Integration
 
 Nothing on the wire carries this yet. The request is one optional field,
-`MicrophoneFrame.echo: Option<lamp_audio::evidence::EchoEvidence>`, set by the
+`MicrophoneFrame.echo: Option<pai_audio::evidence::EchoEvidence>`, set by the
 capture worker from `EchoProcessor::evidence()` after each `capture`. It
 describes the frame it travels with, so that frame's freshness and lineage
 rules cover it. See request `A1-003` in

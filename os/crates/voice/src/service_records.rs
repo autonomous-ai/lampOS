@@ -22,7 +22,7 @@
 //!   was asked with: recipients, copies, subject, text, an event's fields).
 //!   A read only its query and, of what it found, titles, senders, dates
 //!   and links, with a short excerpt that has passed the services' own
-//!   security check (`lamp_services::mail::is_security_mail` and
+//!   security check (`pai_services::mail::is_security_mail` and
 //!   `has_secret_shape`): anything that check hides is never stored.
 //! - **Whose.** Saved under the owner's memory id alone (`p-` ids); with
 //!   none known, nothing is saved. A refused call from someone who is not
@@ -258,12 +258,12 @@ fn tidy(text: &str, most: usize) -> String {
 /// known person's, else the first known owner's; none, nothing is saved.
 fn whose(owner: Option<&str>) -> Option<String> {
     owner
-        .filter(|owner| lamp_msgs::known::is_person_id(owner))
+        .filter(|owner| pai_msgs::known::is_person_id(owner))
         .map(str::to_owned)
         .or_else(|| {
             owner_ids()
                 .into_iter()
-                .find(|id| lamp_msgs::known::is_person_id(id))
+                .find(|id| pai_msgs::known::is_person_id(id))
         })
 }
 
@@ -372,16 +372,16 @@ pub fn found(told: &Value) -> (Vec<Value>, usize) {
             from.clone().unwrap_or_default(),
             title.clone().unwrap_or_default(),
         );
-        if lamp_services::mail::is_security_mail(&from_said, &title_said, "") {
+        if pai_services::mail::is_security_mail(&from_said, &title_said, "") {
             left_out += 1;
             continue;
         }
         // Each kept field held to the excerpt's rule (Thirteen's P2 on
         // #6073): a title or sender with a code's shape, or a sign-in,
         // reset or token link, is never stored.
-        let title = title.filter(|title| !lamp_services::mail::has_code_shape(title));
-        let from = from.filter(|from| !lamp_services::mail::from_has_code_shape(from));
-        let link = link.filter(|link| !lamp_services::mail::is_secret_link(link));
+        let title = title.filter(|title| !pai_services::mail::has_code_shape(title));
+        let from = from.filter(|from| !pai_services::mail::from_has_code_shape(from));
+        let link = link.filter(|link| !pai_services::mail::is_secret_link(link));
         for (key, value) in [
             ("title", title),
             ("from", from),
@@ -395,8 +395,8 @@ pub fn found(told: &Value) -> (Vec<Value>, usize) {
         }
         if let Some(text) = text {
             let excerpt = tidy(&text, EXCERPT_BYTES);
-            let hidden = lamp_services::mail::is_security_mail(&from_said, &title_said, &text)
-                || lamp_services::mail::has_secret_shape(&excerpt);
+            let hidden = pai_services::mail::is_security_mail(&from_said, &title_said, &text)
+                || pai_services::mail::has_secret_shape(&excerpt);
             if !hidden && !excerpt.is_empty() {
                 kept.insert("excerpt".into(), json!(excerpt));
             }

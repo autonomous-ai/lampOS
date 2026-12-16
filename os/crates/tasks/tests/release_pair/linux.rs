@@ -424,7 +424,7 @@ impl Case {
                 running.child.try_wait().unwrap().is_none(),
                 "Tasks exited before readiness"
             );
-            if let Ok(value) = lamp_tasks::runtime::request(
+            if let Ok(value) = pai_tasks::runtime::request(
                 &self.sockets.path().join("public"),
                 &json!({"op":"targets"}),
                 Duration::from_millis(200),
@@ -447,7 +447,7 @@ impl Case {
     fn call(&mut self, trusted: bool, value: Value) -> Value {
         assert!(Instant::now() < self.until, "case exceeded 45 seconds");
         let began = Instant::now();
-        let response = lamp_tasks::runtime::request(
+        let response = pai_tasks::runtime::request(
             &self
                 .sockets
                 .path()

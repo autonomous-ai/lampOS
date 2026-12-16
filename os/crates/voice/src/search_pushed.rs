@@ -171,13 +171,13 @@ fn skill_of(name: &str, args: &Value) -> Option<String> {
 /// it: each push once, by when it began (`since_us`, the body's clock).
 #[derive(Default)]
 pub struct HandIn {
-    bus: Option<lamp_bus::Bus>,
+    bus: Option<pai_bus::Bus>,
     looked_at_us: Option<u64>,
     taken: Option<u64>,
 }
 
 impl HandIn {
-    pub fn on(bus: lamp_bus::Bus) -> Self {
+    pub fn on(bus: pai_bus::Bus) -> Self {
         Self {
             bus: Some(bus),
             ..Self::default()
@@ -189,7 +189,7 @@ impl HandIn {
         if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
-        lamp_bus::Bus::from_environment().ok().map(Self::on)
+        pai_bus::Bus::from_environment().ok().map(Self::on)
     }
 
     /// Whether a push began since the last look. Never waits, and looks at
@@ -205,11 +205,11 @@ impl HandIn {
         let Some(message) = self
             .bus
             .as_ref()
-            .and_then(|bus| bus.latest(lamp_msgs::Hand::TOPIC).ok().flatten())
+            .and_then(|bus| bus.latest(pai_msgs::Hand::TOPIC).ok().flatten())
         else {
             return false;
         };
-        let Ok(hand) = message.parse::<lamp_msgs::Hand>() else {
+        let Ok(hand) = message.parse::<pai_msgs::Hand>() else {
             return false;
         };
         let age_ms = unix_ms().saturating_sub(message.header.at_unix_ms);
@@ -224,7 +224,7 @@ fn unix_ms() -> u64 {
 }
 
 /// Whether `hand`, said `age_ms` ago, is a push not yet taken.
-fn new_push(hand: lamp_msgs::Hand, age_ms: u64, taken: &mut Option<u64>) -> bool {
+fn new_push(hand: pai_msgs::Hand, age_ms: u64, taken: &mut Option<u64>) -> bool {
     if !hand.pushed || age_ms > FRESH_MS || *taken == Some(hand.since_us) {
         return false;
     }
@@ -250,7 +250,7 @@ impl Drop for Reader {
 
 /// [`Reader`]; `None` when the bus cannot be opened.
 pub fn read_from(pushed: Arc<Mutex<SearchPushed>>, root: &Path) -> Option<Reader> {
-    let mut hand = HandIn::on(lamp_bus::Bus::new(root).ok()?);
+    let mut hand = HandIn::on(pai_bus::Bus::new(root).ok()?);
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = stop.clone();
     let thread = std::thread::Builder::new()
@@ -258,7 +258,7 @@ pub fn read_from(pushed: Arc<Mutex<SearchPushed>>, root: &Path) -> Option<Reader
         .spawn(move || {
             while !stopped.load(Ordering::Acquire) {
                 std::thread::sleep(Duration::from_micros(LOOK_EVERY_US));
-                let now = lamp_ipc::monotonic_us();
+                let now = pai_ipc::monotonic_us();
                 if hand.pushed(now)
                     && pushed
                         .lock()
@@ -369,7 +369,7 @@ mod tests {
 
     #[test]
     fn each_fresh_push_is_taken_once() {
-        let hand = |pushed, since_us| lamp_msgs::Hand { pushed, since_us };
+        let hand = |pushed, since_us| pai_msgs::Hand { pushed, since_us };
         let mut taken = None;
         assert!(!new_push(hand(false, 0), 10, &mut taken));
         assert!(new_push(hand(true, 500), 10, &mut taken));
@@ -384,11 +384,11 @@ mod tests {
         let root = std::env::temp_dir().join(format!("lv-hand-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut body = bus
             .publisher_declared(
-                lamp_msgs::Hand::TOPIC,
-                &lamp_msgs::Hand::declaration(),
+                pai_msgs::Hand::TOPIC,
+                &pai_msgs::Hand::declaration(),
                 "body",
             )
             .unwrap();
@@ -396,7 +396,7 @@ mod tests {
         assert!(!hand.pushed(0));
         body.publish_json(
             1,
-            &lamp_msgs::Hand {
+            &pai_msgs::Hand {
                 pushed: true,
                 since_us: 7,
             },

@@ -2,19 +2,19 @@
 //! in for Bus transport; clocks and GPIO/PCM endpoints have no real I/O. Ring's
 //! injected-clock constructor is private, so its authorization stays covered
 //! by the Ring crate's own deterministic tests.
-use lamp_bus::{Header, Kind, Message};
-use lamp_controls::{
+use pai_bus::{Header, Kind, Message};
+use pai_controls::{
     engine::{Config, Engine},
     pins::Lines,
     privacy::{LineReader, Monitor, Reader},
 };
-use lamp_ears::{
+use pai_ears::{
     BLOCK, Settings,
     privacy::{Capture, CaptureOwner, Emission},
 };
-use lamp_msgs::{ClockStamp, ControlsState, MicrophonePrivacy};
-use lamp_turn_owner::{BootId, BoundaryGuard, Controller, MonoTime, Permission, Snapshot};
-use lamp_voice::{
+use pai_msgs::{ClockStamp, ControlsState, MicrophonePrivacy};
+use pai_turn_owner::{BootId, BoundaryGuard, Controller, MonoTime, Permission, Snapshot};
+use pai_voice::{
     privacy::{PrivacyGate, PrivacyState},
     privacy_bus::{CaptureLeaseGate, Observation, SwitchFence, fresh, grants, lease},
 };
@@ -30,7 +30,7 @@ const CONTROLS: &str = "0123456789abcdef";
 const VOICE: &str = "1023456789abcdef";
 const NEXT_VOICE: &str = "2023456789abcdef";
 const START: u64 = 1_000_000;
-const FRESH_US: u64 = lamp_msgs::MICROPHONE_PRIVACY_FRESH_US;
+const FRESH_US: u64 = pai_msgs::MICROPHONE_PRIVACY_FRESH_US;
 
 thread_local! {
     static TIME: Cell<u64> = const { Cell::new(START) };
@@ -131,7 +131,7 @@ impl Controls {
             Header {
                 topic: ControlsState::TOPIC.into(),
                 kind: Kind::Latest,
-                enc: lamp_bus::JSON.into(),
+                enc: pai_bus::JSON.into(),
                 type_name: Some(ControlsState::TYPE.into()),
                 source: "controls".into(),
                 boot: state.session_id.clone(),
@@ -185,7 +185,7 @@ impl Worker {
         Ok(())
     }
 
-    fn message(&mut self, snapshot: Snapshot) -> Result<Message, lamp_turn_owner::Error> {
+    fn message(&mut self, snapshot: Snapshot) -> Result<Message, pai_turn_owner::Error> {
         self.authority.install(clock(), snapshot)?;
         let state = self.authority.state().unwrap();
         let physical = fresh(self.last.as_ref(), now());
@@ -210,7 +210,7 @@ impl Worker {
             Header {
                 topic: MicrophonePrivacy::TOPIC.into(),
                 kind: Kind::Latest,
-                enc: lamp_bus::JSON.into(),
+                enc: pai_bus::JSON.into(),
                 type_name: Some(MicrophonePrivacy::TYPE.into()),
                 source: "voice".into(),
                 boot: self.session.into(),
@@ -821,11 +821,11 @@ fn with_no_slide_missing_restarted_or_unmarked_controls_never_keep_capture() {
 /// mute survives restart, and losing the publisher expires both grants.
 #[test]
 fn reachy_pinless_publisher_requires_fresh_state_and_persistent_permission() {
-    use lamp_controls::{
+    use pai_controls::{
         mute::MuteRecord,
         runtime::{MissingPins, Service},
     };
-    use lamp_voice::privacy_bus::{Route, refuse_no_slide_without_mute};
+    use pai_voice::privacy_bus::{Route, refuse_no_slide_without_mute};
     use std::{fs, os::unix::fs::DirBuilderExt};
 
     let config = include_str!("../../../../deploy/robots/reachy-mini/privacy.conf");
@@ -833,7 +833,7 @@ fn reachy_pinless_publisher_requires_fresh_state_and_persistent_permission() {
         .lines()
         .find_map(|line| line.strip_prefix("Environment=LAMP_PRIVACY_CONTROLS="));
     assert_eq!(Route::from_value(route), Some(Route::NoSlide));
-    assert!(lamp_ears::privacy::enabled(route));
+    assert!(pai_ears::privacy::enabled(route));
     let unit = include_str!("../../../../deploy/product/lamp-voice.service");
     refuse_no_slide_without_mute(
         Route::from_value(route),
@@ -846,8 +846,8 @@ fn reachy_pinless_publisher_requires_fresh_state_and_persistent_permission() {
     let record = dir.join("record.json");
     for mute in [false, true] {
         let mut pipeline = Pipeline::no_slide(Permission::Allowed);
-        let bus = lamp_controls::privacy::selected_bus(
-            lamp_bus::Bus::new(dir.join(if mute { "mute" } else { "expiry" }))
+        let bus = pai_controls::privacy::selected_bus(
+            pai_bus::Bus::new(dir.join(if mute { "mute" } else { "expiry" }))
                 .unwrap()
                 .boot_id(Some(CLOCK))
                 .clocks(|| wall(now()), now),

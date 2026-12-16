@@ -1,7 +1,7 @@
 //! `record_source` against the real Days store (`lamp-memory`) and a fake
 //! lamp-tasks that logs every request it is sent.
 use super::*;
-use lamp_memory::{
+use pai_memory::{
     days::Days,
     days_protocol,
     store::{LocalTime, Options},

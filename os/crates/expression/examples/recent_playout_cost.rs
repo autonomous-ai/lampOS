@@ -1,8 +1,8 @@
 //! Compare host computation for the same authored trace in strict/default
 //! mode and the optional 100 ms recent-level mode. This is not a transport,
 //! acoustic or motor benchmark. Run on each machine being compared:
-//! cargo run --offline --release -p lamp-expression --example recent_playout_cost
-use lamp_expression::{Catalogue, Engine, replay};
+//! cargo run --offline --release -p pai-expression --example recent_playout_cost
+use pai_expression::{Catalogue, Engine, replay};
 use std::{io, time::Instant};
 
 const FIXTURE: &[u8] = include_bytes!("../fixtures/recent-playout.jsonl");
