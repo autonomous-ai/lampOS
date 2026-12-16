@@ -110,6 +110,12 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/sdk/python/tests"
+      - name: Agent tools over the installed kit and loopback bridge
+        run: |
+          cd "$RUNNER_TEMP"
+          python -m pip install "$KIT_ROOT/sdk/mcp[test]"
+          python -m pip check
+          python -I -m pytest -q -p no:cacheprovider "$KIT_ROOT/sdk/mcp/tests"
       - name: Hackathon starter examples, using the installed wheel
         run: |
           cd "$RUNNER_TEMP"
