@@ -13,7 +13,7 @@ DEV = Path(__file__).resolve().parent
 ROOT = DEV.parent
 # The video of the robots: its bare address on a line of its own, where GitHub puts a player (a
 # click starts it).
-VIDEO = "https://github.com/user-attachments/assets/c80f1255-4355-4f59-9114-6d3b8d4007a2"
+VIDEO = "https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11"
 # The banner before the video: a GIF made from the lamp's video (f-banner.mp4, all 5.9 s, 1000 px,
 # 18 fps), which played by itself. The front page no longer shows it; the file stays in the
 # repository, and the guide's tests still check its size.
