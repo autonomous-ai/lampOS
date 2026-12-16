@@ -25,7 +25,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && rm -rf /var/lib/apt/lists/* && truncate -s 0 /etc/machine-id
 DOCKER
 cid=$("$engine" create "$image" /sbin/init)
-mkdir "$root"
+# Docker exports the contents, leaving / owned by the directory creator.
+# tmpfiles refuses a user-owned / above root-owned /run on hosted runners.
+sudo install -d -o root -g root -m 0755 "$root"
 "$engine" export "$cid" | sudo tar --numeric-owner -xf - -C "$root"
 sudo mkdir "$root/smoke"
 echo lamp-7071 | sudo tee "$root/etc/hostname" >/dev/null
