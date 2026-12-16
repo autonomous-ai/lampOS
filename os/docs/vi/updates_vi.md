@@ -64,3 +64,13 @@ PhysicalAI (#10971). Mỗi phép thử chỉ áp dụng đúng thay đổi tươ
 dữ liệu cũ trước khi so sánh. Khi cần đổi nội dung, hãy rà soát phần khác
 biệt cùng tác động đến cập nhật và khôi phục, giữ nguyên các mẫu lịch sử.
 Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên bản trên đèn.
+
+## Cập nhật theo từng đợt có chữ ký
+
+Sản phẩm đổi tên yêu cầu trình cập nhật cấp 17, tệp `lamp-update` và
+`rollout_bps=1000` trong bản kê có chữ ký. Bản cũ có thể nhận riêng trình
+cập nhật. Bước kiểm tra chỉ đọc có thể xác nhận nó trước khi mở đợt cập nhật.
+Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng cho hai
+mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
+đổi danh tính hoặc dùng phiên bản quyền cũ đều phải chờ. Trình cập nhật kiểm
+tra lại quyền trước khi chuyển bản.
