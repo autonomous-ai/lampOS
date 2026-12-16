@@ -1,5 +1,5 @@
-"""A package's tar entries byte for byte as lamp-skills writes them, from the SDK's lampos.push
-(`MANIFEST`, `_entry`), so one folder packs to one SHA-256 with pai, the SDK and lamp-skills."""
+"""A package's tar entries byte for byte as pai-skills writes them, from the SDK's lampos.push
+(`MANIFEST`, `_entry`), so one folder packs to one SHA-256 with pai, the SDK and pai-skills."""
 
 from __future__ import annotations
 
@@ -15,10 +15,10 @@ def _octal(value: int, width: int) -> bytes:
 
 def _entry(path: str, data: bytes) -> bytes:
     """One ustar header and its data, padded to 512 bytes, byte for byte as
-    lamp-skills' `tar::Header::new_ustar` writes them (package.rs `append`):
+    pai-skills' `tar::Header::new_ustar` writes them (package.rs `append`):
     mode 0644, mtime 0, owner 0, no user or group names, the checksum as
     seven octal digits and a NUL. So one folder packs to one SHA-256 here,
-    in JS and in `lamp-skills pack` (harness-reviewer's P3 on #4029)."""
+    in JS and in `pai-skills pack` (harness-reviewer's P3 on #4029)."""
     name, prefix = path.encode(), b""
     if len(name) > 100:
         # The prefix is up to the last `/` within 155 bytes, as the tar

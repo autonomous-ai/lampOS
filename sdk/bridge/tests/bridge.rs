@@ -2317,7 +2317,7 @@ async fn app_state_once(client: &mut Client, name: &str, state: &str) -> Value {
 
 /// A one-shot program: each run noted in `runs.txt`, and its name as
 /// `PAI_APP` says it.
-const ONCE: &str = "import os\nopen('runs.txt', 'a').write('run\\n')\nprint('I am', os.environ['PAI_APP'], flush=True)\n";
+const ONCE: &str = "import os\nassert os.environ['PAI_APP'] == os.environ['LAMP_APP']\nopen('runs.txt', 'a').write('run\\n')\nprint('I am', os.environ['PAI_APP'], flush=True)\n";
 
 fn runs(folder: &Path) -> usize {
     std::fs::read_to_string(folder.join("runs.txt"))

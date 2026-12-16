@@ -182,6 +182,12 @@ class Replay:
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
 
         # Keep the compatibility side of these exact pairs on a second pass.
+        if path == "sdk/bridge/src/apps.rs":
+            text = text.replace('.env("PAI_APP", name)\n        .env("PAI_APP", name)',
+                                '.env("PAI_APP", name)\n        .env("LAMP_APP", name)')
+        if path == "sdk/bridge/tests/bridge.rs":
+            text = text.replace("os.environ['PAI_APP'] == os.environ['PAI_APP']",
+                                "os.environ['PAI_APP'] == os.environ['LAMP_APP']")
         if path in {"os/crates/tasks/src/gateway.rs", "os/crates/tasks/src/skill_run.rs"}:
             for key in ("CONTROL_SOCKET", "CONTROL_TOKEN"):
                 text = text.replace(f"PAI_{key}=$PAI_{key}", f"LAMP_{key}=$PAI_{key}")
