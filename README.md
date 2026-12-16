@@ -89,7 +89,7 @@ robot.close();
 
 ## Have a robot? Connect it
 
-Same network, SDK bridge on. On the desk lamp: in the app, **</> → Connect SDK**.
+On the same network:
 
 ```sh
 pai robots                     # find it
