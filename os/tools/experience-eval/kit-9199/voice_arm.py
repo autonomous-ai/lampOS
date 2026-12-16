@@ -28,7 +28,8 @@ def receipt(value):
     """Validate an attestation, not its GitHub provenance; no network or shell."""
     fields = {'schema', 'repo', 'pr', 'commit', 'artifact_id', 'base', 'sha256', 'switches'}
     if (not isinstance(value, dict) or set(value) != fields
-            or value.get('schema') != 'voice-arm/1' or value.get('repo') != 'autonomous-ai/lampOS'
+            or value.get('schema') != 'voice-arm/1'
+            or value.get('repo') not in ('autonomous-ai/physical-ai', 'autonomous-ai/lampOS')
             or any(type(value.get(k)) is not int or value[k] <= 0 for k in ('pr', 'artifact_id'))
             or not build_guard.digest(value.get('commit'), 40)):
         raise Refusal('invalid_voice_arm_receipt')

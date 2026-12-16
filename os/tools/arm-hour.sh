@@ -86,7 +86,7 @@ do | Hands near the arm but off it, desk clear; say each line when asked; never 
 watch | The arm folds slowly (under 30 s) to its rest and stays held, no sag; then the bottom LEDs breathe dim amber and it says "My arm is folded. You can unplug me now."; asked to look or dance after, it doesn't move.
 sheet | #1722, Fifth, 20 Oct 04:43, row 1 without the reboot (any lamp; scripted, fifth-rows.sh)
 need | running | lamp-body lamp-voice lamp-expression lamp-skills
-mac | d=/tmp/fifth-row1; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/lampOS/issues/comments/6278063826 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "d8a06babff6bf85043dadefc69039451d57951b43d52bdd52aef50c78b115b70  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39313641196 -R autonomous-ai/lampOS -n lampos-arm64-396e8a2b3eea57322bf38a27ec453e2d0cebb74c -D $d/a && mv $d/a/lamp-voice $d/a/lamp-expression $d/a/lamp-body $d/a/lamp-skills $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/lampOS/contents/skills/prepare-unplug/$f?ref=396e8a2b3eea57322bf38a27ec453e2d0cebb74c" >$d/$f || exit 1; done
+mac | d=/tmp/fifth-row1; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/physical-ai/issues/comments/6278063826 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "d8a06babff6bf85043dadefc69039451d57951b43d52bdd52aef50c78b115b70  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39313641196 -R autonomous-ai/physical-ai -n lampos-arm64-396e8a2b3eea57322bf38a27ec453e2d0cebb74c -D $d/a && mv $d/a/lamp-voice $d/a/lamp-expression $d/a/lamp-body $d/a/lamp-skills $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/physical-ai/contents/skills/prepare-unplug/$f?ref=396e8a2b3eea57322bf38a27ec453e2d0cebb74c" >$d/$f || exit 1; done
 lamp | rm -rf /tmp/fifth-row1 && mkdir -m 700 /tmp/fifth-row1
 mac | ${ARM_SCP:-scp} -q /tmp/fifth-row1/* "${ARM_LAMP_HOST:?the lamp, as scp and ssh take it}":/tmp/fifth-row1/
 lamp | cd /tmp/fifth-row1 && echo "d8a06babff6bf85043dadefc69039451d57951b43d52bdd52aef50c78b115b70  fifth-rows.sh" | sha256sum -c --quiet && sudo bash /tmp/fifth-row1/fifth-rows.sh 1 preflight
@@ -160,7 +160,7 @@ do | Move any cable from under the arm; stand beside it; nobody talks to the lam
 watch | About 305 s after the stop the head droops slowly once and the ring goes pale and low, breathing slowly; after the eyes start again the light is back within 12 s, with no second droop.
 sheet | #1722, Fifth, 20 Oct 03:57 (any lamp; scripted, fifth-rows.sh)
 need | running | lamp-body lamp-eyes
-mac | d=/tmp/fifth-row8; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/lampOS/issues/comments/6277160673 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "1be88030af34ef0096781a0103c69a6451e795024706d67fc7aa35de3c182133  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39299260822 -R autonomous-ai/lampOS -n lampos-arm64-782e6ef34547008443828158fe3540fd2cd23cec -D $d/a && mv $d/a/lamp-skills $d/a/lamp-health $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/lampOS/contents/skills/not-feeling-well/$f?ref=782e6ef34547008443828158fe3540fd2cd23cec" >$d/$f || exit 1; done
+mac | d=/tmp/fifth-row8; rm -rf $d && mkdir -p $d && gh api repos/autonomous-ai/physical-ai/issues/comments/6277160673 --jq .body | awk '/^```bash$/{f=1;next} f&&/^```$/{exit} f' >$d/fifth-rows.sh && echo "1be88030af34ef0096781a0103c69a6451e795024706d67fc7aa35de3c182133  $d/fifth-rows.sh" | shasum -a 256 -c && gh run download 39299260822 -R autonomous-ai/physical-ai -n lampos-arm64-782e6ef34547008443828158fe3540fd2cd23cec -D $d/a && mv $d/a/lamp-skills $d/a/lamp-health $d/ && rm -rf $d/a && for f in skill.toml SKILL.md; do gh api -H 'Accept: application/vnd.github.raw' "repos/autonomous-ai/physical-ai/contents/skills/not-feeling-well/$f?ref=782e6ef34547008443828158fe3540fd2cd23cec" >$d/$f || exit 1; done
 lamp | rm -rf /tmp/fifth-row8 && mkdir -m 700 /tmp/fifth-row8
 mac | ${ARM_SCP:-scp} -q /tmp/fifth-row8/* "${ARM_LAMP_HOST:?the lamp, as scp and ssh take it}":/tmp/fifth-row8/
 lamp | cd /tmp/fifth-row8 && echo "1be88030af34ef0096781a0103c69a6451e795024706d67fc7aa35de3c182133  fifth-rows.sh" | sha256sum -c --quiet && sudo bash /tmp/fifth-row8/fifth-rows.sh 8 preflight
@@ -193,7 +193,7 @@ need | run | 39356255551 lampos-arm64-56afa2a8e0936bdda5ec5d8273cae1754c21e3c7
 need | running | lamp-voice lamp-name lamp-ears lamp-body lamp-eyes
 need | the voice's body socket (LAMP_BODY_MOOD_SOCKET) | sudo -n cat /proc/$(systemctl show -p MainPID --value lamp-voice)/environ | tr '\0' '\n' | grep -q '^LAMP_BODY_MOOD_SOCKET='
 need | lamp-body with the hand on (--give-way), for giving way | tr '\0' ' ' </proc/$(systemctl show -p MainPID --value lamp-body)/cmdline | grep -q -- '--give-way'
-mac | R=39356255551 S=56afa2a8e0936bdda5ec5d8273cae1754c21e3c7; [ "$(gh run view $R -R autonomous-ai/lampOS --json conclusion -q .conclusion)" = success ] || { echo "run $R is not green: skip this row"; exit 1; }; mkdir -p /tmp/seventh-$S && gh run download $R -R autonomous-ai/lampOS -n lampos-arm64-$S -D /tmp/seventh-$S
+mac | R=39356255551 S=56afa2a8e0936bdda5ec5d8273cae1754c21e3c7; [ "$(gh run view $R -R autonomous-ai/physical-ai --json conclusion -q .conclusion)" = success ] || { echo "run $R is not green: skip this row"; exit 1; }; mkdir -p /tmp/seventh-$S && gh run download $R -R autonomous-ai/physical-ai -n lampos-arm64-$S -D /tmp/seventh-$S
 mac | S=56afa2a8e0936bdda5ec5d8273cae1754c21e3c7; ${ARM_SCP:-scp} -q /tmp/seventh-$S/lamp-voice "${ARM_LAMP_HOST:?the lamp, as scp and ssh take it}":/tmp/lamp-voice-$S
 lamp | systemctl cat lamp-voice | grep -E '^(ExecStart|Environment)='
 tell | Is that today's voice, with LAMP_BODY_MOOD_SOCKET set, and lamp-body running with the hand on? If not, q now: without them giving way is not_available.
@@ -294,7 +294,7 @@ sheet | #1941, Seventh, 19 Oct 18:57Z; #1722, Seventh, 20 Oct 03:27
 need | running | lamp-eyes lamp-voice
 tell | A, today's voice: five rounds of mute, 3 s, unmute.
 proof | sudo journalctl -u lamp-eyes --since -5min -o short-monotonic | grep 'camera closed' | tail -10
-mac | mkdir -p /tmp/seventh-05f8290d316825f0b6f5a9d4a72af0d093e7d063 && gh run download 39266127252 -R autonomous-ai/lampOS -n lampos-arm64-05f8290d316825f0b6f5a9d4a72af0d093e7d063 -D /tmp/seventh-05f8290d316825f0b6f5a9d4a72af0d093e7d063
+mac | mkdir -p /tmp/seventh-05f8290d316825f0b6f5a9d4a72af0d093e7d063 && gh run download 39266127252 -R autonomous-ai/physical-ai -n lampos-arm64-05f8290d316825f0b6f5a9d4a72af0d093e7d063 -D /tmp/seventh-05f8290d316825f0b6f5a9d4a72af0d093e7d063
 mac | ${ARM_SCP:-scp} /tmp/seventh-05f8290d316825f0b6f5a9d4a72af0d093e7d063/lamp-voice "${ARM_LAMP_HOST:?the lamp, as scp and ssh take it}":/tmp/lamp-voice-05f8290d316825f0b6f5a9d4a72af0d093e7d063
 lamp | systemctl cat lamp-voice | grep '^ExecStart=' | tail -1
 tell | Is that today's voice? If not, q now. Otherwise Enter to put #1941's voice in.
@@ -542,7 +542,7 @@ EOF
 # that still has it; a script a mac step fetches from a comment still has the
 # SHA-256 the step checks. First, each running lamp part's program and
 # SHA-256, to compare with the morning build.
-REPO=autonomous-ai/lampOS
+REPO=autonomous-ai/physical-ai
 
 IFS= read -r -d '' PARTS_CHECK <<'CHECK' || true
 for u in $(systemctl list-units --type=service --state=running --plain --no-legend 'lamp-*' | awk '{print $1}'); do

@@ -9,7 +9,7 @@ Written 25 Nov 2026 for the first builder's 17:59 ruling on #8567. The runner an
 | Steps, in play order | `os/tools/played/memory5/lines.tsv` on `lamp-voice` | commit `0c2a2bc4e0` |
 | 15 checks | `os/tools/played/memory5/checks.tsv` on `lamp-voice` | commit `0c2a2bc4e0` |
 | One WAV per line (23) | `memory5/voices.tsv` + `memory5/SHA256SUMS`, PR #8650 (`friday/memory5-gate-voices`) | `SHA256SUMS` sha256 `b64a2cdb06d4…` |
-| The WAVs | draft release `kit-memory5-clips-1125` (23 WAVs + `SHA256SUMS`, team only) | `gh release download kit-memory5-clips-1125 --repo autonomous-ai/lampOS -D <dir> && shasum -a 256 -c SHA256SUMS` |
+| The WAVs | draft release `kit-memory5-clips-1125` (23 WAVs + `SHA256SUMS`, team only) | `gh release download kit-memory5-clips-1125 --repo autonomous-ai/physical-ai -D <dir> && shasum -a 256 -c SHA256SUMS` |
 
 A line's WAV file is `<first 16 hex of SHA-256(text)>.wav`, with `text` exactly as in `lines.tsv`. Every line uses one voice (ElevenLabs Sarah, `olivia`). Never fall back to macOS `say`: a missing WAV stops the run before anything plays.
 

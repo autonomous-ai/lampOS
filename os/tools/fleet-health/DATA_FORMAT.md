@@ -35,7 +35,7 @@ time may have null window endpoints for count-based tests whose start was not
 recorded. Null is not zero or an invented midnight. Clock trust cannot be inferred
 from a host download date. Invalid future timestamps are retained but ineligible.
 
-`source.reference` accepts only `https://github.com/autonomous-ai/lampOS/` issue,
+`source.reference` accepts only `https://github.com/autonomous-ai/physical-ai/` issue,
 pull, commit or actions-run URLs, with optional numeric issue-comment anchors
 for issues/pulls; no query string or arbitrary host. `sha256` is 64 lower-case hex
 characters. Hashing a private file does not authorize publishing its contents.
@@ -76,7 +76,7 @@ the source measurement time. `workingDay` is true, false or null; no holiday or
 weekend calendar is guessed. A positive event count means successful promotions,
 not builds, workflow attempts or per-lamp installation. It is fleet-wide only.
 A successful promotion meets the row even on a declared nonworking day; zero
-on that day is **Not a working day**. The [current source calendar](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7255983035)
+on that day is **Not a working day**. The [current source calendar](https://github.com/autonomous-ai/physical-ai/issues/8793#issuecomment-7255983035)
 is Monday–Friday in GMT+7, with promotions allowed 07:00–21:00. The product owner
 supplies public-holiday exceptions. Producers declare `workingDay` from that
 calendar; the browser still requires the explicit field and does not infer it
@@ -86,7 +86,7 @@ window is an operating rule, not evidence of a successful release.
 The approved recorded-lamp source also permits `offline_replay_10w_bar0.9_v1`
 for `hey_lamp` and `simple_call_detector_lines_bar0.9_v1` for `quiet`, with source
 kind `wake_test`. The primary row explicitly says **Recorded audio replay**.
-These are fixed protocols from [the source owner](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7254475406),
+These are fixed protocols from [the source owner](https://github.com/autonomous-ai/physical-ai/issues/8793#issuecomment-7254475406),
 not generic offline scores; replay/live methods cannot be combined or trended.
 The one-hour room-talk exposure minimum still applies.
 

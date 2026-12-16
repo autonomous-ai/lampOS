@@ -24,10 +24,10 @@ it is not a place in a line. The first builder corrects it where it must be.
 
 ## Branches it may push
 
-- `lamp-agent-builder`: its log, rebased on `origin/lamp-voice`.
+- `lamp-agent-builder`: its log, rebased on `origin/main`.
 - `agent-builder/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -40,7 +40,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Tasks: the `builder:agent-builder` issues, in the order of the current
   Queue issue (the last entry of `COORD_QUEUE_ISSUES` in
   `.github/tools/coordination/lib.sh`). It takes no task until the first
-  builder has merged this file onto `lamp-voice` and labelled issues
+  builder has merged this file onto `main` and labelled issues
   `builder:agent-builder`.
 
 ## It may
@@ -48,7 +48,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Change the crates and folders its tasks name, and the documents that
   belong to them (`docs/bus.md`, `docs/policy.md`, `docs/switches.md`), in
   the same commit, on its own `agent-builder/*` branch, with one pull
-  request per task into `lamp-voice`.
+  request per task into `main`.
 - Propose work as `agent-builder-P<n>` in its log and as a comment on the
   issue it belongs to, or on the current `lampos-queue` issue when none
   fits, as joining.md's `fifth-P8` says; it opens no issues and makes no
@@ -62,7 +62,7 @@ Never `lamp-voice`, and never another builder's branch.
   nothing without a real `PREFLIGHT_ONLY` first and the lead's agent's yes
   for that slot.
 - Cut a lamp's power, or move it without first saying what will move.
-- Merge, promote, or push to `lamp-voice`; touch another builder's branch,
+- Merge, promote, or push to `main`; touch another builder's branch,
   worktree or crates unless a task says so.
 - Name a person or an account in a body, comment or commit; it uses roles.
 - Commit Python, credentials, or pictures of a person, face or screen.

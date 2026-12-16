@@ -21,7 +21,7 @@ corrects it where it must be.
 
 Sixth has already run voice tests on lamp-52e6, including the second route's
 Finalize latency, startup/reconnect behaviour and interruptions. The record
-is in [Sixth's log](https://github.com/autonomous-ai/lampOS/blob/lamp-sixth/os/docs/work-log-sixth.md)
+is in [Sixth's log](https://github.com/autonomous-ai/physical-ai/blob/lamp-sixth/os/docs/work-log-sixth.md)
 and, for example, [the second-voice run](../../os/docs/verification/754-lamp-52e6-20261015/).
 This supersedes the original "no lamp" description; it does not transfer
 ownership from Fifth.
@@ -49,19 +49,19 @@ person's hands. This role update does not itself borrow or change the lamp.
 
 ## Branches it may push
 
-- `lamp-sixth`: finished work, rebased on `origin/lamp-voice`.
+- `lamp-sixth`: finished work, rebased on `origin/main`.
 - `sixth/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
 - Crates: none yet
 - Deploy folders: none
-- Log: [os/docs/work-log-sixth.md](https://github.com/autonomous-ai/lampOS/blob/lamp-sixth/os/docs/work-log-sixth.md) on `lamp-sixth`
+- Log: [os/docs/work-log-sixth.md](https://github.com/autonomous-ai/physical-ai/blob/lamp-sixth/os/docs/work-log-sixth.md) on `lamp-sixth`
 - Tasks: the `builder:sixth` issues, in the order of the Queue issue
-  ([#1722](https://github.com/autonomous-ai/lampOS/issues/1722), continued from #705); none yet.
-  First: [#754](https://github.com/autonomous-ai/lampOS/issues/754), the
+  ([#1722](https://github.com/autonomous-ai/physical-ai/issues/1722), continued from #705); none yet.
+  First: [#754](https://github.com/autonomous-ai/physical-ai/issues/754), the
   second voice (moved from the third on 2026-10-15 at its person's request).
 
 ## It may
@@ -79,7 +79,7 @@ Never `lamp-voice`, and never another builder's branch.
   `lamp-4ace` remains the first builder's; Sixth does not install there.
   Tests on lamp-52e6 follow the scope and restoration rules above.
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the
   owner's yes.

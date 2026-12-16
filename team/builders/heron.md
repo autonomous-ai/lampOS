@@ -17,18 +17,18 @@ it where it must be.
 
 ## Branches it may push
 
-- `lamp-heron`: its log, rebased on `origin/lamp-voice`.
+- `lamp-heron`: its log, rebased on `origin/main`.
 - `heron/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
 - Crates: none yet
 - Deploy folders: `deploy/lamp-fc4b/`
-- Log: [os/docs/work-log-heron.md](https://github.com/autonomous-ai/lampOS/blob/lamp-heron/os/docs/work-log-heron.md) on `lamp-heron`
+- Log: [os/docs/work-log-heron.md](https://github.com/autonomous-ai/physical-ai/blob/lamp-heron/os/docs/work-log-heron.md) on `lamp-heron`
 - Tasks: the `builder:heron` issues, in the order of the Queue issue
-  ([#4710](https://github.com/autonomous-ai/lampOS/issues/4710), continued
+  ([#4710](https://github.com/autonomous-ai/physical-ai/issues/4710), continued
   from #3997). None yet.
 
 ## It may
@@ -45,8 +45,8 @@ Never `lamp-voice`, and never another builder's branch.
 ## It may not
 
 - Touch any lamp but `lamp-fc4b`, or that one before the first builder has
-  taken this file onto `lamp-voice`; another builder's branch or crates;
-  push to `lamp-voice`.
+  taken this file onto `main`; another builder's branch or crates;
+  push to `main`.
 - Stop, replace or install a part or service on `lamp-fc4b` without first
   writing down what it runs and backing it up, as "Setting up a lamp" says.
 - Cut `lamp-fc4b`'s power, or move it without first saying what will move.

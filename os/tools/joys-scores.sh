@@ -50,7 +50,7 @@
 #
 # The lamp's build must have `ears/classes` (#1923) and a lamp-skills that
 # reads a dotted field (`scores.laughter`, #1920), with the skill's folder:
-# all three are on #1712's branch, none yet on lamp-voice.
+# all three are on #1712's branch, none yet on main.
 #
 # Environment: EARS_MODEL (required), SKILL_DIR (../../skills/laugh-glance or
 # ../../skills/music-sway beside this), BUS (lamp-bus, from PATH), SKILLS

@@ -1,6 +1,6 @@
 # The product units
 
-The units every lampOS lamp runs, the same on every lamp
+The units every PhysicalAI lamp runs, the same on every lamp
 ([install.md](../../docs/install.md), task #811). Unlike
 [`deploy/units/`](../units/README.md) they have no `@NAME@` to fill: each
 part's binary is `/opt/lampOS/<part>/current/lamp-<part>`, `current` being

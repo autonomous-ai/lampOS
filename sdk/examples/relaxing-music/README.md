@@ -13,7 +13,7 @@ standard library.
 
 ## Build and inspect
 
-Run from the `lampOS` workspace root, using the same source revision as the
+Run from the Rust workspace root (`os/`), using the same source revision as the
 requested-audio implementation:
 
 ```sh

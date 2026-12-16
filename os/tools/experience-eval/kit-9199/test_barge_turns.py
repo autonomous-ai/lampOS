@@ -15,7 +15,7 @@ def raw(t, unit, message, pid="42"):
                        "__REALTIME_TIMESTAMP": str(int(t * 1_000_000)), "MESSAGE": message}) + "\n"
 
 
-# Sanitized copies of the product's own lines (origin/lamp-voice), numbers only.
+# Sanitized copies of the product's own lines (origin/main), numbers only.
 PRODUCT = [
     ("lamp-voice", "lamp-voice: a yield's words came: 3 words, not a stop phrase",
      "lamp-voice: a yield's words came"),

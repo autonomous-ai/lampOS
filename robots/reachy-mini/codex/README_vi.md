@@ -17,7 +17,7 @@ nguyên Debian và dịch vụ của Pollen. Đặt lịch và giữ khóa của
   `home/` là tmpfs mới cho HOME và CODEX_HOME mỗi lần chạy, chứa cấu hình
   cố định và AGENTS.md nếu có cặp tệp robot. Mỗi tác vụ bằng giọng nói có
   thư mục tạm trong `work/`. Không đặt khóa API hoặc tài khoản cá nhân ở đây.
-- [R4](https://github.com/autonomous-ai/lampOS/issues/10751#issuecomment-7733524869)
+- [R4](https://github.com/autonomous-ai/physical-ai/issues/10751#issuecomment-7733524869)
   đo Codex 0.177.4 chiếm 401 MiB đĩa và đạt 145 MiB RSS cho một tác vụ ngắn.
   Dùng bản do trình cập nhật ấn định, hiện là **0.174.0** cùng Node 24.22.2.
   Đo lại khi Pollen hoạt động.

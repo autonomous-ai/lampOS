@@ -13,7 +13,7 @@ import score
 
 
 def candidate():
-    return {'schema':'voice-arm/1','repo':'autonomous-ai/lampOS','pr':9216,
+    return {'schema':'voice-arm/1','repo':'autonomous-ai/physical-ai','pr':9216,
             'artifact_id':123,'commit':'b'*40,'base':{'sequence':17097,'commit':'a'*40},
             'sha256':{'lamp-voice':'c'*64},'switches':{'LAMP_ENDPOINT_CALLED_QUESTION':'on'}}
 

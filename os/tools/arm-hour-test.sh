@@ -382,7 +382,7 @@ lamp | STEP-ONE-RAN
 mac | echo STEP-MAC-RAN >>"$FAKE/calls"
 trial | nudges
 mac | gh run download 77 -R x -n lampos-arm64-aaaa -D /tmp/none
-mac | gh api repos/autonomous-ai/lampOS/issues/comments/55 --jq .body | awk 'x' >f && echo "@SHA@  f" | shasum -a 256 -c
+mac | gh api repos/autonomous-ai/physical-ai/issues/comments/55 --jq .body | awk 'x' >f && echo "@SHA@  f" | shasum -a 256 -c
 back | BACK-RAN
 end
 row | 2 | Missing | still | 1 min
@@ -396,7 +396,7 @@ need | a thing on the Mac | mac: false
 trial | nosuchrow
 mac | gh run download 78 -R x -n lampos-arm64-bbbb -D /tmp/none
 mac | gh run download 77 -R x -n lampos-arm64-cccc -D /tmp/none
-mac | gh api repos/autonomous-ai/lampOS/issues/comments/56 --jq .body | awk 'x' >f && echo "@OTHER@  f" | shasum -a 256 -c
+mac | gh api repos/autonomous-ai/physical-ai/issues/comments/56 --jq .body | awk 'x' >f && echo "@OTHER@  f" | shasum -a 256 -c
 end
 row | 3 | By hand | still | 1 min
 do | a

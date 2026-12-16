@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { checkDocs, parseDocument } from './check.mjs';
+import { checkDocs, checkReadmes, parseDocument } from './check.mjs';
 
 function tree(t, files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lamp-doc-links-'));
@@ -92,4 +92,21 @@ test('deleted docs directory or an empty scan fails rather than passing', t => {
 test('HTML anchor values handle entities and quoted greater-than without fake attributes', () => {
   const doc = parseDocument(`<span title="fake id='absent'" id="a&gt;b">text</span>\n`);
   assert.deepEqual([...doc.anchors], ['a>b']);
+});
+
+test('tracked READMEs include the root, nested guides and HTML images, except receipts', t => {
+  const root = tree(t, {
+    'README.md': '[Kit](sdk/README.md#setup)',
+    'sdk/README.md': '# Setup\n\n<img src="lost.png">\n\n[Home](../README.md#missing)',
+    'os/docs/verification/past/README.md': '[Recorded](old.md)',
+    'notes.md': '[Other](other.md)',
+  });
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  execFileSync('git', ['add', '--', 'README.md', 'sdk', 'os', 'notes.md'], { cwd: root });
+  const result = checkReadmes(root);
+  assert.equal(result.files, 2);
+  assert.equal(result.checked, 3);
+  assert.equal(result.errors.length, 2);
+  assert.match(result.errors[0], /lost.png/);
+  assert.match(result.errors[1], /missing/);
 });
