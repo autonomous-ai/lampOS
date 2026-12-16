@@ -124,3 +124,22 @@ The seven that differ in the second row:
 
 The current container runs both `pai-actions` and `pai-expression`
 ([simulator-lamp.md](../../docs/simulator-lamp.md)); the 28 programs were not measured again on it.
+
+## Repeat just the camera and microphone lesson
+
+For #11159 use the renamed test build with the kit installed and `ROBOT`
+set to the booked bridge. Complete steps 1–4 first. Wait for someone at the
+desk, clear the arm's reach and confirm full height with camera and microphone
+enabled. Leave a mute, closed slide or lower height untouched.
+
+From this folder, choose a new directory outside the checkout and run once:
+
+    python capture_py07.py --locked-clear-standing "$HOME/py07-$(date +%Y%m%d-%H%M%S)"
+
+This runs step 5 and step 6 for `py07` in separate temporary directories.
+Each run stands the lamp and returns the light. The helper checks mute,
+privacy, volume and light and compares the two sanitized rows. Check the
+lamp and release the lock even on failure. Only use a steady pair.
+Review `first/py07.json` and `second/py07.json` before copying one into
+`real/` and running step 9. The program can exit successfully without
+microphone samples. A matching pair alone does not prove audio arrived.
