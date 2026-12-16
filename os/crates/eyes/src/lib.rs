@@ -26,6 +26,11 @@
 //! neither side past the ask (#8964). With `PAI_EYES_SPEECH_OWN=on`,
 //! [`own_speech`] hears for itself, from `mic2/audio`, whether someone is
 //! talking, for the speaking read's line in place of `voice/heard` (#9157).
+//! With the NPU, [`hands_look`] finds the hands of a person near the lamp
+//! (pai-npu's `palm` and `hand` on the same socket, [`hands`]: crops cut
+//! from the look's frame, kept by neither side past the ask) and
+//! [`gestures`] judges a raised hand from them, said on `humans/gestures`;
+//! never a picture.
 pub mod activity;
 pub mod answered;
 pub mod asd;
@@ -38,6 +43,9 @@ pub mod face_repair;
 pub mod faces;
 pub mod facing;
 pub mod full_look;
+pub mod gestures;
+pub mod hands;
+pub mod hands_look;
 pub mod identity;
 pub mod kept;
 pub mod latest;
