@@ -276,7 +276,7 @@ test('a move is fitted to a lamp that reaches less: smaller, whole, and as long 
 // The body works a speed out in single precision (crates/body/src/moves.rs check_reach: `f32::from(step_ms) / 1_000.0`,
 // the difference over it, and `FASTEST[joint] + 2.0 / step`), and a speed right on the bound falls on one side or the
 // other by that alone. These are the two the reader of #9256 found the mirror on the wrong side of, in doubles, and
-// what the body's own check said to each when asked through lamp-sim's door (1 December 2026).
+// what the body's own check said to each when asked through pai-sim's door (1 December 2026).
 const pulse = (stepMs: number, frames: number, at: number, joint: number, counts: number): LampMove => ({
   name: 'pulse', step_ms: stepMs,
   frames: Array.from({ length: frames }, (_, i) => { const frame = [0, 0, 0, 0, 0]; if (i === at) frame[joint] = counts; return frame; }),

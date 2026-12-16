@@ -1,5 +1,5 @@
 // Listen: the lamp's sound played on this computer. A sound topic on the bus (mic1/audio, mic2/audio: lamp_msgs/Audio,
-// `json+pcm`, 20 ms blocks) comes from lamp-bridge as {"audio": <the block's header>, "pcm_b64": <its samples>}: the
+// `json+pcm`, 20 ms blocks) comes from pai-bridge as {"audio": <the block's header>, "pcm_b64": <its samples>}: the
 // header is {sample_rate, channels, sample_format: "S16LE", sequence}, and the samples are signed 16-bit, low byte
 // first, the channels interleaved.
 //
@@ -106,7 +106,7 @@ export class Player {
     return this.heardAt ? (nowMs - this.heardAt) / 1000 : Infinity;
   }
 
-  /** One block, as lamp-bridge sends it. Anything that is not a block of S16LE samples is passed over. */
+  /** One block, as pai-bridge sends it. Anything that is not a block of S16LE samples is passed over. */
   push(message: unknown, nowMs = performance.now()): void {
     const block = message as { audio?: Partial<AudioHeader>; pcm_b64?: unknown };
     const header = block?.audio;

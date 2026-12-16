@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Mirror: the lamp's own page, served by lamp-bridge at http://<lamp>:8765/. The 3D lamp moving as the real one does, its camera, microphone and captions, and every topic.",
+  "description": "Mirror: the lamp's own page, served by pai-bridge at http://<lamp>:8765/. The 3D lamp moving as the real one does, its camera, microphone and captions, and every topic.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

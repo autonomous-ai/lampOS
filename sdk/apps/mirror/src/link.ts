@@ -1,5 +1,5 @@
 // Mirror's link to the lamp: Foxglove's WebSocket protocol, version 1
-// (https://github.com/foxglove/ws-protocol/blob/main/docs/spec.md), as lamp-bridge serves it on port 8765
+// (https://github.com/foxglove/ws-protocol/blob/main/docs/spec.md), as pai-bridge serves it on port 8765
 // (~/lamp-tools/lamp-sdk/DESIGN.md): JSON payloads, one channel per bus topic, publishing on any topic, and the
 // bridge's services. It connects by itself, and again after any loss, with the topics it was asked for.
 //
@@ -74,7 +74,7 @@ export class Link {
   onStatus: (level: number, message: string) => void = () => {};
   /** Every message, as it comes: its topic and the time the bridge gave it (for the lamp's clock, fresh.ts). */
   onMessage: (topic: string, sentNs: bigint) => void = () => {};
-  /** The bridge refused what this page published on `topic`: a status in the words lamp-bridge refuses an
+  /** The bridge refused what this page published on `topic`: a status in the words pai-bridge refuses an
       advertise or a publish with, naming the page's channel or the topic just sent on (`answer`). Foxglove's
       protocol acknowledges nothing it takes, so a publish is only ever "sent", or refused. */
   onRefused: (topic: string, why: string) => void = () => {};
@@ -376,7 +376,7 @@ export class Link {
     this.retryTimer = window.setTimeout(() => this.bind(), Math.max(RETRY_LEAST_MS, soonest - this.now()));
   }
 
-  /** What a status from the bridge answers, by lamp-bridge's own words (sdk/bridge/src/client.rs): a subscription
+  /** What a status from the bridge answers, by pai-bridge's own words (sdk/bridge/src/client.rs): a subscription
       it refused (it is let go and asked for again later), or a publish it refused (said by onRefused). A status that
       names a channel names it as the bridge numbers it: the page's own for an advertise or a publish ("channel N
       was not advertised"), the bridge's for a subscribe ("there is no channel N"). One that names a topic answers
