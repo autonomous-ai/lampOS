@@ -4,6 +4,7 @@
 //! from those identities, never by guessing whether a command ran.
 use super::{
     fence::Fence,
+    inventory,
     transaction::{self, publish},
 };
 use crate::{manifest, records, regular_file, unit::activation, world::Systemd};
@@ -120,6 +121,14 @@ impl<'a> Graph<'a> {
         }
         for (path, target) in links.enable {
             actions.push((path, Action::Link(target)));
+        }
+        // Systemd EnvironmentFile values take precedence over Environment.
+        // Preserve the old spelling byte-for-byte and set both defaults off.
+        // An explicit later PAI_SKILLS_STORE in store.env still takes effect.
+        if inventory::check_store(root, true)? {
+            for path in inventory::STORE_DEFAULTS {
+                actions.push((path.into(), Action::File(inventory::STORE_OFF)));
+            }
         }
         // Publish last and withdraw first. Never replace the base service
         // or another drop-in (including the installed feed selection).
@@ -505,6 +514,50 @@ mod tests {
         )
         .unwrap();
         (tmp, graph, approved, dir)
+    }
+
+    #[test]
+    fn legacy_store_off_requires_both_defaults_and_reverses_them_together() {
+        let (_tmp, fixture_graph, approved, dir) = fixture();
+        let root = &fixture_graph.fence.root;
+        let source = root.join("etc/lampOS/skills/store.env");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::create_dir_all(root.join("etc/pai/skills")).unwrap();
+        let original = "# factory\nLAMP_SKILLS_STORE=off\n";
+        fs::write(&source, original).unwrap();
+        assert!(inventory::check_store(root, false).is_err());
+        let graph = Graph::new(
+            root,
+            17,
+            &[
+                ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
+                (VOICE, "pai-voice.service", "WantedBy=pai.target"),
+                (
+                    "lamp-control.service",
+                    "pai-control.service",
+                    "WantedBy=pai.target",
+                ),
+            ],
+            &[LINK],
+        )
+        .unwrap();
+        let mut manager = Manager::default();
+        graph.prepare(&approved, 0, &mut manager).unwrap();
+        let copied = root.join("etc/pai/skills/store.env");
+        assert_eq!(fs::read_to_string(&copied).unwrap(), original);
+        inventory::require_store_defaults(root).unwrap();
+        for name in inventory::STORE_DEFAULTS {
+            let path = dir.join(name);
+            fs::write(&path, "[Service]\nEnvironment=PAI_SKILLS_STORE=on\n").unwrap();
+            assert!(transaction::commit(root, 17).is_err());
+            fs::write(path, inventory::STORE_OFF).unwrap();
+        }
+        graph.finish(true, &mut manager).unwrap();
+        graph.restore_verified(&mut manager, || Ok(())).unwrap();
+        for name in inventory::STORE_DEFAULTS {
+            assert!(!dir.join(name).exists());
+        }
+        assert_eq!(fs::read_to_string(source).unwrap(), original);
     }
 
     #[test]

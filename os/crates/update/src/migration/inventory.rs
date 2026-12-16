@@ -44,11 +44,12 @@ pub fn inspect(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
 
 /// Both consumers default to PAI_SKILLS_STORE=on. Only the offline copy
 /// carries the original file, so a direct install cannot preserve either off.
-pub(crate) fn check_store(root: &Path, copies_file: bool) -> Result<(), String> {
+/// Return true only when both unit defaults must preserve the legacy off.
+pub(crate) fn check_store(root: &Path, copies_file: bool) -> Result<bool, String> {
     let why = "verify Store settings before switching cloud and skills management";
     let bytes = match crate::regular_file::read(&root.join("etc/lampOS/skills/store.env"), 65536) {
         Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(_) => return Err(why.into()),
     };
     let text = std::str::from_utf8(&bytes).map_err(|_| why)?;
@@ -56,13 +57,33 @@ pub(crate) fn check_store(root: &Path, copies_file: bool) -> Result<(), String> 
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with(';'));
-    let safe = match settings.next() {
+    let setting = settings.next();
+    let safe = match setting {
         Some("LAMP_SKILLS_STORE=on" | "PAI_SKILLS_STORE=on") => true,
-        Some("PAI_SKILLS_STORE=off") => copies_file,
+        Some("PAI_SKILLS_STORE=off" | "LAMP_SKILLS_STORE=off") => copies_file,
         _ => false,
     };
     if !safe || settings.next().is_some() {
         return Err(why.into());
+    }
+    Ok(setting == Some("LAMP_SKILLS_STORE=off"))
+}
+
+pub(super) const STORE_DEFAULTS: [&str; 2] = [
+    "pai-cloud.service.d/90-legacy-store.conf",
+    "pai-skills-manage@.service.d/90-legacy-store.conf",
+];
+pub(super) const STORE_OFF: &str = "[Service]\nEnvironment=PAI_SKILLS_STORE=off\n";
+
+pub(super) fn require_store_defaults(root: &Path) -> Result<(), String> {
+    if check_store(root, true)? {
+        for name in STORE_DEFAULTS {
+            let path = root.join("etc/systemd/system").join(name);
+            if crate::regular_file::read(&path, 4096).ok().as_deref() != Some(STORE_OFF.as_bytes())
+            {
+                return Err("missing legacy Store off protection".into());
+            }
+        }
     }
     Ok(())
 }
@@ -110,7 +131,6 @@ mod tests {
         create_dir_all(&dir).unwrap();
         write(dir.join("store-key.pub"), b"factory").unwrap();
         for text in [
-            "LAMP_SKILLS_STORE=off",
             "LAMP_SKILLS_STORE=off\nPAI_SKILLS_STORE=on",
             "LAMP_SKILLS_STORE='off'",
             "PAI_SKILLS_STORE=off\nPAI_SKILLS_STORE=on",
@@ -118,7 +138,11 @@ mod tests {
             write(dir.join("store.env"), text).unwrap();
             assert!(preflight(&root, &[1; 32]).is_err_and(|e| e.contains("Store")));
         }
-        for text in ["# product\nLAMP_SKILLS_STORE=on\n", "PAI_SKILLS_STORE=off"] {
+        for text in [
+            "LAMP_SKILLS_STORE=off",
+            "# product\nLAMP_SKILLS_STORE=on\n",
+            "PAI_SKILLS_STORE=off",
+        ] {
             write(dir.join("store.env"), text).unwrap();
             let plan = preflight(&root, &[1; 32]).unwrap();
             assert!(
