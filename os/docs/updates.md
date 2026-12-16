@@ -4730,3 +4730,8 @@ On a guest without a prior profile, create the default robot pair and
 markers after the exact private copy commits and before releasing the
 service barrier. A profile write failure leaves the guest fenced. Discard
 that clone. Restore evidence from 21233 does not cover these older images.
+
+For a fresh guest run, journal the reserved product `exit-note.conf`
+files alongside their units. systemd also loads overrides from aliases.
+Retire only the pinned old hook and install the new one under the canonical
+unit. Rollback returns the original. Leave updater and recovery hooks alone.
