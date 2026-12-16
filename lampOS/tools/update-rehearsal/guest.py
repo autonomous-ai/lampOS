@@ -26,6 +26,17 @@ def state():
     return saved["installed"]["sequence"]
 
 
+def switched(n, status, installed, output, pending):
+    # When the updater also changes, once execs the new binary. That
+    # binary must confirm itself, then report this exact build up to date.
+    return status == 0 and installed == n and not pending and (
+        f"switched to build {n}; every part is well" in output.splitlines()
+        or (f"build {n} runs; lamp-update switches from its build " in output
+            and "confirmed: lamp-update runs its new build" in output
+            and f"up to date: build {n}" in output.splitlines())
+    )
+
+
 def main(n):
     if (n not in (21214, 21208) or os.uname().machine != "aarch64"
             or Path("/proc/1/comm").read_text().strip() != "systemd"
@@ -66,15 +77,20 @@ def main(n):
     installed = state()
     run("systemctl", "show", NPU, "-p", "ActiveState,SubState,MainPID,NRestarts,Result")
     if n == 21214:
-        ok = (result.returncode == 0 and installed == n
-              and f"switched to build {n}; every part is well" in result.stdout)
+        ok = switched(n, result.returncode, installed, result.stdout,
+                      RECORDS.with_name("self.json").exists())
+        for unit in units:
+            run("systemctl", "is-active", "--quiet", unit)
     else:
-        ok = (installed == 21161 and f"build {n} put back" in result.stdout and NPU in result.stdout)
+        ok = (result.returncode == 1 and installed == 21161 and
+              any(f"build {n} put back" in line and NPU in line for line in result.stdout.splitlines())
+              and "the previous build is well" in result.stdout)
         if ok:
             run("systemctl", "is-active", "--quiet", NPU)
             retry = subprocess.run(args, env=env, capture_output=True, text=True)
             print("same build again", retry.returncode, retry.stdout, retry.stderr)
-            ok = "was put back on this lamp" in retry.stdout + retry.stderr and state() == 21161
+            ok = (retry.returncode == 1 and f"build {n} was put back on this lamp" in
+                  retry.stdout + retry.stderr and state() == 21161)
     if ok:
         (ROOT / "expected").touch()
 
