@@ -118,7 +118,7 @@ fn present(path: &Path) -> Check<bool> {
 
 // All three stores use journal_mode=DELETE. A pending journal must be
 // resolved by the old service first. Immutable avoids creating WAL/SHM files.
-fn database(path: &Path) -> Check<Connection> {
+pub(crate) fn database(path: &Path) -> Check<Connection> {
     for suffix in ["-journal", "-wal", "-shm"] {
         let mut other = path.as_os_str().to_owned();
         other.push(suffix);
