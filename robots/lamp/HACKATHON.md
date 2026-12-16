@@ -38,7 +38,7 @@ A lamp put to sleep won't nod: tap its head first.
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 . "$HOME/.local/bin/env" 2>/dev/null || true
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-uv pip install physical-ai-sdk==0.1.113rc3
+uv pip install physical-ai-sdk==0.1.113rc4
 ```
 
 Other ways to get Python 3.10+: [Python setup](../../sdk/guide/python-setup.md). In JavaScript:
