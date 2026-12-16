@@ -10,6 +10,17 @@ import { fileURLToPath } from 'node:url';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), '../../../tools/virtual-lamp.sh');
 const linux = { skip: process.platform !== 'linux' };
+const posix = { skip: process.platform === 'win32' };
+// These fixtures exercise argument handling with stub programs, including uname on macOS.
+function launcherEnv(root) {
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  for (const part of ['pai-sim', 'pai-body', 'pai-control', 'pai-skills']) { writeFileSync(join(bin, part), '#!/bin/sh\n'); chmodSync(join(bin, part), 0o755); }
+  const uname = join(bin, 'uname');
+  writeFileSync(uname, '#!/bin/sh\necho Linux\n');
+  chmodSync(uname, 0o755);
+  return { ...process.env, PATH: `${bin}:${process.env.PATH}`, LAMPOS_VIRTUAL_BIN: bin };
+}
 const real = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
 
@@ -44,22 +55,21 @@ test('the commit built is the commit the cache key names, even when HEAD moves b
   }
 });
 
-test('an explicit --glb stands in for a missing default model; with none given the default is checked', linux, () => {
+test('an explicit --glb stands in for a missing default model; with none given the default is checked', posix, () => {
   const root = mkdtempSync(join(tmpdir(), 'vl-glb-'));
   try {
     const lampOS = join(root, 'os');
     put(lampOS, 'tools/sim-control/examples/twin/try.js', 'console.log("ARGS " + JSON.stringify(process.argv.slice(2)));\n');
-    mkdirSync(join(lampOS, 'tools'));
     copyFileSync(script, join(lampOS, 'tools/virtual-lamp.sh'));
-    const bin = join(root, 'bin');
-    mkdirSync(bin);
-    for (const part of ['lamp-sim', 'lamp-body', 'lamp-control', 'lamp-skills']) { writeFileSync(join(bin, part), '#!/bin/sh\n'); chmodSync(join(bin, part), 0o755); }
+    const environment = launcherEnv(root);
     const mine = join(root, 'my-lamp.glb');
     writeFileSync(mine, 'glTF-not-a-pointer-just-bytes');
-    const go = (...args) => spawnSync('bash', [join(lampOS, 'tools/virtual-lamp.sh'), ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, LAMPOS_VIRTUAL_BIN: bin } });
+    const go = (...args) => spawnSync('bash', [join(lampOS, 'tools/virtual-lamp.sh'), ...args], { cwd: root, encoding: 'utf8', env: environment });
     // The repository has no model at the default place (the fixture has none): an explicit file is the model.
     const withIt = go('--glb', mine);
     assert.equal(withIt.status, 0, withIt.stderr);
+    const args = JSON.parse(withIt.stdout.split('ARGS ')[1]);
+    assert.equal(args[args.indexOf('--lamp-sim') + 1], join(environment.LAMPOS_VIRTUAL_BIN, 'pai-sim'));
     assert.match(withIt.stdout, /ARGS .*--glb.*my-lamp\.glb/, 'try.js is given the explicit model');
     const withEquals = go(`--glb=${mine}`);
     assert.equal(withEquals.status, 0, withEquals.stderr, 'the --glb=PATH form too');
@@ -82,19 +92,16 @@ test('an explicit --glb stands in for a missing default model; with none given t
   }
 });
 
-test('--body mujoco: the python and the model are named to try.js; without tools/mujoco or with another body it says so', linux, () => {
+test('--body mujoco: the python and the model are named to try.js; without tools/mujoco or with another body it says so', posix, () => {
   const root = mkdtempSync(join(tmpdir(), 'vl-mj-'));
   try {
     const lampOS = join(root, 'os');
     put(lampOS, 'tools/sim-control/examples/twin/try.js', 'console.log("ARGS " + JSON.stringify(process.argv.slice(2)));\n');
-    mkdirSync(join(lampOS, 'tools'));
     copyFileSync(script, join(lampOS, 'tools/virtual-lamp.sh'));
-    const bin = join(root, 'bin');
-    mkdirSync(bin);
-    for (const part of ['lamp-sim', 'lamp-body', 'lamp-control', 'lamp-skills']) { writeFileSync(join(bin, part), '#!/bin/sh\n'); chmodSync(join(bin, part), 0o755); }
+    const environment = launcherEnv(root);
     const glb = join(root, 'lamp.glb');
     writeFileSync(glb, 'glTF-bytes');
-    const go = (env, ...args) => spawnSync('bash', [join(lampOS, 'tools/virtual-lamp.sh'), '--glb', glb, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, LAMPOS_VIRTUAL_BIN: bin, ...env } });
+    const go = (env, ...args) => spawnSync('bash', [join(lampOS, 'tools/virtual-lamp.sh'), '--glb', glb, ...args], { cwd: root, encoding: 'utf8', env: { ...environment, ...env } });
     // no tools/mujoco in this checkout: said, exit 2
     const none = go({}, '--body', 'mujoco');
     assert.equal(none.status, 2);

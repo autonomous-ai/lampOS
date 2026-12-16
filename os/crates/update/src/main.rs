@@ -32,6 +32,7 @@ lamp-update back
 lamp-update apply
 lamp-update writer-probe
 lamp-update writer-refresh
+lamp-update retire-rename
 lamp-update check-units --cat FILE [--product DIR] [--image DIR [--variant NAME]]
 lamp-update manifest --binaries DIR --deploy DIR --skills DIR --channel NAME --sequence N --commit SHA --files-url URL
                      [--min-updater N] [--models FILE] [--settings on|off] [--image DIR]
@@ -191,6 +192,7 @@ fn main() -> ExitCode {
         "apply" => apply(&options),
         "writer-probe" => writer_probe(&options),
         "writer-refresh" => writer_refresh(&options),
+        "retire-rename" if rest.is_empty() => pai_update::migration::transaction::retire::reset(),
         "check-units" => return check_units(&options),
         "manifest" => make_manifest(&options),
         "product-skills" => write_product_skills(&options),

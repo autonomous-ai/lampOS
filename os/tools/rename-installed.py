@@ -178,6 +178,10 @@ class Replay:
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
 
+        if path == "os/crates/tasks/src/hermes_config.rs":
+            # The old token must be removed from copied .env files too.
+            text = text.replace('const PREVIOUS_TOKEN_ENV: &str = "PAI_HERMES_TOKEN";',
+                                'const PREVIOUS_TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";')
         if path in TAP_AGENTS or path == UPDATE + "src/tap_install/tests.rs":
             # These switches belong to the unchanged lamp-update service.
             text = re.sub(r"PAI_(CODEX|CLAUDE)_ON_LAMP", r"LAMP_\1_ON_LAMP", text)
@@ -208,7 +212,7 @@ def selected(path):
         return False
     # Only live service defaults. Historical releases and signed metadata
     # also contain JSON and must retain their original spelling.
-    if path in ("os/crates/records/records.example.json",
+    if path in ("os/crates/tasks/src/skill_make_guide.md", "os/crates/records/records.example.json",
                 PRODUCT + "settings/records.json", PRODUCT + "settings/second.json",
                 PRODUCT + "settings/voice-provider.json"):
         return True

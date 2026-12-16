@@ -371,6 +371,9 @@ pub trait Effects {
     /// The Store apps a person installed removed, [`remove_installed_apps`]
     /// under [`APPS_FOLDERS`]; how many entries (#7415 piece 8, #7956).
     fn remove_installed_apps(&mut self) -> io::Result<usize>;
+    /// Wait for the updater to retire recoverable copies under its lock.
+    /// A refusal must leave the reset journal in place for the next attempt.
+    fn retire_rename(&mut self) -> io::Result<()>;
     /// Hermes's and OpenClaw's per-person files removed and both programs
     /// kept, [`forget_agents`] in [`AGENT_FOLDERS`] (#6343); how many.
     fn forget_agents(&mut self) -> io::Result<usize>;
@@ -1535,6 +1538,20 @@ impl Effects for System {
     fn remove_installed_apps(&mut self) -> io::Result<usize> {
         remove_installed_apps(&system_root()).map(|removed| removed.len())
     }
+    fn retire_rename(&mut self) -> io::Result<()> {
+        // This fixed path survives the rename. Only the updater knows which
+        // generations are recoverable. Wait for its decision, never detach it.
+        let status = Command::new(under_system_root("/opt/lampOS/update/current/lamp-update"))
+            .arg("retire-rename")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()?;
+        if !status.success() {
+            return Err(io::Error::other("updater did not confirm retirement"));
+        }
+        Ok(())
+    }
     fn forget_agents(&mut self) -> io::Result<usize> {
         forget_agents(&system_root())
     }
@@ -2278,6 +2295,12 @@ fn consent_held(path: &Path) -> Option<(pai_msgs::consent::Held, &'static str)> 
 }
 
 fn finish(plan: &Plan, effects: &mut impl Effects, steps: &mut Vec<Step>) -> io::Result<()> {
+    // A cut between writing the journal and unlinking done can leave both.
+    // The updater requires the same durable boundary on reset and resume.
+    if remove_if_present(&plan.marker)? {
+        steps.push(Step::MarkerRemoved);
+    }
+    effects.retire_rename()?;
     // Before the plan's wipes (#7868, the first builder, 02:02): OpenClaw's
     // check of the cut joins a running gateway through OpenClaw's wrapper,
     // which exits without pai-cloud's forwarder token, wiped below.
@@ -2346,7 +2369,7 @@ fn finish(plan: &Plan, effects: &mut impl Effects, steps: &mut Vec<Step>) -> io:
         );
         steps.push(Step::InstalledAppsRemoved);
     }
-    // Already gone after `reset`; this covers a journal found without one.
+    // Recheck the marker before releasing the reset journal.
     if remove_if_present(&plan.marker)? {
         steps.push(Step::MarkerRemoved);
     }
