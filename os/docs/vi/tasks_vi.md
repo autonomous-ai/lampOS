@@ -5565,8 +5565,10 @@ unit của nó chờ các file của setup, #9083), pai-tasks tiếp tục tìm 
 mỗi 30 s (`runtime::FORWARDER_TOKEN_LOOK`) cho tới khi có, rồi ghi lại cả hai
 một lần, nên Hermes có provider mà không cần khởi động lại pai-tasks (test
 `hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`, và
-`…_made_inside_the_wait`);
-nếu token tìm kiếm chưa có thì cũng được chờ 120 s như lúc khởi động. API
+`…_made_inside_the_wait`). Tasks kiểm tra token tìm kiếm ngay trước lần
+ghi muộn này. Nếu chưa có, Tasks kiểm tra lại ngay sau khi ghi và chờ tối
+đa 120 s. Nếu token xuất hiện trong lúc ghi, Tasks cập nhật lại thiết lập
+mà không cần khởi động lại. API
 gateway của Hermes không cần khởi động lại: nó tạo agent mới cho mỗi lần
 chạy và đọc lại `config.yaml` (provider) và `.env` mỗi lần (hermes-agent
 v0.22.2, commit được ghim: `_create_agent` trong `api_server.py` gọi
