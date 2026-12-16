@@ -40,6 +40,6 @@ owner's Rust-only rule.
 - Rust features must match every sampled value within 1e-4, and both sums
   within 0.064 (a mean difference below 1e-6 over 64,000 values).
 - With the model present, tract's probability must match within 1e-4, both in
-  process and through `lamp-turn-end`.
+  process and through `pai-turn-end`.
 - A changed model or Pipecat feature code invalidates this file. Regenerate it
   with the same inputs outside this repository, and update the hashes recorded here.

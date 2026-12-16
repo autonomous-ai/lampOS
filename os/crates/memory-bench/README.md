@@ -1,6 +1,6 @@
 # Memory benchmark implementation
 
-The `pai-memory-bench` package builds the standalone `lamp-memory-bench` program. See the [registered plan](../../docs/memory-bench.md)
+The `pai-memory-bench` package builds the standalone `pai-memory-bench` program. See the [registered plan](../../docs/memory-bench.md)
 and [fixtures](../../fixtures/memory-bench). Recorded plumbing is never an
 accuracy score, and the partial current-product arm is never the full baseline.
 
@@ -241,9 +241,9 @@ from that explicit decision. A changed setting requires a new reviewed policy;
 the command never infers approval from environment keys or a cost estimate.
 
 ```
-lamp-memory-bench campaign-init POLICY APPROVAL NEW_CAMPAIGN live
-lamp-memory-bench campaign-speech POLICY APPROVAL CAMPAIGN FIXTURE SOURCE AUDIO live
-lamp-memory-bench campaign-run POLICY APPROVAL CAMPAIGN RUN_SPEC live
+pai-memory-bench campaign-init POLICY APPROVAL NEW_CAMPAIGN live
+pai-memory-bench campaign-speech POLICY APPROVAL CAMPAIGN FIXTURE SOURCE AUDIO live
+pai-memory-bench campaign-run POLICY APPROVAL CAMPAIGN RUN_SPEC live
 ```
 
 `RUN_SPEC` names `fixture`, `arm`, `repetition` (1–3), `fixture_directory` and
@@ -264,7 +264,7 @@ The campaign's exclusive, durable journal reserves cost before dispatch. It keep
 unknown charges after failure and refuses further work at its hard spending stop.
 No command follows redirects or retries a service request automatically.
 
-Keys are read only from `LAMP_BENCH_CHAT_KEY` and `LAMP_BENCH_SPEECH_KEY`; neither
+Keys are read only from `PAI_BENCH_CHAT_KEY` and `PAI_BENCH_SPEECH_KEY`; neither
 belongs in a policy, command argument, output or repository. The adapter inherits
 no environment credentials. Before spawning it, the runner copies the exact
 verified executable into the private run folder; registered source bytes are also
@@ -334,7 +334,7 @@ preliminary ledger placed in a registered slot reads `invalid` there; a
 registered ledger likewise cannot fill a preliminary slot.
 
 ```
-lamp-memory-bench preliminary-card POLICY APPROVAL CAMPAIGN live
+pai-memory-bench preliminary-card POLICY APPROVAL CAMPAIGN live
 ```
 
 reads the campaign without spending and shows each setup's single run with
