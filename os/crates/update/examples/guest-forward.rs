@@ -68,6 +68,22 @@ fn inventory(units: &std::collections::BTreeMap<String, String>) -> Result<Strin
     ))
 }
 
+fn baseline_graph(
+    root: &Path,
+    old: &Baseline,
+) -> Result<pai_update::migration::graph::Graph<'static>, String> {
+    let graph = catalog::graph(root, old.candidate.sequence, &old.enabled, &[])?;
+    if old
+        .state
+        .installed
+        .as_ref()
+        .is_some_and(|b| b.sequence == 17946)
+    {
+        return graph.adding_service("lamp-phonon.service");
+    }
+    Ok(graph)
+}
+
 fn keep(guest: &mut Guest) -> Result<(), String> {
     let root = Path::new("/");
     let path = guest.records.folder().join("guest-baseline.json");
@@ -97,7 +113,7 @@ fn keep(guest: &mut Guest) -> Result<(), String> {
         state,
         rules: fs::read("/etc/tmpfiles.d/lampos.conf").map_err(|_| "cannot preserve boot rules")?,
     };
-    let graph = catalog::graph(root, guest.build.sequence, &old.enabled, &[])?;
+    let graph = baseline_graph(root, &old)?;
     mounts(0, false)?;
     programs::stage(root, &guest.build, &guest.files)?;
     programs::verify(root, &guest.build)?;
@@ -171,7 +187,7 @@ fn restore(guest: &mut Guest) -> Result<(), String> {
     {
         return Err("an update round is pending".into());
     }
-    let graph = catalog::graph(root, guest.build.sequence, &old.enabled, &[])?;
+    let graph = baseline_graph(root, &old)?;
     graph.restore_verified(&mut guest.manager, || {
         settings::restore(root, &guest.build, &old.rules)?;
         guest

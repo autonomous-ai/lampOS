@@ -4705,7 +4705,9 @@ updater level, the ordinary climb and the refused product switch before
 running the same commands. A synthetic version number cannot establish
 which updater is oldest in the fleet.
 
-The 20631 team fixture checks its exact release commit, level-14 recovery
-binary and all 61 static unit digests against tag `lampos-lamp-voice-20631`.
-Only this older guest gets the embedded lamp profile when both profile
-files are absent from both layouts. A partial profile stops the run.
+The factory 17946 and team 20631 fixtures check the exact release commit,
+level-14 recovery binary and 60 or 61 static unit digests respectively
+against their `lampos-lamp-voice-<sequence>` tags. Both predate robot files.
+They get the embedded lamp profile only when both files are absent in both
+layouts. A partial profile stops the run. On 17946 alone, the graph adds
+Phonon and its activation link to empty slots and withdraws them on restore.

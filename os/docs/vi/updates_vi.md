@@ -328,7 +328,9 @@ Khi bắt đầu từ bản cũ hơn, lưu bằng chứng bản có chữ ký, m
 lần tự nâng cấp và lần từ chối chuyển sản phẩm trước khi chạy các lệnh trên.
 Số phiên bản giả lập không xác định được bản cũ nhất đang dùng.
 
-Máy thử 20631 của nhóm kiểm tra đúng commit phát hành, chương trình khôi
-phục mức 14 và mã băm của cả 61 tệp unit tĩnh theo thẻ
-`lampos-lamp-voice-20631`. Chỉ máy thử đời cũ này dùng hồ sơ đèn nhúng
-khi cả hai tệp đều vắng mặt ở cả hai vị trí. Thiếu một tệp thì dừng.
+Hai máy thử dùng ảnh nhà máy 17946 và bản nhóm 20631 kiểm tra commit phát
+hành, chương trình khôi phục mức 14 và mã băm của 60 và 61 tệp unit tương
+ứng theo thẻ `lampos-lamp-voice-<sequence>`. Cả hai ra đời trước hồ sơ
+rô-bốt. Chỉ dùng hồ sơ đèn nhúng nếu cả hai tệp đều vắng mặt ở cả hai vị
+trí. Hồ sơ thiếu một tệp sẽ chặn phép thử. Riêng bản 17946 thêm dịch vụ
+Phonon và liên kết kích hoạt ở vị trí còn trống, rồi thu hồi khi khôi phục.

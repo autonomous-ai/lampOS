@@ -80,7 +80,11 @@ pub fn install(
     state: &mut State,
     original: &[u8],
 ) -> Result<(), String> {
-    if state.previous.as_ref().is_some_and(|b| b.sequence == 20631) {
+    if state
+        .previous
+        .as_ref()
+        .is_some_and(|b| matches!(b.sequence, 17946 | 20631))
+    {
         legacy_profile(root)?;
     }
     let robot = pai_robot_file::RobotFile::read(&root.join("etc/pai/robot.toml"))
@@ -167,23 +171,28 @@ pub fn originals(
     state: &State,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
     let build = state.installed.as_ref().ok_or("missing baseline")?;
-    if build.sequence != 20631 {
-        return pai_update::migration::catalog::originals(root);
-    }
+    let (pins, commit, digest) = match build.sequence {
+        17946 => (
+            include_str!("17946.txt"),
+            "c3f1ad57a64e26f056f921209cc11ee6d87ab156",
+            "b217d721961dbd59b4f9538e3bf0b5f1cecc2f9be9c76ae448a2698366b0b258",
+        ),
+        20631 => (include_str!("20631.txt"), COMMIT_20631, UPDATER_20631),
+        _ => return pai_update::migration::catalog::originals(root),
+    };
     let back = root.join(pai_update::own::BACK.trim_start_matches('/'));
-    if build.commit != COMMIT_20631
-        || manifest::sha256_hex(&regular(&back)?.ok_or("missing recovery updater")?)
-            != UPDATER_20631
+    if build.commit != commit
+        || manifest::sha256_hex(&regular(&back)?.ok_or("missing recovery updater")?) != digest
     {
-        return Err("wrong 20631 baseline or recovery updater".into());
+        return Err("wrong legacy baseline or recovery updater".into());
     }
     let mut result = std::collections::BTreeMap::new();
-    for row in include_str!("20631.txt").lines() {
-        let (name, hash) = row.split_once(' ').ok_or("bad 20631 pin")?;
+    for row in pins.lines() {
+        let (name, hash) = row.split_once(' ').ok_or("bad legacy pin")?;
         let path = root.join("etc/systemd/system").join(name);
-        let text = regular(&path)?.ok_or_else(|| format!("absent 20631 unit {name}"))?;
+        let text = regular(&path)?.ok_or_else(|| format!("absent legacy unit {name}"))?;
         if manifest::sha256_hex(&text) != hash {
-            return Err(format!("edited 20631 unit {name}"));
+            return Err(format!("edited legacy unit {name}"));
         }
         result.insert(
             name.to_owned(),
@@ -197,7 +206,7 @@ fn legacy_profile(root: &Path) -> Result<(), String> {
     for folder in ["etc/lampOS", "etc/pai"] {
         for name in ["robot.toml", "ROBOT.md"] {
             if regular(&root.join(folder).join(name))?.is_some() {
-                return Err("unexpected profile on the 20631 fixture".into());
+                return Err("unexpected profile on the pre-profile fixture".into());
             }
         }
     }
@@ -224,6 +233,9 @@ fn team_image_requires_a_complete_pinned_inventory_and_no_partial_profile() {
         names(include_str!("20631.txt")),
         names(include_str!("../../src/migration/original-units.txt"))
     );
+    let mut expected = names(include_str!("20631.txt"));
+    expected.retain(|s| s != "lamp-phonon.service");
+    assert_eq!(names(include_str!("17946.txt")), expected);
     let tmp = tempfile::tempdir().unwrap();
     legacy_profile(tmp.path()).unwrap();
     let lamp = pai_robot_file::RobotFile::read(&tmp.path().join("etc/pai/robot.toml")).unwrap();

@@ -131,6 +131,41 @@ impl<'a> Graph<'a> {
         })
     }
 
+    /// A verified older baseline predates this whole service. There is no
+    /// original to retire. Publish the alias and WantedBy link only into
+    /// vacant slots, and withdraw both on restore. Never infer this from a
+    /// missing file alone: replay needs the same baseline decision.
+    pub fn adding_service(mut self, old: &str) -> Result<Self, String> {
+        let new = self
+            .actions
+            .iter()
+            .find_map(|(name, action)| match action {
+                Action::Link(target) if name == old && name.ends_with(".service") => {
+                    Some(target.clone())
+                }
+                _ => None,
+            })
+            .ok_or(BAD)?;
+        if !self.actions.iter().any(|(name,action)| matches!(action,Action::File(text) if name==&new && text.lines().any(|s|s=="WantedBy=pai.target"))) {
+            return Err(BAD.into())
+        }
+        let wanted = format!("pai.target.wants/{new}");
+        if self.actions.iter().any(|(name, _)| name == &wanted) {
+            return Err(BAD.into());
+        }
+        let index = self
+            .actions
+            .iter()
+            .position(|(name, a)| name == old && matches!(a, Action::Save))
+            .ok_or(BAD)?;
+        self.actions.remove(index);
+        self.actions.insert(
+            self.actions.len() - 1,
+            (wanted, Action::Link(format!("../{new}"))),
+        );
+        Ok(self)
+    }
+
     /// All old unit texts must match the prior build or known local units
     /// approved by the caller. Reject unrelated files and overrides.
     fn stage(&self, approved: &BTreeMap<String, String>) -> Result<(), String> {
@@ -175,7 +210,11 @@ impl<'a> Graph<'a> {
                     records::write_whole(&slot, text.as_bytes(), 0o644).map_err(|_| invalid())?;
                 }
                 Action::Link(target) => {
-                    if name.contains('/') && identify(&live).map_err(|_| invalid())?.is_some() {
+                    let retired = self
+                        .actions
+                        .iter()
+                        .any(|(path, step)| path == name && matches!(step, Action::Save));
+                    if !retired && identify(&live).map_err(|_| invalid())?.is_some() {
                         return Err(invalid());
                     }
                     symlink(target, &slot).map_err(|_| invalid())?;
@@ -435,6 +474,36 @@ mod tests {
         )
         .unwrap();
         (tmp, graph, approved, dir)
+    }
+
+    #[test]
+    fn a_new_service_has_no_invented_original_and_never_overwrites_one() {
+        for absent in [true, false] {
+            let (_tmp, graph, mut approved, dir) = fixture();
+            let old = "lamp-control.service";
+            let graph = graph.adding_service(old).unwrap();
+            approved.remove(old);
+            let mut manager = Manager::default();
+            if !absent {
+                assert!(graph.prepare(&approved, 0, &mut manager).is_err());
+                assert_eq!(fs::read_to_string(dir.join(old)).unwrap(), old);
+                continue;
+            }
+            fs::remove_file(dir.join(old)).unwrap();
+            graph.prepare(&approved, 0, &mut manager).unwrap();
+            let link = dir.join("pai.target.wants/pai-control.service");
+            assert_eq!(
+                fs::read_link(&link).unwrap(),
+                Path::new("../pai-control.service")
+            );
+            assert_eq!(
+                fs::read_link(dir.join(old)).unwrap(),
+                Path::new("pai-control.service")
+            );
+            graph.finish(false, &mut manager).unwrap();
+            assert!(dir.join(old).symlink_metadata().is_err());
+            assert!(link.symlink_metadata().is_err());
+        }
     }
 
     #[test]
