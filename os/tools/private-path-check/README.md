@@ -48,3 +48,32 @@ socket activation units. It fails on an increase over `--base` (locally,
 `HEAD` by default). The starting count was 27 at 8b8a146f06. Each reduction
 becomes the ceiling for the next pull request, even for paths already on the
 private path list.
+
+## Brain data over bus topics (#10724)
+
+`check.py --brain` scores `brain-paths.tsv`: one row per path of data between
+the lamp and its brain (each engine pai-tasks runs: OpenClaw, Hermes, Codex,
+Claude Code, and the Harness path to a person's computer), with its transport,
+its state (`bus`, `not`, or `out` by a ruling) and code anchors
+(`file:string`), each of which must still be in the code, so a stale row fails.
+A `bus` row counts only when one anchor is the topic constant
+`const TOPIC: &str = "<transport>"` on a code line (not in a comment, block
+comment, `#[cfg(test)]` / `#[cfg(all(test, ..))]` mod or test file) inside an
+`impl X`, and a `publisher_declared` anchor calls `publisher_declared(X::TOPIC`
+(a path before `X` is fine); two rows may not share engine, path and direction;
+an `out` row cites `ruled c<id>` with an id listed in `brain-rulings.tsv`.
+It prints `bus n/83` overall and per engine. The agent adapter (#10528) is not
+adopted (Leo, 15 Dec), so it has no rows. The Lead's rulings: a mirror and a
+kept service that says each call on a topic count as bus; no words on brain
+topics; the 4 credential rows are out (c7726772248); on the Harness path the
+lamp's own hops (hand-off, reply, result and progress back, status) are in and
+the computer's session is out (c7728352461); close and readiness are in
+(c7728591337). So 88 rows, 5 out, denominator 83.
+Baseline at lamp-voice `3204458d9f`: 13/83 (openclaw 4/20, hermes 3/20, codex
+3/17, claude 3/17, harness 0/9). The OpenClaw `tasks/step` row is monitor-only:
+the topic is read only while pai-peek monitors, so it is no live product
+traffic. Anchors in `not` rows may still be doc comments (they do not change the count).
+
+Not in CI and no may-only-shrink rule yet: run it by hand on each step's head
+and post the line on #10724. It prints the goal line before any problems, even
+when it exits 1: post only a line from an exit-0 run.

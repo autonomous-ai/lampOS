@@ -1,0 +1,5 @@
+# The Lead's rulings the brain scorer cites (ruled c<id> on an out row): comment id, issue, what it ruled.
+# A row is added only with the Lead's comment, read on the issue; check.py --brain refuses any other id.
+c7726772248	#10724	the 4 credential rows are out of the count (and the mirror / service / no-words rules)
+c7728352461	#10724	the Harness path: the lamp's own hops are in, the computer's session is out
+c7728591337	#10724	close on told/cancel and readiness (machines, engines, auth) are lamp-side hops: in
