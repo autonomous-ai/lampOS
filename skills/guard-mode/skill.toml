@@ -8,8 +8,8 @@ needs = ["eyes", "light"]
 # Installable (docs/skills.md, "Core and installable skills"), and held out
 # of the product's install until it has been tried on a lamp
 # (install::NOT_PRODUCT_SKILLS). Without the eyes' room/presence
-# (LAMP_PRESENCE=on) it never starts counting; without the ring's light
-# requests (LAMP_LIGHT_REQUESTS=on) it refuses to turn on, since nobody may
+# (PAI_PRESENCE=on) it never starts counting; without the ring's light
+# requests (PAI_LIGHT_REQUESTS=on) it refuses to turn on, since nobody may
 # be watched without its mark.
 kind = "installable"
 version = "1.0.0"
@@ -23,7 +23,7 @@ one_of = ["on", "off"]
 # What it may read and use, and nothing more: who is at the lamp (counts and
 # times), the faces' sizes and places, what was heard (it turns on only just
 # after someone spoke), the privacy switch; the ears' scores for a door,
-# footsteps and speech, with LAMP_GUARD_SOUNDS=on (#2562), and the voice's
+# footsteps and speech (#2562), and the voice's
 # state, that the lamp wasn't speaking over them; whether a face is
 # known, never whose; one short text out; the light only for its faint mark;
 # the body only for one turn of the head to an arrival; and its voice only
@@ -74,7 +74,7 @@ came_in_many = "{who} came in{at} and were here {long}."
 known = "Someone you've introduced me to"
 unknown = "Someone I don't know"
 someone = "Someone"
-# With LAMP_GUARD_NAMES=on (#2562): {who} by name, only for a known face
+# With PAI_GUARD_NAMES=on (#2562): {who} by name, only for a known face
 # whose person said yes to being named (the eyes' tellable, read as the
 # text goes). Someone known who didn't stays known, beside the names...
 named_and_known = "{names} and someone the lamp knows"

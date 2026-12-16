@@ -1,11 +1,11 @@
 # Light out when you leave (#1677; the owner, 19 Oct 07:2x: the light dims and
 # goes out when nobody is there and comes back when you sit down, a core
-# skill). It reads the eyes' room/presence (LAMP_PRESENCE=on in lamp-eyes),
+# skill). It reads the eyes' room/presence (PAI_PRESENCE=on in pai-eyes),
 # the one signal of someone at the lamp that Messages reads too (#1673), and
-# asks the ring for the light going out (LAMP_LIGHT_REQUESTS=on in the voice
-# and lamp-skills): the person's own light is never touched, and it is
-# theirs again, as they kept it (LAMP_LIGHT_KEEP), the moment the ask ends.
-# Written to lamp-skills' schema (docs/skills.md); its defaults are in
+# asks the ring for the light going out (PAI_LIGHT_REQUESTS=on in the voice
+# and pai-skills): the person's own light is never touched, and it is
+# theirs again, as they kept it (PAI_LIGHT_KEEP), the moment the ask ends.
+# Written to pai-skills' schema (docs/skills.md); its defaults are in
 # docs/presence.md.
 needs = ["eyes", "light"]
 # A core skill (docs/skills.md, "Core and installable skills"), installed
