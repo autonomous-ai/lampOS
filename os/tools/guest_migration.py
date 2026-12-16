@@ -86,6 +86,11 @@ def check_scope(manifest, host, pin):
             and auth["cdn_envelope_sha256"] == pin, "wrong synthetic gate or release")
 
 
+def retired_moves(data):
+    return (data.get("version") == 2 and not data.get("legacy_parents")
+            and data.get("moves") == dict(absent=[], aliases={}, parents={}, links=dict(entries=[])))
+
+
 def outcome(name, pin):
     record = read(RECORDS / name)
     require(sha(record["release"].encode()) == pin
@@ -101,6 +106,7 @@ def committed(manifest, pin):
     installed = state["installed"]
     receipt = read(RECORDS / "rename-data.json")
     require(state["previous"] == prior and installed == {k: manifest[k] for k in ("sequence", "commit")}
+            and receipt.get("version") == 2 and isinstance(receipt.get("moves"), dict)
             and receipt["phase"] == "Committed" and receipt["sequence"] == installed["sequence"]
             and Path("/etc/systemd/system/pai.target").is_file(),
             "first switch not committed")

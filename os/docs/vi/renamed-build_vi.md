@@ -65,19 +65,21 @@ mã băm. Kết quả khớp chưa chứng minh lỗi đã xảy ra hay lần th
 
 Sau khi cả hai lượt S1 đạt, chỉ dùng máy ảo ARM64 cách ly, có thể bỏ đi,
 với bộ thử đã ký. Không gây lỗi trên đèn. Trong `os/tools`, chạy
-`python3 guest_cuts.py plan` để liệt kê 284 trường hợp. 38 lượt đầu ngắt điện
+`python3 guest_cuts.py plan` để liệt kê 268 trường hợp. 36 lượt đầu ngắt điện
 tại từng mốc nhật ký của bản 21233 với cả Hermes và OpenClaw. Kiểm tra
 tệp chạy và dịch vụ gateway của cả hai trước khi chuyển, ghi
 `both_agents=true` trong sự kiện boundary. Không yêu cầu bật gateway.
 Mỗi bản gốc có
-12 lần ghi khi chuyển và 26 lần ghi khi quay lại, mỗi lần xét bốn loại lỗi.
+12 lần ghi khi chuyển và 24 lần ghi khi quay lại, mỗi lần xét bốn loại lỗi.
 `python3 guest_cuts.py unsupported` liệt kê riêng 36 trường hợp không còn
 thao tác để gây lỗi sau kept hoặc outcome. Chỉ ngắt điện tại hai mốc này.
-Phân biệt Reversed còn dữ liệu và đã dọn. Khi quay lại sau ghi, theo dõi
-CopyBack, Replacing và Pruning. Nếu đi thẳng tới Restoring thì không tính
-ba mốc đó là đã thử.
+Phân biệt Reversed còn dữ liệu và đã dọn. Switch ghi nhận quyền sở hữu tệp tạm.
+Sau Committed là Switch bỏ quyền, trạng thái mới và kept. Khi hoàn tác, phân biệt
+việc công bố lại và lấy lại quyền trước khi khôi phục kỹ năng và ghi Restoring.
+Không tính mốc bị bỏ lỡ. Kiểm thử Rust ngắt riêng tại các lần đổi tên,
+đồng bộ thư mục cha và đổi liên kết Hermes.
 
-Mỗi bản gốc còn có `incomplete-old-state-full`. Dừng sau new-state, chạy
+Mỗi bản gốc còn có `incomplete-old-state-full`. Dừng sau switch-owned, chạy
 quay lại rồi làm đầy đĩa khi vừa ghi trạng thái cũ. Phải còn biên nhận mở.
 Mọi sự kiện injected, recover và retry ghi `product` gồm trạng thái
 `legacy`, `candidate` và cờ `pending`. Chỉ lampos.target được hoạt động
@@ -111,7 +113,7 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
 4. `retry` dùng chính đĩa vừa kiểm tra và cùng bản đã ký. Trình cập nhật phải
    chấp nhận và chuyển thành công. Mọi khác biệt đã ghi vẫn cần xem xét.
 
-Mỗi bản gốc có thêm một lượt `cleanup-kept-power` ngay sau 38 mốc ngắt
+Mỗi bản gốc có thêm một lượt `cleanup-kept-power` ngay sau 36 mốc ngắt
 điện. Dừng khi đã ghi `migration-kept.json` và vẫn còn thư mục
 `.migration-reserve`. Tạo lời nhắc qua Schedule rồi ngắt điện. Chỉ chạy
 `cut` và `recover` trên cùng đĩa. Lần khởi động mới phải tự dọn thư mục
@@ -119,17 +121,17 @@ trong 180 giây, giữ nguyên biên nhận, bản cài và lời nhắc. Chỉ 
 hoạt động. Không chấp nhận biên nhận đang chạy, bị giữ hay đã hoàn tác.
 Không gọi hoàn tác thủ công trong lượt này.
 
-Lượt `held-republished-idle` trên mỗi bản gốc lặp lại lỗi cơ sở dữ liệu
+Lượt `held-reacquired-idle` trên mỗi bản gốc lặp lại lỗi cơ sở dữ liệu
 không đọc được với Voice đã bật nhưng đang dừng. Kiểm tra trạng thái
 ban đầu và danh sách dịch vụ trong biên nhận trước khi gây lỗi.
 
 Tám trong mười hai trường hợp `held` chỉ chạy bước `cut`. Mỗi bản gốc thử cơ sở dữ
-liệu đang dùng không đọc được, thay đổi nguồn sau khi ghi CopyBack và thiếu
-chỗ sao chép lại (để trống khoảng 6 MiB, dưới mức tối thiểu 8 MiB). Chỉ gây lỗi không đọc được hoặc thiếu chỗ khi mở nhật ký sau khi đã chặn
+liệu đang dùng không đọc được, thay đổi nguồn sau khi ghi Restoring và thiếu
+chỗ ghi nhật ký (để trống khoảng 6 MiB, dưới mức tối thiểu 8 MiB). Chỉ gây lỗi không đọc được hoặc thiếu chỗ khi giành lại quyền ghi tệp tạm sau khi đã chặn
 ghi, cả hai dịch vụ bộ nhớ đều dừng và giao dịch vẫn ở Committed. Không
 tính trường hợp bị từ chối trước khi chặn ghi. Chèn một người giả vào bảng people trước khi chuyển rồi xóa ở bản mới. Sau lỗi,
-bản cũ vẫn có hàng đó nhưng bị cách ly, bản mới không có. So sánh từng byte
-của hai cây bộ nhớ với thời điểm gây lỗi. Yêu cầu chỉ lampos.target chạy,
+đường dẫn cũ phải vắng mặt và bản mới không còn hàng đó. So sánh từng byte
+của kho bộ nhớ với thời điểm gây lỗi. Yêu cầu chỉ lampos.target chạy,
 cả hai dịch vụ bộ nhớ dừng, `migration-held.json` và `migration-health`
 (mã 1) cùng báo lamp-memory.service, lý do và `automatic_retry=false`.
 Trường `parts` phải xác nhận cả lamp-voice.service, lamp-expression.service và
@@ -141,15 +143,15 @@ người dùng tắt đèn. Cả hai mẫu phải dùng một trong mười màu
 Chỉ chuyển `boundary`, `held` và xác nhận của máy chủ. Không gửi lý do
 hay biên nhận riêng. Giữ đĩa, không khởi động lại để thử lại.
 
-Bốn lượt `held-copyback-blocks` và `held-copyback-inodes` trên hai bản
+Bốn lượt `held-reacquired-blocks` và `held-reacquired-inodes` trên hai bản
 chỉ chạy `cut` rồi `recover`. Sau khi chuyển, tạo lời nhắc thử bằng Schedule
-(lúc 12 giờ UTC ngày mai, cần đồng hồ đáng tin cậy). Chờ sao chép xong
-mục đầu và bắt đầu mục thứ hai, trước mục cuối. Xác nhận vùng dự phòng
+(lúc 12 giờ UTC ngày mai, cần đồng hồ đáng tin cậy). Dừng khi tác vụ giành lại quyền
+ghi tệp tạm, trước khi khôi phục kỹ năng. Xác nhận vùng dự phòng
 48 MiB và 256 inode. Gây ENOSPC riêng cho khối (tối đa 16 GiB trống)
 hoặc inode (tối đa 65.536 inode trống, còn ít nhất 128 MiB). Đọc biên
 nhận held đúng phiên **trước** khi giải phóng phần chiếm chỗ. Xác nhận
 cả Memory và Schedule bị chặn. Khởi động lại chính đĩa đó, đối chiếu
-mã khởi động khác và mã băm tổng hợp không đổi của hai cây bộ nhớ,
+mã khởi động khác và mã băm tổng hợp không đổi của kho bộ nhớ,
 lời nhắc và biên nhận. Kiểm tra lại dịch vụ và người đã quên. Không
 chạy lại di chuyển. Giữ biên nhận gốc trong máy ảo.
 

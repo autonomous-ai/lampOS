@@ -4714,17 +4714,17 @@ Use 21233 or 21434 and a lowercase case ID with letters, digits or hyphens.
 Keep stdout separate from diagnostics on stderr. Accept one matching JSON
 receipt with `ok` true only after a zero exit. A missing reversal or a changed
 state blocks retry. If a data journal exists, require the final
-`Reversed` write with the private copy receipts cleared. The first
+`Reversed` write with the version 2 move plan and private proofs cleared. The first
 `Reversed` write precedes cleanup. Keep the host evidence alongside the receipt.
 
 - S1 compares matched reboot health, agents and mount permissions.
-- S2 seeds people first and compares per-person digests, counts and face links in both trees.
+- S2 seeds people first and compares per-person digests, counts and face links before and after the move.
 - S3 uses a kept clone. On the offline signer run
   `python3 os/tools/guest_s3.py build S1_DIR "$PIN" GUEST_KEY lamp-f3a7 NEW_DIR LAMP_UPDATE`.
   Mount NEW_DIR at `/opt/pai-bench/s3`. Run
   `python3 /media/seed/guest_s3.py guest "$PIN" "$SECOND_PIN"` on the clone
   for the ordinary second update. Use the new envelope digest as SECOND_PIN.
-- S4 uses independent clones for reset and selective forget. Check both copies and retry.
+- S4 uses independent clones for reset and selective forget. Check for a single live store and retry.
 - S5 seeds links and apps before switching and compares launches and retained files.
 - S6 runs `python3 /media/seed/guest_migration.py S6-back --release-sha256 "$PIN"`
   offline on the switched guest. Check restored data after reboot. Use separate

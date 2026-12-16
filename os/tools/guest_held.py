@@ -1,17 +1,14 @@
 """Exceptional rollback on a marked synthetic guest. Never retry a held job."""
 from contextlib import closing, contextmanager, nullcontext
-import ctypes
 import hashlib
 import json
 import os
 from pathlib import Path
-import select
 import shutil
 import signal
 import socket
 import sqlite3
 import stat
-import struct
 import subprocess
 import tempfile
 import time
@@ -156,7 +153,7 @@ def reported(schedule=False):
 @contextmanager
 def limited_space():
     # Leave space for a held receipt but less than the two 4 MiB journals
-    # required by reverse::begin_return. Never alter reserved blocks.
+    # required by moves::authorize. Never alter reserved blocks.
     root = guest.RECORDS
     fs = os.statvfs(root)
     size = fs.f_bavail * fs.f_frsize - 6 * 1024**2
@@ -167,43 +164,6 @@ def limited_space():
         fs = os.statvfs(root)
         require(0 < fs.f_bavail * fs.f_frsize < 8 * 1024**2, "space not constrained")
         yield
-
-
-def stop_fenced(proc, fd):
-    # After republication, restore_state reads the journal before fencing.
-    # reverse::run reads it again after systemd has stopped both generations.
-    # Do not confuse a preflight refusal with a failed copy-back.
-    fence = Path("/etc/systemd/system/.lampos-rename-fence")
-    journal = guest.RECORDS / cuts.DATA
-    libc = ctypes.CDLL(None, use_errno=True)
-    watch = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
-    require(watch >= 0, "cannot watch reverse journal")
-    try:
-        wd = libc.inotify_add_watch(watch, os.fsencode(journal), 0x20)
-        require(wd > 0, "no open watch")
-        deadline = time.monotonic() + 180
-        proc.send_signal(signal.SIGCONT)
-        while True:
-            require(proc.poll() is None and time.monotonic() < deadline, "missed reverse read")
-            if not select.select([watch], [], [], 0.25)[0]:
-                continue
-            raw = os.read(watch, 65536)
-            require(raw == struct.pack("=iIII", wd, 0x20, 0, 0), "ambiguous reverse read")
-            if fence.is_file():
-                break
-        proc.send_signal(signal.SIGSTOP)
-        _, status = os.waitpid(proc.pid, os.WUNTRACED)
-        if not os.WIFSTOPPED(status):
-            proc.returncode = os.waitstatus_to_exitcode(status)
-            raise ValueError("reverse exited before fault")
-        require(not cuts.changes(fd) and guest.read(journal)["phase"] == "Committed"
-                and fence.is_file(), "past reverse boundary")
-        for unit in (UNIT, "pai-memory.service"):
-            state = subprocess.run(["systemctl", "is-active", unit], capture_output=True, timeout=15)
-            require(state.returncode in (3, 4) and state.stdout.strip() == b"inactive",
-                    "unfenced memory service")
-    finally:
-        os.close(watch)
 
 
 SCHEDULE = Path("/var/lib/pai-schedule/store/schedule.sqlite3")
@@ -296,7 +256,7 @@ def after_cleanup(pin, nonce):
 
 def observe(person, schedule=False):
     reported(schedule)
-    require(present(OLD, person) and not present(LIVE, person), "forgotten person restored")
+    require(not os.path.lexists(OLD) and not present(LIVE, person), "forgotten person restored")
     return dict(parts=live_parts(), product=cuts.product(), reported=True, stopped=True,
                 preserved=True, forgotten=True, automatic_retry=False)
 
@@ -304,29 +264,8 @@ def observe(person, schedule=False):
 def reboot(fields, baseline):
     nonce = fields["nonce"]
     observed = observe("cut-" + nonce[:16], schedule=True)
-    proof = evidence(nonce, (snapshot(OLD), snapshot(LIVE)), reminder_proof(nonce))
+    proof = evidence(nonce, snapshot(LIVE), reminder_proof(nonce))
     cuts.event("recover", **fields, **observed, **proof, baseline=baseline, rebooted=True)
-
-
-def stop_copy(proc, fd, work):
-    # Slot 1 is created only after slot 0 was copied and checked. Require
-    # another slot still to come so the fault cannot land after staging.
-    data = guest.read(guest.RECORDS / cuts.DATA)
-    last = work / str(len(data["items"]) - 1)
-    require(data["phase"] == "CopyBack" and len(data["items"]) >= 3
-            and not os.path.lexists(work), "not a fresh copy-back")
-    deadline = time.monotonic() + 180
-    proc.send_signal(signal.SIGCONT)
-    while not os.path.lexists(work / "1"):
-        require(proc.poll() is None and time.monotonic() < deadline, "copy did not start")
-        time.sleep(0.001)
-    proc.send_signal(signal.SIGSTOP)
-    _, status = os.waitpid(proc.pid, os.WUNTRACED)
-    if not os.WIFSTOPPED(status):
-        proc.returncode = os.waitstatus_to_exitcode(status)
-        raise ValueError("copy already exited")
-    require(os.path.lexists(work / "0") and not os.path.lexists(last)
-            and not cuts.changes(fd), "missed mid-copy fault")
 
 
 def receipt_written(pin, prior):
@@ -338,6 +277,15 @@ def receipt_written(pin, prior):
     return (guest.sha(job["release"].encode()) == pin and job["old"]["installed"] == prior
             and job["automatic_retry"] is False and UNIT in job["held_units"]
             and bool(job["failure"]) and not os.path.lexists(RESERVE))
+
+
+def fenced(fd):
+    require(Path("/etc/systemd/system/.lampos-rename-fence").is_file()
+            and not cuts.changes(fd), "not stopped under fence")
+    for unit in (UNIT, "pai-memory.service"):
+        state = subprocess.run(["systemctl", "is-active", unit], capture_output=True, timeout=15)
+        require(state.returncode in (3, 4) and state.stdout.strip() == b"inactive",
+                "unfenced memory service")
 
 
 def attempt(command, identity, manifest, fields, fault):
@@ -357,24 +305,22 @@ def attempt(command, identity, manifest, fields, fault):
         fields["idle_voice"] = True
         fault = "unreadable"
     fixture(LIVE, person, False)
-    require(present(OLD, person) and not present(LIVE, person), "forget not exercised")
+    require(not os.path.lexists(OLD) and not present(LIVE, person), "forget not exercised")
     exhaust = fault in cuts.EXHAUSTION
     if exhaust:
         add_reminder(fields["nonce"])
     undo = [str(guest.UPDATER), "migrate-back", "--release-sha256", pin]
     with cuts.child(undo) as (proc, fd):
-        steps = ["republished"]
-        if fault == "changed" or exhaust:
-            steps.append("copyback")
+        steps = ["republished", "reacquired"]
+        if fault == "changed":
+            steps.append("restoring")
         cuts.stop_at(proc, fd, steps, identity, True)
+        fenced(fd)
         if fault == "changed":
             # Change the source only after the updater has sealed its bytes.
             fixture(LIVE, "new-" + fields["nonce"][:16], True)
-        elif exhaust:
-            stop_copy(proc, fd, Path(f"/var/lib/.pai-rename-{target['sequence']}/return"))
-        else:
-            stop_fenced(proc, fd)
-        before = snapshot(OLD), snapshot(LIVE)
+            fenced(fd)
+        before = snapshot(LIVE)
         extra = {}
         if exhaust:
             require((RESERVE / "blocks").stat().st_blocks * 512 >= 48 * 1024**2
@@ -389,7 +335,7 @@ def attempt(command, identity, manifest, fields, fault):
                 fs = os.statvfs(guest.RECORDS)
                 require((fs.f_ffree == 0 and fs.f_bavail > 0) if fault == "inodes"
                         else (fs.f_bavail == 0 and fs.f_ffree > 0), "ambiguous exhaustion")
-                require(not cuts.changes(fd), "copy advanced before exhaustion")
+                require(not cuts.changes(fd), "undo advanced before exhaustion")
             proc.send_signal(signal.SIGCONT)
             status = proc.wait(timeout=1800)
             if verify:
@@ -402,7 +348,7 @@ def attempt(command, identity, manifest, fields, fault):
                 extra = dict(enospc=fault, receipt_under_pressure=True)
         require(status > 0, "rollback unexpectedly completed")
         observed = observe(person, schedule=exhaust)
-        require(before == (snapshot(OLD), snapshot(LIVE)), "held files changed")
+        require(before == snapshot(LIVE), "held files changed")
         if exhaust:
             require(reminder == reminder_proof(fields["nonce"]), "reminder changed")
             extra.update(evidence(fields["nonce"], before, reminder))

@@ -63,20 +63,22 @@ inventory alone does not prove the fault occurred or that the retry completed.
 
 After both S1 passes, use only disposable, isolated ARM64 VMs with the signed
 bench media above. Never run these faults on a lamp. In `os/tools` run
-`python3 guest_cuts.py plan` for 284 cases. Run the 38 power cuts on 21233
+`python3 guest_cuts.py plan` for 268 cases. Run the 36 power cuts on 21233
 first, one per journal boundary. Require executable Hermes and OpenClaw
 wrappers and both gateway unit files before switching. The boundary event
 must include `both_agents=true`. Neither gateway has to be running.
 Each baseline has 12 forward
-and 26 undo publications crossed with four faults. Across both baselines
+and 24 undo publications crossed with four faults. Across both baselines
 `python3 guest_cuts.py unsupported` lists 36 excluded cells with no remaining
 operation after kept or outcome. Only power cuts apply there. Distinguish
-populated and retired Reversed writes. Watch CopyBack, Replacing and Pruning
-on rollback after writes. A direct transition to Restoring gives no credit
-for those three cuts.
+populated and retired Reversed writes. Switch first records scratch ownership. Committed precedes
+Switch without ownership, new state and kept. On undo distinguish
+republication from reacquisition before skill restoration and Restoring.
+A missing write earns no credit. Rust fault tests exercise rename, parent
+sync and Hermes link cuts separately from these guest journal rows.
 
 Each baseline also has an `incomplete-old-state-full` row. Stop after
-new-state, start undo and fill the disk immediately after the old state
+switch-owned, start undo and fill the disk immediately after the old state
 is published. Require an open job. Every injected, recover and retry event
 records `product` with `legacy` and `candidate` states and a `pending` flag.
 Require only lampos.target active after failure and recovery, only pai.target
@@ -113,7 +115,7 @@ For manual ISO preparation, use
    The installed updater must admit and complete the switch again. A
    successful retry never clears an inventory difference.
 
-Each baseline adds `cleanup-kept-power` immediately after its 38 power
+Each baseline adds `cleanup-kept-power` immediately after its 36 power
 boundaries. Stop with `migration-kept.json` published and the
 `.migration-reserve` directory still present. Create a Schedule reminder
 before cutting power. Run only `cut` and `recover` on the same disk. A new
@@ -121,20 +123,19 @@ boot must remove the reserve within 180 seconds, preserve the receipt,
 installed build and reminder, and keep only pai.target active. Reject active,
 held or reversed job records. Never request explicit undo on this row.
 
-The extra `held-republished-idle` row per baseline repeats the unreadable
+The extra `held-reacquired-idle` row per baseline repeats the unreadable
 database fault with Voice enabled but inactive. Verify both the initial
 service state and the captured activation lists before injecting the fault.
 
 Eight of the twelve `held` cases run **cut only**. Each baseline exercises an unreadable
-live database, a source changed after CopyBack sealing and insufficient
-copy-back space (about 6 MiB available, below the 8 MiB journal minimum).
-Inject unreadable and low-space faults on the first journal open after
+live database, a source changed after Restoring sealing and insufficient
+journal space (about 6 MiB available, below the 8 MiB journal minimum).
+Inject unreadable and low-space faults when scratch ownership is reacquired after
 the fence is armed, with both memory services inactive and the transaction
 still Committed. A preflight refusal does not count.
 A synthetic people row is inserted before switching and deleted on the live
-side. After failure the fenced old copy must still contain it and the live
-copy must lack it. Compare every file in both memory trees byte for byte
-against the fault-time snapshots. Require only lampos.target active, both
+side. After failure the old path must be absent and the live store must lack
+the row. Compare the live memory tree byte for byte with the fault snapshot. Require only lampos.target active, both
 memory services stopped and lamp-memory.service named with a reason and
 `automatic_retry=false` in both `migration-held.json` and `migration-health`
 (exit 1). The `parts` evidence requires active lamp-voice.service, lamp-expression.service and
@@ -146,16 +147,15 @@ ten colours in `Light::COLOURS` and an integer level from 1 to 5.
 Relay only `boundary`, `held` and the host attestation. Keep the
 reason and private receipt local. Preserve the disk without a retry boot.
 
-The four `held-copyback-blocks` and `held-copyback-inodes` rows across
+The four `held-reacquired-blocks` and `held-reacquired-inodes` rows across
 both baselines run `cut` then `recover` only. After switching, set a synthetic
 Schedule reminder for noon UTC tomorrow (trusted clock required). Stop
-after the first slot has copied and the second has started, before the final
-slot. Check 48 MiB and 256 reserve inodes. Require ENOSPC separately for
+when the job reacquires scratch ownership, before restoring skills. Check 48 MiB and 256 reserve inodes. Require ENOSPC separately for
 blocks (at most 16 GiB free) and inodes (at most 65,536 free inodes and at
 least 128 MiB available). Read the matching held receipt **before** releasing
 the filler. Require both Memory and Schedule held. Reboot the same disk,
-require a different boot ID and compare the combined digest of both memory
-trees, the reminder and the receipt. Recheck service and forgotten-person
+require a different boot ID and compare the combined digest of the live memory
+tree, the reminder and the receipt. Recheck service and forgotten-person
 evidence. Never retry migration. Keep the original receipt inside the guest.
 
 Relay only complete `PAI-CUT ` JSON lines to stdout. After shutdown append

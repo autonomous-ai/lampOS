@@ -24,20 +24,18 @@ STATE = "state.json"
 KEPT = "migration-kept.json"
 UNDONE = "migration-reversed.json"
 FILES = {ACTIVE, DATA, STATE, KEPT, UNDONE}
-FORWARD = ("programs", "graph", "copying", "publishing", "verified", "pinned",
-           "accounts", "settings", "switch", "new-state", "committed", "kept")
-COPY_BACK = ("copyback", "replacing", "pruning")
+FORWARD = ("programs", "graph", "moving", "verified", "pinned", "accounts", "settings",
+           "switch-owned", "committed", "switch-released", "new-state", "kept")
 RESTORE = ("restoring", "withdrawing", "old-state", "reversed", "retired", "outcome")
-# For an interrupted forward job, abandon the owned child at the prefix end
-# and watch the installed migrate-back command. Never manufacture a receipt.
+# Prefixes end at the last durable write before abandoning the owned process.
 ROUTES = {
     "forward": ((), FORWARD),
     "early": (FORWARD[:2], ("outcome",)),
-    "copy": (FORWARD[:4], ("reversing", "reversed", "retired", "outcome")),
-    "abort": (FORWARD[:9], ("old-state", "reversing", "reversed", "retired", "outcome")),
-    "incomplete": (FORWARD[:10], ("old-state",)),
-    "committed": (FORWARD[:11], RESTORE),
-    "back": (FORWARD, ("republished",) + COPY_BACK + RESTORE),
+    "move": (FORWARD[:3], ("reversing", "reversed", "retired", "outcome")),
+    "abort": (FORWARD[:8], ("old-state", "reversing", "reversed", "retired", "outcome")),
+    "incomplete": (FORWARD[:8], ("old-state",)),
+    "committed": (FORWARD[:9], RESTORE),
+    "back": (FORWARD, ("republished", "reacquired") + RESTORE),
 }
 
 
@@ -62,7 +60,7 @@ def cases(unsupported=False):
                 yield f"{baseline}-cleanup-kept-power", (baseline, "cleanup", "kept", "power")
         if not unsupported:
             for fault in ("unreadable", "changed", "space", "idle", *EXHAUSTION):
-                step = "copyback" if fault in ("changed", *EXHAUSTION) else "republished"
+                step = "restoring" if fault == "changed" else "reacquired"
                 yield f"{baseline}-held-{step}-{fault}", (baseline, "held", step, fault)
 
 
@@ -74,24 +72,34 @@ def classify(name, obj, pin, prior, target, back):
         require(phase in ("Programs", "Graph", "Settings", "Switch"), "unknown job")
         if name == UNDONE:
             return "outcome"
+        if phase == "Switch":
+            owned = obj["skill_scratch_owned"]
+            require(type(owned) is bool and not obj.get("isolating") and not obj.get("failure"),
+                    "invalid skill ownership")
+            if name == KEPT:
+                require(not owned, "unreleased skills")
+                return "kept"
+            if back:
+                return "reacquired" if owned else "republished"
+            return "switch-owned" if owned else "switch-released"
         if name == KEPT or back:
-            require(phase == "Switch", "unexpected handoff")
-            return "kept" if name == KEPT else "republished"
+            raise ValueError("unexpected handoff")
         return phase.lower()
     if name == STATE:
         if obj["installed"] == prior:
             return "old-state"
         require(obj["installed"] == target and obj["previous"] == prior, "foreign state")
         return "new-state"
-    require(name == DATA and obj["sequence"] == target["sequence"] and obj["version"] == 1,
+    require(name == DATA and obj["sequence"] == target["sequence"] and obj["version"] == 2
+            and isinstance(obj.get("moves"), dict) and obj.get("prior") is None,
             "foreign transaction")
-    require(obj["phase"] in ("Verified", "Copying", "Publishing", "Committed", "Reversing",
-                             "CopyBack", "Replacing", "Pruning", "Restoring", "Withdrawing", "Reversed"), "unknown data phase")
+    require(obj["phase"] in ("Verified", "Moving", "Committed", "Reversing",
+                             "Restoring", "Withdrawing", "Reversed"), "unknown data phase")
     if obj["phase"] == "Reversed":
         require(isinstance(obj["items"], list), "bad reversal")
         if obj["items"]:
             return "reversed"
-        require(obj["secret"] == [0] * 32 and obj.get("accounts") is None
+        require(entry.retired_moves(obj) and obj["secret"] == [0] * 32 and obj.get("accounts") is None
                 and obj["people"] == dict(scopes={}, days=None, mirror=None, faces=None),
                 "partial retirement")
         return "retired"
@@ -143,7 +151,31 @@ def changes(fd):
         found.extend(moved(buf))
 
 
-def stop_at(proc, fd, steps, identity, back):
+def check_locations(root, data, route):
+    # The child is stopped at publication. Reject a late observation even
+    # if it has not yet emitted another journal event.
+    phase = data["phase"]
+    if phase == "Reversing":
+        # An interrupted Switch has already moved all stores. An interrupted
+        # Moving publication must still precede the first rename.
+        require(route in ("move", "abort"), "unexpected reversal")
+        phase = "Verified" if route == "abort" else "Moving"
+    forward = phase in ("Verified", "Committed", "Restoring", "Withdrawing")
+    for item in data["items"]:
+        old, new = item["old"], item["new"]
+        for name in (old, new):
+            require(name.startswith(("var/lib/", "etc/", "opt/")) and ".." not in name.split("/"),
+                    "invalid root")
+        source, other = (new, old) if forward else (old, new)
+        require(os.path.lexists(root / source), "missing move source")
+        info = (root / source).lstat()
+        require([info.st_dev, info.st_ino] == item["original"]
+                and not os.path.lexists(root / other), "ambiguous move")
+        if other.startswith("var/lib/private/"):
+            require(not os.path.lexists(root / "var/lib" / Path(other).name), "stale app alias")
+
+
+def stop_at(proc, fd, steps, identity, back, route=None):
     deadline = time.monotonic() + 1800
     remaining = list(steps)
     while remaining:
@@ -168,12 +200,10 @@ def stop_at(proc, fd, steps, identity, back):
         finally:
             os.close(directory)
         name = names[0]
-        actual = classify(name, entry.read(entry.RECORDS / name), *identity, back)
-        # An untouched pair takes the direct path. Never credit an
-        # unobserved copy-back boundary when that was the requested cut.
-        if expected == "copyback" and actual == "restoring" and "restoring" in remaining:
-            expected = "restoring"
-            remaining = remaining[remaining.index(expected) + 1:]
+        data = entry.read(entry.RECORDS / name)
+        actual = classify(name, data, *identity, back)
+        if name == DATA:
+            check_locations(Path("/"), data, route)
         require(actual == expected and not changes(fd), "wrong journal boundary")
         if remaining:
             proc.send_signal(signal.SIGCONT)
@@ -255,7 +285,7 @@ def attempt(case, pin, nonce):
                 stop_at(proc, fd, prefix, identity, False)
         command = [str(entry.UPDATER), "migrate-back", "--release-sha256", pin]
     with child(command) as (proc, fd):
-        stop_at(proc, fd, sequence[:sequence.index(step) + 1], identity, bool(prefix))
+        stop_at(proc, fd, sequence[:sequence.index(step) + 1], identity, bool(prefix), route)
         if route == "cleanup":
             import guest_held
             require(entry.committed(manifest, pin) == prior, "wrong kept decision")

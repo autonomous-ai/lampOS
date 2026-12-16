@@ -342,13 +342,13 @@ cuối cùng khi thông tin bản sao riêng tư đã được xóa. Lần ghi `
 đầu tiên xảy ra trước khi dọn dẹp. Lưu bằng chứng của máy chủ cùng biên nhận.
 
 - S1 so sánh sức khỏe cùng thời điểm sau khi khởi động lại, tác nhân và quyền ghi.
-- S2 tạo dữ liệu trước rồi so sánh số lượng, mã băm và liên kết khuôn mặt từng người ở cả hai cây.
+- S2 tạo dữ liệu trước rồi so sánh số lượng, mã băm và liên kết khuôn mặt từng người trước và sau khi di chuyển.
 - S3 dùng bản sao sau khi chuyển. Trên máy ký ngoại tuyến chạy
   `python3 os/tools/guest_s3.py build S1_DIR "$PIN" GUEST_KEY lamp-f3a7 NEW_DIR LAMP_UPDATE`.
   Gắn NEW_DIR vào `/opt/pai-bench/s3`. Trên bản sao chạy
   `python3 /media/seed/guest_s3.py guest "$PIN" "$SECOND_PIN"` để cập nhật lần hai
   theo cách thông thường. SECOND_PIN là mã băm của tệp kê khai mới đã ký.
-- S4 dùng hai bản sao riêng cho đặt lại và quên từng người. Kiểm tra cả hai cây và thử lại.
+- S4 dùng hai bản sao riêng cho đặt lại và quên từng người. Kiểm tra chỉ còn một kho và thử lại.
 - S5 tạo liên kết và ứng dụng trước khi chuyển, so sánh kết quả chạy và tệp giữ lại.
 - S6 chạy ngoại tuyến `python3 /media/seed/guest_migration.py S6-back --release-sha256 "$PIN"`
   sau khi chuyển. Kiểm tra dữ liệu sau khi khởi động lại. Dùng bản sao riêng

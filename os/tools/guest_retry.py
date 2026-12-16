@@ -36,8 +36,8 @@ def retry(baseline, pin, case):
     if os.path.lexists(journal):
         data = guest.read(journal)
         # transaction::withdraw and retire::withdrawn both save Reversed.
-        # Only the second write has retired the private copy receipts.
-        guest.require(data["phase"] == "Reversed" and data.get("version") == 1
+        # Only the second write has retired the private move receipts.
+        guest.require(data["phase"] == "Reversed" and guest.retired_moves(data)
                       and data.get("items") == [] and data.get("secret") == [0] * 32
                       and data.get("accounts") is None
                       and data.get("people") == dict(scopes={}, days=None, mirror=None, faces=None)

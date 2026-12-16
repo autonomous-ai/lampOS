@@ -23,10 +23,39 @@ DISK = "e" * 64
 
 
 class Cuts(unittest.TestCase):
+    def test_move_needs_one_pinned_inode_and_no_stale_public_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old, new = "var/lib/private/lampapp-demo", "var/lib/private/paiapp-demo"
+            (root / old).mkdir(parents=True)
+            info = (root / old).stat()
+            data = dict(phase="Moving", items=[dict(old=old, new=new, original=[info.st_dev, info.st_ino])])
+            c.check_locations(root, data, "move")
+            (root / old).rename(root / new)
+            data["phase"] = "Verified"
+            c.check_locations(root, data, "move")
+            data["phase"] = "Reversing"
+            c.check_locations(root, data, "abort")
+            with self.assertRaises(ValueError):
+                c.check_locations(root, data, "move")
+            data["phase"] = "Verified"
+            alias = root / "var/lib/lampapp-demo"
+            alias.symlink_to("private/lampapp-demo")
+            with self.assertRaises(ValueError):
+                c.check_locations(root, data, "move")
+            alias.unlink()
+            (root / old).mkdir()
+            with self.assertRaises(ValueError):
+                c.check_locations(root, data, "move")
+            (root / new).rmdir()
+            data["phase"] = "Reversed"
+            with self.assertRaises(ValueError):
+                c.check_locations(root, data, "move")
+
     def test_cross_product_and_distinct_recovery_orders(self):
         rows = dict(c.cases())
         excluded = dict(c.cases(unsupported=True))
-        self.assertEqual((len(rows), len(excluded)), (284, 36))
+        self.assertEqual((len(rows), len(excluded)), (268, 36))
         self.assertFalse(rows.keys() & excluded.keys())
         for base in c.BASELINES:
             self.assertIn(f"{base}-incomplete-old-state-full", rows)
@@ -36,13 +65,13 @@ class Cuts(unittest.TestCase):
                         target = excluded if step in ("kept", "outcome") and fault != "power" else rows
                         self.assertIn(f"{base}-{route}-{step}-{fault}", target)
         self.assertEqual(c.RESTORE[-3:], ("reversed", "retired", "outcome"))
-        self.assertEqual(c.ROUTES["back"][1][1:4], c.COPY_BACK)
+        self.assertEqual(c.ROUTES["back"][1][:3], ("republished", "reacquired", "restoring"))
 
     def test_customer_power_first(self):
         rows = list(c.cases())
         power = [row for row in rows if row[1][0] == 21233 and row[1][-1] == "power"]
-        self.assertEqual(len(power), 39)
-        self.assertEqual(rows[:39], power)
+        self.assertEqual(len(power), 37)
+        self.assertEqual(rows[:37], power)
         self.assertEqual([r[1][2] for r in power[:12]], list(c.FORWARD))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -82,7 +111,7 @@ class Cuts(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, data.encode())
 
         for fault in c.EXHAUSTION:
-            case = "21233-held-copyback-" + fault
+            case = "21233-held-reacquired-" + fault
             for bad in ("late", "disk", "proof", "boot", "reminder", "fault", None):
                 with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
                     path = Path(tmp) / "case"
@@ -94,25 +123,6 @@ class Cuts(unittest.TestCase):
                         self.assertTrue(result["held"])
                         self.assertFalse(result["retry"])
                         self.assertTrue((path / "recover.json").is_file())
-
-    def test_mid_copy_requires_started_and_unfinished_staging(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(held.os, "waitpid", return_value=(1, 0)), \
-                patch.object(held.os, "WIFSTOPPED", return_value=True), patch.object(c, "changes", return_value=[]), \
-                patch.object(held.guest, "read", return_value=dict(phase="CopyBack", items=[1, 2, 3])), \
-                patch.object(held.subprocess, "Popen") as proc:
-            for late in (False, True):
-                work = Path(tmp) / str(late)
-                def publish(sig):
-                    if sig == held.signal.SIGCONT:
-                        work.mkdir()
-                        for i in range(3 if late else 2):
-                            (work / str(i)).touch()
-                proc.send_signal.side_effect = publish
-                if late:
-                    with self.assertRaisesRegex(ValueError, "missed"):
-                        held.stop_copy(proc, 8, work)
-                else:
-                    held.stop_copy(proc, 8, work)
 
     def test_held_receipt_must_match_and_reserve_be_released(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
@@ -144,9 +154,9 @@ class Cuts(unittest.TestCase):
 
     def test_reverse_publications(self):
         def classify(phase, **extra):
-            data = dict(version=1, phase=phase, sequence=21609, **extra)
+            data = dict(version=2, moves=dict(absent=[], aliases={}, parents={}, links=dict(entries=[])), phase=phase, sequence=21609, **extra)
             return c.classify(c.DATA, data, PIN, OLD, NEW, True)
-        for phase in ("CopyBack", "Replacing", "Pruning"):
+        for phase in ("Moving", "Restoring", "Withdrawing"):
             self.assertEqual(classify(phase), phase.lower())
         self.assertEqual(classify("Reversed", items=[{}]), "reversed")
         people = dict(scopes={}, days=None, mirror=None, faces=None)
@@ -342,27 +352,23 @@ class Cuts(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     held.light_sample()
 
-    def test_fenced_read_skips_preflight_and_refuses_late_stop(self):
-        for late in (True, False):
-            with patch.object(held.ctypes, "CDLL") as libc, patch.object(held, "Path") as path, \
-                    patch.object(held.select, "select", return_value=([9], [], [])), \
-                    patch.object(held.os, "read", return_value=struct.pack("=iIII", 7, 32, 0, 0)) as read, \
-                    patch.object(held.os, "close"), patch.object(held.os, "waitpid", return_value=(1, 0)), \
-                    patch.object(held.os, "WIFSTOPPED", return_value=True), \
-                    patch.object(c, "changes", return_value=[c.DATA] if late else []), \
-                    patch.object(held.guest, "read", return_value={"phase": "Committed"}), \
-                    patch.object(held.subprocess, "run", return_value=subprocess.CompletedProcess([], 3, b"inactive")), \
-                    patch.object(held.subprocess, "Popen") as proc:
-                libc.return_value.inotify_init1.return_value = 9
-                libc.return_value.inotify_add_watch.return_value = 7
-                path.return_value.is_file.side_effect = [False, True, True]
-                proc.poll.return_value = None
-                if late:
-                    with self.assertRaisesRegex(ValueError, "past reverse"):
-                        held.stop_fenced(proc, 8)
-                else:
-                    held.stop_fenced(proc, 8)
-                self.assertEqual(read.call_count, 2)
+    def test_fault_requires_fence_quiet_journal_and_stopped_writers(self):
+        with patch.object(held, "Path") as path, patch.object(c, "changes") as changes, patch.object(
+                held.subprocess, "run", return_value=subprocess.CompletedProcess([], 3, b"inactive")) as run:
+            path.return_value.is_file.return_value = False
+            changes.return_value = []
+            with self.assertRaises(ValueError):
+                held.fenced(8)
+            path.return_value.is_file.return_value = True
+            changes.return_value = [c.DATA]
+            with self.assertRaises(ValueError):
+                held.fenced(8)
+            changes.return_value = []
+            held.fenced(8)
+            self.assertEqual(run.call_count, 2)
+            run.return_value = subprocess.CompletedProcess([], 0, b"active")
+            with self.assertRaises(ValueError):
+                held.fenced(8)
 
     def test_held_fixture_and_byte_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -398,7 +404,7 @@ class Cuts(unittest.TestCase):
     def test_verified_seals_pin_and_prior(self):
         def classify(name, obj, back=False):
             return c.classify(name, obj, PIN, OLD, NEW, back)
-        data = dict(version=1, phase="Verified", sequence=21609, graph=None)
+        data = dict(version=2, moves=dict(absent=[], aliases={}, parents={}, links=dict(entries=[])), phase="Verified", sequence=21609, graph=None)
         self.assertEqual(classify(c.DATA, data), "verified")
         with self.assertRaises(ValueError):
             classify(c.DATA, dict(data, accounts=PIN))
@@ -408,8 +414,11 @@ class Cuts(unittest.TestCase):
         for bad in (dict(data, sequence=17), dict(data, graph="x")):
             with self.assertRaises(ValueError):
                 classify(c.DATA, bad)
-        job = dict(phase="Switch", release="release", old=dict(installed=OLD))
-        self.assertEqual(classify(c.ACTIVE, job), "switch")
+        job = dict(phase="Switch", skill_scratch_owned=True, release="release", old=dict(installed=OLD))
+        self.assertEqual(classify(c.ACTIVE, job), "switch-owned")
+        self.assertEqual(classify(c.ACTIVE, job, True), "reacquired")
+        job["skill_scratch_owned"] = False
+        self.assertEqual(classify(c.ACTIVE, job), "switch-released")
         self.assertEqual(classify(c.ACTIVE, job, True), "republished")
         self.assertEqual(classify(c.KEPT, job), "kept")
         self.assertEqual(classify(c.UNDONE, job), "outcome")

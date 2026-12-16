@@ -70,7 +70,7 @@ class Bench(unittest.TestCase):
         if argv[1] == "migrate":
             self.write("state.json", dict(previous=self.old, installed=self.new))
             self.write("migration-kept.json", job)
-            self.write("rename-data.json", dict(phase="Committed", sequence=self.new["sequence"]))
+            self.write("rename-data.json", dict(version=2, moves={}, phase="Committed", sequence=self.new["sequence"]))
         elif argv[1] == "migrate-back":
             self.write("state.json", dict(installed=self.old))
             self.write("migration-reversed.json", job)
@@ -160,14 +160,14 @@ class Bench(unittest.TestCase):
             phase=phase, release=self.envelope, old=dict(installed=self.old)))
 
     def retired(self):
-        return dict(version=1, sequence=21600, phase="Reversed", items=[], secret=[0]*32,
+        return dict(version=2, moves=dict(absent=[], aliases={}, parents={}, links=dict(entries=[])), sequence=21600, phase="Reversed", items=[], secret=[0]*32,
                     people=dict(scopes={}, days=None, mirror=None, faces=None))
 
     def test_retry_requires_second_reversed_write(self):
         self.reversal("Switch")
         for change in (dict(items=[{}]), dict(secret=[1]*32), dict(accounts="seal"),
                        dict(people=dict(self.retired()["people"], scopes={"a": {}})),
-                       dict(version=2)):
+                       dict(version=1), dict(moves={})):
             self.write("rename-data.json", dict(self.retired(), **change))
             with self.subTest(field=next(iter(change))), patch.object(
                     m.os.path, "lexists", side_effect=lambda p: Path(p).name == "rename-data.json"):

@@ -76,19 +76,11 @@ def inodes():
 
 @contextlib.contextmanager
 def damaged(step, sequence):
-    # Show a corrupt file at the real store path without writing to either
-    # copy. Prefer the candidate once published or in its numbered slot.
+    # Overlay the one authoritative database without modifying the fixture.
     old = Path("/var/lib/lampos-memory/memory-days.sqlite3")
     new = Path("/var/lib/pai-memory/memory-days.sqlite3")
-    path = old
-    if new.exists():
-        path = new
-    elif step == "publishing":
-        journal = entry.read(entry.RECORDS / "rename-data.json")
-        slots = [i for i, item in enumerate(journal["items"])
-                 if item["old"] == "var/lib/lampos-memory"]
-        require(len(slots) == 1, "missing memory copy")
-        path = Path(f"/var/lib/.pai-rename-{sequence}/{slots[0]}") / old.name
+    require(os.path.lexists(new) != os.path.lexists(old), "ambiguous memory location")
+    path = new if new.exists() else old
     require(path.resolve(strict=True) == path and stat.S_ISREG(path.lstat().st_mode),
             "unexpected memory file")
     with tempfile.TemporaryDirectory(dir="/run") as work:
