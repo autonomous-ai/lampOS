@@ -355,6 +355,7 @@ chờ xác nhận và các bản ghi đã tách riêng. Nếu không đọc đư
 nhận hoặc không phân biệt được danh tính, dịch vụ báo lỗi. Bộ nhớ xóa dữ liệu Days, quy tắc, tệp cũ, cơ sở dữ liệu
 phân tầng, khóa và các mục đồng bộ của người đó. Dịch vụ bộ nhớ được ghi
 vào thư mục bộ nhớ cũ nếu có, với cùng mã người dùng như trước.
+Cầu nối SDK không được truy cập hai kho dữ liệu cũ này.
 
 Nếu không xóa được ở bản sao lưu, dịch vụ báo lỗi. Có thể thử lại ở từng
 dịch vụ. Hai dịch vụ không dùng chung giao dịch. Bản sao lưu đã thay đổi
