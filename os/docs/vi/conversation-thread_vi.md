@@ -1,11 +1,23 @@
 # Giữ nguyên lượt nói gần nhất cho yêu cầu chat tiếp theo
 
-Cập nhật ngày 8 tháng 12 năm 2026. Mã nguồn: `crates/voice/src/thread.rs`,
+Cập nhật ngày 15 tháng 12 năm 2026. Mã nguồn: `crates/voice/src/thread.rs`,
 `thread/recent_turn.rs` và `second_provider/worker.rs`.
 [Bản tiếng Anh](../conversation-thread.md).
 
-Bản trích lưu trong tệp, nhật ký và bản tóm tắt vẫn giữ giới hạn 300 byte cho
-người nói, 400 byte cho câu trả lời. Riêng tuyến thoại thứ hai giữ thêm trong
+Bản trích lưu trong tệp và bản tóm tắt vẫn giữ giới hạn 300 byte cho
+người nói, 400 byte cho câu trả lời. Nhật ký của bộ nhớ (`Thread::finished`)
+nhận mỗi bên tới giới hạn của chính bộ nhớ, không phải bản trích kể cho phiên
+mới: lời người nói tới 600 byte (`heard`, `pai_memory::store::HEARD_BYTES`),
+câu trả lời của đèn tới 800 byte (`said`, `SAID_BYTES`). Các bản này chỉ nằm
+trong RAM cạnh bản trích, không ghi vào tệp, và không bao giờ là bản 4.096
+byte của chat. Câu trả lời bị cắt chỉ chuyển phần đã phát; câu trả lời bị bỏ
+dở trả nguyên lời người nói lại cho câu trả lời sau; lệnh quên xóa chúng cùng
+phần còn lại. Trước ngày 15 tháng 12 năm 2026, nhật ký nhận bản trích 300 và
+400 byte: trong các đợt row batch kit-corpus17f 10-15/12 (192 lần chạy,
+`kit-corpus17f/out-rowbatch-*/answers.tsv`) có 54 trên 4.137 câu trả lời lưu đúng
+400 byte, 23 câu khác 397-399 byte và không câu nào dài hơn, và một câu
+trả lời "bạn biết gì về tôi" mất các ý cuối giữa chừng một từ, nên lần nhớ lại
+sau không bao giờ có chúng. Riêng tuyến thoại thứ hai giữ thêm trong
 RAM một lượt người dùng đã được chấp nhận và một lượt vừa được trả lời; mỗi
 mục tối đa 4.096 byte UTF-8. Mục vừa được trả lời thay thế đúng thông điệp lịch
 sử của nó trong yêu cầu chat tiếp theo. Nhờ vậy, đoạn văn người dùng cung cấp

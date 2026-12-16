@@ -2,8 +2,10 @@
 //! holds both the untouched originals and the as-yet unpublished entries.
 //! An entry is always on exactly one side of a no-replace rename. Recover
 //! from those identities, never by guessing whether a command ran.
+mod dropins;
 use super::{
     fence::Fence,
+    inventory,
     transaction::{self, publish},
 };
 use crate::{manifest, records, regular_file, unit::activation, world::Systemd};
@@ -121,6 +123,14 @@ impl<'a> Graph<'a> {
         for (path, target) in links.enable {
             actions.push((path, Action::Link(target)));
         }
+        // Systemd EnvironmentFile values take precedence over Environment.
+        // Preserve the old spelling byte-for-byte and set both defaults off.
+        // An explicit later PAI_SKILLS_STORE in store.env still takes effect.
+        if inventory::check_store(root, true)? {
+            for path in inventory::STORE_DEFAULTS {
+                actions.push((path.into(), Action::File(inventory::STORE_OFF)));
+            }
+        }
         // Publish last and withdraw first. Never replace the base service
         // or another drop-in (including the installed feed selection).
         actions.push((GRANT.into(), Action::File(PRODUCT_GRANT)));
@@ -131,26 +141,30 @@ impl<'a> Graph<'a> {
         })
     }
 
-    /// A verified older baseline predates this whole service. There is no
+    /// A verified older baseline predates this whole unit. There is no
     /// original to retire. Publish the alias and WantedBy link only into
     /// vacant slots, and withdraw both on restore. Never infer this from a
     /// missing file alone: replay needs the same baseline decision.
-    pub fn adding_service(mut self, old: &str) -> Result<Self, String> {
+    pub fn adding_unit(mut self, old: &str) -> Result<Self, String> {
         let new = self
             .actions
             .iter()
             .find_map(|(name, action)| match action {
-                Action::Link(target) if name == old && name.ends_with(".service") => {
-                    Some(target.clone())
-                }
+                Action::Link(target) if name == old => Some(target.clone()),
                 _ => None,
             })
             .ok_or(BAD)?;
-        if !self.actions.iter().any(|(name,action)| matches!(action,Action::File(text) if name==&new && text.lines().any(|s|s=="WantedBy=pai.target"))) {
-            return Err(BAD.into())
-        }
-        let wanted = format!("pai.target.wants/{new}");
-        if self.actions.iter().any(|(name, _)| name == &wanted) {
+        let text = self
+            .actions
+            .iter()
+            .find_map(|(name, action)| match action {
+                Action::File(text) if name == &new => Some(*text),
+                _ => None,
+            })
+            .ok_or(BAD)?;
+        if self.actions.iter().any(|(path, action)| {
+            matches!(action, Action::Save) && path.ends_with(&format!("/{old}"))
+        }) {
             return Err(BAD.into());
         }
         let index = self
@@ -159,11 +173,60 @@ impl<'a> Graph<'a> {
             .position(|(name, a)| name == old && matches!(a, Action::Save))
             .ok_or(BAD)?;
         self.actions.remove(index);
-        self.actions.insert(
-            self.actions.len() - 1,
-            (wanted, Action::Link(format!("../{new}"))),
-        );
+        if crate::install::enabled().contains(&new) {
+            // Graph::new validated each WantedBy component. Never activate
+            // a template or a dependency-only service.
+            let mut targets = text
+                .lines()
+                .filter_map(|s| s.trim().strip_prefix("WantedBy="))
+                .flat_map(str::split_whitespace)
+                .peekable();
+            targets.peek().ok_or(BAD)?;
+            for target in targets {
+                let wanted = format!("{target}.wants/{new}");
+                if self.actions.iter().any(|(name, _)| name == &wanted) {
+                    return Err(BAD.into());
+                }
+                self.actions.insert(
+                    self.actions.len() - 1,
+                    (wanted, Action::Link(format!("../{new}"))),
+                );
+            }
+        }
         Ok(self)
+    }
+
+    /// A compatibility alias also inherits its old systemd drop-ins.
+    /// Journal only product hooks. The updater and its fallback stay put.
+    /// Call after adding units absent from the pinned original inventory.
+    pub fn with_exit_notes(mut self) -> Self {
+        let mut hooks = Vec::new();
+        for (old, action) in &self.actions {
+            let Action::Link(new) = action else { continue };
+            if old.contains('/')
+                || !new.starts_with("pai-")
+                || !crate::install::EXIT_NOTE_UNITS.contains(&new.as_str())
+            {
+                continue;
+            }
+            // Levels 8 and 10 installed the setup key hook even though
+            // they left its socket and template out of PRODUCT.
+            if old == "lamp-setup-keys@.service"
+                || self
+                    .actions
+                    .iter()
+                    .any(|(name, a)| name == old && matches!(a, Action::Save))
+            {
+                hooks.push((format!("{old}.d/exit-note.conf"), Action::Save));
+            }
+            hooks.push((
+                format!("{new}.d/exit-note.conf"),
+                Action::File(crate::install::EXIT_NOTE),
+            ));
+        }
+        let grant = self.actions.len() - 1;
+        self.actions.splice(grant..grant, hooks);
+        self
     }
 
     /// All old unit texts must match the prior build or known local units
@@ -187,6 +250,21 @@ impl<'a> Graph<'a> {
             let slot = pending.join(i.to_string());
             let original = matches!(action, Action::Save);
             match action {
+                Action::Save if name == dropins::OLD => {
+                    if !dropins::stock(&live) {
+                        return Err(invalid());
+                    }
+                }
+                Action::Save if name.ends_with(".d/exit-note.conf") => {
+                    // Same reserved file on all five original release tags.
+                    let content = regular_file::read(&live, manifest::MOST_UNIT_BYTES)
+                        .map_err(|_| invalid())?;
+                    if manifest::sha256_hex(&content)
+                        != "bd4bd677a345a5d742666c8214d1b3d0e70e7c146ba0b671abf963e2a101f46c"
+                    {
+                        return Err(invalid());
+                    }
+                }
                 Action::Save if name.contains('/') => {
                     let target = fs::read_link(&live).map_err(|_| invalid())?;
                     let file = live.file_name().ok_or_else(invalid)?;
@@ -356,6 +434,7 @@ impl<'a> Graph<'a> {
         reserve: u64,
         manager: &mut dyn Systemd,
     ) -> Result<(), String> {
+        self.recheck_dropins()?;
         self.archive_reversed()?;
         self.fence.prepare(reserve, manager)?;
         self.stage(approved)?;
@@ -404,6 +483,17 @@ impl<'a> Graph<'a> {
     /// Run from the independent migration job holding the update lock.
     /// Reload alone leaves the running updater in its old mount namespace.
     pub fn finish(&self, forward: bool, manager: &mut dyn Systemd) -> Result<(), String> {
+        self.finish_with(forward, manager, || Ok(()))
+    }
+
+    /// First-time generated files are not part of the copied inventory.
+    /// Publish them only after durable verification, before writers run.
+    pub fn finish_with(
+        &self,
+        forward: bool,
+        manager: &mut dyn Systemd,
+        after_commit: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
         if self.fence.released()? {
             return self.fence.finish(forward, manager);
         }
@@ -423,7 +513,7 @@ impl<'a> Graph<'a> {
         } else if forward {
             return Err(BAD.into());
         }
-        self.fence.finish(forward, manager)
+        self.fence.finish_with(forward, manager, after_commit)
     }
 }
 
@@ -435,7 +525,7 @@ mod tests {
     const VOICE: &str = "lamp-voice.service";
     const LINK: &str = "lampos.target.wants/lamp-voice.service";
     const NEW_LINK: &str = "pai.target.wants/pai-voice.service";
-    fn fixture() -> (
+    pub(super) fn fixture() -> (
         tempfile::TempDir,
         Graph<'static>,
         BTreeMap<String, String>,
@@ -477,11 +567,141 @@ mod tests {
     }
 
     #[test]
+    fn legacy_store_off_requires_both_defaults_and_reverses_them_together() {
+        let (_tmp, fixture_graph, approved, dir) = fixture();
+        let root = &fixture_graph.fence.root;
+        let source = root.join("etc/lampOS/skills/store.env");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::create_dir_all(root.join("etc/pai/skills")).unwrap();
+        let original = "# factory\nLAMP_SKILLS_STORE=off\n";
+        fs::write(&source, original).unwrap();
+        assert!(inventory::check_store(root, false).is_err());
+        let graph = Graph::new(
+            root,
+            17,
+            &[
+                ("lampos.target", "pai.target", "WantedBy=multi-user.target"),
+                (VOICE, "pai-voice.service", "WantedBy=pai.target"),
+                (
+                    "lamp-control.service",
+                    "pai-control.service",
+                    "WantedBy=pai.target",
+                ),
+            ],
+            &[LINK],
+        )
+        .unwrap();
+        let mut manager = Manager::default();
+        graph.prepare(&approved, 0, &mut manager).unwrap();
+        let copied = root.join("etc/pai/skills/store.env");
+        assert_eq!(fs::read_to_string(&copied).unwrap(), original);
+        inventory::require_store_defaults(root).unwrap();
+        for name in inventory::STORE_DEFAULTS {
+            let path = dir.join(name);
+            fs::write(&path, "[Service]\nEnvironment=PAI_SKILLS_STORE=on\n").unwrap();
+            assert!(transaction::commit(root, 17).is_err());
+            fs::write(path, inventory::STORE_OFF).unwrap();
+        }
+        graph.finish(true, &mut manager).unwrap();
+        graph.restore_verified(&mut manager, || Ok(())).unwrap();
+        for name in inventory::STORE_DEFAULTS {
+            assert!(!dir.join(name).exists());
+        }
+        assert_eq!(fs::read_to_string(source).unwrap(), original);
+    }
+
+    #[test]
+    fn original_setup_key_hook_predates_the_template_it_serves() {
+        let tmp = tempfile::tempdir().unwrap();
+        let graph = crate::migration::catalog::graph(tmp.path(), 17, &[], &[])
+            .unwrap()
+            .adding_unit("lamp-setup-keys@.service")
+            .unwrap()
+            .adding_unit("lamp-setup-keys.socket")
+            .unwrap()
+            .adding_unit("lamp-phonon.service")
+            .unwrap()
+            .with_exit_notes();
+        let saved = |name: &str| {
+            graph
+                .actions
+                .iter()
+                .any(|(path, action)| path == name && matches!(action, Action::Save))
+        };
+        assert!(saved("lamp-setup-keys@.service.d/exit-note.conf"));
+        assert!(!saved("lamp-setup-keys@.service"));
+        assert!(!saved("lamp-phonon.service.d/exit-note.conf"));
+    }
+
+    #[test]
+    fn inherited_product_exit_notes_switch_and_restore_without_touching_recovery() {
+        for edited in [true, false] {
+            let (_tmp, graph, approved, dir) = fixture();
+            let graph = graph.with_exit_notes();
+            let mut manager = Manager::default();
+            let original = crate::install::EXIT_NOTE
+                .replace("pai-cloud", "lamp-cloud")
+                .replace("/opt/pai/", "/opt/lampOS/")
+                .replace("pai-exits", "lampos-exits");
+            let old = dir.join("lamp-voice.service.d/exit-note.conf");
+            let new = dir.join("pai-voice.service.d/exit-note.conf");
+            let fixed = dir.join("lamp-update.service.d/exit-note.conf");
+            for path in [
+                &old,
+                &dir.join("lamp-control.service.d/exit-note.conf"),
+                &fixed,
+            ] {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, &original).unwrap();
+            }
+            if edited {
+                fs::write(&old, "edited").unwrap();
+                assert!(graph.prepare(&approved, 0, &mut manager).is_err());
+                assert_eq!(fs::read_to_string(old).unwrap(), "edited");
+                assert!(!new.exists());
+                continue;
+            }
+            graph.prepare(&approved, 0, &mut manager).unwrap();
+            assert!(!old.exists());
+            assert_eq!(fs::read_to_string(&new).unwrap(), crate::install::EXIT_NOTE);
+            assert_eq!(fs::read_to_string(&fixed).unwrap(), original);
+            graph.finish(false, &mut manager).unwrap();
+            assert_eq!(fs::read_to_string(old).unwrap(), original);
+            assert!(!new.exists());
+            assert_eq!(fs::read_to_string(fixed).unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn new_profile_is_published_after_the_exact_copy_but_before_writers() {
+        let (_tmp, graph, approved, dir) = fixture();
+        let root = &graph.fence.root;
+        let mut manager = Manager::default();
+        graph.prepare(&approved, 0, &mut manager).unwrap();
+        assert!(
+            graph
+                .finish_with(true, &mut manager, || Err("profile fault".into()))
+                .is_err()
+        );
+        assert!(dir.join(".lampos-rename-fence").is_file());
+        graph
+            .finish_with(true, &mut manager, || {
+                transaction::completed(root, 17, true)?;
+                assert!(dir.join(".lampos-rename-fence").is_file());
+                fs::create_dir_all(root.join("etc/pai")).unwrap();
+                fs::write(root.join("etc/pai/robot.toml"), "new").unwrap();
+                Ok(())
+            })
+            .unwrap();
+        assert!(!dir.join(".lampos-rename-fence").exists());
+    }
+
+    #[test]
     fn a_new_service_has_no_invented_original_and_never_overwrites_one() {
         for absent in [true, false] {
             let (_tmp, graph, mut approved, dir) = fixture();
             let old = "lamp-control.service";
-            let graph = graph.adding_service(old).unwrap();
+            let graph = graph.adding_unit(old).unwrap();
             approved.remove(old);
             let mut manager = Manager::default();
             if !absent {

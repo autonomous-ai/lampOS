@@ -337,6 +337,43 @@ impl Held {
         Ok((stat.st_dev as u64, stat.st_ino as u64) == id && stat.st_uid == uid)
     }
 
+    /// The folder `name` in this one, opened through this one's handle and
+    /// never followed if it is a link: the same folder [`Self::open`] finds
+    /// by its path, with one name opened in place of the whole chain.
+    pub(crate) fn below(&self, name: &str) -> io::Result<Self> {
+        let fd = dir_at(&self.fd, name.as_ref())?;
+        let stat = rustix::fs::fstat(&fd).map_err(errno)?;
+        let base = if cfg!(target_os = "linux") {
+            use std::os::fd::AsRawFd;
+            std::path::PathBuf::from(format!("/proc/self/fd/{}", fd.as_raw_fd()))
+        } else {
+            // No /proc: by its path, as before (development machines only).
+            self.base.join(name)
+        };
+        Ok(Self {
+            fd,
+            id: (stat.st_dev as u64, stat.st_ino as u64),
+            base,
+        })
+    }
+
+    /// Puts `bytes` in `name` in this folder: written to `writing`, made new
+    /// there ([`create_new`]: never a file that was there, never through a
+    /// link), mode `mode`, and renamed over `name`, both through this
+    /// folder's handle. A reader of `name` sees the bytes before or these,
+    /// never part of either. `NotFound` when this folder has been removed
+    /// since it was opened: no file can be made in a removed folder.
+    pub(crate) fn replace(
+        &self,
+        writing: &str,
+        name: &str,
+        bytes: &[u8],
+        mode: u32,
+    ) -> io::Result<()> {
+        create_new(&self.fd, writing.as_ref(), mode)?.write_all(bytes)?;
+        rustix::fs::renameat(&self.fd, writing, &self.fd, name).map_err(errno)
+    }
+
     /// Whether `other` is the same folder as this one.
     pub(crate) fn same(&self, other: &Self) -> bool {
         self.id == other.id

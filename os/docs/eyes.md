@@ -55,8 +55,10 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   320 by 240 MJPG at ten frames a second.
 - It looks at the newest frame at most every 250 ms while there is a face
   to follow and for four seconds after the last one, and every 600 ms with
-  nobody there: decode the JPEG (`zune-jpeg`), put it into a 320 by 256
-  picture, run the face detector, pick one face. It was every 150 ms
+  nobody there: decode the JPEG (by libjpeg-turbo at half scale for the
+  product's 1280 by 960, "The look's decode" below; `zune-jpeg` whole for a
+  frame it refuses), put it into a 320 by 256 picture, run the face
+  detector, pick one face. It was every 150 ms
   always, and a look takes 52 to 55 ms of one core on lamp-4ace. Measured
   there on 2026-10-13: the processor read 63 to 64 degrees C with the eyes
   stopped and 70 to 75 with them looking six times a second, above the
@@ -69,7 +71,11 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   change detector and glance recorder are no longer command-line options.
   Offline tools can still read previously recorded scores.
 - It sends one datagram per look to the body's gaze socket and nothing else
-  anywhere:
+  anywhere. Three kinds of look send none: a frame that cannot be read, a
+  look while the face being answered is out of view (with `PAI_BUS` and
+  `PAI_EYES_SPEAKING`, while the voice answers; #1810), and a look passed
+  over in the dark ("A dark picture"). The body keeps its last aim for
+  each:
 
   ```json
   {"face":{"x":0.05,"y":-0.43,"size":0.41,"turned":0.04}}
@@ -220,6 +226,73 @@ This is a narrower arrangement than the camera worker described in
 interaction authority's own camera grant and hands frames to other
 processes. The eyes use that crate's port for the device and nothing of its
 frame link. Joining the two is still to do.
+
+### The loop's pace (#8964, 15 Dec 2026)
+
+While the camera is open the eyes' one loop reads the camera, writes
+`camera/image`, offers Light-ASD its frames, makes the looks and keeps its
+bus entries and sockets. It turned every 5 ms whatever came: 150 to 170
+turns a second on lamp-6baf. On the looptimers diagnostic (lamp-vision-evals
+`data/eyes-cpu-20261215/looptimers/`, 15 Dec 19:32) the turns' own work came
+to about 4 points of a core with or without a face. That was the reads with
+their real-time raise 1.36, the upkeep 0.88, the who socket 0.73, and the
+checks, joints, permit and the time between turns about 1.3 together. A
+frame comes only every 40 ms, and a look only follows one.
+
+So the loop sleeps between the moments something is due (`pace`):
+
+- **The next frame.** Its capture is the last frame's capture plus the
+  frames' interval: the smallest gap between the captures of the last 50
+  frames, and the opened mode's own (40 ms at 25 a second) until five gaps
+  are known. A camera slower than its mode (a dim room, 15 a second in a
+  mode of 25) is not polled for frames that are not coming, and one faster
+  than its mode says is read on time. It can be read the smallest read delay
+  of the last 50 frames after that. The loop
+  wakes then (`pace::EARLY`, none before), but 5 ms early for the first of
+  each 50 frames, and again for the next while that finds a frame sooner than
+  the delay it learned: a slow first read does not stay the delay learned
+  (`pace::tests::a_slow_first_read_does_not_stay_the_delay_learned`). It
+  costs one empty turn every 2 s. Counting from the capture, not from
+  when the last frame was read, keeps a long turn from making every later
+  frame late too (a look takes 50 to 90 ms on the lamp, and the frames queued
+  behind it are all read at the next turn).
+- **A look.** While a frame is held, the loop wakes when the look is due
+  (`LOOK_EVERY`, 250 ms, while following; `GLANCE_EVERY`, 600 ms, with nobody
+  there). So the looks keep their cadence (four a second while following,
+  `pace::tests::the_looks_keep_their_cadence`) and take the newest frame, as
+  on the old pace. A look begun within 5 ms of its due time counts from that
+  time (`pace::look_start`), so a turn's own work never pushes the next one
+  later.
+- **At most 40 ms apart** (`pace::MOST`). Once something is due or late,
+  every turn is 5 ms apart as before (`pace::POLL`), and the same with no
+  frame read yet.
+
+At 25 frames a second and four looks, the loop turns 23 to 29 times a second
+(looks of 10 to 86 ms; the frames that come during a long look are read
+together after it)
+(`pace::tests`).
+
+**The camera still closes at once.** The sleep is the camera grant's own
+wait (`permit::Permit::wait`). Any grant the voice gives (a yes, a no, a
+receipt's ask), on `voice/camera_permit` or the `eyes/permit` service, ends
+it as it is taken (`permit::Permit::apply`), so a no is acted on as soon as
+it is heard, not at the sleep's end; and the sleep never outlasts the
+permission (`permit::Permit::remaining`), so one that runs out (the voice
+gone) closes the camera on time
+(`permit::tests::the_loops_sleep_ends_when_the_voice_takes_the_camera_back`,
+`services::tests::a_no_on_the_service_ends_the_loops_sleep_at_once`).
+
+**What it costs:**
+
+- A frame on time is read within 5 ms of becoming readable, as before: the
+  loop wakes when it can be read. One that comes earlier than its fellows
+  waits for the turn at the time its fellows are read.
+- The who socket and the bus's queued messages are read at each turn. A who
+  ask waits up to 40 ms for its turn instead of 5, well inside its callers'
+  300 ms.
+- The ten-second line says the turns and how long after its capture each
+  frame was read (p50 and p95): `N turns, each frame read p50 X p95 Y ms
+  after its capture`.
 
 ### The runtime folder (#10243)
 
@@ -657,6 +730,70 @@ still that takes longer than the voice service's `STILL_WAIT` (2.6 s from
 the ask, with up to 2 s of it settling) goes unsent. If the large size is
 too slow, 2592x1944 or 2048x1536 are the knob.
 
+### The look's decode: half scale, the face's own pixels at full size (#8964)
+
+A look used to decode the whole frame with `zune-jpeg` and keep one pixel
+in sixteen for the detector's picture. At the product's 1280 by 960 that
+decode was the main thread's largest cost on lamp-6baf (15 Dec looptimers):
+
+- 23.2 ms of CPU a look with a face, 6.80 points of a core;
+- 27.5 ms with nobody in view, 4.57 points.
+
+The whole frame was decoded each look because the known hold aligns a print
+check's face at the frame's size. The camera stays at 1280 by 960 (the
+product owner, 15 Dec); only the look's own decode changed
+(`look_decode.rs`):
+
+- **The detector's picture** is decoded straight at a DCT scale by
+  libjpeg-turbo (`mozjpeg-sys`, already linked for Light-ASD). It uses the
+  largest scale that still leaves twice the picture's size each way
+  (`look_decode::denominator`): 1/2 for 1280 by 960, so 640 by 480. Every
+  other pixel is then taken (`Picture::from_rgb`). Each of the picture's
+  pixels is so the mean of the two by two frame pixels at the one the whole
+  decode took, where it used to be that single pixel. The mesh and Blendshape
+  V2 crops are cut from this picture, as before.
+- **The face's own pixels at the frame's size** are decoded only when the
+  look reads them (`LookPixels`, `look_decode::region`). Before decoding, the
+  frame is cut at its restart markers to the rows needed (`asd::rows`, as
+  Light-ASD does), with a margin of 24 pixels kept round them. The readers
+  are:
+  - a print check under the known hold (`who::align_full_region`);
+  - the sitter's print and FER+'s face, through the old picture's nearest
+    mapping (`Region::nearest`), so they read the very pixels they read
+    before;
+  - the mouth's crop with `PAI_EYES_MOUTH_FULL_LOOK=on`.
+- **A frame libjpeg-turbo refuses or warns on** is decoded whole by
+  `zune-jpeg`, as before.
+- **The ten-second line** ends with both counts: `; N face regions decoded at
+  the frame's size, M whole frames for want of libjpeg-turbo's`.
+- **Nothing is kept past the look.** A region's cut is zeroed as soon as it
+  is read.
+
+**Measured on this Mac** (`examples/look_half_check.rs`, on the recorded look
+frames with a near face in `solo-20261202`, `two-person-20261204` and the
+monitor run `talk10-20261210`; the models on the CPU on every third frame),
+against the whole decode (A):
+
+- **The decode, p50:** 4.34 to 3.13 ms (solo), 4.28 to 3.06 ms
+  (two-person) and 3.74 to 2.65 ms (monitor). A print check's look, with
+  its region, took 4.05, 3.99 and 3.58 ms.
+- **What is measured, H against A:** the half-scale picture's (H) largest
+  face, its five marks, the mesh's mouth openness and the print aligned at the
+  frame's size.
+- **The noise those measures have:** an equally right picture of the same
+  frame, shrunk from the next pixel each way (S). S moves further from A than
+  H does on every measure:
+  - IoU: 0.964 against 0.941 (solo), 0.964 against 0.943 (two-person),
+    0.974 against 0.961 (monitor);
+  - the marks' shift, p50: 0.47 against 0.83 picture pixels (solo), 0.42
+    against 0.78 (two-person), 0.30 against 0.56 (monitor);
+  - the print's likeness to A's, p50: 0.979 against 0.958 (solo), 0.980
+    against 0.959 (two-person), 0.989 against 0.978 (monitor).
+- **Near faces counted differently:** in 5 of 1,451 frames against S's 8
+  (solo), 25 of 1,349 against 34 (two-person), and 0 against 0 (monitor).
+- **The person moving, for scale:** A's print against the last modelled
+  frame's, about a second earlier, is 0.89, 0.86 and 0.82 p50.
+
 ## Which face
 
 The detector is YuNet (`face_detection_yunet_2023mar.onnx`, 232,589 bytes,
@@ -679,9 +816,10 @@ The same detector can run on the lamp's NPU instead of the CPU. The CPU
 run (tract) takes about 57 ms a look on lamp-dbda; the NPU about 2 ms
 (lamp-6baf, 4 Dec, below). `PAI_EYES_NPU` is `off` (unset, empty or `off`;
 anything else is off and said once in the journal), `shadow` or `on`.
-The product sets `on,mesh,print,asd` in both `pai-eyes.service` and
+The product sets `on,mesh,print,asd,gaze` in both `pai-eyes.service` and
 `pai-npu.service` (`on,mesh,print` since 8 Dec, `,asd` since #9157's
-switch-on):
+switch-on, `,gaze` since #10529's, [whether a face looks at the
+lamp](#whether-a-face-looks-at-the-lamp-gaze-10529)):
 
 - **off:** nothing of this runs. Each look runs the CPU detector alone,
   exactly as before (`pai_eyes::npu::Npu::from_environment` is `None`, and
@@ -916,6 +1054,179 @@ op also has its own breaker (`npu::Breaker`):
 
 `tools/npu-faults.sh` runs these faults on a lamp in turn, and times them
 from this journal (`tools/npu-faults.md`).
+
+### A dark picture (always on, no switch)
+
+In an evening room the camera's own exposure runs out (it already slows to
+about 15 frames a second to expose longer), and the picture comes dark.
+YuNet misses faces in it that it finds in the same picture brightened.
+Each look therefore measures its picture's light (`crates/eyes/src/dark.rs`):
+the mean luma (BT.601, 0 to 255) of the part the frame fills, from every
+second row and column. In office light the camera holds it near 120.
+
+- **The lifted picture, the look after a miss.** When a look finds no face
+  and its picture's luma is from 1 to under 70, the next look is made from
+  its picture lifted: every value times 110 / luma, at most 8 times,
+  rounded and held at 255 (`dark::Lift`). While a lifted look finds a face
+  the looks go on lifting; one that finds none hands back to the plain
+  picture.
+  - A face found in the lifted picture is the look's, in the same picture's
+    places: the body's aim, `eyes/near` and the hold take it as any face.
+    No mouth mesh is made from it (`mesh::face_to_mesh`): the mouth's crop is
+    cut from the plain picture, near black there, so its `opens` stays none,
+    as for a face too small to mesh, and no speaking is read from its mouth.
+    Nor does Light-ASD crop it (`asd::faces_to_crop`): its crops come from
+    the camera's own frames, near black too, so a lifted look gives the read
+    no faces, no frame is offered until a plain look finds one, and the
+    speaking read goes on as with no Light-ASD verdict.
+    No print is made from a lifted look: no recognition check, no
+    remembering (`taking`) and no sitter's print. A lifted dark crop is not
+    the face its person is known by, and "remember me" in the dark would
+    keep a dark print. Nor is a lifted look's face read for how it seems
+    (`seems::face_to_read`): FER+ and Blendshape V2 take it from the plain
+    picture, near black there, so nothing goes on `humans/seems` until a
+    plain look finds the face. Only faces at least 8% of the picture tall count
+    from it: someone at the desk is about 20%, and the lift otherwise turns
+    up specks of 4 to 5% in empty dark pictures.
+  - **Recognition waits for a plain look** (`dark::PrintDue`,
+    `dark::print_due`). A print is due for a check each 2 s, a newly seen
+    face, an unsure hold, a re-found id not yet printed
+    (`PAI_FACE_REFOUND`), or the sitter's print. These are judged before
+    the look, from the last look's near face. While one is due and the lift
+    is on, a plain look is tried half a second after the last plain look,
+    and the lifted looks follow the face in between. The look after a plain
+    miss in the dark is always lifted, however late it comes (a look can
+    wait up to 650 ms for Light-ASD's read). While someone is being
+    remembered, every look is plain.
+  - A plain try that finds the face keeps the plain picture, and the check
+    runs on it.
+  - A plain try that misses while the lift was following a face is passed
+    over, as a frame not read (`dark::Looked::PassedOver`, which carries no
+    faces). Nothing is told for it: no "no face" for the body's gaze, no
+    miss for the hold, no sitter lost. The next look is lifted again.
+  - After a missed try the next waits 1 s, and a plain look that finds
+    the face starts again from half a second. In a room where only the lift
+    finds the face, the gaze gets three sights in four looks. With looks
+    every 250 ms the tries come at looks 2, 6, 10 and so on.
+  - So in a room dark enough that only the lift finds the face, the face
+    is followed, and a name already held stays held for as long as the
+    hold keeps it. No new check can name or confirm anyone there; on the
+    base the face is not even seen.
+  - **The hold while only the lift finds the face.** Who is held is
+    decided by a check, and no check is made from a lifted look or a
+    passed-over try. So while the lift follows the face the hold neither
+    renews nor lets go: the known file keeps what the last check wrote, and
+    is not removed. Its readers judge it by its age, so for them the name
+    lapses as it would with no look at all, and no one else can be named
+    meanwhile, since nobody is checked. The next plain look with the face
+    checks it again; a closed camera lets the hold go at once.
+  - The look loop's whole step is `dark::Dark::look`: what asks for a
+    print, the look and what it found. It is tested with a fake detector.
+  - A `--record` look says `"lifted": true` when it was lifted and
+    `"passed_over": true` when it was passed over. The replay makes no
+    check on a lifted look and nothing of a passed-over one.
+  - The 10 s journal line (`looked at N, a face in F, U unreadable, M ms a
+    look`) counts a passed-over look apart, as `, P passed over in the
+    dark` at its end, and only when there was one.
+  - Each look is still one picture and one detector run, on the NPU or the
+    CPU as before, in every `PAI_EYES_NPU` mode. pai-npu takes one
+    `faces` run each 100 ms (more apart when warm), so asking it again for
+    the same look would only be refused. The lifted copy is made only for a
+    look that uses it.
+  - A plain look's face is never given up for the lift: it keeps the plain
+    picture. The lifted picture alone burns out a face lit by a screen in a
+    dark room, so it is only looked at after a miss.
+  - A black picture (luma under 1, as the first frame after an open) and
+    any picture of 70 or more are always looked at plain. A camera that
+    closes or reopens starts plain.
+- **The journal**, once a minute with a dark picture in it, numbers only:
+  `dark pictures: N of M looks under 70 (luma median L); P plain, F found a
+  face; Q lifted, G found a face`.
+- **The light on the bus**, with `PAI_BUS=on`: `eyes/light`
+  (`pai_msgs::EyesLight`, `{"luma": 23.4}`, [msgs.md](msgs.md)) at the
+  first look after the camera opens, then at the first look of each second
+  of the clock, and at once when the luma moves by a fifth or more (at least
+  3 levels) from what was last said. So each second the eyes look has it. Nothing is said while the camera is shut, and the last value runs
+  out in 3 s. One number: no picture, place or person.
+- **What it costs** (`examples/dark_cost.rs`, p50; the dim light kit runs
+  it on the lamp):
+
+  | Work | lamp-6baf | This Mac (loaded) |
+  |---|---|---|
+  | Every look: the luma, and whether the light is due | 91 us | 24 us |
+  | A whole look in full light with a face, as the look loop makes it, against the base's: the luma, the clocks, whether the light is due, what asks for a print and the look's order, around one stand-in detector | not yet measured there | +24 us |
+  | A lifted look, besides: the lifted copy | 0.7 ms as first written (a copy, then a pass); now one pass | 0.05 ms |
+  | Saying `eyes/light`, once a second | not yet measured there | 0.31 ms |
+
+  - No detector run and no NPU ask is added: a lifted look takes a plain
+    look's place.
+  - **In normal light** the whole added path is the luma: about 0.3 ms of a
+    second at 3 looks a second, plus the saying. That is 0.04 points of a
+    core on this Mac; on the lamp's cores, with the luma's 91 us there and
+    the saying taken at the luma's ratio (3.8 times the Mac's), about 0.15.
+  - **In the dark,** at most 4 lifted looks a second add about 3 ms: about
+    0.3% of a core.
+  - **Measured against the base** on lamp-6baf (15 Dec 16:35, a lit room,
+    so no lifted look ran): +0.3 and +0.9 points of a core with no face in
+    view, and +4.1 to +8.2 with a face. The change's own work does not
+    explain it: it runs on every look, face or not, and is a hundredth of
+    that. The difference came only with a face, when Light-ASD reads, and
+    pai-npu, which runs Light-ASD's encoders, rose with it (+0.2 to +0.6
+    points, none without a face). The base's block ran first and the
+    branch's second, so the room's speech (which drives Light-ASD) and the
+    board's warming fell on the branch alone. The lamp kit now runs base,
+    branch, branch, base, keeps the board's temperature and clock and
+    Light-ASD's and the speech detector's minute lines, and splits the
+    eyes' CPU by thread, judging pai-eyes without Light-ASD's and the
+    speech detector's threads.
+- **What it gains** (lamp-vision-evals `data/dim-light-20261215`, the
+  eyes' own path offline, YuNet under tract standing in for the NPU's):
+  - **Desk recordings darkened in software** (150 seconds with someone at
+    the desk, the looks played in order, in the camera's own low noise),
+    seconds seen without it and with it:
+
+    | Mean luma | 25 | 15 | 10 | 6 |
+    |---|---|---|---|---|
+    | without | 148 | 145 | 140 | 79 |
+    | with | 150 | 149 | 148 | 146 |
+
+    With three and a half times that noise, 113 become 143 at luma 10, and
+    10 become 91 at luma 6. Measured again on 16 Dec with the code as it
+    is (`dim_score`'s `lifted`, the looks in order with the print tries):
+    the same figures in the camera's own noise, and DARK FACE the same.
+  - **DARK FACE's night photos** framed as at the desk, a plain look then a
+    lifted one: 1,418 of 4,000 found without it, 2,643 with it.
+  - **MPIIFaceGaze's dim webcam photos** (faces lit by the screen): 3,649
+    of 3,651 without it, 3,650 with it.
+  - **Empty rooms** (1,618 looks, 16 minutes of three empty stretches,
+    darkened to luma 25, 10 and 15), looks with a face: 2, 0 and 1 without
+    it, 2, 0 and 0 with it. No phantom face is added.
+  - **Holds:** in a sitter's 1,800 looks played in order, the runs of more
+    than two looks with no face (each lets a held known person go) go from
+    7, 19 and 12 to 6, 6 and 7. A lifted miss handing back to the plain
+    picture drops no more sitters than the base.
+  - **Recognition** in the same runs, with a check due each 2 s on a plain
+    face and the name lapsing 3 s after the last. Seconds the name had
+    lapsed, over 215 and 280 s:
+
+    | Mean luma | Branch | Base |
+    |---|---|---|
+    | 25 | 1 and 9 | 1 and 9 |
+    | 15, 3.5 times the noise | 6 and 17 | 5 and 16 |
+    | 10 | 11 and 16 | 8 and 16 |
+
+    The branch is as the base at 25 and 1 s worse at 15. At 10 it is 3 s
+    worse in one run and level in the other. The other choices measured,
+    at luma 25, 15 and 10:
+    - tries always half a second apart: 1 and 9, 5 and 15, 11 and 15,
+      with fewer sights for the gaze where only the lift finds the face;
+    - a back-off to 2 s: 1 and 9, 8 and 17, 11 and 21;
+    - before the look after a plain miss was always lifted, tries 1 s
+      apart gave 2 and 9, 8 and 19, 10 and 18, and tries 2 s apart gave 3
+      and 12, 10 and 19, 13 and 25.
+
+    The seconds seen were the same for each. Without the plain try, the
+    name lapsed for 152 to 272 s.
 
 ## Required face setup trial (#8971)
 
@@ -1337,8 +1648,9 @@ this room" until someone asks to be recognised.
     `{"error":"storage"}`, health counts it as one).
   - `{"list":true}` answers the names (`people`), and never a face from a
     photo still waiting for its yes. `{"list":true,"waiting":true}`, which
-    only pai-cloud asks for the owner's own page (`face.list`, #2192),
-    names those too (`waiting`). They are never said at the lamp, counted
+    only pai-cloud asks for the owner's own page (`face.list`, #2192), and
+    only pai-cloud is answered ([who may ask](#who-is-there)), names those
+    too (`waiting`). They are never said at the lamp, counted
     or greeted.
   - A forget also lets go a face from a photo by that name, and one let
     go is a face forgotten (`forgot: true`). A let-go its file couldn't be
@@ -1380,6 +1692,96 @@ this room" until someone asks to be recognised.
     face kept under the same name would be given those memories.
   - `{"who":true}` answers who is at the lamp now, or `null`.
   - Remembering someone already known replaces their prints.
+- **Who may ask.** Each request on the socket is taken only from the part
+  that asks it on a product lamp, as the kernel names the connector
+  (`SO_PEERCRED` and its pid's cgroup, `pai_ipc::caller`;
+  `src/who_callers.rs`), never from anything the line says. The socket stays
+  a direct service, with this caller check (the PM's ruling, Queue
+  c7688637392).
+
+  | Request | Who may ask | Why |
+  |---|---|---|
+  | `remember` (plain, or `one_face`) | the voice; the kit's bridge | `remember_my_face`; the kit's documented `eyes/who` remember |
+  | `remember` with `photo` | pai-cloud | the app's `faces.add_photo` |
+  | `photo_here`, `photo_asked`, `photo_yes`, `photo_no` | the voice | asked of the person at the lamp |
+  | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
+  | `forget` | the voice; pai-cloud; the kit's bridge | `forget_my_face`; the app's `face.remove`; the kit's forget |
+  | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
+  | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
+  | `who` | the voice; the kit's bridge | what the known file the voice reads says; the kit's who |
+
+  - The voice is `pai-voice.service` run as root; pai-cloud is
+    `pai-cloud.service` and the kit's bridge `pai-bridge.service`, each
+    run as `pai` (its uid read from `/etc/passwd` at start: with none,
+    neither may ask). The bridge only while the app's Connect SDK is on
+    (`pai_msgs::kit::on`, read at each of its requests, as the skills'
+    manage helper reads it; [developer-kit-product.md](developer-kit-product.md)).
+    The programs the kit deploys run in its unit, and are taken as it is.
+  - **With the developer kit on, the bridge's callers are not checked.**
+    The eyes check only that the bridge asks and that Connect SDK is on,
+    never who asked the bridge. While the kit is on, the bridge serves
+    `eyes/who` on the lamp's network (port 8765) with no pairing, so any
+    host that reaches it, or any process on the lamp that can, may
+    remember, forget, list and ask who through it. This is the kit's own
+    exposure, not widened here; with the kit off, nothing reaches the eyes
+    that way.
+  - Root by hand, a person's own root shell (`sudo` over ssh), may ask
+    anything, on positive evidence only: the caller is root in no system
+    unit, and its cgroup, read when it connected, is a login session's
+    scope, exactly `/user.slice/user-N.slice/session-M.scope`
+    (`who_callers::login_session`, as `pam_systemd` places an ssh login).
+    Root can read and write the people file anyway, as can some `pai`
+    parts this check refuses (what it can't stop, below). It keeps `pai-cloud
+    face-remove` (root only, cloud.md) and the identity session's
+    `pai-vision-eval session --remember` (run as root,
+    [vision-eval.md](vision-eval.md)) working. A lamp whose ssh logins are
+    not placed in a session scope (no `pam_systemd`) takes nothing by hand.
+  - Anything else is answered `{"error":"authority"}`, the v2 frames'
+    answer, before anything is done with its request: another part running
+    as `pai` (a skill, an agent's program, a Store app), a transient unit
+    (`systemd-run --uid=pai`), `pai` or anyone but root in a login
+    session, a unit run as another user than its own, root in any other
+    cgroup (another system unit, a `run-*.scope` from `systemd-run --scope`,
+    a `docker-*.scope`, `init.scope`) or one whose cgroup could not be read
+    (gone before it was read: it fails closed), or a caller the kernel could
+    not name. A line that is no request is refused from them too, and
+    answered `not_understood` to an asker as before.
+  - The journal says each caller's first refusal, once: the request's kind
+    (`list`, `forget`, …), the unit (or `no system service as uid N`) and
+    its uid, and how many were refused in all; never a name the line
+    carried. At most 16 callers are counted apart, the rest together. While
+    any are refused, once a minute: `pai-eyes: who socket, last minute: N
+    requests refused for their caller (…)`.
+  - Each connection is taken by `accept_who` (`src/main.rs`), the socket
+    loop's only way to a request: it reads the line, hands a v2 frame on to
+    the v2 path, and checks a legacy line before handing it on. Its test
+    drives a real socket.
+  - The check is one `SO_PEERCRED` and one read of the caller's cgroup a
+    request (a second for root in no unit; and the kit's setting for the
+    bridge), against the 200 ms the eyes give a caller to send its line.
+    Its cost on a lamp, with the cgroup reads: owed.
+  - **What the check can't stop.** It holds against a part that connects
+    itself, not against one that controls an asker or reaches what the eyes
+    keep another way:
+    - A `pai` process that can attach to `pai-cloud` or `pai-bridge`
+      (same user, with `kernel.yama.ptrace_scope` at 0) can make it ask,
+      as [own-keys.md](own-keys.md) says of its own check.
+    - The people file itself. The eyes run as `pai` and keep it in
+      their own folder (`/var/lib/pai-eyes/people.json`, the folder
+      0700 to `pai`), and only pai-bridge, pai-seen and pai-npu hide
+      that folder (`InaccessiblePaths=-%S/pai-eyes`). pai-skills and
+      pai-tasks run as `pai` and don't, and nothing keeps them from
+      the eyes' process: a skill refused `list` here can still read the
+      file, names and face prints, and signal the eyes, and pai-tasks,
+      with no `ProtectSystem`, can also rewrite the file. Hiding the
+      folder from them is the next step, a change of its own.
+    - A reused pid. The unit is read from the connector's pid when it
+      connects: if that connector is already gone and its pid reused, the
+      unit read is another process's, as `pai_ipc::caller` says of its
+      best effort.
+    - Root can do anything here anyway.
+  - The v2 frames ([above](#required-face-setup-trial-8971)) keep their
+    own check, the voice's alone, and are then refused as disabled.
 - **Said.** With `--known-file` (on lamp-4ace `/run/pai-eyes/known`,
   beside the socket), the name of the known person at the lamp is kept
   there and renewed every two seconds while they are there. The file is
@@ -1399,8 +1801,8 @@ this room" until someone asks to be recognised.
   the voice to `known` it needs to `known-face` too (the voice runs as root
   on lamp-4ace and in the product unit).
 - **Permission to name a visitor in guard mode** (#1997, #2562).
-  The eyes still accept these socket requests. The voice does not offer
-  tools to make them.
+  The eyes still accept these socket requests, from the voice (or root by
+  hand: who may ask, above). The voice does not offer tools to make them.
   - `{"visits_yes":NAME}` keeps a remembered person's yes to being named to
     others: `tell_visits` on their record, absent for no, an optional field
     that an older build drops (which only narrows). It's taken only from
@@ -1464,10 +1866,12 @@ pixels stretched to 112, the same person scored either side of 0.363 look
 to look, and each miss took their name and the known file away (Sixth's
 analysis on #3126). With the switch on:
 
-- **The face from the full frame.** The look keeps its decoded frame (the
-  decode's own buffer, for that look only; nothing written) and the near
-  face's five marks, found in the shrunk picture, are carried back to it;
-  only the 112 by 112 face is read from it (`who::align_full`). Both
+- **The face from the full frame.** The near face's five marks, found in
+  the shrunk picture, are carried back to the frame at its own size, and
+  only the 112 by 112 face is read from it. That face's region alone is
+  decoded at the frame's size, for that look only, with nothing written
+  (`who::align_full_region`; "The look's decode", above). Until then the
+  look kept its whole decoded frame (`who::align_full`). Both
   remembering and recognising cut it this way, so prints and the faces
   matched against them come the same way: faces remembered before the
   switch are best remembered again. The sitter's prints
@@ -2673,7 +3077,10 @@ process, shows there before any trial waits for it. For each face:
   the lens shows a straight face turned). A face narrower than 7.5% of
   the picture, or with an eye or the nose outside it, has neither: it
   counts for nothing either way;
-- no pitch or gaze estimate.
+- **whether its eyes look at the lamp** (`looking`), for the largest face
+  only, with the NPU's mesh on: `true`, `false` or absent (unknown)
+  ([below](#whether-a-face-looks-at-the-lamp-gaze-10529));
+- no pitch estimate.
 
 ### The camera stream: `camera/image` (always on with the bus, #9416)
 
@@ -3386,6 +3793,235 @@ setup.md). The journal says what was kept and whether it was taken back.
 Pure tests in `sitting.rs`: kept across a 10 s restart on one boot; not past
 the gap, across a boot, or without the sitter at their place; told by face,
 someone else at the place begins a new sitting.
+
+### The body in view (`humans/bodies/tracked`)
+
+The eyes also say the body in view: one person's 17 points (COCO's order:
+nose, eyes, ears, shoulders, elbows, wrists, hips, knees, ankles) as
+shares of the whole frame, each with its score, the person's score, the
+frame's capture stamp and the model's id, on `humans/bodies/tracked`
+(`pai_msgs::Bodies`, [msgs.md](msgs.md)). For presence (a person whose
+face is out of view: standing at the desk, a back turned) and the gestures
+(a raised hand) (`crates/eyes/src/bodies.rs`).
+
+- **Only while someone may be at the lamp:** the eyes' own `room/presence`
+  says `someone` (a face or a voice within 20 s), the camera open; or a
+  sure body was said from a frame within 20 s (`bodies::HOLD`) and a face
+  or voice came within 10 minutes (`bodies::MOST_HELD`), so a person who
+  turned their back and is silent is still followed (`bodies::open`). A
+  body is sure with both shoulders at least 0.3 sure and 0.15 of the frame
+  apart (`bodies::sure`): on the presence kit's recorded looks with no face
+  (`offline/body-rules.txt`), none of 2,022 with nobody there (lamp-6baf's
+  desk 832, AMI's seats 1,190) and 36 of 64 with someone at lamp-6baf.
+  Replayed on those looks (`offline/tools/body_gate.py`), the hold runs the
+  body on no more looks with nobody there than before (lamp-6baf 240 of 832
+  with no face, AMI 796 of 2,378: the 20 s after each leaving) and, with
+  someone there and no face in view, on 2,704 of AMI's 6,263 looks against
+  2,672 (lamp-6baf's 70 such looks were all within 20 s of a face). A silent
+  person turned away whose shoulders are not both seen is followed only
+  for `someone`'s 20 s. With nobody there nothing is fitted, asked or
+  said. The bar has little to spare and is not proven beyond those looks:
+  on lamp-6baf's empty desk both shoulders reached 0.3 on 395 of the 832
+  looks, at most 0.132 of the frame apart against the 0.15 asked, and the
+  bar was chosen on those same looks; many of AMI's looks have no MoveNet
+  points at all; lamp-6baf's 70 looks with someone and no face never test
+  the hold, all being within 20 s of a face; a poster or a screen showing a
+  person is untested. Nothing reads the body into `room/presence` yet, so
+  the hold changes only when the body is run and said, nothing the lamp
+  does.
+- **On each look's own picture, no second decode:** the 320 by 240 the
+  look already decoded for its faces (the detector's planes,
+  `bodies::from_picture`), at most one each 100 ms (`Bodies::EVERY`), so at
+  the looks' own rate, 2 to 4 a second. It is copied (the picture's planes,
+  about a megabyte of floats, 0.03 ms of the look's own thread on the Mac)
+  to a thread of its own that holds one; one it has no room for is
+  dropped, never waited for. pai-npu runs it on a thread of its own too,
+  so a look's own faces ask is never read or run behind a body
+  ([npu.md](npu.md), "`pose` on the faces socket").
+- **MoveNet's input made there:** the picture fitted, bilinear, into 192 by
+  192 centred on black (`bodies::fit`).
+- **Run on the NPU:** pai-npu's `pose` op on the eyes' own faces socket
+  (`npu::ask_pose`): the service's MoveNet, the Store's `pose` model, its
+  privacy check and heat budget as an app's, as the client `eyes`
+  ([npu.md](npu.md), "`pose` on the faces socket"). Its keypoints come back
+  in the input's pixels and are taken back to shares of the frame here
+  (`Input::back`). A run's ask has 300 ms; a refusal or a failure says
+  nothing for that picture, and nothing more is offered for as long as
+  pai-npu asked (its `retry_ms`: 2 s while the model is fetched, the rest
+  of its rate or the NPU's share), or with no wait said, 1 s doubled with
+  each such failure in a row up to 512 s (`bodies::back_off`): with no
+  model source, no NPU or no pai-npu, an ask about each 8.5 minutes, never
+  2 to 4 a second. A refusal that says its wait starts that count again
+  (`bodies::failed_in_a_row`), so a slow first load after twelve
+  `preparing` waits 1 s, not 512 s. pai-npu drops unrun a body ask that
+  waited 300 ms for its thread (`faces::POSE_STALE`): the eyes have given
+  up on it by then.
+- **On** wherever the eyes ask the NPU for their faces (`PAI_EYES_NPU=on`,
+  the product's) and say `room/presence` (`PAI_PRESENCE=on`) on the bus:
+  no switch of its own. A minute line in the journal counts runs, said,
+  with a body and sure, the failures by kind (pai-npu's code, or
+  `failed`), and the time a run's fit took.
+- **Cost, measured on the Mac** (`examples/body_cost.rs`, 300 of
+  lamp-6baf's camera frames, the thread's own CPU time): the fit of a look's
+  picture, 0.40 ms a run (p95 0.43). The lamp's processor took about 1.66
+  times the Mac's for a frame's decode (4.39 against 2.65 ms, above), so
+  about 0.7 ms a run there: 0.3% of a core at 4 a second, 0.15% at 2. The
+  look's copy of its picture adds 0.03 ms a run on the Mac (p95 0.05).
+  pai-npu's side, apart from MoveNet's run on the NPU (about 6 ms): 0.54
+  ms a run on the Mac, so about 0.9 ms on the lamp, 0.2 to 0.4% of a core
+  at 2 to 4 a second (`crates/npu/examples/pose_rgb_cost.rs`: the input
+  taken, cut and its maps decoded; the median of 2,000 runs). A frame
+  decoded for the body alone, to run faster than the looks, would
+  cost the frame's whole entropy decode at a quarter of its size
+  (`asd::decode_rgb_scaled`): 1.6 ms of the Mac's CPU at 74 KB a frame and
+  more for larger ones, so ten a second would be 3 to 5% of a core on the
+  lamp. The gestures' wave, which needs 8 to 10 a second, is its own case.
+  On the lamp, the presence kit's `bodies.sh` measures both parts' CPU and
+  a look's time at each arrival, the first being MoveNet's first load. Its
+  run on lamp-6baf (15 Dec, 18:37, the build before the review's fixes,
+  whose fit is this one): 2,654 runs at 2.0 a second, the fit 4.1 ms a run
+  by the body thread's own clock (far over the Mac's estimate above), and
+  pai-eyes' CPU over the block 25.1% of a core against the base's 24.7%;
+  pai-npu's 3.8% against 1.7% (npu.md). A look's p95 was 10.6 ms (median
+  of the ten-second windows) against the base's 11.5 ms.
+
+### Whether a face looks at the lamp (`,gaze`, #10529)
+
+The largest face's `looking` on `humans/faces/tracked` says whether its
+eyes look at the lamp, as a pet notices your eyes
+(`crates/eyes/src/gaze.rs`). It needs `PAI_EYES_NPU` `on` with `,mesh`
+and `,gaze` (the product's) and the bus; without them nothing of it runs
+and it is never said.
+
+- **Beside the look, never in it** (`crates/eyes/src/gaze_worker.rs`).
+  After a look has said its faces on the bus and sent the body its
+  datagram, it offers its largest face and the frame at its own size (the
+  look's own decode, shared, never copied) to the gaze's thread, and goes
+  on. Only the newest offer is kept; one taken more than 180 ms after its
+  look began is dropped (counted), and every ask of it ends by 200 ms after
+  its look began (each waits only the time left, the model's taken again
+  once its patch is cut, and the model is not asked, nor its patch cut,
+  with under 10 ms left or its breaker open: the mesh's gaze then,
+  counted), so the gaze's asks are off pai-npu's socket
+  before the next look's, which begins 250 ms after this one did, however
+  long this look's own work took. Until the model has answered (since the
+  eyes began, or since pai-npu last said it `unavailable`: a product
+  lamp's pai-npu has no `gaze/` from the Store and says `busy` or
+  `unavailable`), the patch is cut and asked at most every 5 s
+  (`gaze_worker::PROBE_EVERY`), not each look and not through the `gaze`
+  breaker, and the mesh's gaze is read alone between: a product lamp's
+  journal says nothing of it but the minute line. Once it answers, every
+  look's patch is, through the breaker; a `busy` behind Light-ASD's
+  encoder skips only its own look, and a `rate` (pai-npu's heat budget)
+  stops the patch for 1 s (`gaze_worker::RATE_PAUSE`). Its counts are
+  added under their lock only once a read is done, so the look's minute
+  report never waits for an ask. The gaze read comes back by the next look,
+  which votes it at its own look's time: a face's first `looking` comes a
+  look later than if the look waited for it, and no look waits for it.
+- **The gaze.** On that thread the face is cut again, from the frame at
+  its own size (`mesh::crop_full`, about 80 px between the eyes at the desk
+  where the picture has 20), and meshed by pai-npu's `gaze_mesh` alone:
+  the mesh's model on its own op and heat budget, one crop each 200 ms at
+  `ok` (under the looks' 250 ms, so a look's jitter never meets it), so it
+  never spends the mouth's `mesh` (npu.md). Never on the CPU; a face
+  under `MESH_LEAST_EYES_PX` (12 px in the picture) or a crop the NPU
+  doesn't answer gives no gaze that look. From the mesh: the head's pose
+  (its steady points fitted to MediaPipe's canonical face) and where each
+  iris sits between its eye's corners and lids. Then the face's patch (224
+  square, normalised as ETH-XGaze takes a face: a camera turned to look
+  straight at the face's centre, brought to 0.6 m) goes to pai-npu's
+  `gaze` (npu.md), an ETH-XGaze ResNet-18, and its two angles join the
+  mesh's. The thread has its own
+  breakers, `gaze_mesh` and `gaze` (three failures in a row, 30 s), apart
+  from the look's: a failing gaze never sends the faces or the mouth's
+  mesh to the CPU; pai-npu's `busy` while a model loads, and its `rate`,
+  never count toward them, and `gaze`'s counts only once the model has
+  answered (before, the probe is the pace, and `gaze_mesh`'s breaker
+  guards a hung pai-npu). Each minute the journal says `gaze, last
+  minute: N crops meshed by the NPU, M not answered (R over its budget); P
+  patches read by the gaze model, Q not answered, W not cut while it doesn't
+  answer; L offers too late, D patches past the deadline, S faces too small;
+  a gaze p50 A p95 B ms; NPU failed: …`. A linear map, fitted on MPIIFaceGaze, gives the fused gaze's
+  angle from the ray to the camera, and another the mesh's alone; the eyes'
+  reader (`gaze::Blend`) says 0.4 of the fused angle and 0.6 of the mesh's
+  (the mesh's alone when the model doesn't answer or isn't fetched yet). The camera's focal length
+  is its datasheet's 78 degrees across (`gaze::FOCAL_SHARE`; no measured
+  intrinsic is in the repository, and hardware.md's 128 degrees, as the
+  gaze was measured on lamp-4ace, disagrees): on MPIIFaceGaze a focal
+  length 30% off either way moved the fused reader's score by 0.3 points at
+  most (86.0 to 88.6%).
+- **The vote.** Each passing id keeps its gaze angles, each at its own
+  look's time (`gaze::Votes`, in memory, forgotten with the id), and each
+  look says the median's call over the second before it: `true` at 16
+  degrees or less, `false` above: one line, no band; nothing with fewer
+  than two angles in the second.
+- **The blend and the line, and how right on lamp-9e5f** (16 Dec,
+  lamp-vision-evals `data/looking-20261216/`). The test lamp watched 180
+  MPIIFaceGaze photos on a display, 15 people, 90 looking into their
+  camera and 90 at 22 degrees or more away, about 1,920 frames a run, taken
+  from `camera/image`. Each frame became numbers, the readers' float
+  models on the Mac, and was deleted on the lamp and the Mac. Per look,
+  with the first 0.75 s of a photo left out, each gaze voted from the next
+  look as the thread gives it, looking photos and away photos balanced,
+  the third run (16:21). **Held out by person** means both maps (`MAP`,
+  `FUSED_MAP`) refit, and the share and the line chosen, on the other 14
+  people, then scored on the 15th, each in turn (the vision evals'
+  `data/looking-20261216/analysis/choose_blend.py`):
+
+  | Reader | How it was scored | Balanced, per look |
+  |---|---|---|
+  | **`gaze::Blend`, 0.4 fused + 0.6 mesh, line 16** | held out by person | **89.8%** (looking 548 of 613, away 557 of 617) |
+  | **`gaze::HeadIris` alone, what a product lamp runs** | held out by person (the map refit and the line chosen) | **88.4%** (89.7% at the shipped 16-degree line, only the map held out) |
+  | `gaze::Fused` alone | held out by person | 87.0% |
+  | blends with Intel's gaze-estimation-adas-0002 | held out by person | 88.5% |
+  | the blend at 0.4 and 16, maps fitted on all 15 | in-sample | 93.9% (looking 582 of 613, away 573 of 617), per person 82 to 100% |
+  | `facing` (the stable product) | — | 51.4% |
+
+  `MAP` and `FUSED_MAP` as shipped were fitted on all 15 people (50 and 18
+  of the 180 photos shown are among their rows), so only the held-out rows
+  say how a new person reads. The pair most chosen held out was 0.4 and 16.
+  A band (true at 15, false at 18, the last say between) read about 1.5
+  points lower. Runs on the same material differ by about 1.5 points. The
+  material is photos on a display, not people at the lamp.
+- **What a product lamp runs.** Backend won't publish the ETH-XGaze model
+  to the Store (#8964, c7768224324), so pai-npu never has `gaze` there
+  and `gaze::Blend` reads `gaze::HeadIris` alone at the 16-degree line:
+  about 88% held out, against `facing`'s 51%. The blend runs only on a
+  lamp where `gaze/` is staged by path (a test lamp).
+- **Datasets and licences.** The maps were fitted on MPIIFaceGaze, the
+  gaze model was trained on ETH-XGaze, and the blend and the line were
+  chosen on lamp frames of MPIIFaceGaze photos. All three are CC BY-NC-SA 4.0. They are
+  used under the product owner's direction of 16 Dec to set the licences
+  aside for now; this records what a clean-up would replace.
+- **Before the blend** (lamp-vision-evals `data/look-at-lamp-20261215/`,
+  MPIIFaceGaze, 15 people each held out in turn; truth looking under 10
+  degrees from the camera, away from 20): `facing` alone calls every face
+  looking (50% balanced); the mesh alone 84.8% at the desk's distance
+  (eyes 25 px apart in the picture), the fused reader 87.6% (88.5% near,
+  86.3% far). Per look at the desk the three-way call says `false` of a
+  face looking at the lamp on 2.2% of looks (mesh alone, 39 of 1,794) and
+  catches 54% of those looking away. **On lamp-6baf's own frames** (15 Dec,
+  the look-at-lamp monitor run: 180 of those photos on the display it
+  faces, the eyes recording each look; `examples/gaze_replay.rs`), with the
+  vote's median against one line (13.5 degrees for the mesh alone, 14.25
+  fused): `facing` read 53.7% per look, the mesh alone 83.6%, the fused
+  reader 90.3% (looking 410 of 483 looks, away 471 of 492; 90.6% per
+  second), each look voting its own gaze. Voted from the next look on, as
+  the gaze's thread gives it (`score_replay.py` with `LATE=1`): the mesh
+  alone 83.4% per look and 83.3% per second, the fused reader 89.9% and
+  89.4%, and the three-way call `false` of a face looking at the lamp on 16
+  of its 483 looks (12 voted at once). Only the gaze's numbers and the vote are kept; no point,
+  picture or angle is said or written.
+- **Who reads it.** Not the voice yet: its said-to-me rule reads no
+  `looking` (`speaking_faces`), so no line is held on it and every verdict
+  is as before (second-voice.md). A line held on it is its own later
+  change, measured per line on a lamp against both voice goals: laid over
+  lamp-6baf's photo stretches, real lines up to 6.7 s long would be held
+  as looking away on 3.5% of those said looking at the lamp and 82% of
+  those said looking away, with the hold on two or more looks read `false`
+  and more than read `true` (lamp-vision-evals
+  `data/look-at-lamp-20261215/scripts/line_holds.py`). Skills see
+  `looking` only with the face-expressions yes (`Faces::for_skills`).
 
 ### Whether a face is speaking (`PAI_EYES_SPEAKING=on`, #720)
 
@@ -4125,8 +4761,18 @@ with the known face's id the eyes keep beside the known file
     weights `asd_head_f32.bin`, pinned by SHA-256 to the fine-tune whose
     encoders pai-npu pins, #9821: `asd::HEAD_SHA256`; any other head is
     refused at the start with a journal line, and the hearing's reading
-    stands). A frame read twice (two reads a little less
-    than a second apart) scores the mean of its two reads (`asd::merged`). A
+    stands). Each GRU's input projections are made for the second's 25
+    frames at once, each weight row read once for all of them, before the
+    steps that need the state; every sum runs in eight lanes the compiler
+    keeps in vector registers, and a read allocates 11 buffers, not 256. The
+    scores are within 1e-6 of the step-by-step code it replaced on the tests
+    (3.7e-8 at most on 12 made-up heads of 128) and within 2e-6 on the real
+    head's replay of 9 Dec's capture (no verdict changed), and the pinned
+    head is still within 1e-5 of PyTorch's (`asd::tests`); on the Mac a read
+    took 1.4 ms against 3.3 to 3.4 ms, the two in turn (median; the Mac
+    busy; verification/eyes-asd-head-mfcc-20261215). A frame read twice (two
+    reads a little less than a second apart) scores the mean of its two
+    reads (`asd::merged`). A
     lone face every half second was measured (the table) and not kept: no
     better at the frames that arrive, twice the NPU's time, and pai-npu takes
     one `asd_audio` a second.
@@ -4144,12 +4790,18 @@ with the known face's id the eyes keep beside the known file
     also goes through `asd::mfcc::Filler`, before the detector asks whether
     it is held, and a voice restart starts its timing over before the block
     is even split: preemphasis, 25 ms windows every 10 ms, a 512-point
-    FFT, 26 mel filters, the log, a DCT to 13 and the lifter, the first
+    FFT (made as a 256-point complex FFT of the window's sample pairs, then
+    split: half the work, and the same f32 coefficients on every one of
+    82,738 frames of a recording; in f32 it missed python_speech_features'
+    own by 1.5e-5, over the test's 1e-5, so it stays f64), 26 mel filters,
+    the log, a DCT to 13 and the lifter, the first
     replaced by the log energy, as python_speech_features' `mfcc` with its
     defaults, and as `lamp-eyes-mfcc-standin` made them for every measured
-    run with `PAI_MFCC_STANDIN_ALWAYS=on`: its arithmetic in its order, a
-    filter summed over its nonzero bins only, so the frames are its bit for
-    bit. Each block is timed as the stand-in timed it: its count times 20 ms
+    run with `PAI_MFCC_STANDIN_ALWAYS=on`: its arithmetic in its order (but
+    the FFT's, above), a filter summed over its nonzero bins only, so the
+    frames are its own on every frame measured (a test holds each
+    coefficient within one f32 step of the f64 spectrum's). Each block is
+    timed as the stand-in timed it: its count times 20 ms
     after the first block's, plus the smallest publish delay of the last
     5 s; a block lost starts the framing again (no window spans the gap), a
     voice restart the timing too; each frame takes its first sample's time.
@@ -4626,7 +5278,10 @@ under `deploy/` for the word.
   known person by name, the path the check took (`taking`, `found`,
   `rematched`, `held`, `carried`, `away`, `let_go`, `unprinted_sure`,
   `unprinted_unsure`, `cleared`), the name held after the look, whether
-  someone was being remembered, and the count dropped so far.
+  someone was being remembered, `"lifted": true` for a look made from the
+  dark picture lifted and `"passed_over": true` for a plain try passed over
+  in the dark ("A dark picture"; each left out otherwise), and the count
+  dropped so far.
 - **Never waits:** a writer thread does the disk work behind a queue of 16;
   a frame or line it cannot take is dropped and counted, and the look goes
   on.

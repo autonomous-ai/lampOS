@@ -67,6 +67,11 @@ pub const RICH_FACTS: usize = 20;
 /// most this many of their habits, adding at most [`HABITS_BYTES`] to it.
 pub const HABITS_MOST: usize = 3;
 pub const HABITS_BYTES: usize = 300;
+/// A habit whose last day seen (the newest of its `days`) is more than
+/// this many days before today is no longer told (#9425): it fades from
+/// the note before its 90-day delete (`nightly::FADE_DAYS`), and is told
+/// again once a night grows it on a new day.
+pub const HABIT_QUIET_DAYS: u32 = 28;
 /// The room's 1,200-byte note's most facts: one-byte threads with
 /// one-digit ids, the shortest a note can tell
 /// (`days::a_rich_note_and_the_rooms_leave_the_voice_room_for_recalls`).
@@ -2816,8 +2821,8 @@ impl Days {
     }
 
     /// [`Days::session_open_rich`], and with `habits` (the voice's
-    /// the habits note, #9425, off unless set): a known person's
-    /// own note also holds their habits in its own field, `"habits"`
+    /// the habits note, #9425, off unless set): the owner's own note (the
+    /// voice asks only on the owner's open) also holds their habits in its own field, `"habits"`
     /// (`[{id,text}]`, [`Days::note_habits`]): at most [`HABITS_MOST`],
     /// adding at most [`HABITS_BYTES`], taken from the cap before the facts
     /// as the summary is. Not facts: not in `source_ids`, never marked
@@ -3065,7 +3070,8 @@ impl Days {
     /// A known person's habits for a `habits` note (#9425): their live
     /// nightly patterns (each cited on at least two days,
     /// `nightly::Apply::pattern`), most days first, then the most recently
-    /// used, leaving out any that names health, medicine or money
+    /// used, leaving out any not seen for [`HABIT_QUIET_DAYS`] and any
+    /// that names health, medicine or money
     /// ([`crate::nightly::private`]) or another person
     /// ([`crate::sensitive::sensitive_text`]). Read only.
     ///
@@ -3074,15 +3080,20 @@ impl Days {
     /// on Sundays"), and so is any with a capitalised word after the first,
     /// read as a name ("Calls Linh every Sunday"; a place such as
     /// "Saltmarsh" or a day goes too): safety over recall, since a habit
-    /// told at every open must never carry someone else's matters. Every known person gets
-    /// their own (not only the owner); the room's and a guest's scope are
-    /// never `p-` ids, so they never get any. Profile lines (`behaviour`
+    /// told at every open must never carry someone else's matters. Any
+    /// known person asking gets their own; the voice asks only for the
+    /// owner's (#9425, `remember::habits_field`). The room's and a guest's
+    /// scope are never `p-` ids, so they never get any. Profile lines (`behaviour`
     /// among them) are not read here: they are already told as preferences.
     fn note_habits(&self, person: &Person) -> Result<Vec<serde_json::Value>> {
+        let quiet = Day::at(self.now, &self.local)
+            .and_then(|today| today.before(HABIT_QUIET_DAYS))
+            .map(|day| day.to_string())
+            .unwrap_or_default();
         let rows: Vec<(u64, String)> = self
             .db
-            .prepare("SELECT e.id,e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='pattern' AND json_array_length(n.detail,'$.days')>=2 AND (SELECT count(*) FROM sources s WHERE s.child=e.rid)>=2 ORDER BY json_array_length(n.detail,'$.days') DESC,e.used_unix_ms DESC,e.id DESC LIMIT 64")?
-            .query_map([person.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .prepare("SELECT e.id,e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='pattern' AND json_array_length(n.detail,'$.days')>=2 AND (SELECT max(value) FROM json_each(n.detail,'$.days'))>=?2 AND (SELECT count(*) FROM sources s WHERE s.child=e.rid)>=2 ORDER BY json_array_length(n.detail,'$.days') DESC,e.used_unix_ms DESC,e.id DESC LIMIT 64")?
+            .query_map(params![person.as_str(), quiet], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows
             .into_iter()
@@ -3810,6 +3821,17 @@ impl Days {
         }
         let input: tidy::Input =
             serde_json::from_str(&input).map_err(|_| bad("stored tidy input is invalid"))?;
+        // A supersession naming an observation of another category loses
+        // only that link, never the job's other proposals (#10078's row).
+        let mut unlinked = output.clone();
+        let across = tidy::unlink_other_categories(&input, &mut unlinked);
+        if across > 0 {
+            eprintln!(
+                "pai-memory: tidy_apply dropped {across} cross-category supersede links of {} proposals",
+                output.observations.len()
+            );
+        }
+        let output = &unlinked;
         tidy::validate_output(&input, output).map_err(|_| {
             bad("the model result is empty, exceeds its limits, or has invalid provenance")
         })?;
@@ -6307,6 +6329,84 @@ mod tests {
         (dir, store, Person::new("p-0123456789abcdef").unwrap(), now)
     }
 
+    /// #10078's row, 13 Dec: one proposal superseding an observation of
+    /// another category refused the whole job, so nothing of that talk was
+    /// kept. Now only that link goes: both proposals are kept, the old
+    /// observation stays current, and the dropped links are counted.
+    #[test]
+    fn a_supersede_across_categories_drops_only_the_link() {
+        let (dir, mut store, person, now) = scratch("supersede-across");
+        let proposal = |text: &str, category, source, supersedes| tidy::Proposal {
+            text: text.into(),
+            category,
+            source_ids: vec![source],
+            supersedes,
+            on: None,
+            replaces: None,
+        };
+        let first = store
+            .append(
+                &person,
+                now - 2,
+                "I will drink green tea every morning",
+                "Nice",
+                &[],
+            )
+            .unwrap();
+        let job = store.conversation_end(&person, "first", &[first]).unwrap();
+        let old = store
+            .tidy_apply(
+                &person,
+                &job.job,
+                &tidy::Output {
+                    observations: vec![proposal(
+                        "Will drink green tea every morning",
+                        tidy::Category::Promise,
+                        first,
+                        None,
+                    )],
+                },
+            )
+            .unwrap()[0];
+        let second = store
+            .append(
+                &person,
+                now - 1,
+                "I gave up green tea, mint tea for me now, and I cycle to work",
+                "Got it",
+                &[],
+            )
+            .unwrap();
+        let job = store
+            .conversation_end(&person, "second", &[second])
+            .unwrap();
+        assert!(job.previous.iter().any(|previous| previous.id == old));
+        let mut output = tidy::Output {
+            observations: vec![
+                proposal(
+                    "Drinks mint tea now",
+                    tidy::Category::Preference,
+                    second,
+                    Some(old),
+                ),
+                proposal("Cycles to work", tidy::Category::Thread, second, None),
+            ],
+        };
+        assert_eq!(tidy::unlink_other_categories(&job, &mut output.clone()), 1);
+        let kept = store.tidy_apply(&person, &job.job, &output).unwrap();
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        let old_row = read_record(&store.db, &person, old).unwrap().unwrap();
+        assert!(old_row.active, "the old observation stays current");
+        let mint = read_record(&store.db, &person, kept[0]).unwrap().unwrap();
+        assert_eq!(mint.supersedes, None);
+        // Any other bad supersession still refuses the job.
+        output.observations[0].supersedes = Some(9_999);
+        let job = store.conversation_end(&person, "third", &[second]).unwrap();
+        assert!(store.tidy_apply(&person, &job.job, &output).is_err());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// A forget without `selective` (an older voice, or one with
     /// the used-sources link) is as before: a linked follow-up without the
     /// fact's words goes, an unlinked copy stays. With it, the other way.
@@ -7427,7 +7527,7 @@ mod tests {
         let day = Day::at(store.now, &LocalTime::Offset(0))
             .unwrap()
             .to_string();
-        let _ = store.nightly_prepare(&person, &day, 0, false);
+        let _ = store.nightly_prepare(&person, &day, 0, false, false);
         assert_eq!(used_written(&store, &person, id), Some(now));
         drop(store);
         fs::remove_dir_all(dir).unwrap();

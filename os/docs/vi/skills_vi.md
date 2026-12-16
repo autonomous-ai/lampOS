@@ -109,7 +109,9 @@ sau:
    - Bản hướng dẫn chỉ nêu trigger và cử chỉ là "one [trigger] as listed
      (coming to the desk is room/presence)" và `body = { gesture }`: system
      prompt liệt kê từng cái (`TRIGGER_MEANINGS`,
-     `made_skill::gesture_names`). Vì vậy chữ riêng của bản hướng dẫn tối
+     `made_skill::gesture_names`, cố ý bỏ `listening`, `scared` và `thinking`:
+     prompt không còn chỗ, và chủ của prompt quyết định có cho skill tự làm
+     gọi tên chúng hay không; `made_skill::NOT_OFFERED`). Vì vậy chữ riêng của bản hướng dẫn tối
      đa 960 byte, bản hướng dẫn dài nhất là 30.960 byte với yêu cầu 7.500
      ký tự bốn byte (`MOST_BRIEF_BYTES`; 8.960 với 2.000 ký tự cho tới
      #8630, 2.960 với yêu cầu 2.000 byte, 1.160
@@ -1490,7 +1492,15 @@ sau:
      scanning "looks all round the room", dance_chill "sways in a slow
      dance", dance_groove "bounces in a groove dance", dance_hype "dances
      fast with its whole body", dance_waltz "leans in a slow waltz",
-     dance_jazz "bobs its head in a jazz dance". Clip không có câu nói,
+     dance_jazz "bobs its head in a jazz dance",
+     listening "leans in to listen", scared "flinches back, trembling",
+     thinking "looks up and aside, thinking". `listening`, `scared` và
+     `thinking` không nằm trong các cử chỉ mô hình làm skill được báo
+     (`made_skill::NOT_OFFERED`) vì prompt không còn chỗ; skill nào gọi tên
+     chúng vẫn được thân phát và pai-skills nạp, nhưng `pai check` từ chối
+     vì enum của lược đồ skill-format trong bộ kit chưa có ba tên này (thay
+     đổi riêng của bộ kit đến sau bản phát hành SDK); chủ của prompt quyết
+     định có báo chúng hay không. Clip không có câu nói,
      `idle`, tên thân không có, hay bảng nhiều clip bị từ chối; một test
      giữ mọi clip trừ `idle` phải có câu nói. Bước `say` được nói với lời
      của nó trong ngoặc kép, nguyên vẹn, để dấu phẩy bên trong không lẫn vào

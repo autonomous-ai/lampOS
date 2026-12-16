@@ -30,6 +30,7 @@ struct Baseline {
     people: Proof,
     state: State,
     rules: Vec<u8>,
+    store_dropin: bool,
 }
 
 fn boot() -> Result<String, String> {
@@ -72,16 +73,17 @@ fn baseline_graph(
     root: &Path,
     old: &Baseline,
 ) -> Result<pai_update::migration::graph::Graph<'static>, String> {
-    let graph = catalog::graph(root, old.candidate.sequence, &old.enabled, &[])?;
-    if old
-        .state
-        .installed
-        .as_ref()
-        .is_some_and(|b| b.sequence == 17946)
-    {
-        return graph.adding_service("lamp-phonon.service");
+    let mut graph = catalog::graph(root, old.candidate.sequence, &old.enabled, &[])?;
+    for unit in settings::additions(
+        old.state
+            .installed
+            .as_ref()
+            .ok_or("missing baseline")?
+            .sequence,
+    ) {
+        graph = graph.adding_unit(unit)?;
     }
-    Ok(graph)
+    Ok(graph.with_exit_notes())
 }
 
 fn keep(guest: &mut Guest) -> Result<(), String> {
@@ -103,7 +105,8 @@ fn keep(guest: &mut Guest) -> Result<(), String> {
         return Err("guest must have completed setup and enabled the old target".into());
     }
     let approved = settings::originals(root, &state, Some(&guest.build))?;
-    let old = Baseline {
+    let mut old = Baseline {
+        store_dropin: false,
         candidate: target(&guest.build),
         boot: boot()?,
         enabled,
@@ -114,9 +117,19 @@ fn keep(guest: &mut Guest) -> Result<(), String> {
         rules: fs::read("/etc/tmpfiles.d/lampos.conf").map_err(|_| "cannot preserve boot rules")?,
     };
     let graph = baseline_graph(root, &old)?;
+    old.store_dropin = graph.check_dropins()?;
+    let graph = graph.with_store_dropin(old.store_dropin);
     mounts(0, false)?;
     programs::stage(root, &guest.build, &guest.files)?;
     programs::verify(root, &guest.build)?;
+    if old
+        .state
+        .installed
+        .as_ref()
+        .is_some_and(|b| b.sequence == 21233)
+    {
+        programs::eyes(root, &guest.build, true)?;
+    }
     records::write_whole(
         &path,
         &serde_json::to_vec(&old).map_err(|_| "baseline encoding")?,
@@ -134,7 +147,9 @@ fn keep(guest: &mut Guest) -> Result<(), String> {
         .records
         .save_state(&next)
         .map_err(|_| "candidate state")?;
-    graph.finish(true, &mut guest.manager)?;
+    graph.finish_with(true, &mut guest.manager, || {
+        settings::after_commit(root, &next)
+    })?;
     mounts(0, true)?;
     eprintln!(
         "committed product {} from {:?}; reboot required before verification",
@@ -155,15 +170,27 @@ fn baseline(guest: &Guest) -> Result<Baseline, String> {
     Ok(old)
 }
 
-fn verify(guest: &Guest) -> Result<(), String> {
+fn verify(guest: &Guest, compare: bool) -> Result<(), String> {
     let old = baseline(guest)?;
     if boot()? == old.boot || guest.records.peek_state().installed.as_ref() != Some(&old.candidate)
     {
         return Err("no reboot into the signed candidate".into());
     }
     programs::verify(Path::new("/"), &guest.build)?;
+    if old
+        .state
+        .installed
+        .as_ref()
+        .is_some_and(|b| b.sequence == 21233)
+    {
+        programs::eyes(Path::new("/"), &guest.build, false)?;
+    }
     mounts(0, true)?;
-    let health = health::verify();
+    let health = if compare {
+        health::delta::compare(&old)
+    } else {
+        health::verify()
+    };
     if let Err(reason) = &health {
         eprintln!("product health: {reason}");
     }
@@ -177,10 +204,13 @@ fn verify(guest: &Guest) -> Result<(), String> {
     Ok(())
 }
 
-fn restore(guest: &mut Guest) -> Result<(), String> {
+fn restore(guest: &mut Guest, interrupt: bool) -> Result<(), String> {
     let old = baseline(guest)?;
     let root = Path::new("/");
     let current = guest.records.peek_state();
+    if interrupt && current.installed.as_ref() != Some(&old.candidate) {
+        return Err("cut requires a committed candidate".into());
+    }
     if current.installed.as_ref() != Some(&old.candidate) && current != old.state {
         return Err("a different update has taken over".into());
     }
@@ -192,9 +222,15 @@ fn restore(guest: &mut Guest) -> Result<(), String> {
     {
         return Err("an update round is pending".into());
     }
-    let graph = baseline_graph(root, &old)?;
+    let graph = baseline_graph(root, &old)?.with_store_dropin(old.store_dropin);
     graph.restore_verified(&mut guest.manager, || {
         settings::restore(root, &guest.build, &old.rules)?;
+        // The withdrawal journal and both rule renames are durable. Leave
+        // the candidate receipt and the fence intact for a fresh process.
+        if interrupt {
+            eprintln!("guest restore interrupted after boot rules, before state");
+            std::process::exit(86);
+        }
         guest
             .records
             .save_state(&old.state)
@@ -228,9 +264,14 @@ fn main() -> Result<(), String> {
             Ok(())
         }
         Some("keep") => keep(&mut Guest::open()?),
-        Some("verify") => verify(&Guest::open()?),
-        Some("restore") => restore(&mut Guest::open()?),
-        _ => Err("expected preflight, keep, verify or restore".into()),
+        Some("capture") => health::delta::capture(),
+        Some("compare") => verify(&Guest::open()?, true),
+        Some("verify") => verify(&Guest::open()?, false),
+        Some("restore") => restore(&mut Guest::open()?, false),
+        Some("restore-cut") => restore(&mut Guest::open()?, true),
+        _ => {
+            Err("expected preflight, capture, keep, compare, verify, restore-cut or restore".into())
+        }
     }
 }
 

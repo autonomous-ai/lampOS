@@ -3699,7 +3699,7 @@ mod tests {
     /// task never starts or stops its unit: pai-tasks has no code that does ([`Probe`] only looks).
     #[test]
     fn a_task_never_starts_or_stops_the_gateway_unit() {
-        let unit = concat!("lamp-openclaw-", "gateway");
+        let unit = GATEWAY_UNIT.strip_suffix(".service").unwrap();
         let manager = concat!("system", "ctl");
         // The Gateway's unit is only looked at, never started or stopped:
         // gateway.rs reads its state (`systemctl show`, #7550), that unit's

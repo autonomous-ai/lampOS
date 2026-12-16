@@ -6,7 +6,7 @@ joining.md's "Starting a session" says. How a builder works is in
 [joining.md](../../os/docs/joining.md). The name is the one the tech lead chose;
 it is not a place in a line. The first builder corrects it where it must be.
 
-- **Works on:** skills on the lamp, taking over from `fourteen`: lamp-skills
+- **Works on:** skills on the lamp, taking over from `fourteen`: pai-skills
   (`crates/skills`: running a skill, its triggers, its reads and the told
   answer's gate, the built-in skills in the product, the Store skills'
   install), and skill bugs reported by people. Making a skill by voice

@@ -350,6 +350,68 @@ pub fn align_full(frame: &Frame, marks: &[(f32, f32); 5]) -> Option<Vec<f32>> {
     })
 }
 
+/// As [`align`], read from the frame's own pixels in `region` through the
+/// picture's nearest mapping (`look_decode::Region::nearest`): the pixels
+/// `align` reads from a picture shrunk from the whole frame, for a region
+/// holding them all ([`align_footprint`], `look_decode::frame_rect`).
+pub fn align_region(
+    region: &crate::look_decode::Region,
+    filled: (usize, usize),
+    marks: &[(f32, f32); 5],
+) -> Option<Vec<f32>> {
+    align_with(marks, filled, |colour, u, v| region.nearest(colour, u, v))
+}
+
+/// As [`align_full`], from the frame's own pixels in `region`.
+pub fn align_full_region(
+    region: &crate::look_decode::Region,
+    marks: &[(f32, f32); 5],
+) -> Option<Vec<f32>> {
+    if region.frame.0 == 0 || region.frame.1 == 0 {
+        return None;
+    }
+    let back = |p: f32| (p + 0.5) / region.scale - 0.5;
+    let marks = marks.map(|(x, y)| (back(x), back(y)));
+    align_with(&marks, region.frame, |colour, u, v| region.at(colour, u, v))
+}
+
+/// The smallest and largest x and y [`align`] samples for these marks, in
+/// the picture's pixels; with `full_scale` (the frame's `Frame::scale`),
+/// those [`align_full`] samples, in the frame's. `None` for marks that are
+/// all one point.
+pub fn align_footprint(marks: &[(f32, f32); 5], full_scale: Option<f32>) -> Option<[f32; 4]> {
+    let marks = match full_scale {
+        Some(scale) => {
+            let back = |p: f32| (p + 0.5) / scale - 0.5;
+            marks.map(|(x, y)| (back(x), back(y)))
+        }
+        None => *marks,
+    };
+    let (a, b, x, y) = similarity(&marks, &REFERENCE)?;
+    let scale = a * a + b * b;
+    let (ia, ib) = (a / scale, -b / scale);
+    let ends = [0.0, (SIDE - 1) as f32];
+    let mut foot = [
+        f32::INFINITY,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NEG_INFINITY,
+    ];
+    for column in ends {
+        for row in ends {
+            let (p, q) = (column - x, row - y);
+            let (u, v) = (ia * p - ib * q, ib * p + ia * q);
+            foot = [
+                foot[0].min(u),
+                foot[1].min(v),
+                foot[2].max(u),
+                foot[3].max(v),
+            ];
+        }
+    }
+    Some(foot)
+}
+
 /// The 112 by 112 face from a frame `filled` across and down, read pixel by
 /// pixel through `at(colour, x, y)`, colour 0 red, 1 green, 2 blue.
 fn align_with(
@@ -3194,6 +3256,13 @@ impl NewFace {
     /// A check ran: whatever was pending is answered.
     pub fn checked(&mut self) {
         self.pending = false;
+    }
+
+    /// The last look's near face, if it had one, with its passing id if it
+    /// had one: what the next look's asks are judged by before it is made
+    /// (`dark::print_due`).
+    pub fn last_near(&self) -> Option<Option<&str>> {
+        self.last.as_ref().map(|(id, _, _)| id.as_deref())
     }
 }
 

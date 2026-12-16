@@ -97,8 +97,8 @@ never invokes a scorer. `plumbing-card` verifies the append-only run ledgers
 and formats counts by question kind with `scores: null`.
 
 ```sh
-lamp-memory-bench plumbing fixtures/memory-bench/development /tmp/new-plumbing-run none FULL_SOURCE_REVISION FULL_REGISTRATION_REVISION fixtures/memory-bench/recorded-answer.json
-lamp-memory-bench plumbing-card /tmp/new-plumbing-run
+pai-memory-bench plumbing fixtures/memory-bench/development /tmp/new-plumbing-run none FULL_SOURCE_REVISION FULL_REGISTRATION_REVISION fixtures/memory-bench/recorded-answer.json
+pai-memory-bench plumbing-card /tmp/new-plumbing-run
 ```
 
 The in-process reference adapter is launched as `arm FULL_SOURCE_REVISION`

@@ -55,13 +55,19 @@ simulated lamp (the real parts; Linux x86_64 or Apple-silicon Mac, no build):
 ```sh
 curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash -s -- --from=lampos-kit-0.1.106
 # in another terminal:
-sim=$(echo ~/.cache/lampos-sim/bin/lamp-sim-*/pai-sim)
-$sim code ~/.lampsim/native                  # a code and a pin
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) platform=linux-x64 ;;
+  Darwin-arm64) platform=macos-arm64 ;;
+esac
+bundle="${XDG_CACHE_HOME:-$HOME/.cache}/lampos-sim/bin/lamp-sim-$platform"
+sim="$bundle/pai-sim"
+[ -x "$sim" ] || sim="$bundle/lamp-sim"     # earlier published bundle
+"$sim" code ~/.lampsim/native                  # a code and a pin
 lamp pair CODE --pin PIN --host 127.0.0.1
 ```
 
-`first.py` below runs on it unchanged (without `LAMPOS_HOME`); `$sim people 1 ~/.lampsim/native` walks
-someone in, `$sim hear "good night lamp" ~/.lampsim/native` says the phrase.
+`first.py` below runs on it unchanged (without `LAMPOS_HOME`); `"$sim" people 1 ~/.lampsim/native` walks
+someone in, `"$sim" hear "good night lamp" ~/.lampsim/native` says the phrase.
 
 `lamp fake` is a quicker stand-in with no body. It has every grant, pairs with
 this computer at once, and every few seconds says that a person arrived,
@@ -266,7 +272,7 @@ The default session is read-only.
 
 ### Teach a coding agent to program the lamp
 
-The [Physical AI skill](https://github.com/autonomous-ai/physical-ai/tree/main/sdk/agent-skill)
+The [PhysicalAI skill](https://github.com/autonomous-ai/physical-ai/tree/main/sdk/agent-skill)
 uses the developer kit (`import pai` and `ROBOT`). It teaches a coding agent
 to read topics, call services and verify actions on a virtual lamp.
 From the repository root, with the kit installed, run the example.

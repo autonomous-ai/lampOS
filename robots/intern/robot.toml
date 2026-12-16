@@ -1,0 +1,9 @@
+id = "intern"
+name = "Autonomous Intern"
+
+[voice]
+
+[ears]
+
+[agent]
+default = "openclaw"

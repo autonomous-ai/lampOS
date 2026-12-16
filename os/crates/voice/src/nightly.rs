@@ -328,11 +328,24 @@ pub fn monday_of(day: i64) -> i64 {
 }
 
 /// The `nightly_prepare` line for `person`'s `day` (`YYYY-MM-DD`), after
-/// record `after_id`; `settle:true` only with settling on.
-pub fn prepare_line(person: &str, day: &str, after_id: u64, settle: bool) -> Value {
+/// record `after_id`; `settle:true` only with settling on, and
+/// `knowledge:true` (#9425) only with [`PATTERNS_ENVIRONMENT`] on for the
+/// lamp's owner ([`Lamp::owners`]): Days then lists their live patterns,
+/// and one seen again grows. An older pai-memory refuses the field, so the
+/// voice and the memory ship together.
+pub fn prepare_line(
+    person: &str,
+    day: &str,
+    after_id: u64,
+    settle: bool,
+    knowledge: bool,
+) -> Value {
     let mut line = json!({"op":"nightly_prepare","person":person,"day":day,"after_id":after_id});
     if settle {
         line["settle"] = json!(true);
+    }
+    if knowledge {
+        line["knowledge"] = json!(true);
     }
     line
 }
@@ -866,6 +879,8 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
         };
         let after_id = self.after.get(&(day, person.clone())).copied().unwrap_or(0);
         let stirs = self.lamp.stirs();
+        // Habits grow across nights for the owner only (#9425).
+        let knowledge = self.switches.patterns && self.lamp.owners().contains(&person);
         let prepared = self
             .memory
             .prepare(&prepare_line(
@@ -873,6 +888,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 &day_name(day),
                 after_id,
                 self.switches.settle,
+                knowledge,
             ))
             .ok_or(Refused)
             .and_then(|answer| prepared_of(&answer));
@@ -887,7 +903,10 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 return self.told(Step::Refused);
             }
         };
-        let system = crate::nightly_prompt::system(self.switches);
+        let mut system = crate::nightly_prompt::system(self.switches);
+        if knowledge {
+            system.push_str(crate::nightly_prompt::KNOWLEDGE_RULE);
+        }
         let input = crate::nightly_prompt::user(&prepared.input);
         let (proposal, emptied) = match self.ask(&system, &input, stirs) {
             Ok(asked) => asked,

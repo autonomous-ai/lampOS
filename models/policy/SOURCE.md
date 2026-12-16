@@ -19,7 +19,7 @@ Rust program below to make the checked-in bytes reproducible. From `os/`,
 with a nonexistent output path:
 
 ```sh
-cargo run --release -p pai-policy --bin lamp-policy-fit --offline -- \
+cargo run --release -p pai-policy --bin pai-policy-fit --offline -- \
   --seed /tmp/lamp-policy-seed-new.json
 shasum -a 256 /tmp/lamp-policy-seed-new.json
 ```

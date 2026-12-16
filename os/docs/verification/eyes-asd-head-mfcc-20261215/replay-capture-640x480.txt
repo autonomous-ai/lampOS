@@ -1,0 +1,6 @@
+lamp-eyes-replay --asd, base (lamp-voice 0470d59c71), built in the branch worktree's own target:
+20692 frames (0 never arrived), 771 seconds read (183 yes); decode and crop 2.50 ms a frame (2.66 ms each of the 19455 with a face, 19455 by their faces' rows, 0 whole-width), the encoders and head 1416.0 ms a second read; fell back: no sound 7, too few frames 4, failed 0
+lamp-eyes-replay --asd, branch, the same target:
+20692 frames (0 never arrived), 771 seconds read (183 yes); decode and crop 2.35 ms a frame (2.50 ms each of the 19455 with a face, 19455 by their faces' rows, 0 whole-width), the encoders and head 1415.4 ms a second read; fell back: no sound 7, too few frames 4, failed 0
+compare_scores.py base branch:
+771 seconds read, 771 with a score changed, largest change 0.000002, mean 0.00000032, verdicts changed 0, yes 183 and 183

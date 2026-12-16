@@ -1,9 +1,9 @@
 # name.onnx
 
-A name model for `lamp-name` that hears "Hey Lamp", "Lamp ơi" and a bare
+A name model for `pai-name` that hears "Hey Lamp", "Lamp ơi" and a bare
 "Lamp" at the start of a sentence ([docs/bare-name.md](../../os/docs/bare-name.md)).
 Ours: trained for lampOS on 2026-10-14. It has the shape of the name model
-`lamp-name` already loads, and can be installed in its place.
+`pai-name` already loads, and can be installed in its place.
 
 | | |
 |---|---|
