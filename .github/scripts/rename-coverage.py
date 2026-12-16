@@ -9,6 +9,8 @@ branch after the original build. This checks review bookkeeping, not whether
 the named code works. Run the updater and guest proofs independently.
 """
 import hashlib
+import json
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -16,7 +18,7 @@ import sys
 BASE = "64f4a6417b372f9798561444a19a1a70c3ed590d"
 # Pin the original name set, independent of the replay map. Reordering and
 # reader notes do not change it. A scope change needs a reviewed pin update.
-NAMES = "4dd8be308d62f23499a1fe4dc6447286752c388b2c6f5b63c3a1858fb2d6788e"
+NAMES = "d4cf2dba36fd3650e654d822361c10fbf7a57dfd5eb7db4fae1f26ce2e6d4532"
 HEADER = "Name|Source|Reader|Risk|Handled by"
 
 
@@ -46,11 +48,28 @@ def inventory(text):
     return rows, evidence
 
 
-def verify(text, expected, commits):
+def map_names(data):
+    """Every literal source in the replay map needs an independent review row."""
+    if data.get("version") != 1:
+        raise ValueError("unsupported replay map")
+    names = set()
+    for section, values in data.items():
+        if section == "version":
+            continue
+        if not isinstance(values, (list, dict)):
+            raise ValueError(f"unknown replay section: {section}")
+        names.update(values)
+    return names
+
+
+def verify(text, expected, commits, required=()):
     rows, evidence = inventory(text)
     digest = hashlib.sha256("\n".join(sorted(rows)).encode()).hexdigest()
     if digest != expected:
         raise ValueError(f"inventory changed ({len(rows)} names, sha256 {digest})")
+    uncovered = sorted(set(required) - rows.keys())
+    if uncovered:
+        raise ValueError("missing replay names: " + ", ".join(uncovered))
     missing = [name for name, key in rows.items() if not key]
     if missing:
         raise ValueError(f"{len(missing)} unreviewed, starting with {', '.join(missing[:5])}")
@@ -69,7 +88,8 @@ def history():
 
 if __name__ == "__main__":
     try:
-        count = verify(sys.stdin.read(), NAMES, history())
-    except (ValueError, subprocess.CalledProcessError) as error:
+        data = json.loads(Path("os/tools/rename-installed.json").read_text())
+        count = verify(sys.stdin.read(), NAMES, history(), map_names(data))
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f"Rename coverage blocked: {error}")
     print(f"{count} names and checks have review evidence on this branch")
