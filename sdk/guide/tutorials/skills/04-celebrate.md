@@ -7,8 +7,6 @@ a happy move, a bright light and one joyful line.
 
 Use a robot or the [full virtual lamp](../../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
 
-**A real robot:** say it. Simulated lamp: `pai call skills/call '{"name":"celebrate"}'`.
-
 Make a folder named `celebrate` with these two files.
 
 `celebrate/SKILL.md`:
@@ -68,7 +66,18 @@ pushed celebrate 1.0.0 (on)
   it moves the robot's body; changes the light; speaks and plays sounds
 ```
 
-Say **"Hey Lamp, I did it!"**
+As in [lesson 2](02-first-skill.md), check `pai call skills/tools` until `celebrate` appears.
+
+**A real robot:** Say **"Hey Lamp, I did it!"**
+
+**Full virtual lamp:** run the function directly.
+
+```sh
+pai call skills/call '{"name":"celebrate"}'
+```
+
+Look for `ok: true`, the happy move and the light. Without a relay key the simulator returns a prompt instead of speaking.
+
 Then try the gesture `excited`, or a colour: `warm`, `green`, `blue`, `purple`, `orange`, `pink`.
 
 Next → [Goodnight](05-goodnight.md)

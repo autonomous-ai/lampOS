@@ -7,8 +7,6 @@ A minute or so later, the robot tells you the plan.
 
 Use a robot or the [full virtual lamp](../../../README.md#1-set-up) for this lesson. `pai sim` can check and store folders but omits the permission summary and cannot run the skills.
 
-**A real robot** makes the plan. The simulated one hands no task out: no plan.
-
 Make a folder named `evening-plan` with these two files and a small script.
 
 `evening-plan/SKILL.md`: the agent reads it to do the task.
@@ -104,6 +102,17 @@ pushed evening-plan 1.0.0 (on)
   it changes the light; speaks and plays sounds
 ```
 
-Say **"Hey Lamp, plan my evening."** In the robot's quiet hours, the plan waits until they end.
+As in [lesson 2](02-first-skill.md), check `pai call skills/tools` until `evening_plan` appears.
+
+**A real robot:** Say **"Hey Lamp, plan my evening."** In the robot's quiet hours, the plan waits until they end.
+
+**Full virtual lamp:** run the function directly.
+
+```sh
+pai call skills/call '{"name":"evening_plan"}'
+```
+
+Look for `ok: true` and a `next` instruction. This confirms the request. The simulator does not produce a plan.
+
 
 Next → [Part 2: Code your robot](../01-connect.md)
