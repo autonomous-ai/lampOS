@@ -1,6 +1,6 @@
 # Records within a bound
 
-`lamp-records` keeps **recognized, closed voice service diagnostics** within
+`pai-records` keeps **recognized, closed voice service diagnostics** within
 configured age and allocated-size limits. It is an independent timer job,
 off in its built-in default and its example, and on in the product's file
 ("On a product lamp", below). It does not own conversation memory,
@@ -46,7 +46,7 @@ Maintained alternatives were inspected on 2026-10-14:
   already owns journal rotation and size limits. Keep that owner; this tool
   never unlinks a journal file. See the coverage limits below.
 - Reuse the workspace's **rustix 1.1.5**, the existing bus and
-  `lamp_msgs/Diagnostic`. No new C library, shell cleanup script, daemon
+  `pai_msgs/Diagnostic`. No new C library, shell cleanup script, daemon
   dependency, model, account or network service is introduced. Linux uses
   [openat2](https://man7.org/linux/man-pages/man2/openat2.2.html), descriptor
   relative operations and no-replace rename. The selection rule is small,
@@ -89,7 +89,7 @@ Linux. Missing or blocked `openat2` is a refusal, not a weaker fallback.
 An office installation can give a dedicated reader access to service events
 without giving it the voice's account or other private state. Set
 `session_read_group` on the particular `voice_service_metadata` root in
-`records.json`, matching Voice's `LAMP_SESSION_READ_GROUP`. Omission or JSON
+`records.json`, matching Voice's `PAI_SESSION_READ_GROUP`. Omission or JSON
 `null` keeps the private policy. This setting does not enable retention or
 change its limits. Its name participates in the configuration fingerprint;
 an omitted policy preserves the historical private-policy fingerprint.
@@ -158,7 +158,7 @@ visibility, a changed unit, unknown output arguments or an unavailable manager
 refuses the entire root. No producer or service process is signaled or frozen.
 The loaded command's binary is resolved through its links before it is
 compared with each process's `exe`, which the kernel gives resolved. A
-product unit names `/opt/lampOS/voice/current/lamp-voice`, and its main
+product unit names `/opt/pai/voice/current/pai-voice`, and its main
 process's `exe` is the build that link points to. Compared as written, they
 disagreed, and every run on a product lamp refused ("main process disagrees
 with manager invocation mapping"; Twelve on lamp-cb94, 17 October). A link
@@ -288,10 +288,10 @@ follows links; it cannot revoke root's ability to mutate its namespace.
 ## Configuration, bounds and defaults
 
 [records.example.json](../crates/records/records.example.json) is the complete
-customer proposal. `lamp-records defaults` prints the same configuration.
+customer proposal. `pai-records defaults` prints the same configuration.
 
 **On a product lamp,** `lamp-update install` places
-`/etc/lampOS/records.json` from
+`/etc/pai/records.json` from
 [deploy/product/settings/records.json](../deploy/product/settings/records.json),
 as lamp-4ace has run since 14 October: on, the voice's sessions bounded at
 2 GB and 14 days. Before 17 October install placed none, so the timer ran
@@ -308,14 +308,14 @@ part's saved data, one version ahead"), since install writes it and a
 put-back may leave one behind:
 - At this build's `schema_version`, a field it doesn't know, at any depth,
   is read past and named once a run, by its path, never its value:
-  `lamp-records: /etc/lampOS/records.json: fields this build does not
+  `pai-records: /etc/pai/records.json: fields this build does not
   read, ignored: roots[0].min_free_bytes`. The cleanup runs as before, and
   the fingerprint is this build's fields'.
 - A greater `schema_version` is told apart before anything else is read.
   `check` prunes nothing, writes no result, says so in one line and
   succeeds, so the timer's run doesn't fail: what a bump means isn't this
   build's to guess, and a cleanup deletes. The reporter keeps reporting,
-  at warn, on the bus the newer file names: lamp-health shows "records: a
+  at warn, on the bus the newer file names: pai-health shows "records: a
   newer schema, cleanup paused" (`report::paused`, with `config_schema`), so
   a lamp left rolled back shows why its disk grows. It reports as before
   once this build's schema is back
@@ -335,11 +335,11 @@ put-back may leave one behind:
 {
   "schema_version": 1,
   "enabled": false,
-  "bus_root": "/run/lampos-bus",
+  "bus_root": "/run/pai-bus",
   "roots": [{
     "kind": "voice_service_metadata",
-    "path": "/var/lib/lampOS/voice/sessions",
-    "unit": "lamp-voice.service",
+    "path": "/var/lib/pai/voice/sessions",
+    "unit": "pai-voice.service",
     "max_bytes": 500000000,
     "max_age_seconds": 1209600
   }]
@@ -447,10 +447,10 @@ roll back to this reader; it cannot change already-installed older readers.
 ## Commands and diagnostics
 
 ```text
-lamp-records defaults
-lamp-records check /etc/lampOS/records.json
-lamp-records check /etc/lampOS/records.json --apply --report /run/lamp-records/last.json
-lamp-records report /etc/lampOS/records.json /run/lamp-records/last.json
+pai-records defaults
+pai-records check /etc/pai/records.json
+pai-records check /etc/pai/records.json --apply --report /run/pai-records/last.json
+pai-records report /etc/pai/records.json /run/pai-records/last.json
 ```
 
 `check` is a dry run unless `--apply` is explicit. Actual removal additionally
@@ -488,7 +488,7 @@ The 3% and 10% health thresholds below do not change the cleanup exit code.
 No exit code establishes that all historical formats or the whole disk are
 covered.
 
-The cleanup job does not publish a one-shot health event. `lamp-health`
+The cleanup job does not publish a one-shot health event. `pai-health`
 marks every previously seen part stale after five seconds, even if it is not
 in `--expect`. A separate `report` process publishes `diagnostics` as
 `name=records` every second, using the bounded atomic result under `/run`.
@@ -543,7 +543,7 @@ a coordinated fixture must supply the same clock domain to both. Clock reads
 never advance it. No clock replacement reaches retention guards, cleanup,
 subscriber liveness or the operating system's child-status evidence.
 
-`lamp-records-fixture` is a separate local test executable. It accepts the same
+`pai-records-fixture` is a separate local test executable. It accepts the same
 report arguments with an explicit bounded `--seconds`, and takes versioned,
 nonce/round-checked control frames only through private inherited stdin/stdout
 pipes. Frames are at most 4096 bytes; nonblocking reads and writes share an
@@ -580,7 +580,7 @@ ticks; it does not guarantee a cleanup on every boot. The timer also has a
 | Writer | Current ownership | This handback |
 |---|---|---|
 | Voice `serve` metadata | Four 4 MiB segments plus health per invocation | Recognized closed invocation directories, 500 MB / 14 days by default proposal |
-| `lamp-bus record` | Caller chooses any directory and topics; recorder may append; 64 MiB default per-topic file cap | Do not infer that a quiet directory is closed. Use finite capture duration and explicit per-file bounds; unmanaged capture directories are not eligible roots |
+| `pai-bus record` | Caller chooses any directory and topics; recorder may append; 64 MiB default per-topic file cap | Do not infer that a quiet directory is closed. Use finite capture duration and explicit per-file bounds; unmanaged capture directories are not eligible roots |
 | system journal | journald owns shared active/archived files | Keep native rotation. Do not vacuum the whole system on behalf of one lamp unit |
 | Policy daily JSONL | Policy retains a dated file descriptor until another write changes the day | Yesterday is not proof it is closed; no policy adapter is claimed |
 | Memory, conversation thread, model/config files, finite experiments | Their respective owners and retention/privacy rules | Always outside this tool's supported kind |
@@ -610,17 +610,17 @@ The three templates are beside the crate under
 [systemd/](../crates/records/systemd/): an hourly timer, a one-shot cleanup
 service, and the persistent diagnostic reporter. The timer and the cleanup
 service are now product units ([deploy/product/](../deploy/product/README.md):
-`lamp-records.service` and `lamp-records.timer`, hourly, outside the target),
-run as `/opt/lampOS/records/current/lamp-records` with
-`/etc/lampOS/records.json`, which the product's settings set to
+`pai-records.service` and `pai-records.timer`, hourly, outside the target),
+run as `/opt/pai/records/current/pai-records` with
+`/etc/pai/records.json`, which the product's settings set to
 `enabled: true` and `max_bytes` 2,000,000,000
 (`deploy/product/settings/records.json`). The reporter is still only a
 template (below). The rest of this section is the first lamp check as it was
 written before those units, kept as its procedure.
 
 For that check: build the crate for the qualified Linux ARM64 release. The templates use
-`/opt/lampOS/bin/lamp-records`; First chooses and installs the versioned binary
-behind that path, installs the sample as `/etc/lampOS/records.json`, and
+`/opt/pai/bin/pai-records`; First chooses and installs the versioned binary
+behind that path, installs the sample as `/etc/pai/records.json`, and
 keeps `enabled` false. Adapt `ReadWritePaths` if a root or bus path changes.
 Do not add `ProtectProc`, a private PID namespace, or settings that hide
 another process's descriptors: unknown protection must stop deletion.
@@ -628,7 +628,7 @@ another process's descriptors: unknown protection must stop deletion.
 The one command to run on the lamp, with that binary/config installed, is:
 
 ```sh
-sudo /opt/lampOS/bin/lamp-records check /etc/lampOS/records.json
+sudo /opt/pai/bin/pai-records check /etc/pai/records.json
 ```
 
 Expect JSON with `mode:"dry_run"`, `enabled:false`, one voice root, the
@@ -642,7 +642,7 @@ from this Mac. Historical layouts or a guard incompatibility must appear in
 are actionable refusals, not permission to weaken protection.
 
 After First verifies the live IDs, loaded command format and recognized
-history, opt-in installation creates private `/run/lamp-records` and a private
+history, opt-in installation creates private `/run/pai-records` and a private
 `.lamp-records-trash` under each root (preparation avoids requiring a first
 mkdir at complete disk exhaustion), installs the three units, and enables
 the reporter and timer. Actual cleanup starts only after setting `enabled`
@@ -704,7 +704,7 @@ cargo build --workspace --offline
 
 There were **96 passing tests** (87 library, five CLI, four integration),
 zero failures and one normally ignored release timing test, run separately
-above. No workspace crate depended on `lamp-records` then; `lamp-settings`
+above. No workspace crate depended on `pai-records` then; `pai-settings`
 does now (`crates/settings/Cargo.toml`). The workspace also built
 before this task. Socket tests required the local sandbox's bind restriction
 to be lifted; they did not contact a device.
@@ -744,7 +744,7 @@ always runs them.
 All three unchanged unit templates passed `systemd-analyze verify` under
 Debian Bookworm's systemd 252.39-1~deb12u2, in another disposable local Linux
 x86_64 container. The initial check reported the missing installed executable
-for both services. A container-only `/opt/lampOS/bin/lamp-records` symlink to
+for both services. A container-only `/opt/pai/bin/pai-records` symlink to
 `/bin/true` satisfied executable existence; the repeat emitted no diagnostics
 and exited zero. No service started and no security directive was suppressed.
 
@@ -759,12 +759,12 @@ and the exact container commands are retained in
 
 ## Switched on, lamp-4ace (first builder, 2026-10-14, 14:03)
 
-`/etc/lampOS/records.json` set to `enabled: true` with a 2 GB bound and
+`/etc/pai/records.json` set to `enabled: true` with a 2 GB bound and
 the 14-day age (it was 500 MB and off; the old file is kept beside it),
 the service and its hourly timer installed from `crates/records/systemd/`
-with the binary's path on this lamp (`/opt/lampOS/records/lamp-records`).
+with the binary's path on this lamp (`/opt/pai/records/pai-records`).
 The first dry run refused: since 13:21 the voice runs the fast end-of-turn
-worker, `lamp-turn-end`, inside its own group, and the guard took it for
+worker, `pai-turn-end`, inside its own group, and the guard took it for
 an unknown process sharing the voice's ownership. It now knows that one
 helper by name and still checks its open files (`136e23c09`, with a test;
 the guard's 19 Linux tests pass under emulation). Then the dry run and the
@@ -776,14 +776,14 @@ no error. The timer runs every hour.
 From the first hourly run after the schedule tools arrived
 (`20bf8cabe`, 02:05) until 20:01, every run on lamp-4ace refused with
 "process … protection is incomplete: unknown voice process command". With
-`LAMP_SCHEDULE_TOOLS=on` the voice starts `lamp-voice schedule-consumer`
+`PAI_SCHEDULE_TOOLS=on` the voice starts `pai-voice schedule-consumer`
 beside itself, in its own group, and the guard knew no such command.
 Nothing was removed in that time; the sessions stood at 1.52 GB, under the
 2 GB bound. The guard now reads `schedule-consumer`, with no other
 argument, as naming no output, and its open files are still protected
 like any voice process's (a test for each, and one that an extra argument
 is still refused). On lamp-4ace (ARM64 build `2fb1eb99…`, the previous
-binary kept beside it as `lamp-records.before-20261015`), the dry run and a
+binary kept beside it as `pai-records.before-20261015`), the dry run and a
 real run of the service at 20:05 both passed: 1.52 GB, nothing planned,
 nothing removed, no error. Under emulation the guard's 34 tests pass, and 22
 of the store's fail with "Function not implemented" (code 38), which is
@@ -794,8 +794,8 @@ the emulator, not the change.
 From 2026-10-15 14:01 every hourly run on lamp-4ace refused with "process …
 protection is incomplete: unknown voice worker command" (22 in 26 h; the
 sessions reached 1.69 GB of the 2 GB bound). The second voice's worker,
-`lamp-voice worker second`, was on no list the guard had. It was the third
-time: `lamp-turn-end` on 2026-10-14 and `schedule-consumer` on 2026-10-15
+`pai-voice worker second`, was on no list the guard had. It was the third
+time: `pai-turn-end` on 2026-10-14 and `schedule-consumer` on 2026-10-15
 went the same way, each noticed only in the journal.
 
 The voice's processes are now named once, in
@@ -807,15 +807,15 @@ run by hand, `short-turns`, `stt-check`, `marked`, `turn-times`, `stalls`,
 roles
 (`capture`, `speaker`, `provider`, `second`, `camera`, `ring`, `privacy`,
 and `probe`) and its helpers
-(`lamp-turn-end`, and `lamp-same-voice`, the same-voice child the provider
+(`pai-turn-end`, and `pai-same-voice`, the same-voice child the provider
 worker starts). Both crates use that list:
 
-- **The voice** runs only as a listed command: `lamp-voice WORD` refuses
+- **The voice** runs only as a listed command: `pai-voice WORD` refuses
   any other first word before anything runs, and a test reads `main.rs`'s
   dispatch and fails on a word not on the list
   (`every_command_the_voice_dispatches_is_on_its_list_and_no_other_runs`).
   It starts a worker only in a listed role. `Worker::spawn…`
-  refuses any other before it runs anything, and `lamp-voice worker ROLE`
+  refuses any other before it runs anything, and `pai-voice worker ROLE`
   refuses an unlisted role before its arguments are read. A role added to
   the voice and not to the list fails the voice's own tests on the
   builder's machine (`a_worker_role_not_on_the_voices_list_is_never_started`
@@ -831,20 +831,20 @@ worker starts). Both crates use that list:
   `unknown voice worker `X``, in the journal and in the private result. The
   reporter counts the cleanups in a row refused for that, from the results
   themselves, and from the second on its `records` diagnostic says
-  `records refused: unknown voice worker `X``, at error, in lamp-health. One
+  `records refused: unknown voice worker `X``, at error, in pai-health. One
   refused cleanup can be a worker caught as it starts; it keeps the usual
   "the last cleanup failed for one or more roots". The unit's failure stays
   in `systemctl --failed` as before.
 
-`lamp-same-voice` went on the helpers' list on 2026-11-04, before it ran on
+`pai-same-voice` went on the helpers' list on 2026-11-04, before it ran on
 a lamp: once the provider worker starts it, the guard would have refused it
 as an unrecognised process sharing the voice's ownership, as it did
-`lamp-turn-end`. The guard knows it by name and still checks its open files
+`pai-turn-end`. The guard knows it by name and still checks its open files
 and any path in its arguments
 (`the_voices_same_voice_child_is_known_and_an_unknown_one_still_refused`).
 
 The reporter is still one of the templates beside the crate, not a product
-unit. Where it is not running, lamp-health shows nothing of this, and the
+unit. Where it is not running, pai-health shows nothing of this, and the
 journal line and `systemctl --failed` are where a refusal shows.
 
 ## Process-exit repair, development host, 2026-10-14
@@ -857,7 +857,7 @@ live ambiguous processes as errors.
 
 On the same development Mac and Rust/Cargo 1.96.0, the final formatting and
 strict Records Clippy checks passed. `RUST_TEST_THREADS=1 cargo test -p
-lamp-records --offline --locked` passed **113 tests**, with zero failures and
+pai-records --offline --locked` passed **113 tests**, with zero failures and
 one ignored existing manual inventory timing. The unchanged baseline passed
 97 tests; the pre-review implementation passed 111. The additional cases
 cover exit races, zero thread counts, positive kernel-thread identification,

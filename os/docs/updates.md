@@ -1,4 +1,4 @@
-# Updates: a lamp keeps its lampOS current by itself
+# Updating pai on a lamp
 
 Task 45 ([#737](https://github.com/autonomous-ai/physical-ai/issues/737), the
 second builder, proposal `second-P5`). Until now a lamp took new lampOS
@@ -92,9 +92,9 @@ Read for this task: `docs/bootstrap-ota.md` (sections 1, 2, 4 and 5) and
 | GO-3.4 | `componentInstalled`: a component the device does not have is not updated | `rebuild from the idea` | Taken: only parts with a unit installed on this lamp are updated; a binary the build carries and the lamp does not run is not fetched | `lamp-update` | built |
 | GO-3.6 | Five safeguards "learned the hard way" (`bootstrap-ota.md`, "Invariants") | `take the cases` | (1) One run at a time: taken, `flock` on the records' `lock`. (2) A missing installation is a reinstall: taken, a unit whose folder is gone gets the build's binary afresh. (3) Publish with the live tree's mode: taken, folders 0755 and binaries 0755, never a temporary folder's 0700. (4) A virtualenv is not relocatable: nothing here is relocated; files are installed under their final folder's parent and renamed. (5) Failure feedback is temporary: no light at all (the ring is the voice's) | `lamp-update` | built, (5) not needed |
 | GO-3.6 | A journal written and flushed before the live tree is replaced; recovery before any new update | `rebuild from the idea` | Taken: the journal and the units as they were are written before any unit changes; at the next round an unfinished switch is put back before any build is looked at (only a wait on lamp-update's own unconfirmed switch and the settings writer's refresh come first) | `lamp-update` | built |
-| GO-3.6 | Core binaries: a `--version` probe within 15 s, then a health URL and "the service remains active" | `rebuild from the idea` | The second half is taken: a part must stay up with one process for a minute and not say it is worse in `lamp/health`. No `--version` probe: the folder is named by the binary's SHA-256, which says more, and a probe would start a second copy of a part beside the one running | `lamp-update`, `judge.rs` | built |
+| GO-3.6 | Core binaries: a `--version` probe within 15 s, then a health URL and "the service remains active" | `rebuild from the idea` | The second half is taken: a part must stay up with one process for a minute and not say it is worse in `robot/health`. No `--version` probe: the folder is named by the binary's SHA-256, which says more, and a probe would start a second copy of a part beside the one running | `lamp-update`, `judge.rs` | built |
 | GO-3.7 | Ten progress phases; `/security` posture with the key's fingerprint and the last fetch | `later` | The log says each outcome, and the key's fingerprint is printed at start; a page and progress belong with the surround's pages | The surround | partly |
-| GO-3.4 | LED feedback while updating (orange breath, green, red) | `rebuild from the idea` | The ring is the voice's, so the voice's ring worker shows it (#7516, `LAMP_RING_UPDATE`, on in the product with Auto update, #8769): a slower, deeper breath in the person's own colour while a round brings a build, then one 3 s swell when the build is kept or one 3 s dip when it is not. No orange, green or red, never over a conversation, privacy, sleep or a light someone asked for ([ring-choreography.md](ring-choreography.md), "An update on the ring") | The voice's ring worker (`ring_update.rs`) | built, on |
+| GO-3.4 | LED feedback while updating (orange breath, green, red) | `rebuild from the idea` | The ring is the voice's, so the voice's ring worker shows it (#7516, `PAI_RING_UPDATE`, on in the product with Auto update, #8769): a slower, deeper breath in the person's own colour while a round brings a build, then one 3 s swell when the build is kept or one 3 s dip when it is not. No orange, green or red, never over a conversation, privacy, sleep or a light someone asked for ([ring-choreography.md](ring-choreography.md), "An update on the ring") | The voice's ring worker (`ring_update.rs`) | built, on |
 
 The safeguard the old updater lacked, by its own record: two runs 30 s
 apart lost the live tree, staging and backup. Here a second
@@ -103,10 +103,10 @@ and a new one only gets its name once it is whole.
 
 ### What the lamps run now, and what was kept
 
-- Every part is installed as `/opt/lampOS/<folder>/<sha256>/<binary>`, its
+- Every part is installed as `/opt/pai/<folder>/<sha256>/<binary>`, its
   unit naming that path ([joining.md](joining.md), "Installing"). On
   lamp-4ace the voice is under `/opt/lampOS/releases/<sha256>/`, beside the
-  `lamp-turn-end` worker it starts, its model and the ONNX Runtime library
+  `pai-turn-end` worker it starts, its model and the ONNX Runtime library
   ([endpoint-detection.md](endpoint-detection.md), "Installation"); the
   controls keep their settings beside their binary
   (`deploy/lamp-4ace/lamp-controls.service`). Both are kept as they are:
@@ -226,7 +226,7 @@ Both are read, and the binary built, at the promoted build's own commit (the
 receipt's `commit`, from its signed manifest, checked out beside the job's
 checkout), not at `main`'s head when the promotion was dispatched,
 which may be past the build: 9276's list read at the head would have left
-out `LAMP_WINDOW_FROM_START`, turned on in the product after 9276 (31 Oct).
+out `PAI_WINDOW_FROM_START`, turned on in the product after 9276 (31 Oct).
 A build from before `a3eba1ae1` (on `main` 29 Oct 21:53, #3976) has
 no `lampos-notes`, so promoting one again (a put-back to it, say) leaves
 this part unfilled, said only in the step's log; every build from 8678 on
@@ -234,9 +234,9 @@ has it, 8674 not (Third on #4792).
 Only files `lamp-update install` places are read, matched by name and text: a
 file there that install never places is on no lamp. So
 `own-keys-voice.conf`, which a test lamp got by hand, is never read:
-`LAMP_OWN_KEYS` counts as on from the product's own units (#8367).
+`PAI_OWN_KEYS` counts as on from the product's own units (#8367).
 The one exception is a cell of exactly `on (unset)`: a switch on by its
-code's default that no file sets, such as `LAMP_FORGET_ASKED`, which is not
+code's default that no file sets, such as `PAI_FORGET_ASKED`, which is not
 listed.
 Each switch is listed in plain words: its line in `switches.md`'s "In plain
 words" table, what a person would notice with it on, with no switch name. A
@@ -267,7 +267,7 @@ updates too. After an hour of CDN failures an applying service tries GitHub
 for one round at a time. A lamp installed before the move checks the signed
 CDN feed and switches through a drop-in ("Moving a lamp to the CDN feed").
 A model has two sources (#7709, `install::model_urls`):
-`lamp-update install` and `lamp-keeper prepare` ask for a model of
+`lamp-update install` and `pai-keeper prepare` ask for a model of
 `deploy/product/models.json` (a GitHub release URL) at the CDN's
 sequence-free copy `lampos/models/<release>/<name>` first, then at GitHub; a
 round takes the manifest's URL, which the mirror points at
@@ -302,7 +302,7 @@ other feed (a `file:///` folder, a numbered release's folder) and when the line
 can't be read, the hold stays exactly as before, pin and all. The feed is read
 from lamp-update's own `ExecStart`, which no round switches; the signed
 `--channel` is `lamp-voice` on both feeds, so it is not what decides. One
-predicate decides it for lamp-tasks and lamp-update both
+predicate decides it for pai-tasks and lamp-update both
 (`crates/msgs/src/harness_hold.rs`; tasks.md, "Dev and beta lamps: the hold
 lifted"). Moving the stable pin only after the canary has run a version is
 #6300's second part, not built yet.
@@ -515,7 +515,7 @@ and a historical repository address that redirects to its new owner.
   difference is explained; the full run's failure issue says so.
 - Artifact packaging uses the current workspace's `cargo metadata` and
   successful build's JSON `compiler-artifact` records, never a glob over
-  the restored target cache. Every current `lamp-*` binary target and both
+  the restored target cache. Every current `pai-*` binary target, `lamp-update`, and both
   selected examples must have a matching record and a nonempty, executable
   regular file at its expected release path. Missing targets, duplicate or
   conflicting export paths, and incomplete build logs refuse packaging.
@@ -523,8 +523,8 @@ and a historical repository address that redirects to its new owner.
   current target; an unrelated cached executable has no such record and is
   excluded. A future feature-gated binary must be enabled in this build or
   packaging fails rather than using an older executable with its name.
-- The example asset `schedule_check` belongs to `lamp-schedule`, and
-  `replay_cost` explicitly belongs to `lamp-expression` (the planner-cost
+- The example asset `schedule_check` belongs to `pai-schedule`, and
+  `replay_cost` explicitly belongs to `pai-expression` (the planner-cost
   tool documented in [expression.md](expression.md)). Both are built into
   `target/lampos-artifact-examples`, with separate successful build records.
   The workspace still builds the controls example also named `replay_cost`;
@@ -551,7 +551,7 @@ and a historical repository address that redirects to its new owner.
   artifact need not be published. Only `core`, `optional` and
   `provisioning` binaries are copied into private staging; `development`
   and both CI examples are excluded. The provisioning tools remain
-  because the updater carries `lamp-body-measure` and `lamp-body-mood`
+  because the updater carries `pai-body-measure` and `pai-body-mood`
   beside Body when present. This is the packager's existing classification,
   not a second binary list. CI also retains its classification check
   immediately after the workspace build.
@@ -904,7 +904,7 @@ check starts the next round at once instead of after the wait. It is the
 same round, with the same lock and quiet moment; a check that came while a
 round ran is dropped, never kept for after it, and at most one a minute
 starts a round. With nobody saying one, the wait is as before
-([cloud.md](cloud.md), "Check for update"). lamp-cloud is the one that
+([cloud.md](cloud.md), "Check for update"). pai-cloud is the one that
 says it, but the bus keeps no list of who may say a topic, so any part on
 the lamp's bus can start a round this way: still at most one a minute, and
 each under the quiet rule. A round
@@ -977,7 +977,7 @@ each under the quiet rule. A round
    updater from before the field refuses any manifest that carries it as
    an unknown field, also before anything changes, only less clearly.
    The manifest must be schema 1
-   of the channel followed, every name plain (`lamp-<name>`, never a path),
+   of the channel followed, every name plain (for example `pai-voice` or `lamp-update`, never a path),
    every hash 64 hex, every size within 256 MiB, and no field unknown. Its
    sequence must be greater than the one the lamp runs (equal: up to date;
    less: refused). A refusal blocks the sequence unless a retry is due.
@@ -986,7 +986,7 @@ each under the quiet rule. A round
    fail to start (systemd reports failure or automatic restart before the
    unit was seen running). A stop error, missing systemd answer, later
    health failure, skill refusal, interrupted switch or legacy refusal
-   text cannot grant this retry. Both starts in lamp-body's existing
+   text cannot grant this retry. Both starts in pai-body's existing
    restart procedure belong to the same attempt.
 
    The updater keeps the refusal. It records the startup failure in the
@@ -1009,10 +1009,10 @@ each under the quiet rule. A round
    newer install or startup record supersedes it.
 
 4. **What changes.** A part is a unit in `/etc/systemd/system` named
-   `lamp-<name>.service`, a file and not a link, whose `ExecStart=` starts
-   `/opt/lampOS/<folder>/<64 hex>/lamp-<name>` (a part that names its
+   `pai-<name>.service`, a file and not a link, whose `ExecStart=` starts
+   `/opt/pai/<folder>/<64 hex>/pai-<name>` (a part that names its
    build, as on lamp-4ace and lamp-52e6), or
-   `/opt/lampOS/<folder>/current/lamp-<name>` with `current` a link to a
+   `/opt/pai/<folder>/current/pai-<name>` with `current` a link to a
    build's folder (a product part, [install.md](install.md): its build is
    where the link points). A lamp being moved to the product units has both
    for a while, and one round switches each its own way.
@@ -1031,7 +1031,7 @@ each under the quiet rule. A round
      by the build.
    - **its folder's files**: every file beside its binary now goes to the
      new folder: the build's version of any binary the build carries (the
-     voice's `lamp-turn-end`), the old file otherwise (a model, a library,
+     voice's `pai-turn-end`), the old file otherwise (a model, a library,
      settings), hard-linked, or copied on another disk. A folder holding
      anything but files is refused. A folder that is gone is installed
      afresh with the binary alone.
@@ -1057,13 +1057,13 @@ each under the quiet rule. A round
    This orders restart calls, not service readiness or health (step 9).
 
    **A reset under way, or the lamp just booted (#6266, `reset_hold.rs`):**
-   no switch while lamp-setup's reset journal (`/var/lib/lampos-setup/reset.json`)
-   is there **and the setup marker (`/var/lib/lampos-setup/done`) is not**, or the
+   no switch while pai-setup's reset journal (`/var/lib/pai-setup/reset.json`)
+   is there **and the setup marker (`/var/lib/pai-setup/done`) is not**, or the
    journal is under 60 s old: setup writes the journal first, removes it only when
    the wipe is done, and removes the marker right after writing it, so in a real
    reset the two sit together for milliseconds. A journal beside the marker that
    is not new is no reset (a failed unlink of the marker, which `reset` reports
-   and leaves the lamp running, or a restore; `lamp-setup serve`, which would
+   and leaves the lamp running, or a restore; `pai-setup serve`, which would
    remove it, never runs on a lamp whose marker is there): the round says so and
    goes on, so it can never hold a lamp for good. A journal dated ahead (a clock
    that jumped) has no age and is not new. The round also does not switch in the
@@ -1077,14 +1077,14 @@ each under the quiet rule. A round
 
    **The setup walk under way (#3689, `walk.rs`):** a build with changes
    is not fetched while the person is being walked through onboarding.
-   Under way means setup is done (`/var/lib/lampos-setup/done`) and the
+   Under way means setup is done (`/var/lib/pai-setup/done`) and the
    voice's onboarding file has no outcome for one of
    `pai_msgs::ONBOARDING_STEPS`, the voice's nine step ids, the same since
-   the 7071 image. The file is the one the installed `lamp-voice.service`
-   names in `LAMP_ONBOARDING_FILE`, else
-   `/var/lib/lampOS/voice/onboarding/progress.json`. A `later` step has an
+   the 7071 image. The file is the one the installed `pai-voice.service`
+   names in `PAI_ONBOARDING_FILE`, else
+   `/var/lib/pai/voice/onboarding/progress.json`. A `later` step has an
    outcome, so a walk left for later is over. No file counts as under way
-   when that unit sets `LAMP_ONBOARDING=on`, as the product's does: the
+   when that unit sets `PAI_ONBOARDING=on`, as the product's does: the
    7071 voice writes the file only at the first step's end, so the walk's
    hello and its wait for the person to sit have none (Tests' and Third's
    P2 on #4455). Without it, no file is no walk (onboarding off). A file
@@ -1102,7 +1102,7 @@ each under the quiet rule. A round
    walk spends a held round too. Counting rounds needs no clock, which a new lamp may
    set only after its setup. A count that can't be read or kept holds
    nothing. Only the voice's unit file itself is read, not its drop-ins
-   (`lamp-voice.service.d/`, `/run/systemd/system`), so two kinds of lamp are held
+   (`pai-voice.service.d/`, `/run/systemd/system`), so two kinds of lamp are held
    once, for up to the 8 rounds: one whose drop-in turns onboarding off,
    and a set-up lamp whose voice walks but never wrote its file (an office
    lamp that skipped its walk), on its first round with this build (Tests'
@@ -1111,11 +1111,11 @@ each under the quiet rule. A round
    leads the walk. The quiet gate (step 7) keeps a switch off a sentence,
    but a walk waiting silently for the person reads as resting. A climb
    (lamp-update's own switch) is not held: it restarts only lamp-update. With
-   `LAMP_FIRST_UPDATE=on`, no round is held while the first update after
-   setup is owed (`/var/lib/lampos-setup/first-update`, below): the walk
+   `PAI_FIRST_UPDATE=on`, no round is held while the first update after
+   setup is owed (`/var/lib/pai-setup/first-update`, below): the walk
    has not begun, and the round says `the setup walk has not begun: the
    first update after setup is owed, so the round is not held`.
-5. **Room.** The disk `/opt/lampOS` is on must hold every file of every
+5. **Room.** The disk `/opt/pai` is on must hold every file of every
    new folder, counted whole as if nothing could be linked, plus
    `--keep-free-mb` (256). Otherwise refused, before anything is written:
    `the disk has N MB free; the new build needs M MB beside the old one,
@@ -1133,8 +1133,8 @@ each under the quiet rule. A round
    write (below, "The product's skills"), the lamp's skills folder is
    copied to `skills-staged/` in the records and the writes are made there
    only; without, the folder itself is judged. When the skills part changes
-   folder or product skills are written, the build's `lamp-skills list --refusals --dir
-   DIR` on that folder (the unit's `--dir`, else `/var/lib/lampOS/skills`)
+   folder or product skills are written, the build's `pai-skills list --refusals --dir
+   DIR` on that folder (the unit's `--dir`, else `/var/lib/pai/skills`)
    and the running one's on the lamp's folder are read, each killed after
    30 s, and the staged copy is removed. If the binary rejects the flag
    (status 2), the updater retries plain `list`. Only a typed `missing_part`
@@ -1143,12 +1143,12 @@ each under the quiet rule. A round
    only the blockers. Plain text such as `needs air` carries no exemption.
    Any other skill that loads now and that the
    build would not load (a skill of the person's, or a file of the lamp's
-   own, from before #1698's `[permissions]`, under a lamp-skills with its
+   own, from before #1698's `[permissions]`, under a pai-skills with its
    checks) refuses the build before the quiet moment, nothing written or
-   switched: `build N's lamp-skills would not load these skills of DIR,
+   switched: `build N's pai-skills would not load these skills of DIR,
    which load now: mine (voice/heard is not in [permissions] topics); ...`.
    Every round tries again, and switches once they load. A skill both
-   refuse holds nothing back. A running lamp-skills older than `list`
+   refuse holds nothing back. A running pai-skills older than `list`
    (status 2: `list` and the checks came together) loaded every folder; a
    build's that cannot list the folder fails the round, nothing switched.
    Not run with `--apply off`.
@@ -1163,19 +1163,19 @@ each under the quiet rule. A round
    closed and no turn can be cut (not while a fresh `voice/state` says a
    turn). The round plays no sound and shows nothing on the ring, so a
    sleeping lamp is switched silently; the voice comes back asleep from its
-   saved mute record, and the watch (step 9) reads `lamp/health`, where
+   saved mute record, and the watch (step 9) reads `robot/health`, where
    it says it is well with its microphones off, not `voice/state`. The
    bus, not that record, is read: while an awake voice runs, its record
    holds the restart guard's mute. A mute restored
    by that guard after a fault reads on the bus as a mute with no reason
    and counts too: its microphones are closed as well. Without
-   `LAMP_HEAD_TOUCH=on` and `--controls-mute` the voice says no
+   `PAI_HEAD_TOUCH=on` and `--controls-mute` the voice says no
    `voice/mute`, and a muted voice there still cannot be judged. The
    privacy slide closed is quiet at once too (the first builder on #4710):
    its mute isn't `voice/mute`'s, and a voice it muted says no state, so a
    lamp left on privacy took no update. The round reads the voice's newest
    lease (`voice/privacy`, renewed every 10 ms) without subscribing, as
-   lamp-control does; a valid one at most 3 s old with `physical_muted`
+   pai-control does; a valid one at most 3 s old with `physical_muted`
    true is quiet, under the same "not while a fresh `voice/state` says a
    turn" (`quiet.rs`, `world.rs`'s `BusEars::slide`). A
    voice that says nothing on the bus cannot be judged and is not switched;
@@ -1203,9 +1203,9 @@ each under the quiet rule. A round
    the parts it reads (see "The voice stopped first" below). A
    unit that was not running is switched without being started.
 
-   **Completed product Setup:** `lamp-setup.service` may still be serving
+   **Completed product Setup:** `pai-setup.service` may still be serving
    the phone for its ten-minute grace period, or may have ended while the
-   update fetched its files. Restarting it after `/var/lib/lampos-setup/done`
+   update fetched its files. Restarting it after `/var/lib/pai-setup/done`
    exists stops that process, but the unit's condition prevents a new start.
    Leave it alone: its files and link update for the next setup, without a
    restart or a new watch. This exception requires the exact product unit
@@ -1228,9 +1228,9 @@ each under the quiet rule. A round
 
    **The voice stopped first (#3689, the first builder's yes on 30 Oct):**
    when the voice is running and a running part before it in startup order
-   restarts too (lamp-controls, Memory, Ears, ...), the round reads queued
+   restarts too (pai-controls, Memory, Ears, ...), the round reads queued
    speech and checks the 45 s quiet gate once more, then stops the voice
-   with a plain `systemctl stop`, while lamp-controls is still up, and the
+   with a plain `systemctl stop`, while pai-controls is still up, and the
    journal says `the voice is stopped before the parts it reads restart`
    (between `switching to build N` and its end). That is a
    clean stop with nothing in flight, so no build's voice arms its restart
@@ -1255,7 +1255,7 @@ each under the quiet rule. A round
    start's recovery puts the old unit back and starts the old voice
    (`a_switch_cut_after_the_voice_was_stopped_first_starts_the_old_voice_again`).
 
-   **Why:** the order before this restarted lamp-controls first. The old
+   **Why:** the order before this restarted pai-controls first. The old
    voice's run then closed on an unreadable privacy switch, its own stop
    came about 0.5 s later, and a voice from before train 347
    (`1c88f2dbd`) kept its restart guard's mute: the lamp came back muted
@@ -1268,21 +1268,21 @@ each under the quiet rule. A round
    trace on #3689, 29–30 Oct). Old voice and restarted new servers still
    need compatibility in both directions; restart order does not make the
    round atomic.
-   **lamp-body's one retry (#7067).** A part whose restart systemd refuses
-   puts the build back. lamp-body alone gets one more try first: its start
+   **pai-body's one retry (#7067).** A part whose restart systemd refuses
+   puts the build back. pai-body alone gets one more try first: its start
    refuses a joint already under load beyond its start limit, and the
-   refused start lets go of the joints. So when lamp-body's restart is
-   refused, the switch says `lamp-body's restart was refused (…); tried once
+   refused start lets go of the joints. So when pai-body's restart is
+   refused, the switch says `pai-body's restart was refused (…); tried once
    more after 3 s, its let-go`, waits 3 s (`round::BODY_LET_GO`), clears
-   its start count (`systemctl reset-failed lamp-body.service`), and
-   restarts it once more. lamp-body allows 3 starts in 600 s
+   its start count (`systemctl reset-failed pai-body.service`), and
+   restarts it once more. pai-body allows 3 starts in 600 s
    (`StartLimitBurst=3`, `Restart=on-failure` after 15 s): without the
    reset, the refused start, the retry and a put-back's restart would leave
    systemd's own restart at `start-limit-hit`, and the old build's body
    down. With it, the retry spends no more of the count than a refused
-   restart did before. If that stands, the journal says `lamp-body's
+   restart did before. If that stands, the journal says `pai-body's
    restart tried once more: it stands` and the switch goes on to the watch.
-   If it is refused again, it says `lamp-body's restart tried once more:
+   If it is refused again, it says `pai-body's restart tried once more:
    refused again (…)` and the build is put back as before. Any other part's
    refused restart puts the build back at once, with no retry.
 
@@ -1297,13 +1297,13 @@ each under the quiet rule. A round
 9. **Watch.** Every second for `--watch-s` (60): each restarted unit must
    not fail, stop, be in `auto-restart`, be started again by systemd
    (`NRestarts`) or change process (`MainPID`). At the end it must be
-   running, and if it was in `lamp/health` before the switch it must be
+   running, and if it was in `robot/health` before the switch it must be
    there again, not stale, and not in error unless it was before. A part
    that never reported is judged by systemd alone. A state query that fails
    (`systemctl show`, at most 5 s) is not known yet and is asked again until
    the watch's end; only one still failing then puts the build back
    ("systemd cannot be asked"). A unit made to end by itself
-   (`judge::ENDS_BY_DESIGN`: `lamp-waking.service`, the waking face, which
+   (`judge::ENDS_BY_DESIGN`: `pai-waking.service`, the waking face, which
    ends once the voice takes the ring) that is inactive with `Result=success`
    is well, not stopped; one that failed, crashed or is started again by
    systemd is still not well. Before this, an awake lamp put the build back:
@@ -1315,19 +1315,19 @@ each under the quiet rule. A round
    neither build owns. One the new build added or changed is its own doing,
    and still puts it back, as does a skip of a unit the build added. This holds
    on every lamp, with no switch, as `ENDS_BY_DESIGN` does. Before this, lamp-52e6 on 6 Nov put 10441 back for
-   "lamp-tasks.service stopped" (its Harness gone under it), and so would
-   every later build. `lamp-setup.service` keeps its own rules
+   "pai-tasks.service stopped" (its Harness gone under it), and so would
+   every later build. `pai-setup.service` keeps its own rules
    (`setup_lifecycle`): a completed setup restarted and skipped by its marker
    is still not well. But setup's own unit that ran and **ended by itself
    inside the watch because setup finished** (inactive, `Result=success`,
-   not skipped by its condition, and `/var/lib/lampos-setup/done` there at
+   not skipped by its condition, and `/var/lib/pai-setup/done` there at
    that look, `setup_lifecycle::done`, read by the round at each look and
    told to `judge::Watch::setup_done`) is setup done, not a part stopped:
    the build is kept. Ended without the marker, failed (`exit-code`),
    crashed or started again is still not well. Before this, a customer lamp
    on 12 Nov had 12587, switched by a first update while setup still ran,
-   put back and refused for good as "lamp-setup.service stopped" (#6820).
-   A part **held** (#6113): lamp-body after a failed unplug fold stays up
+   put back and refused for good as "pai-setup.service stopped" (#6820).
+   A part **held** (#6113): pai-body after a failed unplug fold stays up
    and still, ready to systemd, its `StatusText` `held, nothing moves: <why>`
    (#5777, [unplug.md](unplug.md)), so systemd alone would call it well. The
    round reads `StatusText` before the switch and at the watch's end
@@ -1380,7 +1380,7 @@ each under the quiet rule. A round
     response cap. It supplies no line if the command fails, the budget
     expires, or the response is invalid UTF-8 or exceeds the cap.
     "build 812 put back:
-    lamp-tasks.service ended and systemd is starting it again (systemd
+    pai-tasks.service ended and systemd is starting it again (systemd
     started it again once; its last line: "tasks: storage: Tasks storage is
     unavailable; …")". **Only in the outcome as printed**, to `lamp-update`'s
     own journal (`Outcome::told`): the refusal in `state.json` and the line
@@ -1405,7 +1405,7 @@ default (#2014's P2, the first builder's 01:29 and 02:07 on #2014): the
 updater a lamp runs is the one install left, and its baked skills
 (`install::SETTINGS`) are that install's, so without this a lamp with
 folders from before #1698 would refuse every build with #1698's
-lamp-skills, for good. `crates/update/src/product_skills.rs`:
+pai-skills, for good. `crates/update/src/product_skills.rs`:
 
 - **Carried:** `lamp-update manifest --skills skills` writes
   `lamp-product-skills` beside the binaries: JSON (`lampos-skills/1`) of
@@ -1420,10 +1420,10 @@ lamp-skills, for good. `crates/update/src/product_skills.rs`:
   An older updater fetches only its parts' binaries and passes this file
   over. A test holds the bundle of the repository, file for file, to what
   `install::SETTINGS` writes.
-- **For which lamp:** one with a lamp-skills unit whose `--dir` is
-  `/var/lib/lampOS/skills`, install's folder, from a build that carries the
+- **For which lamp:** one with a pai-skills unit whose `--dir` is
+  `/var/lib/pai/skills`, install's folder, from a build that carries the
   file. A lamp-skills reading a folder of the lamp's own (lamp-4ace's
-  `/var/lib/lamp-skills`) is given nothing. The file is fetched in step 3's
+  `/var/lib/pai-skills`) is given nothing. The file is fetched in step 3's
   checks (a SHA-256 that doesn't match refuses the build), also with
   `--apply off`, which lists each file it would write or keep.
 - **File by file**, from three: the build's before (its SHA-256 in
@@ -1440,7 +1440,7 @@ lamp-skills, for good. `crates/update/src/product_skills.rs`:
   changes what the build ships, not what was chosen on the lamp. For a
   `skill.toml` the build ships off, a lamp file that turns it on and is
   not the build's before puts its name in
-  `/var/lib/lampos-skills-state/on`, beside `off` (one name a line,
+  `/var/lib/pai-skills-state/on`, beside `off` (one name a line,
   written whole beside and renamed, 0644, read never through a link). One
   the lamp turned off again takes it out. A file a build wrote on (a build
   before shipped the skill on, then this one ships it off, as
@@ -1453,12 +1453,12 @@ lamp-skills, for good. `crates/update/src/product_skills.rs`:
   `enabled = false` made `true`. A lamp with no `on` has none, as before;
   an updater from before never reads it. A name the build no longer
   carries leaves `on`, said once: `NAME is no longer a core skill of this
-  build: its turn-on in /var/lib/lampos-skills-state/on is dropped`.
+  build: its turn-on in /var/lib/pai-skills-state/on is dropped`.
   `--apply off` writes no `on`. `lamp-update.service` has
   `-/var/lib/lampos-skills-state` in `ReadWritePaths` for it; a round that
   can't write it says so and keeps the skill on for that round. What #1913
   keeps is the person's otherwise: the skills they turned off
-  (`/var/lib/lampos-skills-state/off`) and a skill's state there
+  (`/var/lib/pai-skills-state/off`) and a skill's state there
   (`daily.json`), never read or written by a round; and a folder the build's
   bundle doesn't name (a skill the person installed), never read or written
   but by the guard's copy. A skill the build no longer carries is left as
@@ -1468,7 +1468,7 @@ lamp-skills, for good. `crates/update/src/product_skills.rs`:
   back with the units (step 10), and recorded in `settings` only once the
   switch is well. A switch cut short puts them back at the next start from
   the journal. A build that changes no part here but its product skills
-  writes them without a quiet moment or a restart (lamp-skills reloads its
+  writes them without a quiet moment or a restart (pai-skills reloads its
   folder by itself), putting back what it wrote if a file fails, and is the
   lamp's build.
 - **The sandbox:** `lamp-update.service` has `-/var/lib/lampOS/skills` in
@@ -1526,11 +1526,11 @@ image as a round would (#7274, `docs/install.md`, Phase 4b).
 
 `install` puts lampOS on a blank lamp from the newest build: every product
 part through its `current` link, the product units, users and zone, the
-product settings and every product skill (`/var/lib/lampOS/skills/`),
+product settings and every product skill (`/var/lib/pai/skills/`),
 enabled and not started ([install.md](install.md)). A round writes
 the units a build carries for this lamp by name. On a product-installed
 lamp it also carries the product's own units (#3466, updater level 6, which
-an older updater climbs to first): the new text of each `lamp-<name>.service`
+an older updater climbs to first): the new text of each `pai-<name>.service`
 already installed and started through its `current` link, so a switch in a
 product unit comes over the air. At updater level 7 it carries a part's
 templates, sockets and timers too, where the lamp has them (below, "A
@@ -1545,8 +1545,8 @@ install, or with no apply choice at all on a managed, self-updating product
 install. With an apply choice of off or an invalid one, or with no choice on
 an unmanaged install, they come only from `lamp-update install`. Product
 skills don't depend on the apply switch: a round places the build's
-`lamp-product-skills` bundle (above) whenever the installed `lamp-skills`
-part's unit uses the product folder `/var/lib/lampOS/skills/` and the signed
+`lamp-product-skills` bundle (above) whenever the installed `pai-skills`
+part's unit uses the product folder `/var/lib/pai/skills/` and the signed
 build carries the bundle, within its size bound.
 
 On a product-installed lamp, a legacy hash-pinned host template no longer
@@ -1567,11 +1567,11 @@ host name, bus `LAMP_BUS_ROOT` or `/run/lampos-bus`.
 
 The unit is [`deploy/units/lamp-update.service`](../deploy/units/lamp-update.service),
 and on a product lamp [`deploy/product/lamp-update.service`](../deploy/product/lamp-update.service):
-root (it writes `/opt/lampOS` and `/etc/systemd/system` and restarts
+root (it writes `/opt/pai` and `/etc/systemd/system` and restarts
 units), `ProtectSystem=strict` with only those two, the product skills'
-folder (`-/var/lib/lampOS/skills`), the bus and its records writable, and
-on the product also lamp-skills' state (`-/var/lib/lampos-skills-state`).
-It runs with `Nice=10` and idle I/O, and is not part of `lampos.target`.
+folder (`-/var/lib/pai/skills`), the bus and its records writable, and
+on the product also pai-skills' state (`-/var/lib/pai-skills-state`).
+It runs with `Nice=10` and idle I/O, and is not part of `pai.target`.
 No round switches this unit (`round::OWN_UNIT`), so a lamp's round runs
 in the sandbox its image installed: on the shipped lamps, 7071's, which
 has today's lines. What a round needs written outside it goes through a
@@ -1649,7 +1649,7 @@ in `log.jsonl` with `"round": true` and its build, synced with its folder
 lamp-update starts, so the last result outlives a restart and its own
 switch. It is said again every minute and lasts three, so a lamp-update that
 died mid-round reads stale.
-lamp-cloud answers the app's `update.status` from it ([cloud.md](cloud.md)).
+pai-cloud answers the app's `update.status` from it ([cloud.md](cloud.md)).
 A bus that cannot be used is said once, and the round goes on. The other
 way, the only thing a part may ask of lamp-update is a round sooner
 (`update/check`, #4153, above); a bus or topic that cannot be subscribed to
@@ -1665,14 +1665,14 @@ sudo systemctl daemon-reload
 cat /var/lib/lampos-update/previous/*.link | while read -r link build; do
   sudo ln -sfn "$build" "$link.back" && sudo mv -T "$link.back" "$link"
 done
-sudo systemctl restart lamp-voice lamp-body   # each unit in previous/ that was running
+sudo systemctl restart pai-voice pai-body   # each unit in previous/ that was running
 ```
 
 Going back across #1798 on a lamp whose pins the factory step wrote: a
 Controls from before it wants `controls.json` to name exactly the pins'
 head pads, and install's `controls.json` now names four. Name the pins' own
 pads in it (`"head_pads": ["head-1", "head-2"]` for two) before restarting
-`lamp-controls`, or it won't start, and on the privacy route the lamp then
+`pai-controls`, or it won't start, and on the privacy route the lamp then
 hears nothing (install.md).
 
 ### Reading a round from the journal
@@ -1696,7 +1696,7 @@ only a self-switch or a climb goes to the journal's form, before its `exec`.
 | `not switched: …` | `not-quiet` | tried again next round: `no quiet moment in S s: …`, `the setup walk is under way: held, round R of 8`, `a reset of the lamp may be under way …`, `the lamp booted N s ago: no switch in its first 180 s …`, or `another lamp-update is at work` |
 | `switched to build N; every part is well` | `switched` | the parts switched and the watch passed |
 | `switched to build N and kept; held: <unit> held, nothing moves: <why>` | `held` | the parts switched and the watch passed, one unit held as it was before the switch (#6113, step 9): the build is kept, the hold needs a person (unplug.md); the cloud alert tells it as `done` |
-| `build N runs; lamp-update switches from its build A to B, which must confirm itself` | `self-switched` | a new updater, after the parts switched and their watch passed (or with none to change). That round writes this end instead of `switched to build N; every part is well`. It does so whenever the build carries a lamp-update other than the running one, as 8999 → 9063 did (lamp-9adf, 30 Oct): lamp-update's own code was unchanged, but it embeds the product's units, and `lamp-voice.service` changed. Builds are reproducible, so between builds whose lamp-update is the same (9101 to 9118) the end is `switched …`. A promote spans many builds, so it mostly ends this way: 9 of the 10 stable promotes since 8327 changed lamp-update, and 8545 kept 8525's |
+| `build N runs; lamp-update switches from its build A to B, which must confirm itself` | `self-switched` | a new updater, after the parts switched and their watch passed (or with none to change). That round writes this end instead of `switched to build N; every part is well`. It does so whenever the build carries a lamp-update other than the running one, as 8999 → 9063 did (lamp-9adf, 30 Oct): lamp-update's own code was unchanged, but it embeds the product's units, and `pai-voice.service` changed. Builds are reproducible, so between builds whose lamp-update is the same (9101 to 9118) the end is `switched …`. A promote spans many builds, so it mostly ends this way: 9 of the 10 stable promotes since 8327 changed lamp-update, and 8545 kept 8525's |
 | `build N needs updater M; lamp-update switches from its build A to B, which the build carries, and takes nothing else of it until that one has confirmed itself` | `self-switched` | a **climb**: only the updater the build carries is taken |
 | `build N put back: …; the previous build is well`, or `…; the previous build is not well either: …` | `rolled-back` | the parts were put back (the watch, or a start that failed). The second ending, the old build failing its own check too, is the one to post at once; grep `build N put back:` for both |
 | `failed: …` | `failed` | an error, said with why |
@@ -1751,7 +1751,7 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `refused, nothing switched: build N waits for healthy restored parts` | the restored services or their health no longer pass the check just before switching. The retry is still available. |
 | `failed: cannot record the second attempt: …` | saving the attempt history failed before the switch journal was written. No switch began. |
 | `build … was put back while a part was held by a passing local state; after … it is tried once more` | a build refused as `held` (a kept unplug request, #6266) after 24 hours or on another boot than it was refused on: its refusal is dropped and the round goes on; one more try, a refusal of it again is final |
-| `/var/lib/lampos-setup/reset.json is beside the setup marker and is not new: a failed unlink or a restore left it, not a reset, so it holds nothing` | a reset journal over 60 s old with the setup marker there (#6266): said, and the round goes on |
+| `/var/lib/pai-setup/reset.json is beside the setup marker and is not new: a failed unlink or a restore left it, not a reset, so it holds nothing` | a reset journal over 60 s old with the setup marker there (#6266): said, and the round goes on |
 | `lamp-update.service is not carried by rounds; its installed unit is kept` | a new product build is planned and the installed updater unit is a regular file; policy only, since the manifest has no candidate text for it |
 | `… is kept: only comments, blank lines or trailing whitespace differ` | a carried unit has such text differences and the plan leaves it unchanged; never for a unit being rewritten with a binary or setting change |
 | `installed … beside …` | each new folder, a self-switch's or a climb's updater too |
@@ -1771,10 +1771,10 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `the image's files are not written: /etc/autonomous/hardware-profile cannot be read: …` | the hardware profile can't be read |
 | `kept …: …; the build's is not written` | a setting the lamp changed itself is kept, with why |
 | `the image's files were not written (…): this lamp's lamp-update-back is older than them, so install again` | `lamp-update-apply` didn't record them: an older `back` passes them over |
-| `/etc/lampOS/setup/reset-plan.json was not written: this lamp's lamp-update-back is older than it, so install again` | the same for the reset plan (#806) |
+| `/etc/pai/setup/reset-plan.json was not written: this lamp's lamp-update-back is older than it, so install again` | the same for the reset plan (#806) |
 | the second route's settings | `install`'s own lines, as it says them ("The second route's services in a round") |
 | **The product skills** | |
-| `build N skips skills for parts this lamp lacks: …` | the build's `lamp-skills` would stop loading a skill that loads now, and only because the lamp lacks a part the skill needs (`needs`): the build is taken all the same, and the line names each such skill with its part. Any other reason, or a part this build does not know, still refuses the build (`refused, nothing switched: … would not load these skills …`) |
+| `build N skips skills for parts this lamp lacks: …` | the build's `pai-skills` would stop loading a skill that loads now, and only because the lamp lacks a part the skill needs (`needs`): the build is taken all the same, and the line names each such skill with its part. Any other reason, or a part this build does not know, still refuses the build (`refused, nothing switched: … would not load these skills …`) |
 | `put back …: …; a core skill's files are the build's` | a core skill's file the lamp changed, put back once it's written |
 | `placed N files of the product skills` | the build's skills written: in the switch, or alone when the build changes no part (`place_alone`). N counts the files written or put back this round (`product_skills::backs`), not the bundle's: one already the build's is only recorded, and a switch that writes none says nothing (9063 to 9276, 31 Oct: 4, `pose`'s two and `welcome-back`'s two) |
 | **The switch** (`switch`) | |
@@ -1785,24 +1785,24 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `Auto update is on: the switch waits for no quiet moment` | the owner's Auto update (#8769, "Auto update" below) takes this round's switch: it gives way as Update now does, then `Auto update: the voice gave way; switching` or `Auto update: no quiet in 10 s (…); switching anyway` |
 | `not switched: Auto update is off: the new build waits for the owner's Update now` | the owner turned Auto update off (#8769): the round ends `not-quiet` and only Update now switches |
 | `switching to build N` | the parts' switch begins |
-| `… is moved aside to …, the build's lamp-body taking the servo's own acceleration cap (#7946)` | a switch that changes lamp-body, after its journal is saved: the factory's acceleration drop-in (`head_touch::acceleration_only`) is copied into the records' `aside/` folder, never deleted, and taken from its place |
-| `… is put back where it was (#7946)` | a build put back, or a round cut short: that drop-in written back where it was, before the reload, for the old lamp-body |
+| `… is moved aside to …, the build's pai-body taking the servo's own acceleration cap (#7946)` | a switch that changes pai-body, after its journal is saved: the factory's acceleration drop-in (`head_touch::acceleration_only`) is copied into the records' `aside/` folder, never deleted, and taken from its place |
+| `… is put back where it was (#7946)` | a build put back, or a round cut short: that drop-in written back where it was, before the reload, for the old pai-body |
 | `wrote …: the exit note install writes, which its unit was without` | a switch on a managed updater, before the reload: one of Cloud's fixed services, on the lamp or written by the round, had no `UNIT.d/exit-note.conf`, so `install`'s note is written (0644); one there is kept (#7135, "A part added over the air") |
 | `… is not written: …; the round goes on` | that exit note could not be written (its folder is a file, say); it is skipped, not listed as written, and the switch goes on (#7166) |
 | `the voice is stopped before the parts it reads restart` | see "The voice stopped first" |
-| `lamp-body's restart was refused (…); tried once more after 3 s, its let-go` | lamp-body's restart in the switch was refused; it is tried once more after 3 s (#7067, "lamp-body's one retry") |
-| `lamp-body's start count is not reset: …` | before its one retry, lamp-body's start count (`systemctl reset-failed`) could not be reset; the retry is still made, and may then meet systemd's start limit (#7067) |
-| `lamp-body's restart tried once more: it stands` | that one retry stood; the switch goes on to the watch |
-| `lamp-body's restart tried once more: refused again (…)` | the retry was refused too; the build is put back |
+| `pai-body's restart was refused (…); tried once more after 3 s, its let-go` | pai-body's restart in the switch was refused; it is tried once more after 3 s (#7067, "pai-body's one retry") |
+| `pai-body's start count is not reset: …` | before its one retry, pai-body's start count (`systemctl reset-failed`) could not be reset; the retry is still made, and may then meet systemd's start limit (#7067) |
+| `pai-body's restart tried once more: it stands` | that one retry stood; the switch goes on to the watch |
+| `pai-body's restart tried once more: refused again (…)` | the retry was refused too; the build is put back |
 | `setup is complete; its phone grace period is not restarted` | a completed setup's unit changed, and isn't restarted |
 | `the first update after setup: setup is done; its phone grace period is not restarted` | the first update after setup, before the walk: setup is done and its new unit still skips once done, so it isn't restarted though its unit differs from this build's (#6284) |
-| `started lamp-setup-recover.service` | the switch's watch passed and the build is kept; recovery is enabled (#4863, "A part added over the air") |
-| `lamp-setup-recover.service could not be started (…); it starts at the next boot` | that start failed: said only, the round stays switched |
-| `started <unit>, added by build N` | the watch passed and the build is kept; a long-running part of `lampos.target` the switch added, enabled and inactive, was started with `--no-block` ("A part added over the air") |
-| `started <unit>, ended before build N, which changed it` | the watch passed and the build is kept; a long-running part of `lampos.target` the lamp had, that the switch changed and that had ended cleanly (inactive, last run a success), was started with `--no-block` (#6699, "A part added over the air") |
-| `started lamp-control.service, ended cleanly, and lamp-control is always kept up` | a kept switch or an up-to-date round: lamp-control was enabled and had ended cleanly; started with `--no-block`, changed by the build or not (#6699) |
+| `started pai-setup-recover.service` | the switch's watch passed and the build is kept; recovery is enabled (#4863, "A part added over the air") |
+| `pai-setup-recover.service could not be started (…); it starts at the next boot` | that start failed: said only, the round stays switched |
+| `started <unit>, added by build N` | the watch passed and the build is kept; a long-running part of `pai.target` the switch added, enabled and inactive, was started with `--no-block` ("A part added over the air") |
+| `started <unit>, ended before build N, which changed it` | the watch passed and the build is kept; a long-running part of `pai.target` the lamp had, that the switch changed and that had ended cleanly (inactive, last run a success), was started with `--no-block` (#6699, "A part added over the air") |
+| `started pai-control.service, ended cleanly, and pai-control is always kept up` | a kept switch or an up-to-date round: pai-control was enabled and had ended cleanly; started with `--no-block`, changed by the build or not (#6699) |
 | `<unit> could not be started (…); it starts at the next boot` | that start failed: said only, the round stays switched |
-| `the parts build N added or changed start with lampos.target, which is not running` | the lamp is not set up (or stopped): the added parts, and the changed ones that had ended, are left for the target |
+| `the parts build N added or changed start with pai.target, which is not running` | the lamp is not set up (or stopped): the added parts, and the changed ones that had ended, are left for the target |
 | `the parts build N added or changed are not started: systemd cannot say how they are (…); they start at the next boot` | their states could not be read: none is started |
 | `build N kept; held: <unit> held, nothing moves: …` | the watch passed with a unit held as before the switch (#6113, step 9): the round ends `held` |
 | **Putting a build back** | |
@@ -1824,8 +1824,8 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 
 ### The second route's services in a round
 
-A round places `/etc/lampOS/voice/second.json` when the build's voice unit
-names it (`LAMP_VOICE_SECOND_CONFIG`), before any unit is written
+A round places `/etc/pai/voice/second.json` when the build's voice unit
+names it (`PAI_VOICE_SECOND_CONFIG`), before any unit is written
 (`Round::place_second`; #1940, the reviewer's P1 and the first builder at
 00:11, 20 Oct). It places it as install does, with install's own writer
 and records: 0600, from the round's own `install::SECOND`. A missing file,
@@ -1836,21 +1836,21 @@ kept. A round that cannot place it writes no unit and keeps the old one
 A round runs the updater a lamp already has (below), so a lamp whose
 updater predates this step gets the voice's new unit without the file. The
 voice covers that one transition itself: as it starts, with
-`LAMP_VOICE_ROUTE=second` at the product's path and no file there, it
+`PAI_VOICE_ROUTE=second` at the product's path and no file there, it
 places the same bytes (`second_config::place_product_if_missing`), and a
 later install takes them as its own.
 
-### The first update after setup (#6284, `LAMP_FIRST_UPDATE`)
+### The first update after setup (#6284, `PAI_FIRST_UPDATE`)
 
 On by this build's default on a product lamp (`first_update::PRODUCT_DEFAULT`,
 read as Hermes's switch is: lamp-update run from the product's unit, with
 `--apply on`): lamp-update's own unit is never carried by a round
 (`own_unit_line_tests`), so a switch in it would never reach a lamp in a
-home. `LAMP_FIRST_UPDATE=off` turns it off; another lamp needs `on`. The
-product units of setup and the voice set `LAMP_FIRST_UPDATE=on`, after runs
+home. `PAI_FIRST_UPDATE=off` turns it off; another lamp needs `on`. The
+product units of setup and the voice set `PAI_FIRST_UPDATE=on`, after runs
 on lamp-e82d on 11 Nov.
 
-1. With its done marker, setup writes `/var/lib/lampos-setup/first-update`,
+1. With its done marker, setup writes `/var/lib/pai-setup/first-update`,
    `{"at_unix_ms": <ms>}` (`pai_msgs::FIRST_UPDATE_FILE`). It is owed for
    20 minutes from `at_unix_ms` (`pai_msgs::FirstUpdate::owed`), and the
    voice holds the walk's beginning while it is there.
@@ -1878,13 +1878,13 @@ on lamp-e82d on 11 Nov.
    #6299).
    It runs inside setup's phone grace period, so setup is still active: a
    setup done whose new unit still skips once setup is done
-   (`ConditionPathExists=!/var/lib/lampos-setup/done`) is not restarted,
+   (`ConditionPathExists=!/var/lib/pai-setup/done`) is not restarted,
    forward or in a put-back, even when its unit differs between the lamp's
    build and the newest (`setup_lifecycle::first_update_leaves`; the
    ordinary exception needs this build's exact unit): `the first update
    after setup: setup is done; its phone grace period is not restarted`.
    On lamp-e82d on 12 Nov the restart stopped setup, its condition skipped
-   the start, and 12226 was put back as `lamp-setup.service stopped`.
+   the start, and 12226 was put back as `pai-setup.service stopped`.
 4. Any end of that round is kept in the records first, as every round of the
    file spent (`first-update-rounds`, `<at_unix_ms> 3`), so the file is owed
    no more whether or not it can be removed; then the file is removed: up to date, switched, refused,
@@ -1903,14 +1903,14 @@ on lamp-e82d on 11 Nov.
    minutes, its file removed`). One that can't be read is left as it is;
    no reader counts it as owed. A file that can't be removed is said once.
 7. A lamp in a home runs lamp-update in the 7071 image's sandbox
-   (`ProtectSystem=strict`, no `/var/lib/lampos-setup` among its
+   (`ProtectSystem=strict`, no `/var/lib/pai-setup` among its
    `ReadWritePaths`, and no round widens it), where its own removal fails
    (`Read-only file system`, lamp-dbda and lamp-e82d, #8874; a permission
    refused is taken the same way). The file is
    then removed by one transient unit of its own, as sysstat's kept files are
    (`systemd-run --wait --collect --quiet --property=ProtectSystem=strict
    --property=ReadWritePaths=/var/lib/lampos-setup
-   --property=NoNewPrivileges=yes /bin/rm -f -- /var/lib/lampos-setup/first-update`),
+   --property=NoNewPrivileges=yes /bin/rm -f -- /var/lib/pai-setup/first-update`),
    and the journal says `… its file removed` as above. A unit that fails is
    run once per file in each lamp-update run and said once (`… but its file
    cannot be removed: Read-only file system (os error 30); nor by a unit of
@@ -1918,7 +1918,7 @@ on lamp-e82d on 11 Nov.
    by its records (step 4), and the voice begins the walk on the round's end
    as `update/status` says it ([onboarding.md](onboarding.md), "Held for the
    first update").
-8. Before setup is done (no `/var/lib/lampos-setup/done`, with the switch
+8. Before setup is done (no `/var/lib/pai-setup/done`, with the switch
    on), a round that couldn't reach the channel is not kept as the last
    round's end: `update/status` stays as it was, so the app never shows
    "Couldn't check" for the round a new lamp runs at boot on its setup
@@ -1940,7 +1940,7 @@ With `LAMP_UPDATE_NOW=on` for `lamp-update` (on in the product: its
 environment, else the carried `/etc/lampOS/update.env`, as its own switches
 are read, "The update switch file"; off unless set either way),
 `serve` takes the owner's Update now: an `update/check` with `now`,
-vouched for by `lamp-cloud`'s mark (`/var/lib/lampos-cloud/update-now`, at
+vouched for by `pai-cloud`'s mark (`/var/lib/pai-cloud/update-now`, at
 most 5 s old, each once; `crate::update_now`). Between rounds it starts
 one, not held to the check's minute. During a round it is heard at each
 look of the quiet wait (step 7), where a plain check is dropped as before.
@@ -1951,7 +1951,7 @@ moment: once, before its switch, it gives the voice
 watched afresh, so a voice talking with someone can say it is updating and
 end its turn; then it switches, quiet or not, and is not asked quiet again
 at the voice's own boundary. A lamp asleep or muted is quiet at once. The
-setup walk still holds it (lamp-cloud refuses Update now during the walk),
+setup walk still holds it (pai-cloud refuses Update now during the walk),
 and so do the reset journal and the first 180 s after a boot.
 `update/status`'s `round` says `waiting` (`quiet`, `give_way`) and `asked`
 (`now`). Journal lines: `the owner asked to update now: the switch waits
@@ -1964,9 +1964,9 @@ now".
 
 The product owner's rule through the lead (26 Nov): the owner's **Auto
 update** switch, on by default. With `LAMP_UPDATE_AUTO` on (unset: on on a
-product lamp, `auto::PRODUCT_DEFAULT`, as `LAMP_FIRST_UPDATE` is, since
+product lamp, `auto::PRODUCT_DEFAULT`, as `PAI_FIRST_UPDATE` is, since
 lamp-update's own unit is never carried by a round; `off` turns it off),
-each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
+each round reads the owner's mark, `/etc/pai/setup/auto-update-off`
 (`pai_msgs::AUTO_UPDATE_OFF`), before its switch:
 
 - **No mark (on, the default, and after a reset):** the round waits for no
@@ -1974,14 +1974,14 @@ each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
   moment as Update now does (`update_now::GIVE_WAY_QUIET` 3 s, at most
   `GIVE_WAY_MOST` 10 s), then switches, quiet or not, and is not asked
   quiet again at the voice's own boundary. `update/status`'s `round` says
-  `asked` `auto`. With lamp-voice's `LAMP_UPDATE_AUTO_SAY=on` (off by
+  `asked` `auto`. With pai-voice's `LAMP_UPDATE_AUTO_SAY=on` (off by
   default, the product owner, 27 Nov: the team ships builds often, and a lamp
   telling each one bothers its owner; off, nothing is said, day or night,
   not even to someone who speaks during the round, and the first update after
   setup still says its line as before), by day the
   voice says "I'm updating now. I'll be back in a minute." once even with
   nobody near, and the ring breathes while the
-  build comes and swells once it is kept (`LAMP_RING_UPDATE`, on with this).
+  build comes and swells once it is kept (`PAI_RING_UPDATE`, on with this).
   Once the round has brought its build in (`last.outcome` `switched`, or
   `self-switched` with `running` at that build; a climb, which took only the
   updater, is not), by day the new build's voice says "I'm back. The update
@@ -1996,13 +1996,13 @@ each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
 - **The mark there (off):** the round fetches and checks as before but does
   not switch: it ends `not-quiet` with "Auto update is off: the new build
   waits for the owner's Update now", and its end's `sequence` is the build
-  that waits, which lamp-cloud gives as `update.status`'s `available`. The
+  that waits, which pai-cloud gives as `update.status`'s `available`. The
   owner's Update now (above) switches as before.
 
 The first update after setup, the setup walk's hold, a reset's hold and
 the first 180 s after a boot, and the watch with its put-back are as
 before, on or off. The mark is written and removed by setup's change helper
-for the app's `update.auto` (cloud.md), and lamp-cloud says it as
+for the app's `update.auto` (cloud.md), and pai-cloud says it as
 `update.status`'s `auto`. Journal lines: `Auto update is on: the switch
 waits for no quiet moment`, `Auto update: the voice gave way; switching`,
 `Auto update: no quiet in 10 s (…); switching anyway`. Tests:
@@ -2100,7 +2100,7 @@ build could carry it units or settings.
    `install`'s list, never this helper, and never changes
    `lamp-update.service`), the timer
    and `OnFailure=` find the condition unmet and systemd skips the start,
-   which is not a failure. lamp-health reads parts' reports on the bus, not
+   which is not a failure. pai-health reads parts' reports on the bus, not
    systemd's unit states, so a skipped or failed lamp-update-back is no part
    in error either way.
 
@@ -2131,7 +2131,7 @@ administrator changing recovery afterward. The `systemctl show` query uses
 1 MiB stdout limit. A failed, timed-out, invalid UTF-8 or oversized query
 defers self-update just as unavailable recovery
 does. It does not enable or start the recovery timer. With the switch on in
-`lamp-cloud`'s environment as well, a health report says lamp-update waits
+`pai-cloud`'s environment as well, a health report says lamp-update waits
 while the timer is not armed (`waits`, `cloud.md`, "Health and crash
 reports").
 
@@ -2454,20 +2454,20 @@ whose pinned file it has, as install placed it, with another SHA-256
 (`WaitsForModels`, "Off, or absent" below), so the switch must be on in
 the product's updater, and on the lamps, before the publish carries
 models (#5193 and #5203 first, then #5221).
-A model's path must be under `/opt/lampOS/`, neither the store nor in it, nor in a
+A model's path must be under `/opt/pai/`, neither the store nor in it, nor in a
 build's folder (a part with a 64-hex name) nor a `current` link itself, in
 plain parts.
 
 With the switch on (`LAMP_UPDATE_MODELS=on` in `lamp-update.service`'s environment, or the models switch file's, above):
 
 - **Two kinds of path.** A path with a `current` part
-  (`/opt/lampOS/voice/current/smart-turn-v3.2-gpu.onnx`) belongs in that
+  (`/opt/pai/voice/current/smart-turn-v3.2-gpu.onnx`) belongs in that
   part's folder beside its binary. It is one of the new folder's files, so
   the part's link (or its unit) switches it. A folder whose binary is the
   same but whose model changed gets a new folder, named by its list, model
-  lines included. Any other path (`/opt/lampOS/eyes/models/...`, the name's
-  `/opt/lampOS/name/models/`) becomes a relative link into the store,
-  `/opt/lampOS/models/<sha256>`. No part or unit changes for that: the eyes
+  lines included. Any other path (`/opt/pai/eyes/models/...`, the name's
+  `/opt/pai/name/models/`) becomes a relative link into the store,
+  `/opt/pai/models/<sha256>`. No part or unit changes for that: the eyes
   and the name open the same paths as before.
 - **Only what changed is fetched.** A model whose file is already there
   with its SHA-256 (in the old folder, or at its path) isn't fetched, and a
@@ -2505,7 +2505,7 @@ With the switch on (`LAMP_UPDATE_MODELS=on` in `lamp-update.service`'s environme
   any other part reads it at its next start.
 - **Prune.** A store entry stays while the build the lamp runs or the one
   before it names it (`state.json`'s `models` and `models_before`), or a
-  model path under `/opt/lampOS/` links to it now, so a `state.json` set
+  model path under `/opt/pai/` links to it now, so a `state.json` set
   aside as unreadable leaves no link pointing at nothing. The others go,
   and an empty store goes too.
 
@@ -2592,7 +2592,7 @@ carries, under `product`, each `lamp-<x>@.service`, `lamp-<x>.socket` and
 (`crate::companion`). A template belongs to the part its `ExecStart=` starts
 through that part's `current` link. A socket that accepts each connection
 belongs to its template's part. A timer belongs to the part of the service
-it starts. The keeper's template and socket start `/usr/local/bin/lamp-keeper`,
+it starts. The keeper's template and socket start `/usr/local/bin/pai-keeper`,
 and `lamp-update-back.timer` starts the fixed settings writer, so neither is
 carried. A socket that hands one listener to a running service is not
 carried either: systemd refuses to start such a socket again while its
@@ -2633,7 +2633,7 @@ updater of level 8 or lower reads such a build as too new for it, takes
 only the lamp-update it carries, and that one confirms itself and, in the
 same `serve`, runs the switch in its own order: on lamp-9adf a confirmed
 self ran its next round 2 s later. Without it, a lamp's own older updater
-ran the switch, restarting lamp-controls before the voice, and a lamp on a
+ran the switch, restarting pai-controls before the voice, and a lamp on a
 build from 28 Oct 17:16 to 29 Oct 09:59 (8237 to 8498: updater 8, from
 before the voice's own guard release `1c88f2dbd`) came back muted until a
 head tap. The ten customer lamps shipped on the stable of the day they
@@ -2664,7 +2664,7 @@ for at least level 8 (9 since second-P1, above), so an updater of level 7 climbs
   carries that the updater does not list, below). So the keeper's helper,
   which `install` leaves out until its lamp check, is not added either.
   The own keys' helper is added since #8367: its socket gets its
-  `lampos.target` link and is started with the round ("The other
+  `pai.target` link and is started with the round ("The other
   exception" below).
   A unit the lamp has as a link (a masked one) or anything but nothing is
   left as it is. Only `/etc/systemd/system` is looked in: a unit of the same
@@ -2685,7 +2685,7 @@ build's round, because a round is keyed on the build number and the lamp then
 said `up to date`. Now the build's signed list
 decides: a service carried under `product` that the running updater does not
 list is added in the same round, written, linked into its part and enabled
-into `lampos.target` as a listed one is, and started once the watch has
+into `pai.target` as a listed one is, and started once the watch has
 passed. It is held to the same rules: a managed updater, a lamp of the
 product's units, a unit the lamp lacks, the users it runs as, and a part the
 build's files carry. Beyond them, because no other check of this updater has
@@ -2708,13 +2708,13 @@ A round that switches on a managed updater also writes the exit note
 for each of Cloud's fixed services whose unit is on the lamp or written by
 the round and which has none, says `wrote …` for each, and reloads systemd
 with the units; a note already there is the lamp's and never rewritten,
-and a build put back removes the notes it wrote (#7135: before this, a unit a round added, such as `lamp-tasks.service`, had
+and a build put back removes the notes it wrote (#7135: before this, a unit a round added, such as `pai-tasks.service`, had
 none). A note that cannot be written is said (`… is not written: …; the
 round goes on`) and skipped, and the update goes on.
 
 A service of a part already installed here is added beside it, through the
 same link. A unit of lamp-update's own that starts through `update/current`
-(the region's, `lamp-region.service`, #6386) is added beside the folder
+(the region's, `pai-region.service`, #6386) is added beside the folder
 lamp-update's own unit starts from, and that link is left as it is: no round
 moves it. Before this, such a unit was refused (`update/current is there,
 and no unit of this lamp starts through it`), so a lamp that took the
@@ -2731,9 +2731,9 @@ is here or added with it. Each is enabled only if `install` enables it
 `[Install]` asks for (`WantedBy=` in `<target>.wants/`, `RequiredBy=` in
 `<target>.requires/`) are written beside it before the reload. The target may be a
 target, a service, a socket, a timer, a path or a device: the body's port one-shot
-(`lamp-body-port.service`, #8594), lamp-update's own as the region's is, is
+(`pai-body-port.service`, #8594), lamp-update's own as the region's is, is
 wanted by the servo port's `dev-ttyACM0.device`, so it runs each time the port
-appears and starts lamp-body again if it had given up. One already
+appears and starts pai-body again if it had given up. One already
 there (an old enable) is left as it is, and stays on the way back too. An
 `[Install]` with anything else (`Alias=`, `Also=`), or a template's, is
 refused. As `install` leaves it, an added unit is enabled for the lamp's
@@ -2741,7 +2741,7 @@ next start and not started inside the switch's watch. Some product units end at 
 have nothing to do (the waking face before setup, the
 Wi-Fi restore, recovery). Started and watched, one of those would read as
 stopped, and every build would be put back. The waking face would also
-start mid-day. One exception is recovery (`lamp-setup-recover.service`,
+start mid-day. One exception is recovery (`pai-setup-recover.service`,
 #4863): once a switching round's watch has passed and the build is kept,
 outside the watch, the round starts it once when it is enabled. A start that fails is
 said and the round stays switched; nothing it does can put a build back. Each of
@@ -2752,59 +2752,59 @@ gone"); a round still starts it only with the switch on.
 The other exception is a long-running part of the lamp
 (`crate::added::to_start`, `Round::start_added`). Without it, a part a round
 added stayed dead until the lamp's next reboot. A tester's lamp showed it
-with `lamp-services`: the app showed an account linked, and the link went
+with `pai-services`: the app showed an account linked, and the link went
 nowhere. So, at the same moment as recovery's start (the watch passed, the
 build kept, outside the watch), the round starts each unit it added that is:
 
 - a service, not a template, whose `Type=` is not `oneshot`, or a socket
   (#8367: the own keys' helper's, so the app's keys reach it before the next
   boot);
-- enabled into `lampos.target` (its `[Install]` says `WantedBy=lampos.target`
-  and the link `lampos.target.wants/<unit>` is there);
-- inactive, while `lampos.target` itself is active.
+- enabled into `pai.target` (its `[Install]` says `WantedBy=pai.target`
+  and the link `pai.target.wants/<unit>` is there);
+- inactive, while `pai.target` itself is active.
 
-`lamp-services.service` goes first, then the others in the switch's order.
+`pai-services.service` goes first, then the others in the switch's order.
 Each is started once with `systemctl start --no-block`, which returns once
 systemd has the job, and each start writes one journal line. A running part
 is never restarted. A failed part, a timer, a timed service, and a unit
 wanted only by another target (the waking face, the Wi-Fi restore,
 recovery, the eyes' camera socket by `sockets.target`) are left for the next start, as `install` leaves them. A lamp whose
-`lampos.target` is not running (not set up) starts none: the target starts
+`pai.target` is not running (not set up) starts none: the target starts
 them. A start that fails is said, and the round stays switched.
 
 The same start covers a part the lamp already had (#6699). A part has to be
 one the switch changed (its unit or its binary), meet the same three
 conditions above, and have **ended cleanly**: inactive, with its last run a
-success. On a test lamp on 12 Nov, lamp-control exited 0 under a build where its
-switch was off. The next three updates installed a lamp-control that stays
+success. On a test lamp on 12 Nov, pai-control exited 0 under a build where its
+switch was off. The next three updates installed a pai-control that stays
 up without the door (the no-door mode), but a round restarts only
-what runs, so lamp-control stayed dead and every skill's `do.task` failed
+what runs, so pai-control stayed dead and every skill's `do.task` failed
 until a manual restart. Now each such part is started once with the added
 ones. A failed part is still left, a part the build did not change is not
 this round's, and a part still off by its own switch exits again at once.
 
-lamp-control itself (`CONTROL_UNIT`) is started even when the build did not
-change it, whenever it ended cleanly and is enabled into `lampos.target`; it always
+pai-control itself (`CONTROL_UNIT`) is started even when the build did not
+change it, whenever it ended cleanly and is enabled into `pai.target`; it always
 serves the owner's side and a skill's runs. That covers lamps already stuck
 on an earlier build. This
 runs on an **up-to-date** round too, not only after a switch: the round that
 installs a build is run by the updater the lamp had, and the new updater
 (after its own switch, "lamp-update switching itself") first finds the lamp
-up to date. So a lamp whose old updater lacks this gets lamp-control started
+up to date. So a lamp whose old updater lacks this gets pai-control started
 by the new updater's first round, within one `--every-s`.
 
 A part whose own `Condition…=` skipped its last start (`ConditionResult=no`,
-such as lamp-control before the setup marker exists) is not started: the
+such as pai-control before the setup marker exists) is not started: the
 condition would skip it again, every round. A part stopped on purpose with
 `systemctl stop` also reads as ended cleanly, so a developer who stops
-lamp-control (with a switch on) sees it started again by the next round,
+pai-control (with a switch on) sees it started again by the next round,
 within `--every-s`. To keep it off, turn its switches off in a drop-in.
 
 All of it rides the switch's journal (`Switching::added`). A build put
 back, or a switch cut short and recovered at the next start, stops each
 added unit and removes its file, its links, an emptied `.wants` folder and
 the `current` link it made. A new part's folder goes when nothing names it,
-and then the folder of its builds (`/opt/lampOS/<part>/`) too, once empty.
+and then the folder of its builds (`/opt/pai/<part>/`) too, once empty.
 
 Not shown: any of it on a real systemd or a 7071 lamp. A lamp imaged with
 7071 lacks no product unit of today's `install` list, so the first build
@@ -2822,7 +2822,7 @@ the boot run of `lamp-update region` that removes sysstat's kept files
 RAM log disk until the next power cut, and the journal stayed short. Every
 round that applies (not a dry round, not one waiting for lamp-update's
 own switch, and not one that finds the update lock held or cannot take it) now runs the same `install::sysstat_kept_removed` after its
-build work, on an up-to-date round too: as with lamp-control above, the
+build work, on an up-to-date round too: as with pai-control above, the
 new updater's first round finds the lamp up to date, so the files go
 within one `--every-s` of the update. The round's sandbox cannot write
 `/var/log`, so it asks systemd for the same transient unit the boot run
@@ -2830,7 +2830,7 @@ does (`Systemd::systemd_run`, which runs only `systemd-run`). Each file is
 said by name and size once removed. A removal that fails is said once per
 updater run for each distinct error, never again each round. Once none is left the round finds
 nothing and runs nothing, so a round, install and the boot run never
-repeat one another. With `/etc/lampOS/sysstat-on`, nothing is removed.
+repeat one another. With `/etc/pai/sysstat-on`, nothing is removed.
 journald is never restarted or signalled. The tests use the round's fake
 systemd; not shown yet on a lamp.
 
@@ -2841,14 +2841,14 @@ A build can carry the product's settings and tmpfiles (`apply.rs`,
 #1680): a `settings` list in the signed manifest, each entry `path`,
 `text` (inline), `sha256` and `mode` (`0644` or `0600`), or `path` and
 `removed: true`. `lamp-update manifest --settings on` writes install's own
-(`install::SETTINGS` and `lampos.conf`, `install::product_settings`), but
-for the product skills' files under `/var/lib/lampOS/skills/`: those are
+(`install::SETTINGS` and `pai.conf`, `install::product_settings`), but
+for the product skills' files under `/var/lib/pai/skills/`: those are
 `lamp-product-skills`', placed by the round and judged by the skills
 guard, so one file never has two writers at the switch. The one setting
 there is the Skills Store's public key (#3692):
 `deploy/product/settings/var/lib/lampOS/skills/store-key.pub`
 (`install::STORE_KEY_SOURCE`), when the repository has it, is carried as
-`/var/lib/lampOS/skills/store-key.pub` (`install::STORE_KEY_SETTING`),
+`/var/lib/pai/skills/store-key.pub` (`install::STORE_KEY_SETTING`),
 0644, beside the skills and never in a skill's folder. With settings, `lamp-update manifest`
 refuses a file that isn't one or two keys, one a line, as a lamp reads it
 (`manifest::read_public_keys`). The repository holds the Store's
@@ -2863,8 +2863,8 @@ lamp's key as it is.
 The path is one build 7071's fixed settings writer already takes, so a
 lamp still on that `lamp-update-back` gets it in a round
 (`publish::tests::the_stores_key_is_carried_only_when_the_repository_has_it`
-pins the five places as 7071 has them). lamp-skills reads it before the
-factory's `/etc/lampOS/skills/store-key.pub` ([skills.md](skills.md), "From
+pins the five places as 7071 has them). pai-skills reads it before the
+factory's `/etc/pai/skills/store-key.pub` ([skills.md](skills.md), "From
 the Skills Store"), and the build's key wins (`package.rs`). So a test lamp
 given the test environment's key with `--store-key` trusts only the
 production key after any round on the channel, because every round writes the
@@ -2873,11 +2873,11 @@ file again. A test-environment Store check needs a lamp off the channel. Setting
 the reset plan described below and therefore raises the floor to 5
 (`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 16; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
 A manifest without settings doesn't write the field. A path must be
-`/etc/lampOS/records.json`, `/etc/tmpfiles.d/lampos.conf`,
-`/etc/lampOS/skills/store.env` (from updater 10), `/etc/lampOS/models.env`
+`/etc/pai/records.json`, `/etc/tmpfiles.d/pai.conf`,
+`/etc/pai/skills/store.env` (from updater 10), `/etc/lampOS/models.env`
 (from updater 11), or a file in
-plain parts under `/etc/lampOS/expression/`, `/etc/lampOS/controls/` or
-`/var/lib/lampOS/skills/`; any other refuses the build. So a build never
+plain parts under `/etc/pai/expression/`, `/etc/pai/controls/` or
+`/var/lib/pai/skills/`; any other refuses the build. So a build never
 writes a secret key, the voice's service, the zone, setup's answers,
 `body/lamp.env`, `person/name`, the update key or the factory's Store key:
 those are setup's, the person's or the lamp's. The only key a build may
@@ -2894,23 +2894,23 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   lamp's own: kept and said (`kept PATH: this lamp's own`). One the lamp
   removed after it was recorded stays removed. A `removed` setting goes
   only where the file is still the build's before. Install records the
-  `lampos.conf` it writes; on a lamp installed before that, a
-  `lampos.conf` with no record that is one install ever shipped
+  `pai.conf` it writes; on a lamp installed before that, a
+  `pai.conf` with no record that is one install ever shipped
   (`apply::TMPFILES_SHIPPED`) is the build's before, and any other is the
   lamp's own. The round looks at this at step 4. A build whose only change is its settings is switched too.
-- **The Store's switch file.** `/etc/lampOS/skills/store.env`
+- **The Store's switch file.** `/etc/pai/skills/store.env`
   (`manifest::STORE_ENV`) is install's, recorded as the other settings are,
   and from updater 10 a build carries it too (`install::product_settings`),
   so a lamp installed before a build turned the Store on gets the build's:
   written while the lamp's copy is the one install wrote, kept and said
-  when it was changed on the lamp. lamp-cloud names it in
-  `EnvironmentFile=`, so a round that writes it restarts lamp-cloud. A
+  when it was changed on the lamp. pai-cloud names it in
+  `EnvironmentFile=`, so a round that writes it restarts pai-cloud. A
   build carrying it asks for updater 10 (`manifest::STORE_ENV_UPDATER`):
   an older updater refuses its path, and so does an older
   `lamp-update-back`, for the whole manifest. So a round that applies and
   would write settings from such a build, while this lamp's settings writer is not the
   lamp-update that runs (its refresh, below, failed or was put back),
-  waits and says so: `build N carries /etc/lampOS/skills/store.env, and
+  waits and says so: `build N carries /etc/pai/skills/store.env, and
   this lamp's settings writer is older than this lamp-update: waiting for
   it to be refreshed`. When the writer put back is this lamp-update, put
   back for good after its own `back` failed ("Proved, or put back",
@@ -2934,7 +2934,7 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   (`manifest::UPDATE_ENV`, `deploy/product/settings/update.env`,
   `install::UPDATE_SETTING`) is carried by every build with settings from
   updater 12 (`manifest::UPDATE_ENV_UPDATER`, #6607):
-  `LAMP_SKILL_DEFAULT_AGENT=on` (the one run
+  `PAI_SKILL_DEFAULT_AGENT=on` (the one run
   path, #6685) and
   `LAMP_UPDATE_NOW=on` (the owner's Update now, #7517, on any lamp),
   `LAMP_HERMES_GATEWAY=on` and
@@ -2946,7 +2946,7 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   home. lamp-update reads each switch at its start
   (`switches::update_switches`): set in its environment, `on` exactly (`tap`
   for the two tap switches), and that always wins; not set there at all, this file, by the models switch
-  file's rule (`LAMP_SKILL_DEFAULT_AGENT` from the
+  file's rule (`PAI_SKILL_DEFAULT_AGENT` from the
   file only on a product lamp); a
   missing or garbled file is off. The product file sets
   `LAMP_HERMES_GATEWAY=on`. This controls both Hermes and OpenClaw
@@ -2969,7 +2969,7 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   from `state.json` and never writes it. It writes `apply/back.json` (each
   file's bytes and mode as they were, or absent, and its record) and syncs
   it before the first write, writes each file whole, then runs
-  `systemd-tmpfiles --create /etc/tmpfiles.d/lampos.conf` if that file
+  `systemd-tmpfiles --create /etc/tmpfiles.d/pai.conf` if that file
   changed and is there, then writes `apply/done.json` (the records the state takes). The
   round checks the receipt's operation and build sequence against the values
   it actually asked for, before changing any setting record in `state.json`.
@@ -2982,15 +2982,15 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   into `state.json` and removes the request. Its unit:
   `ProtectSystem=strict`, writable only `/etc` (for the image's
   `/etc/asound.conf`, replaced by a rename beside it; what is written
-  there is only what the path rules allow), `/var/lib/lampOS`, the records,
+  there is only what the path rules allow), `/var/lib/pai`, the records,
   `/run` (for the tmpfiles) and `/usr/local/libexec`, the update key
   read-only, no network.
 - **Head pins follow their readers (#2948).** When the signed settings carry
-  `/etc/lampOS/controls/controls-pins.json` and Controls actually reads that
+  `/etc/pai/controls/controls-pins.json` and Controls actually reads that
   path, build-owned pins keep
   `legacy_head: true` with old Voice and Expression units. Only the complete
-  new bundle (Voice `LAMP_HEAD_TOUCH=on` and `--controls-mute`, Expression
-  `--head-touch`, and Body `LAMP_HEAD_TOUCH=on`) gets false. Controls,
+  new bundle (Voice `PAI_HEAD_TOUCH=on` and `--controls-mute`, Expression
+  `--head-touch`, and Body `PAI_HEAD_TOUCH=on`) gets false. Controls,
   Expression and Voice's head reader
   must use the same effective bus root (explicit flag, then `LAMP_BUS_ROOT`,
   then the default). Voice's enabled privacy reader must share that root too.
@@ -3007,29 +3007,29 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
   incompatible custom file, partial pair, or nonliteral/local override of
   the mode refuses the round rather than guessing. Harmless exit-note
   drop-ins do not block it, nor does the factory's acceleration drop-in
-  (#7946): a `lamp-body.service.d/*.conf` holding exactly an `ExecStart=`
+  (#7946): a `pai-body.service.d/*.conf` holding exactly an `ExecStart=`
   reset and the installed unit's own command, word for word but for the
   number after `--servo-acceleration` (`head_touch::acceleration_only`).
   The bench wrote it (`zz-acceleration-50.conf`) for servos whose EEPROM caps
-  acceleration at 50. A round that changes lamp-body moves it aside after
+  acceleration at 50. A round that changes pai-body moves it aside after
   its journal is saved: copied into the records' `aside/` folder (never
   deleted), then taken from its place, one journal line each, so the
-  build's own unit runs (its lamp-body takes each servo's cap itself,
+  build's own unit runs (its pai-body takes each servo's cap itself,
   docs/body.md). A build put back, or a round cut short, puts it back where
   it was (`Journal::aside`). Any other change in such a file is refused as
   before. Nor does the HAT v2 factory kit's privacy drop-in (#9865): a
-  `lamp-controls.service.d/*.conf` under `/etc` holding exactly the kit's
+  `pai-controls.service.d/*.conf` under `/etc` holding exactly the kit's
   `[Unit]` (`Wants=` and `After=lamp-dev-privacy.service`), its two
   `ExecStartPre=` copies of the v2 controls files, an `ExecStart=` reset and
   the installed unit's own command word for word with `--privacy-from
   /run/lamp-dev/privacy` after it (`head_touch::hatv2_dev_privacy`); a build
-  that carries lamp-controls must run that same command. The kit's
+  that carries pai-controls must run that same command. The kit's
   `hatv2-setup.sh` wrote it (`zz-hatv2-dev.conf`) on each v2 lamp it set up
-  on a build before lamp-controls took v2's privacy section (#9964), where
+  on a build before pai-controls took v2's privacy section (#9964), where
   the slide reads backwards; an updater at 14 or below refused it every
   round, so those lamps never updated. Unlike the acceleration drop-in it is
   kept where it is, never moved aside: the lamp reads its slide through it
-  until a build moves it to lamp-controls' own v2 reading. Any other change
+  until a build moves it to pai-controls' own v2 reading. Any other change
   in such a file is refused as before. Controls' effective `--pins` path selects the
   file checked: build-local/custom active pins are kept byte-for-byte and
   checked against their readers, while an unused product pins file follows
@@ -3115,15 +3115,15 @@ build's is not written`.
 
 | File | Who writes it | Rule in a round |
 |---|---|---|
-| `/etc/lampOS/expression/expression.json` | install and a build's settings only; no part or the app writes it | **Replace** while it is still the one install or a build wrote (its record in `state.json`'s `settings`); changed on the lamp, **kept and said** |
-| `/etc/lampOS/records.json` | install and a build's settings only | **Replace**, or kept and said, as `expression.json` |
-| `/etc/lampOS/controls/controls-pins.json` | install, the factory step (`discover-head`: `head_pads`, `head_rest`), a V1 move (lamp-keeper's `provision/`), and install's `own_pins_follow_build` | **Replace** while it is install's or a build's; the lamp's own is **merged by key** (below) |
-| `/etc/lampOS/controls/controls.json` | install, a V1 move, and install's `own_pins_follow_build` (its `head_pads` names) | as `controls-pins.json` |
-| `/etc/tmpfiles.d/lampos.conf` | install and a build's settings | **Replace**, or kept and said (`apply::TMPFILES_SHIPPED` counts as install's) |
-| `/etc/lampOS/skills/store.env` | install and a build's settings; a change on the lamp is the lamp's | **Replace**, or kept and said |
-| `store.conf` (`lamp-skills-manage@.service.d/`) | install only | **Install's alone**: not a path a build may write (`manifest::is_setting_path`), so a round leaves it; a change to it needs `lamp-update install` |
-| `/etc/lampOS/setup/serve.json` | `install --setup on` and setup | **Setup's**: never a build's setting; a round leaves it |
-| product skills' files (`/var/lib/lampOS/skills/`) | not settings files | the folder install copies whole is placed by the round from `lamp-product-skills` ("The product's skills", above): a core skill's files put back, one turned on kept on |
+| `/etc/pai/expression/expression.json` | install and a build's settings only; no part or the app writes it | **Replace** while it is still the one install or a build wrote (its record in `state.json`'s `settings`); changed on the lamp, **kept and said** |
+| `/etc/pai/records.json` | install and a build's settings only | **Replace**, or kept and said, as `expression.json` |
+| `/etc/pai/controls/controls-pins.json` | install, the factory step (`discover-head`: `head_pads`, `head_rest`), a V1 move (pai-keeper's `provision/`), and install's `own_pins_follow_build` | **Replace** while it is install's or a build's; the lamp's own is **merged by key** (below) |
+| `/etc/pai/controls/controls.json` | install, a V1 move, and install's `own_pins_follow_build` (its `head_pads` names) | as `controls-pins.json` |
+| `/etc/tmpfiles.d/pai.conf` | install and a build's settings | **Replace**, or kept and said (`apply::TMPFILES_SHIPPED` counts as install's) |
+| `/etc/pai/skills/store.env` | install and a build's settings; a change on the lamp is the lamp's | **Replace**, or kept and said |
+| `store.conf` (`pai-skills-manage@.service.d/`) | install only | **Install's alone**: not a path a build may write (`manifest::is_setting_path`), so a round leaves it; a change to it needs `lamp-update install` |
+| `/etc/pai/setup/serve.json` | `install --setup on` and setup | **Setup's**: never a build's setting; a round leaves it |
+| product skills' files (`/var/lib/pai/skills/`) | not settings files | the folder install copies whole is placed by the round from `lamp-product-skills` ("The product's skills", above): a core skill's files put back, one turned on kept on |
 
 **Merged by key** (`apply::MERGED`, `apply::merge_own`): where Controls'
 file is the lamp's own and both it and the build's are JSON objects, a
@@ -3160,7 +3160,7 @@ Tests (`crates/update/tests/round/install_settings.rs`):
 
 ### Setup's reset plan (#806)
 
-The reset plan, `/etc/lampOS/setup/reset-plan.json`, is what the 5 s reset
+The reset plan, `/etc/pai/setup/reset-plan.json`, is what the 5 s reset
 wipes. It is the product's and never the person's: an old plan makes the
 reset wipe less than the build's stores, so a person's own keys or display
 name would survive a reset. Found on lamp-06c1 on 21 Oct: its plan was the
@@ -3181,7 +3181,7 @@ by install as "this lamp's own" and never carried by a round.
   changed on the lamp. It is never kept as the lamp's own. The build's
   already there is only recorded. A lamp with no plan gets none: on a lamp
   set up by hand (lamp-4ace), with setup's marker, a plan would start
-  `lamp-setup-reset.service` and arm the 5 s reset.
+  `pai-setup-reset.service` and arm the 5 s reset.
 - **Backed up.** Before the first write, the old plan is copied whole into
   the records as `reset-plan.json.before-<build>` (`-<ms>` after it if one
   of another plan has that name), 0600, unless it is the plan recorded
@@ -3191,11 +3191,11 @@ by install as "this lamp's own" and never carried by a round.
   one no build shipped. `back.json` holds it as every setting, so a build
   put back puts the old plan back byte for byte.
 - **Nothing restarted.** No part is restarted for it: the reset's watcher
-  hands each reset to `lamp-setup reset-now --plan`, which reads the file
+  hands each reset to `pai-setup reset-now --plan`, which reads the file
   again.
 - **An older lamp-update-back** (installed before this) writes the rest of
   the build's settings and not the plan; the round goes on and says
-  `/etc/lampOS/setup/reset-plan.json was not written: this lamp's
+  `/etc/pai/setup/reset-plan.json was not written: this lamp's
   lamp-update-back is older than it, so install again`.
 - **Install** does the same at every run (`install::reset_plan`): with
   `--setup on` it writes the plan where there is none; with or without it,
@@ -3219,15 +3219,15 @@ path it doesn't know, and ignores a field it doesn't know.
   setting and an image file, writes nothing): `/etc/asound.conf`,
   ramlog's `/etc/default/orangepi-ramlog` (#2602; the base image's own
   file is listed as shipped too, so it is replaced, and a lamp's own
-  `SIZE` is kept), `lamp-cmedia-speaker.service`, `respeaker-lite-softvol.service`,
-  logrotate's `zz-lamp-ramlog.conf` and its `lamp-ramlog-postrotate`,
-  ramlog's `zz-lamp-journal-keep.conf` and its `lamp-journal-keep` (#2602:
+  `SIZE` is kept), `pai-cmedia-speaker.service`, `respeaker-lite-softvol.service`,
+  logrotate's `zz-lamp-ramlog.conf` and its `pai-ramlog-postrotate`,
+  ramlog's `zz-lamp-journal-keep.conf` and its `pai-journal-keep` (#2602:
   the last 2 boots' journal on the eMMC; a daemon-reload, so the next
   shutdown keeps, and the boot after links; since #5144 it also wants
-  `lamp-journal-setup.timer`), `lamp-journal-setup.service` and
-  `lamp-journal-setup.timer` (#5144: a first-time setup's journal on the
+  `pai-journal-setup.timer`), `pai-journal-setup.service` and
+  `pai-journal-setup.timer` (#5144: a first-time setup's journal on the
   eMMC; started at the next boot, install.md), the voice's
-  `lamp-voice.service.d/lamp-fault-keep.conf` (#8713: a fault's last lines
+  `pai-voice.service.d/pai-fault-keep.conf` (#8713: a fault's last lines
   on the eMMC; a daemon-reload, so the voice's next stop runs it, no
   restart), journald's `zz-lamp-journal.conf`, and the udev rules `90-respeaker-lite`,
   `91-pulseaudio-hal-ignore` and `99-lamp-device`. Never V1's HAL
@@ -3235,7 +3235,7 @@ path it doesn't know, and ignores a field it doesn't know.
   never the radio scripts (`device-ap-mode`/`device-sta-mode` are written
   by `build-orangepi.sh`, not files in the tree), and never a drop-in a
   lamp or a person made, such as lamp-4ace's
-  `lamp-cmedia-speaker.service.d/30-local-gain.conf`.
+  `pai-cmedia-speaker.service.d/30-local-gain.conf`.
 - **Variants.** `lamp-update manifest --image robots/lamp` writes each
   variant merged as `apply-overrides.py` merges it: the variant's own file
   where it has one, else the standard one. On the lamp, the variant is
@@ -3256,7 +3256,7 @@ path it doesn't know, and ignores a field it doesn't know.
   apply with nothing written. After the writes: `systemctl daemon-reload`
   for a unit or a unit's drop-in, `udevadm control --reload` for a rule
   (no trigger: a rule is used at the next plug or boot), and
-  `lamp-cmedia-speaker.service` started once when it changed (a failure
+  `pai-cmedia-speaker.service` started once when it changed (a failure
   there is said: a lamp without the C-Media card). A put-back restores each
   file byte for byte and runs the same reloads.
 - **journald is never restarted** or signalled by an update (the first
@@ -3278,7 +3278,7 @@ path it doesn't know, and ignores a field it doesn't know.
   install again`), and the rest of the build goes on. A part restarted
   only for a file not written (the voice for `asound.conf`) isn't
   restarted.
-- **check-units.** The image's units (`lamp-cmedia-speaker.service`,
+- **check-units.** The image's units (`pai-cmedia-speaker.service`,
   `respeaker-lite-softvol.service`) are "the image's", not "not in the
   product". With `--image robots/lamp [--variant NAME]` each is compared
   with that variant's, and a difference fails the check.
@@ -3295,8 +3295,8 @@ read is said, and the rest of the build goes on without the image's files.
 the journal's size and the clean-shutdown keep from a round, without the
 whole image: `manifest::JOURNAL_FILES`, today journald's
 `zz-lamp-journal.conf`, ramlog's `zz-lamp-journal-keep.conf`,
-`/usr/local/libexec/lamp-journal-keep` and the voice's fault keep
-`lamp-fault-keep.conf` (#8713), each one of `IMAGE_FILES`. When a
+`/usr/local/libexec/pai-journal-keep` and the voice's fault keep
+`pai-fault-keep.conf` (#8713), each one of `IMAGE_FILES`. When a
 build carries any of them and the switch is off, the round asks
 `lamp-update-apply` for them alone (`image_journal` in `request.json`,
 `image` off), and the writer takes the build's image files that are in that
@@ -3319,7 +3319,7 @@ On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
   after 45 s of quiet and a 60 s watch); a unit the build carries carried,
   with the build written in; a bad signature and a bad checksum refused
   with nothing installed and systemd not asked; a part that dies put back
-  (the units and `/opt/lampOS` byte for byte as before, the new folders
+  (the units and `/opt/pai` byte for byte as before, the new folders
   removed) and its build not tried again; a part in error in the lamp's
   health put back after its minute; no network: nothing changes and it
   says so; the voice not switched while someone speaks every 30 s, then
@@ -3366,7 +3366,7 @@ On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
   `LAMP_UPDATE_APPLY` on unless said): a setting still the build's is
   written at the switch, before any part restarts, and only the part whose
   unit reads it is restarted; one the lamp changed or removed is kept; the
-  tmpfiles are created once when `lampos.conf` changed; a part not well,
+  tmpfiles are created once when `pai.conf` changed; a part not well,
   and a switch cut short after the apply, put each file back byte for byte
   with its mode and its record; one changed again since is kept; another
   build's `back.json` is never used; an envelope signed with another key,
@@ -3374,7 +3374,7 @@ On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
   the build back with nothing written, its journal cleared and the build
   refused; with the switch off nothing is written and that is said. With
   the put-back left out, the two put-back tests of `tests/round.rs` fail.
-  From the review of #1913: a product lamp whose `lampos.conf` install wrote
+  From the review of #1913: a product lamp whose `pai.conf` install wrote
   without a record takes the build's, and an unrecorded one of its own is
   kept; install records it; a put-back asked again after being cut short
   puts every record back; the tmpfiles are created only when they are
@@ -3626,12 +3626,12 @@ memory's protocol and the tool calls between crates.
   adds is skipped by the build before, and it goes on as it did.
 - **A new reader refused by an old server acts safely and says so.** It
   does not guess and does not act on half an answer. #3127 is the example:
-  an older lamp-memory refuses `observations`, so the voice removes nothing
+  an older pai-memory refuses `observations`, so the voice removes nothing
   and tells the person it couldn't forget.
 
 Why the window can't be zero:
 
-- **Signed together.** lamp-voice and lamp-memory are both `core`
+- **Signed together.** pai-voice and pai-memory are both `core`
   (`deploy/package-binaries.json:4-5`), and one envelope covers the whole
   manifest (`lampos-publish.py`'s `prepare` signs `manifest.json` into it).
   Publication is on: main's push runs `lampos-arm64.yml`'s "sign and
@@ -3654,10 +3654,10 @@ Why the window can't be zero:
 
 The app's Check for update (#4153) is one such change. An older
 lamp-update never subscribes to `update/check`, so it ignores it and its
-rounds go on every `--every-s`. A newer lamp-cloud beside it sees that
+rounds go on every `--every-s`. A newer pai-cloud beside it sees that
 nobody reads the topic (no subscriber took the message) and refuses with
 `lamp-update is not listening for a check`, so the app is never told a round
-started when none will. An older lamp-cloud never says a check, and a newer
+started when none will. An older pai-cloud never says a check, and a newer
 lamp-update waits as before. Even when one is taken, the app follows the
 round on `update.status`, not on the check's reply.
 
@@ -3671,7 +3671,7 @@ handshake or an atomic protocol cutover.
 
 An update can be put back, by a round, by `install` or by hand, after a
 newer build has already written its data. On 18 Oct a PR check wrote
-`told` into lamp-tasks' store, and the installed build refused it at
+`told` into pai-tasks' store, and the installed build refused it at
 start (#1505). The rule since (#1505, the first builder at 14:02, 18 Oct):
 **each part's store reads one release forward, and what can't be read is
 set aside, never dropped.** An extra field or a new value written by the
@@ -3685,27 +3685,27 @@ V5", 21 Oct): each store as its day's build wrote it is kept as a
 fixture, and every later build's tests read it, as a restart in the same
 boot and after a reboot. A shape change adds the new day's file and keeps
 the old ones. Kept so far, each in its crate's `tests/fixtures/stores/`:
-lamp-tasks (the state and the database around it, as SQL); lamp-schedule
+pai-tasks (the state and the database around it, as SQL); pai-schedule
 (its reminders and timers, the same two, and the voice's delivery ledger,
 which Schedule's code keeps in a store of its own); memory across days (its database,
 as SQL); the eyes (their known people); lamp-update (its own state and
 journal); the voice (its thread file, which outlives a restart in
-`/run/lampos-voice`); and lamp-cloud's reports (setup's answer, the person's
+`/run/pai-voice`); and pai-cloud's reports (setup's answer, the person's
 own choice, the queue and the exit note a crash came from, and the login a
 ping rotated, `rotated.json`); the controls (`controls.json`, the product's
 pins file, read with `--touch`, and the pins file prepare gives a lamp moved
-from V1, read without it); the skills turned off (`off`, read by lamp-skills at
-a start and by lamp-cloud for the app); lamp-records (a voice session
+from V1, read without it); the skills turned off (`off`, read by pai-skills at
+a start and by pai-cloud for the app); pai-records (a voice session
 folder, taken as a session with nothing refused); and the body (#5759): the
-lamp's own poses, `/etc/lampOS/body/lamp.env`, in each shape its writers give
+lamp's own poses, `/etc/pai/body/lamp.env`, in each shape its writers give
 and as lamp-06c1 and lamp-fc4b hold it, started from the product unit and read
 by the let-go, the generic package's seated `measured.env` started from its
 own unit, and the first stand's record, read so a lamp that stood never asks
 again. Not kept, and why: setup's reset plan is a build's own setting, and
 install keeps every SHA-256 it has had (`install::RESET_PLAN`);
-lamp-policy's `--log-dir` is written and never read back; the output caps
-are on in the product (`LAMP_OUTPUT_CAPS` in the `lamp-actions`,
-`lamp-skills` and `lamp-voice` units), and their fixture is still owed. The other parts follow,
+pai-policy's `--log-dir` is written and never read back; the output caps
+are on in the product (`PAI_OUTPUT_CAPS` in the `pai-actions`,
+`pai-skills` and `pai-voice` units), and their fixture is still owed. The other parts follow,
 by harm.
 
 **Published Controls single-implementation replay check** (#2809): the
@@ -3773,75 +3773,75 @@ the file is never read back.
 
 | Part | Store, path | Format | Version | Field | Variant | At start, on a record it can't read |
 |---|---|---|---|---|---|---|
-| controls | `/etc/lampOS/controls/controls.json`, `controls-pins.json` (update's settings write them, `install.rs:339`) | JSON | none | **read**, named once by path (`controls/src/forward.rs`, #1680). A key-like field, or one about privacy (`privacy`, `slide`, `mute`) or the reset (`reset`), is refused by name, whatever its value; the `privacy` section stays strict. The legacy reader's own pins file, kept beside its binary, stays strict at its top | refused: a bad known value (a new `pull`, a strip `mode`) | starts, with one journal line naming the fields. A file that doesn't parse, a bad known value, or an unknown privacy, reset or key field still refuses to start, told by serde's category, line and column only. Apply also restores the files with the build on going back (`update/src/apply.rs:14-20`); a person's own edit is kept and not restored |
-| body | poses `lamp-body-measure` writes once, `/etc/lampOS/body/lamp.env` (`BODY_POSES`, passed as arguments) | env | none | **refused, on purpose: a safety rule, not an oversight.** An option from `BODY_POSES` this build does not read stops the body, and the journal names it and says the body stays still until the lamp is updated (`lamp-body.rs` `parse_with`) | an unknown on/off value refused | **refuses to start** (`StartLimitBurst=3`). The one store where "never stop the part" gives way to "never move unsure": a pose option a newer measure adds may be a bound the arm needs, as `--pitch-window` once was, and a rolled-back body that dropped it would move outside it (the first builder on #2071, 20 Oct 06:28). Tests: `lamp-body.rs` `a_newer_poses_files_option_still_stops_the_body`, `every_option_the_usage_names_is_known` |
+| controls | `/etc/pai/controls/controls.json`, `controls-pins.json` (update's settings write them, `install.rs:339`) | JSON | none | **read**, named once by path (`controls/src/forward.rs`, #1680). A key-like field, or one about privacy (`privacy`, `slide`, `mute`) or the reset (`reset`), is refused by name, whatever its value; the `privacy` section stays strict. The legacy reader's own pins file, kept beside its binary, stays strict at its top | refused: a bad known value (a new `pull`, a strip `mode`) | starts, with one journal line naming the fields. A file that doesn't parse, a bad known value, or an unknown privacy, reset or key field still refuses to start, told by serde's category, line and column only. Apply also restores the files with the build on going back (`update/src/apply.rs:14-20`); a person's own edit is kept and not restored |
+| body | poses `pai-body-measure` writes once, `/etc/pai/body/lamp.env` (`BODY_POSES`, passed as arguments) | env | none | **refused, on purpose: a safety rule, not an oversight.** An option from `BODY_POSES` this build does not read stops the body, and the journal names it and says the body stays still until the lamp is updated (`pai-body.rs` `parse_with`) | an unknown on/off value refused | **refuses to start** (`StartLimitBurst=3`). The one store where "never stop the part" gives way to "never move unsure": a pose option a newer measure adds may be a bound the arm needs, as `--pitch-window` once was, and a rolled-back body that dropped it would move outside it (the first builder on #2071, 20 Oct 06:28). Tests: `pai-body.rs` `a_newer_poses_files_option_still_stops_the_body`, `every_option_the_usage_names_is_known` |
 
 ### Medium
 
 | Part | Store, path | Format | Version | Field | Variant | At start, on a record it can't read |
 |---|---|---|---|---|---|---|
 | tasks, schedule | the newer build's optional fields | JSON | — | read and dropped | — | tasks rewrites its state as it opens, so they go at once; schedule at its next save (`schedule/src/engine.rs:409`). As designed in #1505, but the data is lost on a roll forward |
-| schedule (run by the voice) | reminder delivery ledger, `/var/lib/lampOS/voice/schedule-delivery/schedule.sqlite3` | SQLite + JSON | `user_version` 1; `schema` 1, higher **set aside** (`schedule/src/delivery.rs:562-605`) | top level read (`delivery.rs:397`); nested types refused (`delivery.rs:45-185`) | refused (`delivery.rs:128,164`) | a nested field or a new value without a bump, or a higher `user_version`: the reminder child exits, the voice logs "Schedule consumer failed" and runs on (`voice/src/reminders.rs:319-326`). Reminders stay unsaid on every restart; the data is kept |
-| memory | old journal and kept files, imported once, `/var/lib/lampos-memory/<person>/journal-*.jsonl`, `kept.jsonl` | JSONL | none | read, dropped (`Exchange`, `Kept` take no `deny_unknown_fields`) | — | a line that doesn't read is only counted, then the file is deleted (`days.rs:228-295`, `308-324`): **dropped**. Not changed by #1680: an older build's files, not a newer one's, and a line that doesn't read is a cut or broken one; keeping it would keep a journal past `keep_days` and past a forget |
+| schedule (run by the voice) | reminder delivery ledger, `/var/lib/pai/voice/schedule-delivery/schedule.sqlite3` | SQLite + JSON | `user_version` 1; `schema` 1, higher **set aside** (`schedule/src/delivery.rs:562-605`) | top level read (`delivery.rs:397`); nested types refused (`delivery.rs:45-185`) | refused (`delivery.rs:128,164`) | a nested field or a new value without a bump, or a higher `user_version`: the reminder child exits, the voice logs "Schedule consumer failed" and runs on (`voice/src/reminders.rs:319-326`). Reminders stay unsaid on every restart; the data is kept |
+| memory | old journal and kept files, imported once, `/var/lib/pai-memory/<person>/journal-*.jsonl`, `kept.jsonl` | JSONL | none | read, dropped (`Exchange`, `Kept` take no `deny_unknown_fields`) | — | a line that doesn't read is only counted, then the file is deleted (`days.rs:228-295`, `308-324`): **dropped**. Not changed by #1680: an older build's files, not a newer one's, and a line that doesn't read is a cut or broken one; keeping it would keep a journal past `keep_days` and past a forget |
 | memory | a tidy job's input and result (`jobs` table) | JSON in TEXT | none | refused (`tidy.rs:52-93`; `#[should_panic]` test `tidy.rs:395`) | refused (`Category`, `tidy.rs:44`) | not at start: that tidy fails "stored tidy input is invalid" (`days.rs:976`, `1127`, `1147`). The job clears a day after it was prepared, as every job does: `maintain` runs at start and before every request (`days.rs:344-347`, `days_protocol.rs:245`); until then it counts toward the 8 pending (`MAX_PENDING`) |
-| eyes | forgets waiting, `/var/lib/lampos-eyes/set-aside/forgets-pending` | JSON | none | read | n/a | set aside as `forgets-pending.unreadable-<unix s>` with a line, never counted as records, and forgetting goes on; merged back at a start once it can be read (`who.rs` `pending`, #1680) |
-| skills | skills the person turned off, `/var/lib/lampos-skills-state/off` (cloud reads it too, `cloud/src/skills.rs:81`) | text lines | none | n/a | n/a | a line that isn't a plain name is skipped with no line (`skills/src/lib.rs:3158-3170`) and gone at the next rewrite (`lib.rs:3178-3190`) |
-| cloud | login a ping rotated, `/var/lib/lampos-cloud/rotated.json` | JSON | none | read (`cloud/src/account.rs:14`) | n/a | unreadable falls back to setup's account silently (`main.rs:124-128`); the next rotation overwrites it whole |
-| records | voice sessions, `/var/lib/lampOS/voice/sessions` | folders | n/a | an extra file in a session is refused (`records/src/store.rs:22-28`, `394-396`) | n/a | that session is kept and reported and the run exits 1 (`run.rs:253-261`); a newer voice's sessions are never pruned |
+| eyes | forgets waiting, `/var/lib/pai-eyes/set-aside/forgets-pending` | JSON | none | read | n/a | set aside as `forgets-pending.unreadable-<unix s>` with a line, never counted as records, and forgetting goes on; merged back at a start once it can be read (`who.rs` `pending`, #1680) |
+| skills | skills the person turned off, `/var/lib/pai-skills-state/off` (cloud reads it too, `cloud/src/skills.rs:81`) | text lines | none | n/a | n/a | a line that isn't a plain name is skipped with no line (`skills/src/lib.rs:3158-3170`) and gone at the next rewrite (`lib.rs:3178-3190`) |
+| cloud | login a ping rotated, `/var/lib/pai-cloud/rotated.json` | JSON | none | read (`cloud/src/account.rs:14`) | n/a | unreadable falls back to setup's account silently (`main.rs:124-128`); the next rotation overwrites it whole |
+| records | voice sessions, `/var/lib/pai/voice/sessions` | folders | n/a | an extra file in a session is refused (`records/src/store.rs:22-28`, `394-396`) | n/a | that session is kept and reported and the run exits 1 (`run.rs:253-261`); a newer voice's sessions are never pruned |
 | eyes | faces from photos, `<people>.from-photos` (only with `--photo-dir`, in the product unit since 9 Nov, #5750) | JSON | `version` 1; any other **deletes the file** (`eyes/src/photo.rs:195-209`) | read | n/a | dropped with a line. On in the product |
-| voice | person's light, `/var/lib/lampOS/light/person.json` (`LAMP_LIGHT_KEEP`, on in the product since #8634; read by the ring and by sleep, `ring_asleep.rs`) | JSON | none | read (`msgs/src/lib.rs:597`) | an unknown colour filtered (`ring_light.rs:170-175`) | dropped silently, overwritten at the next change. On |
-| voice | made skills index, `/var/lib/lampOS/voice/made-skills/made.json` (`LAMP_MAKE_SKILL`, on in the product since fourteen-P15) | JSON | none | `Value` | n/a | unreadable reads as `[]` (`made_skill.rs:510-515`) and is overwritten (`547-575`). On |
+| voice | person's light, `/var/lib/pai/light/person.json` (`PAI_LIGHT_KEEP`, on in the product since #8634; read by the ring and by sleep, `ring_asleep.rs`) | JSON | none | read (`msgs/src/lib.rs:597`) | an unknown colour filtered (`ring_light.rs:170-175`) | dropped silently, overwritten at the next change. On |
+| voice | made skills index, `/var/lib/pai/voice/made-skills/made.json` (`PAI_MAKE_SKILL`, on in the product since fourteen-P15) | JSON | none | `Value` | n/a | unreadable reads as `[]` (`made_skill.rs:510-515`) and is overwritten (`547-575`). On |
 | tasks | mark of machine-written targets, `targets.json.from-machines` (only `--targets-from-machines`, on in the product unit since 3 Nov) | text | none | n/a | n/a | may overwrite a newer build's targets file whose hash is marked (`runtime.rs:1186-1220`) |
 
 ### Low
 
 | Part | Store, path | Format | Version | Field | Variant | At start, on a record it can't read |
 |---|---|---|---|---|---|---|
-| memory | memory across days, `/var/lib/lampos-memory/memory-days.sqlite3` | SQLite | `user_version` 1; higher is **set aside** whole as `memory-days.sqlite3.newer-db<version>-<s>` (its sidecars too, if any outlived the close), never changed, with a journal line naming only the file, and the part starts with an empty store (`memory/src/days.rs:173-180`, `1266-1289`); health warns with `set_aside` on every start while the file is there (`days.rs:1331-1352`, `application.rs:199`, `health.rs`; #1680). Read before any setting is applied, so `journal_mode` never rewrites it. No code reads it back yet: a roll forward opens `memory-days.sqlite3`; whichever build brings `user_version` 2 reads `newer-db2-*` back | columns read by name; `CREATE … IF NOT EXISTS` | n/a | the part starts and serves. Side tables added since keep `user_version` 1 (`follow_ups`, `event_days`, `follow_up_offers`, and #2849's `speakers`, who said a room line, `days.sql`): a store made before one gets it on open, an older build passes it over, and that build's forgets and expiry still take a row with its entry by the foreign key (`tests/it/days_speakers.rs`). After a rollback, that build's `adopt` (the room's early words following a known face) keeps a `speakers` row on a line that is then someone's own: harmless, since `forget_said` reads only the room's lines and the row goes with its entry. The kept file's records are not read or searched here. Every forget (`forget`, `forget_last`, `forget_all`) removes every set-aside file whole, sidecars too, and health's warning clears; so does the usual pass once the file's `<s>` stamp is `keep_days` old (`days.rs:349-353`) (`days.rs:605-609`, `646`, `686`, `690-697`, `1294-1328`, `server.rs:262`; #2067); the 5 s reset wipes the whole folder (`setup/fixtures/reset-plan-product.json:5`) |
+| memory | memory across days, `/var/lib/pai-memory/memory-days.sqlite3` | SQLite | `user_version` 1; higher is **set aside** whole as `memory-days.sqlite3.newer-db<version>-<s>` (its sidecars too, if any outlived the close), never changed, with a journal line naming only the file, and the part starts with an empty store (`memory/src/days.rs:173-180`, `1266-1289`); health warns with `set_aside` on every start while the file is there (`days.rs:1331-1352`, `application.rs:199`, `health.rs`; #1680). Read before any setting is applied, so `journal_mode` never rewrites it. No code reads it back yet: a roll forward opens `memory-days.sqlite3`; whichever build brings `user_version` 2 reads `newer-db2-*` back | columns read by name; `CREATE … IF NOT EXISTS` | n/a | the part starts and serves. Side tables added since keep `user_version` 1 (`follow_ups`, `event_days`, `follow_up_offers`, and #2849's `speakers`, who said a room line, `days.sql`): a store made before one gets it on open, an older build passes it over, and that build's forgets and expiry still take a row with its entry by the foreign key (`tests/it/days_speakers.rs`). After a rollback, that build's `adopt` (the room's early words following a known face) keeps a `speakers` row on a line that is then someone's own: harmless, since `forget_said` reads only the room's lines and the row goes with its entry. The kept file's records are not read or searched here. Every forget (`forget`, `forget_last`, `forget_all`) removes every set-aside file whole, sidecars too, and health's warning clears; so does the usual pass once the file's `<s>` stamp is `keep_days` old (`days.rs:349-353`) (`days.rs:605-609`, `646`, `686`, `690-697`, `1294-1328`, `server.rs:262`; #2067); the 5 s reset wipes the whole folder (`setup/fixtures/reset-plan-product.json:5`) |
 | memory | `category` of an entry | SQLite text | — | — | an unknown one reads as no category (`category_from`, `days.rs:1421-1431`): kept as stored, never read as another, given to a tidy as a previous observation, chosen as one, or superseded (`days.rs:1025`, `1067`; #1680) | the entry is kept and read; in a session note it is a plain fact |
-| schedule | the store's container, `/var/lib/lampos-schedule/store/schedule.sqlite3` | SQLite | `user_version` 1; higher is **set aside** whole as `schedule.sqlite3.newer-db<version>-<s>`, never deleted, with a journal line, and the part starts with an empty store; read from the file's header before any SQLite connection, so a newer build's WAL database, or one with `-wal`/`-shm` beside it, is set aside with its sidecars, not refused, and a start after a crash between the sidecars' renames and the database's keeps the database under their `<s>` (`orphan_stamp`), but only when the database's mtime is no later than those sidecars' ctime and none of its own sidecars would land on a name already there; otherwise it takes a new stamp (`schedule/src/store.rs:172-287`, `454-463`); health says it (`set_aside`) until the file is gone (#1680) | n/a | n/a | the kept file's reminders are not sounded by this build. `user_version` 0 with tables, or a schema it doesn't expect at 1, still refuses to start (corruption, not a newer build) |
+| schedule | the store's container, `/var/lib/pai-schedule/store/schedule.sqlite3` | SQLite | `user_version` 1; higher is **set aside** whole as `schedule.sqlite3.newer-db<version>-<s>`, never deleted, with a journal line, and the part starts with an empty store; read from the file's header before any SQLite connection, so a newer build's WAL database, or one with `-wal`/`-shm` beside it, is set aside with its sidecars, not refused, and a start after a crash between the sidecars' renames and the database's keeps the database under their `<s>` (`orphan_stamp`), but only when the database's mtime is no later than those sidecars' ctime and none of its own sidecars would land on a name already there; otherwise it takes a new stamp (`schedule/src/store.rs:172-287`, `454-463`); health says it (`set_aside`) until the file is gone (#1680) | n/a | n/a | the kept file's reminders are not sounded by this build. `user_version` 0 with tables, or a schema it doesn't expect at 1, still refuses to start (corruption, not a newer build) |
 | schedule | reminders and timers in the same file | JSON | `schema` 1; higher is **set aside** as `schedule.sqlite3.newer-…`, its identity kept | read | a reminder with a value it doesn't know (e.g. a repeat `kind: "monthly"`), a field twice, a zone its tzdb doesn't know, or newer tzdb rules for one it knows (an offset that doesn't match, e.g. a daily 07:00 Asia/Ho_Chi_Minh stored at +08:00), at the same schema, is **unread**: skipped with a journal line naming only its id, kept in the store byte for byte and written back in id order, so the build that wrote it finds it again; counted on health (`unread`, a warning) and toward `MAX_ITEMS` (`engine/stored.rs:30-97`, `time.rs` `zone_rules_differ`, `engine.rs:153-185`; #1680) | the part starts and serves. An unread reminder is never sounded, snoozed or acknowledged here. A new stored value still needs a `schema` bump, now pinned by a test (`a_new_stored_value_comes_with_a_schema_bump`). The receipt alone is dropped with a line |
-| schedule | the zone setup and install write, `/etc/lampOS/zone.env` (`LAMP_ZONE`) | env | none | n/a | a zone this build's tzdb doesn't know | falls back to the system's zone when it names one it knows; setup links `/etc/localtime` to the same name, so in practice to the fixed offset `LAMP_UTC_OFFSET_MINUTES` from the same file (`Etc/GMT+3` for -180): 07:00 rings at 07:00 at the lamp, an hour off at most across summer time. With no whole-hour offset stored, `Etc/UTC`, and a new reminder at a clock time with no zone of its own is refused (`bad_time`, with the reason), while one in minutes from now is set (`engine.rs:437-480`, `895-906`, `1017-1027`). A journal line and a health warning (`zone_asked`, `zone`; #1680) say it. Reminders a newer build set in that zone are unread here and stay silent, one-offs too, though their `unix_ms` is stored (row above) |
-| tasks | the store's container, `/var/lib/lampos-tasks/store/tasks.sqlite3` | SQLite | `user_version` 1; higher is **set aside** whole as `tasks.sqlite3.newer-db<version>-<s>`, never deleted, with a journal line, and the part starts with an empty store (`tasks/src/store.rs:418-452`, `203-291`); health says it (`set_aside`) until the file is gone (#1680). `user_version` is read from the file's header first, with no SQLite connection (`store.rs:180-195`), so a newer database in WAL mode, or with `-wal`/`-shm` beside it, is set aside with its sidecars (renamed `<kept>-wal`, …) byte for byte, not refused; the sidecars go first, and a start after a crash between those renames and the database's keeps the database under its sidecars' `<s>` (`orphan_stamp`), so they stay paired, but only when the database's mtime is no later than those sidecars' ctime and none of its own sidecars would land on a name already there; a stale leftover from an older crash, or a complete earlier set-aside, gets a new stamp; a version bumped only in a `-wal` not yet checkpointed isn't seen and is refused, as a version-1 WAL database is. Every set-aside file is kept: a lamp that flips versions keeps one per flip, each up to 32 MiB, health names only the newest, and nothing in this build removes them. The schema has one version and no additive history, so nothing higher is read in place | an extra table, index or trigger at version 1 is refused (`store.rs:300-318`) | n/a | the kept file's tasks are not run, watched, told or closed by this build; their harnesses are left as they are. `user_version` 0 with tables, or a schema it doesn't expect at 1, still refuses to start (corruption, not a newer build) |
+| schedule | the zone setup and install write, `/etc/pai/zone.env` (`PAI_ZONE`) | env | none | n/a | a zone this build's tzdb doesn't know | falls back to the system's zone when it names one it knows; setup links `/etc/localtime` to the same name, so in practice to the fixed offset `PAI_UTC_OFFSET_MINUTES` from the same file (`Etc/GMT+3` for -180): 07:00 rings at 07:00 at the lamp, an hour off at most across summer time. With no whole-hour offset stored, `Etc/UTC`, and a new reminder at a clock time with no zone of its own is refused (`bad_time`, with the reason), while one in minutes from now is set (`engine.rs:437-480`, `895-906`, `1017-1027`). A journal line and a health warning (`zone_asked`, `zone`; #1680) say it. Reminders a newer build set in that zone are unread here and stay silent, one-offs too, though their `unix_ms` is stored (row above) |
+| tasks | the store's container, `/var/lib/pai-tasks/store/tasks.sqlite3` | SQLite | `user_version` 1; higher is **set aside** whole as `tasks.sqlite3.newer-db<version>-<s>`, never deleted, with a journal line, and the part starts with an empty store (`tasks/src/store.rs:418-452`, `203-291`); health says it (`set_aside`) until the file is gone (#1680). `user_version` is read from the file's header first, with no SQLite connection (`store.rs:180-195`), so a newer database in WAL mode, or with `-wal`/`-shm` beside it, is set aside with its sidecars (renamed `<kept>-wal`, …) byte for byte, not refused; the sidecars go first, and a start after a crash between those renames and the database's keeps the database under its sidecars' `<s>` (`orphan_stamp`), so they stay paired, but only when the database's mtime is no later than those sidecars' ctime and none of its own sidecars would land on a name already there; a stale leftover from an older crash, or a complete earlier set-aside, gets a new stamp; a version bumped only in a `-wal` not yet checkpointed isn't seen and is refused, as a version-1 WAL database is. Every set-aside file is kept: a lamp that flips versions keeps one per flip, each up to 32 MiB, health names only the newest, and nothing in this build removes them. The schema has one version and no additive history, so nothing higher is read in place | an extra table, index or trigger at version 1 is refused (`store.rs:300-318`) | n/a | the kept file's tasks are not run, watched, told or closed by this build; their harnesses are left as they are. `user_version` 0 with tables, or a schema it doesn't expect at 1, still refuses to start (corruption, not a newer build) |
 | tasks | task state in the same file (`state.snapshot`) | JSON | `schema` 2 (oldest 1); higher is **set aside** as `tasks.sqlite3.newer-<schema>-<s>`, with a journal and health line | read on `State`, `Task`, `Dispatch` (#1512); a field on `Target`, `Launch`, `Observation` without a bump makes that task unread (below) | a task with a value it doesn't know (e.g. `dispatch.state: "later"`) at the same schema is **unread**: skipped with a journal line naming only its id, kept in the store byte for byte and written back in id order, so the build that wrote it finds it again; counted on health (`unread`, a warning) and toward `MAX_TASKS` (`engine.rs:441-482`, `380-413`; #1680) | the part starts and serves. An unread task is left alone, mid-run or not: never invalidated, launched, watched, told or closed here. A new stored value still needs a `schema` bump, now pinned by a test (`a_new_stored_value_comes_with_a_schema_bump`) |
-| tasks | targets, `/var/lib/lampos-tasks/targets.json` | JSON | `version` 1 | refused, read as "newer" | refused, read as "newer" (`runtime.rs:255-279`) | runs with hand-overs off, journal and health say so (`main.rs:132-150`) |
+| tasks | targets, `/var/lib/pai-tasks/targets.json` | JSON | `version` 1 | refused, read as "newer" | refused, read as "newer" (`runtime.rs:255-279`) | runs with hand-overs off, journal and health say so (`main.rs:132-150`) |
 | tasks | computer names, `targets.names.json` (only `--set-up-later`) | JSON | `version` 1 | refused (`runtime.rs:992`) | n/a | no names, one line (`runtime.rs:1275-1283`) |
-| eyes | known faces, `/var/lib/lampos-eyes/people.json` | JSON | `version` 1; higher sets the whole file aside in `set-aside/` (`eyes/src/who.rs:426-437`, `1153-1168`) | read, dropped on save (`who.rs:295`, `309`) | n/a | a person it can't read is set aside alone, one count-only line (`who.rs:441-478`). Nothing reads `set-aside/` back, so a version 2 leaves the lamp knowing nobody |
+| eyes | known faces, `/var/lib/pai-eyes/people.json` | JSON | `version` 1; higher sets the whole file aside in `set-aside/` (`eyes/src/who.rs:426-437`, `1153-1168`) | read, dropped on save (`who.rs:295`, `309`) | n/a | a person it can't read is set aside alone, one count-only line (`who.rs:441-478`). Nothing reads `set-aside/` back, so a version 2 leaves the lamp knowing nobody |
 | eyes | its own set-aside records, `set-aside/people-*.json` | JSON | — | `Value` | n/a | not loaded; counted on health (`who.rs:1222-1228`) |
-| skills | installed skills, `/var/lib/lampOS/skills/<name>/` (`skill.toml`, `SKILL.md`) | TOML + Markdown | the skill's own semver only | refused (`skills/src/lib.rs:125`, ~20 nested types) | refused (`lib.rs:663-664`) | that skill is "not loaded: …" and the rest load (`main.rs:687-690`, `lib.rs:2828-2836`). Its functions are gone, core skills included |
-| voice | Live provider settings (install writes them), `/etc/lampOS/voice/provider.json` | JSON | none | read past, named once in the journal: `lamp-voice: <file>: fields this build does not read, ignored: …` (`voice/src/config.rs:70`, `90`, #1680); a field named as a key's (`*_key`, `token`, `*_secret`, `*_password`) is refused by name, since the file never holds a key (`config.rs:80`) | refused: a known field's bad value is a broken config, not a newer one (`Authentication`, `ReconnectContext`, `SilentResponse`, `config.rs:120-153`) | a file that doesn't read, or a known field with a bad value, still **refuses to start**: the voice can't run without it. The line names the file and serde's reason (`config.rs:226`) |
-| voice | second route's settings, `/etc/lampOS/voice/second.json` | JSON | none | read past and named, as `provider.json` (`second_config.rs:79`, `319`; line `lamp-voice second: …`), a key's field refused by name | `tts_provider` is a string checked against a list (`second_config.rs:338-347`), still refused | as `provider.json`: unreadable or a bad known value refuses to start, naming the file (`second_config.rs:310-336`) |
-| voice | conversation thread, `/run/lampos-voice/thread.json` (kept across a restart) | JSON | none | refused (`thread.rs:153`) | n/a | set aside as `.unreadable-<ms>` with a line (`thread.rs:368-372`, `917-940`) |
-| voice | news told, tasks typed, `/var/lib/lampOS/voice/tasks-told`, `tasks-typed` | text lines | none | n/a | n/a | read as empty, no line (`task_news.rs:419-423`): news may be told again |
-| voice | room sounds yes, `/var/lib/lampOS/consent/room-sounds.json` (`LAMP_ONBOARDING`, no-slide lamps only) | JSON | `version` 1, ignored | ignored | only `"yes"` is yes | lamp-ears reads anything else, or no file, as no; the voice removes it at start when its progress holds no yes, unless it is the owner's yes from the app (`"by":"app"`, #5500) given after the step's last redo and any later "no"; never writes it back (`onboarding/storage.rs`). `by` is read by the voice only; a build before it reads an app yes as its own and removes it at start when no `done` is behind it |
-| voice | onboarding progress, `/var/lib/lampOS/voice/onboarding/progress.json` | JSON | none | ignored | a step name this build doesn't know is read past and kept, the walk goes on with the steps it knows (#2110); an outcome it doesn't know is refused | an unreadable file stops the walk with `onboarding_storage_failed` (`onboarding.rs`, `Progress::check`) |
-| voice | relay key `/etc/lampOS/voice/credential`; person's name `/etc/lampOS/person/name` | text | n/a | n/a | n/a | key read raw (`config.rs:400`); an unfit name is no name, with a line (`person.rs`) |
-| voice | sessions and first output, `/var/lib/lampOS/voice/sessions/…`, `first-output/*.jsonl` | JSONL | first output `schema` 1 | — | — | written only, never read back at start |
-| cloud | setup's account, `/etc/lampOS/setup/backend.json` | JSON | none | read (`account.rs:14`, all `serde(default)`) | n/a | an extra field reads. A changed type or bad JSON refuses to start, exit 2 (`main.rs:120-123`) |
-| cloud | the person's own reports choice, `/var/lib/lampos-cloud/reports.json` (#2052) | JSON | none; the fields `share`, `at`, `by`, `held` | **read as off**, whatever `share` says, and kept for a roll forward, with a line (`cloud/src/reports.rs:774-814`). A no given over it is not taken for one already given: written, the queue deleted, `stopped` sent (`reports.rs:1163`) | an unknown `by`, or a `held` that isn't a boolean: read as off the same way | unreadable (garbage, cut short, no boolean `share`, can't be opened) **reads as off, never falls through to setup's yes**, and at start is set aside whole as `reports.json.unread-<s>`, an off written in its place, with a line (`reports.rs:1094-1126`). A newer record with a `share` that isn't a boolean is one of these: set aside and replaced by an off, not kept in place, which fails safe |
-| cloud | setup's reports answer, `/etc/lampOS/setup/reports.json` | JSON | `asked`; above 1 reads as "no", said by nothing (a re-ask, as designed) | **read as off** with a line, left there (#2052, `reports.rs:815-854`) | n/a | unreadable reads as off with a line; left where it is, since it is root's and `lamp-cloud` can't write `/etc` |
-| setup | its reports answer, `/etc/lampOS/setup/reports.json` | JSON | `asked` 1 (`setup/src/serve.rs:592`) | n/a | n/a | written whole by `reports_record` (`serve.rs:595-615`, `694-700`), never read back by setup |
-| cloud | queue state, `/var/lib/lampos-cloud/reports/state.json` | JSON | none | read, dropped at the next save; a missing field is its default (`serde(default)`, `reports.rs:911`) | n/a | unreadable is set aside whole as `state.json.unread-<s>` with a line (`reports.rs:1130-1156`); the next `seq` goes past every report still on flash (`reports.rs:1052`). Lost with the queue empty, `seq` starts again at 1: harmless, since the backend drops a duplicate by `(device, seq, sent_at)` |
-| cloud | queued reports, `/var/lib/lampos-cloud/reports/<seq>.json` | JSON | `schema` `lamp-report/1`; a higher one is **kept where it is and not sent**, with a line (`reports.rs:945-993`) | read, and sent as is | a `kind` other than `crash` or `stopped`: kept and not sent, as a newer schema | unreadable (garbage, cut short, over 4 KiB, no `sent_at`) is set aside whole as `<seq>.json.unread-<s>`, never sent, with a line; the rest are read. A no deletes the kept newer ones too (`reports.rs:1280`) |
-| cloud | exit notes, `/run/lampos-exits/<unit>@<at_us>.json` (root's, 0644) | JSON | none | read | a new `result` sends no crash | unreadable is skipped with one line and left whole: `lamp-cloud` can't write the folder, and `/run` goes at the next boot; `write_whole`'s `.tmp` is no longer read (`reports.rs:1457-1508`) |
-| setup | serve config (only `lamp-update install --setup on` writes it, `update/src/install.rs:375-384`), `/etc/lampOS/setup/serve.json` | JSON | none | read, dropped with a line (`setup/src/serve.rs`, `read`) | n/a | an extra field is dropped and named in the journal; a bad known value or bad JSON still refuses to start, exit 2. Not in update's settings list, so a put-back never restores it |
-| setup | reset plan, `/etc/lampOS/setup/reset-plan.json` | JSON | none | **refused**, except `keep_back`, whose every entry is dropped with a line and its path wiped (`setup/src/reset.rs`, `read`) | a `wipe` entry that isn't a plain path's text **refuses the reset**; a newer plan's extra plain path is wiped (still checked against `PROTECTED`) | all or nothing: a refused plan journals nothing, keeps the marker and wipes nothing; `watch-reset` keeps watching and tells the person who holds the button "Nothing was wiped. Update me, then reset again." (say service, network only), the other commands exit 2. A bad known value or bad JSON is refused as before. Written over by the build's at each install and each round that carries `reset_plan` (#806), the old one kept in the records first; a put-back restores it |
-| setup | done marker `/var/lib/lampos-setup/done`; reset journal `reset.json` | file / JSON | `version` written, never read | n/a | n/a | existence only (`serve.rs:702-703`, `reset.rs:333`) |
+| skills | installed skills, `/var/lib/pai/skills/<name>/` (`skill.toml`, `SKILL.md`) | TOML + Markdown | the skill's own semver only | refused (`skills/src/lib.rs:125`, ~20 nested types) | refused (`lib.rs:663-664`) | that skill is "not loaded: …" and the rest load (`main.rs:687-690`, `lib.rs:2828-2836`). Its functions are gone, core skills included |
+| voice | Live provider settings (install writes them), `/etc/pai/voice/provider.json` | JSON | none | read past, named once in the journal: `pai-voice: <file>: fields this build does not read, ignored: …` (`voice/src/config.rs:70`, `90`, #1680); a field named as a key's (`*_key`, `token`, `*_secret`, `*_password`) is refused by name, since the file never holds a key (`config.rs:80`) | refused: a known field's bad value is a broken config, not a newer one (`Authentication`, `ReconnectContext`, `SilentResponse`, `config.rs:120-153`) | a file that doesn't read, or a known field with a bad value, still **refuses to start**: the voice can't run without it. The line names the file and serde's reason (`config.rs:226`) |
+| voice | second route's settings, `/etc/pai/voice/second.json` | JSON | none | read past and named, as `provider.json` (`second_config.rs:79`, `319`; line `pai-voice second: …`), a key's field refused by name | `tts_provider` is a string checked against a list (`second_config.rs:338-347`), still refused | as `provider.json`: unreadable or a bad known value refuses to start, naming the file (`second_config.rs:310-336`) |
+| voice | conversation thread, `/run/pai-voice/thread.json` (kept across a restart) | JSON | none | refused (`thread.rs:153`) | n/a | set aside as `.unreadable-<ms>` with a line (`thread.rs:368-372`, `917-940`) |
+| voice | news told, tasks typed, `/var/lib/pai/voice/tasks-told`, `tasks-typed` | text lines | none | n/a | n/a | read as empty, no line (`task_news.rs:419-423`): news may be told again |
+| voice | room sounds yes, `/var/lib/pai/consent/room-sounds.json` (`PAI_ONBOARDING`, no-slide lamps only) | JSON | `version` 1, ignored | ignored | only `"yes"` is yes | pai-ears reads anything else, or no file, as no; the voice removes it at start when its progress holds no yes, unless it is the owner's yes from the app (`"by":"app"`, #5500) given after the step's last redo and any later "no"; never writes it back (`onboarding/storage.rs`). `by` is read by the voice only; a build before it reads an app yes as its own and removes it at start when no `done` is behind it |
+| voice | onboarding progress, `/var/lib/pai/voice/onboarding/progress.json` | JSON | none | ignored | a step name this build doesn't know is read past and kept, the walk goes on with the steps it knows (#2110); an outcome it doesn't know is refused | an unreadable file stops the walk with `onboarding_storage_failed` (`onboarding.rs`, `Progress::check`) |
+| voice | relay key `/etc/pai/voice/credential`; person's name `/etc/pai/person/name` | text | n/a | n/a | n/a | key read raw (`config.rs:400`); an unfit name is no name, with a line (`person.rs`) |
+| voice | sessions and first output, `/var/lib/pai/voice/sessions/…`, `first-output/*.jsonl` | JSONL | first output `schema` 1 | — | — | written only, never read back at start |
+| cloud | setup's account, `/etc/pai/setup/backend.json` | JSON | none | read (`account.rs:14`, all `serde(default)`) | n/a | an extra field reads. A changed type or bad JSON refuses to start, exit 2 (`main.rs:120-123`) |
+| cloud | the person's own reports choice, `/var/lib/pai-cloud/reports.json` (#2052) | JSON | none; the fields `share`, `at`, `by`, `held` | **read as off**, whatever `share` says, and kept for a roll forward, with a line (`cloud/src/reports.rs:774-814`). A no given over it is not taken for one already given: written, the queue deleted, `stopped` sent (`reports.rs:1163`) | an unknown `by`, or a `held` that isn't a boolean: read as off the same way | unreadable (garbage, cut short, no boolean `share`, can't be opened) **reads as off, never falls through to setup's yes**, and at start is set aside whole as `reports.json.unread-<s>`, an off written in its place, with a line (`reports.rs:1094-1126`). A newer record with a `share` that isn't a boolean is one of these: set aside and replaced by an off, not kept in place, which fails safe |
+| cloud | setup's reports answer, `/etc/pai/setup/reports.json` | JSON | `asked`; above 1 reads as "no", said by nothing (a re-ask, as designed) | **read as off** with a line, left there (#2052, `reports.rs:815-854`) | n/a | unreadable reads as off with a line; left where it is, since it is root's and `pai-cloud` can't write `/etc` |
+| setup | its reports answer, `/etc/pai/setup/reports.json` | JSON | `asked` 1 (`setup/src/serve.rs:592`) | n/a | n/a | written whole by `reports_record` (`serve.rs:595-615`, `694-700`), never read back by setup |
+| cloud | queue state, `/var/lib/pai-cloud/reports/state.json` | JSON | none | read, dropped at the next save; a missing field is its default (`serde(default)`, `reports.rs:911`) | n/a | unreadable is set aside whole as `state.json.unread-<s>` with a line (`reports.rs:1130-1156`); the next `seq` goes past every report still on flash (`reports.rs:1052`). Lost with the queue empty, `seq` starts again at 1: harmless, since the backend drops a duplicate by `(device, seq, sent_at)` |
+| cloud | queued reports, `/var/lib/pai-cloud/reports/<seq>.json` | JSON | `schema` `lamp-report/1`; a higher one is **kept where it is and not sent**, with a line (`reports.rs:945-993`) | read, and sent as is | a `kind` other than `crash` or `stopped`: kept and not sent, as a newer schema | unreadable (garbage, cut short, over 4 KiB, no `sent_at`) is set aside whole as `<seq>.json.unread-<s>`, never sent, with a line; the rest are read. A no deletes the kept newer ones too (`reports.rs:1280`) |
+| cloud | exit notes, `/run/pai-exits/<unit>@<at_us>.json` (root's, 0644) | JSON | none | read | a new `result` sends no crash | unreadable is skipped with one line and left whole: `pai-cloud` can't write the folder, and `/run` goes at the next boot; `write_whole`'s `.tmp` is no longer read (`reports.rs:1457-1508`) |
+| setup | serve config (only `lamp-update install --setup on` writes it, `update/src/install.rs:375-384`), `/etc/pai/setup/serve.json` | JSON | none | read, dropped with a line (`setup/src/serve.rs`, `read`) | n/a | an extra field is dropped and named in the journal; a bad known value or bad JSON still refuses to start, exit 2. Not in update's settings list, so a put-back never restores it |
+| setup | reset plan, `/etc/pai/setup/reset-plan.json` | JSON | none | **refused**, except `keep_back`, whose every entry is dropped with a line and its path wiped (`setup/src/reset.rs`, `read`) | a `wipe` entry that isn't a plain path's text **refuses the reset**; a newer plan's extra plain path is wiped (still checked against `PROTECTED`) | all or nothing: a refused plan journals nothing, keeps the marker and wipes nothing; `watch-reset` keeps watching and tells the person who holds the button "Nothing was wiped. Update me, then reset again." (say service, network only), the other commands exit 2. A bad known value or bad JSON is refused as before. Written over by the build's at each install and each round that carries `reset_plan` (#806), the old one kept in the records first; a put-back restores it |
+| setup | done marker `/var/lib/pai-setup/done`; reset journal `reset.json` | file / JSON | `version` written, never read | n/a | n/a | existence only (`serve.rs:702-703`, `reset.rs:333`) |
 | update | lamp-update's own switch, `/var/lib/lampos-update/self.json` | JSON | `version` 1, never checked | read, dropped (a guard test) | n/a | fixed for #1680: one it can't parse is a switch that **failed**, never one confirmed. When the link moved after the file was written and `update/` holds exactly one other build, the new build is refused, then the link goes back, then the file is set aside (`update/src/own.rs`, `known_builds`, `settle`); a cut between steps never turns it around, since a start that finds the other build refused takes the put-back as done and only sets the file aside. This is done by the updater that runs, which then execs the old one, or by `lamp-update-back` on its usual gate, the deadline counted from the file's mtime. When the builds aren't known it's renamed `self.json.corrupt-<ms>` with a `log.jsonl` line and the link left, by `serve` only after the dry round a confirm needs. A round refuses while it waits. A file the disk won't give (not bad JSON) is never settled: that round is refused with a line (`self-unread`) and the next one reads it again. Only a `lamp-update-back` installed from this build on does its part |
 | update | `/var/lib/lampos-update/state.json` | JSON | none | **kept**: fields a later build wrote survive a save (`State::later`, `records.rs`) | n/a | read when a round acts. Unparseable is set aside as `state.json.corrupt-<ms>` with a line. `peek_state` (dry rounds) still falls back to empty silently |
 | update | `/var/lib/lampos-update/journal.json`, a switch under way | JSON | none | read, dropped (`records.rs`) | n/a | fixed for #1680: one it can't parse is set aside as `journal.json.corrupt-<ms>` with a line (`round.rs`, `acting`), and the round goes on from the units as they are. What it drops is a half-done switch's put-back: units, links, models, settings and skill files stay as the cut switch left them, the next round finishes that switch, and if that fails its put-back returns to the mixed state, not to the build before. Still better than every round failing for good. A newer field about what to put back is still not put back |
 | update | `self-refused`, `previous/`, `log.jsonl`, `harness-at-boot` in `/var/lib/lampos-update/` | text / JSONL | none | n/a | n/a | bad lines skipped (`own.rs:109`, `records.rs:375`); `log.jsonl` read back only for its last round's end, when lamp-update starts (`records.rs`'s `last_round`) |
 | update | apply's `request.json`, `back.json`, `done.json` in `/var/lib/lampos-update/apply/` | JSON | `version`, never checked (`apply.rs:79`, `112`) | read, dropped | `Op` refused (`apply.rs:68`) | refused when used: that apply or back fails and writes nothing (`apply.rs:370`, `623`, `297`) |
-| policy | decision and judge logs, `/var/lib/lampos-policy/<kind>-<date>.jsonl` | JSONL | none | never parsed by the daemon (`record.rs:136-145`) | n/a | only the last byte is read, to end a cut line |
-| policy | judge key, `/etc/lampOS/policy/jev.key` | one token | n/a | n/a | n/a | refuses to start on anything but one token (`decide.rs:997-1014`); a token can't gain a field |
-| selftest | reports, `/var/lib/lamp-selftest/` | JSON + text | none | — | — | written only; pruned by name (`selftest/src/report.rs:40-55`) |
-| records | retention config (install writes it), `/etc/lampOS/records.json` | JSON | `schema_version` 1; higher is told apart first (`records/src/config.rs`, `read`, #1680): `check` prunes nothing, writes no result, says so in one line and succeeds; the reporter says "records: a newer schema, cleanup paused" at warn in lamp-health | **read**, named once a run by path (`records/src/forward.rs`); a key-like field refused by name | refused (`Kind`): an unknown kind never becomes a path | runs as before, with one line naming the fields. A file that doesn't parse or a bad known value still fails the run, told by serde's category, line and column only |
-| records | last cleanup report, `/run/lamp-records/last.json` | JSON | `schema_version`; higher is **set aside** as `.newer-N-T` (`json_file.rs`) | read, dropped (`lib.rs`, `RunReport`) | at schema 1 a plain new `mode` (lowercase and `_`, every other field this build's) is **set aside** as `.newer-mode-T` and the cleanup runs (#1680); any other mode is refused | a malformed one, or a new mode beside a field that doesn't read, is still "not a recognized cleanup result" and left in place. tmpfs, so a boot clears it |
-| near-call | the near call's bar, `/var/lib/lampOS/voice/near-call.json` | JSON | none | read (`near-call/src/lib.rs:189`) | n/a | unreadable is the default bar, no line, file kept (`lib.rs:246`) |
+| policy | decision and judge logs, `/var/lib/pai-policy/<kind>-<date>.jsonl` | JSONL | none | never parsed by the daemon (`record.rs:136-145`) | n/a | only the last byte is read, to end a cut line |
+| policy | judge key, `/etc/pai/policy/jev.key` | one token | n/a | n/a | n/a | refuses to start on anything but one token (`decide.rs:997-1014`); a token can't gain a field |
+| selftest | reports, `/var/lib/pai-selftest/` | JSON + text | none | — | — | written only; pruned by name (`selftest/src/report.rs:40-55`) |
+| records | retention config (install writes it), `/etc/pai/records.json` | JSON | `schema_version` 1; higher is told apart first (`records/src/config.rs`, `read`, #1680): `check` prunes nothing, writes no result, says so in one line and succeeds; the reporter says "records: a newer schema, cleanup paused" at warn in pai-health | **read**, named once a run by path (`records/src/forward.rs`); a key-like field refused by name | refused (`Kind`): an unknown kind never becomes a path | runs as before, with one line naming the fields. A file that doesn't parse or a bad known value still fails the run, told by serde's category, line and column only |
+| records | last cleanup report, `/run/pai-records/last.json` | JSON | `schema_version`; higher is **set aside** as `.newer-N-T` (`json_file.rs`) | read, dropped (`lib.rs`, `RunReport`) | at schema 1 a plain new `mode` (lowercase and `_`, every other field this build's) is **set aside** as `.newer-mode-T` and the cleanup runs (#1680); any other mode is refused | a malformed one, or a new mode beside a field that doesn't read, is still "not a recognized cleanup result" and left in place. tmpfs, so a boot clears it |
+| near-call | the near call's bar, `/var/lib/pai/voice/near-call.json` | JSON | none | read (`near-call/src/lib.rs:189`) | n/a | unreadable is the default bar, no line, file kept (`lib.rs:246`) |
 | keeper, bus | `keeper.json`; kept logs `logs.*.jsonl` | JSON / JSONL | none | read | n/a | not ready by default (`keeper/src/package.rs:259`); logs only listed by name |
-| settings | snapshot, `--dir/settings.json` | JSON | `version` must be 1 | refused (`settings/src/engine.rs:47,57`) | refused | refuses to start (`main.rs:156`; `#[should_panic]` test `engine.rs:331`). No unit runs lamp-settings |
+| settings | snapshot, `--dir/settings.json` | JSON | `version` must be 1 | refused (`settings/src/engine.rs:47,57`) | refused | refuses to start (`main.rs:156`; `#[should_panic]` test `engine.rs:331`). No unit runs pai-settings |
 | station | a run's record, `--out/<run>.json` | JSON | `format` 1 | refused | refused | only as `--retest-of`, which refuses that run (`station/src/main.rs:117`). A bench tool, not on the lamp |
-| expression | `/etc/lampOS/expression/expression.json` (update's settings, `install.rs:335`) | JSON | `version` must be 1; another is refused | **read**, named once in the journal by path (`catalogue.rs`, `Catalogue::from_json_naming`; `main.rs`, #1680) | refused (`Trigger`, `catalogue.rs:13`) | a newer catalogue's unknown fields, at any depth, are read past and named ("fields this build does not read, ignored: …"); a bad known value, a new trigger or another `version` still refuses to start. Tests: `crates/expression/tests/it/forward.rs` |
+| expression | `/etc/pai/expression/expression.json` (update's settings, `install.rs:335`) | JSON | `version` must be 1; another is refused | **read**, named once in the journal by path (`catalogue.rs`, `Catalogue::from_json_naming`; `main.rs`, #1680) | refused (`Trigger`, `catalogue.rs:13`) | a newer catalogue's unknown fields, at any depth, are read past and named ("fields this build does not read, ignored: …"); a bad known value, a new trigger or another `version` still refuses to start. Tests: `crates/expression/tests/it/forward.rs` |
 
 No store: health, mood, air, name (it reads only its models), actions,
 turn-end, observer, ears, camera, audio, ring, environment, lean,
@@ -3853,7 +3853,7 @@ and voice-eval are for the Mac only.
 ### Fix order
 
 One PR per crate onto `main`, each with a test that loads the next
-release's record and fails without the change, as lamp-tasks' fixture
+release's record and fails without the change, as pai-tasks' fixture
 test does (#1512):
 
 1. **voice**: `provider.json` and `second.json` read past an unknown field
@@ -3900,9 +3900,9 @@ test does (#1512):
 - **Unit files that change between builds.** Ordinary linked product services now use the signed `product` carrier above; pinned and exact lamp-specific services are carried from
   `deploy/<lamp>/` of the build, which the first builder keeps by hand, and
   LAMP.md and the units there already disagree (LAMP.md says voice
-  `d628ed1d`; `lamp-voice.service` names `c8ccd3dd...`). The build is
+  `d628ed1d`; `pai-voice.service` names `c8ccd3dd...`). The build is
   written into a carried unit, so a stale build there does no harm; a stale
-  option or `Environment=` line does. A drop-in (`lamp-voice.service.d/`)
+  option or `Environment=` line does. A drop-in (`pai-voice.service.d/`)
   is not read and still overrides. Restart ordering reads these managed
   base service files, not systemd's effective graph: unit aliases and
   symlinked unit files are not resolved, and `.socket` units and external
@@ -3916,7 +3916,7 @@ test does (#1512):
   2026-10-14 (health.md); the disk's size is not in the repository. The
   check counts every new file whole, and `/opt/lampOS/releases/` already
   holds every voice installed by hand, which lamp-update never removes.
-- **The quiet moment.** It needs the voice on the bus (`LAMP_BUS=on`, as on
+- **The quiet moment.** It needs the voice on the bus (`PAI_BUS=on`, as on
   lamp-4ace). In an office the 45 s may come only at night. The check is
   made again right after the units are written and, after reading queued
   speech, at the voice's own restart boundary. Someone can still start a
@@ -3976,23 +3976,23 @@ test does (#1512):
   round's place of systemd. On a real lamp, lamp-9adf's 8899 → 8999 round
   (30 Oct 23:39:26, product unit, `LAMP_UPDATE_APPLY=on`) ran
   `lamp-update-apply` inside its switch. It wrote the two settings that
-  build changed (`/etc/tmpfiles.d/lampos.conf` and the reset plan), kept
+  build changed (`/etc/tmpfiles.d/pai.conf` and the reset plan), kept
   the lamp's own `controls-pins.json` ("this lamp's own; the build's is not
   written"), and ended cleanly. Afterwards every other setting's SHA-256 was
   the build's (Fourteen, #3997, 31 Oct 07:31). The 9063 round after it wrote
   none, since 9063 changed none. Not read on a lamp: what
-  `systemd-tmpfiles` did with the new `lampos.conf`, and an attended
+  `systemd-tmpfiles` did with the new `pai.conf`, and an attended
   settings check.
 - Setup's reset plan (#806): tested on the Mac only (`tests/round.rs`,
   `tests/install.rs`): a lamp with the plan of 19 Oct or of 20 Oct 10:36
   (lamp-0c89's), updated by a round, ends with the build's and a backup.
   A round that changed the plan has run on a lamp: lamp-9adf's 8899 → 8999
-  wrote `/etc/lampOS/setup/reset-plan.json` (`cf1adcb3…` to `c0984e92…`, the
+  wrote `/etc/pai/setup/reset-plan.json` (`cf1adcb3…` to `c0984e92…`, the
   build's) at its switch (above). Not shown: a reset run on a plan a round
   wrote.
 - The keeper,
-  `lampos.target`, timers of no part, models and libraries a build does not carry,
-  configuration under `/etc/lampOS` (but for `second.json`, above), and a
+  `pai.target`, timers of no part, models and libraries a build does not carry,
+  configuration under `/etc/pai` (but for `second.json`, above), and a
   part new to a lamp.
 - Two parts of one build that must change together across a failed
   switch: everything changed is put back together, but a part that stores
@@ -4140,12 +4140,12 @@ asks it under the round's lock, held until the copy is placed.
 ### The writer's one-shot unit (#3689)
 
 A round's sandbox may write `/etc/systemd/system` but not
-`/usr/local/lib/lampos`, where the fixed settings writer is. So the refresh
+`/usr/local/lib/pai`, where the fixed settings writer is. So the refresh
 runs as a one-shot unit of its own, `lamp-update-writer.service`, whose text
 is compiled into lamp-update (`writer_unit::TEXT`). The round writes it and
 starts it, and systemd runs `/opt/lampOS/update/current/lamp-update
 writer-refresh` as root under that unit's sandbox: `ProtectSystem=strict`,
-writable only `/usr/local/lib/lampos` and `/var/lib/lampos-update`, the update
+writable only `/usr/local/lib/pai` and `/var/lib/lampos-update`, the update
 key read-only, no network, 120 s. It has no `[Install]` and is never enabled.
 
 `writer_unit::run` writes the text at `/etc/systemd/system/lamp-update-writer.service`
@@ -4163,7 +4163,7 @@ its result is read from what the command leaves, not from the start.
 
 A round runs it to refresh the settings writer ("The settings writer
 refreshed", below), and for the build's own lampos SDK (#7415). Before #7415
-only the Hermes one-shot wrote `/usr/local/lib/lampos/sdk-python`, so a lamp
+only the Hermes one-shot wrote `/usr/local/lib/pai/sdk-python`, so a lamp
 where that one-shot doesn't run (OpenClaw by default, or no Hermes round)
 kept the first SDK it got: lamp-0c89 on 14420 still had 18 Nov's, with no
 `Lamp.connect_app`. Now:
@@ -4178,7 +4178,7 @@ kept the first SDK it got: lamp-0c89 on 14420 still had 18 Nov's, with no
   (`writer_swap::Op::Sdk`). The unit's program writes the SDK and nothing
   else: the writer and its record (`writer-refresh.done`) stay as they are.
   The round says `the build's lampos SDK is written at
-  /usr/local/lib/lampos/sdk-python (it differs from this build's)`. A second
+  /usr/local/lib/pai/sdk-python (it differs from this build's)`. A second
   round finds the SDK in place and asks nothing.
 - A lamp with no writer at all, or a writer refreshed and not proved yet, is
   not asked: the SDK comes once the writer is this build's.
@@ -4198,11 +4198,11 @@ unset too: the build's `PRODUCT_DEFAULT`, on, #5229) and nothing at
 the same way (`writer_unit::loaded_as`), and starts it with `--no-block`:
 the round never waits for Harness's download. Its sandbox differs:
 `ProtectSystem=full` with `/usr/local/bin` writable, and since #5978
-`/usr/local/lib/lampos` when it is there (Hermes's wrapper and its
+`/usr/local/lib/pai` when it is there (Hermes's wrapper and its
 namespace script), since Harness's home may not exist yet under
 `/var/lib`; network on; 3600 s since #5978 (1500 before). It runs
 `lamp-update harness-install`, which also installs the pinned Hermes
-after Harness, as `lampos` (always on, the product owner's decision,
+after Harness, as `pai` (always on, the product owner's decision,
 10 Nov; install.md, "Hermes on the lamp"); a round with Harness already
 there starts the same unit for Hermes. Hermes's install starts in any
 reached round, the first too (`hermes_schedule::window`, the lead's rule,
@@ -4424,7 +4424,7 @@ The [developer kit product lifecycle](developer-kit-product.md) describes the sh
 
 ### Developer kit updater floor (#9438)
 
-The current updater level is 16. A build carrying `lamp-bridge.service` requires
+The current updater level is 16. A build carrying `pai-bridge.service` requires
 `manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
 installing the kit unit and reconciling developer mode. Every product build
 now asks for 16 (`manifest::SKILL_PARTS_UPDATER`), above both. Connect SDK enables the kit on
@@ -4436,13 +4436,13 @@ lifecycle and reset behavior are in
 
 ## Robot part conditions (#10751)
 
-The running updater has read-only access to `/etc/lampOS`. An ordinary
+The running updater has read-only access to `/etc/pai`. An ordinary
 channel update can deliver new units to a legacy lamp with neither
 `robot.toml` nor `ROBOT.md`.
 Such a lamp keeps all hardware until an explicit install provisions the
 profile pair and markers together. The installer writes markers before units.
-Each hardware unit therefore accepts either a missing `/etc/lampOS/robot.toml`
-or the corresponding `/etc/lampOS/parts/<part>` marker. These are the only
+Each hardware unit therefore accepts either a missing `/etc/pai/robot.toml`
+or the corresponding `/etc/pai/parts/<part>` marker. These are the only
 two systemd trigger conditions in each unit. Setup, privacy and any other
 ordinary conditions still apply. A round leaves inactive units alone. The
 existing restart rule still accepts a condition skip only when the previous

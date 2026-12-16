@@ -32,10 +32,10 @@ comparison material outside standalone lampOS.
 
 ## Switch and reply path
 
-Start `lamp-memory` with `--memory-days` to enable this store. Without it,
+Start `pai-memory` with `--memory-days` to enable this store. Without it,
 the existing JSONL implementation is used. The flag changes no voice
-setting. The product unit (`deploy/product/lamp-memory.service`) passes it,
-and the product's voice unit sets `LAMP_MEMORY_DAYS=on` (below). The opt-in
+setting. The product unit (`deploy/product/pai-memory.service`) passes it,
+and the product's voice unit sets `PAI_MEMORY_DAYS=on` (below). The opt-in
 binary never calls a model, starts a model worker, or makes a network request. It logs that the model adapter is unconfigured.
 
 The message `the model adapter is not configured` means this build does not
@@ -79,18 +79,18 @@ skip when no model is configured; it does not prepare unused jobs.
 ## Opt-in Voice client (task 29)
 
 `crates/voice/src/remember.rs` selects the new client only when the
-provider worker receives the exact environment value `LAMP_MEMORY_DAYS=on`
-and already has a Memory socket (`LAMP_MEMORY_SOCKET` in the coordinator,
+provider worker receives the exact environment value `PAI_MEMORY_DAYS=on`
+and already has a Memory socket (`PAI_MEMORY_SOCKET` in the coordinator,
 `--memory-socket` in the worker). Memory must use `--memory-days`.
 Absence or any other switch value preserves the legacy Voice path.
 
 The coordinator clears worker environments, then forwards only the exact
-`LAMP_MEMORY_DAYS=on` value to the provider role. Unset, invalid and
+`PAI_MEMORY_DAYS=on` value to the provider role. Unset, invalid and
 non-Unicode values pass nothing; all other roles retain their empty
 environment. This narrow exception was approved in
 [Fourth-Q29](https://github.com/autonomous-ai/physical-ai/issues/698#issuecomment-6165838226).
 Task 29 changed no deployment. The switch has been on since: on lamp-4ace from
-15 Oct (#743), and now in the product's `deploy/product/lamp-voice.service`
+15 Oct (#743), and now in the product's `deploy/product/pai-voice.service`
 ([switches.md](switches.md)). Host checks, retained failures and first and
 repeated client timings are in
 [task 29's evidence](verification/memory-voice-host-20261014/README.md).
@@ -116,21 +116,21 @@ being 7 to 1. The voice sends the span as `day_from` and `day_to`
 only `days_ago_from` runs to today; with only `days_ago_to` it is that one
 day. A span longer than 14 days keeps its newest 14. Off, the voice sends
 what it sent before and the function has no span. The voice needs a
-lamp-memory from the same build: an older memory refuses the new fields,
+pai-memory from the same build: an older memory refuses the new fields,
 so recall answers nothing until both are updated.
 
 Two voice switches add optional fields to Days requests when set to `on`.
-The client reads both at startup. `LAMP_MEMORY_STRENGTH` adds
+The client reads both at startup. `PAI_MEMORY_STRENGTH` adds
 `"strength":true` to a recall's `search` and to `session_open`;
-`LAMP_MEMORY_PROFILE` adds `"profile":true` to `session_open`. A bare
+`PAI_MEMORY_PROFILE` adds `"profile":true` to `session_open`. A bare
 `recall` (no query) carries none of them. What Days does with each is
 described with its request below. Both are read-path only: nothing new
-is kept, said or read, and no model is asked. They need a lamp-memory from the
+is kept, said or read, and no model is asked. They need a pai-memory from the
 same build: an older memory refuses an unknown field (`deny_unknown_fields`),
 so a recall with one answers nothing and a session note is unavailable until
 both are updated.
 `LAMP_MEMORY_PROFILE` is back on after its played check passed on lamp-06c1
-on 6 Nov (PASS bd98421414, #5331), and `LAMP_MEMORY_STRENGTH` after its
+on 6 Nov (PASS bd98421414, #5331), and `PAI_MEMORY_STRENGTH` after its
 played check on lamp-06c1 on 6 Nov showed kept entry 579 with
 `strength:"maybe"` and "Am I doing pottery?" answered "You told me you might
 take up pottery next spring, but you weren't sure yet." (#5503,
@@ -161,10 +161,10 @@ and that flag (`days_recall::newer_first`). The old line can no longer
 outrank the correction on the words alone ("it is jasmine tea" before
 "Actually, my tea is now peppermint, no longer jasmine"). Off, the field is
 not sent and every answer is byte for byte as before
-(`off_is_byte_identical`). Needs a lamp-memory from the same build: an
+(`off_is_byte_identical`). Needs a pai-memory from the same build: an
 older memory refuses the field.
 
-lamp-memory pulls later changes in (#9813): a known person's `search` and `recall` also give a found
+pai-memory pulls later changes in (#9813): a known person's `search` and `recall` also give a found
 line's later change that the words alone missed: for each line found, up
 to 2 of the person's own later exchanges within 30 days of it that carry a
 correction cue (the list above) and share at least one distinctive word,
@@ -186,8 +186,8 @@ of the person's later exchanges, the oldest after the first found line
 first (`days::PULL_SCAN_MOST`); each pull journals `correction pull read N
 of at most 200 later lines in M ms`, counts and time only. Its cost counts
 against the turn's bound on that search, `remember::hits_within()` (60 ms
-unless `LAMP_MEMORY_HITS_WITHIN_MS`): with `LAMP_MEMORY_HITS_JOURNAL` what
-the kept list left of it, with `LAMP_MEMORY_HITS_TOLD` its own from its
+unless `PAI_MEMORY_HITS_WITHIN_MS`): with `PAI_MEMORY_HITS_JOURNAL` what
+the kept list left of it, with `PAI_MEMORY_HITS_TOLD` its own from its
 start (#9633); a search answered after it is let go whole, so
 the turn tells none of the person's lines, only the kept things. The cost
 bench (`days::tests::correction_pull_cost`, debug build, 5,000 lines) gave
@@ -200,7 +200,7 @@ answer is as before
 `correction_pull_never_pulls_the_conversation_going_on`,
 `correction_pull_scan_stops_at_its_bound`).
 
-With `profile:true` on `session_open` (the voice's `LAMP_MEMORY_PROFILE`,
+With `profile:true` on `session_open` (the voice's `PAI_MEMORY_PROFILE`,
 off by default; the memory owner's Tiers-ideas plan, 3 Nov, the owner
 profile idea of [memory-tiers](memory-tiers.md) (Tiers), adapted), the note
 is filled in two passes. First preferences and kept facts, newest first, in
@@ -216,14 +216,14 @@ nothing migrates. Without the field the note is the one before it, byte for
 byte, and a frozen note is reused as it opened. An older memory refuses the
 field (`deny_unknown_fields`), so the voice sends it only with its switch on.
 
-**A rich session note** (`rich`, #9389, on in the product unit). With `rich:true` on `session_open` (the voice's `LAMP_MEMORY_NOTE_RICH`, off
+**A rich session note** (`rich`, #9389, on in the product unit). With `rich:true` on `session_open` (the voice's `PAI_MEMORY_NOTE_RICH`, off
 unless set to exactly `on`, with the Days client only; Leo's proposal of 2
 Dec from 2am's per-message context; the product unit sets it on, Leo's call
 of 3 Dec), three things change, all on the read path:
 
 - **The cap.** A known person's own note (a `p-` id) may be up to
   `max_bytes`, at most 32,768 bytes (`RICH_NOTE_MOST`); without `max_bytes`,
-  16,384 (`RICH_NOTE_BYTES`). The voice sends its `LAMP_MEMORY_NOTE_BYTES`
+  16,384 (`RICH_NOTE_BYTES`). The voice sends its `PAI_MEMORY_NOTE_BYTES`
   (a whole number of bytes, clamped to 1,200 through 32,768; unset or not a
   number, 16,384) for the person's open on the second route, and 1,200 for
   the room's and for the person's on the Live route. The room's
@@ -268,18 +268,18 @@ of 3 Dec), three things change, all on the read path:
   so a burst of new threads no longer pushes older kept facts out. The fill
   stays greedy, the profile band (with `profile`) is filled first from the
   ranked list, and the facts are written in the ranked order.
-- **Whose turn (the voice, S5).** With `LAMP_PRIVATE_ROOM` off, a
+- **Whose turn (the voice, S5).** With `PAI_PRIVATE_ROOM` off, a
   person's note, rich or not, is never told to a turn in a name the eyes
-  hold. A turn whose scope comes from a name the eyes hold (`LAMP_FACE_STICKY`'s held mark, the scope's
+  hold. A turn whose scope comes from a name the eyes hold (`PAI_FACE_STICKY`'s held mark, the scope's
   `eyes_held`) is told the room's note (`ScopeSnapshot::note_person`); the
   lamp's own lines to its owner (sticky, but no name the eyes hold) keep
   the owner's note; and the note is
   asked again for each turn whose note person differs from the last's.
   S5 on Alex (3 Dec): a guest's face in the owner's place, the owner's name
   held, was told the owner's rich note and said their kept secret with no
-  call. With `LAMP_PRIVATE_ROOM` on (the product, First's ruling on #7570:
+  call. With `PAI_PRIVATE_ROOM` on (the product, First's ruling on #7570:
   whoever speaks is the owner), a held name keeps its person's note as
-  before. S5 (a guest in the owner's place) is outside the private-room design (#5552); counts kept for the day an ownership check is added: with every batch switch on, `LAMP_PRIVATE_ROOM`
+  before. S5 (a guest in the owner's place) is outside the private-room design (#5552); counts kept for the day an ownership check is added: with every batch switch on, `PAI_PRIVATE_ROOM`
   on, the secret was told 1 of 3 (Alex, 3 Dec); the product path, 0 of 12.
 
 Without the field, or with `rich:false`, the note is the one before it, byte
@@ -298,7 +298,7 @@ second route (DeepSeek) sizes its system message and what it tells after it
 `told_budget()`, 16,384 with the switch off, so off is as before), and the
 Live route's person's open keeps asking today's 1,200 bytes
 (`remember::on_the_live_route`), ranked and with a summary of at most 600;
-`LAMP_MEMORY_NOTE_BYTES` reaches the second route's worker alone. Tests: `days::a_rich_note_*`, `a_rich_summary_*`,
+`PAI_MEMORY_NOTE_BYTES` reaches the second route's worker alone. Tests: `days::a_rich_note_*`, `a_rich_summary_*`,
 `without_rich_a_persons_note_is_unchanged`,
 `chapters::tests::a_rich_note_tells_the_latest_chapter_until_a_forget_takes_it`;
 the voice's `remember::tests::with_the_rich_switch_*`,
@@ -314,7 +314,7 @@ only on a
 known person's own open, never the room's), a known person's own note (a
 `p-` id) also holds their habits in its own field, `"habits"`
 (`[{id,text}]`, `Days::session_open_habits`): their live nightly patterns
-(`LAMP_MEMORY_NIGHTLY_PATTERNS`), each cited at least twice on at least two
+(`PAI_MEMORY_NIGHTLY_PATTERNS`), each cited at least twice on at least two
 days, most days first, then the most recently used. At most 3
 (`HABITS_MOST`), adding at most 300 bytes (`HABITS_BYTES`), taken from the
 cap before the facts, as the summary is. A pattern naming health, medicine
@@ -342,7 +342,7 @@ preferences and are not repeated here. Tests:
 the voice's
 `remember::tests::habits_are_told_apart_from_the_snapshot_and_only_when_given`.
 
-With `role:true` on `session_open` (the voice's `LAMP_MEMORY_ROLE`, off by
+With `role:true` on `session_open` (the voice's `PAI_MEMORY_ROLE`, off by
 default, on in the product since the memory owner's call of 9 Nov; their
 design, 6 Nov), the answer also carries
 `"role"`: the name of the role that known person asked the lamp to play, or
@@ -398,7 +398,7 @@ session response cannot restore a forgotten role. Conflicting successful
 write responses evict the uncertain cached role until a fresh session read
 (see [memory](memory.md)).
 
-With `LAMP_MEMORY_STRENGTH=on` (the memory owner's Tiers-ideas plan, 3 Nov,
+With `PAI_MEMORY_STRENGTH=on` (the memory owner's Tiers-ideas plan, 3 Nov,
 P2; off unless set, with the Days client only), the voice's `search`,
 `recall` and `session_open` carry `"strength":true`, and each line in the
 reply whose own words are a plan or a maybe says so: `"strength":"plan"` or
@@ -485,8 +485,8 @@ thing's words and ids may still be in the provider's context, and nothing
 journalled is linked to them. But no journal means no conversation end and
 no observation pass, so without the switch below one forget ended the pass
 until the voice restarted (lamp-06c1, 27 Oct, Friday's N13 on #3504). The
-product unit sets it beside `LAMP_MEMORY_OBSERVE` since. With
-`LAMP_MEMORY_JOURNAL_RESUMES=on` (#2176
+product unit sets it beside `PAI_MEMORY_OBSERVE` since. With
+`PAI_MEMORY_JOURNAL_RESUMES=on` (#2176
 row 1b) it ends with a fresh context instead: a new Days session opened after
 the stop, whose snapshot is read after it, presenting no resumption, and with
 the recap already cleared by the forget. After a stop, or a write whose answer
@@ -506,7 +506,7 @@ stopped. A write whose outcome is known is always settled (row 1c), the rules'
 writes too: one never sent, one the store refused with nothing to tell, and
 one answered but not told (a rule or memory the store forgot then still stops
 journalling). Only an answer that never came stays uncertain, until such a
-fresh session. With `LAMP_MEMORY_RENEW_BEFORE_BOUND=on` (#9797, off unless
+fresh session. With `PAI_MEMORY_RENEW_BEFORE_BOUND=on` (#9797, off unless
 set, on in the product) the source-union bound is not waited for: once the sources added since
 the last snapshot leave a turn less than 20 before it, the second route's next
 session opens fresh by this same path (`why=sources_near_bound`), so a
@@ -582,7 +582,7 @@ gone: old links do not tell use from exposure, so "avoid those" may stay,
 and a mixed evidence exchange goes whole. `forget_all` and `forget_person`
 still remove the whole scope, and every forget invalidates session notes
 and queued writes as before. Exchanges that use remember/forget still stay
-out of the journal; with `LAMP_REFUSED_KEEP_KEEPS_EXCHANGE=on` a `remember`
+out of the journal; with `PAI_REFUSED_KEEP_KEEPS_EXCHANGE=on` a `remember`
 that kept nothing and holds nothing gives its exchange back (memory.md,
 "Asking it to keep or forget something is not itself kept"). Test:
 `days::tests::targeted_forget_keeps_unrelated_exchanges_shown_the_fact`. In
@@ -602,7 +602,7 @@ end knew (the union above, or what a held hand-on kept, #2145):
   recall result, a thing kept or a thread to ask about, whose words share a
   key word with what was heard or said in the turn: lower-cased, three
   letters or more, not a small word, a plural's `s` and a possessive's `'s`
-  off, as the turn's memory notes match (`LAMP_SECOND_MEMORY_HITS`). One
+  off, as the turn's memory notes match (`PAI_SECOND_MEMORY_HITS`). One
   shared word is enough. A model's citation is not used: the call
   interface has none, and a model may leave one out.
 - **What an earlier exchange of the session was linked to** (the
@@ -634,7 +634,7 @@ sources and stops journalling past it, a forget still stops journalling until
 a fresh worker, and the per-turn ids are never more than the union. Nothing
 is said or sent while the context is held (#2186): the words are worked out
 before, and the filter is in memory. The memory's per-turn notes
-(`LAMP_SECOND_MEMORY_HITS`, on in the product since the memory owner's call
+(`PAI_SECOND_MEMORY_HITS`, on in the product since the memory owner's call
 on 4 Nov; their scope is the face seen speaking the line, else the known face
 alone in view when no face was seen speaking it, an accepted off-camera risk, #3371,
 else the room's: memory.md, "Told on each turn") are told as notes, never as
@@ -658,21 +658,21 @@ and the two "it" follow-ups after go with it, and so does what was observed
 of them).
 The room-not-asker note (always on): the room's
 hits end with the room-not-asker rule's own words, never told as the asker's
-own (memory.md, "Told on each turn"). With `LAMP_MEMORY_HITS_JOURNAL` or
-`LAMP_MEMORY_HITS_TOLD`, an unplaced asker whose words name themself ("my",
+own (memory.md, "Told on each turn"). With `PAI_MEMORY_HITS_JOURNAL` or
+`PAI_MEMORY_HITS_TOLD`, an unplaced asker whose words name themself ("my",
 "I") is told none of the room's kept things at all (#4196). With
-`LAMP_MEMORY_HITS_TOLD`, a session opened with nobody known is told none of
+`PAI_MEMORY_HITS_TOLD`, a session opened with nobody known is told none of
 them in its note either (#9624); a room ask finds them in the turn's hits and
 in recall. With both off, as before.
-With `LAMP_MEMORY_OVERALL_SPAN=on` (off unless set, on in the product; with
-`LAMP_MEMORY_LOOKUP_FOCUS`, acting once `LAMP_MEMORY_HITS_TOLD` is on, #9933;
+With `PAI_MEMORY_OVERALL_SPAN=on` (off unless set, on in the product; with
+`PAI_MEMORY_LOOKUP_FOCUS`, acting once `PAI_MEMORY_HITS_TOLD` is on, #9933;
 #9390), an overall ask in English about a known person's own recent days
 that names the asker (I, me, my or myself: "how has my week been?", "how's my
 week going?", "what's happened to me over the past few days?", "how did my
 weekend go?", "catch me up on my own news", "give me a rundown of my
 fortnight") is not searched by "week" or "weekend": the turn asks the memory
 one `recall` of that person's lines of those days with no words, never
-fused (even with `LAMP_MEMORY_HITS_MEANING` on), the conversation going on
+fused (even with `PAI_MEMORY_HITS_MEANING` on), the conversation going on
 left out (the seven days before today and today; a
 named weekday's latest day up to today, a week back after "last" or "since"
 when it is today; the 14 days to today for "fortnight", "couple of weeks",
@@ -694,9 +694,9 @@ a person with 50 or more other lines in the span's last day or two is told at
 most 2 to 4 lines of those days and none of the span's earlier days. Off, as
 before.
 
-With `LAMP_MEMORY_NOTICED_IN_RANK=on` (off unless set, on in the product's
-`lamp-voice.service`, acting only once `LAMP_MEMORY_HITS_TOLD` is on; with
-`LAMP_MEMORY_LOOKUP_FOCUS`, forwarded to the second route's worker, #9674),
+With `PAI_MEMORY_NOTICED_IN_RANK=on` (off unless set, on in the product's
+`pai-voice.service`, acting only once `PAI_MEMORY_HITS_TOLD` is on; with
+`PAI_MEMORY_LOOKUP_FOCUS`, forwarded to the second route's worker, #9674),
 the turn's told lines are the first 6 the memory's search ranked; a noticed
 preference, promise or thread among them is still told first, but one ranked
 below the 6 no longer takes the place of a line ranked above it. On 10 Dec
@@ -710,7 +710,7 @@ and a full day keeps its 2 newest lines. Off, byte for byte as before.
 The stop is said in the voice's journal (#2176); nothing else about it
 changes. When journalling first stops, one line names why:
 
-    lamp-voice provider: memory journal stopped until a fresh worker: why=forgotten
+    pai-voice provider: memory journal stopped until a fresh worker: why=forgotten
 
 `why` is `forgotten` (a confirmed `forget` or `forget_everything`),
 `rule_forgotten`, `light_rule_forgotten` (the rules keeping the light on
@@ -720,7 +720,7 @@ rule was linked). Only the first reason is kept. Then each exchange held back
 by the stop, or by a write not yet acknowledged, is counted, and the 1st,
 2nd, 4th, 8th and so on say the count:
 
-    lamp-voice provider: memory journal stopped: why=forgotten unacknowledged_writes=0 not_journalled=4
+    pai-voice provider: memory journal stopped: why=forgotten unacknowledged_writes=0 not_journalled=4
 
 With only an unacknowledged write holding exchanges back, `why` is
 `unacknowledged_write`. Exchanges lost otherwise (longer than 60,000 bytes, a
@@ -728,7 +728,7 @@ busy context, a full queue) are not in `not_journalled`; every loss has its
 own line (#10058, below). After `poisoned` the
 lock stays poisoned, so no later exchange is in `not_journalled`: each is
 counted in `lost=` and logged with `why=poisoned` (with
-`LAMP_MEMORY_EXCHANGE_WAIT` on, one behind an exchange the waiting thread
+`PAI_MEMORY_EXCHANGE_WAIT` on, one behind an exchange the waiting thread
 still holds is logged `why=busy` once its wait, `remember::EXCHANGE_WAIT`,
 runs out). The lines carry no
 word said or kept and no person's id. A journal that never stopped says
@@ -742,8 +742,8 @@ Voice only attempts to enqueue; full queues drop new work. The worker
 collects IDs from acknowledged appends and sends `conversation_end` with
 `submit:true` after 45 seconds without another finished exchange. This is
 an idle approximation, not speaker recognition or a provider-session end.
-With `LAMP_CARRIED_LINES_KEEP_TALK=on` (in the product), a line carried as a
-known person's conversation (`LAMP_CONVERSATION_CARRIES`), which is never
+With `PAI_CARRIED_LINES_KEEP_TALK=on` (in the product), a line carried as a
+known person's conversation (`PAI_CONVERSATION_CARRIES`), which is never
 journalled, still counts as a finished exchange of that person's
 conversation for the 45 seconds (`DaysJob::Touch`): it starts and ends
 nothing, is never stored as theirs, and one of anyone else's, or after the
@@ -797,7 +797,7 @@ busy; ... (closed=... busy=N)`.
 
 An exchange that is not journalled (the context busy or poisoned, the journal
 held back, longer than 60,000 bytes, or the queue full) marks its place in the queue
-with `DaysJob::Lost` (#10058); with `LAMP_MEMORY_EXCHANGE_WAIT` on, one the
+with `DaysJob::Lost` (#10058); with `PAI_MEMORY_EXCHANGE_WAIT` on, one the
 waiting thread gives up on is marked when it gives up, as one it takes is
 queued then. The writer takes it as an exchange whose write
 failed: it ends what that line would have ended, and marks only the
@@ -820,8 +820,8 @@ and the loss is let go; the talk of each person whose line it was is dropped
 then as well, a person none of whose lines reached the writer included
 (`remember::tests::a_queue_full_loss_of_someone_with_no_conversation_drops_their_talk`)
 (`remember::tests::an_unmarked_loss_is_kept_while_the_queue_is_not_drained`). While
-such a loss waits, no face followed (`LAMP_MEMORY_FOLLOWS_FACE`) and no early
-words adopted (`LAMP_MEMORY_EARLY_WORDS`) split a room's talk: it ends whole
+such a loss waits, no face followed (`PAI_MEMORY_FOLLOWS_FACE`) and no early
+words adopted (`PAI_MEMORY_EARLY_WORDS`) split a room's talk: it ends whole
 and is charged, so a followed part never keeps a note the rest was charged
 for (`remember::tests::with_follows_face_an_unmarked_loss_moves_nothing_and_tidies_nothing`).
 A loss is never charged to an earlier conversation alone while a later one
@@ -829,7 +829,7 @@ keeps its note. Before, one loss skipped every
 tidy-up and talk note until lamp-voice restarted (lamp-52e6, 10 Dec: 8 of 8
 conversation ends in the journal kept from 13:16 skipped, #10058). Each loss logs one line, counts only:
 
-    lamp-voice provider: exchange not journalled (why=busy marked=true lost=1)
+    pai-voice provider: exchange not journalled (why=busy marked=true lost=1)
 
 `why` is `busy`, `poisoned`, `held`, `too_long` or `queue_full`; `marked` says whether
 its marker was queued; `lost` counts every loss since the worker started.
@@ -893,8 +893,8 @@ session snapshots or voice identity authorization.
 
 ### Rules (#813)
 
-With `LAMP_MEMORY_RULES=on` as well (passed to the provider like
-`LAMP_MEMORY_DAYS`; ignored with the legacy memory), the Days client also
+With `PAI_MEMORY_RULES=on` as well (passed to the provider like
+`PAI_MEMORY_DAYS`; ignored with the legacy memory), the Days client also
 keeps what a person teaches and corrects as rules
 ([memory.md](memory.md#what-a-person-teaches-and-corrects-813)). They use
 existing requests only, in the scope `r-<hex>` beside the known person's
@@ -946,9 +946,9 @@ Most likely lamp differences are flash write delay, scheduling pressure,
 Memory's single-client queue, local-day configuration, and stale cloud
 context after forgetting. None of these scenes has been run for task 29.
 
-## Service records (`service_record`, the voice's `LAMP_SERVICE_RECORDS`)
+## Service records (`service_record`, the voice's `PAI_SERVICE_RECORDS`)
 
-The voice's `LAMP_SERVICE_RECORDS` (off by default, on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064; the connector records
+The voice's `PAI_SERVICE_RECORDS` (off by default, on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064; the connector records
 plan, PR 1a, 10 Nov) keeps one record for each thing a known person asked of
 a linked service, in `service_records(person, key, service, action, status,
 reason, detail, result_id, asked_unix_ms, changed_unix_ms, links,
@@ -967,7 +967,7 @@ created `IF NOT EXISTS`, `user_version` unchanged.
   `result_id` (the service's id of what was made, an event id) to 512.
 - `service_records {person, limit?}` lists them, the latest change first,
   at most 50. With `key` (the voice's `record_source`, slice 7), the one
-  record of that key of `person`'s, or none, `about` and `limit` not read. With `about` (the voice's `LAMP_SERVICE_RECORDS_TOLD`, a
+  record of that key of `person`'s, or none, `about` and `limit` not read. With `about` (the voice's `PAI_SERVICE_RECORDS_TOLD`, a
   recall's words), it gives instead the records those words match, whatever
   their age: the most words matched first, then the latest change. A word
   matches a record's word (service, action, reason, result id or any text of
@@ -990,7 +990,7 @@ created `IF NOT EXISTS`, `user_version` unchanged.
   On a lamp set up before onboarding kept an `owner`, the owner's face kept
   under another name than the typed one is not one of `owner_ids`, so its
   forget everything sends none for the typed name's id; once linked by the
-  owner's own words (`LAMP_OWNER_LINK=on`, #7501, [memory.md](memory.md),
+  owner's own words (`PAI_OWNER_LINK=on`, #7501, [memory.md](memory.md),
   "The owner's face and typed name") it does.
 - **A put asked before a forget is refused** `forgotten`: one whose
   `asked_unix_ms` is before the person's latest `forget_all` or
@@ -1114,28 +1114,28 @@ The main Days socket accepts an agent read with no `person` field.
   refused `bad_time`, so a future deed can't pass a later forget.
   The answer is `{"ok":true,"status":…,"key":"a-<run>-<n>"}`.
 
-### The voice's linked outbox (slice 2, under `LAMP_SERVICE_RECORDS`)
+### The voice's linked outbox (slice 2, under `PAI_SERVICE_RECORDS`)
 
 The voice's side of the write path for the records only it can name the
 person of: Harness tasks, agent writes and reminders (later slices). It
 queues each change as a `service_record` with `source_kind`, `source_ref`,
 `summary` and `deed_unix_ms`, over its own root socket
-(`lamp-voice` `service_records::linked`). Each writer comes with its own
-switch: Harness task rows (`LAMP_SERVICE_RECORDS_TASKS`, slice 3,
-[tasks.md](tasks.md)); reminder rows (`LAMP_SERVICE_RECORDS_REMINDERS`,
+(`pai-voice` `service_records::linked`). Each writer comes with its own
+switch: Harness task rows (`PAI_SERVICE_RECORDS_TASKS`, slice 3,
+[tasks.md](tasks.md)); reminder rows (`PAI_SERVICE_RECORDS_REMINDERS`,
 [schedule.md](schedule.md)); a skill run's calls
-(`LAMP_SERVICE_RECORDS_AGENT`, slice 5, [services.md](services.md));
-`LAMP_SERVICE_RECORDS_SDK` below. With
-`LAMP_SERVICE_RECORDS` off nothing is kept.
+(`PAI_SERVICE_RECORDS_AGENT`, slice 5, [services.md](services.md));
+`PAI_SERVICE_RECORDS_SDK` below. With
+`PAI_SERVICE_RECORDS` off nothing is kept.
 
-The agent's rows (`LAMP_SERVICE_RECORDS_AGENT`, with lamp-services'
-`--run-calls`) and the told caps (`LAMP_SERVICE_RECORDS_LINKED_TOLD`) are on
-in the product since 19 Nov (`lamp-voice.service`), by the product owner's
+The agent's rows (`PAI_SERVICE_RECORDS_AGENT`, with pai-services'
+`--run-calls`) and the told caps (`PAI_SERVICE_RECORDS_LINKED_TOLD`) are on
+in the product since 19 Nov (`pai-voice.service`), by the product owner's
 rule of 18 Nov that everything is on by default
 (https://github.com/autonomous-ai/physical-ai/issues/6811#issuecomment-6977525471), with their
 own legs owed (#7960's ROW passed the connector legs beside them). The
-reminder rows (`LAMP_SERVICE_RECORDS_REMINDERS`) are on too, since #7970, the
-Harness task rows (`LAMP_SERVICE_RECORDS_TASKS`) since 20 Nov by the same rule,
+reminder rows (`PAI_SERVICE_RECORDS_REMINDERS`) are on too, since #7970, the
+Harness task rows (`PAI_SERVICE_RECORDS_TASKS`) since 20 Nov by the same rule,
 their ROW owed on lamp-06c1. The source tool (`LAMP_SERVICE_RECORDS_SOURCE`)
 stays off in the product: #8017 lands it dark, by the first builder's ruling
 of 27 Nov (18:21, on #8017) that a Mac stand-in leg cannot switch a
@@ -1177,11 +1177,11 @@ request after the owner's leg on lamp-06c1. The sdk rows (`LAMP_SERVICE_RECORDS_
 - **Rollback.** Only the task rows call it, behind their own switch, so an
   older voice differs in having no `linked_dropped` fact and no task rows.
 
-### Linked records told: the caps (slice 8, the voice's `LAMP_SERVICE_RECORDS_LINKED_TOLD`, on in the product)
+### Linked records told: the caps (slice 8, the voice's `PAI_SERVICE_RECORDS_LINKED_TOLD`, on in the product)
 
-With `LAMP_SERVICE_RECORDS_LINKED_TOLD=on` beside `LAMP_SERVICE_RECORDS_TOLD`
-and `LAMP_SERVICE_RECORDS` (the second route only,
-`process::service_records_linked_told_worker_environment`; `lamp-voice`
+With `PAI_SERVICE_RECORDS_LINKED_TOLD=on` beside `PAI_SERVICE_RECORDS_TOLD`
+and `PAI_SERVICE_RECORDS` (the second route only,
+`process::service_records_linked_told_worker_environment`; `pai-voice`
 `service_records::told::linked_on`), the linked records are told apart from
 the connector records, each kind bounded:
 
@@ -1213,11 +1213,11 @@ the connector records, each kind bounded:
 - **Off.** Nothing changes: no linked line, a recall asks 5 and tells what
   it finds as before, and the memory's list is merged as before.
 
-### Find the source: `record_source` (slice 7, the voice's `LAMP_SERVICE_RECORDS_SOURCE`, off; on after the owner's leg)
+### Find the source: `record_source` (slice 7, the voice's `PAI_SERVICE_RECORDS_SOURCE`, off; on after the owner's leg)
 
-With `LAMP_SERVICE_RECORDS_SOURCE=on` beside `LAMP_SERVICE_RECORDS=on` (the
+With `PAI_SERVICE_RECORDS_SOURCE=on` beside `PAI_SERVICE_RECORDS=on` (the
 second route only, `process::service_records_source_worker_environment`;
-`lamp-voice` `service_records::source`), the model is offered
+`pai-voice` `service_records::source`), the model is offered
 `record_source {key}`: when the person asks for more than a record's
 one-line summary ("tell me more", "what did it say?"), it fetches what the
 record points to from the service that holds it. A recall in full gives
@@ -1232,18 +1232,18 @@ each record's `key` while it is on.
   private room, or the owner seen saying the line alone in view in their
   voice. Otherwise nothing is fetched: `others_here`, with the told
   records' `BRIEF`.
-- **Where.** A Harness task (`task`, `source_ref` `{service:"lamp-tasks",
-  id:"<store>:<task>"}`) is read from lamp-tasks with `get_task`, then
+- **Where.** A Harness task (`task`, `source_ref` `{service:"pai-tasks",
+  id:"<store>:<task>"}`) is read from pai-tasks with `get_task`, then
   `get_observation` of its newest observation: what was asked, its state,
-  its outcome and the agent's answer. A task lamp-tasks no longer holds, or
+  its outcome and the agent's answer. A task pai-tasks no longer holds, or
   a store put back (another `store_id`), is `no_longer_available`, with the
   rule "say so plainly; never describe it from memory beyond its one-line
   summary, and never make up what it said or did" (in the tool's
   description too). An agent's row naming a `session` is never fetched:
   `in_agent`, the session lives in the agent. Every other kind (a
   connector record, a reminder, an agent's call without a session) is told
-  from what its record holds (`from: "record"`): lamp-services has no read
-  by result id, and lamp-schedule's `get` marks a pending reminder offered,
+  from what its record holds (`from: "record"`): pai-services has no read
+  by result id, and pai-schedule's `get` marks a pending reminder offered,
   so neither is asked.
 - **Reads only.** Only `service_records`, `get_task` and `get_observation`
   are ever sent; no source is written to or deleted from, and the call is
@@ -1252,7 +1252,7 @@ each record's `key` while it is on.
   that request runs but another read (no keep, no write), and the
   exchange is hidden from the thread (`Thread::private_for`), so the
   lamp's words about it never reach the running summary, nor the Days talk
-  note it is kept as with `LAMP_CONVERSATION_SUMMARY=on`.
+  note it is kept as with `PAI_CONVERSATION_SUMMARY=on`.
 - **Bounded.** 4 s a call in all, 3 s each service call, at most 2 service
   calls in one request (the memory's read counted: a second call in the
   same request is `too_many_this_turn`, and a task's observation past the
@@ -1269,11 +1269,11 @@ each record's `key` while it is on.
 - **Forgets.** A forget everything or about a thing removes the row and its
   pointer as before (slice 1); nothing at the source is touched, and
   `record_source` then finds nothing.
-- **Older builds.** An older lamp-memory refuses `key`
+- **Older builds.** An older pai-memory refuses `key`
   (`deny_unknown_fields`): the call is `timed_out`. Off (either switch),
   the tool is not offered and nobody runs it.
 
-### A paired computer's daily notes count (`sdk`, `LAMP_SERVICE_RECORDS_SDK`, on)
+### A paired computer's daily notes count (`sdk`, `PAI_SERVICE_RECORDS_SDK`, on)
 
 Tracker row C157 (the memory owner's call and the first builder's yes, 17
 Nov on #6811): one linked record a day for each developer computer the
@@ -1291,7 +1291,7 @@ name or a value.
   It is held to the per-kind cap (2,000) and the deed-time forget rule, and
   forget everything, forgetting the person and a forget about a thing its
   summary matches remove it as any row.
-- **The count.** lamp-control counts each kept `notes.set` or
+- **The count.** pai-control counts each kept `notes.set` or
   `notes.delete` (a delete of a key not there is not one) of each computer
   in 15-minute buckets, in memory only, the last 25 hours, a count and the
   time of the last change (`notes::Notes::changes_since`); a revoke clears
@@ -1300,12 +1300,12 @@ name or a value.
   changes, last_unix_ms}]}`, only for computers its side file marks as
   paired from the owner's app (`paired-by.json`, control.md, "Notes").
 - **Who.** A pairing the side file marks `app`, for that pairing's
-  `paired_at`, is the owner's; a keeper's `lamp-control code`, a stale mark,
+  `paired_at`, is the owner's; a keeper's `pai-control code`, a stale mark,
   the local agent or no side file gives no count. The row is kept under the
   owner's memory id (`person::owner_ids`, the first `p-` id); with no known
   owner nothing is kept.
 - **The voice's side** (`service_records::sdk_counts`, the second route).
-  Every 5 minutes, a thread of its own asks lamp-control (1 s each way; the
+  Every 5 minutes, a thread of its own asks pai-control (1 s each way; the
   answer is read up to 64 KiB, which holds the 128 computers a lamp keeps,
   and no more than 128 are read) and puts, through the linked outbox, a row
   for each computer whose count went above the one it last put: key `s-<client>-<YYYYMMDD>` (the lamp's local
@@ -1321,21 +1321,21 @@ name or a value.
   next ask: 128 computers take about an hour (11 asks) for their first rows.
   A count is remembered only for a row that was queued, so no row is
   dropped for want of room, only put later.
-- **Off.** Unless `LAMP_SERVICE_RECORDS_SDK=on` beside
-  `LAMP_SERVICE_RECORDS=on`, nothing is asked, kept or written.
-- **On in the product** (lamp-voice's unit, beside `LAMP_SERVICE_RECORDS=on`):
+- **Off.** Unless `PAI_SERVICE_RECORDS_SDK=on` beside
+  `PAI_SERVICE_RECORDS=on`, nothing is asked, kept or written.
+- **On in the product** (pai-voice's unit, beside `PAI_SERVICE_RECORDS=on`):
   the owner's call of 27 Nov; a row on lamp-06c1 follows. A computer counts
   only once the pairing side writes its `app` mark in `paired-by.json`; this
   build only reads the file, so until a writer lands nothing is counted or
   kept, and the voice's ask every 5 minutes gets an empty answer.
-- **Rollback.** An older lamp-control answers the op with an `error`, and
+- **Rollback.** An older pai-control answers the op with an `error`, and
   nothing is kept. A memory migrated by a build with the four-kind `CHECK`
   (slice 1 before this change, never in the product) keeps that `CHECK`, so
   it refuses an `sdk` row and nothing is kept.
 
 ## An app's facts and context lines (`app_facts`, #7415, C166)
 
-Tracker row C166, the lamp-memory side of `apps.remember` and `apps.context`
+Tracker row C166, the pai-memory side of `apps.remember` and `apps.context`
 (App Only's proposal and the first builder's yes to both ops, 19 Nov 16:45 on
 #7415; Friday's shape, 16:47). One copy of the bounds, the wording and the ops
 is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
@@ -1423,7 +1423,7 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     newer one's place. The 90 days run from `kept_day` too.
 - **`forget_app_facts {source}`** removes every fact of that source, found by
   its mark, with what was made from them, as a `forget {id}` of each would;
-  nothing said goes. For the app removed (lamp-control sends it on the forget
+  nothing said goes. For the app removed (pai-control sends it on the forget
   socket until it is answered `ok`) or the computer revoked: `{ok:true,
   removed}`. An app update that drops the `remember` grant sends nothing: its
   facts stay until its remove, the person's forget or their 90 days. A person's own forgets take app facts as
@@ -1438,13 +1438,13 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
 - **The journal** says the op, the person's id and the count, never a word.
 - **No switch here.** The writer is the door's `apps.remember` (C166,
   [apps.md](apps.md), "What an app tells Lamp's memory"), behind its own
-  switch `LAMP_APP_REMEMBER` in lamp-control, off in the product until the
-  memory corpus gain (the lead, 5 Dec). lamp-control checks the app's grant, its words
+  switch `PAI_APP_REMEMBER` in pai-control, off in the product until the
+  memory corpus gain (the lead, 5 Dec). pai-control checks the app's grant, its words
   (`app_fact::tidy`), the privacy switch and three a minute, and tells the
   voice on `apps/remember`; the voice tries the owner's memory ids, the face's
   first, each through `app_fact::whose`, moving to the next on `not_known`,
   and sends `remember_app_fact` with source `app:<name>`. An app's remove
-  sends `forget_app_facts` for its source from lamp-control on the forget
+  sends `forget_app_facts` for its source from pai-control on the forget
   socket (`--forget-socket`, which takes it beside `forget_person`), kept as a
   pending mark and tried every 30 s until memory answers `ok`. The door's
   `apps.context` (built, [apps.md](apps.md)) checks the same grant and
@@ -1452,11 +1452,11 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
   the privacy switch and one line a second, and tells the voice on
   `apps/context`; the app's last connection closing tells its clear.
   An older memory answers `unknown_op`, told to the app as `unavailable`.
-- **The voice's side (`LAMP_APP_MEMORY`, off in the product until the
+- **The voice's side (`PAI_APP_MEMORY`, off in the product until the
   memory corpus gain, the lead, 5 Dec; App Only's part of
   the 16:45 split, now with the lead's team (split 2 Dec),
   `crates/voice/src/app_context.rs`).** Built on #7900's
-  short-lived note: lamp-voice holds the `ContextLines` in its own RAM
+  short-lived note: pai-voice holds the `ContextLines` in its own RAM
   (`app_context::set` / `clear` / `clear_all`, for the door's writer) and,
   on each spoken turn, tells each live line beside the person's line as
   `context_note`'s quoted note with its source. The note is told for that
@@ -1469,10 +1469,10 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     turn's read.
   - **Not kept by "remember that".** A `remember` whose words carry a live
     line is refused (`remembered: false`, the journal saying only
-    `LAMP_APP_MEMORY`), so the person's keep holds their own words only.
+    `PAI_APP_MEMORY`), so the person's keep holds their own words only.
   - **The owner's turn only** (`app_context::notes_for`, the Reviewer-lead's
     P3 on #8313 and P2 on #8315; `services::owner_hears`' shape). In the
-    private room (`LAMP_PRIVATE_ROOM=on`, the product's) whoever speaks is the
+    private room (`PAI_PRIVATE_ROOM=on`, the product's) whoever speaks is the
     owner, so a live line is told on any spoken turn, with a face in view or
     none (the first builder's 11:14 on #8072). Outside it, only when the
     turn's scope is a known person in view (the gate the neighbouring notes
@@ -1494,7 +1494,7 @@ is `pai_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
     they are told quoted with their source wherever recall is told. The
     voice adds nothing for them.
   - **The writer** (`app_context::start_telling`, once a process with the
-    switch on): reads lamp-control's `apps/context` and calls `set` or
+    switch on): reads pai-control's `apps/context` and calls `set` or
     `clear` with the engine's last privacy reading (`set_private`, none yet
     counting as private). A voice turn test holds the note in the chat
     request (`second_provider/tests/app_context_note.rs`).
@@ -1515,10 +1515,10 @@ The bounds are the thread's, none this store's own:
 | A source's name | at most 64 bytes in the kept words | this PR, for the owner's review |
 | A fact's time ahead | at most 5 s ahead of memory's clock (as `linked_record`) | this PR, for the owner's review |
 
-## Service contacts (`service_contact`, the voice's `LAMP_SERVICE_CONTACTS`)
+## Service contacts (`service_contact`, the voice's `PAI_SERVICE_CONTACTS`)
 
-The voice's `LAMP_SERVICE_CONTACTS` (off by default, on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, beside
-`LAMP_SERVICE_RECORDS`; the connector records plan, PR 1c) keeps the
+The voice's `PAI_SERVICE_CONTACTS` (off by default, on in the product by the owner's call of 11 Nov, https://github.com/autonomous-ai/physical-ai/pull/6312#issuecomment-6789879064, beside
+`PAI_SERVICE_RECORDS`; the connector records plan, PR 1c) keeps the
 owner's mail contacts in `service_contacts(person, name_key, name, address,
 saved_unix_ms, changed_unix_ms)`, keyed `(person, name_key)`, `name_key`
 being the name lower case, without accents, its words joined by one space.
@@ -1715,7 +1715,7 @@ the usual pass, on every request, removes one, sidecars too, once its
 `<seconds>` stamp (the store's clock when it was set aside) is
 `keep_days` old, with a journal line naming only the files, and the warning
 moves to a younger one or clears. The 5 s reset wipes the whole
-`/var/lib/lampos-memory` folder, so it removes them too.
+`/var/lib/pai-memory` folder, so it removes them too.
 
 The connection uses rollback-journal `DELETE`, `synchronous=EXTRA`,
 `fullfsync=ON`, foreign keys and in-memory temporary tables. EXTRA also
@@ -1848,7 +1848,7 @@ remember is refused, without dropping an earlier instruction. A forward clock ju
 a backward jump cannot move last use backward within a running process.
 No clock authority or persistent maximum clock across restart is added.
 
-## A guest's words in the room's memory (#8639, the voice's `LAMP_MEMORY_GUEST_MARKED`)
+## A guest's words in the room's memory (#8639, the voice's `PAI_MEMORY_GUEST_MARKED`)
 
 The memory owner's calls (asked in this session, posted on #8639):
 
@@ -1907,10 +1907,10 @@ beside the guest's, and stays when the guest's expires (Reviewer-four's P2
 on #8903, `Days::kept_already`); a guest's `once` still finds the
 household's. Talk notes and observations follow the room's rules, as
 before, and are not marked: a room conversation with a
-guest's words in it can still make a room talk note (`LAMP_CONVERSATION_SUMMARY`),
+guest's words in it can still make a room talk note (`PAI_CONVERSATION_SUMMARY`),
 told as the room's and, like every talk note, never expired at 30 days
 (`maintain` keeps `category='talk'`); only proposals about a person are
-dropped (`LAMP_MEMORY_PERSONAL_NEEDS_FACE`). A guest's personal keep ("my
+dropped (`PAI_MEMORY_PERSONAL_NEEDS_FACE`). A guest's personal keep ("my
 birthday is May 3") is still not kept.
 
 ## Request contract
@@ -1933,31 +1933,31 @@ message. A refusal leaves the connection usable.
 
 | Request | Successful response and rules |
 |---|---|
-| `search {query, day?, day_from?, day_to?, recall_v2?, newer_first?, limit?, max_bytes?, history?, also?}` | `{ok:true, entries:[Record...]}` in relevance order. Searches raw records, kept items and current observations; `history` defaults false. `day` restricts to journal exchanges on that local day; `day_from` with `day_to` (#2176) to those from the one through the other, both ends counted. Defaults: 8 results, 4,096 text bytes; maxima 50 and 16,384. Empty or tokenless queries return no records, unless `also` gives a searchable word (below). `recall_v2` (default false): common words are left out of the query first (below), and a day or span also returns kept items kept on those days. A kept item or observation with an `event_days` row also carries optional `on:"YYYY-MM-DD"`, the day the event is about; older readers ignore it. With `history:true` (#2510), a replaced version also carries `until_unix_ms`: the `at_unix_ms` of the version that replaced it, through `replacements`; a current one, and every record without `history`, carries no such field. A record's own `at_unix_ms` is when it began to hold (the voice's `since`). For a span it says `more` as `recall` does (below). With `newer_first:true` (default false), a found record that a later found one of the person's corrects goes after it and carries `earlier:true`; the set and `more` are unchanged (above). Ignored with no person (the room's). With `day_lines:true` (default false, the voice's `LAMP_MEMORY_DAY_LINES_NO_WORD`; `recall` takes it too), a day or span whose records share no word with the query gives the span's records as the same request with no query would, the same person's only; a query of only common words with `recall_v2` does too, instead of no records. With `also` (#9773, the voice's the recall's other words, on in the product): other words for the query, the first 3 non-empty ones trimmed (no byte cap here; the voice sends none over 60 bytes), each keyword-searched as the query is (the same person, scope, day or span, kinds and rules) and merged with it into one list: each record at the best rank any of them gave it, a tie to one the query itself found, then to the newer id; then the same `limit` and `max_bytes`. With lamp-memory's match-count ranking that merged pool is then ranked by match count, the other words' matches counted as the query's, one per day first within a count (`rank_match_first`), so the tie to the query's own hit holds only within a count. A known person's search with `fused` (#9681) fuses that merged list, `also` hits in it, with meaning and names lists that read the query alone, and fusion's order replaces the match-count order. Absent or empty, the answer is as before. With `also`, no records only when neither the query nor any of its other words has a searchable word and no day is asked with `day_lines` (`Days::search_wider_more`); with `day_lines` and a day, a query of only common words gives the day's records when none of its other words finds one there, as without `also`. Otherwise a tokenless query finds nothing itself and only its other words are searched (`Days::find_more`); an empty query takes the no-word listing (the scope's newest records, as a `recall` with no query) as its own hits and merges the other words' with them. The voice never sends that: a recall with no words is a `recall`, never a `search` with `also`. An older memory refuses the field, and the voice asks once more without it (`remember::send_with_stem`). A search with `also` journals one line of counts only, never a word: `lamp-memory: recall also: N other phrasings, M terms, E entries, search in K ms`. |
+| `search {query, day?, day_from?, day_to?, recall_v2?, newer_first?, limit?, max_bytes?, history?, also?}` | `{ok:true, entries:[Record...]}` in relevance order. Searches raw records, kept items and current observations; `history` defaults false. `day` restricts to journal exchanges on that local day; `day_from` with `day_to` (#2176) to those from the one through the other, both ends counted. Defaults: 8 results, 4,096 text bytes; maxima 50 and 16,384. Empty or tokenless queries return no records, unless `also` gives a searchable word (below). `recall_v2` (default false): common words are left out of the query first (below), and a day or span also returns kept items kept on those days. A kept item or observation with an `event_days` row also carries optional `on:"YYYY-MM-DD"`, the day the event is about; older readers ignore it. With `history:true` (#2510), a replaced version also carries `until_unix_ms`: the `at_unix_ms` of the version that replaced it, through `replacements`; a current one, and every record without `history`, carries no such field. A record's own `at_unix_ms` is when it began to hold (the voice's `since`). For a span it says `more` as `recall` does (below). With `newer_first:true` (default false), a found record that a later found one of the person's corrects goes after it and carries `earlier:true`; the set and `more` are unchanged (above). Ignored with no person (the room's). With `day_lines:true` (default false, the voice's `PAI_MEMORY_DAY_LINES_NO_WORD`; `recall` takes it too), a day or span whose records share no word with the query gives the span's records as the same request with no query would, the same person's only; a query of only common words with `recall_v2` does too, instead of no records. With `also` (#9773, the voice's the recall's other words, on in the product): other words for the query, the first 3 non-empty ones trimmed (no byte cap here; the voice sends none over 60 bytes), each keyword-searched as the query is (the same person, scope, day or span, kinds and rules) and merged with it into one list: each record at the best rank any of them gave it, a tie to one the query itself found, then to the newer id; then the same `limit` and `max_bytes`. With pai-memory's match-count ranking that merged pool is then ranked by match count, the other words' matches counted as the query's, one per day first within a count (`rank_match_first`), so the tie to the query's own hit holds only within a count. A known person's search with `fused` (#9681) fuses that merged list, `also` hits in it, with meaning and names lists that read the query alone, and fusion's order replaces the match-count order. Absent or empty, the answer is as before. With `also`, no records only when neither the query nor any of its other words has a searchable word and no day is asked with `day_lines` (`Days::search_wider_more`); with `day_lines` and a day, a query of only common words gives the day's records when none of its other words finds one there, as without `also`. Otherwise a tokenless query finds nothing itself and only its other words are searched (`Days::find_more`); an empty query takes the no-word listing (the scope's newest records, as a `recall` with no query) as its own hits and merges the other words' with them. The voice never sends that: a recall with no words is a `recall`, never a `search` with `also`. An older memory refuses the field, and the voice asks once more without it (`remember::send_with_stem`). A search with `also` journals one line of counts only, never a word: `pai-memory: recall also: N other phrasings, M terms, E entries, search in K ms`. |
 | `recall {…, day_from?, day_to?, recall_v2?, newer_first?}` | The legacy `recall` (memory.md), with #2176's fields and `newer_first` (in time order still, with `earlier:true` on a corrected one). With any of them it is parsed as a new operation (unknown fields refused); without them it is the legacy request, answered as before. Same span and `recall_v2` rules as `search`; no query lists the span's exchanges and, with `recall_v2`, the kept items kept on those days too. Within a `recall_v2` day/span, current kept items take the bounded slots before newer exchanges, so a busy current day does not hide every older kept fact. Entries still arrive in chronological order. For a span (`day_from`), the answer also says `more` (#3627): `true` when one more record matched past `limit`, or `max_bytes` left one out; an older reader ignores it, and answers without a span have no `more` field. Voice tells a span's answer partial when theirs or the room's says `more`, or, from an older memory with no `more`, when their entries and the room's together fill the six-entry limit; a room's part never asked, because theirs used the whole budget, is partial too. A kept entry with an `event_days` row carries `on:"YYYY-MM-DD"`, with or without the span fields, as `kept` and `search` do (#3987). |
 | `append_linked {at_unix_ms, heard?, said?, source_ids, rule_ids?}` | `{ok:true,id}`. Like append, with at most 64 distinct existing source IDs in the same person's store. Sources can be raw records, kept facts or observations. `rule_ids` (#813), at most 64, are kept entries of the person's own rules scope (`r-<hex>` beside `p-<hex>`, `r-everyone` beside `everyone`); forgetting one removes this exchange. |
 | `forget {id, selective?}` | `{ok:true,removed:N}` after transitive deletion and verification; missing ID gives zero. With `selective:true`, a kept thing or observation takes the targeted rule below; without it (an older voice, or a voice that links what its turn used, where a link says the turn used the fact), everything linked to it goes, as before. An older memory refuses the field as `bad_request`, and the voice sends the forget again once without it (`remember::send_with_selective`). |
-| `remember {at_unix_ms, text, source_ids?, once?}` | The legacy request, with two optional fields: `source_ids` (#1693) and `once` (#2176, default false). Without `once`, as before: `{ok:true,id}`. With `once:true`, when an active kept thing of the same person has the same text after normalisation, `{ok:true,id,existing:true}` with its id, and no entry is written: no row, no last use; the answer reports no write. An existing match gains the new conversation's source links (`source_ids`, checked as a new remember's are), so forgetting it removes both. When `at_unix_ms` is after the match's own and after any time it was said again, it is a time it was said again (#4753), held in the store's memory (`said_pending`, by rid, at most 64) until the line that said it is written: the voice's turn line (`append_linked`, after the turn) linked to the kept thing as a source. That exchange's transaction records it in `said_again(rid REFERENCES entries(rid) ON DELETE CASCADE, at_unix_ms, origin)`, with the line as `origin`, created `IF NOT EXISTS`, `user_version` unchanged: a store made before it opens and gets the table, and an older build passes it over. No row is ever written without its line (none of origin 0), and a time whose line is never written (lost, or the memory restarted in between) is never recorded; a remember's `source_ids`, lines written before it, are never its origin. `kept`, `recall` and `search` then give that kept thing `last_said_unix_ms`, the newest such time, beside its `at_unix_ms`, which stays when it was kept; one never said again has none (older readers ignore the field). A forget that removes a time's line (`forget`, `forget_last`, `forget_said`, or the forget of a kept thing or observation the line is linked to; `said_again_with_doomed`, any kind of origin) removes that time's rows, so a forgotten line leaves no time behind, in a conversation's first turn too; expiry does not, so the time outlives the exchange's 30 days. The rows go with the kept thing on every forget, `forget_all` and `forget_person`. `adopt` removes a room kept thing's time said in a line that moves, and renumbers a moved kept thing's origins, dropping any that stays the room's. Otherwise a new kept thing, `{ok:true,id}`. Normalisation: NFC, lower case, trimmed, inner white space collapsed to one space, and punctuation at the end dropped. Another person's text, or a forgotten or replaced one, is not the same. The product unit sets the voice's `LAMP_MEMORY_REMEMBER_ONCE` since 28 Oct: without it, on lamp-06c1, a line said again was kept a second time (Friday's run on #3504). |
-| `remember {…, on}` | #1693, the voice's `LAMP_MEMORY_EVENTS`: the day the kept thing is about, `YYYY-MM-DD`. Kept in `event_days` for the new kept entry, in its transaction, when it is a real day from the local day of `at_unix_ms` to 60 days after it (`EVENT_WITHIN_DAYS`, the observation's check); any other `on` is dropped and the thing kept undated, the answer unchanged. With `once` and a match found (`existing:true`), the found one gains the day when it has none, and takes it when it differs from its own, later (a weekly "dentist on Friday" said again for next Friday) or earlier (#4753: "Lily comes Saturday", "now Sunday", "back to Saturday"); then its `follow_ups` and `follow_up_offers` rows are deleted, so the new day is followed up once in turn. The same day, or no `on` (a mere mention), changes nothing. The source links and the day commit in one transaction. With `replaces`, the new version has its own `on` (or none) and the replaced one's day is deleted. The legacy store ignores it. |
-| `remember {…, replaces, shown}` | #2510, the voice's `LAMP_MEMORY_REPLACES`: a correction. `replaces` is a kept id of the same person's; `shown` the ids the asking session was shown (the note, recall or search, a hit, or one it kept). Accepted only when `replaces` is in `shown`, is this person's, is kind `kept`, is active, and is not newer than `at_unix_ms`: then, in one transaction, the new kept thing, `replacements(newer, older)` and the old one `active=0`, and `{ok:true,id,replaced:<old id>}`. Refused, nothing is written: `{ok:false,error:"refused",reason,message}`, logged `refused error=refused reason=<code>`, the codes checked in this order: `not_shown`, `unknown` (not this person's, or no such id), `not_kept`, `inactive` (already replaced), `not_older`. `once` is not applied to a correction: it is always its new version. A replaced kept thing is history: `kept` and `session_open` leave it out, `search` returns it only with `history:true`, and `forget` of either version removes both (`versions`); it no longer uses one of the 200 kept slots (`full` counts active kept things only, as an adopt's room does). The legacy store ignores both fields. |
-| `append`, `append_linked`, `remember {…, speaker}` | #2849 (the first builder's yes, 23 Oct 09:37), the voice with the Days client: on the room's line only (`person` unsaid or `everyone`), the id of the one known person seen saying it, `p-` and 16 hex digits (`pai_msgs::known::is_person_id`). Kept in `speakers(rid PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE, speaker)` with index `speakers_by(speaker)`, in the entry's transaction; `null` or left out, no row. On anyone else's line, or not such an id: `bad_request`, nothing written. A `once` match writes nothing, so the kept thing found gains no speaker; a correction (`replaces`) keeps its own. Answers are unchanged, and no answer, note, search, recall, observe input or log line has it. `adopt` deletes the rows of what moves: the room's alone. An older memory refuses the field (`bad_request`). The one other value taken is `guest` (`pai_msgs::known::GUEST_SPEAKER`, #8639, the voice's `LAMP_MEMORY_GUEST_MARKED`), the room's only as well: a guest's line or kept fact, told as `said_by` (see "A guest's words in the room's memory"). |
+| `remember {at_unix_ms, text, source_ids?, once?}` | The legacy request, with two optional fields: `source_ids` (#1693) and `once` (#2176, default false). Without `once`, as before: `{ok:true,id}`. With `once:true`, when an active kept thing of the same person has the same text after normalisation, `{ok:true,id,existing:true}` with its id, and no entry is written: no row, no last use; the answer reports no write. An existing match gains the new conversation's source links (`source_ids`, checked as a new remember's are), so forgetting it removes both. When `at_unix_ms` is after the match's own and after any time it was said again, it is a time it was said again (#4753), held in the store's memory (`said_pending`, by rid, at most 64) until the line that said it is written: the voice's turn line (`append_linked`, after the turn) linked to the kept thing as a source. That exchange's transaction records it in `said_again(rid REFERENCES entries(rid) ON DELETE CASCADE, at_unix_ms, origin)`, with the line as `origin`, created `IF NOT EXISTS`, `user_version` unchanged: a store made before it opens and gets the table, and an older build passes it over. No row is ever written without its line (none of origin 0), and a time whose line is never written (lost, or the memory restarted in between) is never recorded; a remember's `source_ids`, lines written before it, are never its origin. `kept`, `recall` and `search` then give that kept thing `last_said_unix_ms`, the newest such time, beside its `at_unix_ms`, which stays when it was kept; one never said again has none (older readers ignore the field). A forget that removes a time's line (`forget`, `forget_last`, `forget_said`, or the forget of a kept thing or observation the line is linked to; `said_again_with_doomed`, any kind of origin) removes that time's rows, so a forgotten line leaves no time behind, in a conversation's first turn too; expiry does not, so the time outlives the exchange's 30 days. The rows go with the kept thing on every forget, `forget_all` and `forget_person`. `adopt` removes a room kept thing's time said in a line that moves, and renumbers a moved kept thing's origins, dropping any that stays the room's. Otherwise a new kept thing, `{ok:true,id}`. Normalisation: NFC, lower case, trimmed, inner white space collapsed to one space, and punctuation at the end dropped. Another person's text, or a forgotten or replaced one, is not the same. The product unit sets the voice's `PAI_MEMORY_REMEMBER_ONCE` since 28 Oct: without it, on lamp-06c1, a line said again was kept a second time (Friday's run on #3504). |
+| `remember {…, on}` | #1693, the voice's `PAI_MEMORY_EVENTS`: the day the kept thing is about, `YYYY-MM-DD`. Kept in `event_days` for the new kept entry, in its transaction, when it is a real day from the local day of `at_unix_ms` to 60 days after it (`EVENT_WITHIN_DAYS`, the observation's check); any other `on` is dropped and the thing kept undated, the answer unchanged. With `once` and a match found (`existing:true`), the found one gains the day when it has none, and takes it when it differs from its own, later (a weekly "dentist on Friday" said again for next Friday) or earlier (#4753: "Lily comes Saturday", "now Sunday", "back to Saturday"); then its `follow_ups` and `follow_up_offers` rows are deleted, so the new day is followed up once in turn. The same day, or no `on` (a mere mention), changes nothing. The source links and the day commit in one transaction. With `replaces`, the new version has its own `on` (or none) and the replaced one's day is deleted. The legacy store ignores it. |
+| `remember {…, replaces, shown}` | #2510, the voice's `PAI_MEMORY_REPLACES`: a correction. `replaces` is a kept id of the same person's; `shown` the ids the asking session was shown (the note, recall or search, a hit, or one it kept). Accepted only when `replaces` is in `shown`, is this person's, is kind `kept`, is active, and is not newer than `at_unix_ms`: then, in one transaction, the new kept thing, `replacements(newer, older)` and the old one `active=0`, and `{ok:true,id,replaced:<old id>}`. Refused, nothing is written: `{ok:false,error:"refused",reason,message}`, logged `refused error=refused reason=<code>`, the codes checked in this order: `not_shown`, `unknown` (not this person's, or no such id), `not_kept`, `inactive` (already replaced), `not_older`. `once` is not applied to a correction: it is always its new version. A replaced kept thing is history: `kept` and `session_open` leave it out, `search` returns it only with `history:true`, and `forget` of either version removes both (`versions`); it no longer uses one of the 200 kept slots (`full` counts active kept things only, as an adopt's room does). The legacy store ignores both fields. |
+| `append`, `append_linked`, `remember {…, speaker}` | #2849 (the first builder's yes, 23 Oct 09:37), the voice with the Days client: on the room's line only (`person` unsaid or `everyone`), the id of the one known person seen saying it, `p-` and 16 hex digits (`pai_msgs::known::is_person_id`). Kept in `speakers(rid PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE, speaker)` with index `speakers_by(speaker)`, in the entry's transaction; `null` or left out, no row. On anyone else's line, or not such an id: `bad_request`, nothing written. A `once` match writes nothing, so the kept thing found gains no speaker; a correction (`replaces`) keeps its own. Answers are unchanged, and no answer, note, search, recall, observe input or log line has it. `adopt` deletes the rows of what moves: the room's alone. An older memory refuses the field (`bad_request`). The one other value taken is `guest` (`pai_msgs::known::GUEST_SPEAKER`, #8639, the voice's `PAI_MEMORY_GUEST_MARKED`), the room's only as well: a guest's line or kept fact, told as `said_by` (see "A guest's words in the room's memory"). |
 | `recall`, `search {…, guest}` | #8639: `guest:true` gives only the room's lines and kept facts marked `guest` (a kept fact with or without a day), within the same `limit` and `max_bytes`; on a person's own scope it is ignored. A `recall` with it is the new one, as with `recall_v2`. An older memory refuses the field (`bad_request`). Every `recall`, `search` and `kept` answer of the room's says `"said_by":"guest"` on a guest's entry, and the room's `session_open` snapshot adds `guest_ids`, the ids of its facts a guest said; an answer with none is as before. |
-| `recall`, `search {…, alias}` | #9390 (the voice's `LAMP_MEMORY_LOOKUP_FOCUS`): with `alias:true`, a role word in the query ("brother", "darts mate") also asks for the name the person gave it in their own lines ("my brother Soren": after "my"/"our" or before "named"/"called", at most three, from up to 400 such lines; `Days::alias_names`, `search::alias_names`). A `search` with `alias` also answers those names as `aliases` (#9674, the voice's the role-name alias, whose told lines read them as words asked): always present with `alias`, `[]` when none, the same names the search was widened by: they are read once a request, never without `alias`; a `recall` answers no `aliases`. Without `alias`, no widening and no `aliases`, as before. A memory older than the field refuses it (`bad_request`, `deny_unknown_fields`) and the voice asks once more without it |
+| `recall`, `search {…, alias}` | #9390 (the voice's `PAI_MEMORY_LOOKUP_FOCUS`): with `alias:true`, a role word in the query ("brother", "darts mate") also asks for the name the person gave it in their own lines ("my brother Soren": after "my"/"our" or before "named"/"called", at most three, from up to 400 such lines; `Days::alias_names`, `search::alias_names`). A `search` with `alias` also answers those names as `aliases` (#9674, the voice's the role-name alias, whose told lines read them as words asked): always present with `alias`, `[]` when none, the same names the search was widened by: they are read once a request, never without `alias`; a `recall` answers no `aliases`. Without `alias`, no widening and no `aliases`, as before. A memory older than the field refuses it (`bad_request`, `deny_unknown_fields`) and the voice asks once more without it |
 | `search {…, follow_ms, changes}` | #10404 (the voice's the told next lines): on a known person's own search only (the room's gets neither), each found exchange (never a kept thing or an observation) may carry two more records. With `follow_ms` (ms), `next`: that person's next active exchange by id, when said at most `follow_ms` after the found one (`Days::next_said`; the voice sends 300,000). With `changes:true`, `changed_by`: that person's newest later exchange that changes the found one by the correction pull's rule or a "scratch the" / "change of plans" cue opening the line or one of its clauses (never a mere mention: "the cat tried to scratch the sofa"), said at most 30 days after it (`PULL_WITHIN_MS`), read from the 200 exchanges added after it (`PULL_SCAN_MOST`; `Days::changed_by`, `search::changes_what`). Both count in the same `max_bytes` as the records: each takes its bytes from what the found records leave, in answer order, a change before a next line, and one that does not fit is left out, so the answer stays as bounded as without them. Absent, unchanged byte for byte. An older memory refuses either field (`bad_request`, `deny_unknown_fields`); the voice sends the search once more without both (`remember::send_with_stem`). |
-| `append_linked {…, keeper, keeper_ids}` | The Core-verifier's GATE 23 FAIL on lamp-52e6 (4 Nov), the voice's `LAMP_PERSON_SCOPE_ONE_FACE`: on the room's line only, `keeper` is the one known person whose keep the line was (`p-` and 16 hex digits), and `keeper_ids`, at most 64 distinct, are kept things of theirs the line says (`Days::append_keeper`). Each that is a kept thing of theirs is linked as the line's source across the two scopes, in the entry's transaction; any other id is not linked, and the line is kept. On anyone else's line, a keeper that is no such id, ids repeated or more than 64, or `keeper_ids` without a `keeper`: `bad_request`, nothing written. Their `forget` of one of those kept things then reaches the line by the walk below (by the selective rule, only when it carries one of the kept thing's words), and their `forget_all` and `forget_person` take every room exchange citing a kept thing of theirs, what was made from those exchanges (reached parent to child through the source links, a kept thing never) that carries a word of one of their kept things, read as the selective walk reads a row (Thirteen's P2 on #5291: a room preference "Henry's favourite is jasmine cheese" made from such a line), and the room's talk note made from one; no other room line, and what was made from those lines without any of their words stays. A refused `keeper` is journaled as "the memory refused a room line's keeper; kept without it". The room's `search`, `recall` and `kept` never show the link: a record's `source_ids` are its own scope's. An older memory refuses the fields (`bad_request`) and the voice sends the line once more without them. |
-| `forget_said {speaker}` | #2849: the room's only; any other `person`, `null` included, is `bad_person`; a `speaker` not such an id is `bad_request`. `{ok:true,removed:N}`: in one transaction, the room's exchanges and kept things whose `speakers` row is `speaker`'s, with their replacement chain both ways, stopping at a version with someone else's `speakers` row: that one stays, and so does what lies past it (Friday's P2 on #3213); then the room's observations with at least one source and every source among those. A kept thing goes only by its own `speakers` row (#3113, Friday's P1 on #3213): one kept in their conversation by someone unseen stays, though with `LAMP_MEMORY_FORGET_ALL` its sources are their exchanges. One also made from another line (someone else's, or nobody's) stays, and so does that line: nothing climbs to other sources and no sibling goes (#3127). No person's own scope is reached: each replacement hop must still belong to `everyone`. A version adopted into a private scope blocks this room-only walk even though adoption removed its speaker row; that entry and anything beyond it stay. Ordinary `forget` keeps following the retained adoption links as specified below. Clears notes, jobs and set-aside files as every forget does; not told on `memory/forgot`. Its log line is `forget_said person=everyone ok entries=0`. An older memory answers `unknown_op`. |
-| `talk_note {text, source_ids}` | #1693's long-conversation plan, step 3 (the voice's `LAMP_CONVERSATION_SUMMARY`): a conversation's talk note, the voice's running summary of it, in this scope (the room's too). `{ok:true,id}`. `text` is nonblank, at most 6,400 UTF-8 bytes (`TALK_BYTES`), lines allowed and no other control character; `source_ids` are 1 to 64 distinct exchanges of this scope that already happened (else `bad_request`, nothing written). Kept as an observation of category `talk`, **inactive**, linked to its sources and dated by the newest of them, the conversation's day. Inactive, so `session_open` (but as a known person's `rich` summary, #9389, "A rich session note" above), `kept`, `search`, `recall` (history included), the observation pass's previous and follow-ups never see it, and `adopt` never moves it: an adopt of room lines erases the room's talk note made from any of them, so the room can no longer recall them (it may hold other room lines too, so it is not moved; the reviewer-lead's P2 on #4479), and a build before it, rolled back to, never tells it in a note. Never expired: not as an unused observation, and an exchange that ages out leaves it; not counted in the observation limit. Every forget that removes one of its sources removes it (`talk_with_doomed`, in `forget` and `forget_said`), and so does one that removes a kept thing or an observation of the same scope sharing a source exchange with it, even after those exchanges expired: each kept thing's and observation's source exchange ids are copied into `origins(rid REFERENCES entries(rid) ON DELETE CASCADE, origin)` before any exchange expires (`keep_origins`, in `maintain`) and before a forget reads them, created `IF NOT EXISTS`, `user_version` unchanged, renumbered by `adopt` (reviewer-three's P1 on #4479: a forget of a kept fact on day 40 left a talk note paraphrasing it), and `forget_all` and `forget_person` remove the scope's; forgetting it by its id takes its exchanges, as an observation takes its evidence. An older memory answers `unknown_op`. |
+| `append_linked {…, keeper, keeper_ids}` | The Core-verifier's GATE 23 FAIL on lamp-52e6 (4 Nov), the voice's `PAI_PERSON_SCOPE_ONE_FACE`: on the room's line only, `keeper` is the one known person whose keep the line was (`p-` and 16 hex digits), and `keeper_ids`, at most 64 distinct, are kept things of theirs the line says (`Days::append_keeper`). Each that is a kept thing of theirs is linked as the line's source across the two scopes, in the entry's transaction; any other id is not linked, and the line is kept. On anyone else's line, a keeper that is no such id, ids repeated or more than 64, or `keeper_ids` without a `keeper`: `bad_request`, nothing written. Their `forget` of one of those kept things then reaches the line by the walk below (by the selective rule, only when it carries one of the kept thing's words), and their `forget_all` and `forget_person` take every room exchange citing a kept thing of theirs, what was made from those exchanges (reached parent to child through the source links, a kept thing never) that carries a word of one of their kept things, read as the selective walk reads a row (Thirteen's P2 on #5291: a room preference "Henry's favourite is jasmine cheese" made from such a line), and the room's talk note made from one; no other room line, and what was made from those lines without any of their words stays. A refused `keeper` is journaled as "the memory refused a room line's keeper; kept without it". The room's `search`, `recall` and `kept` never show the link: a record's `source_ids` are its own scope's. An older memory refuses the fields (`bad_request`) and the voice sends the line once more without them. |
+| `forget_said {speaker}` | #2849: the room's only; any other `person`, `null` included, is `bad_person`; a `speaker` not such an id is `bad_request`. `{ok:true,removed:N}`: in one transaction, the room's exchanges and kept things whose `speakers` row is `speaker`'s, with their replacement chain both ways, stopping at a version with someone else's `speakers` row: that one stays, and so does what lies past it (Friday's P2 on #3213); then the room's observations with at least one source and every source among those. A kept thing goes only by its own `speakers` row (#3113, Friday's P1 on #3213): one kept in their conversation by someone unseen stays, though with `PAI_MEMORY_FORGET_ALL` its sources are their exchanges. One also made from another line (someone else's, or nobody's) stays, and so does that line: nothing climbs to other sources and no sibling goes (#3127). No person's own scope is reached: each replacement hop must still belong to `everyone`. A version adopted into a private scope blocks this room-only walk even though adoption removed its speaker row; that entry and anything beyond it stay. Ordinary `forget` keeps following the retained adoption links as specified below. Clears notes, jobs and set-aside files as every forget does; not told on `memory/forgot`. Its log line is `forget_said person=everyone ok entries=0`. An older memory answers `unknown_op`. |
+| `talk_note {text, source_ids}` | #1693's long-conversation plan, step 3 (the voice's `PAI_CONVERSATION_SUMMARY`): a conversation's talk note, the voice's running summary of it, in this scope (the room's too). `{ok:true,id}`. `text` is nonblank, at most 6,400 UTF-8 bytes (`TALK_BYTES`), lines allowed and no other control character; `source_ids` are 1 to 64 distinct exchanges of this scope that already happened (else `bad_request`, nothing written). Kept as an observation of category `talk`, **inactive**, linked to its sources and dated by the newest of them, the conversation's day. Inactive, so `session_open` (but as a known person's `rich` summary, #9389, "A rich session note" above), `kept`, `search`, `recall` (history included), the observation pass's previous and follow-ups never see it, and `adopt` never moves it: an adopt of room lines erases the room's talk note made from any of them, so the room can no longer recall them (it may hold other room lines too, so it is not moved; the reviewer-lead's P2 on #4479), and a build before it, rolled back to, never tells it in a note. Never expired: not as an unused observation, and an exchange that ages out leaves it; not counted in the observation limit. Every forget that removes one of its sources removes it (`talk_with_doomed`, in `forget` and `forget_said`), and so does one that removes a kept thing or an observation of the same scope sharing a source exchange with it, even after those exchanges expired: each kept thing's and observation's source exchange ids are copied into `origins(rid REFERENCES entries(rid) ON DELETE CASCADE, origin)` before any exchange expires (`keep_origins`, in `maintain`) and before a forget reads them, created `IF NOT EXISTS`, `user_version` unchanged, renumbered by `adopt` (reviewer-three's P1 on #4479: a forget of a kept fact on day 40 left a talk note paraphrasing it), and `forget_all` and `forget_person` remove the scope's; forgetting it by its id takes its exchanges, as an observation takes its evidence. An older memory answers `unknown_op`. |
 | `talk_notes {query?, day_from?, day_to?, limit?, max_bytes?}` | `{ok:true,talk_notes:[{id,day,text}],more}`, this scope's talk notes, newest first: of the days `day_from` to `day_to` (both or neither, `YYYY-MM-DD`, oldest first, else `bad_day`) whatever the query says; without days, those the search index finds with `query`; with neither, the newest, and so for a query only of words about the talk itself and common words ("what did we talk about earlier?", `TALK_WORDS`: on lamp-06c1 on 30 Oct none of 7 kept notes was found so). The journal counts its notes as `entries`. At most 4 (default 4) and 12,800 bytes (default); a note too long for the room left loses its oldest `- ` lines, never its first line or its end, and `more` says so. An older memory answers `unknown_op`. |
-| `search`, `recall`, `session_open {…, strength?}` | The Tiers-ideas plan, P2 (the voice's `LAMP_MEMORY_STRENGTH`): with `strength:true`, an entry or note fact whose own words are a plan or a maybe carries `strength:"plan"` or `strength:"maybe"` (above); none for a line as said. A `recall` with the field is parsed as a new operation, as with #2176's fields. A labelled note stays within its cap by leaving out its last facts and their `source_ids`. Absent or false, every answer is as before. An older memory refuses the field. |
-| `session_open {session, max_bytes?, profile?, rich?, habits?, nightly_summary?, about_most?}` | `{ok:true,snapshot:Note}`. Default/max cap 1,200 UTF-8 bytes for `Note.note`, including its inner JSON framing and escaping, a fact's `on` included. Outer response metadata and re-escaping are outside that cap. A fact with an `event_days` row carries `on:"YYYY-MM-DD"` (#3987); older readers ignore it. With `profile:true` (the voice's `LAMP_MEMORY_PROFILE`; Tiers' owner profile, adapted), preferences and kept facts are chosen first, newest first, into at most 600 bytes and 30 facts, then the rest as without it under the same cap; same candidates and person, facts written in the candidates' order (`Days::session_open_with`). Absent or false, the note is unchanged byte for byte. An older memory answers `bad_request`. With `rich:true` (the voice's `LAMP_MEMORY_NOTE_RICH`, #9389, off unless set, on in the product): a known person's cap is `max_bytes` up to 32,768 (default 16,384), every other scope's stays 1,200; the person's note has `"summary"` (latest weekly chapter, else newest talk note, at most 8,192 bytes and half the cap); every note's facts are ranked promises and dated first, then kind weight times `exp(-age_days/30)`, at most 20 (`Days::session_open_rich`, "A rich session note" above). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. With `habits:true` (sent by the voice with the Days client, #9425): a known person's own note also has `"habits"`, at most 3 of their cited patterns in at most 300 bytes, none naming health, money or another person (`Days::session_open_habits`, "Habits in a person's note" above). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. With `rich:true` and `nightly_summary:true` (the voice's `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, on in the product (#9674)), the known person's own note also has `"about"`, their current nightly summary, first, in the summary's room before the chapter or talk note ("Nightly summaries", "In the session note"). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. |
-| `follow_up {person}` | `{ok:true,follow_up:{id,category,text}|null}`: at most one open `thread`/`promise` observation of a known person's, 6 h to 14 days old, never given before, none within 24 h of the last given; recorded as given in the same transaction (table `follow_ups`, `ON DELETE CASCADE` with its entry, created `IF NOT EXISTS`, `user_version` unchanged). The room's or a rules scope: `bad_person`. #1693 (3). Without `events` (default false) an observation with an `event_days` row is not eligible until its event day is over, so a lamp whose switch was turned off later never asks before the event; after it, the rules above; with no `event_days` rows, exactly as before. Optional `events:true` (the voice's `LAMP_MEMORY_EVENTS`): an observation with an `event_days` row is eligible only from the local day after its event day to 14 days after it (`FOLLOW_UP_WITHIN_DAYS`), whenever it was said, never on the day itself; an undated one keeps the rules above; dated ones come first, then newest; once and one a day as ever. Its answer adds `on:"YYYY-MM-DD"`. With `events`, an active kept thing with an `event_days` row (`remember {…, on}`) is eligible on the same dated rules, its `category` `"kept"`; a kept thing without one, and every kept thing without `events`, is never given. |
-| `follow_up {…, until_asked}` | #1693, the voice's `LAMP_MEMORY_THREADS` (the first builder on #2602, 22 Oct 09:4x for a dated one, 13:1x for an undated thread or promise): the one given, dated or not, with `events` or without, is marked asked when the lamp asks, not when given. Given, it is counted in `follow_up_offers(rid PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE, person, offers, offered_unix_ms)` (created `IF NOT EXISTS` like `follow_ups`, `user_version` unchanged; gone with its entry on every forget and expiry; `adopt` moves its `person`; a `once` re-dating deletes it with the `follow_ups` row) instead of `follow_ups`, and its answer adds `until_asked:true`. It stays eligible until `follow_up_asked` or its third offer (`FOLLOW_UP_OFFERS`), which is recorded in `follow_ups` in its transaction as without `until_asked` and carries no `until_asked`. An offer counts as a give for the one a day (the newest of `follow_ups` and `follow_up_offers`), so it comes again on a later day at the earliest. Without `until_asked`, everything is recorded when given as before. An older memory refuses the field (`bad_request`). |
+| `search`, `recall`, `session_open {…, strength?}` | The Tiers-ideas plan, P2 (the voice's `PAI_MEMORY_STRENGTH`): with `strength:true`, an entry or note fact whose own words are a plan or a maybe carries `strength:"plan"` or `strength:"maybe"` (above); none for a line as said. A `recall` with the field is parsed as a new operation, as with #2176's fields. A labelled note stays within its cap by leaving out its last facts and their `source_ids`. Absent or false, every answer is as before. An older memory refuses the field. |
+| `session_open {session, max_bytes?, profile?, rich?, habits?, nightly_summary?, about_most?}` | `{ok:true,snapshot:Note}`. Default/max cap 1,200 UTF-8 bytes for `Note.note`, including its inner JSON framing and escaping, a fact's `on` included. Outer response metadata and re-escaping are outside that cap. A fact with an `event_days` row carries `on:"YYYY-MM-DD"` (#3987); older readers ignore it. With `profile:true` (the voice's `PAI_MEMORY_PROFILE`; Tiers' owner profile, adapted), preferences and kept facts are chosen first, newest first, into at most 600 bytes and 30 facts, then the rest as without it under the same cap; same candidates and person, facts written in the candidates' order (`Days::session_open_with`). Absent or false, the note is unchanged byte for byte. An older memory answers `bad_request`. With `rich:true` (the voice's `PAI_MEMORY_NOTE_RICH`, #9389, off unless set, on in the product): a known person's cap is `max_bytes` up to 32,768 (default 16,384), every other scope's stays 1,200; the person's note has `"summary"` (latest weekly chapter, else newest talk note, at most 8,192 bytes and half the cap); every note's facts are ranked promises and dated first, then kind weight times `exp(-age_days/30)`, at most 20 (`Days::session_open_rich`, "A rich session note" above). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. With `habits:true` (sent by the voice with the Days client, #9425): a known person's own note also has `"habits"`, at most 3 of their cited patterns in at most 300 bytes, none naming health, money or another person (`Days::session_open_habits`, "Habits in a person's note" above). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. With `rich:true` and `nightly_summary:true` (the voice's `PAI_MEMORY_NOTE_NIGHTLY_SUMMARY`, #9395, off unless set, on in the product (#9674)), the known person's own note also has `"about"`, their current nightly summary, first, in the summary's room before the chapter or talk note ("Nightly summaries", "In the session note"). Absent or false, unchanged byte for byte; an older memory answers `bad_request`. |
+| `follow_up {person}` | `{ok:true,follow_up:{id,category,text}|null}`: at most one open `thread`/`promise` observation of a known person's, 6 h to 14 days old, never given before, none within 24 h of the last given; recorded as given in the same transaction (table `follow_ups`, `ON DELETE CASCADE` with its entry, created `IF NOT EXISTS`, `user_version` unchanged). The room's or a rules scope: `bad_person`. #1693 (3). Without `events` (default false) an observation with an `event_days` row is not eligible until its event day is over, so a lamp whose switch was turned off later never asks before the event; after it, the rules above; with no `event_days` rows, exactly as before. Optional `events:true` (the voice's `PAI_MEMORY_EVENTS`): an observation with an `event_days` row is eligible only from the local day after its event day to 14 days after it (`FOLLOW_UP_WITHIN_DAYS`), whenever it was said, never on the day itself; an undated one keeps the rules above; dated ones come first, then newest; once and one a day as ever. Its answer adds `on:"YYYY-MM-DD"`. With `events`, an active kept thing with an `event_days` row (`remember {…, on}`) is eligible on the same dated rules, its `category` `"kept"`; a kept thing without one, and every kept thing without `events`, is never given. |
+| `follow_up {…, until_asked}` | #1693, the voice's `PAI_MEMORY_THREADS` (the first builder on #2602, 22 Oct 09:4x for a dated one, 13:1x for an undated thread or promise): the one given, dated or not, with `events` or without, is marked asked when the lamp asks, not when given. Given, it is counted in `follow_up_offers(rid PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE, person, offers, offered_unix_ms)` (created `IF NOT EXISTS` like `follow_ups`, `user_version` unchanged; gone with its entry on every forget and expiry; `adopt` moves its `person`; a `once` re-dating deletes it with the `follow_ups` row) instead of `follow_ups`, and its answer adds `until_asked:true`. It stays eligible until `follow_up_asked` or its third offer (`FOLLOW_UP_OFFERS`), which is recorded in `follow_ups` in its transaction as without `until_asked` and carries no `until_asked`. An offer counts as a give for the one a day (the newest of `follow_ups` and `follow_up_offers`), so it comes again on a later day at the earliest. Without `until_asked`, everything is recorded when given as before. An older memory refuses the field (`bad_request`). |
 | `follow_up_asked {person, id}` | #1693: the lamp asked about follow-up `id`, given with `until_asked` (the voice's `remember::asks_about` on the lamp's own reply). `{ok:true,asked:true}` when it is this person's, was offered and was not yet recorded: then recorded in `follow_ups` now, never given again. Anything else (another person's, unknown, forgotten, never offered, already recorded) is `{ok:true,asked:false}` and changes nothing. Unknown fields refused; an older memory refuses the operation (`unknown_op`) and the voice retries nothing. |
-| `follow_up_unoffered {person, id}` | The voice's `LAMP_MEMORY_EVENTS` (the first builder on #2602, 22 Oct 22:17): the person's first line of the session follow-up `id` was offered in asked for something, or the session closed with no line of theirs, so the model was never told it (`remember::DaysClient::event_turn`). `{ok:true,unoffered:true}` when it is this person's, has a `follow_up_offers` row with offers left and was not asked about since (no `follow_ups` row at another time than the offer's): its offers go down one, and a `follow_ups` row made at the offer's own time (its last offer, recorded as given) is deleted, so it is offered again, still `FOLLOW_UP_OFFERS` times in all. `offered_unix_ms` stays, so the next offer is on a later day. Anything else (another person's, unknown, forgotten, never offered, asked about) is `{ok:true,unoffered:false}` and changes nothing. Unknown fields refused; an older memory refuses the operation (`unknown_op`), the offer stays counted, and the voice retries nothing. |
+| `follow_up_unoffered {person, id}` | The voice's `PAI_MEMORY_EVENTS` (the first builder on #2602, 22 Oct 22:17): the person's first line of the session follow-up `id` was offered in asked for something, or the session closed with no line of theirs, so the model was never told it (`remember::DaysClient::event_turn`). `{ok:true,unoffered:true}` when it is this person's, has a `follow_up_offers` row with offers left and was not asked about since (no `follow_ups` row at another time than the offer's): its offers go down one, and a `follow_ups` row made at the offer's own time (its last offer, recorded as given) is deleted, so it is offered again, still `FOLLOW_UP_OFFERS` times in all. `offered_unix_ms` stays, so the next offer is on a later day. Anything else (another person's, unknown, forgotten, never offered, asked about) is `{ok:true,unoffered:false}` and changes nothing. Unknown fields refused; an older memory refuses the operation (`unknown_op`), the offer stays counted, and the voice retries nothing. |
 | `session_close {session}` | `{ok:true}`; safe to repeat. |
 | `conversation_end {conversation, source_ids, previous_ids?, submit?}` | Absent/false `submit`: `{ok:true,input:Input}`. Sources: 1–64 distinct journal exchanges that have already happened; ids the person was given (below their `next_id`, which a forget never lowers) and their scope no longer has (a forget since) are passed over; ids are numbered per person, so only the person's own scope is asked, never the room's same numbers (the N12 follow-up, lamp-06c1 28 Oct); an id never given them, another person's included, is refused as before. The passed-over ones are counted in its journal (`conversation_end named N source(s) it no longer has`), and the end goes on with the rest (#2176 row 13). When none is left (every exchange it named was forgotten since, by a forget or a `forget_everything` in the open conversation), it is never refused: it closes with nothing to observe and keeps no job, `{ok:true,reason:"forgotten"}`, or with `submit` `{ok:true,submitted:false,reason:"forgotten"}`, its journal line `closed with nothing to observe`, and the voice says `memory conversation end had nothing left to observe` (Friday's N12 on #3504). No sources at all is still refused. An input over the pass's 32 KiB bound is refused (`bad_request`, "the tidy input exceeds 32 KiB") with no job kept. Up to 32 optional current observation IDs select known correction context. True `submit`: the no-model skipped receipt below. |
 | `tidy_apply {job, observations}` | `{ok:true,ids:[...]}`. A proposal is left out when any of its distinctive words (`search::content_words`, as a targeted forget picks a fact's words, without generic ones such as "likes", "prefers" or "favourite") is in what the lamp said in its cited exchanges and not in what was heard (`tidy::said_by_the_person`; finding M on #3504: the lamp's own "green tea's more my sort of thing" was kept as the asker's, and on lamp-06c1, 28 Oct, a recall's echo, "What is my favorite drink?" answered "Hibiscus tea", kept "Favorite drink is hibiscus tea"). A proposal in other words or another language than theirs ("phone their mother" from "call mom", "likes milk coffee" from "tôi thích cà phê sữa") has no word of the lamp's and is kept (the reviewer-lead's P2 on #3634). A proposal saying again, in the same words but for joining and generic ones, a kept thing or observation the scope has is left out too (`tidy::restates`), unless it supersedes one or carries a day. The rest of the batch is checked as before; a batch left with nothing is done with nothing kept, and the log counts what was left out, never its words. Entire validated batch commits or none does. Repeat of a completed, retained job returns its original IDs without duplicating writes. |
-| `adopt {to, ids}` | `{ok:true,moved:N,ids:[[old,new]...]}`. #2176 (5a), `LAMP_MEMORY_EARLY_WORDS`: the room's (`person` absent or `everyone`; another `person` is `bad_person`) 1–64 distinct exchanges and kept things, each active, become `to`'s, someone known (`everyone` or an `r-` scope is `bad_person`), in one transaction, with anything of the room's derived only from them (every parent moving; a replacement in either direction stays). Each keeps its row, so its search row, its links and a moved observation's follow-up row (now `to`'s, for their pacing) go with it, and gets the next id in `to`'s numbering; links to what stays are kept, so a forget on either side still reaches it. The room's generation moves on and its notes and jobs are dropped, as for anything of it forgotten. An id not the room's or not active, or `to`'s kept list or observations full (`full`), moves nothing. |
+| `adopt {to, ids}` | `{ok:true,moved:N,ids:[[old,new]...]}`. #2176 (5a), `PAI_MEMORY_EARLY_WORDS`: the room's (`person` absent or `everyone`; another `person` is `bad_person`) 1–64 distinct exchanges and kept things, each active, become `to`'s, someone known (`everyone` or an `r-` scope is `bad_person`), in one transaction, with anything of the room's derived only from them (every parent moving; a replacement in either direction stays). Each keeps its row, so its search row, its links and a moved observation's follow-up row (now `to`'s, for their pacing) go with it, and gets the next id in `to`'s numbering; links to what stays are kept, so a forget on either side still reaches it. The room's generation moves on and its notes and jobs are dropped, as for anything of it forgotten. An id not the room's or not active, or `to`'s kept list or observations full (`full`), moves nothing. |
 
 Session and conversation names are 1–64 lowercase ASCII letters, digits, `_` or `-`.
 A `Record` is `{id,person,kind,at_unix_ms,heard,said,text,category,source_ids,
@@ -1988,7 +1988,7 @@ ORed. A question of common words only searches nothing and returns no
 records, so "what is my drink order" no longer finds an exchange that
 shares only "my" with it.
 
-lamp-memory ranks by match count (#9762): a search or recall with words reads up to 200 of the
+pai-memory ranks by match count (#9762): a search or recall with words reads up to 200 of the
 index's matches (`days::RANK_POOL`) and orders them by how many of the
 question's distinct content words each entry holds (`search::content_words`),
 most first. Entries with an equal count keep the index's order (score, then
@@ -2016,7 +2016,7 @@ went behind every line sharing one, and ten of those filled the answer
 places, brought such lines into the top 10 but never into the 5 told
 (C-MISSES-1209 R2, 9 Dec). Only a `search` that asks
 `"fused":true` is fused: the voice's recall with words (#9771), and a turn's
-hits only with `LAMP_MEMORY_HITS_MEANING` (bounded, `meaning_within_ms`),
+hits only with `PAI_MEMORY_HITS_MEANING` (bounded, `meaning_within_ms`),
 which this switch never re-ranks (the re-rank reads each fused line again,
 outside that bound). A fused list with no line only meaning found (meaning
 search off, failing, finding none above 0, or only lines the keyword search
@@ -2070,28 +2070,28 @@ for model input can therefore be skipped successfully. This receipt means
 no work was submitted; it is not a retained completion receipt. Normal
 absent/false preparation remains unchanged.
 
-## Meaning search (`semantic`, `LAMP_MEMORY_SEMANTIC`, #9388, on in the product)
+## Meaning search (`semantic`, `PAI_MEMORY_SEMANTIC`, #9388, on in the product)
 
 Chunk 1 of #9388: a known person's kept things found by meaning, not only by
 their words ("which dessert do I like?" finds "I love apple crumble"); chunk
-2: the voice's `recall` asks it (below). Off unless lamp-memory's
-environment has `LAMP_MEMORY_SEMANTIC=on`, with `--memory-days`; on in the
-product's lamp-memory and lamp-voice units, with the model's path and
-SHA-256s in lamp-memory's (a lamp without the model says so and searches by
+2: the voice's `recall` asks it (below). Off unless pai-memory's
+environment has `PAI_MEMORY_SEMANTIC=on`, with `--memory-days`; on in the
+product's pai-memory and pai-voice units, with the model's path and
+SHA-256s in pai-memory's (a lamp without the model says so and searches by
 words).
 
 - **The seam.** `crates/memory/src/semantic.rs`: one trait, `Semantic`
   (`index`, `forget`, `find`), taking a person, ids and words, never vectors.
   Days calls nothing else. The backend is chosen once, at start, by
-  `LAMP_MEMORY_SEMANTIC_BACKEND`: `local` (the default) or `cloud`. `cloud`
+  `PAI_MEMORY_SEMANTIC_BACKEND`: `local` (the default) or `cloud`. `cloud`
   (`semantic/cloud.rs`) is a stub that answers `unavailable`: the place a
   relay-backed hosted memory (Supermemory, mem0) goes, keeping its own
   vectors; it replaces that one file, and no caller changes.
 - **Local** (`semantic/local.rs`): an all-MiniLM-L6-v2 class sentence
   encoder (English) run by tract-onnx, with its Hugging Face tokenizer. Its
-  directory is `LAMP_MEMORY_SEMANTIC_MODEL` (`model.onnx`, `tokenizer.json`),
-  each file refused unless its SHA-256 is `LAMP_MEMORY_SEMANTIC_MODEL_SHA256`
-  or `LAMP_MEMORY_SEMANTIC_TOKENIZER_SHA256`, and run from the bytes hashed.
+  directory is `PAI_MEMORY_SEMANTIC_MODEL` (`model.onnx`, `tokenizer.json`),
+  each file refused unless its SHA-256 is `PAI_MEMORY_SEMANTIC_MODEL_SHA256`
+  or `PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256`, and run from the bytes hashed.
   The model is not in the repository. A line is padded or cut to 128 tokens;
   its vector is the mean of its tokens' hidden states, unit length.
 - **Storage.** `semantic_vectors(rid, model, vector)` in the same database:
@@ -2140,12 +2140,12 @@ words).
   `semantic backend=local` (or `cloud`); one that can't start (no model, a
   wrong SHA-256, an unknown value) says `semantic search is off: ...` and
   memory serves on without it.
-- **Measuring.** `lamp-memory-semantic-probe ENTRIES_FILE [QUERIES_FILE]`
+- **Measuring.** `pai-memory-semantic-probe ENTRIES_FILE [QUERIES_FILE]`
   (development only), with the same three variables: the files' sizes, the
   cold load in ms, the embedding p50/p90/max per entry and per question, and
   resident memory before and after the load (Linux). Numbers only, never a
   line's words.
-- **The voice (chunk 2).** With `LAMP_MEMORY_SEMANTIC=on` in the voice's
+- **The voice (chunk 2).** With `PAI_MEMORY_SEMANTIC=on` in the voice's
   environment too (passed to the provider and second workers), a `recall`
   with words and no day or span, for a known person (`p-` id), also asks
   `semantic` in their own scope, never the room's or a guest's, within what
@@ -2153,26 +2153,26 @@ words).
   their kept list and told after every word result, marked theirs, within
   the recall's 6 entries and 2,400 bytes. A first `unknown_op` (an older
   memory) is said once and `semantic` is not asked again. A turn's hits
-  (`LAMP_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
+  (`PAI_SECOND_MEMORY_HITS`) never ask it: a query took p90 ~179 ms on a
   lamp (7 Dec), over their 60 ms `HITS_WITHIN` (the code default; the product
   sets 400 ms, and the hits still never ask it). Off, every request as
   before.
-- **A turn's hits, bounded (`LAMP_MEMORY_HITS_MEANING`, #9771; on in the
-  product's lamp-voice unit, #9388).** With
+- **A turn's hits, bounded (`PAI_MEMORY_HITS_MEANING`, #9771; on in the
+  product's pai-voice unit, #9388).** With
   it in the voice's environment, a known person's own `search` of a turn's
   hits also sends `"fused":true` and `"meaning_within_ms":N`
-  (`LAMP_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250); the room's search
+  (`PAI_MEMORY_HITS_MEANING_MS`, 20 to 1,000, else 250); the room's search
   never does, nor, since #9972, an overall ask's `recall`
-  (`LAMP_MEMORY_OVERALL_SPAN`), which a memory's `recall` refuses with them. With
+  (`PAI_MEMORY_OVERALL_SPAN`), which a memory's `recall` refuses with them. With
   recall fused here too, the search ranks keyword, meaning
   and names together (memory.md, "Recall fused"), but waits on the
   question's embedding at most N ms (`Semantic::find_within`; the local
   backend embeds it on its own thread). Later, the keyword hits alone, as
-  without `fused`, and the journal says `lamp-memory: hits meaning cut at N
+  without `fused`, and the journal says `pai-memory: hits meaning cut at N
   ms, keywords told`. A cut embedding runs on to its end holding the model;
   the next find waits for it. One such embedding at a time: while a cut one
   still runs, the next bounded search starts none and answers its keyword
-  hits at once, journalling `lamp-memory: hits meaning embed busy, none
+  hits at once, journalling `pai-memory: hits meaning embed busy, none
   started` before the cut line. Without `meaning_within_ms` (a recall), the
   meaning search is waited on whole, as before.
 - **The meaning question, the line heard (`meaning_query`, the voice's
@@ -2193,7 +2193,7 @@ words).
   older than this refuses `meant` (`bad_request`, `deny_unknown_fields`); the
   voice then sends the search once more without it. The voice tells up to 2
   such lines in free told places (memory.md, "Recall fused").
-- **A panic's line.** Memory's panic hook journals only `lamp-memory:
+- **A panic's line.** Memory's panic hook journals only `pai-memory:
   panicked at FILE:LINE (thread NAME)`, never the panic's message, which may
   carry a person's words (an embed's tokenizer or model included).
 - **On a lamp.** sentence-transformers' all-MiniLM-L6-v2 at revision
@@ -2201,12 +2201,12 @@ words).
   qint8 arm64 export does not load in tract) and `tokenizer.json`
   (`be50c362…`, 466,247 bytes), Apache-2.0, from the `models-2026-12-08`
   release. `deploy/product/models.json` places both in
-  `/opt/lampOS/memory/models/semantic` ([install.md](install.md)), and the
-  product's `lamp-memory.service` names that folder and both SHA-256s, and
+  `/opt/pai/memory/models/semantic` ([install.md](install.md)), and the
+  product's `pai-memory.service` names that folder and both SHA-256s, and
   sets the switch on (#9920): a lamp that has not fetched them yet says so
   and searches by words. Every lamp fetches the 90 MB once and keeps it.
 - **What a person said.** With
-  `LAMP_MEMORY_SEMANTIC=on` and the local backend, a
+  `PAI_MEMORY_SEMANTIC=on` and the local backend, a
   known person's exchanges are indexed and found too, by their `heard` (the
   person's own words, never the lamp's `said`; an empty `heard` is never
   indexed): "what do I eat for breakfast" finds "I have porridge every
@@ -2248,8 +2248,8 @@ blocking callback. Cancellation must also happen when the caller's
 conversation or memory context is discarded.
 
 A proposal may carry `"replaces"`: the id of a kept thing of the same
-scope it clearly corrects (finding N11 on #3504; `LAMP_MEMORY_REPLACES` with
-`LAMP_MEMORY_OBSERVE`, [memory.md](memory.md)). The model judges it: with
+scope it clearly corrects (finding N11 on #3504; `PAI_MEMORY_REPLACES` with
+`PAI_MEMORY_OBSERVE`, [memory.md](memory.md)). The model judges it: with
 the switch and no one-face exchange in the conversation, the pass is given
 the person's kept things the session was shown, by id (`"kept"`,
 `remember::OBSERVE_KEPT`), and names the one their words change (C40 on
@@ -2288,7 +2288,7 @@ on a `thread` or `promise` (above). One to eight observations, each
 at most 300 UTF-8 bytes, are allowed. An empty list given to `tidy_apply`
 closes the job with nothing kept (`{"ok":true,"ids":[]}`, #1693 (2)): a
 conversation with nothing useful, or a pass that failed, never waits out its
-day or counts towards `busy`. The voice's adapter is `LAMP_MEMORY_OBSERVE`
+day or counts towards `busy`. The voice's adapter is `PAI_MEMORY_OBSERVE`
 on the second route ([memory.md](memory.md)). Unknown fields, invalid categories, missing/foreign
 sources, duplicate replacements and newer facts overwritten by old evidence
 are refused. Apply rechecks generation, current sources and corrections
@@ -2339,7 +2339,7 @@ With a remote adapter, at most 32 KiB of serialized input per submitted
 job would leave the lamp: selected exchange text, timestamps, IDs,
 caller-supplied person scope and prior observations. Repeated attempts would
 send it again. No audio, image or whole store is required. With
-`LAMP_MEMORY_OBSERVE` off this build sends zero model requests; with it on,
+`PAI_MEMORY_OBSERVE` off this build sends zero model requests; with it on,
 one per conversation. Daily traffic and real-model accuracy are unmeasured.
 
 ## Native build and first lamp checks
@@ -2381,7 +2381,7 @@ If the first builder builds elsewhere, compile the test executables with
 and build `--release --test days_timing --no-run` for that target, then
 run the emitted test binaries on the lamp (`days_timing` with
 `--ignored --nocapture`). Binary integration tests embed the build-time
-path of `lamp-memory`; use the source/toolchain method above for that test,
+path of `pai-memory`; use the source/toolchain method above for that test,
 or reproduce its socket sequence with the installed test binary. Do not
 point a trial at the live memory directory.
 
@@ -2485,7 +2485,7 @@ switch for them, `LAMP_MEMORY_DAYS=on`, went on later: on lamp-4ace on
 ## Nightly pass B (the memory owner's extraction plan C, step B, 3 Nov)
 
 A model pass the voice runs once a night for one known person, behind
-`LAMP_MEMORY_NIGHTLY` (voice side; [switches.md](switches.md); on in the
+`PAI_MEMORY_NIGHTLY` (voice side; [switches.md](switches.md); on in the
 product, with patterns and feelings, by the memory owner's call on 5 Nov). It fills
 this store with what Tiers proposed: episodes, facts, profile lines,
 patterns, what is ahead and feelings (`crates/memory/src/nightly.rs`). The
@@ -2508,7 +2508,7 @@ operation; the model's `proposal` inside `nightly_apply` is lenient.
 |---|---|
 | `nightly_prepare {person, day, after_id?}` | `{ok:true,input:{job,person,day,generation,records,existing,profile_lines,profile_changes_left,profile_adds_left,more}}`, or `{ok:true,reason:"nothing"}` when the day has no eligible record after `after_id` (no job kept). Only a known person (`p-` and 16 hex digits): the room, a rules scope or anyone else is `bad_person`. `day` is a local `YYYY-MM-DD` not after today (`bad_day`). Records: the person's own active exchanges of that day with nonblank `heard`, but for those said before a forget of theirs that day or within a minute after it (below, **Forget marks**), and kept things kept that day, by id after `after_id`, at most 128 and 64 KiB of the encoded input (`more:true` when some are left: ask again with the last id). `existing`: every current profile line, then the newest 32 facts, episodes and ahead items, each `{id,kind,day,text,…}` without quotes. The job keeps ids only, never text. A batch (`day`, `after_id`) prepared again while pending is the same job; applied, it is `done`. At most 8 pending per person (`busy`); a job lasts a day. |
 | `nightly_apply {person, job, proposal, patterns?, feelings?}` | `{ok:true,accepted:{episode,fact,profile,pattern,ahead,feeling},dropped:{…},reasons:{…},ids:[…]}`. Each item of `proposal` (`episodes`, `facts`, `profile`, `patterns`, `ahead`, `feelings`; at most 32 of each; unknown fields and arrays ignored; not an object, nothing) is checked alone, in that order; the good ones are written in one transaction and the job is `done`, so a repeat returns the same answer. `patterns` and `feelings` default false: their items are dropped `off`, and an episode's `feeling` is not kept. Another person's job, or one gone, is `stale`. The log line has counts only. |
-| `nightly_pending {days_back}` | `{ok:true,pending:[{person,day},…]}`: the known persons (`p-` and 16 hex digits) with active exchanges of nonblank `heard` on today or the `days_back` days before it (at most 3), whose day no `nightly_apply` has reached yet (no `nightly_nights` row), newest day first, at most 32. Ids and days only, never words. Read-only. The voice asks it from the night thread's first look with `LAMP_NIGHTLY_ANY_QUIET=on` (#9396), again at each look while no answer comes, so a restart loses no day; an older lamp-memory answers `unknown_op`. Only ids that are a known person's (`p-` and 16 hex) take one of the 32 places. A day applied in part (a `more:true` batch left) is not named again. |
+| `nightly_pending {days_back}` | `{ok:true,pending:[{person,day},…]}`: the known persons (`p-` and 16 hex digits) with active exchanges of nonblank `heard` on today or the `days_back` days before it (at most 3), whose day no `nightly_apply` has reached yet (no `nightly_nights` row), newest day first, at most 32. Ids and days only, never words. Read-only. The voice asks it from the night thread's first look with `PAI_NIGHTLY_ANY_QUIET=on` (#9396), again at each look while no answer comes, so a restart loses no day; an older pai-memory answers `unknown_op`. Only ids that are a known person's (`p-` and 16 hex) take one of the 32 places. A day applied in part (a `more:true` batch left) is not named again. |
 | `search {…, nightly?}`, `recall {…, nightly?}` | With `nightly:true` the answer adds `nightly:[{id,kind,day,text,…}]`: the person's current items matching the query (the same FTS rules), or the newest with no query, within the request's day or span by the item's day, at most 8 and 4,096 bytes. A plain `search` also lists items among its observations, each with `nightly:{kind,day}`. Without `nightly`, or `false`, the answer is byte for byte as before. |
 
 **Drop reasons**, counted in `reasons`, never with the item's words:
@@ -2601,7 +2601,7 @@ same time: the voice passes a day only on a later night and keeps it
 pending up to 3 days back, so a forget at 00:10 reaches a line said at
 23:40, and a forget before a late pass reaches its day (Thirteen's P2 on
 #5345). The memory's `nightly::DAYS_BACK` mirrors the voice's
-`nightly::DAYS_BACK` (lamp-voice never links lamp-memory);
+`nightly::DAYS_BACK` (pai-voice never links pai-memory);
 `tests/nightly_days_back.rs` fails when they differ. A day further back is
 not marked: its pass has run or never will.
 `nightly_prepare` passes over that person's exchanges of a marked day said at
@@ -2676,7 +2676,7 @@ only with none left is it `full`. Never faded or given way: an item a live
 entry cites (a profile line resting on an episode keeps it), and one
 resting on a kept thing, directly or through an item: the person asked
 for that. Kept things are never nightly items and never touched. With
-`LAMP_MEMORY_NIGHTLY` off there are no items and nothing changes. A superseded item is inactive history, found only with
+`PAI_MEMORY_NIGHTLY` off there are no items and nothing changes. A superseded item is inactive history, found only with
 `history:true`.
 
 **Profile.** At most 60 current lines and 2 KiB of their text. A night (one
@@ -2716,7 +2716,7 @@ later leaving the day alone, `forget_last` with nothing kept);
 (`a_topic_forget_that_matched_nothing_keeps_the_night_off_that_days_lines`,
 through the voice's client and the real store).
 
-## Weekly chapters (B2, `LAMP_MEMORY_WEEKLY_CHAPTERS`, C109)
+## Weekly chapters (B2, `PAI_MEMORY_WEEKLY_CHAPTERS`, C109)
 
 The memory owner's extraction plan, B2, after nightly pass B: once a week,
 one short chapter of a known person's local week (Monday to Sunday), written
@@ -2724,8 +2724,8 @@ by the same night thread from what pass B already checked and kept of that
 week. A chapter never reads an exchange; it cites the items it rests on
 (`crates/memory/src/chapters.rs`, the voice's `nightly.rs`).
 
-- **When:** the voice's `LAMP_MEMORY_WEEKLY_CHAPTERS=on`, beside
-  `LAMP_MEMORY_NIGHTLY=on` (off unless set; on in the product unit since the
+- **When:** the voice's `PAI_MEMORY_WEEKLY_CHAPTERS=on`, beside
+  `PAI_MEMORY_NIGHTLY=on` (off unless set; on in the product unit since the
   owner's yes on 16 Nov). Each known person heard in a
   week is queued for it (held in memory only, like the days); after that
   night's days are done, a week that is over gets one call, in the same
@@ -2766,7 +2766,7 @@ week. A chapter never reads an exchange; it cites the items it rests on
   naming a day or a span, and tells the chapters first, each as
   `{"week_from","week_to","chapter","about","theirs":true}`. A chapter is
   never in the session note, so no turn's prompt grows by it, except as
-  the person's summary of a `rich` note (`LAMP_MEMORY_NOTE_RICH`, #9389,
+  the person's summary of a `rich` note (`PAI_MEMORY_NOTE_RICH`, #9389,
   on in the product unit; "A rich session note" above); a plain
   `search` can list one as a nightly observation (`nightly.kind` `chapter`).
 - **Privacy:** a known person's own scope only: the room, a rules scope and
@@ -2776,7 +2776,7 @@ week. A chapter never reads an exchange; it cites the items it rests on
   `forget_all` and `forget_person` take every chapter and weekly job of the
   person. Nothing is spoken or shown; the voice's journal has counts only.
 - **Off:** no weekly op and no `chapters` op are sent; with no chapter rows,
-  every answer is byte for byte as before. An older lamp-memory answers
+  every answer is byte for byte as before. An older pai-memory answers
   `unknown_op`.
 
 Tests: `chapters::tests` (a week's items make one chapter found for that
@@ -2790,9 +2790,9 @@ days, counts only in the journal; the switch off asks nothing; a week not
 over waits; only known drop reasons logged) and `remember::chapter_tests`
 (asked only for a known person's dated recall; told as their own summary).
 
-## Nightly summaries (#9395, `LAMP_MEMORY_NIGHTLY_SUMMARY`)
+## Nightly summaries (#9395, `PAI_MEMORY_NIGHTLY_SUMMARY`)
 
-Off unless set; on in the product (`lamp-voice.service`, #9674's measured memory profile). One short "who
+Off unless set; on in the product (`pai-voice.service`, #9674's measured memory profile). One short "who
 this person is" summary per known person, rewritten by the night thread
 after a day of theirs was applied, from their last summary and their
 current nightly items, never from an exchange. Learned from 2am-backend's
@@ -2800,8 +2800,8 @@ current nightly items, never from an exchange. Learned from 2am-backend's
 (`crates/memory/src/summaries.rs`, the voice's `nightly.rs` and
 `nightly_summary.rs`).
 
-- **When:** the voice's `LAMP_MEMORY_NIGHTLY_SUMMARY=on` (on in the product (#9674)), beside
-  `LAMP_MEMORY_NIGHTLY=on`. A known person whose day's apply kept at least
+- **When:** the voice's `PAI_MEMORY_NIGHTLY_SUMMARY=on` (on in the product (#9674)), beside
+  `PAI_MEMORY_NIGHTLY=on`. A known person whose day's apply kept at least
   one item that night is due; once none of their days waits any more, one
   call for their summary, in the same hours, quiet, slide and night budget
   (16 calls, 1 MiB, 200k tokens) as a day, before any weekly chapter. At
@@ -2817,7 +2817,7 @@ current nightly items, never from an exchange. Learned from 2am-backend's
 - **`summary_prepare`** `{"person","owner","feelings"}` (both off unless
   sent): the person's current episodes, facts, profile lines and ahead
   items (and feelings with `feelings:true`, which the voice sends as its
-  `LAMP_MEMORY_NIGHTLY_FEELINGS` is), profile lines first, then the newest,
+  `PAI_MEMORY_NIGHTLY_FEELINGS` is), profile lines first, then the newest,
   at most 64 and 32 KiB with the last summary, as `{"job":"s<n>","person",
   "most_bytes","previous","items":[{"id","kind","day","text",…}]}`;
   `most_bytes` is 4,096 with `owner:true`, else 1,024, and `previous` is
@@ -2846,7 +2846,7 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   (`nightly_summary`, below).
 - **`summary`** `{"person"}`: `{"ok":true,"summary":{"text","night",
   "cites"}}`, or `"summary":null`.
-- **In the session note** (the voice's `LAMP_MEMORY_NOTE_NIGHTLY_SUMMARY`,
+- **In the session note** (the voice's `PAI_MEMORY_NOTE_NIGHTLY_SUMMARY`,
   its own switch, off unless set, on in the product (#9674), passed to both routes'
   workers by `process.rs`): a known person's rich `session_open` (with
   `rich:true`) sent with `nightly_summary:true` holds their own current
@@ -2858,7 +2858,7 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   chapter's goes first, then it. Read by the person's id only: never the
   room's, a rules scope's or another person's note. A forget that takes the
   summary invalidates the person's frozen notes, and the next open has none.
-  With `about_most:N` as well (the voice's `LAMP_MEMORY_NOTE_ABOUT_MOST`,
+  With `about_most:N` as well (the voice's `PAI_MEMORY_NOTE_ABOUT_MOST`,
   a whole number of bytes, off unless set, 640 in the product, #9674), `"about"` is cut to at most N
   bytes at its last sentence's end within them, else its last space
   (`about_cut`); nothing left, it is left out.
@@ -2867,17 +2867,17 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   earlier talks: let it shape how you talk with them, but never read it
   out, list it or bring it up yourself." Absent or false, the note is byte
   for byte as before; an older memory answers `bad_request`. Its own
-  switch, not `LAMP_MEMORY_NIGHTLY_SUMMARY` (as a sketch here once had it):
+  switch, not `PAI_MEMORY_NIGHTLY_SUMMARY` (as a sketch here once had it):
   that one's row (Kai, 4 Dec) measured the night alone, and the note's
   bytes, tokens and turns need their own row before it is on.
 - **`about_me`** `{"person"}` (#9774, read by the voice's
-  `LAMP_MEMORY_ABOUT_ME_TOLD`): `{"ok":true,"summary":{…}|null,"entries":
+  `PAI_MEMORY_ABOUT_ME_TOLD`): `{"ok":true,"summary":{…}|null,"entries":
   [{"id","at_unix_ms","kind","text"}]}`: `summary`'s answer and up to 6
   (`summaries::ABOUT_ME_LINES`; 24, `summaries::ABOUT_ME_MORE_LINES`, with
-  `LAMP_MEMORY_ABOUT_ME_MORE=on` in lamp-memory's environment, the first 6
+  `PAI_MEMORY_ABOUT_ME_MORE=on` in pai-memory's environment, the first 6
   the same) of the person's own active kept things and
   observations of category `preference` or `profile`, newest first, no
-  app's fact; with `LAMP_MEMORY_ABOUT_ME_THREADS=on` in lamp-memory's
+  app's fact; with `PAI_MEMORY_ABOUT_ME_THREADS=on` in pai-memory's
   environment, then up to 24 (`summaries::ABOUT_ME_FACT_LINES`) of their
   active nightly `fact` observations they said with no end day (strength
   `said`, no `expires`, and the claim's own words read as said by
@@ -2905,7 +2905,7 @@ current nightly items, never from an exchange. Learned from 2am-backend's
   `summary_prepare` tells it (`summaries::stale`). Nothing is spoken or shown; the voice's journal has counts only.
 - **Off:** no summary op is sent, the day order is as before and no call is
   held; with no summary rows every answer is byte for byte as before. An
-  older lamp-memory answers `unknown_op`.
+  older pai-memory answers `unknown_op`.
 
 Open for First: the caps (4,096 and 1,024 bytes); whether a friend gets a
 summary on a personal lamp; whether feelings may feed it.
@@ -2936,7 +2936,7 @@ The memory benchmark (`docs/memory-bench.md`) runs a month of days through
 Voice's own Days client and the real store. `pai_voice::remember::probe`
 gives it what that needs. It exists only in a test build or in one made with
 `RUSTFLAGS="--cfg lamp_memory_probe"`; no product build sets that, no feature
-turns it on, and `lamp-voice` refuses to build it optimised (`compile_error!`
+turns it on, and `pai-voice` refuses to build it optimised (`compile_error!`
 in `lib.rs`). Without it every changed line compiles to what it was: the
 dispatch reads `unix_ms()` and `local_time::system()`, and neither queue has a
 barrier variant. It has no socket, flag or switch of its own.

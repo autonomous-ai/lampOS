@@ -1,13 +1,13 @@
-# The NPU service (`lamp-npu`)
+# The NPU service (`pai-npu`)
 
 [Camera and inference services](eyes-npu-services.md) describes the bus calls available alongside the sockets.
 
-The lamp's NPU has one owner: `lamp-npu` (`crates/npu`), the only process that
+The lamp's NPU has one owner: `pai-npu` (`crates/npu`), the only process that
 opens `/dev/vipcore`. Its first op is `pose`; its second, `faces`, runs the
-eyes' face detector (YuNet) for lamp-eyes alone, and `mesh` and `print`
+eyes' face detector (YuNet) for pai-eyes alone, and `mesh` and `print`
 beside it their face mesh and face print ("`faces`: the eyes' face
 detector", below). SFace and later app models are meant to move onto the same
-service, so that two processes never fight over the NPU. Off unless `LAMP_NPU=on`
+service, so that two processes never fight over the NPU. Off unless `PAI_NPU=on`
 (switches.md), which the product units set (the first builder's DEFAULT-ON
 of 20 Nov). Built for #7415 on the first builder's ruling of 16:48 on
 19 Nov 2026 (`pose` first, App Only builds it, one owner of the NPU, `pose` on
@@ -19,7 +19,7 @@ App Only, who built it, is off. The vision builder owns the service (#9348, `cra
 
 - **`pose`.** One JPEG in, one person's 17 COCO keypoints out, each `x`, `y`
   in the picture's own pixels and a `score`, with the person's score, the
-  model's id and the time each step took. Asked through lamp-control by a
+  model's id and the time each step took. Asked through pai-control by a
   computer or an app that holds the `camera` grant (control.md, "Poses").
 - **The model is not in the image.** The service fetches the board's model
   from the Store, checks it and keeps it ("When the model is fetched").
@@ -32,14 +32,14 @@ App Only, who built it, is off. The vision builder owns the service (#9348, `cra
   at `ok`, 5 at `warm` and once at `hot` (`rate`, with `retry_ms`), and all
   clients together 20, 6 and 2 times (`busy`). At about 20 ms a run the NPU
   stays more than half free, which is the eyes' share when they move here.
-- **Never while the lamp is private.** lamp-control refuses `pose` while its
+- **Never while the lamp is private.** pai-control refuses `pose` while its
   watch says the lamp is private, and again if it turned private before the
   answer came. The service itself also refuses while the bus's
   `voice/privacy` lease says the microphone is not permitted or the switch is
   muted, or the bus can't be read, and drops an answer if that changed during
   the run.
 - **Bounded pictures.** A JPEG is at most 150 KiB (the same bound as
-  lamp-control's `pose`) and at most 1280 pixels on a side, the camera's
+  pai-control's `pose`) and at most 1280 pixels on a side, the camera's
   largest size (1280x720): a larger one is refused `bad_request` from its
   header, before it is decoded ("jpeg: WxH is too big: at most 1280 pixels
   on each side"). It is decoded and cropped before the NPU's lock is taken,
@@ -56,9 +56,9 @@ App Only, who built it, is off. The vision builder owns the service (#9348, `cra
 
 ## Ops and answers
 
-The socket is `/run/lampos-npu/npu.sock`, in the unit's own runtime folder
-(0700, `lampos`'s): only lamp-control and the lamp's own parts reach it, and an
-app only through lamp-control's grant check. One JSON line asked, one
+The socket is `/run/pai-npu/npu.sock`, in the unit's own runtime folder
+(0700, `pai`'s): only pai-control and the lamp's own parts reach it, and an
+app only through pai-control's grant check. One JSON line asked, one
 answered (`crates/npu/src/serve.rs`).
 
 - `{"op":"pose","client":"c_…","jpeg":"<base64>"}` →
@@ -68,47 +68,47 @@ answered (`crates/npu/src/serve.rs`).
   `busy`, `preparing`, `unavailable`, `bad_request`.
 - Past 8 askers at once, one is answered `busy` (`retry_ms` 100) before its
   line is read, then its line is read and dropped, so it reads the answer
-  rather than a closed socket; lamp-control reads that answer even when its
+  rather than a closed socket; pai-control reads that answer even when its
   own write was cut short. An asker has one 5 s deadline for its whole line,
   however slowly its bytes come.
 - `{"op":"status"}` → the ops it answers, its board, and for `pose` the
   model's state (`absent`, `preparing`, `ready`, `unavailable` with why),
   whether it is loaded, and the kept model's id, head and licence.
 
-`lamp-npu pose FILE.jpg` and `lamp-npu status` ask a running service from the
+`pai-npu pose FILE.jpg` and `pai-npu status` ask a running service from the
 lamp's own shell, through the same socket.
 
 ## `faces`: the eyes' face detector (#8964, off unless set)
 
-YuNet (2023mar) on the NPU, for lamp-eyes' `LAMP_EYES_NPU` (eyes.md, "YuNet
+YuNet (2023mar) on the NPU, for pai-eyes' `PAI_EYES_NPU` (eyes.md, "YuNet
 on the NPU"). `serve` runs it only with `--faces-socket PATH`, in one of two
 ways (`faces::Settings`):
 
 - **The product: the socket alone, the models from the Store.** The product
-  unit gives `--faces-socket /run/lampos-npu/faces.sock` and no model. Then
-  `faces` runs only while `LAMP_EYES_NPU`, read from lamp-npu's own
+  unit gives `--faces-socket /run/pai-npu/faces.sock` and no model. Then
+  `faces` runs only while `PAI_EYES_NPU`, read from pai-npu's own
   environment exactly as the eyes read it, is `shadow` or `on`, and `mesh`
   beside it only with `,mesh` (`shadow,mesh`, `on,mesh`). Its models come from
   the Store as `pose`'s does ("When the model is fetched", below). With the
   switch unset, `off` or anything else (said once), nothing of it runs: no
   second socket, no fetch, no file. The switch is the same line in both
-  units, `lamp-npu.service` and `lamp-eyes.service`: `on,mesh,print,asd` in
+  units, `pai-npu.service` and `pai-eyes.service`: `on,mesh,print,asd` in
   both (`on,mesh,print` since #9746, `,asd` since #9157's switch-on; "The
   product unit", below).
 - **Development: the models by path.** `--faces-model PATH` (and
   `--faces-mesh-model PATH` for `mesh`) names files copied by hand, for
-  example to `/opt/lampOS/npu/models/`; then the flags alone decide, as
+  example to `/opt/pai/npu/models/`; then the flags alone decide, as
   before the Store, whatever the switch. A model without `--faces-socket`, or
   `--faces-mesh-model` without `--faces-model`, is refused at start.
 
 - **A socket of its own.** One frame is 245,760 bytes, which in base64 is
   past `npu.sock`'s line. So `faces` takes raw bytes on its own socket, for
-  example `/run/lampos-npu/faces.sock` in the unit's 0700 folder, mode 0600
+  example `/run/pai-npu/faces.sock` in the unit's 0700 folder, mode 0600
   (`crates/npu/src/faces.rs`).
-- **Only lamp-eyes.** A connection is taken only from
-  `lamp-eyes.service` run as the service's own user (`lampos`), as the
+- **Only pai-eyes.** A connection is taken only from
+  `pai-eyes.service` run as the service's own user (`pai`), as the
   kernel names the connector (`SO_PEERCRED` and its pid's cgroup, as the
-  eyes' frames socket checks lamp-control). Any other is closed unanswered and
+  eyes' frames socket checks pai-control). Any other is closed unanswered and
   counted; the journal says the first and each hundredth.
 - **The model, pinned.** The converted model,
   `yunet_2023mar_320x256_int16.nb`, 208,480 bytes, SHA-256
@@ -168,7 +168,7 @@ float model found, with no misses or extras, a mean box IoU of 0.9988
 (least 0.890), landmark drift of 0.020 px mean (1.87 px largest) and scores
 within 0.0005, in 1.8 ms p50 and 2.3 ms p95 on the NPU (2.0 and 2.6 ms wall).
 The uint8 conversion was faster (0.5 ms) but drifted 0.56 px mean and 4.49 px
-at most, so int16 is the one pinned. `faces` through lamp-npu then ran live on
+at most, so int16 is the one pinned. `faces` through pai-npu then ran live on
 lamp-6baf the same day, through drop-ins (eyes.md, "YuNet on the NPU"): in
 `shadow` it agreed with the CPU on every face (IoU 1.000 mean and least,
 landmark drift 0.00 px mean, 0.05 px largest), 7.0 ms p50 against the
@@ -177,7 +177,7 @@ fallback.
 
 ### `mesh`: the eyes' face mesh on the same socket (#8964, off unless set)
 
-With `,mesh` in `LAMP_EYES_NPU` (the product, its model from the Store's
+With `,mesh` in `PAI_EYES_NPU` (the product, its model from the Store's
 `mesh/<board>/` folder, licence `Apache-2.0`), or `--faces-mesh-model PATH`
 beside `--faces-socket` and `--faces-model` (development), the `faces`
 socket also answers `mesh`: Face Mesh V2, the eyes' `--mouth-model`,
@@ -202,7 +202,7 @@ converted at its 256x256 input.
   CPU's mesh gives them. Without its model (no `,mesh`, or no
   `--faces-mesh-model` by path), `mesh` is refused
   `bad_request` ("not served here").
-- **The same rules as `faces`:** only lamp-eyes, the privacy rule before and
+- **The same rules as `faces`:** only pai-eyes, the privacy rule before and
   after the run, one thread and one frame in flight, the watchdog. **Its
   own heat budget:** at most one crop each 50 ms at `ok`, 125 ms at `warm`
   and 500 ms at `hot`.
@@ -219,11 +219,11 @@ converted at its 256x256 input.
   12 faces compared, landmarks 0.43 px mean (4.33 px largest) and
   `mouth_open` within 0.0011; in `on,mesh` with a person at the desk, 200
   faces a minute meshed on the NPU with no fallback, a look 0.08 to 0.15 s
-  instead of about 0.2 s, and lamp-eyes from about 70 % of one core to 51 %.
+  instead of about 0.2 s, and pai-eyes from about 70 % of one core to 51 %.
 
 ### `print`: the eyes' face print on the same socket (#8964, off unless set)
 
-With `,print` (or `,print=shadow`) in `LAMP_EYES_NPU`, its model from the
+With `,print` (or `,print=shadow`) in `PAI_EYES_NPU`, its model from the
 Store's `print/` folder as the other two come, or for development with
 `--faces-print-model PATH` (beside `--faces-socket` and `--faces-model`;
 without them it is refused at start), the `faces` socket also answers
@@ -258,13 +258,13 @@ Its Store manifest's head is `sface` (`faces::PRINT_HEAD`).
   before it is made of length one, which the eyes do as for the CPU's.
   Without `--faces-print-model`, `print` is refused `bad_request` ("not
   served here").
-- **The same rules as `faces`:** only lamp-eyes, the privacy rule before and
+- **The same rules as `faces`:** only pai-eyes, the privacy rule before and
   after the run, one thread and one face in flight, the watchdog. **Its own
   heat budget:** at most one print each 250 ms at `ok`, 500 ms at `warm` and
   2 s at `hot` (the eyes print at most about two faces a second).
 - **Measured** on lamp-6baf, 5 Dec, by `vpm_run` on all 2,635 recognition
   checks of four recorded sessions (one person, an exam, a live fix, two
-  people), each face cut by the eyes' own code (`lamp-eyes-replay`), none
+  people), each face cut by the eyes' own code (`pai-eyes-replay`), none
   failed: against the CPU's prints of the same faces, the likeness to each
   person's kept prints within 0.0006 (p99) and 0.0011 at most; the same
   face's two prints' cosine 0.9998 at least; one check on the other side of
@@ -299,9 +299,9 @@ settings, and nobody re-enrols when the NPU print ships.
   strict 0.45; in `on` the border guard (eyes.md) gives that check to the
   CPU's print.
 
-### `lamp-npu print-check`: the print's lamp check with nobody at the lamp
+### `pai-npu print-check`: the print's lamp check with nobody at the lamp
 
-`lamp-npu print-check --model PATH --crops DIR --out DIR [--library PATH]
+`pai-npu print-check --model PATH --crops DIR --out DIR [--library PATH]
 [--device PATH]` runs aligned faces kept as files (each `<name>.f32`, 37,632
 little-endian f32 values, as the eyes send them) through `print`'s own path
 (`pai_npu::print_check`): the pinned model's check and load, the values
@@ -316,7 +316,7 @@ with the CPU's (`check:` source).
 
 ### `asd_visual` and `asd_audio`: Light-ASD's encoders on the same socket (#9157, on in the product since its switch-on)
 
-With `,asd` in `LAMP_EYES_NPU` (`on,mesh,print,asd`; the eyes take the same
+With `,asd` in `PAI_EYES_NPU` (`on,mesh,print,asd`; the eyes take the same
 line), the two models from the Store as the others come, each in its own
 op's folder (`asd_visual/<board>/`, `asd_audio/<board>/`; manifests' heads
 `light-asd-visual` and `light-asd-audio`), or for development with
@@ -325,12 +325,12 @@ op's folder (`asd_visual/<board>/`, `asd_audio/<board>/`; manifests' heads
 refused at start), the `faces` socket also answers Light-ASD's two encoders.
 The eyes ask them once a second of a heard line, the visual one for each of
 up to two near faces, and run the model's GRUs and classifier on the CPU
-(the contract between lamp-npu, lamp-voice and lamp-eyes:
+(the contract between pai-npu, pai-voice and pai-eyes:
 `data/attention-climb-20261208/ASD-CONTRACT.md` in the vision evals; the
 design and its measures beside it, `ASD-NPU.md`). The product's units ask
 them from the Store (`,asd` in both); **the Store's `asd_visual/` and
 `asd_audio/` must be published before the switch-on is promoted.** Without
-them lamp-npu backs off, the eyes' reads fail, and the eyes' SPAN reads as
+them pai-npu backs off, the eyes' reads fail, and the eyes' SPAN reads as
 without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
 
 - **The models, pinned** (converted with ACUITY, int16 dynamic fixed point
@@ -353,12 +353,12 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
     audio encoder, `[1, 1, 13, 100]` MFCCs in, `[1, 25, 128]` out.
   - Checked at each load as the others are, loaded at start, kept.
   - **Their numbers need this fine-tune's own head and bar,** which
-    lamp-eyes keeps, not this op (#9827, `asd::HEAD_SHA256` and
+    pai-eyes keeps, not this op (#9827, `asd::HEAD_SHA256` and
     `asd::ASD_BAR`):
     - the head, `asd_head_f32.bin`, 793,624 bytes, SHA-256
       `20080c028d185a3ffeb83d31c4e9d20ff146a2c34b07637a6f0d1ec3f0065bcd`.
       The 2-meeting fine-tune's head (`72090f9e…`) beside these encoders
-      scores wrong with no error, so lamp-eyes refuses any head but the
+      scores wrong with no error, so pai-eyes refuses any head but the
       pinned one;
     - the bar 0.4: a second reads speaking with half its frames over it.
       It was picked on validation only; bar 0, gated, catches 80.5 and
@@ -366,7 +366,7 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
       and 148 of 3,334), in the same `per-second-counts.txt`.
 - **Their inputs are one int16 tensor each, not a frame** (`engine::Input`
   with `raw`; an app's model of such an input is refused at its load). The
-  eyes send f32 values; lamp-npu makes each the model's int16 at its fixed
+  eyes send f32 values; pai-npu makes each the model's int16 at its fixed
   point, rounded and clamped to int16's range (`faces::dfp16_frame`), and
   refuses a value that is not a number before any budget is spent:
   - `asd_visual`: `{"op":"asd_visual","frames":25,"width":112,"height":112,"layout":"gray_f32","bytes":1254400}`,
@@ -381,7 +381,7 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
 - **Their own budget, each:** one window each 250 ms, 1 s and 5 s at ok,
   warm and hot (`Config::asd_each`), the visual encoder's holding two runs
   (one for each of up to two faces) and the audio encoder's one; the same
-  peer check (`lamp-eyes.service` alone), privacy rule and framing as
+  peer check (`pai-eyes.service` alone), privacy rule and framing as
   `faces`.
 - **Their own thread, and a look never waits behind them.** The NPU runs
   one network at a time: on lamp-6baf a YuNet run asked during the visual
@@ -412,8 +412,8 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
   median (354 ms p95), the audio run 2.1 ms, as the earlier weights took
   (298 ms and 2.1 ms).
 - **Measured on lamp-6baf through this socket, with the AVA weights** (8 Dec, this build's
-  lamp-npu with both models by path, on its own sockets and bus in
-  `/var/tmp`, the asker in `lamp-eyes.service`'s cgroup; the running units
+  pai-npu with both models by path, on its own sockets and bus in
+  `/var/tmp`, the asker in `pai-eyes.service`'s cgroup; the running units
   untouched):
   - 12 one-second chunks of AMI's held-out meeting (6 talking, 6 silent),
     24 asks, all answered;
@@ -452,18 +452,18 @@ without it once the reads are lost (eyes.md, `asd::READS_LOST_AFTER_US`).
 
 The eyes fall back to their CPU models for every op and every failure
 (eyes.md, "When the NPU doesn't work", for the eyes' side, their breaker
-and its journal lines). The table gives lamp-npu's side of each failure.
+and its journal lines). The table gives pai-npu's side of each failure.
 
-| What fails | What lamp-npu does | What the eyes do | How long |
+| What fails | What pai-npu does | What the eyes do | How long |
 |---|---|---|---|
-| lamp-npu stopped or `LAMP_NPU` off | no socket: systemd removes `/run/lampos-npu` as it stops | CPU at once; the breaker opens after 3 failures | nothing a look |
-| lamp-npu hung | nothing; its watchdog ends a run or load past its deadline (2 s, `RUN_DEADLINE`), and systemd restarts it (`Restart=on-failure`) | CPU after 150 ms; the breaker opens after 3 | 150 ms on 3 asks, then one each 30 s |
+| pai-npu stopped or `PAI_NPU` off | no socket: systemd removes `/run/pai-npu` as it stops | CPU at once; the breaker opens after 3 failures | nothing a look |
+| pai-npu hung | nothing; its watchdog ends a run or load past its deadline (2 s, `RUN_DEADLINE`), and systemd restarts it (`Restart=on-failure`) | CPU after 150 ms; the breaker opens after 3 | 150 ms on 3 asks, then one each 30 s |
 | a model missing or not the pinned one, or no `/dev/vipcore` | refuses `unavailable` at once, with `retry_ms`; tries the load again each 30 s | CPU; the breaker opens after 3 | nothing a look |
 | the heat budget, a run under way, private | refuses `rate`, `busy` or `private` at once | CPU for that look; no breaker | nothing |
 | Light-ASD's visual encoder holding the NPU (about 0.3 s) | `busy` at once, `retry_ms` 50 | CPU for that look, no breaker | no queue |
 | a value off an aligned face (not a number, more than 0.5 past 0 or 255) | refuses `bad_request` before any budget | CPU for that check | nothing |
 | an op it does not serve (no `--faces-mesh-model`, `--faces-print-model` or `--faces-asd-visual-model`, or its token not in the switch) | refuses `bad_request` ("not served here") | CPU; the breaker opens after 3; for Light-ASD, the speaking read without it (#9796's rule) | nothing |
-| Light-ASD's own thread stopped (it panicked) | refuses its asks `unavailable` at once, with no `retry_ms`, never `busy`; the journal says `[lamp-npu] faces: Light-ASD's thread has stopped: N of its ask(s) answered unavailable` at the first and each hundredth (`crates/npu/src/faces.rs`); looks, meshes and prints are served as before | a failed read, counted toward the op's breaker (open after 3); the speaking read without Light-ASD (#9796's rule); with `LAMP_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until lamp-npu restarts |
+| Light-ASD's own thread stopped (it panicked) | refuses its asks `unavailable` at once, with no `retry_ms`, never `busy`; the journal says `[pai-npu] faces: Light-ASD's thread has stopped: N of its ask(s) answered unavailable` at the first and each hundredth (`crates/npu/src/faces.rs`); looks, meshes and prints are served as before | a failed read, counted toward the op's breaker (open after 3); the speaking read without Light-ASD (#9796's rule); with `PAI_EYES_SPEAKING_SPAN`, its reads lost after 30 s | until pai-npu restarts |
 
 ## Models and heads
 
@@ -541,7 +541,7 @@ A lamp with no such app and no ask fetches nothing.
 The eyes' two models (`faces` and `mesh`, #8964) come the same way, with
 three differences (`crates/npu/src/faces.rs`):
 
-- **When.** At the service's start, while `LAMP_EYES_NPU` asks for them and
+- **When.** At the service's start, while `PAI_EYES_NPU` asks for them and
   none is kept (above, "`faces`"): each on its own thread, so the socket
   serves on, an ask meanwhile answered `unavailable` with `retry_ms` 2000,
   and the eyes use the CPU's detector and mesh for those looks. Once kept,
@@ -558,8 +558,8 @@ three differences (`crates/npu/src/faces.rs`):
   manifest's `face-mesh-v2` (`model::heads_for`): the eyes decode their raw
   outputs themselves.
 
-They are kept beside `pose`'s, in `/var/lib/lampos-npu/models/faces/` and
-`/var/lib/lampos-npu/models/mesh/`, each with its manifest and signature,
+They are kept beside `pose`'s, in `/var/lib/pai-npu/models/faces/` and
+`/var/lib/pai-npu/models/mesh/`, each with its manifest and signature,
 checked again at every load (signature, size, SHA-256 and the pin); a kept
 file changed on the disk is removed and fetched again.
 
@@ -577,21 +577,21 @@ when `--faces-socket` is given alone and the switch asks for the print
 (`Wanted` read as the eyes read `,print`), or with `Origin::Path` from
 `--faces-print-model PATH`; its pin is its own (`Slot::pin`), the fetch,
 checks, kept folder (`models/print/`) and waits are this section's, and the
-units' one line becomes `LAMP_EYES_NPU=on,mesh,print`. The reset already
+units' one line becomes `PAI_EYES_NPU=on,mesh,print`. The reset already
 wipes `models/print/` with the rest.
 
 **The CPU stays the fallback, always** (the person's rule, 5 Dec). The eyes'
 CPU models stay in the image, placed by install from `models.json` and
 passed on the eyes' line (`--model`, `--recogniser`, `--mouth-model`),
-whatever the switch; and the eyes' unit names lamp-npu nowhere, so nothing
+whatever the switch; and the eyes' unit names pai-npu nowhere, so nothing
 waits for it, starts or stops with it
 (`the_eyes_keep_their_cpu_models_and_never_depend_on_lamp_npu`). A Store
 fetch that fails, hangs or offers another SHA-256 runs on its own thread
 and leaves no model: each ask meanwhile is refused at once (`unavailable`),
 and the eyes use the CPU for that look. No NPU (no `/dev/vipcore`), a load
-that fails, lamp-npu stopped or switched off: no socket or a refusal, and
+that fails, pai-npu stopped or switched off: no socket or a refusal, and
 the same. The one wait is the eyes' own 150 ms bound on an ask, while
-lamp-npu loads a model it has just fetched (about a second, once).
+pai-npu loads a model it has just fetched (about a second, once).
 
 In the Store, a model is three files under `<base>/<op>/<board>/`:
 `lamp-model.json` (format 1, kind `npu-model`: `id`, `op`, `head`, `board`,
@@ -631,7 +631,7 @@ never taken as no NPU.
 
 A model the NPU refuses for good at its load (a format, a shape or a
 quantisation this build can't read) is removed and marked by its SHA-256
-(`/var/lib/lampos-npu/models/pose.refused`, kept across restarts). Each try
+(`/var/lib/pai-npu/models/pose.refused`, kept across restarts). Each try
 after it reads only the Store's manifest and signature (a few KiB, nothing
 written): while the Store still offers that SHA-256 it stays `unavailable`,
 "the NPU refused model …", and the wait keeps doubling; a model of another
@@ -649,16 +649,16 @@ kept model again under the NPU's lock, so the swap never reads as a lost
 model. A model the NPU
 refused is never taken again.
 
-`lamp-npu pack --key-file KEY --model FILE --id ID --head HEAD --licence SPDX
+`pai-npu pack --key-file KEY --model FILE --id ID --head HEAD --licence SPDX
 [--op pose|faces|mesh|print] --out DIR` makes the three files on the Store's side,
-signed as `lamp-skills pack --key-file` signs a package.
+signed as `pai-skills pack --key-file` signs a package.
 
 **What the Store hosts** (read from it on 5 Dec 2026): `pose`'s MoveNet
 (`movenet-lightning-i16-1`, Apache-2.0); no AGPL model is served to lamps at
 all (the first builder's third rule). The eyes' `faces`, `mesh` and `print`
 folders are not published yet: the Store's signing and publishing are its owner's
 (backend3, the Store's cloud side), for #8964. Until they are, a lamp with
-`LAMP_EYES_NPU` on is answered "the Store has no lamp-model.json" at each
+`PAI_EYES_NPU` on is answered "the Store has no lamp-model.json" at each
 try, 30 s to 30 minutes apart, and the eyes keep the CPU's detector and
 mesh.
 
@@ -666,43 +666,43 @@ mesh.
 
 When the last pose-using app is removed, the model stays: it is a few MB,
 and the next app or ask uses it without a download. The eyes' models stay
-too when `LAMP_EYES_NPU` is turned off (2.3 MB for `faces` and `mesh`, 16 MB
+too when `PAI_EYES_NPU` is turned off (2.3 MB for `faces` and `mesh`, 16 MB
 more with the print), and are used again with no download when it is
 turned on. A reset wipes them all with the
-service's state, `/var/lib/lampos-npu` (setup.md): its `models/pose/`,
+service's state, `/var/lib/pai-npu` (setup.md): its `models/pose/`,
 `models/faces/` and `models/mesh/`, each with its manifest and signature,
 and `pose.refused`. None of them holds anything of a person.
 
 ## The product unit
 
-`deploy/product/lamp-npu.service`: installed and enabled on every lamp, as
-`lampos` in `lampos-parts.slice`, under the keeper, its state in
-`/var/lib/lampos-npu` (0700) and its socket in `/run/lampos-npu` (0700),
+`deploy/product/pai-npu.service`: installed and enabled on every lamp, as
+`lampos` in `pai-parts.slice`, under the keeper, its state in
+`/var/lib/pai-npu` (0700) and its socket in `/run/pai-npu` (0700),
 `/dev/vipcore` its only device (`DevicePolicy=closed`). The device is the
 `video` group's, 0660, by the image's udev rule
 (`robots/lamp/rootfs/etc/udev/rules.d/99-lamp-device.rules`), and the unit
 adds `SupplementaryGroups=video`, so `lampos` opens it. An update reloads
 udev's rules but triggers nothing, so the rule applies from the next boot.
 **Not yet run as the product unit**: the lamp-0c89 runs were as the normal
-user, from a temporary folder. It sets `LAMP_NPU=on`, as `lamp-npu.service` does (the first
+user, from a temporary folder. It sets `PAI_NPU=on`, as `pai-npu.service` does (the first
 builder's DEFAULT-ON of 20 Nov, on the coach set's ROW), and the Store's
 host, `--models-url https://cdn.autonomous.ai/production/skills-store/npu-models`
 on `--models-host cdn.autonomous.ai` (Backend3's, 20 Nov): the pose model is
 read from `…/pose/VIP9000NANODI_PID0X1000003B/` (`lamp-model.json`,
-`lamp-model.sig`, `movenet_lightning_i16.nb`). With `LAMP_NPU` unset (a
+`lamp-model.sig`, `movenet_lightning_i16.nb`). With `PAI_NPU` unset (a
 drop-in that clears it), `serve` idles and touches nothing: no socket, no
 file, no NPU, no network.
 
-Since #8964's delivery it also gives `--faces-socket /run/lampos-npu/faces.sock`
+Since #8964's delivery it also gives `--faces-socket /run/pai-npu/faces.sock`
 and no model by path, and both units set
-`Environment=LAMP_EYES_NPU=on,mesh,print,asd`, the same line (`on,mesh,print`
+`Environment=PAI_EYES_NPU=on,mesh,print,asd`, the same line (`on,mesh,print`
 since #9746, `,asd` since #9157's switch-on)
 (`the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store`
-in `crates/npu/tests/faces.rs`): lamp-npu fetches the pinned models from the
+in `crates/npu/tests/faces.rs`): pai-npu fetches the pinned models from the
 Store's `faces/`, `mesh/`, `print/`, `asd_visual/` and `asd_audio/` folders
-and serves the socket, and the eyes ask it. A drop-in with `LAMP_EYES_NPU=off` (or the line cleared) in both
-units turns it off: no second socket, no fetch, no file. Off in lamp-eyes
-alone, nobody asks the socket; off in lamp-npu alone, the eyes find no socket
+and serves the socket, and the eyes ask it. A drop-in with `PAI_EYES_NPU=off` (or the line cleared) in both
+units turns it off: no second socket, no fetch, no file. Off in pai-eyes
+alone, nobody asks the socket; off in pai-npu alone, the eyes find no socket
 and use the CPU, counted. On a lamp that has never fetched them, or with the
 Store unreachable, the eyes see with the CPU until each model is fetched
 (lamp-6baf, 8 Dec: all three within 11 s; with the Store unreachable, the

@@ -1,6 +1,6 @@
-# lamp-bridge: hand-off (2 Dec 2026)
+# pai-bridge: hand-off (2 Dec 2026)
 
-`lamp-bridge` (this crate, `sdk/bridge`, binary `lamp-bridge`) serves the
+`pai-bridge` (this crate, `sdk/bridge`, binary `pai-bridge`) serves the
 lamp's bus topics and service sockets over Foxglove's WebSocket protocol
 (`foxglove.websocket.v1`, JSON) and Mirror, the kit's viewer, both on port 8765,
 every interface, fully open (no pairing, grant or filter: the product owner's
@@ -12,40 +12,40 @@ product owner's rule). The contract is the developer kit's design,
 
 ## Run it
 
-    lamp-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root DIR] [--run DIR] [--think-fast SOCKET] [--apps DIR] [--kit-flag FILE] [--boot-id ID]
+    pai-bridge [--port 8765] [--bind 0.0.0.0] [--bus-root DIR] [--run DIR] [--think-fast SOCKET] [--apps DIR] [--kit-flag FILE] [--boot-id ID]
 
-Build it with `LAMP_BRIDGE_COMMIT=<commit>` to name the commit it is built from;
+Build it with `PAI_BRIDGE_COMMIT=<commit>` to name the commit it is built from;
 without, a build in a git checkout names its `HEAD`, and one outside git says
 `unknown` (`/version`, below).
 
-`--bus-root` defaults to `LAMP_BUS_ROOT`, else `/run/lampos-bus`. `--run` (default
+`--bus-root` defaults to `PAI_BUS_ROOT`, else `/run/pai-bus`. `--run` (default
 `/run`) is where the lamp's runtime folders are: every service socket and the
 eyes' folder for `camera/image`'s frame (`lampos-eyes-image`) are found under
 it as the product's units name them (so a simulator's folder works too, a
-folder there that is a link to its own included). `--think-fast` (or `LAMP_BRIDGE_THINK_FAST`)
-names think/fast's socket. `--apps` (or `LAMP_BRIDGE_APPS`) is where deployed
-apps live, `/var/lib/lampos-bridge/apps` unless said: the kit's unit (#9438)
-gives the bridge `StateDirectory=lampos-bridge` and sets that variable, and the
+folder there that is a link to its own included). `--think-fast` (or `PAI_BRIDGE_THINK_FAST`)
+names think/fast's socket. `--apps` (or `PAI_BRIDGE_APPS`) is where deployed
+apps live, `/var/lib/pai-bridge/apps` unless said: the kit's unit (#9438)
+gives the bridge `StateDirectory=pai-bridge` and sets that variable, and the
 bridge makes the folder itself, mode 0700, on first use when it is missing.
 `--kit-flag` names the kit's switch in a file of the bridge's own user, as a
-simulator writes it (lamp-sim's `DIR/kit-switch/on/developer.conf`, the one its
-lamp-control reads with the same flag); without it the bridge reads the lamp's
-own, root's `/etc/systemd/system/lamp-control.service.d/developer.conf`
+simulator writes it (pai-sim's `DIR/kit-switch/on/developer.conf`, the one its
+pai-control reads with the same flag); without it the bridge reads the lamp's
+own, root's `/etc/systemd/system/pai-control.service.d/developer.conf`
 (`pai_msgs::kit::on`), and the product's unit never passes it. Either is read
 at every look of the camera ("The camera", below). `--boot-id` names the boot's
 clock the ring's camera mark is asked on, else
-`/proc/sys/kernel/random/boot_id` (macOS's boot session uuid); lamp-sim passes
+`/proc/sys/kernel/random/boot_id` (macOS's boot session uuid); pai-sim passes
 its own.
 SIGTERM or SIGINT stops it: the apps calls under way first (up to 1 s), then
 its apps, each app's whole process group (SIGTERM, SIGKILL 2 s later to what is
-left), then its bus sockets, within a second. Run as user `lampos` (bus group), as the
+left), then its bus sockets, within a second. Run as user `pai` (bus group), as the
 design says.
 
-Under the product unit (`deploy/product/lamp-bridge.service`, #9438) the
+Under the product unit (`deploy/product/pai-bridge.service`, #9438) the
 direct paths to other parts' state, settings and credentials are hidden from
 the bridge and all it runs, a deployed app included (`InaccessiblePaths=`);
 it keeps the bus, the sockets its services call, the eyes' `camera/image`
-folder (`/run/lampos-eyes-image`, since #10152: "The camera", below, says
+folder (`/run/pai-eyes-image`, since #10152: "The camera", below, says
 what that costs in privacy), its own store, the lamp's skills folders (read
 only) and the Connect SDK setting its condition reads. Together they share at most 1 GiB of memory, 512 tasks
 and two of the lamp's 8 cores, and Unix and IP sockets only.
@@ -117,7 +117,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   `kit/Json`: every client is then told that kind, which a library needs to
   give a second listener on one connection, or `latest()`, the newest value
   (rc2's pre-read: told `unknown`, `latest()` None and a second listener
-  nothing). The declaration stays with the topic on the bus (lamp-bus has no
+  nothing). The declaration stays with the topic on the bus (pai-bus has no
   undeclare), so the other kind asked later is refused. A topic that was the
   lamp's is never declared here, so none of its programs is refused over a
   client's kind, nor is one of the lamp's own catalogue
@@ -125,7 +125,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   with its part off; one asked without `lamp_kind` stays undeclared. Each
   `clientMessageData` must be JSON
   and is published with the monotonic clock stamped, its publisher reading
-  the topic's subscribers again before each message (lamp-bus otherwise goes
+  the topic's subscribers again before each message (pai-bus otherwise goes
   on with those it read up to 200 ms before): a message a client sends after
   the bridge took on any client's subscribe reaches that subscriber (rc2's
   tutorial 04 lost one `listen` in twenty). A topic no channel had is
@@ -171,19 +171,19 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
 - **Services** (ids 1 to 24, in this order): `voice/say`, `body/mood`,
   `body/gaze`, `actions/call`, `actions/tools`, `skills/call`, `skills/tools`,
   `schedule/call`, `memory/call` (closed in this cut, below), `eyes/who`,
-  `tasks/call` (lamp-tasks'
-  `request.sock`), `think/fast`, `think/slow`, `lamp/socket`, and deploy's
+  `tasks/call` (pai-tasks'
+  `request.sock`), `think/fast`, `think/slow`, `robot/socket`, and deploy's
   `apps/deploy`, `apps/start`, `apps/stop`, `apps/remove`, `apps/list`,
   `apps/logs` (below), and the kit's skills, `skills/check`, `skills/push`,
   `skills/list`, `skills/remove` (`src/skills.rs`: the folder checked and
-  packed by the lamp's own `lamp-skills` in the bridge's stage, with exactly
-  what the product's `lamp-skills.service` sets (`lamp-skills environment`
+  packed by the lamp's own `pai-skills` in the bridge's stage, with exactly
+  what the product's `pai-skills.service` sets (`pai-skills environment`
   reads the unit and its drop-ins), then asked of
   root's skills manage helper, which takes the bridge only while the kit is on
   (the app's Connect SDK, as `pai_msgs::kit` reads it);
-  `sdk/guide/tutorials/skills/`; `LAMP_BRIDGE_SKILLS_PROGRAM`,
-  `LAMP_BRIDGE_SKILLS_UNITS`, `LAMP_BRIDGE_SKILLS_STAGE` and
-  `LAMP_BRIDGE_LAMP_SKILLS` move its program, the units, the stage and the
+  `sdk/guide/tutorials/skills/`; `PAI_BRIDGE_SKILLS_PROGRAM`,
+  `PAI_BRIDGE_SKILLS_UNITS`, `PAI_BRIDGE_SKILLS_STAGE` and
+  `PAI_BRIDGE_LAMP_SKILLS` move its program, the units, the stage and the
   lamp's skills folder for a lamp on a desktop), each with
   `{"type":"object"}` both ways. Socket paths: `src/services.rs`,
   `Sockets::under`, checked against `deploy/product`. What the program answers
@@ -193,7 +193,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   raises it: `no such socket`, `permission denied: PATH`, `nobody answers on
   PATH`, no reply in time, a body socket whose queue stays full for 1 s, a reply
   over 1 MiB (`the reply is over 1048576 bytes`; one of exactly 1 MiB comes
-  whole), a `lamp/socket` wait that ends with no line, a request it cannot send
+  whole), a `robot/socket` wait that ends with no line, a request it cannot send
   or take (not a JSON object, a missing `path`, an encoding other than json, a
   17th call under way for one client (each is until its reply is written), a
   reply past the client's budget (`the client isn't reading: …`), an unknown
@@ -249,7 +249,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
     stopped in place) or are ended after 1 s, and only then is every app
     stopped, so nothing starts after the bridge has stopped.
   - Run as the bridge's own user: `python3 -I -u -c BOOT APP LIB ENTRY`, cwd the
-    app's folder, `ROBOT=127.0.0.1:<the bridge's port>` and `LAMP_APP=<name>`
+    app's folder, `ROBOT=127.0.0.1:<the bridge's port>` and `PAI_APP=<name>`
     (so a program can tell it is deployed), in a process group of its own; BOOT puts the app's folder and then the library on `sys.path` and
     runs the entry as `__main__` (`runpy`), the folders and entry as arguments,
     never in the code. The library is `sdk/python/src/pai/` and
@@ -299,7 +299,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
     goes once none of the group is left.
 - **Versions** (`src/version.rs`, for `pai doctor` and the developer agents,
   RD-12): `serverInfo`'s `metadata` has, beside `bus_root`, `bridge_version`
-  (the crate's, the workspace's `0.1.0`), `bridge_commit` (`LAMP_BRIDGE_COMMIT`
+  (the crate's, the workspace's `0.1.0`), `bridge_commit` (`PAI_BRIDGE_COMMIT`
   at build time, else git's `HEAD` to 10 hex digits, else `unknown`; `build.rs`
   reads git again after a checkout or a commit), and with the library built in
   `library` and `library_version`, its distribution's name and version as
@@ -308,7 +308,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
   a string, as Foxglove's metadata is; a Foxglove client passes the extras by.
   `GET /version` answers the same fields as JSON (`application/json`), e.g.
   `{"bridge_commit":"a48690e17f","bridge_version":"0.1.0","library":"physical-ai","library_version":"0.1.32"}`.
-  The startup line names them too: `lamp-bridge 0.1.0 (a48690e17f): serving …`.
+  The startup line names them too: `pai-bridge 0.1.0 (a48690e17f): serving …`.
   No wheels and no `/pip/`: installing the library from the lamp was dropped.
 - **HTTP on the same port**: a plain GET serves Mirror's files, embedded from
   `sdk/apps/mirror/dist/` at build time (`build.rs`, `include_bytes!`; `/` is
@@ -335,7 +335,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
     cargo clippy --offline --locked -p lamp-bridge --all-targets -- -D warnings   # ok
     cargo clippy --offline -p lamp-bridge --all-targets --target aarch64-unknown-linux-gnu -- -D warnings   # ok (check only, not linked)
     cargo test --offline --locked -p lamp-bridge                             # 40 unit + 2 cli + 51 end-to-end + 1 reference-examples, all pass
-    bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before lamp-bridge was classified)
+    bash tools/package-binaries.sh deploy/package-binaries.json $CARGO_TARGET_DIR/debug   # ok (failed before pai-bridge was classified)
     cargo fmt -p lamp-bridge -- --check                                      # ok
 
 The end-to-end tests (`tests/bridge.rs`) run the bridge in-process on a
@@ -352,7 +352,7 @@ other kind refused, and only a topic clients made declared; a topic a client
 made going once no client publishes on it, and one declared `latest` staying,
 its value still given; `voice/say` (`exact` added, the caller's own kept, none
 without text, the voice's refusal a response), `body/mood`, a missing
-`body/gaze`, `lamp/socket` (and a missing path), a missing `schedule/call`,
+`body/gaze`, `robot/socket` (and a missing path), a missing `schedule/call`,
 `think/fast`, the `think/slow` stub, `memory/call` closed; failures for a
 silent socket, a missing
 `path`, a request that is not an object and a missing `tools.json`; a reply of
@@ -394,8 +394,8 @@ now waits for that place to come free.
 
 The census tests that read every crate now read the kit's Rust crates under
 `sdk/` too (those with a `Cargo.toml`, so not `sdk/python` or Mirror's files):
-`lamp-msgs`' `lamp_did_stays_home`, `lamp-ears`' `body_sounds_stay_home`,
-`lamp-update`'s scratch paths and `lamp-setup`'s shutdown-switch readers. All
+`lamp-msgs`' `lamp_did_stays_home`, `pai-ears`' `body_sounds_stay_home`,
+`lamp-update`'s scratch paths and `pai-setup`'s shutdown-switch readers. All
 four pass with the bridge in `sdk/`.
 
 Deploy's tests run real `python3` programs through the bridge: one that
@@ -486,24 +486,24 @@ the run (57 files built in) and taken out again: not committed on this branch.
    reading. The separate events contract and remaining physical qualification
    are in [think slow](../guide/think-slow.md). No tool-step words in this cut.
 2. **think/fast**: the bridge side is done (one JSON line `{"prompt",
-   "system"?}` to `/run/lampos-tasks/think.sock`, its one line back). It fails
-   `no such socket` until lamp-tasks serves that socket (Builder #4).
+   "system"?}` to `/run/pai-tasks/think.sock`, its one line back). It fails
+   `no such socket` until pai-tasks serves that socket (Builder #4).
 3. **memory/call** fails at once, `memory isn't open to the kit yet` (the
-   coordinator's ruling for this cut): lamp-memory's socket is 0600, its own
+   coordinator's ruling for this cut): pai-memory's socket is 0600, its own
    user's alone, and a developer-mode way in comes after the hackathon.
    `Sockets::memory` still names the socket for then.
 4. **An ARM64 binary for the lamp**: `cargo zigbuild` and zig are not installed
    on this Mac, so none was built here; build it the team's usual way
    (`--release --target aarch64-unknown-linux-gnu.2.36`). Mirror ran against a
    build of `2a8d14e55b` on a real lamp (the coordinator's report).
-5. **A unit** behind `LAMP_BRIDGE=on` (none in `deploy/product` yet, as the
+5. **A unit** behind `PAI_BRIDGE=on` (none in `deploy/product` yet, as the
    design says), with its `docs/switches.md` row and the census tests then.
-   For deploy it gives the bridge `StateDirectory=lampos-bridge` and
-   `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps` (#9438), and adds that store
+   For deploy it gives the bridge `StateDirectory=pai-bridge` and
+   `PAI_BRIDGE_APPS=/var/lib/pai-bridge/apps` (#9438), and adds that store
    to the reset.
 6. **Under the product unit,** systemd's control-group kill also ends a killed
    bridge's apps; the bridge's own pidfiles (above) do it without systemd.
-   `lamp-bridge` is in `deploy/package-binaries.json`'s `development` list
+   `pai-bridge` is in `deploy/package-binaries.json`'s `development` list
    (never packaged) until that unit adds it; then it moves to `core`.
 
 ## Decisions, and where this differs from DESIGN.md
@@ -513,8 +513,8 @@ the run (57 files built in) and taken out again: not committed on this branch.
 - The design's `schema` `{}` is `{"type":"object"}`: Foxglove requires an object
   at a JSON schema's root (the Reviewer's fourth P2 on #9423).
 - `think/fast` is a thin call to a configurable socket (the coordinator's
-  instruction): the design's first route, lamp-tasks' `model.sock`, only pipes
-  bytes to lamp-cloud's forwarder on `127.0.0.1:7741`, which refuses any request
+  instruction): the design's first route, pai-tasks' `model.sock`, only pipes
+  bytes to pai-cloud's forwarder on `127.0.0.1:7741`, which refuses any request
   without the bearer token kept in a credential file (`docs/cloud.md`, "The
   local token"); the bridge reads no key or token file.
 - `think/slow` now uses Tasks’ trusted prepare/confirm and exact observation
@@ -524,9 +524,9 @@ the run (57 files built in) and taken out again: not committed on this branch.
   words are deferred. See [the contract](../guide/think-slow.md) (Builder #4 owns it).
 - `voice/say` sends the caller's fields over `{"skill":"bridge"}` (a caller may
   name another skill), adds `"expires_in_ms": 30000` when none is given (the
-  voice refuses a say without it; 30 s is lamp-control's), and adds `"exact":
+  voice refuses a say without it; 30 s is pai-control's), and adds `"exact":
   true` to a say with `text` unless the caller gives `exact` (the coordinator's
-  ruling: a developer's say is what they wrote, as lamp-control does for a
+  ruling: a developer's say is what they wrote, as pai-control does for a
   computer). Not with `cache`, `made`, `turn`, `listen`, `stream` or `task_yes`,
   which the voice refuses beside `exact`. An exact line is rendered straight to
   speech, no model, and does not wait for the voice's 15 s quiet after a turn:
@@ -539,14 +539,14 @@ the run (57 files built in) and taken out again: not committed on this branch.
 - `actions/call` and `skills/call` fill in `"op":"call"` and `"args":{}` when
   left out and pass every other field as given. `actions/tools` and
   `skills/tools` fail `no such file` without a `tools.json`.
-- `lamp/socket` reaches only the kit's own stream sockets
+- `robot/socket` reaches only the kit's own stream sockets
   (`Sockets::streams`: those `voice/say`, `actions/call`, `skills/call`,
   `schedule/call`, `eyes/who`, `tasks/call` and `think/fast` call), each
   named exactly; any other path is refused before anything connects (the
   laptop team's read of #9438, 3 Dec: root's helpers, restart, Wi-Fi, keys,
   settings and apps, are hidden from the unit too; the skills manage helper's
   folder stays open for `skills/push`, `skills/list` and `skills/remove`, and
-  `lamp/socket` refuses its socket all the same). It
+  `robot/socket` refuses its socket all the same). It
   answers `{"lines": [...]}`, each line as JSON or else as a
   string, with `"timed_out": true` when its wait ended after some lines (with
   none, the call fails); it takes `line` (JSON, or a string sent as it is),
@@ -560,8 +560,8 @@ the run (57 files built in) and taken out again: not committed on this branch.
 - Deploy differs from DESIGN.md in four places: the launch is the `runpy`
   bootstrap above, since `python3 -I <entry>` ignores `PYTHONPATH` and leaves
   the app's folder off `sys.path` (the library's own finding, the
-  coordinator's ruling); apps live in `/var/lib/lampos-bridge/apps` (the kit's
-  unit), not `/var/lib/lampos-dev/apps`; `apps/deploy` starts the app as well
+  coordinator's ruling); apps live in `/var/lib/pai-bridge/apps` (the kit's
+  unit), not `/var/lib/pai-dev/apps`; `apps/deploy` starts the app as well
   (the library calls `apps/start` after it, which then changes nothing); and an
   app stopped with `apps/stop` stays stopped when the bridge starts again.
   `apps/logs` is the library's ask, not in DESIGN.md.
@@ -575,33 +575,33 @@ the run (57 files built in) and taken out again: not committed on this branch.
   (`Bus::latest`: it subscribes to nothing) and takes its frame only if the
   message is not expired, its source is exactly `eyes`, `ImageRef::check`
   passes, its encoding is `jpeg`, it names `camera.jpg` in
-  `RUN/lampos-eyes-image` (`/run/lampos-eyes-image` on a lamp; the message's
+  `RUN/lampos-eyes-image` (`/run/pai-eyes-image` on a lamp; the message's
   folder and the bridge's compared with every link in them followed, so a
   virtual lamp's `kit-run` link and macOS's `/tmp` still match) and the frame
   was captured no more than 1 s before (its stamp against when it was said, on
-  this boot's monotonic clock, as lamp-control and the voice judge it). The
+  this boot's monotonic clock, as pai-control and the voice judge it). The
   file itself is opened never through a link and never waiting
   (`O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC`), and taken only if it is a regular file
-  of at most 512 KiB (lamp-control's most), read with a cap, a whole JPEG (a
+  of at most 512 KiB (pai-control's most), read with a cap, a whole JPEG (a
   start and an end of image) whose frame header says the message's width and
   height, baseline or extended sequential (a progressive one is not a camera
   frame), and written no later than 1 ms after its message was said: a file
   renamed over it since is the next frame, tried again at the next look with
   its own message. Each frame goes once, by its capture stamp, at most 5 a
   second, its timestamp the capture's (never later than its message). These
-  are lamp-control's checks for its fast stream (`src/camera_topic.rs`, from
+  are pai-control's checks for its fast stream (`src/camera_topic.rs`, from
   `pai_control::camera_topic`). The eyes say `camera/image` only while the
   camera is open, and remove the file when it closes, which they do for the
   privacy switch.
 - Each look holds to the PM's three conditions for the lift (Queue/PR comment
   c7719145864, ruling 2), in this order (`src/feeds.rs`, `look`):
   - **The kit on**, asked before anything else (`KitGate`): the Connect SDK
-    switch, validated as lamp-control validates it (`pai_msgs::kit`), the
+    switch, validated as pai-control validates it (`pai_msgs::kit`), the
     lamp's own or the file `--kit-flag` names. Off, nothing is read
     (`camera/image`'s message or its file), nothing sent and no mark asked.
     Test: `with_the_kit_off_no_frame_is_opened_or_sent_and_no_mark_asked_until_it_is_on`
-    (files opened counted, as lamp-control's `Topic::reads`).
-  - **Not private**, as lamp-control's watch judges it (`feeds::private`,
+    (files opened counted, as pai-control's `Topic::reads`).
+  - **Not private**, as pai-control's watch judges it (`feeds::private`,
     from `watch.rs`'s `kept_of` and `lapse`): `voice/privacy`'s kept lease
     says capture is not permitted or the switch is closed, or it was said 1 s
     ago or more by its header's time (a voice that stalled), and the lamp is
@@ -609,9 +609,9 @@ the run (57 files built in) and taken out again: not committed on this branch.
     A lamp whose voice never said a lease (no privacy worker) is not private;
     one that can't be read is. Test:
     `a_private_or_stale_lease_opens_and_sends_nothing_and_no_lease_is_not_private`.
-  - **The ring's mark**, as lamp-control asks it for a computer's camera
+  - **The ring's mark**, as pai-control asks it for a computer's camera
     stream (`feeds::Mark`): `light/mark` (`pai_msgs::RingMark`, declared as
-    lamp-control declares it, source `bridge`), kind `camera`, claim source
+    pai-control declares it, source `bridge`), kind `camera`, claim source
     `bridge:camera`, priority skill, until 2 s on, each second while the feed
     runs; and a frame is read and sent only within 1 s of the ring's
     `light/mark_drawn` for `bridge:camera` (its own source,
@@ -632,11 +632,11 @@ the run (57 files built in) and taken out again: not committed on this branch.
   recorded 1280 by 960 frame on the builders' M1 Max (p95 3.21 and 3.13, best
   of 5, load 70 to 112, two recordings of 4,343 and 1,613 frames:
   `docs/verification/eyes-sight-gone-20261215/`, the Mac measurement of the
-  path not taken). On the lamp, halving each frame in lamp-control cost 41.5%
+  path not taken). On the lamp, halving each frame in pai-control cost 41.5%
   of a core against 7.0% passed through (#10547's lamp check), about 15 ms a
   frame, some 5 times the Mac's time; by that ratio the bridge's scaling
   would have cost about 5 to 6 points of a lamp core at its 5 frames a
-  second (an estimate; not measured on a lamp). #10547 moved lamp-control to
+  second (an estimate; not measured on a lamp). #10547 moved pai-control to
   pass-through at every size, and the bridge, a developer's tool alone, does
   the same.
 - What developers lose and gain with it: a frame is about 104 to 136 kB (the
@@ -650,7 +650,7 @@ the run (57 files built in) and taken out again: not committed on this branch.
   encodes nothing (not measured on a lamp). A client's 8 MiB queue (below)
   holds about 45 such frames, some 9 s of them.
 - What the camera costs in privacy: the product unit no longer hides
-  `/run/lampos-eyes-image` (`InaccessiblePaths=`, as it had since #10303).
+  `/run/pai-eyes-image` (`InaccessiblePaths=`, as it had since #10303).
   The unit runs as `lampos` and, while Connect SDK is on, runs programs anyone
   on the lamp's network deploys, so it can read every camera frame the eyes
   write while the camera is open, at full size (1280 by 960), where before it
@@ -698,14 +698,14 @@ the run (57 files built in) and taken out again: not committed on this branch.
   findings): `tools.json`'s read on a blocking thread cannot be cut short. (A
   frame path swapped for a FIFO no longer blocks the camera thread: since
   #10152 its file is opened `O_NONBLOCK` and taken only as a regular file.)
-- Dependencies: `lamp-bus`, `lamp-msgs`, `serde`, `serde_json`, `base64` 0.22,
+- Dependencies: `pai-bus`, `lamp-msgs`, `serde`, `serde_json`, `base64` 0.22,
   `tokio` =1.53.1 (its `process` too, for deploy), `tokio-tungstenite` =0.30.0,
   `futures-util` =0.3.34 and `rustix` 1.1 (`process`: a deployed app's group
   signalled with safe calls), all already locked; `Cargo.lock` gained only this
   crate's entry and its dependency list (unchanged by the move to `sdk/`).
   Since #10152 also `libc` 0.2 (`O_NOFOLLOW`, `O_NONBLOCK`: the frame's file
-  opened as lamp-control opens it) and, for the tests' frames only, the
-  dev-dependency `jpeg-encoder` =0.7.1, both already locked for lamp-control:
+  opened as pai-control opens it) and, for the tests' frames only, the
+  dev-dependency `jpeg-encoder` =0.7.1, both already locked for pai-control:
   the lock's change is two names in this crate's list. No code of the crate's
   is unsafe.
   `lamp-ipc` was not needed.

@@ -1,5 +1,11 @@
 # Cập nhật mô hình qua CDN
 
+Trên bản đã đổi tên, dịch vụ giọng nói là `pai-voice.service`.
+Kênh phát hành đã ký vẫn là `lamp-voice`. Trình cập nhật giữ tên
+`lamp-update.service` và các đường dẫn `/opt/lampOS/update/`,
+`/etc/lampOS/update/key.pub` và `/usr/local/lib/lampos/lamp-update-back`.
+Không tự đổi tên thư mục cha. Trình cập nhật cần dữ liệu gốc để khôi phục.
+
 Khi cài mới, địa chỉ phát hành thuộc `autonomous-ai/lampOS` hoặc
 `autonomous-ai/physical-ai` đều dùng cùng bản sao trên `cdn.autonomous.ai`.
 Tên thẻ và tệp phải hợp lệ. Đèn thử `/lampos/models/<tag>/<file>` trước,
@@ -20,7 +26,7 @@ Nếu một dịch vụ đang chạy trước khi cập nhật gặp lỗi lúc 
 systemd tự khởi động lại dịch vụ trước khi thấy nó chạy, đèn khôi phục bản cũ.
 Chỉ khi đã khôi phục đủ tệp và bản cũ qua kiểm tra, đèn mới cho phép thử
 thêm một lần trong kỳ cập nhật bình thường. Hai lần khởi động nội bộ của
-`lamp-body` vẫn chỉ tính là một lần cài đặt.
+`pai-body` vẫn chỉ tính là một lần cài đặt.
 
 Đèn giữ nguyên bản ghi từ chối. Kênh, số thứ tự, mã commit và bản cũ phải
 khớp. Trước khi tải và trước khi chuyển bản, các dịch vụ đã khôi phục phải

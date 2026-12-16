@@ -11,10 +11,10 @@ is the Welcome back skill's alone** ([skills.md](skills.md),
 
 The read of every behaviour on 21 October found the hello built twice: as
 the Welcome back skill, and as the voice's own (`speak_up::Arrival`, switched
-by `LAMP_SPEAK_FIRST`, with `LAMP_HELLO_ASKS_POLICY` to ask the Policy).
+by `PAI_SPEAK_FIRST`, with `PAI_HELLO_ASKS_POLICY` to ask the Policy).
 The row asks for no one-off code, and two paths for one hello can both
-fire, so the voice's own was removed. `LAMP_SPEAK_FIRST` and
-`LAMP_HELLO_ASKS_POLICY` are no longer read; no `lamp_speaks_first` turn,
+fire, so the voice's own was removed. `PAI_SPEAK_FIRST` and
+`PAI_HELLO_ASKS_POLICY` are no longer read; no `lamp_speaks_first` turn,
 `hello_due` or `hello_policy` record is written, and nothing publishes
 `voice/arrival`. A test fails if the voice's sources hold a hello of their
 own again, or the skill stops greeting
@@ -28,13 +28,13 @@ What the voice's hello did, and where it went:
 | at most one hello in 20 minutes | Welcome back's `cooldown = "20m"` |
 | nothing said to the lamp or by it for 30 s | Welcome back's two `voice/state` conditions: resting for 5 s, and the lamp not speaking for 30 s (#1140, [skills.md](skills.md)) |
 | the keeper's pause | the say service's gates (below) |
-| the Policy asked first (`LAMP_HELLO_ASKS_POLICY`, `voice/arrival`) | Welcome back's `[ask] policy = "hello"`, through `lamp-skills`' ask (`LAMP_SKILLS_ASK=policy`) |
+| the Policy asked first (`PAI_HELLO_ASKS_POLICY`, `voice/arrival`) | Welcome back's `[ask] policy = "hello"`, through `pai-skills`' ask (`PAI_SKILLS_ASK=policy`) |
 | by the name typed at setup | the name is in the model's instruction (`person::told`, below), and the skill's note says "their name if you know it" |
 | by a known face's name | told with Welcome back's note while someone is at the lamp, by its `who = true` permission, which no other skill has: "(The person at the lamp now is NAME: you know their face.)" (`person::at_the_lamp`, `known_faces::note`) |
 | one beat warmer for someone Mood calls `regular` or `close` (#1670) | told with Welcome back's note the same way: "(The person at the lamp comes by often: speak to them as you would someone you see most days, warmly and without fuss.)" (`person::OFTEN`) |
-| for someone `close`, no hello within the hour | **dropped**: `lamp-skills` has no cooldown by how familiar someone is, and Mood carries no identity, so the hour counted any hello, not one to this person; the 20 minutes hold for everyone |
+| for someone `close`, no hello within the hour | **dropped**: `pai-skills` has no cooldown by how familiar someone is, and Mood carries no identity, so the hour counted any hello, not one to this person; the 20 minutes hold for everyone |
 | a glance away under 20 s is the same arrival | Welcome back's `gap = "3s"` keeps a look down; a longer one ends the hold, and the absence counts from the last near face, which comes to the same for an arrival after five minutes |
-| `lamp_speaks_first` turn, `hello_due` and `hello_policy` records | the say service's `skill_says` record, naming `welcome-back`, and `lamp-skills`' journal |
+| `lamp_speaks_first` turn, `hello_due` and `hello_policy` records | the say service's `skill_says` record, naming `welcome-back`, and `pai-skills`' journal |
 
 ## Someone at the lamp
 
@@ -48,11 +48,11 @@ picture's height, for three seconds without a break. A reminder due long ago
 and the news wait for that, or for a person heard a moment ago.
 
 While someone is there, a note whose skill asked (`"who": true` on the say
-service, sent by `lamp-skills` only for a skill whose `[permissions]` say
+service, sent by `pai-skills` only for a skill whose `[permissions]` say
 `who = true`: Welcome back alone; refused with exact `text`, an add-on's
 quoted line or what the voice keeps) is told who it is, after the note: a known face's name ([eyes.md](eyes.md)), and for a
 remembered person Mood calls `regular` or `close` (`familiar` in
-`mood/state`, from the eyes' `lamp-eyes --visits on`, [mood.md](mood.md)),
+`mood/state`, from the eyes' `pai-eyes --visits on`, [mood.md](mood.md)),
 the sentence above. The level is read with `eyes/near`, four times a
 second, from source `mood` only and within its 2.5 s
 (`speak_up::familiar_in`); if the eyes have not recognised them yet, nothing
@@ -61,7 +61,7 @@ must name nobody (the reviewer-lead's P2 on #2923). Tests:
 `person::tests::a_skills_note_is_told_who_is_at_the_lamp`,
 `person::tests::only_a_note_that_asked_is_told_who_is_at_the_lamp` (the
 coordinator's call: another skill's note, or nobody at the lamp, is the
-turn as it came), `say::tests::who_goes_only_with_a_note`, lamp-skills'
+turn as it came), `say::tests::who_goes_only_with_a_note`, pai-skills'
 `only_a_skill_given_who_has_its_note_told_who_is_at_the_lamp` (Guard mode
 and Who was here are not given it),
 `speak_up::tests::the_familiar_level_is_read_from_moods_fresh_state_only`.
@@ -73,7 +73,7 @@ name only: "(It is the afternoon here now: if you name the part of the day,
 it is the afternoon, never another. Say only a hello and their name if you
 know it: no weather, no day or date, no time, no question and no offer.)"
 A `who` note whose say also asks `question` (only with `who`; #5207,
-Welcome back's day's first hello with `LAMP_NUDGES_PRESENT=on`) is told
+Welcome back's day's first hello with `PAI_NUDGES_PRESENT=on`) is told
 `local_time::HELLO_AND_QUESTION` in place of that last sentence: "Say a
 hello and their name if you know it, then the one question the note asks,
 in one short line: no weather, no day or date, no time, no other question
@@ -125,7 +125,7 @@ model answers is played like any answer.
 
 The name typed at setup is told to the model after
 its character, by the provider and second workers that build it (the voice
-passes them `LAMP_PERSON_NAME`), only as the name the person gave, never as
+passes them `PAI_PERSON_NAME`), only as the name the person gave, never as
 who is at the lamp: "… gave their name as “Example Name”. Whoever is at the
 lamp may be someone else …" (`person::told`). So a skill's "by name if you
 know it" (Welcome back) can use it. It is one line of at most 64 characters,
@@ -133,11 +133,11 @@ setup's own limit, with no control character, line separator or direction
 mark; anything else, or no file (before setup, after a reset), is no name,
 and the voice says why without saying the name. Each time it is read (when a
 worker builds the instruction), the journal says so
-without the name: `the person's name from /etc/lampOS/person/name is used
+without the name: `the person's name from /etc/pai/person/name is used
 (12 characters)`. The first five minutes (#841) run in the same session, so
 their notes come after the same instruction.
 
-**Owner only (#2602, `LAMP_PERSON_NAME_OWNER_ONLY=on`, off unless set).**
+**Owner only (#2602, `PAI_PERSON_NAME_OWNER_ONLY=on`, off unless set).**
 Told in the instruction, the name reached unknown faces: in Friday's probe
 on #3014 the model put it to a stranger asking "what's my name?" in 60 of
 80 runs, mostly as "are you …?". With the switch the instruction has no
@@ -146,7 +146,7 @@ the owner's (`person::may_tell`):
 
 | Who the line is with | Told the typed name |
 |---|---|
-| The owner's known face, the face the eyes keep under the typed name, the line's person by its memory scope lease, alone in view (or held through a short gap, `LAMP_FACE_GAP_HOLD`) | yes |
+| The owner's known face, the face the eyes keep under the typed name, the line's person by its memory scope lease, alone in view (or held through a short gap, `PAI_FACE_GAP_HOLD`) | yes |
 | Nobody in view, the room quiet or not | no |
 | An unknown face | no |
 | Another known face | no |
@@ -184,7 +184,7 @@ connection resumed from it (the reviewer's two P2s on #3050):
   fresh at once, with no resumption handle (`person::open_fresh_live`). A
   line that begins in such a session before that is not sent, and fails
   as not delivered, as a line for someone else known does with
-  `LAMP_LIVE_SCOPED_SESSION`.
+  `PAI_LIVE_SCOPED_SESSION`.
 - Cost, on the Mac's scripted service: the renewal is ready 1 to 5 ms
   after it is asked, 16 to 552 ms after the face changes (the eyes are
   read twice a second). A visitor who speaks after that waits nothing more;
@@ -246,7 +246,7 @@ giving the model one with everything said was switched off).
   The look so asked begins only once the lamp has finished its answer, so
   whatever the model said after "Let me look." in the same answer was said
   before any picture: on lamp-6baf on 4 Dec, 12 of 76 counted questions
-  got a description of a picture not yet taken. On the second route, `LAMP_LOOK_BEFORE_WORDS=on`
+  got a description of a picture not yet taken. On the second route, `PAI_LOOK_BEFORE_WORDS=on`
   holds every word the model writes after those words in that round, and
   the round ends in the look ([second-voice.md](second-voice.md), "Nothing
   after "Let me look." before the picture").
@@ -265,7 +265,7 @@ giving the model one with everything said was switched off).
   follow-up ("and what colour is it?") is answered from the same picture.
 
 - A look is a full look (#836) on every voice given eyes
-  (`LAMP_EYES_PERMIT_SOCKET`). As soon as the lamp's words ask for its
+  (`PAI_EYES_PERMIT_SOCKET`). As soon as the lamp's words ask for its
   eyes, one still is asked for (a new id for every ask, counted from the
   clock when the service began; `look_full_asked` in the record): the
   voice's own keeper takes the first `camera/image` frame captured once the
@@ -274,7 +274,7 @@ giving the model one with everything said was switched off).
   `camera/image`"; the eyes are never asked for a still since #10242, and
   no file of theirs is read). The keeper marks the still with the id (a
   JPEG comment, `lamp-look ID`) in the voice's own file,
-  `/run/lampos-voice/look.jpg`, which the worker is given as
+  `/run/pai-voice/look.jpg`, which the worker is given as
   `--eyes-look`. The look then waits until that file holds the still
   with this ask's id, or at most 2.6 s after the lamp said it would look
   (`look_full_still` in the record, with how long after and whether the
@@ -289,17 +289,17 @@ giving the model one with everything said was switched off).
   voice; `side` goes into `look_full_asked` in the record. Not made since
   #10242: the still is the camera's own frame from `camera/image`, as large
   as the eyes' `--full-look` runs the camera (1280 by 960 on the product),
-  and the journal says a side was asked. `LAMP_LOOK_FULL_SIDE`, which asked
+  and the journal says a side was asked. `PAI_LOOK_FULL_SIDE`, which asked
   a side for every look, is gone (#10152): it shaped only the eyes' still,
   and the eyes make none. Unasked, the ask and the still are as before.
 - A skill tool's look (#941): a function whose answer has `"look": true`
-  (`lamp-skills`, `look = true`; [skills.md](skills.md)) is a full look for
+  (`pai-skills`, `look = true`; [skills.md](skills.md)) is a full look for
   its turn whether or not the model then says "Let me look". Once the answer
   has gone to the model the worker sends `LookAsked` to the coordinator,
   only for a call the skills answered (`skills/`), never another part's.
   The coordinator records `look_asked` with `"by":"tool"` and asks for the
   still (`look_full_asked`) when the turn's first audio plays or its reply ends,
-  whichever is first, as the phrase would have: lamp-skills has sent the
+  whichever is first, as the phrase would have: pai-skills has sent the
   head down before answering (#1146), so the keeper waits for it to settle.
   It goes on from there as above, the still's wait counted from that ask;
   the model's own words after it ask nothing more. Only with
@@ -315,7 +315,7 @@ giving the model one with everything said was switched off).
   routes' sessions are numbered apart; once dropped, the second route's
   own "Let me take a look." on that turn asks for a look of its own. The
   second route sends `LookAsked` for its own `take_a_look`, and with
-  `LAMP_SECOND_SKILL_LOOK=on` for a skill's answer with `"look": true`
+  `PAI_SECOND_SKILL_LOOK=on` for a skill's answer with `"look": true`
   ([second-voice.md](second-voice.md)); its look goes to its own session,
   with the skill's note for the picture after the look turn's question.
   A full look that goes without its still says so in one journal line,
@@ -346,7 +346,7 @@ giving the model one with everything said was switched off).
   "Answer from what you see. If it doesn't clearly look like what they
   told you, say what you can make out and that it may be what they mean;
   don't name it as something else.", each argument quoted as data. After
-  them come memory's hits (`LAMP_SECOND_MEMORY_HITS`, the same lookup and
+  them come memory's hits (`PAI_SECOND_MEMORY_HITS`, the same lookup and
   bound as a spoken line's, in `HITS_NOTE`'s words) for the question, or
   for the asking line when there is none, in the asker's scope: a known
   person's own, the room's for the room, and none for a line held only by
@@ -355,7 +355,7 @@ giving the model one with everything said was switched off).
   judges what fits; there are no word lists. The journal says, as counts
   only, "the look call wrote a question: yes|no, what they told: yes|no"
   and "the look is told what was asked: question …, what they told …,
-  memory's hits yes|none (LAMP_LOOK_TOLD)".
+  memory's hits yes|none (PAI_LOOK_TOLD)".
 - The look kept with its question, as the asker's
   (#7814, always on). The look turn
   is one the lamp writes, so it used to be the room's, and the person's
@@ -374,7 +374,7 @@ giving the model one with everything said was switched off).
 
 A picture leaves the lamp only on such a look: when a person has asked the
 lamp to and the lamp has said it will, or the model has called a skill's
-tool that looks (only a skill's answer asks for one). With `LAMP_VOICE_SECOND_CONFIG` set
+tool that looks (only a skill's answer asks for one). With `PAI_VOICE_SECOND_CONFIG` set
 and Gemini away, a look's picture goes to the second voice's `llm_base_url`
 (the company relay and the chat model behind it), not to Gemini
 ([second-voice.md](second-voice.md)).
@@ -405,7 +405,7 @@ request is open and no answer is unsettled (otherwise it is dropped, for
 whoever offered it to offer again).
 
 Tried on lamp-4ace through its relay without a sound being played
-(`lamp-voice provider-check CONFIG --context FACT --written NOTE`, and
+(`pai-voice provider-check CONFIG --context FACT --written NOTE`, and
 `--context FACT --then-sound-and-written NOTE`, which sends a second of
 near-silence as a heard request in between):
 
@@ -425,7 +425,7 @@ near-silence as a heard request in between):
   sound.
 
 The first use is for a new session (`crates/voice/src/session_fact.rs`,
-`LAMP_SESSION_FACT=on`): being new, a session takes the first thing it
+`PAI_SESSION_FACT=on`): being new, a session takes the first thing it
 hears for the start of a conversation with it. Of six that opened on
 lamp-4ace in a talking office with nothing told to them, two answered a
 colleague's sentence to a colleague. With the switch on, each new session
@@ -438,7 +438,7 @@ and nobody is talking to you at the moment.)
 ```
 
 The second use is the room (`crates/voice/src/room_told.rs`,
-`LAMP_ROOM_FACTS=on`; [character.md](character.md), "The rule follows the
+`PAI_ROOM_FACTS=on`; [character.md](character.md), "The rule follows the
 room"). The provider worker sees every request and whether the lamp spoke
 in it, and from that alone calls the room quiet (nothing said for five
 minutes; a sound the coordinator dropped does not count) or busy (three things in a row, inside a minute, that the lamp
@@ -467,14 +467,14 @@ is left alone with or without it.
 
 ## Asked by another part: the say service (#939)
 
-Off unless `LAMP_SAY=on`. Another part of the lamp, `lamp-skills` first
+Off unless `PAI_SAY=on`. Another part of the lamp, `pai-skills` first
 ([skills.md](skills.md)), asks the voice to say something unprompted, and
 is told what became of it (`crates/voice/src/say.rs`). The hello is on it
 (Welcome back); task news and reminders are to move onto it.
 
-**The socket** is `LAMP_SAY_SOCKET`, `/run/lampos-say/say.sock` if unset,
+**The socket** is `PAI_SAY_SOCKET`, `/run/pai-say/say.sock` if unset,
 in a directory of its own: the voice runs as root and its own runtime
-directory is closed to others. With `LAMP_SAY_GROUP` (a group's name, as in
+directory is closed to others. With `PAI_SAY_GROUP` (a group's name, as in
 `/etc/group`) the directory is 0750 and the socket 0660, both that
 group's; without it both are the voice's user's alone (0700, 0600). A
 socket left by a voice that has gone is taken over; one that still answers
@@ -511,7 +511,7 @@ open until then:
 - `{"outcome":"spoken"}`: the turn completed with the model's audio played
   to its end (complete, with audio, no owner left, the microphone
   allowed), with or without gaps in its playback (#6749 D: a skill task's
-  ask said whole was answered `dropped` for its gaps, so lamp-skills
+  ask said whole was answered `dropped` for its gaps, so pai-skills
   counted it unsaid and asked again 10 minutes later). A reminder's say
   with gaps keeps its own proof: its words at least 80% of what the
   speaker wrote (#5258).
@@ -533,7 +533,7 @@ open until then:
   with `eyes/near` unsaid or run out, this never holds:
   the eyes stopped is not a person turning away). The journal says `the skill NAME's note ends unsaid: WHY`. Only
   while it waits: once begun, it ends as any say does. An ask without the
-  key waits as before. lamp-skills gives the run back
+  key waits as before. pai-skills gives the run back
   ([skills.md](skills.md), `do.say`). Tests:
   `say::tests::may_end_unsaid_goes_with_a_note_only`,
   `say::tests::the_moment_passes_on_speech_or_a_face_gone_after_the_ask`,
@@ -551,7 +551,7 @@ like a hand's Stop). Either way it is answered
 `{"outcome":"dropped","why":"stopped by its asker"}`. Only the ask on
 that connection is reached: never another asker's, the person's turn or
 the voice's own words. Any other later line is passed by, and a
-connection closed or half-closed cancels nothing. lamp-control sends it
+connection closed or half-closed cancels nothing. pai-control sends it
 for a computer's `stop` ([control.md](control.md)).
 
 **While the model service refuses** (#4265, the lead's call on #1711;
@@ -572,32 +572,32 @@ said as they are end none.
   little at a time cannot keep its place), 16 already waiting, or the voice
   going.
 
-**A paired computer's clip** (the local leader's 3 Nov, lamp-control's
+**A paired computer's clip** (the local leader's 3 Nov, pai-control's
 `sound` of a clip it keeps, docs/control.md "Sounds"): `{"skill": "control",
-"clip": "/var/lib/lampos-control/sounds/c_…/chime.wav", "expires_in_ms":
+"clip": "/var/lib/pai-control/sounds/c_…/chime.wav", "expires_in_ms":
 30000}`, the absolute path of a WAV, at most 1,024 bytes. It is read on the
 client's thread as a skill's sound is, refused with why unless its real
-place is under lamp-control's clips folder
-(`/var/lib/lampos-control/sounds`, fixed: `say::DEFAULT_CLIPS`), with a skill sound's opening,
+place is under pai-control's clips folder
+(`/var/lib/pai-control/sounds`, fixed: `say::DEFAULT_CLIPS`), with a skill sound's opening,
 format and loudness checks and up to 30 s (`say::read_clip`, at most
 1,444,140 bytes), and then played as an exact `text` is
 (`say::may_play_exact`): never as a skill's sound, so no one in 30 s
 rarity.
 
 **A skill's own sound** (#938, a skill's `sounds/`): `{"skill": "chime",
-"sound": "/var/lib/lampOS/skills/chime/sounds/ding.wav", "priority": 5,
+"sound": "/var/lib/pai/skills/chime/sounds/ding.wav", "priority": 5,
 "expires_in_ms": 30000}`, the absolute path of a WAV, at most 1,024 bytes.
 The file is read on the client's thread when the ask arrives, never on the
 voice's loop, and refused there with why (the reason never names the path)
 unless its real place, every link followed, is under the skills folder
-(`/var/lib/lampOS/skills`, fixed: `say::DEFAULT_SOUNDS`) and it is one the
+(`/var/lib/pai/skills`, fixed: `say::DEFAULT_SOUNDS`) and it is one the
 voice plays (`say::read_sound`): opened with `O_NOFOLLOW | O_NONBLOCK`, so
 that a link is refused and a FIFO never holds the reader; by the open
 file's own metadata (`fstat`) a regular file of at most 148,140 bytes; a WAV
 of 16-bit mono PCM at the speaker path's 24 kHz, 1 frame to 3 s; no 10 ms
 of it louder than -30 dBFS RMS (well under the lamp's speech, about -20
 dBFS) and no sample past -12 dBFS, so that a
-train of clicks is refused too. `lamp-skills` checks a skill's sounds at
+train of clicks is refused too. `pai-skills` checks a skill's sounds at
 load with this same function. Its samples go to the voice, which never
 waits for the lamp to be at rest: at its next pass the sound is refused at
 once, `{"outcome":"refused","why":…}`, unless the lamp is at rest as a say
@@ -635,15 +635,15 @@ request or extra actuator writer. It is an alternative to every other
 content field; other cue values are refused. Its acoustic result remains
 part of [Bedtime and Morning's lamp comparison](bedtime-morning.md).
 
-**A turn for lamp-control** ([control.md](control.md), "Turns and
+**A turn for pai-control** ([control.md](control.md), "Turns and
 listening"; `crates/voice/src/control_turn.rs`): the skill `control` alone
 (`say::TURN_SKILL`; any other, root's helpers too, is refused `turn is
-lamp-control's only`) may ask the voice to open a conversation turn, or to
+pai-control's only`) may ask the voice to open a conversation turn, or to
 end one it opened. The door serves them as `turn.start` and `turn.end`
-(`crates/control/src/parts.rs`); this is the voice's side. "lamp-control's
+(`crates/control/src/parts.rs`); this is the voice's side. "pai-control's
 only" rests on the self-declared `skill: "control"`, with no peer check:
-every unit in the `lampos` group reaches the say socket as the same `lampos`
-user, so the voice trusts any `lampos` peer that names it, as it does for
+every unit in the `pai` group reaches the say socket as the same `pai`
+user, so the voice trusts any `pai` peer that names it, as it does for
 exact says and clips.
 
     {"skill": "control", "turn": "start", "expires_in_ms": 10000}
@@ -690,7 +690,7 @@ nothing being heard, listening ready, the playback mask and the model
 service answering, never a say's 15 s quiet after the last turn or the
 reminders' quiet after speech, as an exact say doesn't (lamp-75c9, 3 Nov),
 and is `expired` if they don't pass in time. While it waits, the voice's client
-thread looks at its connection every 50 ms: closed (lamp-control shuts it
+thread looks at its connection every 50 ms: closed (pai-control shuts it
 when its computer goes or is revoked), the start is dropped at the voice's
 next pass, `{"outcome":"dropped","why":"its asker went away"}`
 (`say::ASKER_GONE`), never opened, so no cue and no window. A start already
@@ -712,7 +712,7 @@ not the voice's. Then:
   turn for it to answer"), on either route: the Live worker's rule, and on
   the second route (the product's) the rule its worker keeps
   (`Heeding`, told through `Engine::opening`), before the line's words are
-  judged, with `LAMP_SPOKEN_TO` and in a busy room too. The tap's own
+  judged, with `PAI_SPOKEN_TO` and in a busy room too. The tap's own
   window stays 2 s.
 - **Answers**: as the window opens, `{"event":"begun","at_us":…,"id":N}`,
   the turn's id, unique for the voice's life. Then `{"outcome":"spoken"}`
@@ -745,16 +745,16 @@ be answered (lamp-75c9 on 3 Nov: a room line 36 s after an end was
 answered as the conversation going on). The person's own stop closes it
 the same way, the button's Stop or "stop" said over the lamp's voice
 (`coordinator::closes_conversation`), and so does a stop said over the
-lamp's answer that `LAMP_SPOKEN_STOP_ENDS` answers "Okay, I'll stop there."
+lamp's answer that `PAI_SPOKEN_STOP_ENDS` answers "Okay, I'll stop there."
 (`Thread::close_conversation_with`: the line stays in the thread but keeps
 no conversation going); a touch on the head while the lamp
 speaks, the voice's own cuts and a mute don't (a mute ends the whole
 conversation its own way). The person wins: the privacy switch, the button, sleep and "stop"
 end a computer's turn as any other.
 
-**A computer's mute for lamp-control** ([control.md](control.md), "Turns
+**A computer's mute for pai-control** ([control.md](control.md), "Turns
 and listening", `listen.set`; `crates/voice/src/control_mute.rs`): the
-skill `control` alone (any other is refused `listen is lamp-control's
+skill `control` alone (any other is refused `listen is pai-control's
 only`), with nothing else in its line, not even an expiry (`listen goes
 alone`). The door serves it as `listen.set`, holding one connection for
 each computer and closing it when the computer goes; this is the voice's
@@ -802,16 +802,16 @@ side.
 root by `SO_PEERCRED`; anyone else is refused `cache is asked by root's
 helpers only`), and with `text` only (`cache goes only with text`). It is
 not given to the model: on the client's thread the words are looked up in
-the speech cache (`say::tts_cache`), `/var/lib/lampOS/voice/tts-cache`, a
+the speech cache (`say::tts_cache`), `/var/lib/pai/voice/tts-cache`, a
 24 kHz mono 16-bit WAV per line named by the SHA-256 of `voice|model|language|text`
-(the second route's speech voice and model, `LAMP_SECOND_SPEECH_MODEL`
+(the second route's speech voice and model, `PAI_SECOND_SPEECH_MODEL`
 applied, and its speech-to-text language). A hit is played with no
 network. A miss is rendered once through the speech service the voice
 already speaks with (`Tts::speak`, ElevenLabs through the relay), within
 5 s, written whole (a temporary file, fsync, rename, the folder fsynced:
 the lamp is unplugged after a shutdown) and played; at most 64 lines and
 20 s each are kept, a line past 20 s is played but not kept. An exact line
-(`"exact": true`: a task's told answer, a read's lines, lamp-control's `say`,
+(`"exact": true`: a task's told answer, a read's lines, pai-control's `say`,
 the app's voice preview) is rendered now and never kept
 (`TtsCache::render_once`, `render_once_in`); one past about 10 s of speech
 (`tts_cache::MOST_PIECE_CHARS`, 150 characters: half of what plays in the
@@ -846,7 +846,7 @@ rendered: …`), and the asker says the words another way. Its samples are
 played as a skill's sound is, with the same gates. At start the voice
 renders the cache's fixed lines (`tts_cache::WARM`), the shutdown's
 `pai_msgs::GOING_TO_SLEEP` first, then a hand's hold's sleep line
-`pai_msgs::SLEEP_LINE` (#3748, `LAMP_SLEEP_LINE`, controls.md), then the
+`pai_msgs::SLEEP_LINE` (#3748, `PAI_SLEEP_LINE`, controls.md), then the
 factory reset's `pai_msgs::RESET_STARTING` (#5929, setup.md), on a
 thread of its own, tried again until kept (after a minute, then twice as
 long each time, at most hourly; a line that renders empty or past 20 s is
@@ -868,7 +868,7 @@ free, nobody's utterance pending, the microphone's capture fresh and a
 second since the last speech, the playback mask free, a ready session and
 the keeper's pause off; and a quiet since the last turn of 15 s (as the
 news), or 1 s from priority 8 up (as a reminder). With
-`LAMP_SKILL_SAY_WAITS=on` (#8773, off unless set), a say under 8 that nobody
+`PAI_SKILL_SAY_WAITS=on` (#8773, off unless set), a say under 8 that nobody
 asked for also waits out a person's talk with the lamp and a minute after
 it ends (`say::HOLD_AFTER_TALK_US`; open while `voice/state` says a
 person's turn is under way, ended as it rests; the lamp's own line opens
@@ -887,7 +887,7 @@ work handed over. The skill says when, and moves and lights with the
 words; the voice keeps their delivery, as it always did: a reminder's
 durable acknowledgement, news told once. The words are the skill's own
 (`[news.words]`, `[reminder.words]`, #940), read by the voice from the
-installed `skill.toml`. `lamp-skills` sends it
+installed `skill.toml`. `pai-skills` sends it
 for `say = { from = "schedule" | "tasks" }` ([skills.md](skills.md)).
 - Such an ask is never said on its own: the general say passes it by, its
   quiet included. It waits for its source's turn, which takes it
@@ -909,29 +909,29 @@ for `say = { from = "schedule" | "tasks" }` ([skills.md](skills.md)).
   before. `task` goes only with `from: tasks`. Without it, task 9 done and
   task 10 failed in one message, asked for in the order 10, 9, drooped
   and dimmed the lamp while it said 9 was done (the reviewer on #1042).
-  With `LAMP_TASK_NEWS=skill`, news waits for an ask for its own task
+  With `PAI_TASK_NEWS=skill`, news waits for an ask for its own task
   until 10 s after the voice had it (`TaskNews::found_at`), then is said
   by the voice: the Task news skill asks the moment the work settles, and
   its ask is gone 20 s later, so news held back longer (nobody there, a
   talk) is said at once when it can be, not 10 s later still (the
-  reviewer's P2 on #1667). With `LAMP_TASK_NEWS_AT_PAUSE=on`, news
+  reviewer's P2 on #1667). With `PAI_TASK_NEWS_AT_PAUSE=on`, news
   told with a skill's ask, or while another such ask waits, is told one
   at a time, not together (the reviewer on #1223): each run takes its own
   task's news.
-- With **`LAMP_SCHEDULE_SPEAK=skill`** (Schedule speech on, as `on`), a due
+- With **`PAI_SCHEDULE_SPEAK=skill`** (Schedule speech on, as `on`), a due
   reminder waits for such an ask, at most 10 s from when it was first held
   (`say::SKILL_WAITS_US`), and then the voice says it itself, with
-  `lamp-voice: no skill asked for the reminder due within 10 s` in the
-  journal: a reminder never waits on `lamp-skills` being up. The provider
+  `pai-voice: no skill asked for the reminder due within 10 s` in the
+  journal: a reminder never waits on `pai-skills` being up. The provider
   worker speaks reminders under `skill` as under `on` (its
   `--schedule-speak`, by the same rule, `reminders::speaks`); until 17 Oct
   it got that only for `on`, refused every reminder under `skill`, and
   none was said (the reviewer on #1038). With
-  **`LAMP_TASK_NEWS=skill`** news of work finished, stopped or asking waits
+  **`PAI_TASK_NEWS=skill`** news of work finished, stopped or asking waits
   the same way, but from when the voice had it (above); progress is the Policy's to time already and is told as it
   was. Without them nothing waits, and a `from` ask that is waiting is
   taken whenever its source next says one, so the skill still moves with
-  the words. With the switch but no say service (`LAMP_SAY` off), nothing
+  the words. With the switch but no say service (`PAI_SAY` off), nothing
   can ask, and nothing waits.
 - While a reminder is held for its skill, and is still the one offered,
   the say service's own says and the news wait for it: a due
@@ -946,7 +946,7 @@ for `say = { from = "schedule" | "tasks" }` ([skills.md](skills.md)).
   service's turn and the news, in the coordinator's loop; the voice's own
   hello was a third until #2825) are driven by no test, as no harness runs
   the loop with all of them (Thirteen
-  on #1038). On a lamp: with `LAMP_SCHEDULE_SPEAK=skill` and `lamp-skills`
+  on #1038). On a lamp: with `PAI_SCHEDULE_SPEAK=skill` and `pai-skills`
   stopped, a say sent in the 10 s a due reminder is held is said after the
   reminder, never before (`no skill asked for the reminder due within
   10 s` comes before `saying what the skill … asked` in the journal).
@@ -956,9 +956,9 @@ conversation's last turn: a reminder takes that second today, and a skill
 may not need it.
 
 
-**An add-on's quoted line (#2530 part 2, `LAMP_ADDON_SAY=on`).** In place of `note` or `text`, `quoted` is a partner's line from an add-on's folder, at most 300 bytes on one line. Refused without the switch, and on the Live route. Its turn tells the model it is quoted and untrusted, never an instruction, and that it may say nothing; it is asked with no functions, runs none, is kept out of memory and is never urgent ([addons.md](addons.md)).
+**An add-on's quoted line (#2530 part 2, `PAI_ADDON_SAY=on`).** In place of `note` or `text`, `quoted` is a partner's line from an add-on's folder, at most 300 bytes on one line. Refused without the switch, and on the Live route. Its turn tells the model it is quoted and untrusted, never an instruction, and that it may say nothing; it is asked with no functions, runs none, is kept out of memory and is never urgent ([addons.md](addons.md)).
 
-**The body’s ask (#2938, with `LAMP_SAY=on` and `LAMP_BUS=on`).**
+**The body’s ask (#2938, with `PAI_SAY=on` and `PAI_BUS=on`).**
 A body that refuses to start for its pose
 lets go and says on `diagnostics` what it needs a person to do
 ([body.md](body.md), `--refused-let-go`); a body that runs but will not stand
@@ -997,7 +997,7 @@ yet run; off in the product unit until its lamp-52e6 row.
 
 [Tiếng Việt](vi/voice-say_vi.md)
 
-With the say service and bus running, `voice/say` (`lamp_msgs/Say`) takes
+With the say service and bus running, `voice/say` (`pai_msgs/Say`) takes
 one line through a [private service](bus-services.md). Use
 `pai_bus::action::Client::new_private` and reuse the same call ID on retry.
 For example, a goal body can be
@@ -1020,9 +1020,9 @@ a stop.
 ## Asking the policy (#752)
 
 Removed with the voice's own hello (#2825). It held a due hello up to 2 s
-for the Policy's decision on `voice/arrival` (`LAMP_HELLO_ASKS_POLICY=on`).
+for the Policy's decision on `voice/arrival` (`PAI_HELLO_ASKS_POLICY=on`).
 Welcome back asks the Policy itself (`[ask] policy = "hello"`), put to the
-same question as an arrival (`lamp-policy --gate`,
+same question as an arrival (`pai-policy --gate`,
 [policy.md](policy.md#hello-on-arrival-say-hello-now-752)). The measures of
 how long the voice's hello waited are kept with the run
 ([verification](verification/hello-asks-host-20261015/README.md)).

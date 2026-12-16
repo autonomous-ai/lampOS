@@ -492,7 +492,7 @@ coordinator hears that. So at each line's confirming moment, whether its end wen
 speech as its detector heard it:
 
 ```
-lamp-voice: request 7: its line's speech at the confirming moment: spans_ms_before=8600-7800,7210-5600,5210-600 speech_ms=7020 dropped=0 end_sent_early=false at_us=9600000 (shadow, #9697)
+pai-voice: request 7: its line's speech at the confirming moment: spans_ms_before=8600-7800,7210-5600,5210-600 speech_ms=7020 dropped=0 end_sent_early=false at_us=9600000 (shadow, #9697)
 ```
 
 - **`spans_ms_before`:** each run of speech blocks, as ms before the confirming moment it began and ended, oldest first.
@@ -504,7 +504,7 @@ lamp-voice: request 7: its line's speech at the confirming moment: spans_ms_befo
   sound tells nothing.
 
 **How it is read** (offline, per call, by its request number):
-- **The anchored ruling** comes from the request's anchored line (#10294, `name_rule.rs`: `lamp-voice second: request N:
+- **The anchored ruling** comes from the request's anchored line (#10294, `name_rule.rs`: `pai-voice second: request N:
   anchored check: … saved_ms=S …`). That line carries no clock of its own, and is said when the line's own ruling
   is made, so on the journal's clock **the anchored ruling is that line's time less `saved_ms`**. A `saved_ms=none`
   (a read given up) has no anchored ruling.
@@ -818,7 +818,7 @@ working day are a nuisance to the office. The played tests named below
 ([RUNBOOK](../deploy/lamp-4ace/RUNBOOK.md)).
 
 **How to measure each one with the records the lamp keeps.** Each
-session's `events.jsonl` (under `/var/lib/lampOS/voice/sessions/`) has,
+session's `events.jsonl` (under `/var/lib/pai/voice/sessions/`) has,
 for each answer:
 
 - `local_endpoint`: `at_us`, when the lamp decided the person had
@@ -831,7 +831,7 @@ for each answer:
 - the outcome when there was no answer: `user_interrupted`, `not_speech`,
   `nothing_said`, `no_audio_answer`.
 
-The journal has, for each answer, the provider's line `lamp-voice
+The journal has, for each answer, the provider's line `pai-voice
 provider: usage total=… prompt=… prompt_audio=… response_audio=…`.
 A usage line that comes within 30 s after a request was closed as
 unanswered, before the next request starts, ends `after request N was
@@ -871,7 +871,7 @@ audible word.
      `https://campaign-api.autonomous.ai/` and to
      `https://generativelanguage.googleapis.com/`, ten times each. That
      times the first hop only (Cloudflare's edge; Google's front door).
-     Then ten timed `lamp-voice provider-check CONFIG`: each sets up a
+     Then ten timed `pai-voice provider-check CONFIG`: each sets up a
      session through the relay and sends no sound.
    - What it should show: the service part near 1.15 s and the hold
      between 0.15 and 0.35 s. If the service part grows with the prompt,

@@ -38,7 +38,7 @@ covering cancellation during or between generations and stale retirement.
 `crates/voice-eval/tests/it/canary_plan.rs` covers valid plans without named
 canary scenarios, a reduced caller catalog/custom profiles/deadline, and the
 identity attached to every result. Historical compatibility is also checked
-by running `lamp-voice-eval self-test --plan HISTORICAL_PLAN.json` with an
+by running `pai-voice-eval self-test --plan HISTORICAL_PLAN.json` with an
 unchanged retained plan. These are software self-tests: no speech is generated
 or played, no recording is opened, and no physical latency or voice quality
 is established.

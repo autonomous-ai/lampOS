@@ -1,6 +1,6 @@
 # Answer playback and content review
 
-`lamp-voice-eval` retains the software `AnswerOutcome` separately from a
+`pai-voice-eval` retains the software `AnswerOutcome` separately from a
 validated content review. A reply can finish playing yet be irrelevant,
 incomplete, or one of several replies attributed to a single request. Those
 failures must not improve the complete-answer rate.

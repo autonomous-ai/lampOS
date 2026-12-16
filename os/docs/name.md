@@ -1,6 +1,6 @@
 # Hearing its name
 
-`lamp-name` (crate `lamp-name`, `crates/name`) listens to what the lamp's
+`pai-name` (crate `pai-name`, `crates/name`) listens to what the lamp's
 microphone hears for the lamp's name, "Hey Lamp" or "Lamp ơi", and says on
 the bus when it heard it. It listens for nothing else and decides nothing.
 
@@ -23,8 +23,8 @@ of the lines addressed to a similar name.
 
 ## The process
 
-    lamp-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]
-    lamp-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...
+    pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]
+    pai-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...
 
 | Option | What it is | If left out |
 |---|---|---|
@@ -35,11 +35,11 @@ of the lines addressed to a similar name.
 | `--step-ms` | 80, 40, 20 or 10: a step's score is the highest of 80 / `--step-ms` grids of steps, each this much later than the one before, so a name that falls between two steps of 80 ms is scored where it lies ("Where the steps fall", #694). The models' work grows about as many times | 80: one grid, as always |
 | `--wake` (offline `check` only) | With `--step-ms` under 80, a score from 0.01 to 0.5: the later grids run their models only while the first grid's name score is over it, and briefly after, scoring the steps just before as they wake, so a name they hear best comes up to 0.4 s late ("Woken grids", #694). Refused at 80 | off: every grid always runs |
 | `--near` | Publish scores from a lower threshold (0.05 to below `--least`) on `name/near` for diagnostics. This does not change transcripts or wake the lamp. | off |
-| `--steps` | A score from 0.05 to under 1: also say every step's score at this or over on `name/step`, as it comes (one about every 80 ms while the score is up), with the time of its sound. No hearing is made of them here: the voice's words rule reads a line's highest step and where the score first rose from them (`LAMP_NAME_WORDS`, #9697, [switches.md](switches.md)). During a gesture only steps at or above `--moving-least` are published when that option is set. `name/heard`, `name/rising` and `name/near` are as without it | off |
-| `--bus-root` | The bus's directory | `LAMP_BUS_ROOT`, or `/run/lampos-bus` |
+| `--steps` | A score from 0.05 to under 1: also say every step's score at this or over on `name/step`, as it comes (one about every 80 ms while the score is up), with the time of its sound. No hearing is made of them here: the voice's words rule reads a line's highest step and where the score first rose from them (`PAI_NAME_WORDS`, #9697, [switches.md](switches.md)). During a gesture only steps at or above `--moving-least` are published when that option is set. `name/heard`, `name/rising` and `name/near` are as without it | off |
+| `--bus-root` | The bus's directory | `PAI_BUS_ROOT`, or `/run/pai-bus` |
 
 For a different call, pass the trained classifier at launch. For example,
-`lamp-name check /opt/lampOS/name/models --name-model /opt/robot/call.onnx sample.wav`
+`pai-name check /opt/pai/name/models --name-model /opt/robot/call.onnx sample.wav`
 uses the same two front-end files and replaces only the final model
 (float32 `[1,16,96]` to one score in `[0,1]`). Loading and the silence
 check happen once at startup. A missing or invalid override fails startup
@@ -54,12 +54,12 @@ end it with 1 before it listens to anything.
 
 | Topic | Type | |
 |---|---|---|
-| `mic2/audio` (or `mic1/audio`) | `lamp_msgs/Audio` | Reads: what the microphone hears, as the voice publishes it |
-| `name/rising` | `lamp_msgs/NameHeard` | Publishes: each hearing's first sign, as soon as the score reaches its bar, with the score so far (#782) |
-| `name/heard` | `lamp_msgs/NameHeard` | Publishes: a score and how long ago the name began, once for each hearing, when it is over |
-| `name/near` | `lamp_msgs/NameHeard` | Publishes, with `--near`: each hearing that reached the lower bar, when it is over, its highest score and how long before it reached that bar; its window is from then to the message's time. Never a call alone |
-| `name/step` | `lamp_msgs/NameHeard` | Publishes, with `--steps`: each step's score at that bar or over, and how long before the message its sound was. Never a call, and no hearing: many a second while the name is said |
-| `diagnostics` | `lamp_msgs/Diagnostic` | Publishes: how it is, about once a second, as `name` |
+| `mic2/audio` (or `mic1/audio`) | `pai_msgs/Audio` | Reads: what the microphone hears, as the voice publishes it |
+| `name/rising` | `pai_msgs/NameHeard` | Publishes: each hearing's first sign, as soon as the score reaches its bar, with the score so far (#782) |
+| `name/heard` | `pai_msgs/NameHeard` | Publishes: a score and how long ago the name began, once for each hearing, when it is over |
+| `name/near` | `pai_msgs/NameHeard` | Publishes, with `--near`: each hearing that reached the lower bar, when it is over, its highest score and how long before it reached that bar; its window is from then to the message's time. Never a call alone |
+| `name/step` | `pai_msgs/NameHeard` | Publishes, with `--steps`: each step's score at that bar or over, and how long before the message its sound was. Never a call, and no hearing: many a second while the name is said |
+| `diagnostics` | `pai_msgs/Diagnostic` | Publishes: how it is, about once a second, as `name` |
 
 **Said twice (#782).** A hearing is said on `name/heard` when the score
 falls again, with the highest score it reached: 0.40 to 0.56 s after the
@@ -99,8 +99,8 @@ Its log holds counts, times, scores and levels.
 
 ## Where the sound comes from
 
-The voice owns the microphone. With `LAMP_BUS_AUDIO=on` in its unit, as
-well as `LAMP_BUS=on`, it publishes what it hears on `mic2/audio`
+The voice owns the microphone. With `PAI_BUS_AUDIO=on` in its unit, as
+well as `PAI_BUS=on`, it publishes what it hears on `mic2/audio`
 (`crates/voice/src/bus_out.rs`, `MicOut`): the sound after its echo
 canceller, 16 kHz, one channel, 20 ms to a message, each with a count
 that shows when a message was lost. With the microphone closed (the
@@ -117,7 +117,7 @@ that was not there, and it is why it has a switch of its own.
 ## Sleep
 
 A hand's sleep closes the microphones. The voice stops publishing on
-`mic2/audio`, the only audio topic lamp-name listens to. Neither service
+`mic2/audio`, the only audio topic pai-name listens to. Neither service
 uses the legacy `mic2/sleep_audio` topic.
 
 ## How it hears
@@ -135,7 +135,7 @@ The first two are fixed and know nothing of lamps. The third is a small
 classifier trained on generated speech of people saying "Hey Lamp" and
 "Lamp ơi", and of people saying other things. The files are not in the
 repository; they are installed beside the program, and
-`lamp-name check` runs them over a file of sound where they are.
+`pai-name check` runs them over a file of sound where they are.
 
 ### Where the steps fall (`--step-ms`, #694)
 
@@ -175,7 +175,7 @@ the first grid cannot suppress the other seven. They score each 80 ms
 step without waiting for a threshold crossing. The standalone default
 remains one grid (80 ms).
 
-**Woken grids (historical comparison, #694).** Offline `lamp-name check`
+**Woken grids (historical comparison, #694).** Offline `pai-name check`
 and the replay example still accept `--wake` to reproduce older scores.
 The live process does not accept it. The measurements below predate
 the change. On-device load and latency need checking under concurrent
@@ -196,7 +196,7 @@ bounds below; past them it is let go.
 
 **Dated by the sound, not by when its score came (#6114).** A step's score
 says how many steps back the sound its name score is of (`Score::late`: 0
-for the first grid's own and a later grid's on time). lamp-name dates a
+for the first grid's own and a later grid's on time). pai-name dates a
 hearing from that sound (`Hearings::score_of`): the newest step is the one
 that just came, each step before it is 80 ms older, and a late score is
 `late` steps older again. So `name/heard`'s and `name/rising`'s `ago_ms`
@@ -368,14 +368,14 @@ step took 2.3 ms on the Mac.
 
 On lamp-4ace since 04:12 on 2026-10-14, as `lamp-name.service` under the
 lamp's ordinary user, kept to the board's two fast processors and a
-little below ordinary priority, with `LAMP_BUS_AUDIO=on` in the voice's
-unit. The three model files are in `/opt/lampOS/name/models`.
+little below ordinary priority, with `PAI_BUS_AUDIO=on` in the voice's
+unit. The three model files are in `/opt/pai/name/models`.
 
 - **It starts in under half a second**: the models were loaded and run
   once on silence in 366 ms.
 - **The sound arrives whole.** `mic2/audio` came 49.96 times a second,
   20.0 ms apart on average and 22.7 at most, 0.2 ms old on arrival, none
-  missed (over 4 s, with `lamp-bus hz`). Over five minutes the part
+  missed (over 4 s, with `pai-bus hz`). Over five minutes the part
   itself counted 750 steps a minute and no sound lost.
 - **A step costs it 9.2 to 9.8 ms** for each 80 ms of sound: about an
   eighth of one fast processor, all the time the microphone is open.
@@ -416,7 +416,7 @@ With it the lamp's health has six parts reporting.
   The models are not in the repository, so no test here runs them unless
   they are given (`tests/it/quiet_models.rs` and `tests/it/step_models.rs`,
   ignored);
-  `lamp-name check` and the measurement above are what exercises them.
+  `pai-name check` and the measurement above are what exercises them.
 - **The classifier's training** is outside the repository and was one
   afternoon's work on generated speech. A version trained with similar
   names in its speech did worse on the lamp's microphone, not better.

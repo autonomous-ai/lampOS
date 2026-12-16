@@ -3,13 +3,13 @@
 [Tiếng Việt](vi/bus-services_vi.md)
 
 Use `pai_bus::service` for a short request with one answer. For example,
-`memory/recall` with type stem `lamp_msgs/Recall` declares two version 1
-events, `memory/recall/request` of type `lamp_msgs/RecallRequest` and
-`memory/recall/reply` of type `lamp_msgs/RecallReply`. Each datagram,
+`memory/recall` with type stem `pai_msgs/Recall` declares two version 1
+events, `memory/recall/request` of type `pai_msgs/RecallRequest` and
+`memory/recall/reply` of type `pai_msgs/RecallReply`. Each datagram,
 including the header, fits in 60,000 bytes. Refer to media by topic and seq.
 
 Service names require at least two topic tokens, such as `part/verb` or
-`voice/say/goal`. The type stem must be directly in `lamp_msgs`.
+`voice/say/goal`. The type stem must be directly in `pai_msgs`.
 
 - Bind once with `Server::bind` and a list of `Writer::new(unit, user)`.
   Linux supplies the sender's pid and uid on each request. The unit comes

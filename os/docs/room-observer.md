@@ -1,6 +1,6 @@
 # Independent room-audio observer
 
-`lamp-observer` is a macOS test tool for collecting continuous room audio from an
+`pai-observer` is a macOS test tool for collecting continuous room audio from an
 explicitly selected microphone. The iMac stimulus and Lamp's physical reply can
 then be annotated in one WAV timebase. It is recording infrastructure, not a
 voice benchmark result: no live device qualification is implied by its unit tests.
@@ -14,8 +14,8 @@ any microphone or displaying a prompt:
 
 ```sh
 cargo build --locked -p pai-observer
-target/debug/lamp-observer authorization --out /private/tmp/lamp-permission-check-001
-target/debug/lamp-observer devices
+target/debug/pai-observer authorization --out /private/tmp/lamp-permission-check-001
+target/debug/pai-observer devices
 ```
 
 A standalone CLI launch can inherit privacy attribution from its launching
@@ -39,7 +39,7 @@ The bundle includes a stable identifier (`ai.autonomous.lamp.room-observer`),
 `NSMicrophoneUsageDescription`, and the hardened-runtime audio-input entitlement.
 It is signed ad hoc for local development, verified with `codesign`, and accompanied
 by a hash of the signed executable. An existing signing identity may be specified
-with `LAMP_OBSERVER_SIGN_IDENTITY`; the packager does not create credentials.
+with `PAI_OBSERVER_SIGN_IDENTITY`; the packager does not create credentials.
 Ad hoc signing does not guarantee that TCC remembers authorization across rebuilt
 executables. Keep the same qualified bundle for a comparison run and log its hash.
 
@@ -226,8 +226,8 @@ microphone authorization. They do not use a model, generate speech, access the
 network, change volume, control Lamp, or orchestrate a conversation:
 
 ```sh
-target/debug/lamp-observer inspect-output --output 'iMac Speakers'
-target/debug/lamp-observer play --output 'iMac Speakers' --wav /private/tmp/cached-question.wav --out /private/tmp/lamp-play-001 --cancel-file /private/tmp/lamp-play-001.cancel
+target/debug/pai-observer inspect-output --output 'iMac Speakers'
+target/debug/pai-observer play --output 'iMac Speakers' --wav /private/tmp/cached-question.wav --out /private/tmp/lamp-play-001 --cancel-file /private/tmp/lamp-play-001.cancel
 ```
 
 `inspect-output` reports the exact selected output identity and its current
@@ -326,7 +326,7 @@ slow work first and keeps only one bounded start for the deadline. Without the
 flag, `play` behaves exactly as before.
 
 ```sh
-lamp-observer play --output 'iMac Speakers' --wav CACHED.wav --out NEW_DIR \
+pai-observer play --output 'iMac Speakers' --wav CACHED.wav --out NEW_DIR \
   --cancel-file PATH --prepared-start MAX_WAIT_MS        # 1..120000
 ```
 

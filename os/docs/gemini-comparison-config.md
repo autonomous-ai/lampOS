@@ -22,7 +22,7 @@ Extended Thinking for additional background reasoning. Extended Thinking/LOW
 identifies the historical audited V1 pilot cohort below; it does not identify
 the current 4ace provider file.
 
-A read-only check on 2026-10-12 identified `/etc/lampOS/pilot-4ace/provider.json`
+A read-only check on 2026-10-12 identified `/etc/pai/pilot-4ace/provider.json`
 as `model: gemini-3.8-live`, with `thinking_level` absent. Its SHA-256 was
 `0f899a012a76077f1370fd66fd88c5790ff07d3e6ccc3843153713110b147477`.
 This corrects the earlier current-device label. Do not use this file/hash as an
