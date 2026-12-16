@@ -42,7 +42,7 @@ impl Root {
             "root:x:0:\nlamp-agents:x:995:lampagent\n",
         )
         .unwrap();
-        fs::create_dir_all(self.0.join("run/lampos-agent")).unwrap();
+        fs::create_dir_all(self.0.join("run/pai-agent")).unwrap();
     }
 
     pub(crate) fn config(&self) -> Config {
@@ -64,7 +64,7 @@ impl Root {
             "control_dropin": self.0.join("etc/systemd/system/pai-control.service.d/developer.conf"),
             "agent_dropin": self.0.join("etc/systemd/system/pai-control.service.d/agent.conf"),
             "agent_group_file": self.0.join("etc/group"),
-            "agent_folder": self.0.join("run/lampos-agent"),
+            "agent_folder": self.0.join("run/pai-agent"),
             "monitor_dropin": self.0.join("etc/systemd/system/pai-peek.service.d/monitor.conf"),
             "monitor_kept": self.0.join("var/lib/lampos-peek/turns.jsonl"),
             "auto_update_off": self.0.join("etc/lampOS/setup/auto-update-off"),

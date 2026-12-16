@@ -656,8 +656,7 @@ fn log_completion_waits_for_the_newline_after_a_private_suffix() {
 #[test]
 fn log_completion_waits_for_the_later_repeated_terminal_record() {
     let terminal = "pai-memory: session_open person=everyone ok ";
-    let first =
-        b"started\nlamp-memory: session_open person=everyone ok entries=0\nstatus\nforget\n";
+    let first = b"started\npai-memory: session_open person=everyone ok entries=0\nstatus\nforget\n";
     assert!(!log_reached(first, 4, terminal, 2));
     let incomplete = [first.as_slice(), terminal.as_bytes()].concat();
     assert!(!log_reached(&incomplete, 4, terminal, 2));
