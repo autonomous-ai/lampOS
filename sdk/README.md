@@ -25,7 +25,7 @@ Other ways to get Python 3.10+: [Python setup](guide/python-setup.md).
 On the desk lamp, open the lamp in its app and choose **</> → Connect SDK**.
 Run `pai robots` to see names, kinds and addresses. Older bridges may show `unknown`.
 
-Use your robot’s address in place of the example below. Both the CLI and Python read `ROBOT`.
+Use your robot’s address in place of the example below. The CLI, Python and Node.js all read `ROBOT`.
 
 <!-- checked: read-only -->
 ```sh
@@ -62,7 +62,7 @@ or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
 
 [See the diagrams for topics, services and actions, and how to build for your robot](../os/docs/bus.md#services-and-actions).
 
-- Use Python or talk to the bridge directly over [WebSocket with JSON](reference/wire.md).
+- Use Python or [JavaScript](js/README.md), or talk to the bridge directly over [WebSocket with JSON](reference/wire.md).
 - Play moves and gestures, or borrow the light ring and give it back.
 - Ask the robot’s chat model for a quick reply in character.
 - Give longer tasks to the robot’s agent (OpenClaw or Hermes). By voice, you can also use Claude Code, Codex or OpenCode.
@@ -98,7 +98,7 @@ two small files, no code. Try them on the full virtual lamp first.
 
 ## Part 3: Code your robot
 
-Each step does in Python what its Part 1 twin did. [Other languages](reference/wire.md) talk to the bridge directly.
+For [JavaScript and TypeScript](js/README.md), start with the Node or browser examples. The nine lessons below use Python.
 
 1. [Connect](guide/tutorials/01-connect.md): your first program.
 2. [Topics](guide/tutorials/02-topics.md): listen to the joints, read a kept value.
@@ -139,4 +139,4 @@ It runs on the lamp, no laptop needed.
    `pai deploy heartbeat.py`. Read it with `pai logs heartbeat`; stop it with `pai stop heartbeat`.
 3. **No hardware:** `pai deploy` to `pai sim` the same way (programs only).
 
-**More:** [Concepts](guide/concepts.md) · [The Python library](python/README.md) · [The `pai` command](guide/cli.md) · [For coding agents](AGENTS.md) · [Topics and services](reference/) · [On the robot](../os/docs/bus.md#services-and-actions) · [Any language](reference/wire.md)
+**More:** [Concepts](guide/concepts.md) · [The Python library](python/README.md) · [The `pai` command](guide/cli.md) · [For coding agents](AGENTS.md) · [Topics and services](reference/) · [On the robot](../os/docs/bus.md#services-and-actions) · [JavaScript kit](js/README.md) · [Wire protocol](reference/wire.md)
