@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 pub(super) struct Links {
     pub(super) path: PathBuf,
     old_hermes: bool,
-    targets: BTreeMap<PathBuf, PathBuf>,
+    pub(super) targets: BTreeMap<PathBuf, PathBuf>,
 }
 
 impl Links {
@@ -156,7 +156,7 @@ impl Walk {
 }
 
 #[cfg(target_os = "linux")]
-fn link_label(parent: &File, name: &OsStr) -> io::Result<Option<Vec<u8>>> {
+pub(in crate::migration) fn link_label(parent: &File, name: &OsStr) -> io::Result<Option<Vec<u8>>> {
     use std::os::fd::AsRawFd;
     let entry = PathBuf::from(format!("/proc/self/fd/{}", parent.as_raw_fd())).join(name);
     // The buffer fits exactly one allowed name. Longer lists fail with

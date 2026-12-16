@@ -20,7 +20,7 @@ use std::{
     path::{Component, Path},
 };
 
-mod links;
+pub(super) mod links;
 use links::Links;
 
 #[derive(Clone, Copy)]
@@ -148,7 +148,27 @@ fn invalid() -> io::Error {
 }
 
 impl Store {
+    /// Return only links from a complete, confinement-checked tree walk.
+    pub(super) fn link_targets(
+        self,
+        path: &Path,
+    ) -> io::Result<std::collections::BTreeMap<std::path::PathBuf, std::path::PathBuf>> {
+        let mut out = std::collections::BTreeMap::new();
+        self.scan_links(path, None, false, Some(&mut out))?;
+        Ok(out)
+    }
+
     fn scan(self, path: &Path, destination: Option<&Path>, read_data: bool) -> io::Result<Tree> {
+        self.scan_links(path, destination, read_data, None)
+    }
+
+    fn scan_links(
+        self,
+        path: &Path,
+        destination: Option<&Path>,
+        read_data: bool,
+        capture: Option<&mut std::collections::BTreeMap<std::path::PathBuf, std::path::PathBuf>>,
+    ) -> io::Result<Tree> {
         let (parent, name) = location(path)?;
         let target = destination.map(location).transpose()?;
         let mut walk = Walk {
@@ -173,6 +193,9 @@ impl Store {
         }
         if let Some(links) = walk.links {
             links.check(matches!(self, Self::Withdrawn))?;
+            if let Some(out) = capture {
+                *out = links.targets;
+            }
         }
         if let Some((parent, _)) = target {
             parent.sync_all()?;
@@ -192,7 +215,7 @@ impl Store {
 
 // Open one component at a time. In particular, O_NOFOLLOW on the leaf alone
 // would allow a symlinked ancestor to redirect a privileged copy.
-fn location(path: &Path) -> io::Result<(File, &OsStr)> {
+pub(super) fn location(path: &Path) -> io::Result<(File, &OsStr)> {
     let mut parts = path.components();
     if parts.next() != Some(Component::RootDir) {
         return Err(invalid());
