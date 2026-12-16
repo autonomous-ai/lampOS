@@ -32,30 +32,20 @@ Install the CLI:
 curl -LsSf https://autonomous.ai/pai | sh
 ```
 
-<details open>
-<summary><b>No robot? Use the simulator</b></summary>
+No robot? Use the simulator:
 
 ```sh
 pai sim --background     # a simulated robot, no hardware
 pai mirror               # watch it in your browser
 ```
 
-</details>
-
-<details>
-<summary><b>Have a robot? Connect it</b></summary>
-
-On the same network:
+Have a robot on your network? Connect it:
 
 ```sh
 pai robots                     # find it
 export ROBOT=lamp-1a2b.local
 pai doctor                     # check the connection
 ```
-
-On a Mac, allow your terminal under Privacy & Security > Local Network.
-
-</details>
 
 ## Write your first program
 
