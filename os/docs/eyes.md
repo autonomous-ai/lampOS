@@ -69,7 +69,11 @@ robot. See [the capture contract](camera-runtime.md) for lifetime and faults.
   change detector and glance recorder are no longer command-line options.
   Offline tools can still read previously recorded scores.
 - It sends one datagram per look to the body's gaze socket and nothing else
-  anywhere:
+  anywhere. Three kinds of look send none: a frame that cannot be read, a
+  look while the face being answered is out of view (with `PAI_BUS` and
+  `PAI_EYES_SPEAKING`, while the voice answers; #1810), and a look passed
+  over in the dark ("A dark picture"). The body keeps its last aim for
+  each:
 
   ```json
   {"face":{"x":0.05,"y":-0.43,"size":0.41,"turned":0.04}}
@@ -916,6 +920,175 @@ op also has its own breaker (`npu::Breaker`):
 
 `tools/npu-faults.sh` runs these faults on a lamp in turn, and times them
 from this journal (`tools/npu-faults.md`).
+
+### A dark picture (always on, no switch)
+
+In an evening room the camera's own exposure runs out (it already slows to
+about 15 frames a second to expose longer), and the picture comes dark.
+YuNet misses faces in it that it finds in the same picture brightened.
+Each look therefore measures its picture's light (`crates/eyes/src/dark.rs`):
+the mean luma (BT.601, 0 to 255) of the part the frame fills, from every
+second row and column. In office light the camera holds it near 120.
+
+- **The lifted picture, the look after a miss.** When a look finds no face
+  and its picture's luma is from 1 to under 70, the next look is made from
+  its picture lifted: every value times 110 / luma, at most 8 times,
+  rounded and held at 255 (`dark::Lift`). While a lifted look finds a face
+  the looks go on lifting; one that finds none hands back to the plain
+  picture.
+  - A face found in the lifted picture is the look's, in the same picture's
+    places: the body's aim, `eyes/near` and the hold take it as any face.
+    No mouth mesh is made from it (`mesh::face_to_mesh`): the mouth's crop is
+    cut from the plain picture, near black there, so its `opens` stays none,
+    as for a face too small to mesh, and no speaking is read from its mouth.
+    No print is made from a lifted look: no recognition check, no
+    remembering (`taking`) and no sitter's print. A lifted dark crop is not
+    the face its person is known by, and "remember me" in the dark would
+    keep a dark print. Nor is a lifted look's face read for how it seems
+    (`seems::face_to_read`): FER+ and Blendshape V2 take it from the plain
+    picture, near black there, so nothing goes on `humans/seems` until a
+    plain look finds the face. Only faces at least 8% of the picture tall count
+    from it: someone at the desk is about 20%, and the lift otherwise turns
+    up specks of 4 to 5% in empty dark pictures.
+  - **Recognition waits for a plain look** (`dark::PrintDue`,
+    `dark::print_due`). A print is due for a check each 2 s, a newly seen
+    face, an unsure hold, a re-found id not yet printed
+    (`PAI_FACE_REFOUND`), or the sitter's print. These are judged before
+    the look, from the last look's near face. While one is due and the lift
+    is on, a plain look is tried half a second after the last plain look,
+    and the lifted looks follow the face in between. The look after a plain
+    miss in the dark is always lifted, however late it comes (a look can
+    wait up to 650 ms for Light-ASD's read). While someone is being
+    remembered, every look is plain.
+  - A plain try that finds the face keeps the plain picture, and the check
+    runs on it.
+  - A plain try that misses while the lift was following a face is passed
+    over, as a frame not read (`dark::Looked::PassedOver`, which carries no
+    faces). Nothing is told for it: no "no face" for the body's gaze, no
+    miss for the hold, no sitter lost. The next look is lifted again.
+  - After a missed try the next waits 1 s, and a plain look that finds
+    the face starts again from half a second. In a room where only the lift
+    finds the face, the gaze gets three sights in four looks. With looks
+    every 250 ms the tries come at looks 2, 6, 10 and so on.
+  - So in a room dark enough that only the lift finds the face, the face
+    is followed, and a name already held stays held for as long as the
+    hold keeps it. No new check can name or confirm anyone there; on the
+    base the face is not even seen.
+  - **The hold while only the lift finds the face.** Who is held is
+    decided by a check, and no check is made from a lifted look or a
+    passed-over try. So while the lift follows the face the hold neither
+    renews nor lets go: the known file keeps what the last check wrote, and
+    is not removed. Its readers judge it by its age, so for them the name
+    lapses as it would with no look at all, and no one else can be named
+    meanwhile, since nobody is checked. The next plain look with the face
+    checks it again; a closed camera lets the hold go at once.
+  - The look loop's whole step is `dark::Dark::look`: what asks for a
+    print, the look and what it found. It is tested with a fake detector.
+  - A `--record` look says `"lifted": true` when it was lifted and
+    `"passed_over": true` when it was passed over. The replay makes no
+    check on a lifted look and nothing of a passed-over one.
+  - The 10 s journal line (`looked at N, a face in F, U unreadable, M ms a
+    look`) counts a passed-over look apart, as `, P passed over in the
+    dark` at its end, and only when there was one.
+  - Each look is still one picture and one detector run, on the NPU or the
+    CPU as before, in every `PAI_EYES_NPU` mode. pai-npu takes one
+    `faces` run each 100 ms (more apart when warm), so asking it again for
+    the same look would only be refused. The lifted copy is made only for a
+    look that uses it.
+  - A plain look's face is never given up for the lift: it keeps the plain
+    picture. The lifted picture alone burns out a face lit by a screen in a
+    dark room, so it is only looked at after a miss.
+  - A black picture (luma under 1, as the first frame after an open) and
+    any picture of 70 or more are always looked at plain. A camera that
+    closes or reopens starts plain.
+- **The journal**, once a minute with a dark picture in it, numbers only:
+  `dark pictures: N of M looks under 70 (luma median L); P plain, F found a
+  face; Q lifted, G found a face`.
+- **The light on the bus**, with `PAI_BUS=on`: `eyes/light`
+  (`pai_msgs::EyesLight`, `{"luma": 23.4}`, [msgs.md](msgs.md)) at the
+  first look after the camera opens, then at the first look of each second
+  of the clock, and at once when the luma moves by a fifth or more (at least
+  3 levels) from what was last said. So each second the eyes look has it. Nothing is said while the camera is shut, and the last value runs
+  out in 3 s. One number: no picture, place or person.
+- **What it costs** (`examples/dark_cost.rs`, p50; the dim light kit runs
+  it on the lamp):
+
+  | Work | lamp-6baf | This Mac (loaded) |
+  |---|---|---|
+  | Every look: the luma, and whether the light is due | 91 us | 24 us |
+  | A whole look in full light with a face, as the look loop makes it, against the base's: the luma, the clocks, whether the light is due, what asks for a print and the look's order, around one stand-in detector | not yet measured there | +24 us |
+  | A lifted look, besides: the lifted copy | 0.7 ms as first written (a copy, then a pass); now one pass | 0.05 ms |
+  | Saying `eyes/light`, once a second | not yet measured there | 0.31 ms |
+
+  - No detector run and no NPU ask is added: a lifted look takes a plain
+    look's place.
+  - **In normal light** the whole added path is the luma: about 0.3 ms of a
+    second at 3 looks a second, plus the saying. That is 0.04 points of a
+    core on this Mac; on the lamp's cores, with the luma's 91 us there and
+    the saying taken at the luma's ratio (3.8 times the Mac's), about 0.15.
+  - **In the dark,** at most 4 lifted looks a second add about 3 ms: about
+    0.3% of a core.
+  - **Measured against the base** on lamp-6baf (15 Dec 16:35, a lit room,
+    so no lifted look ran): +0.3 and +0.9 points of a core with no face in
+    view, and +4.1 to +8.2 with a face. The change's own work does not
+    explain it: it runs on every look, face or not, and is a hundredth of
+    that. The difference came only with a face, when Light-ASD reads, and
+    pai-npu, which runs Light-ASD's encoders, rose with it (+0.2 to +0.6
+    points, none without a face). The base's block ran first and the
+    branch's second, so the room's speech (which drives Light-ASD) and the
+    board's warming fell on the branch alone. The lamp kit now runs base,
+    branch, branch, base, keeps the board's temperature and clock and
+    Light-ASD's and the speech detector's minute lines, and splits the
+    eyes' CPU by thread, judging pai-eyes without Light-ASD's and the
+    speech detector's threads.
+- **What it gains** (lamp-vision-evals `data/dim-light-20261215`, the
+  eyes' own path offline, YuNet under tract standing in for the NPU's):
+  - **Desk recordings darkened in software** (150 seconds with someone at
+    the desk, the looks played in order, in the camera's own low noise),
+    seconds seen without it and with it:
+
+    | Mean luma | 25 | 15 | 10 | 6 |
+    |---|---|---|---|---|
+    | without | 148 | 145 | 140 | 79 |
+    | with | 150 | 149 | 148 | 146 |
+
+    With three and a half times that noise, 113 become 143 at luma 10, and
+    10 become 91 at luma 6. Measured again on 16 Dec with the code as it
+    is (`dim_score`'s `lifted`, the looks in order with the print tries):
+    the same figures in the camera's own noise, and DARK FACE the same.
+  - **DARK FACE's night photos** framed as at the desk, a plain look then a
+    lifted one: 1,418 of 4,000 found without it, 2,643 with it.
+  - **MPIIFaceGaze's dim webcam photos** (faces lit by the screen): 3,649
+    of 3,651 without it, 3,650 with it.
+  - **Empty rooms** (1,618 looks, 16 minutes of three empty stretches,
+    darkened to luma 25, 10 and 15), looks with a face: 2, 0 and 1 without
+    it, 2, 0 and 0 with it. No phantom face is added.
+  - **Holds:** in a sitter's 1,800 looks played in order, the runs of more
+    than two looks with no face (each lets a held known person go) go from
+    7, 19 and 12 to 6, 6 and 7. A lifted miss handing back to the plain
+    picture drops no more sitters than the base.
+  - **Recognition** in the same runs, with a check due each 2 s on a plain
+    face and the name lapsing 3 s after the last. Seconds the name had
+    lapsed, over 215 and 280 s:
+
+    | Mean luma | Branch | Base |
+    |---|---|---|
+    | 25 | 1 and 9 | 1 and 9 |
+    | 15, 3.5 times the noise | 6 and 17 | 5 and 16 |
+    | 10 | 11 and 16 | 8 and 16 |
+
+    The branch is as the base at 25 and 1 s worse at 15. At 10 it is 3 s
+    worse in one run and level in the other. The other choices measured,
+    at luma 25, 15 and 10:
+    - tries always half a second apart: 1 and 9, 5 and 15, 11 and 15,
+      with fewer sights for the gaze where only the lift finds the face;
+    - a back-off to 2 s: 1 and 9, 8 and 17, 11 and 21;
+    - before the look after a plain miss was always lifted, tries 1 s
+      apart gave 2 and 9, 8 and 19, 10 and 18, and tries 2 s apart gave 3
+      and 12, 10 and 19, 13 and 25.
+
+    The seconds seen were the same for each. Without the plain try, the
+    name lapsed for 152 to 272 s.
 
 ## Required face setup trial (#8971)
 
@@ -4626,7 +4799,10 @@ under `deploy/` for the word.
   known person by name, the path the check took (`taking`, `found`,
   `rematched`, `held`, `carried`, `away`, `let_go`, `unprinted_sure`,
   `unprinted_unsure`, `cleared`), the name held after the look, whether
-  someone was being remembered, and the count dropped so far.
+  someone was being remembered, `"lifted": true` for a look made from the
+  dark picture lifted and `"passed_over": true` for a plain try passed over
+  in the dark ("A dark picture"; each left out otherwise), and the count
+  dropped so far.
 - **Never waits:** a writer thread does the disk work behind a queue of 16;
   a frame or line it cannot take is dropped and counted, and the look goes
   on.
