@@ -611,18 +611,6 @@ impl Records {
         }
     }
 
-    /// An old product's receipt must never be repaired by a newer updater.
-    /// Distinguish a missing receipt from damage without moving either.
-    pub(crate) fn legacy_state(&self) -> Result<State, &'static str> {
-        match crate::regular_file::read(&self.folder.join("state.json"), 16 * 1024 * 1024) {
-            Ok(bytes) => {
-                serde_json::from_slice(&bytes).map_err(|_| "invalid legacy product receipt")
-            }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(State::default()),
-            Err(_) => Err("unreadable legacy product receipt"),
-        }
-    }
-
     /// The state, read only: for a look that changes nothing.
     pub fn peek_state(&self) -> State {
         fs::read(self.folder.join("state.json"))

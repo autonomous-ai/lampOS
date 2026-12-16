@@ -1,7 +1,6 @@
 //! Offline copies and private verification for the one-time product rename.
 pub mod accounts;
 pub(crate) mod admission;
-pub use admission::updater_only;
 pub mod catalog;
 pub mod copy;
 pub mod fence;

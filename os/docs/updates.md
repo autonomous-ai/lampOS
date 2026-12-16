@@ -4698,17 +4698,6 @@ Its undo record keeps that choice. Older records use the original paths.
 Model links and their rollback copies use the store under the same product
 root as the model.
 
-While the old product target is installed, the new updater can confirm
-itself and take a later signed updater. For older switch records without a
-sequence, the signed release must match the running updater and current
-link. A newer signed release with identical updater bytes advances the
-sequence without restarting the updater. It keeps its confirmed sequence in
-`self-confirmed-sequence` beside its own switch record. It leaves the
-product receipt, units, launchers and agent install records alone. The
-service skips startup and background maintenance, including Harness.
-Product one-shots wait too. The recovery timer stays available. Only the
-separate migration job can make the first product switch.
-
 An unfinished data receipt or a migration barrier stops the ordinary round
 before writer refresh. A first rename cannot count as an empty update.
 Ordinary renamed releases require a regular `pai.target` and, if present,
