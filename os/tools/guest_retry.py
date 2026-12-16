@@ -35,7 +35,13 @@ def retry(baseline, pin, case):
     early = reversed_job["phase"] in ("Programs", "Graph")
     if os.path.lexists(journal):
         data = guest.read(journal)
-        guest.require(data["phase"] == "Reversed" and type(data["sequence"]) is int
+        # transaction::withdraw and retire::withdrawn both save Reversed.
+        # Only the second write has retired the private copy receipts.
+        guest.require(data["phase"] == "Reversed" and data.get("version") == 1
+                      and data.get("items") == [] and data.get("secret") == [0] * 32
+                      and data.get("accounts") is None
+                      and data.get("people") == dict(scopes={}, days=None, mirror=None, faces=None)
+                      and type(data["sequence"]) is int
                       and (data["sequence"] == manifest["sequence"]
                            or early and 0 < data["sequence"] < manifest["sequence"]),
                       "unfinished data reversal")
