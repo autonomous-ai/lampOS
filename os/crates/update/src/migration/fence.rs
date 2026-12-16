@@ -200,7 +200,15 @@ impl Fence {
         self.release(manager)
     }
 
-    pub(super) fn check_direction(&self, forward: bool) -> Result<(), String> {
+    pub(super) fn pin_graph(&self, hash: String) -> Result<(), String> {
+        transaction::pin_graph(&self.root, self.sequence, hash)
+    }
+
+    pub(super) fn reversed(&self) -> Result<(), String> {
+        transaction::completed(&self.root, self.sequence, false)
+    }
+
+    pub(super) fn check_direction(&self, forward: bool) -> Result<Option<String>, String> {
         transaction::check_direction(&self.root, self.sequence, forward)
     }
 

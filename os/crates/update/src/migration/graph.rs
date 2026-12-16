@@ -171,18 +171,24 @@ impl<'a> Graph<'a> {
             return Err(BAD.into());
         }
         records::write_whole(&pending.join(INDEX), &bytes, 0o600).map_err(|_| BAD)?;
-        publish(&pending, &self.work)
+        publish(&pending, &self.work)?;
+        // No live rename is allowed until its index is pinned independently.
+        self.fence.pin_graph(manifest::sha256_hex(&bytes))
     }
 
-    fn started(&self) -> Result<bool, String> {
-        match fs::symlink_metadata(&self.work) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-            Ok(m) if m.is_dir() => match fs::symlink_metadata(self.work.join(INDEX)) {
-                Ok(m) if m.is_file() => Ok(true),
-                _ => Err(BAD.into()),
-            },
-            _ => Err(BAD.into()),
+    fn archive_reversed(&self) -> Result<(), String> {
+        for path in [&self.work, &self.work.with_extension("pending")] {
+            match fs::symlink_metadata(path) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Ok(m) if m.is_dir() && self.fence.released()? => {
+                    self.fence.reversed()?;
+                    let archive = self.work.with_extension(format!("reversed-{}", m.ino()));
+                    publish(path, &archive)?;
+                }
+                _ => return Err(BAD.into()),
+            }
         }
+        Ok(())
     }
 
     fn replay(
@@ -193,6 +199,9 @@ impl<'a> Graph<'a> {
         let dir = self.fence.armed()?;
         plain(&self.work)?;
         let bytes = regular_file::read(&self.work.join(INDEX), 1024 * 1024).map_err(|_| BAD)?;
+        if self.fence.check_direction(forward)?.as_deref() != Some(&manifest::sha256_hex(&bytes)) {
+            return Err(BAD.into());
+        }
         let entries: Vec<Entry> = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
         if entries.len() != self.actions.len() {
             return Err(BAD.into());
@@ -248,9 +257,7 @@ impl<'a> Graph<'a> {
         reserve: u64,
         manager: &mut dyn Systemd,
     ) -> Result<(), String> {
-        if self.started()? {
-            return Err("recover the previous unit switch first".into());
-        }
+        self.archive_reversed()?;
         self.fence.prepare(reserve, manager)?;
         self.stage(approved)?;
         self.replay(true, || Ok(()))?;
@@ -261,14 +268,14 @@ impl<'a> Graph<'a> {
         if self.fence.released()? {
             return self.fence.finish(forward, manager);
         }
-        if self.started()? {
-            self.fence.check_direction(forward)?;
+        if !forward && self.fence.cancel_before_copy(manager).is_ok() {
+            return Ok(());
+        }
+        if self.fence.check_direction(forward)?.is_some() {
             self.replay(forward, || Ok(()))?;
             manager.reload()?;
         } else if forward {
             return Err(BAD.into());
-        } else if self.fence.cancel_before_copy(manager).is_ok() {
-            return Ok(());
         }
         self.fence.finish(forward, manager)
     }
@@ -394,6 +401,31 @@ mod tests {
             assert!(job.finish(direction, &mut manager).is_err());
             assert!(dir.join(".lampos-rename-fence").exists());
         }
+    }
+
+    #[test]
+    fn a_missing_whole_directory_cannot_masquerade_as_unstarted() {
+        let (_tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        fs::rename(&job.work, dir.join("missing")).unwrap();
+        assert!(job.finish(false, &mut manager).is_err());
+        assert!(dir.join(".lampos-rename-fence").exists());
+        assert!(dir.join(VOICE).is_symlink());
+    }
+
+    #[test]
+    fn same_sequence_retries_after_staging_error_and_after_reversal() {
+        let (_tmp, job, approved, dir) = fixture();
+        let mut manager = Manager::default();
+        assert!(job.prepare(&BTreeMap::new(), 0, &mut manager).is_err());
+        job.finish(false, &mut manager).unwrap();
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        job.finish(false, &mut manager).unwrap();
+        assert_eq!(fs::read_to_string(dir.join(VOICE)).unwrap(), VOICE);
+        job.prepare(&approved, 0, &mut manager).unwrap();
+        job.finish(true, &mut manager).unwrap();
+        assert!(dir.join(VOICE).is_symlink());
     }
 
     #[test]

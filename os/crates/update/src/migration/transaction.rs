@@ -45,6 +45,7 @@ struct Journal {
     version: u8,
     sequence: u64,
     phase: Phase,
+    graph: Option<String>,
     secret: [u8; 32],
     people: people::Proof,
     items: Vec<Item>,
@@ -263,6 +264,7 @@ fn stage(
         version: 1,
         sequence,
         phase: Phase::Copying,
+        graph: None,
         secret,
         people: people_at(root, true, &secret)?,
         items,
@@ -319,15 +321,29 @@ pub(super) fn before_copy(root: &Path, sequence: u64) -> Result<(), String> {
     }
 }
 
-pub(super) fn check_direction(root: &Path, sequence: u64, forward: bool) -> Result<(), String> {
-    let phase = Journal::load(root, sequence)?.phase;
+pub(super) fn pin_graph(root: &Path, sequence: u64, hash: String) -> Result<(), String> {
+    let mut journal = Journal::load(root, sequence)?;
+    if journal.phase != Phase::Verified || journal.graph.is_some() {
+        return Err("cannot pin unit index".into());
+    }
+    journal.graph = Some(hash);
+    journal.save(root)
+}
+
+pub(super) fn check_direction(
+    root: &Path,
+    sequence: u64,
+    forward: bool,
+) -> Result<Option<String>, String> {
+    let journal = Journal::load(root, sequence)?;
+    let phase = journal.phase;
     let allowed = if forward {
         matches!(phase, Phase::Verified | Phase::Committed)
     } else {
         phase != Phase::Committed
     };
     allowed
-        .then_some(())
+        .then_some(journal.graph)
         .ok_or_else(|| "unit switch conflicts with data decision".into())
 }
 
