@@ -191,7 +191,7 @@ quality: the second reply was Spanish despite identical English stimuli, and
 had one 1,920-frame accepted-zero gap (80 ms at 24 kHz). Local endpoint to first
 ALSA acceptance was 1,212,722 us and 1,146,240 us; these exclude the 600 ms endpoint
 silence wait and are not acoustic measurements. Diagnostic/recording identities
-and restoration verified independently. See the [current evidence](../coordination/main.md).
+and restoration verified independently. See the [current evidence](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/main.md).
 
 The later 1200 ms endpoint run `20261011T070623Z` completed ten prompts and
 replies without extra admission or cancellation. Both target diagnostics were

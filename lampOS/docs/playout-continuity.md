@@ -401,7 +401,7 @@ provider setting. It does not shorten the wait. Whether the plain
 
 Not on this branch. `lamp-a1-playout-integration` is this branch plus one
 commit to your files. Its commit is named in
-[my status](../coordination/agent-1.md):
+[my status](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/agent-1.md):
 
 | File | Change |
 |---|---|
@@ -444,7 +444,7 @@ QEMU on this Mac, which is slower than the device.
 ## Verification
 
 Commands, commits and counts are in
-[my status](../coordination/agent-1.md): format, strict Clippy and tests on
+[my status](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/agent-1.md): format, strict Clippy and tests on
 the host, and strict Clippy, tests and a release build for Linux ARM64
 under emulation. Emulation is not the lamp.
 

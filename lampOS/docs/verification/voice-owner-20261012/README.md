@@ -1,7 +1,7 @@
 # Voice owner's first checks — 2026-10-12
 
 Agent 1 took over voice from Main on this day
-([handoff](../../../coordination/voice-handoff-20261012.md)). This is what was
+([handoff](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/voice-handoff-20261012.md)). This is what was
 checked and run before anything on the branch was changed. Host, emulated
 ARM, lab replay and lamp results are kept apart. No acoustic score is given:
 nobody listened to a recording.

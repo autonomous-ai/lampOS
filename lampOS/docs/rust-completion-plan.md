@@ -2,7 +2,7 @@
 
 Owner instruction: implement everything possible without the physical Lamp,
 integrate the three workstreams, then test on the real device. The owner subsequently authorized alternate-device tests; follow
-[Git coordination](../coordination/README.md) for active reservations, requests
+[Git coordination](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/README.md) for active reservations, requests
 and checkpoints. This is an implementation plan, not a claim that the rewrite
 or natural interaction is finished. The target is a complete Rust candidate; the actual outcome after
 24 hours must list any unfinished code explicitly.
