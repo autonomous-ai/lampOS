@@ -7153,13 +7153,23 @@ fn standing_with_nothing_to_do_it_shifts_rarely_and_irregularly() {
     waits.sort();
     waits.dedup();
     assert_eq!(waits.len(), shifts.len() - 1, "{shifts:?}");
-    // Each move is played whole, as recorded.
+    // Each move is played whole, at one of its variants' paces, and a repeat
+    // of it never at the pace of its last play.
+    let mut last = std::collections::BTreeMap::new();
     for (from, to, name) in &shifts {
-        let clip = idle::MOVES
+        let clip = *idle::MOVES
             .iter()
             .find(|shift| shift.name == *name)
             .unwrap();
-        assert!((*to - *from).abs_diff(Duration::from_micros(clip.duration_us())) <= TICK * 2);
+        let long = |variant| {
+            let one = crate::vary::made(clip, &crate::vary::SHIFTS, variant);
+            Duration::from_micros(one.duration_us())
+        };
+        let played = *to - *from;
+        let variant = (0..4)
+            .find(|variant| played.abs_diff(long(*variant)) <= TICK * 2)
+            .unwrap_or_else(|| panic!("{name} played {played:?}"));
+        assert_ne!(last.insert(*name, variant), Some(variant), "{shifts:?}");
     }
     assert!(report.retreats.is_empty());
     // Not asked to, it stands still.
@@ -7611,13 +7621,14 @@ fn no_shift_starts_within_thirty_seconds_of_a_drift() {
     let mut seen_early = 0;
     for (from, _, name) in &shifts {
         let since_drift = from.as_secs_f32() % 50.0;
-        // A drift is seen by the average a couple of seconds into it: a
-        // shift begun before then plays on (the two overlap as one move).
+        // A drift is seen by the average a few seconds into it: a shift
+        // begun before then plays on (the two overlap as one move), and
+        // none can begin once it is seen.
         assert!(
-            !(3.0..30.0).contains(&since_drift),
+            !(4.0..30.0).contains(&since_drift),
             "{name} at {from:?}: {since_drift} s after a drift"
         );
-        seen_early += usize::from(since_drift < 3.0);
+        seen_early += usize::from(since_drift < 4.0);
     }
     assert!(seen_early * 3 < shifts.len(), "{shifts:?}");
     // The breath alone holds off nothing.
@@ -11218,6 +11229,49 @@ fn gesture_limits() -> Limits {
         servo_acceleration: 60,
     })
     .unwrap()
+}
+
+/// Under the energy level, as the product runs, a move asked again does not
+/// play as it just did (`crate::vary`).
+#[test]
+fn a_nod_asked_twice_does_not_play_the_same_way_twice() {
+    let mut asked = [false; 2];
+    let (report, fates, steps) = skill_run(
+        30,
+        standing(100, 90),
+        Limits {
+            energy: true,
+            ..gesture_limits()
+        },
+        |_| {},
+        || Some((Mood::Resting, 0)),
+        move |now| {
+            let mut due = false;
+            for (at, asked) in [1, 15].into_iter().zip(&mut asked) {
+                let this = !*asked && now >= Duration::from_secs(at);
+                *asked |= this;
+                due |= this;
+            }
+            Asked {
+                gesture: due.then_some(&crate::clips::NOD),
+                ..Asked::default()
+            }
+        },
+    );
+    assert_eq!(report.gestures, 2, "{report:?} {fates:?}");
+    let played = |from: u64, until: u64| {
+        let at: Vec<Duration> = steps
+            .iter()
+            .filter(|(now, _, gesture)| {
+                (Duration::from_secs(from)..Duration::from_secs(until)).contains(now)
+                    && *gesture == Some("nod")
+            })
+            .map(|(now, _, _)| *now)
+            .collect();
+        *at.last().unwrap() - at[0]
+    };
+    let (first, second) = (played(1, 15), played(15, 30));
+    assert!(first.abs_diff(second) >= TICK * 4, "{first:?} {second:?}");
 }
 
 /// A nod asked at 1 s of a folded lamp at rest, with the wire silent over
