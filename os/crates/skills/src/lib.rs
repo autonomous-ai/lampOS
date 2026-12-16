@@ -134,12 +134,15 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// is the voice's own to keep, and a skill triggered by it would be triggered
 /// by its own runs. `voice/exchange` is the fourth (#9211): a turn's
 /// exchange with the model, its tools' names and times (its words never go
-/// on the bus), shown by the owner's dev monitor only.
-pub const NEVER_READ: [&str; 4] = [
+/// on the bus), shown by the owner's dev monitor only. `humans/seems` is the
+/// fifth (#1671): how the near face seems is read on the lamp for Mood, and
+/// a skill can send what it reads off the lamp.
+pub const NEVER_READ: [&str; 5] = [
     "tasks/step",
     "voice/decision",
     "robot/did",
     "voice/exchange",
+    "humans/seems",
 ];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
@@ -3114,6 +3117,18 @@ enum Test {
 }
 
 impl Test {
+    /// The field it tests, if it tests one.
+    fn field(&self) -> Option<&str> {
+        match self {
+            Self::Equals(field, _)
+            | Self::NotEquals(field, _)
+            | Self::Above(field, _)
+            | Self::Below(field, _)
+            | Self::Number(field) => Some(field),
+            Self::Faces(_) | Self::NoFaces | Self::FacesAtMost(_) => None,
+        }
+    }
+
     /// The field this tests as a number (`above`, `below`, or a `rise`'s).
     fn number(&self) -> Option<&String> {
         match self {
@@ -3201,8 +3216,15 @@ impl Test {
 
 /// A once-a-day trigger's watch reset after it had begun holding, said once
 /// in the journal with why and for how long it held: on lamp-06c1 bedtime
-/// never came in 23 minutes and nothing said why (#1672, row 7).
+/// never came in 23 minutes and nothing said why (#1672, row 7). For a
+/// trigger that reads what stays on the lamp the why is not said: it can be
+/// `felt.kind no longer low` (#1671).
 fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> Run {
+    let why = if trigger.reads_what_stays_on_the_lamp() {
+        "what it reads stays on the lamp".to_owned()
+    } else {
+        why
+    };
     Run {
         held: None,
         generation: None,
@@ -3212,7 +3234,7 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
             SkillStage::Answered,
             format!(
                 "{} watch reset after {} s: {why}",
-                trigger.name.as_deref().unwrap_or("trigger"),
+                trigger.said_name(),
                 held_us / 1_000_000
             ),
             Some(false),
@@ -3415,6 +3437,45 @@ pub struct Rise {
     pub field: String,
     pub by: f64,
     pub within_us: u64,
+}
+
+impl Trigger {
+    /// Whether it reads what stays on the lamp (#1671): a topic of
+    /// `pai_msgs::STAYS_ON_THE_LAMP`, or a field of
+    /// `pai_msgs::FIELDS_STAY_ON_THE_LAMP` or one inside it: `mood/state`'s
+    /// `felt`, which the feelings skill's `glad`, `lively` and `low` read.
+    pub fn reads_what_stays_on_the_lamp(&self) -> bool {
+        if pai_msgs::STAYS_ON_THE_LAMP.contains(&self.topic.as_str()) {
+            return true;
+        }
+        let inside = |path: &str, field: &str| {
+            path.strip_prefix(field)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        };
+        let mut read = self
+            .test
+            .field()
+            .into_iter()
+            .chain(self.rise.as_ref().map(|rise| rise.field.as_str()))
+            .chain(self.each.as_ref().map(|(list, _)| list.as_str()))
+            .chain(self.changes.iter().map(String::as_str));
+        read.any(|path| {
+            pai_msgs::FIELDS_STAY_ON_THE_LAMP
+                .iter()
+                .any(|(topic, field)| *topic == self.topic && inside(path, field))
+        })
+    }
+
+    /// Its name as `skills/events` says it, which the developer kit's bridge
+    /// serves to any client: `trigger`, as for a trigger with no name, for one
+    /// that reads what stays on the lamp, so that "low chance dropped" never
+    /// tells a laptop that the lamp felt low (#1671).
+    fn said_name(&self) -> &str {
+        match &self.name {
+            Some(name) if !self.reads_what_stays_on_the_lamp() => name,
+            _ => "trigger",
+        }
+    }
 }
 
 /// The most readings a rise keeps: an hour of readings every second. Past
@@ -8174,7 +8235,7 @@ fn next_morning_us(clock: Option<(i32, u64, u64)>, now_us: u64) -> u64 {
 fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -> Run {
     let mut why = format!(
         "{} chance dropped: it held, but the skill's conditions did not hold within its wait of {} s; it comes again only once the trigger ends and holds again",
-        trigger.name.as_deref().unwrap_or("trigger"),
+        trigger.said_name(),
         trigger.wait_us / 1_000_000
     );
     if let Some(held_by) = held_by {
@@ -10651,7 +10712,7 @@ impl Engine {
                             SkillStage::Answered,
                             format!(
                                 "{} chance dropped: {topic} said its while does not hold; a kept chance is never said after it",
-                                trigger.name.as_deref().unwrap_or("trigger")
+                                trigger.said_name()
                             ),
                             Some(false),
                         )],
@@ -11760,7 +11821,7 @@ impl Engine {
                                     SkillStage::Answered,
                                     format!(
                                         "{} chance let go: spoken to since {}",
-                                        trigger.name.as_deref().unwrap_or("trigger"),
+                                        trigger.said_name(),
                                         trigger
                                             .during
                                             .as_ref()

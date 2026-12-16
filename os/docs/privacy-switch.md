@@ -614,7 +614,19 @@ speaking read are unchanged. Current eyes omit gaze and pitch estimates. Skills,
 can send what they read off the lamp, see neither `looking` nor `pitch`
 without the yes: `pai-skills` takes both out of `humans/faces/tracked`
 before any skill sees it unless the yes file holds a yes (missing or
-unreadable is no; `Faces::for_skills`, the Reviewer-lead's P2 on #7450).
+unreadable is no; `Faces::for_skills`, the Reviewer-lead's P2 on #7450), and
+takes `felt`, what Mood felt, out of `mood/state` the same way
+(`MoodState::for_skills`, #1671): a smile or someone low starts it, and no
+skill reads `humans/seems` at all (`NEVER_READ`). Neither `humans/seems` nor
+`felt` is sent to a client of the developer kit's bridge, yes or no
+(`pai_msgs::STAYS_ON_THE_LAMP`, `FIELDS_STAY_ON_THE_LAMP`), and a skill's
+event on `skills/events`, which the bridge also serves, never names a
+trigger that reads `felt` (`Trigger::reads_what_stays_on_the_lamp`). The
+feelings skill's `Done` event still names the move it made
+(`move low-droop`), which says what the lamp felt; that is still to do. A
+program deployed through the bridge (`apps/deploy`) runs on the lamp as `pai` with
+the bus folder, so it can still read either, as it can a person's body sounds
+and what the lamp did; hiding the bus from those programs is still to do.
 The lamp's own parts, such as the voice deciding whether a line was said
 to it, read them on the lamp. [Onboarding](onboarding.md) skips the face
 expression question. The lamp still reads the choice saved by an earlier
