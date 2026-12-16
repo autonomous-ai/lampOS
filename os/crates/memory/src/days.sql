@@ -341,20 +341,22 @@ CREATE TABLE IF NOT EXISTS history_unsent (
     scope TEXT NOT NULL,
     turn TEXT
 );
--- #10672: what the person asked their agent for, beside the lamp's news of
--- what became of it (an exchange of `category` 'agent_task'), as
--- "<agent>: <task>", one row a task it tells, with `handoff`, the rid of the
--- person's exchange they asked it in. The night reads the news only while
--- every hand-off is still active and not before a forget mark of its day
--- (`nightly::NIGHT_READS`): a forgotten ask never comes back through its
--- news. A forget of a hand-off (`forget_in`) takes the news line and what
--- was made from it; nothing else. Read only by
--- the nightly pass, never told: `nightly_prepare` gives the asks as the news
--- record's `asked`. Its rows go with the news entry.
+-- #10672: each task the lamp's news of an agent's work tells (an exchange
+-- of `category` 'agent_task'), one row a task: `asked`, the task as the
+-- lamp named it ("<agent>: <task>"), `handoff`, the rid of the person's
+-- exchange they asked it in, and `state`, how the task engine says it ended
+-- ('idle', 'needs-input', 'stopped', 'failed', or a hand-over's dispatch
+-- state; '' on a row kept before it was). The night reads the news only
+-- while every hand-off is still active and not before a forget mark of its
+-- day (`nightly::NIGHT_READS`), and is given each hand-off's own words
+-- (`heard`) with its `state`, never the news line (`said`). A forget of a
+-- hand-off (`forget_in`) takes the news line and what was made from it;
+-- nothing else. Its rows go with the news entry.
 -- Older builds pass this table over; `user_version` stays 1.
 CREATE TABLE IF NOT EXISTS agent_asks (
     rid INTEGER NOT NULL REFERENCES entries(rid) ON DELETE CASCADE,
     handoff INTEGER NOT NULL,
     asked TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT '',
     PRIMARY KEY(rid,handoff,asked)
 );
