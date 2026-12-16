@@ -162,7 +162,7 @@ class Runtime(unittest.TestCase):
 
     def test_store_read_only(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "tasks.sqlite3"
+            path = Path(tmp).resolve() / "tasks.sqlite3"
             db = sqlite3.connect(path)
             db.execute("CREATE TABLE state(singleton INTEGER, snapshot BLOB)")
             db.execute("INSERT INTO state VALUES(1, ?)", (b'{"tasks":[]}',))
@@ -171,7 +171,7 @@ class Runtime(unittest.TestCase):
             data = path.read_bytes()
             self.assertEqual(rt.read_tasks(path), {"tasks": []})
             self.assertEqual(data, path.read_bytes())
-            self.assertEqual(list(Path(tmp).iterdir()), [path])
+            self.assertEqual(list(path.parent.iterdir()), [path])
             Path(str(path) + "-wal").touch()
             with self.assertRaises(ValueError):
                 rt.read_tasks(path)
