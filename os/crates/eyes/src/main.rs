@@ -511,7 +511,7 @@ fn start_asd(
             );
             own_sound.send_mfcc_to(read.mfcc_target());
             eprintln!(
-                "pai-eyes: {}=on: Light-ASD's MFCCs are made from {} on the eyes' own speech detector's thread while the camera is open and looks are made",
+                "pai-eyes: {}=on: Light-ASD's MFCCs are made from {} on the eyes' own speech detector's thread while the camera is open and looks are made, by a real-input FFT",
                 asd::ENVIRONMENT,
                 pai_eyes::own_speech::TOPIC
             );
