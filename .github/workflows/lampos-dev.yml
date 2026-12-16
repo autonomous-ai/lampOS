@@ -11,7 +11,8 @@ on:
       - 'os/.cargo/**'
       - 'os/crates/bus/**'
       - 'os/crates/msgs/**'
-      - 'os/crates/ipc/**'
+      - 'os/crates/turn-owner/**'
+      - 'os/crates/robot-file/**'
       - '.github/workflows/lampos-dev.yml'
   push:
     branches: [lamp-voice, main]
@@ -23,7 +24,8 @@ on:
       - 'os/.cargo/**'
       - 'os/crates/bus/**'
       - 'os/crates/msgs/**'
-      - 'os/crates/ipc/**'
+      - 'os/crates/turn-owner/**'
+      - 'os/crates/robot-file/**'
       - '.github/workflows/lampos-dev.yml'
   workflow_dispatch:
 
