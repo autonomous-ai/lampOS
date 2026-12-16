@@ -22,8 +22,6 @@ macro_rules! stores {
             ("opt/lampOS/apps", "opt/pai/apps"),
             ("etc/lampos/decisions.key", "etc/pai/decisions.key"),
             ("var/lib/lamp-journal", "var/lib/pai-journal"),
-            ("etc/systemd/system/lamp-control.service.d/developer.conf", "etc/systemd/system/pai-control.service.d/developer.conf"),
-            ("etc/systemd/system/lamp-control.service.d/agent.conf", "etc/systemd/system/pai-control.service.d/agent.conf"),
             ("etc/systemd/system/lamp-peek.service.d/monitor.conf", "etc/systemd/system/pai-peek.service.d/monitor.conf"),
             ("etc/systemd/system/lamp-cmedia-speaker.service.d/zz-factory-speaker.conf", "etc/systemd/system/pai-cmedia-speaker.service.d/zz-factory-speaker.conf"),
             ("etc/systemd/system/lamp-cmedia-speaker.service.d/zzz-loudness-boost.conf", "etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf"),

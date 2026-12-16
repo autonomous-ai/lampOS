@@ -1,0 +1,604 @@
+//! First install under the updater lock, after authenticating the release.
+//! The old product and updater stay in place. Only complete, sealed part
+//! folders move between the private staging area and their new public names.
+use crate::{
+    install,
+    manifest::{self, Manifest},
+    own, rollout, unit,
+};
+use ring::digest;
+use rustix::fs::{self as at, AtFlags, FileType, Mode, OFlags};
+use std::{
+    collections::BTreeMap,
+    ffi::OsStr,
+    fs::{File, Permissions},
+    io::{self, Read, Write},
+    os::unix::fs::{MetadataExt, PermissionsExt},
+    path::{Component, Path},
+};
+
+struct Part<'a> {
+    name: String,
+    files: Vec<&'a manifest::File>,
+}
+
+fn plan(build: &Manifest) -> Result<Vec<Part<'_>>, String> {
+    rollout::check_policy(build)?;
+    let mut signed = BTreeMap::new();
+    for file in &build.files {
+        if !manifest::is_binary_name(&file.name)
+            || file.sha256.len() != 64
+            || !manifest::is_lower_hex(&file.sha256)
+            || !(1..=manifest::MOST_FILE_BYTES).contains(&file.size)
+            || signed.insert(file.name.as_str(), file).is_some()
+        {
+            return Err("invalid or duplicate signed program".into());
+        }
+    }
+    let required = |name: &str| {
+        signed
+            .get(name)
+            .copied()
+            .ok_or_else(|| format!("missing signed program {name}"))
+    };
+    let mut result = Vec::new();
+    for part in install::parts() {
+        if part.binary == own::BINARY {
+            continue;
+        }
+        let name = part
+            .binary
+            .strip_prefix("pai-")
+            .ok_or("unexpected product program")?;
+        if !manifest::is_token(name)
+            || name == "update"
+            || part.folder != format!("{}{name}/", unit::RENAMED)
+        {
+            return Err("unexpected product destination".into());
+        }
+        let mut files = vec![required(&part.binary)?];
+        for &(owner, extras) in install::BESIDE {
+            if owner == part.binary {
+                for extra in extras {
+                    files.push(required(extra)?);
+                }
+            }
+        }
+        for &(owner, extras) in install::BESIDE_IF_CARRIED {
+            if owner == part.binary {
+                files.extend(
+                    extras
+                        .iter()
+                        .filter_map(|&extra| signed.get(extra).copied()),
+                );
+            }
+        }
+        result.push(Part {
+            name: name.to_owned(),
+            files,
+        });
+    }
+    Ok(result)
+}
+
+fn invalid(why: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, why)
+}
+
+// Anchor every lookup to an open directory, including the payload path.
+fn directory(parent: &File, name: &OsStr) -> io::Result<File> {
+    Ok(File::from(at::openat(
+        parent,
+        name,
+        OFlags::DIRECTORY | OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?))
+}
+
+fn anchor(path: &Path) -> io::Result<File> {
+    let mut parts = path.components();
+    if parts.next() != Some(Component::RootDir) {
+        return Err(invalid("expected an absolute path"));
+    }
+    let mut dir = File::open("/")?;
+    for part in parts {
+        let Component::Normal(name) = part else {
+            return Err(invalid("invalid path"));
+        };
+        dir = directory(&dir, name)?;
+    }
+    Ok(dir)
+}
+
+fn destination(parent: &File, name: &str, create: bool) -> io::Result<File> {
+    let dir = match directory(parent, name.as_ref()) {
+        Err(e) if create && e.kind() == io::ErrorKind::NotFound => {
+            at::mkdirat(parent, name, Mode::RWXU)?;
+            let dir = directory(parent, name.as_ref())?;
+            dir.set_permissions(Permissions::from_mode(0o755))?;
+            dir.sync_all()?;
+            parent.sync_all()?;
+            dir
+        }
+        other => other?,
+    };
+    let meta = dir.metadata()?;
+    if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o022 != 0 {
+        return Err(invalid("unsafe program directory"));
+    }
+    Ok(dir)
+}
+
+// Copy and hash the same bounded stream. Re-open independently for the
+// installed proof, including mode and hard-link checks on the destination.
+fn checked(dir: &File, file: &manifest::File, mut out: Option<&mut File>) -> io::Result<()> {
+    let name = file.name.as_str();
+    let stat = at::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        return Err(invalid("expected a regular program"));
+    }
+    let input = File::from(at::openat(
+        dir,
+        name,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
+    let meta = input.metadata()?;
+    if !meta.is_file()
+        || meta.len() != file.size
+        || (out.is_none()
+            && (meta.nlink() != 1
+                || meta.uid() != rustix::process::geteuid().as_raw()
+                || meta.mode() & 0o7777 != 0o755))
+    {
+        return Err(invalid("unexpected program metadata"));
+    }
+    let mut hash = digest::Context::new(&digest::SHA256);
+    let mut stream = input.take(file.size + 1);
+    let mut buffer = [0; 32768];
+    let mut total = 0;
+    loop {
+        let n = stream.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        total += n as u64;
+        hash.update(&buffer[..n]);
+        if let Some(writer) = out.as_mut() {
+            writer.write_all(&buffer[..n])?;
+        }
+    }
+    if total != file.size || manifest::hex(hash.finish().as_ref()) != file.sha256 {
+        return Err(invalid("program differs from signed manifest"));
+    }
+    Ok(())
+}
+
+fn present(parent: &File, name: &str) -> io::Result<bool> {
+    match at::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(_) => Ok(true),
+        Err(rustix::io::Errno::NOENT) => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn output(dir: &File, name: &str) -> io::Result<File> {
+    Ok(File::from(at::openat(
+        dir,
+        name,
+        OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::RUSR | Mode::WUSR,
+    )?))
+}
+
+fn transfer(from: &File, name: &str, to: &File, target: &str) -> io::Result<()> {
+    at::renameat_with(from, name, to, target, at::RenameFlags::NOREPLACE)?;
+    to.sync_all()?;
+    from.sync_all()
+}
+
+fn populate(work: &File, part: &Part<'_>, payload: &File) -> io::Result<()> {
+    let parent = destination(work, &part.name, true)?;
+    let hash = part.files[0].sha256.as_str();
+    let folder = destination(&parent, hash, true)?;
+    for file in &part.files {
+        let mut out = output(&folder, &file.name)?;
+        checked(payload, file, Some(&mut out))?;
+        out.set_permissions(Permissions::from_mode(0o755))?;
+        out.sync_all()?;
+    }
+    folder.sync_all()?;
+    at::symlinkat(hash, &parent, unit::CURRENT)?;
+    parent.sync_all()
+}
+
+fn inspect(parent: &File, part: &Part<'_>) -> io::Result<()> {
+    let hash = part.files[0].sha256.as_str();
+    if at::readlinkat(parent, unit::CURRENT, Vec::new())?.as_bytes() != hash.as_bytes() {
+        return Err(invalid("current does not name the signed program"));
+    }
+    let folder = destination(parent, hash, false)?;
+    if parent.metadata()?.mode() & 0o7777 != 0o755 || folder.metadata()?.mode() & 0o7777 != 0o755 {
+        return Err(invalid("unexpected installed directory permissions"));
+    }
+    for file in &part.files {
+        checked(&folder, file, None)?;
+    }
+    // A helper omitted by the signed manifest must not be discoverable.
+    for entry in at::Dir::read_from(&folder)? {
+        let entry = entry?;
+        let name = entry.file_name().to_bytes();
+        if name != b"." && name != b".." && !part.files.iter().any(|f| name == f.name.as_bytes()) {
+            return Err(invalid("unexpected file beside signed program"));
+        }
+    }
+    Ok(())
+}
+
+const SEAL: &str = "identity";
+
+// Bind each part name to the directory we created, independent of which
+// side of the rename it occupies. A matching link or hash alone is not
+// proof that a local directory belongs to this job.
+fn identity(build: &Manifest, parts: &[Part<'_>], dirs: &[File]) -> io::Result<String> {
+    let mut entries = BTreeMap::new();
+    for (part, dir) in parts.iter().zip(dirs) {
+        let m = dir.metadata()?;
+        entries.insert(&part.name, (m.dev(), m.ino()));
+    }
+    Ok(manifest::sha256_hex(&serde_json::to_vec(&(
+        build, entries,
+    ))?))
+}
+
+fn prepare(
+    base: &File,
+    build: &Manifest,
+    parts: &[Part<'_>],
+    payload: &File,
+    slot: &str,
+) -> io::Result<()> {
+    for part in parts {
+        if present(base, &part.name)? {
+            return Err(invalid("product program already present"));
+        }
+    }
+    // A cut while copying can only strand an unpublished, private scratch
+    // directory. No partial tree is ever reused or recursively deleted.
+    let mut nonce = [0; 16];
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut nonce)
+        .map_err(|_| invalid("no staging nonce"))?;
+    let name = format!(".copy-{}", manifest::hex(&nonce));
+    at::mkdirat(base, name.as_str(), Mode::RWXU)?;
+    let work = destination(base, &name, false)?;
+    let mut dirs = Vec::new();
+    for part in parts {
+        populate(&work, part, payload)?;
+        dirs.push(destination(&work, &part.name, false)?);
+    }
+    let mut seal = output(&work, SEAL)?;
+    seal.write_all(identity(build, parts, &dirs)?.as_bytes())?;
+    seal.sync_all()?;
+    work.sync_all()?;
+    transfer(base, &name, base, slot)
+}
+
+#[derive(Clone, Copy)]
+enum Step<'a> {
+    Stage(&'a Path),
+    Verify,
+    Restore,
+}
+
+fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> io::Result<()> {
+    let create = matches!(step, Step::Stage(_));
+    let root = anchor(root)?;
+    if matches!(step, Step::Restore) && !present(&root, "opt")? {
+        return Ok(());
+    }
+    let opt = destination(&root, "opt", create)?;
+    if matches!(step, Step::Restore) && !present(&opt, "pai")? {
+        return Ok(());
+    }
+    let base = destination(&opt, "pai", create)?;
+    let slot = format!(".programs-{}", build.sequence);
+    if !present(&base, &slot)? {
+        match step {
+            Step::Stage(files) => prepare(&base, build, parts, &anchor(files)?, &slot)?,
+            Step::Verify => return Err(invalid("missing program inventory")),
+            Step::Restore => {
+                for part in parts {
+                    if present(&base, &part.name)? {
+                        return Err(invalid("program without an inventory"));
+                    }
+                }
+                return Ok(());
+            }
+        }
+    }
+    let work = destination(&base, &slot, false)?;
+    if work.metadata()?.mode() & 0o7777 != 0o700 {
+        return Err(invalid("unsafe program inventory"));
+    }
+    let mut dirs = Vec::new();
+    let mut moves = Vec::new();
+    for part in parts {
+        let staged = present(&work, &part.name)?;
+        if staged == present(&base, &part.name)? || (staged && matches!(step, Step::Verify)) {
+            return Err(invalid("missing or ambiguous product program"));
+        }
+        let dir = destination(if staged { &work } else { &base }, &part.name, false)?;
+        // A broken binary must not prevent withdrawal of its own directory.
+        if !matches!(step, Step::Restore) {
+            inspect(&dir, part)?;
+        }
+        dirs.push(dir);
+        if matches!(
+            (step, staged),
+            (Step::Stage(_), true) | (Step::Restore, false)
+        ) {
+            moves.push(part.name.as_str());
+        }
+    }
+    let seal = File::from(at::openat(
+        &work,
+        SEAL,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
+    let meta = seal.metadata()?;
+    let mut bytes = Vec::new();
+    if !meta.is_file()
+        || meta.nlink() != 1
+        || meta.uid() != rustix::process::geteuid().as_raw()
+        || meta.mode() & 0o7777 != 0o600
+        || seal.take(65).read_to_end(&mut bytes)? != 64
+        || bytes != identity(build, parts, &dirs)?.as_bytes()
+    {
+        return Err(invalid("product program inventory changed"));
+    }
+    let (from, to) = match step {
+        Step::Verify => return Ok(()),
+        Step::Stage(_) => (&work, &base),
+        Step::Restore => (&base, &work),
+    };
+    for name in moves {
+        transfer(from, name, to, name)?;
+    }
+    Ok(())
+}
+
+/// Caller supplies the directory containing the authenticated release's binaries.
+pub fn stage(root: &Path, build: &Manifest, files: &Path) -> Result<(), String> {
+    replay(root, build, &plan(build)?, Step::Stage(files))
+        .map_err(|e| format!("stage programs: {e}"))
+}
+
+pub fn verify(root: &Path, build: &Manifest) -> Result<(), String> {
+    replay(root, build, &plan(build)?, Step::Verify).map_err(|e| format!("verify programs: {e}"))
+}
+
+/// Withdraw under the lock after stopping the new writers. Keep the
+/// candidate in private staging for inspection or a verified retry.
+pub fn restore(root: &Path, build: &Manifest) -> Result<(), String> {
+    replay(root, build, &plan(build)?, Step::Restore).map_err(|e| format!("withdraw programs: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, os::unix::fs::symlink, path::PathBuf};
+
+    fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf, Manifest) {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let files = root.join("files");
+        fs::create_dir(&files).unwrap();
+        let mut names: Vec<_> = install::parts()
+            .into_iter()
+            .map(|part| part.binary)
+            .collect();
+        for (_, extras) in install::BESIDE.iter().chain(install::BESIDE_IF_CARRIED) {
+            names.extend(extras.iter().map(|name| (*name).to_owned()));
+        }
+        let build = Manifest {
+            schema: manifest::SCHEMA,
+            channel: "test".into(),
+            sequence: 17,
+            commit: "1".repeat(40),
+            files_url: "file:///fixtures/".into(),
+            files: names
+                .into_iter()
+                .map(|name| {
+                    if name != own::BINARY {
+                        fs::write(files.join(&name), &name).unwrap();
+                    }
+                    manifest::File {
+                        sha256: manifest::sha256_hex(name.as_bytes()),
+                        size: name.len() as u64,
+                        name,
+                    }
+                })
+                .collect(),
+            units: vec![],
+            min_updater: Some(rollout::LEVEL),
+            rollout_bps: Some(rollout::FIRST_WAVE),
+            models: vec![],
+            settings: vec![],
+            image: vec![],
+            reset_plan: None,
+        };
+        (tmp, root, files, build)
+    }
+
+    #[test]
+    fn stages_product_and_companions_but_never_the_updater() {
+        let (_tmp, root, files, build) = fixture();
+        stage(&root, &build, &files).unwrap();
+        verify(&root, &build).unwrap();
+        for (owner, name) in [
+            ("body", "pai-body-measure"),
+            ("body", "pai-body-mood"),
+            ("voice", "pai-turn-end"),
+            ("voice", "pai-same-voice"),
+        ] {
+            assert_eq!(
+                fs::read(root.join(format!("opt/pai/{owner}/current/{name}"))).unwrap(),
+                name.as_bytes()
+            );
+        }
+        assert!(!root.join("opt/lampOS").exists());
+        assert!(!root.join("opt/pai/update").exists());
+        stage(&root, &build, &files).unwrap();
+        verify(&root, &build).unwrap();
+    }
+
+    #[test]
+    fn rejects_unsafe_names_duplicates_and_missing_required_workers() {
+        let (_tmp, root, files, mut build) = fixture();
+        let mut extra = build.files[0].clone();
+        build.files.push(extra.clone());
+        assert!(stage(&root, &build, &files).is_err());
+        build.files.pop();
+        extra.name = "pai-../escape".into();
+        build.files.push(extra);
+        assert!(stage(&root, &build, &files).is_err());
+        build.files.pop();
+        build.files.retain(|f| f.name != "pai-turn-end");
+        assert!(stage(&root, &build, &files).is_err());
+        assert!(!root.join("opt").exists());
+    }
+
+    #[test]
+    fn rejects_substituted_bytes_and_redirects_before_any_link() {
+        for fault in [
+            "bad digest",
+            "bad size",
+            "leaf link",
+            "source redirect",
+            "destination redirect",
+            "existing current",
+        ] {
+            let (_tmp, root, files, build) = fixture();
+            let worker = files.join("pai-turn-end");
+            let current = root.join("opt/pai/voice/current");
+            match fault {
+                "bad digest" => fs::write(&worker, b"pai-turn-enX").unwrap(),
+                "bad size" => fs::write(&worker, b"bad").unwrap(),
+                "leaf link" => {
+                    fs::rename(&worker, files.join("real")).unwrap();
+                    symlink("real", &worker).unwrap();
+                }
+                "source redirect" => {
+                    fs::rename(&files, root.join("real")).unwrap();
+                    symlink("real", &files).unwrap();
+                }
+                "destination redirect" => symlink(&files, root.join("opt")).unwrap(),
+                "existing current" => {
+                    fs::create_dir_all(current.parent().unwrap()).unwrap();
+                    symlink("untouched", &current).unwrap();
+                }
+                _ => unreachable!(),
+            }
+            assert!(stage(&root, &build, &files).is_err(), "{fault}");
+            if fault == "existing current" {
+                assert_eq!(fs::read_link(current).unwrap(), Path::new("untouched"));
+            } else {
+                assert!(!current.is_symlink());
+            }
+            assert!(!root.join("opt/pai/body/current").is_symlink());
+        }
+    }
+
+    #[test]
+    fn a_cut_between_programs_can_resume_or_withdraw_twice() {
+        let (_tmp, root, files, build) = fixture();
+        let base = root.join("opt/pai");
+        let work = base.join(".programs-17");
+        let old = root.join("opt/lampOS/voice");
+        fs::create_dir_all(&old).unwrap();
+        symlink("kept", old.join("current")).unwrap();
+        restore(&root, &build).unwrap();
+        stage(&root, &build, &files).unwrap();
+        fs::rename(base.join("voice"), work.join("voice")).unwrap();
+        assert!(verify(&root, &build).is_err());
+        stage(&root, &build, &files).unwrap();
+        verify(&root, &build).unwrap();
+        fs::rename(base.join("body"), work.join("body")).unwrap();
+        restore(&root, &build).unwrap();
+        restore(&root, &build).unwrap();
+        for part in plan(&build).unwrap() {
+            assert!(!base.join(&part.name).exists());
+            assert!(work.join(part.name).is_dir());
+        }
+        assert_eq!(
+            fs::read_link(old.join("current")).unwrap(),
+            Path::new("kept")
+        );
+        stage(&root, &build, &files).unwrap();
+        verify(&root, &build).unwrap();
+    }
+
+    #[test]
+    fn a_substituted_directory_or_release_cannot_move_any_program() {
+        let (_tmp, root, files, build) = fixture();
+        let base = root.join("opt/pai");
+        stage(&root, &build, &files).unwrap();
+        let mut other = build.clone();
+        other.commit = "2".repeat(40);
+        assert!(restore(&root, &other).is_err());
+        assert!(verify(&root, &other).is_err());
+        fs::rename(base.join("voice"), base.join("original")).unwrap();
+        fs::create_dir(base.join("voice")).unwrap();
+        fs::write(base.join("voice/local"), b"keep").unwrap();
+        assert!(restore(&root, &build).is_err());
+        assert_eq!(fs::read(base.join("voice/local")).unwrap(), b"keep");
+        assert!(base.join("body/current").is_symlink());
+        let seal = base.join(".programs-17/identity");
+        fs::rename(&seal, base.join("seal")).unwrap();
+        symlink("../seal", &seal).unwrap();
+        fs::rename(base.join("voice"), base.join("saved")).unwrap();
+        fs::rename(base.join("original"), base.join("voice")).unwrap();
+        assert!(restore(&root, &build).is_err());
+        assert!(verify(&root, &build).is_err());
+        assert!(base.join("body/current").is_symlink());
+    }
+
+    #[test]
+    fn a_damaged_program_can_be_withdrawn_but_never_republished() {
+        let (_tmp, root, files, build) = fixture();
+        let voice = root.join("opt/pai/voice");
+        stage(&root, &build, &files).unwrap();
+        fs::write(voice.join("current/pai-turn-end"), b"bad").unwrap();
+        assert!(verify(&root, &build).is_err());
+        restore(&root, &build).unwrap();
+        assert!(stage(&root, &build, &files).is_err());
+        assert!(!voice.exists());
+        assert!(!root.join("opt/pai/body").exists());
+    }
+
+    #[test]
+    fn postboot_rechecks_links_modes_and_companion_bytes() {
+        let (_tmp, root, files, mut build) = fixture();
+        build.files.retain(|f| f.name != "pai-same-voice");
+        stage(&root, &build, &files).unwrap();
+        verify(&root, &build).unwrap();
+        let current = root.join("opt/pai/voice/current");
+        let unsigned = current.join("pai-same-voice");
+        fs::write(&unsigned, b"pai-same-voice").unwrap();
+        assert!(verify(&root, &build).is_err());
+        fs::remove_file(unsigned).unwrap();
+        let target = fs::read_link(&current).unwrap();
+        fs::remove_file(&current).unwrap();
+        symlink(current.parent().unwrap().join(&target), &current).unwrap();
+        assert!(verify(&root, &build).is_err());
+        fs::remove_file(&current).unwrap();
+        symlink(&target, &current).unwrap();
+        let worker = current.join("pai-turn-end");
+        fs::set_permissions(&worker, Permissions::from_mode(0o644)).unwrap();
+        assert!(verify(&root, &build).is_err());
+        fs::set_permissions(&worker, Permissions::from_mode(0o755)).unwrap();
+        fs::write(&worker, b"pai-turn-enX").unwrap();
+        assert!(verify(&root, &build).is_err());
+    }
+}

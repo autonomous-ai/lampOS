@@ -30,3 +30,24 @@ Trong tập lệnh của kỹ năng, hãy gọi `await Lamp.local()` mà không 
 Nếu kết nối trực tiếp với cầu nối WebSocket, hãy gửi trường tiêu đề `X-PAI-Names: robot` để thấy tên mới. Nếu không gửi trường này, bạn sẽ thấy tên cũ. Mỗi chủ đề chỉ xuất hiện một lần trên mỗi kết nối.
 
 Trình cập nhật giữ nguyên tên và đường dẫn, kể cả `lamp-update` và `/opt/lampOS/update`. Tập lệnh Python vẫn dùng `import lampos`.
+
+## Lần chuyển đầu tiên trên đèn đã cài đặt
+
+Tác vụ di chuyển của trình cập nhật giữ khóa và kiểm tra quyền chuyển.
+Phần xử lý trên đèn nhận cấu hình đã được kiểm tra của bản 21233 và 21434
+sau khi thiết lập. Nó ghi lại các đơn vị đang bật, phiên bản chính xác của
+các đơn vị cổng và tập lệnh hỗ trợ đã cài. Nếu đơn vị đã bị sửa, tập lệnh
+không xác định hoặc đích đã có dữ liệu, tác vụ dừng lại. Tác vụ không chạy
+trình cài đặt tác nhân.
+
+Khi các tiến trình ghi đã dừng, tác vụ kiểm tra chương trình đã ký và tệp đi
+kèm, giữ lại quy tắc khởi động và tập lệnh cũ, rồi đổi tên biến và đường dẫn
+socket trong hai tệp cấu hình bổ sung của Control. Đơn vị, lựa chọn bản phát
+hành và tệp khôi phục của trình cập nhật vẫn ở nguyên chỗ. Đèn phải chạy các
+đơn vị thật và có báo cáo tình trạng mới. Cầu nối có thể không chạy nếu chủ
+đèn đã tắt SDK.
+
+Khi khôi phục, tác vụ giữ cùng khóa và dùng bản ghi ban đầu để thu hồi chương
+trình mới, phục hồi cấu hình và tập lệnh cũ, rồi kiểm tra danh sách đơn vị và
+liên kết kích hoạt ban đầu. Nếu tệp đã thay đổi, quá trình tự động dừng để
+kiểm tra. Không sửa biên nhận hoặc tự gỡ chặn.

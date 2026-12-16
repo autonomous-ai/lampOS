@@ -1,0 +1,112 @@
+//! Host operations for the first switch. The job owns admission, the updater
+//! lock, the durable baseline and writer fence. No test keys or guest paths.
+mod generated;
+pub mod health;
+mod helpers;
+pub mod programs;
+mod settings;
+
+use super::{catalog, graph::Graph};
+use crate::{
+    manifest::{self, Manifest},
+    records::State,
+};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, fs, path::Path};
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Baseline {
+    pub enabled: Vec<String>,
+    pub rules: Vec<u8>,
+    inventory: String,
+    variants: Vec<generated::Variant>,
+    settings: settings::Settings,
+    helpers: helpers::Helpers,
+}
+
+type Units = BTreeMap<String, String>;
+fn inspect(root: &Path) -> Result<(Units, Vec<String>, Vec<generated::Variant>), String> {
+    let mut units = catalog::originals(root)?;
+    let mut enabled = catalog::enabled(root)?;
+    let variants = generated::inspect(root, &mut units, &mut enabled)?;
+    if !enabled
+        .iter()
+        .any(|p| p == "multi-user.target.wants/lampos.target")
+        || !fs::symlink_metadata(root.join("var/lib/lampos-setup/done")).is_ok_and(|m| m.is_file())
+    {
+        return Err("expected an enabled, set-up legacy product".into());
+    }
+    Ok((units, enabled, variants))
+}
+
+fn digest(units: &Units) -> Result<String, String> {
+    Ok(manifest::sha256_hex(
+        &serde_json::to_vec(units).map_err(|_| "cannot encode original units")?,
+    ))
+}
+
+/// Before staging anything. Persist this with the verified release and previous state.
+pub fn capture(root: &Path, state: &State) -> Result<Baseline, String> {
+    let old = state.installed.as_ref().ok_or("no installed product")?;
+    if !matches!(
+        (old.sequence, old.commit.as_str()),
+        (21233, "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261")
+            | (21434, "64f4a6417b372f9798561444a19a1a70c3ed590d")
+    ) {
+        return Err("unreviewed migration baseline".into());
+    }
+    let (approved, enabled, variants) = inspect(root)?;
+    let (settings, rules) = settings::Settings::capture(root)?;
+    let helpers = helpers::Helpers::capture(root)?;
+    for variant in &variants {
+        if *variant != generated::Variant::Start && !helpers.gateway_ready(variant.unit().0) {
+            return Err("gateway lacks approved entry points".into());
+        }
+    }
+    Ok(Baseline {
+        enabled,
+        variants,
+        rules,
+        inventory: digest(&approved)?,
+        settings,
+        helpers,
+    })
+}
+
+impl Baseline {
+    pub fn originals(&self, root: &Path) -> Result<Units, String> {
+        let (units, enabled, variants) = inspect(root)?;
+        if self.inventory != digest(&units)? || self.enabled != enabled || self.variants != variants
+        {
+            return Err("installed unit inventory changed".into());
+        }
+        Ok(units)
+    }
+
+    pub fn graph(&self, root: &Path, sequence: u64) -> Result<Graph<'static>, String> {
+        let generated = self.variants.iter().map(|v| v.unit()).collect::<Vec<_>>();
+        catalog::graph(root, sequence, &self.enabled, &generated)
+    }
+
+    /// After graph.prepare, while both generations are stopped.
+    pub fn install(&self, root: &Path, build: &Manifest, next: &mut State) -> Result<(), String> {
+        self.settings.install(root, build, next, &self.rules)?;
+        self.helpers.install(root, build)
+    }
+
+    /// Also safe before the first install or after a cut between files.
+    pub fn restore(&self, root: &Path, build: &Manifest) -> Result<(), String> {
+        self.helpers.restore(root, build)?;
+        self.settings.restore(root, &self.rules)
+    }
+
+    pub fn verify_restored(&self, root: &Path) -> Result<(), String> {
+        self.originals(root)?;
+        self.settings.verify(root, &self.rules)?;
+        self.helpers.verify_restored(root)
+    }
+}
+
+#[cfg(test)]
+mod tests;
