@@ -21,9 +21,26 @@ fn report(step: &str, input: &str, outcome: &str, reason: &str) {
     );
 }
 
+thread_local! {
+    static ORIGIN: std::cell::Cell<Option<(u64, Instant)>> = const { std::cell::Cell::new(None) };
+}
+
+pub(super) fn first_packet(id: u64) {
+    let at = Instant::now();
+    ORIGIN.with(|slot| {
+        if let Some((want, start)) = slot.get()
+            && id == want
+        {
+            slot.set(None);
+            println!("LAT {id} {}", at.duration_since(start).as_nanos());
+        }
+    });
+}
+
 fn spoken(engine: &mut Engine, id: u64, over: bool) {
     engine.submit(start_marked(id, over, false, false));
     engine.submit(audio(id, 1));
+    ORIGIN.with(|slot| slot.set(Some((id, Instant::now()))));
     engine.submit(end(id));
 }
 
@@ -323,6 +340,15 @@ async fn rebuild_conversation() {
         .expect("no schedule/due");
     // Deliver at the virtual deadline. Unknown lateness requires a model
     // turn, whereas a single on-time timer uses the product's fixed line.
+    // A pending timer at the last speech frame. Apply the production
+    // quiet test on fresh capture ticks until the fixed line can start.
+    let pause = Instant::now();
+    let mut tick = tokio::time::interval(Duration::from_millis(10));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    while !crate::coordinator::latency_reminder_quiet(pause.elapsed().as_micros() as u64) {
+        tick.tick().await;
+    }
+    ORIGIN.with(|slot| slot.set(Some((10, pause))));
     engine.submit(ProviderInput::Reminder {
         request: 10,
         session: 1,
@@ -725,4 +751,76 @@ async fn cut_history() {
     // Playback stopped on a sentence boundary, with no partial next word.
     assert_eq!(prefix, FIRST);
     report("cut_history", "Who was he?", "answered", prefix);
+}
+
+/// The stock stop check retires audio before running an independent stop.
+/// Also feed its two lines to one engine with a live endless story.
+#[tokio::test]
+#[ignore = "virtual lamp latency"]
+async fn stop_latency() {
+    let script = Arc::new(Script {
+        heard: Mutex::new(
+            [
+                Ok("Hey Lamp, tell it again.".to_owned()),
+                Ok("Stop.".to_owned()),
+            ]
+            .into(),
+        ),
+        chats: Mutex::new([vec![text(STORY), Ok(ChatEvent::Done)]].into()),
+        endless: Some(STORY),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let mut engine = engine.announcing(false).taking_simple_calls();
+    spoken(&mut engine, 1, false);
+    loop {
+        match engine.next().await {
+            ProviderOutput::Audio {
+                request: 1,
+                spoken: true,
+                samples,
+                ..
+            } if !samples.is_empty() => break,
+            ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. } => {
+                panic!("story not playing")
+            }
+            _ => {}
+        }
+    }
+    assert!(Arc::strong_count(&script.stream_live) > 1);
+    let begin = Instant::now();
+    engine.submit(start_marked(2, true, false, false));
+    engine.retire_through(1);
+    engine.submit(audio(2, 1));
+    engine.submit(end(2));
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while Arc::strong_count(&script.stream_live) > 1 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("old stream released");
+    let cut = begin.elapsed();
+    let mut ack = false;
+    let mut heard = false;
+    loop {
+        match engine.next().await {
+            ProviderOutput::Audio { request: 1, .. } => panic!("stale audio"),
+            ProviderOutput::Transcript {
+                request: None,
+                text,
+                ..
+            } => heard |= text.trim() == "Stop.",
+            ProviderOutput::Audio {
+                request: 2,
+                spoken: true,
+                ..
+            } => ack = true,
+            ProviderOutput::TurnComplete { request: 2, .. } => break,
+            ProviderOutput::TurnFailed { .. } => panic!("stop failed"),
+            _ => {}
+        }
+    }
+    assert!(ack && heard && script.asked.lock().unwrap().len() == 1);
+    println!("LAT stop {}", cut.as_nanos());
 }

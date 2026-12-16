@@ -22253,3 +22253,10 @@ mod long_make_walk_tests;
 #[cfg(test)]
 #[path = "coordinator/setup_input_tests.rs"]
 mod setup_input_tests;
+
+#[cfg(test)]
+pub(crate) fn latency_reminder_quiet(elapsed_us: u64) -> bool {
+    let speech = 2_000_000;
+    let at = speech + elapsed_us;
+    reminder_quiet(at, speech, speech, Some(at))
+}

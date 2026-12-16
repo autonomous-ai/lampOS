@@ -124,6 +124,7 @@ struct Script {
     unsaid: &'static [&'static str],
     /// Speech of this sentence never ends.
     endless: Option<&'static str>,
+    stream_live: Arc<()>,
     /// Functions the chat declares none of ([`Services::declares`]).
     undeclared: &'static [&'static str],
     /// The function a chat request whose last user words hold the first
@@ -385,8 +386,9 @@ impl Services for Script {
         }
         let token = self.token.clone();
         if self.endless == Some(text.as_str()) {
+            let live = self.stream_live.clone();
             return stream::repeat_with(move || {
-                let _ = &token;
+                let _ = (&token, &live);
                 Ok(vec![7; PACKET_SAMPLES])
             })
             .then(|packet| async move {
@@ -612,6 +614,11 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
         let event = tokio::time::timeout(wait, engine.next())
             .await
             .expect("the turn ends");
+        if let ProviderOutput::Audio { request, spoken: true, samples, .. } = &event
+            && !samples.is_empty()
+        {
+            rebuild_proof::first_packet(*request);
+        }
         let (label, last) = match event {
             ProviderOutput::Started { request, .. } => (format!("started:{request}"), false),
             ProviderOutput::Transcript {
