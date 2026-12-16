@@ -77,3 +77,18 @@ Bộ kiểm tra đọc cơ sở dữ liệu hiện có mà không khởi tạo l
 người, chủ sở hữu từng tầng, khóa dùng khi quên và liên kết khuôn mặt.
 Biên nhận riêng chỉ lưu số lượng và mã băm có khóa. Giữ nguyên dữ liệu gốc.
 Không ghi tên, nội dung, dữ liệu khuôn mặt hoặc khóa vào nhật ký.
+
+### Chuẩn bị và hoàn tác dữ liệu riêng
+
+Sau khi dừng tiến trình ghi và giữ khóa cập nhật, thư viện kiểm kê các kho
+được hỗ trợ trong `/var/lib`. Thư mục `lampos-update` giữ nguyên vị trí.
+Kho lạ, liên kết chưa phân loại hoặc dữ liệu DynamicUser chưa xử lý sẽ chặn
+bước chuẩn bị. Ngoài dung lượng bản cài đặt và hai lần ghi nhật ký có giới
+hạn, cần đủ chỗ cho bản sao đầy đủ và một bản nữa để khôi phục.
+
+Tệp riêng `rename-data.json` lưu định danh nguồn, khóa giao dịch, mã băm có
+khóa và kết quả so sánh từng người. Thư mục tạm tách bản sao chưa hoàn chỉnh
+khỏi dịch vụ. Không ghi đè đích. Trước khi xác nhận chỉ được rút đúng những
+bản sao đã nhận diện. Lần thử lại đọc lại bản gốc hiện tại. Sau khi xác nhận,
+không được rút dữ liệu đang dùng. Việc chặn tiến trình ghi qua systemd và
+khôi phục sau khi xác nhận là hai yêu cầu riêng.

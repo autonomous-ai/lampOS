@@ -1,0 +1,466 @@
+//! Private offline copy under the updater lock and a verified writer barrier.
+//! Original data never moves. A prepared transaction owns only its new copies.
+//! Recovery may withdraw those copies before the first write is admitted.
+use super::{copy, inventory, people};
+use crate::{records, regular_file};
+use ring::rand::{SecureRandom, SystemRandom};
+use rustix::fs::{self as unix, Mode, OFlags, RenameFlags};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File},
+    os::unix::fs::{DirBuilderExt, MetadataExt},
+    path::{Path, PathBuf},
+};
+
+const JOURNAL: &str = "rename-data.json";
+const MAX_RECORD: u64 = 4 * 1024 * 1024;
+const BASE: &str = "var/lib";
+const STAGE: &str = ".pai-rename";
+const MEMORY: &str = "memory";
+const EYES: &str = "eyes";
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
+enum Phase {
+    Copying,
+    Publishing,
+    Verified,
+    Reversing,
+    Reversed,
+    Committed,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Item {
+    old: String,
+    new: String,
+    seal: String,
+    original: (u64, u64),
+    staged: Option<(u64, u64)>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Journal {
+    version: u8,
+    sequence: u64,
+    phase: Phase,
+    secret: [u8; 32],
+    people: people::Proof,
+    items: Vec<Item>,
+}
+
+fn id(path: &Path) -> Result<Option<(u64, u64)>, String> {
+    match fs::symlink_metadata(path) {
+        Ok(m) if m.is_dir() => Ok(Some((m.dev(), m.ino()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        _ => Err("unexpected migration path".into()),
+    }
+}
+
+fn rooted(root: &Path, name: &str) -> Result<PathBuf, String> {
+    let rel = name
+        .strip_prefix("/var/lib/")
+        .ok_or("invalid store prefix")?;
+    if !rel.split('/').all(|p| {
+        !p.is_empty()
+            && p != "."
+            && p != ".."
+            && p.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    }) {
+        return Err("unsafe store component".into());
+    }
+    let path = root.join(BASE).join(rel);
+    let mut dir = root.to_owned();
+    for piece in path
+        .strip_prefix(root)
+        .map_err(|_| "outside root")?
+        .parent()
+        .ok_or("missing parent")?
+    {
+        dir.push(piece);
+        id(&dir)?.ok_or("missing migration parent")?;
+    }
+    Ok(path)
+}
+
+fn publish(from: &Path, to: &Path) -> Result<(), String> {
+    let parent = |p: &Path| -> Result<File, String> {
+        unix::open(
+            p.parent().ok_or("missing parent")?,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map(File::from)
+        .map_err(|_| "cannot open migration parent".into())
+    };
+    let source = parent(from)?;
+    let target = parent(to)?;
+    unix::renameat_with(
+        &source,
+        from.file_name().ok_or("bad source")?,
+        &target,
+        to.file_name().ok_or("bad target")?,
+        RenameFlags::NOREPLACE,
+    )
+    .map_err(|_| "cannot publish private copy")?;
+    target
+        .sync_all()
+        .and_then(|()| source.sync_all())
+        .map_err(|_| "cannot synchronize private copy".into())
+}
+
+fn people_at(root: &Path, old: bool, secret: &[u8; 32]) -> Result<people::Proof, String> {
+    let prefix = if old { "lampos" } else { "pai" };
+    let path = |name| root.join(BASE).join(format!("{prefix}-{name}"));
+    people::inspect(&path(MEMORY), &path(EYES), secret)
+}
+
+fn journal_path(root: &Path) -> PathBuf {
+    root.join("var/lib/lampos-update").join(JOURNAL)
+}
+
+impl Journal {
+    fn save(&self, root: &Path) -> Result<(), String> {
+        let bytes = serde_json::to_vec(self).map_err(|_| "cannot encode migration receipt")?;
+        if bytes.len() as u64 > MAX_RECORD {
+            return Err("migration receipt too large".into());
+        }
+        records::write_whole(&journal_path(root), &bytes, 0o600)
+            .map_err(|_| "cannot persist migration receipt".into())
+    }
+
+    fn load(root: &Path, sequence: u64) -> Result<Self, String> {
+        let bytes = regular_file::read(&journal_path(root), MAX_RECORD)
+            .map_err(|_| "missing migration receipt")?;
+        let journal: Self =
+            serde_json::from_slice(&bytes).map_err(|_| "invalid migration receipt")?;
+        if journal.version != 1
+            || journal.sequence != sequence
+            || journal
+                .items
+                .windows(2)
+                .any(|pair| pair[0].old >= pair[1].old)
+            || journal
+                .items
+                .iter()
+                .any(|item| !inventory::valid_pair(&item.old, &item.new))
+        {
+            return Err("wrong migration receipt".into());
+        }
+        Ok(journal)
+    }
+
+    fn verify(&self, root: &Path, both: bool) -> Result<(), String> {
+        for item in &self.items {
+            let original = rooted(root, &item.old)?;
+            if id(&original)? != Some(item.original)
+                || copy::seal(&original, &self.secret)? != item.seal
+            {
+                return Err("original private data changed".into());
+            }
+            if both {
+                let new = rooted(root, &item.new)?;
+                if item.staged.is_none()
+                    || id(&new)? != item.staged
+                    || copy::seal(&new, &self.secret)? != item.seal
+                {
+                    return Err("copied private data changed".into());
+                }
+            }
+        }
+        if people_at(root, true, &self.secret)? != self.people
+            || (both && people_at(root, false, &self.secret)? != self.people)
+        {
+            return Err("per-person verification differs".into());
+        }
+        Ok(())
+    }
+}
+
+fn scratch(root: &Path, seq: u64) -> PathBuf {
+    root.join(BASE).join(format!("{STAGE}-{seq}"))
+}
+
+/// The target parents must already be trusted and the writers stopped. The
+/// reserve includes all still outstanding program bytes and minimum free space.
+pub fn prepare(root: &Path, sequence: u64, reserve: u64) -> Result<(), String> {
+    stage(root, sequence, reserve, |_| Ok(()))
+}
+
+fn stage(
+    root: &Path,
+    sequence: u64,
+    reserve: u64,
+    mut checkpoint: impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    if sequence == 0 || !root.is_absolute() {
+        return Err("invalid migration sequence or root".into());
+    }
+    // A retry must see the latest personal data. Keep the previous scratch
+    // private and disjoint even if power was lost while retiring it.
+    match regular_file::read(&journal_path(root), MAX_RECORD) {
+        Ok(bytes) => {
+            let previous: Journal =
+                serde_json::from_slice(&bytes).map_err(|_| "invalid prior migration")?;
+            if previous.version != 1
+                || previous.phase != Phase::Reversed
+                || previous.sequence > sequence
+            {
+                return Err("prior migration is not safely reversed".into());
+            }
+            let abandoned = scratch(root, previous.sequence);
+            let archive = abandoned.with_file_name(format!(
+                "{STAGE}-withdrawn-{}",
+                crate::manifest::sha256_hex(&bytes)
+            ));
+            if id(&abandoned)?.is_some() {
+                publish(&abandoned, &archive)?;
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err("cannot verify prior migration".into()),
+    }
+    let mut secret = [0u8; 32];
+    SystemRandom::new()
+        .fill(&mut secret)
+        .map_err(|_| "no private receipt key")?;
+    let mut needed = reserve
+        .checked_add(MAX_RECORD * 2)
+        .ok_or("space overflow")?;
+    let mut items = vec![];
+    let volume = id(&root.join(BASE))?.ok_or("no state directory")?.0;
+    for store in inventory::stores(root)? {
+        let original = rooted(root, &store.old)?;
+        let dest = rooted(root, &store.new)?;
+        let identity = id(&original)?.ok_or("missing source")?;
+        if identity.0 != volume
+            || id(&dest)?.is_some()
+            || id(dest.parent().ok_or("missing parent")?)?.is_none_or(|p| p.0 != volume)
+        {
+            return Err("invalid destination or filesystem".into());
+        }
+        let bytes = copy::footprint(&original)?;
+        needed = bytes
+            .checked_mul(2)
+            .and_then(|b| needed.checked_add(b))
+            .ok_or("space overflow")?;
+        items.push(Item {
+            old: store.old,
+            new: store.new,
+            seal: copy::seal(&original, &secret)?,
+            original: identity,
+            staged: None,
+        });
+    }
+    let space = unix::statvfs(root.join(BASE)).map_err(|_| "cannot check available space")?;
+    if space.f_bavail.saturating_mul(space.f_frsize) < needed {
+        return Err("waiting for room to copy and restore private data".into());
+    }
+    let mut journal = Journal {
+        version: 1,
+        sequence,
+        phase: Phase::Copying,
+        secret,
+        people: people_at(root, true, &secret)?,
+        items,
+    };
+    let work = scratch(root, sequence);
+    if id(&work)?.is_some() {
+        return Err("private stage already exists".into());
+    }
+    journal.save(root)?;
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&work)
+        .and_then(|()| records::sync_folder(&root.join(BASE)))
+        .map_err(|_| "cannot prepare private stage")?;
+    for (index, item) in journal.items.iter_mut().enumerate() {
+        let path = work.join(index.to_string());
+        copy::duplicate(&rooted(root, &item.old)?, &path)?;
+        item.staged = Some(id(&path)?.ok_or("copy disappeared")?);
+        checkpoint("copied")?;
+    }
+    journal.phase = Phase::Publishing;
+    journal.save(root)?;
+    for (index, item) in journal.items.iter().enumerate() {
+        let path = work.join(index.to_string());
+        if id(&path)? != item.staged || copy::seal(&path, &secret)? != item.seal {
+            return Err("private copy changed".into());
+        }
+        publish(&path, &rooted(root, &item.new)?)?;
+        checkpoint("published")?;
+    }
+    journal.verify(root, true)?;
+    journal.phase = Phase::Verified;
+    journal.save(root)
+}
+
+/// The outer switch calls this only after product checks, before opening writes.
+pub fn commit(root: &Path, sequence: u64) -> Result<(), String> {
+    let mut journal = Journal::load(root, sequence)?;
+    if journal.phase == Phase::Committed {
+        return Ok(());
+    }
+    if journal.phase != Phase::Verified {
+        return Err("private copy not verified".into());
+    }
+    journal.verify(root, true)?;
+    journal.phase = Phase::Committed;
+    journal.save(root)
+}
+
+/// Withdraw only a copy whose inode we durably identified before publication.
+/// Never overwrite a live tree or a backup. A second power cut is replayable.
+pub fn put_back(root: &Path, sequence: u64) -> Result<(), String> {
+    let mut journal = Journal::load(root, sequence)?;
+    if journal.phase == Phase::Committed {
+        return Err("cannot withdraw a committed store".into());
+    }
+    if journal.phase == Phase::Reversed {
+        return Ok(());
+    }
+    journal.verify(root, false)?;
+    journal.phase = Phase::Reversing;
+    journal.save(root)?;
+    for (index, item) in journal.items.iter().enumerate().rev() {
+        let live = rooted(root, &item.new)?;
+        let stage = scratch(root, sequence).join(index.to_string());
+        match (item.staged, id(&live)?, id(&stage)?) {
+            (Some(ours), Some(found), None) if found == ours => publish(&live, &stage)?,
+            (Some(ours), None, Some(found)) if found == ours => {}
+            (None, None, _) => {}
+            _ => return Err("unexpected copy identity during recovery".into()),
+        }
+    }
+    journal.verify(root, false)?;
+    journal.phase = Phase::Reversed;
+    journal.save(root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::MetadataExt;
+
+    fn image() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        for name in [
+            "lampos-update",
+            "lampos-memory/everyone",
+            "lampos-eyes",
+            "lampOS/voice/mute",
+            "pai",
+        ] {
+            fs::create_dir_all(root.join(BASE).join(name)).unwrap();
+        }
+        fs::write(
+            root.join("var/lib/lampos-memory/everyone/kept.jsonl"),
+            br#"{"id":1,"at_unix_ms":2,"text":"private"}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("var/lib/lampos-eyes/people.json"),
+            br#"{"version":1,"people":[]}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("var/lib/lampOS/voice/mute/record.json"),
+            b"choice",
+        )
+        .unwrap();
+        (dir, root)
+    }
+
+    #[test]
+    fn independent_live_state_and_a_retained_backup() {
+        let (_dir, root) = image();
+        let old = root.join("var/lib/lampOS/voice/mute/record.json");
+        let new = root.join("var/lib/pai/voice/mute/record.json");
+        let ino = old.metadata().unwrap().ino();
+        prepare(&root, 17, 0).unwrap();
+        assert_ne!(new.metadata().unwrap().ino(), ino);
+        assert_eq!(old.metadata().unwrap().ino(), ino);
+        assert!(commit(&root, 18).is_err());
+        commit(&root, 17).unwrap();
+        fs::write(&new, b"changed").unwrap();
+        assert!(put_back(&root, 17).is_err());
+        assert_eq!(fs::read(old).unwrap(), b"choice");
+        assert_eq!(fs::read(new).unwrap(), b"changed");
+        assert!(
+            !fs::read_to_string(journal_path(&root))
+                .unwrap()
+                .contains("private")
+        );
+    }
+
+    #[test]
+    fn every_cut_before_commit_can_be_reversed_twice() {
+        for cut in 1..=6 {
+            let (_dir, root) = image();
+            let mut count = 0;
+            let result = stage(&root, 17, 0, |_| {
+                count += 1;
+                if count == cut {
+                    Err("cut".into())
+                } else {
+                    Ok(())
+                }
+            });
+            assert_eq!(result.unwrap_err(), "cut");
+            put_back(&root, 17).unwrap();
+            put_back(&root, 17).unwrap();
+            assert_eq!(
+                fs::read(root.join("var/lib/lampOS/voice/mute/record.json")).unwrap(),
+                b"choice"
+            );
+            for name in ["pai-memory", "pai-eyes", "pai/voice"] {
+                assert!(!root.join(BASE).join(name).exists());
+            }
+        }
+    }
+
+    #[test]
+    fn a_change_to_the_verified_copy_blocks_commit_and_the_original_survives() {
+        let (_dir, root) = image();
+        prepare(&root, 17, 0).unwrap();
+        fs::write(root.join("var/lib/pai-memory/everyone/kept.jsonl"), b"").unwrap();
+        assert!(commit(&root, 17).is_err());
+        put_back(&root, 17).unwrap();
+        assert!(
+            root.join("var/lib/lampos-memory/everyone/kept.jsonl")
+                .metadata()
+                .unwrap()
+                .len()
+                > 0
+        );
+    }
+
+    #[test]
+    fn retry_reads_the_current_original_instead_of_promoting_a_stale_copy() {
+        let (_dir, root) = image();
+        prepare(&root, 17, 0).unwrap();
+        put_back(&root, 17).unwrap();
+        fs::write(
+            root.join("var/lib/lampOS/voice/mute/record.json"),
+            b"updated",
+        )
+        .unwrap();
+        prepare(&root, 17, 0).unwrap();
+        assert_eq!(
+            fs::read(root.join("var/lib/pai/voice/mute/record.json")).unwrap(),
+            b"updated"
+        );
+        commit(&root, 17).unwrap();
+    }
+
+    #[test]
+    fn insufficient_room_never_opens_a_transaction() {
+        let (_dir, root) = image();
+        assert!(prepare(&root, 17, u64::MAX / 2).is_err());
+        assert!(!journal_path(&root).exists());
+        assert!(!scratch(&root, 17).exists());
+    }
+}

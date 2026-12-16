@@ -415,3 +415,13 @@ mod tests {
         assert!(verify(&old, &new).is_err());
     }
 }
+
+/// A private receipt binds the old tree to a transaction without exposing
+/// an unkeyed hash of a small predictable preference file.
+pub(super) fn seal(path: &Path, key: &[u8; 32]) -> Result<String, String> {
+    use ring::hmac;
+    let tree = scan(path, None, true).map_err(|_| "cannot seal private data")?;
+    Ok(crate::manifest::hex(
+        hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key), &tree.digest).as_ref(),
+    ))
+}

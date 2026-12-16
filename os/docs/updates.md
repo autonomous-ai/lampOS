@@ -4468,3 +4468,19 @@ The verifier reads the existing memory database without initializing it.
 It checks individual scopes, tier ownership, forget keys and face bindings.
 Only counts and keyed digests belong in the private receipt. Keep the original
 store intact. Never print a person's name, an entry, face data or key material.
+
+### Preparing and reversing private state
+
+With writers stopped and the update lock held, the migration library inventories
+supported stores under `/var/lib`. It keeps `lampos-update` at its installed
+path. Unknown stores, unclassified links and unresolved DynamicUser state
+prevent preparation. Reserve space for the full copy and a second copy for
+restore, in addition to the build reserve and two bounded journal writes.
+
+The private `rename-data.json` records the source identities, transaction key,
+keyed digests and per-person comparison. A synchronized staging directory
+keeps incomplete copies away from service paths. Publication never replaces
+a destination. Failure before commit can withdraw only identified copies.
+A retry reads the current originals again. After commit this operation refuses
+to withdraw live data. The systemd writer barrier and post-commit restoration
+are separate requirements.
