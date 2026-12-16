@@ -419,6 +419,115 @@ fn private_rate_and_heat() {
     assert_eq!(answer["code"], "private", "{answer}");
 }
 
+/// The eyes' `pose` of a picture they fitted themselves (`Service::pose_rgb`,
+/// pai-npu's faces socket): no JPEG, and the same rules as an app's: never
+/// while private, before the run or after it; its own rate as a client; the
+/// NPU's share among all clients, against an app either way; and a picture of
+/// another size refused before any of it is spent.
+#[test]
+fn the_eyes_fitted_picture_keeps_the_apps_rules() {
+    let rig = Rig::new(fake_movenet(), true);
+    rig.shelve(&rig.key.clone(), b"a model's bytes", "movenet");
+    let rgb = vec![90u8; 192 * 192 * 3];
+    let eyes = |at: Instant, conditions: Conditions| {
+        rig.service
+            .pose_rgb("eyes", &rgb, (192, 192), at, &move || conditions)
+    };
+    let runs = || rig.fake.runs.load(std::sync::atomic::Ordering::SeqCst);
+    let t = Instant::now();
+    assert_eq!(eyes(t, OPEN).unwrap_err().code, "preparing");
+    assert_eq!(rig.run_jobs(), 1);
+    let private = Conditions {
+        private: true,
+        heat: HeatLevel::Ok,
+    };
+    let at = t + Duration::from_secs(10);
+    assert_eq!(eyes(at, private).unwrap_err().code, "private");
+    assert_eq!(runs(), 0, "never run while private");
+    // Bytes not of the size said, no picture, or one past the most: refused
+    // before the budget, which stays whole.
+    for (wrong, side) in [
+        (vec![90u8; 192 * 192 * 3 - 1], (192, 192)),
+        (vec![90u8; 192 * 192 * 3], (191, 192)),
+        (Vec::new(), (0, 0)),
+        (vec![0u8; 1281 * 3], (1281, 1)),
+    ] {
+        let refused = rig
+            .service
+            .pose_rgb("eyes", &wrong, side, at, &|| OPEN)
+            .unwrap_err();
+        assert_eq!(refused.code, "bad_request", "{side:?}");
+    }
+    let answer = eyes(at, OPEN).unwrap();
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(
+        (answer["width"].clone(), answer["height"].clone()),
+        (json!(192), json!(192))
+    );
+    assert_eq!(answer["model"], "movenet-lightning-4");
+    // In the picture's own pixels: (0.25, 0.5) of the whole 192 square.
+    let nose = &answer["pose"]["keypoints"][0];
+    assert!((nose["x"].as_f64().unwrap() - 48.0).abs() < 0.5, "{nose}");
+    assert!((nose["y"].as_f64().unwrap() - 96.0).abs() < 0.5, "{nose}");
+    assert_eq!(runs(), 1);
+    // Its own rate: 15 a second at ok.
+    let soon = eyes(at + Duration::from_millis(30), OPEN).unwrap_err();
+    assert_eq!((soon.code, soon.retry_ms), ("rate", Some(36)));
+    // The NPU's share among all clients, either way: an app right after the
+    // eyes is `busy`, and the eyes right after an app.
+    assert_eq!(
+        rig.pose("c_1", at + Duration::from_millis(30), OPEN)["code"],
+        "busy"
+    );
+    assert_eq!(
+        rig.pose("c_1", at + Duration::from_millis(100), OPEN)["ok"],
+        true
+    );
+    let behind = eyes(at + Duration::from_millis(120), OPEN).unwrap_err();
+    assert_eq!((behind.code, behind.retry_ms), ("busy", Some(30)));
+    assert_eq!(
+        eyes(at + Duration::from_millis(150), OPEN).unwrap()["ok"],
+        true
+    );
+    // Hot: one a second.
+    let hot = Conditions {
+        private: false,
+        heat: HeatLevel::Hot,
+    };
+    let later = at + Duration::from_secs(5);
+    assert_eq!(eyes(later, hot).unwrap()["ok"], true);
+    assert_eq!(
+        eyes(later + Duration::from_millis(600), hot)
+            .unwrap_err()
+            .code,
+        "rate"
+    );
+    // A lamp gone private during the run: no pose.
+    let flips = Arc::new(Mutex::new(0));
+    let counted = flips.clone();
+    let turning = move || {
+        let mut n = counted.lock().unwrap();
+        *n += 1;
+        Conditions {
+            private: *n > 1,
+            heat: HeatLevel::Ok,
+        }
+    };
+    let before = runs();
+    let refused = rig
+        .service
+        .pose_rgb(
+            "eyes",
+            &rgb,
+            (192, 192),
+            later + Duration::from_secs(9),
+            &turning,
+        )
+        .unwrap_err();
+    assert_eq!(refused.code, "private");
+    assert_eq!(runs(), before + 1, "run, then not said");
+}
+
 #[test]
 fn no_npu_no_source_and_bad_asks() {
     let mut fake = fake_movenet();

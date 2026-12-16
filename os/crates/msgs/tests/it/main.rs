@@ -2,6 +2,7 @@
 //! the crate is linked once for them, not once a file (#1806).
 mod activity;
 mod arrival;
+mod bodies;
 mod bus;
 mod controls;
 mod doc;

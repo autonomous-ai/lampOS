@@ -20,7 +20,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -87,7 +87,11 @@ fn frame() -> Vec<u8> {
 
 /// Asks over `socket`: the answer's line and the bytes after it.
 fn ask(socket: &Path, line: &Value, frame: &[u8]) -> Option<(Value, Vec<u8>)> {
-    let mut stream = UnixStream::connect(socket).unwrap();
+    ask_on(UnixStream::connect(socket).unwrap(), line, frame)
+}
+
+/// [`ask`] on a connection already made.
+fn ask_on(mut stream: UnixStream, line: &Value, frame: &[u8]) -> Option<(Value, Vec<u8>)> {
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
@@ -516,6 +520,188 @@ fn an_ask_of_another_shape_is_refused_unrun() {
         assert!(bytes.is_empty());
     }
     assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+}
+
+/// The eyes' body (`humans/bodies/tracked`): their 192 by 192 input goes to
+/// the service's `pose` (here a stand-in that keeps what it was given), and
+/// its answer comes back on the line, with no bytes after it.
+#[test]
+fn the_eyes_body_input_goes_to_the_services_pose_and_its_answer_comes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let fake = fake();
+    let faces = Faces::new(config, path, Box::new(fake.clone()));
+    let given: Arc<std::sync::Mutex<Vec<usize>>> = Arc::default();
+    let kept = given.clone();
+    let pose: faces::Pose = Arc::new(move |rgb, _now, conditions| {
+        assert!(!conditions().private);
+        kept.lock().unwrap().push(rgb.len());
+        let keypoints: Vec<Value> = (0..17)
+            .map(|_| json!({"x": 96.0, "y": 96.0, "score": 0.5}))
+            .collect();
+        Ok(
+            json!({"ok": true, "pose": {"score": 0.6, "keypoints": keypoints},
+            "model": "movenet-lightning-i16-1"}),
+        )
+    });
+    let socket = dir.path().join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let serving = faces.clone();
+    std::thread::spawn(move || {
+        faces::serve_posing(
+            listener,
+            serving,
+            Arc::new(|| OPEN),
+            anyone(),
+            faces::WAIT,
+            Some(pose),
+        )
+    });
+    let input = vec![7u8; faces::POSE_BYTES];
+    let (line, bytes) = ask(&socket, &faces::pose_ask_line(), &input).unwrap();
+    assert_eq!(line["ok"], true, "{line}");
+    assert_eq!(line["op"], "pose");
+    assert_eq!(line["bytes"], 0);
+    assert!(bytes.is_empty());
+    assert_eq!(line["pose"]["keypoints"].as_array().unwrap().len(), 17);
+    assert_eq!(line["model"], "movenet-lightning-i16-1");
+    assert_eq!(*given.lock().unwrap(), [faces::POSE_BYTES]);
+    // Another size: refused, the service never asked.
+    let mut wrong = faces::pose_ask_line();
+    wrong["width"] = json!(256);
+    let (answer, _) = ask(&socket, &wrong, &[]).unwrap();
+    assert_eq!(answer["code"], "bad_request", "{answer}");
+    assert_eq!(given.lock().unwrap().len(), 1);
+    // The detector's own net never ran for it.
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
+}
+
+/// A socket served with a stand-in service `pose` that takes `delay` a run,
+/// the detector loaded: the faces, the detector's fake, the socket and how
+/// many bodies ran.
+fn posing(dir: &Path, delay: Duration) -> (Arc<Faces>, Fake, PathBuf, Arc<AtomicUsize>) {
+    let (path, config) = model(dir);
+    let detector = fake();
+    let faces = Faces::new(config, path, Box::new(detector.clone()));
+    faces.preload(Instant::now()).unwrap();
+    let running = Arc::new(AtomicUsize::new(0));
+    let counted = running.clone();
+    let pose: faces::Pose = Arc::new(move |_rgb, _now, _conditions| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(delay);
+        Ok(json!({"ok": true, "pose": null, "model": "movenet-lightning-i16-1"}))
+    });
+    let socket = dir.join("faces.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let serving = faces.clone();
+    std::thread::spawn(move || {
+        faces::serve_posing(
+            listener,
+            serving,
+            Arc::new(|| OPEN),
+            anyone(),
+            faces::WAIT,
+            Some(pose),
+        )
+    });
+    (faces, detector, socket, running)
+}
+
+/// A body's ask, connected here (so the socket takes asks in the order
+/// made) and sent on a thread of its own: its answer, none if it was
+/// dropped.
+fn body_ask(socket: &Path) -> std::thread::JoinHandle<Option<(Value, Vec<u8>)>> {
+    let stream = UnixStream::connect(socket).unwrap();
+    std::thread::spawn(move || {
+        ask_on(
+            stream,
+            &faces::pose_ask_line(),
+            &vec![7u8; faces::POSE_BYTES],
+        )
+    })
+}
+
+/// The body runs on a thread of its own: while one takes 800 ms in the
+/// service (a first load of MoveNet, an app's run, a model swap), a look is
+/// read, run and answered as ever, well under the eyes' 150 ms. One more body
+/// waits for that thread, and the one after it is `busy` at once; the one
+/// that waited is dropped unrun when its turn comes, past the 300 ms the eyes
+/// wait (`POSE_STALE`), so it spends no budget for nobody.
+#[test]
+fn a_look_is_answered_at_once_while_a_slow_body_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, detector, socket, running) = posing(dir.path(), Duration::from_millis(800));
+    let first = body_ask(&socket);
+    let started = Instant::now();
+    while running.load(Ordering::SeqCst) == 0 && started.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(running.load(Ordering::SeqCst), 1, "the first body runs");
+    for look in 0..3 {
+        // The detector's own budget: one frame each 100 ms at `ok`.
+        if look > 0 {
+            std::thread::sleep(Duration::from_millis(120));
+        }
+        let asked = Instant::now();
+        let (look, bytes) = ask(&socket, &faces::ask_line(), &frame()).unwrap();
+        let took = asked.elapsed();
+        assert_eq!(look["ok"], true, "{look}");
+        assert_eq!(bytes.len(), 53_760);
+        assert!(took < Duration::from_millis(150), "a look waited {took:?}");
+    }
+    assert_eq!(detector.runs.load(Ordering::SeqCst), 3);
+    assert!(
+        started.elapsed() < Duration::from_millis(800),
+        "the looks were all asked while the body ran"
+    );
+    // A second body waits for the thread; a third is told `busy` at once.
+    let second = body_ask(&socket);
+    let asked = Instant::now();
+    let (third, _) = ask(
+        &socket,
+        &faces::pose_ask_line(),
+        &vec![7u8; faces::POSE_BYTES],
+    )
+    .unwrap();
+    assert_eq!(third["code"], "busy", "{third}");
+    assert_eq!(third["retry_ms"], 100, "{third}");
+    assert!(asked.elapsed() < Duration::from_millis(150));
+    assert_eq!(first.join().unwrap().unwrap().0["ok"], true);
+    // The second waited out the first's 800 ms: dropped unrun, unanswered.
+    assert!(second.join().unwrap().is_none());
+    assert_eq!(running.load(Ordering::SeqCst), 1);
+    assert_eq!(faces.counts.pose_stale.load(Ordering::SeqCst), 1);
+}
+
+/// A body that waited less than `POSE_STALE` for the thread is run.
+#[test]
+fn a_body_that_waited_briefly_is_still_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let (faces, _, socket, running) = posing(dir.path(), Duration::from_millis(50));
+    let first = body_ask(&socket);
+    // Asked once the first runs: it waits the rest of the first's 50 ms.
+    let started = Instant::now();
+    while running.load(Ordering::SeqCst) == 0 && started.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let second = body_ask(&socket);
+    assert_eq!(first.join().unwrap().unwrap().0["ok"], true);
+    assert_eq!(second.join().unwrap().unwrap().0["ok"], true);
+    assert_eq!(running.load(Ordering::SeqCst), 2);
+    assert_eq!(faces.counts.pose_stale.load(Ordering::SeqCst), 0);
+}
+
+/// Without the service's `pose` (a socket served without it), the body's ask
+/// is `unavailable`, not run.
+#[test]
+fn without_the_service_the_body_is_unavailable() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let faces = Faces::new(config, path, Box::new(fake()));
+    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let input = vec![7u8; faces::POSE_BYTES];
+    let (answer, _) = ask(&socket, &faces::pose_ask_line(), &input).unwrap();
+    assert_eq!(answer["code"], "unavailable", "{answer}");
 }
 
 #[test]
