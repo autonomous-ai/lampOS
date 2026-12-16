@@ -378,3 +378,26 @@ detector found all 83 palms the float model found, none extra, box IoU
 from float's, the fingers' rules the same on 100 of 100 (`check_report.md`,
 attached to the pre-release `lampos-rows-10791`). Not yet measured on a lamp
 when recorded.
+
+## Intel's gaze (`gaze-adas`, prepared, not converted)
+
+Intel's `gaze-estimation-adas-0002` from the Open Model Zoo is under Apache-2.0 and was trained on Intel's own
+data. It is the gaze model a sold lamp may use for "is the person looking at the lamp". It replaces the ETH-XGaze
+ResNet-18 (`gaze/`), whose training data is CC BY-NC-SA.
+
+How the conversion is set up:
+- **No ONNX from Intel.** Intel ships OpenVINO IR only. `gaze_adas_onnx.py` rebuilds that IR as ONNX op for op;
+  in OpenVINO the result agrees with the IR within 8.2e-7.
+- **Two graphs from that ONNX:**
+  - `eyes`: one input, the two 60x60 eye squares side by side. This is the one lamp-npu can load today.
+  - `3in`: the whole network with three inputs. Loading it needs a `vip.rs` that takes three inputs.
+- **The CPU's part.** With `eyes` on the NPU, the head angles and the three small fully connected layers run on
+  the CPU (`gaze_adas_tail.npz`).
+- **The scripts:**
+  - `make_gaze_adas_sets.py` cuts the eye squares exactly as Intel's gaze demo does, from Face Mesh V2's eye
+    corners. It uses generated faces only.
+  - `convert_gaze_adas.sh` makes uint8 and int16 builds of each graph.
+  - `compare_gaze_adas.py` checks each simulation against the float model.
+- **Not yet in the folder.** `gaze-adas/README.md` has the licence, the provenance and the hashes, the input and
+  output conventions (checked with numbers), the proxy numbers and what is left to measure. The `SHA256SUMS`,
+  `SIZES` and `.nbg_meta.json` files come from the real run on the x86-64 host.

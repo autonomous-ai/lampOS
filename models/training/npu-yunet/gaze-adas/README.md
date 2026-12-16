@@ -1,0 +1,266 @@
+# Intel's gaze-estimation-adas-0002 for the A733's NPU (prepared, not converted)
+
+The commercially clean gaze model for "is the person looking at the lamp": Intel's
+`gaze-estimation-adas-0002` from the Open Model Zoo, Apache-2.0, trained on Intel's
+own data. It replaces ptgaze's ETH-XGaze ResNet-18 (`../gaze/README.md`), whose
+ETH-XGaze and MPIIFaceGaze training data are CC BY-NC-SA (non-commercial).
+
+Everything here is **prepared, not converted**. ACUITY 6.30.22 runs only on the
+x86-64 Linux host. `SHA256SUMS`, `SIZES` and the `.nbg_meta.json` files are not
+in this folder: the real conversion writes them (`../convert_gaze_adas.sh`, "Run it").
+
+## The model and its licence
+
+- **What it is.** A small VGG-like network, 0.139 GFLOPs and 1.88 M parameters
+  (Intel's README). Inputs: the two eye squares and the head's angles. Output: a
+  3D gaze vector.
+- **Licence.** Apache License 2.0. The model's `model.yml` says
+  `license: https://raw.githubusercontent.com/openvinotoolkit/open_model_zoo/master/LICENSE`.
+  That file is the Apache License, Version 2.0 (11,357 bytes, SHA-256
+  `c71d239d…0ab4`).
+- **Training data.** Intel's README says only this: "Two random held out
+  individuals from an internal dataset containing images of 60 people with
+  different gaze directions". It gives MAE 6.95° (SD 3.58°) on those two
+  people. Intel names no public dataset.
+- **Source.** Open Model Zoo `models/intel/gaze-estimation-adas-0002`
+  (`model.yml`, `README.md`, fetched 16 Dec 2026 from the `master` branch).
+  - Intel ships the model only as OpenVINO IR (FP32, FP16, FP16-INT8).
+  - Its files come from
+    `https://storage.openvinotoolkit.org/repositories/open_model_zoo/2023.0/models_bin/1/gaze-estimation-adas-0002/FP32/`.
+  - Both files match `model.yml`'s SHA-384:
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `gaze-estimation-adas-0002.xml` (FP32 IR) | 68,724 | `4f413ad706a622a8f1411e3eec6f40e4d51f062a6eb76c22498970235195ffa0` |
+| `gaze-estimation-adas-0002.bin` (FP32 IR) | 7,529,380 | `4947253671d1984f0c0b03392854b3af022bfca3b3dd055768db4531f031e1d4` |
+| `model.yml` | 2,986 | `530b344466db5fd29a51f181250a13c707ed603947e233b49db32aa7f4218d8a` |
+| `README.md` (the model's) | 3,159 | `eea58e3d8d4e363521aa975236cc130c0eba46f2d19a89d6c0ef28811cfc1404` |
+| `LICENSE` (Open Model Zoo) | 11,357 | `c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4` |
+
+- **No third-party ONNX.** PINTO_model_zoo's `091_gaze-estimation-adas-0002` is a
+  215 MB archive of many formats, so it was not used.
+  - `../gaze_adas_onnx.py` rebuilds the IR in ONNX itself, op for op, with the
+    weights copied bit for bit. The same IR always gives the same bytes.
+  - Against the IR in OpenVINO 2025.3 (CPU, f32), on 100 random inputs: largest
+    difference 8.2e-7, largest angle 5e-5°.
+
+| ONNX (made by `gaze_adas_onnx.py`) | SHA-256 |
+|---|---|
+| `gaze-estimation-adas-0002.onnx`, the IR as it is | `aab59d785fbe14e80cd1e717ed4f0b6ab6abbb957c0ccc269e345e6c9008e5f0` |
+| `gaze_adas_eyes.onnx`, one input, the eye features | `831a326fd953d78c0fbba3fc2db0da34139a58d02531774c1014bfbcc625e7f9` |
+| `gaze_adas_3in.onnx`, the whole network, three inputs | `a559db9d49d327d941aa5df9371ac05990b6772242ba7c6df0bb49a8c518dc86` |
+| `gaze_adas_tail.npz`, the CPU tail for `eyes` | `793e4fc5b62336ac0b7991ceacd1b466a4270f600451cb1ef924dbbab0ee5e53` |
+
+## Inputs, outputs and conventions
+
+These were read from the Open Model Zoo C++ gaze demo
+(`demos/gaze_estimation_demo/cpp`) and checked with numbers. MPIIFaceGaze was
+used to evaluate only.
+
+**Inputs**
+- **`left_eye_image`, `right_eye_image`:** `[1, 3, 60, 60]`, B, G, R planes,
+  0..255 as they are. The network's first Multiply/Add normalises.
+  - `left_eye_image` is the eye on the picture's left (the person's right eye;
+    Face Mesh 33/133, as the demo's 98-point marks 60/64 give it). Swapping the
+    eyes costs 11 points of balanced accuracy on MPIIFaceGaze.
+- **`head_pose_angles`:** `[1, 3]` (yaw, pitch, roll), degrees, in the
+  convention of head-pose-estimation-adas-0001.
+  - **yaw:** the face's forward turned to the picture's right is positive.
+  - **pitch:** turned down is positive.
+  - **roll:** the eye line turned clockwise on the screen is positive.
+  - These are lampface's signs, once lampface's pose is put back in the frame's
+    axes (`frame_pose`: lampface fits its R in the mesh crop, turned by
+    `crop_roll_deg`).
+  - **Checked** on 3,766 MPIIFaceGaze photos against Intel's own
+    head-pose-estimation-adas-0001 (run on our face box as the demo pads it):
+    r +0.86 / +0.89 / +0.88, slopes +0.76 / +1.32 / +0.89. Our roll against
+    MPIIFaceGaze's 2D eye line: r +0.98, slope 1.02.
+  - Flipping the yaw sign costs 8.6 points, flipping pitch 2.9.
+  - MPIIFaceGaze's own 3D head labels agree weakly with both us and Intel's
+    network (r +0.42 and +0.38 in yaw), but with the same signs.
+
+**Output: `gaze_vector`**
+- `[1, 3]`, not unit length.
+- **Axes:** x is to the picture's right, y is up. **Looking into the camera
+  reads (0, 0, −1)**: the camera is at −z.
+  - Intel's README words it as "z from the eyes to the camera". The network and
+    the demo's `gazeVectorToGazeAngles` (which gives (0°, 0°) for (0, 0, −1))
+    say −z.
+  - Against MPIIFaceGaze's gaze: atan2(x, −z) has r +0.86 with the gaze's yaw
+    to the right, and asin(−y) has r +0.62 with its pitch down.
+- **"Looking":** the angle between the unit vector and −z (`to_camera_deg`) is
+  15° or less.
+
+**The eye squares** (the demo's `createEyeBoundingBox`, `gaze_estimator.cpp`
+with roll alignment on, its default, and `ie_wrapper.cpp`):
+1. Round each eye's two corners to whole pixels.
+2. Cut a square of side `int(1.8 × |p1 − p2|)` about their rounded midpoint.
+3. Turn it by the head's roll about `(side/2, side/2)`: bilinear,
+   `BORDER_REPLICATE`.
+4. Resize it to 60×60, bicubic.
+5. Feed roll 0.
+6. Turn the network's unit vector back by the roll:
+   `x' = x cos r + y sin r`, `y' = −x sin r + y cos r`.
+
+One change from the demo: where a square leaves the frame, the frame's edge
+pixels are repeated (the demo would throw). On the lamp, a face near the top
+edge does this: 19 of the probe's 90 faces did.
+
+`gaze_adas_common.py` is that code (the scratch `intel_gaze.py`, word for word):
+`IntelGaze(onnx).angles(frame_rgb, lampface.Face(models).read(frame_rgb))`.
+The eyes would port `frame_pose`, `demo_box`, `demo_eye` and, for `eyes`, the
+tail.
+
+## The two NPU graphs (`../gaze_adas_onnx.py`)
+
+**`eyes`, the one to use first**
+- **Input:** one `[1, 3, 60, 120]`: the left and right squares side by side,
+  B, G, R planes, bytes through a pass-through pre-process node.
+- **Output:** `eye_features [1, 512, 1, 1]`, the IR's tensor "122".
+- **The CPU's part:** the head angles and three fully connected layers (fc1
+  515→320, fc2 320→80, a folded batch norm, fc3 80→3; 0.19 M MACs) run from
+  `gaze_adas_tail.npz`.
+- **Ops:** Slice 2, Conv 14, Add 23, Mul 9, Relu 7, Concat 1.
+- **Why first:** lamp-npu's `vip.rs` loads only models with one input ("the
+  model has N inputs: one frame is taken") of shape `[1, 3, H, W]` or
+  `[1, H, W, 3]`, so this one loads as it is.
+- **Checked:** eyes + tail against the full ONNX, 100 random inputs: 4e-7.
+
+**`3in`, the whole network**
+- **Inputs:**
+  - `left_eye_image`, `right_eye_image`: each through its own pass-through u8
+    planar node;
+  - `head_pose_angles` `[1, 3, 1, 1]`: float, no pre-process node, so ACUITY
+    picks its type.
+- **Output:** `gaze_vector [1, 3, 1, 1]`.
+- **What changed from the IR:** the IR's Reshape, Unsqueeze, StridedSlice and
+  Squeeze detour around the head angles is cut, so only Conv, Add, Mul, Relu
+  and Concat remain. The difference is 0.
+- **Before the lamp can use it:** `vip.rs` must take three inputs, and the eyes
+  must feed the head port in the type that `nbg_meta.json` names (SFace's
+  int16 without a node got float16).
+
+## The sets (`../make_gaze_adas_sets.py`, generated faces only)
+
+- **Faces:** the vision evals' `data/strangers-big`. s0001–s0330 calibrate;
+  s0341–s0410 are held out.
+- **Setting:** each face goes in a 1280×960 frame at two sizes (eyes about 80
+  and 55 px apart), with its light scaled 0.5–1.15.
+- **Reading:** `lampface.Face` reads each face (YuNet on the 320 picture, Face
+  Mesh V2, the Kabsch pose). `gaze_adas_common.py` cuts the eyes.
+- **Counts:**
+  - **calibration:** 659 faces (1 not read), 1,318 three-input samples. Each
+    face appears twice: with its own head angles, and with random ones (yaw
+    ±45°, pitch ±35°), so the head input's range covers a turned head;
+  - **held out:** 140 faces, 280 samples.
+- **Float references for the held-out samples:** `float_3in.tsv`,
+  `float_eyes.npy` and `float_eyes_head.npy`. `../compare_gaze_adas.py`
+  compares a simulation against them.
+- **Size:** about 144 MB. Generated faces only; no picture of a real person.
+
+## Proxy numbers (float, the Mac; MPIIFaceGaze only evaluates, nothing is fitted on it)
+
+These numbers come from the scratch `tools/eval_mpii.py`, `analyse_mpii.py`,
+`eval_probe.py` and `timing.py`.
+
+**(a) MPIIFaceGaze photos as the lamp frames them** (`frame_of`: 4:3 cut, scale
+1.0; lampface found every face)
+
+| Set | Balanced @ 15° | Best line (in-sample) | Median angle, look / away |
+|---|---:|---:|---:|
+| The run's 180 plan photos (90 look under 8°, 90 away from 22°) | 85.6% | 88.3% @ 15.3° | 9.2° / 21.1° |
+| list.tsv's 4,500 at scale 1.0: θ < 8° (1,158) vs ≥ 22° (1,072) | 87.9% | 88.1% @ 14.8° | 8.8° / 21.2° |
+
+- **Gaze error** against MPIIFaceGaze's labels: median 7.1°, mean 8.0°.
+  Intel's internal MAE is 6.95°.
+- **Per person** (θ < 8° vs ≥ 22°, @ 15°): 77–96%, median 90%.
+- **At θ < 10° vs ≥ 20°** (1,800 + 1,800): 82.8%.
+  - For context only: ETH-XGaze alone scored 83.1% (`../gaze/README.md`), with
+    a different cut and protocol.
+
+**(b) lamp-6baf's own frames** of the look-at-lamp probe (12 photos on a display,
+6 look, 6 away; looks mapped as `score_replay.py` maps them, the first 0.75 s
+left out; 33 + 33 looks)
+- **Per look, this frame, @ 15°:** looking 33/33, away 32/33, **98.5%**
+  balanced.
+- **Median of the last second:** 100%.
+- **Median angle:** looking 7.5°, away 24.8°.
+- **A small set.** Without the edge padding above, the same frames gave 84.8%.
+
+**(c) Time per face, float, Apple M1 Max CPU** (onnxruntime 1.19.2, one thread)
+- **The network:** 3.7 ms at best, 5.2 ms p50.
+- **The eye prep** (pose, two squares, turn, resize): 0.6 ms p50.
+- **Total:** 4.0 ms at best, 8.9 ms p50.
+- The machine was heavily loaded (load average about 160 on 10 cores), so take
+  the best and p10 (4.5 ms total) as the cost.
+
+**Crop sensitivity** (the list set, @ 15°)
+- **The square's scale:** 1.6 gives 89.0%, the demo's 1.8 gives 87.9%, 2.0
+  gives 84.8%. Not tuned: MPIIFaceGaze only evaluates.
+- **One bilinear warp** straight to 60×60, instead of the demo's cut, turn and
+  bicubic: 87.3%.
+- **No roll alignment:** 87.1%.
+
+## Run it
+
+**On the Mac**, from the repository's root:
+
+```sh
+python -I models/training/npu-yunet/gaze_adas_onnx.py gaze-estimation-adas-0002.xml gaze-estimation-adas-0002.bin <onnx dir>
+python -I models/training/npu-yunet/make_gaze_adas_sets.py <strangers-big> <vision evals models/> <dir with lampface.py> <onnx dir> <sets dir>
+```
+
+- The first command reads the FP32 IR, writes the three ONNX graphs and the
+  tail, and checks them.
+- The second writes `<sets dir>/{calib,heldout}`.
+
+**On the x86-64 host.** Copy `gaze_adas_eyes.onnx`, `gaze_adas_3in.onnx`,
+`gaze_adas_tail.npz` and the sets dir there. Then run, in the same work dir that
+`convert_yunet.sh` made:
+
+```sh
+models/training/npu-yunet/convert_gaze_adas.sh <work dir> <onnx dir> <sets dir>
+```
+
+- **Order:** `eyes` and then `3in`, each as `u8` and `i16`. To pick, set
+  `VARIANTS="eyes"` and `TYPES="u8"`.
+- **Stages:** each stage is skipped when its result already exists.
+  1. Import.
+  2. Quantise (`--algorithm normal`, all calibration samples).
+  3. Simulate the held-out samples in ACUITY. Each input dump is checked
+     against the file it was fed, which catches a port fed the wrong eye.
+  4. Compare with the float model (`<variant>_<type>_compare.txt`).
+  5. Export with `--pack-nbg-unify --optimize VIP9000NANODI_PID0X1000003B`.
+- **Results:** `<work dir>/work/run/gaze_adas/out/`
+  - `gaze_adas_eyes_60x120_{uint8,int16}.nb`
+  - `gaze_adas_3in_{uint8,int16}.nb`
+  - the `.nbg_meta.json` and `.quantize` files, `SHA256SUMS`, and the tail.
+- **Dry run:** on the Mac, against a stand-in for pegasus, the script's own
+  steps ran end to end (port order, dataset lines, dump parsing, compare).
+  ACUITY itself has not run on these graphs.
+
+## What is still to measure
+
+- **The conversion itself:**
+  - that ACUITY imports both graphs;
+  - the lids it gives the inputs (the script expects them to start with the
+    ONNX input names);
+  - for `3in`, that a multi-input TEXT line is read in port order (the
+    input-dump check stops the run otherwise);
+  - the head port's type;
+  - the quantised error against float, and how many held-out samples cross the
+    15° line. For uint8, the head angles and the fc1 inputs share one
+    concatenated tensor, so their ranges matter.
+- **The `.nb` on the lamp:** time (`vpm_run`), the error on the lamp's own
+  crops, and then `SHA256SUMS`, `SIZES` and `nbg_meta.json` for this folder.
+- **The eyes' side:**
+  - a Rust port of the eye squares and the tail;
+  - three-input support in `vip.rs`, if `3in` is wanted.
+- **Real people at the lamp:**
+  - every number above is a proxy: photos of the MPIIFaceGaze people, and 12 of
+    them on a display;
+  - glasses, low light and closed eyes. The demo runs an eye-state network and
+    skips closed eyes; this port does not.
+- **The eye square's scale:** Face Mesh's corners are not Intel's landmark
+  model's. 1.6 read better than 1.8 on MPIIFaceGaze, but that must be chosen
+  on data the product may use, not on MPIIFaceGaze.
