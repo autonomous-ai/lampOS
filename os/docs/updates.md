@@ -4720,7 +4720,7 @@ settings. Database presence, integrity, per-person receipts, tiers, face
 links and real product health must still pass. The retained backup, copy,
 commit and withdrawal checks still require byte equality.
 
-For 8474 (level 8, 42 static units) and 9980 (level 10, 43), also run
+For 8474 (level 8, 40 static units) and 9980 (level 10, 41), also run
 `preflight` before self-update. The guest derives missing units from the
 pinned inventories. It adds activation links only for new units enabled
 by the installer, rejects collisions and preserves prior enablement.

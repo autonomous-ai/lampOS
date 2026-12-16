@@ -296,7 +296,7 @@ pub fn additions(sequence: u64) -> Vec<&'static str> {
 
 #[test]
 fn only_the_pinned_gap_gets_new_activation_links() {
-    for (sequence, count) in [(8474, 18), (9980, 17), (17946, 1), (20631, 0)] {
+    for (sequence, count) in [(8474, 20), (9980, 19), (17946, 1), (20631, 0)] {
         let tmp = tempfile::tempdir().unwrap();
         let mut graph = pai_update::migration::catalog::graph(tmp.path(), 21436, &[], &[]).unwrap();
         let missing = additions(sequence);
