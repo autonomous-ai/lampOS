@@ -58,6 +58,9 @@ def main(n):
     start = time.monotonic()
     base = RELEASES + "21161/"
     candidate = RELEASES + str(n) + "/"
+    # Image destination for lamp-journal-keep. This is a mandatory
+    # ReadWritePaths mount of the unchanged product settings writer.
+    Path("/usr/local/libexec").mkdir(mode=0o755, exist_ok=True)
     installer = ROOT / "lamp-update"
     run("curl", "--proto", "=https", "--retry", "3", "-fsSL", base + "lamp-update", "-o", installer)
     if hashlib.sha256(installer.read_bytes()).hexdigest() != STABLE_SHA:
@@ -118,4 +121,4 @@ if __name__ == "__main__":
         main(int(sys.argv[1]))
     finally:
         if Path("/run/systemd/container").read_text().strip() == "systemd-nspawn":
-            subprocess.run(["journalctl", "-b", "-u", NPU, "-n", "40", "--no-pager"])
+            subprocess.run(["journalctl", "-b", "-u", NPU, "-u", "lamp-update-apply.service", "-n", "80", "--no-pager"])
