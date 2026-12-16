@@ -201,7 +201,7 @@ impl Job {
                 .save_state(&next)
                 .map_err(|_| "cannot save product state".to_owned())
         })?;
-        super::mounts::verify(true)?;
+        let updater = super::mounts::verify(true)?;
         let before = self.before.as_ref().ok_or("missing health baseline")?;
         starts::replay(
             root,
@@ -212,7 +212,7 @@ impl Job {
             manager,
         )?;
         health(
-            || host::health::verify(&self.baseline, &self.running, before, cut),
+            || host::health::verify(&self.baseline, &self.running, before, cut, updater),
             Duration::from_secs(120),
         )?;
         finish(records, KEPT)

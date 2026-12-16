@@ -37,7 +37,7 @@ fn writable(table: &str, path: &str) -> Option<bool> {
     best.map(|(_, w)| w)
 }
 
-pub(super) fn verify(forward: bool) -> Result<(), String> {
+pub(super) fn verify(forward: bool) -> Result<u32, String> {
     let id = pid()?;
     let proc = Path::new("/proc").join(id.to_string());
     let table =
@@ -59,7 +59,7 @@ pub(super) fn verify(forward: bool) -> Result<(), String> {
     {
         return Err("updater changed during mount check".into());
     }
-    Ok(())
+    Ok(id)
 }
 #[cfg(test)]
 mod tests {
