@@ -3303,7 +3303,10 @@ same hand's points from look to look, with no model of its own.
   upright) up by the face, swinging side to side. Each look gives the hand's
   lean (`hands::lean`: the wrist to the middle finger's root against up,
   in degrees); a turn is the lean swinging back by 7 degrees or more from
-  the furthest it leaned since the last turn (`WAVE_SWING_DEGREES`). A wave
+  the furthest it leaned since the last turn (`WAVE_SWING_DEGREES`; 11
+  degrees on a look under 0.2 s after the hand's last, as in a hand burst,
+  `WAVE_SWING_DEGREES_FAST`: twice the looks see a still hand's jitter turn
+  twice as often). A wave
   is two turns (one way, back, and back again, `WAVE_TURNS`), each within
   1 s of the one before (0.5 Hz or faster, `WAVE_HALF_US`) and both within
   2.5 s (`WAVE_WITHIN_US`), the hand open on three quarters of its looks
@@ -3320,6 +3323,26 @@ same hand's points from look to look, with no model of its own.
   forearm from the elbow or of the hand from the wrist both lean it, and on
   the desk video below the place's swings came as often from hands
   talking.
+- **The hand burst** (`hands_look::Burst`): a look whose near person shows
+  an open hand up by the face (`hands::open`, its centre under
+  `WAVE_DOWN` face widths below the face's middle) starts one: the looks
+  then come eight a second (`BURST_EVERY`, 125 ms) for at most 2 s
+  (`BURST_FOR`), and none starts again for 2 s after (`BURST_REST`). A look
+  with no near face ends it, so nothing of it runs with nobody near. At four
+  looks a second a wave of 2 to 4 Hz is half missed between looks: offline,
+  on Jester's held-out waves, the burst took the wave from 326 to 488 of
+  1,584 (20.6% to 30.8%), and the other gestures said as a wave from 75 to
+  101 of 11,190 (0.7% to 0.9%). On a seated-webcam set at 640 by 480 (the
+  "hi" and "bye" waves of arXiv 2408.08035, 1 s segments, a hand found in
+  92% of their frames against Jester's 46%), from 31 to 184 of 621 (5.0% to
+  29.6%), and none of its 2,259 other gestures (swipes, an open or closed
+  hand, thumbs) said as a wave either way; in its continuous videos, each
+  wave at its own length, from 132 to 149 of 585 (22.6% to 25.5%), its
+  other gestures from 2 to 6 of 2,235. On the 5.3 hours of the desk video a
+  burst would start 63 times an hour and run 3.1% of the time. Its cost is the
+  look's own, twice as often while it runs: face detection and the hands'
+  asks on the NPU, the decode and the rest on the CPU (the gestures kit's
+  A/B measures pai-eyes' and pai-npu's CPU with and without).
 - **`humans/hands/tracked`** (`pai_msgs::HandTrack`, the hand a computer's
   `look` at `hand` follows, control.md): one a look while a hand is wanted
   and one is seen, the hand with the widest palm: its palm's centre (the
@@ -3342,7 +3365,7 @@ same hand's points from look to look, with no model of its own.
   hands: N of M looks searched, P palms, H hands; gestures said: ...; NPU
   failures: ... (an op's refusals, failures, open breaker and `out of
   time`); CPU a searching look p50 ... ms, p95 ... ms; NPU asks p50 ...
-  ms`.
+  ms; hand bursts B (L looks in them)`.
 - **Measured offline** (`lamp-vision-evals/data/gestures-baseline-20261215`,
   the same models in float on the Mac and `tools/gestures/lamp_rules.py`,
   this judging in Python, its numbers set on HaGRID's dev split and half the

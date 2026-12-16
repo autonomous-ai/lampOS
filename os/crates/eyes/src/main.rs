@@ -2706,8 +2706,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             continue;
         }
         // Four looks a second with a face, or while a computer wants a hand
-        // followed (pai-control lets a hand go after a second unheard).
-        let every = if face_at.is_some_and(|at| at.elapsed() < FOLLOW_FOR)
+        // followed (pai-control lets a hand go after a second unheard);
+        // eight during a hand burst (a near person's open hand up by the
+        // face, at most 2 s: `hands_look::Burst`), so a wave's swing is seen.
+        let every = if hands_look.as_mut().is_some_and(|hands| hands.burst_on()) {
+            pai_eyes::hands_look::BURST_EVERY
+        } else if face_at.is_some_and(|at| at.elapsed() < FOLLOW_FOR)
             || hands_look.as_ref().is_some_and(|hands| hands.wants_hand())
         {
             LOOK_EVERY

@@ -397,3 +397,67 @@ fn a_lamp_npu_that_never_answers_holds_a_look_for_one_wait_in_all() {
     assert!(took < wait + wait / 2, "{took:?}");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_burst_begins_on_an_open_hand_by_a_near_face_lasts_two_seconds_then_rests() {
+    let start = Instant::now();
+    let at = |ms: u64| start + Duration::from_millis(ms);
+    let mut burst = Burst::default();
+    // No open hand up by the face: none.
+    assert!(!burst.looked(at(0), true, false));
+    assert!(!burst.on(at(0)));
+    // One: on from that look for BURST_FOR, whatever the next looks see.
+    assert!(burst.looked(at(250), true, true));
+    assert!(burst.on(at(250)));
+    assert!(
+        !burst.looked(at(375), true, true),
+        "one burst, not a new one"
+    );
+    assert!(burst.on(at(250 + 1_999)));
+    assert!(!burst.on(at(250 + 2_000)));
+    // Then a rest of BURST_REST: an open hand starts none.
+    assert!(!burst.looked(at(2_300), true, true));
+    assert!(!burst.on(at(2_300)));
+    assert!(!burst.looked(at(2_250 + 1_999), true, true));
+    // After it, the next one.
+    assert!(burst.looked(at(2_250 + 2_000), true, true));
+    assert!(burst.on(at(2_250 + 2_000)));
+}
+
+#[test]
+fn a_look_with_nobody_near_ends_a_burst_and_starts_none() {
+    let start = Instant::now();
+    let at = |ms: u64| start + Duration::from_millis(ms);
+    let mut burst = Burst::default();
+    assert!(!burst.looked(at(0), false, true), "no near face, no burst");
+    assert!(burst.looked(at(250), true, true));
+    assert!(!burst.looked(at(375), false, false));
+    assert!(!burst.on(at(500)), "ended by the look with nobody near");
+    // And rested from then.
+    assert!(!burst.looked(at(500), true, true));
+    assert!(burst.looked(at(375 + BURST_REST.as_millis() as u64), true, true));
+}
+
+#[test]
+fn a_near_open_hand_up_by_the_face_starts_a_burst_and_the_minute_line_counts_it() {
+    let folder = std::env::temp_dir().join(format!("hands-burst-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let (socket, _asks) = stand_in(&folder);
+    let mut look = HandsLook::on_socket(socket, Duration::from_secs(5));
+    let frame = grey_frame();
+    // Nobody near: no burst.
+    look.look(Some(&frame), &[], None, 0.25, 0);
+    assert!(!look.burst_on());
+    // The stand-in's open palm beside a near face: a burst, on at once.
+    let faces = [near_face()];
+    look.look(Some(&frame), &faces, Some(0), 0.25, 250_000);
+    assert!(look.burst_on());
+    look.look(Some(&frame), &faces, Some(0), 0.25, 375_000);
+    // The face gone: the burst ends.
+    look.look(Some(&frame), &[], None, 0.25, 500_000);
+    assert!(!look.burst_on());
+    let line = look.report(Instant::now() + REPORT_EVERY).unwrap();
+    assert!(line.contains("hand bursts 1 (2 looks in them)"), "{line}");
+    let _ = std::fs::remove_dir_all(&folder);
+}

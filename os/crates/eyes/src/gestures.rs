@@ -92,6 +92,14 @@ pub const SAME_HAND_PALMS: f32 = 2.5;
 /// jitter and hands talking turned too often on the desk video; larger,
 /// Jester's waves were missed.
 pub const WAVE_SWING_DEGREES: f32 = 7.0;
+/// A wave's turn on a look that comes under [`WAVE_FAST_US`] after the
+/// hand's last (a hand burst's eight a second, `hands_look::Burst`): a
+/// larger swing, as twice the looks see a still hand's jitter turn twice as
+/// often. On Jester's dev clips with bursts: 7 degrees said a wave on 1.4%
+/// of the other gestures, 11 on 0.7%, against 0.4% with no burst.
+pub const WAVE_SWING_DEGREES_FAST: f32 = 11.0;
+/// See [`WAVE_SWING_DEGREES_FAST`].
+pub const WAVE_FAST_US: u64 = 200_000;
 /// A wave is this many turns: one way, back, and back again.
 pub const WAVE_TURNS: usize = 2;
 /// A turn of a wave comes at most this long after the one before (a swing
@@ -245,18 +253,17 @@ struct Swing {
 }
 
 impl Swing {
-    /// Whether the lean `lean` turned the swing: moved back
-    /// [`WAVE_SWING_DEGREES`] or more from the furthest since the last
-    /// turn.
-    fn turned(&mut self, lean: f32) -> bool {
+    /// Whether the lean `lean` turned the swing: moved back `swing` degrees
+    /// or more from the furthest since the last turn.
+    fn turned(&mut self, lean: f32, swing: f32) -> bool {
         match self.way {
             0 => {
                 let least = self.least.map_or(lean, |least| least.min(lean));
                 let most = self.most.map_or(lean, |most| most.max(lean));
                 (self.least, self.most) = (Some(least), Some(most));
-                if most - lean >= WAVE_SWING_DEGREES {
+                if most - lean >= swing {
                     (self.way, self.least) = (-1, Some(lean));
-                } else if lean - least >= WAVE_SWING_DEGREES {
+                } else if lean - least >= swing {
                     (self.way, self.most) = (1, Some(lean));
                 }
                 false
@@ -266,7 +273,7 @@ impl Swing {
                 if lean > most {
                     self.most = Some(lean);
                     false
-                } else if most - lean >= WAVE_SWING_DEGREES {
+                } else if most - lean >= swing {
                     (self.way, self.least) = (-1, Some(lean));
                     true
                 } else {
@@ -278,7 +285,7 @@ impl Swing {
                 if lean < least {
                     self.least = Some(lean);
                     false
-                } else if lean - least >= WAVE_SWING_DEGREES {
+                } else if lean - least >= swing {
                     (self.way, self.most) = (1, Some(lean));
                     true
                 } else {
@@ -292,11 +299,20 @@ impl Swing {
     /// up by the face. Whether this look completes a wave: only a look
     /// that turns does.
     fn look(&mut self, now_us: u64, lean: f32, open: bool, up: bool) -> bool {
+        let fast = self
+            .looks
+            .last()
+            .is_some_and(|(at, _, _)| now_us.saturating_sub(*at) < WAVE_FAST_US);
+        let swing = if fast {
+            WAVE_SWING_DEGREES_FAST
+        } else {
+            WAVE_SWING_DEGREES
+        };
         self.looks.push((now_us, open, up));
         self.looks
             .retain(|(at, _, _)| now_us.saturating_sub(*at) <= WAVE_WITHIN_US);
         // A lean that is not a number turns nothing.
-        let turned = lean.is_finite() && self.turned(lean);
+        let turned = lean.is_finite() && self.turned(lean, swing);
         if turned {
             if self
                 .turns

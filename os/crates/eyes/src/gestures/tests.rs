@@ -497,3 +497,30 @@ fn an_upright_open_palm_waving_beside_the_head_is_a_wave_not_also_a_raised_hand(
         [Kind::Wave]
     );
 }
+
+#[test]
+fn looks_under_wave_fast_us_apart_need_the_larger_swing() {
+    const BURST: u64 = 125_000;
+    const _: () = assert!(BURST < WAVE_FAST_US && LOOK >= WAVE_FAST_US);
+    let burst = BURST;
+    let swing_at = |every: u64, half: f32| {
+        let mut gestures = Gestures::default();
+        (0..12u64)
+            .flat_map(|n| {
+                let lean = if n % 2 == 0 { -half } else { half };
+                gestures.look(
+                    n * every,
+                    &[leaning(0.62, 0.35, lean)],
+                    Some(face()),
+                    ASPECT,
+                )
+            })
+            .count()
+    };
+    // Between the two swings: a wave at four looks a second, none at eight.
+    let between = (WAVE_SWING_DEGREES + WAVE_SWING_DEGREES_FAST) / 4.0;
+    assert_eq!(swing_at(LOOK, between), 1);
+    assert_eq!(swing_at(burst, between), 0);
+    // Over the larger: a wave at eight too.
+    assert_eq!(swing_at(burst, WAVE_SWING_DEGREES_FAST / 2.0 + 0.5), 1);
+}
