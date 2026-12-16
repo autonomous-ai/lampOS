@@ -309,3 +309,7 @@ mod tests {
         assert!(journal_path(&root).exists());
     }
 }
+
+#[cfg(test)]
+#[path = "people_reset.rs"]
+mod people_reset;
