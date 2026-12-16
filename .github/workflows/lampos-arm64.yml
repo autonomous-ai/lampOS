@@ -15,6 +15,8 @@ jobs:
       labels: [self-hosted, linux, arm64, studio-proof-10925]
     timeout-minutes: 60
     steps:
+      - name: confirm the disposable guest has a local container engine
+        run: docker --host unix:///var/run/docker.sock info >/dev/null
       - name: system packages
         # A fresh runner's unattended-upgrades can hold dpkg's lock as the job
         # starts (the Studio VM, run 40799231439, 29 Oct): apt waits up to 5 min.
@@ -56,12 +58,12 @@ jobs:
           # A pull request's merge commit and its first parent (lamp-voice), for the crates it changes.
           fetch-depth: 2
           persist-credentials: false
-          ref: 39052befca353319060099597853e49fc60325fa
+          ref: 2228c31e19b8d72740df4289104d85075d4286cc
       - name: check the exact hosted merge tree
         run: |
-          test "$(git rev-parse 'HEAD^{tree}')" = 643ae3f7222f7d6c69f17d729c1f4a27c88f1d9b
+          test "$(git rev-parse 'HEAD^{tree}')" = 46f02ef3a0b8a82235ade734594d36cc4f35f535
           test "$(uname -m)" = aarch64
-          test ! -e lampOS/target
+          test ! -e os/target
       - name: publication failure tests (offline, no signing secret)
         run: python3 -I .github/scripts/lampos-publish-test.py
       - name: check the stable notes' developers part offline
@@ -83,17 +85,17 @@ jobs:
       - name: unchanged source files get the cached build's times back
         run: python3 -I .github/scripts/lampos-source-times.py
       - name: build (release, the lamps' binaries)
-        working-directory: lampOS
+        working-directory: os
         # Keep Cargo's current-target records outside the restored target cache.
         run: cargo build --locked --release --workspace --bins --examples --message-format=json-render-diagnostics > arm64-build.jsonl
       - name: lamp-tasks static, no ELF interpreter (its byte copy is the skill-start launcher, #7133)
-        working-directory: lampOS
+        working-directory: os
         run: bash deploy/build-lamp-tasks-static.sh target/release
       - name: every built lamp-* binary is classified for the lamp-os package
-        working-directory: lampOS
+        working-directory: os
         run: bash tools/package-binaries-test.sh && bash tools/package-binaries.sh deploy/package-binaries.json target/release
       - name: build the two selected artifact examples without filename collisions
-        working-directory: lampOS
+        working-directory: os
         # Both controls and expression have replay_cost. Export expression's
         # planner tool from a separate target directory; the workspace gate
         # above still builds every example from both packages.
@@ -103,20 +105,20 @@ jobs:
           cargo build --locked --release -p lamp-expression --example replay_cost \
             --target-dir target/lampos-artifact-examples --message-format=json-render-diagnostics > arm64-expression-example.jsonl
       - name: publication CLI rehearsal (local test key and simulated GitHub only)
-        run: python3 -I .github/scripts/lampos-publish-cli-test.py --updater lampOS/target/release/lamp-update
+        run: python3 -I .github/scripts/lampos-publish-cli-test.py --updater os/target/release/lamp-update
       - name: doc tests and the own-harness tests (nextest runs neither)
-        working-directory: lampOS
+        working-directory: os
         run: |
           cargo test --locked --release --workspace --doc -- --test-threads=1
           cargo test --locked --release -p lamp-ipc --test relay_signals
           cargo test --locked --release -p lamp-turn-end-wire --test process
       - name: export only current Cargo targets and their SHA-256
         run: >-
-          python3 -B -I .github/scripts/lampos-publish-artifact.py --workspace lampOS
-          --build-log lampOS/arm64-build.jsonl
-          --build-log lampOS/arm64-schedule-example.jsonl
-          --build-log lampOS/arm64-expression-example.jsonl
-          --out lampOS/arm64-out
+          python3 -B -I .github/scripts/lampos-publish-artifact.py --workspace os
+          --build-log os/arm64-build.jsonl
+          --build-log os/arm64-schedule-example.jsonl
+          --build-log os/arm64-expression-example.jsonl
+          --out os/arm64-out
       # Exercise the exact release export before a train can lend it to a push.
       # Shared startup code can live anywhere in the workspace.
       - name: unit start smoke (product services under systemd)
@@ -124,19 +126,19 @@ jobs:
         continue-on-error: true
         timeout-minutes: 8
         run: |
-          python3 -B lampOS/tools/unit-smoke/test_smoke.py
+          python3 -B os/tools/unit-smoke/test_smoke.py
           sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends systemd-container
-          bash lampOS/tools/unit-smoke/run.sh lampOS/arm64-out
+          bash os/tools/unit-smoke/run.sh os/arm64-out
       - name: report product unit startup before artifact upload
         env:
           SMOKE_OUTCOME: ${{ steps.unit_smoke.outcome }}
           # Record the first confirmed train pass here in UTC, then enforce after seven days.
           FIRST_GREEN_TRAIN_UTC: ''
-        run: python3 -I lampOS/tools/unit-smoke/report.py
+        run: python3 -I os/tools/unit-smoke/report.py
       # The tree built and tested here (a pull request's: its merge's), which publish
       # checks against the commit it publishes (#6556). Not in SHA256SUMS: not a binary.
       - name: record the tested tree
-        run: git rev-parse 'HEAD^{tree}' > lampOS/arm64-out/TREE
+        run: git rev-parse 'HEAD^{tree}' > os/arm64-out/TREE
       - name: require the guest smoke verdict for this proof
         if: steps.unit_smoke.outcome != 'success'
         run: exit 1
