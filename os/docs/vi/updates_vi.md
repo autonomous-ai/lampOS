@@ -155,6 +155,10 @@ Cả hai dùng dấu `/var/lib/pai-setup/done`. Khi đặt lại, hệ thống d
 trình cập nhật kiểm tra cả hai nhật ký, mỗi nhật ký chỉ dùng dấu hoàn tất
 trong chính thư mục chứa nó.
 
+Trình ghi chọn một bộ đường dẫn theo tên chương trình và dịch vụ đã ký.
+Bản ghi hoàn tác lưu lựa chọn đó. Bản ghi cũ dùng đường dẫn ban đầu.
+Liên kết và bản sao khôi phục mô hình dùng kho cùng thư mục gốc với mô hình.
+
 Sau khi dừng các tiến trình ghi và xóa dấu hoàn tất, cả lần đặt lại ban đầu
 và lần tiếp tục đều giữ nhật ký và chờ
 `/opt/lampOS/update/current/lamp-update retire-rename`. Trước khi xóa dữ liệu

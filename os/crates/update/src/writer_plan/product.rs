@@ -129,10 +129,11 @@ impl OriginalProductBefore {
                 && ordered_paths.len() <= manifest::MOST_SETTINGS,
         )?;
         // Validate the ENTIRE request before allocating or copying any path.
+        let renamed = manifest::captured_layout(ordered_paths.iter().copied()).ok_or(Refused)?;
         for (i, path) in ordered_paths.iter().enumerate() {
             require(
                 path.len() <= 511
-                    && manifest::is_setting_path(path)
+                    && manifest::setting_path(path, renamed)
                     && path
                         .strip_prefix('/')
                         .is_some_and(|rest| rest.split('/').count() <= MOST_COMPONENTS)

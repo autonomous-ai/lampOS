@@ -100,9 +100,12 @@ pub fn after(paths: &[String]) -> Vec<(Vec<String>, bool)> {
             false,
         ));
     }
-    if has(&|path| path == format!("{UNITS}{SPEAKER_UNIT}")) {
+    for speaker in [SPEAKER_UNIT, "lamp-cmedia-speaker.service"] {
+        if !has(&|path| path == format!("{UNITS}{speaker}")) {
+            continue;
+        }
         commands.push((
-            vec!["systemctl".into(), "start".into(), SPEAKER_UNIT.into()],
+            vec!["systemctl".into(), "start".into(), speaker.into()],
             true,
         ));
     }
