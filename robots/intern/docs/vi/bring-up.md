@@ -1,47 +1,32 @@
-# Cài đặt và kiểm tra Intern trên Raspberry Pi 5
+# Thiết lập Intern 2 trên Orange Pi 4 Pro
 
 [English](../bring-up.md) · [Cấu hình](../../robot.toml) · [An toàn](../../SAFETY.md)
 
-Intern có hình kim tự tháp màu đen, các mặt có hoa văn và phần chóp mờ
-phát sáng màu xanh lam trong [ảnh sản phẩm](../../images/intern.webp).
-Hướng dẫn này chưa được thử trên máy thật.
+[Intern 2](https://www.autonomous.ai/intern) là kim tự tháp có chóp phát sáng,
+hai micrô và loa 5 W. Đây là kế hoạch thử nghiệm, chưa chạy trên máy thật.
 
 ## Phần còn thiếu đầu tiên — đèn ở chóp
 
-[Trình điều khiển v1](https://github.com/autonomous-ai/physical-ai/blob/40fce18/hal/drivers/rgb/rgb_service.py)
-trên [Pi 5](https://github.com/autonomous-ai/physical-ai/blob/40fce18/hal/test/test_board.py)
-dùng `/dev/spidev0.0` (SPI0 MOSI, GPIO 10) cho đèn WS2812.
-[Cấu hình Intern v1](https://github.com/autonomous-ai/physical-ai/blob/40fce18/robots/intern-v2/presets.json)
-đặt 16 điểm sáng. Trong v2, tiến trình điều khiển đèn của Voice mở cố định
-[`/dev/spidev3.0`](../../../../os/crates/ring/src/linux.rs) và
-[bộ mã hóa](../../../../os/crates/ring/src/lib.rs) tạo khung 32 điểm sáng.
+[Bảng mạch v1](https://github.com/autonomous-ai/physical-ai/blob/40fce18/hal/board/boards.json)
+đặt đèn WS2812 của `orangepi_sun60` trên `/dev/spidev3.0`. [Voice](../../../../os/crates/ring/src/linux.rs)
+mở đúng thiết bị đó. Tuy nhiên [cấu hình Intern v1](https://github.com/autonomous-ai/physical-ai/blob/40fce18/robots/intern-v2/presets.json)
+đặt 16 điểm sáng, còn [Lamp](../../../lamp/presets.json) và [bộ mã hóa v2](../../../../os/crates/ring/src/lib.rs)
+dùng 32. Trước khi khai báo `[light]`, cần cho bộ mã hóa dùng `light.pixels`
+kể cả khi tắt đèn, giữ mặc định của Lamp và kiểm tra dây nối, số đèn, độ sáng
+cùng khả năng tắt hẳn khi dừng. Nếu xác nhận đúng, dùng `pixels = 16` và
+`spi = "/dev/spidev3.0"`. Chưa bật `lamp-expression`.
 
-Chỉ thêm `[light]` vào `robot.toml` chưa đủ. Cần truyền `light.spi` đến mọi
-nơi mở thiết bị và dùng `light.pixels` để xác định độ dài khung, kể cả khung
-tắt đèn. Giữ mặc định của Lamp. Trên Pi 5, kiểm tra dây nối, quyền truy cập
-SPI0 của dịch vụ, số điểm sáng thực tế, giới hạn độ sáng và việc tắt đèn
-khi dừng. Sau khi xác nhận, mới khai báo `[light]` với
-`spi = "/dev/spidev0.0"` và `pixels = 16`. Hiện bỏ cả đèn và `lamp-expression`.
+## Dùng chung phần nào với Lamp?
 
-## Kiểm tra camera trên từng máy
-
-Cấu hình này chỉ giả định có CSI trên Intern dùng Pi 5 có micrô, loa và
-camera nối qua CSI. Chưa xác định được lô máy nào có camera này.
-[README của intern-v2 trên nhánh v1](https://github.com/autonomous-ai/physical-ai/tree/40fce18/robots/intern-v2)
-nhắc đến thị giác nhưng ROBOT.md ghi máy không có camera.
-[Tùy chọn `PI5_NO_AUDIO=1`](https://github.com/autonomous-ai/physical-ai/blob/40fce18/scripts/imager/build-pi5-intern-v2.md)
-chỉ nói về âm thanh.
-
-Khi được phép, kiểm tra trước khi cài mà không chụp ảnh.
-
-1. Chạy `/usr/bin/rpicam-vid --list-cameras`. Chỉ giữ `driver = "rpicam"`
-   nếu danh sách có cảm biến CSI tương ứng.
-2. Kiểm tra camera USB bằng `v4l2-ctl --list-devices` và `lsusb`. Đối chiếu
-   thiết bị thu hình với mã hãng và sản phẩm. Chỉ có `/dev/video0` chưa đủ.
-   Với USB, thay dòng driver bằng `usb = "vvvv:pppp"` dùng mã thực tế.
-3. Nếu không tìm thấy camera, kiểm tra công cụ, trình điều khiển và phần cứng.
-   Trên máy không có camera, bỏ toàn bộ bảng `[eyes]` trong bản cấu hình cài đặt.
-   Nếu chưa rõ, dừng trước khi cài.
+Hai máy cùng họ Orange Pi 4 Pro. Có thể tham khảo [quy trình tạo ảnh đĩa](../../../lamp/imager/README.md)
+với ảnh nền `golden-opi-dev.img.xz`, ALSA, systemd, SPI3 và bản phát hành arm64
+đã ký. [Trình tạo ảnh Lamp](../../../lamp/imager/build-orangepi-v2.sh) bật cả
+`spi3-cs0-cs1-spidev` lẫn `i2c0`, lấy tệp từ rootfs và các bản ghi đè của Lamp
+theo [danh sách](../../../../os/deploy/image/shipped.json), rồi chạy
+`lamp-update install --setup on` không kèm `--robot`. Trên máy mới, [trình cài](../../../../os/crates/update/src/install/profile.rs)
+sẽ chọn Lamp. **Không ghi ảnh Lamp nguyên bản lên Intern.** Cần kiểm tra ảnh
+nền trên Intern, chọn riêng cấu hình âm thanh và chân GPIO, rồi truyền
+`robots/intern/robot.toml` cùng tệp ROBOT.md cạnh nó khi cài.
 
 ## Các thành phần
 
@@ -50,9 +35,12 @@ Khi được phép, kiểm tra trước khi cài mà không chụp ảnh.
 | Tin nhắn và tác vụ | [lamp-tasks](../../../../os/crates/tasks/src/main.rs) đọc lựa chọn ưu tiên OpenClaw. Cần thiết lập riêng OpenClaw và cổng kết nối. Cấu hình này chưa kết nối tài khoản Telegram, Slack hay Discord. |
 | Micrô và loa | `lamp-voice` xử lý hội thoại và phát âm thanh. Cần cấu hình ALSA và nhà cung cấp dịch vụ thoại. |
 | Âm thanh trong phòng | [lamp-ears](../../../../os/crates/ears/src/main.rs) báo mức âm và tiếng động đột ngột. Trên máy không có công tắc trượt, cần xin phép riêng để phân loại âm thanh. Không có mục cảm biến chung. |
-| Camera | [lamp-eyes](../../../../os/crates/eyes/src/main.rs) chạy `rpicam-vid` cho CSI khi Voice cấp phép. |
-| Nút bấm và tắt micrô | v1 ghi chip GPIO 0, chân 17. Chưa xác minh sơ đồ chân Intern cho `lamp-controls`. Bỏ phần điều khiển vật lý. Vẫn cần dịch vụ phát trạng thái quyền riêng tư. |
-| Phần cứng khác | Máy không chuyển động và không có màn hình. Bỏ `lamp-body`. Chưa xác nhận có cảm biến không khí cho `lamp-air`. Các chức năng nhạc, Bluetooth và Buddy của v1 không có mục khai báo tương ứng ở đây. |
+| Camera | Trang sản phẩm và bảng mạch không xác định camera. ROBOT.md của v1 ghi không có camera. Các hiệu ứng v1 chứa cả trường camera và servo. Không thể suy ra phần cứng từ hiệu ứng. Bỏ `[eyes]` và `lamp-eyes`. |
+| Nút và quyền riêng tư | [Nút Intern v1](https://github.com/autonomous-ai/physical-ai/blob/40fce18/robots/intern-v2/gpio_button.json) dùng chip 1, chân 9. [Lamp](../../../lamp/gpio_button.json) dùng chip 0, chân 99 và 100. Trên Lamp, chip 1 chân 9 là [công tắc riêng tư](../../../lamp/privacy_button.json). Chưa rõ chức năng trên Intern 2 nên bỏ `[controls]`. |
+| Thành phần khác | Không có chuyển động hay màn hình. Chưa xác nhận cảm biến không khí I2C0. Bỏ `lamp-body` và `lamp-air`. |
+
+Cần kiểm tra riêng iMessage, bảng điều khiển web và tác nhân theo từng phiên bản.
+Nếu chủ máy dùng Hermes, kiểm kê cả `/root/.hermes/memories/` khi chuyển dữ liệu.
 
 ## Bảo toàn dữ liệu trước khi cài
 
@@ -82,16 +70,15 @@ Khi được phép, kiểm tra trước khi cài mà không chụp ảnh.
 
 ## Chuẩn bị và cài đặt
 
-Dùng Raspberry Pi OS Lite Trixie arm64 mới, có systemd, công cụ ALSA, tar,
-zstd và đủ chỗ cho bản phát hành cùng các mô hình. Từ bản mã nguồn tin cậy,
-kiểm tra `dpkg --print-architecture`, `arecord -l` và `aplay -l`. Đối chiếu cấu
-hình với kết quả kiểm tra camera ở trên. Dừng nếu thiếu phần cứng âm thanh
-hoặc cấu hình chưa khớp. Voice là thành phần bắt buộc.
+Dùng thẻ riêng với Debian arm64 tương thích Orange Pi 4 Pro, systemd,
+công cụ ALSA, tar, zstd và đủ chỗ cho bản phát hành cùng mô hình. Kiểm tra
+`/proc/device-tree/model`, `dpkg --print-architecture`, `arecord -l` và
+`aplay -l`. Dừng nếu thiếu phần cứng âm thanh. Voice là bắt buộc.
 
 Chỉ tham khảo quy trình cập nhật có chữ ký trong [trình cài Reachy](../../../reachy-mini/install.sh).
 Dịch vụ nền và cơ chế bàn giao thiết bị đa phương tiện dành riêng cho Reachy.
 Dùng trình cập nhật arm64 tin cậy có `--robot`, kênh phát hành tương ứng đã ký
-với các dịch vụ đọc dấu thành phần và hỗ trợ rpicam, cùng khóa công khai nhận
+với các dịch vụ đọc dấu thành phần, cùng khóa công khai nhận
 qua nguồn độc lập. Khi cài lại, dừng `lampos.target` trước và đối chiếu khóa
 cùng danh tính máy đã cài. Ví dụ dưới đây dùng hệ thống mới và bộ cài đã gắn.
 
@@ -106,36 +93,45 @@ cmp robots/intern/ROBOT.md /etc/lampOS/ROBOT.md
 ls -l /etc/lampOS/parts/
 ```
 
-Chỉ được có ba tệp rỗng `ears`, `eyes` và `voice`. Máy không có camera phải
-thiếu tệp `eyes`. Bỏ qua kiểm tra dịch vụ Eyes và camera bên dưới trên máy đó.
+Chỉ được có hai tệp rỗng `ears` và `voice`. **Giữ nhóm dịch vụ ở trạng thái
+dừng** đến khi có các cấu hình sau. Thư mục này chưa có trình cài riêng.
 
-**Chưa khởi động nhóm dịch vụ**
-cho đến khi cấu hình máy xong. Thư mục này không kèm trình cài hay tệp ghi đè
-cấu hình dịch vụ.
-
-- Ánh xạ `device_micro1` và `device_micro2` vào nguồn thu dùng chung,
-  `device_speaker` vào đầu phát. Điều chỉnh [mẫu ALSA](../../../reachy-mini/reachy/asound.conf)
-  theo thiết bị và định dạng đã đo. Bỏ lệnh chỉnh âm lượng của Lamp trước khi Ears chạy.
+- Đối chiếu [ALSA của Lamp](../../../lamp/rootfs/etc/asound.conf) với thiết bị thực.
+  Ánh xạ `device_micro1` cho Ears, `device_micro2` cho Voice và `device_speaker`
+  cho loa. Kiểm tra thu đồng thời và bỏ lệnh chỉnh âm lượng C-Media nếu khác máy.
 - Nếu không có công tắc trượt, điều chỉnh [dịch vụ phát trạng thái không dùng chân GPIO](../../../reachy-mini/reachy/lampos-reachy-privacy.service)
   và [các phụ thuộc](../../../../os/deploy/robots/reachy-mini/privacy.conf) cho Intern.
   Bỏ đường dẫn và điều kiện riêng của Reachy. Đặt `LAMP_PRIVACY_CONTROLS=no-slide`
   cho dịch vụ này, Voice và Ears. Giữ trạng thái tắt micrô qua các lần khởi động.
   Voice cần `controls/state` còn hiệu lực và Ears cần quyền còn hạn do Voice cấp.
-- Không chạy các dịch vụ đặt lại USB và NPU của Lamp. Bỏ biến `LAMP_EYES_NPU`
-  cho Eyes và kiểm tra các đầu ra riêng của Lamp đều tắt. Thiết lập riêng chủ máy,
-  mạng, nhà cung cấp dịch vụ thoại và tác nhân. Không tự tạo tệp báo thiết lập xong.
+- Kiểm tra [dịch vụ Voice](../../../../os/deploy/product/lamp-voice.service).
+  Bỏ `--ring-channel-ceiling 30` trong cấu hình riêng của Intern và chặn mọi
+  thao tác ghi SPI chưa kiểm chứng. Không thể chỉ dựa vào việc thiếu dấu light.
+  Thiết lập chủ máy, mạng, dịch vụ thoại và tác nhân. Không tự tạo dấu hoàn tất.
 
 ## Kiểm tra sau khi thiết lập
 
 ```sh
 sudo systemctl daemon-reload
 sudo test -f /var/lib/lampos-setup/done && sudo systemctl start lampos.target
-sudo systemctl status lampos.target lamp-voice lamp-ears lamp-eyes lamp-tasks
+sudo systemctl status lampos.target lamp-voice lamp-ears lamp-tasks
 sudo /opt/lampOS/selftest/current/lamp-selftest --check-parts --bus-root /run/lampos-bus
 ```
 
-Khi được phép, thử nhắn tin mà loa vẫn im lặng, nghe một câu trả lời bằng giọng
-nói, kiểm tra một sự kiện âm thanh và hình ảnh hiện tại. Xác nhận micrô vẫn tắt
-sau khi khởi động lại dịch vụ, máy ngừng thu khi mất trạng thái quyền riêng tư
-và camera đóng khi bị thu hồi quyền. Nếu có lỗi, chạy `sudo systemctl stop lampos.target`
-và kiểm tra tại chỗ. Phép kiểm tra thụ động không xác nhận được các tương tác này.
+Khi được phép, thử nhắn tin mà loa vẫn im lặng, trả lời bằng giọng nói và
+phát hiện âm thanh. Kiểm tra micrô vẫn tắt sau khi khởi động lại dịch vụ,
+máy ngừng thu khi mất trạng thái quyền riêng tư và `systemctl is-active lamp-eyes`
+báo dịch vụ không hoạt động. Nếu lỗi, chạy `sudo systemctl stop lampos.target`.
+
+## Biến thể cũ — Raspberry Pi 5
+
+Theo [hướng dẫn v1](https://github.com/autonomous-ai/physical-ai/blob/40fce18/scripts/imager/build-pi5-intern-v2.md),
+dùng Raspberry Pi OS Lite Trixie arm64 trên thẻ riêng. Máy đời đầu có
+`PI5_NO_AUDIO=1` thiếu micrô và loa nên không dùng được cấu hình này.
+Với máy có âm thanh, làm theo quy trình cài bản đã ký ở trên sau khi kiểm tra
+ALSA và quyền riêng tư. Nút v1 dùng chip 0 chân 17. Đèn dùng `/dev/spidev0.0`
+thay vì SPI3. Cần truyền `light.spi` đến mọi nơi mở thiết bị bên cạnh việc sửa
+độ dài khung. Không giả định có camera. Khi được phép, dùng
+`/usr/bin/rpicam-vid --list-cameras` cho CSI hoặc `v4l2-ctl --list-devices`
+và `lsusb` cho USB. Kiểm tra trình điều khiển và phần cứng nếu kết quả trống.
+Giữ Eyes tắt trong cấu hình này.
