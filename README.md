@@ -29,6 +29,8 @@ People are starting to call this agentic robotics. PhysicalAI makes it simple, a
 <details open>
 <summary><b>CLI</b></summary>
 
+Install the CLI:
+
 ```sh
 curl -LsSf https://autonomous.ai/pai | sh
 ```
@@ -54,6 +56,8 @@ pai slow "Plan my evening"     # its agent takes the task
 <details>
 <summary><b>Python</b></summary>
 
+Install the Python SDK:
+
 ```sh
 pip install physical-ai-sdk    # in a virtual environment
 ```
@@ -72,6 +76,8 @@ robot.gesture("nod")
 
 <details>
 <summary><b>JavaScript</b></summary>
+
+Install the JavaScript SDK:
 
 ```sh
 npm install @autonomous-ai/physical-ai@0.1.113-rc.3
