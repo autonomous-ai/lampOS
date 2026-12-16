@@ -15,6 +15,8 @@ class RenameRecords(unittest.TestCase):
         self.assertEqual(sum("/pr2948-before/" in p for p in frozen), 6)
         for path in (
             "os/crates/update/tests/fixtures/reset-plan-4de8ebe1c.json",
+            "os/crates/update/src/tap_install/claude-21365.sh",
+            "os/crates/update/src/tap_install/codex-21365.sh",
             "os/crates/body/tests/fixtures/stores/lamp-env-06c1-by-hand-2026-10-16",
             "os/crates/agent-gateway/tests/fixtures/claude-2.1.293/failed.jsonl",
             "os/tools/guide-parity/real/py07.json",
