@@ -5,7 +5,7 @@ Trang này tóm tắt [harness-developer-quick-start.md](../../guides/harness-de
 ## Bạn nhận được gì
 
 - **Ghép đôi một máy tính với đèn.** Chủ đèn bật quyền truy cập cho nhà phát triển trong ứng dụng, rồi ghép một lần bằng một mã, chọn quyền cho máy đó, và có thể thu hồi bất cứ lúc nào. Người luôn thắng: tay đặt lên đầu đèn, "stop", công tắc riêng tư hay một cuộc trò chuyện đều lấy lại quyền điều khiển.
-- **SDK** Python và JavaScript (`lampos`): sự kiện, trạng thái và hành động, mỗi thứ cần một quyền chủ đèn đã cấp.
+- **Điều khiển sau khi ghép đôi.** Các ví dụ này dùng thư viện Python nội bộ (`from lampos import Lamp`) và lệnh `lamp`. SDK công khai dùng `import pai` trong Python và `@autonomous-ai/physical-ai` trong JavaScript.
 - **Đèn giả** trên máy của bạn, để thử mà không cần đèn.
 - Ngoài ra: `pai-mcp` cho tác tử và kỹ năng đẩy lên đèn.
 
@@ -22,10 +22,10 @@ python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
 pip install ./os/crates/tasks/script-helper
 # terminal 1 (kích hoạt môi trường ảo trong MỖI terminal)
 . ~/lampos-venv/bin/activate
-LAMPOS_HOME=/tmp/lampos-try lamp fake
-# terminal 2: lưu docs/guides/examples/first_light.py thành first_light.py
+PAI_HOME=/tmp/lampos-try lamp fake
+# terminal 2: lưu os/docs/guides/examples/first_light.py thành first_light.py
 . ~/lampos-venv/bin/activate
-LAMPOS_HOME=/tmp/lampos-try python first_light.py
+PAI_HOME=/tmp/lampos-try python first_light.py
 ```
 
 Terminal 2 in `connected to lamp-fake with [...]` và trạng thái đèn; terminal 1 in bốn yêu cầu: `get`, `light`, `say`, `gesture` (cùng dòng `said person.arrived` của đèn giả). Đã chạy với đèn giả; **chưa chạy trên đèn thật**.

@@ -5,7 +5,7 @@ You can read and drive your own lamp from a program on your computer: light it, 
 ## What you get
 
 - **Pairing a computer with your lamp.** The owner turns developer access on in the Autonomous app, then pairs a computer once with a code, choosing what it may do. The computer then connects to the lamp on your home network. The owner can revoke it at any time. The person always wins: a hand on the lamp's head, "stop", the privacy switch, or a conversation takes control back from your program ([develop.md](../develop.md), "What takes control back").
-- **The SDK.** Python (`pai`) and JavaScript (`pai`), the same calls in both: events (`person.arrived`, `phrase.heard`, `touch`...), state (`get`), and actions (`light`, `say`, `gesture`, `express`, `sound`...). Each needs a grant the owner gave. See [the SDK map](../../../sdk/README.md) for every call and its status.
+- **Paired control.** These examples use the internal Python helper (`from lampos import Lamp`) and its `lamp` command. The public SDK uses `import pai` in Python and `@autonomous-ai/physical-ai` in JavaScript.
 - **A fake lamp** on your own computer, so you can try everything with no lamp.
 - **Also there:** `pai-mcp`, to let an agent drive the lamp ([sdk/mcp](../../../sdk/mcp/README.md)), and skills you push to the lamp ([develop.md](../develop.md), part 5).
 
@@ -41,7 +41,7 @@ Open two terminals. In **each** one, activate the environment from step 1 first 
 ```sh
 # terminal 1
 . ~/lampos-venv/bin/activate
-LAMPOS_HOME=/tmp/lampos-try lamp fake
+PAI_HOME=/tmp/lampos-try lamp fake
 ```
 
 ## 3. Run one example (2 minutes)
@@ -74,7 +74,7 @@ asyncio.run(main())
 ```sh
 # terminal 2
 . ~/lampos-venv/bin/activate
-LAMPOS_HOME=/tmp/lampos-try python first_light.py
+PAI_HOME=/tmp/lampos-try python first_light.py
 ```
 
 Terminal 2 prints:

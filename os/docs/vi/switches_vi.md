@@ -5,6 +5,12 @@ chương trình chỉ dùng biến `LAMP_` cũ khi không có biến mới. Giá
 để trống vẫn được ưu tiên. Trình cập nhật giữ các biến riêng trong
 `/etc/lampOS/update.env`.
 
+Để dùng tác nhân mặc định cho công việc của kỹ năng, đặt
+`PAI_SKILL_DEFAULT_AGENT=on` trong `pai-tasks.service` và
+`LAMP_SKILL_DEFAULT_AGENT=on` trong `lamp-update.service`. Trên đèn sản phẩm,
+khi dịch vụ cập nhật không đặt biến này, trình cập nhật đọc giá trị từ
+`/etc/lampOS/update.env`. Giữ hai thiết lập đồng nhất.
+
 ## Chuyển nguồn cập nhật ổn định sang CDN
 
 Sau mỗi vòng `serve --apply on`, trình cập nhật tự chuyển nguồn GitHub
@@ -848,7 +854,7 @@ trong số này. Hai biến chỉ dùng cho kiểm thử nằm ở mục "Móc t
 | `PAI_ONBOARDING_HARDWARE_PROFILE` | không đặt: chưa biết | Đường dẫn tuyệt đối tới tệp JSON tối đa 4 KiB có `privacy_switch_location`: đọc một lần khi bắt đầu hướng dẫn, để nói công tắc riêng tư vật lý nằm ở đâu | cài đặt |
 
 Các đường dẫn, socket và móc thử nghiệm (`PAI_*_SOCKET`, `LAMP_APP_SOCKET`, `PAI_*_DIR`,
-`PAI_*_FILE`, `PAI_*_TEST_*`, `PAI_BUS`, `PAI_BUS_ROOT`, `LAMP_BUS_ROOT`, `PAI_CLOCK`) vẫn
+`PAI_*_FILE`, `PAI_*_TEST_*`, `PAI_BRIDGE_APPS`, `PAI_BUS`, `PAI_BUS_ROOT`, `LAMP_BUS_ROOT`, `PAI_CLOCK`) vẫn
 không có dòng, theo quy tắc ở đầu `docs/switches.md`.
 
 ## Móc thử nghiệm (không phải công tắc sản phẩm)

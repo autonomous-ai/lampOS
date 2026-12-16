@@ -10,6 +10,10 @@ không làm thay đổi câu gọi.
 float32 `[1,16,96]` và trả về một điểm trong khoảng `[0,1]`. Khi kiểm tra
 ngoại tuyến, đặt tùy chọn trước các tệp âm thanh.
 
+Nếu không truyền `--bus-root`, `pai-name` đọc `PAI_BUS_ROOT`, mặc định là
+`/run/pai-bus`. Khi bật cả `PAI_BUS=on` và `PAI_BUS_AUDIO=on` trong dịch vụ
+giọng nói, `pai-voice` phát âm thanh trên `mic2/audio`.
+
     pai-name --models /opt/pai/name/models --name-model /opt/robot/call.onnx
     pai-name check /opt/pai/name/models --name-model /opt/robot/call.onnx sample.wav
 

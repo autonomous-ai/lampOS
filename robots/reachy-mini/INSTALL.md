@@ -1,4 +1,6 @@
-# Install lampOS v2 on Reachy Mini Wireless
+# Install pai on Reachy Mini Wireless
+
+The updater keeps its original name `lamp-update`, paths and settings.
 
 Keep Pollen's Debian 13 arm64 system, NetworkManager, daemon and motor control.
 Never flash the robot. This installer runs locally as root. It does not install
