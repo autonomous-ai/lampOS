@@ -904,7 +904,7 @@ def test_a_topic_not_there_yet_is_waited_for_until_it_comes_without_a_timeout(br
         with conn.listen("room/presense", seconds=0.2) as listened:
             assert list(listened) == []  # its seconds end it
     assert [record.getMessage() for record in caplog.records] == [
-        "lamp: no topic 'room/presense' on this robot yet, waiting for it; did you mean 'room/presence'?"
+        "pai: no topic 'room/presense' on this robot yet, waiting for it; did you mean 'room/presence'?"
     ]
 
 
