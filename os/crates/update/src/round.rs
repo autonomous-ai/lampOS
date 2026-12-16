@@ -4828,14 +4828,24 @@ fn wants_of(
     // The tools install puts beside this binary, when the build carries
     // them: a folder made before one shipped gets it at the next round, not
     // only at an install (lamp-same-voice on lamp-06c1, 10 Nov).
+    // The install tables use current names. An updater running ahead of
+    // the product switch must still select tools in the installed family.
+    let installed = |name: &str| {
+        if program.binary.starts_with("lamp-")
+            && let Some(part) = name.strip_prefix("pai-")
+        {
+            return format!("lamp-{part}");
+        }
+        name.to_owned()
+    };
     names.extend(
         crate::install::BESIDE
             .iter()
             .chain(crate::install::BESIDE_IF_CARRIED)
-            .filter(|(owner, _)| *owner == program.binary)
+            .filter(|(owner, _)| installed(owner) == program.binary)
             .flat_map(|(_, tools)| tools.iter())
-            .filter(|tool| files.contains_key(**tool))
-            .map(|tool| (*tool).to_owned()),
+            .map(|tool| installed(tool))
+            .filter(|tool| files.contains_key(tool.as_str())),
     );
     if let Ok(entries) = fs::read_dir(config.on(&old_folder)) {
         for entry in entries {
@@ -5536,31 +5546,61 @@ mod tests {
     /// as install does.
     #[test]
     fn a_round_puts_a_carried_tool_beside_its_part() {
+        check_carried_tools(
+            "/opt/lampOS/voice/",
+            "lamp-voice",
+            "lamp-turn-end",
+            "lamp-same-voice",
+            "lamp-body-measure",
+            "pai-same-voice",
+        );
+        check_carried_tools(
+            "/opt/pai/voice/",
+            "pai-voice",
+            "pai-turn-end",
+            "pai-same-voice",
+            "pai-body-measure",
+            "lamp-same-voice",
+        );
+    }
+
+    fn check_carried_tools(
+        builds: &str,
+        voice: &str,
+        turn: &str,
+        same: &str,
+        unrelated: &str,
+        other_family: &str,
+    ) {
         let folder = tempfile::tempdir().unwrap();
         let build = "a".repeat(64);
-        let old = folder.path().join(format!("opt/lampOS/voice/{build}"));
+        let old = folder
+            .path()
+            .join(builds.trim_start_matches('/'))
+            .join(&build);
         fs::create_dir_all(&old).unwrap();
-        fs::write(old.join("lamp-voice"), "voice 1").unwrap();
-        fs::write(old.join("lamp-turn-end"), "turn-end 1").unwrap();
+        fs::write(old.join(voice), "voice 1").unwrap();
+        fs::write(old.join(turn), "turn-end 1").unwrap();
         let carried = [
-            file("lamp-voice"),
-            file("lamp-turn-end"),
-            file("lamp-same-voice"),
-            file("lamp-body-measure"),
+            file(voice),
+            file(turn),
+            file(same),
+            file(unrelated),
+            file(other_family),
         ];
         let files: BTreeMap<&str, &manifest::File> = carried
             .iter()
             .map(|file| (file.name.as_str(), file))
             .collect();
         let program = Program {
-            builds: "/opt/lampOS/voice/".into(),
+            builds: builds.into(),
             build,
-            binary: "lamp-voice".into(),
+            binary: voice.into(),
             linked: true,
         };
         let wants = wants_of(&config(folder.path()), &files, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, ["lamp-same-voice", "lamp-turn-end", "lamp-voice"]);
+        assert_eq!(names, [same, turn, voice]);
         assert!(
             wants
                 .iter()
@@ -5570,11 +5610,11 @@ mod tests {
         // A build without it still makes the folder, without it.
         let older: BTreeMap<&str, &manifest::File> = files
             .iter()
-            .filter(|(name, _)| **name != "lamp-same-voice")
+            .filter(|(name, _)| **name != same)
             .map(|(name, file)| (*name, *file))
             .collect();
         let wants = wants_of(&config(folder.path()), &older, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, ["lamp-turn-end", "lamp-voice"]);
+        assert_eq!(names, [turn, voice]);
     }
 }

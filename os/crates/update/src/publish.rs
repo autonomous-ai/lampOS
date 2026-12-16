@@ -697,14 +697,26 @@ mod tests {
 
     #[test]
     fn models_are_carried_with_the_updater_they_need() {
+        check_models_layout("pai-eyes", crate::rollout::LEVEL);
+        check_models_layout("lamp-eyes", manifest::MODELS_UPDATER);
+    }
+
+    fn check_models_layout(eyes: &str, needed: u64) {
         let folder = tempfile::tempdir().unwrap();
         let out = folder.path().join("out");
         let deploy = folder.path().join("deploy");
         fs::create_dir_all(&out).unwrap();
         fs::create_dir_all(&deploy).unwrap();
-        fs::write(out.join("lamp-eyes"), b"eyes").unwrap();
+        fs::write(out.join(eyes), b"eyes").unwrap();
         fs::write(out.join("lamp-update"), b"update").unwrap();
-        let models = crate::install::models().unwrap();
+        let mut models = crate::install::models().unwrap();
+        if eyes == "lamp-eyes" {
+            // Reconstruct the old destinations without changing any model pin.
+            for model in &mut models {
+                let path = model.path.strip_prefix("/opt/pai/").unwrap();
+                model.path = format!("/opt/lampOS/{path}");
+            }
+        }
         let url = "https://channel.test/build-7/";
         let commit = "c".repeat(40);
         let skills = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
@@ -721,7 +733,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(made.models, models);
-        assert_eq!(made.min_updater, Some(manifest::MODELS_UPDATER));
+        assert_eq!(made.min_updater, Some(needed));
         let written = fs::read(out.join("manifest.json")).unwrap();
         assert_eq!(manifest::parse(&written).unwrap(), made);
         // Without lamp-update the build could strand a lamp: refused.
