@@ -9834,6 +9834,81 @@ async fn a_memory_call_on_a_gap_held_line_runs_for_no_one() {
     }
 }
 
+/// Give both leases the same confirmation so an early missing-ID refusal
+/// cannot hide a regression in the gap guard.
+#[tokio::test]
+async fn a_confirmed_forget_deletes_once_in_view_and_never_on_a_gap_held_line() {
+    use crate::memory_scope::{FaceCache, GAP};
+    let yes = one_face_forget_yes_for_test();
+    let args = json!({"source_id":7});
+    for gap in [false, true] {
+        let directory = crate::process::SessionDirectory::create().unwrap();
+        let path = directory.path.join("known");
+        std::fs::write(&path, "Maya").unwrap();
+        let seen = crate::known_faces::FaceObservation::read(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        let cache = Arc::new(FaceCache::holding_gaps(Some(GAP)));
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("Forget my coffee.".to_owned())].into()),
+            chats: Mutex::new(
+                [
+                    vec![
+                        Ok(ChatEvent::ToolCalls(vec![call(
+                            "c1",
+                            crate::remember::FORGET,
+                            args.clone(),
+                        )])),
+                        Ok(ChatEvent::Done),
+                    ],
+                    vec![text("Okay."), Ok(ChatEvent::Done)],
+                ]
+                .into(),
+            ),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let record = Arc::new(Mutex::new(Some(7_u64)));
+        let store = record.clone();
+        let runner: ScopedToolRunner = Arc::new(move |request, _, name, args, lease| {
+            assert_eq!(request, 1);
+            assert_eq!(name, crate::remember::FORGET);
+            assert!(lease.agreed_forget(&args));
+            assert_eq!(store.lock().unwrap().take(), Some(7));
+            Box::pin(async { json!({"forgotten":true}) })
+        });
+        let mut engine = engine.with_memory_scope(
+            lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+            cache.clone(),
+            runner,
+            None,
+        );
+        engine.memory_camera(true, 1);
+        cache.replace_seen(cache.begin_refresh(), Some(seen), Some(1));
+        cache.answered(&cache.snapshot(Instant::now()), Instant::now());
+        if gap {
+            cache.replace_seen(cache.begin_refresh(), None, Some(0));
+        }
+        engine.submit(start(1));
+        let lease = engine.memory_lease().unwrap();
+        assert_eq!(lease.scope().unwrap().held(), gap);
+        assert_eq!(
+            lease.scope().unwrap().person(),
+            Some(crate::remember::person_id("Maya").as_str())
+        );
+        lease.mark_forget_agreed(&yes, 7);
+        assert!(lease.agreed_forget(&args));
+        engine.submit(audio(1, 1));
+        engine.submit(end(1));
+        turn(&mut engine).await;
+        assert_eq!(*record.lock().unwrap(), gap.then_some(7));
+        if gap {
+            let asked = script.asked.lock().unwrap();
+            let told = format!("{:?}", asked.last().unwrap());
+            assert!(told.contains("can't see who is talking"), "{told}");
+        }
+    }
+}
+
 /// The reviewer's P2 on #2616: A is answered and leaves view, someone says
 /// yes out of view within the gap, and A comes back silently while the
 /// model and the call are on their way. The held line is never declared a
