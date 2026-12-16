@@ -7,29 +7,29 @@
 //
 // The lamp takes a computer's own sound (`speaker.stream`, played on this computer's speakers) unless --no-speaker.
 //
-// --page-audio     the BROWSER is the lamp's microphone and speaker (audio.js: the page asks its own permission; lamp-sim --page-audio takes
+// --page-audio     the BROWSER is the lamp's microphone and speaker (audio.js: the page asks its own permission; pai-sim --page-audio takes
 //                  the sound, so a laptop or a container with no host microphone can still talk to the lamp). Anyone with the page's link
 //                  (the token in it) can then speak to the lamp from their browser; it is off unless given.
 //
-// --controls, --real-voice[=second]  passed to `lamp-sim run`: the real lamp-controls beside the lamp, and the real lamp-voice (=second: its second
-//                  route, on your own keys or a team's relay key; LAMP_RELAY_KEY in a .env). The voice needs lamp-voice and lamp-controls in --bin-dir.
+// --controls, --real-voice[=second]  passed to `pai-sim run`: the real pai-controls beside the lamp, and the real pai-voice (=second: its second
+//                  route, on your own keys or a team's relay key; LAMP_RELAY_KEY in a .env). The voice needs pai-voice and pai-controls in --bin-dir.
 //
 // --lan-address IP  the one network address the page is served on (default: the first real Ethernet or Wi-Fi address,
 //                  never a Docker, VM or VPN one; the others are listed). It must be one of this computer's own.
 //
 // A REAL lamp instead: `node examples/twin/try.js --real --host H` (code and pin in LAMP_TRY_CODE / LAMP_TRY_PIN or a prompt)
 // or `--real --keyring DIR` (add `--local` to serve the page on 127.0.0.1 only, not on the network); see real.js. Add `--reach-map A.json[,B.json] [--reach-shrink N]`
-// (server.js's) to check every arm and head goal against a reach map: the page only, the lamp's own limits unchanged. No lamp-sim, no stimuli; every
+// (server.js's) to check every arm and head goal against a reach map: the page only, the lamp's own limits unchanged. No pai-sim, no stimuli; every
 // row says if the lamp or the run cannot do it.
 //
-// --lamp-sim PATH  the lamp-sim binary (default: `pai-sim` on the PATH; lamp-body and lamp-control beside it)
+// --lamp-sim PATH  the pai-sim binary (default: `pai-sim` on the PATH; pai-body and pai-control beside it)
 // The lamp lives in a private folder of its own (~/.lampsim-try-PID, 0700) that Ctrl-C removes, and listens on
 // 127.0.0.1 only: only this program reaches it. The page is on this computer only and needs no key, unless you add --lan (a phone on your
 // network): then it is the one thing on the network, and it answers only with the token in its URL (printed once). The camera and the microphone are OFF unless you give --camera /
-// --microphone (the host's, opened by lamp-sim only while the lamp's own mark is on): then the lamp has the grant
+// --microphone (the host's, opened by pai-sim only while the lamp's own mark is on): then the lamp has the grant
 // and the page can show the room, over plain HTTP, to anyone on your network who has the link when the page is served on the LAN (`--lan`); on 127.0.0.1 only this computer sees it. Without them the
 // lamp has neither grant, so no picture of the room is ever on the page. It is the SDK, unchanged: each button is one SDK call, or one
-// `lamp-sim` stimulus (someone arrives, a phrase, a tap, the air), and the log shows the call and the lamp's
+// `pai-sim` stimulus (someone arrives, a phrase, a tap, the air), and the log shows the call and the lamp's
 // own answer, a refusal in its words. For a program of your own on the same lamp: LAMPOS_HOME=<folder>/sdk.
 import { execFile } from 'node:child_process';
 import { rmSync } from 'node:fs';
@@ -47,7 +47,7 @@ const freePort = () => new Promise((resolve, reject) => {
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.slice(2).includes('--real')) {
-  // A real lamp (real.js): no lamp-sim, no stimuli; the code and pin from the environment or a hidden prompt.
+  // A real lamp (real.js): no pai-sim, no stimuli; the code and pin from the environment or a hidden prompt.
   const { runReal } = await import('./real.js');
   await runReal(process.argv.slice(2));
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -62,13 +62,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.slice(2).
     const camera = options.flags.some((f) => f === '--camera' || f.startsWith('--camera='));
     const microphone = options.flags.includes('--microphone');
     options.dir = dir;
-    // This run's folder goes at the end; the models lamp-sim fetches once (the same-voice check's) stay for the next run.
+    // This run's folder goes at the end; the models pai-sim fetches once (the same-voice check's) stay for the next run.
     options.models ??= join(homedir(), '.cache', 'lampos-sim', 'models');
     options.port ??= String(await freePort());
     options['twin-port'] ??= String((await portFree(8737)) ? 8737 : await freePort());
     options.flags.push('--try');
     running = await start(options, (line) => console.log(line));
-    // lamp-sim starts with one person in front of the lamp; the room starts empty here, so "someone arrives" is an arrival.
+    // pai-sim starts with one person in front of the lamp; the room starts empty here, so "someone arrives" is an arrival.
     await new Promise((resolve) => execFile(options['lamp-sim'] ?? 'pai-sim', ['people', '0', dir], () => resolve()));
     const on = [camera && 'CAMERA', microphone && 'MICROPHONE'].filter(Boolean).join(' and ');
     console.log(running.network
@@ -84,7 +84,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.slice(2).
         console.log(`  To pair a program of your own (the same command as for a real lamp; this code lives 5 minutes, \`tools/virtual-lamp.sh pair\` makes another):\n\n    ${pairingLine({ ...given, port: options.port })}\n`);
       } catch (error) { console.log(`  (no pairing code now: ${error.message}; \`tools/virtual-lamp.sh pair\` tries again)`); }
     }
-    // The lamp's parts end with lamp-sim, a moment after it; the folder goes once they are gone.
+    // The lamp's parts end with pai-sim, a moment after it; the folder goes once they are gone.
     const end = async (code) => {
       ending = true;
       running.stop();

@@ -64,7 +64,7 @@ printf '0.1.8\n0.1.9\n0.1.10\n' > "$work/fake/released"
 ran() { printf '%s\n' "$1" | tail -1; }
 said=$(fetch good) || fail "the highest release with a bundle" "$said"
 [ "$(ran "$said")" = "ran the bundle of physical-ai-sdk-0.1.10" ] || fail "which release" "$said"
-# The browser page is on unless turned off; --no-page is the script's own and lamp-sim is not given it.
+# The browser page is on unless turned off; --no-page is the script's own and pai-sim is not given it.
 given() { printf '%s\n' "$1" | sed -n 's/^given run [^ ]* --log [^ ]* //p'; }
 [ "$(given "$said")" = "--kit --page" ] || fail "the page by default" "$said"
 said=$(fetch good --no-page --listen "127.0.0.1:1 x") || fail "--no-page" "$said"
@@ -228,7 +228,7 @@ printf '#!/bin/sh\ncase $1 in -s) echo Darwin ;; -m) echo x86_64 ;; esac\n' > "$
 chmod +x "$work/other/uname"
 said=$(PATH="$work/other:$PATH" fetch good) && fail "a computer with no bundle ran one" "$said"
 [ "$said" = "native-sim: no bundle for Darwin x86_64; Physical Skills need Apple silicon or x86-64 Linux. Use pai sim for SDK lessons only." ] || fail "no bundle for this computer" "$said"
-# `--mujoco` with no world to be had says so and starts the lamp without it; a bare `--mujoco` never reaches lamp-sim.
+# `--mujoco` with no world to be had says so and starts the lamp without it; a bare `--mujoco` never reaches pai-sim.
 printf '0.1.10\n' > "$work/fake/tags"; printf '0.1.10\n' > "$work/fake/released"
 printf '#!/bin/sh\necho "options: $*"\n' > "$work/made/$name/lamp-sim"
 rm -rf "$work/home"; mkdir -p "$work/home"; printf good > "$work/fake/sum"

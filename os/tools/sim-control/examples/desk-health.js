@@ -6,7 +6,7 @@
 // clears it puts its own light out with `lightOff` and says nothing. The
 // minutes of stuffy air are kept in a note per day, so a restart does not
 // forget them. Needs the `air`, `light`, `speak` and `notes` grants. Try it on
-// the virtual lamp: `lamp-sim air co2_ppm=1500`, then `lamp-sim air co2_ppm=600`.
+// the virtual lamp: `pai-sim air co2_ppm=1500`, then `pai-sim air co2_ppm=600`.
 import { Lamp, LampError } from '#control';
 
 const waitMs = Number(process.env.DESK_STUFFY_AFTER_S ?? 120) * 1000; // stuffy this long before a word

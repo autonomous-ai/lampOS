@@ -8,8 +8,8 @@
 // tilt (the lamp is busy with a conversation, private, paused) is simply let go.
 //
 // Needs the `look` (arrivals), `body` (the tilt) and `notes` grants. Try it on the
-// virtual lamp: `SIT_AFTER_S=20 node posture.js`, then `lamp-sim people 0 DIR`,
-// wait about 5 s, `lamp-sim people 1 DIR` (an arrival), and wait 20 s.
+// virtual lamp: `SIT_AFTER_S=20 node posture.js`, then `pai-sim people 0 DIR`,
+// wait about 5 s, `pai-sim people 1 DIR` (an arrival), and wait 20 s.
 import { Lamp, LampError } from '#control';
 
 const sitAfterMs = Number(process.env.SIT_AFTER_S ?? 50 * 60) * 1000;

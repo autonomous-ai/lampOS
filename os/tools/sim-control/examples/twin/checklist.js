@@ -5,7 +5,7 @@
 export const RESULTS = ['pass', 'fail'];
 const PREFIX = 'lampos-try-checklist';
 
-// The key: the lamp's id and the mode (`lamp-sim` or `real`), each cut to safe characters.
+// The key: the lamp's id and the mode (`pai-sim` or `real`), each cut to safe characters.
 export const keyFor = (lampId, mode) => `${PREFIX}:${String(mode).replace(/[^\w.-]/g, '_')}:${String(lampId).replace(/[^\w.-]/g, '_').slice(0, 64)}`;
 
 // The rows of the page's table (`/try.json`): its controls then its stimuli, ids `call:ID` and `stim:ID`, ALL of them: a row the

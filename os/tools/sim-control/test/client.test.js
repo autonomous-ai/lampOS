@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { Keyring, Lamp, LampError, NotPaired, WrongLamp, byCode, fromReply, schema } from '../src/index.js';
 import { AIR, DEVICE, FakeLamp, HAND_PATHS, handEvents, handTrack } from '../src/testing.js';
 
-// A move the body plays (and lamp-control takes): 4 frames of 500 ms, 1.5 s in
+// A move the body plays (and pai-control takes): 4 frames of 500 ms, 1.5 s in
 // all, from rest and back, well inside each joint's reach and speed.
 const PLAYABLE = [[0, 0, 0, 0, 0], [20, 0, 30, 0, 0], [20, 0, 30, 0, 0], [0, 0, 0, 0, 0]];
 const folder = () => mkdtempSync(join(tmpdir(), 'lampos-test-'));
@@ -238,7 +238,7 @@ const UNPLAYABLE = [
 ];
 
 test('the move rules are the body\'s and lamp-control\'s own', async (t) => {
-  // The fakes' numbers, read against lamp-body's moves.rs and lamp-control's
+  // The fakes' numbers, read against pai-body's moves.rs and pai-control's
   // protocol.rs, so a change there fails here.
   const { MOVE_FARTHEST, MOVE_FASTEST, MOVE_STEP_MS, MOVE_LASTS_MS, MOVE_FRAMES_MIN } = await import('../src/testing.js');
   const body = new URL('../../../crates/body/src/moves.rs', import.meta.url);
@@ -264,7 +264,7 @@ test('the fake refuses a move the body would drop, with its words, before the le
   assert.equal(moveRefusal(500, [[0, 0, 0, 0, 0]]), 'frames: at least 2');
   // An app-reach lamp takes a move up to the ceiling (the 1301 above is past it).
   await withLamp({ appReach: true }, async (lamp, fake) => {
-    // Refused before the lease is asked for, as lamp-control's protocol.rs checks it.
+    // Refused before the lease is asked for, as pai-control's protocol.rs checks it.
     await assert.rejects(lamp.move(UNPLAYABLE[0][0], 200), (error) => error instanceof byCode.bad_request && error.message.includes('a move this body cannot play: it lasts 600 ms'));
     await lamp.withLease(['body'], async () => {
       for (const [frames, stepMs, refusal] of UNPLAYABLE) {
@@ -365,7 +365,7 @@ test('greet a person who arrives', async () => {
     fake.emit('person.arrived', { count: 1, near: 0.3 });
     await done;
     assert.deepEqual(fake.asked('gesture'), [{ name: 'greeting' }]);
-    // `at` as lamp-control stamps it: UTC, to the second, ending Z.
+    // `at` as pai-control stamps it: UTC, to the second, ending Z.
     assert.match(at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   });
 });
@@ -513,7 +513,7 @@ test('names outside the schema never leave this computer', async () => {
 });
 
 test('a say is held to the voice\'s 900 bytes here as on the lamp', async () => {
-  // 900 UTF-8 bytes, lamp-control's SAY_MAX_BYTES (the voice's own), in bytes:
+  // 900 UTF-8 bytes, pai-control's SAY_MAX_BYTES (the voice's own), in bytes:
   // 300 three-byte letters are 900, one more is over.
   await withLamp({ grants: ['speak'] }, async (lamp, fake) => {
     for (const text of ['a'.repeat(900), 'ế'.repeat(300)]) await lamp.say(text);
@@ -580,7 +580,7 @@ test('get answers the states asked', async () => {
   await withLamp({ grants: ['look'] }, async (lamp, fake) => {
     fake.state.presence = { count: 2, near: 0.4, facing: true };
     const state = await lamp.get('presence', 'lamp');
-    // As lamp-control answers: the states by the names asked, `lamp` included, and nothing else.
+    // As pai-control answers: the states by the names asked, `lamp` included, and nothing else.
     assert.deepEqual(state, { presence: { count: 2, near: 0.4, facing: true }, lamp: { talking: false, paused: false, private: false, asleep: false, muted_after_fault: false } });
   });
 });
@@ -624,7 +624,7 @@ test('the fake light state shows what the ring draws', async () => {
   await withLamp({ grants: ['light'] }, async (lamp, fake) => {
     let now = 100_000;
     fake.clock = () => now;
-    // Nothing heard yet: null, as lamp-control answers.
+    // Nothing heard yet: null, as pai-control answers.
     assert.deepEqual(await lamp.get('light', 'mood'), { light: null, mood: null });
     const own = { on: true, colour: 'warm', level: 3 };
     fake.state.light = { ...own };
@@ -641,7 +641,7 @@ test('the fake light state shows what the ring draws', async () => {
 
 test('the fake light state shows pixels while a computer holds its own', async () => {
   // `shows.pixels` (docs/control.md): the pixels as asked of the ring (each at the brightness), while that light
-  // lasts; the nearest named light beside them as lamp-control names it (parts.rs nearest_light: the real lamp's
+  // lasts; the nearest named light beside them as pai-control names it (parts.rs nearest_light: the real lamp's
   // own answer for these is purple, level 4); none for a named light, once it lapses, or on a lamp that draws none.
   await withLamp({ grants: ['light'] }, async (lamp, fake) => {
     let now = 100_000;
@@ -1111,12 +1111,12 @@ test('a fake like lamp-control refuses what it does not route yet', async () => 
     await lamp.express('glad');
     assert.equal((await lamp.gesture('nod')).to, 'body');
     await lamp.light('warm', 3, 1000);
-    // The hum is routed, as lamp-control's sound.
+    // The hum is routed, as pai-control's sound.
     assert.equal((await lamp.sound('hum')).to, 'voice');
   });
 });
 
-// As lamp-control's session.rs: no lease is no_lease, and only a held lease
+// As pai-control's session.rs: no lease is no_lease, and only a held lease
 // reaches the "not routed yet" refusal (Reviewer-two's P3 on #3903).
 test('the fake checks the lease before the routing refusal', async () => {
   const { LAMP_CONTROL_REFUSES } = await import('../src/testing.js');
@@ -1128,7 +1128,7 @@ test('the fake checks the lease before the routing refusal', async () => {
   });
 });
 
-// As lamp-control on stable 10824 (parts.rs `joints`, the product lamp-body's
+// As pai-control on stable 10824 (parts.rs `joints`, the product pai-body's
 // lease socket): a look ahead or at an angle is taken, joints naming only yaw
 // and pitch go, and one naming roll, shoulder or elbow is refused whole in its
 // words; face and name stay "not in this release".
@@ -1250,7 +1250,7 @@ test('synthetic hand tracks are in the topic\'s shape and repeat by seed', () =>
   assert.throws(() => handTrack('scan'));
 });
 
-// The same track and the same events in both SDKs' tests (and lamp-control's
+// The same track and the same events in both SDKs' tests (and pai-control's
 // watch.rs): across, closed, then gone.
 const FIXED_TRACK = Array.from({ length: 40 }, (_, n) => ({ x: 0.1 + n * 0.02, y: 0.5, size: 0.125, open: n < 30, confidence: 0.875, t: n * 66_667 }));
 const FIXED_EVENTS = [[0, {"seen": true, "x": 0.1, "y": 0.5, "size": 0.13, "open": true, "confidence": 0.88}], [250000, {"seen": true, "x": 0.16, "y": 0.5, "size": 0.13, "open": true, "confidence": 0.88}], [500000, {"seen": true, "x": 0.24, "y": 0.5, "size": 0.13, "open": true, "confidence": 0.88}], [750000, {"seen": true, "x": 0.32, "y": 0.5, "size": 0.13, "open": true, "confidence": 0.88}], [1000000, {"seen": true, "x": 0.38, "y": 0.5, "size": 0.13, "open": true, "confidence": 0.88}], [1250000, {"seen": true, "x": 0.46, "y": 0.5, "size": 0.13, "open": true, "confidence": 0.88}], [1500000, {"seen": true, "x": 0.54, "y": 0.5, "size": 0.13, "open": true, "confidence": 0.88}], [1750000, {"seen": true, "x": 0.62, "y": 0.5, "size": 0.13, "open": true, "confidence": 0.88}], [2000000, {"seen": true, "x": 0.68, "y": 0.5, "size": 0.13, "open": true, "confidence": 0.88}], [2250000, {"seen": true, "x": 0.76, "y": 0.5, "size": 0.13, "open": false, "confidence": 0.88}], [2500000, {"seen": true, "x": 0.84, "y": 0.5, "size": 0.13, "open": false, "confidence": 0.88}], [3750000, {"seen": false}]];
@@ -1350,7 +1350,7 @@ test('followHand lets go on a lamp that takes the look without following', async
 });
 
 test('a look at the hand needs the body\'s lease socket, as other looks do', async () => {
-  // lamp-control without --lease-socket refuses every look, `hand` too
+  // pai-control without --lease-socket refuses every look, `hand` too
   // (parts.rs: "the body's lease socket"), and followHand lets go of its lease.
   // No product unit runs without it since stable 10824; LAMP_CONTROL_REFUSES
   // takes look, so this lamp is named here.
@@ -1693,7 +1693,7 @@ test('a skill is pushed in parts, listed and removed', async () => {
     assert.equal(fake.asked('skill.push').length, push.pack(skillFolder('desk-wave')).parts.length);
     const [listed, ...more] = await lamp.skills();
     assert.equal(more.length, 0);
-    // The helper's own shape (lamp-skills `list_pushed_by`): never the pushing computer's id.
+    // The helper's own shape (pai-skills `list_pushed_by`): never the pushing computer's id.
     assert.deepEqual(Object.keys(listed).sort(), ['author', 'held', 'name', 'on', 'pushed_at', 'pushed_at_unix_ms', 'sha256', 'version']);
     assert.equal(listed.name, 'desk-wave');
     assert.match(listed.pushed_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
@@ -1745,7 +1745,7 @@ test("the shared push fixture is pushed with skills and speak", async () => {
 });
 
 // harness-reviewer's P3 on #4029: the tar crate's bytes, so this, the Python
-// SDK and `lamp-skills pack` give one SHA-256 for one folder (the Python test
+// SDK and `pai-skills pack` give one SHA-256 for one folder (the Python test
 // pins the same digest).
 test('a skill packs to the bytes lamp-skills writes', async () => {
   const { pack } = await import('../src/push.js');

@@ -1,9 +1,9 @@
 // The container's door relay: what makes the camera, the microphone and the speaker reachable from a program on THIS computer.
 //
-// Docker's published port reaches the container from its bridge gateway (172.x), which lamp-control does not count as the lamp's own network
+// Docker's published port reaches the container from its bridge gateway (172.x), which pai-control does not count as the lamp's own network
 // (control/src/server.rs `is_local`: loopback, or a peer on a physical interface; a container's eth0 is neither), so it refused the camera, the
 // microphone and the speaker to every SDK program of the person. The door therefore listens on the container's loopback only, and this relay
-// listens on the container's own address (where Docker delivers the published port) and pipes each connection to the loopback door: lamp-control
+// listens on the container's own address (where Docker delivers the published port) and pipes each connection to the loopback door: pai-control
 // sees loopback, as it does for the lamp itself or an ssh tunnel the owner gave. The launcher publishes on 127.0.0.1 only, and this relay takes
 // ONLY connections from the host side of that published port: the container's default gateway (Linux), or an address `host.docker.internal`
 // resolves to inside the container (Docker Desktop on a Mac, which delivers from its own host-side address). Another container on the same bridge

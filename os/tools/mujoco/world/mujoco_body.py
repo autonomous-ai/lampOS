@@ -1,13 +1,13 @@
-"""The virtual lamp's MuJoCo body and its room (sim only): the world `lamp-sim run DIR --mujoco SOCKET` drives.
+"""The virtual lamp's MuJoCo body and its room (sim only): the world `pai-sim run DIR --mujoco SOCKET` drives.
 
     MUJOCO_GL=egl python mujoco_body.py --dir DIR [--lamp-xml PATH] [--video OUT.mp4 --seconds N]
 
-- `DIR/world.sock`: lamp-sim's link (crates/sim/src/mujoco.rs). Each line in is the five servos' goals (counts), torque and
+- `DIR/world.sock`: pai-sim's link (crates/sim/src/mujoco.rs). Each line in is the five servos' goals (counts), torque and
   whether the eyes want a picture. Each line out is where the joints are (counts) and their loads (0.1% of the drive).
-  lamp-sim connects again after a restart. Simulated time follows the wall clock, because the real lamp-body runs on it.
-- `DIR/sight.jpg`: the head camera's render while lamp-sim says the eyes want it (lamp-sim's own picture file: its stand-in
-  eyes say each one on `camera/image`, where lamp-control and the developer kit take it).
-- `DIR/people`: 1 while the person stand-in is in the room, else 0 (lamp-sim's eyes' stand-in reads it).
+  pai-sim connects again after a restart. Simulated time follows the wall clock, because the real pai-body runs on it.
+- `DIR/sight.jpg`: the head camera's render while pai-sim says the eyes want it (pai-sim's own picture file: its stand-in
+  eyes say each one on `camera/image`, where pai-control and the developer kit take it).
+- `DIR/people`: 1 while the person stand-in is in the room, else 0 (pai-sim's eyes' stand-in reads it).
 - `DIR/world-stream.sock`: the room for the twin page, one JSON line per frame at 25 Hz to every client, the newest
   at once on connect (frame shape: the twin page's `/world.ws`, agreed with h2). Lamp-base frame, metres: x to the
   lamp's right, y up, z toward the lamp's front. It carries no camera picture.
@@ -61,9 +61,9 @@ LAMP_AT = (0.0, 0.45, DESK_TOP)
 STREAM_HZ = 25.0
 # The stand-in's head (world_xml's sphere) and the head camera's picture (lamp_model's head_cam, 4:3).
 PERSON_HEAD_Z, PERSON_HEAD_R, HEAD_CAM_ASPECT = 1.45, 0.11, 4 / 3
-# Faces to lamp-body's gaze socket (DIR/gaze.sock, `lamp-sim run`) this often, as lamp-eyes looks.
+# Faces to pai-body's gaze socket (DIR/gaze.sock, `pai-sim run`) this often, as pai-eyes looks.
 GAZE_HZ = 5.0
-# The longest line lamp-sim's link may send (its own lines are about 100 bytes); longer is not lamp-sim's.
+# The longest line pai-sim's link may send (its own lines are about 100 bytes); longer is not pai-sim's.
 MOST_LINE = 4096
 CARD = ("Simulated: masses, servo response, friction and camera mount are estimates; "
         "joint directions not yet measured on a lamp; look scripted, not seen.")
@@ -180,14 +180,14 @@ class World:
         self.model = spec.compile()
         self.data = mujoco.MjData(self.model)
         self.lamp = lamp_model.LampModel(self.model, self.data)
-        # Found folded, as lamp-sim's servos are: deg 0 is home (pose.rs).
+        # Found folded, as pai-sim's servos are: deg 0 is home (pose.rs).
         for a in self.lamp.qadr:
             self.data.qpos[a] = 0.0
         self.lamp.goal_deg, self.lamp.cmd_deg = [0.0] * 5, [0.0] * 5
         self.person = self.model.body("person").mocapid[0]
         self.person_path = person_path
         self.t, self.owed = 0.0, 0.0
-        # Torque per servo, as lamp-sim asks it: a position actuator has no off, so off is its gain and bias at 0 (the
+        # Torque per servo, as pai-sim asks it: a position actuator has no off, so off is its gain and bias at 0 (the
         # joint limp, under gravity and its own damping), and on puts them back.
         aid = self.lamp.aid
         self.torque = [True] * 5
@@ -198,9 +198,9 @@ class World:
         mujoco.mj_forward(self.model, self.data)
 
     def found(self, goals):
-        """The joints put where lamp-sim's servos are found (its first goals), at rest. Started at deg 0 whatever the arm,
+        """The joints put where pai-sim's servos are found (its first goals), at rest. Started at deg 0 whatever the arm,
         another arm's fold was found out of place and its shoulder left low. The shoulder's and elbow's stops go there
-        too: a folded arm rests on them. Without them the servos held its weight, and lamp-body eased the shoulder's goal
+        too: a folded arm rests on them. Without them the servos held its weight, and pai-body eased the shoulder's goal
         down every 1.7 s, 60 counts in the first 12 s."""
         self.lamp.set_counts(list(goals))
         for i in (1, 2):  # shoulder, elbow: fewer counts is down, the way past the fold
@@ -222,7 +222,7 @@ class World:
     def set_torque(self, i, on):
         a = self.lamp.aid[i]
         self.torque[i] = on
-        # A limp head stays where it is, held by its gears: without this it fell under its own weight before lamp-body had
+        # A limp head stays where it is, held by its gears: without this it fell under its own weight before pai-body had
         # switched its torque on (about 650 counts in 1 s), and the body found its head tipped and would not stand. The
         # shoulder and the elbow still fall back to their fold, as a lamp's arm does.
         if i in HEAD_JOINTS:
@@ -262,7 +262,7 @@ class World:
         return x < 2.2
 
     def face(self):
-        """Where the person stand-in's head is in the head camera's picture, as lamp-eyes says a face on a lamp
+        """Where the person stand-in's head is in the head camera's picture, as pai-eyes says a face on a lamp
         (docs/eyes.md): {"x", "y"} from -1 (left, top) to 1 (right, bottom), "size" its height as a share of the
         picture's, "turned" 0 (it always faces the lamp); None while it is out of the room or out of the picture.
         From the world's own geometry, not a picture: nothing is detected."""
@@ -307,8 +307,8 @@ class World:
 
 
 class People:
-    """`DIR/people` for lamp-sim's eyes' stand-in: 1 while the person stand-in is in the room, else 0. Written whole by a
-    rename, and only when it changes: lamp-sim reads it several times a second and takes a file it cannot read (absent, or
+    """`DIR/people` for pai-sim's eyes' stand-in: 1 while the person stand-in is in the room, else 0. Written whole by a
+    rename, and only when it changes: pai-sim reads it several times a second and takes a file it cannot read (absent, or
     caught empty between a truncate and a write) as one person, which made a person "arrive" in an empty room (h1's P2)."""
 
     def __init__(self, dir_):
@@ -506,8 +506,8 @@ class Feed:
 
 
 class Gaze:
-    """lamp-body's gaze socket (a datagram socket lamp-body binds when `lamp-sim run` starts it): one
-    {"face": {...}} or {"face": null} a look, as lamp-eyes sends on a lamp. Nothing when no body listens."""
+    """pai-body's gaze socket (a datagram socket pai-body binds when `pai-sim run` starts it): one
+    {"face": {...}} or {"face": null} a look, as pai-eyes sends on a lamp. Nothing when no body listens."""
 
     def __init__(self, path):
         self.path = str(path)
@@ -603,7 +603,7 @@ class Eyes:
             why = str(error).strip().splitlines()[-1] if str(error).strip() else type(error).__name__
             more = "" if sys.platform == "darwin" else " On Linux install libegl1 or libosmesa6."
             print(f"mujoco-body: no head camera here: nothing can be drawn ({why}); the physics runs without pictures.{more}", flush=True)
-            self.sight.with_name("world.nodraw").touch()      # lamp-sim reads it: the browser's camera is the lamp's view then
+            self.sight.with_name("world.nodraw").touch()      # pai-sim reads it: the browser's camera is the lamp's view then
         finally:
             self.ready.set()
 
@@ -690,7 +690,7 @@ class Eyes:
 
 
 def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
-    """Serves lamp-sim on `link_path` until `seconds` of simulated time (0: forever, taking lamp-sim again after a
+    """Serves pai-sim on `link_path` until `seconds` of simulated time (0: forever, taking pai-sim again after a
     restart). Each line is answered before anything is rendered. Returns how many lines were answered."""
     try:
         os.unlink(link_path)
@@ -698,11 +698,11 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
         pass
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     srv.bind(str(link_path))
-    os.chmod(str(link_path), 0o600)  # only this user's lamp-sim, whatever the folder's mode
+    os.chmod(str(link_path), 0o600)  # only this user's pai-sim, whatever the folder's mode
     srv.listen(1)
     print(f"mujoco-body: listening on {link_path}", flush=True)
     people = People(dir_)
-    # The room is there before lamp-sim links: the page gets a frame at once on connect, whatever lamp-sim does.
+    # The room is there before pai-sim links: the page gets a frame at once on connect, whatever pai-sim does.
     stream.publish(world.frame())
     people.say(world.person_in_room())
     lines, next_frame, next_gaze = 0, 0.0, 0.0
@@ -725,13 +725,13 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
                 print(f"mujoco-body: a line over {MOST_LINE} bytes: not lamp-sim's; the link is dropped", flush=True)
                 break
             asked = json.loads(line)
-            # Once for this world. All zeros is lamp-sim's link before its servos said anything.
+            # Once for this world. All zeros is pai-sim's link before its servos said anything.
             if not placed and any(asked["goals"]):
                 world.found(asked["goals"])
                 placed = True
             world.ask(asked["goals"], asked.get("torque"))
             now = time.monotonic()
-            # Overload: never more than 0.12 s at once. A longer gap (lamp-sim stalled, or between links) is not caught up,
+            # Overload: never more than 0.12 s at once. A longer gap (pai-sim stalled, or between links) is not caught up,
             # so then the room (the person's walk, a video) runs behind the wall clock by that much; said in the README.
             world.step(min(now - last, 0.12))
             last = now
@@ -749,7 +749,7 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
                 next_frame = world.t + 1.0 / STREAM_HZ
                 stream.publish(world.frame())
                 people.say(world.person_in_room())
-        # The reader holds the socket open too: both closed, so lamp-sim (or a sender of a bad line) sees the link end.
+        # The reader holds the socket open too: both closed, so pai-sim (or a sender of a bad line) sees the link end.
         reader.close()
         conn.close()
         if seconds > 0 and world.t >= seconds:

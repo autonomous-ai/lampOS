@@ -5,7 +5,7 @@ Kinematics come from docs/lamp.model.json (the twin's model: bone origins, rest 
 robots/lamp/hardware/cad/glb/lamp.glb, split per link by the node-name prefix; NOT from the URDF, whose axis signs disagree with the
 twin's on yaw, shoulder, elbow and roll (see the plan's "Sign check"). Every joint's qpos IS the body's `deg` (degrees from home, as
 pose.rs / body.state have it, in radians): axis = sign * axis in the bone frame, `ref` = zero_deg. The yaw needs no flip of its own since the twin's
-model carries sign -1 for it (measured on lamp-75c9, 1 Dec): more counts turn the base RIGHT (clockwise from above), as lamp-body does.
+model carries sign -1 for it (measured on lamp-75c9, 1 Dec): more counts turn the base RIGHT (clockwise from above), as pai-body does.
 The model is Z-up (the glTF is Y-up): the root body `lamp_base` carries the 90 degree turn.
 
   python build_assets.py [--out DIR] [--faces 45000]
@@ -32,7 +32,7 @@ CHAIN = [  # json name, hal/urdf joint name, body, mesh prefix, mass kg (ESTIMAT
 ]
 BASE_MASS = 0.9
 RING = {"pixels": 32, "y": 0.072, "radius": 0.072, "centre": (0.0, -0.017), "dot": 0.0045}  # scene.js, in the head bone's frame
-CAMERA_LEVEL_AT_STAND = True   # the mount is chosen by lamp-sim's convention (level at STAND), not measured on a lamp
+CAMERA_LEVEL_AT_STAND = True   # the mount is chosen by pai-sim's convention (level at STAND), not measured on a lamp
 CAMERA_FOVY = 60.0  # CAMERA_FOV_DEG; the real mount and lens are a guess until measured on the CAD
 
 
@@ -59,7 +59,7 @@ def rest_frames():
 
 
 def stand_elevation_deg():
-    """Elevation of the head bone's +y (the shade's axis) at lamp-sim's STAND pose (pose.rs: shoulder 2621, elbow 2558 counts from HOME 2048 / 1946)."""
+    """Elevation of the head bone's +y (the shade's axis) at pai-sim's STAND pose (pose.rs: shoulder 2621, elbow 2558 counts from HOME 2048 / 1946)."""
     joints = {j["name"]: j for j in MODEL["joints"]}
     deg = {"yaw": 0.0, "shoulder": (2621 - 2048) * 360 / 4096, "elbow": (2558 - 1946) * 360 / 4096, "pitch": 0.0, "roll": 0.0}
     M = np.eye(4)
@@ -149,7 +149,7 @@ def main():
                 pos = (RING["centre"][0] + math.cos(t) * RING["radius"], RING["y"], RING["centre"][1] + math.sin(t) * RING["radius"])
                 X.append('%s<geom name="ring_%d" type="sphere" size="%g" pos="%s" material="ring_%d" contype="0" conaffinity="0" group="1"/>' % (indent, i, RING["dot"], fmt(pos), i))
             cam_pos = (RING["centre"][0], RING["y"] - 0.004, RING["centre"][1])
-            # lamp-sim's convention (crates/sim/src/pose.rs camera_in_head): in the head bone's frame the camera's right = -x, down = +z,
+            # pai-sim's convention (crates/sim/src/pose.rs camera_in_head): in the head bone's frame the camera's right = -x, down = +z,
             # forward = +y. CHOSEN, NOT MEASURED: tilted up about its right axis by the shade axis's downward angle at STAND, so that at STAND
             # the camera looks LEVEL (the pose "in which the lamp faces the person"); the CAD's shade axis itself points about 40 degrees down.
             tilt = math.radians(-stand_elevation_deg()) if CAMERA_LEVEL_AT_STAND else 0.0
@@ -167,7 +167,7 @@ def main():
     for _, urdf, *_ in CHAIN:
         X.append('    <jointpos name="pos_%s" joint="%s"/><jointvel name="vel_%s" joint="%s"/><actuatorfrc name="frc_%s" actuator="act_%s"/>' % ((urdf,) * 6))
     X.append('  </sensor>')
-    # keyframes: home (deg 0, folded) and the pose lamp-sim calls STAND (shoulder 2621, elbow 2558 counts), qpos = deg in radians
+    # keyframes: home (deg 0, folded) and the pose pai-sim calls STAND (shoulder 2621, elbow 2558 counts), qpos = deg in radians
     home = [0.0] * 5
     stand = [0.0, math.radians((2621 - 2048) * 360 / 4096), math.radians((2558 - 1946) * 360 / 4096), 0.0, 0.0]  # order of the CHAIN: yaw shoulder elbow pitch roll
     X.append('  <keyframe><key name="home" qpos="%s" ctrl="%s"/><key name="stand" qpos="%s" ctrl="%s"/></keyframe>' % (fmt(home), fmt(home), fmt(stand), fmt(stand)))

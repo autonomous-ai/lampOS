@@ -82,7 +82,7 @@ class WorldTest(unittest.TestCase):
         rot = world.data.cam_xmat[cam].reshape(3, 3)
         look, up = -rot[:, 2], rot[:, 1]
         self.assertLess(look[1], -0.95, look)  # toward the room's front
-        self.assertLess(abs(look[2]), 0.1, look)  # level (lamp-sim's convention at STAND)
+        self.assertLess(abs(look[2]), 0.1, look)  # level (pai-sim's convention at STAND)
         self.assertGreater(up[2], 0.95, up)  # upright
 
     def test_many_short_steps_add_up_to_the_wall_clock(self):
@@ -143,7 +143,7 @@ class WorldTest(unittest.TestCase):
         self.assertIsNotNone(face)
         self.assertGreater(face["x"], 0.05, face)  # on the right of the picture
         self.assertTrue(0.03 < face["size"] < 0.3, face)
-        # lamp-sim's --gaze 428,341: that many counts of yaw bring a face from the right edge to the middle, so a
+        # pai-sim's --gaze 428,341: that many counts of yaw bring a face from the right edge to the middle, so a
         # turn of 0.5 x 428 moves it about half a picture left; pitch likewise moves it up.
         turned = list(STAND)
         turned[0] += 214  # base yaw: more counts turn right
@@ -191,12 +191,12 @@ class WorldTest(unittest.TestCase):
             self.assertAlmostEqual(world.answer()["positions"][i], fold[i], delta=10, msg=world.answer())
 
     def test_torque_on_again_holds_a_joint_where_it_is(self):
-        # On again with the goal where it lies (lamp-sim asks to hold where it is): held there, pushing, no snap back.
+        # On again with the goal where it lies (pai-sim asks to hold where it is): held there, pushing, no snap back.
         world, stood, limp = self.limp_arm()
         here = limp["positions"]
         world.ask(here, [True] * 5)
         worst = 0
-        for _ in range(50):  # every 20 ms for 1 s, as lamp-sim's link sees it: no excursion toward the stand on the way
+        for _ in range(50):  # every 20 ms for 1 s, as pai-sim's link sees it: no excursion toward the stand on the way
             world.step(0.02)
             held = world.answer()
             worst = max(worst, *(abs(held["positions"][k] - here[k]) for k in (1, 2)))
@@ -230,7 +230,7 @@ class WorldTest(unittest.TestCase):
         self.assertNotIn("screen", {o["id"] for o in self.world().frame()["objects"]})  # off by default
 
     def test_the_people_file_is_never_seen_empty_and_changes_only_when_the_room_does(self):
-        # lamp-sim takes an unreadable or empty people file as one person: a reader racing the writer must only ever see 0 or 1.
+        # pai-sim takes an unreadable or empty people file as one person: a reader racing the writer must only ever see 0 or 1.
         with tempfile.TemporaryDirectory(dir="/tmp") as d:
             people, path = mb.People(d), pathlib.Path(d) / "people"
             people.say(False)
@@ -266,7 +266,7 @@ class WorldTest(unittest.TestCase):
             page = socket.socket(socket.AF_UNIX)
             page.settimeout(2.0)
             page.connect(str(pathlib.Path(d) / "world-stream.sock"))
-            frame = line(page.makefile("r"))  # lamp-sim never connected
+            frame = line(page.makefile("r"))  # pai-sim never connected
             self.assertEqual(frame["v"], 1)
             self.assertEqual({o["id"] for o in frame["objects"]}, {"desk", "mug", "book"})
             eyes.close()
@@ -307,7 +307,7 @@ class WorldTest(unittest.TestCase):
             eyes.close()
             self.assertFalse(server.is_alive(), "serve did not end at --seconds")
             self.assertGreater(answers, 10)
-            # The link never waits on a render: lamp-sim drops it after 500 ms (crates/sim/src/mujoco.rs WAIT).
+            # The link never waits on a render: pai-sim drops it after 500 ms (crates/sim/src/mujoco.rs WAIT).
             waits.sort()
             self.assertLess(waits[len(waits) // 2], 0.05, waits[-5:])
             self.assertLess(waits[-1], 0.25, waits[-5:])

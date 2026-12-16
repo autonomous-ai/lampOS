@@ -9,7 +9,7 @@
 #   os/tools/day-stages.sh [--turns 3,5,7] [--last N] [--lines [GAP_MS]]
 #                              SESSION [SESSION_B]
 #
-# SESSION is a session's folder (/var/lib/lampOS/voice/sessions/<id>), its
+# SESSION is a session's folder (/var/lib/pai/voice/sessions/<id>), its
 # `metadata/` folder, or one `events-*.jsonl` file. A folder's files are read
 # in name order. With two, each gets its table, then one line per stage: the
 # second's median less the first's.
@@ -24,7 +24,7 @@
 # `Files::open`, its folder created afresh, never reused, store.rs) and
 # writes them in turn, 4 MB each, so one turn's records can sit in two of
 # them. Turns are therefore joined across a folder's files by number, as
-# `lamp-voice turn-times` keys them by folder and turn (turn_times.rs); a
+# `pai-voice turn-times` keys them by folder and turn (turn_times.rs); a
 # voice restart, where numbers count afresh, is a new session folder. Two
 # runs are two SESSION arguments, never merged.
 #

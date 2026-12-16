@@ -22,19 +22,19 @@ import { join } from 'node:path';
 import { WebSocketServer } from './ws.js';
 import * as schema from './schema.js';
 
-// The lamp's own words for a call with no answer of the app's (lamp_msgs::AppCalled::LAMP_WORDS).
+// The lamp's own words for a call with no answer of the app's (pai_msgs::AppCalled::LAMP_WORDS).
 const LAMP_WORDS = ['timeout', 'too_long', 'busy', 'private', 'stopped', 'unknown tool', 'not running'];
 import { HELLO, b64, pinOf, proof, unb64 } from './keys.js';
 import { LAMP_FARTHEST, MOVE_FARTHEST, MOVE_FRAMES_MIN, MOVE_STEP_MS, moveWhy } from './moves.js';
 
-// As lamp-control stamps it (server.rs `rfc3339_utc`): UTC, to the second, ending `Z`.
+// As pai-control stamps it (server.rs `rfc3339_utc`): UTC, to the second, ending `Z`.
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-// `express`'s feelings and their moves, as lamp-control's feelings.rs.
+// `express`'s feelings and their moves, as pai-control's feelings.rs.
 // The fake's camera picture: the smallest whole JPEG (start and end markers).
 export const FAKE_JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
 // The fake's pose (`pose`): one person standing in a 640x480 picture, the 17
-// COCO keypoints in COCO order, as lamp-npu answers whatever model it runs.
+// COCO keypoints in COCO order, as pai-npu answers whatever model it runs.
 export const FAKE_POSE = Object.freeze({
   score: 0.87,
   keypoints: [
@@ -49,7 +49,7 @@ export const FAKE_POSE = Object.freeze({
 export const AUDIO_RATE = 16_000;
 export const AUDIO_BLOCK = 320;
 export const AUDIO_EVERY_MS = 20;
-// Why lamp-control refuses or ends a microphone stream with more than one
+// Why pai-control refuses or ends a microphone stream with more than one
 // person in view (microphone.rs `SOMEONE_ELSE`).
 export const SOMEONE_ELSE = 'someone else is here';
 
@@ -64,7 +64,7 @@ export function toneBlock(sequence, hz = 440, level = 1000) {
   return samples;
 }
 
-// The fake's speaker stream, as lamp-control's speaker.rs: one on the lamp, 10 to 100 ms frames of at most 9,600 bytes,
+// The fake's speaker stream, as pai-control's speaker.rs: one on the lamp, 10 to 100 ms frames of at most 9,600 bytes,
 // the voice's 300 ms buffer, `speaker.stats` every 2 s and an end after 2 s with no frame.
 export const SPEAKER_FRAME_MAX = 9600;
 export const SPEAKER_BUFFER_MS = 300;
@@ -73,8 +73,8 @@ export const SPEAKER_MUTED = 'the lamp is muted';
 
 export const FEELING_MOVES = { glad: 'glad-lift', lively: 'perk', low: 'low-droop' };
 
-// `look`'s targets lamp-control doesn't route, in parts.rs's words: `name`
-// (the lamp has no sound direction). A lamp-control before the face look
+// `look`'s targets pai-control doesn't route, in parts.rs's words: `name`
+// (the lamp has no sound direction). A pai-control before the face look
 // (stable 11091 and older) refuses `face` too: `faceLook: false`.
 export const LOOK_WAITS = {
   name: "not in this release: look at who said the lamp's name (the lamp has no sound direction)",
@@ -83,19 +83,19 @@ export const LOOK_FACE_OLD = 'not in this release: look at a face or a name';
 // What the body says when it has no face to turn to.
 export const NO_FACE_IN_VIEW = 'no face in view';
 
-// What lamp-control refuses today, in its own words (crates/control/src/
+// What pai-control refuses today, in its own words (crates/control/src/
 // parts.rs, `waits_for`): pass it as `refuses` for a fake that answers as a
 // lamp does now. `lamp fake` does.
-// lamp-control's words for `joints` naming roll, shoulder or elbow (parts.rs).
+// pai-control's words for `joints` naming roll, shoulder or elbow (parts.rs).
 export const JOINTS_WAIT = "not routed yet: waits for the body's goal stream for roll, shoulder and elbow; yaw and pitch go now";
 // And for a `joints` leaving out yaw or pitch while the body hasn't said where it is.
 export const JOINTS_UNKNOWN = 'name both yaw and pitch while the body has not said where it is in the last 15 s (get body)';
 export const LAMP_CONTROL_REFUSES = Object.freeze({
   play: 'not routed yet: waits for client packages',
 });
-// `look` and `joints` are not in it: the product lamp-body opens its lease socket (stable 10824 and later), so a
+// `look` and `joints` are not in it: the product pai-body opens its lease socket (stable 10824 and later), so a
 // lamp takes a look, and `joints` at yaw and pitch, refusing roll, shoulder and elbow with JOINTS_WAIT (above).
-// A light's pattern, as lamp-control checks it before the ring (lamp_msgs'
+// A light's pattern, as pai-control checks it before the ring (pai_msgs'
 // LightPattern::check, with the breath's low at 1): the least level each is
 // seen at, and the words it refuses with.
 export const PATTERN_LEAST_LEVEL = Object.freeze({
@@ -104,10 +104,10 @@ export const PATTERN_LEAST_LEVEL = Object.freeze({
   pulse: [2, 'a pulse is seen at level 2 and up'],
 });
 // The ring plays one pulse a minute for one asker, and shows a second steady,
-// without its pulse (lamp_msgs' PULSE_GAP_US): the door has answered by then.
+// without its pulse (pai_msgs' PULSE_GAP_US): the door has answered by then.
 export const PULSE_GAP_MS = 60_000;
 
-// Hello's `limits`, as lamp-control says them with its rates off (session.rs
+// Hello's `limits`, as pai-control says them with its rates off (session.rs
 // `limits`): no rate but its two guards, refused actions and phrase changes.
 export const LIMITS = Object.freeze({
   rates: 'off',
@@ -137,7 +137,7 @@ export const LIMITS = Object.freeze({
   quiet_hours: 'off',
 });
 
-// A clip as sound.upload and sound.list say it, and why lamp-control would refuse one: its format and length (the
+// A clip as sound.upload and sound.list say it, and why pai-control would refuse one: its format and length (the
 // fake leaves the loudness cap to the lamp). A WAV's frames are read from its `fmt ` and `data` chunks.
 function clipOf(name, data) {
   return { name, bytes: data.length, ms: Math.floor(((wavFrames(data)?.frames ?? 0) * 1000) / 24_000) };
@@ -157,7 +157,7 @@ function wavFrames(data) {
   return undefined;
 }
 
-// Why lamp-control would refuse this clip, in sounds.rs `check_clip`'s words and order: its format, its length,
+// Why pai-control would refuse this clip, in sounds.rs `check_clip`'s words and order: its format, its length,
 // a file shorter than its header says, then its loudness; undefined for one it keeps.
 function clipRefusal(data) {
   const read = wavFrames(data);
@@ -169,7 +169,7 @@ function clipRefusal(data) {
   return clipLoudnessRefusal(data, read);
 }
 
-// The voice's loudness cap on a clip, as lamp-control's sounds.rs `check_clip`
+// The voice's loudness cap on a clip, as pai-control's sounds.rs `check_clip`
 // holds it at upload: no sample past CLIP_PEAK_DBFS, and no 10 ms window
 // (CLIP_WINDOW frames, the last one shorter) louder than CLIP_LOUDEST_DBFS RMS.
 export const CLIP_PEAK_DBFS = -12;
@@ -197,7 +197,7 @@ function clipLoudnessRefusal(data, read) {
 // client uses too; they are exported from here as before.
 export { LAMP_FARTHEST, MOVE_FARTHEST, MOVE_FASTEST, MOVE_FRAMES_MIN, MOVE_LASTS_MS, MOVE_STEP_MS, moveWhy } from './moves.js';
 
-// The `moves/NAME.json` of a pushed package (ustar, as `pack` writes it), as lamp-control keeps them
+// The `moves/NAME.json` of a pushed package (ustar, as `pack` writes it), as pai-control keeps them
 // (`pushed_moves::found_in`): each held to a move's check, the ones that fail left out with why, at most 64 by name.
 function pushedMoves(data, skill) {
   const prefix = `${skill}/moves/`;
@@ -236,7 +236,7 @@ function pushedMoves(data, skill) {
   return { moves, leftOut: leftOut.sort(([a], [b]) => (a < b ? -1 : 1)) };
 }
 
-// lamp-control's refusal of a computer's `move` (protocol.rs), in its words, as
+// pai-control's refusal of a computer's `move` (protocol.rs), in its words, as
 // `bad_request`: its own shape first, then the body's check; null for one it takes.
 export function moveRefusal(stepMs, frames, farthest = MOVE_FARTHEST) {
   if (stepMs < MOVE_STEP_MS[0] || stepMs > MOVE_STEP_MS[1]) return `step_ms: from ${MOVE_STEP_MS[0]} to ${MOVE_STEP_MS[1]}`;
@@ -247,19 +247,19 @@ export function moveRefusal(stepMs, frames, farthest = MOVE_FARTHEST) {
   return why === null ? null : `frames: a move this body cannot play: ${why}`;
 }
 
-// lamp-control's `light` limits (protocol.rs, msgs' arbitration.rs): a ring
+// pai-control's `light` limits (protocol.rs, msgs' arbitration.rs): a ring
 // light's fade, how long it is held, the ring's pixels, the colour levels.
 export const LIGHT_FADE_MS = Object.freeze([1_000, 60_000]);
 export const LIGHT_FOR_MS = Object.freeze([1, 30_000]);
 export const LIGHT_LEVELS = Object.freeze([1, 5]);
 export const RING_PIXELS = 32;
-// lamp_msgs::Light::TINTS: the ten colours' tints, to name the light nearest a computer's own pixels.
+// pai_msgs::Light::TINTS: the ten colours' tints, to name the light nearest a computer's own pixels.
 const TINTS = [
   ['yellow', [1, 0.8, 0]], ['red', [1, 0, 0]], ['green', [0, 1, 0.12]], ['blue', [0, 0.22, 1]], ['cyan', [0, 0.9, 1]],
   ['purple', [0.62, 0, 1]], ['orange', [1, 0.34, 0]], ['pink', [1, 0.22, 0.42]], ['white', [1, 0.88, 0.72]], ['warm', [1, 0.55, 0]],
 ];
 const rgbOf = (text) => [1, 3, 5].map((at) => parseInt(text.slice(at, at + 2), 16));
-// Each pixel at `brightness` (0 to 100, 100 when none), as lamp-control asks the ring for them (parts.rs `own_light`).
+// Each pixel at `brightness` (0 to 100, 100 when none), as pai-control asks the ring for them (parts.rs `own_light`).
 const drawnPixels = (given, brightness) => {
   const share = Math.min(brightness ?? 100, 100) / 100;
   return given.map((pixel) => rgbOf(pixel).map((channel) => Math.round(channel * share)));
@@ -278,7 +278,7 @@ const nearestLight = (pixels) => {
 };
 const hexRgb = (text) => typeof text === 'string' && /^#[0-9a-fA-F]{6}$/.test(text);
 
-// lamp-control's refusal of a computer's `light` (protocol.rs), in its words, as
+// pai-control's refusal of a computer's `light` (protocol.rs), in its words, as
 // `bad_request`, in its order; null for one it takes. Only for a light it parses
 // (whole numbers where it wants them): anything else is the schema's to refuse.
 export function lightRefusal(request) {
@@ -313,7 +313,7 @@ export function lightRefusal(request) {
 // How a synthetic hand moves (`handTrack`): across the picture and back
 // (`wave`), round in a circle, left to right once, or held still.
 export const HAND_PATHS = Object.freeze(['wave', 'circle', 'across', 'still']);
-// How lamp-control turns `humans/hands/tracked` into `hand` events (Nine's
+// How pai-control turns `humans/hands/tracked` into `hand` events (Nine's
 // watch.rs): told when first seen, moved or grown by `HAND_STEP`, or opened or
 // closed, at most every `HAND_EVERY_US` with the newest held back until then;
 // `seen: false` once, `HAND_GONE_US` after the last message. A message under
@@ -328,7 +328,7 @@ const HAND_FIELDS = ['x', 'y', 'size', 'open', 'confidence'];
 // Rust's `round` to 2 places: halves away from zero (shares are never negative).
 const two = (value) => Math.floor(value * 100 + 0.5) / 100;
 
-// The `hand` events lamp-control says for a `humans/hands/tracked` track, as
+// The `hand` events pai-control says for a `humans/hands/tracked` track, as
 // its watch.rs does, each `[at, event]` with the topic time (µs) it is said
 // at: `seen` with where the hand is, rounded to 2 places, never the tracker's
 // clock; `seen: false` once it's gone. Each message is taken at its `t`, and
@@ -423,12 +423,12 @@ function certificate() {
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
-// A made-up air reading and computer, as lamp-control's `get` answers them
+// A made-up air reading and computer, as pai-control's `get` answers them
 // (watch.rs `air_reading` and `device_reading`): the fake lamp's own.
 export const AIR = Object.freeze({ pm1_0: 2.1, pm2_5: 5.3, pm4_0: 6.8, pm10: 7.9, co2_ppm: 620, humidity: 45, temperature: 27.4, feel: 'fresh', known: true });
 export const DEVICE = Object.freeze({ cpu_load: 0.25, memory_used: 0.4, disk_free: 0.6, uptime_s: 3600, temperature_c: Object.freeze({ cpu_thermal: 55 }), known: true });
 
-// What the lamp says for a missing grant (lamp-control's `not_granted`): for `camera` and `microphone` it says the way out.
+// What the lamp says for a missing grant (pai-control's `not_granted`): for `camera` and `microphone` it says the way out.
 const notGranted = (missing) => {
   const said = `not granted: ${missing.join(', ')}`;
   return missing.some((g) => g === 'camera' || g === 'microphone') ? `${said} (only the owner can add it: with a new pairing code that names it, or by changing the grants of this computer)` : said;
@@ -448,7 +448,7 @@ export class FakeLamp {
   // `refuses`: ops refused `refused` with this why, as a lamp that doesn't
   // route them yet does (LAMP_CONTROL_REFUSES); none by default.
   constructor({ code = '12345678', grants = ['body', 'light', 'speak'], lampId = 'lamp-fake', name = 'Fake lamp', language = 'en', build = null, autoDone = true, refuses = {}, followsHand = true, motionDone = true, faceLook = true, face = null, appReach = false, local = false, app = false, appName = 'fake-app', appGrants = ['speak', 'hear', 'light'], appVersion = '1.0.0', appSettings = {}, appTools = false, panelRateS = 60, storeApps = true, appsHelper = true } = {}) {
-    // `local`: also serve lamp-control's control socket (a unix socket, `localPath`) for a skill's run, where a
+    // `local`: also serve pai-control's control socket (a unix socket, `localPath`) for a skill's run, where a
     // one-run token from `mintToken` is what lets a connection in (`Lamp.local`).
     this.local = local;
     // `app`: also serve an installed app's socket (a unix socket, `appPath`, what LAMP_APP_SOCKET names on the lamp)
@@ -488,7 +488,7 @@ export class FakeLamp {
     this.localPath = null;
     this.localWs = new Set();
     this.tokens = new Map();
-    // `followsHand: false` answers a look at `hand` as a lamp-control from
+    // `followsHand: false` answers a look at `hand` as a pai-control from
     // before #4183 does: taken, with no `follow`, and nothing follows it.
     // 'all': every grant the protocol names, as `lamp fake` pairs with. The default
     // stays narrow, as a real pairing the owner chose is.
@@ -506,11 +506,11 @@ export class FakeLamp {
     // WebSocket pings from clients (their keepalive).
     this.pings = 0;
     this.leases = new Map();
-    // Each computer's clips, by name (`sound.upload`), and its upload in flight: as lamp-control's sounds.rs, without
+    // Each computer's clips, by name (`sound.upload`), and its upload in flight: as pai-control's sounds.rs, without
     // its loudness check.
     this.clips = new Map();
     this.uploads = new Map();
-    // Each computer's notes (`notes.set`) as lamp-control's notes.rs keeps them: its keys and values, held to the same
+    // Each computer's notes (`notes.set`) as pai-control's notes.rs keeps them: its keys and values, held to the same
     // caps, and gone with a `revoke`.
     this.notes = new Map();
     // Pushed skills by name, and the one push in flight on the lamp.
@@ -526,12 +526,12 @@ export class FakeLamp {
     this.storeAppNames = new Set();
     this.subscribed = new Map();
     this.state = { presence: { count: 0, near: 0, facing: false }, light: null, mood: null, lamp: { talking: false, paused: false, private: false, asleep: false, muted_after_fault: false },
-      // Made-up readings, as lamp-control answers them; `setAir` changes the
+      // Made-up readings, as pai-control answers them; `setAir` changes the
       // air and tells `air.changed`, `{ known: false }` for none.
       air: { ...AIR }, device: { ...DEVICE, temperature_c: { ...DEVICE.temperature_c } }, volume: { level: 50, muted: false },
-      // A lamp that may stand, as lamp-control's `get` `body` answers it.
+      // A lamp that may stand, as pai-control's `get` `body` answers it.
       body: {"known": true, "joints": {"yaw": {"counts": 2015.0, "deg": 0.0, "min_deg": -3.5, "max_deg": 3.5, "min_counts": 1975.0, "max_counts": 2055.0, "home_counts": 2015.0, "folded_counts": null, "stand_counts": null}, "shoulder": {"counts": 2050.0, "deg": 0.0, "min_deg": -7.0, "max_deg": 59.8, "min_counts": 1970.0, "max_counts": 2730.0, "home_counts": 2050.0, "folded_counts": 2050.0, "stand_counts": 2650.0}, "elbow": {"counts": 2047.0, "deg": 0.0, "min_deg": -7.0, "max_deg": 55.6, "min_counts": 1967.0, "max_counts": 2680.0, "home_counts": 2047.0, "folded_counts": 2047.0, "stand_counts": 2600.0}, "roll": {"counts": 2044.0, "deg": 0.0, "min_deg": -2.6, "max_deg": 2.6, "min_counts": 2014.0, "max_counts": 2074.0, "home_counts": 2044.0, "folded_counts": null, "stand_counts": null}, "pitch": {"counts": 2000.0, "deg": 0.0, "min_deg": -1.3, "max_deg": 4.0, "min_counts": 1955.0, "max_counts": 2015.0, "home_counts": 2000.0, "folded_counts": null, "stand_counts": null}}, "stands": true, "speed_deg_s": 4.4, "acceleration_deg_s2": 35.2, "load_limit": 0.6, "heat_stop_c": 69, "counts_per_turn": 4096.0} };
-    // Where an unmute brings it back to (lamp-actions' `before_mute`).
+    // Where an unmute brings it back to (pai-actions' `before_mute`).
     this.beforeMute = 50;
     this.refusals = new Map();
     this.nextLease = 1;
@@ -572,7 +572,7 @@ export class FakeLamp {
     this.audioSequence = 0;
     // The lamp's one speaker stream (`speaker.stream`, any connection's): { ws, client, turn, rate, ... } or null, the
     // turns given so far, what every stream played (`played()`, `playedFrames`), and binary messages that were no
-    // stream's own (`speakerStray`). A test may set `speakerIdleMs` and `speakerStatsMs` (2000 as lamp-control's)
+    // stream's own (`speakerStray`). A test may set `speakerIdleMs` and `speakerStatsMs` (2000 as pai-control's)
     // and `speakerBusy` (a refusal as the voice's "the lamp is speaking", code `busy`).
     this.speaker = null;
     this.speakerTurns = 0;
@@ -620,7 +620,7 @@ export class FakeLamp {
     }
   }
 
-  // A one-run token for `run` with exactly `grants`, as lamp-control mints one from the owner's yes for a skill
+  // A one-run token for `run` with exactly `grants`, as pai-control mints one from the owner's yes for a skill
   // (`Lamp.local(token, { path: fake.localPath })`). One live token a run: a second mint replaces the first.
   mintToken(grants, run = 'run-1', skill = 'skill') {
     for (const [token, held] of [...this.tokens]) if (held.run === run) this.tokens.delete(token);
@@ -700,7 +700,7 @@ export class FakeLamp {
   }
 
   // The air sensor reads `reading` (`{ pm2_5: 40, co2_ppm: 1300, feel: 'stuffy' }`, ...): `get` `air` answers it,
-  // and `air.changed` is told, as lamp-control tells a change past a step. With nothing, no sensor: `{ known: false }`.
+  // and `air.changed` is told, as pai-control tells a change past a step. With nothing, no sensor: `{ known: false }`.
   setAir(reading) {
     this.state.air = reading ? { ...reading, known: true } : { known: false };
     if (reading) this.emit('air.changed', reading);
@@ -743,7 +743,7 @@ export class FakeLamp {
 
   // The person changes the volume (by voice or in the app), or a `volume`
   // op does: `get('volume')` follows, and subscribers hear `volume.changed`
-  // when it changed, as lamp-control tells it from `speaker/volume`.
+  // when it changed, as pai-control tells it from `speaker/volume`.
   setVolume(level) {
     const now = { level: Math.max(0, Math.min(100, Math.round(level))), muted: level <= 0 };
     const before = this.state.volume;
@@ -752,11 +752,11 @@ export class FakeLamp {
     if (now.muted) this.endSpeaker(SPEAKER_MUTED);
   }
 
-  // `get`'s light, as lamp-control answers it (Nine's light/drawn): the
+  // `get`'s light, as pai-control answers it (Nine's light/drawn): the
   // person's own (`state.light`: on, colour, level) and `shows`, what the ring
   // draws now. That's the newest light a computer asked for while it lasts,
   // else the person's own. With neither, no `shows`. No pattern.
-  // null with nothing to say, as lamp-control answers before it has heard
+  // null with nothing to say, as pai-control answers before it has heard
   // light/state or light/drawn. The person's own stands in for light/drawn here,
   // as the ring publishes both when it draws the person's light.
   lightState() {
@@ -768,7 +768,7 @@ export class FakeLamp {
     return Object.keys(own).length ? own : null;
   }
 
-  // Say a `humans/hands/tracked` track (`handTrack`) as lamp-control would
+  // Say a `humans/hands/tracked` track (`handTrack`) as pai-control would
   // (`handEvents`): `hand` events by change, at most four a second, and
   // `seen: false` once the hand is gone. `realtime` paces them by the track's
   // clock; without it they go as fast as they can. A lost hand doesn't end a
@@ -783,7 +783,7 @@ export class FakeLamp {
     }
   }
 
-  // End the following of `ws` (or of every connection). lamp-control says
+  // End the following of `ws` (or of every connection). pai-control says
   // nothing for it: the head just stops following.
   stopFollowing(ws) {
     for (const held of [...this.following.keys()]) if (ws === undefined || held === ws) this.following.delete(held);
@@ -794,7 +794,7 @@ export class FakeLamp {
   loseAudio(blocks) { this.audioSequence += blocks; }
 
   // The privacy switch: on, every microphone stream ends at once with
-  // `microphone.ended`, as lamp-control's do, and a new one is refused.
+  // `microphone.ended`, as pai-control's do, and a new one is refused.
   setPrivate(isPrivate = true) {
     this.state.lamp.private = isPrivate;
     if (isPrivate) {
@@ -805,7 +805,7 @@ export class FakeLamp {
 
   // How many people are in view (`presence`'s `count`): above one, every
   // microphone stream ends at once with `microphone.ended` ("someone else is
-  // here"), and a new one is refused, as lamp-control does, since it can't
+  // here"), and a new one is refused, as pai-control does, since it can't
   // tell the owner from anyone else.
   setInView(count) {
     this.state.presence.count = count;
@@ -830,7 +830,7 @@ export class FakeLamp {
   // Forget what was played and the stray count (between two parts of a test).
   clearPlayed() { this.playedFrames = []; this.speakerStray = 0; }
 
-  // The speaker stream ends by itself, as lamp-control's does: its connection hears `speaker.ended` with `why` and
+  // The speaker stream ends by itself, as pai-control's does: its connection hears `speaker.ended` with `why` and
   // its `turn`; nothing is told when none runs.
   endSpeaker(why = 'the voice ended it') {
     const stream = this.speaker;
@@ -1019,10 +1019,10 @@ export class FakeLamp {
       if (id === null || (!schema.ops.includes(request.op) && !appOp)) return this.refuse(ws, id, 'bad_request', 'not a v1 request');
       // An app's own ops: only on an app's socket.
       if (appOp && !this.appWs.has(ws)) return this.refuse(ws, id, 'bad_request', `${request.op}: only on an app's socket`);
-      // As lamp-control's protocol.rs, before grants or leases: a move it won't
+      // As pai-control's protocol.rs, before grants or leases: a move it won't
       // take, or the body would drop, is refused in its words (#4217).
       if (request.op === 'move') {
-        // Only a move lamp-control parses (`step_ms: u32`, `Vec<[i32; 5]>`)
+        // Only a move pai-control parses (`step_ms: u32`, `Vec<[i32; 5]>`)
         // reaches its check. JSON.parse gives 1.0 as 1, so this fake takes a
         // count written `1.0`, which serde refuses.
         const whole = (frame) => Array.isArray(frame) && frame.length === 5 && frame.every(Number.isInteger);
@@ -1033,7 +1033,7 @@ export class FakeLamp {
         const refusal = moveRefusal(request.step_ms, request.frames, this.appReach ? MOVE_FARTHEST : LAMP_FARTHEST);
         if (refusal) return this.refuse(ws, id, 'bad_request', refusal);
       }
-      // As lamp-control's protocol.rs for a light: its own limits, in its words.
+      // As pai-control's protocol.rs for a light: its own limits, in its words.
       if (request.op === 'light') {
         const refusal = lightRefusal(request);
         if (refusal) return this.refuse(ws, id, 'bad_request', refusal);
@@ -1055,7 +1055,7 @@ export class FakeLamp {
     ws.send(JSON.stringify({ re, ok: false, error: { code, why, ...(retryMs !== undefined ? { retry_ms: retryMs } : {}) } }));
   }
 
-  // A part of a push, as lamp-control and the helper take it: in order from
+  // A part of a push, as pai-control and the helper take it: in order from
   // 0, one push at a time, the whole checked against its SHA-256 and its
   // manifest, then kept as this computer's.
   push(ws, client, id, request) {
@@ -1083,12 +1083,12 @@ export class FakeLamp {
     if (kept && kept.client !== client) return this.refuse(ws, id, 'refused', "another computer's skill has that name");
     const skill = { name: manifest.name, version: manifest.version, sha256: sha, on: true, held: null };
     const { moves, leftOut } = pushedMoves(data, manifest.name);
-    // Listed as the helper lists it (lamp-skills `list_pushed_by`): no `client`, which only this fake keeps; `author` is
+    // Listed as the helper lists it (pai-skills `list_pushed_by`): no `client`, which only this fake keeps; `author` is
     // a signed skill's, never a pushed test folder's.
     const at = Math.floor(Date.now() / 1000) * 1000;
     this.pushed.set(request.name, {
       ...skill, pushed_at: new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z'), pushed_at_unix_ms: at, author: null, client,
-      // The moves of its `moves/` kept for `play` (lamp-control's `pushed_moves`): this fake's, never listed.
+      // The moves of its `moves/` kept for `play` (pai-control's `pushed_moves`): this fake's, never listed.
       moves,
     });
     return this.ok(ws, id, {
@@ -1097,7 +1097,7 @@ export class FakeLamp {
     });
   }
 
-  // `app.push`, `app.list` and `app.remove`, as lamp-control and the apps helper take them: only with LAMP_STORE_APPS
+  // `app.push`, `app.list` and `app.remove`, as pai-control and the apps helper take them: only with LAMP_STORE_APPS
   // and the helper, and only this computer's own apps.
   appPushedOp(ws, client, id, request) {
     if (!this.storeApps) return this.refuse(ws, id, 'refused', 'apps are off on this lamp');
@@ -1209,12 +1209,12 @@ export class FakeLamp {
   // A hello on the control socket: a live one-run token and no key (client c_0, a zero signature).
   helloToken(ws, request) {
     if (!this.localWs.has(ws)) {
-      // As lamp-control's other doors: a token is no part of hello there.
+      // As pai-control's other doors: a token is no part of hello there.
       this.refuse(ws, request.id, 'bad_request', "token: only on a skill run's socket");
       return null;
     }
     // The hello an SDK sends here, exactly: client c_0 and the zero signature beside the token. A real client's id or
-    // signature is refused, not ignored, as lamp-control does (bad_request).
+    // signature is refused, not ignored, as pai-control does (bad_request).
     if (request.client !== 'c_0' || request.sig !== Buffer.alloc(64).toString('base64')) {
       this.refuse(ws, request.id, 'bad_request', 'on this socket hello is client c_0, a zero sig and the token');
       ws.close();
@@ -1269,7 +1269,7 @@ export class FakeLamp {
     }[op] ?? [];
   }
 
-  // The owner lets `client` go, as lamp-control's revoke: its key, its clips and its notes are gone.
+  // The owner lets `client` go, as pai-control's revoke: its key, its clips and its notes are gone.
   revoke(client) {
     if (this.speaker?.client === client) this.endSpeaker('the grant was taken');
     this.clients.delete(client);
@@ -1277,7 +1277,7 @@ export class FakeLamp {
     this.notes.delete(client);
   }
 
-  // One `notes.*` op, as lamp-control's notes.rs answers it: this computer's own keys only, the value at most 16384
+  // One `notes.*` op, as pai-control's notes.rs answers it: this computer's own keys only, the value at most 16384
   // bytes serialized, 256 keys and 262144 bytes of keys and values in all.
   notesOp(ws, client, request) {
     const { id, op } = request;
@@ -1314,7 +1314,7 @@ export class FakeLamp {
     return this.clips.get(client);
   }
 
-  // One `sound.upload` part, as lamp-control's sounds.rs gathers it: in order from 0, the same clip, then checked and
+  // One `sound.upload` part, as pai-control's sounds.rs gathers it: in order from 0, the same clip, then checked and
   // kept whole.
   upload(ws, client, request) {
     const { id } = request;
@@ -1386,7 +1386,7 @@ export class FakeLamp {
     return this.ok(ws, id, { rev: this.panelRev });
   }
 
-  // `apps.remember` and `apps.context`, as lamp-control answers them: nothing while the lamp is private, a fact's words
+  // `apps.remember` and `apps.context`, as pai-control answers them: nothing while the lamp is private, a fact's words
   // at most 280 characters (the lamp tidies them first; this fake only strips them) and three facts a minute; a
   // context line at most 120 characters for 1 ms to 10 minutes and one a second, an empty line with no time its clear.
   appMemory(ws, request) {
@@ -1423,7 +1423,7 @@ export class FakeLamp {
     return this.ok(ws, id, { kept: true });
   }
 
-  // `app.answer`, as lamp-control's app_calls.rs takes it: refused `off` with app tools off; the lamp's own words
+  // `app.answer`, as pai-control's app_calls.rs takes it: refused `off` with app tools off; the lamp's own words
   // refused; a result over 2,048 bytes or an error over 200 characters ends the call as `too_long`; `taken` once, for
   // the call in flight.
   appAnswer(ws, request) {
@@ -1481,7 +1481,7 @@ export class FakeLamp {
   trigger(trigger, phrase, turn = 'turn-1') { this.tellApps('app.trigger', { trigger, phrase, turn }); }
 
   // The owner changed settings in the app: the values are kept and the app is told `app.settings`, the keys that
-  // changed and every value now. (lamp-control checks a value against the manifest first.)
+  // changed and every value now. (pai-control checks a value against the manifest first.)
   setAppSetting(changed) {
     Object.assign(this.appSettings, changed);
     this.tellApps('app.settings', { changed: Object.keys(changed).sort(), settings: { ...this.appSettings } });
@@ -1525,7 +1525,7 @@ export class FakeLamp {
         request.events.forEach((e) => this.subscribed.get(ws).delete(e));
         return this.ok(ws, id);
       case 'get': {
-        // As lamp-control's session.rs answers `get`: the states under `state`, each by the name asked (`lamp`, not
+        // As pai-control's session.rs answers `get`: the states under `state`, each by the name asked (`lamp`, not
         // `lamp.changed`'s `lamp_state`) (harness-reviewer's lamp run on 75c9, 28 Oct).
         return this.ok(ws, id, { state: Object.fromEntries(request.state.map((k) => [k, k === 'light' ? this.lightState() : this.state[k] ?? null])) });
       }
@@ -1544,7 +1544,7 @@ export class FakeLamp {
         this.unfollow(request.lease);
         return this.ok(ws, id);
       case 'light': {
-        // A computer's own colours (the ring, pixel by pixel), as lamp-control's
+        // A computer's own colours (the ring, pixel by pixel), as pai-control's
         // parts.rs: to the ring, each pixel at the brightness.
         if (request.pixels || request.rgb) {
           const given = request.pixels ?? Array(32).fill(request.rgb);
@@ -1555,7 +1555,7 @@ export class FakeLamp {
           this.show(request, given);
           return this.ok(ws, id, { to: 'ring', pixels: given.length });
         }
-        // As lamp-control's parts.rs: the pattern checked first, then to the
+        // As pai-control's parts.rs: the pattern checked first, then to the
         // ring, which keeps its own one-pulse-a-minute (not said back).
         const [least, why] = PATTERN_LEAST_LEVEL[request.pattern] ?? [1, ''];
         if (request.level < least) {
@@ -1581,7 +1581,7 @@ export class FakeLamp {
         // A picture with no camera behind it: the smallest whole JPEG.
         return this.ok(ws, id, { jpeg: this.picture.toString('base64'), bytes: this.picture.length, age_ms: 0 });
       case 'camera.stream':
-        // As lamp-control's check: 1 to 30 a second.
+        // As pai-control's check: 1 to 30 a second.
         if (request.fps !== undefined && !(Number.isInteger(request.fps) && request.fps >= 1 && request.fps <= 30)) {
           return this.refuse(ws, id, 'bad_request', 'fps: 1 to 30');
         }
@@ -1590,7 +1590,7 @@ export class FakeLamp {
         ws.send(JSON.stringify({ ev: 'camera.frame', jpeg: this.picture.toString('base64'), bytes: this.picture.length, age_ms: 0, fps_now: null }));
         return undefined;
       case 'pose': {
-        // As lamp-control's pose: a JPEG of the computer's own, never while
+        // As pai-control's pose: a JPEG of the computer's own, never while
         // private; the fake runs no model and answers `this.pose`.
         // `refuseNext('pose', 'preparing', ..., 2000)` and the like stand for
         // the lamp's NPU states.
@@ -1601,7 +1601,7 @@ export class FakeLamp {
         return this.ok(ws, id, { pose: this.pose, width, height, model: this.poseModel, ms: { decode: 0, npu: 0, post: 0, total: 0 } });
       }
       case 'microphone.stream':
-        // As lamp-control's microphone.rs: on again replaces it, off ends it
+        // As pai-control's microphone.rs: on again replaces it, off ends it
         // with no event, and none while the lamp is private.
         this.stopListening(ws);
         if (!request.on) return this.ok(ws, id, { stream: 'off' });
@@ -1611,7 +1611,7 @@ export class FakeLamp {
         this.listenFor(ws);
         return undefined;
       case 'speaker.stream':
-        // As lamp-control's speaker.rs: `on` is a boolean; off ends this connection's own stream with no event.
+        // As pai-control's speaker.rs: `on` is a boolean; off ends this connection's own stream with no event.
         if (typeof request.on !== 'boolean') return this.refuse(ws, id, 'bad_request', 'on: true or false');
         if (!request.on) {
           if (this.speaker?.ws === ws) this.clearSpeaker();
@@ -1625,7 +1625,7 @@ export class FakeLamp {
         this.stopListening(ws);
         return this.ok(ws, id);
       case 'express': {
-        // As lamp-control's feelings.rs: the feelings skill's three, its
+        // As pai-control's feelings.rs: the feelings skill's three, its
         // move to the body (smaller below strength 0.5) and its light; with
         // motionDone its move's `done` follows (none when no move was sent).
         // The fake always shows the light.
@@ -1640,8 +1640,8 @@ export class FakeLamp {
         return undefined;
       }
       case 'look': {
-        // As lamp-control with --lease-socket (parts.rs `look`): `name` isn't
-        // routed (nor `face`, with `faceLook: false`, a lamp-control before
+        // As pai-control with --lease-socket (parts.rs `look`): `name` isn't
+        // routed (nor `face`, with `faceLook: false`, a pai-control before
         // it); `hand` is followed until a stop, another look or the lease
         // ends, so no `done` follows it; the body takes the rest, and its
         // `done` says where the head got to. A `face` is one turn toward
@@ -1668,7 +1668,7 @@ export class FakeLamp {
         return this.lookDone(ws, id, yaw, pitch);
       }
       case 'joints': {
-        // As lamp-control (parts.rs `joints`): roll, shoulder and elbow wait
+        // As pai-control (parts.rs `joints`): roll, shoulder and elbow wait
         // for the body's goal stream; yaw and pitch go to the body as the
         // holder's look, a joint not named staying where `get` `body` says it
         // is, so its `done` follows as a look's does, and taking it ends a
@@ -1684,7 +1684,7 @@ export class FakeLamp {
         return this.lookDone(ws, id, yaw, pitch);
       }
       case 'play': {
-        // As lamp-control: one of this computer's pushed skills' moves, sent as a `move` is (the body takes it; with
+        // As pai-control: one of this computer's pushed skills' moves, sent as a `move` is (the body takes it; with
         // motionDone a `done` follows).
         const mine = [...this.pushed.entries()].filter(([, s]) => s.client === client).sort(([a], [b]) => (a < b ? -1 : 1));
         let why = null;
@@ -1708,7 +1708,7 @@ export class FakeLamp {
       }
       case 'gesture':
       case 'move':
-        // As lamp-control routes them: the body takes them; with motionDone
+        // As pai-control routes them: the body takes them; with motionDone
         // a `done` follows once the body says it ended (`finished`, or
         // `dropped`/`cut_short` with the body's why).
         this.ok(ws, id, { to: 'body' });
@@ -1743,7 +1743,7 @@ export class FakeLamp {
         }
         return this.ok(ws, id, { removed: request.name });
       case 'volume': {
-        // As lamp-control through lamp-actions' app calls: a level, the
+        // As pai-control through pai-actions' app calls: a level, the
         // voice's 20-point step within its floor of 10 and ceiling of 100, or
         // a mute that an unmute takes back. The answer is the level it left,
         // and `volume.changed` follows when it changed.
@@ -1759,7 +1759,7 @@ export class FakeLamp {
       }
       case 'say':
       case 'sound':
-        // As lamp-control: the voice takes it (a sound is its hum or one of
+        // As pai-control: the voice takes it (a sound is its hum or one of
         // the computer's clips), and its `done` follows.
         if (op === 'sound' && request.name !== 'hum' && !this.clipsOf(client).has(request.name)) {
           this.requests.pop();
@@ -1769,14 +1769,14 @@ export class FakeLamp {
         if (this.autoDone) this.done(id);
         return undefined;
       case 'turn.start':
-        // As lamp-control: handed to the voice, kept as this computer's turn
+        // As pai-control: handed to the voice, kept as this computer's turn
         // until its `done`; finished at once with autoDone.
         this.turns.set(client, id);
         this.ok(ws, id, { to: 'voice' });
         if (this.autoDone) this.done(id);
         return undefined;
       case 'agent.task': {
-        // As lamp-control on a lamp whose agent is OpenClaw: the text is 1 to 2000 characters, not only white space;
+        // As pai-control on a lamp whose agent is OpenClaw: the text is 1 to 2000 characters, not only white space;
         // the task's number, then one `task.progress` and its `task.done`, told only to this computer's connections
         // that subscribed. The fake holds no rate: `refuseNext('agent.task', 'rate', ...)` stands for it.
         const text = request.text;
@@ -1803,7 +1803,7 @@ export class FakeLamp {
         return undefined;
       }
       case 'listen.set':
-        // As lamp-control: false holds this computer's mute (again, nothing
+        // As pai-control: false holds this computer's mute (again, nothing
         // new); true lifts it, or says nothing was held.
         if (!request.on) {
           if (!this.mutes.has(client)) this.mutes.set(client, { ws, re: id });
