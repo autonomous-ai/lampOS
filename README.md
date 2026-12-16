@@ -2,7 +2,12 @@ https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
 # PhysicalAI: The "Android" for physical AI agents
 
-Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a body they can control.
+**PhysicalAI is an open-source OS that joins AI agents and robots.** Agents have a mind but no body. Robots have a body but no mind. PhysicalAI gives each what the other has.
+
+- **You have an agent.** Give Claude Code, Codex, OpenClaw or Hermes a body: eyes, ears, a voice, and joints it can move.
+- **You have a robot.** Give it a mind: it sees, hears, talks and gets things done, powered by the agent you choose.
+
+People are starting to call this agentic robotics. PhysicalAI makes it simple, and every part is open for you to change.
 
 <p><b>Works with these agents</b></p>
 <table>
@@ -23,6 +28,46 @@ Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a bo
     <td align="center"><a href="robots/unitree-go2w"><img src="robots/unitree-go2w/images/go2-w-tile.webp" alt="Unitree Go2-W, a four-legged robot on wheels" height="160"><br><b>Unitree Go2-W</b></a></td>
   </tr>
 </table>
+
+## Install
+
+```sh
+pip install physical-ai-sdk
+```
+
+Python 3.10 or newer, in a fresh virtual environment. [Step by step](#1-set-up).
+
+## Try your first program
+
+No robot needed. Start the simulated one that comes with the kit:
+
+```sh
+pai sim
+```
+
+In a second terminal:
+
+```python
+$ python
+>>> import pai
+>>> robot = pai.connect("localhost")
+>>> robot.say("Hello, world")
+{'outcome': 'spoken'}
+>>> robot.gesture("nod")
+{'name': 'nod', 'state': 'over'}
+```
+
+Run `pai mirror` to watch it nod in your browser. On a real robot, connect by its name instead: `pai.connect("lamp-1a2b.local")`.
+
+## Give your agent a body
+
+One line gives Claude Code the same robot as tools:
+
+```sh
+claude mcp add robot -- "$(command -v pai)" mcp --robot localhost --allow-actions
+```
+
+Then ask it: *"Say hello and nod."* Codex, Cursor and other agents take the same server: see [`pai mcp`](sdk/guide/cli.md#mcp--your-robot-as-tools-for-an-agent-0158).
 
 ## Build for your robot
 
