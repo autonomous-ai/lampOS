@@ -226,7 +226,23 @@ fn stage(
     root: &Path,
     sequence: u64,
     reserve: u64,
+    checkpoint: impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    stage_with_space(root, sequence, reserve, checkpoint, |path| {
+        let space = unix::statvfs(path).map_err(|_| "cannot check available space")?;
+        Ok((
+            space.f_bavail.saturating_mul(space.f_frsize),
+            space.f_favail,
+        ))
+    })
+}
+
+fn stage_with_space(
+    root: &Path,
+    sequence: u64,
+    reserve: u64,
     mut checkpoint: impl FnMut(&str) -> Result<(), String>,
+    available: impl FnOnce(&Path) -> Result<(u64, u64), String>,
 ) -> Result<(), String> {
     if sequence == 0 || !root.is_absolute() {
         return Err("invalid migration sequence or root".into());
@@ -259,6 +275,8 @@ fn stage(
     SystemRandom::new()
         .fill(&mut secret)
         .map_err(|_| "no private receipt key")?;
+    // Two staging directories (copy and withdrawal), journal and its atomic replacement.
+    let mut inodes = 4u64;
     let mut needed = reserve
         .checked_add(MAX_RECORD * 2)
         .ok_or("space overflow")?;
@@ -275,7 +293,11 @@ fn stage(
         {
             return Err("invalid destination or filesystem".into());
         }
-        let bytes = copy::footprint(&original)?;
+        let (bytes, count) = copy::capacity(&original)?;
+        inodes = count
+            .checked_mul(2)
+            .and_then(|n| inodes.checked_add(n))
+            .ok_or("inode count overflow")?;
         needed = bytes
             .checked_mul(2)
             .and_then(|b| needed.checked_add(b))
@@ -288,8 +310,11 @@ fn stage(
             staged: None,
         });
     }
-    let space = unix::statvfs(root.join(BASE)).map_err(|_| "cannot check available space")?;
-    if space.f_bavail.saturating_mul(space.f_frsize) < needed {
+    let (bytes_free, inodes_free) = available(&root.join(BASE))?;
+    if inodes_free < inodes {
+        return Err("waiting for free inodes to copy and restore private data".into());
+    }
+    if bytes_free < needed {
         return Err("waiting for room to copy and restore private data".into());
     }
     let mut journal = Journal {
@@ -510,6 +535,66 @@ mod tests {
         )
         .unwrap();
         (dir, root)
+    }
+
+    #[test]
+    fn enough_bytes_but_one_missing_inode_stops_before_the_receipt() {
+        let (_dir, root) = image();
+        // Memory root, everyone, file, eyes, people.json, voice, mute and file, twice plus four.
+        let result = stage_with_space(
+            &root,
+            17,
+            0,
+            |_| panic!("copy began"),
+            |_| Ok((u64::MAX, 19)),
+        );
+        assert!(result.unwrap_err().contains("inodes"));
+        assert!(!journal_path(&root).exists());
+        assert!(!scratch(&root, 17).exists());
+        stage_with_space(&root, 17, 0, |_| Ok(()), |_| Ok((u64::MAX, 20))).unwrap();
+    }
+
+    #[test]
+    fn keeper_and_factory_records_survive_switch_and_withdrawal() {
+        let (_dir, root) = image();
+        let pairs = [
+            (
+                "var/lib/lampos-actions/action",
+                "var/lib/pai-actions/action",
+            ),
+            (
+                "var/lib/lampos-locks/motor/file",
+                "var/lib/pai-locks/motor/file",
+            ),
+            (
+                "var/lib/lampOS/selftest/report",
+                "var/lib/pai/selftest/report",
+            ),
+            (
+                "etc/systemd/system/lamp-cmedia-speaker.service.d/zz-factory-speaker.conf",
+                "etc/systemd/system/pai-cmedia-speaker.service.d/zz-factory-speaker.conf",
+            ),
+        ];
+        fs::create_dir_all(root.join("etc/systemd/system/pai-cmedia-speaker.service.d")).unwrap();
+        for (old, _) in pairs {
+            fs::create_dir_all(root.join(old).parent().unwrap()).unwrap();
+            fs::write(root.join(old), old).unwrap();
+        }
+        prepare(&root, 17, 0).unwrap();
+        for (old, new) in pairs {
+            assert_eq!(fs::read(root.join(new)).unwrap(), old.as_bytes());
+            assert_ne!(
+                root.join(old).metadata().unwrap().ino(),
+                root.join(new).metadata().unwrap().ino()
+            );
+        }
+        put_back(&root, 17).unwrap();
+        for (old, new) in pairs {
+            assert_eq!(fs::read(root.join(old)).unwrap(), old.as_bytes());
+            assert!(!root.join(new).exists());
+        }
+        fs::create_dir_all(root.join("var/lib/lampOS/settings")).unwrap();
+        assert!(inventory::preflight(&root, &[0; 32]).is_err());
     }
 
     #[test]

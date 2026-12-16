@@ -119,6 +119,8 @@ nhật kiểm tra lại các tệp khi dịch vụ kết thúc.
 
 ### Chuẩn bị và hoàn tác dữ liệu riêng
 
+Trước khi ghi biên nhận mới, trình cập nhật kiểm tra số byte và inode còn trống cho hai bản sao của từng tệp và thư mục, kể cả thư mục rỗng. Bốn inode bổ sung dành cho vùng tạm và việc thay biên nhận. Bản sao gồm các hành động và thư mục khóa của Keeper, kết quả tự kiểm tra tại nhà máy và hiệu chuẩn loa. Phải dừng các tiến trình ghi vì sao chép tệp khóa không chuyển được khóa của nhân hệ điều hành. Nếu có `/var/lib/lampOS/settings` chưa phân loại, quá trình đổi tên vẫn bị chặn.
+
 Trước khi chuyển các dịch vụ cần tài khoản mới, trình cập nhật khóa
 `/etc/.pwd.lock` và kiểm tra nguồn tên cục bộ. Biên nhận chỉ lưu mã kiểm
 tra có khóa của bốn tệp passwd, group, shadow và gshadow. UID, GID, quyền

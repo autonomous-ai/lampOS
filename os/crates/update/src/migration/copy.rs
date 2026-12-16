@@ -22,8 +22,12 @@ use std::{
 /// Bytes for a full copy, charging logical sizes even for sparse files and
 /// rounding allocations to 4 KiB. The caller budgets journal and free reserve.
 pub fn footprint(source: &Path) -> Result<u64, String> {
+    capacity(source).map(|(bytes, _)| bytes)
+}
+
+pub(super) fn capacity(source: &Path) -> Result<(u64, u64), String> {
     scan(source, None, false)
-        .map(|tree| tree.space)
+        .map(|tree| (tree.space, tree.inodes))
         .map_err(|_| "cannot size a private store safely".into())
 }
 
@@ -75,11 +79,13 @@ fn check(path: &Path, expected: &Tree) -> Result<(), String> {
 #[derive(PartialEq, Eq)]
 struct Tree {
     space: u64,
+    inodes: u64,
     digest: [u8; 32],
 }
 
 struct Walk {
     space: u64,
+    inodes: u64,
     hash: Context,
     read_data: bool,
 }
@@ -93,6 +99,7 @@ fn scan(path: &Path, destination: Option<&Path>, read_data: bool) -> io::Result<
     let target = destination.map(location).transpose()?;
     let mut walk = Walk {
         space: 0,
+        inodes: 0,
         hash: Context::new(&SHA256),
         read_data,
     };
@@ -107,6 +114,7 @@ fn scan(path: &Path, destination: Option<&Path>, read_data: bool) -> io::Result<
     }
     Ok(Tree {
         space: walk.space,
+        inodes: walk.inodes,
         digest: walk
             .hash
             .finish()
@@ -267,6 +275,7 @@ impl Walk {
         if depth > 128 {
             return Err(invalid());
         }
+        self.inodes = self.inodes.checked_add(1).ok_or_else(invalid)?;
         let mut file = source(parent, name)?;
         let meta = file.metadata()?;
         if meta.uid() == u32::MAX || meta.gid() == u32::MAX {
@@ -356,6 +365,7 @@ mod tests {
         write(old.join(name), &bytes).unwrap();
         disk::set_permissions(old.join(name), Permissions::from_mode(0o640)).unwrap();
         assert!(footprint(&old).unwrap() >= bytes.len() as u64);
+        assert_eq!(capacity(&old).unwrap().1, 3);
         duplicate(&old, &new).unwrap();
         verify(&old, &new).unwrap();
         let a = disk::metadata(old.join(name)).unwrap();
