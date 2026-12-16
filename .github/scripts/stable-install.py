@@ -117,9 +117,25 @@ def report(m, before, after, digests):
     return "\n".join(lines)
 
 
-def main():
-    repo = os.environ["GITHUB_REPOSITORY"]
-    pr = int(os.environ["NUMBER"])
+def targets(repo, event):
+    # Fork runs can lack a PR link. Recheck all candidates against the live
+    # source identity before reading the merge tree or updating a comment.
+    if (event["event"] != "pull_request" or event["path"] != ".github/workflows/workspace-paths.yml"
+            or not event["head_repository"] or not re.fullmatch("[a-f0-9]{40}", event["head_sha"])):
+        return
+    links = event["pull_requests"] or json.loads(run(
+        "gh", "api", f"repos/{repo}/commits/{event['head_sha']}/pulls?per_page=100"))
+    for link in links:
+        number = int(link["number"])
+        live = json.loads(run("gh", "api", f"repos/{repo}/pulls/{number}"))
+        head = live["head"]
+        if (live["state"] == "open" and head["repo"]
+                and head["repo"]["id"] == event["head_repository"]["id"]
+                and head["ref"] == event["head_branch"] and head["sha"] == event["head_sha"]):
+            yield number
+
+
+def compare(repo, pr, sha):
     api = f"repos/{repo}/issues/{pr}/comments"
     envelope = run("gh", "release", "download", "lampos-stable", "-R", repo,
                    "-p", "lampos-manifest.json", "-O", "-")
@@ -134,7 +150,7 @@ def main():
         run("git", "fetch", "-q", "--filter=blob:none", "--no-tags", "--depth=1", "origin",
             f"refs/pull/{pr}/merge:refs/check/merge", m["commit"])
         parents = run("git", "cat-file", "commit", "refs/check/merge").splitlines()
-        if parents[2] != b"parent " + os.environ["HEAD_SHA"].encode():
+        if parents[2] != b"parent " + sha.encode():
             raise ValueError("PR head changed during comparison")
         before, after = inventory(m["commit"]), inventory("refs/check/merge")
         # Let Git prefetch only the trusted baseline blobs in a single request.
@@ -146,10 +162,10 @@ def main():
         result = report(m, before, after, hashes(before[p] for p in paths))
         os.chdir("/")
     marker = "<!-- stable-install-report -->"
-    body = f"{marker}\n### Installed file comparison · `{os.environ['HEAD_SHA'][:12]}`\n\n{result}"
+    body = f"{marker}\n### Installed file comparison · `{sha[:12]}`\n\n{result}"
     Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(body + "\n")
     live = json.loads(run("gh", "api", f"repos/{repo}/pulls/{pr}"))
-    if live["state"] != "open" or live["head"]["sha"] != os.environ["HEAD_SHA"]:
+    if live["state"] != "open" or live["head"]["sha"] != sha:
         return
     pages = json.loads(run("gh", "api", api + "?per_page=100", "--paginate", "--slurp"))
     existing = next((c for page in pages for c in page if c["user"]["login"] == "github-actions[bot]"
@@ -163,4 +179,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    repo = os.environ["GITHUB_REPOSITORY"]
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["workflow_run"]
+    for number in targets(repo, event):
+        compare(repo, number, event["head_sha"])
