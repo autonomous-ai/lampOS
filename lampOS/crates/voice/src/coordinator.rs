@@ -9363,26 +9363,29 @@ fn conversation_with_gate_inner(
                     // During the care hold, only a nod (#7689).
                     if !held
                         && let (Some(turn), Some(body)) = (request, body_link.as_mut())
-                        && let Some((gesture, lively)) = crate::body_link::care_gesture(
-                            care_holds,
-                            gesture_cue.heard_lively(turn, &text, finished, monotonic_us()),
-                        )
+                        && let Some(reply) =
+                            gesture_cue.decide(turn, &text, finished, monotonic_us(), care_holds)
                     {
-                        if lively {
-                            body.lively_gesture(gesture);
-                        } else {
-                            body.gesture(gesture);
+                        eprintln!("{}", reply.line(turn));
+                        if let Some((gesture, lively)) = reply.gesture {
+                            if lively {
+                                body.lively_gesture(gesture);
+                            } else {
+                                body.gesture(gesture);
+                            }
+                            // The face's accent with the move (#940).
+                            if let Some(choreography) = choreography.as_mut() {
+                                choreography.set_accent(
+                                    crate::ring_face::accent_code(gesture),
+                                    monotonic_us(),
+                                );
+                            }
+                            let mut asked = json!({"kind":"body_gesture_asked","turn":turn,"gesture":gesture,"at_us":monotonic_us()});
+                            if lively {
+                                asked["lively"] = json!(true);
+                            }
+                            record(trace, asked)?;
                         }
-                        // The face's accent with the move (#940).
-                        if let Some(choreography) = choreography.as_mut() {
-                            choreography
-                                .set_accent(crate::ring_face::accent_code(gesture), monotonic_us());
-                        }
-                        let mut asked = json!({"kind":"body_gesture_asked","turn":turn,"gesture":gesture,"at_us":monotonic_us()});
-                        if lively {
-                            asked["lively"] = json!(true);
-                        }
-                        record(trace, asked)?;
                     }
                     // Words heard or said during the care hold are kept
                     // nowhere, the session's trace too (the first builder's
@@ -11325,28 +11328,34 @@ fn conversation_with_gate_inner(
                             gesture_cue.level = energy.as_mut().map_or(1, |energy| energy.level());
                             // During the care hold, only a nod (#7689).
                             if let Some(body) = body_link.as_mut()
-                                && let Some((gesture, lively)) = crate::body_link::care_gesture(
+                                && let Some(reply) = gesture_cue.decide(
+                                    turn,
+                                    &text,
+                                    finished,
+                                    monotonic_us(),
                                     care_holds,
-                                    gesture_cue.heard_lively(turn, &text, finished, monotonic_us()),
                                 )
                             {
-                                if lively {
-                                    body.lively_gesture(gesture);
-                                } else {
-                                    body.gesture(gesture);
+                                eprintln!("{}", reply.line(turn));
+                                if let Some((gesture, lively)) = reply.gesture {
+                                    if lively {
+                                        body.lively_gesture(gesture);
+                                    } else {
+                                        body.gesture(gesture);
+                                    }
+                                    // The face's accent with the move (#940).
+                                    if let Some(choreography) = choreography.as_mut() {
+                                        choreography.set_accent(
+                                            crate::ring_face::accent_code(gesture),
+                                            monotonic_us(),
+                                        );
+                                    }
+                                    let mut asked = json!({"kind":"body_gesture_asked","turn":turn,"gesture":gesture,"at_us":monotonic_us()});
+                                    if lively {
+                                        asked["lively"] = json!(true);
+                                    }
+                                    record(trace, asked)?;
                                 }
-                                // The face's accent with the move (#940).
-                                if let Some(choreography) = choreography.as_mut() {
-                                    choreography.set_accent(
-                                        crate::ring_face::accent_code(gesture),
-                                        monotonic_us(),
-                                    );
-                                }
-                                let mut asked = json!({"kind":"body_gesture_asked","turn":turn,"gesture":gesture,"at_us":monotonic_us()});
-                                if lively {
-                                    asked["lively"] = json!(true);
-                                }
-                                record(trace, asked)?;
                             }
                         }
                         // An answer that opened with nothing said ends
