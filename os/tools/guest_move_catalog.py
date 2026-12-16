@@ -48,8 +48,21 @@ def public_apps(root, phase):
     return found
 
 
+JOURNAL = "var/lib/lamp-journal"
+NEW_JOURNAL = "var/lib/pai-journal"
+
+
 def candidates(root):
     expected = fixed()
+    # Select the inventory from the independent, versioned bench catalog.
+    # Never infer a smaller inventory from a missing data-journal entry.
+    if JOURNAL in expected:
+        require(len(expected) == 63 and expected[JOURNAL] == NEW_JOURNAL, "wrong move catalog")
+    else:
+        require(len(expected) == 62 and NEW_JOURNAL not in expected.values(), "wrong move catalog")
+        require(not present(root, NEW_JOURNAL), "unexpected renamed image journal")
+        if present(root, JOURNAL):
+            require((root / JOURNAL).is_dir(), "invalid retained image journal")
     if present(root, "var/lib/private"):
         for folder in (root / "var/lib/private").iterdir():
             if folder.name.startswith(("lampapp-", "paiapp-")):

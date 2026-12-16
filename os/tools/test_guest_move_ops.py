@@ -173,6 +173,40 @@ class Tests(unittest.TestCase):
             host.verify_people(True)
             self.assertEqual(len(run.call_args.kwargs["input"].splitlines()), 5)
 
+    def test_retained_image_journal_requires_matching_independent_catalog(self):
+        data = sample()
+        old = ops.catalog.JOURNAL
+        new = ops.catalog.NEW_JOURNAL
+        retained = ops.catalog.fixed()
+        retained.pop(old, None)
+        self.assertEqual(len(retained), 62)
+        moved = dict(retained, **{old: new})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for item in data["items"]:
+                (root / item["old"]).mkdir(parents=True)
+            data["moves"]["absent"] = sorted(retained.keys() - {i["old"] for i in data["items"]})
+            with patch.object(ops.catalog, "fixed", side_effect=moved.copy):
+                prior = ops.shape(data)
+                with self.assertRaisesRegex(ValueError, "incomplete move inventory"):
+                    ops.catalog.validate(root, data)
+                data["moves"]["absent"].append(old)
+                ops.catalog.validate(root, data)
+            with patch.object(ops.catalog, "fixed", side_effect=retained.copy):
+                self.assertNotEqual(prior, ops.shape(data))
+                with self.assertRaisesRegex(ValueError, "incomplete move inventory"):
+                    ops.catalog.validate(root, data)
+                data["moves"]["absent"].remove(old)
+                ops.catalog.validate(root, data)
+                (root / old).mkdir()
+                ops.catalog.validate(root, data)
+                self.assertNotIn(old, ops.catalog.candidates(root))
+                (root / new).mkdir()
+                with self.assertRaisesRegex(ValueError, "renamed image journal"):
+                    ops.catalog.validate(root, data)
+                with self.assertRaisesRegex(ValueError, "renamed image journal"):
+                    ops.catalog.returned_proof(b"a" * 32, root)
+
     def test_inventory_and_missing_or_dangling_absences(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

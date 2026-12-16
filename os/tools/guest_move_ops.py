@@ -71,7 +71,13 @@ def operations(data, back):
 def shape(data):
     layout = [[item["old"], item["new"]] for item in data["items"]]
     links = data["moves"]["links"]["entries"]
-    return entry.sha(json.dumps([layout, links], sort_keys=True, separators=(",", ":")).encode())
+    proof = [layout, links]
+    # Preserve the original 63-pair plan digest for 21648. Bind the new
+    # catalog even if the image journal did not exist on the seed disk.
+    fixed = catalog.fixed()
+    if catalog.JOURNAL not in fixed:
+        proof.append(sorted(fixed.items()))
+    return entry.sha(json.dumps(proof, sort_keys=True, separators=(",", ":")).encode())
 
 
 def slots(seq, parents):
