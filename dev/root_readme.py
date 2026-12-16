@@ -1,4 +1,4 @@
-"""The repository's front page is the guide's start page, under the lamp's video.
+"""The repository's front page: the project's name and the robots' video, then the guide's start page.
 
 README.md at the repository's root is made from dev/README.md by this file, so the two
 never drift: after changing the start page, run `python3 dev/root_readme.py`. The guide's
@@ -11,14 +11,19 @@ from pathlib import Path
 
 DEV = Path(__file__).resolve().parent
 ROOT = DEV.parent
-# The banner: a GIF made from the lamp's video (f-banner.mp4, all 5.9 s, 1000 px, 18 fps). GitHub
-# plays a GIF by itself; a video waits for a click.
+# The video of the robots: its bare address on a line of its own, where GitHub puts a player (a
+# click starts it).
+VIDEO = "https://github.com/user-attachments/assets/c80f1255-4355-4f59-9114-6d3b8d4007a2"
+# The banner before the video: a GIF made from the lamp's video (f-banner.mp4, all 5.9 s, 1000 px,
+# 18 fps), which played by itself. The front page no longer shows it; the file stays in the
+# repository, and the guide's tests still check its size.
 GIF = "dev/media/banner.gif"
 LINK = re.compile(r"\]\((?!https?://|#|mailto:|/)([^)]+)\)")
 
-INTRO = """# lampOS
+# The top's own links are written from the repository's root: build() rewrites only the guide's.
+INTRO = """# PhysicalAI
 
-lampOS is an operating system for robots with a living character. Our desk lamp comes first, with Reachy Mini and Unitree Go2-W next.
+**The "Android" for physical AI agents.** Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a body they can control. Runs on the Lamp today, with Reachy Mini and Unitree Go2-W next. [Bring your own robot](robots/_template) · [Build a physical skill](dev/tutorials/skills/02-first-skill.md)
 """
 
 ABOUT = """
@@ -72,7 +77,7 @@ BUS_OVERVIEW = """```text
 
 
 def build(guide: str) -> str:
-    """The front page: the banner GIF, then the start page with its links made relative to the root."""
+    """The front page: the name, one paragraph and the video, then the start page with its links made relative to the root."""
     def root_link(match: re.Match[str]) -> str:
         target = match.group(1)
         if target.startswith("../"):
@@ -88,7 +93,7 @@ def build(guide: str) -> str:
         raise ValueError(f"the start page links {see[1:-2]!r} {body.count(see)} times, not once")
     body = body.replace(see, "[More about topics, services and actions](")
     body = re.sub(r"^# ", "## ", body, count=1)
-    return f"![The lamp, moving and lighting up]({GIF})\n\n{INTRO}\n{body.rstrip()}\n{ABOUT}"
+    return f"{INTRO}\n{VIDEO}\n\n{body.rstrip()}\n{ABOUT}"
 
 
 if __name__ == "__main__":
