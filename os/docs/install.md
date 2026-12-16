@@ -3490,7 +3490,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **Where:** `/var/lib/lampos-gemini` (`npm/`, `home/`, `work/`),
      `/usr/local/bin/gemini`, `/usr/local/lib/lampos/gemini-ns`; records
      `gemini-install.json`, `gemini-ask.json`, `gemini.lock`. It came with
-     its namespace, so it has no earlier wrapper to replace.
+     its namespace, so it has no earlier wrapper to replace. With
+     `/etc/lampOS/ROBOT.md` and `robot.toml` installed, each run's fresh home
+     gets that text in `.gemini/GEMINI.md` (beside `settings.json`, bound
+     read-only), Gemini CLI's global context file under `HOME` (#10751).
    - **Signs in through the lamp's forwarder, no personal key** (the Lead
      on #10676; the route is #10688, which this needs): its namespace reads
      lamp-cloud's forwarder token before `/var/lib` is hidden, exactly as
