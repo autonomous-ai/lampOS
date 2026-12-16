@@ -3152,6 +3152,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-env"
+version = "0.1.0"
+
+[[package]]
 name = "pai-environment"
 version = "0.1.0"
 dependencies = [
