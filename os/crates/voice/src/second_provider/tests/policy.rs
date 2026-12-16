@@ -1,5 +1,5 @@
 //! The Policy holding the lamp's actions on this route (#800, #1712,
-//! `LAMP_POLICY_HOLDS_ACTIONS=on`), through the engine against scripted
+//! `PAI_POLICY_HOLDS_ACTIONS=on`), through the engine against scripted
 //! services: first with a gate the test answers, then with the route's own
 //! gate (`policy::Desk`) and runner (`worker::tool_runner`), an executive
 //! that answers every call and a bus of the test's own, as `serve` builds

@@ -94,6 +94,9 @@ mod self_retry;
 #[path = "round/writer_refresh.rs"]
 mod writer_refresh;
 
+#[path = "round/rename_admission.rs"]
+mod rename_admission;
+
 const CHANNEL: &str = "https://channel.test/lamp-voice/";
 
 /// A key made for these tests and thrown away with them.
@@ -104,6 +107,7 @@ fn throwaway() -> Ed25519KeyPair {
 
 #[derive(Default)]
 struct FakeChannel {
+    pause_after_grant: Option<Vec<u8>>,
     files: HashMap<String, Vec<u8>>,
     offline: bool,
     /// URLs under this one are out of reach, the rest answered.
@@ -145,6 +149,11 @@ impl Channel for FakeChannel {
             && let Some(newer) = self.promoted.take()
         {
             self.files.insert(url.to_owned(), newer);
+        }
+        if url.ends_with(pai_update::rollout::ASSET)
+            && let Some(pause) = self.pause_after_grant.take()
+        {
+            self.files.insert(url.to_owned(), pause);
         }
         Ok(size)
     }
@@ -192,6 +201,7 @@ impl Ears for FakeEars {
         for (unit, binary) in running_binaries(&self.root) {
             let part = unit
                 .trim_start_matches("lamp-")
+                .trim_start_matches("pai-")
                 .trim_end_matches(".service");
             let level = if binary.contains("unwell") {
                 Level::Error
@@ -316,6 +326,9 @@ struct FakeSystemd {
 /// What [`FakeSystemd::at_call`] runs at each reload and restart.
 type AtCall = Box<dyn FnMut(&str) -> bool>;
 
+const PRODUCT_APPLY: &str = "pai-settings-stage.service";
+const PRODUCT_SDK: &str = "pai-sdk-refresh.service";
+
 impl FakeSystemd {
     fn cut_at(&mut self, call: &str) {
         if self.at_call.as_mut().is_some_and(|at| at(call)) {
@@ -384,7 +397,7 @@ impl FakeSystemd {
 }
 
 impl Systemd for FakeSystemd {
-    fn setup_unit_properties(&mut self) -> Option<String> {
+    fn setup_unit_properties(&mut self, _name: &str) -> Option<String> {
         if self.remove_setup_marker_on_query {
             fs::remove_file(self.root.join("var/lib/lampos-setup/done")).unwrap();
         }
@@ -459,7 +472,7 @@ impl Systemd for FakeSystemd {
     fn restart(&mut self, unit: &str) -> Result<(), String> {
         self.calls.borrow_mut().push(format!("restart {unit}"));
         self.cut_at(&format!("restart {unit}"));
-        if unit == apply::UNIT {
+        if matches!(unit, apply::UNIT | PRODUCT_APPLY) {
             return self.applier.as_mut().map_or(Ok(()), |applier| applier());
         }
         if let Some(at) = self.refused_restarts.iter().position(|name| name == unit) {
@@ -547,6 +560,24 @@ impl Systemd for FakeSystemd {
         self.calls.borrow_mut().push(format!("stop {unit}"));
         self.units.remove(unit);
         Ok(())
+    }
+
+    fn product_settings_properties(&mut self) -> Result<String, String> {
+        Ok(format!(
+            "Id={PRODUCT_APPLY}\nLoadState=loaded\nFragmentPath=/etc/systemd/system/{PRODUCT_APPLY}\nDropInPaths=\nUnitFileState=static\n"
+        ))
+    }
+
+    fn sdk_unit_properties(&mut self) -> Result<String, String> {
+        self.writer_unit_properties()
+            .map(|text| text.replace(pai_update::writer_unit::UNIT, PRODUCT_SDK))
+    }
+
+    fn start_sdk_unit(&mut self) -> Result<(), String> {
+        self.calls.borrow_mut().push(format!("start {PRODUCT_SDK}"));
+        self.writer
+            .as_mut()
+            .ok_or("this systemd cannot start the SDK unit")?()
     }
 
     fn writer_unit_properties(&mut self) -> Result<String, String> {
@@ -858,6 +889,7 @@ impl Lamp {
             files,
             units: carried,
             min_updater: None,
+            rollout_bps: None,
             models: Vec::new(),
             settings: Vec::new(),
             image: Vec::new(),
@@ -2576,7 +2608,7 @@ fn skills_with_checks(build: &str, refuses: &str) -> String {
 }
 
 fn skills_unit() -> String {
-    "[Unit]\nDescription=lampOS skills (lamp-skills)\n\n[Service]\nExecStart=/opt/lampOS/skills/current/lamp-skills --dir /var/lib/lampOS/skills --bus-root /run/lampos-bus\nRestart=on-failure\n".into()
+    "[Unit]\nDescription=lampOS skills (lamp-skills)\n\n[Service]\nExecStart=/opt/lampOS/skills/current/lamp-skills --dir /var/lib/pai/skills --bus-root /run/lampos-bus\nRestart=on-failure\n".into()
 }
 
 impl Lamp {
@@ -2607,7 +2639,7 @@ impl Lamp {
     }
 
     fn write_skill(&self, name: &str, toml: &str) {
-        let folder = self.root.join(format!("var/lib/lampOS/skills/{name}"));
+        let folder = self.root.join(format!("var/lib/pai/skills/{name}"));
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("skill.toml"), toml).unwrap();
     }
@@ -2666,7 +2698,7 @@ fn a_round_does_not_switch_lamp_skills_onto_checks_its_old_folders_fail() {
         matches!(&outcome, Outcome::Refused(why)
             if why.contains("dance (voice/heard is not in [permissions] topics)")
                 && why.contains("reminders")
-                && why.contains("/var/lib/lampOS/skills")),
+                && why.contains("/var/lib/pai/skills")),
         "{outcome:?}"
     );
     // Nothing switched: no unit written, no link moved, nothing restarted,
@@ -2693,7 +2725,7 @@ fn a_round_does_not_switch_lamp_skills_onto_checks_its_old_folders_fail() {
     let listed =
         std::process::Command::new(lamp.root.join("opt/lampOS/skills/current/lamp-skills"))
             .args(["list", "--dir"])
-            .arg(lamp.root.join("var/lib/lampOS/skills"))
+            .arg(lamp.root.join("var/lib/pai/skills"))
             .output()
             .unwrap();
     drop(forking);
@@ -2806,7 +2838,7 @@ fn mixed_skill_refusals_name_only_the_blockers() {
 }
 
 /// Install's product skills folder, as the round names its files.
-const PRODUCT_SKILLS: &str = "var/lib/lampOS/skills";
+const PRODUCT_SKILLS: &str = "var/lib/pai/skills";
 
 impl Lamp {
     /// Records these files as install wrote them: the build's before.
@@ -2941,7 +2973,7 @@ fn lamp_before_permissions() -> Lamp {
 fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
     let mut lamp = lamp_before_permissions();
     fs::remove_file(lamp.root.join(format!("{PRODUCT_SKILLS}/dance/SKILL.md"))).unwrap();
-    let state_dir = lamp.root.join("var/lib/lampos-skills-state");
+    let state_dir = lamp.root.join("var/lib/pai-skills-state");
     fs::create_dir_all(&state_dir).unwrap();
     let off = "reminders\n";
     let daily = "{\"consumed\":[]}\n";
@@ -2973,8 +3005,8 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
         "Reminders, the build's."
     );
     for said in [
-        "put back /var/lib/lampOS/skills/dance/SKILL.md: removed on this lamp",
-        "put back /var/lib/lampOS/skills/reminders/SKILL.md: changed on this lamp",
+        "put back /var/lib/pai/skills/dance/SKILL.md: removed on this lamp",
+        "put back /var/lib/pai/skills/reminders/SKILL.md: changed on this lamp",
     ] {
         assert!(
             lamp.said.iter().any(|line| line.contains(said)),
@@ -3003,10 +3035,10 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
     // Recorded as the build's: the next build's are written over them.
     let state = lamp.state();
     assert_eq!(
-        state["settings"]["/var/lib/lampOS/skills/dance/skill.toml"],
+        state["settings"]["/var/lib/pai/skills/dance/skill.toml"],
         sha(NEW_SKILL)
     );
-    assert!(state["settings"]["/var/lib/lampOS/skills/mine/skill.toml"].is_null());
+    assert!(state["settings"]["/var/lib/pai/skills/mine/skill.toml"].is_null());
     assert!(!lamp.exists("/var/lib/lampos-update/skills-staged"));
     assert!(!lamp.exists("/var/lib/lampos-update/journal.json"));
 }
@@ -3020,7 +3052,7 @@ fn a_core_skill_turned_on_stays_on_through_a_round() {
     let mut lamp = lamp_before_permissions();
     let off = format!("enabled = false\n{NEW_SKILL}");
     lamp.put_skill_file("dance/skill.toml", &format!("enabled = true\n{NEW_SKILL}"));
-    let state_dir = lamp.root.join("var/lib/lampos-skills-state");
+    let state_dir = lamp.root.join("var/lib/pai-skills-state");
     fs::create_dir_all(&state_dir).unwrap();
     let checks = skills_with_checks("2", "");
     let product = bundle(&[
@@ -3036,7 +3068,7 @@ fn a_core_skill_turned_on_stays_on_through_a_round() {
     assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), on);
     assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
     assert_eq!(
-        lamp.state()["settings"]["/var/lib/lampOS/skills/dance/skill.toml"],
+        lamp.state()["settings"]["/var/lib/pai/skills/dance/skill.toml"],
         sha(&on)
     );
 }
@@ -3047,7 +3079,7 @@ fn a_core_skill_turned_on_stays_on_through_a_round() {
 #[test]
 fn a_skill_the_build_removes_leaves_the_turned_on_record_with_one_line() {
     let mut lamp = lamp_before_permissions();
-    let state_dir = lamp.root.join("var/lib/lampos-skills-state");
+    let state_dir = lamp.root.join("var/lib/pai-skills-state");
     fs::create_dir_all(&state_dir).unwrap();
     fs::write(state_dir.join("on"), "dance\nold-skill\n").unwrap();
     let checks = skills_with_checks("2", "");
@@ -3075,7 +3107,7 @@ fn app_turns(lamp: &Lamp, way: &str, name: &str) -> String {
     pai_skills::package::asked(
         &skills,
         &skills.join("no-made"),
-        &lamp.root.join("var/lib/lampos-skills-state"),
+        &lamp.root.join("var/lib/pai-skills-state"),
         std::time::Duration::from_secs(1),
         None,
         None,
@@ -3097,7 +3129,7 @@ fn restarted(lamp: &Lamp) -> (Vec<String>, Vec<String>) {
     assert!(errors.is_empty(), "{errors:?}");
     let mut engine = pai_skills::Engine::new(skills, true);
     let off = engine
-        .keep_off_in(&lamp.root.join("var/lib/lampos-skills-state"))
+        .keep_off_in(&lamp.root.join("var/lib/pai-skills-state"))
         .unwrap();
     let names = engine
         .skills()
@@ -3140,7 +3172,7 @@ fn the_apps_off_and_on_hold_through_a_round_and_a_restart() {
         lamp.put_skill_file(path, text);
     }
     lamp.record_as_installs(&files);
-    let state_dir = lamp.root.join("var/lib/lampos-skills-state");
+    let state_dir = lamp.root.join("var/lib/pai-skills-state");
     fs::create_dir_all(&state_dir).unwrap();
     let product = bundle(&files);
     let names = |text: &str| -> Vec<String> { text.lines().map(str::to_owned).collect() };
@@ -3212,7 +3244,7 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
         lamp.put_skill_file(path, text);
     }
     lamp.record_as_installs(&shipped_on);
-    let state_dir = lamp.root.join("var/lib/lampos-skills-state");
+    let state_dir = lamp.root.join("var/lib/pai-skills-state");
     fs::create_dir_all(&state_dir).unwrap();
     let names = |text: &str| -> Vec<String> { text.lines().map(str::to_owned).collect() };
 
@@ -3331,7 +3363,7 @@ fn a_build_put_back_puts_the_product_skills_back() {
     // (a lamp that kept it would say "kept"), then restored.
     assert!(
         lamp.said.iter().any(|line| line
-            .contains("put back /var/lib/lampOS/skills/reminders/SKILL.md: changed on this lamp")),
+            .contains("put back /var/lib/pai/skills/reminders/SKILL.md: changed on this lamp")),
         "{:?}",
         lamp.said
     );
@@ -3342,7 +3374,7 @@ fn a_build_put_back_puts_the_product_skills_back() {
     assert!(!lamp.exists(&format!("/{PRODUCT_SKILLS}/welcome-back")));
     assert_eq!(lamp.skills_link(), sha(SKILLS_BEFORE_CHECKS));
     assert_eq!(
-        lamp.state()["settings"]["/var/lib/lampOS/skills/dance/skill.toml"],
+        lamp.state()["settings"]["/var/lib/pai/skills/dance/skill.toml"],
         sha(OLD_SKILL)
     );
 }
@@ -3427,7 +3459,7 @@ fn product_skills_go_only_into_installs_folder_and_only_when_it_can_be_written()
     let unit = lamp.read("/etc/systemd/system/lamp-skills.service");
     fs::write(
         lamp.root.join("etc/systemd/system/lamp-skills.service"),
-        unit.replace("--dir /var/lib/lampOS/skills", "--dir /var/lib/lamp-skills"),
+        unit.replace("--dir /var/lib/pai/skills", "--dir /var/lib/lamp-skills"),
     )
     .unwrap();
     build_with_product_skills(
@@ -3528,16 +3560,30 @@ impl pai_update::install::Host for InstallHost {
     }
 }
 
-/// Every binary the product starts, and the voice's worker, each the line
-/// `<name> <sequence>`; lamp-skills a script that lists the folders, since
-/// a round runs it before a switch.
+/// Current product manifests share one inventory, including the voice's
+/// worker and an executable skills checker. The updater keeps its old name.
 fn product_build(lamp: &mut Lamp, sequence: u64) -> Manifest {
+    product_build_with_updater(lamp, sequence, &format!("lamp-update {sequence}"))
+}
+
+fn product_build_with_updater(lamp: &mut Lamp, sequence: u64, updater: &str) -> Manifest {
+    publish_product(lamp, sequence, updater, &[])
+}
+
+fn publish_product(
+    lamp: &mut Lamp,
+    sequence: u64,
+    updater: &str,
+    units: &[(&str, &str)],
+) -> Manifest {
     let texts: Vec<(String, String)> = pai_update::install::parts()
         .into_iter()
         .map(|part| part.binary)
-        .chain(["lamp-turn-end".to_owned()])
+        .chain(["pai-turn-end".to_owned()])
         .map(|name| {
-            let text = if name == "lamp-skills" {
+            let text = if name == "lamp-update" {
+                updater.to_owned()
+            } else if name == "pai-skills" {
                 skills_with_checks(&sequence.to_string(), "")
             } else {
                 format!("{name} {sequence}")
@@ -3549,7 +3595,67 @@ fn product_build(lamp: &mut Lamp, sequence: u64) -> Manifest {
         .iter()
         .map(|(name, text)| (name.as_str(), text.as_str()))
         .collect();
-    lamp.publish(sequence, &binaries, &[])
+    let mut build = lamp.manifest(sequence, &binaries, units);
+    build.rollout_bps = Some(pai_update::rollout::FIRST_WAVE);
+    needing(lamp, build, pai_update::rollout::LEVEL)
+}
+
+fn sign_grant(lamp: &mut Lamp, build: &Manifest, envelope: &[u8]) {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use pai_update::rollout::{self, Audience, Grant};
+    // Sign the test channel's actual envelope with its disposable key.
+    // Admit the test lamp deterministically, independent of its hash bucket.
+    let payload = serde_json::to_vec(&Grant {
+        channel: build.channel.clone(),
+        sequence: build.sequence,
+        github_envelope_sha256: sha256_hex(envelope),
+        cdn_envelope_sha256: sha("unused mirror"),
+        audience: Audience::Stable,
+        gate_ids: Vec::new(),
+        revision: 1,
+        not_before: 1,
+        expires_at: u64::MAX,
+        share_bps: rollout::ALL,
+    })
+    .unwrap();
+    let signature = lamp
+        .key
+        .sign(&[rollout::FORMAT.as_bytes(), b"\0", &payload].concat());
+    let grant = serde_json::json!({
+        "format": rollout::FORMAT,
+        "key": manifest::fingerprint(&lamp.config.key),
+        "authorization": STANDARD.encode(payload),
+        "signature": STANDARD.encode(signature.as_ref()),
+    });
+    lamp.channel.files.insert(
+        format!("{CHANNEL}{}", rollout::ASSET),
+        serde_json::to_vec(&grant).unwrap(),
+    );
+}
+
+#[test]
+fn changing_a_staged_product_replaces_its_grant_for_the_new_envelope() {
+    use pai_update::rollout;
+    let mut lamp = Lamp::new();
+    let mut build = product_build(&mut lamp, 2);
+    let grant = format!("{CHANNEL}{}", rollout::ASSET);
+    let previous = lamp.channel.files[&grant].clone();
+    build.settings = vec![Setting::new("/etc/pai/records.json", "{}")];
+    needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
+    let envelope = &lamp.channel.files[&format!("{CHANNEL}{}", manifest::ENVELOPE)];
+    let admit = |bytes: &[u8]| {
+        rollout::admit(
+            envelope,
+            bytes,
+            &lamp.config.key,
+            &lamp.config.channel,
+            &lamp.config.lamp,
+            2,
+            None,
+        )
+    };
+    assert!(admit(&previous).is_err());
+    assert!(admit(&lamp.channel.files[&grant]).unwrap().allowed);
 }
 
 impl Lamp {
@@ -3682,31 +3788,19 @@ fn a_round_places_second_json_before_a_voice_unit_that_needs_it() {
 #[test]
 fn a_round_keeping_second_json_still_reaches_deepseek_through_the_relay() {
     use pai_update::install;
-    let product = include_str!("../../../deploy/product/lamp-voice.service");
-    assert!(!product.contains("Environment=LAMP_SECOND_DEEPSEEK_BASE_URL"));
+    let product = include_str!("../../../deploy/product/pai-voice.service");
+    assert!(!product.contains("_SECOND_DEEPSEEK_BASE_URL="));
     let mut lamp = Lamp::installed();
     let kept = lamp.read(install::SECOND_PATH);
-    let texts: Vec<(String, String)> = pai_update::install::parts()
-        .into_iter()
-        .map(|part| part.binary)
-        .chain(["lamp-turn-end".to_owned()])
-        .map(|name| {
-            let text = if name == "lamp-skills" {
-                skills_with_checks("2", "")
-            } else {
-                format!("{name} 2")
-            };
-            (name, text)
-        })
-        .collect();
-    let binaries: Vec<(&str, &str)> = texts
-        .iter()
-        .map(|(name, text)| (name.as_str(), text.as_str()))
-        .collect();
-    lamp.publish(2, &binaries, &[("lamp-voice.service", product)]);
+    publish_product(
+        &mut lamp,
+        2,
+        "lamp-update 2",
+        &[("pai-voice.service", product)],
+    );
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.read(install::SECOND_PATH), kept);
-    let unit = lamp.read("/etc/systemd/system/lamp-voice.service");
+    let unit = lamp.read("/etc/systemd/system/pai-voice.service");
     let environment: std::collections::HashMap<String, std::ffi::OsString> = unit
         .lines()
         .filter_map(|line| line.strip_prefix("Environment="))
@@ -3725,7 +3819,9 @@ fn a_round_keeping_second_json_still_reaches_deepseek_through_the_relay() {
     let read = lamp.root.join("second-as-read.json");
     private(
         &read,
-        &kept.replace("/etc/lampOS/voice/credential", &key.display().to_string()),
+        &kept
+            .replace("/etc/pai/voice/credential", &key.display().to_string())
+            .replace("/etc/lampOS/voice/credential", &key.display().to_string()),
     );
     let config = pai_voice::second_config::load_from_path(&read)
         .unwrap()
@@ -3769,30 +3865,6 @@ fn a_round_that_cannot_place_second_json_writes_no_unit() {
         voice_unit(&sha("voice 1"))
     );
     assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
-}
-
-/// Build `sequence` of the product, with lamp-update's own binary `updater`.
-fn product_build_with_updater(lamp: &mut Lamp, sequence: u64, updater: &str) -> Manifest {
-    let texts: Vec<(String, String)> = pai_update::install::parts()
-        .into_iter()
-        .map(|part| part.binary)
-        .chain(["lamp-turn-end".to_owned()])
-        .map(|name| {
-            let text = if name == "lamp-update" {
-                updater.to_owned()
-            } else if name == "lamp-skills" {
-                skills_with_checks(&sequence.to_string(), "")
-            } else {
-                format!("{name} {sequence}")
-            };
-            (name, text)
-        })
-        .collect();
-    let binaries: Vec<(&str, &str)> = texts
-        .iter()
-        .map(|(name, text)| (name.as_str(), text.as_str()))
-        .collect();
-    lamp.publish(sequence, &binaries, &[])
 }
 
 /// What `systemctl show` says of lamp-update.service.
@@ -4212,15 +4284,35 @@ fn a_round_after_its_own_switch_keeps_the_old_binarys_folder() {
     assert!(lamp.exists(&format!("{old}lamp-update")), "{:?}", lamp.said);
 }
 
-/// The build `manifest` again, signed with `min_updater` set to `needed`.
+/// Keep the rollout floor when a test adds a feature with an older minimum.
+/// A changed envelope also needs a grant for its new digest.
 fn needing(lamp: &mut Lamp, mut manifest: Manifest, needed: u64) -> Manifest {
-    manifest.min_updater = Some(needed);
+    let staged = manifest.rollout_bps.is_some();
+    manifest.min_updater = Some(if staged {
+        needed.max(pai_update::rollout::LEVEL)
+    } else {
+        needed
+    });
     let bytes = serde_json::to_vec(&manifest).unwrap();
-    lamp.channel.files.insert(
-        format!("{CHANNEL}{}", manifest::ENVELOPE),
-        manifest::seal(&bytes, &lamp.key).unwrap(),
-    );
+    let envelope = manifest::seal(&bytes, &lamp.key).unwrap();
+    if staged {
+        sign_grant(lamp, &manifest, &envelope);
+    }
+    lamp.channel
+        .files
+        .insert(format!("{CHANNEL}{}", manifest::ENVELOPE), envelope);
     manifest
+}
+
+/// Pre-rollout releases could omit the updater and require level 2.
+/// These tests stop at the upgrade decision, before applying any parts.
+fn legacy_upgrade(lamp: &mut Lamp, sequence: u64, with_updater: bool) {
+    let mut files = vec![("lamp-voice", "voice 2"), ("lamp-turn-end", "turn-end 2")];
+    if with_updater {
+        files.push(("lamp-update", "lamp-update 2"));
+    }
+    let build = lamp.manifest(sequence, &files, &[]);
+    needing(lamp, build, 2);
 }
 
 /// Every file of the lamp but lamp-update's own folders and link and its
@@ -4232,6 +4324,48 @@ fn parts_files(lamp: &Lamp) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+/// A level-16 product may take the updater, never its first renamed
+/// product. Even a full signed grant cannot substitute for migration.
+#[test]
+fn a_level_16_climb_cannot_open_the_first_product_switch() {
+    let mut lamp = Lamp::installed_switching_itself();
+    let units = lamp.root.join("etc/systemd/system");
+    fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+    lamp.config.updater = 16;
+    let old = lamp.own_build();
+    let parts = parts_files(&lamp);
+    let installed = lamp.state()["installed"].clone();
+    assert!(!installed.is_null());
+    let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+    assert_eq!(build.min_updater, Some(17));
+    let new = sha("lamp-update 2");
+    assert_eq!(
+        lamp.round(),
+        Outcome::Climbs {
+            sequence: 2,
+            needed: 17,
+            from: old,
+            to: new.clone()
+        },
+        "{:?}",
+        lamp.said
+    );
+    assert_eq!(parts_files(&lamp), parts);
+    lamp.config.updater = 17;
+    assert_eq!(lamp.confirm(&new), own::Confirm::Confirmed);
+    for _ in 0..2 {
+        assert_eq!(
+            lamp.round(),
+            Outcome::Refused("first product rename requires the migration job".into()),
+            "{:?}",
+            lamp.said
+        );
+        assert_eq!(lamp.state()["installed"], installed);
+        assert_eq!(parts_files(&lamp), parts);
+        assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
+    }
+}
+
 /// #1680, the first builder's rule: an updater too old for a build takes
 /// the newer lamp-update it carries and nothing else; that one confirms
 /// itself, reads the same build again and takes the rest.
@@ -4241,8 +4375,7 @@ fn an_updater_too_old_for_a_build_takes_only_the_updater_it_carries_then_the_res
     lamp.config.updater = 1;
     let old = lamp.own_build();
     let parts = parts_files(&lamp);
-    let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
-    needing(&mut lamp, build, 2);
+    product_build_with_updater(&mut lamp, 2, "lamp-update 2");
     let new = sha("lamp-update 2");
 
     // `check` says what it would take first.
@@ -4258,7 +4391,7 @@ fn an_updater_too_old_for_a_build_takes_only_the_updater_it_carries_then_the_res
         lamp.round(),
         Outcome::Climbs {
             sequence: 2,
-            needed: 2,
+            needed: pai_update::rollout::LEVEL,
             from: old.clone(),
             to: new.clone()
         },
@@ -4275,8 +4408,8 @@ fn an_updater_too_old_for_a_build_takes_only_the_updater_it_carries_then_the_res
     assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
     assert!(lamp.pending().is_some());
 
-    // The new updater, of level 2, confirms itself and takes the rest.
-    lamp.config.updater = 2;
+    // The new updater, at the rollout level, confirms itself and takes the rest.
+    lamp.config.updater = pai_update::rollout::LEVEL;
     assert_eq!(lamp.confirm(&new), own::Confirm::Confirmed);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_ne!(parts_files(&lamp), parts);
@@ -4290,9 +4423,7 @@ fn an_updater_too_old_for_a_build_without_an_updater_is_refused_with_nothing_wri
     let mut lamp = Lamp::installed_switching_itself();
     lamp.config.updater = 1;
     let old = lamp.own_build();
-    let mut build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
-    build.files.retain(|file| file.name != "lamp-update");
-    needing(&mut lamp, build, 2);
+    legacy_upgrade(&mut lamp, 2, false);
     let before = lamp.lamp_files();
     let fetched = lamp.channel.fetched.len();
     assert_eq!(
@@ -4315,15 +4446,14 @@ fn an_updater_too_old_for_a_build_without_an_updater_is_refused_with_nothing_wri
 
 /// #1680: one lamp-update per round, however old the lamp: 1 to 2, which
 /// confirms on a channel that has meanwhile moved to a build for updater
-/// 3, then 2 to 3, which takes the build.
+/// level 17, then 2 to 17, which takes the build.
 #[test]
 fn an_old_updater_climbs_one_updater_a_round() {
     let mut lamp = Lamp::installed_switching_itself();
     lamp.config.updater = 1;
     let first = lamp.own_build();
     let parts = parts_files(&lamp);
-    let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
-    needing(&mut lamp, build, 2);
+    legacy_upgrade(&mut lamp, 2, true);
     let two = sha("lamp-update 2");
     assert_eq!(
         lamp.round(),
@@ -4337,8 +4467,7 @@ fn an_old_updater_climbs_one_updater_a_round() {
         lamp.said
     );
 
-    let build = product_build_with_updater(&mut lamp, 3, "lamp-update 3");
-    needing(&mut lamp, build, 3);
+    product_build_with_updater(&mut lamp, 3, "lamp-update 3");
     let three = sha("lamp-update 3");
     lamp.config.updater = 2;
     // Its dry round reads build 3 and finds the updater it would take: it
@@ -4348,7 +4477,7 @@ fn an_old_updater_climbs_one_updater_a_round() {
         lamp.round(),
         Outcome::Climbs {
             sequence: 3,
-            needed: 3,
+            needed: pai_update::rollout::LEVEL,
             from: two,
             to: three.clone()
         },
@@ -4357,7 +4486,7 @@ fn an_old_updater_climbs_one_updater_a_round() {
     );
     assert_eq!(parts_files(&lamp), parts);
 
-    lamp.config.updater = 3;
+    lamp.config.updater = pai_update::rollout::LEVEL;
     assert_eq!(lamp.confirm(&three), own::Confirm::Confirmed);
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
     assert_eq!(lamp.own_build(), three);
@@ -4372,8 +4501,7 @@ fn with_the_switch_off_an_updater_too_old_for_a_build_takes_nothing_it_carries()
     assert!(!lamp.config.self_switch);
     lamp.config.updater = 1;
     let old = lamp.own_build();
-    let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
-    needing(&mut lamp, build, 2);
+    legacy_upgrade(&mut lamp, 2, true);
     let before = lamp.lamp_files();
     let fetched = lamp.channel.fetched.len();
     assert_eq!(
@@ -4403,8 +4531,7 @@ fn an_updater_too_old_for_a_build_not_newer_than_installed_takes_nothing_it_carr
     let mut lamp = Lamp::installed_switching_itself();
     lamp.config.updater = 1;
     let old = lamp.own_build();
-    let build = product_build_with_updater(&mut lamp, 1, "lamp-update 2");
-    needing(&mut lamp, build, 2);
+    legacy_upgrade(&mut lamp, 1, true);
     let before = lamp.lamp_files();
     let fetched = lamp.channel.fetched.len();
     assert_eq!(
@@ -5054,14 +5181,15 @@ fn with_the_switch_off_a_lamps_own_model_is_kept_as_with_it_on() {
 /// nothing of the parts written; no later round climbs again.
 #[test]
 fn with_models_off_a_new_updater_confirms_and_the_build_waits_for_models() {
+    const CURRENT_FACE: &str = "/opt/pai/eyes/models/face.onnx";
     let mut lamp = Lamp::installed_switching_itself();
     lamp.config.updater = 1;
     // A model install placed, its SHA-256 recorded.
-    let at = lamp.root.join(FACE.trim_start_matches('/'));
+    let at = lamp.root.join(CURRENT_FACE.trim_start_matches('/'));
     fs::create_dir_all(at.parent().unwrap()).unwrap();
     fs::write(&at, "face 1").unwrap();
     let mut state = lamp.state();
-    state["settings"][FACE] = sha("face 1").into();
+    state["settings"][CURRENT_FACE] = sha("face 1").into();
     fs::write(
         lamp.records().join("state.json"),
         serde_json::to_vec(&state).unwrap(),
@@ -5070,14 +5198,14 @@ fn with_models_off_a_new_updater_confirms_and_the_build_waits_for_models() {
     let old = lamp.own_build();
     let parts = parts_files(&lamp);
     let mut build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
-    build.models = vec![lamp.model(FACE, "face 2")];
+    build.models = vec![lamp.model(CURRENT_FACE, "face 2")];
     needing(&mut lamp, build, manifest::MODELS_UPDATER);
     let new = sha("lamp-update 2");
     assert_eq!(
         lamp.round(),
         Outcome::Climbs {
             sequence: 2,
-            needed: 2,
+            needed: pai_update::rollout::LEVEL,
             from: old,
             to: new.clone()
         },
@@ -5085,7 +5213,7 @@ fn with_models_off_a_new_updater_confirms_and_the_build_waits_for_models() {
         lamp.said
     );
 
-    lamp.config.updater = 2;
+    lamp.config.updater = pai_update::rollout::LEVEL;
     assert_eq!(lamp.confirm(&new), own::Confirm::Confirmed);
     assert!(lamp.pending().is_none());
     // The fallback leaves it.
@@ -5108,7 +5236,7 @@ fn with_models_off_a_new_updater_confirms_and_the_build_waits_for_models() {
     // The models switch on: the build is taken, its model with it.
     lamp.config.models = true;
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(lamp.read(FACE), "face 2");
+    assert_eq!(lamp.read(CURRENT_FACE), "face 2");
     assert_eq!(lamp.own_build(), new);
 }
 
@@ -5617,11 +5745,11 @@ fn a_product_lamp_without_a_tmpfiles_record_takes_the_builds_tmpfiles() {
     let (mut lamp, tmpfiles) = lamp_with_settings();
     let at = lamp.root.join(TMPFILES_CONF.trim_start_matches('/'));
     fs::create_dir_all(at.parent().unwrap()).unwrap();
-    fs::write(&at, pai_update::install::TMPFILES).unwrap();
+    fs::write(&at, include_str!("fixtures/21233/lampos.conf.fixture")).unwrap();
     assert!(lamp.state()["settings"].get(TMPFILES_CONF).is_none());
     let new = format!(
         "{}d /run/lampos-new 0755 root root -\n",
-        pai_update::install::TMPFILES
+        include_str!("fixtures/21233/lampos.conf.fixture")
     );
     publish_settings(&mut lamp, 2, vec![Setting::new(TMPFILES_CONF, &new)]);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
@@ -5688,11 +5816,10 @@ fn a_round_writes_update_env_after_the_writer_refresh_and_the_switches_turn_on()
 /// on the lamp, said.
 #[test]
 fn a_round_writes_the_builds_store_env_over_installs_and_keeps_the_lamps_own() {
-    let off = pai_update::install::STORE_SETTINGS
-        .iter()
-        .find(|(path, _)| *path == manifest::STORE_ENV)
-        .unwrap()
-        .1;
+    // This pre-Store lamp and the lamp-* release use the original path.
+    // Today's install already has the Store on.
+    const STORE_ENV: &str = "/etc/lampOS/skills/store.env";
+    let off = "LAMP_SKILLS_STORE=off\n";
     let on = "LAMP_SKILLS_STORE=on\n";
     for edited in [false, true] {
         let (mut lamp, _) = lamp_with_settings();
@@ -5702,11 +5829,11 @@ fn a_round_writes_the_builds_store_env_over_installs_and_keeps_the_lamps_own() {
             &unit,
             text.replace(
                 "[Service]\n",
-                &format!("[Service]\nEnvironmentFile=-{}\n", manifest::STORE_ENV),
+                &format!("[Service]\nEnvironmentFile=-{STORE_ENV}\n"),
             ),
         )
         .unwrap();
-        let at = lamp.root.join(manifest::STORE_ENV.trim_start_matches('/'));
+        let at = lamp.root.join(STORE_ENV.trim_start_matches('/'));
         fs::create_dir_all(at.parent().unwrap()).unwrap();
         fs::write(
             &at,
@@ -5719,9 +5846,9 @@ fn a_round_writes_the_builds_store_env_over_installs_and_keeps_the_lamps_own() {
         .unwrap();
         let state_at = lamp.root.join("var/lib/lampos-update/state.json");
         let mut state = lamp.state();
-        state["settings"][manifest::STORE_ENV] = sha(off).into();
+        state["settings"][STORE_ENV] = sha(off).into();
         fs::write(&state_at, state.to_string()).unwrap();
-        publish_settings(&mut lamp, 2, vec![Setting::new(manifest::STORE_ENV, on)]);
+        publish_settings(&mut lamp, 2, vec![Setting::new(STORE_ENV, on)]);
         // A settings writer older than the lamp-update that runs refuses
         // the whole manifest for the path: a build with it to write waits,
         // nothing written.
@@ -5740,7 +5867,7 @@ fn a_round_writes_the_builds_store_env_over_installs_and_keeps_the_lamps_own() {
                 "{waits:?}"
             );
             assert_eq!(lamp.state()["installed"]["sequence"], 1);
-            assert_ne!(lamp.read(manifest::STORE_ENV), on);
+            assert_ne!(lamp.read(STORE_ENV), on);
             // Refreshed to it, the round writes.
             fs::write(&back, "lamp-update 1").unwrap();
         }
@@ -5761,22 +5888,19 @@ fn a_round_writes_the_builds_store_env_over_installs_and_keeps_the_lamps_own() {
             .iter()
             .any(|call| call == "restart lamp-body.service");
         if edited {
-            assert_eq!(
-                lamp.read(manifest::STORE_ENV),
-                "LAMP_SKILLS_STORE=off # mine\n"
-            );
+            assert_eq!(lamp.read(STORE_ENV), "LAMP_SKILLS_STORE=off # mine\n");
             assert!(
                 lamp.said
                     .iter()
-                    .any(|line| line.starts_with(&format!("kept {}", manifest::STORE_ENV))),
+                    .any(|line| line.starts_with(&format!("kept {STORE_ENV}"))),
                 "{:?}",
                 lamp.said
             );
-            assert_eq!(lamp.state()["settings"][manifest::STORE_ENV], sha(off));
+            assert_eq!(lamp.state()["settings"][STORE_ENV], sha(off));
         } else {
-            assert_eq!(lamp.read(manifest::STORE_ENV), on);
+            assert_eq!(lamp.read(STORE_ENV), on);
             assert!(restarted, "{:?}", lamp.calls());
-            assert_eq!(lamp.state()["settings"][manifest::STORE_ENV], sha(on));
+            assert_eq!(lamp.state()["settings"][STORE_ENV], sha(on));
         }
     }
 }
@@ -6548,7 +6672,11 @@ fn publish_with_plan(lamp: &mut Lamp, sequence: u64, controls: &str) -> Vec<u8> 
     );
     manifest.min_updater = Some(manifest::RESET_PLAN_UPDATER);
     manifest.settings = vec![Setting::new(CONTROLS_JSON, controls)];
-    manifest.reset_plan = Some(Box::new(pai_update::install::reset_plan_setting()));
+    // This release still carries lamp-* binaries and the legacy plan path.
+    manifest.reset_plan = Some(Box::new(Setting::new(
+        RESET_PLAN,
+        pai_update::install::RESET_PLAN,
+    )));
     let bytes = serde_json::to_vec(&manifest).unwrap();
     let envelope = manifest::seal(&bytes, &lamp.key).unwrap();
     lamp.channel

@@ -1,10 +1,10 @@
 //! Whether a session's end of speech worked, from the voice's own session
 //! records: the end-of-speech worker's states (`endpoint_worker`) and each
 //! end of speech's basis (`local_endpoint`'s `endpoint`). The first builder
-//! on #1722, 20 Oct 2026 07:20: an old `lamp-turn-end` refused its new
+//! on #1722, 20 Oct 2026 07:20: an old `pai-turn-end` refused its new
 //! options from 19 Oct, the worker failed, every end of speech fell back to
 //! the whole silence (`silence_fallback`, `failed`), and no played test said
-//! so. Run `lamp-voice-eval endpoint SESSION` after each arm of a played test:
+//! so. Run `pai-voice-eval endpoint SESSION` after each arm of a played test:
 //! it fails when the worker's newest state isn't `ready`, or when an end of
 //! speech fell back because the worker failed. Counts and states only: no
 //! words.

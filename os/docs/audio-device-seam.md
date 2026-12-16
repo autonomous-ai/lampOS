@@ -129,7 +129,7 @@ not keep the device.
 A speaker held up while the coordinator kept renewing its authority finds
 those renewals queued when it comes back (#7804: lamp-0c89 in an update's
 restart, 18 Nov). Its tick read at most 8 control messages, so the ninth
-ended the worker ("speaker control tick bound"), lamp-voice with it, and the
+ended the worker ("speaker control tick bound"), pai-voice with it, and the
 update's watch rolled the update back. A tick held up more than 50 ms,
 since the last tick or within itself (an install's look at the device), now
 reads up to 256, as a held-up capture worker has since #784
@@ -291,7 +291,7 @@ with it. Capture-clocked, the reference is paired with the capture by count
 through the ring the prime filled; the start's stamps feed only the delay
 hint. So with `--reference-clock capture --reference-recovery bounded` a
 start taken late is used and counted (`late_starts` in the recovery counts,
-and one `lamp-voice:` stderr line saying how late), up to the policy's 1 s
+and one `pai-voice:` stderr line saying how late), up to the policy's 1 s
 untrusted bound. Every other start check stands: wrong or zero epoch, a
 second start, a request before the prime, a request after its completion,
 and a completion later than the notice was taken. With the fixed margin the
@@ -351,8 +351,8 @@ instead of ALSA:
   sequence rising by one a block. It is paced by the voice's clock; the
   subscriber gets no back-pressure.
 - A block the bus refuses is counted, its sequence still spent, and logged on
-  the first and every hundredth ("lamp-voice speaker: the bus refused a block").
-- `LAMP_BUS_ROOT` is passed to the speaker worker as it is to the capture
+  the first and every hundredth ("pai-voice speaker: the bus refused a block").
+- `PAI_BUS_ROOT` is passed to the speaker worker as it is to the capture
   worker, as an absolute path only.
 - Cutting a say (`discard`) loses at most the 40 ms already published; the
   subscriber's own queue is not told.
@@ -365,7 +365,7 @@ instead of ALSA:
   `open_alsa_speaker`, the busy-device wait) are Linux only, and off Linux the
   capture worker takes only `bus:` devices (`BusCapture`) and the speaker only
   `bus:speaker1`; a card name there is refused with "this build has no sound
-  card". The `sim-macos` job runs clippy for `lamp-voice` and the lib tests of
+  card". The `sim-macos` job runs clippy for `pai-voice` and the lib tests of
   `bus_speaker`, `bus_capture`, `audio_workers`, `peer_stop` and `process::ring_startup_tests`, and one `transport` test of the
   receive side. The workflow's `os/crates/voice/**` path also runs the Linux `sim` job on
   every voice change.
@@ -390,7 +390,7 @@ most its 40 ms of depth.
 
 ## `directed-fixture` on a Mac takes no host sound (C5a)
 
-`lamp-voice directed-fixture` is the one voice entry a Mac has (`main.rs`, `cfg(unix)`; `serve`,
+`pai-voice directed-fixture` is the one voice entry a Mac has (`main.rs`, `cfg(unix)`; `serve`,
 `directed`, `camera-inspect` and the camera and sleep workers stay Linux only). Off Linux it takes **no
 host sound**, refused by name before any worker starts (`FixtureOptions::refuse_host_sound_off_linux`,
 called first in `run_fixture`): the microphone is `--microphone-device silent` (`silent_capture.rs`:
@@ -399,14 +399,14 @@ could be published on) and the speaker is `--speaker-device bus:speaker1`. Only 
 parser takes the word `silent`; `serve` and `directed` refuse it, and on Linux nothing is refused.
 
 The privacy gate is not skipped: a finite run spawns the `privacy` worker too, and on a Mac it is the
-bus one. `LAMP_PRIVACY_CONTROLS=no-slide` with `LAMP_BUS_ROOT` is the route a lamp with no slide runs;
+bus one. `PAI_PRIVACY_CONTROLS=no-slide` with `PAI_BUS_ROOT` is the route a lamp with no slide runs;
 `refuse_no_slide_without_mute` then needs the software mute's record, so `FixtureOptions::parse` takes
 `--controls-mute RECORD` and no other hand-controls flag (`--controls-stop`, `--controls-bus-root` and
-the head pads are still refused). That route needs lamp-controls' no-slide `controls/state` fresh on
+the head pads are still refused). That route needs pai-controls' no-slide `controls/state` fresh on
 the bus; with no publisher the privacy worker reports its source expired and the run ends closed (run
 on a Linux laptop: "privacy switch unreadable: physical privacy source expired", exit 1). Off Linux
 `pai_controls::runtime::clock_id(None)` is the macOS boot session uuid (`kern.bootsessionuuid`, the
-id lamp-sim and lamp-body use there), where it read `/proc` before and ended the start with a bare
+id pai-sim and pai-body use there), where it read `/proc` before and ended the start with a bare
 "No such file or directory"; it and the bus's own boot id (`pai_bus::kernel_boot_id`) are now the
 one read, so on a Mac the Controls state is judged by CLOCK_MONOTONIC, not by the wall clock, which
 on a slow runner had lost its 50 ms freshness ("privacy switch unreadable") after `listening_ready`
@@ -415,7 +415,7 @@ on a slow runner had lost its 50 ms freshness ("privacy switch unreadable") afte
 **A Mac start is not proven yet.** The `sim-macos` job's step proves the four refusals (a host
 microphone, the bus microphone, a missing speaker, a host card are each refused by name, with no
 output folder made). A full start was tried four times on a Mac: the fourth run reached
-`listening_ready` with lamp-sim `--controls` beside it and then ended on a reference fault
+`listening_ready` with pai-sim `--controls` beside it and then ended on a reference fault
 (`ReferenceLate` after 17 capture blocks), and its cleanup read ECONNRESET (os error 54) from the
 gone workers as failures (`coordinator.rs`, the cleanup's control receive). Those are C5b's. Until
 then a Mac fixture run ends with exit 1 after `listening_ready`, and the real voice with a host

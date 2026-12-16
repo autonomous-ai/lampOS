@@ -9,7 +9,7 @@
 #
 # A and B are the Mac's two voices (VOICE_A, VOICE_B), every line starting
 # "Lamp,". Who is at the lamp is not a camera: the voice is pointed, for the
-# run only, at a stand-in for the eyes' known file (LAMP_EYES_WHO_SOCKET in
+# run only, at a stand-in for the eyes' known file (PAI_EYES_WHO_SOCKET in
 # its own folder; the voice reads `known` beside it), which names A, B or
 # nobody on the run's timeline and is kept fresh every second. The real eyes
 # go on as they are; nobody need sit at the lamp.
@@ -18,7 +18,7 @@
 # then B at once (B's first line), then B asks what it just asked; 6 A, B, A,
 # B alternate; 7 nobody named, one asks; 8 each forgets the code. After each
 # line it waits for the answer's exchange in the voice's thread
-# (`/run/lampos-voice/thread.json`) and reads only whose it is and which codes
+# (`/run/pai-voice/thread.json`) and reads only whose it is and which codes
 # the answer holds. A line passes when its exchange is the speaker's (the
 # room's in 7) and holds no code but its own. Nothing said is printed.
 # The thread is read with jq on the lamp, as the factory steps do.
@@ -32,7 +32,7 @@
 # `ssh $LAMP sudo sh -s`), SAY (say),
 # VOICE_A (Samantha), VOICE_B (Daniel), WAIT_S (25, the most to wait for an
 # answer), PAUSE_S (5, between lines), and on the lamp RUN_DIR
-# (/run/lampos-two-person), THREAD (/run/lampos-voice/thread.json), UNIT_DIR
+# (/run/pai-two-person), THREAD (/run/pai-voice/thread.json), UNIT_DIR
 # (/run/systemd/system); for the tests, WORKER_PROC (a folder holding the
 # worker's `environ` and `cmdline`, NUL-separated, instead of /proc/PID) and
 # SLEEP (sleep).
@@ -41,8 +41,8 @@ set -uo pipefail
 SAY=${SAY:-say}
 VOICE_A=${VOICE_A:-Samantha} VOICE_B=${VOICE_B:-Daniel}
 WAIT_S=${WAIT_S:-25} PAUSE_S=${PAUSE_S:-5}
-RUN_DIR=${RUN_DIR:-/run/lampos-two-person}
-THREAD=${THREAD:-/run/lampos-voice/thread.json}
+RUN_DIR=${RUN_DIR:-/run/pai-two-person}
+THREAD=${THREAD:-/run/pai-voice/thread.json}
 UNIT_DIR=${UNIT_DIR:-/run/systemd/system}
 SLEEP=${SLEEP:-sleep}
 if [[ -z ${LAMP_SH:-} ]]; then
@@ -50,7 +50,7 @@ if [[ -z ${LAMP_SH:-} ]]; then
   LAMP_SH="ssh $LAMP sudo sh -s"
 fi
 on_lamp() { $LAMP_SH <<<"$1"; }
-DROPIN=$UNIT_DIR/lamp-voice.service.d/zz-two-person.conf
+DROPIN=$UNIT_DIR/pai-voice.service.d/zz-two-person.conf
 NAME_A=TwoPersonA NAME_B=TwoPersonB
 
 # The stand-in: `who` names the person at the lamp now (empty: nobody), and
@@ -67,20 +67,20 @@ put_back() {
   # Once, and not cut short by a second ^C or the terminal closing.
   trap '' INT TERM HUP
   trap - EXIT
-  on_lamp "systemctl stop lamp-two-person-who 2>/dev/null; rm -rf '$RUN_DIR'; rm -f '$DROPIN'; systemctl daemon-reload; systemctl restart lamp-voice" >/dev/null 2>&1
-  echo "put back: the drop-in and the stand-in removed, lamp-voice restarted"
+  on_lamp "systemctl stop pai-two-person-who 2>/dev/null; rm -rf '$RUN_DIR'; rm -f '$DROPIN'; systemctl daemon-reload; systemctl restart pai-voice" >/dev/null 2>&1
+  echo "put back: the drop-in and the stand-in removed, pai-voice restarted"
 }
 trap put_back EXIT
 trap 'exit 130' INT TERM HUP
 
-on_lamp "mkdir -p '$RUN_DIR' && chmod 0755 '$RUN_DIR' && : >'$RUN_DIR/who' && mkdir -p '$(dirname "$DROPIN")' && printf '[Service]\nEnvironment=LAMP_EYES_WHO_SOCKET=$RUN_DIR/who.sock\n' >'$DROPIN' && systemctl daemon-reload && systemctl restart lamp-voice" ||
+on_lamp "mkdir -p '$RUN_DIR' && chmod 0755 '$RUN_DIR' && : >'$RUN_DIR/who' && mkdir -p '$(dirname "$DROPIN")' && printf '[Service]\nEnvironment=PAI_EYES_WHO_SOCKET=$RUN_DIR/who.sock\n' >'$DROPIN' && systemctl daemon-reload && systemctl restart pai-voice" ||
   { echo "the drop-in could not be set" >&2; exit 3; }
 # A unit of its own, so it outlives the ssh session that starts it (a
 # background job under `ssh sudo` ends with it: Fifth's run on #2165).
 on_lamp "cat >'$RUN_DIR/stand-in.sh' <<'STAND_IN'
 $STAND_IN
 STAND_IN
-systemd-run --unit=lamp-two-person-who --collect sh '$RUN_DIR/stand-in.sh' '$RUN_DIR' >/dev/null" ||
+systemd-run --unit=pai-two-person-who --collect sh '$RUN_DIR/stand-in.sh' '$RUN_DIR' >/dev/null" ||
   { echo "the stand-in could not be started" >&2; exit 3; }
 "$SLEEP" 5
 # The second worker's own environment and arguments: it runs, and the
@@ -95,9 +95,9 @@ cmdline=$(worker cmdline)
 # Whose a turn is comes from `known` beside this socket, read every 200 ms
 # while it is under 3 s old, and only with the memory's socket.
 grep -A1 -x -- --who-socket <<<"$cmdline" | grep -qx "$RUN_DIR/who.sock" ||
-  { echo "the second worker's --who-socket is not the stand-in's (another drop-in sets LAMP_EYES_WHO_SOCKET?); nothing measured" >&2; exit 4; }
+  { echo "the second worker's --who-socket is not the stand-in's (another drop-in sets PAI_EYES_WHO_SOCKET?); nothing measured" >&2; exit 4; }
 grep -qx -- --memory-socket <<<"$cmdline" ||
-  { echo "the second worker has no --memory-socket (LAMP_MEMORY_SOCKET), so no turn is anyone's; nothing measured" >&2; exit 4; }
+  { echo "the second worker has no --memory-socket (PAI_MEMORY_SOCKET), so no turn is anyone's; nothing measured" >&2; exit 4; }
 
 who() { on_lamp "printf '%s' '$1' >'$RUN_DIR/who'"; }
 # The stand-in is alive and names A: its file, removed, is back within 2 s.

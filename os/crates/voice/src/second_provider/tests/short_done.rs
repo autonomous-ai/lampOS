@@ -1,8 +1,8 @@
-//! Light and volume changes lamp-actions answered short, and timers, on the
+//! Light and volume changes pai-actions answered short, and timers, on the
 //! second route (#2877, #2135): said at once by the part that acted.
 use super::*;
 
-/// What lamp-actions tells the voice of each call here, as its socket
+/// What pai-actions tells the voice of each call here, as its socket
 /// answers (`pai_actions::Outcome::line_for`): a done
 /// change with `"next"` and `"say"`, a refusal, an "already", and anyone
 /// else's call.
@@ -16,12 +16,12 @@ fn told(name: &str) -> Value {
             json!({"error": "I asked for it but could not confirm my light changed."})
         }
         "light_colour" => json!({"result": "My light is already orange."}),
-        // An "already" from today's lamp-actions: marked, with its own words
+        // An "already" from today's pai-actions: marked, with its own words
         // (the first builder on #4710, 17:35).
         "light_cooler" => {
             json!({"result": "My light is already as cool as it goes.", "already": true, "next": "Nothing changed: it already was so.", "say": "I'm already as cool as I go."})
         }
-        // lamp-actions' schedule, committed (`schedule.rs`'s answer).
+        // pai-actions' schedule, committed (`schedule.rs`'s answer).
         "set_timer" => {
             json!({"status": "committed", "id": 1, "due_unix_ms": 1_792_454_700_000_u64, "local": "2026-10-31T07:52:00+07:00", "clock": "07:52"})
         }
@@ -44,7 +44,7 @@ struct Went {
 }
 
 /// One turn: `heard` asked with round 1's `first` events and the rounds
-/// `later`, `LAMP_SECOND_SAY_WITH_CALL`'s answer at once as `at_once`.
+/// `later`, `PAI_SECOND_SAY_WITH_CALL`'s answer at once as `at_once`.
 fn turn_with(
     at_once: bool,
     heard: &str,
@@ -185,7 +185,7 @@ fn the_short_line_needs_every_call_marked_and_worded() {
     assert_eq!(short_done_line(&[json!({"error": "no"})]), None);
 }
 
-/// `LAMP_SECOND_SAY_WITH_CALL` (#2135): the acting part's own words are
+/// `PAI_SECOND_SAY_WITH_CALL` (#2135): the acting part's own words are
 /// said at once, before the next round, and that round's words follow; the
 /// line is never held for it (lamp-4ace on 31 Oct: the model's own words
 /// came with the call 1 time in 8, and round 2 always ran).
@@ -718,7 +718,7 @@ fn an_already_said_at_once_is_said_once() {
 }
 
 /// The exact heard line from the lamp-4ace case (`rUX4789-2245`, 31 Oct
-/// 22:45), with lamp-actions' own already result. The marker is scripted:
+/// 22:45), with pai-actions' own already result. The marker is scripted:
 /// a real model replay still has to show that it uses the new instruction.
 #[test]
 fn the_recorded_warmer_line_can_end_after_its_already_answer() {

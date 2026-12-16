@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 EXAMPLES = {"schedule_check": "pai-schedule", "replay_cost": "pai-expression"}
-BINARY = re.compile(r"lamp-[a-z0-9-]{1,39}\Z")
+BINARY = re.compile(r"(?:lamp|pai)-[a-z0-9-]{1,39}\Z")
 
 
 def require(ok, reason):
@@ -51,7 +51,7 @@ def inventory(metadata):
         for target in package["targets"]:
             name = target["name"]
             if target["kind"] == ["bin"]:
-                require(BINARY.fullmatch(name), "workspace binary is not a supported lamp-* name")
+                require(BINARY.fullmatch(name), "unsupported workspace binary name")
                 path = release / name
             elif target["kind"] == ["example"] and EXAMPLES.get(name) == package["name"]:
                 path = examples / name
@@ -63,6 +63,10 @@ def inventory(metadata):
             names.add(name)
             paths.add(path)
     require({"lamp-update", *EXAMPLES} <= names, "missing required updater or example target")
+    # One product layout per export. The field updater always keeps its name.
+    products = names - {"lamp-update", *EXAMPLES}
+    require("pai-update" not in names and len({n.partition("-")[0] for n in products}) <= 1,
+            "mixed product layouts or renamed updater")
     return expected
 
 

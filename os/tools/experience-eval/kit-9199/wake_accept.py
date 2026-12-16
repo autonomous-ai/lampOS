@@ -195,7 +195,9 @@ def run_model(role, model_file, runner, root, manifest, output, cache, timeout):
                        'embedding_model.onnx': MODEL_SHA['embedding']}
     for name, wanted_hash in snapshot_hashes.items():
         require(sha(models / name) == wanted_hash, 'model snapshot hash mismatch: ' + name)
-    env = {k: v for k, v in os.environ.items() if not k.startswith('LAMP_')}
+    # This pinned detector takes the legacy gain key. Neither host prefix may
+    # influence the comparison, including a PAI_ override of that key.
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('PAI_', 'LAMP_'))}
     env['LAMP_NAME_INPUT_GAIN'] = 'off'
     runs = {}
     for dataset in ('clips', 'ami'):

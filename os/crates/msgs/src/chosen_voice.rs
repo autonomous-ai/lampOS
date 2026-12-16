@@ -1,19 +1,19 @@
 //! The voice and the character the owner chose in the app (#5394,
-//! `docs/chosen-voice.md`), with `LAMP_CHOSEN_VOICE=on`. One copy of their
-//! rules, read by `lamp-cloud`, which shapes the app's request, by root's
-//! helper (`lamp-setup change`), which writes the files, and by the voice,
+//! `docs/chosen-voice.md`), with `PAI_CHOSEN_VOICE=on`. One copy of their
+//! rules, read by `pai-cloud`, which shapes the app's request, by root's
+//! helper (`pai-setup change`), which writes the files, and by the voice,
 //! which speaks in the voice and tells the model the character.
 
-/// The switch, on `lamp-cloud` and `lamp-voice`: `on` takes the app's
+/// The switch, on `pai-cloud` and `pai-voice`: `on` takes the app's
 /// `voice.set` and `character.set` and uses what they kept.
-pub const ENVIRONMENT: &str = "LAMP_CHOSEN_VOICE";
+pub const ENVIRONMENT: &str = "PAI_CHOSEN_VOICE";
 
 /// The chosen voice's name, one line, root's, 0644; wiped by the reset.
-pub const VOICE_FILE: &str = "/etc/lampOS/setup/voice";
+pub const VOICE_FILE: &str = "/etc/pai/setup/voice";
 
 /// The owner's words for the character, one line, root's, 0644; wiped by
 /// the reset.
-pub const CHARACTER_FILE: &str = "/etc/lampOS/setup/character";
+pub const CHARACTER_FILE: &str = "/etc/pai/setup/character";
 
 /// The longest character text taken, in characters.
 pub const CHARACTER_MOST: usize = 200;
@@ -187,7 +187,7 @@ pub fn told(text: &str) -> String {
 /// How lively the lamp moves (#6893), kept beside the character words:
 /// `"N\n"` and then `derived` or `chosen`, root's, 0644; wiped by the
 /// reset, removed with the words. None kept is level 1, today's.
-pub const ENERGY_FILE: &str = "/etc/lampOS/setup/energy";
+pub const ENERGY_FILE: &str = "/etc/pai/setup/energy";
 
 /// The levels: 1 is how the lamp always moved, 5 the liveliest.
 pub const ENERGY_LEVELS: std::ops::RangeInclusive<u8> = 1..=5;

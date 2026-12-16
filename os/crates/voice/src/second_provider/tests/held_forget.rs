@@ -83,7 +83,7 @@ fn face_of(who: &str) -> &'static str {
 /// beside the known file.
 type Sight = (&'static [&'static str], bool);
 
-/// [`run`], with the eyes reading speaking (`LAMP_EYES_SPEAKING=on`,
+/// [`run`], with the eyes reading speaking (`PAI_EYES_SPEAKING=on`,
 /// #2377) when `sight` is given: for each turn, whom the eyes see speaking
 /// while it is said, A (`f1`) and B (`f2`) both in view, and whether the
 /// known person's face is beside the known file (a missing reading when
@@ -108,7 +108,7 @@ async fn run_seen_from_result(
     run_full(turns, sight, first, false, result).await
 }
 
-/// [`run_seen_from_result`], with `LAMP_MEMORY_DOUBT_UNDOES` when `doubt_undoes`
+/// [`run_seen_from_result`], with `PAI_MEMORY_DOUBT_UNDOES` when `doubt_undoes`
 /// (C37): a `remember` is then answered as a new keep with id 391, and a
 /// `forget` as forgotten.
 async fn run_full(
@@ -365,19 +365,19 @@ async fn run_full(
 }
 
 thread_local! {
-    /// `LAMP_MEMORY_UNSURE_NOT_KEPT` ([`Engine::not_keeping_unsure`], #7739)
+    /// `PAI_MEMORY_UNSURE_NOT_KEPT` ([`Engine::not_keeping_unsure`], #7739)
     /// for the next [`run_full`] on this thread, once.
     static UNSURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `LAMP_CALL_WORDS_OVER_WAIT` ([`Engine::judging_call_words`], #8073)
+    /// `PAI_CALL_WORDS_OVER_WAIT` ([`Engine::judging_call_words`], #8073)
     /// for the next [`run_full`] on this thread, once.
     static CALL_WORDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// `LAMP_SECOND_NAME_CARRIES` ([`Engine::carrying_the_name`]), on in
+    /// `PAI_SECOND_NAME_CARRIES` ([`Engine::carrying_the_name`]), on in
     /// the product, for the next [`run_full`] on this thread, once.
     static CARRIES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The turn, by its place in the next [`run_full`]'s turns, that the
     /// coordinator ends as only the lamp's name (`Called`), once.
     static CALLED_AT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
-    /// `LAMP_LIVE_FACT_CHECKED` ([`Engine::checking_live_facts`], #7605)
+    /// `PAI_LIVE_FACT_CHECKED` ([`Engine::checking_live_facts`], #7605)
     /// for the next [`run_full`] on this thread, once.
     static LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -1329,7 +1329,7 @@ async fn a_held_forget_stands_only_on_a_question_that_names_it() {
 }
 
 /// #2377, the reviewer's P3 1 on #2340: where the eyes read speaking
-/// (`LAMP_EYES_SPEAKING=on`), a held forget's yes runs it only when the
+/// (`PAI_EYES_SPEAKING=on`), a held forget's yes runs it only when the
 /// held person's face is seen saying it, and no other face. Nobody seen
 /// speaking, another face speaking while A is at the lamp, both, or no
 /// known face beside the known file (a missing reading) runs nothing, and
@@ -1401,7 +1401,7 @@ async fn after_an_unseen_yes_their_words_run_it_and_a_yes_does_not() {
     assert_eq!(ran.forgets, []);
 }
 
-/// #2377: without `LAMP_EYES_SPEAKING`, #2340's hold is as it was: A's
+/// #2377: without `PAI_EYES_SPEAKING`, #2340's hold is as it was: A's
 /// plain yes runs it while their face is at the lamp, whoever the eyes see
 /// speaking, and nothing extra is told.
 #[tokio::test]
@@ -1546,7 +1546,7 @@ async fn a_face_forgets_partial_cleanup_reaches_the_next_model_request() {
 
 /// C37 (lamp-06c1, 5 Nov): round 1 was a bare `remember`, and round 2 said
 /// "Was that 'rhinodulus' right? I want to be sure", the word already
-/// kept. With `LAMP_MEMORY_DOUBT_UNDOES` that keep is forgotten by its id
+/// kept. With `PAI_MEMORY_DOUBT_UNDOES` that keep is forgotten by its id
 /// at once and held for their yes, which keeps it again as called.
 #[tokio::test]
 async fn a_keep_the_next_round_doubts_is_taken_back_until_their_yes() {
@@ -1771,7 +1771,7 @@ async fn a_keep_its_next_round_offers_another_word_for_waits_for_their_yes_to_th
         assert_eq!(ran.calls, *calls, "{case}");
         // Their yes is a yes to the lamp's question about those words, so
         // the memory's route keeps them for a line that is only "Yes."
-        // (`remember::heard::yes_alone`, `LAMP_MEMORY_KEEP_HEARD`).
+        // (`remember::heard::yes_alone`, `PAI_MEMORY_KEEP_HEARD`).
         if *calls == kept_asked {
             assert_eq!(
                 ran.released,
@@ -2130,7 +2130,7 @@ fn a_late_one_face_yes_reads_too_late_whoever_says_it() {
 
 /// #7739, the product owner's no-asks rule (18 Nov): "An unsure line is
 /// simply not acted on, with no 'did you say…?'". With
-/// `LAMP_MEMORY_UNSURE_NOT_KEPT` a doubted keep is not kept and nothing is
+/// `PAI_MEMORY_UNSURE_NOT_KEPT` a doubted keep is not kept and nothing is
 /// asked: a keep its own round doubts, a keep the round right after it
 /// doubts (taken back, never held for a yes, with or without the eyes).
 /// The model is told never to say it was. A clear keep is kept as
@@ -2632,7 +2632,7 @@ fn another_persons_yes_note_never_names_the_held_thing() {
 /// #8073: "Lamp, yes." while a held forget waits for its yes, its comma
 /// gap under the call's 200 ms pause, so the coordinator ends it as only
 /// the lamp's name (`Called`), with the name's carry on as in the product.
-/// With `LAMP_CALL_WORDS_OVER_WAIT` its words past the name are the
+/// With `PAI_CALL_WORDS_OVER_WAIT` its words past the name are the
 /// answer: asked as they are, never told `CALLED_NOTE`; the yes runs the
 /// forget once, "Lamp, no." runs none. A bare "Lamp." is still a call.
 /// With the switch off, "Lamp, no." is told the model as a call (the fix's
@@ -2724,7 +2724,7 @@ fn one_face_forgets_on_yes_unset_is_off() {
 
 /// #10166: "Lamp, please forget everything
 /// about me.", A's face seen saying it, is held for their yes; their "Yes."
-/// comes with no face seen speaking it (`LAMP_EYES_SPEAKING`), so it is
+/// comes with no face seen speaking it (`PAI_EYES_SPEAKING`), so it is
 /// dropped as unseen (`Taken::Unseen`) and nothing is forgotten. They asked
 /// for it: the talk goes once, by the next line's start at the latest (no
 /// call ends the yes's round), the earlier line with it.

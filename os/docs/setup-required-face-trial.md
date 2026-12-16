@@ -1,6 +1,6 @@
 # Default-off setup trial, #8971
 
-This is the Monday trial of the one `LAMP_ONBOARDING_WALK_V2` walk. The product
+This is the Monday trial of the one `PAI_ONBOARDING_WALK_V2` walk. The product
 owner's trial approval is not approval to merge, put it on a train, enable it by
 default or install it on another lamp. The designated lamp holder installs the
 authorized, gate-passing build. The first builder's 29 November 15:34 decision
@@ -13,7 +13,7 @@ The earlier trial authorization is not permission to reinstall this correction:
 the next matched build needs fresh review, passing gates and the lamp holder's
 authorization before another run.
 
-The authoritative script and behavior are in [onboarding.md](onboarding.md#the-walk-lamp-leads-by-voice-8971-lamp_onboarding_walk_v2).
+The authoritative script and behavior are in [onboarding.md](onboarding.md#the-walk-lamp-leads-by-voice-8971-pai_onboarding_walk_v2).
 Capture/refresh from Fourth's later proposal is outside this build. No new
 voice-quality lesson, extra spoken turn cue or passive recording is enabled.
 
@@ -47,12 +47,12 @@ Use Eyes, Cloud and Voice from the same explicitly reviewed, pinned build.
 The next correction requires both updated Eyes and Voice: the original-bank
 verification contract cannot be repaired by replacing Voice alone. Record the
 actual CI checkout, artifact and each binary's SHA256. Eyes and Voice need the exact existing
-`LAMP_ONBOARDING_WALK_V2=on`; Voice also needs `LAMP_ONBOARDING=on`, its installed
+`PAI_ONBOARDING_WALK_V2=on`; Voice also needs `PAI_ONBOARDING=on`, its installed
 onboarding skill and its normal private progress path. Eyes uses its existing
 `--recogniser`, `--people`, `--who-socket` and `--known-file` arguments. Voice's
-`LAMP_EYES_WHO_SOCKET` must name that endpoint. Keep the existing camera-permission
+`PAI_EYES_WHO_SOCKET` must name that endpoint. Keep the existing camera-permission
 route (always on since 11 Dec, no switch) and the actual Controls/ring workers.
-`LAMP_MAKE_SKILL=on` and the normal skill/dependency services are needed for the
+`PAI_MAKE_SKILL=on` and the normal skill/dependency services are needed for the
 last two exercises. Cloud needs its existing app-onboarding gate to advertise
 and forward the new six-step contract. No second setup switch or legacy face-save tool substitutes.
 Use the Second voice route with the tracked `--turn-taking duplex` or
@@ -61,7 +61,7 @@ outside-playback input evidence; uncorrelated Live or untracked `vad-only`
 cannot authorize them. The current product unit uses `duplex`.
 
 The production local RPC admits only the kernel-qualified root process belonging
-to `lamp-voice.service`; arbitrary shell clients do not qualify. Missing models,
+to `pai-voice.service`; arbitrary shell clients do not qualify. Missing models,
 permissions, ownership, socket or storage are failures to report, not reasons to
 relax the checks. A desktop simulation cannot qualify this device caller.
 
@@ -280,7 +280,7 @@ still missing. It cannot establish 95% recognition or sensor qualification.
 Record the owner's decision before changing deployment scope.
 
 For rollback, the lamp holder restores the saved settings/build and turns off
-`LAMP_ONBOARDING_WALK_V2` for both services. Retain the v2 sidecar and checkpoints
+`PAI_ONBOARDING_WALK_V2` for both services. Retain the v2 sidecar and checkpoints
 locally as evidence; never feed them into the legacy writer or delete them as
 cleanup. The explicit forget exception above takes precedence; ordinary restore
 is prohibited when it would reinstate erased data. If the legacy walk writes

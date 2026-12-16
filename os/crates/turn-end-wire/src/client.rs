@@ -39,7 +39,7 @@ pub struct WorkerCommand {
 }
 
 impl WorkerCommand {
-    /// The `lamp-turn-end` executable serving the pinned model file. On
+    /// The `pai-turn-end` executable serving the pinned model file. On
     /// Linux the worker is killed if this process exits first.
     pub fn smart_turn(program: PathBuf, model: PathBuf) -> Self {
         Self {

@@ -1,5 +1,5 @@
 # Reminders: a reminder the person set, said when it is due, with the lamp
-# looking at them (lampOS/docs/skills.md, "The first skills"). The voice
+# looking at them (os/docs/skills.md, "The first skills"). The voice
 # keeps the reminder and its delivery (#939, (c)) and says it in this
 # skill's words ([reminder.words] below, #940): this says when, and looks.
 needs = ["voice", "eyes", "body"]

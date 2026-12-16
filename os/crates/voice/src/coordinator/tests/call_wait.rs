@@ -1,6 +1,6 @@
 //! A bare call ends nothing (#782), through the coordinator's own handling
 //! of `name/rising` on a real bus in a temporary directory. The first sign
-//! is published when `lamp-name` would send it on lamp-4ace: as its score
+//! is published when `pai-name` would send it on lamp-4ace: as its score
 //! reaches the bar, 0.32 to 0.40 s before a 600 ms window ended "Hey Lamp,"
 //! on 2026-10-15 (23:02 to 23:05). The final `name/heard` came 0.08 to
 //! 0.19 s after that end, too late for the turn. The detector's own rule is
@@ -177,7 +177,7 @@ fn only_a_call_whose_wait_ran_out_is_told_to_the_model() {
     assert!(note(Some(&waited), false, queue.len()).is_none());
 }
 
-/// `LAMP_ENDPOINT_PAUSE_JOIN` (#4449): only a line a confident verdict
+/// `PAI_ENDPOINT_PAUSE_JOIN` (#4449): only a line a confident verdict
 /// ended, with the switch, is kept back, for the rest of the grace from
 /// when its speech ended (the block that ended it less the 400 ms the
 /// commit waited); off, any other end, an offline turn, or a queue at its

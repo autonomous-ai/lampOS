@@ -1,7 +1,7 @@
 //! The skill made, or turned off or back on, in this conversation, for this
 //! person: what "the skill you just made", "that skill", "the new one" and
 //! "it" mean right after a make or a turn (#7660; with
-//! `LAMP_MADE_SKILL_OFF_SAID` on, `made_skill::off_said_on`). On lamp-9adf
+//! `PAI_MADE_SKILL_OFF_SAID` on, `made_skill::off_said_on`). On lamp-9adf
 //! (stock 14060, 18 Nov) after a make of "water reminder", "Turn off the
 //! skill you just made." was answered "I found no skill of yours with a name
 //! like 'water skill'"; after a make of "daily stretch reminder", "Hmm,
@@ -41,7 +41,7 @@
 //! No file, no round trip: a few names in this process's memory, and the
 //! made skills' index read only to leave out one no longer kept (a skill
 //! removed since, or every one once a factory reset emptied the made
-//! skills' folder; the memory itself goes when `lamp-voice` restarts). The
+//! skills' folder; the memory itself goes when `pai-voice` restarts). The
 //! owner's "forget everything" clears it ([`forget_with_everything`]). The
 //! journal names no skill.
 use crate::made_skill;
@@ -429,7 +429,7 @@ pub fn after_make(told: &Value, request: u64, lease: Option<&crate::memory_scope
 }
 
 /// [`after_make`] with the line's owner read by `owner`: a make that
-/// waited its turn (`LAMP_MAKE_QUEUE`, #7679) has no lease when it runs,
+/// waited its turn (`PAI_MAKE_QUEUE`, #7679) has no lease when it runs,
 /// and gives the owner read at its ask.
 pub fn after_make_by(told: &Value, request: u64, owner: impl FnOnce() -> Option<String>) {
     if !made_skill::off_said_on() || made_by(told).is_none() {
@@ -437,7 +437,7 @@ pub fn after_make_by(told: &Value, request: u64, owner: impl FnOnce() -> Option<
     }
     let person = owner();
     if person.is_some() {
-        eprintln!("lamp-voice: request {request}: a skill made in the owner's conversation, kept");
+        eprintln!("pai-voice: request {request}: a skill made in the owner's conversation, kept");
     }
     kept_from_make_in(told, person.as_deref(), Instant::now(), Some(request));
 }
@@ -456,7 +456,7 @@ pub fn after_turn(
             .any(|one| one.get(IN_THIS_CONVERSATION).is_some())
     }) {
         eprintln!(
-            "lamp-voice: request {request}: a turn's candidates begin with those of this conversation"
+            "pai-voice: request {request}: a turn's candidates begin with those of this conversation"
         );
     }
     told
@@ -516,7 +516,7 @@ pub fn note_here(
     }
     let note = note(&events, now)?;
     eprintln!(
-        "lamp-voice: request {request}: told what was made or turned in this conversation ({} skills)",
+        "pai-voice: request {request}: told what was made or turned in this conversation ({} skills)",
         newest(&events).len()
     );
     Some(note)
@@ -574,7 +574,7 @@ pub(crate) fn forget_if(
     if emptied && theirs {
         with(Conversations::clear);
         eprintln!(
-            "lamp-voice: the skills made or turned in the conversation: forgotten with everything"
+            "pai-voice: the skills made or turned in the conversation: forgotten with everything"
         );
     }
     told
@@ -583,7 +583,7 @@ pub(crate) fn forget_if(
 /// Whether `function` runs `newest`, a made skill's name, and no other
 /// skill (the reviewer-lead's P2-1 on #10328): a run now names the skill by
 /// its folder name, so only that name exactly (`by_tool` false); a tool's
-/// call names it by its function, which lamp-skills runs as the skill whose
+/// call names it by its function, which pai-skills runs as the skill whose
 /// `skill.toml` declares it, so only the tool `newest`'s installed
 /// `skill.toml` declares (one file, at most 64 KiB read). A function merely
 /// written like the name (`dim_now` for `dim-now`) may be another skill's
@@ -655,17 +655,17 @@ pub fn named_make(events: &[Event], request: u64) -> Option<&str> {
 /// (`spoken_ask` false). The one rule for every route
 /// that runs a made skill for the voice (a run now, `made_run::ran_named`;
 /// `use_skill` or the skill's own function, `tools::ask_with_context`),
-/// which then says [`crate::tools::JUST_MADE`] on its line to lamp-skills,
+/// which then says [`crate::tools::JUST_MADE`] on its line to pai-skills,
 /// never [`crate::tools::SPOKEN_ASK`]: the run goes, but is never handed
 /// over as asked aloud, so each of its sends keeps its own spoken yes even
 /// when the voice's record names the skill from an earlier named ask.
 /// Only on a line `heard` in the room (an app's text or the lamp's own
 /// turn never carries a named ask, #8475), of the line's owner (its memory
 /// scope `lease`, `services::owner_of`: none for anyone else's line, but in
-/// the private room, `LAMP_PRIVATE_ROOM`, whoever speaks is the owner), for
+/// the private room, `PAI_PRIVATE_ROOM`, whoever speaks is the owner), for
 /// a make still in the made skills' index and not turned off now (a stray
 /// call never turns it back on). The make's name when it is, which the
-/// line says as [`crate::tools::JUST_MADE`]: lamp-skills takes the word
+/// line says as [`crate::tools::JUST_MADE`]: pai-skills takes the word
 /// only for a run of that skill, so a call its function gives to another
 /// skill (one that took the same tool first, so the make's own copy was
 /// never loaded) is no word (the pre-review of e4091148f5).
@@ -706,13 +706,13 @@ pub fn run_named_here(
         });
     if named.is_some() {
         eprintln!(
-            "lamp-voice: request {request}: a run of the skill the owner just made, taken as named, never as asked aloud (#10046)"
+            "pai-voice: request {request}: a run of the skill the owner just made, taken as named, never as asked aloud (#10046)"
         );
     }
     named
 }
 
-/// lamp-skills' state folder whose off list [`run_named_here`] reads: the
+/// pai-skills' state folder whose off list [`run_named_here`] reads: the
 /// product's (a test's own, as it sets it).
 fn state_directory() -> std::path::PathBuf {
     #[cfg(test)]

@@ -23,14 +23,14 @@ kill_lamp() { [ -n "${SIM:-}" ] && kill "$SIM" 2>/dev/null; sleep 2; }
 mkdir -p "$HOMEDIR" && chmod 700 "$DIR" || exit 2
 trap 'kill_lamp; rm -rf "$DIR"' EXIT
 
-"$BIN/lamp-sim" run "$DIR/lamp" --bin-dir "$BIN" --listen 127.0.0.1:$PORT > "$DIR/run.log" 2>&1 &
+"$BIN/pai-sim" run "$DIR/lamp" --bin-dir "$BIN" --listen 127.0.0.1:$PORT > "$DIR/run.log" 2>&1 &
 SIM=$!
 for _ in $(seq 1 50); do [ -S "$DIR/lamp/a.sock" ] && break; sleep 0.2; done
 [ -S "$DIR/lamp/a.sock" ] || fail "the lamp did not come up ($(tail -n 2 "$DIR/run.log"))"
 sleep 2
 
 export LAMPOS_HOME=$HOMEDIR PYTHONPATH="$HERE/crates/tasks/script-helper/src:${PYTHONPATH:-}"
-code_json=$("$BIN/lamp-sim" code "$DIR/lamp" --grants body,light,speak,look,hear,air) || fail "no pairing code"
+code_json=$("$BIN/pai-sim" code "$DIR/lamp" --grants body,light,speak,look,hear,air) || fail "no pairing code"
 code=$(printf '%s' "$code_json" | python3 -c 'import sys,json;print(json.load(sys.stdin)["code"])')
 pin=$(printf '%s' "$code_json" | python3 -c 'import sys,json;print(json.load(sys.stdin)["pin"])')
 python3 -m lampos.cli pair "$code" --pin "$pin" --host 127.0.0.1 --port $PORT > "$DIR/pair.log" 2>&1 \

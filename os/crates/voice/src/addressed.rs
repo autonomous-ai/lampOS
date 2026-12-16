@@ -29,7 +29,7 @@
 //! `attention/addressed` ([`AddressedOut`]), and in a busy room it lets an
 //! answer out ([`crate::attention::Attention::set_addressed`]). Off unless
 //! the worker received `--addressed`, and only with
-//! `LAMP_ATTENTION` set, which follows the requests.
+//! `PAI_ATTENTION` set, which follows the requests.
 use pai_bus::{Bus, Message, Publisher};
 use pai_msgs::{Addressed, Faces};
 use std::{collections::VecDeque, io, path::Path};
@@ -37,7 +37,7 @@ use std::{collections::VecDeque, io, path::Path};
 /// The provider worker's flag for it, after the attention flags.
 pub const FLAG: &str = "--addressed";
 /// A face this tall, as a share of the picture's height, is someone at the
-/// lamp (`lamp-eyes`, `sight::LEAST_SIZE`; the Policy's `NEAR_HEIGHT`). V1
+/// lamp (`pai-eyes`, `sight::LEAST_SIZE`; the Policy's `NEAR_HEIGHT`). V1
 /// measured it on 2026-09-30: office colleagues 8.3% to 13.6%, the person
 /// at the desk 19.2% to 46% (`GAZE_BEARING_MIN_FACE_HEIGHT_FRAC`).
 pub const CLOSE_FACE_HEIGHT: f32 = 0.15;
@@ -208,7 +208,7 @@ pub fn judge(
 /// conversation with, for the judgement's `like_asker` (#4306): the cosine
 /// of its voice print against the print of the line that began the
 /// conversation ([`crate::same_voice::Voices::like_asker`]). Nothing without
-/// the same-voice check (`LAMP_SAME_VOICE_MODEL`), while no conversation is
+/// the same-voice check (`PAI_SAME_VOICE_MODEL`), while no conversation is
 /// going on (`going_on`: the thread's `going_on`, an exchange with the
 /// lamp's words in it within [`crate::thread::GOING_ON_FOR`]), or while
 /// either print is not known: a
@@ -349,7 +349,7 @@ mod tests {
                 .map(|flag| (*flag).to_owned())
                 .collect::<Vec<_>>()
         };
-        let root = [crate::bus_out::ROOT_FLAG, "/run/lampos-bus"];
+        let root = [crate::bus_out::ROOT_FLAG, "/run/pai-bus"];
         let all = flags(
             &[
                 attention::FLAG,
@@ -396,7 +396,7 @@ mod tests {
                 ((true, true, true, passing, spoken_to, true, true), vec![])
             );
         }
-        // And after the day's own bars (`LAMP_SPOKEN_TO=day-and-night`).
+        // And after the day's own bars (`PAI_SPOKEN_TO=day-and-night`).
         let by_day = flags(
             &[
                 attention::FLAG,

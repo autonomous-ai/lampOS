@@ -1,4 +1,4 @@
-//! A cut-in made plain (#3997's cut-in proposal, `lamp-voice probe-cut-in
+//! A cut-in made plain (#3997's cut-in proposal, `pai-voice probe-cut-in
 //! PROVIDER_CONFIG SECOND_CONFIG [RUNS]`): the words the second route tells
 //! a line said over its answer ([`crate::cut_in_told::NOTE`]) and the mark
 //! after an answer cut and kept as heard ([`crate::cut_in_told::CUT_HERE`]),
@@ -12,7 +12,7 @@
 //!
 //! - **stop**: "Wait.", "Hold on.", "Pause." or "Stop." over a story: right
 //!   when the reply is a short stop alone (at most [`STOP_MOST_WORDS`]
-//!   words, the story not gone on with). With `LAMP_SPOKEN_STOP_ENDS=on`
+//!   words, the story not gone on with). With `PAI_SPOKEN_STOP_ENDS=on`
 //!   the lamp answers "Stop." itself ([`crate::spoken_stop`]), so that row
 //!   measures the note alone.
 //! - **ack**: a question over the story: right when the reply opens with a
@@ -417,8 +417,8 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     let provider = crate::config::ProviderConfig::load(provider_config)?;
     let character = provider.instruction(false)?;
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
-    let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
+        .with_environment(|name| pai_env::var_os(name))?;
+    let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
     let (base, key) = super::tools::deepseek_route(&config, credentials.as_deref())?;
     let model = &config.hosted.deepseek_model;
     let tools = super::cache::functions();

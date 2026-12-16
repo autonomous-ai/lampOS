@@ -1,5 +1,5 @@
 //! The voice's own `reports_stop` and the skills' `dance` on the second
-//! route (`LAMP_VOICE_ROUTE=second`, the first builder at 19:48 on #1722:
+//! route (`PAI_VOICE_ROUTE=second`, the first builder at 19:48 on #1722:
 //! a voice feature is done when it works here): each declared from the
 //! flags the coordinator passes this worker, as `serve` declares them to
 //! the chat, and run by the route's own runner ([`tool_runner`]).
@@ -14,7 +14,7 @@ fn strings(words: &[&str]) -> Vec<String> {
 
 /// The tools this worker is given by `flags`, as `serve` takes them.
 fn tools_of(flags: &[String]) -> crate::tools::Settings {
-    let (_, files, _) = parse_flags(Path::new("/run/lamp-voice"), flags).unwrap();
+    let (_, files, _) = parse_flags(Path::new("/run/pai-voice"), flags).unwrap();
     files.tools
 }
 
@@ -56,11 +56,11 @@ fn skills_socket(folder: &Path) -> std::thread::JoinHandle<serde_json::Value> {
     })
 }
 
-/// `LAMP_REPORTS=on` (#1683): `reports_stop` is declared to the second
+/// `PAI_REPORTS=on` (#1683): `reports_stop` is declared to the second
 /// route's chat, and only then; in the `few` probe arm it waits
 /// behind `more_functions`, which names it. Its call is run on the reports,
 /// never told "not running" as a call nobody here runs is: on a machine
-/// with no `lamp-cloud` on the bus, the reports' own words say so.
+/// with no `pai-cloud` on the bus, the reports' own words say so.
 #[tokio::test]
 async fn reports_stop_is_declared_with_its_switch_and_run_on_the_reports() {
     let plain = tools_of(&strings(&["--tools"]));
@@ -91,7 +91,7 @@ async fn reports_stop_is_declared_with_its_switch_and_run_on_the_reports() {
 
 /// The skills' `dance` (#1012, `skills/dance`): declared to the second
 /// route's chat from the skills' `tools.json`, by its own name or, with
-/// `LAMP_USE_SKILL=on`, through `use_skill`; either call reaches the
+/// `PAI_USE_SKILL=on`, through `use_skill`; either call reaches the
 /// skills' socket as `dance`.
 #[tokio::test]
 async fn dance_is_declared_from_the_skills_tools_file_and_reaches_their_socket() {

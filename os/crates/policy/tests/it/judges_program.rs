@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-policy-judges");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-policy-judges");
 const WAIT: Duration = Duration::from_secs(5);
 struct Place(PathBuf);
 impl Place {
@@ -37,7 +37,7 @@ impl Place {
             .arg(self.0.join("logs"))
             .arg("--bus-root")
             .arg(self.0.join("bus"))
-            .env_remove("LAMP_BUS_ROOT")
+            .env_remove("PAI_BUS_ROOT")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());

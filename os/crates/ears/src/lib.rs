@@ -1,7 +1,7 @@
 //! What the room microphone hears, reduced to how loud: the room's level
 //! against its own quiet, and sounds that rise suddenly out of it. Nothing
 //! of the sound itself is kept by default. Explicit privacy-gated
-//! `LAMP_BUS_AUDIO=on` can export bounded raw mic1 blocks. See `docs/ears.md`.
+//! `PAI_BUS_AUDIO=on` can export bounded raw mic1 blocks. See `docs/ears.md`.
 use pai_msgs::{EARS_SILENCE_DB, RoomSound, SuddenSound};
 use std::collections::VecDeque;
 

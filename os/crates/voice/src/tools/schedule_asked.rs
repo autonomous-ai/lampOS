@@ -1,5 +1,5 @@
 //! A line that plainly asks for a timer or a reminder calls the schedule
-//! (always on; it was `LAMP_SCHEDULE_ASKED`, on in the product). On lamp-4ace on 25 Oct (20:07, the ship build
+//! (always on; it was `PAI_SCHEDULE_ASKED`, on in the product). On lamp-4ace on 25 Oct (20:07, the ship build
 //! 6819 on the product unit, a played line), "Lamp, remind me in three
 //! minutes to call my sister." was answered "Three minutes, call your
 //! sister." with no call at all, so nothing was set and nothing was said
@@ -14,7 +14,7 @@ use crate::known_faces::lower_words;
 /// The removed switch's name, kept only as the journal's tag and for the
 /// second route's and `process.rs`'s code that still names it; it is
 /// read nowhere.
-pub const ENVIRONMENT: &str = "LAMP_SCHEDULE_ASKED";
+pub const ENVIRONMENT: &str = "PAI_SCHEDULE_ASKED";
 
 /// Always on: the switch was removed, as the product's unit had it on.
 pub fn on() -> bool {

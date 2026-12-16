@@ -1,5 +1,5 @@
-//! A voice make's guide check (Heron's P2 on #6768): lamp-tasks starts the
-//! make's run with a cleared environment, so the guide's `lamp-skills pack`
+//! A voice make's guide check (Heron's P2 on #6768): pai-tasks starts the
+//! make's run with a cleared environment, so the guide's `pai-skills pack`
 //! sees only the switches the voice's line carries
 //! (`pai_tasks::skill_make::CHECK_SWITCHES`). Run here as the real binary
 //! with exactly the run's environment, it packs a draft exactly when the
@@ -43,9 +43,9 @@ fn draft(dir: &Path, name: &str, toml: &str, script: bool) -> PathBuf {
     folder
 }
 
-/// Whether the real `lamp-skills pack` packs `folder` with only `env`.
+/// Whether the real `pai-skills pack` packs `folder` with only `env`.
 fn packs(folder: &Path, out: &Path, env: &[(&str, String)]) -> bool {
-    Command::new(env!("CARGO_BIN_EXE_lamp-skills"))
+    Command::new(env!("CARGO_BIN_EXE_pai-skills"))
         .arg("pack")
         .arg("--out")
         .arg(out)
@@ -65,7 +65,7 @@ fn worker(on: &[&'static str]) -> Vec<(&'static str, String)> {
     on.iter().map(|name| (*name, "on".to_owned())).collect()
 }
 
-/// The make run's environment, as lamp-tasks starts it for the voice's
+/// The make run's environment, as pai-tasks starts it for the voice's
 /// guided line with the worker's switches `on`.
 fn make_run(folder: &Path, on: &[&'static str]) -> Vec<(&'static str, String)> {
     let switches = pai_voice::make_skill_agent::check_switches_with(|name| {
@@ -80,7 +80,7 @@ fn make_run(folder: &Path, on: &[&'static str]) -> Vec<(&'static str, String)> {
         .env
 }
 
-/// lamp-tasks' list is the switches lamp-skills reads as it packs.
+/// pai-tasks' list is the switches pai-skills reads as it packs.
 #[test]
 fn the_makes_switches_are_the_ones_pack_reads() {
     assert_eq!(
@@ -97,7 +97,7 @@ fn the_makes_switches_are_the_ones_pack_reads() {
 /// the switch on, both pack; off, both refuse. Before the line carried
 /// them (`make_run`'s environment alone), the make refused both even with
 /// the switch on. A `do.task` with a script and a lamp grant packs either
-/// way: `LAMP_MADE_SCRIPTS` is read as a skill
+/// way: `PAI_MADE_SCRIPTS` is read as a skill
 /// runs or goes on, never at `pack`.
 #[test]
 fn the_guides_check_packs_a_draft_exactly_when_the_voices_does() {
@@ -130,9 +130,9 @@ fn the_guides_check_packs_a_draft_exactly_when_the_voices_does() {
 }
 
 /// #7245: the minimal skill.toml a gateway make's words show inline
-/// (`pai_tasks::skill_make::FORM_TOML`) packs with the real `lamp-skills
+/// (`pai_tasks::skill_make::FORM_TOML`) packs with the real `pai-skills
 /// pack`, as a skill made on this lamp (`made: here`) with
-/// `LAMP_MADE_SKILL_ASKS` on; its `asks` moved under `[permissions]`, as
+/// `PAI_MADE_SKILL_ASKS` on; its `asks` moved under `[permissions]`, as
 /// the inline rule forbids, is refused.
 #[test]
 fn the_gateway_makes_inline_skill_toml_packs() {
@@ -159,8 +159,8 @@ fn the_gateway_makes_inline_skill_toml_packs() {
 
 /// #7245: each example skill a gateway make's folder holds
 /// (`pai_tasks::skill_make::MAKE_EXAMPLES`) packs with the real
-/// `lamp-skills pack`, as a skill made on this lamp with
-/// `LAMP_MADE_SKILL_ASKS` on: an example can never be one the check
+/// `pai-skills pack`, as a skill made on this lamp with
+/// `PAI_MADE_SKILL_ASKS` on: an example can never be one the check
 /// refuses. It names each of its eleven skills once, in order.
 #[test]
 fn every_gateway_make_example_packs() {
@@ -215,7 +215,7 @@ fn every_gateway_make_example_packs() {
 }
 
 /// #7245: a made skill's light show, its own words alone starting it,
-/// packs exactly when lamp-skills' own show check takes it: 15 frames of
+/// packs exactly when pai-skills' own show check takes it: 15 frames of
 /// 3 s (45 s) do; 31 frames, a 1 s frame, a level of 6, or a trigger
 /// beside its words, don't.
 #[test]

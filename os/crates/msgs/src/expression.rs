@@ -36,7 +36,7 @@ pub struct ExpressionRestRequest {
 }
 
 impl ExpressionRestRequest {
-    pub const TYPE: &str = "lamp_msgs/ExpressionRestRequest";
+    pub const TYPE: &str = "pai_msgs/ExpressionRestRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "expression/rest_request";
     /// One Skills publisher carries every generic skill's independent episode.
@@ -101,7 +101,7 @@ pub struct ExpressionRestState {
 pub const EXPRESSION_REST_REASON_MAX: usize = 160;
 
 impl ExpressionRestState {
-    pub const TYPE: &str = "lamp_msgs/ExpressionRestState";
+    pub const TYPE: &str = "pai_msgs/ExpressionRestState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "expression/rest_state";
 
@@ -362,7 +362,7 @@ pub struct VoiceTiming {
 }
 
 impl VoiceTiming {
-    pub const TYPE: &str = "lamp_msgs/VoiceTiming";
+    pub const TYPE: &str = "pai_msgs/VoiceTiming";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/timing";
 
@@ -417,7 +417,7 @@ pub struct PersonActivity {
 }
 
 impl PersonActivity {
-    pub const TYPE: &str = "lamp_msgs/PersonActivity";
+    pub const TYPE: &str = "pai_msgs/PersonActivity";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/activity";
 
@@ -451,7 +451,7 @@ pub struct VoicePlayout {
 }
 
 impl VoicePlayout {
-    pub const TYPE: &str = "lamp_msgs/VoicePlayout";
+    pub const TYPE: &str = "pai_msgs/VoicePlayout";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/playout";
 
@@ -499,7 +499,7 @@ pub struct VoiceProgress {
 }
 
 impl VoiceProgress {
-    pub const TYPE: &str = "lamp_msgs/VoiceProgress";
+    pub const TYPE: &str = "pai_msgs/VoiceProgress";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/progress";
 
@@ -538,7 +538,7 @@ pub struct VoiceSound {
 }
 
 impl VoiceSound {
-    pub const TYPE: &str = "lamp_msgs/VoiceSound";
+    pub const TYPE: &str = "pai_msgs/VoiceSound";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/sound";
 
@@ -698,7 +698,7 @@ pub struct ExpressionBody {
 }
 
 impl ExpressionBody {
-    pub const TYPE: &str = "lamp_msgs/ExpressionBody";
+    pub const TYPE: &str = "pai_msgs/ExpressionBody";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "expression/body";
 
@@ -749,7 +749,7 @@ pub struct ExpressionLight {
 }
 
 impl ExpressionLight {
-    pub const TYPE: &str = "lamp_msgs/ExpressionLight";
+    pub const TYPE: &str = "pai_msgs/ExpressionLight";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "expression/light";
 
@@ -771,7 +771,7 @@ impl ExpressionLight {
     }
 }
 
-/// How often `lamp-skills` says its claim on the night's sleep.
+/// How often `pai-skills` says its claim on the night's sleep.
 pub const EXPRESSION_SLEEP_CLAIM_EVERY_US: u64 = 60_000_000;
 /// A claim older than this is gone: Expression sleeps by its own schedule.
 pub const EXPRESSION_SLEEP_CLAIM_FRESH_US: u64 = 180_000_000;
@@ -779,7 +779,7 @@ pub const EXPRESSION_SLEEP_CLAIM_FRESH_US: u64 = 180_000_000;
 const _: () = assert!(3 * EXPRESSION_SLEEP_CLAIM_EVERY_US <= EXPRESSION_SLEEP_CLAIM_FRESH_US);
 
 /// The skill that holds when the lamp sleeps at night (#940, `night-sleep`),
-/// said by `lamp-skills` while that skill is installed, and again every
+/// said by `pai-skills` while that skill is installed, and again every
 /// [`EXPRESSION_SLEEP_CLAIM_EVERY_US`]. `on` false is a person's choice that
 /// the lamp not sleep at night: Expression keeps the night for the skill and
 /// does not sleep by itself. With no claim, or one older than
@@ -792,7 +792,7 @@ pub struct ExpressionSleepClaim {
 }
 
 impl ExpressionSleepClaim {
-    pub const TYPE: &str = "lamp_msgs/ExpressionSleepClaim";
+    pub const TYPE: &str = "pai_msgs/ExpressionSleepClaim";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "expression/sleep_claim";
     pub const SOURCE: &str = "skills";
@@ -843,7 +843,7 @@ pub struct ExpressionState {
 }
 
 impl ExpressionState {
-    pub const TYPE: &str = "lamp_msgs/ExpressionState";
+    pub const TYPE: &str = "pai_msgs/ExpressionState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "expression/state";
     /// The one part that says it on the bus.

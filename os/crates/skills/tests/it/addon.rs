@@ -1,6 +1,6 @@
 //! Add-ons (`docs/addons.md`): a skill of kind `addon` loads only as one that
 //! proposes, and the program writes its proposals on `addon/proposal` with
-//! `LAMP_ADDONS=on`, and nothing without it.
+//! `PAI_ADDONS=on`, and nothing without it.
 use pai_bus::Bus;
 use pai_msgs::{AddonProposal, SkillEvent, SkillStage, VoiceState};
 use pai_skills::{SkillKind, load};
@@ -299,7 +299,7 @@ impl Running {
         let status = self.0.try_wait().unwrap();
         assert!(
             status.is_none(),
-            "lamp-skills exited {status:?} while waiting for {what}; stderr:\n{}",
+            "pai-skills exited {status:?} while waiting for {what}; stderr:\n{}",
             fs::read_to_string(root.join("stderr")).unwrap()
         );
         assert!(
@@ -351,9 +351,9 @@ fn the_program(on: bool) -> (Vec<AddonProposal>, Vec<SkillEvent>, bool) {
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
     let mut proposals = bus.subscribe(AddonProposal::TOPIC, "judge").unwrap();
     let clock = (!on).then(|| super::skills::Clock::at(root));
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
-    // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-    command.env("LAMP_SKILLS_ANY_ASKER", "on");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
+    command.env("PAI_SKILLS_ANY_ASKER", "on");
     for (flag, path) in [
         ("--dir", root.join("skills")),
         ("--bus-root", root.join("bus")),
@@ -365,7 +365,7 @@ fn the_program(on: bool) -> (Vec<AddonProposal>, Vec<SkillEvent>, bool) {
         command.arg(flag).arg(path);
     }
     command
-        .env_remove("LAMP_SKILLS_ASK")
+        .env_remove("PAI_SKILLS_ASK")
         .env_remove(pai_skills::ADDONS_ENVIRONMENT)
         .stderr(std::fs::File::create(root.join("stderr")).unwrap());
     if on {
@@ -379,7 +379,7 @@ fn the_program(on: bool) -> (Vec<AddonProposal>, Vec<SkillEvent>, bool) {
     let subscribed = if let Some(clock) = &clock {
         while !std::fs::read_to_string(root.join("stderr"))
             .unwrap()
-            .contains("lamp-skills: loaded ")
+            .contains("pai-skills: loaded ")
         {
             running.waiting(deadline, root, "the loaded announcement");
             std::thread::sleep(Duration::from_millis(10));
@@ -444,7 +444,7 @@ fn the_program(on: bool) -> (Vec<AddonProposal>, Vec<SkillEvent>, bool) {
     (written, seen, subscribed)
 }
 
-/// With `LAMP_ADDONS=on`, the add-on's proposal is written once, numbered
+/// With `PAI_ADDONS=on`, the add-on's proposal is written once, numbered
 /// and stamped with its folder's name and version; the next ones within
 /// 10 s are held back by the limits, and said so.
 #[test]
@@ -524,9 +524,9 @@ fn a_say_decided_told(
     say.set_nonblocking(true).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut proposals = bus.subscribe(AddonProposal::TOPIC, "judge").unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
-    // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-    command.env("LAMP_SKILLS_ANY_ASKER", "on");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
+    command.env("PAI_SKILLS_ANY_ASKER", "on");
     for (flag, path) in [
         ("--dir", root.join("skills")),
         ("--bus-root", root.join("bus")),
@@ -538,7 +538,7 @@ fn a_say_decided_told(
         command.arg(flag).arg(path);
     }
     command
-        .env_remove("LAMP_SKILLS_ASK")
+        .env_remove("PAI_SKILLS_ASK")
         .env(pai_skills::ADDONS_ENVIRONMENT, "on")
         .stderr(std::fs::File::create(root.join("stderr")).unwrap());
     let mut running = Running(command.spawn().unwrap());
@@ -638,7 +638,7 @@ fn a_say_decided_told(
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 let status = running.0.try_wait().unwrap();
-                assert!(status.is_none(), "lamp-skills exited {status:?}");
+                assert!(status.is_none(), "pai-skills exited {status:?}");
                 // Keep the full former 2 s plus 200 ms observation envelope
                 // for silence. Any request after 2 s fails above, not as None.
                 if absence_observed {
@@ -657,13 +657,13 @@ fn a_say_decided_told(
     };
     if asked.is_some() {
         let prefix = format!(
-            "lamp-skills: {} say #{}, quoted: ",
+            "pai-skills: {} say #{}, quoted: ",
             proposal.addon, proposal.proposal
         );
         // The say worker can finish before Main drains its queued Done.
         // Observe both writers before closing the child for the privacy check.
         let main_done = format!(
-            "lamp-skills: {} Done: proposed say as {} on {}\n",
+            "pai-skills: {} Done: proposed say as {} on {}\n",
             proposal.addon,
             proposal.proposal,
             AddonProposal::TOPIC
@@ -742,9 +742,9 @@ fn a_fifth_say(drop_the_four: bool) -> String {
     );
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut proposals = bus.subscribe(AddonProposal::TOPIC, "judge").unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
-    // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-    command.env("LAMP_SKILLS_ANY_ASKER", "on");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
+    command.env("PAI_SKILLS_ANY_ASKER", "on");
     for (flag, path) in [
         ("--dir", root.join("skills")),
         ("--bus-root", root.join("bus")),
@@ -756,7 +756,7 @@ fn a_fifth_say(drop_the_four: bool) -> String {
         command.arg(flag).arg(path);
     }
     command
-        .env_remove("LAMP_SKILLS_ASK")
+        .env_remove("PAI_SKILLS_ASK")
         .env(pai_skills::ADDONS_ENVIRONMENT, "on")
         .stderr(std::fs::File::create(root.join("stderr")).unwrap());
     let mut running = Running(command.spawn().unwrap());
@@ -814,7 +814,7 @@ fn a_fifth_say(drop_the_four: bool) -> String {
                     .expect("complete fixture journal lines are UTF-8");
                 journal_cursor = end;
                 if let Some((skill, why)) = line
-                    .strip_prefix("lamp-skills: ")
+                    .strip_prefix("pai-skills: ")
                     .and_then(|line| line.split_once(" Done: "))
                     && names.contains(&skill)
                     && !seen.iter().any(|old| old.skill == skill)

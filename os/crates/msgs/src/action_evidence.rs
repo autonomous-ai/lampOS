@@ -329,7 +329,7 @@ pub struct ActionCoverage {
 }
 
 impl ActionCoverage {
-    pub const TYPE: &str = "lamp_msgs/ActionCoverage";
+    pub const TYPE: &str = "pai_msgs/ActionCoverage";
     pub const TOPIC: &str = "actions/coverage";
     pub const VERSION: u32 = 1;
     pub const MAX_BYTES: usize = 768;

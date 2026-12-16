@@ -5,7 +5,7 @@
 //! ONNX Runtime is a native (C++) library. It is loaded at run time, here only
 //! in this worker process, from a file installed beside the worker whose size
 //! and SHA256 are pinned here and checked before it is loaded. The only other
-//! part that loads it is lamp-eyes, with `--mouth-runtime` (#720), checked
+//! part that loads it is pai-eyes, with `--mouth-runtime` (#720), checked
 //! against this same pin; the interaction core never loads it.
 use crate::{FRAMES, MELS, ModelAsset, Result, eight_bit, model::read_pinned};
 use ort::{
@@ -95,7 +95,7 @@ impl FastTurn {
     /// [`Self::load`], with ONNX Runtime's threads spinning while they wait
     /// for work (its default) or not. A worker the voice starts runs at the
     /// voice's real-time priority, and a spinning thread at that priority
-    /// holds its core from everything at ordinary priority there, `lamp-name`
+    /// holds its core from everything at ordinary priority there, `pai-name`
     /// among them on the same two fast cores (#1608). Not spinning, its
     /// threads sleep as soon as a verdict is done.
     pub fn load_with(
@@ -119,7 +119,7 @@ impl FastTurn {
         drop(proto);
         let environment = ort::init_from(runtime)
             .map_err(|error| format!("ONNX Runtime {}: {error}", runtime.display()))?
-            .with_name("lamp-turn-end")
+            .with_name("pai-turn-end")
             .with_telemetry(false)
             .build()
             .map_err(|error| error.to_string())?;

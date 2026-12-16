@@ -1,5 +1,5 @@
 //! The Lamp-side relay (`lamp-session`) with a shell script standing in for
-//! lamp-voice. Each case checks one explicit framing, trace or cleanup
+//! pai-voice. Each case checks one explicit framing, trace or cleanup
 //! failure; nothing is truncated, lossily repaired or left running.
 use crate::common;
 
@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Run the relay with `/bin/sh -c SCRIPT`. The script receives lamp-voice's
+/// Run the relay with `/bin/sh -c SCRIPT`. The script receives pai-voice's
 /// arguments; `$5` is the runtime output directory it must create. With
 /// `close_runner_after`, the runner end closes once that file exists.
 fn relay(

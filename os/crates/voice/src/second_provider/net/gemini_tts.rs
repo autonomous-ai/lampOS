@@ -1,4 +1,4 @@
-//! Speech from Gemini's own speech models, not Live (`LAMP_SECOND_SPEECH=gemini`):
+//! Speech from Gemini's own speech models, not Live (`PAI_SECOND_SPEECH=gemini`):
 //! one streamed request a sentence or first clause, as the route asks any
 //! voice, to `<base>/models/<model>:streamGenerateContent?alt=sse` with the
 //! key in `x-goog-api-key`. The audio comes as base64 parts of server-sent
@@ -130,7 +130,7 @@ impl GeminiTts {
         let Some(body) = body(&self.voice, text) else {
             return Ok(GeminiSpeech::default());
         };
-        // Counted for the day, with LAMP_VOICE_DAY_TALLY=on (#7347).
+        // Counted for the day, with PAI_VOICE_DAY_TALLY=on (#7347).
         crate::day_tally::spoken(text);
         if let Ok(mut used) = self.used.lock() {
             *used = Some(Instant::now());
@@ -201,7 +201,7 @@ pub(crate) fn audio_of(data: &str) -> Result<Vec<u8>> {
             let pcm_24k = lower.starts_with("audio/l16") && lower.contains("rate=24000");
             if !(mime.is_empty() || pcm_24k) {
                 eprintln!(
-                    "lamp-voice second: Gemini's speech came as {:?}, not 24 kHz 16-bit PCM",
+                    "pai-voice second: Gemini's speech came as {:?}, not 24 kHz 16-bit PCM",
                     mime.chars().take(80).collect::<String>()
                 );
                 return Err(Error::Protocol("speech audio format"));

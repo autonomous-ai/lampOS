@@ -182,7 +182,7 @@ pub struct Hearer {
 
 /// The later grids woken by the first grid (`--wake`, #694), on a thread of
 /// their own. Waking makes up to 20 embeddings a grid at once, about a
-/// second of one core on lamp-75c9 for seven grids: on lamp-name's own
+/// second of one core on lamp-75c9 for seven grids: on pai-name's own
 /// loop that second held back the first grid's next steps, and so its own
 /// hearing (22 Oct 07:36–08:31, three of four played calls lost). Here the
 /// first grid is heard as each block comes, as at 80 ms alone, and the
@@ -925,7 +925,7 @@ impl Hearer {
     /// More of what the microphone hears, 16 kHz, one channel. A score
     /// for every step that became whole with it, oldest first: none for
     /// about the first two seconds after a start, then one every 80 ms
-    /// (lamp-name gives it 1.95 s of silence first, `quiet::LEAD`, #6114,
+    /// (pai-name gives it 1.95 s of silence first, `quiet::LEAD`, #6114,
     /// worked out once by [`Hearer::with_lead`]).
     pub fn hear(&mut self, samples: &[i16]) -> Result<Vec<Score>, String> {
         let awake = self.wake.is_none() || self.awake_steps > 0;
@@ -1087,7 +1087,7 @@ mod tests {
 
     /// #6114: a step's score says how many steps back the sound its name's
     /// score is of: 0 for the first grid's own and a later grid's on time,
-    /// and for one a woken grid gave late, the steps between. lamp-name
+    /// and for one a woken grid gave late, the steps between. pai-name
     /// dates a hearing by it, so a name the fine grids caught a second late
     /// is still placed where it was said.
     #[test]

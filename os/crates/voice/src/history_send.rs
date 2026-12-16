@@ -1,5 +1,5 @@
 //! Each conversation turn the memory keeps, saved to the account's history
-//! store too (#7771, `LAMP_HISTORY_SEND=on`, off): the product owner's
+//! store too (#7771, `PAI_HISTORY_SEND=on`, off): the product owner's
 //! decision of 18 Nov that a person's conversations are kept on the server,
 //! and Backend3's live store of 19 Nov, `POST /api/v1/ai/history/turns` with
 //! the lamp's own key (`x-api-key`). Sent only to the lamp's own cloud API,
@@ -7,7 +7,7 @@
 //! direct provider's base nothing is sent. The second route only: a Live
 //! route turn is never saved. Off in every unit: by the first builder's
 //! rulings (#7935, and 17:09 on #7957) the save goes on in the product only
-//! after the forget half (`LAMP_HISTORY_FORGET`) is on, with its row.
+//! after the forget half (`PAI_HISTORY_FORGET`) is on, with its row.
 //!
 //! **What is sent:** only an exchange the Days memory wrote (`append_linked`
 //! answered with its id), in a known person's scope (`p-…`) or the room's,
@@ -33,7 +33,7 @@
 //! no-op, so a retry is always safe.
 //!
 //! **The room's lines wait for their conversation's end:** with
-//! `LAMP_MEMORY_FOLLOWS_FACE` (or `LAMP_MEMORY_EARLY_WORDS`) a room line may
+//! `PAI_MEMORY_FOLLOWS_FACE` (or `PAI_MEMORY_EARLY_WORDS`) a room line may
 //! still move to the caller's own scope, with a new id, until then
 //! (`adopt`). A moved line is sent under its new id and person
 //! ([`Sender::moved`]); the rest go when the conversation ends
@@ -94,7 +94,7 @@ pub const ROOM_SCOPE: &str = "everyone";
 /// The store's save call, below the lamp's cloud API base (`…/api/v1/ai`).
 pub const PATH: &str = "/history/turns";
 /// The marks per scope, in the voice's state folder: ids only.
-pub const MARKS_FILE: &str = "/var/lib/lampOS/voice/history-marks.json";
+pub const MARKS_FILE: &str = "/var/lib/pai/voice/history-marks.json";
 /// The store's caps (Backend3, 19 Nov): 20 turns a call, 8 KB a text.
 pub const BATCH_MOST: usize = 20;
 pub const TEXT_MOST: usize = 8 * 1024;
@@ -507,7 +507,7 @@ fn held_by_forget(queue: &mut Queue, now: Instant) -> bool {
             let scope = std::mem::take(&mut queue.paused_scope);
             queue.wait_unnamed(&[&scope, ROOM_SCOPE]);
             eprintln!(
-                "lamp-voice history: a forget gave no answer in time; the turns waiting go at the next start"
+                "pai-voice history: a forget gave no answer in time; the turns waiting go at the next start"
             );
             false
         }
@@ -684,7 +684,7 @@ fn posted_while_forgotten(shared: &Shared, batch: &[Pending], store: &str) {
         && !ids.is_empty()
     {
         eprintln!(
-            "lamp-voice history: {} turns a forget covered were posted before it came; their delete is queued",
+            "pai-voice history: {} turns a forget covered were posted before it came; their delete is queued",
             ids.len()
         );
         posted(&ids);
@@ -759,7 +759,7 @@ fn keep_marks(shared: &Shared, path: Option<&Path>, scopes: &BTreeSet<String>, f
         && let Some(path) = path
         && write_marks(path, &store, &marks, &offered).is_err()
     {
-        eprintln!("lamp-voice history: the marks could not be written");
+        eprintln!("pai-voice history: the marks could not be written");
     }
 }
 
@@ -820,7 +820,7 @@ fn catch_up(shared: &Shared, post: &mut Post, ask: &mut Ask, marks: Option<&Path
             }
             let Some(page) = ask(&line).filter(|page| page["ok"] == true) else {
                 eprintln!(
-                    "lamp-voice history: the memory did not give what was unsent; it goes at the next start"
+                    "pai-voice history: the memory did not give what was unsent; it goes at the next start"
                 );
                 return;
             };
@@ -858,7 +858,7 @@ fn catch_up(shared: &Shared, post: &mut Post, ask: &mut Ask, marks: Option<&Path
             keep_marks(shared, marks, &BTreeSet::from([scope.clone()]), false);
             if ended == Ended::Waits {
                 eprintln!(
-                    "lamp-voice history: the store did not take what was unsent; it goes at the next start"
+                    "pai-voice history: the store did not take what was unsent; it goes at the next start"
                 );
                 return;
             }
@@ -877,7 +877,7 @@ fn catch_up(shared: &Shared, post: &mut Post, ask: &mut Ask, marks: Option<&Path
     }
     keep_marks(shared, marks, &BTreeSet::new(), true);
     if sent > 0 {
-        eprintln!("lamp-voice history: {sent} turns unsent before the start were sent");
+        eprintln!("pai-voice history: {sent} turns unsent before the start were sent");
     }
 }
 
@@ -936,12 +936,12 @@ fn reread_epoch(shared: &Shared, ask: &mut Ask, marks: Option<&Path>, waits: Wai
     queue.store = Some(epoch.clone());
     drop(queue);
     eprintln!(
-        "lamp-voice history: the memory's epoch changed; {waiting} turns not sent go at the next start"
+        "pai-voice history: the memory's epoch changed; {waiting} turns not sent go at the next start"
     );
     if let Some(path) = marks
         && write_marks(path, &epoch, &BTreeMap::new(), &BTreeMap::new()).is_err()
     {
-        eprintln!("lamp-voice history: the marks could not be written");
+        eprintln!("pai-voice history: the marks could not be written");
     }
 }
 
@@ -977,7 +977,7 @@ fn send_all(shared: &Shared, mut post: Post, mut ask: Ask, marks: Option<PathBuf
         if now_saving.is_some() && saving != now_saving {
             saving = now_saving;
             eprintln!(
-                "lamp-voice history: the account's history store is {}",
+                "pai-voice history: the account's history store is {}",
                 match ended {
                     Ended::Answered(Answer::Saved) => "saving turns",
                     Ended::Answered(Answer::Off) => "off on the server: nothing is kept there",
@@ -993,7 +993,7 @@ fn send_all(shared: &Shared, mut post: Post, mut ask: Ask, marks: Option<PathBuf
             _ => None,
         };
         if let Some(why) = why {
-            eprintln!("lamp-voice history: {} turns not saved: {why}", batch.len());
+            eprintln!("pai-voice history: {} turns not saved: {why}", batch.len());
         }
     }
 }
@@ -1030,7 +1030,7 @@ impl Sender {
     ) -> std::io::Result<()> {
         let shared = Arc::clone(&self.shared);
         std::thread::Builder::new()
-            .name("lamp-voice-history".into())
+            .name("pai-voice-history".into())
             .spawn(move || send_all(&shared, post, ask, marks, waits))
             .map(|_| ())
     }
@@ -1313,7 +1313,7 @@ pub fn forget_answered(person: Option<&str>, everything: bool, answer: Option<&V
 }
 
 /// [`Sender::deleting`] on the voice's sender, if started: for the forget
-/// half's queue (`LAMP_HISTORY_FORGET`).
+/// half's queue (`PAI_HISTORY_FORGET`).
 pub fn deleting(ids: &[String]) {
     with_sender(|sender| sender.deleting(ids));
 }
@@ -1343,7 +1343,7 @@ pub fn forget_seen(answer: &Value) {
 /// Where saves go, from the second route's `llm_base_url`: the lamp's own
 /// cloud API (`https://campaign-api.autonomous.ai/api/v1/ai`, with or
 /// without its `/v1`), the relay every turn already goes through and the
-/// host a forget's deletes go to (`LAMP_HISTORY_FORGET`). Any other base
+/// host a forget's deletes go to (`PAI_HISTORY_FORGET`). Any other base
 /// (a direct provider, plain HTTP, a test address) is `None`: nothing is
 /// sent (the first builder's P2 on #7935).
 pub fn url(llm_base_url: &str) -> Option<String> {
@@ -1357,7 +1357,7 @@ pub fn url(llm_base_url: &str) -> Option<String> {
 }
 
 /// Starts the voice's sender with the switch `value`, the second route's
-/// `llm_base_url` and its key (the lamp's own, the file lamp-cloud loads as
+/// `llm_base_url` and its key (the lamp's own, the file pai-cloud loads as
 /// its `key`), the memory's socket and the marks file: nothing unless
 /// `value` is exactly `on`; and nothing, said in the journal, when the base
 /// is not the lamp's cloud API ([`url`]) or the key is empty. A key that
@@ -1419,7 +1419,7 @@ fn start_guarded(
         return None;
     }
     let refused = |why: &str| {
-        eprintln!("lamp-voice history: no turn is sent to the account: {why}");
+        eprintln!("pai-voice history: no turn is sent to the account: {why}");
         None
     };
     let Some(url) = url else {
@@ -1441,7 +1441,7 @@ fn start_guarded(
     if sender.spawn(post, ask, marks, Waits::default()).is_err() {
         return refused("no thread to send from");
     }
-    eprintln!("lamp-voice history: each turn the memory keeps is sent to the account's history");
+    eprintln!("pai-voice history: each turn the memory keeps is sent to the account's history");
     Some(sender)
 }
 

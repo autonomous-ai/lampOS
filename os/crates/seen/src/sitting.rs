@@ -54,12 +54,12 @@ use pai_msgs::{DeskWork, Doing, DoingSeen, HumanDoing, HumanDoingMore};
 /// The switch for tiredness, desk work and celebrating on
 /// `humans/doing_more`: `on` exactly; anything else and that topic is
 /// neither declared nor said, and `humans/doing` is as before.
-pub const ENVIRONMENT: &str = "LAMP_SEEN_MORE_DOINGS";
+pub const ENVIRONMENT: &str = "PAI_SEEN_MORE_DOINGS";
 
 /// The switch for a break that is a stand-up, not a stretch: `on` exactly
 /// ([`crate::switched_on`]); anything else and a stretch is a break, as
 /// before.
-pub const BREAK_IS_STANDING: &str = "LAMP_SEEN_BREAK_IS_STANDING";
+pub const BREAK_IS_STANDING: &str = "PAI_SEEN_BREAK_IS_STANDING";
 
 /// One answer this sure of a kind is enough.
 pub const SURE: f64 = 0.5;

@@ -69,7 +69,7 @@ mod implementation {
     }
 
     /// A worker role not on the voice's list, named when it is a plain word,
-    /// so the journal and lamp-health say which (#1071). Anything else from
+    /// so the journal and pai-health say which (#1071). Anything else from
     /// a process's arguments is not repeated.
     fn unknown_worker(word: Option<&str>) -> io::Error {
         match word.filter(|word| crate::report::plain_word(word)) {
@@ -131,7 +131,7 @@ mod implementation {
 
     impl Snapshot {
         /// The same, with the voice's binary as the file it is, through any
-        /// links: a product unit names `/opt/lampOS/voice/current/lamp-voice`,
+        /// links: a product unit names `/opt/pai/voice/current/pai-voice`,
         /// and the running process's `exe` is the build that link points
         /// to. Compared as written they disagreed, and every run on a product
         /// lamp refused (Twelve on lamp-cb94, 17 October). A link switched to
@@ -139,7 +139,7 @@ mod implementation {
         fn resolved(mut self, resolve: impl Fn(&Path) -> io::Result<PathBuf>) -> io::Result<Self> {
             self.executable = resolve(&self.executable)?;
             if !self.executable.is_absolute()
-                || self.executable.file_name() != Some(OsStr::new("lamp-voice"))
+                || self.executable.file_name() != Some(OsStr::new("pai-voice"))
             {
                 return Err(refused("the voice's binary resolves to another program"));
             }
@@ -254,7 +254,7 @@ mod implementation {
         let expected = format!("{}/${{INVOCATION_ID}}", root.display());
         let executable = PathBuf::from(binary);
         if !executable.is_absolute()
-            || executable.file_name() != Some(OsStr::new("lamp-voice"))
+            || executable.file_name() != Some(OsStr::new("pai-voice"))
             || arguments.len() < 4
             || arguments[0] != binary
             || arguments[1] != "serve"
@@ -645,7 +645,7 @@ mod implementation {
             | VoiceCommand::ProbeReminders
             | VoiceCommand::ProbeCutIn => None,
             // The reminders' consumer the voice starts beside itself when
-            // LAMP_SCHEDULE_TOOLS is on: no output argument, its open files
+            // PAI_SCHEDULE_TOOLS is on: no output argument, its open files
             // still protected below. On lamp-4ace from 2026-10-15 02:05 to
             // 20:00 it refused every check.
             VoiceCommand::ScheduleConsumer if arguments.len() == 2 => None,
@@ -749,8 +749,8 @@ mod implementation {
         let executable = executable_path(link_at(process, OsStr::new("exe"))?);
         let groups = read_at(process, "cgroup", 8192)?;
         let same_group = in_cgroup(&groups, &snapshot.control_group)?;
-        let named_voice = executable.file_name() == Some(OsStr::new("lamp-voice"))
-            || Path::new(&argv[0]).file_name() == Some(OsStr::new("lamp-voice"))
+        let named_voice = executable.file_name() == Some(OsStr::new("pai-voice"))
+            || Path::new(&argv[0]).file_name() == Some(OsStr::new("pai-voice"))
             || executable == snapshot.executable;
         // Many independent lamp components have a `serve` command. Only an
         // identified voice executable gets the voice argv interpretation.
@@ -1095,7 +1095,7 @@ mod implementation {
         const CURRENT: &str = "11111111111111111111111111111111";
         const OLD: &str = "22222222222222222222222222222222";
         const MANUAL: &str = "33333333333333333333333333333333";
-        const BINARY: &str = "/opt/releases/example/lamp-voice";
+        const BINARY: &str = "/opt/releases/example/pai-voice";
         static NEXT: AtomicU64 = AtomicU64::new(0);
 
         struct Tree(PathBuf);
@@ -1126,13 +1126,13 @@ mod implementation {
 
         fn response(root: &Path) -> String {
             format!(
-                "Id=lamp-voice.service\nLoadState=loaded\nActiveState=active\nSubState=running\nInvocationID={CURRENT}\nMainPID=123\nControlPID=0\nJob=\nExecStart={{ path={BINARY} ; argv[]={BINARY} serve /private/config.json {}/${{INVOCATION_ID}} --microphone mic2 ; ignore_errors=no ; pid=123 ; code=(null) ; status=0/0 }}\nControlGroup=/system.slice/lamp-voice.service\nNeedDaemonReload=no\nType=exec\n",
+                "Id=pai-voice.service\nLoadState=loaded\nActiveState=active\nSubState=running\nInvocationID={CURRENT}\nMainPID=123\nControlPID=0\nJob=\nExecStart={{ path={BINARY} ; argv[]={BINARY} serve /private/config.json {}/${{INVOCATION_ID}} --microphone mic2 ; ignore_errors=no ; pid=123 ; code=(null) ; status=0/0 }}\nControlGroup=/system.slice/pai-voice.service\nNeedDaemonReload=no\nType=exec\n",
                 root.display()
             )
         }
 
         fn snapshot(root: &Path) -> Snapshot {
-            Snapshot::parse(response(root).as_bytes(), "lamp-voice.service", root).unwrap()
+            Snapshot::parse(response(root).as_bytes(), "pai-voice.service", root).unwrap()
         }
 
         fn stat(pid: u32, start: u64, state: &str) -> String {
@@ -1197,7 +1197,7 @@ mod implementation {
                 format!("{source}MainPID=123\n"),
                 source.replace("/${INVOCATION_ID}", "/fixed-directory"),
             ] {
-                assert!(Snapshot::parse(broken.as_bytes(), "lamp-voice.service", root).is_err());
+                assert!(Snapshot::parse(broken.as_bytes(), "pai-voice.service", root).is_err());
             }
         }
 
@@ -1214,7 +1214,7 @@ mod implementation {
                 let text = response(root)
                     .replace("ActiveState=active", &format!("ActiveState={state}"))
                     .replace("MainPID=123", "MainPID=0");
-                let parsed = Snapshot::parse(text.as_bytes(), "lamp-voice.service", root).unwrap();
+                let parsed = Snapshot::parse(text.as_bytes(), "pai-voice.service", root).unwrap();
                 let result = guard_with(|| Ok(parsed.clone()), |_| Ok(BTreeSet::new())).unwrap();
                 assert!(result.contains(CURRENT));
             }
@@ -1277,11 +1277,11 @@ mod implementation {
             ] {
                 assert!(show_command(unit).is_err());
             }
-            let command = show_command("lamp-voice.service").unwrap();
+            let command = show_command("pai-voice.service").unwrap();
             let arguments: Vec<_> = command.get_args().collect();
             assert!(arguments.contains(&OsStr::new("--system")));
             assert!(arguments.contains(&OsStr::new("--all")));
-            assert_eq!(arguments.last(), Some(&OsStr::new("lamp-voice.service")));
+            assert_eq!(arguments.last(), Some(&OsStr::new("pai-voice.service")));
         }
 
         /// Twelve on lamp-cb94 (17 Oct, 08:53 UTC): a product unit starts the
@@ -1296,20 +1296,20 @@ mod implementation {
             let tree = Tree::new();
             let root = tree.directory("sessions");
             let build = tree.directory("voice/one");
-            fs::write(build.join("lamp-voice"), b"").unwrap();
+            fs::write(build.join("pai-voice"), b"").unwrap();
             symlink(&build, tree.0.join("voice/current")).unwrap();
-            let named = tree.0.join("voice/current/lamp-voice");
+            let named = tree.0.join("voice/current/pai-voice");
             let text = response(&root).replace(BINARY, named.to_str().unwrap());
-            let written = Snapshot::parse(text.as_bytes(), "lamp-voice.service", &root).unwrap();
+            let written = Snapshot::parse(text.as_bytes(), "pai-voice.service", &root).unwrap();
             let main = serve(
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             // The kernel's `exe` is the resolved file.
             fs::remove_file(main.join("exe")).unwrap();
-            let running = fs::canonicalize(build.join("lamp-voice")).unwrap();
+            let running = fs::canonicalize(build.join("pai-voice")).unwrap();
             symlink(&running, main.join("exe")).unwrap();
             let scan = |snapshot: &Snapshot| {
                 scan_processes(
@@ -1338,7 +1338,7 @@ mod implementation {
             );
             // An update switches the link while the old build still runs.
             let next = tree.directory("voice/two");
-            fs::write(next.join("lamp-voice"), b"").unwrap();
+            fs::write(next.join("pai-voice"), b"").unwrap();
             fs::remove_file(tree.0.join("voice/current")).unwrap();
             symlink(&next, tree.0.join("voice/current")).unwrap();
             let switched = written.resolved(|path| fs::canonicalize(path)).unwrap();
@@ -1369,8 +1369,8 @@ mod implementation {
             let old = tree.directory(&format!("sessions/{OLD}"));
             let manual = tree.directory(&format!("sessions/{MANUAL}"));
             // Current startup has not created its output yet.
-            serve(&tree, 123, &current, "/system.slice/lamp-voice.service");
-            let survivor = serve(&tree, 124, &old, "/system.slice/lamp-voice.service");
+            serve(&tree, 123, &current, "/system.slice/pai-voice.service");
+            let survivor = serve(&tree, 124, &old, "/system.slice/pai-voice.service");
             symlink(old.join("metadata/events-0.jsonl"), survivor.join("fd/3")).unwrap();
             process(
                 &tree,
@@ -1452,7 +1452,7 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(OLD),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             assert!(check().is_err());
         }
@@ -1465,10 +1465,10 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             fs::remove_file(current.join("exe")).unwrap();
-            symlink("/opt/another-release/lamp-voice", current.join("exe")).unwrap();
+            symlink("/opt/another-release/pai-voice", current.join("exe")).unwrap();
             assert!(
                 scan_processes(
                     &tree.0.join("proc"),
@@ -1486,12 +1486,12 @@ mod implementation {
             let tree = Tree::new();
             let root = tree.directory("sessions");
             let old = tree.directory(&format!("sessions/{OLD}"));
-            serve(&tree, 124, &old, "/system.slice/lamp-voice.service");
+            serve(&tree, 124, &old, "/system.slice/pai-voice.service");
             let text = response(&root)
                 .replace("ActiveState=active", "ActiveState=failed")
                 .replace("SubState=running", "SubState=failed")
                 .replace("MainPID=123", "MainPID=0");
-            let snapshot = Snapshot::parse(text.as_bytes(), "lamp-voice.service", &root).unwrap();
+            let snapshot = Snapshot::parse(text.as_bytes(), "pai-voice.service", &root).unwrap();
             let got = scan_processes(
                 &tree.0.join("proc"),
                 &snapshot,
@@ -1511,19 +1511,19 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             let helper = process(
                 &tree,
                 124,
                 &[
-                    OsStr::new("/opt/lampOS/releases/x/lamp-turn-end"),
+                    OsStr::new("/opt/pai/releases/x/pai-turn-end"),
                     OsStr::new("--model"),
                 ],
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             fs::remove_file(helper.join("exe")).unwrap();
-            symlink("/opt/lampOS/releases/x/lamp-turn-end", helper.join("exe")).unwrap();
+            symlink("/opt/pai/releases/x/pai-turn-end", helper.join("exe")).unwrap();
             assert!(
                 scan_processes(
                     &tree.0.join("proc"),
@@ -1547,20 +1547,20 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             let helper = process(
                 &tree,
                 124,
                 &[
-                    OsStr::new("/opt/lampOS/releases/x/lamp-same-voice"),
+                    OsStr::new("/opt/pai/releases/x/pai-same-voice"),
                     OsStr::new("serve"),
-                    OsStr::new("/opt/lampOS/releases/x/same-voice.onnx"),
+                    OsStr::new("/opt/pai/releases/x/same-voice.onnx"),
                 ],
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             fs::remove_file(helper.join("exe")).unwrap();
-            symlink("/opt/lampOS/releases/x/lamp-same-voice", helper.join("exe")).unwrap();
+            symlink("/opt/pai/releases/x/pai-same-voice", helper.join("exe")).unwrap();
             assert!(
                 scan_processes(
                     &tree.0.join("proc"),
@@ -1575,17 +1575,13 @@ mod implementation {
                 &tree,
                 125,
                 &[
-                    OsStr::new("/opt/lampOS/releases/x/lamp-other-voice"),
+                    OsStr::new("/opt/pai/releases/x/lamp-other-voice"),
                     OsStr::new("serve"),
                 ],
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             fs::remove_file(unknown.join("exe")).unwrap();
-            symlink(
-                "/opt/lampOS/releases/x/lamp-other-voice",
-                unknown.join("exe"),
-            )
-            .unwrap();
+            symlink("/opt/pai/releases/x/lamp-other-voice", unknown.join("exe")).unwrap();
             assert!(
                 scan_processes(
                     &tree.0.join("proc"),
@@ -1606,13 +1602,13 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             let unknown = process(
                 &tree,
                 124,
                 &[OsStr::new("/opt/unknown"), OsStr::new("worker")],
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             fs::remove_file(unknown.join("exe")).unwrap();
             symlink("/opt/unknown", unknown.join("exe")).unwrap();
@@ -1636,29 +1632,29 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             let health = process(
                 &tree,
                 200,
-                &[OsStr::new("/opt/lamp-health"), OsStr::new("serve")],
-                "/system.slice/lamp-health.service",
+                &[OsStr::new("/opt/pai-health"), OsStr::new("serve")],
+                "/system.slice/pai-health.service",
             );
             fs::remove_file(health.join("exe")).unwrap();
-            symlink("/opt/lamp-health", health.join("exe")).unwrap();
+            symlink("/opt/pai-health", health.join("exe")).unwrap();
             let memory = process(
                 &tree,
                 201,
                 &[
-                    OsStr::new("/opt/lamp-memory"),
+                    OsStr::new("/opt/pai-memory"),
                     OsStr::new("serve"),
                     OsStr::new("--socket"),
-                    OsStr::new("/run/lamp-memory/memory.sock"),
+                    OsStr::new("/run/pai-memory/memory.sock"),
                 ],
-                "/system.slice/lamp-memory.service",
+                "/system.slice/pai-memory.service",
             );
             fs::remove_file(memory.join("exe")).unwrap();
-            symlink("/opt/lamp-memory", memory.join("exe")).unwrap();
+            symlink("/opt/pai-memory", memory.join("exe")).unwrap();
             let got = scan_processes(
                 &tree.0.join("proc"),
                 &snapshot(&root),
@@ -1679,7 +1675,7 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             // This argv does not satisfy the voice `serve` layout. Its direct
             // path and open record still establish conservative protection.
@@ -1715,7 +1711,7 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             let check = || {
                 scan_processes(
@@ -1787,13 +1783,13 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             let consumer = process(
                 &tree,
                 124,
                 &[OsStr::new(BINARY), OsStr::new("schedule-consumer")],
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             let check = || {
                 scan_processes(
@@ -1823,7 +1819,7 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             // As lamp-4ace starts it: role, directory, parent, worker,
             // provider config, then the second config and flags.
@@ -1837,11 +1833,11 @@ mod implementation {
                     OsStr::new("/tmp/lampOS-run"),
                     OsStr::new("2be051b82715b0fb40edf50e473f28de"),
                     OsStr::new("7cc9b7fad8492f6ac74e4f4bb2fc95e2"),
-                    OsStr::new("/etc/lampOS/voice/provider.json"),
-                    OsStr::new("/etc/lampOS/voice/second.json"),
+                    OsStr::new("/etc/pai/voice/provider.json"),
+                    OsStr::new("/etc/pai/voice/second.json"),
                     OsStr::new("--tools"),
                 ],
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             let check = || {
                 scan_processes(
@@ -1878,7 +1874,7 @@ mod implementation {
             let reused = identity(stat(42, 101, "S").as_bytes(), 42).unwrap();
             assert_ne!(before, reused);
             assert!(identity(stat(43, 100, "S").as_bytes(), 42).is_err());
-            assert!(arguments(b"lamp-voice\0serve").is_err());
+            assert!(arguments(b"pai-voice\0serve").is_err());
         }
 
         #[test]
@@ -2328,7 +2324,7 @@ mod implementation {
             ] {
                 let tree = Tree::new();
                 let root = tree.directory("sessions");
-                let path = process(&tree, 123, &[], "/system.slice/lamp-voice.service");
+                let path = process(&tree, 123, &[], "/system.slice/pai-voice.service");
                 fs::write(path.join("stat"), stat_with(123, 44, state, flags, 1)).unwrap();
                 let pinned = directory_at(rustix::fs::CWD, path.as_os_str()).unwrap();
                 if remove {
@@ -2401,7 +2397,7 @@ mod implementation {
                 &tree,
                 123,
                 &root.join(CURRENT),
-                "/system.slice/lamp-voice.service",
+                "/system.slice/pai-voice.service",
             );
             let held = serve(&tree, 42, &root.join(OLD), "/unrelated");
             symlink(
@@ -2462,7 +2458,7 @@ mod implementation {
             fs::write(&file, b"disposable fixture\n").unwrap();
             let mut command = Command::new("/bin/sh");
             command
-                .arg0("lamp-turn-end")
+                .arg0("pai-turn-end")
                 .args([
                     "-c",
                     "exec 3<\"$FOURTH_TEST_RECORD_PATH\"; printf R; read value",
@@ -2621,7 +2617,7 @@ mod platform_tests {
     fn unsupported_platform_never_claims_an_empty_live_set() {
         assert_eq!(
             super::live_sessions(
-                "lamp-voice.service",
+                "pai-voice.service",
                 std::path::Path::new("/sessions"),
                 &mut crate::ProcessObservations::default()
             )

@@ -5,14 +5,14 @@
 //! so an offline lamp sounds as it does online. It runs only when named.
 //!
 //! ```sh
-//! LAMP_SECOND_SPEECH_MODEL=eleven_v4_turbo \
+//! PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo \
 //! cargo run --locked -p pai-voice --example render_line_second -- \
-//!     /etc/lampOS/voice/second.json NEW_FOLDER KIND "The words to say." production|test
+//!     /etc/pai/voice/second.json NEW_FOLDER KIND "The words to say." production|test
 //! ```
 //!
 //! The file is the voice's own second route (`deploy/product/settings/second.json`,
 //! with its credential file beside it, mode 0600), read as the voice reads
-//! it, with the voice unit's `LAMP_SECOND_SPEECH_MODEL` from the
+//! it, with the voice unit's `PAI_SECOND_SPEECH_MODEL` from the
 //! environment when set: the same provider, voice and model the lamp
 //! speaks with. The words go as one request to that voice ([`Tts::speak`]),
 //! and its audio is kept as the lamp plays it (24 kHz mono 16-bit, with the

@@ -23,5 +23,5 @@ tempfile = "3"
 workspace = true
 
 [[bin]]
-name = "lamp-settings"
+name = "pai-settings"
 path = "src/main.rs"

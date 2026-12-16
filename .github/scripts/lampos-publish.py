@@ -29,7 +29,7 @@ BOOTSTRAP = "LAMPOS_UPDATE_BOOTSTRAP"
 SECRET = "LAMPOS_UPDATE_KEY"
 AUTH_TOKENS = frozenset({"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"})
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
-BINARY = re.compile(r"lamp-[a-z0-9-]{1,39}\Z")
+BINARY = re.compile(r"(?:lamp|pai)-[a-z0-9-]{1,39}\Z")
 DIAGNOSTIC_LIMIT = 320
 # GitHub's own 5xx (#4103: three 504s on 28 Oct) is retried after these
 # pauses, only for a read. A failed change is never repeated blind: the run
@@ -312,6 +312,9 @@ class Publisher:
                 require(isinstance(name, str) and BINARY.fullmatch(name), "unsafe package binary name")
                 require(name not in membership, "duplicate package binary classification")
                 membership[name] = group
+        products = membership.keys() - {"lamp-update"}
+        require("pai-update" not in membership and len({n.partition("-")[0] for n in products}) <= 1,
+                "mixed product layouts or renamed updater")
         binaries = {name for name in original if BINARY.fullmatch(name)}
         require(binaries <= membership.keys(), "unclassified artifact binary")
         # Absent optional tools need not be built. The CI exporter separately

@@ -1,5 +1,5 @@
 //! lamp-06c1, build 5627: after a welcome back whose say expired, later
-//! arrivals gave no Triggered until lamp-skills restarted.
+//! arrivals gave no Triggered until pai-skills restarted.
 use pai_msgs::SkillStage;
 use pai_skills::{Engine, load};
 use std::{fs, path::Path};

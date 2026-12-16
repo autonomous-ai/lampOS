@@ -619,7 +619,7 @@ mod tests {
     fn target(id: char, engine: EngineKind) -> Target {
         Target {
             machine_id: id.to_string().repeat(32),
-            project: "~/harnesses/lamp-tasks".into(),
+            project: "~/harnesses/pai-tasks".into(),
             engine,
         }
     }

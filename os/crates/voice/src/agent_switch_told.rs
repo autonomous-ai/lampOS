@@ -3,15 +3,15 @@
 //! conversation or not, as any task news.
 //!
 //! The lamp runs one agent, its default (OpenClaw or Hermes). When the
-//! default changes, lamp-tasks ends the old agent's work, told as a
-//! stopped task with lamp-tasks' `direct::SWITCHED` as its last words,
+//! default changes, pai-tasks ends the old agent's work, told as a
+//! stopped task with pai-tasks' `direct::SWITCHED` as its last words,
 //! and the voice says it as the lamp's exact line ([`ended_note`]). The
 //! switch itself is said by no line: "Switching to X." and "X is ready."
 //! (#8660) are gone, the owner's call on #9210: an app switch is shown in
 //! the app only, from `update.status`'s `engines.gateway`.
 use crate::language::Language;
 
-/// The task news for work the switch ended (lamp-tasks' `direct::SWITCHED`
+/// The task news for work the switch ended (pai-tasks' `direct::SWITCHED`
 /// as its last words), in English, then Vietnamese, Japanese, Chinese,
 /// Korean, French, Danish and Spanish ([`column`]'s order).
 const ENDED_LINE: (&str, [&str; 7]) = (

@@ -38,14 +38,14 @@ pub const READ_EVERY: Duration = Duration::from_secs(2);
 
 /// Where the lamp's yes to having faces' expressions read, covering everyone
 /// it sees, is kept,
-/// beside the room sounds' yes lamp-ears reads
+/// beside the room sounds' yes pai-ears reads
 /// (`pai_ears::classes::ROOM_SOUNDS_FILE`, the same folder and modes):
 /// `{"face_expressions":"yes", ...}`, present only while the yes stands
 /// (privacy-switch.md, "Face reads stay off without a yes").
-pub const FACE_EXPRESSIONS_FILE: &str = "/var/lib/lampOS/consent/face-expressions.json";
+pub const FACE_EXPRESSIONS_FILE: &str = "/var/lib/pai/consent/face-expressions.json";
 
 /// Whether faces may be read by `path` (#7767), by `pai_msgs::consent`'s
-/// one rule ([`consent::allowed`]) with `LAMP_NOTICING_BY_DEFAULT`'s default
+/// one rule ([`consent::allowed`]) with `PAI_NOTICING_BY_DEFAULT`'s default
 /// ([`consent::noticing_by_default`]): `face_expressions` exactly `"yes"`
 /// is a yes; exactly `"no"`, unreadable, over 4096 bytes, not JSON or
 /// anything else is no; a missing file is no with the switch off, as with
@@ -294,13 +294,13 @@ mod tests {
         assert!(read(
             r#"{"version":1,"face_expressions":"yes","at_unix_s":1792500000}"#
         ));
-        // Byte for byte what the voice's onboarding writes (lamp-voice's
+        // Byte for byte what the voice's onboarding writes (pai-voice's
         // storage test asserts the same bytes).
         assert!(read(
             r#"{"at_unix_s":7,"face_expressions":"yes","version":1}"#
         ));
         // With who gave it (#5500): the voice's onboarding, and the owner's
-        // switch in the app through `lamp-setup change`, byte for byte as
+        // switch in the app through `pai-setup change`, byte for byte as
         // `pai_msgs::consent::bytes` writes them.
         for by in ["voice", "app"] {
             assert!(read(&format!(
@@ -334,7 +334,7 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
-    /// #7767: with `LAMP_NOTICING_BY_DEFAULT` on, a missing file is a yes
+    /// #7767: with `PAI_NOTICING_BY_DEFAULT` on, a missing file is a yes
     /// once the old nos are done (c7003588081), and no before; a kept no and a file that can't be read stay no either way. Off, a
     /// missing file is no, as [`face_expressions_yes`] reads it today.
     #[test]
@@ -442,11 +442,11 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
-    /// With the pinned model at `LAMP_SEEMS_MODEL`: it loads, reads a face
+    /// With the pinned model at `PAI_SEEMS_MODEL`: it loads, reads a face
     /// in eight shares, and an even grey face is not named.
     #[test]
     fn the_pinned_model_reads_a_face_when_present() {
-        let Some(path) = std::env::var_os("LAMP_SEEMS_MODEL") else {
+        let Some(path) = pai_env::var_os("PAI_SEEMS_MODEL") else {
             return;
         };
         let reader = Reader::load(Path::new(&path)).unwrap();

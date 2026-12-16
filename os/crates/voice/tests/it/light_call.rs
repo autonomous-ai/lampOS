@@ -1,5 +1,5 @@
 //! A light the voice asks for, end to end on a real bus, as the person
-//! waits for it: `lamp-actions`' executive asks (`light/command`), the
+//! waits for it: `pai-actions`' executive asks (`light/command`), the
 //! ring's light (`RingLight`, ticked every 2 ms as the ring's loop does)
 //! takes it and says what it shows (`light/state`), and the executive
 //! answers once it reads that. The model speaks only after that answer, so

@@ -123,9 +123,11 @@ def endpoints(*, staging: bool = False, store: str | None = None, account: str |
     LAMP_STORE_URL and LAMP_ACCOUNT_URL, change it. Each must be https://
     (http:// only for localhost)."""
     base = STAGING if staging else PRODUCTION
+    account_key = "PAI_ACCOUNT_URL" if "PAI_ACCOUNT_URL" in os.environ else ENV_ACCOUNT
+    store_key = "PAI_STORE_URL" if "PAI_STORE_URL" in os.environ else ENV_STORE
     return Endpoints(
-        account=checked_url(account or os.environ.get(ENV_ACCOUNT) or base.account, ENV_ACCOUNT),
-        store=checked_url(store or os.environ.get(ENV_STORE) or base.store, ENV_STORE),
+        account=checked_url(account or os.environ.get(account_key) or base.account, account_key),
+        store=checked_url(store or os.environ.get(store_key) or base.store, store_key),
     )
 
 
@@ -187,8 +189,9 @@ def forget_token(where: Endpoints) -> bool:
 def kept_token(where: Endpoints) -> tuple[str | None, str | None]:
     """The token for `where` and the email it is for: LAMP_STORE_TOKEN, or
     the one `lamp login` kept for that account host."""
-    if os.environ.get(ENV_TOKEN):
-        return os.environ[ENV_TOKEN], None
+    token = os.environ.get("PAI_STORE_TOKEN", os.environ.get(ENV_TOKEN))
+    if token:
+        return token, None
     entry = _tokens().get(where.account)
     if isinstance(entry, dict) and isinstance(entry.get("token"), str):
         return entry["token"], entry.get("email")

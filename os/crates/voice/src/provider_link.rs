@@ -345,7 +345,7 @@ impl LinkClock {
                 // authority snapshots are skipped.
                 if sample.after.saturating_sub(earlier) > MAX_CORRELATION_US {
                     eprintln!(
-                        "lamp-voice provider: held up {} ms between clock samples; a link change in the gap is dated after it",
+                        "pai-voice provider: held up {} ms between clock samples; a link change in the gap is dated after it",
                         sample.before.saturating_sub(earlier) / 1_000
                     );
                     return HostInterval::checked(sample.before, sample.after);

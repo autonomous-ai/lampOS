@@ -1,31 +1,31 @@
 //! The eyes' visits file (#6543, docs/seen.md, "The product unit").
 //!
-//! `lamp-seen visits --folder DIR`, run by `lamp-seen.service` before
-//! `lamp-seen serve`, keeps one line in [`FILE`] in `lamp-seen`'s runtime
+//! `pai-seen visits --folder DIR`, run by `pai-seen.service` before
+//! `pai-seen serve`, keeps one line in [`FILE`] in `pai-seen`'s runtime
 //! folder:
 //!
 //! ```text
-//! LAMP_EYES_VISITS=--visits on
+//! PAI_EYES_VISITS=--visits on
 //! ```
 //!
-//! `lamp-eyes.service` loads it as an `EnvironmentFile=` and puts
-//! `$LAMP_EYES_VISITS` on its command line: the eyes' `--visits`,
+//! `pai-eyes.service` loads it as an `EnvironmentFile=`. With
+//! `--visits environment` the eyes read the setting to enable
 //! `humans/familiar`, a level with no name, face or picture (the first
 //! builder's yes on #6543), once read by the gate's stranger check. The gate
 //! has none since the owner's word on #6543, and the line is kept as it was.
 //! No file, no visits. Kept until the lamp restarts (the folder is tmpfs,
-//! kept across a stop of `lamp-seen`).
+//! kept across a stop of `pai-seen`).
 use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-/// The file's name, in `lamp-seen`'s runtime folder.
+/// The file's name, in `pai-seen`'s runtime folder.
 pub const FILE: &str = "eyes-visits.env";
 
 /// The file's one line: the eyes' familiarity levels on `humans/familiar`
 /// (once read by the gate's stranger check, now gone).
-pub const LINE: &str = "LAMP_EYES_VISITS=--visits on";
+pub const LINE: &str = "PAI_EYES_VISITS=--visits on";
 
 /// The switch on: [`FILE`] in `folder` kept as [`LINE`], written whole (a
 /// file beside it, mode 0600, renamed over it) when it says anything else.
@@ -89,7 +89,7 @@ mod tests {
         keep(&folder, true).unwrap();
         assert_eq!(
             fs::read_to_string(folder.join(FILE)).unwrap(),
-            "LAMP_EYES_VISITS=--visits on\n"
+            "PAI_EYES_VISITS=--visits on\n"
         );
         assert_eq!(
             fs::metadata(folder.join(FILE))
@@ -111,8 +111,8 @@ mod tests {
         let folder = folder("again");
         for text in [
             "",
-            "LAMP_EYES_VISITS=--visits off\n",
-            "LAMP_EYES_VISITS=--visits on",
+            "PAI_EYES_VISITS=--visits off\n",
+            "PAI_EYES_VISITS=--visits on",
         ] {
             fs::write(folder.join(FILE), text).unwrap();
             keep(&folder, true).unwrap();

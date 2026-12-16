@@ -1,4 +1,4 @@
-//! `lamp-voice probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] --wire`:
+//! `pai-voice probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] --wire`:
 //! where a chat request's time goes between the lamp and the service, for
 //! DeepSeek through the relay and on its own API (#1934; the first builder
 //! on #1722, 00:56). On lamp-4ace the relay's answers began about 0.6 s
@@ -17,7 +17,7 @@
 //!
 //! Each run asks each target two requests: **lamp**, a spoken turn's size
 //! (the character, a turn's changing part, and every function a turn
-//! declares, the actions part's read from `LAMP_ACTIONS_DIR` as
+//! declares, the actions part's read from `PAI_ACTIONS_DIR` as
 //! `probe-tools` reads them; the route's own was 31 KB with 31 functions on
 //! lamp-4ace), and **small**, one short line and no functions. A first byte
 //! late by the same on both says the network or the relay's own wait; late
@@ -77,7 +77,7 @@
 //! for its first piece's first audio, so the relay's share of that is what
 //! each turn pays before the lamp speaks.
 //!
-//! The relay is `deepseek_base_url` (or `LAMP_SECOND_DEEPSEEK_BASE_URL`),
+//! The relay is `deepseek_base_url` (or `PAI_SECOND_DEEPSEEK_BASE_URL`),
 //! with the route's credential; DeepSeek's own API takes the unit's
 //! `deepseek.key`. Each request is the route's own as `Chat` builds it,
 //! `hosted.deepseek_model` with thinking off. It prints counts and
@@ -952,7 +952,7 @@ pub struct Mode {
     pub sizes: bool,
 }
 
-/// The probe, as `lamp-voice probe-cascade … --wire [--kept] [--speech]` or `--wire --socket`
+/// The probe, as `pai-voice probe-cascade … --wire [--kept] [--speech]` or `--wire --socket`
 /// runs it. `routes` are the relay's near addresses, read as the voice
 /// reads them ([`super::relay_routes`]): the relay target reaches the one
 /// the voice would, and says which ([`super::Relay`]).
@@ -982,8 +982,8 @@ fn prepare(
     routes: &Routes,
 ) -> io::Result<Prepared> {
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
-    let credentials = std::env::var_os(CREDENTIALS_ENV);
+        .with_environment(|name| pai_env::var_os(name))?;
+    let credentials = pai_env::var_os(CREDENTIALS_ENV);
     let tls = Arc::new(net::tls().map_err(io::Error::other)?);
     let how = |each: &str| {
         if mode.kept {
@@ -1030,9 +1030,9 @@ fn chat_targets(
 ) -> io::Result<Vec<(&'static str, Vec<Kind>)>> {
     let provider = crate::config::ProviderConfig::load(provider_config)?;
     let character: Arc<str> = provider.instruction(false)?.into();
-    let actions = std::env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
+    let actions = pai_env::var_os(crate::tools::ACTIONS_ENVIRONMENT)
         .filter(|dir| !dir.is_empty())
-        .map_or_else(|| "/run/lampos-actions".into(), std::path::PathBuf::from);
+        .map_or_else(|| "/run/pai-actions".into(), std::path::PathBuf::from);
     let declared = super::tools::functions(Some(actions));
     let count = declared.len();
     let all: Declare = Arc::new(move || declared.clone());
@@ -1631,8 +1631,8 @@ fn socket_model() -> String {
 /// speech socket opened [`SOCKET_AHEAD`] before it, the two in turn first.
 fn run_socket(second_config: &Path, runs: u32, routes: &Routes) -> io::Result<()> {
     let config = crate::second_config::load_from_path(second_config)?
-        .with_environment(|name| std::env::var_os(name))?;
-    let credentials = std::env::var_os(CREDENTIALS_ENV);
+        .with_environment(|name| pai_env::var_os(name))?;
+    let credentials = pai_env::var_os(CREDENTIALS_ENV);
     let tls = Arc::new(net::tls().map_err(io::Error::other)?);
     if config.tts_provider != TtsProvider::ElevenLabs {
         println!(

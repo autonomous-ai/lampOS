@@ -1,4 +1,4 @@
-//! Every name `lamp-setup` subscribes to the bus under is one the bus takes
+//! Every name `pai-setup` subscribes to the bus under is one the bus takes
 //! (#1959): `setup-change` was refused on lamp-0c89, and the change helper
 //! then could never judge quiet. The bus's own check (`lamp_bus`'s private
 //! `name::subscriber`, `[a-z][a-z0-9_]{0,31}`) is reached through a real

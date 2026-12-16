@@ -1,8 +1,8 @@
 //! Who is on the other end of a connection, by what the kernel says of it:
 //! the peer's user and process (`SO_PEERCRED`), its cgroup (`/proc/<pid>/cgroup`)
-//! and its start time. Used both ways: the helper admits only lamp-cloud and
+//! and its start time. Used both ways: the helper admits only pai-cloud and
 //! the voice as askers, and takes the owner's tap-written yes only from
-//! lamp-control itself.
+//! pai-control itself.
 //!
 //! The lamps run kernel 5.15 (75c9: 5.15.147): it has NO `SO_PEERPIDFD` (added
 //! in 6.5), so a pid read after the connection can in principle belong to a
@@ -15,16 +15,16 @@
 //! different caller.
 use std::os::fd::AsFd;
 
-/// `lamp-cloud`, where the system's manager puts it.
-pub const CLOUD: &str = "/lampos.slice/lampos-parts.slice/lamp-cloud.service";
-/// `lamp-voice`, where the system's manager puts it.
-pub const VOICE: &str = "/lampos.slice/lampos-voice.slice/lamp-voice.service";
-/// `lamp-control`, which keeps the owner's yes.
-pub const CONTROL: &str = "/lampos.slice/lampos-parts.slice/lamp-control.service";
+/// `pai-cloud`, where the system's manager puts it.
+pub const CLOUD: &str = "/pai.slice/pai-parts.slice/pai-cloud.service";
+/// `pai-voice`, where the system's manager puts it.
+pub const VOICE: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
+/// `pai-control`, which keeps the owner's yes.
+pub const CONTROL: &str = "/pai.slice/pai-parts.slice/pai-control.service";
 
 /// What a peer that is not one of them is told.
 pub const NOT_AN_ASKER: &str =
-    "only lamp-cloud and the voice may ask for the apps, and lamp-control for pushed ones";
+    "only pai-cloud and the voice may ask for the apps, and pai-control for pushed ones";
 
 /// Whether `/proc/<pid>/cgroup`'s text puts the process in exactly one of
 /// `units` (its own cgroup, not one below it).
@@ -40,13 +40,13 @@ pub fn in_one_of(cgroup: &str, units: &[&str]) -> bool {
     })
 }
 
-/// Whether the peer is lamp-control, which may ask only the door's verbs for a
+/// Whether the peer is pai-control, which may ask only the door's verbs for a
 /// paired computer's pushed apps (`crate::ask::answer_door`), and nothing else.
 pub fn is_the_door(cgroup: &str) -> bool {
     in_one_of(cgroup, &[CONTROL])
 }
 
-/// Whether lamp-control may ask: its cgroup AND its user, root or lampos.
+/// Whether pai-control may ask: its cgroup AND its user, root or lampos.
 pub fn door_ok(uid: u32, owner: u32, cgroup: &str) -> bool {
     (uid == 0 || uid == owner) && is_the_door(cgroup)
 }
@@ -55,7 +55,7 @@ pub fn is_an_asker(cgroup: &str) -> bool {
     in_one_of(cgroup, &[CLOUD, VOICE])
 }
 
-/// Whether a peer may ask: its cgroup is lamp-cloud's or the voice's AND its
+/// Whether a peer may ask: its cgroup is pai-cloud's or the voice's AND its
 /// user is root or lampos (`owner`): every `DynamicUser` app is turned away.
 pub fn peer_ok(uid: u32, owner: u32, cgroup: &str) -> bool {
     (uid == 0 || uid == owner) && is_an_asker(cgroup)

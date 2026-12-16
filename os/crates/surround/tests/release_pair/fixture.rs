@@ -128,7 +128,7 @@ impl Artifact {
                     .expect("explicit released artifact"),
             )
         } else {
-            PathBuf::from(env!("CARGO_BIN_EXE_lamp-surround"))
+            PathBuf::from(env!("CARGO_BIN_EXE_pai-surround"))
         };
         assert!(original.is_absolute());
         // Cargo may hard-link its current executable into target/deps on Linux.

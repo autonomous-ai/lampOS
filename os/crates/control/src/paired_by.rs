@@ -1,11 +1,11 @@
 //! Who made each pairing, as the side file says, and the computers' daily
 //! notes counts read from it (tracker row C157, the first builder's yes of
 //! 17 Nov: a pairing made from the owner's app counts as the owner's
-//! confirmation; a keeper's `lamp-control code` never does).
+//! confirmation; a keeper's `pai-control code` never does).
 //!
 //! **The side file's contract.** This module only reads it; the pairing
 //! side writes it (a later change). `<state-dir>/paired-by.json`
-//! ([`FILE`]), `/var/lib/lampos-control/paired-by.json` in the product: a
+//! ([`FILE`]), `/var/lib/pai-control/paired-by.json` in the product: a
 //! regular file, never a link, at most [`FILE_MOST_BYTES`], written whole
 //! and renamed over, 0600 like `clients.json`:
 //!
@@ -55,7 +55,7 @@ pub fn app_paired(state: &Path) -> BTreeMap<String, u64> {
     };
     if !meta.file_type().is_file() || meta.len() > FILE_MOST_BYTES {
         eprintln!(
-            "lamp-control: {FILE} is not a plain file of at most {FILE_MOST_BYTES} bytes; no pairing counts as the app's"
+            "pai-control: {FILE} is not a plain file of at most {FILE_MOST_BYTES} bytes; no pairing counts as the app's"
         );
         return BTreeMap::new();
     }

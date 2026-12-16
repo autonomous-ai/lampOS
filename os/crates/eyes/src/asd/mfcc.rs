@@ -1,6 +1,6 @@
 //! Light-ASD's sound, made inside the eyes (#9157), always: the MFCCs
 //! `lamp-eyes-mfcc-standin` served every measured run with
-//! `LAMP_MFCC_STANDIN_ALWAYS=on`, made here from the `mic2/audio` blocks the
+//! `PAI_MFCC_STANDIN_ALWAYS=on`, made here from the `mic2/audio` blocks the
 //! eyes' own speech detector already reads ([`crate::own_speech`]), on that
 //! detector's thread, into the read's [`Sound`] as the stand-in's socket
 //! records went ([`Filler`]). Nothing after the ring changes. The read has

@@ -1,15 +1,15 @@
 # Expression
 
-`lamp-expression` (`crates/expression`) plans posture, gaze, small gestures
+`pai-expression` (`crates/expression`) plans posture, gaze, small gestures
 and the light on one injected clock. It opens no hardware. It starts in
 **shadow mode**; only `serve --enable` publishes actuator requests. Body has
-an opt-in consumer, `LAMP_EXPRESSION_BODY=on`, used by First on lamp-4ace
+an opt-in consumer, `PAI_EXPRESSION_BODY=on`, used by First on lamp-4ace
 since 2026-10-14, 10:05, and set in the product's body unit. Voice's ring integration and all physical
 qualification remain First's work.
 
 Since 2026-10-14 the voice publishes the three inputs it owes
 (`voice/timing`, `voice/activity`, `voice/playout`) when its unit has
-`LAMP_EXPRESSION_OUT=on`: see "What the voice says, as built" below.
+`PAI_EXPRESSION_OUT=on`: see "What the voice says, as built" below.
 Task 18 adds the separate `voice/progress` and `voice/sound` contract and
 the optional [`rest-behaviours.json`](../crates/expression/rest-behaviours.json)
 catalogue. The voice publishes the new pair beside the original three
@@ -75,7 +75,7 @@ at most 24 behaviors and 64 keyframes per behavior; catalogues are at most
 interval, or the explicitly enabled bounded recent level described below.
 
 A catalogue reads one release forward (#1680): a field this build does not
-know, at any depth, is read past, and `lamp-expression` names it once at
+know, at any depth, is read past, and `pai-expression` names it once at
 start ("fields this build does not read, ignored: speaking.sway_pitch"), so a
 roll back after a newer build wrote the catalogue never stops it. A known
 field with a bad value, an unknown value of a known field (a new trigger)
@@ -173,8 +173,8 @@ writer, and preserve Body's local safety and privacy rules. See
 Added by the first builder on 2026-10-14 for the ears ([ears.md](ears.md)).
 Since #2822 its move is the Startle skill's own file
 ([`skills/startle/skill.toml`](../../skills/startle/skill.toml), `[startle]`),
-not the catalogue's: `lamp-expression serve` reads
-`/var/lib/lampOS/skills/startle/skill.toml` once when it starts (or the file
+not the catalogue's: `pai-expression serve` reads
+`/var/lib/pai/skills/startle/skill.toml` once when it starts (or the file
 `--startle` names; `replay` reads one only with `--startle`), adds it to the
 catalogue as the clip "glance at a sound" (`src/startle.rs`), and the journal
 says `the startle from PATH`. Without the file, or with one that fails the
@@ -183,7 +183,7 @@ A catalogue's own `sudden` clip (one written before #2822 and kept on a
 lamp) is never played: it is dropped as the catalogue is read and named once
 in the journal with the fields this build does not read. Expression still
 plays the skill's move as its reflex, within its own tick, because a startle
-answers within 200 ms or not at all; lamp-skills only checks the file (the
+answers within 200 ms or not at all; pai-skills only checks the file (the
 `startle` core grant, [skills.md](skills.md)). A
 `SuddenSound` marked short (a knock, a clap, something dropped) starts the
 clip once, on the tick it is received, if that tick is inside the clip's
@@ -384,17 +384,17 @@ sways.
 
 **Measuring it on a lamp** (`os/tools/`, run from the computer beside
 the lamp; each needs sudo on the lamp, its password taken from
-`LAMP_SUDO_PASS` on stdin, never on a command line):
+`PAI_SUDO_PASS` on stdin, never on a command line):
 
 - `speaking-ab.sh` says one story request (the Mac's `say`) with Expression's
   catalogue without its speaking section, then with it (`--arms off,on`, or
   one of them), each by a runtime drop-in that is removed on any exit. It
-  prints lamp-body's speaking steps, each speaking behaviour's starts (nod,
+  prints pai-body's speaking steps, each speaking behaviour's starts (nod,
   sway, settle), the voice's levels against the scaled bars, Expression's
   offsets, and how the voice's turns ended (`ends=`, so a missing settle is
   told from a cut turn). With `--levels-only` Expression runs in shadow
   (its `--enable` left out), so it plans and names each move but nothing
-  moves, and lamp-body is not touched: for a night with nobody at the arm.
+  moves, and pai-body is not touched: for a night with nobody at the arm.
   Its files stay in `/var/lib/thirteen-ab` on the lamp until removed by hand.
 - `sound-shape.sh FILE`, on a `voice/sound` tap the run left there: the
   levels' spread, how many pieces each rise rule would take, the pauses
@@ -502,12 +502,12 @@ legacy observation age; it does not convert transcripts into audio timing.
 | The local time of day (not a topic) | `serve --zone system` or `--utc-offset-minutes N` itself, at start and every minute; `import` with either, from a recording's wall clock. Only sleep reads it |
 | `controls/touch`, `controls/touch_state` | Only with `serve --head-touch`: the head's Stroke, Hold and Tap, and whether that hand is still there (#711) |
 | `voice/mute` / `VoiceMute` | With `serve --head-touch` or rest requests (so a sleep by hand is followed with the head animation off): asleep while the voice's mute says `sleep`, awake when it opens; muted (not `sleep`), a tap gets no look up, until it says open, however late; kept 3 s for sleep ([alive.md](alive.md), "The head"; #711) |
-| `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`LAMP_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
+| `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `light/command` | Actions: the user's lasting on/color/level setting. No light request is emitted before a valid setting is known |
 | `mood/state` / `MoodState` | Mood, read (never subscribed) at most four times a second: the breath and liveliness it gives the rest ([mood.md](mood.md)) |
-| `lamp/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
+| `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
 | `expression/rest_request`, `expression/sleep_claim` | A part's rest asked for, and the `night-sleep` skill's claim on the night (#940) |
-| `body/unplug_request`, `body/unplug_state` | Only with `LAMP_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
+| `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 
 The existing `voice/state` does not carry the private BodyLink's pre-audio
 speaking state or duplex-yield mapping, so it cannot substitute for the
@@ -586,9 +586,9 @@ of the hold (9.4 s) rather than of the next turn (9.7 s)
 publisher on a real bus (`while_speaking_the_held_sound_reaches_both_sound_topics`)
 sees the held sound on both sound topics.
 
-**On lamp-4ace since 14:27 the same day, acting:** `lamp-expression serve
---enable --catalogue /opt/lampOS/expression/catalogues/rest-behaviours.json`,
-the body taking its requests (`LAMP_EXPRESSION_BODY=on`, within the
+**On lamp-4ace since 14:27 the same day, acting:** `pai-expression serve
+--enable --catalogue /opt/pai/expression/catalogues/rest-behaviours.json`,
+the body taking its requests (`PAI_EXPRESSION_BODY=on`, within the
 body's reach and speed). In the first three played questions, in a busy
 office, it planned the glance while each answer was awaited, 0.13 s after
 the end of speech was decided, and the body took 3,734 requests; the nod
@@ -622,7 +622,7 @@ a claim that the whole planner is ready without its required inputs.
 ### What the voice says, as built
 
 `crates/voice/src/expression_out.rs`, switched on with
-`LAMP_EXPRESSION_OUT=on` in the voice unit (with the bus on). The rules are
+`PAI_EXPRESSION_OUT=on` in the voice unit (with the bus on). The rules are
 in `Timing`, which has no bus and takes its clock from the caller; the
 coordinator looks at itself once each pass of its loop and hands that over.
 `clock_id` is the kernel's boot identity, `session_id` the service's
@@ -642,7 +642,7 @@ This is First's existing legacy publisher. It also publishes
 | `voice/activity` | Whether the detector called a block speech within the last 120 ms | Only while the turn is being heard by a voice that can keep it; on each change and every 80 ms |
 | `voice/playout` | Since 2026-10-14, 13:00: the sound the voice still holds before the speaker, which plays straight after the speaker's queue, said ahead in whole pieces of 20 ms with each piece's own level (`Timing::foretell`). Before that, and still for a stretch nothing foretold, each write the speaker took: it ends when the queue as counted after the write has played, and is as long as its frames (`sounds`). The level is the ring's own (0 at -48 dBFS, 1 at -14 dBFS) | Each piece once, up to 200 ms ahead of now, while the turn is said to be speaking and the voice is not holding back for someone. Never overlapping, never for a turn not said to be speaking, and never one with less than 25 ms left to sound |
 
-**On the lamp, recorded from 14:32 to 15:04 that day** (`lamp-bus record
+**On the lamp, recorded from 14:32 to 15:04 that day** (`pai-bus record
 voice/playout voice/sound` while the lamp answered people): 520 pieces on
 each topic, each said with 37 to 220 ms of it still to sound (median
 219 ms), where before every piece had at most 18 ms left.
@@ -722,7 +722,7 @@ from the task 18 host implementation:
   last timing is kept as a resting voice, so it is not reported missing
   ([alive.md](alive.md), #3748).
 - **The body can take its requests** (`crates/body/src/expression_in.rs`,
-  `LAMP_EXPRESSION_BODY=on`, off by default and on in the product's body
+  `PAI_EXPRESSION_BODY=on`, off by default and on in the product's body
   unit; [body.md](body.md), "What
   Expression may add"). It takes the head's pitch and roll and the base's
   turn, adds them to the pose its own mood wants, and holds them to its
@@ -791,7 +791,7 @@ channel and does not change type or ownership.
 | `expression/body` / `ExpressionBody` | Body: bounded relative offsets or a stillness request. The current consumer takes head pitch/roll and base yaw, ignores arms and the optional normalized gaze, and stirs settled rest only with `--rest-glance on` (the product's) |
 | `expression/light` / `ExpressionLight` | Meant for Voice's ring owner, which does not read it yet (above): draw the face and brightness multiplier using the included persistent `Light` setting; preserve off and explicit settings |
 | `expression/rest_state` / `ExpressionRestState` | The receipt for each rest asked for, taken or refused with a reason |
-| `expression/unplug_state` | With `LAMP_UNPLUG=on`: Expression's answer to the unplug ([unplug.md](unplug.md)) |
+| `expression/unplug_state` | With `PAI_UNPLUG=on`: Expression's answer to the unplug ([unplug.md](unplug.md)) |
 | `expression/state` / `ExpressionState` | Operator/model/recorder: enabled/shadow, planned behaviors, missing inputs and warnings; not proof of execution |
 | `diagnostics` / `Diagnostic` | Health: readiness, accepted/refused input, transport losses/errors and measured host service-loop time |
 
@@ -808,7 +808,7 @@ Expression and verify that fallback on the lamp. A privacy or input-readiness
 failure must never be masked by an expressive listening face. A hold is an
 expression request, not permission to override a stop or safety inhibit.
 
-While the keeper has paused the lamp (`lamp/pause`, read as the body reads
+While the keeper has paused the lamp (`robot/pause`, read as the body reads
 it, at most once a second; [keeper.md](keeper.md), "Named states and the
 pause"), the service publishes neither `expression/body` nor
 `expression/light`, and the returned and recorded output has neither.
@@ -847,7 +847,7 @@ a bus. Equal-time inputs are applied before that tick; inputs between ticks
 are applied before the next 20 ms tick. Output is `{ "at_us": TICK_US,
 "output": OUTPUT }` per tick, with a summary on standard error.
 
-`lamp-expression import --clock-id ID FILE...` reads `lamp-bus record` files
+`pai-expression import --clock-id ID FILE...` reads `pai-bus record` files
 and writes replay input to standard output. It needs a new typed timestamp
 as a wall/shared-clock anchor. Legacy header `at_us` is ignored. Imported
 arrival times are estimates: recordings lack receipt times; wall-clock steps,
@@ -1027,7 +1027,7 @@ built-CLI replay also produced the expected 16 ticks, 14 accepted inputs and
 four intentional refusals; its exact requested output is retained with the
 evidence. No Linux/ARM64 or Rust 1.91 MSRV run was made by Third.
 
-First can run the written fixture with the built `lamp-expression` binary
+First can run the written fixture with the built `pai-expression` binary
 and compare the JSONL to the host's replay. Then record the lamp's real bus,
 including whichever complete Voice protocol is selected, and import/replay
 it. Before enabling a changed plan on the lamp, inspect requested offsets
@@ -1117,12 +1117,12 @@ checks, not physical latency or microphone-readiness measurements.
 
 ## Leased skill rest requests
 
-The live service takes generic skill-owned rest requests. While lamp-skills claims the night
+The live service takes generic skill-owned rest requests. While pai-skills claims the night
 (`expression/sleep_claim`, fresh for 180 s), Skills chooses routine timing
 and Expression stops its automatic night/absence sleep decision; with no
 fresh claim it sleeps by its own schedule, the fallback for one release
 (#940, [alive.md](alive.md#night-sleep-is-a-skill)); it is on in the
-product's `lamp-expression.service`. The claimed skill's
+product's `pai-expression.service`. The claimed skill's
 rest (`night-sleep`) is held as the built-in sleep is, through the voice
 listening, a new voice turn, a privacy mute or a held body, and the first
 face out of the night wakes it; every other skill's rest keeps the gate
@@ -1133,7 +1133,7 @@ interface. See [Bedtime and Morning](bedtime-morning.md) for the disabled
 core skill and its pending lamp comparison.
 
 `expression/rest_request` is a typed `Event`
-(`lamp_msgs/ExpressionRestRequest`, version 1), sent by one publisher named
+(`pai_msgs/ExpressionRestRequest`, version 1), sent by one publisher named
 `skills`. The payload and nested stamp tolerate additive fields. Unknown
 `op` values are refused; required identities, clocks and lease bounds remain
 checked.
@@ -1180,7 +1180,7 @@ or privacy sleep. Existing Body fold, pause, range and motor guards remain
 authoritative; Expression does not infer unfolding from joint angles.
 
 When Expression ends an active rest itself, its journal says why once:
-`lamp-expression: ended a skill's rest: <why>`, the first shut gate (the
+`pai-expression: ended a skill's rest: <why>`, the first shut gate (the
 voice listening or in a turn, privacy, a pause, a held body, a stale voice),
 a changed Voice turn, a stronger reflex, rest no longer allowed, or the
 lease running out. The night's sleep (#940) is the exception to a lease
@@ -1205,14 +1205,14 @@ but retains an already-admitted rest if its complete enabled owning definition
 is unchanged. An edited, disabled or removed owner loses its rest.
 
 The optional `expression/rest_state` Latest topic
-(`lamp_msgs/ExpressionRestState`, version 1) publishes every 200 ms with a
+(`pai_msgs/ExpressionRestState`, version 1) publishes every 200 ms with a
 500 ms transport lifetime. It contains `stamp`, `expression_session_id`,
 `enabled`, the correlated `request` or null, and `phase`: `idle`, `resting`,
 `waking`, `completed`, `cancelled`, or `refused`. A `refused` receipt also
 carries `reason`, a short line of why (lost input, a stale, future or expired
 observation, the owner unavailable or privacy-muted, or the transition
 unavailable), absent from the JSON otherwise, so an older reader is
-unchanged; the journal says `lamp-expression: refused a rest (N so far):
+unchanged; the journal says `pai-expression: refused a rest (N so far):
 <why>` once for each new reason, not at every renewal. It is a planning receipt,
 not proof of applied motion or unfolding. Cancelled and completed receipts
 can retain their last accepted operation, so consumers correlate terminals
@@ -1237,7 +1237,7 @@ Its transport lifespan, grace and Ready checks are unchanged; a host stall
 after publication can still expire an input. The test neither retries a step
 nor refreshes an input until the desired output appears.
 
-With `LAMP_UNPLUG=on`, a matching fresh body Ready produces the resting face
+With `PAI_UNPLUG=on`, a matching fresh body Ready produces the resting face
 and `asleep` behaviour. Expression acknowledges its publication, or, with no
 light of its own to send (a cancelled voice turn, no fresh voice timing), that
 it presents asleep and asks nothing of the body; the active

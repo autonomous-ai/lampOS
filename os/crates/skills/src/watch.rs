@@ -74,7 +74,7 @@ pub const LISTENS: [&str; 3] = ["room/presence", "humans/faces/tracked", "voice/
 /// listened to.
 pub const PRIVACY: &str = "voice/privacy";
 /// A face at least this share of the picture's height is someone at the
-/// desk: the eyes recognise from 0.10 (`lamp-eyes`, `NEAR_ENOUGH`).
+/// desk: the eyes recognise from 0.10 (`pai-eyes`, `NEAR_ENOUGH`).
 pub const NEAR: f32 = 0.10;
 /// The tool's two values.
 pub const ON: &str = "on";
@@ -95,19 +95,19 @@ pub const VOICE_FRESH_US: u64 = 3_000_000;
 pub fn switched_on(value: Option<&str>) -> bool {
     value == Some("on")
 }
-/// Whether `/proc/<pid>/cgroup`'s text puts the process in lamp-voice's
+/// Whether `/proc/<pid>/cgroup`'s text puts the process in pai-voice's
 /// unit ([`crate::package::VOICE_LINK`]),
 /// the only peer whose requested-audio contexts and private
-/// audio ops the call socket takes (#6128). Any other peer (lamp-tasks'
+/// audio ops the call socket takes (#6128). Any other peer (pai-tasks'
 /// `skill call`, the lamp's Hermes) has its context dropped, its audio ops
 /// refused, and its calls refused while the lamp is private.
 pub fn from_the_voice(cgroup: &str) -> bool {
     crate::package::from_one_of(cgroup, &[crate::package::VOICE_LINK])
 }
 /// The answer to an `audio_authorize` or `audio_finish` from a peer that is
-/// not lamp-voice's unit (#6128).
+/// not pai-voice's unit (#6128).
 pub const NOT_THE_VOICE: &str = "only the voice may authorize or finish requested audio";
-/// The start of the answer to a `call` from a peer that is not lamp-voice's
+/// The start of the answer to a `call` from a peer that is not pai-voice's
 /// unit while the lamp is private (`routine::kept_asleep`), followed by why
 /// (#6128).
 pub const PRIVATE_FOR_OTHERS: &str =
@@ -239,10 +239,10 @@ pub struct Words {
 }
 
 impl Words {
-    /// The words lamp-skills said before they were the skill's, said for
+    /// The words pai-skills said before they were the skill's, said for
     /// one release by a watch whose file has no `[watch.words]`: guard mode
     /// is installable, so a lamp keeps the copy it has past a newer
-    /// lamp-skills (as the first builder's P2 on #2632 found for
+    /// pai-skills (as the first builder's P2 on #2632 found for
     /// prepare-unplug). The next release removes them, and such a file is
     /// then refused.
     pub fn built_in() -> Self {
@@ -351,7 +351,7 @@ fn built_in_and() -> String {
 }
 
 /// Each line of a skill's own words is checked as the voice checks its
-/// own skills' words (#940): one checker, so a line lamp-skills loads is
+/// own skills' words (#940): one checker, so a line pai-skills loads is
 /// one the voice reads.
 pub(crate) use pai_voice::skill_words::checked_words;
 
@@ -1395,7 +1395,7 @@ mod tests {
     }
 
     /// The second move of "Everything is a skill" (#940) is a move, not a
-    /// change: guard mode's words are the ones lamp-skills said before,
+    /// change: guard mode's words are the ones pai-skills said before,
     /// byte for byte, and the tests below read its visits as before.
     #[test]
     fn the_watch_words_are_guard_modes_and_what_the_lamp_said_before() {
@@ -2028,7 +2028,7 @@ mod tests {
     /// The ears' room sound classes completed at `at`, for the 0.96 s
     /// window before it: a door scored `door`, speech `speech`, the lamp's
     /// own voice `own`. On a lamp it is `present` or `unknown`, never
-    /// `clear` (lamp-ears since #2714).
+    /// `clear` (pai-ears since #2714).
     fn classes(door: f32, speech: f32, own: &str, at: u64) -> Vec<u8> {
         json!({
             "status": "scored",
@@ -2165,23 +2165,23 @@ mod tests {
         assert!(watch.face(NEAR_FACE, 2 * SECOND, None).is_empty());
     }
 
-    /// #6128: only lamp-voice's unit is the voice: not lamp-cloud,
-    /// lamp-tasks (whose Harness runs the lamp's Hermes), a person's
+    /// #6128: only pai-voice's unit is the voice: not pai-cloud,
+    /// pai-tasks (whose Harness runs the lamp's Hermes), a person's
     /// session, a unit whose name only begins the same, or nothing read.
     #[test]
     fn only_lamp_voices_unit_is_the_voice() {
         assert!(from_the_voice(
-            "0::/lampos.slice/lampos-voice.slice/lamp-voice.service\n"
+            "0::/pai.slice/pai-voice.slice/pai-voice.service\n"
         ));
         assert!(from_the_voice(
-            "1:name=systemd:/lampos.slice/lampos-voice.slice/lamp-voice.service/sub\n"
+            "1:name=systemd:/pai.slice/pai-voice.slice/pai-voice.service/sub\n"
         ));
         for other in [
-            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n",
-            "0::/lampos.slice/lampos-parts.slice/lamp-tasks.service\n",
-            "0::/lampos.slice/lampos-voice.slice/lamp-voice.service-x\n",
+            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
+            "0::/pai.slice/pai-parts.slice/pai-tasks.service\n",
+            "0::/pai.slice/pai-voice.slice/pai-voice.service-x\n",
             "0::/user.slice/user-1000.slice/session-3.scope\n",
-            "4:cpu:/lampos.slice/lampos-voice.slice/lamp-voice.service\n",
+            "4:cpu:/pai.slice/pai-voice.slice/pai-voice.service\n",
             "",
         ] {
             assert!(!from_the_voice(other), "{other}");
@@ -2197,7 +2197,7 @@ mod tests {
         let empty = br#"{"someone":false}"#;
         // The voice's state from 5 s to 10 s, a door scored at 10 s.
         for (sounds, own, state, came) in [
-            // What lamp-ears sends: unknown, the voice resting over it.
+            // What pai-ears sends: unknown, the voice resting over it.
             (true, "unknown", Some("resting"), true),
             (false, "unknown", Some("resting"), false),
             // Unknown while the voice was speaking, or with no state read.

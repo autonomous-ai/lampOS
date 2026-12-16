@@ -23,8 +23,8 @@ pub const VOICE_TURN_EDGES_MS: [u64; 6] = [500, 1_000, 1_500, 2_000, 3_000, 5_00
 pub const OTA_DOWNLOAD_EDGES_S: [u64; 5] = [30, 60, 120, 300, 600];
 
 /// Setup's Wi-Fi totals, as `pai_setup::wifi_counts::FILE` (a test holds
-/// the two the same; `lamp-cloud` doesn't link setup).
-pub const WIFI_FILE: &str = "/etc/lampOS/setup/wifi-setup.json";
+/// the two the same; `pai-cloud` doesn't link setup).
+pub const WIFI_FILE: &str = "/etc/pai/setup/wifi-setup.json";
 
 /// Setup's totals, by B10's names, as setup writes them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,7 +194,7 @@ pub struct Metrics {
 
 /// One download's time from `update/status`: the `fetching` step's start,
 /// and the next step's start in the same round. A round that ends in
-/// `fetching` (a failed download) or that `lamp-cloud` did not see begin
+/// `fetching` (a failed download) or that `pai-cloud` did not see begin
 /// counts nothing.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Fetching(Option<(u64, u64)>);

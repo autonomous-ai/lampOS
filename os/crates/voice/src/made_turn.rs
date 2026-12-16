@@ -2,7 +2,7 @@
 //! lamp-9adf, build 13252, "Lamp, turn off the coffee time skill" called
 //! `make_skill`'s remove, the only verb it had for a made skill, and the
 //! lamp asked "Remove coffee time?": a yes would have lost the skill for
-//! good). With `LAMP_MADE_SKILL_OFF_SAID` on alone
+//! good). With `PAI_MADE_SKILL_OFF_SAID` on alone
 //! (`made_skill::off_said_on`).
 //!
 //! - **One plain path, the model's to choose.** `make_skill` takes
@@ -30,8 +30,8 @@
 //! - **As the app's switch.** One on the lamp, its folder gone on as that
 //!   very package (`made_skill::went_on_as`), is turned off or on by the
 //!   manage helper's own `{"off": NAME}` or `{"on": NAME}`, as the app's
-//!   switch asks it (`lamp-cloud`'s `skills.off` and `skills.on`): kept in
-//!   lamp-skills' `off` file, which a round and a restart keep. No yes:
+//!   switch asks it (`pai-cloud`'s `skills.off` and `skills.on`): kept in
+//!   pai-skills' `off` file, which a round and a restart keep. No yes:
 //!   nothing is lost, and "turn it back on" undoes it. A remove of that
 //!   very skill still waiting for its yes is dropped
 //!   (`skill_write_yes::drop_remove_of`): "no, just turn it off" never
@@ -126,7 +126,7 @@ const HELPER_WAIT: Duration = Duration::from_secs(8);
 
 /// A turn asked by the model's `make_skill` call: the name as heard, off
 /// or back on (`off`), in the voice's request `request` (`heard`: someone
-/// spoke it); `state`, lamp-skills' state folder, whose `off` file says
+/// spoke it); `state`, pai-skills' state folder, whose `off` file says
 /// which skills are turned off (none: not told).
 #[derive(Clone, Copy, Debug)]
 pub struct Ask<'a> {
@@ -161,7 +161,7 @@ fn does(keeping: &Keeping, name: &str) -> Option<String> {
 /// (#7562's row on lamp-9adf, 18 Nov: "turn my bitcoin price skill back
 /// on" found nothing near "btc price", and the model, told no other,
 /// called it the lamp's own skill). For a turn off those not turned off,
-/// for a turn on those turned off, as lamp-skills' `off` file in `state`
+/// for a turn on those turned off, as pai-skills' `off` file in `state`
 /// says; all of theirs when it can't be read. Newest first, at most
 /// [`OFFERED_MOST`], each its said name and its description's first words.
 /// Which one, if any, the person means is the model's to judge: no word is
@@ -232,12 +232,12 @@ pub fn asked(
     } = ask;
     let way = way(off);
     if !heard {
-        eprintln!("lamp-voice: request {request}: a skill wasn't turned {way}: no one asked aloud");
+        eprintln!("pai-voice: request {request}: a skill wasn't turned {way}: no one asked aloud");
         return json!({ "error": NOT_ASKED_ALOUD });
     }
     if !owner_hears() {
         eprintln!(
-            "lamp-voice: request {request}: a skill wasn't turned {way}: not the owner's line"
+            "pai-voice: request {request}: a skill wasn't turned {way}: not the owner's line"
         );
         return json!({
             "error": NOT_OWNER,
@@ -249,7 +249,7 @@ pub fn asked(
     // Only the kind found, never the name asked: the journal holds no
     // person's words.
     eprintln!(
-        "lamp-voice: request {request}: a turn {way} asked by voice found {}",
+        "pai-voice: request {request}: a turn {way} asked by voice found {}",
         match &found {
             Found::Made { exact: true, .. } => "one made skill by its name",
             Found::Made { exact: false, .. } => "one made skill by the nearest name",
@@ -292,7 +292,7 @@ pub fn asked(
                     "turned off now"
                 };
                 eprintln!(
-                    "lamp-voice: request {request}: a turn {way} found nothing near: {} of theirs offered",
+                    "pai-voice: request {request}: a turn {way} found nothing near: {} of theirs offered",
                     offered.len()
                 );
                 return json!({
@@ -339,13 +339,13 @@ pub fn asked(
     // later yes never takes it (Twelve's P2 on #7453).
     if skill_write_yes::drop_remove_of(&made) {
         eprintln!(
-            "lamp-voice: request {request}: a remove waiting for the same made skill was dropped"
+            "pai-voice: request {request}: a remove waiting for the same made skill was dropped"
         );
     }
     let spoken = made_skill::spoken_name(&made);
     let Some(kept) = made_skill::kept_on_named(&keeping.directory, &made) else {
         eprintln!(
-            "lamp-voice: request {request}: a made skill wasn't turned {way}: it isn't on the lamp"
+            "pai-voice: request {request}: a made skill wasn't turned {way}: it isn't on the lamp"
         );
         return not_turned(&spoken, off, "it isn't on the lamp now");
     };
@@ -355,13 +355,13 @@ pub fn asked(
         Ok(Some(sha256)) if sha256 == kept.sha256 => {}
         Ok(None) => {
             eprintln!(
-                "lamp-voice: request {request}: a made skill wasn't turned {way}: it isn't on the lamp"
+                "pai-voice: request {request}: a made skill wasn't turned {way}: it isn't on the lamp"
             );
             return not_turned(&spoken, off, "it isn't on the lamp now");
         }
         _ => {
             eprintln!(
-                "lamp-voice: request {request}: a made skill wasn't turned {way}: the folder of its name on the lamp is not the package made"
+                "pai-voice: request {request}: a made skill wasn't turned {way}: the folder of its name on the lamp is not the package made"
             );
             return not_turned(
                 &spoken,
@@ -373,11 +373,11 @@ pub fn asked(
         }
     }
     if let Err(why) = turn(&made, off) {
-        eprintln!("lamp-voice: request {request}: a made skill wasn't turned {way}: {why}");
+        eprintln!("pai-voice: request {request}: a made skill wasn't turned {way}: {why}");
         return not_turned(&spoken, off, &why);
     }
     eprintln!(
-        "lamp-voice: request {request}: a made skill turned {way} by voice, as its owner asked"
+        "pai-voice: request {request}: a made skill turned {way} by voice, as its owner asked"
     );
     if off {
         json!({
@@ -420,7 +420,7 @@ pub fn turned_by_helper(socket: &Path, name: &str, off: bool) -> Result<(), Stri
             // The reason only: like the rest of this module, the journal
             // keeps no name a person said.
             eprintln!(
-                "lamp-voice: the skills helper didn't turn a made skill {way}: {}",
+                "pai-voice: the skills helper didn't turn a made skill {way}: {}",
                 answer["refused"].as_str().unwrap_or_default()
             );
             Err(format!(
@@ -493,7 +493,7 @@ pub fn off_note_here(request: u64, heard: bool) -> Option<String> {
     let named = crate::person::private_room();
     let note = off_note(&keeping, Path::new(crate::skill_about::STATE_DIR), named)?;
     eprintln!(
-        "lamp-voice: request {request}: told that a skill they made or added is turned off{}",
+        "pai-voice: request {request}: told that a skill they made or added is turned off{}",
         if named { ", each by its name" } else { "" }
     );
     Some(note)
@@ -507,14 +507,14 @@ pub fn ran_turned_off(told: &Value) -> bool {
 
 /// Whether the call `name`'s answer `told` says the skill is still off: its
 /// function's [`FUNCTION_OFF`], or `make_skill`'s run now refused by
-/// lamp-skills as off or snoozed (`made_run::STOPPED`).
+/// pai-skills as off or snoozed (`made_run::STOPPED`).
 pub fn still_off(name: &str, told: &Value) -> bool {
     ran_turned_off(told) || name == made_skill::MAKE && crate::made_run::stopped(told)
 }
 
 /// What the model is told of a skill's function that still answered
 /// [`FUNCTION_OFF`] after a `turn_on` turned it on in the same turn
-/// ("turn on btc price and run it": lamp-skills reads its `off` file again
+/// ("turn on btc price and run it": pai-skills reads its `off` file again
 /// within 2 s): never that it is off.
 pub fn just_on() -> Value {
     json!({
@@ -526,7 +526,7 @@ pub fn just_on() -> Value {
 
 /// How many times a skill's function is run again when it still answered
 /// [`FUNCTION_OFF`] just after a `turn_on` turned it on in the turn, and how
-/// long before each: lamp-skills reads its `off` file again within 2 s.
+/// long before each: pai-skills reads its `off` file again within 2 s.
 pub const RERUNS: usize = 2;
 pub const RERUN_AFTER: Duration = if cfg!(test) {
     Duration::from_millis(5)
@@ -738,7 +738,7 @@ pub fn unchosen_note(name: &str, args: &Value, told: &Value) -> Option<String> {
 }
 
 /// [`asked`] on the lamp, by `make_skill`'s call: the made skills' own
-/// folder (`LAMP_MAKE_SKILL`), the owner's hearing as a run's
+/// folder (`PAI_MAKE_SKILL`), the owner's hearing as a run's
 /// (`services::owner_hears`), the manage helper's socket.
 pub fn asked_here(
     name: &str,
@@ -888,8 +888,8 @@ mod tests {
 
     /// The manage helper is asked exactly the app's own lines on its
     /// socket, `{"off": NAME}` then `{"on": NAME}`, never a remove; a
-    /// helper that keeps them as lamp-skills' `off` file does holds coffee
-    /// time after the turn-off and not after the turn-on (lamp-skills' own
+    /// helper that keeps them as pai-skills' `off` file does holds coffee
+    /// time after the turn-off and not after the turn-on (pai-skills' own
     /// test runs these lines through the real helper).
     #[test]
     fn the_helper_is_asked_the_apps_off_and_on() {
@@ -1013,7 +1013,7 @@ mod tests {
 
     /// `BTC` added from the file as the app's upload adds it (the agent
     /// skill, `grants = ["speak", "net"]`), and put on: its folder on the
-    /// lamp as installed, and lamp-skills' records' places beside it.
+    /// lamp as installed, and pai-skills' records' places beside it.
     fn uploaded_btc(test: &str) -> (PathBuf, Keeping, crate::skill_about::Places) {
         crate::upload_agent::set_on_here(Some(true));
         crate::skill_task_yes::set_net_here(Some(true));
@@ -1058,7 +1058,7 @@ mod tests {
         (root, keeping, places)
     }
 
-    /// The manage helper's off and on, kept in lamp-skills' `off` file at
+    /// The manage helper's off and on, kept in pai-skills' `off` file at
     /// `off_file`, a name a line.
     fn kept_in(off_file: &Path) -> impl Fn(&str, bool) -> Result<(), String> + Copy + '_ {
         move |name, off| {
@@ -1081,7 +1081,7 @@ mod tests {
     /// function and its `turn_off` told only of a skill they made. With
     /// the switch on they tell of one they made or added; the uploaded
     /// skill is turned off through the helper's own off, "is it on?" is
-    /// told off from lamp-skills' `off` file, and it is turned back on, as
+    /// told off from pai-skills' `off` file, and it is turned back on, as
     /// a made skill is.
     #[test]
     fn an_uploaded_skill_is_turned_off_told_off_and_turned_back_on() {
@@ -1668,7 +1668,7 @@ mod tests {
     }
 
     /// `make_skill`'s call `args` answered by the real
-    /// `make_skill_local::answer`, with lamp-skills' folder given, in a turn
+    /// `make_skill_local::answer`, with pai-skills' folder given, in a turn
     /// nobody spoke: a run now reaches `made_run::asked_here` and is
     /// refused there as unheard (`made_run::NOT_ASKED_ALOUD`), a turn
     /// reaches [`asked_here`] (this module's [`NOT_ASKED_ALOUD`]), so which

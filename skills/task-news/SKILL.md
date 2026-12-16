@@ -5,7 +5,7 @@ description: When work the lamp handed to Claude Code or Codex comes back, the l
 
 # Task news
 
-The news of work handed over, as a physical skill (`lampOS/docs/skills.md`,
+The news of work handed over, as a physical skill (`os/docs/skills.md`,
 #1021). It is what someone at the next desk does when a colleague's errand
 comes back: look up, say it in a line, and leave it there.
 
@@ -27,7 +27,7 @@ comes back: look up, say it in a line, and leave it there.
   the agent last said. No sway, no droop: it only ended.
 - **Asking:** look at the person if a face is in view, a curious tilt
   (`curious`), and the news: what the agent is waiting on them for.
-- **Asking, then done:** lamp-tasks follows a question for an hour and
+- **Asking, then done:** pai-tasks follows a question for an hour and
   keeps what the agent ends with (#2543), so the task's entry turns from
   `needs_input` to `idle` (or comes back as `idle` after its two minutes):
   the question is told once, then the end once.
@@ -43,7 +43,7 @@ words stay with the tasks part and the voice, never on the bus.
 Asked about it, the lamp says it tells you when work you handed to Claude
 Code or Codex comes back, once and briefly, and that it can be switched off.
 
-On every lamp the product installs, with the voice's `LAMP_TASK_NEWS=skill`:
+On every lamp the product installs, with the voice's `PAI_TASK_NEWS=skill`:
 the voice waits for this skill's ask until 10 s after it had the news, then
 tells it itself, so each piece is told once, with the sway or the droop when
 the skill asked. This skill asks the moment the work settles (an item's run

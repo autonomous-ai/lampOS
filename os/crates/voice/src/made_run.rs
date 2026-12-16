@@ -19,7 +19,7 @@
 //! - **Exactly a trigger's bounds.** One that is not on, whose writes wait
 //!   for the owner's yes (`services::skill_writes_approved`), or whose task
 //!   waits for its yes (`skill_task_yes::asks_by`), is said so and nothing
-//!   runs. Otherwise lamp-skills is asked, on its call socket's `run` op
+//!   runs. Otherwise pai-skills is asked, on its call socket's `run` op
 //!   ([`OP`], the voice's alone), to run it once now as its trigger would
 //!   (`pai_skills::Engine::run_now`): a task's runs in 24 hours
 //!   (`PER_SKILL`, `ALL_SKILLS`), one at a time, a read's once a day, a
@@ -30,7 +30,7 @@
 //!   neither asked nor spent, as for a tool's run: a person asked.
 //!
 //! No extra round trip but the checks a read-back makes: the match reads
-//! two local folders, then one line to lamp-skills, at most
+//! two local folders, then one line to pai-skills, at most
 //! [`crate::tools::ASK_DEADLINE`].
 use crate::made_remove::{self, Found};
 use crate::made_skill::{self, Keeping};
@@ -42,12 +42,12 @@ use std::path::Path;
 /// name as heard, given alone.
 pub const RUN: &str = "run";
 
-/// lamp-skills' call socket op that runs a made skill now:
+/// pai-skills' call socket op that runs a made skill now:
 /// `{"op":"run","skill":NAME}`, answered `{"ok":true,"result":{"ran":NAME}}`
 /// or `{"ok":false,"error":WHY}`.
 pub const OP: &str = "run";
 
-/// What lamp-skills answers a `run` from any peer but the voice.
+/// What pai-skills answers a `run` from any peer but the voice.
 pub const NOT_THE_VOICE: &str = "only the voice may run a skill now";
 
 /// What the model is told of a run asked in a turn nobody spoke.
@@ -59,7 +59,7 @@ pub const NOT_OWNER: &str = "only the lamp's owner can run a skill they made by 
 /// What the model is told of a skill on the lamp the person didn't make.
 pub const NOT_MADE: &str = "only a skill the person made is run this way";
 
-/// What the model is told when lamp-skills didn't answer.
+/// What the model is told when pai-skills didn't answer.
 pub const NOT_ANSWERED: &str = "my skills didn't answer, so it may not have started";
 
 /// Whether a run's answer `told` says the skill ran now and speaks its
@@ -77,7 +77,7 @@ pub fn speaks_itself(told: &Value) -> bool {
 /// How long after its run now a made skill's exact line, asked as the
 /// answer to that conversation (the say service's `answers`), is said as
 /// one: the conversation still going on (`crate::thread::GOING_ON_FOR`).
-/// lamp-skills asks it so only within this of the ask
+/// pai-skills asks it so only within this of the ask
 /// (`pai_skills::task_sure`, the first builder's 21:25 on #7363).
 pub const ANSWERS_WITHIN: std::time::Duration = crate::thread::GOING_ON_FOR;
 
@@ -86,7 +86,7 @@ pub const ANSWERS_WITHIN: std::time::Duration = crate::thread::GOING_ON_FOR;
 static RAN_NOW: std::sync::Mutex<Vec<(String, std::time::Instant)>> =
     std::sync::Mutex::new(Vec::new());
 
-/// The key lamp-skills names a skill's run by in its answer to the voice's
+/// The key pai-skills names a skill's run by in its answer to the voice's
 /// call of that skill's own tool, when the run has a task it marked as
 /// asked by voice (lamp-9adf, 18 Nov: "run my bitcoin price skill now"
 /// called `btc_price`, not a run now): `{"task_run": NAME}` (#7363).
@@ -124,7 +124,7 @@ pub(crate) fn ran_now(skill: &str, at: std::time::Instant) {
     ran_here(skill, at);
 }
 
-/// lamp-skills' call socket op that ends the run under way:
+/// pai-skills' call socket op that ends the run under way:
 /// `{"op":"cancel","skill":"<name>"}` for the skill the voice asked to
 /// run, never another's (the Reviewer-lead's P2 on #8535), answered `{"stopped": NAME|null, "ms": N|null}` (or
 /// that inside `{"ok":true,"result":...}`): the skill it stopped and how
@@ -132,7 +132,7 @@ pub(crate) fn ran_now(skill: &str, at: std::time::Instant) {
 pub const CANCEL_OP: &str = "cancel";
 
 /// How long after its start a run the voice asked is still taken as under
-/// way, for a stop to end it (#8475). A known approximation: lamp-skills
+/// way, for a stop to end it (#8475). A known approximation: pai-skills
 /// tells the voice no run's end, so a run is under way from its start until
 /// it is stopped or this long has passed, whether or not it already ended
 /// on its own. A stop sent to a run already over is answered `stopped:
@@ -304,13 +304,13 @@ pub fn quiet_stop_said_to_lamp(text: &str, named: bool, facing: bool) -> bool {
         && crate::spoken_stop::is_stop_request(text)
 }
 
-/// The journal's line for a run lamp-skills stopped at the voice's ask:
+/// The journal's line for a run pai-skills stopped at the voice's ask:
 /// grepped to count the runs stopped within 10 s (#8475).
 pub fn stopped_run_line(skill: &str, ms: u64) -> String {
-    format!("lamp-voice: stopped run {skill} {ms} ms after start (#8475)")
+    format!("pai-voice: stopped run {skill} {ms} ms after start (#8475)")
 }
 
-/// The run lamp-skills says its `cancel` stopped ([`CANCEL_OP`]), and how
+/// The run pai-skills says its `cancel` stopped ([`CANCEL_OP`]), and how
 /// long after its start: its own `ms`, or `elapsed_ms` (the voice's count
 /// from the `ran` answer) when it gives none. None when it stopped none.
 pub fn stopped_of(answer: &Value, elapsed_ms: u64) -> Option<(String, u64)> {
@@ -322,7 +322,7 @@ pub fn stopped_of(answer: &Value, elapsed_ms: u64) -> Option<(String, u64)> {
     Some((skill.to_owned(), told["ms"].as_u64().unwrap_or(elapsed_ms)))
 }
 
-/// Ask lamp-skills, on its call socket in `folder`, to stop the run under
+/// Ask pai-skills, on its call socket in `folder`, to stop the run under
 /// way ([`CANCEL_OP`]), on a thread of its own, so the stop that asks it
 /// waits for nothing: the stop's own reply cut is made before and without
 /// it. `skill` and `started` are the voice's record of the run; `why` says
@@ -336,9 +336,9 @@ pub fn cancel_run(
 ) -> Option<std::thread::JoinHandle<Option<(String, u64)>>> {
     let socket = folder.join(crate::tools::CALL_SOCKET);
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-run-stop".into())
+        .name("pai-voice-run-stop".into())
         .spawn(move || {
-            eprintln!("lamp-voice: {why}: the run of {skill} under way is asked to stop (#8475)");
+            eprintln!("pai-voice: {why}: the run of {skill} under way is asked to stop (#8475)");
             let answer = crate::tools::exchange(
                 &socket,
                 &json!({ "op": CANCEL_OP, "skill": skill }),
@@ -350,11 +350,11 @@ pub fn cancel_run(
                 .and_then(|answer| stopped_of(answer, elapsed_ms));
             match (&answer, &stopped) {
                 (_, Some((stopped, ms))) => eprintln!("{}", stopped_run_line(stopped, *ms)),
-                (Some(_), None) => eprintln!(
-                    "lamp-voice: {why}: lamp-skills had no run of {skill} to stop (#8475)"
-                ),
+                (Some(_), None) => {
+                    eprintln!("pai-voice: {why}: pai-skills had no run of {skill} to stop (#8475)")
+                }
                 (None, None) => eprintln!(
-                    "lamp-voice: {why}: lamp-skills didn't answer the stop of {skill}'s run (#8475)"
+                    "pai-voice: {why}: pai-skills didn't answer the stop of {skill}'s run (#8475)"
                 ),
             }
             stopped
@@ -362,15 +362,15 @@ pub fn cancel_run(
     match spawned {
         Ok(handle) => Some(handle),
         Err(error) => {
-            eprintln!("lamp-voice: {why}: the run's stop wasn't sent: {error} (#8475)");
+            eprintln!("pai-voice: {why}: the run's stop wasn't sent: {error} (#8475)");
             None
         }
     }
 }
 
 /// A stop (the button's, or a spoken one) with this process's run under
-/// way at `now`: that run taken as stopped and lamp-skills asked to stop
-/// it, on lamp-skills' call socket in `folder` ([`cancel_run`]). None when
+/// way at `now`: that run taken as stopped and pai-skills asked to stop
+/// it, on pai-skills' call socket in `folder` ([`cancel_run`]). None when
 /// no run is under way.
 pub fn stop_under_way(
     folder: &Path,
@@ -502,18 +502,18 @@ pub fn answers_now(skill: &str, now: std::time::Instant) -> bool {
 /// The most of their skills' names said when none is near.
 const NAMED_MOST: usize = 3;
 
-/// What lamp-skills answers a run now of a skill turned off or snoozed
+/// What pai-skills answers a run now of a skill turned off or snoozed
 /// (`pai_skills::Engine::run_now`), word for word.
 pub const STOPPED: &str = "it is turned off or snoozed";
 
-/// Whether a run's answer `told` is lamp-skills' refusal of a skill turned
+/// Whether a run's answer `told` is pai-skills' refusal of a skill turned
 /// off or snoozed ([`STOPPED`]).
 pub fn stopped(told: &Value) -> bool {
     told["error"] == STOPPED
 }
 
 /// A made skill the owner turned off, asked to run now, with
-/// `LAMP_MADE_SKILL_OFF_SAID` on (#7562's row on lamp-9adf, 18 Nov: "Lamp,
+/// `PAI_MADE_SKILL_OFF_SAID` on (#7562's row on lamp-9adf, 18 Nov: "Lamp,
 /// use my space facts skill." with space facts turned off was the model's
 /// `make_skill` run, refused "it is turned off or snoozed", and the lamp
 /// said "Space facts didn't run — it's turned off at the moment."): turned
@@ -522,7 +522,7 @@ pub fn stopped(told: &Value) -> bool {
 /// read of the line: the run asked is the ask. A snooze is never turned.
 #[derive(Clone, Copy)]
 pub struct TurnsOn<'a> {
-    /// Whether the skill is turned off, by lamp-skills' `off` file (the
+    /// Whether the skill is turned off, by pai-skills' `off` file (the
     /// app's switch or a voice turn-off), never a snooze.
     pub is_off: &'a dyn Fn(&str) -> bool,
     /// The skill turned on, as `make_skill`'s own `turn_on`
@@ -532,7 +532,7 @@ pub struct TurnsOn<'a> {
     /// (`made_turn::turned_by_helper`), when its run after the turn on
     /// failed: the owner's state as it was (Heron's P2 on #7562).
     pub turn_off: &'a dyn Fn(&str) -> Result<(), String>,
-    /// How long before each run again while lamp-skills still answers it
+    /// How long before each run again while pai-skills still answers it
     /// off ([`STOPPED`]), at most `made_turn::RERUNS` times: it reads its
     /// `off` file again within 2 s.
     pub wait: std::time::Duration,
@@ -607,8 +607,8 @@ fn not_run(spoken: &str, why: &str) -> Value {
 /// [`made_remove::found`] by the name, on, its writes approved
 /// (`writes_approved`, `services::skill_writes_approved`: `(on, approved)`)
 /// and its task's yes given (`task_agreed`: none for a skill with no task,
-/// else whether lamp-control keeps its yes), is run by `run`
-/// (lamp-skills' [`OP`]: whether it speaks its own words, or why not, in
+/// else whether pai-control keeps its yes), is run by `run`
+/// (pai-skills' [`OP`]: whether it speaks its own words, or why not, in
 /// its words). What the model is told. With `turns` (the switch on), one
 /// turned off is turned on for the ask first ([`TurnsOn`]).
 pub fn asked(
@@ -649,11 +649,11 @@ pub fn asked_turning(
         heard,
     } = ask;
     if !heard {
-        eprintln!("lamp-voice: request {request}: a skill wasn't run now: no one asked aloud");
+        eprintln!("pai-voice: request {request}: a skill wasn't run now: no one asked aloud");
         return json!({ "error": NOT_ASKED_ALOUD });
     }
     if !owner_hears() {
-        eprintln!("lamp-voice: request {request}: a skill wasn't run now: not the owner's line");
+        eprintln!("pai-voice: request {request}: a skill wasn't run now: not the owner's line");
         return json!({
             "error": NOT_OWNER,
             "next": "Say plainly, in a few words, that only the lamp's owner can run a skill they \
@@ -696,7 +696,7 @@ pub fn asked_turning(
                 count => format!("and that {count} they made are on"),
             };
             eprintln!(
-                "lamp-voice: request {request}: a skill to run now was not found by the name asked"
+                "pai-voice: request {request}: a skill to run now was not found by the name asked"
             );
             return json!({
                 "error": made_remove::NO_MADE,
@@ -709,7 +709,7 @@ pub fn asked_turning(
     };
     let spoken = made_skill::spoken_name(&made);
     let Some(kept) = made_skill::kept_on_named(&keeping.directory, &made) else {
-        eprintln!("lamp-voice: request {request}: a made skill wasn't run now: it isn't on");
+        eprintln!("pai-voice: request {request}: a made skill wasn't run now: it isn't on");
         return not_run(&spoken, "it isn't on the lamp now");
     };
     // Its writes, as a read-back reads them: approved for the package on
@@ -722,7 +722,7 @@ pub fn asked_turning(
             }
             Some((true, false)) => {
                 eprintln!(
-                    "lamp-voice: request {request}: a made skill wasn't run now: its writes wait for the owner's yes"
+                    "pai-voice: request {request}: a made skill wasn't run now: its writes wait for the owner's yes"
                 );
                 return not_run(&spoken, "it waits for their yes to what it sends");
             }
@@ -733,13 +733,13 @@ pub fn asked_turning(
         Ok(None | Some(true)) => {}
         Ok(Some(false)) => {
             eprintln!(
-                "lamp-voice: request {request}: a made skill wasn't run now: its task waits for the owner's yes"
+                "pai-voice: request {request}: a made skill wasn't run now: its task waits for the owner's yes"
             );
             return not_run(&spoken, "it waits for their yes to what it uses");
         }
         Err(_) => return not_run(&spoken, "I can't tell now whether what it uses is agreed"),
     }
-    // Turned off by the owner (`LAMP_MADE_SKILL_OFF_SAID`): turned on for
+    // Turned off by the owner (`PAI_MADE_SKILL_OFF_SAID`): turned on for
     // the ask, then run; a snooze is left as it is.
     let mut turned_on = false;
     if let Some(turns) = turns
@@ -747,7 +747,7 @@ pub fn asked_turning(
     {
         if let Err(why) = (turns.turn_on)(&made) {
             eprintln!(
-                "lamp-voice: request {request}: a made skill turned off wasn't run now: not turned on for the ask"
+                "pai-voice: request {request}: a made skill turned off wasn't run now: not turned on for the ask"
             );
             return not_run(
                 &spoken,
@@ -755,7 +755,7 @@ pub fn asked_turning(
             );
         }
         eprintln!(
-            "lamp-voice: request {request}: a made skill turned off asked to run now: turned on for the ask (LAMP_MADE_SKILL_OFF_SAID)"
+            "pai-voice: request {request}: a made skill turned off asked to run now: turned on for the ask (PAI_MADE_SKILL_OFF_SAID)"
         );
         turned_on = true;
     }
@@ -767,7 +767,7 @@ pub fn asked_turning(
             }
             std::thread::sleep(turns.wait);
             eprintln!(
-                "lamp-voice: request {request}: a made skill still off just after its turn on: run again"
+                "pai-voice: request {request}: a made skill still off just after its turn on: run again"
             );
             ran = run(&made, turned_on);
         }
@@ -778,12 +778,12 @@ pub fn asked_turning(
     match ran {
         Ok(says) if turned_on => {
             eprintln!(
-                "lamp-voice: request {request}: a made skill turned on and run now, as its owner asked"
+                "pai-voice: request {request}: a made skill turned on and run now, as its owner asked"
             );
             told_turned_on(&json!({ RUN: made, "says": says }))
         }
         Ok(says) => {
-            eprintln!("lamp-voice: request {request}: a made skill run now, as its owner asked");
+            eprintln!("pai-voice: request {request}: a made skill run now, as its owner asked");
             json!({
                 RUN: made,
                 "ran": true,
@@ -797,25 +797,25 @@ pub fn asked_turning(
             })
         }
         // Turned on for the ask, then refused (it runs only at its own
-        // moment, or lamp-skills didn't answer): turned off again, so the
+        // moment, or pai-skills didn't answer): turned off again, so the
         // owner's state is as it was, and said plainly (Heron's P2 on
         // #7562).
         Err(why) if turned_on => {
             let restored = turns.map_or(Err(String::new()), |turns| (turns.turn_off)(&made));
             if restored.is_ok() {
                 eprintln!(
-                    "lamp-voice: request {request}: a made skill turned on for the ask didn't run now: turned off again: {why}"
+                    "pai-voice: request {request}: a made skill turned on for the ask didn't run now: turned off again: {why}"
                 );
                 crate::made_turn::not_run_still_off(&spoken, &why)
             } else {
                 eprintln!(
-                    "lamp-voice: request {request}: a made skill turned on for the ask didn't run now, and wasn't turned off again: {why}"
+                    "pai-voice: request {request}: a made skill turned on for the ask didn't run now, and wasn't turned off again: {why}"
                 );
                 crate::made_turn::not_run_left_on(&spoken, &why)
             }
         }
         Err(why) => {
-            eprintln!("lamp-voice: request {request}: a made skill wasn't run now: {why}");
+            eprintln!("pai-voice: request {request}: a made skill wasn't run now: {why}");
             let mut told = not_run(&spoken, &why);
             told[NOT_RAN] = json!(made);
             told
@@ -825,7 +825,7 @@ pub fn asked_turning(
 
 /// Of a `use_skill` call's `skill` (`named`), which names no skill's
 /// function, the owner's own made skill it names ([`made_remove::found`]),
-/// when that one is turned off (`turned_off`, lamp-skills' `off` file;
+/// when that one is turned off (`turned_off`, pai-skills' `off` file;
 /// never a snooze): its name. A made skill has a trigger and no function,
 /// so `use_skill` can't name it: on lamp-9adf, 18 Nov (#7562's row),
 /// "Lamp, tell me a space fact with my space facts skill." with space facts
@@ -844,7 +844,7 @@ pub fn off_named(
 }
 
 /// A `use_skill` call `call` that named no skill's function (its refusal
-/// came first), on the lamp, with `LAMP_MADE_SKILL_OFF_SAID` on and a heard
+/// came first), on the lamp, with `PAI_MADE_SKILL_OFF_SAID` on and a heard
 /// line: when it names a made skill turned off ([`off_named`]), the run now
 /// of [`asked_here`], as `make_skill`'s run of it: the owner's alone, turned
 /// on for the ask, run, and said with its undo (turned off again if the run
@@ -865,7 +865,7 @@ pub fn use_skill_off_here(
         crate::skill_about::turned_off(Path::new(crate::skill_about::STATE_DIR)).ok()?;
     let made = off_named(named, &keeping, &turned_off)?;
     eprintln!(
-        "lamp-voice: request {request}: use_skill named a made skill turned off: its run now (LAMP_MADE_SKILL_OFF_SAID)"
+        "pai-voice: request {request}: use_skill named a made skill turned off: its run now (PAI_MADE_SKILL_OFF_SAID)"
     );
     Some(asked_here(
         &made,
@@ -910,7 +910,7 @@ pub fn two_skills(on: &str, run: &str) -> Value {
     })
 }
 
-/// The made skill `name` run now by lamp-skills, on its call socket in
+/// The made skill `name` run now by pai-skills, on its call socket in
 /// `folder` ([`OP`]): whether its run speaks its own words (`says`), or why
 /// not, in its words, or [`NOT_ANSWERED`]. The voice marks named asks.
 /// `just_made`: the owner's newest
@@ -968,11 +968,11 @@ fn ran_named(
 }
 
 /// [`asked`] on the lamp, by `make_skill`'s call: the made skills' own
-/// folder (`LAMP_MAKE_SKILL`), the owner's hearing as a read-back's
-/// (`services::owner_hears`), the writes' approval of `lamp-services`, the
-/// task's yes of lamp-control through the manage helper, and lamp-skills'
+/// folder (`PAI_MAKE_SKILL`), the owner's hearing as a read-back's
+/// (`services::owner_hears`), the writes' approval of `pai-services`, the
+/// task's yes of pai-control through the manage helper, and pai-skills'
 /// own folder `skills`, the
-/// tools' (`--skills-dir`). Not `LAMP_SKILLS_DIR`: the second route's
+/// tools' (`--skills-dir`). Not `PAI_SKILLS_DIR`: the second route's
 /// worker is started without it, and on lamp-9adf (15 Nov, 17:42) "Run my
 /// read newest email when sitting skill now" was answered "that part of me
 /// isn't running".
@@ -1044,7 +1044,7 @@ mod tests {
     use std::path::PathBuf;
 
     /// lamp-9adf, 18 Nov: "run my bitcoin price skill now" was the model's
-    /// call of `btc_price`, no run now: lamp-skills names the run with a
+    /// call of `btc_price`, no run now: pai-skills names the run with a
     /// task in its answer ([`TASK_RUN`]), and the worker tells the
     /// coordinator of it as of a run now, through `use_skill`'s note too;
     /// a refusal, or an answer naming no run, is none (#7363).
@@ -1130,13 +1130,13 @@ mod tests {
     /// once, by its name as written, and the model says it is running,
     /// never what it found.
     /// On lamp-9adf (15 Nov, 17:42) the second route's worker, started
-    /// without `LAMP_SKILLS_DIR`, answered a run "that part of me isn't
-    /// running": `make_skill` now carries the tools' own lamp-skills folder
+    /// without `PAI_SKILLS_DIR`, answered a run "that part of me isn't
+    /// running": `make_skill` now carries the tools' own pai-skills folder
     /// (`--skills-dir`), and with none a run is unavailable, as before.
     #[test]
     fn make_skill_carries_the_tools_skills_folder_for_a_run() {
         use crate::tools::{Route, Settings, route};
-        let folder = PathBuf::from("/run/lampos-skills");
+        let folder = PathBuf::from("/run/pai-skills");
         let on = Settings {
             make_skill: true,
             skills: Some(folder.clone()),
@@ -1150,7 +1150,7 @@ mod tests {
     }
 
     /// #8475 (the first builder's P2 on #8550): a made skill's run now
-    /// tells lamp-skills whether the owner named it, as a tool's call does,
+    /// tells pai-skills whether the owner named it, as a tool's call does,
     /// so its task runs only then; with the switch off (`None`) the line is
     /// as before. Fails on the old `ran_by`, whose line was `op` and
     /// `skill` alone.
@@ -1198,7 +1198,7 @@ mod tests {
 
     /// #10046 (gap U2): `asked_here`'s run (`ran_named`) of the skill the
     /// owner just made says `just_made`, with `spoken_ask` still false, so
-    /// lamp-skills runs it but never as asked aloud (the pre-review's P1 on
+    /// pai-skills runs it but never as asked aloud (the pre-review's P1 on
     /// 7d286cf7dc); with the private room off a line with no owner (a
     /// guest's) keeps nothing, so it is not named; nor is a line not heard,
     /// nor a skill off when asked (turned on for the ask, P2 of the same
@@ -1286,7 +1286,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A run whose skill speaks its own words (lamp-skills' `says`) is
+    /// A run whose skill speaks its own words (pai-skills' `says`) is
     /// told so, for the second route to add no line of its own when the
     /// heard words started it ([`speaks_itself`]); a refusal never is.
     #[test]
@@ -1313,9 +1313,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// lamp-skills' refusal (its runs spent, its last under way) is said
+    /// pai-skills' refusal (its runs spent, its last under way) is said
     /// plainly with its why, and never as running; one whose task waits
-    /// for its yes, or that is off, is not asked of lamp-skills at all.
+    /// for its yes, or that is off, is not asked of pai-skills at all.
     #[test]
     fn a_run_refused_is_said_plainly_with_why() {
         let (root, keeping) = nines_lamp("run-refused");
@@ -1354,7 +1354,7 @@ mod tests {
             ask("unread mail"),
             &keeping,
             owner,
-            |_| Err("lamp-control couldn't be reached".to_owned()),
+            |_| Err("pai-control couldn't be reached".to_owned()),
             approved,
             never,
         );
@@ -1416,17 +1416,17 @@ mod tests {
     }
 
     /// lamp-9adf, 18 Nov, #7562's row: space facts made and on the lamp,
-    /// turned off by the owner (lamp-skills' `off` file).
+    /// turned off by the owner (pai-skills' `off` file).
     fn space_lamp(test: &str) -> (PathBuf, Keeping) {
         let (root, keeping) = keeping(test);
         made_here(&keeping, &[("space-facts", true), ("unread-mail", true)]);
         (root, keeping)
     }
 
-    /// lamp-skills as the voice asks it: space facts answers [`STOPPED`]
+    /// pai-skills as the voice asks it: space facts answers [`STOPPED`]
     /// while turned off, and `late` more times after its turn on (it reads
     /// its `off` file again within 2 s); then it runs, saying its own
-    /// words, unless it refuses the run (`refuses`, in lamp-skills' words).
+    /// words, unless it refuses the run (`refuses`, in pai-skills' words).
     /// What was turned on, turned off and run, in order; a turn off refused
     /// when `keeps_on`.
     struct Lamp {
@@ -1578,7 +1578,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// lamp-skills reads its `off` file again within 2 s: a run just after
+    /// pai-skills reads its `off` file again within 2 s: a run just after
     /// the turn on that still answers off is run again after a short wait;
     /// still off after every try, the model is told it was just turned on,
     /// with its undo, never that it is off.
@@ -1674,7 +1674,7 @@ mod tests {
 
     /// Heron's P2 on #7562: space facts turned on for the owner's ask,
     /// then its run refused (it does something only at its own moment, or
-    /// lamp-skills didn't answer): turned off again, as the owner had it,
+    /// pai-skills didn't answer): turned off again, as the owner had it,
     /// and said plainly that it didn't run and is still off, with no undo
     /// and never as a run. A turn off that fails leaves it on: said so,
     /// with the undo line.
@@ -1808,7 +1808,7 @@ mod tests {
         crate::made_skill::set_writes_here(None);
     }
 
-    /// A fake lamp-skills call socket in a folder of its own, answering one
+    /// A fake pai-skills call socket in a folder of its own, answering one
     /// line with `answer`: the folder, and the line it was asked.
     fn skills_answering(test: &str, answer: Value) -> (PathBuf, std::thread::JoinHandle<Value>) {
         use std::io::{BufRead as _, Write as _};
@@ -1830,7 +1830,7 @@ mod tests {
     }
 
     /// #8475: a short "stop" heard while the lamp is quiet, with a run the
-    /// voice asked under way, takes that run as stopped and asks lamp-skills
+    /// voice asked under way, takes that run as stopped and asks pai-skills
     /// to end it, on its call socket's `cancel`; with no run under way, or
     /// one started over 15 min ago, nothing is sent.
     #[test]
@@ -1876,7 +1876,7 @@ mod tests {
         old.ran("photo-booth", now);
         let past = now + UNDER_WAY_FOR + Duration::from_secs(1);
         assert_eq!(old.quiet_stop("Stop.", false, false, past), None);
-        // lamp-skills not there: the stop's thread ends with nothing.
+        // pai-skills not there: the stop's thread ends with nothing.
         let gone = cancel_run(
             Path::new("/nonexistent-run-stop"),
             "photo-booth".to_owned(),
@@ -2039,13 +2039,13 @@ mod tests {
     }
 
     /// #8475: the journal's line for a run stopped, grepped to count those
-    /// stopped within 10 s, from lamp-skills' answer, bare or wrapped, its
+    /// stopped within 10 s, from pai-skills' answer, bare or wrapped, its
     /// own `ms` first; none when it stopped none.
     #[test]
     fn a_stopped_run_is_journaled_with_its_skill_and_ms() {
         assert_eq!(
             stopped_run_line("photo-booth", 4_200),
-            "lamp-voice: stopped run photo-booth 4200 ms after start (#8475)"
+            "pai-voice: stopped run photo-booth 4200 ms after start (#8475)"
         );
         assert_eq!(
             stopped_of(&json!({"stopped": "photo-booth", "ms": 4_200}), 9),

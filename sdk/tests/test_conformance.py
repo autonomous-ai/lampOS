@@ -82,7 +82,7 @@ class Client:
             "schedule/call": {"store_id": "fake", "items": 0},
             "memory/call": {"ok": True, "people": []}, "eyes/who": {"people": []},
             "tasks/call": {"store_id": "fake", "summary": {}},
-            "lamp/socket": {"lines": [{"store_id": "fake", "summary": {}}]},
+            "robot/socket": {"lines": [{"store_id": "fake", "summary": {}}]},
         }[name])
 
     def think_fast(self, *args, **kwargs):
@@ -137,8 +137,8 @@ def test_missing_think_fast_cannot_shrink_passing_contract():
     ("memory/call", None),
     ("eyes/who", {"people": None}),
     ("tasks/call", {"store_id": "fake"}),
-    ("lamp/socket", {"lines": [{"error": "PRIVATE_ERROR"}]}),
-    ("lamp/socket", {"lines": [{"store_id": "fake", "summary": {}}], "timed_out": True}),
+    ("robot/socket", {"lines": [{"error": "PRIVATE_ERROR"}]}),
+    ("robot/socket", {"lines": [{"store_id": "fake", "summary": {}}], "timed_out": True}),
     ("think/fast", ""), ("think/slow", None),
     ("voice/say", TimeoutError("PRIVATE_ERROR")),
 ])
@@ -281,7 +281,7 @@ def test_digit_leading_randomness_still_makes_a_valid_bus_topic():
 
 def test_cli_suppresses_sdk_status_payloads_and_restores_logging(capsys):
     client = Client()
-    logger = conformance.logging.getLogger("lamp")
+    logger = conformance.logging.getLogger("pai")
     before = logger.disabled
 
     def connect(*args, **kwargs):

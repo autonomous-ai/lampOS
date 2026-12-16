@@ -1,20 +1,20 @@
-//! The eyes' stand-in for the virtual lamp, for its whole run: the camera's frames on `camera/image` as lamp-eyes says
+//! The eyes' stand-in for the virtual lamp, for its whole run: the camera's frames on `camera/image` as pai-eyes says
 //! them, by the eyes' own code (`pai_eyes::camera_image`), the only way any part of the lamp gets a picture (#10152):
-//! lamp-control's snapshot and stream (`--camera-image-folder`, [`image_folder`]), the real voice's look and the developer
+//! pai-control's snapshot and stream (`--camera-image-folder`, [`image_folder`]), the real voice's look and the developer
 //! kit's `camera/jpeg` read these frames, and nothing reads the lamp's own picture file but these eyes. While a
 //! permission to see is in force ([`open`]: the real voice's grant on `voice/camera_permit`
-//! (`LAMP_EYES_PERMIT_SOCKET`, `pai_msgs::CameraPermit`, renewed every 0.5 s while the microphone is permitted,
+//! (`PAI_EYES_PERMIT_SOCKET`, `pai_msgs::CameraPermit`, renewed every 0.5 s while the microphone is permitted,
 //! no writer list in the single-user simulator, crates/voice/src/body_link.rs); a client's mark or the always switch, as the ring tells it with
 //! [`note_host`]; or the developer kit asking, [`note_kit`]), each new picture the lamp's camera makes (`DIR/sight.jpg`,
 //! the simulator's own picture file: the MuJoCo head camera, the host's or the page's) is written to the eyes' file
-//! under the lamp's own `/run` ([`image_file`]: `DIR/run/lampos-eyes-image/camera.jpg`, written beside it and renamed
+//! under the lamp's own `/run` ([`image_file`]: `DIR/run/pai-eyes-image/camera.jpg`, written beside it and renamed
 //! over it) and said on `camera/image` by `eyes`: that file, its width and height from its own header, `jpeg`, and when
 //! the picture was made (its file's time). A picture is said once, only if it is whole, at most a second old and made
-//! since the permission began. With the kit's test card ([`Frames::with_card`], `lamp-sim run --kit` with no camera
+//! since the permission began. With the kit's test card ([`Frames::with_card`], `pai-sim run --kit` with no camera
 //! asked for), the card is said in the same way in place of the lamp's picture while the kit asks and no page holds a
 //! camera, so it is then the simulated lamp's camera picture for every reader. The real voice, built with `sim-paths`
-//! and told the lamp's `/run` (`LAMP_SIM_RUN_DIR`, [`voice_environment`]), takes a look's picture from these frames
-//! (crates/voice/src/look_topic.rs) and keeps its still in `DIR/run/lampos-voice`, as a lamp's voice takes it from the
+//! and told the lamp's `/run` (`PAI_SIM_RUN_DIR`, [`voice_environment`]), takes a look's picture from these frames
+//! (crates/voice/src/look_topic.rs) and keeps its still in `DIR/run/pai-voice`, as a lamp's voice takes it from the
 //! real eyes' frames. Nothing is written or said without the permission: the file goes the moment it ends, and at the
 //! end of the lamp (drop of [`Eyes`]), as the real eyes remove theirs when the camera closes; the voice's still goes
 //! then too, as its unit's stop removes it.
@@ -35,9 +35,9 @@ pub const SUBSCRIBER: &str = "sim_eyes";
 /// folder, the voice's runtime folder), for a voice built with `sim-paths`.
 pub const RUN: &str = "run";
 /// What the voice is told of the lamp's `/run`: `look_topic::SIM_RUN_ENVIRONMENT`, read by a `sim-paths` build only.
-pub const RUN_ENVIRONMENT: &str = "LAMP_SIM_RUN_DIR";
+pub const RUN_ENVIRONMENT: &str = "PAI_SIM_RUN_DIR";
 /// Where the voice keeps a look's still, within `/run` (`look_topic::STILL_FILE` on a lamp, in its `RuntimeDirectory=`).
-pub const VOICE_STILL: &str = "lampos-voice/look.jpg";
+pub const VOICE_STILL: &str = "pai-voice/look.jpg";
 /// A picture older than this is not what the camera sees now: the voice's own bound for a frame (`look_topic::FRESH`).
 const FRESH: Duration = Duration::from_secs(1);
 /// How often a new picture is looked for: the real eyes say every frame at the camera's one rate, 25 a second.
@@ -46,7 +46,7 @@ const EVERY: Duration = Duration::from_millis(40);
 /// kit's own copy of it was written before.
 const CARD_EVERY: Duration = Duration::from_millis(500);
 
-/// A path under `/run` (`lampos-voice/look.jpg`, or a product path that begins with `/run/`) under the lamp's own `/run`
+/// A path under `/run` (`pai-voice/look.jpg`, or a product path that begins with `/run/`) under the lamp's own `/run`
 /// ([`RUN`]) in its place.
 fn under_run(dir: &Path, path: &str) -> PathBuf {
     dir.join(RUN)
@@ -58,9 +58,9 @@ pub fn image_file(dir: &Path) -> PathBuf {
     under_run(dir, camera_image::PATH)
 }
 
-/// The eyes' folder for that file on this lamp (`DIR/run/lampos-eyes-image`, made by [`run_folder`]): lamp-control's
+/// The eyes' folder for that file on this lamp (`DIR/run/pai-eyes-image`, made by [`run_folder`]): pai-control's
 /// `--camera-image-folder`, which takes a frame only when its message names this folder's `camera.jpg`, and where the
-/// developer kit's `RUN/lampos-eyes-image` leads.
+/// developer kit's `RUN/pai-eyes-image` leads.
 pub fn image_folder(dir: &Path) -> PathBuf {
     let file = image_file(dir);
     file.parent()
@@ -101,7 +101,7 @@ fn private_folder(folder: &Path) -> io::Result<()> {
             let about = std::fs::symlink_metadata(folder)?;
             if !about.file_type().is_dir() || about.uid() != rustix::process::geteuid().as_raw() {
                 return Err(io::Error::other(format!(
-                    "{} is not a folder of this user's own: lamp-sim keeps the lamp's /run there, and will not use it",
+                    "{} is not a folder of this user's own: pai-sim keeps the lamp's /run there, and will not use it",
                     folder.display()
                 )));
             }
@@ -125,7 +125,7 @@ fn beside(file: &Path) -> PathBuf {
 pub fn voice_environment(dir: &Path) -> Vec<(String, String)> {
     vec![
         (
-            "LAMP_EYES_PERMIT_SOCKET".to_owned(),
+            "PAI_EYES_PERMIT_SOCKET".to_owned(),
             CameraPermit::TOPIC.to_owned(),
         ),
         (
@@ -149,8 +149,8 @@ pub fn camera_open(
     (host || (on_mark && (permitted || kit)), host)
 }
 
-/// The container names the file the developer kit's bridge writes while a client is subscribed to `camera/jpeg` (`LAMP_BRIDGE_CAMERA_WANTED`).
-pub const KIT_WANTED_ENVIRONMENT: &str = "LAMP_SIM_CAMERA_WANTED";
+/// The container names the file the developer kit's bridge writes while a client is subscribed to `camera/jpeg` (`PAI_BRIDGE_CAMERA_WANTED`).
+pub const KIT_WANTED_ENVIRONMENT: &str = "PAI_SIM_CAMERA_WANTED";
 /// A write older than this is a subscription that ended (the bridge writes every 200 ms).
 const KIT_WANTED_FOR: Duration = Duration::from_millis(1_500);
 
@@ -280,12 +280,12 @@ impl Frames {
         })
     }
 
-    /// With the developer kit's test card (`lamp-sim run --kit` with no camera asked for, kit_stand_ins.rs
+    /// With the developer kit's test card (`pai-sim run --kit` with no camera asked for, kit_stand_ins.rs
     /// `test_card`): on a turn told the card is the picture ([`Self::step`]'s `card`: the kit asks and no page holds
     /// a camera), the card is said in place of the lamp's picture, by these eyes and no other writer of their file:
     /// written beside the eyes' file and renamed over it, said by `eyes` with that file, its size and the write's
     /// time, again every [`CARD_EVERY`], under the permission in force as any frame. So while the kit watches, the card
-    /// is the simulated lamp's camera picture for every reader of `camera/image` (lamp-control's snapshot and stream,
+    /// is the simulated lamp's camera picture for every reader of `camera/image` (pai-control's snapshot and stream,
     /// the voice's look, the kit's `camera/jpeg`); on the first turn it is not, it goes at once.
     pub fn with_card(mut self, card: Option<Vec<u8>>) -> Frames {
         self.card = card;
@@ -392,7 +392,7 @@ impl Drop for Eyes {
 
 /// The lamp's `/run` made ready ([`run_folder`]), `voice/camera_permit` subscribed to and `camera/image` declared on the bus at `bus_root`: the permits are
 /// heard and the frames said on a thread for as long as the returned [`Eyes`] lives, with the kit's test card `card`, if given, said while the kit
-/// asks ([`note_kit`]) and no page holds a camera ([`Frames::with_card`]). Started before lamp-control, whose camera is these frames, for the lamp's
+/// asks ([`note_kit`]) and no page holds a camera ([`Frames::with_card`]). Started before pai-control, whose camera is these frames, for the lamp's
 /// whole run.
 pub fn start(dir: &Path, bus_root: &Path, card: Option<Vec<u8>>) -> io::Result<Eyes> {
     run_folder(dir)?;
@@ -529,7 +529,7 @@ mod tests {
         assert!(!permitted(SystemTime::now()), "a no shuts it at once");
     }
 
-    /// The lamp's `/run` is the product's under the lamp's folder: the eyes' file is lamp-eyes' own path there, the
+    /// The lamp's `/run` is the product's under the lamp's folder: the eyes' file is pai-eyes' own path there, the
     /// voice's still its own, and the voice is told the folder by the name a `sim-paths` voice reads.
     #[test]
     fn the_lamps_run_holds_the_products_paths_and_the_voice_is_told_it() {
@@ -544,20 +544,17 @@ mod tests {
             pai_voice::look_topic::EYES_SOURCE
         );
         let (root, dir) = scratch("run");
-        assert_eq!(
-            image_file(&dir),
-            dir.join("run/lampos-eyes-image/camera.jpg")
-        );
-        assert_eq!(voice_still(&dir), dir.join("run/lampos-voice/look.jpg"));
-        std::fs::create_dir_all(dir.join("run/lampos-voice")).unwrap();
-        std::fs::write(dir.join("run/lampos-voice/look.jpg"), b"old").unwrap();
+        assert_eq!(image_file(&dir), dir.join("run/pai-eyes-image/camera.jpg"));
+        assert_eq!(voice_still(&dir), dir.join("run/pai-voice/look.jpg"));
+        std::fs::create_dir_all(dir.join("run/pai-voice")).unwrap();
+        std::fs::write(dir.join("run/pai-voice/look.jpg"), b"old").unwrap();
         let run = run_folder(&dir).unwrap();
         assert_eq!(run, dir.join(RUN));
         assert!(
             !voice_still(&dir).exists(),
             "an earlier run's still is gone"
         );
-        for folder in ["run", "run/lampos-voice", "run/lampos-eyes-image"] {
+        for folder in ["run", "run/pai-voice", "run/pai-eyes-image"] {
             let mode = std::fs::metadata(dir.join(folder))
                 .unwrap()
                 .permissions()
@@ -601,8 +598,8 @@ mod tests {
         }
         let sentinels = [
             dir.join("run/sentinel"),
-            dir.join("run/lampos-voice/sentinel.jpg"),
-            dir.join("run/lampos-eyes-image/sentinel.jpg"),
+            dir.join("run/pai-voice/sentinel.jpg"),
+            dir.join("run/pai-eyes-image/sentinel.jpg"),
             dir.join("run/other/sentinel"),
         ];
         for sentinel in &sentinels {
@@ -622,7 +619,7 @@ mod tests {
                 sentinel.display()
             );
         }
-        for folder in ["run", "run/lampos-voice", "run/lampos-eyes-image"] {
+        for folder in ["run", "run/pai-voice", "run/pai-eyes-image"] {
             let mode = std::fs::metadata(dir.join(folder))
                 .unwrap()
                 .permissions()
@@ -633,8 +630,8 @@ mod tests {
         let elsewhere = root.join("elsewhere");
         std::fs::create_dir_all(&elsewhere).unwrap();
         std::fs::write(elsewhere.join("look.jpg"), b"not the lamp's").unwrap();
-        std::fs::remove_dir_all(dir.join("run/lampos-voice")).unwrap();
-        std::os::unix::fs::symlink(&elsewhere, dir.join("run/lampos-voice")).unwrap();
+        std::fs::remove_dir_all(dir.join("run/pai-voice")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, dir.join("run/pai-voice")).unwrap();
         assert!(run_folder(&dir).is_err(), "a link is refused");
         assert!(elsewhere.join("look.jpg").exists());
         // A file in the lamp's `/run`'s place: refused, and left as it is.
@@ -645,7 +642,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// While permitted, each new picture is written to the eyes' file (whole, 0640, as lamp-eyes keeps it) and said on
+    /// While permitted, each new picture is written to the eyes' file (whole, 0640, as pai-eyes keeps it) and said on
     /// `camera/image` by `eyes`, naming that file with its size and the picture's time; the same picture is said once, a
     /// stale, broken or earlier one never.
     #[test]
@@ -935,7 +932,7 @@ mod tests {
         assert_eq!(
             Path::new(&image.path).parent(),
             Some(image_folder(&dir).as_path()),
-            "in the folder lamp-control is given"
+            "in the folder pai-control is given"
         );
         note_kit(false);
         let until = std::time::Instant::now() + Duration::from_secs(5);
@@ -947,7 +944,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The kit's test card (`lamp-sim run --kit` with no camera asked for) is said by these eyes as their frame while
+    /// The kit's test card (`pai-sim run --kit` with no camera asked for) is said by these eyes as their frame while
     /// the kit asks: written to the eyes' file (whole, 0640) and said on `camera/image` by `eyes` with that file, the
     /// card's size and the write's time, again every [`CARD_EVERY`]; the moment the kit stops asking it goes, even with
     /// another permission in force, and the lamp's own pictures are said again. A lamp with no card says only those.

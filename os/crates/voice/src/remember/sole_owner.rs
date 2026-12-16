@@ -1,5 +1,5 @@
 //! An unplaced asker is the sole enrolled owner
-//! (`LAMP_MEMORY_UNPLACED_SOLE_OWNER`, Leo's ruling of 9 Nov, "loosen checks
+//! (`PAI_MEMORY_UNPLACED_SOLE_OWNER`, Leo's ruling of 9 Nov, "loosen checks
 //! that protect little: one private room, one owner", restated by the Lead
 //! on 7 Dec for #4196 and #9674).
 //!
@@ -20,7 +20,7 @@
 //! again for every request, never kept here.
 
 /// The journal's line when a line is taken as the owner's: no name, no word.
-pub const LINE: &str = "lamp-voice provider: an asker nobody placed is the sole enrolled owner, in the owner's scope (LAMP_MEMORY_UNPLACED_SOLE_OWNER)";
+pub const LINE: &str = "pai-voice provider: an asker nobody placed is the sole enrolled owner, in the owner's scope (PAI_MEMORY_UNPLACED_SOLE_OWNER)";
 
 #[cfg(test)]
 thread_local! {

@@ -28,7 +28,7 @@ fn the_lock_files_are_root_only_and_the_folder_stays_readable() {
     let mode = |p: std::path::PathBuf| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(state.join(".lock")), 0o600);
     assert_eq!(mode(state.join(".running")), 0o600);
-    // lamp-cloud reads the marks in it.
+    // pai-cloud reads the marks in it.
     assert_eq!(mode(state.clone()), 0o755);
 }
 

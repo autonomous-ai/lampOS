@@ -56,7 +56,7 @@ pub const HEAD_INPUTS: [(&str, &str); 3] = [
 /// Only never said counts as open, so a lamp without the route looks up as
 /// before. Read at each request from the head and at each step of a look
 /// up, never subscribed: the lease is said every 10 ms (#711). Only the
-/// Controls privacy route (`LAMP_PRIVACY_CONTROLS=on` or `no-slide`) says it
+/// Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) says it
 /// at all. A valid lease of a lamp with no slide (`no_slide`) is open: it
 /// has no switch to close, as a lamp without the route.
 pub fn privacy_muted_in(message: Option<pai_bus::Message>) -> bool {
@@ -78,7 +78,7 @@ fn read_privacy_muted(bus: &Bus) -> bool {
 }
 
 /// The skill's claim on the night's sleep (#940), if `message` is a valid
-/// one from lamp-skills said within [`pai_msgs::EXPRESSION_SLEEP_CLAIM_FRESH_US`]
+/// one from pai-skills said within [`pai_msgs::EXPRESSION_SLEEP_CLAIM_FRESH_US`]
 /// of `now_us` on this host's monotonic clock. Anything else is no claim.
 pub fn sleep_claim_in(
     message: Option<pai_bus::Message>,
@@ -350,7 +350,7 @@ pub fn liveliness_line(
         return None;
     };
     said.due(liveliness, now_us)
-        .then(|| format!("lamp-expression: Mood's liveliness {liveliness:.2}"))
+        .then(|| format!("pai-expression: Mood's liveliness {liveliness:.2}"))
 }
 
 /// One owner, held by the OS even when the process is killed. The file is
@@ -494,7 +494,7 @@ pub struct Service {
     privacy: Option<Bus>,
     /// The clock was last found not set: said once until it is.
     clock_unset: bool,
-    /// The keeper's pause (`lamp/pause`), read as the body reads it: paused,
+    /// The keeper's pause (`robot/pause`), read as the body reads it: paused,
     /// nothing is asked of the body or the light.
     pause: pai_body::pause_in::PauseIn,
     paused: bool,
@@ -632,7 +632,7 @@ impl Service {
         Ok(self)
     }
 
-    /// `LAMP_REST_THROUGH_SOUNDS=on` (#1672): asleep for the night, only the
+    /// `PAI_REST_THROUGH_SOUNDS=on` (#1672): asleep for the night, only the
     /// voice speaking wakes the lamp, not its thinking; its name stirs it.
     pub fn with_rest_through_sounds(mut self) -> Self {
         self.engine = self.engine.with_rest_through_sounds();
@@ -715,7 +715,7 @@ impl Service {
                 began,
             );
             if said.as_ref() != Some(&claim) {
-                eprintln!("lamp-expression: {}", sleep_claim_line(claim.as_ref()));
+                eprintln!("pai-expression: {}", sleep_claim_line(claim.as_ref()));
                 *said = Some(claim.clone());
             }
             self.engine.set_sleep_claim(began, claim.as_ref());
@@ -749,7 +749,7 @@ impl Service {
                     self.engine.forget_daytime();
                 }
                 eprintln!(
-                    "lamp-expression: {}",
+                    "pai-expression: {}",
                     if set {
                         "the clock is set: the time of day is known again"
                     } else {
@@ -775,7 +775,7 @@ impl Service {
                 Ok(()) => self.counts.accepted += 1,
                 Err(why) => {
                     self.counts.refused += 1;
-                    eprintln!("lamp-expression: refused the time of day: {why}");
+                    eprintln!("pai-expression: refused the time of day: {why}");
                 }
             }
         }
@@ -823,9 +823,7 @@ impl Service {
                         // in whoever publishes it is found on a lamp.
                         let refused = self.counts.refused;
                         if refused <= 5 || refused.is_power_of_two() {
-                            eprintln!(
-                                "lamp-expression: refused an input ({refused} so far): {why}"
-                            );
+                            eprintln!("pai-expression: refused an input ({refused} so far): {why}");
                         }
                     }
                 }
@@ -861,7 +859,7 @@ impl Service {
                         let why = why.to_string();
                         if self.rest_refusal_said.as_deref() != Some(why.as_str()) {
                             eprintln!(
-                                "lamp-expression: refused a rest ({} so far): {why}",
+                                "pai-expression: refused a rest ({} so far): {why}",
                                 self.counts.refused
                             );
                             self.rest_refusal_said = Some(why);
@@ -885,7 +883,7 @@ impl Service {
         if paused != self.paused {
             self.paused = paused;
             eprintln!(
-                "lamp-expression: {}",
+                "pai-expression: {}",
                 if paused {
                     "paused by the keeper: nothing is asked of the body or the light"
                 } else {
@@ -924,10 +922,10 @@ impl Service {
         // Publish the current actuator requests before journal I/O. A slow
         // journal must not hold an already-stamped command behind a notice.
         for notice in self.engine.take_sleep_name_notices() {
-            eprintln!("lamp-expression: {notice}");
+            eprintln!("pai-expression: {notice}");
         }
         if let Some(why) = self.engine.take_rest_ended() {
-            eprintln!("lamp-expression: ended a skill's rest: {why}");
+            eprintln!("pai-expression: ended a skill's rest: {why}");
         }
         if self
             .last_state

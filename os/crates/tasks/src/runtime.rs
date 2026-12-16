@@ -231,12 +231,12 @@ pub struct Config {
     /// The owner's app's own route (`serve --app-socket`, #5198): a third
     /// socket that takes only the app's sign-in operations
     /// (`app_sign_in_start`, `app_sign_in_state`, `app_sign_in_answer`),
-    /// with `--sign-in-by-code`. lamp-cloud hands the app's
+    /// with `--sign-in-by-code`. pai-cloud hands the app's
     /// `harness.sign_in.*` here. Off unless set.
     pub app_socket: Option<PathBuf>,
     /// Who may use the app's route, as the kernel names the caller
     /// (#5379): [`app_caller_is_lamp_cloud`] on a lamp. Any other caller is
-    /// closed unanswered. Tests that are no lamp-cloud pass their own.
+    /// closed unanswered. Tests that are no pai-cloud pass their own.
     pub app_caller: fn(Option<&Caller>) -> bool,
     /// How often the part says how it is on `diagnostics` while nothing
     /// changes: [`REPORT_EVERY`] on a lamp. A change in readiness is said
@@ -271,16 +271,16 @@ pub struct SetUpLater {
     /// signed in ([`crate::readiness`]). Off unless set.
     pub engines: bool,
     /// (#5978, #6226), only with `engines`: the lamp's own machine is looked at
-    /// too, and kept as the target [`LAMP_TARGET`], with the lamp's engine
+    /// too, and kept as the target [`PAI_TARGET`], with the lamp's engine
     /// ([`LampSide::order`]) its look says is installed. Harness signed out
     /// (#6407), the first of those installed here ([`LampSide::bin`]) is
     /// the target, under this computer's own id. `None`: off, as before.
     pub lamp: Option<LampSide>,
 }
 
-/// #5978: what lamp-tasks keeps for the lamp's own
+/// #5978: what pai-tasks keeps for the lamp's own
 /// Hermes. `home` is `lampos`'s (Harness's) home, under which its work
-/// folder [`LAMP_PROJECT`] is made; `machines`
+/// folder [`PAI_PROJECT`] is made; `machines`
 /// the machines a named hand-over to the lamp looks among for its session,
 /// kept from the targets as they are read and given to Harness's adapter
 /// ([`crate::harness::SessionMachines`]).
@@ -298,7 +298,7 @@ pub struct LampSide {
     /// for OpenClaw.
     pub gateway: Arc<crate::gateway::Shared>,
     /// Where Harness finds the lamp's own engines, each by its name
-    /// ([`LAMP_ENGINES_BIN`] on a lamp): signed out, Harness can't say what
+    /// ([`PAI_ENGINES_BIN`] on a lamp): signed out, Harness can't say what
     /// is installed here (its `machines engines` needs the sign-in), so an
     /// engine is installed here while its program is there (#6407).
     pub bin: PathBuf,
@@ -317,17 +317,17 @@ pub struct LampSide {
     pub reported: Arc<Mutex<Option<Vec<EngineKind>>>>,
     /// Whether the lamp offers only an engine lamp-update put in
     /// [`Self::bin`] (#6506): its program there is a wrapper carrying
-    /// [`LAMP_WRAPPER_MARK`], which runs it in its own namespace, away
+    /// [`PAI_WRAPPER_MARK`], which runs it in its own namespace, away
     /// from the person's things on the lamp. Any other program by an
     /// engine's name (a `claude` installed by hand) is not offered, nor
     /// taken as the default, whatever Harness reports. On for a lamp
     /// ([`lamp_side`]); off in tests that place no wrapper.
     pub wrapped: bool,
     /// The engines with no gateway whose direct switch is on (#9646,
-    /// #9647: Codex with `LAMP_TASKS_CODEX_DIRECT`, Claude Code with
-    /// `LAMP_TASKS_CLAUDE_DIRECT`): each is one of the lamp's engines while
+    /// #9647: Codex with `PAI_TASKS_CODEX_DIRECT`, Claude Code with
+    /// `PAI_TASKS_CLAUDE_DIRECT`): each is one of the lamp's engines while
     /// its wrapper is here ([`installed_here`]), whatever Harness's last
-    /// look reported or before any, since lamp-tasks runs it itself
+    /// look reported or before any, since pai-tasks runs it itself
     /// ([`lamp_order`]).
     /// Empty: none, as before.
     pub direct: Vec<EngineKind>,
@@ -346,7 +346,7 @@ impl LampSide {
             order,
             robot_default: None,
             gateway: Default::default(),
-            bin: PathBuf::from(LAMP_ENGINES_BIN),
+            bin: PathBuf::from(PAI_ENGINES_BIN),
             app: Default::default(),
             reported: Default::default(),
             wrapped: false,
@@ -381,7 +381,7 @@ impl LampSide {
 }
 
 /// The waits before Harness's version is read again while it was not read
-/// at lamp-tasks' start (#7133: at a boot Harness may not answer yet), about
+/// at pai-tasks' start (#7133: at a boot Harness may not answer yet), about
 /// 31 minutes in all; after them OpenClaw stays as chosen.
 pub const OPENCLAW_VERSION_AGAIN: [Duration; 9] = [
     Duration::from_secs(5),
@@ -466,7 +466,7 @@ pub fn read_openclaw_harness_again(
 /// (Finn, 7 Dec: `engine_not_installed` 41 s after `installed`), and while
 /// Harness has not reported at all (no look back yet, or Harness's CLI not
 /// answering: Kai, 13 Dec, every `harness` call `executable_changed`),
-/// since lamp-tasks runs it without Harness.
+/// since pai-tasks runs it without Harness.
 ///
 /// The default ([`lamp_default`]): the owner's choice in the app
 /// ([`LampSide::app`]), else the robot's, else the build's ([`lamp_engines`]' first), else
@@ -542,7 +542,7 @@ pub fn lamp_default(side: &LampSide) -> Option<EngineKind> {
 }
 
 /// Whether the lamp may offer `engine` as one of its own (#6492): any
-/// engine Harness starts with a task, by its name. An engine lamp-tasks
+/// engine Harness starts with a task, by its name. An engine pai-tasks
 /// has no [`EngineKind`] for is one Harness launches with no first prompt
 /// (`FIRST_PROMPT_ARGS` null, `PROMPT_UNSUPPORTED`; see [`EngineKind`]), so
 /// no work can be handed to it and it is never offered. Devin Cloud works
@@ -661,7 +661,7 @@ pub fn lamp_target_to_default(targets: &Path, side: &LampSide) -> io::Result<Wri
         );
     }
     let mut current = read_targets(targets)?;
-    match current.get_mut(LAMP_TARGET) {
+    match current.get_mut(PAI_TARGET) {
         None => return said(false, "no lamp target: nothing to write"),
         Some(lamp) if lamp.engine == default => {
             return said(false, "the lamp's target is on its default engine already");
@@ -714,7 +714,7 @@ pub fn read_engine_default(file: &Path) -> Option<EngineKind> {
     engine_named(value.get("engine")?.as_str()?)
 }
 
-/// The engine Harness names `name` (#6492): any lamp-tasks hands work to
+/// The engine Harness names `name` (#6492): any pai-tasks hands work to
 /// (`hermes`, `openclaw`, `claude`, `codex`, …), as Harness spells it. None
 /// for a name Harness starts with no task ([`lamp_engine_offered`]).
 pub fn engine_named(name: &str) -> Option<EngineKind> {
@@ -811,7 +811,7 @@ pub fn read_remote_default(file: &Path) -> Option<crate::engine::RemoteDefault> 
         return None;
     }
     let computer = value.get("computer")?.as_str()?.trim();
-    if computer.is_empty() || computer.len() > MOST_REMOTE_ALIAS_BYTES || computer == LAMP_TARGET {
+    if computer.is_empty() || computer.len() > MOST_REMOTE_ALIAS_BYTES || computer == PAI_TARGET {
         return None;
     }
     Some(crate::engine::RemoteDefault {
@@ -923,7 +923,7 @@ const SPOKEN_PANE_WAIT: Duration = Duration::from_secs(5);
 const PANE_RETRY: Duration = Duration::from_secs(2);
 
 /// Whether a spoken task's launch into the lamp's pane, answered `busy`
-/// (the pane not free within [`SPOKEN_PANE_WAIT`], lamp-tasks' stop, or no
+/// (the pane not free within [`SPOKEN_PANE_WAIT`], pai-tasks' stop, or no
 /// fresh pane, which the one-session thread opens or rotates), is put back
 /// in the queue rather than failed: nothing was typed. A spoken task is
 /// never refused for a full queue. One already queued for the pane's whole
@@ -988,7 +988,7 @@ pub(crate) enum PlaceWait {
 }
 
 /// Whether the next launch waits for OpenClaw's Gateway (#8105, the first
-/// builder's (b)): with `LAMP_HERMES_GATEWAY` on (lamp-update
+/// builder's (b)): with `PAI_HERMES_GATEWAY` on (lamp-update
 /// asking, [`crate::gateway::update_asking`]) a launch on OpenClaw while
 /// its Gateway doesn't answer is held in the queue, marking it wanted so
 /// lamp-update starts it, at most `cap`, then given up; the store's loop
@@ -1110,7 +1110,7 @@ fn engine_default_unsaved() -> EngineError {
 /// its name: on `lampos`'s `PATH`, as Harness finds them
 /// (`pai_update::hermes_install::WRAPPER`, `/usr/local/bin/hermes`;
 /// `pai_update::openclaw_install::WRAPPER`, `/usr/local/bin/openclaw`).
-pub const LAMP_ENGINES_BIN: &str = "/usr/local/bin";
+pub const PAI_ENGINES_BIN: &str = "/usr/local/bin";
 
 /// The first of the lamp's engines in [`lamp_order`] (switched on, the
 /// app's choice first, OpenClaw left out while the Harness here
@@ -1147,9 +1147,9 @@ fn installed_here(side: &LampSide, engine: EngineKind) -> bool {
 /// carries (`pai_update::hermes_install::WRAPPER_TEXT`,
 /// `pai_update::openclaw_install::WRAPPER_TEXT`, #6506), in its first
 /// lines.
-pub const LAMP_WRAPPER_MARK: &str = "Written by lamp-update.";
+pub const PAI_WRAPPER_MARK: &str = "Written by lamp-update.";
 
-/// Whether `program` is a wrapper lamp-update wrote: [`LAMP_WRAPPER_MARK`]
+/// Whether `program` is a wrapper lamp-update wrote: [`PAI_WRAPPER_MARK`]
 /// in its first 512 bytes (#6506). An engine's own program, or any other
 /// file put there by hand, is not.
 fn lamp_update_wrote(program: &Path) -> bool {
@@ -1157,8 +1157,8 @@ fn lamp_update_wrote(program: &Path) -> bool {
     fs::File::open(program)
         .and_then(|file| file.take(512).read_to_end(&mut head))
         .is_ok_and(|_| {
-            head.windows(LAMP_WRAPPER_MARK.len())
-                .any(|window| window == LAMP_WRAPPER_MARK.as_bytes())
+            head.windows(PAI_WRAPPER_MARK.len())
+                .any(|window| window == PAI_WRAPPER_MARK.as_bytes())
         })
 }
 
@@ -1183,28 +1183,28 @@ pub fn lamp_side(home: Option<PathBuf>) -> Option<LampSide> {
 pub const MACHINES_EVERY_LOOKS: u32 = 5;
 /// The folder each written target names on the person's computer: today's
 /// on lamp-4ace (`docs/tasks.md`). Harness makes it on the first hand-over
-/// to each computer, asked as `--new lamp-tasks` ([`HarnessSwitches::apply`],
+/// to each computer, asked as `--new pai-tasks` ([`HarnessSwitches::apply`],
 /// #5541); one Harness still refuses for it is said with `serve
 /// --folder-missing` (#2840).
-pub const MACHINES_PROJECT: &str = "~/harnesses/lamp-tasks";
+pub const MACHINES_PROJECT: &str = "~/harnesses/pai-tasks";
 /// #5978: the alias of the lamp's own machine as a
 /// target, with Hermes, and the folder it works in there. Never a
 /// computer's alias: a computer whose name makes `lamp` is `lamp-2`.
-pub const LAMP_TARGET: &str = "lamp";
+pub const PAI_TARGET: &str = "lamp";
 /// Hermes' own settings, `HERMES_HOME`, as Harness finds its sessions by
 /// it too (openharness `config/env.ts`, `engines/hermes/home.ts`): outside
-/// `lampos`'s home, apart from Harness's sign-in and lamp-cloud's
+/// `lampos`'s home, apart from Harness's sign-in and pai-cloud's
 /// credentials.
-pub const HERMES_HOME: &str = "/var/lib/lampos-hermes/.hermes";
+pub const HERMES_HOME: &str = "/var/lib/pai-hermes/.hermes";
 /// The lamp's own work folder, under `lampos`'s (Harness's) home, beside
 /// the computers' [`MACHINES_PROJECT`].
-pub const LAMP_PROJECT: &str = "~/harnesses/lamp-tasks/lamp";
-/// lamp-cloud's loopback forwarder for Hermes' DeepSeek
+pub const PAI_PROJECT: &str = "~/harnesses/pai-tasks/lamp";
+/// pai-cloud's loopback forwarder for Hermes' DeepSeek
 /// (`pai_cloud::hermes_llm::PORT`), OpenClaw's too (#6226).
 pub const HERMES_FORWARDER_PORT: u16 = 7741;
 /// OpenClaw's own state, `OPENCLAW_STATE_DIR` (#6226), as Harness finds its
 /// sessions by it too: lamp-update's install, outside `lampos`'s home.
-pub const OPENCLAW_STATE_DIR: &str = "/var/lib/lampos-openclaw/state";
+pub const OPENCLAW_STATE_DIR: &str = "/var/lib/pai-openclaw/state";
 
 /// How often `serve --set-up-later` looks at the targets and the sign-in.
 pub const SET_UP_LOOK_EVERY: Duration = Duration::from_secs(60);
@@ -1962,7 +1962,7 @@ fn close_line(job: &CloseJob, result: &Result<Closed, String>, uncounted: bool) 
 }
 
 /// The one unit that may use the app's route (#5379).
-pub const APP_CALLER_UNIT: &str = "lamp-cloud.service";
+pub const APP_CALLER_UNIT: &str = "pai-cloud.service";
 
 /// Whether a caller the kernel named may use the app's route (#5379):
 /// only [`APP_CALLER_UNIT`] run as `own_uid`, the part's own user. The
@@ -1975,7 +1975,7 @@ pub fn app_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
 }
 
 /// The units that may read the lamp's default engine on the app's socket
-/// besides lamp-cloud (#8105): lamp-update, which keeps OpenClaw's gateway
+/// besides pai-cloud (#8105): lamp-update, which keeps OpenClaw's gateway
 /// to the lamp's agent, and its install one-shot (lamp-update-harness),
 /// whose OpenClaw cutover asks the same before it swaps the package tree
 /// under a running gateway.
@@ -2065,7 +2065,7 @@ struct Report {
     /// With `serve --set-up-later`: what was last found.
     set_up: Option<SetUp>,
     /// The tasks watched now, for their steps ([`crate::steps::wanted`]:
-    /// lamp-peek in monitor mode).
+    /// pai-peek in monitor mode).
     watched: Vec<Watched>,
     /// Their prompts as handed over, by task number, for each one's step 0
     /// (#9211); empty while steps are not read.
@@ -2710,7 +2710,7 @@ fn owner<C: Clock>(
             }
             found.here = engine
                 .targets()
-                .get(LAMP_TARGET)
+                .get(PAI_TARGET)
                 .is_some_and(|target| this_computer(&target.machine_id));
             // The machines a named hand-over to the lamp looks among (#5978).
             if let Some(side) = later.lamp.as_ref()
@@ -3808,7 +3808,7 @@ fn owner<C: Clock>(
             let number = status.as_ref().map_or(1, |(number, _)| number + 1);
             status = Some((number, Arc::new(fresh)));
         }
-        // For the steps' reader, while lamp-peek is in monitor mode
+        // For the steps' reader, while pai-peek is in monitor mode
         // (one `lstat` a pass) (#9211): else
         // nothing is read. Their prompts too.
         let watched = if crate::steps::wanted() {
@@ -4156,7 +4156,7 @@ fn app_sign_in_operation(
 /// --targets-from-machines`): one for each machine but the lamp itself, at
 /// most 8, newest first as Harness lists them (the lamp itself is kept only
 /// through [`write_targets_from_machines`]'s `chosen`, #5978). The first is `office`, the
-/// alias the voice asks for unless told another (`LAMP_TASKS_TARGET`); each
+/// alias the voice asks for unless told another (`PAI_TASKS_TARGET`); each
 /// other is its Harness name made into an alias (`MacBook Air` is
 /// `macbook-air`), or `computer` with none, and `-2`, `-3` … where two
 /// would be the same. Each names [`MACHINES_PROJECT`] and `engine`.
@@ -4195,7 +4195,7 @@ fn label_of(label: &str) -> Option<String> {
 /// [`crate::readiness::Known::chosen`]). Empty without it. The lamp's own
 /// machine (`current`) is a target only where `chosen` gives it an
 /// engine, the lamp's default ([`lamp_order`]; #5978, #6226; any engine Harness reports there,
-/// #6492), never a cloud one: [`LAMP_TARGET`] in [`LAMP_PROJECT`],
+/// #6492), never a cloud one: [`PAI_TARGET`] in [`PAI_PROJECT`],
 /// with no name, and then at most 7 computers, so the file keeps its 8.
 fn from_machines(
     machines: &[AccountMachine],
@@ -4225,7 +4225,7 @@ fn from_machines(
         };
         let mut alias = base.clone();
         let mut next = 2;
-        while targets.contains_key(&alias) || (lamp.is_some() && alias == LAMP_TARGET) {
+        while targets.contains_key(&alias) || (lamp.is_some() && alias == PAI_TARGET) {
             alias = format!("{base}-{next}");
             next += 1;
         }
@@ -4243,10 +4243,10 @@ fn from_machines(
     }
     if let Some((lamp, engine)) = lamp {
         targets.insert(
-            LAMP_TARGET.to_owned(),
+            PAI_TARGET.to_owned(),
             Target {
                 machine_id: lamp.machine_id.clone(),
-                project: LAMP_PROJECT.into(),
+                project: PAI_PROJECT.into(),
                 engine,
             },
         );
@@ -4254,7 +4254,7 @@ fn from_machines(
     (targets, names)
 }
 
-/// The lamp's own work folder, [`LAMP_PROJECT`] under `home`, `lampos`'s
+/// The lamp's own work folder, [`PAI_PROJECT`] under `home`, `lampos`'s
 /// (#5978): made here when it is not there, 0700, since Harness makes
 /// only a `~/harnesses/<name>` folder. A failure is said; the hand-over
 /// then says the folder is missing. The lamp's guidance for its `engine`,
@@ -4308,21 +4308,21 @@ fn make_lamp_folder_with(home: &Path, engine: EngineKind, search_token: &Path, s
     }
 }
 
-/// The lamp's own work folder, [`LAMP_PROJECT`] under `home`.
+/// The lamp's own work folder, [`PAI_PROJECT`] under `home`.
 fn lamp_folder(home: &Path) -> PathBuf {
-    home.join(LAMP_PROJECT.trim_start_matches("~/"))
+    home.join(PAI_PROJECT.trim_start_matches("~/"))
 }
 
 /// #6226: OpenClaw's settings written at the
 /// part's start ([`crate::openclaw_config::write`]) under `state_dir`, for
-/// lamp-cloud's forwarder, with the lamp's work folder under `home` its
+/// pai-cloud's forwarder, with the lamp's work folder under `home` its
 /// workspace, the lamp's skills when `skills`, and V1's tool grants
 /// (#7245). Run as `lampos`, OpenClaw's own
 /// user, at every start (on a thread of its own: it waits for OpenClaw's
 /// gateway to check the text, minutes at most, #7268), so an existing
 /// lamp's file is brought up to date on its next start or update. One
 /// journal line, and one per wait; no token is in the file. `web_search`
-/// through lamp-cloud only while its search token (`search_token`) is
+/// through pai-cloud only while its search token (`search_token`) is
 /// there and not empty and the SearXNG plugin's folder (`searxng_dir`,
 /// `pai_update::openclaw_install::SEARXNG_DIR`, put in by an install
 /// with it) is there; without either the line says which.
@@ -4357,8 +4357,8 @@ pub fn set_up_openclaw(
     }
 }
 
-/// Why OpenClaw's `web_search` through lamp-cloud is off, as the start's
-/// line ends, or `None` when it is on: both lamp-cloud's search token and
+/// Why OpenClaw's `web_search` through pai-cloud is off, as the start's
+/// line ends, or `None` when it is on: both pai-cloud's search token and
 /// the SearXNG plugin's folder there, so `plugins.load.paths` never names
 /// a folder an install left out.
 fn openclaw_search_off(search_token: &Path, searxng_dir: &Path) -> Option<&'static str> {
@@ -4372,16 +4372,16 @@ fn openclaw_search_off(search_token: &Path, searxng_dir: &Path) -> Option<&'stat
 }
 
 /// How long, after the agents' settings are written at the part's start
-/// without lamp-cloud's search token, lamp-tasks looks for it to write them
-/// again with web search ([`write_settings`]): lamp-cloud makes it as its
-/// forwarder starts, and lamp-tasks may start first (no unit order between
+/// without pai-cloud's search token, pai-tasks looks for it to write them
+/// again with web search ([`write_settings`]): pai-cloud makes it as its
+/// forwarder starts, and pai-tasks may start first (no unit order between
 /// them; a round restarts the parts one by one).
 pub const SEARCH_TOKEN_WAIT: Duration = Duration::from_secs(120);
 /// How often that wait looks.
 pub const SEARCH_TOKEN_LOOK: Duration = Duration::from_secs(2);
-/// How often, past that wait, lamp-tasks still looks for lamp-cloud's
+/// How often, past that wait, pai-tasks still looks for pai-cloud's
 /// forwarder token while Hermes' settings are unwritten for want of it
-/// ([`write_settings`], #9083): after a factory reset lamp-cloud may come up
+/// ([`write_settings`], #9083): after a factory reset pai-cloud may come up
 /// later than the wait, and Hermes has no provider until they are written.
 pub const FORWARDER_TOKEN_LOOK: Duration = Duration::from_secs(30);
 
@@ -4406,17 +4406,17 @@ pub fn wait_for_search_token(search_token: &Path, wait: Duration, every: Duratio
 }
 
 /// The agents' settings written by `write` at once, with or without
-/// lamp-cloud's search token, so nothing else in them waits for it; with
+/// pai-cloud's search token, so nothing else in them waits for it; with
 /// none there yet, written once more if it comes within `wait` (looked at
-/// every `every`), then with web search. With `owed`, lamp-cloud's forwarder
+/// every `every`), then with web search. With `owed`, pai-cloud's forwarder
 /// token Hermes' settings need, not there at the last write (still missing,
 /// or come during the wait with no search token after it: Seventh's P2 on
 /// #9089): looked for every `late` for as long as it takes and written once
 /// more as it comes, then,
 /// its search token not there yet, once more if it comes within `wait`
 /// (#9083: after a factory reset,
-/// lamp-cloud's forwarder may start past `wait`, and Hermes would have no
-/// provider until lamp-tasks restarted). How many writes ran.
+/// pai-cloud's forwarder may start past `wait`, and Hermes would have no
+/// provider until pai-tasks restarted). How many writes ran.
 pub fn write_settings(
     search_token: &Path,
     owed: Option<&Path>,
@@ -4437,7 +4437,7 @@ pub fn write_settings(
         writes += 1;
     }
     // ponytail: one file looked at every `late` until it comes, forever on a
-    // lamp whose lamp-cloud never makes it; a stat a look.
+    // lamp whose pai-cloud never makes it; a stat a look.
     if let Some(owed) = owed
         && !owed_in
     {
@@ -4459,7 +4459,7 @@ pub fn write_settings(
 
 /// #5978: Hermes' settings written at the part's
 /// start ([`crate::hermes_config::write`]) under `hermes_home`, for
-/// lamp-cloud's forwarder, with its local token read from `token_path` and
+/// pai-cloud's forwarder, with its local token read from `token_path` and
 /// its search-only token from `search_token_path` (web search through the
 /// lamp first; none yet, Hermes's keyless pool alone, said in the line).
 /// Run as `lampos`, Hermes' own user (`hermes_config`). One journal line, never the token: a missing token skips it.
@@ -4870,7 +4870,7 @@ fn lamp_here_written(
         // Not installed here: a target written so before goes; any other is
         // left for the machines to write once signed in.
         None if targets
-            .get(LAMP_TARGET)
+            .get(PAI_TARGET)
             .is_some_and(|target| this_computer(&target.machine_id)) =>
         {
             BTreeMap::new()
@@ -5746,11 +5746,11 @@ fn lamp_target_of(config: &Config) -> Box<dyn Fn() -> Option<Target> + Send + Sy
             Box::new(move || {
                 read_targets(&file)
                     .ok()
-                    .and_then(|mut targets| targets.remove(LAMP_TARGET))
+                    .and_then(|mut targets| targets.remove(PAI_TARGET))
             })
         }
         None => {
-            let lamp = config.targets.get(LAMP_TARGET).cloned();
+            let lamp = config.targets.get(PAI_TARGET).cloned();
             Box::new(move || lamp.clone())
         }
     }
@@ -5784,7 +5784,7 @@ fn default_engine_of(
 /// What a skill's run with no Harness account reads at its start (#6685
 /// PR 3), put in `slot`: the lamp's default agent ([`lamp_default`], else
 /// the build's first switched on, [`lamp_order`], else the lamp target's
-/// own engine), lamp-tasks' `home`, and Harness's sign-in as the part's
+/// own engine), pai-tasks' `home`, and Harness's sign-in as the part's
 /// looks last read it. With no Harness program (`absent`), the runs an
 /// earlier start left are swept first, on a thread of its own (no Harness
 /// to close a session with: folders and token files, each run's token
@@ -5860,7 +5860,7 @@ fn direct_start_one(config: &Config, stop: Arc<AtomicBool>, engine: EngineKind) 
         return false;
     };
     let mut direct = crate::direct::Direct::new(session, stop);
-    let stuck = std::env::var(crate::direct::STUCK_SWITCH).ok();
+    let stuck = pai_env::var(crate::direct::STUCK_SWITCH).ok();
     if let Some(after) = crate::direct::stuck_after_of(stuck.as_deref()) {
         eprintln!(
             "tasks: direct: a quiet {name} run is checked for stuck after {} s ({}), a running tool after {} s",
@@ -5926,7 +5926,7 @@ pub fn serve<C: Clock>(
         Arc::new(one.with_kept_session(config.dir.join(crate::one_session::TOKEN_FILE)))
     });
     if one_session.is_some() && std::env::var_os("HOME").is_none() {
-        eprintln!("tasks: one session: not opened: lamp-tasks has no HOME for its folder");
+        eprintln!("tasks: one session: not opened: pai-tasks has no HOME for its folder");
     }
     if let (Some(one), Some(home)) = (one_session.as_ref(), std::env::var_os("HOME")) {
         let _ = crate::one_session::LAMP.set(one.clone());
@@ -6005,7 +6005,7 @@ pub fn serve<C: Clock>(
         None => eprintln!("tasks: a skill's tasks stay off: no HOME"),
     }
     // A skill run's one way to the model (#6306): its namespace has only
-    // `lo`, and its relay pipes to this socket, piped on to lamp-cloud's
+    // `lo`, and its relay pipes to this socket, piped on to pai-cloud's
     // forwarder. One not bound leaves a
     // run's namespace script failing closed, the rest as it is.
     match crate::net_bridge::Bridge::lamp().start(stop.clone()) {
@@ -6048,18 +6048,18 @@ pub fn serve<C: Clock>(
             .is_some_and(|side| side.order.contains(&engine))
     };
     let (hermes_on, openclaw_on) = (lamp_has(EngineKind::Hermes), lamp_has(EngineKind::Openclaw));
-    // Only with LAMP_SKILL_DEFAULT_AGENT on (Thirteen's P3 on #6829): off, a
+    // Only with PAI_SKILL_DEFAULT_AGENT on (Thirteen's P3 on #6829): off, a
     // lamp with no Harness program (#6849 starts the part there) neither
     // sweeps leftover runs nor reads Harness as absent; nothing changes.
     if crate::skill_task::on(
-        std::env::var(crate::skill_task::DEFAULT_AGENT_SWITCH)
+        pai_env::var(crate::skill_task::DEFAULT_AGENT_SWITCH)
             .ok()
             .as_deref(),
     ) && let Some(home) = std::env::var_os("HOME").map(PathBuf::from)
     {
         set_no_harness(&no_harness, &config, lamp_side.clone(), absent, home);
     }
-    // The agents' settings, beside the start, written at once: lamp-cloud
+    // The agents' settings, beside the start, written at once: pai-cloud
     // makes the search token as its forwarder starts, and the parts start
     // in no set order (a round restarts them one by one), so without it
     // they are written again if it comes within `SEARCH_TOKEN_WAIT`
@@ -6071,7 +6071,7 @@ pub fn serve<C: Clock>(
     let own_settings = openclaw_on && pai_agent_gateway::openclaw::sim_token().is_none();
     let openclaw = lamp_side.as_ref().filter(|_| own_settings).map(|side| {
         let skills = crate::openclaw_config::skills_on(
-            std::env::var(crate::openclaw_config::SKILLS_SWITCH)
+            pai_env::var(crate::openclaw_config::SKILLS_SWITCH)
                 .ok()
                 .as_deref(),
         );
@@ -6110,7 +6110,7 @@ pub fn serve<C: Clock>(
     }
     let served = serve_with_port(config, clock, stop, skill_port, move |session| {
         // The update hold (#5229): held, or lifted on a lamp following the
-        // lamp-voice feed, the canary (#6300), decided once for every
+        // pai-voice feed, the canary (#6300), decided once for every
         // writer below.
         let hold =
             pai_msgs::harness_hold::harness_hold(crate::hold::lamp_update_exec_start().as_deref());
@@ -6163,7 +6163,7 @@ pub fn serve<C: Clock>(
                 }
                 if hold == pai_msgs::harness_hold::HarnessHold::Lifted {
                     eprintln!(
-                        "tasks: Harness's own updates not held: this lamp follows the lamp-voice feed, the canary for Harness's releases (#6300)"
+                        "tasks: Harness's own updates not held: this lamp follows the pai-voice feed, the canary for Harness's releases (#6300)"
                     );
                 }
                 // The health line after each start, held or lifted.
@@ -6189,7 +6189,7 @@ pub fn serve<C: Clock>(
         }
         cli.session_machines = lamp_side.as_ref().map(|side| side.machines.clone());
         // An OpenClaw launch waits for the Gateway lamp-update keeps
-        // running (#6226); lamp-tasks never starts or stops it.
+        // running (#6226); pai-tasks never starts or stops it.
         cli.openclaw_gateway = openclaw_on;
         // The runs an earlier start left are swept first (#6691), on a
         // thread of its own; the slot is filled once that is done.
@@ -6252,7 +6252,7 @@ pub fn serve<C: Clock>(
         Ok(Production::Cli(Box::new(cli)).routed())
     });
     // A skill's run Harness's daemon holds is ended (its token revoked, its
-    // session closed) before lamp-tasks exits (Thirteen's P2 on #6684);
+    // session closed) before pai-tasks exits (Thirteen's P2 on #6684);
     // bounded by `skill_task::STOP_WAIT`.
     if let Some(skill_served) = skill_served {
         // Served may have returned before the stop was set (an error at
@@ -6424,13 +6424,13 @@ fn serve_with_port<C: Clock, A: Adapter>(
     };
     let mut status_published = 0u64;
     // An OpenClaw task's own steps (#7267), on a thread of their own, never
-    // on this accept loop: read while lamp-peek is in monitor mode
+    // on this accept loop: read while pai-peek is in monitor mode
     // (#9211); else nothing is read and a work
     // record's step stays empty, its tools from `harness show` alone. While
     // read, each tool call's number and name also go to its task's work
     // record (#7930).
     let reader = crate::steps::Steps::new(crate::steps::roots(
-        std::env::var(crate::steps::STATE_SETTING).ok().as_deref(),
+        pai_env::var(crate::steps::STATE_SETTING).ok().as_deref(),
     ));
     // `tasks/step` is declared at its first step, so a lamp whose steps are
     // never read outside monitor mode.
@@ -6459,7 +6459,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 crate::works::with(|board| board.step(task, n, tool, at));
             };
             // The bus gets the step with no words; its words go
-            // only to lamp-peek's words socket, while it is in monitor mode (#9211).
+            // only to pai-peek's words socket, while it is in monitor mode (#9211).
             crate::steps::deliver(
                 step,
                 &mut record,
@@ -6498,7 +6498,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 if crate::gateway::panes_due(panes_last) {
                     panes_last = Some(Instant::now());
                     if let Some(lamp) = lamp_panes() {
-                        // lamp-tasks' own kept pane is not a person's: idle,
+                        // pai-tasks' own kept pane is not a person's: idle,
                         // it keeps no Gateway in use.
                         let own = crate::one_session::LAMP
                             .get()
@@ -6586,7 +6586,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
     let daemon_retry_after = config.daemon_retry_after;
     let set_up_later = config.set_up_later.clone();
     let report = current.clone();
-    // In the state folder beside the store's (`/var/lib/lampos-tasks`).
+    // In the state folder beside the store's (`/var/lib/pai-tasks`).
     let sign_in_ids = config
         .dir
         .parent()
@@ -6681,7 +6681,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 match listener.accept() {
                     Ok((stream, _)) => {
                         let call = request_call(&actions_done, route, &stream);
-                        // The app's route is lamp-cloud's only (#5379): any
+                        // The app's route is pai-cloud's only (#5379): any
                         // other caller is closed with no answer.
                         // lamp-update may read the lamp's default engine
                         // there, and nothing else (#8105).
@@ -7039,7 +7039,7 @@ mod tests {
     fn no_steps_read_outside_monitor_mode() {
         assert!(
             !pai_ipc::monitor::on(),
-            "a test machine has no lamp-peek in monitor mode"
+            "a test machine has no pai-peek in monitor mode"
         );
         assert!(!crate::steps::wanted());
     }
@@ -7291,7 +7291,7 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     /// #8105: lamp-update, root in its own unit, may read the lamp's
-    /// default engine on the app's socket and nothing else; lamp-cloud is
+    /// default engine on the app's socket and nothing else; pai-cloud is
     /// not taken for it, nor root in another unit, nor lamp-update as
     /// another user.
     #[test]
@@ -7310,7 +7310,7 @@ mod tests {
             990
         ))));
         assert!(!update_caller_may(Some(&caller(
-            Some("lamp-cloud.service"),
+            Some("pai-cloud.service"),
             0
         ))));
         assert!(!update_caller_may(Some(&caller(Some("ssh.service"), 0))));
@@ -7358,7 +7358,7 @@ mod tests {
         ))));
     }
 
-    /// #5379: only lamp-cloud's unit, run as the part's own user, may use
+    /// #5379: only pai-cloud's unit, run as the part's own user, may use
     /// the app's route; another unit, another user, a caller whose unit
     /// can't be read and one the kernel did not name are refused, and the
     /// journal names only the pid, uid and unit.
@@ -7375,20 +7375,20 @@ mod tests {
                 own,
             )
         };
-        assert!(may(Some("lamp-cloud.service"), 990));
-        assert!(!may(Some("lamp-skills.service"), 990));
-        assert!(!may(Some("lamp-voice.service"), 990));
-        assert!(!may(Some("lamp-cloud.service"), 1000), "another user");
-        assert!(!may(Some("lamp-cloud.service"), 0), "not even root");
+        assert!(may(Some("pai-cloud.service"), 990));
+        assert!(!may(Some("pai-skills.service"), 990));
+        assert!(!may(Some("pai-voice.service"), 990));
+        assert!(!may(Some("pai-cloud.service"), 1000), "another user");
+        assert!(!may(Some("pai-cloud.service"), 0), "not even root");
         assert!(!may(None, 990), "a unit that can't be read");
         assert!(!app_caller_may(None, own), "no caller named");
         assert_eq!(
             refused_caller(Some(&Caller {
                 pid: 42,
                 uid: 990,
-                unit: Some("lamp-skills.service".into()),
+                unit: Some("pai-skills.service".into()),
             })),
-            "pid 42 (uid 990, unit lamp-skills.service)"
+            "pid 42 (uid 990, unit pai-skills.service)"
         );
         assert_eq!(
             refused_caller(Some(&Caller {
@@ -8131,7 +8131,7 @@ mod tests {
         let chosen = BTreeMap::from([(lamp.clone(), EngineKind::Claude)]);
         let (targets, _) = from_machines(&listed, EngineKind::Claude, &chosen);
         assert_eq!(targets["lamp"].engine, EngineKind::Claude);
-        assert_eq!(targets["lamp"].project, LAMP_PROJECT);
+        assert_eq!(targets["lamp"].project, PAI_PROJECT);
         assert_eq!(targets["lamp"].machine_id, lamp);
         let chosen = BTreeMap::from([(lamp.clone(), EngineKind::Hermes)]);
         let (targets, names) = from_machines(&listed, EngineKind::Claude, &chosen);
@@ -8143,7 +8143,7 @@ mod tests {
             targets["lamp"],
             Target {
                 machine_id: lamp.clone(),
-                project: LAMP_PROJECT.into(),
+                project: PAI_PROJECT.into(),
                 engine: EngineKind::Hermes,
             }
         );
@@ -8170,7 +8170,7 @@ mod tests {
         );
     }
 
-    /// OpenClaw searches through lamp-cloud only with both the search
+    /// OpenClaw searches through pai-cloud only with both the search
     /// token and the SearXNG plugin's folder there.
     #[test]
     fn openclaw_search_needs_the_token_and_the_plugin() {
@@ -8195,8 +8195,8 @@ mod tests {
 
     /// The settings are written at once without a search token, not after
     /// the wait; a token made a moment after the start (no unit order
-    /// between lamp-cloud and lamp-tasks) gets them written once more, so
-    /// Hermes searches through the lamp first without lamp-tasks started
+    /// between pai-cloud and pai-tasks) gets them written once more, so
+    /// Hermes searches through the lamp first without pai-tasks started
     /// again; with one there at the start, one write.
     #[test]
     fn the_settings_are_written_at_once_and_again_when_the_token_comes() {
@@ -8247,9 +8247,9 @@ mod tests {
         );
     }
 
-    /// #9083: a factory reset, then setup: lamp-tasks starts with Hermes'
-    /// settings cut to the install's keys and neither of lamp-cloud's tokens,
-    /// and lamp-cloud's forwarder comes up past the search token's wait. The
+    /// #9083: a factory reset, then setup: pai-tasks starts with Hermes'
+    /// settings cut to the install's keys and neither of pai-cloud's tokens,
+    /// and pai-cloud's forwarder comes up past the search token's wait. The
     /// settings are still written as its token comes, provider and web search
     /// in, with no restart; a token there all along writes nothing more.
     #[test]
@@ -8277,7 +8277,7 @@ mod tests {
             );
             (writes, said)
         });
-        // lamp-cloud past the wait: its forwarder token, then its search
+        // pai-cloud past the wait: its forwarder token, then its search
         // token a little later (inside the wait that follows).
         std::thread::sleep(Duration::from_millis(500));
         fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
@@ -8351,7 +8351,7 @@ mod tests {
         assert!(config.contains("provider: \"custom:lamp\""), "{config}");
     }
 
-    /// lamp-cloud's search token made a moment after lamp-tasks' start: the
+    /// pai-cloud's search token made a moment after pai-tasks' start: the
     /// wait sees it, so Hermes searches through the lamp first; with none,
     /// the wait ends at its bound.
     #[test]
@@ -8386,7 +8386,7 @@ mod tests {
     }
 
     /// #5978: Hermes' settings at the part's start: skipped with one line
-    /// while lamp-cloud has no token, written for the forwarder once it has,
+    /// while pai-cloud has no token, written for the forwarder once it has,
     /// Harness's hooks kept, and the token never in the line.
     #[test]
     fn hermes_settings_are_written_at_start_only_with_a_token() {
@@ -8421,7 +8421,7 @@ mod tests {
         );
         assert!(config.contains("127.0.0.1:7741/v1/deepseek"), "{config}");
         assert!(
-            config.contains("skills:\n  external_dirs:\n  - \"/var/lib/lampOS/skills\"\n"),
+            config.contains("skills:\n  external_dirs:\n  - \"/var/lib/pai/skills\"\n"),
             "{config}"
         );
         assert!(
@@ -8432,7 +8432,7 @@ mod tests {
         assert!(
             set_up_hermes(&hermes, &token, &search).contains("config unchanged, env unchanged")
         );
-        // lamp-cloud's search token later: search through the lamp first,
+        // pai-cloud's search token later: search through the lamp first,
         // on the same start's write, and never the token in the line.
         let found = "fedcba9876543210".repeat(4);
         fs::write(&search, format!("{found}\n")).unwrap();
@@ -8460,7 +8460,7 @@ mod tests {
     fn the_lamp_folder_gets_the_guidance_once_and_again_when_changed() {
         let home = tempfile::tempdir().unwrap();
         make_lamp_folder(home.path(), EngineKind::Hermes);
-        let folder = home.path().join("harnesses/lamp-tasks/lamp");
+        let folder = home.path().join("harnesses/pai-tasks/lamp");
         let guidance = folder.join(crate::hermes_config::GUIDANCE_FILE);
         let written = fs::read_to_string(&guidance).unwrap();
         assert_eq!(written, crate::hermes_config::guidance());
@@ -8482,7 +8482,7 @@ mod tests {
     }
 
     /// OpenClaw's guidance says to search with `web_search` only while its
-    /// search is on: lamp-cloud's search token there and not empty, and the
+    /// search is on: pai-cloud's search token there and not empty, and the
     /// SearXNG plugin's folder there; with either missing, no web tool.
     #[test]
     fn openclaws_guidance_names_web_search_only_with_the_token_and_the_plugin() {
@@ -8491,7 +8491,7 @@ mod tests {
         let plugin = home.path().join("searxng-plugin");
         let guidance = home
             .path()
-            .join("harnesses/lamp-tasks/lamp")
+            .join("harnesses/pai-tasks/lamp")
             .join(crate::hermes_config::GUIDANCE_FILE);
         let written = |token: &Path, plugin: &Path| {
             make_lamp_folder_with(home.path(), EngineKind::Openclaw, token, plugin);
@@ -8518,7 +8518,7 @@ mod tests {
     fn the_lamps_engines_are_hermes_first() {
         use EngineKind::{Hermes, Openclaw};
         assert_eq!(lamp_engines(), [Hermes, Openclaw]);
-        let home = || Some(PathBuf::from("/var/lib/lampos-tasks"));
+        let home = || Some(PathBuf::from("/var/lib/pai-tasks"));
         assert!(lamp_side(None).is_none());
         assert_eq!(lamp_side(home()).unwrap().order, [Hermes, Openclaw]);
         assert_eq!(LampSide::new(PathBuf::new()).order, [Hermes, Openclaw]);
@@ -8539,7 +8539,7 @@ mod tests {
     }
 
     /// #7133 (lamp-c0a4, after a reboot): Harness not answering its
-    /// version at lamp-tasks' start never takes OpenClaw away; a version
+    /// version at pai-tasks' start never takes OpenClaw away; a version
     /// read later that runs it keeps it, read again with the waits given.
     #[test]
     fn a_version_not_read_at_the_start_keeps_openclaw_and_is_read_again() {
@@ -8810,7 +8810,7 @@ mod tests {
         // lamp-update's wrapper for it: offered.
         place(
             "claude",
-            &format!("#!/bin/sh\n# lampOS: Claude on the lamp. {LAMP_WRAPPER_MARK}\nexec true\n"),
+            &format!("#!/bin/sh\n# lampOS: Claude on the lamp. {PAI_WRAPPER_MARK}\nexec true\n"),
         );
         assert_eq!(lamp_order(&side), [Hermes, Claude]);
         assert!(app_engine_default_operation(&claude, Some(&side), &file).is_ok());
@@ -8847,9 +8847,7 @@ mod tests {
         let place = |name: &str| {
             fs::write(
                 bin.join(name),
-                format!(
-                    "#!/bin/sh\n# lampOS: {name} on the lamp. {LAMP_WRAPPER_MARK}\nexec true\n"
-                ),
+                format!("#!/bin/sh\n# lampOS: {name} on the lamp. {PAI_WRAPPER_MARK}\nexec true\n"),
             )
             .unwrap();
             runs(name);
@@ -9049,7 +9047,7 @@ mod tests {
             targets["lamp"],
             Target {
                 machine_id: lamp,
-                project: LAMP_PROJECT.into(),
+                project: PAI_PROJECT.into(),
                 engine: EngineKind::Openclaw,
             }
         );
@@ -9160,11 +9158,11 @@ mod tests {
         );
         assert_eq!(
             config["agents"]["defaults"]["workspace"],
-            home.join("harnesses/lamp-tasks/lamp").to_str().unwrap()
+            home.join("harnesses/pai-tasks/lamp").to_str().unwrap()
         );
         assert_eq!(
             config["skills"]["load"]["extraDirs"],
-            json!(["/var/lib/lampOS/skills"])
+            json!(["/var/lib/pai/skills"])
         );
         // #7245: V1's tool grants, on by default.
         // V1's `security: full, ask: off` as its exact `mode` (#7737's P1).
@@ -9177,12 +9175,12 @@ mod tests {
             config["tools"]["deny"],
             json!(["ask_user", "secrets", "suggest_task", "skill_workshop"])
         );
-        // lamp-cloud's search token there: `web_search` through it, the
+        // pai-cloud's search token there: `web_search` through it, the
         // token never in the file, only its variable.
         assert_eq!(config["tools"]["web"]["search"]["provider"], "searxng");
         let text = fs::read_to_string(state.join("openclaw.json")).unwrap();
         assert!(!text.contains("srch-secret-123"), "{text}");
-        assert!(text.contains("/v1/search/${LAMP_SEARCH_TOKEN}"), "{text}");
+        assert!(text.contains("/v1/search/${PAI_SEARCH_TOKEN}"), "{text}");
         assert_eq!(
             set_up_openclaw(&state, &home, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config unchanged"
@@ -9554,7 +9552,7 @@ mod tests {
     /// The Reviewer-lead's #5 on #7258 (#7246): a spoken task whose pane is
     /// busy with nothing holding it (the person typing into it, its last
     /// words untaken) is answered `busy` within its short wait on the
-    /// worker, or at once at lamp-tasks' stop, and the store puts it back
+    /// worker, or at once at pai-tasks' stop, and the store puts it back
     /// rather than failing it; a full queue, or a task queued for the whole
     /// wait, still fails.
     #[test]
@@ -9671,7 +9669,7 @@ mod tests {
             monotonic_ms,
         };
         let targets = BTreeMap::from([(
-            LAMP_TARGET.to_owned(),
+            PAI_TARGET.to_owned(),
             Target {
                 machine_id: PANE_MACHINE.into(),
                 project: "lamp".into(),
@@ -9696,7 +9694,7 @@ mod tests {
                 &Request::Prepare {
                     guard: guard(&engine, "prepare"),
                     text: "What's on my calendar?".into(),
-                    target: LAMP_TARGET.into(),
+                    target: PAI_TARGET.into(),
                     session: None,
                     no_news: false,
                     engine: None,
@@ -9799,7 +9797,7 @@ mod tests {
                     &Request::Prepare {
                         guard: guard(engine, "prepare"),
                         text: text.into(),
-                        target: LAMP_TARGET.into(),
+                        target: PAI_TARGET.into(),
                         session: None,
                         no_news,
                         engine: None,
@@ -9825,7 +9823,7 @@ mod tests {
         for no_news in [true, false] {
             let root = tempfile::tempdir().unwrap();
             let targets = BTreeMap::from([(
-                LAMP_TARGET.to_owned(),
+                PAI_TARGET.to_owned(),
                 Target {
                     machine_id: PANE_MACHINE.into(),
                     project: "lamp".into(),
@@ -10207,7 +10205,7 @@ mod tests {
             prompt: "p".into(),
             target: Target {
                 machine_id: "a".repeat(32),
-                project: "~/harnesses/lamp-tasks/lamp".into(),
+                project: "~/harnesses/pai-tasks/lamp".into(),
                 engine,
             },
             session: None,
@@ -10361,7 +10359,7 @@ mod tests {
     fn queued_many_for_the_lamp(root: &Path, count: usize) -> (Engine<Store>, Vec<u64>) {
         use crate::protocol::Guard;
         let targets = BTreeMap::from([(
-            LAMP_TARGET.to_owned(),
+            PAI_TARGET.to_owned(),
             Target {
                 machine_id: PANE_MACHINE.into(),
                 project: "lamp".into(),
@@ -10393,7 +10391,7 @@ mod tests {
                     &Request::Prepare {
                         guard: guard(&engine, "prepare"),
                         text,
-                        target: LAMP_TARGET.into(),
+                        target: PAI_TARGET.into(),
                         session: None,
                         no_news: false,
                         engine: None,

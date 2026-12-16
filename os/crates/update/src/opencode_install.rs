@@ -18,7 +18,7 @@
 //! (`/v1/deepseek/chat/completions`, OpenAI Chat Completions; no new
 //! route): its config ([`CONFIG_TEXT`]) has one provider, `lamp`, on
 //! `@ai-sdk/openai-compatible` (bundled in OpenCode, nothing fetched) with
-//! the forwarder as `baseURL` and `apiKey` `{env:LAMP_HERMES_TOKEN}`, the
+//! the forwarder as `baseURL` and `apiKey` `{env:PAI_HERMES_TOKEN}`, the
 //! token its namespace reads before `/var/lib` is hidden and gives only in
 //! its environment ([`crate::tap_install::Engine::token_env`]). Every call
 //! of its own off the lamp is turned off ([`RUN_LINES`], [`CONFIG_TEXT`]).
@@ -34,18 +34,18 @@ pub const NAME: &str = "opencode";
 /// The pinned version (npm's latest on 15 Dec, published 17 Nov).
 pub const VERSION: &str = "1.19.6";
 /// OpenCode's folder, `lampos`'s, 0700.
-pub const PLACE: &str = "/var/lib/lampos-opencode";
+pub const PLACE: &str = "/var/lib/pai-opencode";
 /// Its npm folder.
-pub const PREFIX: &str = "/var/lib/lampos-opencode/npm";
+pub const PREFIX: &str = "/var/lib/pai-opencode/npm";
 /// The work root: each spoken turn's fresh folder in it, the one folder of
 /// it the namespace shows read-write, for that turn
 /// ([`crate::tap_install::Engine::work`]).
-pub const WORK: &str = "/var/lib/lampos-opencode/work";
+pub const WORK: &str = "/var/lib/pai-opencode/work";
 /// Its `HOME` (OpenCode's own `.config`, `.local` and `.cache` made in it
 /// each run).
-pub const HOME: &str = "/var/lib/lampos-opencode/home";
+pub const HOME: &str = "/var/lib/pai-opencode/home";
 /// Its config, root's, 0644, named by `OPENCODE_CONFIG`.
-pub const CONFIG: &str = "/var/lib/lampos-opencode/home/opencode.json";
+pub const CONFIG: &str = "/var/lib/pai-opencode/home/opencode.json";
 /// The `opencode` Harness finds on `lampos`'s login `PATH`.
 pub const WRAPPER: &str = "/usr/local/bin/opencode";
 /// The npm project.
@@ -55,7 +55,7 @@ pub const LOCKFILE: &str = include_str!("../opencode/package-lock.json");
 /// [`LOCKFILE`]'s SHA-256.
 pub const LOCKFILE_SHA256: &str =
     "59ed1636501123d81823ef89ef4f3d754981c0caa983407163d871e692cfc03e";
-/// The agent a skill's run starts as (`opencode run --agent`, lamp-tasks'
+/// The agent a skill's run starts as (`opencode run --agent`, pai-tasks'
 /// `pai_agent_gateway::opencode`): every tool denied but the shell, and
 /// the shell only for the skill-start launcher.
 pub const SKILL_AGENT: &str = "lamp-skill";
@@ -84,7 +84,7 @@ pub const CONFIG_TEXT: &str = r#"{
     "lamp": {
       "npm": "@ai-sdk/openai-compatible",
       "name": "lampOS",
-      "options": { "baseURL": "http://127.0.0.1:7741/v1/deepseek", "apiKey": "{env:LAMP_HERMES_TOKEN}" },
+      "options": { "baseURL": "http://127.0.0.1:7741/v1/deepseek", "apiKey": "{env:PAI_HERMES_TOKEN}" },
       "models": {
         "deepseek-flash": { "name": "DeepSeek", "tool_call": true, "limit": { "context": 128000, "output": 8192 } }
       }
@@ -97,7 +97,7 @@ pub const CONFIG_TEXT: &str = r#"{
       "description": "A lamp skill's run: only the skill-start launcher.",
       "permission": {
         "*": "deny",
-        "bash": { "*": "deny", "/usr/local/lib/lampos/skill-start": "allow", "/usr/local/lib/lampos/skill-start *": "allow" }
+        "bash": { "*": "deny", "/usr/local/lib/pai/skill-start": "allow", "/usr/local/lib/pai/skill-start *": "allow" }
       }
     }
   }
@@ -106,19 +106,19 @@ pub const CONFIG_TEXT: &str = r#"{
 
 /// [`NS`], the namespace script [`WRAPPER`] runs
 /// ([`crate::tap_install::ns_text`]), root's, 0755.
-pub const NS: &str = "/usr/local/lib/lampos/opencode-ns";
+pub const NS: &str = "/usr/local/lib/pai/opencode-ns";
 /// [`WRAPPER`]: [`NS`] in its own user, mount and PID namespace, as
 /// Hermes's wrapper runs Hermes's, with no skill run's token or socket.
-/// Its second line is lamp-tasks' `direct::FENCED_MARK`, as Codex's and
+/// Its second line is pai-tasks' `direct::FENCED_MARK`, as Codex's and
 /// Claude Code's.
 pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
-# lampOS: opencode in its own namespace for lamp-tasks' direct runs (#9646 #9647). Written by lamp-update.
+# lampOS: opencode in its own namespace for pai-tasks' direct runs (#9646 #9647). Written by lamp-update.
 # Installed on the app's tap only (#10733; os/docs/install.md, "OpenCode on the lamp"). OpenCode runs as its caller
-# (lampos) only inside /usr/local/lib/lampos/opencode-ns, its own user, mount and PID namespace, as Hermes's: it sees its
-# own folder, lamp-tasks' work folder and the skills, reaches the lamp only through skill-start and the sockets Hermes's
-# gateway shows, and is given only lamp-cloud's forwarder token. It is never run any other way.
-unset LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET LAMP_NS_NET
-exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/opencode-ns "$@"
+# (lampos) only inside /usr/local/lib/pai/opencode-ns, its own user, mount and PID namespace, as Hermes's: it sees its
+# own folder, pai-tasks' work folder and the skills, reaches the lamp only through skill-start and the sockets Hermes's
+# gateway shows, and is given only pai-cloud's forwarder token. It is never run any other way.
+unset PAI_CONTROL_TOKEN PAI_CONTROL_SOCKET PAI_NS_NET
+exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/pai/opencode-ns "$@"
 "#;
 /// What [`NS`] runs OpenCode with, after the forwarder's token is given as
 /// [`TOKEN_ENV`] (its config's `apiKey`): [`CONFIG`] as its one config (no
@@ -131,10 +131,10 @@ exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --
 /// own default is 2 min. `PWD` is the folder
 /// it starts in: OpenCode takes its project folder from `PWD`, not the
 /// working folder, and the caller's may be another.
-pub const RUN_LINES: &str = "export OPENCODE_CONFIG=/var/lib/lampos-opencode/home/opencode.json OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_LSP_DOWNLOAD=1 OPENCODE_DISABLE_DEFAULT_PLUGINS=1 OPENCODE_DISABLE_CLAUDE_CODE=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS=1800000 npm_config_offline=true\nPWD=$(pwd -P) && export PWD || fail \"no folder for opencode\"\nunset OPENAI_API_KEY ANTHROPIC_API_KEY OPENCODE_CONFIG_CONTENT OPENCODE_CONFIG_DIR OPENCODE_PERMISSION\n";
+pub const RUN_LINES: &str = "export OPENCODE_CONFIG=/var/lib/pai-opencode/home/opencode.json OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_LSP_DOWNLOAD=1 OPENCODE_DISABLE_DEFAULT_PLUGINS=1 OPENCODE_DISABLE_CLAUDE_CODE=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1 OPENCODE_EXPERIMENTAL_BASH_DEFAULT_TIMEOUT_MS=1800000 npm_config_offline=true\nPWD=$(pwd -P) && export PWD || fail \"no folder for opencode\"\nunset OPENAI_API_KEY ANTHROPIC_API_KEY OPENCODE_CONFIG_CONTENT OPENCODE_CONFIG_DIR OPENCODE_PERMISSION\n";
 /// OpenCode's native program, run by [`NS`].
 pub const PROGRAM: &str =
-    "/var/lib/lampos-opencode/npm/node_modules/opencode-linux-arm64/bin/opencode";
+    "/var/lib/pai-opencode/npm/node_modules/opencode-linux-arm64/bin/opencode";
 
 /// OpenCode, as [`crate::tap_install`] installs it.
 pub const ENGINE: Engine = Engine {

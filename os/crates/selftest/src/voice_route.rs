@@ -1,7 +1,7 @@
 //! Whether the voice can start on the second route (#1712, the first
-//! builder at 21:08): with `LAMP_VOICE_ROUTE=second` in the voice's unit,
+//! builder at 21:08): with `PAI_VOICE_ROUTE=second` in the voice's unit,
 //! the files it needs are there. That's the second route's configuration
-//! (`LAMP_VOICE_SECOND_CONFIG`), every key file it names, and every
+//! (`PAI_VOICE_SECOND_CONFIG`), every key file it names, and every
 //! credential the unit loads (`LoadCredential=`). Without one, the voice does
 //! not start and never falls back to Gemini Live, so this part names what is
 //! missing: a lamp that cannot start its voice says why.
@@ -13,7 +13,7 @@
 //! key install places ([`RELAY_KEY`]).
 //!
 //! A file that cannot be looked at at all, as on a lamp whose
-//! `/etc/lampOS/voice` is root's alone (lamp-06c1, 21 Oct), is not seen,
+//! `/etc/pai/voice` is root's alone (lamp-06c1, 21 Oct), is not seen,
 //! not missing: the voice runs as root and may well have it. With nothing
 //! else wrong the part is not checked, never failed, so the lamp's health
 //! is not made `error` (and "Not feeling well" does not droop) for what
@@ -29,11 +29,11 @@ use std::{
 /// The part's name in the report.
 pub const PART: &str = "voice_route";
 /// The voice's unit as install writes it, and its drop-ins.
-pub const UNIT: &str = "/etc/systemd/system/lamp-voice.service";
-pub const DROP_INS: &str = "/etc/systemd/system/lamp-voice.service.d";
+pub const UNIT: &str = "/etc/systemd/system/pai-voice.service";
+pub const DROP_INS: &str = "/etc/systemd/system/pai-voice.service.d";
 /// The key the product's configuration names for every service: the relay
 /// key `provider.json` names too (`lamp-update`'s `CREDENTIAL_PATH`).
-pub const RELAY_KEY: &str = "/etc/lampOS/voice/credential";
+pub const RELAY_KEY: &str = "/etc/pai/voice/credential";
 /// The most of a configuration read: the voice's own bound
 /// (`second_config::load_from_path`).
 const MOST_CONFIG_BYTES: u64 = 16_384;
@@ -63,8 +63,8 @@ impl Unit {
                 if let Some(assignments) = line.strip_prefix("Environment=") {
                     for (name, value) in environment(assignments) {
                         match name.as_str() {
-                            "LAMP_VOICE_ROUTE" => unit.route = Some(value),
-                            "LAMP_VOICE_SECOND_CONFIG" => unit.second = Some(value),
+                            "PAI_VOICE_ROUTE" => unit.route = Some(value),
+                            "PAI_VOICE_SECOND_CONFIG" => unit.second = Some(value),
                             _ => {}
                         }
                     }
@@ -97,7 +97,7 @@ impl Unit {
         })
     }
 
-    /// Whether the voice is the second route, as `lamp-voice` takes it:
+    /// Whether the voice is the second route, as `pai-voice` takes it:
     /// exactly `second`.
     pub fn second_route(&self) -> bool {
         self.route.as_deref() == Some("second")
@@ -217,14 +217,14 @@ pub fn judge(
         return PartResult::new(
             PART,
             Verdict::NotFitted,
-            "the voice is Gemini Live here (LAMP_VOICE_ROUTE is not second)",
+            "the voice is Gemini Live here (PAI_VOICE_ROUTE is not second)",
         );
     }
     let Some(config) = unit.second.as_deref().filter(|path| !path.is_empty()) else {
         return PartResult::new(
             PART,
             Verdict::Fail,
-            "LAMP_VOICE_ROUTE=second without LAMP_VOICE_SECOND_CONFIG: the voice does not start",
+            "PAI_VOICE_ROUTE=second without PAI_VOICE_SECOND_CONFIG: the voice does not start",
         );
     };
     let config_path = Path::new(config);
@@ -368,7 +368,7 @@ mod tests {
         Unit::read(&[text.to_owned()])
     }
 
-    const PRODUCT: &str = "Environment=LAMP_BUS=on\nEnvironment=LAMP_VOICE_ROUTE=second\nEnvironment=LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json\n";
+    const PRODUCT: &str = "Environment=PAI_BUS=on\nEnvironment=PAI_VOICE_ROUTE=second\nEnvironment=PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json\n";
 
     /// Files as `look` and `read` see them: the configuration's text, or
     /// closed, and the rest by how they look.
@@ -391,14 +391,11 @@ mod tests {
     #[test]
     fn the_units_route_configuration_and_credentials_are_read_in_systemds_order() {
         let read = Unit::read(&[
-            format!("{PRODUCT}LoadCredential=deepseek.key:/etc/lampOS/voice/deepseek.key\n"),
-            "[Service]\nEnvironment=\"LAMP_SECOND_KEY_TERMS=Hanoi,Da Nang\" LAMP_VOICE_ROUTE=gemini\nLoadCredential=\nLoadCredential=gemini.key:/k\n".into(),
+            format!("{PRODUCT}LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key\n"),
+            "[Service]\nEnvironment=\"PAI_SECOND_KEY_TERMS=Hanoi,Da Nang\" PAI_VOICE_ROUTE=gemini\nLoadCredential=\nLoadCredential=gemini.key:/k\n".into(),
         ]);
         assert_eq!(read.route.as_deref(), Some("gemini"));
-        assert_eq!(
-            read.second.as_deref(),
-            Some("/etc/lampOS/voice/second.json")
-        );
+        assert_eq!(read.second.as_deref(), Some("/etc/pai/voice/second.json"));
         assert_eq!(read.credentials, [("gemini.key".into(), "/k".into())]);
         assert!(!read.second_route());
         assert!(unit(PRODUCT).second_route());
@@ -407,9 +404,9 @@ mod tests {
     #[test]
     fn a_product_lamp_with_its_two_files_passes_and_names_each_one_missing() {
         let product = unit(PRODUCT);
-        let config = r#"{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"/etc/lampOS/voice/credential"}"#;
+        let config = r#"{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"/etc/pai/voice/credential"}"#;
         let both = [
-            ("/etc/lampOS/voice/second.json", Looked::Ok),
+            ("/etc/pai/voice/second.json", Looked::Ok),
             (RELAY_KEY, Looked::Ok),
         ];
         let passed = judged(&product, &both, Ok(config));
@@ -418,16 +415,15 @@ mod tests {
         let none = judged(&product, &[(RELAY_KEY, Looked::Ok)], Ok(config));
         assert_eq!(none.verdict, Verdict::Fail);
         assert!(
-            none.reason.contains(
-                "the second route's configuration /etc/lampOS/voice/second.json is missing"
-            ),
+            none.reason
+                .contains("the second route's configuration /etc/pai/voice/second.json is missing"),
             "{none:?}"
         );
         // No key: named.
         let keyless = judged(
             &product,
             &[
-                ("/etc/lampOS/voice/second.json", Looked::Ok),
+                ("/etc/pai/voice/second.json", Looked::Ok),
                 (RELAY_KEY, Looked::Empty),
             ],
             Ok(config),
@@ -436,7 +432,7 @@ mod tests {
         assert!(
             keyless
                 .reason
-                .contains("its key /etc/lampOS/voice/credential is empty")
+                .contains("its key /etc/pai/voice/credential is empty")
         );
     }
 
@@ -450,22 +446,22 @@ mod tests {
         ]);
         assert_eq!(
             with.credentials,
-            [("own".into(), "/etc/lampOS/voice/own".into())]
+            [("own".into(), "/etc/pai/voice/own".into())]
         );
-        let config = r#"{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"/etc/lampOS/voice/credential"}"#;
+        let config = r#"{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"/etc/pai/voice/credential"}"#;
         let files = [
-            ("/etc/lampOS/voice/second.json", Looked::Ok),
+            ("/etc/pai/voice/second.json", Looked::Ok),
             (RELAY_KEY, Looked::Ok),
-            ("/etc/lampOS/voice/own", Looked::Folder),
+            ("/etc/pai/voice/own", Looked::Folder),
         ];
         let passed = judged(&with, &files, Ok(config));
         assert_eq!(passed.verdict, Verdict::Pass, "{passed:?}");
         let folder_key = judged(
             &with,
             &[
-                ("/etc/lampOS/voice/second.json", Looked::Ok),
+                ("/etc/pai/voice/second.json", Looked::Ok),
                 (RELAY_KEY, Looked::Folder),
-                ("/etc/lampOS/voice/own", Looked::Folder),
+                ("/etc/pai/voice/own", Looked::Folder),
             ],
             Ok(config),
         );
@@ -475,24 +471,26 @@ mod tests {
     #[test]
     fn run_as_lampos_the_relay_key_is_looked_at_and_the_units_credentials_too() {
         let with = Unit::read(&[format!(
-            "{PRODUCT}LoadCredential=deepseek.key:/etc/lampOS/voice/deepseek.key\n"
+            "{PRODUCT}LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key\n"
         )]);
         let result = judged(
             &with,
             &[
-                ("/etc/lampOS/voice/second.json", Looked::Ok),
+                ("/etc/pai/voice/second.json", Looked::Ok),
                 (RELAY_KEY, Looked::Ok),
             ],
             Err(true),
         );
         assert_eq!(result.verdict, Verdict::Fail);
-        assert!(result.reason.contains(
-            "the unit's credential deepseek.key /etc/lampOS/voice/deepseek.key is missing"
-        ));
+        assert!(
+            result.reason.contains(
+                "the unit's credential deepseek.key /etc/pai/voice/deepseek.key is missing"
+            )
+        );
         assert!(result.reason.contains("the configuration is root's"));
     }
 
-    /// lamp-06c1, 21 Oct: `/etc/lampOS/voice` root's alone (0700), so run
+    /// lamp-06c1, 21 Oct: `/etc/pai/voice` root's alone (0700), so run
     /// as `lampos` nothing in it can be looked at, while the voice, root,
     /// runs the second route. Not seen is not missing: not checked, never
     /// a fail. A key the self-test can look at that is wrong still fails.
@@ -503,16 +501,16 @@ mod tests {
             include_str!("../../../deploy/product/own-keys-voice.conf").to_owned(),
         ]);
         let closed = [
-            ("/etc/lampOS/voice/second.json", Looked::Closed),
+            ("/etc/pai/voice/second.json", Looked::Closed),
             (RELAY_KEY, Looked::Closed),
-            ("/etc/lampOS/voice/own", Looked::Closed),
+            ("/etc/pai/voice/own", Looked::Closed),
         ];
         let result = judged(&with, &closed, Err(true));
         assert_eq!(result.verdict, Verdict::NotChecked, "{result:?}");
         assert!(
             result
                 .reason
-                .contains("/etc/lampOS/voice/second.json cannot be looked at"),
+                .contains("/etc/pai/voice/second.json cannot be looked at"),
             "{result:?}"
         );
         let elsewhere = Unit::read(&[format!(
@@ -520,7 +518,7 @@ mod tests {
         )]);
         let missing = judged(
             &elsewhere,
-            &[("/etc/lampOS/voice/second.json", Looked::Closed)],
+            &[("/etc/pai/voice/second.json", Looked::Closed)],
             Err(true),
         );
         assert_eq!(missing.verdict, Verdict::Fail, "{missing:?}");
@@ -534,21 +532,17 @@ mod tests {
 
     #[test]
     fn live_is_not_fitted_and_a_second_route_without_its_configuration_fails() {
-        let live = judged(&unit("Environment=LAMP_BUS=on\n"), &[], Ok("{}"));
+        let live = judged(&unit("Environment=PAI_BUS=on\n"), &[], Ok("{}"));
         assert_eq!(live.verdict, Verdict::NotFitted);
-        let bare = judged(
-            &unit("Environment=LAMP_VOICE_ROUTE=second\n"),
-            &[],
-            Ok("{}"),
-        );
+        let bare = judged(&unit("Environment=PAI_VOICE_ROUTE=second\n"), &[], Ok("{}"));
         assert_eq!(bare.verdict, Verdict::Fail);
-        assert!(bare.reason.contains("without LAMP_VOICE_SECOND_CONFIG"));
+        assert!(bare.reason.contains("without PAI_VOICE_SECOND_CONFIG"));
         let unread = judge(None, |_| Looked::Ok, |_| Ok(String::new()));
         assert_eq!(unread.verdict, Verdict::NotChecked);
         // Not the voice's configuration.
         let odd = judged(
             &unit(PRODUCT),
-            &[("/etc/lampOS/voice/second.json", Looked::Ok)],
+            &[("/etc/pai/voice/second.json", Looked::Ok)],
             Ok("[1, 2]"),
         );
         assert!(odd.reason.contains("is not one the voice reads"), "{odd:?}");
@@ -559,7 +553,7 @@ mod tests {
     /// keys' drop-in as `own-keys-voice.conf` writes it, pointed at `own`.
     fn lamp(root: &Path, own: &Path) -> VoiceRoute {
         let _ = fs::remove_dir_all(root);
-        let drop_ins = root.join("lamp-voice.service.d");
+        let drop_ins = root.join("pai-voice.service.d");
         fs::create_dir_all(&drop_ins).unwrap();
         let config = root.join("second.json");
         let key = root.join("credential");
@@ -573,9 +567,9 @@ mod tests {
         .unwrap();
         fs::write(&key, "x").unwrap();
         fs::write(
-            root.join("lamp-voice.service"),
+            root.join("pai-voice.service"),
             format!(
-                "[Service]\nEnvironment=LAMP_VOICE_ROUTE=second\nEnvironment=LAMP_VOICE_SECOND_CONFIG={}\n",
+                "[Service]\nEnvironment=PAI_VOICE_ROUTE=second\nEnvironment=PAI_VOICE_SECOND_CONFIG={}\n",
                 config.display()
             ),
         )
@@ -583,11 +577,11 @@ mod tests {
         let shipped = include_str!("../../../deploy/product/own-keys-voice.conf");
         fs::write(
             drop_ins.join("own-keys.conf"),
-            shipped.replace("/etc/lampOS/voice/own", own.to_str().unwrap()),
+            shipped.replace("/etc/pai/voice/own", own.to_str().unwrap()),
         )
         .unwrap();
         VoiceRoute {
-            unit: root.join("lamp-voice.service"),
+            unit: root.join("pai-voice.service"),
             drop_ins,
         }
     }
@@ -629,13 +623,13 @@ mod tests {
     #[test]
     fn the_own_keys_folder_not_made_yet_passes() {
         let root = scratch("own-unmade");
-        let mut check = lamp(&root, Path::new("/etc/lampOS/voice/own"));
+        let mut check = lamp(&root, Path::new("/etc/pai/voice/own"));
         let unit = check.unit().unwrap();
-        assert_eq!(unit.configuration_directories, ["lampOS/voice/own"]);
+        assert_eq!(unit.configuration_directories, ["pai/voice/own"]);
         let result = judge(
             Some(&unit),
             |path| match path.to_str().unwrap() {
-                "/etc/lampOS/voice/own" => Looked::Missing,
+                "/etc/pai/voice/own" => Looked::Missing,
                 _ => look(path),
             },
             read_config,
@@ -651,7 +645,7 @@ mod tests {
     #[test]
     fn the_own_keys_folder_not_made_fails_once_a_later_drop_in_clears_it() {
         let root = scratch("own-cleared");
-        let check = lamp(&root, Path::new("/etc/lampOS/voice/own"));
+        let check = lamp(&root, Path::new("/etc/pai/voice/own"));
         fs::write(
             check.drop_ins.join("zz-clear.conf"),
             "[Service]\nConfigurationDirectory=\n",
@@ -662,7 +656,7 @@ mod tests {
         let result = judge(
             Some(&unit),
             |path| match path.to_str().unwrap() {
-                "/etc/lampOS/voice/own" => Looked::Missing,
+                "/etc/pai/voice/own" => Looked::Missing,
                 _ => look(path),
             },
             read_config,
@@ -671,7 +665,7 @@ mod tests {
         assert!(
             result
                 .reason
-                .contains("the unit's credential own /etc/lampOS/voice/own is missing"),
+                .contains("the unit's credential own /etc/pai/voice/own is missing"),
             "{result:?}"
         );
         fs::remove_dir_all(&root).unwrap();

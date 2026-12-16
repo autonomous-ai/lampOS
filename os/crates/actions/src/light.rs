@@ -196,7 +196,7 @@ fn spoken(colour: &str) -> &str {
 /// What a light made `colour` is answered with: "My light is blue now.".
 /// The voice reads a reply that is or opens with one of these, in a turn
 /// that made no light call, as a claim of a change never made
-/// (`LAMP_ACTION_CLAIM_CHECKED`, #5215); a test of the voice's holds its
+/// (`PAI_ACTION_CLAIM_CHECKED`, #5215); a test of the voice's holds its
 /// copy equal to this for each of the ten colours.
 pub fn colour_line(colour: &str) -> String {
     format!("My light is {} now.", spoken(colour))

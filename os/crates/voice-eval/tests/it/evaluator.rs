@@ -1,4 +1,4 @@
-//! Evaluator rules on imported lamp-voice traces, acoustic annotations and plan
+//! Evaluator rules on imported pai-voice traces, acoustic annotations and plan
 //! validation. Traces below follow the documented shape of retained physical
 //! trials; they are synthetic reconstructions, not the private recordings.
 use crate::common;
@@ -207,7 +207,7 @@ fn a_trace_without_run_records_is_unscored_not_passed() {
 }
 
 /// The reviewer on #1686: a session the second route answered alone
-/// (`LAMP_VOICE_ROUTE=second`) says so on its `run_start`, and the imported
+/// (`PAI_VOICE_ROUTE=second`) says so on its `run_start`, and the imported
 /// attempt keeps it, so the A/B tells the two routes apart. A Gemini
 /// session's attempt is as before, and an unknown route is refused.
 #[test]

@@ -1,4 +1,4 @@
-//! The eyes' known file (`lamp-eyes --known-file`), read only: the name of
+//! The eyes' known file (`pai-eyes --known-file`), read only: the name of
 //! the known person at the lamp while they are there, renewed every 2 s,
 //! removed when nobody is near. Only someone who asked the lamp to remember
 //! their face is ever in it.
@@ -12,12 +12,12 @@ pub const MARK_FRESH: Duration = Duration::from_secs(2);
 const MOST_NAME_BYTES: usize = 160;
 
 /// The eyes' file of names guard mode may say, and how it
-/// is read: one copy, in `pai_msgs::known`, which `lamp-cloud` reads too
+/// is read: one copy, in `pai_msgs::known`, which `pai-cloud` reads too
 /// as it sends guard mode's named text (#2562).
 pub use pai_msgs::known::{tellable_in, tellable_of};
 
 /// The name in the known file at `path`, if it is no older than `fresh`.
-/// A memory id on the line after it (`LAMP_MEMORY_STABLE_ID=on` in the
+/// A memory id on the line after it (`PAI_MEMORY_STABLE_ID=on` in the
 /// eyes, #2176) is passed over: never kept here.
 pub fn name_in(path: &Path, fresh: Duration) -> Option<String> {
     let age = std::fs::metadata(path)

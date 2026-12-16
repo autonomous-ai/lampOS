@@ -45,7 +45,8 @@ pub const SCHEMA: u32 = 1;
 /// parts ([`DEVELOPER_KIT_UPDATER`], #9418). 15: the HAT v2 kit's
 /// lamp-controls privacy drop-in admitted ([`HATV2_DEV_PRIVACY_UPDATER`],
 /// #9865). 16: distinguish missing hardware from broken skills.
-pub const UPDATER: u64 = 16;
+/// 17: authenticated rollout of the renamed product.
+pub const UPDATER: u64 = crate::rollout::LEVEL;
 /// Older updaters can refuse the very build carrying this fix when an
 /// installed skill needs an absent part. Switch lamp-update first.
 pub const SKILL_PARTS_UPDATER: u64 = 16;
@@ -94,7 +95,7 @@ pub const STORE_ENV_UPDATER: u64 = 10;
 /// helper. Install wrote it alone until build 10's updater; a round now
 /// writes the build's while the lamp's copy is the build's before, and
 /// keeps one changed on the lamp.
-pub const STORE_ENV: &str = "/etc/lampOS/skills/store.env";
+pub const STORE_ENV: &str = "/etc/pai/skills/store.env";
 /// The level a build that carries the models switch file ([`MODELS_ENV`])
 /// needs: an older updater refuses its path among the settings, so it
 /// climbs first.
@@ -127,13 +128,13 @@ pub const RESET_PLAN_UPDATER: u64 = 5;
 /// never the person's, so a build carries it in a field of its own
 /// (`reset_plan`), never in `settings`, and it is written over any plan a
 /// lamp has (crate::apply, docs/updates.md).
-pub const RESET_PLAN: &str = "/etc/lampOS/setup/reset-plan.json";
+pub const RESET_PLAN: &str = "/etc/pai/setup/reset-plan.json";
 /// The image's own files a build may carry (#1369): those of
 /// `robots/lamp/rootfs/` and its overrides that are the product's to keep
 /// up to date after a lamp ships. Not V1's HAL (`/opt/hal`, the LED boot
 /// units, `hal.service`'s drop-in), and never a drop-in a lamp or a person
 /// made: only these paths.
-pub const IMAGE_FILES: &[&str] = &[
+pub(crate) const LEGACY_IMAGE_FILES: &[&str] = &[
     "/etc/asound.conf",
     "/etc/default/orangepi-ramlog",
     "/etc/systemd/system/lamp-cmedia-speaker.service",
@@ -153,15 +154,44 @@ pub const IMAGE_FILES: &[&str] = &[
     "/usr/local/libexec/lamp-journal-keep",
     "/usr/local/libexec/lamp-ramlog-postrotate",
 ];
+pub const IMAGE_FILES: &[&str] = &[
+    "/etc/asound.conf",
+    "/etc/default/orangepi-ramlog",
+    "/etc/systemd/system/pai-cmedia-speaker.service",
+    "/etc/systemd/system/pai-journal-setup.service",
+    "/etc/systemd/system/pai-journal-setup.timer",
+    // A fault's last lines kept past a power cut (#8713): the voice only,
+    // as its exits were the faults #7219 and #7224 were found from. Each
+    // part more takes one of [`MOST_IMAGE`] a variant.
+    "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf",
+    "/etc/systemd/system/respeaker-lite-softvol.service",
+    "/etc/systemd/system/logrotate.service.d/zz-lamp-ramlog.conf",
+    "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf",
+    "/etc/systemd/journald.conf.d/zz-lamp-journal.conf",
+    "/etc/udev/rules.d/90-respeaker-lite.rules",
+    "/etc/udev/rules.d/91-pulseaudio-hal-ignore.rules",
+    "/etc/udev/rules.d/99-lamp-device.rules",
+    "/usr/local/libexec/pai-journal-keep",
+    "/usr/local/libexec/pai-ramlog-postrotate",
+];
 /// The image's files a round asks for with `LAMP_UPDATE_IMAGE` off (#7254):
 /// the journal's size, the clean-shutdown keep and the fault keep's drop-in
 /// (#8713). Each is one of [`IMAGE_FILES`].
 pub const JOURNAL_FILES: &[&str] = &[
-    "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf",
+    "/etc/systemd/system/pai-voice.service.d/pai-fault-keep.conf",
     "/etc/systemd/journald.conf.d/zz-lamp-journal.conf",
     "/etc/systemd/system/orangepi-ramlog.service.d/zz-lamp-journal-keep.conf",
-    "/usr/local/libexec/lamp-journal-keep",
+    "/usr/local/libexec/pai-journal-keep",
 ];
+// Called only after checking all image paths against one generation.
+pub(crate) fn journal_file(path: &str) -> bool {
+    JOURNAL_FILES.contains(&path)
+        || matches!(
+            path,
+            "/etc/systemd/system/lamp-voice.service.d/lamp-fault-keep.conf"
+                | "/usr/local/libexec/lamp-journal-keep"
+        )
+}
 /// At most this many of the image's files in one build, all variants.
 pub const MOST_IMAGE: usize = 64;
 /// At most this many SHA-256s the image has shipped, for one file.
@@ -175,26 +205,52 @@ pub const MOST_SETTINGS_BYTES: usize = 160 * 1024;
 /// the update key: those are the person's or the lamp's (docs/updates.md).
 /// The one key a build carries is the Skills Store's public key in the
 /// skills folder (`install::STORE_KEY_SETTING`, #3692).
-pub const SETTING_FILES: &[&str] = &[
-    "/etc/lampOS/records.json",
-    "/etc/tmpfiles.d/lampos.conf",
-    STORE_ENV,
-    MODELS_ENV,
-    UPDATE_ENV,
-];
-pub const SETTING_FOLDERS: &[&str] = &[
-    "/etc/lampOS/expression/",
-    "/etc/lampOS/controls/",
-    "/var/lib/lampOS/skills/",
-];
+pub const SETTING_FILES: &[&str] = setting_paths(true).0;
+pub const SETTING_FOLDERS: &[&str] = setting_paths(true).1;
+
+pub(crate) const fn setting_paths(
+    renamed: bool,
+) -> (&'static [&'static str], &'static [&'static str]) {
+    if renamed {
+        (
+            &[
+                "/etc/pai/records.json",
+                "/etc/tmpfiles.d/pai.conf",
+                "/etc/pai/skills/store.env",
+                MODELS_ENV,
+                UPDATE_ENV,
+            ],
+            &[
+                "/etc/pai/expression/",
+                "/etc/pai/controls/",
+                "/var/lib/pai/skills/",
+            ],
+        )
+    } else {
+        (
+            &[
+                "/etc/lampOS/records.json",
+                "/etc/tmpfiles.d/lampos.conf",
+                "/etc/lampOS/skills/store.env",
+                MODELS_ENV,
+                UPDATE_ENV,
+            ],
+            &[
+                "/etc/lampOS/expression/",
+                "/etc/lampOS/controls/",
+                "/var/lib/lampOS/skills/",
+            ],
+        )
+    }
+}
 /// The modes a setting may have.
 pub const SETTING_MODES: &[&str] = &["0644", "0600"];
 /// At most this many models in one build.
 pub const MOST_MODELS: usize = 64;
 /// Where models live: their paths are under it, and its `models/` is the
 /// store, each model named by its SHA-256.
-pub const MODELS_ROOT: &str = "/opt/lampOS/";
-pub const STORE: &str = "/opt/lampOS/models/";
+pub const MODELS_ROOT: &str = "/opt/pai/";
+pub const STORE: &str = "/opt/pai/models/";
 /// The envelope's name in a channel's folder.
 pub const ENVELOPE: &str = "lampos-manifest.json";
 /// The largest envelope read: a manifest of every binary and every lamp's
@@ -289,6 +345,9 @@ pub struct Manifest {
     /// byte what an updater before the field reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_updater: Option<u64>,
+    /// First product wave in basis points. Absent on legacy releases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollout_bps: Option<u16>,
     /// The models the build's parts read, which no binary carries (#1680):
     /// fetched from their own URL, checked, and switched with the parts.
     /// Left out when there are none, and not written: the manifest is then
@@ -357,6 +416,10 @@ pub fn is_variant(name: &str) -> bool {
 /// The image's files checked: a path of [`IMAGE_FILES`] and a variant, once
 /// each pair; the text's SHA-256; every shipped SHA-256 a hash.
 pub fn check_image(image: &[ImageFile]) -> Result<(), Refused> {
+    check_image_in(image, IMAGE_FILES)
+}
+
+pub(crate) fn check_image_in(image: &[ImageFile], allowed: &[&str]) -> Result<(), Refused> {
     if image.len() > MOST_IMAGE {
         return Err(refused(format!(
             "more than {MOST_IMAGE} of the image's files"
@@ -365,7 +428,7 @@ pub fn check_image(image: &[ImageFile]) -> Result<(), Refused> {
     let mut pairs = std::collections::BTreeSet::new();
     let mut bytes = 0;
     for file in image {
-        if !IMAGE_FILES.contains(&file.path.as_str()) {
+        if !allowed.contains(&file.path.as_str()) {
             return Err(refused(format!(
                 "{:?} is not one of the image's files a build may carry",
                 file.path
@@ -453,12 +516,19 @@ impl Setting {
 /// A setting's path: one of [`SETTING_FILES`], or a file under one of
 /// [`SETTING_FOLDERS`] whose parts are plain.
 pub fn is_setting_path(path: &str) -> bool {
-    if SETTING_FILES.contains(&path) {
+    setting_path(path, true)
+}
+
+// Reading a signed release of the other generation does not give the
+// settings writer permission to write either tree interchangeably.
+pub(crate) fn setting_path(path: &str, renamed: bool) -> bool {
+    let (files, folders) = setting_paths(renamed);
+    if files.contains(&path) {
         return true;
     }
     path.len() < 512
         && !path.ends_with('/')
-        && SETTING_FOLDERS.iter().any(|folder| {
+        && folders.iter().any(|folder| {
             path.strip_prefix(folder).is_some_and(|rest| {
                 rest.split('/').all(|part| {
                     !part.is_empty()
@@ -471,16 +541,37 @@ pub fn is_setting_path(path: &str) -> bool {
         })
 }
 
+/// Read-only captures have no signed release yet. Require the complete
+/// selection to fit a single generation. This never authorizes a write.
+pub(crate) fn captured_layout<'a>(paths: impl IntoIterator<Item = &'a str>) -> Option<bool> {
+    let (mut old, mut new) = (true, true);
+    for path in paths {
+        if path.len() >= 512 {
+            return None;
+        }
+        old &= setting_path(path, false);
+        new &= setting_path(path, true);
+        if !old && !new {
+            return None;
+        }
+    }
+    Some(new)
+}
+
 /// Each setting checked: a path it may have, once; its text with its
 /// SHA-256 and a mode it may have, or `removed` with neither.
 pub fn check_settings(settings: &[Setting]) -> Result<(), Refused> {
+    check_settings_in(settings, true)
+}
+
+pub(crate) fn check_settings_in(settings: &[Setting], renamed: bool) -> Result<(), Refused> {
     if settings.len() > MOST_SETTINGS {
         return Err(refused(format!("more than {MOST_SETTINGS} settings")));
     }
     let mut paths = std::collections::BTreeSet::new();
     let mut bytes = 0;
     for setting in settings {
-        if !is_setting_path(&setting.path) {
+        if !setting_path(&setting.path, renamed) {
             return Err(refused(format!(
                 "{:?} is not a path a build's settings may have",
                 setting.path
@@ -503,9 +594,13 @@ pub fn check_settings(settings: &[Setting]) -> Result<(), Refused> {
 /// its SHA-256, 0644 (every part's reset reads it), and at most 16 KiB, as
 /// `lamp-setup` reads.
 pub fn check_reset_plan(plan: &Setting) -> Result<(), Refused> {
-    if plan.path != RESET_PLAN {
+    check_reset_plan_at(plan, RESET_PLAN)
+}
+
+pub(crate) fn check_reset_plan_at(plan: &Setting, expected: &str) -> Result<(), Refused> {
+    if plan.path != expected {
         return Err(refused(format!(
-            "{:?} is not the reset plan's path, {RESET_PLAN}",
+            "{:?} is not the reset plan's path, {expected}",
             plan.path
         )));
     }
@@ -878,6 +973,7 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, Refused> {
 }
 
 fn check(manifest: &Manifest) -> Result<(), Refused> {
+    crate::rollout::check_policy(manifest).map_err(refused)?;
     if manifest.schema != SCHEMA {
         return Err(refused(format!(
             "the manifest is schema {}, and this program reads {SCHEMA}",
@@ -950,20 +1046,35 @@ fn check(manifest: &Manifest) -> Result<(), Refused> {
         }
         check_hash_and_size(&unit.file_name(), &unit.sha256, unit.size, MOST_UNIT_BYTES)?;
     }
-    check_models(manifest)?;
+    let renamed = manifest
+        .files
+        .iter()
+        .any(|file| file.name.starts_with("pai-"))
+        || manifest
+            .units
+            .iter()
+            .any(|unit| unit.unit.starts_with("pai-"));
+    check_models(manifest, renamed)?;
     if !manifest.settings.is_empty() && manifest.min_updater.unwrap_or(1) < SETTINGS_UPDATER {
         return Err(refused(format!(
             "a build with settings needs min_updater {SETTINGS_UPDATER} or more"
         )));
     }
-    check_settings(&manifest.settings)?;
+    check_settings_in(&manifest.settings, renamed)?;
     if let Some(plan) = &manifest.reset_plan {
         if manifest.min_updater.unwrap_or(1) < RESET_PLAN_UPDATER {
             return Err(refused(format!(
                 "a build with the reset plan needs min_updater {RESET_PLAN_UPDATER} or more"
             )));
         }
-        check_reset_plan(plan)?;
+        check_reset_plan_at(
+            plan,
+            if renamed {
+                "/etc/pai/setup/reset-plan.json"
+            } else {
+                "/etc/lampOS/setup/reset-plan.json"
+            },
+        )?;
     }
     if !manifest.image.is_empty() && manifest.min_updater.unwrap_or(1) < IMAGE_UPDATER {
         return Err(refused(format!(
@@ -981,10 +1092,17 @@ fn check(manifest: &Manifest) -> Result<(), Refused> {
             file.path
         )));
     }
-    check_image(&manifest.image)
+    check_image_in(
+        &manifest.image,
+        if renamed {
+            IMAGE_FILES
+        } else {
+            LEGACY_IMAGE_FILES
+        },
+    )
 }
 
-fn check_models(manifest: &Manifest) -> Result<(), Refused> {
+fn check_models(manifest: &Manifest, renamed: bool) -> Result<(), Refused> {
     if manifest.models.is_empty() {
         return Ok(());
     }
@@ -998,7 +1116,7 @@ fn check_models(manifest: &Manifest) -> Result<(), Refused> {
     }
     let mut paths = std::collections::BTreeSet::new();
     for model in &manifest.models {
-        if !is_model_path(&model.path) {
+        if !model_path(&model.path, renamed) {
             return Err(refused(format!(
                 "{:?} is not a model's path under {MODELS_ROOT}",
                 model.path
@@ -1034,12 +1152,15 @@ fn check_models(manifest: &Manifest) -> Result<(), Refused> {
 /// in it, nor in a build's folder (a part with a build's 64-hex name) nor a
 /// `current` link itself; plain parts, a file's name at the end.
 pub fn is_model_path(path: &str) -> bool {
-    let Some(rest) = path.strip_prefix(MODELS_ROOT) else {
+    model_path(path, true)
+}
+fn model_path(path: &str, renamed: bool) -> bool {
+    let root = if renamed { "/opt/pai/" } else { "/opt/lampOS/" };
+    let Some(rest) = path.strip_prefix(root) else {
         return false;
     };
     path.len() < 512
-        && !path.starts_with(STORE)
-        && path != STORE.trim_end_matches('/')
+        && !matches!(rest.split('/').next(), Some("models" | "update"))
         && !rest.is_empty()
         && !path.ends_with('/')
         && rest.rsplit('/').next() != Some(crate::unit::CURRENT)
@@ -1096,9 +1217,13 @@ pub fn is_token(text: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-/// A binary of lampOS: `lamp-` and a plain name. Never a path.
+/// A legacy or renamed program. Never a path.
 pub fn is_binary_name(text: &str) -> bool {
+    if crate::rollout::reserved(text) {
+        return false;
+    }
     text.strip_prefix("lamp-")
+        .or_else(|| text.strip_prefix("pai-"))
         .is_some_and(|rest| !rest.is_empty() && is_token(&format!("x{rest}")))
 }
 
@@ -1190,6 +1315,7 @@ mod tests {
                 size: 10,
             }],
             min_updater: None,
+            rollout_bps: None,
             models: Vec::new(),
             settings: Vec::new(),
             image: Vec::new(),
@@ -1339,6 +1465,29 @@ mod tests {
     }
 
     #[test]
+    fn signed_paths_cannot_cross_layouts_or_reach_updater_files() {
+        for (renamed, root) in [(true, "pai"), (false, "lampOS")] {
+            let path = format!("/etc/{root}/controls/x.json");
+            assert!(setting_path(&path, renamed));
+            assert!(!setting_path(&path, !renamed));
+            assert!(!setting_path(
+                &format!("/etc/{root}/update/key.pub"),
+                renamed
+            ));
+            assert!(setting_path(UPDATE_ENV, renamed));
+            let model = format!("/opt/{root}/voice/current/voice.onnx");
+            assert!(model_path(&model, renamed));
+            assert!(!model_path(&model, !renamed));
+            for folder in ["update", "models", ".."] {
+                assert!(!model_path(
+                    &format!("/opt/{root}/{folder}/current/lamp-update"),
+                    renamed
+                ));
+            }
+        }
+    }
+
+    #[test]
     fn models_are_read_only_with_the_updater_they_need_and_plain_paths() {
         // None: not written, the manifest as before the field.
         let bytes = serde_json::to_vec(&manifest()).unwrap();
@@ -1397,7 +1546,7 @@ mod tests {
             "/etc/lampOS/controls/controls-pins.json",
             "/var/lib/lampOS/skills/welcome-back/lights/warm_glow.toml",
         ] {
-            assert!(is_setting_path(path), "{path}");
+            assert!(setting_path(path, false), "{path}");
         }
         // Never a key, setup's answers, the lamp's own poses, the update key,
         // nor a path out of its folder.
@@ -1450,7 +1599,7 @@ mod tests {
         let text = r#"{"path":"/etc/lampOS/records.json","text":"x","sha256":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881","mode":"0644","owner":"lampos"}"#;
         let setting: Setting = serde_json::from_str(text).unwrap();
         assert_eq!(setting.text.as_deref(), Some("x"));
-        assert!(check_settings(&[setting]).is_ok());
+        assert!(check_settings_in(&[setting], false).is_ok());
         let key = throwaway();
         let mut newer = manifest();
         newer.min_updater = Some(UPDATER + 5);
@@ -1723,7 +1872,10 @@ mod tests {
         let plain = serde_json::to_vec(&manifest()).unwrap();
         assert!(!String::from_utf8_lossy(&plain).contains("reset_plan"));
         let mut with = manifest();
-        with.reset_plan = Some(Box::new(Setting::new(RESET_PLAN, "{}\n")));
+        with.reset_plan = Some(Box::new(Setting::new(
+            "/etc/lampOS/setup/reset-plan.json",
+            "{}\n",
+        )));
         with.min_updater = Some(IMAGE_UPDATER);
         let why = parse(&serde_json::to_vec(&with).unwrap()).unwrap_err().0;
         assert!(why.contains("min_updater 5"), "{why}");

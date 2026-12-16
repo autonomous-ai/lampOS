@@ -1,5 +1,7 @@
 # Reachy Mini Runtime Notes
 
+> This page records the v1 procedure. For the current installation, see [Install pai](../INSTALL.md).
+
 This is the device-specific runbook for `robots/reachy-mini`. It only documents
 what differs from the shared Autonomous platform and Lamp reference behavior.
 
@@ -11,9 +13,9 @@ Shared behavior is referenced, not copied:
 |-------|-----------|
 | `ROBOT.md` schema, capability mounting, `driver:` semantics | [`robots/contract/ROBOT-SPEC.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/ROBOT-SPEC.md) |
 | Capability vocabulary | [`robots/contract/capabilities.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/capabilities.md) |
-| HAL capability/route/driver layering | [`docs/architecture/hal.md`](../../../docs/architecture/hal.md) |
-| Safety engine behavior | [`docs/safety.md`](../../../docs/safety.md) |
-| Setup / AP mode / provisioning | [`docs/setup-flow.md`](../../../docs/setup-flow.md) |
+| HAL capability/route/driver layering | [`docs/architecture/hal.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/architecture/hal.md) |
+| Safety engine behavior | [`docs/safety.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/safety.md) |
+| Setup / AP mode / provisioning | [`docs/setup-flow.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/setup-flow.md) |
 | Lamp vision tracking implementation, still the reference for tracking internals | [`robots/lamp/docs/vision-tracking.md`](../../lamp/docs/vision-tracking.md) |
 
 Hardware references checked on 2026-07-21:

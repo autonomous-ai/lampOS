@@ -168,7 +168,7 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<crate::server::Shared>) {
                     Ok(_) => true,
                     Err(error) => {
                         eprintln!(
-                            "lamp-control: app {}: its context line was not told to the voice: {error}",
+                            "pai-control: app {}: its context line was not told to the voice: {error}",
                             line.app
                         );
                         false
@@ -177,7 +177,7 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<crate::server::Shared>) {
             }));
         }
         Err(error) => {
-            eprintln!("lamp-control: no app's context line is told to the voice: {error}")
+            eprintln!("pai-control: no app's context line is told to the voice: {error}")
         }
     }
 }

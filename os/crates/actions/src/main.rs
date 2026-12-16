@@ -1,4 +1,4 @@
-//! The executive as a process: `lamp-actions --dir ABSOLUTE_DIR ...`.
+//! The executive as a process: `pai-actions --dir ABSOLUTE_DIR ...`.
 //!
 //! It runs until it is killed. The standard library cannot catch a signal
 //! and this crate takes in nothing that can, so SIGTERM ends it where it
@@ -14,19 +14,19 @@ use pai_actions::{
 };
 use std::{path::PathBuf, process::ExitCode, sync::atomic::AtomicBool};
 
-const USAGE: &str = "usage: lamp-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] [--bus-root ABSOLUTE_DIR] [--caps-dir ABSOLUTE_PERSISTENT_DIR]";
+const USAGE: &str = "usage: pai-actions --dir ABSOLUTE_DIR [--mixer-card NAME --mixer-control NAME [--volume-ceiling 1..100]] [--bus-root ABSOLUTE_DIR] [--caps-dir ABSOLUTE_PERSISTENT_DIR]";
 const HELP: &str = "The lamp's executive: carries out what the voice's model asks the lamp to do to itself.\n\
   --dir             where tools.json, call.sock and ready are kept (the unit's runtime directory)\n\
   --mixer-card      the ALSA card of the speaker's volume control; with --mixer-control, the volume functions are offered\n\
   --mixer-control   the control's name, as `amixer scontrols` prints it\n\
   --volume-ceiling  the loudest the speaker is allowed, in points of 100 (default 100)\n\
   --bus-root        the bus's directory for private actions/call; with it the light functions are offered while the ring's owner says what it shows\n\
-  --caps-dir        private persistent storage for output caps; required with LAMP_OUTPUT_CAPS=on and --bus-root, never the runtime directory. Ignored when off; relative or dot-component paths are always refused\n\
-  LAMP_OUTPUT_CAPS_DIR is the same folder, as the product unit passes it; --caps-dir wins when both are given.\n\
-  LAMP_OUTPUT_CAPS=on enables private caps_put/caps_remove/caps_get operations. Every other value leaves storage, hardware and bus behavior unchanged. No cap operations are model tools.\n\
-  LAMP_SCHEDULE_TOOLS=on enables six reminder tools; LAMP_SCHEDULE_SOCKET is an absolute socket path (default /run/lampos-schedule/call.sock). Other switch values leave the old tool list unchanged.\n\
-  The person's volume is kept in LAMP_OUTPUT_CAPS_DIR/kept-volume after each change (never a mute), and sets it back at the start.\n\
-  LAMP_REQUESTED_AUDIO=on publishes speaker mute generations and volume observations; requires --bus-root and the Linux host boot clock. Other values add no mixer polling or speaker topic.";
+  --caps-dir        private persistent storage for output caps; required with PAI_OUTPUT_CAPS=on and --bus-root, never the runtime directory. Ignored when off; relative or dot-component paths are always refused\n\
+  PAI_OUTPUT_CAPS_DIR is the same folder, as the product unit passes it; --caps-dir wins when both are given.\n\
+  PAI_OUTPUT_CAPS=on enables private caps_put/caps_remove/caps_get operations. Every other value leaves storage, hardware and bus behavior unchanged. No cap operations are model tools.\n\
+  PAI_SCHEDULE_TOOLS=on enables six reminder tools; PAI_SCHEDULE_SOCKET is an absolute socket path (default /run/pai-schedule/call.sock). Other switch values leave the old tool list unchanged.\n\
+  The person's volume is kept in PAI_OUTPUT_CAPS_DIR/kept-volume after each change (never a mute), and sets it back at the start.\n\
+  PAI_REQUESTED_AUDIO=on publishes speaker mute generations and volume observations; requires --bus-root and the Linux host boot clock. Other values add no mixer polling or speaker topic.";
 
 #[derive(Debug, Default, Eq, PartialEq)]
 struct Arguments {
@@ -88,14 +88,14 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
     Ok(Some(parsed))
 }
 
-/// `LAMP_OUTPUT_CAPS_DIR`, held to `--caps-dir`'s rule; unset or empty is none.
+/// `PAI_OUTPUT_CAPS_DIR`, held to `--caps-dir`'s rule; unset or empty is none.
 fn caps_dir_from(value: Option<&std::ffi::OsStr>) -> Result<Option<PathBuf>, String> {
     let Some(value) = value.filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
     let path = PathBuf::from(value);
     if !pai_actions::caps_service::safe_path(&path) {
-        return Err("LAMP_OUTPUT_CAPS_DIR must be absolute without dot components".into());
+        return Err("PAI_OUTPUT_CAPS_DIR must be absolute without dot components".into());
     }
     Ok(Some(path))
 }
@@ -111,16 +111,16 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(why) => {
-            eprintln!("lamp-actions: {why}\n{USAGE}");
+            eprintln!("pai-actions: {why}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
     if arguments.caps_dir.is_none() {
-        match caps_dir_from(std::env::var_os(pai_actions::caps_service::DIR_ENVIRONMENT).as_deref())
+        match caps_dir_from(pai_env::var_os(pai_actions::caps_service::DIR_ENVIRONMENT).as_deref())
         {
             Ok(directory) => arguments.caps_dir = directory,
             Err(why) => {
-                eprintln!("lamp-actions: {why}");
+                eprintln!("pai-actions: {why}");
                 return ExitCode::from(2);
             }
         }
@@ -128,18 +128,18 @@ fn main() -> ExitCode {
     let schedule = match pai_actions::schedule::Adapter::from_environment() {
         Ok(adapter) => adapter,
         Err(error) => {
-            eprintln!("lamp-actions: invalid Schedule configuration: {error}");
+            eprintln!("pai-actions: invalid Schedule configuration: {error}");
             return ExitCode::from(2);
         }
     };
     let caps = match pai_actions::caps_service::Config::configured(
-        std::env::var_os(pai_actions::caps_service::ENVIRONMENT).as_deref(),
+        pai_env::var_os(pai_actions::caps_service::ENVIRONMENT).as_deref(),
         arguments.caps_dir.as_deref(),
         arguments.bus.as_deref(),
     ) {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("lamp-actions: invalid output cap configuration: {error}");
+            eprintln!("pai-actions: invalid output cap configuration: {error}");
             return ExitCode::from(2);
         }
     };
@@ -159,19 +159,19 @@ fn main() -> ExitCode {
             if let Some(level) = kept::read(directory) {
                 match volume.restore_within(level, kept::RESTORE_START_BY, kept::RESTORE_EVERY) {
                     Ok(now) => {
-                        eprintln!("lamp-actions: the kept volume {level} is set back ({now})")
+                        eprintln!("pai-actions: the kept volume {level} is set back ({now})")
                     }
                     Err(why) => {
-                        eprintln!("lamp-actions: the kept volume {level} is not set back: {why}")
+                        eprintln!("pai-actions: the kept volume {level} is not set back: {why}")
                     }
                 }
             }
-            eprintln!("lamp-actions: the person's volume is kept across a power cut ");
+            eprintln!("pai-actions: the person's volume is kept across a power cut ");
             sound = Some(volume.keeping(Box::new(kept::Keeper::start(directory.clone()))));
         }
         (volume, _) => {
             eprintln!(
-                "lamp-actions: keeping the volume needs a mixer and LAMP_OUTPUT_CAPS_DIR; it is not kept"
+                "pai-actions: keeping the volume needs a mixer and PAI_OUTPUT_CAPS_DIR; it is not kept"
             );
             sound = volume;
         }
@@ -180,16 +180,16 @@ fn main() -> ExitCode {
         match pai_actions::speaker_state::Service::from_environment(arguments.bus.as_deref()) {
             Ok(speaker) => speaker,
             Err(error) => {
-                eprintln!("lamp-actions: invalid speaker observation configuration: {error}");
+                eprintln!("pai-actions: invalid speaker observation configuration: {error}");
                 return ExitCode::from(2);
             }
         };
     // The speaker's volume said on the bus after each change, for every
-    // reader (lamp-control's `volume.changed`): with a bus and a mixer.
+    // reader (pai-control's `volume.changed`): with a bus and a mixer.
     let volume_out = match (arguments.bus.as_ref(), sound.as_ref()) {
         (Some(root), Some(_)) => pai_bus::Bus::new(root)
             .and_then(|bus| pai_actions::volume_out::VolumeOut::on(&bus))
-            .inspect_err(|error| eprintln!("lamp-actions: the volume is not said: {error}"))
+            .inspect_err(|error| eprintln!("pai-actions: the volume is not said: {error}"))
             .ok(),
         _ => None,
     };
@@ -203,7 +203,7 @@ fn main() -> ExitCode {
                     "actions",
                 )
             })
-            .inspect_err(|error| eprintln!("lamp-actions: its health is not said: {error}"))
+            .inspect_err(|error| eprintln!("pai-actions: its health is not said: {error}"))
             .ok()
     });
     let bus = arguments.bus.map(pai_bus::Bus::new);
@@ -211,7 +211,7 @@ fn main() -> ExitCode {
         Some(Ok(bus)) => match pai_actions::server::bind_calls(bus) {
             Ok(server) => Some(server),
             Err(error) => {
-                eprintln!("lamp-actions: cannot bind actions/call: {error}");
+                eprintln!("pai-actions: cannot bind actions/call: {error}");
                 return ExitCode::FAILURE;
             }
         },
@@ -221,12 +221,12 @@ fn main() -> ExitCode {
         Some(Ok(bus)) => match BusLight::new(bus) {
             Ok(light) => Some(light),
             Err(error) => {
-                eprintln!("lamp-actions: no light: {error}");
+                eprintln!("pai-actions: no light: {error}");
                 None
             }
         },
         Some(Err(error)) => {
-            eprintln!("lamp-actions: no light: the bus root cannot be used: {error}");
+            eprintln!("pai-actions: no light: the bus root cannot be used: {error}");
             None
         }
         None => None,
@@ -245,7 +245,7 @@ fn main() -> ExitCode {
     ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("lamp-actions: {error}");
+            eprintln!("pai-actions: {error}");
             ExitCode::FAILURE
         }
     }
@@ -261,16 +261,16 @@ mod tests {
 
     #[test]
     fn the_options_are_read_and_anything_else_is_refused_with_the_reason() {
-        let all = of("--dir /run/lampos-actions --mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 80 --bus-root /run/lampos-bus")
+        let all = of("--dir /run/pai-actions --mixer-card allwinnerhdmi --mixer-control Speaker --volume-ceiling 80 --bus-root /run/pai-bus")
             .unwrap()
             .unwrap();
         assert_eq!(
             all,
             Arguments {
-                dir: "/run/lampos-actions".into(),
+                dir: "/run/pai-actions".into(),
                 mixer: Some(("allwinnerhdmi".into(), "Speaker".into())),
                 ceiling: 80,
-                bus: Some("/run/lampos-bus".into()),
+                bus: Some("/run/pai-bus".into()),
                 caps_dir: None,
             }
         );
@@ -296,12 +296,12 @@ mod tests {
 
     #[test]
     fn cap_storage_is_an_explicit_absolute_option() {
-        let parsed = of("--dir /run/x --caps-dir /var/lib/lampOS/output-caps")
+        let parsed = of("--dir /run/x --caps-dir /var/lib/pai/output-caps")
             .unwrap()
             .unwrap();
         assert_eq!(
             parsed.caps_dir.as_deref(),
-            Some(std::path::Path::new("/var/lib/lampOS/output-caps"))
+            Some(std::path::Path::new("/var/lib/pai/output-caps"))
         );
     }
 
@@ -311,8 +311,8 @@ mod tests {
         assert_eq!(caps_dir_from(None), Ok(None));
         assert_eq!(caps_dir_from(Some(OsStr::new(""))), Ok(None));
         assert_eq!(
-            caps_dir_from(Some(OsStr::new("/var/lib/lampos-output-caps"))),
-            Ok(Some(Path::new("/var/lib/lampos-output-caps").into()))
+            caps_dir_from(Some(OsStr::new("/var/lib/pai-output-caps"))),
+            Ok(Some(Path::new("/var/lib/pai-output-caps").into()))
         );
         for refused in ["relative", "/var/lib/../caps", "/var/lib/./caps"] {
             assert!(

@@ -1,5 +1,7 @@
 # No internet at home
 
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
 Task [#830](https://github.com/autonomous-ai/physical-ai/issues/830) (the ninth
 builder), for shipping to homes on 27 November. A home's internet drops: the
 router reboots, the Wi-Fi password changes, the provider is down. lamp-4ace has
@@ -19,7 +21,7 @@ breaks, a part that says whether the lamp is online, show it) come after it.
   conversation so far. Taken as it is.
 - **The voice's report on the bus** (`crates/voice/src/bus_out.rs`): on
   `diagnostics`, `link: "down"` and "it cannot reach the speech service, and
-  keeps trying" after 5 s; `lamp-health` shows it. Taken as the signal a
+  keeps trying" after 5 s; `pai-health` shows it. Taken as the signal a
   watcher of reachability can use, before any probe of its own. A refusal is
   not a link down (#2231), and is said at once as it is, with `link:
   "refused"`, and also as the run ends (`BusOut::report_now`). A refused key
@@ -53,9 +55,9 @@ breaks, a part that says whether the lamp is online, show it) come after it.
   are recorded in the second route's voice (#1844, 20 Oct):
   `provider_unavailable`, `back_online` and `voice_service_unreachable`; the
   Wi-Fi helper's `wifi_lost` and `wifi_recovering` in Kore (#3743). `lamp-update install` places them, with their
-  manifest, in `/opt/lampOS/voice/notices` from the `notices-2026-11-03`
+  manifest, in `/opt/pai/voice/notices` from the `notices-2026-11-03`
   release (`deploy/product/models.json`), and the product unit passes that
-  folder. Before, it passed `/etc/lampOS/voice/notices`, which nothing
+  folder. Before, it passed `/etc/pai/voice/notices`, which nothing
   filled, so every line was silent (lamp-06c1, 20 Oct). The way to say "I can't reach
   the internet" with no internet: a recording on the lamp.
 - **Schedule's trusted clock** (`crates/schedule/src/time.rs`,
@@ -67,7 +69,7 @@ breaks, a part that says whether the lamp is online, show it) come after it.
 - **The board's clock** (`crates/health/src/board.rs`, `clock_synced`):
   read from the same marker only, so `None` on the real board, which has no
   timesyncd (health.md: "The real board has neither `/proc/net/wireless` nor
-  `/run/systemd/timesync`"). Nothing but `lamp-health show` reads it.
+  `/run/systemd/timesync`"). Nothing but `pai-health show` reads it.
 
 ## Each part with no internet
 
@@ -125,9 +127,9 @@ about 70 s later; with no internet it stays wrong.
    while every task fails to be sent; `voice/link` is declared and never
    published.
 
-## Step 2: the voice starts with no internet (`LAMP_START_OFFLINE`)
+## Step 2: the voice starts with no internet (`PAI_START_OFFLINE`)
 
-With `LAMP_START_OFFLINE=on` in a voice service's environment, a service
+With `PAI_START_OFFLINE=on` in a voice service's environment, a service
 started with no internet no longer exits after the 25 s startup budget
 (`INPUT_READINESS_TIMEOUT`) once its microphone is retained: it keeps
 listening, says once on its log "listening with no link to the speech
@@ -142,18 +144,18 @@ covers the link as before (`crates/voice/src/session_lifetime.rs`, tests
 
 The line is printed only by a voice still not ready when the budget runs
 out, which is Live waiting for its link. The second route
-(`LAMP_VOICE_ROUTE=second`) says its link is Ready at start
+(`PAI_VOICE_ROUTE=second`) says its link is Ready at start
 (`crates/voice/src/second_provider/link.rs`), so with no internet it shows
 `listening_ready` as soon as the route is up, with no link wait, stays
 active, and never prints the line: the 25 s budget does not apply there at
 all. On the second route it is the offline voice (always on since 11 Dec,
-with no switch) and the Health verdict that make an offline start useful, not `LAMP_START_OFFLINE` (#1844).
+with no switch) and the Health verdict that make an offline start useful, not `PAI_START_OFFLINE` (#1844).
 
 Kind: off unless set. Not yet shown on a host with its network cut or on a
 lamp.
 
 **Why the line never printed on lamp-4ace (the first builder, 17 Oct):** it
-needs all of `LAMP_START_OFFLINE=on`, a service (`Lifetime::Serve`), the
+needs all of `PAI_START_OFFLINE=on`, a service (`Lifetime::Serve`), the
 microphone retained, the budget passed and the link still down. The unit
 installed on lamp-4ace has had the switch since #884's run on 16 Oct (set on
 the lamp; since 17 October the `deploy/product` unit carries it too, #1332), so the reason there is the last one: in the 16 Oct cut the
@@ -163,15 +165,15 @@ tested both ways
 on the stepped clock): with the switch, a link 3 s past the budget gives the
 line once, then readiness, and the service runs on to a mute; without it,
 the service ends at the budget with "voice input never became ready". The
-product's voice unit sets it (`LAMP_START_OFFLINE=on`).
+product's voice unit sets it (`PAI_START_OFFLINE=on`).
 
 **A session the provider refuses at start (#1567, lamp-75c9, 19 Oct):** the
 model's account out of quota, the provider worker says `unavailable`
 (`quota_exceeded`) a second after boot. The serving link never ends on that:
 it asks again only after `refusal_pause` (120 s, `RecoveryPolicy`), once,
-and a session that comes up is reported fresh (`lamp-gemini`
+and a session that comes up is reported fresh (`pai-gemini`
 `a_first_connection_refused_for_quota_is_asked_again_after_the_pause`). To
-the voice it is a link not up yet, so with `LAMP_START_OFFLINE=on` it stays
+the voice it is a link not up yet, so with `PAI_START_OFFLINE=on` it stays
 up past the budget and becomes ready on the later session; without the
 switch it ends at 25 s, as lamp-75c9 did ten times on a 16 Oct unit, which
 did not carry the switch (the product unit has since e0e23ef8c, 17 Oct).
@@ -185,16 +187,16 @@ by then ends the voice even with the switch, since input not retained is not
 proven
 (`slow_ears_within_the_budget_are_waited_for_and_past_it_end_the_voice`).
 
-## Step 2: the board knows when its clock is set (`lamp-health --clock kernel`)
+## Step 2: the board knows when its clock is set (`pai-health --clock kernel`)
 
-`lamp-health serve --clock kernel` reads `clock_synced` from the kernel
+`pai-health serve --clock kernel` reads `clock_synced` from the kernel
 (`adjtimex`, as `timedatectl`'s `NTPSynchronized`), so it is known on a
 board with no timesyncd; timesyncd's marker is still believed first. On
 lamp-75c9 (2026-10-16) the clock is kept by chrony, there is no
 `/run/systemd/timesync`, and `timedatectl` says `NTPSynchronized=yes`.
 Kind: off unless set (`timesync`, the default, reads as before).
 
-`lamp-schedule serve --kernel-clock` trusts the wall clock also when the
+`pai-schedule serve --kernel-clock` trusts the wall clock also when the
 kernel says it is set, so a lamp can drop `--trust-clock` (it trusts a clock
 never set): calendar reminders and new requests then wait
 (`waiting_for_clock`, "trusted wall clock required") until chrony sets the
@@ -202,13 +204,13 @@ clock. One reader for both, `pai_ipc::clock_synced`. Kind: off unless set.
 The product's schedule unit has `--kernel-clock` in place of `--trust-clock`;
 lamp-4ace's and lamp-52e6's units still have `--trust-clock`.
 
-`lamp-expression serve --kernel-clock` gives the alive layer the time of day
+`pai-expression serve --kernel-clock` gives the alive layer the time of day
 only while the kernel says the clock is set; with none it knows no night, so
 it does not fall asleep or wake by a wrong clock, and says once when the
 clock is found not set and again when it is set. Off unless set; the
 product's expression unit sets it.
 
-The voice with `LAMP_KERNEL_CLOCK=on` asks the kernel before telling a time:
+The voice with `PAI_KERNEL_CLOCK=on` asks the kernel before telling a time:
 while the clock is not set, `the_time` says it has not been set and a new
 session is told it does not know the time, never to guess
 ([tools.md](tools.md)). Off unless set; the product's voice unit sets it.
@@ -220,13 +222,13 @@ it showed "not set", and none has since.
 ## Step 3: what says the lamp is online
 
 - **`voice/link`, published** (`crates/voice/src/bus_out.rs`): with
-  `LAMP_BUS=on` the voice publishes it once a
+  `PAI_BUS=on` the voice publishes it once a
   second beside its `diagnostics`: ready, or unavailable once the link has
   been down for 5 s (`LINK_GRACE_US`, so a session renewing itself is not
   an outage), with the reason `transport`. A refusal is said at once, with
   no grace, as `authentication` or `limited` (#2231, `link_state`).
-- **`lamp/online`** (`crates/msgs/src/online.rs`, `Online`), published by
-  `lamp-health serve --online on`, which already runs and already hears every
+- **`robot/online`** (`crates/msgs/src/online.rs`, `Online`), published by
+  `pai-health serve --online on`, which already runs and already hears every
   part's `diagnostics`: online while the voice's fresh report says its link
   is `ready` or `connecting`, offline when it says `down` (past the voice's
   5 s grace), with `down_for_s`; unknown while no voice reports, and while
@@ -240,17 +242,17 @@ On a product lamp the voice's link goes through the company's relay
 down whenever the relay is: on 17 Oct from 02:29, about half an hour (the
 sixth's relay log). Following the link alone, the lamp would then say it
 cannot reach the internet, and breathe amber, with the internet fine.
-Decided by the first builder on #830 (17 Oct): `lamp/online` comes from the
+Decided by the first builder on #830 (17 Oct): `robot/online` comes from the
 internet, not the relay, and nothing in #830 depends on the relay.
 
-- **`lamp-health serve --online on --reach-probe on`** (`crates/health/src/reach.rs`):
+- **`pai-health serve --online on --reach-probe on`** (`crates/health/src/reach.rs`):
   Health checks connectivity between conversations and during outages. It opens a TCP connection to
   223.5.5.5:443, 1.1.1.1:443 and 8.8.8.8:443 at once (223.5.5.5 for a lamp
   in mainland China, #6414), any answering is enough, at most
   every 30 s (`PROBE_EVERY`), the try bounded at 4 s (`PROBE_WITHIN`; a
   host answering in 3 s across a slow border still counts), on its
   own thread so the loop never waits; nothing is sent on a connection made.
-  Its verdict goes in `lamp/online` (`parts::with_reach`): the internet
+  Its verdict goes in `robot/online` (`parts::with_reach`): the internet
   answering is `online: true`, `from: "reach"`; not answering is `online:
   false`, `from: "reach"`; **while no probe has ended in this outage, nobody
   knows** (`online` absent). With the link up
@@ -266,7 +268,7 @@ internet, not the relay, and nothing in #830 depends on the relay.
   would read as online. 443 is asked instead, still with nothing sent. The
   limit that stays: a network that answers 443 itself while the internet is
   down (a captive portal that takes every connection) reads as online.
-- **Voice** reads the latest `lamp/online` at most once a second while its
+- **Voice** reads the latest `robot/online` at most once a second while its
   link is down. Only a fresh result from the probe counts. After the link
   grace period, a positive result indicates a service outage and a negative
   result indicates an internet outage. With no verdict the voice waits
@@ -283,14 +285,14 @@ internet, not the relay, and nothing in #830 depends on the relay.
   turn let through ends in nothing
   ([failure-notices.md](failure-notices.md), "In a long outage, the line
   every time").
-- **When the second route is the only voice** (`LAMP_VOICE_ROUTE=second`,
+- **When the second route is the only voice** (`PAI_VOICE_ROUTE=second`,
   #1844): it has no relay link of its own to watch, so its worker says its
   link down when a turn fails on the network and none of its services'
   hosts answer, and back when one does, checked every 5 s and at once when
   the default route comes back ([second-voice.md](second-voice.md), "The link, when it is the only
-  voice"). The offline line, the breath, `lamp/online` and "back online"
+  voice"). The offline line, the breath, `robot/online` and "back online"
   then follow as above.
-- **Product settings** include `LAMP_START_OFFLINE=on` for voice and
+- **Product settings** include `PAI_START_OFFLINE=on` for voice and
   `--online on --reach-probe on` for Health. The installer checks that the
   product voice has its second route and only Health runs the probe.
 - Tests: `reach::tests` (a target answering, none answering and asked again
@@ -324,9 +326,9 @@ a switch: the voice always does this.
   outage in which the line was said, when the lamp is free and the room
   quiet, within a minute or not at all.
 
-## Timers and reminders with no link (`LAMP_OFFLINE_RINGS`, #8632)
+## Timers and reminders with no link (`PAI_OFFLINE_RINGS`, #8632)
 
-Off unless exactly `on`; on in the product's lamp-voice since #8708's
+Off unless exactly `on`; on in the product's pai-voice since #8708's
 switch-on, read by the voice and by its Schedule consumer, a child with the
 unit's environment. Found on lamp-06c1 on 25 Nov (#8632's row): a
 timer set before a 10-minute cut came due with the link down and was silent
@@ -342,7 +344,7 @@ and its gate needs a ready session.
   Schedule consumer renders each reminder (never a timer) into a clip of its
   own, "You have a reminder." and its text, through the second route's
   speech service, on a thread of its own. It is kept at
-  `/var/lib/lampOS/voice/schedule-delivery/ring-clips/<store_id>-<id>.wav`
+  `/var/lib/pai/voice/schedule-delivery/ring-clips/<store_id>-<id>.wav`
   (0700, inside the consumer's delivery folder) with a
   sidecar of its words' hash and `voice|model|language`, and rendered again
   when either changes. Offline, that clip plays; late ones joined into one
@@ -372,21 +374,21 @@ and its gate needs a ready session.
   rendered, and the journal says so once.
 - **A factory reset takes them** (the first builder's add 1): the clips are
   the person's reminders as sound, kept inside
-  `/var/lib/lampOS/voice/schedule-delivery`, which the product reset plan
+  `/var/lib/pai/voice/schedule-delivery`, which the product reset plan
   wipes; they take no plan path of their own (#7771,
   [setup.md](setup.md)).
 - **The old folder goes at the voice's start (the Reviewer-lead's points on
   #8671):** a lamp on a build between #8906 and #8671 kept its clips in
-  `/var/lib/lampOS/voice/ring-clips` (`ring_clips::OLD_DIR`), which no reset
+  `/var/lib/pai/voice/ring-clips` (`ring_clips::OLD_DIR`), which no reset
   plan path covers. Each start of the served voice removes the regular files
   and symlinks in it (a link removed as a link, never followed), then the
   folder with a plain `remove_dir`, and the journal says once
-  `lamp-voice: the old offline ring clips folder was removed (N files)`. Any
+  `pai-voice: the old offline ring clips folder was removed (N files)`. Any
   other entry (a folder) is left with the folder, and the journal says
   `... was left: not empty (N files removed)`. The old folder itself is never
   followed (Reviewer-four's P2 on #8671): a link there is removed as a link,
   nothing in its target read or removed, and the journal says
-  `lamp-voice: the old offline ring clips folder was a link: the link was
+  `pai-voice: the old offline ring clips folder was a link: the link was
   removed, its target kept`; a folder is opened without following a link and
   its entries are removed relative to that held folder. With no old folder
   nothing is done or said, and this step never touches the new folder. A factory reset
@@ -437,7 +439,7 @@ and its gate needs a ready session.
 
 - A part that watches reachability from the links' own state first (the
   voice's link on `diagnostics`, or `voice/link` once published), not a ping
-  every second, and publishes `lamp/online` on the bus; and the clock's
+  every second, and publishes `robot/online` on the bus; and the clock's
   state beside it. Behind a switch first.
 - The voice: start without the link (#1), say the recorded line and show
   the light (#2), say the clock is not set (#3).

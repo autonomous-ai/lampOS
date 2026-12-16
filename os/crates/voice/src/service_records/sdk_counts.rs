@@ -1,14 +1,14 @@
-//! A paired computer's daily notes count (`LAMP_SERVICE_RECORDS_SDK`,
+//! A paired computer's daily notes count (`PAI_SERVICE_RECORDS_SDK`,
 //! tracker row C157, the memory owner's call and the first builder's yes
 //! of 17 Nov): one linked record a day for each computer the owner paired
 //! from the app, "The paired computer Dev laptop changed its notes 4 times
 //! on 2026-11-17", kept in the owner's Days memory. A count only: never a
 //! note's key, a key's name or a value.
 //!
-//! - **Whose.** lamp-control answers the counts (its owner's socket,
+//! - **Whose.** pai-control answers the counts (its owner's socket,
 //!   `note_changes`) only for the pairings its side file marks as made from
 //!   the owner's app (`pai_control::paired_by`): a keeper's
-//!   `lamp-control code`, a stale mark and no side file give nothing. The
+//!   `pai-control code`, a stale mark and no side file give nothing. The
 //!   row is the owner's (`person::owner_ids`, the first `p-` id); with no
 //!   known owner nothing is kept.
 //! - **The row.** Key `s-<client>-<YYYYMMDD>` (the lamp's local day),
@@ -18,15 +18,15 @@
 //!   `sdk` row with anything else.
 //! - **Counted from** the later of the local midnight, the voice's start
 //!   and the owner's last forget everything, so a count never reaches back
-//!   past a forget; lamp-control's counts are in memory, so a restart of
+//!   past a forget; pai-control's counts are in memory, so a restart of
 //!   either starts the day's count again (it may count low, never high).
 //!   The deed is the last change counted, so the memory refuses it if a
 //!   forget came after it.
 //! - **Never slows a turn.** A thread of its own asks every
 //!   [`POLL_EVERY`] (1 s at most) and puts only a count higher than the one
 //!   it last put, through the linked outbox.
-//! - **Off.** Unless `LAMP_SERVICE_RECORDS_SDK=on` beside
-//!   `LAMP_SERVICE_RECORDS=on`, nothing is asked, kept or written.
+//! - **Off.** Unless `PAI_SERVICE_RECORDS_SDK=on` beside
+//!   `PAI_SERVICE_RECORDS=on`, nothing is asked, kept or written.
 use super::Status;
 use super::linked::{Kind, Linked};
 use serde_json::{Value, json};
@@ -34,23 +34,23 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 /// Only the exact value `on`, on the second route, beside
-/// `LAMP_SERVICE_RECORDS`.
-pub const ENVIRONMENT: &str = "LAMP_SERVICE_RECORDS_SDK";
+/// `PAI_SERVICE_RECORDS`.
+pub const ENVIRONMENT: &str = "PAI_SERVICE_RECORDS_SDK";
 /// How often the counts are asked.
 #[cfg(not(test))]
 const POLL_EVERY: Duration = Duration::from_secs(5 * 60);
-/// The longest one ask of lamp-control waits, each way.
+/// The longest one ask of pai-control waits, each way.
 #[cfg(not(test))]
 const ASK_DEADLINE: Duration = Duration::from_secs(1);
 /// The most bytes of a computer's name kept in a row.
 const NAME_BYTES: usize = 64;
-/// The most computers' counts read from one answer: lamp-control keeps 128
+/// The most computers' counts read from one answer: pai-control keeps 128
 /// paired computers (`CLIENTS_MAX`).
 const COMPUTERS_MOST: usize = 128;
 /// Places of the linked outbox left to others: a burst of task or reminder
 /// news must not push out a notes row (or the other way round).
 const PLACES_LEFT: usize = 4;
-/// The most bytes of lamp-control's answer that are read.
+/// The most bytes of pai-control's answer that are read.
 const ANSWER_MOST: u64 = 64 * 1024;
 
 #[cfg(not(test))]
@@ -60,7 +60,7 @@ mod kept {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 
@@ -105,7 +105,7 @@ mod kept {
     }
 }
 
-/// Whether the counts are kept: this switch and `LAMP_SERVICE_RECORDS`.
+/// Whether the counts are kept: this switch and `PAI_SERVICE_RECORDS`.
 pub fn on() -> bool {
     kept::on() && super::on()
 }
@@ -136,7 +136,7 @@ pub fn since(midnight_ms: u64) -> u64 {
     kept::with(|since, _| (*since).max(midnight_ms))
 }
 
-/// The rows of lamp-control's `answer` for `owner` on `day` (`YYYYMMDD`,
+/// The rows of pai-control's `answer` for `owner` on `day` (`YYYYMMDD`,
 /// `day_said` `YYYY-MM-DD`) that are due: one for each computer whose count
 /// is higher than the one last put, at most `room`, nothing with no known
 /// owner. Each comes with the count it was made from; none is remembered
@@ -191,7 +191,7 @@ fn due(
         .collect();
     // Never put today first, then the one put longest ago, so with more computers
     // changing than there is room for, each gets its row within a few asks.
-    // `sort_by_key` is stable: the same turn keeps lamp-control's order.
+    // `sort_by_key` is stable: the same turn keeps pai-control's order.
     due.sort_by_key(|(turn, ..)| *turn);
     due.into_iter()
         .take(room)
@@ -270,7 +270,7 @@ pub fn start() {
     STARTED.call_once(|| {
         let _ = kept::with(|since, _| *since);
         eprintln!(
-            "lamp-voice second: the owner's app-paired computers' daily notes counts are kept, counts only (LAMP_SERVICE_RECORDS_SDK)"
+            "pai-voice second: the owner's app-paired computers' daily notes counts are kept, counts only (PAI_SERVICE_RECORDS_SDK)"
         );
         let spawned = std::thread::Builder::new()
             .name("sdk-counts".to_owned())
@@ -281,7 +281,7 @@ pub fn start() {
                 }
             });
         if spawned.is_err() {
-            eprintln!("lamp-voice: the notes counts' thread could not start (LAMP_SERVICE_RECORDS_SDK)");
+            eprintln!("pai-voice: the notes counts' thread could not start (PAI_SERVICE_RECORDS_SDK)");
         }
     });
 }
@@ -289,7 +289,7 @@ pub fn start() {
 #[cfg(test)]
 pub fn start() {}
 
-/// One ask of lamp-control and its rows put.
+/// One ask of pai-control and its rows put.
 #[cfg(not(test))]
 fn poll_once() {
     let now = super::unix_ms();
@@ -317,15 +317,15 @@ fn poll_once() {
     );
     if !queued.is_empty() {
         eprintln!(
-            "lamp-voice: {} computers' notes counts put (LAMP_SERVICE_RECORDS_SDK)",
+            "pai-voice: {} computers' notes counts put (PAI_SERVICE_RECORDS_SDK)",
             queued.len()
         );
     }
 }
 
-/// `asked` on lamp-control's owner's socket, one line each way, at most
+/// `asked` on pai-control's owner's socket, one line each way, at most
 /// [`ASK_DEADLINE`] each; none on any failure or an `error` answer (an
-/// older lamp-control does not know the op).
+/// older pai-control does not know the op).
 #[cfg(not(test))]
 fn ask(asked: &Value) -> Option<Value> {
     use std::io::{BufRead, BufReader, Read, Write};
@@ -341,7 +341,7 @@ fn ask(asked: &Value) -> Option<Value> {
         .ok()?;
     let answer: Value = serde_json::from_str(&line).ok()?;
     if answer.get("error").is_some() {
-        eprintln!("lamp-voice: lamp-control gave no notes counts (LAMP_SERVICE_RECORDS_SDK)");
+        eprintln!("pai-voice: pai-control gave no notes counts (PAI_SERVICE_RECORDS_SDK)");
         return None;
     }
     Some(answer)
@@ -464,7 +464,7 @@ mod tests {
         );
     }
 
-    /// The most lamp-control can answer with (128 computers, the longest names,
+    /// The most pai-control can answer with (128 computers, the longest names,
     /// the biggest numbers) fits the bytes read from it, with room to spare.
     #[test]
     fn the_answer_of_128_computers_fits_what_is_read() {
@@ -491,7 +491,7 @@ mod tests {
     }
 
     /// The row holds a count, the computer's id and its name: whatever else
-    /// lamp-control's answer carried (a planted key name) is never in it.
+    /// pai-control's answer carried (a planted key name) is never in it.
     #[test]
     fn no_key_name_is_ever_in_a_row() {
         switch_on();

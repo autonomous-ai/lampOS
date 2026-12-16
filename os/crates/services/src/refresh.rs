@@ -3,7 +3,7 @@
 //! `{"connector","refresh_token"}`, the lamp's key as the bearer and its id
 //! in `X-Device-ID`. No client secret is on the lamp.
 //!
-//! The backend's link and the lamp's key are read as lamp-cloud reads them,
+//! The backend's link and the lamp's key are read as pai-cloud reads them,
 //! from systemd's credentials (`LoadCredential=account:` setup's
 //! `backend.json`, `key:` the voice's credential), for this alone.
 use crate::catalog::Method;

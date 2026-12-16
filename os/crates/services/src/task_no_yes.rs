@@ -10,14 +10,14 @@ pub const WITHIN_MS: u64 = 5 * 60 * 1000;
 
 /// Where the voice keeps the skills the owner asked for by voice lately,
 /// each with when: in the voice's own runtime folder
-/// (`RuntimeDirectory=lampos-voice`, root's, 0700; the file root's, 0600),
+/// (`RuntimeDirectory=pai-voice`, root's, 0700; the file root's, 0600),
 /// so no skill or add-on can stand for an ask. Services no longer read this file.
-pub const SPOKEN_ASKS_FILE: &str = "/run/lampos-voice/spoken-asks.json";
+pub const SPOKEN_ASKS_FILE: &str = "/run/pai-voice/spoken-asks.json";
 
-/// The key lamp-control puts on a run's call line to `lamp-services` when
+/// The key pai-control puts on a run's call line to `pai-services` when
 /// that run was minted for the owner's named ask (#8475, the first
 /// builder's P1 on #8550): the run's own id, as the line's `run`. Set by
-/// lamp-control alone, from the hand-over's word at the mint, never from
+/// pai-control alone, from the hand-over's word at the mint, never from
 /// what the run's script asked.
 pub const ASKED_ALOUD_RUN: &str = "asked_aloud_run";
 

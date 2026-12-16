@@ -32,6 +32,8 @@ lamp-update back
 lamp-update apply
 lamp-update writer-probe
 lamp-update writer-refresh
+lamp-update sdk-refresh
+lamp-update retire-rename
 lamp-update check-units --cat FILE [--product DIR] [--image DIR [--variant NAME]]
 lamp-update manifest --binaries DIR --deploy DIR --skills DIR --channel NAME --sequence N --commit SHA --files-url URL
                      [--min-updater N] [--models FILE] [--settings on|off] [--image DIR]
@@ -192,6 +194,8 @@ fn main() -> ExitCode {
         "apply" => apply(&options),
         "writer-probe" => writer_probe(&options),
         "writer-refresh" => writer_refresh(&options),
+        "sdk-refresh" if rest.is_empty() => sdk_refresh(),
+        "retire-rename" if rest.is_empty() => pai_update::migration::transaction::retire::reset(),
         "check-units" => return check_units(&options),
         "manifest" => make_manifest(&options),
         "product-skills" => write_product_skills(&options),
@@ -689,6 +693,21 @@ fn writer_probe(options: &BTreeMap<String, String>) -> Result<(), String> {
     Ok(())
 }
 
+fn sdk_refresh() -> Result<(), String> {
+    let root = Path::new("/");
+    if !pai_update::sdk_tree::admitted(root) {
+        return Err("SDK waits for product admission".into());
+    }
+    pai_update::writer_swap::sdk_write(
+        root,
+        Path::new(pai_update::install::RECORDS),
+        &pai_update::fixed_copy::own_bytes()?,
+        &pai_update::records::unix_ms,
+    )?
+    .ok_or("missing SDK request")?;
+    Ok(())
+}
+
 /// `lamp-update writer-refresh`: the running lamp-update put at the settings
 /// writer's fixed path, the copy there kept (#3689), and the build's lampos
 /// SDK put in place when it differs (#7415). Run as root by
@@ -697,7 +716,7 @@ fn writer_probe(options: &BTreeMap<String, String>) -> Result<(), String> {
 fn writer_refresh(options: &BTreeMap<String, String>) -> Result<(), String> {
     known(options, &[])?;
     let running = pai_update::fixed_copy::own_bytes()?;
-    let sdk_dir = pai_update::sdk_tree::DIR;
+    let sdk_dir = pai_update::sdk_tree::directory(Path::new("/"));
     let ran = pai_update::writer_swap::unit_run(
         Path::new("/"),
         Path::new(pai_update::install::RECORDS),
@@ -882,8 +901,8 @@ fn config(
     let bus_root = options
         .get("bus-root")
         .cloned()
-        .or_else(|| std::env::var(pai_bus::ROOT_VARIABLE).ok())
-        .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.to_owned());
+        .or_else(|| std::env::var(pai_update::UPDATE_BUS_VARIABLE).ok())
+        .unwrap_or_else(|| pai_update::UPDATE_BUS_ROOT.to_owned());
     let running = running_folder(&root);
     let self_switch = own::on(std::env::var(own::SWITCH).ok().as_deref());
     let settings_env = std::env::var_os(pai_update::apply::SWITCH);
@@ -2028,22 +2047,39 @@ mod own_unit_line_tests {
     #[test]
     fn a_round_writes_itself_only_where_the_7071_sandbox_lets_it() {
         use pai_update::{added, install, manifest, own, product_skills, unit, writer_swap};
+        let grant = pai_update::migration::graph::PRODUCT_GRANT;
+        let mut effective = SANDBOX_7071.to_vec();
+        effective.extend(grant.lines());
+        for path in [
+            unit::RENAMED,
+            manifest::MODELS_ROOT,
+            manifest::STORE,
+            product_skills::FOLDER,
+            product_skills::ON,
+        ] {
+            assert!(!writable(&SANDBOX_7071, path), "{path}");
+            assert!(writable(&effective, path), "{path}");
+        }
         for path in [
             install::RECORDS,
             install::UNITS,
             added::UNITS,
             own::FOLDER,
             own::CURRENT,
-            manifest::MODELS_ROOT,
-            manifest::STORE,
+            "/opt/lampOS/models/",
+            "/var/lib/lampOS/skills",
+            "/var/lib/lampos-skills-state/on",
             unit::INSTALLED,
-            product_skills::FOLDER,
-            product_skills::ON,
             "/run/lampos-bus",
         ] {
             assert!(writable(&SANDBOX_7071, path), "{path}");
+            assert!(writable(&effective, path), "{path}");
         }
         for path in [
+            "/opt/pai-other",
+            "/var/lib/pai",
+            "/var/lib/pai/skills-dev",
+            "/var/lib/pai-skills-state-other",
             own::BACK,
             writer_swap::PREV,
             manifest::RESET_PLAN,
@@ -2054,6 +2090,7 @@ mod own_unit_line_tests {
             pai_msgs::FIRST_UPDATE_FILE,
         ] {
             assert!(!writable(&SANDBOX_7071, path), "{path}");
+            assert!(!writable(&effective, path), "{path}");
         }
         // OpenClaw's config (#7868): a round's check of its `gateway`
         // block only reads it; Harness's one-shot writes it.
@@ -2062,9 +2099,6 @@ mod own_unit_line_tests {
             .unwrap()
             .to_str()
             .unwrap();
-        assert!(
-            !writable(&SANDBOX_7071, openclaw_config),
-            "{openclaw_config}"
-        );
+        assert!(!writable(&effective, openclaw_config), "{openclaw_config}");
     }
 }

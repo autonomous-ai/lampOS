@@ -1,5 +1,5 @@
 //! Where each of the lamp's turns spent its time, from what the voice
-//! already writes down (`lamp-voice turn-times SESSIONS [FIRST_OUTPUT]`,
+//! already writes down (`pai-voice turn-times SESSIONS [FIRST_OUTPUT]`,
 //! #799): for every request, from the moment the lamp decided the person had
 //! finished, when the model's first output came and what it was, when a
 //! function was called and our answer sent, when the model's first audio
@@ -8,7 +8,7 @@
 //!
 //! It reads the session records (`<session>/metadata/events-*.jsonl`) and,
 //! if given, the provider worker's first-output files
-//! (`first-output-*.jsonl`, `LAMP_FIRST_OUTPUT`). Every time in both is the
+//! (`first-output-*.jsonl`, `PAI_FIRST_OUTPUT`). Every time in both is the
 //! lamp's monotonic clock in microseconds. A request number is the
 //! coordinator's turn; turns are counted afresh each time the voice starts,
 //! so a session folder is one run, and a first-output line is matched to a

@@ -2,24 +2,24 @@
 //! `harness.sign_in.start` (no method, or `{"method":"code"}`: Harness's
 //! 8-digit code; `{"method":"qr"}`: Harness's QR link, which the Harness
 //! phone app scans; any other is `method_not_supported`, as is `qr` on a
-//! lamp-tasks that doesn't take it),
+//! pai-tasks that doesn't take it),
 //! `harness.sign_in.state` and `harness.sign_in.answer`
-//! (`{"id":N,"answer":"yes"}` or `"no"`), each handed to lamp-tasks' own
+//! (`{"id":N,"answer":"yes"}` or `"no"`), each handed to pai-tasks' own
 //! route for the app (`serve --app-socket`, [`SOCKET`]) as one JSON line
 //! (`app_sign_in_start`, `app_sign_in_state`, `app_sign_in_answer`). Off unless
-//! `LAMP_TASKS_SIGN_IN_APP=on`; lamp-tasks needs `--sign-in-by-code` and
+//! `PAI_TASKS_SIGN_IN_APP=on`; pai-tasks needs `--sign-in-by-code` and
 //! `--app-socket` too, so this is not the only gate.
 //!
-//! While the switch is on, lamp-cloud also follows the sign-in ([`Follow`])
+//! While the switch is on, pai-cloud also follows the sign-in ([`Follow`])
 //! and pushes its view unasked on `fd_channel`, as `harness.sign_in.state`,
-//! whenever its `revision` (or lamp-tasks' `instance_id`, or `signed_in`)
+//! whenever its `revision` (or pai-tasks' `instance_id`, or `signed_in`)
 //! moves: every second while one is open, every [`IDLE_EVERY`] otherwise.
 //!
 //! The state's `signed_in` (`yes`, `offline` or `no`, #5524) is whether
-//! Harness is signed in, as lamp-tasks last read it from Harness itself
+//! Harness is signed in, as pai-tasks last read it from Harness itself
 //! (`serve --set-up-later`), so the app's Harness row is right after a
 //! restart too, when no sign-in is open and the view says `none`. Before
-//! lamp-tasks' first read it is absent.
+//! pai-tasks' first read it is absent.
 //!
 //! **The code, the QR link and the email never go on the broker** (the
 //! PM's privacy rule on #5198; [`SECRET_FIELDS`]). A view replied or pushed
@@ -30,7 +30,7 @@
 //! `Debug` here holds any of them. The QR rides the same switch, with no
 //! switch of its own.
 //!
-//! lamp-tasks decides everything: who started a sign-in, which surface may
+//! pai-tasks decides everything: who started a sign-in, which surface may
 //! answer it, and the answer's window.
 use serde_json::{Map, Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -39,8 +39,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-/// The switch, in lamp-cloud's unit (and lamp-voice's): `on` exactly.
-pub const ENVIRONMENT: &str = "LAMP_TASKS_SIGN_IN_APP";
+/// The switch, in pai-cloud's unit (and pai-voice's): `on` exactly.
+pub const ENVIRONMENT: &str = "PAI_TASKS_SIGN_IN_APP";
 
 /// The backend's route for the hand-off (Backend2 on #5198), above the
 /// same base as `services`' `/devices/get-message` (the account's, `/v1`
@@ -48,8 +48,8 @@ pub const ENVIRONMENT: &str = "LAMP_TASKS_SIGN_IN_APP";
 /// last; a delete is `?id=N`, answered 200 also when already gone.
 pub const ROUTE: &str = "/devices/harness/sign-in";
 
-/// lamp-tasks' socket for the app's route, in its runtime folder.
-pub const SOCKET: &str = "/run/lampos-tasks/app.sock";
+/// pai-tasks' socket for the app's route, in its runtime folder.
+pub const SOCKET: &str = "/run/pai-tasks/app.sock";
 
 /// The feature's word in `system.info`'s `can`, beside its kinds: an app
 /// shows the sign-in screen only on a lamp that names it.
@@ -70,7 +70,7 @@ pub const KINDS: [&str; 3] = [
     "harness.sign_in.answer",
 ];
 
-/// lamp-tasks answers within its own 1.2 s; the broker's loop waits on
+/// pai-tasks answers within its own 1.2 s; the broker's loop waits on
 /// it, so it is bounded short.
 pub const WAIT: Duration = Duration::from_secs(2);
 
@@ -81,7 +81,7 @@ pub const HAND_OFF_WITHIN: Duration = Duration::from_secs(10);
 const HAND_OFFS_QUEUED: usize = 8;
 
 /// A method the lamp does not take: neither `code` nor `qr`, or `qr` on a
-/// lamp-tasks from before it (#5198).
+/// pai-tasks from before it (#5198).
 pub const METHOD_NOT_SUPPORTED: &str = "method_not_supported";
 
 /// The backend's name for the QR link in a hand-off's body, beside `id` and
@@ -109,19 +109,19 @@ pub fn qr_url_ok(url: &str) -> bool {
     })
 }
 
-/// lamp-tasks' view's secret fields: never on the broker, never in a
+/// pai-tasks' view's secret fields: never on the broker, never in a
 /// journal line, handed to the backend over HTTPS only.
 pub const SECRET_FIELDS: [&str; 3] = ["code", "qr_url", "email"];
 
-/// What the app is told when lamp-tasks can't be reached or answers what
+/// What the app is told when pai-tasks can't be reached or answers what
 /// can't be read: nothing was started or answered.
 pub const UNREACHABLE: &str = "unreachable";
 
-/// The most of lamp-tasks' answer read.
+/// The most of pai-tasks' answer read.
 const MOST_REPLY_BYTES: u64 = 16 * 1024;
 
 /// The view's fields the app is given on the broker; any other (the code,
-/// the email, lamp-tasks' store id and revision) stays off it.
+/// the email, pai-tasks' store id and revision) stays off it.
 pub const BROKER_FIELDS: [&str; 16] = [
     "sign_in",
     "signed_in",
@@ -284,13 +284,13 @@ impl Secrets for Https {
 enum HandOff {
     Put(Value),
     Delete(u64),
-    /// A QR link that is not [`qr_url_ok`]: never sent, told to lamp-tasks
+    /// A QR link that is not [`qr_url_ok`]: never sent, told to pai-tasks
     /// as a put that failed, so the app says to try again (#5198).
     Refused(u64),
 }
 
 impl HandOff {
-    /// Hands it over; after a put, tells lamp-tasks on `report` whether it
+    /// Hands it over; after a put, tells pai-tasks on `report` whether it
     /// reached the backend, so the app's view says `relay_failed` until a
     /// later put does (#5198). The sign-in goes on either way.
     fn run(self, secrets: &dyn Secrets, report: Option<&Path>) {
@@ -323,7 +323,7 @@ impl HandOff {
             let line = json!({"op": "app_sign_in_relay", "id": id, "delivered": done.is_ok()});
             if let Err(why) = exchange(socket, &line) {
                 journal(format!(
-                    "harness sign-in: lamp-tasks not told of the hand-off: {why}"
+                    "harness sign-in: pai-tasks not told of the hand-off: {why}"
                 ));
             }
         }
@@ -340,7 +340,7 @@ struct Handed {
     asked: bool,
 }
 
-/// The hand-offs of the secret parts seen in lamp-tasks' views, each once:
+/// The hand-offs of the secret parts seen in pai-tasks' views, each once:
 /// a code (again as soon as Harness moves its `expires_at`, before the old
 /// one passes), an app-started question's email, and the end. Sent on one
 /// thread of their own, never on the broker's loop: one call at a time,
@@ -365,7 +365,7 @@ impl std::fmt::Debug for HandOffs {
 }
 
 impl HandOffs {
-    /// On a thread of their own, each put's outcome told to lamp-tasks on
+    /// On a thread of their own, each put's outcome told to pai-tasks on
     /// `report`.
     pub fn new(secrets: Arc<dyn Secrets>, report: Option<PathBuf>) -> Arc<Self> {
         let (send, take) = mpsc::sync_channel::<HandOff>(HAND_OFFS_QUEUED);
@@ -404,7 +404,7 @@ impl HandOffs {
         }
     }
 
-    /// What lamp-tasks' full `view` asks to hand: the end of the sign-in
+    /// What pai-tasks' full `view` asks to hand: the end of the sign-in
     /// handed before, once it is done or another; its code, whoever started
     /// it, again when an extension moves its `expires_at`; an app-started
     /// question's email.
@@ -437,7 +437,7 @@ impl HandOffs {
                 }
             }
             // The QR's link (#5198), as the code: only an app starts one.
-            // lamp-tasks gives it in one view per telling, so each one seen
+            // pai-tasks gives it in one view per telling, so each one seen
             // is handed, unless the same link with the same `expires_at`
             // was already.
             "qr" => {
@@ -486,7 +486,7 @@ impl Place {
     /// switch; none without it, or without the account's base or the
     /// lamp's key, since the code may not go on the broker.
     pub fn product(account: &crate::account::Account, key: &str) -> Option<Self> {
-        if !switched_on(std::env::var(ENVIRONMENT).ok().as_deref()) {
+        if !switched_on(pai_env::var(ENVIRONMENT).ok().as_deref()) {
             return None;
         }
         let Some(https) = Https::of(account, key) else {
@@ -503,7 +503,7 @@ impl Place {
     }
 }
 
-/// lamp-tasks' line for `kind` with the app's `data`, or why there is none.
+/// pai-tasks' line for `kind` with the app's `data`, or why there is none.
 fn op(kind: &str, data: &Value) -> Result<Value, String> {
     let field = |name: &str| data.get(name).filter(|value| !value.is_null());
     match kind {
@@ -562,7 +562,7 @@ fn for_the_broker(view: &Value) -> Value {
     )
 }
 
-/// One of [`KINDS`], asked of lamp-tasks at `place`: its view for the
+/// One of [`KINDS`], asked of pai-tasks at `place`: its view for the
 /// broker ([`BROKER_FIELDS`], the secret parts handed off), or its
 /// refusal's code (`sign_in_off`, `voice_sign_in_open`, `started_by_voice`,
 /// `not_read`, `too_late`, …), or [`UNREACHABLE`]. The journal names the
@@ -570,7 +570,7 @@ fn for_the_broker(view: &Value) -> Value {
 pub fn ask(place: &Place, kind: &str, data: &Value) -> Result<Option<Value>, String> {
     let line = op(kind, data)?;
     let mut answered = exchange(&place.socket, &line);
-    // A lamp-tasks from before the QR can't read its start (#5198).
+    // A pai-tasks from before the QR can't read its start (#5198).
     if line["method"] == "qr" && answered.as_ref().is_err_and(|why| why == "bad_request") {
         answered = Err(METHOD_NOT_SUPPORTED.into());
     }
@@ -587,7 +587,7 @@ pub fn ask(place: &Place, kind: &str, data: &Value) -> Result<Option<Value>, Str
     answered.map(|view| Some(for_the_broker(&view)))
 }
 
-/// One line to lamp-tasks and its whole view, or the refusal's code (a
+/// One line to pai-tasks and its whole view, or the refusal's code (a
 /// lowercase code only, never text). Nothing journalled here.
 pub(crate) fn exchange(socket: &Path, line: &Value) -> Result<Value, String> {
     let asked = || -> std::io::Result<String> {
@@ -617,7 +617,7 @@ pub(crate) fn exchange(socket: &Path, line: &Value) -> Result<Value, String> {
     }
 }
 
-/// The sign-in followed for pushes: the last view pushed, by lamp-tasks'
+/// The sign-in followed for pushes: the last view pushed, by pai-tasks'
 /// `instance_id`, its `revision` and Harness's `signed_in` (#5524).
 pub struct Follow {
     place: Place,
@@ -686,7 +686,7 @@ impl Follow {
 fn journal(line: String) {
     #[cfg(test)]
     tests::JOURNAL.with(|kept| kept.borrow_mut().push(line.clone()));
-    eprintln!("lamp-cloud: {line}");
+    eprintln!("pai-cloud: {line}");
 }
 
 #[cfg(test)]
@@ -740,7 +740,7 @@ pub(crate) mod tests {
         dir
     }
 
-    /// A stand-in for lamp-tasks' app socket: each line asked, and its
+    /// A stand-in for pai-tasks' app socket: each line asked, and its
     /// answers in turn.
     pub(crate) fn tasks(dir: &Path, answers: Vec<&'static str>) -> mpsc::Receiver<String> {
         let listener = UnixListener::bind(dir.join("app.sock")).unwrap();
@@ -760,7 +760,7 @@ pub(crate) mod tests {
     const EMAIL: &str = "someone@example.com";
     const QR_URL: &str = "https://harness.autonomous.ai/signin#k=hnq_abcDEF123";
 
-    /// #5198: the app's QR sign-in goes to lamp-tasks as `"method":"qr"`;
+    /// #5198: the app's QR sign-in goes to pai-tasks as `"method":"qr"`;
     /// its link (with `expires_at`) goes to the backend as `qr_url`, again
     /// when a keepalive moves `expires_at`, never on the broker, and is
     /// taken back when it ends. No journal line holds it.
@@ -816,9 +816,9 @@ pub(crate) mod tests {
         });
     }
 
-    /// #5198: each kind goes to lamp-tasks as its own op with only what the
+    /// #5198: each kind goes to pai-tasks as its own op with only what the
     /// app may say; the view comes back with neither the code nor the email
-    /// nor lamp-tasks' own fields, and those two go to the backend instead;
+    /// nor pai-tasks' own fields, and those two go to the backend instead;
     /// a refusal is its code; no socket, nothing done.
     #[test]
     fn the_apps_sign_in_is_handed_to_lamp_tasks_and_its_secrets_to_the_backend() {
@@ -920,11 +920,11 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// #5198: a QR start goes to lamp-tasks as `"method":"qr"`; the link it
+    /// #5198: a QR start goes to pai-tasks as `"method":"qr"`; the link it
     /// gives goes to the backend over HTTPS beside its `expires_at`, as the
     /// code does, again when Harness tells it again, and never on the
     /// broker, in a push or a journal line; the end takes it back. A
-    /// lamp-tasks from before the QR refuses it as `method_not_supported`.
+    /// pai-tasks from before the QR refuses it as `method_not_supported`.
     #[test]
     fn a_qr_sign_in_hands_its_link_to_the_backend_only() {
         let dir = folder("qrlink");
@@ -980,7 +980,7 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(*kept.deletes.lock().unwrap(), [8]);
-        // A lamp-tasks from before the QR.
+        // A pai-tasks from before the QR.
         assert_eq!(
             ask(&place, "harness.sign_in.start", &json!({"method": "qr"})),
             Err(METHOD_NOT_SUPPORTED.to_owned())
@@ -1000,7 +1000,7 @@ pub(crate) mod tests {
     }
 
     /// Backend2 on #5198: only the Harness sign-in page with a key is
-    /// handed; any other link is never sent, and lamp-tasks is told it
+    /// handed; any other link is never sent, and pai-tasks is told it
     /// failed, so the app says to try again.
     #[test]
     fn only_the_harness_sign_in_page_is_handed_as_a_qr_link() {
@@ -1104,7 +1104,7 @@ pub(crate) mod tests {
 
     /// #5524: whether Harness is signed in reaches the app in the state's
     /// view, and a change of it is pushed with no sign-in open (signed out
-    /// from a computer, or lamp-tasks' first read after a restart), once.
+    /// from a computer, or pai-tasks' first read after a restart), once.
     #[test]
     fn harness_signed_in_is_in_the_view_and_its_change_is_pushed() {
         let dir = folder("signed");
@@ -1132,7 +1132,7 @@ pub(crate) mod tests {
         assert_eq!(follow.due(t), None);
         // Signed out from a computer: pushed, with no sign-in open.
         assert_eq!(follow.due(t + IDLE_EVERY).unwrap()["signed_in"], "no");
-        // lamp-tasks restarted, not read yet: pushed for its new instance.
+        // pai-tasks restarted, not read yet: pushed for its new instance.
         assert!(
             follow
                 .due(t + IDLE_EVERY * 2)
@@ -1235,9 +1235,9 @@ pub(crate) mod tests {
     }
 
     /// The coordinator on #5198: a put that failed (5xx after its retry,
-    /// 401, 400 or 409) is told to lamp-tasks so the app's view says
+    /// 401, 400 or 409) is told to pai-tasks so the app's view says
     /// `relay_failed`; one that worked after it is told too, to clear it;
-    /// an end is not told; a lamp-tasks that cannot be told stops nothing.
+    /// an end is not told; a pai-tasks that cannot be told stops nothing.
     #[test]
     fn each_puts_outcome_is_told_to_lamp_tasks_for_the_app() {
         let dir = folder("relay");
@@ -1269,7 +1269,7 @@ pub(crate) mod tests {
             serde_json::from_str::<Value>(&asked.recv().unwrap()).unwrap(),
             json!({"op": "app_sign_in_relay", "id": 4, "delivered": true})
         );
-        // The end: taken back, nothing told; and with lamp-tasks gone the
+        // The end: taken back, nothing told; and with pai-tasks gone the
         // put is still made.
         working.seen(&json!({"sign_in": "done", "id": 4}));
         assert_eq!(*kept.deletes.lock().unwrap(), [4]);

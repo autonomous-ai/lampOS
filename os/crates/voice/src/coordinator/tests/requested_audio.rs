@@ -740,7 +740,7 @@ fn publish_state(publisher: &mut Publisher, generation: u64, muted: bool) {
     publisher.publish_json(state.stamp.at_us, &state).unwrap();
 }
 
-/// `LAMP_SIMPLE_CALL` (#8875): a turn held by the quiet line is said
+/// `PAI_SIMPLE_CALL` (#8875): a turn held by the quiet line is said
 /// resting on `voice/state`, whatever its phase; not held, its phase; a call
 /// shown late says listening first (the first builder on #9042).
 #[test]
@@ -905,7 +905,7 @@ fn prepared_recordings_wait_for_retirement_keep_the_spoken_owner_and_finish_afte
 
 /// The second route says a request's confirmation with its call ("Sure,
 /// playing something calm now." and `use_skill`), and with
-/// `LAMP_SECOND_SAID_ONCE` says nothing after the call's result. A short
+/// `PAI_SECOND_SAID_ONCE` says nothing after the call's result. A short
 /// confirmation can retire before the offer reaches the coordinator: on
 /// lamp-52e6 (10883, #5764) the skill was triggered and nothing played, and
 /// nothing said why. A retirement before the offer is still the turn's
@@ -1394,8 +1394,8 @@ fn requested_audio_boundary_records_preparation_failure_and_consumes_the_attempt
     assert!(test.service.wait_idle(WAIT));
 }
 
-const JOURNAL_CHILD_MODE: &str = "LAMP_REQUESTED_AUDIO_JOURNAL_TEST_MODE";
-const JOURNAL_CHILD_ROOT: &str = "LAMP_REQUESTED_AUDIO_JOURNAL_TEST_ROOT";
+const JOURNAL_CHILD_MODE: &str = "PAI_REQUESTED_AUDIO_JOURNAL_TEST_MODE";
+const JOURNAL_CHILD_ROOT: &str = "PAI_REQUESTED_AUDIO_JOURNAL_TEST_ROOT";
 const JOURNAL_CHILD_TEST: &str = "coordinator::tests::requested_audio::requested_audio_boundary_journals_one_refusal_and_no_acceptance";
 const JOURNAL_CAPTURE_LIMIT: u64 = 65_536;
 
@@ -1549,7 +1549,7 @@ fn requested_audio_boundary_journals_one_refusal_and_no_acceptance() {
             .filter(|line| line.contains("requested audio refused"))
             .collect();
         let expected = if mode == "refused" {
-            vec!["lamp-voice: request 1: requested audio refused: the offer does not check"]
+            vec!["pai-voice: request 1: requested audio refused: the offer does not check"]
         } else {
             Vec::new()
         };

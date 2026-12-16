@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 pub enum ClockDomain {
     /// Fake runtime simulation time. Never comparable with wall clocks.
     Virtual,
-    /// Lamp host `CLOCK_MONOTONIC` microseconds (lamp-voice traces and cues).
+    /// Lamp host `CLOCK_MONOTONIC` microseconds (pai-voice traces and cues).
     LampMonotonic,
     /// Runner host `CLOCK_MONOTONIC` microseconds (the Mac driving stimuli).
     RunnerMonotonic,
@@ -19,11 +19,11 @@ pub enum ClockDomain {
 #[serde(rename_all = "snake_case")]
 pub enum EventSource {
     Fake,
-    /// Final `events.jsonl` written by lamp-voice.
+    /// Final `events.jsonl` written by pai-voice.
     Trace,
-    /// Live scheduling cue from lamp-voice's optional cue socket.
+    /// Live scheduling cue from pai-voice's optional cue socket.
     Cue,
-    /// A status line lamp-voice printed on stdout.
+    /// A status line pai-voice printed on stdout.
     Stdout,
     /// The runner's own evidence (player or room recorder), never Lamp's.
     Runner,
@@ -35,7 +35,7 @@ pub enum EventKind {
     RunStart {
         provider_kind: Option<String>,
         /// `second` when the second route alone answered
-        /// (`LAMP_VOICE_ROUTE=second`); absent otherwise, as before.
+        /// (`PAI_VOICE_ROUTE=second`); absent otherwise, as before.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         voice_route: Option<String>,
     },
@@ -50,7 +50,7 @@ pub enum EventKind {
     },
     InputAdmitted {
         prefix_first_read_us: Option<u64>,
-        /// Candidate ID and admission basis, recorded since lamp-voice 9c2c82e1.
+        /// Candidate ID and admission basis, recorded since pai-voice 9c2c82e1.
         #[serde(default)]
         candidate: Option<Value>,
         #[serde(default)]
@@ -248,7 +248,7 @@ fn u64_field(value: &Value, key: &str) -> Option<u64> {
     value.get(key).and_then(Value::as_u64)
 }
 
-/// Map one lamp-voice `events.jsonl` record. Unknown kinds return `None` and are
+/// Map one pai-voice `events.jsonl` record. Unknown kinds return `None` and are
 /// counted by the caller; they are never guessed into a known meaning.
 pub fn from_trace(record: &Value) -> Option<RuntimeEvent> {
     let kind = record.get("kind")?.as_str()?;
@@ -413,7 +413,7 @@ pub fn from_trace(record: &Value) -> Option<RuntimeEvent> {
     })
 }
 
-/// Parse a lamp-voice trace file's text, keeping a count of unmapped records.
+/// Parse a pai-voice trace file's text, keeping a count of unmapped records.
 pub fn parse_trace(text: &str) -> Result<(Vec<RuntimeEvent>, usize)> {
     let mut events = Vec::new();
     let mut unmapped = 0;
@@ -433,7 +433,7 @@ pub fn parse_trace(text: &str) -> Result<(Vec<RuntimeEvent>, usize)> {
     Ok((events, unmapped))
 }
 
-/// lamp-voice scheduling datagram (`fixture_provider::CueSink`, schema 1).
+/// pai-voice scheduling datagram (`fixture_provider::CueSink`, schema 1).
 /// These timestamps are software events, never microphone/speaker onsets.
 pub const CUE_FRESH_US: u64 = 100_000;
 
@@ -472,7 +472,7 @@ pub fn parse_cue(bytes: &[u8]) -> Result<Cue> {
     }
     let cue: Cue = serde_json::from_slice(bytes)?;
     let owned = match cue.kind.as_str() {
-        // Unowned readiness evidence proposed for lamp-voice's cue sink: the
+        // Unowned readiness evidence proposed for pai-voice's cue sink: the
         // runner needs it to wait for the next turn by event, not by delay.
         "listening_ready" | "run_end" | "input_availability" | "provider_link"
         | "input_candidate" => false,
@@ -603,8 +603,8 @@ impl Cue {
     }
 }
 
-/// Serialize an event in lamp-voice's trace vocabulary. Used by the fake
-/// lamp-voice process for loopback tests of the physical orchestration path.
+/// Serialize an event in pai-voice's trace vocabulary. Used by the fake
+/// pai-voice process for loopback tests of the physical orchestration path.
 pub fn to_trace(event: &RuntimeEvent, owner: Option<Value>) -> Value {
     let at = event.at_us.unwrap_or(0);
     let mut record = match &event.kind {

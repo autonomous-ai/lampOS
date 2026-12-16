@@ -5,7 +5,7 @@
 # a password in chat). Started by its tool alone, reached through
 # `use_skill`: a person asked. It only tells: no light, no move, no switch
 # turned on. Each answer names whether the skills it speaks of are on this
-# lamp now (lamp-skills knows which are installed, on, off or snoozed); a
+# lamp now (pai-skills knows which are installed, on, off or snoozed); a
 # switch another part reads it cannot know, so the file says "if it's on
 # for your lamp" there. Nothing in it is anyone's: the same words for
 # whoever is at the lamp.

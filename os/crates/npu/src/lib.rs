@@ -2,10 +2,10 @@
 //! the NPU (`/dev/vipcore`), so the eyes' models and the apps' share one
 //! owner. Its first op is `pose`: one JPEG in, one person's 17 COCO
 //! keypoints out, for a client that holds the `camera` grant, asked through
-//! lamp-control. The model is not in the image: it is fetched from the Store
+//! pai-control. The model is not in the image: it is fetched from the Store
 //! on first use, or when a pose-using app is installed, and kept only once
 //! the Store's signature and its SHA-256 are checked. Off unless
-//! `LAMP_NPU=on`.
+//! `PAI_NPU=on`.
 pub mod apps;
 pub mod engine;
 pub mod faces;
@@ -20,13 +20,13 @@ pub mod services;
 #[allow(unsafe_code)]
 pub mod vip;
 
-/// The switch, in lamp-npu.service's and lamp-control.service's
+/// The switch, in pai-npu.service's and pai-control.service's
 /// environment: `on`, or off.
-pub const SWITCH: &str = "LAMP_NPU";
-/// The service's socket, lamp-control's way in.
-pub const SOCKET: &str = "/run/lampos-npu/npu.sock";
+pub const SWITCH: &str = "PAI_NPU";
+/// The service's socket, pai-control's way in.
+pub const SOCKET: &str = "/run/pai-npu/npu.sock";
 /// The service's own state: the models it keeps.
-pub const STATE: &str = "/var/lib/lampos-npu";
+pub const STATE: &str = "/var/lib/pai-npu";
 /// The A733's NPU, as a model's manifest names it.
 pub const BOARD: &str = "VIP9000NANODI_PID0X1000003B";
 

@@ -175,6 +175,7 @@ def no_default_lamp(monkeypatch):
     # counted from 1 (pai.client._Process: kept for each process, found by its pid).
     monkeypatch.setitem(pai.client._processes, os.getpid(), pai.client._Process(os.getpid(), "a1b2c3"))
     monkeypatch.setattr(sys, "argv", ["", *sys.argv[1:]])
+    monkeypatch.delenv("PAI_APP", raising=False)
     monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the robot
     for each in ("TMUX", "SSH_CONNECTION", "SSH_TTY"):  # a shell of its own, never under tmux or SSH
         monkeypatch.delenv(each, raising=False)

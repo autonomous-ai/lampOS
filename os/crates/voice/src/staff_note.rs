@@ -1,6 +1,6 @@
 //! Telling the model a request names one of the staff, while the request is
 //! still being heard (`docs/tasks.md`, "Named in the words"). Always on: it
-//! was `LAMP_STAFF_NOTE`, on in the product.
+//! was `PAI_STAFF_NOTE`, on in the product.
 //!
 //! On lamp-4ace on 2026-10-16 "Hey Lamp, ask Codex to write a haiku about
 //! coffee." was heard right at 22:51:02, and the lamp said a haiku of its

@@ -11,7 +11,7 @@
 //!   Store package has but the signature, and it must carry none
 //!   (`pai_skills::app_package::read_pushed_app_package_bytes`); the apps'
 //!   helper reads it the same way again, and takes that verb from
-//!   lamp-control's cgroup alone, never from lamp-cloud.
+//!   pai-control's cgroup alone, never from pai-cloud.
 use crate::protocol::{Error, ErrorCode, Grant};
 use pai_skills::app_package::{REMEMBER_GRANT, read_pushed_app_package_bytes};
 use serde_json::{Value, json};

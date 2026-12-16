@@ -26,12 +26,12 @@ pub struct Seen<T> {
 /// it could not be read.
 pub type Heard<T> = Result<Option<Seen<T>>, String>;
 
-/// The joints `lamp-body` reports, base to head.
+/// The joints `pai-body` reports, base to head.
 pub const JOINTS: [&str; 5] = ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"];
 
 /// Air is read every 5 s; three periods missed is a sensor that stopped.
 pub const AIR_FRESH: Duration = Duration::from_secs(15);
-/// The board is read every 5 s by `lamp-health`.
+/// The board is read every 5 s by `pai-health`.
 pub const BOARD_FRESH: Duration = Duration::from_secs(15);
 /// The room level, the joints and the pads come ten times a second.
 pub const FAST_FRESH: Duration = Duration::from_secs(1);
@@ -48,7 +48,7 @@ pub const STUCK: Duration = Duration::from_secs(10);
 /// The hottest a board may be during the test. Under the SoC's own
 /// throttling point; to be confirmed against lamp-4ace's trip points.
 pub const HOT_C: f32 = 85.0;
-/// Less of the disk free than this fails, as `lamp-health` calls it an error.
+/// Less of the disk free than this fails, as `pai-health` calls it an error.
 pub const DISK_FREE_LEAST: f32 = 0.03;
 
 /// What a missing, stale or unreadable reading means, or the reading.
@@ -85,7 +85,7 @@ fn fresh<'a, T>(
 
 /// The air sensor gives readings, in range.
 pub fn air(heard: &Heard<AirState>) -> PartResult {
-    let air = match fresh("air", heard, AirState::TOPIC, "lamp-air", AIR_FRESH) {
+    let air = match fresh("air", heard, AirState::TOPIC, "pai-air", AIR_FRESH) {
         Ok(air) => air,
         Err(result) => return result,
     };
@@ -111,10 +111,10 @@ pub fn air(heard: &Heard<AirState>) -> PartResult {
     result
 }
 
-/// What `lamp-air` says when the sensor never gave a reading this boot
+/// What `pai-air` says when the sensor never gave a reading this boot
 /// (the bus lives under `/run`, so `air/state` starts empty at each boot),
-/// in `lamp-air`'s own words (`pai_air::watch`). A sensor that never
-/// answered since `lamp-air` started counts absent after three looks,
+/// in `pai-air`'s own words (`pai_air::watch`). A sensor that never
+/// answered since `pai-air` started counts absent after three looks,
 /// [`pai_air::watch::ABSENT`]: then it is `not_fitted`, as on
 /// lamp-06c1 and lamp-cb94, where the sensor is optional and not fitted
 /// (the first builder, 17 Oct 13:57 and 14:50). Before that, "the sensor
@@ -136,7 +136,7 @@ pub fn air_silent(health: &Heard<Health>) -> Option<PartResult> {
             "air",
             Verdict::NotFitted,
             &format!(
-                "no air sensor has answered since lamp-air started (lamp-air: {})",
+                "no air sensor has answered since pai-air started (pai-air: {})",
                 item.message
             ),
         ));
@@ -145,7 +145,7 @@ pub fn air_silent(health: &Heard<Health>) -> Option<PartResult> {
         return Some(PartResult::new(
             "air",
             Verdict::NotChecked,
-            &format!("lamp-air is still looking for the sensor: {}", item.message),
+            &format!("pai-air is still looking for the sensor: {}", item.message),
         ));
     }
     owner_says("air", "air", health)
@@ -154,7 +154,7 @@ pub fn air_silent(health: &Heard<Health>) -> Option<PartResult> {
 /// The room microphone hears something, however quiet.
 pub fn room_mic(heard: &Heard<RoomSound>) -> PartResult {
     let part = "room_mic";
-    let sound = match fresh(part, heard, RoomSound::TOPIC, "lamp-ears", FAST_FRESH) {
+    let sound = match fresh(part, heard, RoomSound::TOPIC, "pai-ears", FAST_FRESH) {
         Ok(sound) => sound,
         Err(result) => return result,
     };
@@ -174,26 +174,26 @@ pub fn room_mic(heard: &Heard<RoomSound>) -> PartResult {
     PartResult::new(part, Verdict::Pass, "").with("level_db", format!("{:.1}", sound.level_db))
 }
 
-/// One joint answers: `lamp-body` reports where it is.
+/// One joint answers: `pai-body` reports where it is.
 pub fn joint(name: &str, heard: &Heard<JointState>) -> PartResult {
-    let joints = match fresh(name, heard, JointState::TOPIC, "lamp-body", FAST_FRESH) {
+    let joints = match fresh(name, heard, JointState::TOPIC, "pai-body", FAST_FRESH) {
         Ok(joints) => joints,
         Err(result) => return result,
     };
     let Some(at) = joints.name.iter().position(|n| n == name) else {
-        return PartResult::new(name, Verdict::Fail, "lamp-body does not report this joint");
+        return PartResult::new(name, Verdict::Fail, "pai-body does not report this joint");
     };
     match joints.position.get(at) {
         Some(p) if p.is_finite() => {
             PartResult::new(name, Verdict::Pass, "").with("position_rad", format!("{p:.3}"))
         }
         Some(p) => PartResult::new(name, Verdict::Fail, &format!("its position reads {p}")),
-        None => PartResult::new(name, Verdict::Fail, "lamp-body gives no position for it"),
+        None => PartResult::new(name, Verdict::Fail, "pai-body gives no position for it"),
     }
 }
 
 /// Every touch source is ready, without a fault, and not held down.
-/// `head` is lamp-controls' `head pads` item when it isn't well and is
+/// `head` is pai-controls' `head pads` item when it isn't well and is
 /// fresh ([`crate::hand::head_unread`]): its fault, lines with no pad or a
 /// pad left out since Controls started, fails the head as a pad held 10 s
 /// does, since a stuck pad is left out and never makes a contact to be held
@@ -201,7 +201,7 @@ pub fn joint(name: &str, heard: &Heard<JointState>) -> PartResult {
 /// beside a pass.
 pub fn touch(heard: &Heard<TouchState>, head: Option<&crate::hand::HeadUnread>) -> PartResult {
     let part = "touch";
-    let state = match fresh(part, heard, TouchState::TOPIC, "lamp-controls", FAST_FRESH) {
+    let state = match fresh(part, heard, TouchState::TOPIC, "pai-controls", FAST_FRESH) {
         Ok(state) => state,
         Err(result) => return result,
     };
@@ -264,7 +264,7 @@ pub fn touch(heard: &Heard<TouchState>, head: Option<&crate::hand::HeadUnread>) 
 /// The board is cool enough and has room on its disk.
 pub fn board(heard: &Heard<BoardState>) -> PartResult {
     let part = "board";
-    let state = match fresh(part, heard, BoardState::TOPIC, "lamp-health", BOARD_FRESH) {
+    let state = match fresh(part, heard, BoardState::TOPIC, "pai-health", BOARD_FRESH) {
         Ok(state) => state,
         Err(result) => return result,
     };
@@ -294,7 +294,7 @@ pub fn board(heard: &Heard<BoardState>) -> PartResult {
 
 /// The camera gives pictures: the eyes published a look a moment ago. The
 /// self-test never opens the camera itself; it is open only while seeing
-/// is permitted (the privacy switch, `lamp-voice`), so a closed camera is
+/// is permitted (the privacy switch, `pai-voice`), so a closed camera is
 /// not checked, and a camera the eyes say will not open fails.
 pub fn camera(sight: &Heard<Faces>, health: &Heard<Health>) -> PartResult {
     let part = "camera";
@@ -317,7 +317,7 @@ pub fn camera(sight: &Heard<Faces>, health: &Heard<Health>) -> PartResult {
                 part,
                 Verdict::NotChecked,
                 &format!(
-                    "nothing was ever said on {}: is lamp-health running?",
+                    "nothing was ever said on {}: is pai-health running?",
                     Health::TOPIC
                 ),
             );
@@ -328,7 +328,7 @@ pub fn camera(sight: &Heard<Faces>, health: &Heard<Health>) -> PartResult {
         None => PartResult::new(
             part,
             Verdict::NotChecked,
-            "lamp-eyes does not report its health: is it running, with LAMP_BUS=on?",
+            "pai-eyes does not report its health: is it running, with PAI_BUS=on?",
         ),
         Some(item) if item.level == Level::Ok => PartResult::new(
             part,
@@ -338,7 +338,7 @@ pub fn camera(sight: &Heard<Faces>, health: &Heard<Health>) -> PartResult {
         Some(item) => PartResult::new(
             part,
             Verdict::Fail,
-            &format!("lamp-eyes: {} ({})", item.message, item.level.as_str()),
+            &format!("pai-eyes: {} ({})", item.message, item.level.as_str()),
         ),
     }
 }
@@ -363,7 +363,7 @@ impl Check for Sight<'_> {
 }
 
 /// What a part that never gave a reading says of itself, by the name it
-/// reports under in `lamp/health`: its owner's own warning fails the part;
+/// reports under in `robot/health`: its owner's own warning fails the part;
 /// an owner that is well and has given nothing yet is not checked. `None`
 /// when the owner is not in the lamp's health either.
 pub fn owner_says(part: &str, owner: &str, health: &Heard<Health>) -> Option<PartResult> {
@@ -402,7 +402,7 @@ pub fn touch_unread(controls: &Heard<ControlsState>) -> Option<PartResult> {
         PartResult::new(
             "touch",
             Verdict::NotChecked,
-            "no touch reading on controls/touch_state, though lamp-controls runs; whether it reads the pads is not known",
+            "no touch reading on controls/touch_state, though pai-controls runs; whether it reads the pads is not known",
         )
     })
 }
@@ -456,7 +456,7 @@ impl<'a, T: DeserializeOwned> Listen<'a, T> {
         }
     }
 
-    /// Asks the part's owner, by its name in `lamp/health`, when the topic
+    /// Asks the part's owner, by its name in `robot/health`, when the topic
     /// has never been given a reading.
     pub fn owner(mut self, owner: &'static str) -> Self {
         let part = self.part.clone();
@@ -572,7 +572,7 @@ mod tests {
     fn a_reading_never_given_is_not_checked_and_an_old_one_fails() {
         let never = air(&Ok(None));
         assert_eq!(never.verdict, Verdict::NotChecked);
-        assert!(never.reason.contains("lamp-air"), "{}", never.reason);
+        assert!(never.reason.contains("pai-air"), "{}", never.reason);
         let old = air(&seen(40_000, good_air()));
         assert_eq!(old.verdict, Verdict::Fail);
         assert!(old.reason.contains("40.0 s old"), "{}", old.reason);
@@ -695,7 +695,7 @@ mod tests {
         assert_eq!(failed.verdict, Verdict::Fail);
         assert!(failed.reason.contains("does not open"), "{}", failed.reason);
         let absent = camera(&Ok(None), &seen(1_000, health_with(None)));
-        assert!(absent.reason.contains("LAMP_BUS"), "{}", absent.reason);
+        assert!(absent.reason.contains("PAI_BUS"), "{}", absent.reason);
         assert_eq!(camera(&Ok(None), &Ok(None)).verdict, Verdict::NotChecked);
     }
 
@@ -756,12 +756,12 @@ mod tests {
         assert_eq!(fitted.verdict, Verdict::NotFitted, "{fitted:?}");
         assert!(
             fitted.reason.starts_with(
-                "no air sensor has answered since lamp-air started (lamp-air: no air sensor answers on I2C bus 0"
+                "no air sensor has answered since pai-air started (pai-air: no air sensor answers on I2C bus 0"
             ),
             "{}",
             fitted.reason
         );
-        // lamp-air's own report now says it at `ok` (the first builder, 15:36).
+        // pai-air's own report now says it at `ok` (the first builder, 15:36).
         let ok_absent = air_silent(&seen(
             1_000,
             health_of("air", Level::Ok, pai_air::watch::NOT_FITTED),
@@ -813,7 +813,7 @@ mod tests {
         assert_eq!(stale.verdict, Verdict::Fail, "{stale:?}");
     }
 
-    /// The reviewer's P2 on #1324: the words are `lamp-air`'s, so its own
+    /// The reviewer's P2 on #1324: the words are `pai-air`'s, so its own
     /// loop is run here against a sensor that never answers and one that
     /// answers its name and never reads, and each report it says is judged.
     #[test]
@@ -915,7 +915,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        // lamp-air as on lamp-4ace after a power cut: alive, no reading.
+        // pai-air as on lamp-4ace after a power cut: alive, no reading.
         let mut sensor = bus
             .publisher_declared(AirState::TOPIC, &AirState::declaration(), "air")
             .unwrap();
@@ -935,11 +935,11 @@ mod tests {
             .into_iter()
             .find(|check| check.part() == "air")
             .unwrap();
-        // Still within lamp-air's first looks: not checked yet.
+        // Still within pai-air's first looks: not checked yet.
         let silent = check.run(Instant::now());
         assert_eq!(silent.verdict, Verdict::NotChecked, "{silent:?}");
         assert!(
-            silent.reason.starts_with("lamp-air is still looking"),
+            silent.reason.starts_with("pai-air is still looking"),
             "{}",
             silent.reason
         );
@@ -951,7 +951,7 @@ mod tests {
     }
 
     /// #1798 (the reviewer's P3 2 on #2243): a stuck head pad is left out
-    /// and never held, so the idle `touch` part reads lamp-controls' `head
+    /// and never held, so the idle `touch` part reads pai-controls' `head
     /// pads` item: a pad left out, or no pad on any line, fails the head as
     /// a held pad does. Lines only not probed pass, said beside it; with no
     /// head source the item isn't asked.

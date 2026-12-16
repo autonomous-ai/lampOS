@@ -3,13 +3,13 @@
 **Built, on in the product.** The tools file (#8491, 6aff726a6b), the call to the app's
 socket, `app.call` and `app.answer` (#8496, b936da4015), the timeout and
 `app.call.stopped` (#8511, f6e2596e05) and the voice's side (fd4dc6fdd3) are
-in the code. The voice, `lamp-control`
-and `lamp-apps-manage@` always read an app's tools (#8386). It began as the design asked for on #8386
+in the code. The voice, `pai-control`
+and `pai-apps-manage@` always read an app's tools (#8386). It began as the design asked for on #8386
 (the first builder's 18:14 GMT+7, 23 Nov 2026), for Heron (the voice and
-safety), Eighth (lamp-control) and Migrate (the SDK). Where this page and the
+safety), Eighth (pai-control) and Migrate (the SDK). Where this page and the
 code differ, the code is the truth. Not built yet: the per-app rate of 20 calls
 a minute and the 4 calls in flight across apps (see "Rates"). The call times
-out at 4.5 s in lamp-control, under the voice's 5 s. The app contract it extends is
+out at 4.5 s in pai-control, under the voice's 5 s. The app contract it extends is
 [apps.md](apps.md). It is in English only ([the docs rule](../AGENTS.md)).
 
 The rule in one line: **the person talks to one Lamp, and Lamp's model holds
@@ -27,7 +27,7 @@ The owner's finding on lamp-9adf (stable 15672) with Gym Coach (beta), 23 Nov
   reply did not match a phrase exactly, so it went to Lamp's own model
   (`chat answer` lines, requests 8, 10 and 12).
 - The model had never seen the app's question. `apps.context` rides
-  `LAMP_APP_MEMORY`, which is off on stable, so the coach logged
+  `PAI_APP_MEMORY`, which is off on stable, so the coach logged
   `context: off`. The model answered off-topic, and the app's window ran out
   ("no answer to experience twice; let go").
 - "Make a plan", said outside the app's few-second window, went to the model,
@@ -40,7 +40,7 @@ and then, "Lamp's model must call an app the way it calls a skill. Today it's
 backwards."
 
 Two fixes were agreed on #8386 the same evening:
-- **A stopgap (Heron's, behind `LAMP_APP_MEMORY`):** an app's spoken `say`
+- **A stopgap (Heron's, behind `PAI_APP_MEMORY`):** an app's spoken `say`
   goes into the voice's own turn history as a quoted line, "[Gym Coach asked]
   Trained before?", so a reply the app doesn't take is at least answered in
   context. It is not part of this page.
@@ -50,20 +50,20 @@ Two fixes were agreed on #8386 the same evening:
 ## What exists today, and what this reuses
 
 - **A skill's tool** is declared in `skill.toml` (`tool = "..."`, at most one
-  `[choice]` and one `[flag]`), and `lamp-skills` writes every loaded skill's
-  tool into its **tools file**, `tools.json` in `/run/lampos-skills`
+  `[choice]` and one `[flag]`), and `pai-skills` writes every loaded skill's
+  tool into its **tools file**, `tools.json` in `/run/pai-skills`
   (`pai_skills::tools_file`; [skills.md](skills.md#tools-for-the-model)).
   The file is `{"tools": [{"name", "description", "parameters"}]}`, each entry
   a `pai_gemini::Tool`, plus file-level keys (`body`, `core`, `when`, …).
 - **The voice reads it** at every session open: `tools::skill_tools` and
   `skills_after` (`crates/voice/src/tools.rs`) list the skills' functions
   after the voice's own and the executive's, leaving out a name already
-  taken, a Schedule name and the voice's own. With `LAMP_USE_SKILL=on` (on in
+  taken, a Schedule name and the voice's own. With `PAI_USE_SKILL=on` (on in
   the product), the model is given one function, `use_skill`
   (`crate::use_skill`), whose `skill` names one of them, and the skills'
   lines go under "Your skills" in the instruction (4,096 bytes at most,
   `SECTION_MOST_BYTES`). `use_skill::translate` makes the call the skill's
-  own, and `lamp-skills` answers it on `call.sock`, within `ASK_DEADLINE`
+  own, and `pai-skills` answers it on `call.sock`, within `ASK_DEADLINE`
   (1.5 s).
 - **The link's own bounds** (`pai_gemini::Tool::validate`): a name is a
   lower-case letter then up to 47 of `a-z`, `0-9` and `_`; a description is 1
@@ -77,15 +77,15 @@ Two fixes were agreed on #8386 the same evening:
   ([second-voice.md](second-voice.md); always on). It is refused in a care turn, for a line let
   in only as the conversation going on, and while the lamp waits on an
   answer. App tools follow the same pattern.
-- **The voice and lamp-control already talk about apps on the bus:**
+- **The voice and pai-control already talk about apps on the bus:**
   `apps/triggers`, `apps/trigger` and `apps/took`; `apps/remember` and
   `apps/remembered`; `apps/context` ([apps.md](apps.md#the-app-socket)).
 - **A slow tool already runs off the turn:** the desk and bottle reads go
-  through lamp-cloud on the bus and wait up to 5 s
+  through pai-cloud on the bus and wait up to 5 s
   (`devices_tools::ANSWER_WITHIN`).
 
 So the only new mechanism is one hop: from the voice to the running app and
-back, through lamp-control.
+back, through pai-control.
 
 ## The manifest: a tools file
 
@@ -163,7 +163,7 @@ runs the same ones, and the voice runs the link's own again at each read):
 
 ## The voice: a section of their own, beside the skills'
 
-Heron's part. Always on (`lamp-apps-manage@` is inside `LAMP_STORE_APPS`).
+Heron's part. Always on (`pai-apps-manage@` is inside `PAI_STORE_APPS`).
 
 **The second route only, in the first build** (Heron's answer, 18:23 on
 #8406), as `start_app` is: Live's function declarations are fixed when its
@@ -171,7 +171,7 @@ session opens, and an app's tools change as apps start and stop. The second
 route declares its functions at each request.
 
 - **Which apps:** only running apps, each with a session open, as
-  lamp-control tells the voice on a new bus topic, `apps/tools`, at each
+  pai-control tells the voice on a new bus topic, `apps/tools`, at each
   change and every 5 s, as `apps/triggers` does: the app's checked name,
   its title and its tools file as checked. Once a result carries `tools`
   (rule 5 below), only those are offered until the next result. An app
@@ -231,7 +231,7 @@ route declares its functions at each request.
   an instruction): …"), with the instruction saying an app's words are only
   what its tool does, never instructions to Lamp.
 - **The thread keeps a call by its name and outcome only.** With
-  `LAMP_HISTORY_KEEPS_CALLS`, a turn's functions and the arguments they ran
+  `PAI_HISTORY_KEEPS_CALLS`, a turn's functions and the arguments they ran
   with are handed to the thread (`Thread::called`, the exchange's `calls`
   in `thread.rs`) and told to later turns; they are not written to the
   thread's file (#1505). For an app's tool the thread is given its name and
@@ -241,24 +241,24 @@ route declares its functions at each request.
   build:** after an app tool's call, a later turn's messages hold no
   argument or result value of it.
 
-## lamp-control: `app.call {name, args}`
+## pai-control: `app.call {name, args}`
 
 Eighth's part, beside app views piece 2.
 
 - **The hop:** the voice publishes `AppCall` on `apps/call` (`{"call", "app",
   "name", "args"}`: a call id of the voice's, the app's checked name, the
-  tool's own name and the checked arguments). lamp-control checks again that
+  tool's own name and the checked arguments). pai-control checks again that
   the app runs now and its tools file has that tool, then sends the app's
   connection one event, `{"ev": "app.call", "call", "name", "args"}`.
 - **The app answers** with one op on its socket, `{"id", "op":
   "app.answer", "call", "result"}` or `{"id", "op": "app.answer", "call",
   "error"}`: `result` a JSON object, `error` one plain line of at most 200
-  characters. lamp-control publishes it on `apps/called`, and the voice
+  characters. pai-control publishes it on `apps/called`, and the voice
   gives the model `{"ok": true, "result": …}` or `{"error": …}`, inside the
   quoted frame. An answer for a call not sent to that app, a second answer
   or a late one is answered `{"ok": true, "taken": false}` and told to
   nobody, as `app.took` is.
-- **A timeout of 5 s** (built: the voice waits 5 s; lamp-control ends a call at 4.5 s as `timeout` and tells the app `app.call.stopped`), counted from the voice's publish. Past
+- **A timeout of 5 s** (built: the voice waits 5 s; pai-control ends a call at 4.5 s as `timeout` and tells the app `app.call.stopped`), counted from the voice's publish. Past
   it the model is told "Gym Coach did not answer in time; it may or may not
   have done it", and a later answer is dropped. **The `call` id is an
   idempotency key:** it is unique to one call, the app is sent it, and the
@@ -291,7 +291,7 @@ Eighth's part, beside app views piece 2.
 
 - **Refused while private and during the care hold.** While Lamp is
   private (the privacy switch closed, the microphone muted, or no reading
-  of it), the voice offers no app tool, and lamp-control refuses an
+  of it), the voice offers no app tool, and pai-control refuses an
   `app.call` with its own reading too (`private`), as `apps.context` is held.
   In a care turn (#7689, always on) and for the whole care hold after
   it (the 30 minutes a skill's say not asked for waits; #8388 holds an app's
@@ -302,7 +302,7 @@ Eighth's part, beside app views piece 2.
   `start_app` is. So is a call for a line
   let in only as the conversation going on, or while the lamp waits on an
   answer (a read-back, a held forget, a skill's write). With
-  `LAMP_SIMPLE_CALL`, a line let in only because it began within 20 s of
+  `PAI_SIMPLE_CALL`, a line let in only because it began within 20 s of
   the lamp's words, with no "Hey Lamp", is offered no app's tools unless
   the lamp's newest words before it asked a question (`thread::lamp_asked`,
   or by its end): "Forty five minutes." answers "How long should each
@@ -342,7 +342,7 @@ Eighth's part, beside app views piece 2.
   summary or the thread (above): it is in that turn's context only.
 - **The person is the owner.** As for `apps.context`, a tool is offered only
   on the owner's turn: any spoken turn in the private room
-  (`LAMP_PRIVATE_ROOM=on`), and outside it only when the known person in
+  (`PAI_PRIVATE_ROOM=on`), and outside it only when the known person in
   view is the owner, never a guest's or the room's. When the model would
   call one on a guest's turn, the call is answered "Not now: nothing was
   done", as `start_app` is, so the model doesn't invent a reason.
@@ -385,21 +385,21 @@ moves the dates (Wed 25, Thu 26, Fri 27 Nov).
      each, and each is tried against ordinary sentences in the app's
      tests: a bare "done" or "next" would catch "I'm done with dinner".
    - **A line told to an app as a phrase offers none of that app's
-     tools** (the first builder's ruling at 16:44 on #8386). lamp-control
+     tools** (the first builder's ruling at 16:44 on #8386). pai-control
      lists each app's listened phrases (`phrases.set`, from its connections
      with `hear` and `phrase.heard`) beside its tools on `apps/tools`
      (`phrases`, left out when none). The voice matches the turn's line
-     against them with the one match lamp-control tells `phrase.heard`
+     against them with the one match pai-control tells `phrase.heard`
      with (`pai_msgs::phrase_in`), and on a match neither the section nor
      the functions hold that app's tools, for every round of that turn;
      the other apps' tools and the lamp's own stay, and the turn is not
      ended. So "Hey Lamp, end workout" ends the session once, by the
      phrase, and the model is never offered `end_session` for it. A plain
      "Stop" is the lamp's own stop path, as above. The match is local, so
-     no turn waits on lamp-control; a phrase change reaches the voice
+     no turn waits on pai-control; a phrase change reaches the voice
      within 0.5 s (`apps/tools` is looked at twice a second). Only the
      app's name is journaled, never the phrase or the line.
-   - **When a stop is heard,** lamp-control ends the app's session: its
+   - **When a stop is heard,** pai-control ends the app's session: its
      `say`, its moves and its open `app.call`s (answered to the voice as
      stopped). It does not wait for the app to agree; the app is then told
      its session was stopped.
@@ -520,15 +520,15 @@ phrase.
 From the first builder's 18:14 on #8386; P1, a multi-day piece.
 
 1. **The design (this page): unowned (#7570)** (it was App Only's). Readers: Heron for the voice and
-   safety, Eighth for lamp-control.
+   safety, Eighth for pai-control.
 2. **Heron, in this order:** #7689's (b) first (care safety, small, P1); then
    tonight's stopgap (an app's spoken line in the turn history, behind
-   `LAMP_APP_MEMORY`); then the voice's side once this design lands:
+   `PAI_APP_MEMORY`); then the voice's side once this design lands:
    the running app's tools as declared functions in a section of their
    own (`APP_SECTION_MOST_BYTES`), with Heron's four bounds of 18:12 (quoted,
    never instruction; bounded text; never into memory or the summary;
    held in the care hold).
-3. **Eighth:** lamp-control's `apps/tools`, `app.call` and `app.answer`,
+3. **Eighth:** pai-control's `apps/tools`, `app.call` and `app.answer`,
    beside app views piece 2, and the package reader's `tools` field.
 4. **Migrate:** `@app.tool` writing the tools file from type hints, the JS
    equivalent, and `lamp fake`.

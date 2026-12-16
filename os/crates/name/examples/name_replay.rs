@@ -10,7 +10,7 @@
 //!
 //! - `MODELS_DIR` holds `melspectrogram.onnx`, `embedding_model.onnx` and
 //!   `name.onnx`, as on the lamp. A `FILE` is 16 kHz mono S16LE, raw or a
-//!   44-byte-header WAV, as `lamp-name check` reads it.
+//!   44-byte-header WAV, as `pai-name check` reads it.
 //! - Each file is given to `Hearer` 20 ms at a time under `Quiet` with
 //!   the start's silence before it, exactly as `check` does
 //!   (the product uses `--step-ms 10` with all grids active).
@@ -97,7 +97,7 @@ fn given() -> Result<Given, String> {
 }
 
 /// The samples of a file of sound: raw, or after a WAV file's 44 bytes
-/// (as `lamp-name check`).
+/// (as `pai-name check`).
 fn samples_of(bytes: &[u8]) -> Vec<i16> {
     let sound = if bytes.starts_with(b"RIFF") && bytes.len() >= 44 {
         &bytes[44..]

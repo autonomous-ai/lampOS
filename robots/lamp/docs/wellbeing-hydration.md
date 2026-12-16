@@ -1,5 +1,7 @@
 # Proactive Wellbeing (Hydration + Break)
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 > Lamp proactively reminds the user to drink water and take breaks. The design is **event-driven**: every reminder is decided on an incoming `motion.activity` event from a per-user activity log. There are **no cron jobs** and no reminder timers.
 >
 > Vietnamese version: [vi/wellbeing-hydration_vi.md](vi/wellbeing-hydration_vi.md)

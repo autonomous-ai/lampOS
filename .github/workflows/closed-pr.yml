@@ -2,8 +2,9 @@ name: Stop checks for closed pull requests
 
 # Metadata only. Never fetch a PR ref or execute a contributor's code.
 on:
-  pull_request_target:
-    types: [closed]
+  workflow_run:
+    workflows: ['PR closed']
+    types: [requested]
 
 permissions:
   actions: write
@@ -12,7 +13,10 @@ permissions:
 
 jobs:
   retire:
-    if: github.event.pull_request.head.repo.id && !startsWith(github.event.pull_request.head.ref, 'first/train-')
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/closed-pr-signal.yml' &&
+      !startsWith(github.event.workflow_run.head_branch, 'first/train-')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

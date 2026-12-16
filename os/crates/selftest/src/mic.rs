@@ -1,5 +1,5 @@
 //! The voice microphone (Jieli): a second of its blocks on `mic2/audio`,
-//! as `lamp-voice` gives them after its echo canceller, and their level;
+//! as `pai-voice` gives them after its echo canceller, and their level;
 //! whether it is on USB now (its sound card, `device_micro2`), and how many
 //! times it fell off USB since boot, from the kernel's log. Only listened to
 //! and read: the self-test never opens a microphone, which is the voice's
@@ -108,7 +108,7 @@ impl Usb {
     /// The hub's drops in one line, for a person: "the lamp's USB hub
     /// dropped 2 times since boot; the voice mic, the body's servo port,
     /// the speaker with the room mic and the camera went with it". `None`
-    /// when it never did. Short enough for `lamp/health`'s line: "at
+    /// when it never did. Short enough for `robot/health`'s line: "at
     /// least" alone says the log no longer reaches back to boot.
     pub fn hub_said(&self) -> Option<String> {
         let (mut said, hub) = self.hub_dropped()?;
@@ -119,7 +119,7 @@ impl Usb {
     }
 
     /// The same, short enough to stand before a failed part in
-    /// `lamp/health`'s line: "the lamp's USB hub dropped 2 times since
+    /// `robot/health`'s line: "the lamp's USB hub dropped 2 times since
     /// boot, with the voice mic, servo port, speaker/room mic and camera".
     pub fn hub_said_short(&self) -> Option<String> {
         let (mut said, hub) = self.hub_dropped()?;
@@ -219,7 +219,7 @@ impl UsbRecords {
             }
             self.name(port, "the voice mic");
         } else if said.starts_with("Manufacturer: C-Media") {
-            // The C-Media speakerphone is the room mic too (lamp-ears' mic1).
+            // The C-Media speakerphone is the room mic too (pai-ears' mic1).
             self.name(port, "the speaker with the room mic");
         } else if said.starts_with("Product: ") && said.to_lowercase().contains("camera") {
             self.name(port, "the camera");
@@ -399,7 +399,7 @@ pub fn voice_mic(declared: bool, heard: &Result<Heard, String>, usb: Option<&Usb
         // The hub first: when it drops, the mic goes with everything else
         // on it, and that is one thing, not a mic problem (the first
         // builder, #705 17:31). Then the mic's own drops, apart from those.
-        // A fail says its own drops already, and `lamp-health` adds the
+        // A fail says its own drops already, and `pai-health` adds the
         // hub's line from `usb_hub_said`, so a fail's reason leaves it out.
         let mut notes = Vec::new();
         if let Some(said) = usb.hub_said() {
@@ -453,9 +453,9 @@ fn judged(declared: bool, heard: &Result<Heard, String>, usb: Option<&Usb>) -> P
             );
         }
         let why = if declared {
-            "no sound for 2 s: the microphone is closed (privacy switch) or lamp-voice stopped giving it"
+            "no sound for 2 s: the microphone is closed (privacy switch) or pai-voice stopped giving it"
         } else {
-            "nothing was ever said on mic2/audio: lamp-voice gives it only with LAMP_BUS=on and LAMP_BUS_AUDIO=on"
+            "nothing was ever said on mic2/audio: pai-voice gives it only with PAI_BUS=on and PAI_BUS_AUDIO=on"
         };
         return PartResult::new(part, Verdict::NotChecked, why);
     }
@@ -578,7 +578,7 @@ mod tests {
         assert_eq!(closed.verdict, Verdict::NotChecked);
         assert!(closed.reason.contains("privacy"));
         let never = voice_mic(false, &Ok(Heard::default()), None);
-        assert!(never.reason.contains("LAMP_BUS_AUDIO"), "{}", never.reason);
+        assert!(never.reason.contains("PAI_BUS_AUDIO"), "{}", never.reason);
         assert_eq!(
             voice_mic(true, &Err("gone".into()), None).verdict,
             Verdict::Fail
@@ -837,7 +837,7 @@ mod tests {
         };
         assert!(calm.hub_said().is_none());
         // The kernel's log wrapped: "at least", and no more, so the line
-        // fits `lamp/health`'s.
+        // fits `robot/health`'s.
         let wrapped = Usb {
             since_boot: false,
             ..usb.clone()

@@ -66,18 +66,20 @@ struct Cancellation {
 
 // Check the action itself before suffixes could turn an empty type or
 // one-component name into a valid service invisible to action discovery.
-fn validate(name: &str, stem: &str) -> io::Result<()> {
+fn validate<'a>(name: &str, stem: &'a str) -> io::Result<std::borrow::Cow<'a, str>> {
+    let stem = crate::compat::schema_for(stem, crate::compat::native_robot());
     crate::name::topic(name)?;
-    crate::name::type_name(stem)?;
-    if !name.contains('/') || !matches!(stem.rsplit_once('/'), Some(("lamp_msgs", _))) {
+    crate::name::type_name(&stem)?;
+    if !name.contains('/') || !matches!(stem.rsplit_once('/'), Some(("pai_msgs", _))) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "expected an action named part/verb with type lamp_msgs/Name",
+            "expected an action named part/verb with type pai_msgs/Name",
         ));
     }
     // Preflight the longest pair before creating any goal declarations.
     crate::name::topic(&format!("{name}/cancel/request"))?;
-    crate::name::type_name(&format!("{stem}CancelRequest"))
+    crate::name::type_name(&format!("{stem}CancelRequest"))?;
+    Ok(stem)
 }
 
 fn invalid(reason: &'static str) -> io::Error {
@@ -183,7 +185,7 @@ impl Server {
         source: &str,
         bind: impl Fn(bool, &str, &str) -> io::Result<service::Server>,
     ) -> io::Result<Self> {
-        validate(name, stem)?;
+        let stem = validate(name, stem)?;
         let goals = bind(true, &format!("{name}/goal"), &format!("{stem}Goal"))?;
         let cancels = bind(false, &format!("{name}/cancel"), &format!("{stem}Cancel"))?;
         // A new client may submit and finish inside the usual rescan period.
@@ -381,21 +383,21 @@ pub struct Client {
 
 impl Client {
     pub fn new(bus: &Bus, name: &str, stem: &str, source: &str) -> io::Result<Self> {
-        validate(name, stem)?;
+        let stem = validate(name, stem)?;
         let goals =
             service::Client::new(bus, &format!("{name}/goal"), &format!("{stem}Goal"), source)?;
-        Self::open(bus, name, stem, source, goals)
+        Self::open(bus, name, &stem, source, goals)
     }
 
     pub fn new_private(bus: &Bus, name: &str, stem: &str, source: &str) -> io::Result<Self> {
-        validate(name, stem)?;
+        let stem = validate(name, stem)?;
         let goals = service::Client::new_private(
             bus,
             &format!("{name}/goal"),
             &format!("{stem}Goal"),
             source,
         )?;
-        Self::open(bus, name, stem, source, goals)
+        Self::open(bus, name, &stem, source, goals)
     }
 
     fn open(

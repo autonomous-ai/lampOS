@@ -6,7 +6,7 @@ use rustix::fd::OwnedFd;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-const CHILD: &str = "LAMP_IPC_RELAY_SHARED_CHILD";
+const CHILD: &str = "PAI_IPC_RELAY_SHARED_CHILD";
 const NAME: &str = "a_worker_relay_leaves_its_parents_pipe_blocking";
 
 #[test]

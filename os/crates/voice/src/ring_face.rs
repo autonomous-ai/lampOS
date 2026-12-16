@@ -319,7 +319,7 @@ pub struct Face {
     /// toward the person, and at rest it blinks now and then.
     eye: bool,
     /// The strong eye, with the eye only: it leans sooner and further, and
-    /// notices a person who arrives (`LAMP_RING_EYE=strong`).
+    /// notices a person who arrives (`PAI_RING_EYE=strong`).
     strong: bool,
     /// When a face was last seen, and when the eye last noticed one.
     seen_us: Option<u64>,

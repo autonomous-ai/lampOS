@@ -1,5 +1,5 @@
 //! What the physical skills did and why (`skills/events`, `docs/skills.md`).
-//! Published by `lamp-skills` at each stage of a skill's run.
+//! Published by `pai-skills` at each stage of a skill's run.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -32,7 +32,7 @@ pub struct SkillEvent {
 }
 
 impl SkillEvent {
-    pub const TYPE: &str = "lamp_msgs/SkillEvent";
+    pub const TYPE: &str = "pai_msgs/SkillEvent";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "skills/events";
 
@@ -70,7 +70,7 @@ impl SkillEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SkillTaskStage {
-    /// lamp-tasks began the run on its engine (`run`, `engine`).
+    /// pai-tasks began the run on its engine (`run`, `engine`).
     Started,
     /// The run ended well (`run`).
     Ran,
@@ -86,8 +86,8 @@ pub enum SkillTaskStage {
 }
 
 /// What became of a skill's `do.task` run and of its answer (#7873):
-/// lamp-tasks says when it began a run, on which engine, and how it ended;
-/// lamp-skills says when a skill's answer (its agent's, or a read's) waits
+/// pai-tasks says when it began a run, on which engine, and how it ended;
+/// pai-skills says when a skill's answer (its agent's, or a read's) waits
 /// for its gate and why, then whether it was told or dropped. The skill's
 /// name, the run's id, the engine and the gate's own fixed reason only:
 /// never a word of the task's, the agent's or the answer's.
@@ -96,7 +96,7 @@ pub struct SkillTask {
     /// As [`SkillEvent::skill`].
     pub skill: String,
     pub stage: SkillTaskStage,
-    /// lamp-tasks' id of the run (`task-<ms>-<pid>-<n>`, as its journal
+    /// pai-tasks' id of the run (`task-<ms>-<pid>-<n>`, as its journal
     /// names it): with `started`, `ran` and `failed`, and only with them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
@@ -111,7 +111,7 @@ pub struct SkillTask {
 }
 
 impl SkillTask {
-    pub const TYPE: &str = "lamp_msgs/SkillTask";
+    pub const TYPE: &str = "pai_msgs/SkillTask";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "skills/tasks";
 
@@ -165,11 +165,11 @@ impl SkillTask {
     }
 }
 
-/// `lamp-skills`' long held triggers and the nudges' limits kept across a
+/// `pai-skills`' long held triggers and the nudges' limits kept across a
 /// short restart of it (`skills/holds`, #10709; before, `holds.json` in its
 /// runtime folder): the kept value is `pai_skills::holds`' own record,
 /// `{"version", "boot", "written_us", "holds", "limits"}`, read back by
-/// `lamp-skills` at its start on the same boot and by the voice for a
+/// `pai-skills` at its start on the same boot and by the voice for a
 /// skill's snooze, rest and last run. When the holds can't be kept (too
 /// big for the bus, or not published), the value says so, `"unknown":
 /// true` with no holds, and nothing is taken back. The bus's root is
@@ -177,7 +177,7 @@ impl SkillTask {
 pub struct SkillHolds;
 
 impl SkillHolds {
-    pub const TYPE: &str = "lamp_msgs/SkillHolds";
+    pub const TYPE: &str = "pai_msgs/SkillHolds";
     pub const VERSION: u32 = 2;
     pub const TOPIC: &str = "skills/holds";
     /// The most bytes of the payload: the bus's cap less room for the
@@ -190,7 +190,7 @@ impl SkillHolds {
     }
 }
 
-/// Where `lamp-skills` keeps its tool catalog for the voice
+/// Where `pai-skills` keeps its tool catalog for the voice
 /// (`skills/tools`, #10709): the path of its `tools.json`, never the file,
 /// which may be larger than the bus's 60,000-byte cap (the voice reads up
 /// to 65,536 bytes of it). Said at its start; the
@@ -202,7 +202,7 @@ pub struct SkillTools {
 }
 
 impl SkillTools {
-    pub const TYPE: &str = "lamp_msgs/SkillTools";
+    pub const TYPE: &str = "pai_msgs/SkillTools";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "skills/tools";
 

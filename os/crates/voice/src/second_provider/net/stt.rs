@@ -209,7 +209,7 @@ fn proxied(base_url: &str) -> String {
 }
 
 /// `url` when it is a secure websocket; a plain one only in tests, or to a
-/// local service address `LAMP_VOICE_LOOPBACK_SERVICES=on` allows
+/// local service address `PAI_VOICE_LOOPBACK_SERVICES=on` allows
 /// ([`secure_with`]).
 fn secure(url: reqwest::Url) -> Result<reqwest::Url> {
     if cfg!(test) && url.scheme() == "ws" {
@@ -734,7 +734,7 @@ pub struct SttStream {
     /// When the first words came back, interim or final (#828).
     words_at: Arc<OnceLock<Instant>>,
     /// Each result's words as they come, interim and final, until taken
-    /// ([`Self::take_words`], `LAMP_STOP_WORDS=heard-always`, #828).
+    /// ([`Self::take_words`], `PAI_STOP_WORDS=heard-always`, #828).
     words: Option<mpsc::UnboundedReceiver<String>>,
     /// Beside each of `words`, sent just before it: whether the result was
     /// final and where in the audio it ends, in seconds ([`Self::take_finals`]).
@@ -761,7 +761,7 @@ pub struct SttStream {
 }
 
 /// Words a stream has before they are final, for a chat begun on them
-/// (`LAMP_SECOND_PREPARED`, #1712, the first builder at 17:02): with
+/// (`PAI_SECOND_PREPARED`, #1712, the first builder at 17:02): with
 /// Nova-3, at the line's end, the finals and the last interim's words while
 /// `Finalize`'s answer is still to come.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -800,7 +800,7 @@ impl Default for PauseChat {
 }
 
 /// A line's pause offers at most: two, or three with
-/// `LAMP_SECOND_PAUSE_OFFER_SOON=on` (#9658).
+/// `PAI_SECOND_PAUSE_OFFER_SOON=on` (#9658).
 const PAUSE_OFFERS: u8 = 2;
 const SOON_PAUSE_OFFERS: u8 = 3;
 
@@ -862,7 +862,7 @@ impl SttStream {
 
     /// [`Self::connect`], with `fillers` the service's words keep "um" and
     /// "uh" (Deepgram's `filler_words`), which it drops by default: for a
-    /// request's line with `LAMP_SECOND_UNFINISHED_WAIT=on`, so that a line
+    /// request's line with `PAI_SECOND_UNFINISHED_WAIT=on`, so that a line
     /// ending on one waits ([`crate::unfinished_words`]).
     pub async fn connect_hearing_fillers(config: &SecondConfig, fillers: bool) -> Result<Self> {
         Self::connect_with_terms(
@@ -1062,7 +1062,7 @@ impl SttStream {
         })
     }
 
-    /// The line has gone quiet for a moment (`LAMP_SECOND_EARLY_FINALIZE`):
+    /// The line has gone quiet for a moment (`PAI_SECOND_EARLY_FINALIZE`):
     /// its words so far are asked for ([`Self::flush`]) and the stream goes
     /// on.
     pub fn paused(&self) -> Result<()> {
@@ -1095,7 +1095,7 @@ impl SttStream {
         // Its own line, so the line's end keeps its form for what reads it
         // (#9658/#9697, the PM's c7651425835 points 3 and 5). Nova only.
         eprintln!(
-            "lamp-voice second: request {request} heard: {}",
+            "pai-voice second: request {request} heard: {}",
             replies.shadow_told()
         );
         // What this line's sound came to, for the day (#7347).
@@ -1118,7 +1118,7 @@ impl SttStream {
         Ok((
             words,
             at_end.map(|at_end| {
-                format!("lamp-voice second: request {request} at the line's end: {at_end}{level}")
+                format!("pai-voice second: request {request} at the line's end: {at_end}{level}")
             }),
         ))
     }
@@ -1153,7 +1153,7 @@ impl Drop for SttStream {
     }
 }
 
-/// For `lamp-voice stt-check` (#1047, the first builder at 15:29): stream
+/// For `pai-voice stt-check` (#1047, the first builder at 15:29): stream
 /// `samples` (16 kHz mono) to the speech-to-text `config` names, in 10 ms
 /// blocks at the pace they were recorded, as the stop words do. Then, 1.5 s
 /// after the last block, `Finalize`, and 2 s later `CloseStream`. Print
@@ -1321,7 +1321,7 @@ where
     let mut answered: Option<(Duration, f64)> = None;
     // A `Finalize` asked for mid-line, at a pause (`flush`), and its answer:
     // with the rest of the line quiet, its words are the line's at the end,
-    // with no second `Finalize` (`LAMP_SECOND_EARLY_FINALIZE`, the first
+    // with no second `Finalize` (`PAI_SECOND_EARLY_FINALIZE`, the first
     // builder on #1722, 20 Oct 07:20).
     let mut flushed: Option<Instant> = None;
     let mut flush_answered: Option<(Duration, f64)> = None;
@@ -1351,7 +1351,7 @@ where
     // The loudest block sent since that `Finalize`, RMS, for the journal:
     // what a floor for a busy room would be set from (#2135).
     let mut loudest_since_flush = 0.0f64;
-    // The quiet after a pause, held back (`LAMP_SECOND_QUIET_HELD`).
+    // The quiet after a pause, held back (`PAI_SECOND_QUIET_HELD`).
     let mut held = QuietHeld::default();
     // `CloseStream` went: its final words, or its close, are waited for.
     let mut closing = false;
@@ -1410,7 +1410,7 @@ where
                             }
                             sound.sent(&bytes, (samples_sent + bytes.len() / 2) as f64 / 16_000.0);
                             samples_sent += bytes.len() / 2;
-                            // Counted for the day, with LAMP_VOICE_DAY_TALLY=on (#7347).
+                            // Counted for the day, with PAI_VOICE_DAY_TALLY=on (#7347).
                             crate::day_tally::heard(bytes.len() / 2);
                             // And its level, for the line's end (#8776).
                             replies.sent(&bytes);
@@ -1582,7 +1582,7 @@ where
                         // finals covering the sound with nothing over the
                         // floor since: the words the line will most likely
                         // end on, as early words, so a chat begun on them
-                        // (`LAMP_SECOND_PREPARED`) has the time left before
+                        // (`PAI_SECOND_PREPARED`) has the time left before
                         // the end: on lamp-4ace's lines that ended on the
                         // pause's answer, 158–233 ms on six of seven and
                         // 4 ms on one (#2135, 10:10–10:13). The first
@@ -1846,7 +1846,7 @@ mod tests {
         }
     }
 
-    /// `LAMP_SECOND_PAUSE_OFFER_SOON=on`: a line's pause chat may be offered a
+    /// `PAI_SECOND_PAUSE_OFFER_SOON=on`: a line's pause chat may be offered a
     /// third time; without it, two at most (#9658).
     #[test]
     fn soon_allows_a_third_pause_offer() {
@@ -1945,7 +1945,7 @@ mod tests {
         );
     }
 
-    /// #3126: with `LAMP_SECOND_UNFINISHED_WAIT=on` a request's line asks
+    /// #3126: with `PAI_SECOND_UNFINISHED_WAIT=on` a request's line asks
     /// for the service's fillers, so a line ending on "um" is heard to; with
     /// it off the query is as before.
     #[test]
@@ -1996,8 +1996,8 @@ mod tests {
     #[tokio::test]
     async fn lines_and_stops_keep_skill_terms() {
         use super::super::key_terms::{SKILL_ENVIRONMENT, SKILL_TERMS};
-        const CASE: &str = "LAMP_TEST_PLAIN_CUT_IN";
-        if std::env::var_os(CASE).is_none() {
+        const CASE: &str = "PAI_TEST_PLAIN_CUT_IN";
+        if pai_env::var_os(CASE).is_none() {
             // Give each arm its own process so the actual environment switches
             // can be tested alongside the rest of the parallel test suite.
             let test = "second_provider::net::stt::tests::lines_and_stops_keep_skill_terms";
@@ -2038,7 +2038,7 @@ mod tests {
             let url =
                 reqwest::Url::parse(&format!("ws://example.invalid{}", server.await.unwrap()))
                     .unwrap();
-            let enabled = std::env::var(SKILL_ENVIRONMENT).as_deref() == Ok("on");
+            let enabled = pai_env::var(SKILL_ENVIRONMENT).as_deref() == Ok("on");
             for term in SKILL_TERMS {
                 let count = url
                     .query_pairs()
@@ -2115,8 +2115,8 @@ mod tests {
 
     /// #2602 (the first builder at 19:49): the stop stream, opened from the
     /// coordinator's own read of `second.json`, asks with the unit's key
-    /// terms (`LAMP_SECOND_KEY_TERMS`) after the lamp's name, and with
-    /// `LAMP_STOP_WORDS_KEYTERM=on` after the stop words. The relay counted
+    /// terms (`PAI_SECOND_KEY_TERMS`) after the lamp's name, and with
+    /// `PAI_STOP_WORDS_KEYTERM=on` after the stop words. The relay counted
     /// 1-term sessions beside the worker's 10-term ones.
     #[test]
     fn the_stop_stream_asks_with_the_units_key_terms() {
@@ -2501,7 +2501,7 @@ mod tests {
     }
 
     /// 20 ms blocks as `runs`, with a `Finalize` asked for mid-line after
-    /// the run numbered `flush_after` (a pause, `LAMP_SECOND_EARLY_FINALIZE`);
+    /// the run numbered `flush_after` (a pause, `PAI_SECOND_EARLY_FINALIZE`);
     /// the service answers its Nth `Finalize` with `answers[N]`, the first
     /// result an interim. Finished as a request's line. The words, the
     /// journal's account, how long finishing took and how many `Finalize`s
@@ -2674,7 +2674,7 @@ mod tests {
         }
     }
 
-    /// The first builder on #1722, 11:36 (`LAMP_SECOND_PREPARED` with early
+    /// The first builder on #1722, 11:36 (`PAI_SECOND_PREPARED` with early
     /// finalize): the pause's answer, in before the line's end with the
     /// rest quiet, gives its words early, so a chat begun on them has the
     /// time before the end; the line then ends on the same words. A pause
@@ -2809,7 +2809,7 @@ mod tests {
         assert_eq!(words, "hello lamp");
     }
 
-    /// The first builder on #1722, 20 Oct 07:20 (`LAMP_SECOND_EARLY_FINALIZE`):
+    /// The first builder on #1722, 20 Oct 07:20 (`PAI_SECOND_EARLY_FINALIZE`):
     /// a `Finalize` asked for at a pause is answered while the line's quiet
     /// end goes on; at the end its words are the line's at once, with no
     /// second `Finalize` and no wait.
@@ -3115,7 +3115,7 @@ mod tests {
         assert_eq!(level(&[]), 0.0);
     }
 
-    /// #1712 (`LAMP_SECOND_STT_WARM`): a stream kept ready says it is still
+    /// #1712 (`PAI_SECOND_STT_WARM`): a stream kept ready says it is still
     /// open while its socket is, and not once the service has closed it.
     #[tokio::test]
     async fn a_kept_stream_says_whether_its_socket_is_still_open() {
@@ -3479,7 +3479,7 @@ mod tests {
         seen[last + 1..].to_vec()
     }
 
-    /// The backend on #2135 (`LAMP_SECOND_QUIET_HELD`): the quiet after a
+    /// The backend on #2135 (`PAI_SECOND_QUIET_HELD`): the quiet after a
     /// pause's `Finalize` is not sent when the line ends there, and the
     /// line's words are the pause's answer with no second `Finalize`.
     #[tokio::test]
@@ -3701,7 +3701,7 @@ mod tests {
         assert!(at_end.ends_with(", words from=close_stream"), "{at_end}");
     }
 
-    /// #1712 (`LAMP_SECOND_PREPARED`, the first builder at 17:02): at the
+    /// #1712 (`PAI_SECOND_PREPARED`, the first builder at 17:02): at the
     /// line's end, with an interim's words still to be made final, they are
     /// given at once as early words, before `Finalize`'s answer; words
     /// already settled give none, as they are final at once.
@@ -3834,7 +3834,7 @@ mod tests {
         assert_eq!(words, "");
         let line = line.unwrap();
         assert!(
-            line.starts_with("lamp-voice second: request 7 at the line's end: settled="),
+            line.starts_with("pai-voice second: request 7 at the line's end: settled="),
             "{line}"
         );
         assert!(line.contains("finals cover none of 500 ms sent"), "{line}");

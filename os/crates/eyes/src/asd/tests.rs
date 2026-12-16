@@ -1470,7 +1470,7 @@ fn two_faces() -> [(u32, FaceBox); 2] {
 fn reads_waiting_behind_a_slow_npu_go_once_their_oldest_crop_is_past_two_seconds() {
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     // Each read holds the NPU's thread 2 s, as an `asd_audio` and an
-    // `asd_visual` each near lamp-npu's 1.2 s wait would: two faces' reads
+    // `asd_visual` each near pai-npu's 1.2 s wait would: two faces' reads
     // come twice a second, so reads wait behind it.
     let asd = Asd::start_with(
         see_through_head(),
@@ -2098,7 +2098,7 @@ fn reads_failing_for_half_a_minute_with_none_landing_are_lost_until_one_lands() 
     assert!(!verdicts.reads_lost());
 }
 
-/// lamp-npu refusing Light-ASD's encoders (not loaded): its reads lost after
+/// pai-npu refusing Light-ASD's encoders (not loaded): its reads lost after
 /// half a minute of them, back with the first that lands.
 #[test]
 fn the_npu_refusing_light_asd_for_half_a_minute_loses_the_reads_until_one_lands() {

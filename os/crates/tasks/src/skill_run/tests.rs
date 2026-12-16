@@ -17,7 +17,7 @@ exec 3<&-
 printf 'started\n' >&4 || exit 1
 exec 4>&-
 cd "$r" || exit 1
-exec env -i PATH=/usr/bin:/bin HOME="$r" LAMP_CONTROL_SOCKET="$so" PYTHONPATH="$py" LAMP_CONTROL_TOKEN="$t" "$i" "$s"
+exec env -i PATH=/usr/bin:/bin HOME="$r" PAI_CONTROL_SOCKET="$so" PYTHONPATH="$py" PAI_CONTROL_TOKEN="$t" "$i" "$s"
 "#;
 
 /// One that fails as a fence that couldn't be made, before `started`.
@@ -83,7 +83,7 @@ fn run_of(hand: &HandOver, id: &str) -> SkillRun {
 
 /// Each of [`CONTROL_EDITS`] and [`CAPS_EDIT`] (and, for `net`,
 /// [`RELAY_EDITS`]) is in the gateway's fence exactly once, so the run
-/// step's fence is the gateway's with lamp-control's socket alone shown
+/// step's fence is the gateway's with pai-control's socket alone shown
 /// again: staged before anything is hidden, moved back after, and nothing
 /// else changed.
 #[test]
@@ -100,7 +100,7 @@ fn the_fence_is_the_gateways_with_its_control_socket_shown_alone() {
         assert_eq!(
             fence_text(net).contains(crate::gateway::RELAY),
             net,
-            "only a net run's fence shows lamp-tasks' relay"
+            "only a net run's fence shows pai-tasks' relay"
         );
     }
     for (_, to) in RELAY_EDITS {
@@ -111,11 +111,22 @@ fn the_fence_is_the_gateways_with_its_control_socket_shown_alone() {
     let hidden = text.find("for h in \"$@\"; do").unwrap();
     let moved = text.find("mount -n --move \"$t3\" \"$so\"").unwrap();
     assert!(staged < hidden && hidden < moved, "{text}");
+    for net in [false, true] {
+        let run = fence_text(net);
+        let alias = run
+            .find(concat!(
+                r#"ln -s "$so" /run/"#,
+                "lampos-control/control.sock"
+            ))
+            .unwrap();
+        assert!(run.find(r#"mount -n --move "$t3" "$so""#).unwrap() < alias);
+        assert!(alias < run.find("exec nice -n 10 unshare --user").unwrap());
+    }
     // The rest is the gateway's own: one exec, in a user namespace of its
     // own, the token from fd 3.
     assert_eq!(text.matches("exec nice -n 10 unshare --user").count(), 1);
     assert!(text.contains("IFS= read -r t <&3"));
-    // `/var` and `/run` among what is hidden; lamp-control's admin socket
+    // `/var` and `/run` among what is hidden; pai-control's admin socket
     // is under `/run`, never shown again.
     assert!(HIDDEN.contains(&"/var") && HIDDEN.contains(&"/run"));
     assert!(!text.contains("admin.sock"));
@@ -135,7 +146,7 @@ fn the_fences_arguments_hold_its_namespaces_and_never_the_token() {
         runner
             .args(
                 &run,
-                Path::new("/var/lib/lampos-tasks/runs/run-task-1-2-3"),
+                Path::new("/var/lib/pai-tasks/runs/run-task-1-2-3"),
                 egress,
             )
             .into_iter()
@@ -150,7 +161,7 @@ fn the_fences_arguments_hold_its_namespaces_and_never_the_token() {
     assert!(args.contains(&text));
     // Granted `net`: the fence with its way out, its socket never an
     // argument (it comes on fd 5).
-    let socket = Path::new("/run/lampos-tasks/egress/skill-task-1-2-3.sock");
+    let socket = Path::new("/run/pai-tasks/egress/skill-task-1-2-3.sock");
     let with_net = args_of(Some(socket));
     let net_text = fence_text(true).replace("\"$SCRIPT_PATH\"", crate::gateway::SCRIPT_PATH);
     assert!(with_net.contains(&net_text));
@@ -190,10 +201,10 @@ fn a_script_that_ends_well_runs_in_its_own_folder_with_its_token() {
     assert!(run.started.load(Ordering::Acquire));
     let seen = std::fs::read_to_string(&out).unwrap();
     assert!(seen.contains("run-task-1-2-3"), "{seen}");
-    assert!(seen.contains("LAMP_CONTROL_TOKEN=tok-1"), "{seen}");
+    assert!(seen.contains("PAI_CONTROL_TOKEN=tok-1"), "{seen}");
     assert!(
         seen.contains(&format!(
-            "LAMP_CONTROL_SOCKET={}",
+            "PAI_CONTROL_SOCKET={}",
             crate::skill_task::CONTROL_SOCKET
         )),
         "{seen}"
@@ -249,7 +260,7 @@ fn a_run_step_without_its_own_cgroup_is_refused_and_never_runs() {
     assert!(!run.started.load(Ordering::Acquire));
 }
 
-/// The container's switch (`LAMP_TASKS_RUN_CGROUP=off`, a virtual lamp whose
+/// The container's switch (`PAI_TASKS_RUN_CGROUP=off`, a virtual lamp whose
 /// `/sys/fs/cgroup` is read-only): a run step is NOT refused, runs its
 /// script as on a lamp, and no cgroup is made; the fence's own caps are
 /// still in the command it runs (so are the bound and the output cap, which
@@ -315,7 +326,7 @@ fn a_script_that_fails_overruns_or_floods_is_ended_and_told_why() {
     assert!(refused.contains("(/tmp)"), "{refused}");
 }
 
-/// lamp-control as a test sees it: each mint names `grants`, each end
+/// pai-control as a test sees it: each mint names `grants`, each end
 /// says `said`.
 #[derive(Default)]
 struct Control {
@@ -415,7 +426,7 @@ fn a_run_succeeds_only_when_its_script_ended_well_and_said_something() {
 
 /// What its grants don't name, it never gets: a token naming other grants
 /// than the skill's is ended at once and nothing runs; a run step whose
-/// skill names keys is refused before any token (no keys are given). (lamp-control refuses the
+/// skill names keys is refused before any token (no keys are given). (pai-control refuses the
 /// script's own call outside its grants: `crates/control/tests/door.rs`'s
 /// `a_token_with_light_sets_the_light_and_is_refused_the_camera`.)
 #[test]
@@ -443,13 +454,13 @@ fn a_run_step_gets_its_skills_grants_and_nothing_more() {
     assert_eq!(*runner.2.borrow(), 0);
 }
 
-/// A run step granted `net` runs with its way out only with lamp-control
+/// A run step granted `net` runs with its way out only with pai-control
 /// agreeing for its folder as it is, the same check as a net task's: the
-/// owner's yes naming net, or, with `LAMP_MADE_CODE_ON_AT_ONCE` on, a made
+/// owner's yes naming net, or, with `PAI_MADE_CODE_ON_AT_ONCE` on, a made
 /// skill's folder with no yes (#8180, `pai_control::task_yes`'s
 /// `agreed_with_no_yes`; with it off, a made skill's yes again). Not
 /// agreed, refused before any token and its runner never runs; agreed,
-/// its token names the skill's other grants (net is lamp-tasks' own) and
+/// its token names the skill's other grants (net is pai-tasks' own) and
 /// its run is granted net. Keys stay refused.
 #[test]
 fn a_net_run_step_gets_its_egress_socket_only_as_control_agrees() {
@@ -487,7 +498,7 @@ fn a_net_run_step_gets_its_egress_socket_only_as_control_agrees() {
 }
 
 /// The runner gives a net run its own egress socket, on fd 5 of its fence,
-/// only when it holds lamp-tasks' egress grant (`LAMP_TASK_NET` on); with
+/// only when it holds pai-tasks' egress grant (`PAI_TASK_NET` on); with
 /// none the run is refused before its fence starts, nothing made.
 #[test]
 fn a_net_run_without_lamp_tasks_egress_is_refused_before_its_fence() {
@@ -503,7 +514,7 @@ fn a_net_run_without_lamp_tasks_egress_is_refused_before_its_fence() {
     assert!(!seen.exists());
 }
 
-/// On Linux, with lamp-tasks' egress grant, a net run's fence holds its
+/// On Linux, with pai-tasks' egress grant, a net run's fence holds its
 /// own egress socket on fd 5 while it runs, and the socket is gone after.
 #[cfg(target_os = "linux")]
 #[test]
@@ -541,7 +552,7 @@ fn a_net_run_holds_its_own_egress_socket_on_fd_5() {
 /// ([`SCRIPT_MEMORY_KB`]), its CPU time ([`SCRIPT_CPU_SECS`], its bound's)
 /// and its niceness ([`SCRIPT_NICE`]) for each process, and the whole
 /// run's processes and threads ([`SCRIPT_PROCESSES`], #8180), so the
-/// per-process caps bound the whole; never lamp-tasks' whole budget.
+/// per-process caps bound the whole; never pai-tasks' whole budget.
 #[test]
 fn a_run_steps_script_has_its_own_memory_and_cpu_caps() {
     assert_eq!(SCRIPT_CPU_SECS, RUN_WITHIN.as_secs());
@@ -569,7 +580,7 @@ fn a_run_steps_script_has_its_own_memory_and_cpu_caps() {
     }
     let place = Place::new();
     let run = run_of(&place.hand("exit 0\n"), "task-1-5-3");
-    let args = DirectRunner::lamp().args(&run, Path::new("/var/lib/lampos-tasks/runs/x"), None);
+    let args = DirectRunner::lamp().args(&run, Path::new("/var/lib/pai-tasks/runs/x"), None);
     assert!(args.iter().any(|arg| {
         arg.to_str()
             .is_some_and(|arg| arg.contains("ulimit -v 786432"))
@@ -580,7 +591,7 @@ fn a_run_steps_script_has_its_own_memory_and_cpu_caps() {
 /// its run's cap ([`SCRIPT_PROCESSES`], the fence's own `prlimit` line,
 /// set as the fence sets it: in a user namespace, before the script's
 /// nested one) is refused the extra ones and its run ends `run_failed`,
-/// while another task in lamp-tasks still starts and answers. Skipped
+/// while another task in pai-tasks still starts and answers. Skipped
 /// where nested user namespaces, `prlimit` or `python3` can't be had.
 #[cfg(target_os = "linux")]
 #[test]
@@ -626,7 +637,7 @@ fn a_script_past_its_process_cap_fails_its_run_while_another_task_answers() {
         0o644,
     );
     let unshare = FAKE_UNSHARE.replacen(
-        "exec env -i PATH=/usr/bin:/bin HOME=\"$r\" LAMP_CONTROL_SOCKET=\"$so\" PYTHONPATH=\"$py\" LAMP_CONTROL_TOKEN=\"$t\" \"$i\" \"$s\"",
+        "exec env -i PATH=/usr/bin:/bin HOME=\"$r\" PAI_CONTROL_SOCKET=\"$so\" PYTHONPATH=\"$py\" PAI_CONTROL_TOKEN=\"$t\" \"$i\" \"$s\"",
         &format!(
             "exec unshare --user --map-root-user -- /bin/sh {} \"$(id -u)\" \"$(id -g)\" \"$i\" \"$s\"",
             inner.display()
@@ -684,7 +695,7 @@ fn a_script_past_its_process_cap_fails_its_run_while_another_task_answers() {
     );
 }
 
-/// lamp-control as the serve loop's threads see it (#8475): each mint names
+/// pai-control as the serve loop's threads see it (#8475): each mint names
 /// `speak`, and each end is kept with whether the run's script was still
 /// there then (its process group, by the pid its script wrote to `pid`).
 struct SeenControl {
@@ -726,8 +737,8 @@ impl Runner for NoAgent {
     }
 }
 
-/// lamp-tasks' hand-over socket served for `place`'s skills, its `run`
-/// steps through a fake fence, `tokens` as lamp-control.
+/// pai-tasks' hand-over socket served for `place`'s skills, its `run`
+/// steps through a fake fence, `tokens` as pai-control.
 fn serve_hand_overs(
     place: &Place,
     tokens: &std::sync::Arc<SeenControl>,
@@ -756,7 +767,7 @@ fn serve_hand_overs(
     (socket, stop, handle)
 }
 
-/// One line asked on `socket`, one JSON line read back, as lamp-skills does.
+/// One line asked on `socket`, one JSON line read back, as pai-skills does.
 fn ask_line(socket: &Path, line: &str) -> Value {
     let mut stream = std::os::unix::net::UnixStream::connect(socket).unwrap();
     stream
@@ -768,7 +779,7 @@ fn ask_line(socket: &Path, line: &str) -> Value {
     serde_json::from_str(answer.trim()).unwrap_or_else(|_| panic!("not JSON: {answer:?}"))
 }
 
-/// `hand`'s `run` step line, as lamp-skills hands it over.
+/// `hand`'s `run` step line, as pai-skills hands it over.
 fn run_line(hand: &HandOver) -> String {
     json!({
         "op": OP,
@@ -899,7 +910,7 @@ fn a_cancel_with_nothing_running_stops_nothing() {
     handle.join().unwrap();
 }
 
-/// #8475: a cancel ends the run's token at lamp-control while its script is
+/// #8475: a cancel ends the run's token at pai-control while its script is
 /// still there (never reaped yet), so a say or motion it queued is refused
 /// before the kill; the run's own end after its exit is asked once more,
 /// for a run already ended.
@@ -964,8 +975,8 @@ fn a_run_with_no_fence_is_refused_while_the_lamp_holds_a_key() {
     let at = |key_file: Option<PathBuf>| Unfenced { key_file };
     assert_eq!(at(None).refused(names(&[])), Some(KEY_NOT_NAMED));
     let absent = at(Some(place.dir.path().join("none.toml")));
-    assert_eq!(absent.refused(names(&["PATH", "LAMP_SKILL_READS"])), None);
-    for name in ["LAMPOS_VOICE_RELAY_KEY", "LAMP_RELAY_KEY"] {
+    assert_eq!(absent.refused(names(&["PATH", "PAI_SKILL_READS"])), None);
+    for name in ["LAMPOS_VOICE_RELAY_KEY", "PAI_RELAY_KEY"] {
         assert_eq!(absent.refused(names(&["PATH", name])), Some(KEY_HELD));
     }
     let empty = place.file("empty.toml", "", 0o600);
@@ -986,8 +997,9 @@ fn a_run_step_with_no_fence_runs_its_script_unless_a_key_is_there() {
     let place = Place::new();
     let out = place.dir.path().join("out");
     let hand = place.hand(&format!(
-        "printf '%s\\n' \"$LAMP_CONTROL_TOKEN\" \"$HOME\" \"$(pwd)\" \"${{CARGO_MANIFEST_DIR:-clean}}\" \"$(nice)\" > {}\n",
-        out.display()
+        "[ \"${legacy}_CONTROL_SOCKET\" = \"$PAI_CONTROL_SOCKET\" ] && [ \"${legacy}_CONTROL_TOKEN\" = \"$PAI_CONTROL_TOKEN\" ] || exit 91\nprintf '%s\\n' \"$PAI_CONTROL_TOKEN\" \"$HOME\" \"$(pwd)\" \"${{CARGO_MANIFEST_DIR:-clean}}\" \"$(nice)\" > {}\n",
+        out.display(),
+        legacy = "LAMP",
     ));
     let mut runner = place.runner(FAILING_UNSHARE);
     runner.unfenced = Some(Unfenced {
@@ -1044,7 +1056,7 @@ fn no_product_file_takes_a_run_steps_fence_off() {
 }
 
 /// A product lamp with [`crate::skill_task::SKILL_CALLER`] set, in no
-/// container, still takes lamp-skills' unit alone.
+/// container, still takes pai-skills' unit alone.
 #[test]
 fn same_user_is_taken_for_a_caller_only_in_a_container() {
     use crate::skill_task::{CALLER_UNIT, skill_caller};
@@ -1054,7 +1066,7 @@ fn same_user_is_taken_for_a_caller_only_in_a_container() {
         uid,
         unit: unit.map(str::to_owned),
     };
-    let other_part = caller(own, Some("lamp-cloud.service"));
+    let other_part = caller(own, Some("pai-cloud.service"));
     let desk = caller(own, None);
     for (switch, container) in [
         (Some("same-user"), None),

@@ -33,7 +33,7 @@ pub fn ignore(asked: Option<TurnLanguage>) {
     let Some(asked) = asked else { return };
     if !SAID_OFF.swap(true, Ordering::Relaxed) {
         eprintln!(
-            "lamp-voice: a turn asked to be heard in {}: ignored",
+            "pai-voice: a turn asked to be heard in {}: ignored",
             asked.code()
         );
     }

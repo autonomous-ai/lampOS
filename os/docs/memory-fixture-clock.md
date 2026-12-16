@@ -1,7 +1,7 @@
 # Memory's explicit child fixture clock
 
-`lamp-memory-fixture` is a development-host child adapter. Its executable includes
-the same `application.rs` entrypoint as `lamp-memory`; the ordinary binary and
+`pai-memory-fixture` is a development-host child adapter. Its executable includes
+the same `application.rs` entrypoint as `pai-memory`; the ordinary binary and
 all original health scenarios retain their existing behavior. The fixture has
 `test = false` so extracting that entrypoint does not duplicate the original
 binary's unit-test identities.

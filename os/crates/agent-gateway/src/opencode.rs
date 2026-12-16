@@ -43,7 +43,7 @@ pub const SKILL_AGENT: &str = "lamp-skill";
 /// skill's run as [`SKILL_AGENT`]; a
 /// make with `--auto` (every permission not denied granted: it edits its
 /// folder and runs its shell), in the namespace its program makes (only
-/// then does lamp-tasks hand it one, `pai_tasks::direct::takes_runs`).
+/// then does pai-tasks hand it one, `pai_tasks::direct::takes_runs`).
 /// The words come last, after `--`, one argument per space-separated piece:
 /// OpenCode joins its message's arguments with spaces and wraps any that
 /// holds a space in quotes, so pieces with none give the words back as
@@ -64,7 +64,7 @@ pub fn args(words: &str, kind: TurnKind) -> Vec<String> {
 }
 
 /// The lamp's OpenCode session ([`Config::lamp`]). Its sign-in is not
-/// lamp-tasks' to give: the program's namespace (lamp-update's
+/// pai-tasks' to give: the program's namespace (lamp-update's
 /// `opencode-ns`) reads the lamp's forwarder token, as Codex's and Claude
 /// Code's do, and its config names it as its one provider's key, so every
 /// caller of `/usr/local/bin/opencode`, Harness's too, signs in the same

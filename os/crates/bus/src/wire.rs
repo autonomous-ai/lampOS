@@ -2,7 +2,7 @@
 //! then the payload's bytes as they are.
 //!
 //! The header is text so that anything can read it: a shell, a script, a
-//! person with `lamp-bus tap`. The payload is left alone so that sound costs
+//! person with `pai-bus tap`. The payload is left alone so that sound costs
 //! nothing to carry. The whole of it is one datagram, and the same bytes are
 //! what a topic's `latest` file holds.
 use crate::name;
@@ -47,7 +47,7 @@ pub struct Header {
     /// How to read the payload: [`JSON`], [`NONE`] or a media label.
     pub enc: String,
     /// What the payload is, as the publisher declared it for the topic
-    /// (`lamp_msgs/JointState`). A publisher that declared nothing, and a
+    /// (`pai_msgs/JointState`). A publisher that declared nothing, and a
     /// recording made before there were declarations, say nothing here.
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub type_name: Option<String>,
@@ -222,10 +222,17 @@ pub(crate) fn split<'a>(topic: &str, datagram: &'a [u8]) -> io::Result<(Header, 
     let Some(end) = datagram.iter().position(|&byte| byte == b'\n') else {
         return Err(invalid("no line end after the header".into()));
     };
-    let header: Header = serde_json::from_slice(&datagram[..end])
+    let mut header: Header = serde_json::from_slice(&datagram[..end])
         .map_err(|error| invalid(format!("header: {error}")))?;
-    if header.topic != topic {
+    let physical = crate::compat::native(&header.topic);
+    if physical != crate::compat::native(topic) {
         return Err(invalid(format!("a message of topic {:?}", header.topic)));
+    }
+    if physical != header.topic {
+        header.topic = physical.to_owned();
+    }
+    if let Some(name) = &mut header.type_name {
+        crate::compat::normalize(name);
     }
     let boot = header.boot.as_bytes();
     if boot.len() != 16
@@ -310,10 +317,10 @@ mod tests {
         // after how to read it. One that did not says nothing: a header
         // written before there were declarations reads as it always did.
         assert!(!text.contains("type"));
-        header.type_name = Some("lamp_msgs/JointState".into());
+        header.type_name = Some("pai_msgs/JointState".into());
         let text = serde_json::to_string(&header).unwrap();
         assert!(
-            text.contains("\"enc\":\"json\",\"type\":\"lamp_msgs/JointState\",\"source\""),
+            text.contains("\"enc\":\"json\",\"type\":\"pai_msgs/JointState\",\"source\""),
             "{text}"
         );
         assert_eq!(serde_json::from_str::<Header>(&text).unwrap(), header);

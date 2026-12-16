@@ -193,7 +193,8 @@ R = [
     (r"lamp-control: app (?P<app>[a-z][a-z0-9-]*): a call's end not told to the voice: (?P<error>.+)$",
      CALL_APP, ERROR, "a call's end was not told", "control/src/app_calls.rs:173"),
 ]
-RULES = [(re.compile(p), call, outcome, reason, source) for p, call, outcome, reason, source in R]
+# Score saved lamp-* journals and current pai-* lines without rewriting their payloads.
+RULES = [(re.compile(p.replace("lamp-", "(?:pai|lamp)-")), call, outcome, reason, source) for p, call, outcome, reason, source in R]
 # Matched only by an earlier, more specific rule: the failed-again lines share a stem, so first match wins.
 
 
@@ -247,7 +248,7 @@ def read_cases(lines: Iterable[str]) -> list[Case]:
                 at = dt.datetime.fromtimestamp(int(entry["__REALTIME_TIMESTAMP"]) / 1_000_000)
             except (KeyError, ValueError, TypeError):
                 at = None
-        if "lamp-" not in message and "[lamp-" not in message:
+        if "pai-" not in message and "lamp-" not in message:
             continue
         if (case := parse_message(message, at)) is not None:
             cases.append(case)

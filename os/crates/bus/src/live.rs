@@ -205,7 +205,7 @@ mod tests {
             assert_eq!(parts(file), None, "{file:?}");
         }
         let path = entry(
-            Path::new("/run/lampos-bus/servos/pubs"),
+            Path::new("/run/pai-bus/servos/pubs"),
             "body",
             "9f3a6c1e04b7d25a",
         );

@@ -152,7 +152,11 @@ def test_a_program_deployed_runs_once_however_soon_it_ends(tmp_path):
     bridge = lamp_bridge(fast=True)
     SimApps(bridge)
     once = tmp_path / "once.py"
-    once.write_text("print('once', flush=True)\n")
+    once.write_text(
+        "import os, pai\n"
+        "assert os.environ['PAI_APP'] == os.environ['LAMP_APP'] == pai.deployed()\n"
+        "print(pai.deployed(), flush=True)\n"
+    )
     try:
         with pai.connect(f"127.0.0.1:{bridge.port}") as conn:
             done = conn.deploy(once)

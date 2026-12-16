@@ -10,7 +10,7 @@
 //!   rows, each way's best of `REPS` (5) runs, the ways in turn; whether the
 //!   cut's region is the same bytes, and each face's crop at its look's box
 //!   against the whole-width one.
-//! - `crops DIR`: a 25-a-second recording as `lamp-eyes-replay --asd` reads
+//! - `crops DIR`: a 25-a-second recording as `pai-eyes-replay --asd` reads
 //!   it (`frames.bin`, `faces.jsonl`, `mfcc.f32`) through two croppers, one
 //!   decoding whole-width and one cut to the rows, every crop of every
 //!   second read compared.

@@ -246,7 +246,7 @@ fn setup_or_a_wifi_change_running_holds_it() {
 }
 
 /// Ten's P2 on #8500: a setup run that took no step (a left-behind
-/// `.lamp-previous`, a stuck `lamp-setup`) holds the 90 s off the hotspot
+/// `.lamp-previous`, a stuck `pai-setup`) holds the 90 s off the hotspot
 /// only its 10 min, as it holds the retry, and then the hotspot opens with
 /// the run still busy.
 #[test]
@@ -366,27 +366,27 @@ fn a_new_network_set_from_the_hotspot_ends_recovery() {
 }
 
 /// The product unit's own command line runs (the lead's agent on #1711, 27
-/// Oct): build 7071's `lamp-setup` matched `recover` only after it required
+/// Oct): build 7071's `pai-setup` matched `recover` only after it required
 /// `--plan`, which the unit never gives, so on lamp-52e6 the unit restarted 76
 /// times in 85 min. Its `ExecStart`, the configuration swapped for a test
 /// file, on a lamp not yet set up, ends at once and well, saying so.
 /// Without `--enable` it says so; with a `--plan` it is refused.
 #[test]
 fn the_product_units_command_line_runs_and_ends_before_setup() {
-    const UNIT: &str = include_str!("../../../../deploy/product/lamp-setup-recover.service");
+    const UNIT: &str = include_str!("../../../../deploy/product/pai-setup-recover.service");
     let exec = UNIT
         .lines()
         .find_map(|line| line.strip_prefix("ExecStart="))
         .expect("the unit's ExecStart");
     let mut words = exec.split_whitespace();
-    assert!(words.next().unwrap().ends_with("/lamp-setup"), "{exec}");
+    assert!(words.next().unwrap().ends_with("/pai-setup"), "{exec}");
     let unit_args: Vec<&str> = words.collect();
     assert_eq!(
         unit_args,
         [
             "recover",
             "--config",
-            "/etc/lampOS/setup/serve.json",
+            "/etc/pai/setup/serve.json",
             "--enable"
         ]
     );
@@ -399,14 +399,14 @@ fn the_product_units_command_line_runs_and_ends_before_setup() {
         let args: Vec<std::ffi::OsString> = args
             .iter()
             .map(|arg| {
-                if *arg == "/etc/lampOS/setup/serve.json" {
+                if *arg == "/etc/pai/setup/serve.json" {
                     config.clone().into_os_string()
                 } else {
                     (*arg).into()
                 }
             })
             .collect();
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_lamp-setup"))
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_pai-setup"))
             .args(&args)
             .output()
             .unwrap();
@@ -420,13 +420,13 @@ fn the_product_units_command_line_runs_and_ends_before_setup() {
     assert!(ok, "{said}");
     assert!(said.contains("this lamp is not set up"), "{said}");
     assert!(!said.contains("--plan is required"), "{said}");
-    let (ok, out, said) = run(&["recover", "--config", "/etc/lampOS/setup/serve.json"]);
+    let (ok, out, said) = run(&["recover", "--config", "/etc/pai/setup/serve.json"]);
     assert!(ok, "{said}");
     assert!(out.contains("\"enabled\":false"), "{out}");
     let (ok, _, said) = run(&[
         "recover",
         "--config",
-        "/etc/lampOS/setup/serve.json",
+        "/etc/pai/setup/serve.json",
         "--plan",
         "/x",
         "--enable",
@@ -966,5 +966,5 @@ fn the_pinhole_asks_recover_by_its_signal() {
     let argv = pai_setup::recover::ask_argv();
     assert_eq!(argv[0], "/usr/bin/systemctl");
     assert!(argv.contains(&"--signal=SIGUSR1".to_owned()));
-    assert_eq!(argv.last().unwrap(), "lamp-setup-recover.service");
+    assert_eq!(argv.last().unwrap(), "pai-setup-recover.service");
 }

@@ -1,4 +1,4 @@
-//! `lamp-npu print-check`: the face print's development check on a lamp
+//! `pai-npu print-check`: the face print's development check on a lamp
 //! with nobody at it (#8964). Aligned faces kept as files (each
 //! `who::align`'s 37,632 f32 values, little-endian, as the eyes send them)
 //! go through `faces`' own `print`: the pinned model's check and load, the

@@ -39,7 +39,7 @@ from urllib.parse import urlsplit
 from websockets.exceptions import ConnectionClosed, ConnectionClosedOK, WebSocketException
 from websockets.sync.client import connect as _ws_connect
 
-from . import wire
+from . import _compat, wire
 from ._version import DISTRIBUTION, __version__ as _OWN_VERSION
 from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
@@ -114,7 +114,7 @@ _MOST_SOURCE_BYTES = 64
 _MOVE_NAME = re.compile(r"[a-z0-9_-]{1,32}")
 _STEP_MS = (40, 1000)
 _MOVE_MS = (1500, 10000)
-# The body's word on each gesture and move (lamp_msgs/BodyGesture, an event): began, over or
+# The body's word on each gesture and move (pai_msgs/BodyGesture, an event): began, over or
 # dropped, by name, with why when the body says one; at most this many wait unread in a wait for
 # it (one lost fails the wait: it may have been the drop).
 _GESTURES = "body/gesture"
@@ -122,7 +122,7 @@ _GESTURE_EVENTS = 1000
 # How far past a joint's least or most a frame's goal may be, in counts, before it is said: a
 # degree's rounding.
 _PAST_REACH = 2
-# The light a program may ask for (lamp_msgs::Light): the ring's ten colours, and levels 1 to 5.
+# The light a program may ask for (pai_msgs::Light): the ring's ten colours, and levels 1 to 5.
 COLOURS = ("yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm")
 # The gestures this product's body plays when asked by name (body/mood {"gesture"}), for a body
 # whose body/limits names none (before #9484, which names its own there).
@@ -317,6 +317,7 @@ class Lamp:
                 url,
                 sock=sock,
                 subprotocols=[wire.SUBPROTOCOL],
+                additional_headers={"X-PAI-Names": "robot"},
                 open_timeout=max(0.001, deadline - time.monotonic()),  # what is left of the one deadline
                 close_timeout=2,
                 max_size=_MAX_MESSAGE,
@@ -423,6 +424,7 @@ class Lamp:
         message.
         """
         _check_topic(topic)
+        topic = _compat.current(topic)
         until = _deadline(seconds)
         if timeout is None:
             return Listener(self, self._attach_coming(topic, queue_size), timeout, until)
@@ -444,6 +446,7 @@ class Lamp:
         if not callable(fn):
             raise TypeError("subscribe() takes a function to call with each message")
         _check_topic(topic)
+        topic = _compat.current(topic)
         if timeout is None:
             return Subscription(self, topic, self._attach_coming(topic, queue_size), fn)
         return Subscription(self, topic, self._attach((topic,), queue_size, appear_by=_deadline(timeout)), fn)
@@ -472,6 +475,7 @@ class Lamp:
         not there within ``timeout`` raises UnknownTopic.
         """
         _check_topic(topic)
+        topic = _compat.current(topic)
         deadline = time.monotonic() + timeout
         with self._cond:
             self._check_open()
@@ -513,6 +517,7 @@ class Lamp:
         why = topic_problem(topic)
         if why is not None:
             raise ValueError(why)
+        topic = _compat.current(topic)
         payload = _encode(msg, "the message")
         with self._cond:
             self._check_open()
@@ -532,9 +537,11 @@ class Lamp:
                         "channels": [
                             {
                                 "id": channel,
-                                "topic": topic,
+                                # RC3 servers only understand the old spelling. Both generations
+                                # accept it, even before any publisher has declared this topic.
+                                "topic": known.get("wire_topic", _compat.legacy(topic)),
                                 "encoding": "json",
-                                "schemaName": str(known.get("schemaName") or "json"),
+                                "schemaName": str(known.get("wire_schema") or "json"),
                                 "schemaEncoding": "jsonschema",
                                 "schema": "{}",
                                 **({"lamp_kind": "latest"} if latest else {}),  # the default, an event, said by none
@@ -625,7 +632,7 @@ class Lamp:
         with self._cond:
             self._check_open()
             self._require("services", "offers no services")
-            service_id = self._service_of.get(service)
+            service_id = self._service_of.get(_compat.current(service))
             if service_id is None:
                 raise UnknownService(_unknown("service", service, self._service_of, "pai.services()"))
             encoding = _request_encoding(self._services[service_id])
@@ -974,7 +981,7 @@ class Lamp:
             if task_id is None or store is None:
                 why = started.get("error") if isinstance(started, dict) else None
                 raise ServiceError(f"think/slow: {why}" if why else f"think/slow started no task: {started!r}")
-            # Both, from start to finish: lamp-tasks numbers tasks per store, and a store made
+            # Both, from start to finish: pai-tasks numbers tasks per store, and a store made
             # again counts from 1 again, so a number alone may name another store's task.
             handle = SlowTask(str(task_id), str(store))
             if wait:
@@ -1423,7 +1430,7 @@ class Lamp:
         Its files go to the bridge (apps/deploy), which keeps them and starts it, once (apps/start
         only when its answer doesn't say it started, as a bridge that doesn't start on deploy):
         Python 3 on the robot, with ``pai`` importable and ROBOT set, so ``pai.connect()`` with no
-        host reaches the robot it runs on, and LAMP_APP its name (``deployed()``). It is started
+        host reaches the robot it runs on, and PAI_APP its name (``deployed()``). It is started
         again after a failure (an exit code other than 0, a signal); an exit 0 is the program done
         (ask, speak, exit): "finished", not started again until ``start_app(name)`` or another
         deploy. With ``always``, for a program that should keep running, it is started again after
@@ -1613,7 +1620,7 @@ class Lamp:
         ``appear_by`` (time.monotonic(); None: the bridge's next rescan), then UnknownTopic."""
         if size < 1:
             raise ValueError("queue_size is at least 1")
-        topics = tuple(topics)
+        topics = tuple(dict.fromkeys(_compat.current(t) for t in topics))
         with self._cond:
             self._check_open()
             if must_exist:
@@ -1657,7 +1664,7 @@ class Lamp:
         """Wait for ``topic`` to be advertised, ``within`` seconds (None: the bridge's rescan)."""
         with self._cond:
             self._check_open()
-            self._appear((topic,), _deadline(within))
+            self._appear((_compat.current(topic),), _deadline(within))
 
     def _detach(self, inbox: _Inbox) -> None:
         inbox.close()
@@ -1854,6 +1861,9 @@ class Lamp:
                 except (KeyError, TypeError, ValueError):
                     log.warning("pai: ignoring a channel without an id and a topic: %r", channel)
                     continue
+                raw_type = str(channel.get("schemaName") or "json")
+                channel = dict(channel, wire_topic=topic, wire_schema=raw_type, schemaName=_compat.schema(raw_type))
+                topic = _compat.current(topic)
                 before = self._channels.get(channel_id)
                 if before is not None and before["topic"] != topic:
                     touched.add(self._forget_channel(channel_id))
@@ -1902,6 +1912,7 @@ class Lamp:
                 except (KeyError, TypeError, ValueError):
                     log.warning("pai: ignoring a service without an id and a name: %r", service)
                     continue
+                name = _compat.current(name)
                 before = self._services.get(service_id)
                 if before is not None and self._service_of.get(before["name"]) == service_id:
                     del self._service_of[before["name"]]
@@ -2542,7 +2553,7 @@ _ANY_TOPIC = re.compile(r"[a-z0-9_-]+(/[a-z0-9_-]+)*")
 
 
 def _same_light(said: Any, asked: dict[str, Any]) -> bool:
-    """Whether the light a ring's receipt names (lamp_msgs Light: on, colour, level) is the one
+    """Whether the light a ring's receipt names (pai_msgs Light: on, colour, level) is the one
     asked for, a pattern included: one it names that wasn't asked for is another light."""
     if not isinstance(said, dict):
         return False
@@ -2806,14 +2817,14 @@ def move_request(
 
 def program_move_name() -> str:
     """The name this program's moves have when it gives none, the same each run, as a-z, 0-9, -
-    and _: its name as an app on the robot (LAMP_APP, which the bridge sets from #9447 on); else its file's
+    and _: its name as an app on the robot (PAI_APP, which the bridge sets from #9447 on); else its file's
     (peek.py: peek), or its folder's when the file is main.py (moth/main.py: moth), as every
     deployed folder's is; "move" where there is none (python -c, a prompt, a notebook)."""
 
     def named(text: str) -> str:
         return re.sub(r"[^a-z0-9_-]+", "-", text.lower()).strip("-")[:32].strip("-")
 
-    app = named(os.environ.get("LAMP_APP", ""))
+    app = named(deployed() or "")
     if app:
         return app
     first = Path(sys.argv[0]) if sys.argv and sys.argv[0] else None
@@ -2910,16 +2921,17 @@ def _check_source(source: Any) -> None:
 
 
 def deployed() -> str | None:
-    """The name this program runs under as an app deployed on the robot (LAMP_APP, which the
+    """The name this program runs under as an app deployed on the robot (PAI_APP, which the
     bridge sets for what it runs from #9447, first/kit-deploy, on); None anywhere else, such as on
     a laptop, and on a robot whose bridge is older: there, a deployed program can't tell (the
     second reader's P2 on #9479), though its moves are still named after its folder or file."""
-    return os.environ.get("LAMP_APP") or None
+    # An explicit empty value also overrides an inherited legacy name.
+    return os.environ.get("PAI_APP", os.environ.get("LAMP_APP")) or None
 
 
 class SlowAnswer(str):
     """think_slow()'s answer: the agent's own words (untrusted text), a ``str`` as before, which
-    also says which task it was: ``task_id`` and ``store`` (lamp-tasks numbers tasks per store)."""
+    also says which task it was: ``task_id`` and ``store`` (pai-tasks numbers tasks per store)."""
 
     task_id: str
     store: str
@@ -2938,7 +2950,7 @@ class SlowTask:
     finished, failed, stopped, needs_input or unknown. ``answer(timeout=None)`` waits for its end
     and returns what think_slow would (its SlowAnswer, or None), or raises what it would. There is
     no cancel: once the agent has a task, it can't be stopped from here (the bridge's think/slow
-    has none, and lamp-tasks' own cancel holds only before the hand-over, which think/slow has
+    has none, and pai-tasks' own cancel holds only before the hand-over, which think/slow has
     already made by the time it answers)."""
 
     def __init__(self, task_id: str, store: str) -> None:
@@ -3264,7 +3276,7 @@ def _think_slow_end(event: dict[str, Any], task_id: str) -> tuple[bool, str | No
     """Whether a think slow event ends its task (#9419's states), and its answer: the finished
     one's words, or None. Raises ServiceError for a task failed, stopped, stopped to ask for
     more, or lost track of. (False, None) while it goes on: queued, starting, working, and
-    unknown with no error (lamp-tasks has the task, not yet handed to the agent)."""
+    unknown with no error (pai-tasks has the task, not yet handed to the agent)."""
     state = event.get("state")
     why = event.get("error")
     said = f": {why}" if isinstance(why, str) and why else ""

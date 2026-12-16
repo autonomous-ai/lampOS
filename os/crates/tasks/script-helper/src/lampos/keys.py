@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 def home() -> Path:
-    return Path(os.environ.get("LAMPOS_HOME") or Path.home() / ".config" / "lampos")
+    return Path(os.environ.get("PAI_HOME", os.environ.get("LAMPOS_HOME")) or Path.home() / ".config" / "lampos")
 
 
 def b64(data: bytes) -> str:

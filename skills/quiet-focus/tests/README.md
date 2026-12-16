@@ -3,7 +3,7 @@
 **How they were made.** Not on a lamp, and not recorded: each case's
 `.jsonl` files and its `expect.toml` were written by
 `os/tools/quiet-focus-cases.py` (outside the skill: a skill folder holds
-no script, `docs/skill-format.md`), in the format `lamp-bus record` writes, as Sit back's were: the eyes' `room/activity` every 10 s while
+no script, `docs/skill-format.md`), in the format `pai-bus record` writes, as Sit back's were: the eyes' `room/activity` every 10 s while
 someone sits (under the triggers' gaps, 2 minutes and 30 s; its
 declaration's 3 s lifespan as the eyes publish it), every 30 s while they
 are away, the baseline in from a sitting's second minute and `sitting_s`
@@ -15,7 +15,7 @@ while they are away, and the voice resting unless a case says they talk.
 Each case's local time is its `expect.toml`'s `clock`. Re-recording a case
 on a lamp, with its owner's yes, replaces the written one.
 
-**Run** with `lamp-skills test skills/quiet-focus` (or `cargo test
+**Run** with `pai-skills test skills/quiet-focus` (or `cargo test
 -p pai-skills`, which runs every skill's cases). That it speaks of no body
 or break, asks nothing of them, takes no picture, says nothing when the
 focus comes due and is in the wellbeing group, with its shared `[stop]`, is
@@ -29,7 +29,7 @@ the wellbeing group's hour: that the silent focus takes no hour is
 `a_silent_trigger_spends_no_hour_and_the_word_after_it_is_the_nudge` in
 `crates/skills/tests/it/skills.rs`.
 
-| Case | What it holds | Result (`lamp-skills test`) |
+| Case | What it holds | Result (`pai-skills test`) |
 |---|---|---|
 | `a-word-when-they-look-up` | 10:00, head down from 3, looks up at 50 | Pass: nothing at 48; at 50 turns to the face and says its line, once |
 | `nothing-while-they-stay-head-down` | 10:00, head down from 3 to 60, looks up at 60 | Pass: nothing: past the 10 minutes after the focus |

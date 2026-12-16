@@ -3,15 +3,15 @@
 **Connect SDK** có sẵn trong ứng dụng (`control.set`) là công tắc của kit.
 Bật thì Bridge chạy; tắt thì Bridge dừng. Không thêm mục mới, bước ghép đôi
 hay yêu cầu người dùng SSH. Ban tổ chức có thể dùng root chạy
-`lamp-setup kit on|off`; lệnh đổi cùng lựa chọn, không tạo công tắc ghi đè.
+`pai-setup kit on|off`; lệnh đổi cùng lựa chọn, không tạo công tắc ghi đè.
 
 Lựa chọn duy nhất nằm ở
-`/etc/systemd/system/lamp-control.service.d/developer.conf`, nội dung chính xác
-`[Service]\nEnvironment=LAMP_CONTROL=on\n`. `pai_msgs::kit::on()` kiểm tra
+`/etc/systemd/system/pai-control.service.d/developer.conf`, nội dung chính xác
+`[Service]\nEnvironment=PAI_CONTROL=on\n`. `pai_msgs::kit::on()` kiểm tra
 một tệp này: tệp thường thuộc root, quyền0644, thư mục thuộc root quyền0755,
 thư mục systemd cha không cho người khác ghi và có thể đi qua. Thiếu tệp,
 không đọc được, symlink, sai chủ sở hữu/quyền hoặc nội dung đều là tắt.
-`pai_update::developer::on()` dùng cùng kiểm tra. Cờ cũ `/etc/lampOS/kit/on`
+`pai_update::developer::on()` dùng cùng kiểm tra. Cờ cũ `/etc/pai/kit/on`
 và biến môi trường không còn bật kit.
 
 Khi đã cài kit, ứng dụng và lệnh của ban tổ chức dùng chung thao tác dưới
@@ -27,13 +27,13 @@ khởi động lại Control cũ. Kit được cài trong lúc chờ sẽ dùng 
 updater giữ khóa quá 8 giây thì từ chối, không thay đổi. Lệnh tổ chức
 vẫn yêu cầu effective uid0 trước khi ghi và không nhận đường dẫn thay thế.
 
-`lamp-setup kit check` chỉ đọc, không cần root. Bridge chạy bằng `lampos` trong
-`lampos-parts.slice`; điều kiện unit dùng developer.conf và
-`ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check` kiểm tra cả
+`pai-setup kit check` chỉ đọc, không cần root. Bridge chạy bằng `pai` trong
+`pai-parts.slice`; điều kiện unit dùng developer.conf và
+`ExecCondition=/opt/pai/setup/current/pai-setup kit check` kiểm tra cả
 nội dung lẫn metadata, không chỉ sự tồn tại. Không thêm khóa nhà cung cấp hay
 quyền root cho Bridge.
 
-Bridge chạy chương trình mà bất kỳ ai trong mạng của đèn deploy, bằng `lampos`,
+Bridge chạy chương trình mà bất kỳ ai trong mạng của đèn deploy, bằng `pai`,
 cùng user với các phần khác, nên unit của nó ẩn đường dẫn tới mọi trạng thái,
 cài đặt và thông tin xác thực của phần khác (`InaccessiblePaths=`): trạng thái,
 cài đặt, thư mục runtime riêng, credential và đường dẫn ghi được của từng unit sản phẩm,
@@ -43,7 +43,7 @@ khóa của các agent. Nó giữ bus, các socket mà dịch vụ của nó g�
 và developer.conf.
 
 Từ #10152, `camera/jpeg` là khung hình `camera/image` mới nhất của Eyes, Bridge
-đọc từ `/run/lampos-eyes-image/camera.jpg` với các kiểm tra của lamp-control
+đọc từ `/run/pai-eyes-image/camera.jpg` với các kiểm tra của pai-control
 (tin nhắn của Eyes, chưa hết hạn, chụp trong vòng 1 s, file không phải link,
 tối đa 512 KiB, JPEG tuần tự trọn vẹn đúng kích thước tin nhắn nói, chưa bị
 thay từ đó) và gửi nguyên khung như camera tạo ra, không giải mã hay mã hóa
@@ -53,14 +53,14 @@ ký. Thu nhỏ mỗi khung còn 320 điểm ảnh ngang trong DCT của libjpeg-
 `docs/verification/eyes-sight-gone-20261215/`, hướng không chọn) sẽ tốn khoảng
 5 đến 6 điểm phần trăm của một core trên đèn ở 5 khung một giây, một ước tính
 từ lần kiểm tra trên đèn của #10547, nơi việc thu nửa mỗi khung trong
-lamp-control tốn 41,5% một core so với 7,0% khi chuyển nguyên (khoảng 15 ms
+pai-control tốn 41,5% một core so với 7,0% khi chuyển nguyên (khoảng 15 ms
 một khung, gấp khoảng 5 lần thời gian trên Mac). Đổi lại, nhà phát triển nhận
 khung khoảng 104 đến 136 kB (trung bình của hai bản ghi,
 `docs/verification/control-camera-topic-20261214/`), trong khi 320 điểm ảnh
 ngang là 11 đến 17,5 kB, nên khoảng 0,7 đến 0,9 MB/s base64 tới máy của họ ở 5
 khung một giây; `lamp.thumbnail` giải mã nhiều dữ liệu hơn nên tốn hơn ở phía
 họ; `"picture": true` của một agent nhận khung đầy đủ. Cái giá về quyền riêng
-tư: unit không còn ẩn thư mục đó. Nó chạy bằng `lampos` và, khi Connect SDK
+tư: unit không còn ẩn thư mục đó. Nó chạy bằng `pai` và, khi Connect SDK
 bật, chạy chương trình mà bất kỳ ai trong mạng của đèn deploy, nên nó đọc được
 mọi khung hình camera mà Eyes ghi khi camera mở, ở kích thước đầy đủ, trong khi
 trước đây nó chỉ đọc được ảnh tĩnh 320 điểm ảnh ngang của Eyes. Bridge gửi
@@ -72,12 +72,12 @@ mà Bridge giữ ở mỗi lần nhìn camera, theo thứ tự này
 (`sdk/bridge/src/feeds.rs`; chú thích của unit nêu tên các test):
 
 - **Kit bật.** Được hỏi trước mọi thứ: công tắc Connect SDK, developer.conf,
-  được kiểm như lamp-control và bước kiểm của Setup kiểm (`pai_msgs::kit`).
+  được kiểm như pai-control và bước kiểm của Setup kiểm (`pai_msgs::kit`).
   Khi tắt, Bridge không đọc gì (cả tin nhắn `camera/image` lẫn file của nó),
   không gửi gì và không xin dấu nào. Một trình mô phỏng chỉ công tắc riêng
-  bằng `--kit-flag FILE` (file của chính user chạy Bridge, như lamp-sim ghi
-  cho lamp-control của nó); unit sản phẩm không bao giờ truyền cờ này.
-- **Không ở chế độ riêng tư**, như lamp-control xét: lease `voice/privacy`
+  bằng `--kit-flag FILE` (file của chính user chạy Bridge, như pai-sim ghi
+  cho pai-control của nó); unit sản phẩm không bao giờ truyền cờ này.
+- **Không ở chế độ riêng tư**, như pai-control xét: lease `voice/privacy`
   được giữ nói không cho thu hoặc công tắc đang đóng, hoặc đã được nói từ 1 s
   trở lên (Voice bị treo), là riêng tư. Khi đó Bridge không đọc, không gửi và
   ngừng gia hạn dấu trên vòng đèn. Một đèn chưa từng nói lease nào (không có
@@ -99,7 +99,7 @@ updater thất bại khi đường dẫn trực tiếp của một unit sản ph
 tới được. `OOMPolicy=continue` giữ các process còn sống chạy sau khi OOM kill;
 nó không chọn process bị dừng hay cấp ngân sách bộ nhớ riêng cho mỗi app.
 
-Chỉ giới hạn đường dẫn mount chưa cô lập process khác cùng user `lampos`:
+Chỉ giới hạn đường dẫn mount chưa cô lập process khác cùng user `pai`:
 `/proc/<pid>/root` có thể cho thấy mount của process đó. Vì vậy unit sản phẩm
 truyền `--app-namespaces` cho Bridge: mỗi chương trình deploy chạy trong user,
 mount và PID namespace riêng, có `/proc` riêng, dùng `unshare` của util-linux
@@ -113,20 +113,20 @@ Không đặt `RestrictSUIDSGID` vì thư mục topic của bus cần bit set-gr
 Không đặt `ProtectKernelTunables` vì mount `/proc` của nó có thể ngăn user
 namespace không đặc quyền mount `/proc` riêng.
 
-`lamp/socket` của Bridge chỉ tới được các stream socket của chính kit, những
+`robot/socket` của Bridge chỉ tới được các stream socket của chính kit, những
 socket mà các dịch vụ khác của nó gọi (`voice/say`, `actions/call`,
 `skills/call`, `schedule/call`, `eyes/who`, `tasks/call`, `think/fast`); mọi
 đường dẫn khác bị từ chối trước khi kết nối. Các socket helper của root (khởi
 động lại, Wi-Fi, khóa riêng, đổi cài đặt, quản lý app) cũng bị ẩn khỏi unit, và
 test của crate updater yêu cầu đường dẫn lắng nghe của mọi socket unit sản phẩm
 đều bị ẩn hoặc được giữ lại kèm lý do. Chỉ một đường dẫn được giữ lại:
-`/run/lampos-skills-manage` của helper quản lý skill, nơi `skills/push`,
+`/run/pai-skills-manage` của helper quản lý skill, nơi `skills/push`,
 `skills/list` và `skills/remove` của Bridge gọi tới. Helper đó chỉ nhận từ
 bridge ba yêu cầu của kit, và chỉ khi Connect SDK bật (docs/skills.md, mục
 "Skills pushed from the developer kit").
 
 Marker phục hồi là
-`/etc/systemd/system/lamp-control.service.d/developer.pending`, được ghi bền
+`/etc/systemd/system/pai-control.service.d/developer.pending`, được ghi bền
 trước khi dừng dịch vụ và chỉ nhớ Eyes/Tasks vốn đang chạy. Marker không hợp
 lệ hoặc nêu reader lạ được coi như cả Eyes và Tasks đã bị dừng: lần đổi sau
 khôi phục cả hai, ghi lại marker và xóa nó khi thành công, nên marker không bao
@@ -155,7 +155,7 @@ chạy, khóa và phục hồi lỗi. Mục tiêu từ yêu cầu tới hoàn t�
 
 Cài đặt, nâng cấp và rollback giữ lựa chọn Connect SDK hiện có; không tạo
 hoặc nhập công tắc thứ hai. Chỉ xóa liên kết cũ đã biết
-`developer-kit.conf -> ../lamp-control.service.d/developer.conf`, không tạo
+`developer-kit.conf -> ../pai-control.service.d/developer.conf`, không tạo
 liên kết mới. Giữ nguyên/từ chối cấu hình bên ngoài và vẫn dọn liên kết khác.
 Ghi nợ tải lại trước; installer không tự khởi động dịch vụ. Runtime và unit
 Bridge mới đọc trực tiếp lựa chọn Connect SDK đã bật ở lần khởi động sau.
@@ -170,10 +170,10 @@ Kế hoạch reset sản phẩm kết hợp có 68 đường dẫn, trong giới
 việc xóa toàn bộ thư mục người dùng và các dấu lưu của Voice từ #9332. Hash mới
 được đăng ký và mọi hash kế hoạch đã phát hành trước đó vẫn được chấp nhận.
 
-Reset dừng `lampos.target`, gồm Bridge, rồi xóa developer.conf,
-developer.pending, lựa chọn local agent, thư mục cũ `/etc/lampOS/kit` và toàn
-bộ kho `/var/lib/lampos-bridge`. Unit tạo kho bằng `StateDirectory`, quyền0700,
-và dùng `LAMP_BRIDGE_APPS=/var/lib/lampos-bridge/apps`.
+Reset dừng `pai.target`, gồm Bridge, rồi xóa developer.conf,
+developer.pending, lựa chọn local agent, thư mục cũ `/etc/pai/kit` và toàn
+bộ kho `/var/lib/pai-bridge`. Unit tạo kho bằng `StateDirectory`, quyền0700,
+và dùng `PAI_BRIDGE_APPS=/var/lib/pai-bridge/apps`.
 
 Bản phát hành có Bridge yêu cầu updater cấp 14 vì danh sách sản phẩm của
 updater cũ chưa có Bridge. Mã kit nằm dưới `sdk/`: `bridge`, `mirror`, `product`.
@@ -185,8 +185,8 @@ quyền camera hoặc tạo chủ sở hữu camera thứ hai.
 Skill từ kit: khi Connect SDK bật, helper quản lý skill (skills manage helper)
 cũng nhận ba yêu cầu kit của Bridge (install_kit, list_kit, remove_kit). Helper
 kiểm tra `pai_msgs::kit::on()` ở mỗi yêu cầu và từ chối khi kit tắt. Bridge
-kiểm tra và đóng gói skill với đúng môi trường của lamp-skills.service sản phẩm,
-và đặt mỗi gói vào /var/lib/lampos-bridge/skills. Skill từ kit vẫn được cài và
+kiểm tra và đóng gói skill với đúng môi trường của pai-skills.service sản phẩm,
+và đặt mỗi gói vào /var/lib/pai-bridge/skills. Skill từ kit vẫn được cài và
 tiếp tục chạy khi tắt kit; ứng dụng gỡ được chúng, như `lm skill rm` khi kit
 đang bật. Quy tắc chi tiết ở docs/skills.md, mục "Skills pushed from the
 developer kit".
@@ -194,9 +194,9 @@ developer kit".
 Kiểm tra trên máy phát triển không chứng minh độ trễ, dữ liệu công bố, socket
 sẵn sàng hay thu hồi riêng tư trên thiết bị. Bridge bản đầu chưa hỗ trợ
 `--version`. `memory/call` vẫn bị từ chối rõ ràng; socket 0600 thuộc
-lampos-memory. Không đổi quyền memory và không tính dịch vụ này là đã kiểm
+pai-memory. Không đổi quyền memory và không tính dịch vụ này là đã kiểm
 chứng tích hợp thành công.
 
-Bản xuất chẩn đoán đếm các dòng nhật ký Bridge bị bỏ qua dưới `lamp-bridge`
+Bản xuất chẩn đoán đếm các dòng nhật ký Bridge bị bỏ qua dưới `pai-bridge`
 trong `left-out.json`, khớp danh sách unit sản phẩm. Nội dung các dòng này
 vẫn bị loại bỏ.

@@ -93,7 +93,7 @@ WORKING = [
 async def test_complete_inventory_and_explicit_gaps(bridge, lamp):
     async with session(build(lamp, actions=True, private=True)) as client:
         tools = (await client.list_tools()).tools
-        assert {t.name for t in tools} == {"lamp_" + name for name in [*GAPS, *WORKING]}
+        assert {t.name for t in tools} == {"robot_" + name for name in [*GAPS, *WORKING]}
         assert all(t.inputSchema["additionalProperties"] is False for t in tools)
         for name, args in [
             *GAPS.items(),
@@ -114,6 +114,10 @@ async def test_complete_inventory_and_explicit_gaps(bridge, lamp):
 async def test_read_only_by_default(bridge, lamp):
     async with session(build(lamp)) as client:
         assert json.loads(await call(client, "state", which=["air"])) == {"air": {"co2_ppm": 612}}
+        assert (await client.call_tool("robot_gesture", {"name": "nod"})).isError
+        assert (await client.call_tool("lamp_gesture", {"name": "nod"})).isError
+        assert (await client.call_tool("robot_state", {"extra": "x"})).isError
+        assert not (await client.call_tool("robot_state", {"which": ["air"]})).isError
         assert "--allow-private" in await refusal(client, "camera_snapshot")
         assert "--allow-actions" in await refusal(client, "say", text="hello")
         assert "--allow-jobs" in await refusal(client, "agent_task", text="do work")

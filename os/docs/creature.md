@@ -16,14 +16,14 @@ lampOS listens to it yet.
 
 | Sense | What it is | Read by | Status |
 |---|---|---|---|
-| Sight | The ZVCAI USB camera, in the head at the centre of the light ring, so it moves with the head; up to 3264 x 2448 (MJPEG) | Eyes (`lamp-eyes`): faces, where, whether turned to the lamp | Running |
+| Sight | The ZVCAI USB camera, in the head at the centre of the light ring, so it moves with the head; up to 3264 x 2448 (MJPEG) | Eyes (`pai-eyes`): faces, where, whether turned to the lamp | Running |
 | Hearing, speech | mic2, the Jieli dual microphone in the base (its own echo filter, beam and noise cancelling) | Voice, Name | Running |
-| Hearing, the room | mic1, the plain capsule in the base on the C-Media adapter | Ears (`lamp-ears`): level, quiet, sudden sounds | Running since 16:13 |
+| Hearing, the room | mic1, the plain capsule in the base on the C-Media adapter | Ears (`pai-ears`): level, quiet, sudden sounds | Running since 16:13 |
 | Hearing, from the head | The camera's own microphone: two channels at 22.05 kHz, 8 bits, but the left is silent (six seconds on 2026-10-14: left RMS 0.00, right 0.71) | Nothing | One capsule: no left and right, so no direction from sound. At most a level at the head |
 | Touch, head | Two pads: chip 0 line 96 and kernel gpio-37 both change with a touch (the owner's hand, 17:24) | Controls | Running; both read, reported as the head; meanings to be redone (#711) |
 | Touch, base | A twelve-electrode strip E0..E11, MPR121 on I2C bus 0 at 0x5A; the hardware team's 20:05 answer confirms faulty E4/E8 on lamp-4ace. Its working set is 0-3, 5-7, 9-11; every pad needs its own thresholds through the shell | Controls, opt-in `--touch` (#711) | Per-unit working sets preserve full-span slide positions across excluded pads; installation/calibration and applied responses remain First's lamp qualification |
 | A privacy switch | Chip 1 line 9 (kernel gpio-361): V1's microphone slide switch, "not wired" in its notes; the voice reads it as its physical privacy input and it reads high (unmuted) | Voice | No switch is fitted; a touch on the base does not change it |
-| The air | Sensirion SEN63C on I2C bus 0 at 0x6B: particles, humidity, CO2 (its temperature is the base's, warmed by the lamp) | Air (`lamp-air`) | Running since 17:43; 1,870 ppm CO2, "stuffy", in the office at work |
+| The air | Sensirion SEN63C on I2C bus 0 at 0x6B: particles, humidity, CO2 (its temperature is the base's, warmed by the lamp) | Air (`pai-air`) | Running since 17:43; 1,870 ppm CO2, "stuffy", in the office at work |
 | Its own body | Five servos: where each joint is, its load and warmth, 50 times a second | Body | Running. A hand pushing the head shows up as load: the body can feel being moved |
 | Time | The board's clock and a battery-backed clock (HYM8563) | Schedule, voice | Running |
 | Nearby phones | Bluetooth (`hci0`) | Nothing | Not read. Could notice a known phone arriving or leaving, but only once that phone is paired with the lamp, which waits on how a lamp is set up (not decided; the owner, 2026-10-15) |
@@ -135,14 +135,14 @@ is released or the reader has failed.
 |---|---|---|
 | Someone sits down | Looks up, eye brightens; a person it knows gets a word now and then ("you're back"), a stranger a glance | Faces now; who it knows to build |
 | You look at it | Looks back; the eye opens | To build |
-| You leave | Watches you go a moment, settles | Built: `skills/watch-you-leave` (#1669 (e)), a small base turn toward the side the sitter left by, held about 2 s; on in the product since #2834, with the eyes' `LAMP_ACTIVITY`; its lamp row, someone at the arm after a full update, is still owed |
+| You leave | Watches you go a moment, settles | Built: `skills/watch-you-leave` (#1669 (e)), a small base turn toward the side the sitter left by, held about 2 s; on in the product since #2834, with the eyes' `PAI_ACTIVITY`; its lamp row, someone at the arm after a full update, is still owed |
 | You have been working long without a break | Once in a while, a stretch of its own, as an invitation, never a lecture | Optional since #10603, `skills/stretch-break`. Since #2834 the product's eyes say `room/activity`, so it also waits while a head is down and lets that sitting's stretch go if they don't look up within ten minutes |
 
 ### The air and the day
 
 | It senses | It | Status |
 |---|---|---|
-| CO2 high (stuffy room; 1,900 ppm on 2026-10-14 17:36) | First its posture droops a little and its eye dims a shade while it lasts; it says "it's getting stuffy in here, maybe open a window?" only if someone talks to it or looks at it, at most once in a few hours, and the remark can be switched off | Air part running (`lamp-air`, 17:43); the voice's note behind `LAMP_AIR_FACTS`, on in the product, and since #9608 the air now told beside every request; the droop and one short line in the optional `skills/stuffy-air` (above 1,000 ppm held 5 min, V1's line) |
+| CO2 high (stuffy room; 1,900 ppm on 2026-10-14 17:36) | First its posture droops a little and its eye dims a shade while it lasts; it says "it's getting stuffy in here, maybe open a window?" only if someone talks to it or looks at it, at most once in a few hours, and the remark can be switched off | Air part running (`pai-air`, 17:43); the voice's note behind `PAI_AIR_FACTS`, on in the product, and since #9608 the air now told beside every request; the droop and one short line in the optional `skills/stuffy-air` (above 1,000 ppm held 5 min, V1's line) |
 | Fine dust high (PM2.5 94 ug/m3 the same minute) | Mentions it only if asked about the air, or once a day if it stays very high | Optional since #10603, `skills/dusty-air` gives one short line above 35 ug/m3 held 5 min (V1's line), at most once in 30 min with the other air lines; told when asked |
 | Morning | Wakes with a stretch and a hum when the first person comes | To build |
 | Evening and night | Dimmer, warmer, slower; quieter voice; sleeps when nobody is there | To build |
@@ -174,7 +174,7 @@ One part, read by every behaviour (to build):
    blink, breathing, privacy line), Expression owning it.
 3. **The inner state** part, and sleep and waking with the day.
 4. **Resting reactions**: a resting lamp lifts its head (#710).
-5. **The air**: the SEN63C is read (`lamp-air`, running); the quiet droop and the remark.
+5. **The air**: the SEN63C is read (`pai-air`, running); the quiet droop and the remark.
 6. **Familiarity**: who it knows (eyes and memory).
 7. **Joys**: music sway, laughing, the stretch as an invitation. What
    "laughing" means is the owner's to say: a glance at other people's

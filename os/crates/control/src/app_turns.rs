@@ -43,23 +43,23 @@ pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
                                     if !unread_said {
                                         unread_said = true;
                                         eprintln!(
-                                            "lamp-control: voice/turn_record: a message not read, passed over: {error}"
+                                            "pai-control: voice/turn_record: a message not read, passed over: {error}"
                                         );
                                     }
                                 }
                             },
                             Ok(None) => {}
                             Err(error) => {
-                                eprintln!("lamp-control: voice/turn_record can't be read: {error}");
+                                eprintln!("pai-control: voice/turn_record can't be read: {error}");
                                 std::thread::sleep(Duration::from_secs(1));
                             }
                         }
                     }
                 });
             if let Err(error) = spawned {
-                eprintln!("lamp-control: no turn record is told to an app: {error}");
+                eprintln!("pai-control: no turn record is told to an app: {error}");
             }
         }
-        Err(error) => eprintln!("lamp-control: no turn record is told to an app: {error}"),
+        Err(error) => eprintln!("pai-control: no turn record is told to an app: {error}"),
     }
 }

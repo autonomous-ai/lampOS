@@ -197,7 +197,7 @@ async fn the_light_back_renews_while_a_conversation_is_going_on() {
     rig.stop().await;
 }
 
-/// Jarvis on #1588: lamp-actions restarting in a quiet room renews the
+/// Jarvis on #1588: pai-actions restarting in a quiet room renews the
 /// session for the light gone, and the light back 4 s later renews it again
 /// at the next gap, not after the 30 s bound with the lamp refusing.
 #[tokio::test]
@@ -215,7 +215,7 @@ async fn the_light_back_soon_after_a_renewal_for_it_gone_renews_at_once() {
     let _dial = rig.ready().await;
     rig.pump(LOOK * 5).await;
     assert!(!given.take_fresh(), "renewed with nothing changed");
-    // lamp-actions restarts: the light goes, and the session is renewed.
+    // pai-actions restarts: the light goes, and the session is renewed.
     folder.write(&SOUND, 2);
     let renewed = |given: &Given| given.take_fresh();
     let deadline = Instant::now() + Duration::from_secs(3);

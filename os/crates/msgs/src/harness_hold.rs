@@ -141,6 +141,7 @@ pub fn home_moved_line(home: &std::path::Path) -> Option<String> {
 mod tests {
     use super::*;
 
+    // The updater keeps its installed binary and trust root across the rename.
     fn line(feed: &str) -> String {
         format!(
             "/opt/lampOS/update/current/lamp-update serve --channel-url {feed} --channel lamp-voice --key-file /etc/lampOS/update/key.pub --apply on"
@@ -153,6 +154,7 @@ mod tests {
             .lines()
             .find_map(|line| line.strip_prefix("ExecStart="))
             .unwrap();
+        assert_eq!(product, line(STABLE_FEED));
         assert_eq!(feed(product), Some(STABLE_FEED));
         assert_eq!(harness_hold(Some(product)), HarnessHold::Held);
         for kept in [
@@ -189,7 +191,7 @@ mod tests {
     /// #7906: the env file's data line put last, once, every other line kept.
     #[test]
     fn the_data_line_is_put_last_once_and_other_lines_are_kept() {
-        let data = "/var/lib/lampos-tasks/.harness/cli/data";
+        let data = "/var/lib/pai-tasks/.harness/cli/data";
         let line = format!("ADAPTER_DATA_DIR={data}\n");
         assert_eq!(data_line(data), line);
         assert_eq!(with_data_line("", data), line);

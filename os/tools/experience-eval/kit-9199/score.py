@@ -23,17 +23,17 @@ RX = {
     "body_called": re.compile(r"lamp-body: (?:step \d+ )?gesture called$"),
     "not_turned": re.compile(r"lamp-body: a name hearing with no line within \d+ ms: not turned"),
     # #9861: the line said over a slow recall (journal_counts keeps it count-only).
-    "recall_line": re.compile(r'request (\d+): .* ms after the line with nothing said; said (?:"[^"]*"|the line) \(LAMP_RECALL_CHECKING_LINE\)'),
-    "name_looked": re.compile(r"request (\d+): (?:its answer is held back: only the lamp's name, looked at \(LAMP_NAME_ALONE_LOOKS\)"
-                              r"|only the lamp's name: its answer waits \d+ ms for the line after it \(LAMP_SECOND_NAME_CARRIES, "
-                              r"the stir's hold: the lamp only looks, LAMP_NAME_ALONE_LOOKS\))"),
+    "recall_line": re.compile(r'request (\d+): .* ms after the line with nothing said; said (?:"[^"]*"|the line) \((?:PAI|LAMP)_RECALL_CHECKING_LINE\)'),
+    "name_looked": re.compile(r"request (\d+): (?:its answer is held back: only the lamp's name, looked at \((?:PAI|LAMP)_NAME_ALONE_LOOKS\)"
+                              r"|only the lamp's name: its answer waits \d+ ms for the line after it \((?:PAI|LAMP)_SECOND_NAME_CARRIES, "
+                              r"the stir's hold: the lamp only looks, (?:PAI|LAMP)_NAME_ALONE_LOOKS\))"),
     # #9992: a due reminder said as the lamp's fixed line (journal_counts keeps it count-only).
-    "reminder_fixed": re.compile(r"request \d+: a due reminder is said as the lamp's own line, no chat asked \(LAMP_REMINDER_SAID_FIXED\)"),
-    "name_carried": re.compile(r"request \d+ is said by the name of request \d+(?:: [^()]+)? \(LAMP_SECOND_NAME_CARRIES\)"),   # the why kept or not
-    "name_joined": re.compile(r"request \d+ is said by the name of request \d+ \(LAMP_CALLED_NAME_JOINS\)"),   # #10108
+    "reminder_fixed": re.compile(r"request \d+: a due reminder is said as the lamp's own line, no chat asked \((?:PAI|LAMP)_REMINDER_SAID_FIXED\)"),
+    "name_carried": re.compile(r"request \d+ is said by the name of request \d+(?:: [^()]+)? \((?:PAI|LAMP)_SECOND_NAME_CARRIES\)"),   # the why kept or not
+    "name_joined": re.compile(r"request \d+ is said by the name of request \d+ \((?:PAI|LAMP)_CALLED_NAME_JOINS\)"),   # #10108
     # #10108 (Reviewer 3, 11 Dec): one face in view at each line, a room not quiet: not joined, by design.
     "name_one_face_not_joined": re.compile(r"request \d+ is not said by the name of request \d+: one face in view at each, "
-                                           r"not both in a quiet room \(LAMP_SECOND_NAME_CARRIES\)"),
+                                           r"not both in a quiet room \((?:PAI|LAMP)_SECOND_NAME_CARRIES\)"),
     "stop": re.compile(r"stop words: a held stop phrase acts"),
     "privacy_closed": re.compile(r"AuthorityLost\(PrivacyClosed\)"),
     "volume_down": re.compile(r"lamp-actions: volume_(down|mute): done"),

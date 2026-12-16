@@ -1,7 +1,7 @@
 //! The cloud backend's place (#9388): a hosted memory (Supermemory, mem0)
 //! reached through the relay with the lamp's own key, which keeps its own
 //! vectors. Not connected yet: every call says so. A real client replaces
-//! this file, and `LAMP_MEMORY_SEMANTIC_BACKEND=cloud` picks it; no caller
+//! this file, and `PAI_MEMORY_SEMANTIC_BACKEND=cloud` picks it; no caller
 //! changes.
 use super::Semantic;
 use crate::{

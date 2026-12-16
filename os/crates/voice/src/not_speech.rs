@@ -27,7 +27,7 @@ pub const AFTER_OWN_WORDS_US: u64 = 4_000_000;
 /// the gate threw out 13 of 36 short words said into quiet ("Hi.", "Yes.",
 /// "Hello?") and no count of their blocks tells them from tonal sounds
 /// (`docs/not-speech.md`).
-pub const SHORT_ENVIRONMENT: &str = "LAMP_SHORT_SOUNDS";
+pub const SHORT_ENVIRONMENT: &str = "PAI_SHORT_SOUNDS";
 /// The value that lets a short utterance through, as `quiet-room` does, and
 /// has the provider worker hold its answer unless something shows it was
 /// said to the lamp (#800, [`CHECKED_FLAG`]).
@@ -37,7 +37,7 @@ pub const CHECKED_FLAG: &str = "--sounds-checked";
 
 /// Whether the environment lets a short utterance through in a quiet room.
 pub fn short_sounds_from_environment() -> bool {
-    short_sounds(std::env::var(SHORT_ENVIRONMENT).ok().as_deref())
+    short_sounds(pai_env::var(SHORT_ENVIRONMENT).ok().as_deref())
 }
 
 fn short_sounds(value: Option<&str>) -> bool {
@@ -46,7 +46,7 @@ fn short_sounds(value: Option<&str>) -> bool {
 
 /// The provider worker's argument for [`CHECKED`].
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(SHORT_ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(SHORT_ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {
@@ -520,7 +520,7 @@ fn a_call_so_far(text: &str) -> bool {
 }
 
 /// Whether a reply so far is the refusal "not for me" written as words
-/// (`LAMP_NOT_FOR_ME_WORDS`). On lamp-4ace, r06, request 131, a line let
+/// (`PAI_NOT_FOR_ME_WORDS`). On lamp-4ace, r06, request 131, a line let
 /// out only as the conversation going on ("That lamp is cute, where did you
 /// get it?") got "Not for me — that's about me, not to me.", spoken. It is
 /// the refusal when "not for me", case aside, is the whole reply, or is
@@ -528,7 +528,7 @@ fn a_call_so_far(text: &str) -> bool {
 /// "that's about me", "not to me"; "to answer" and "to reply" only at a
 /// sentence end, '.', '!', '?' or the reply's end); punctuation, quotes,
 /// dashes and whitespace between or around the words are skipped, and so
-/// are speech tags before them (`[softly]`, `LAMP_SECOND_SPEECH_TAGS`).
+/// are speech tags before them (`[softly]`, `PAI_SECOND_SPEECH_TAGS`).
 /// Anything else after it is an answer: `CONVERSATION_ALONE` tells the
 /// model a follow-up to the lamp is for it, so "Not for me, thanks, I'm
 /// more of a lo-fi lamp.", "Not for me to say, but…" and "Not for me to
@@ -721,7 +721,7 @@ impl CallsLeftOut {
 /// Where the coordinator reads whether, in a conversation, a turn heard in
 /// another script or as a number alone is asked again rather than answered
 /// (#926). Off unless set to [`UNCLEAR`].
-pub const UNCLEAR_ENVIRONMENT: &str = "LAMP_OTHER_LANGUAGE";
+pub const UNCLEAR_ENVIRONMENT: &str = "PAI_OTHER_LANGUAGE";
 pub const UNCLEAR: &str = "sorry";
 /// The provider worker's flag for it.
 pub const UNCLEAR_FLAG: &str = "--ask-unclear";
@@ -732,7 +732,7 @@ pub const UNCLEAR_FLAG: &str = "--ask-unclear";
 pub fn unclear_arguments_from_environment() -> Vec<String> {
     unclear_arguments_in(
         crate::language::from_environment(),
-        crate::second_provider::unless_simple(std::env::var(UNCLEAR_ENVIRONMENT).ok()).as_deref(),
+        crate::second_provider::unless_simple(pai_env::var(UNCLEAR_ENVIRONMENT).ok()).as_deref(),
     )
 }
 
@@ -787,7 +787,7 @@ pub fn with_transcription(
         Ok(hinted) => hinted,
         Err(error) => {
             eprintln!(
-                "lamp-voice provider: transcript language {language:?} refused ({error:?}); no hint"
+                "pai-voice provider: transcript language {language:?} refused ({error:?}); no hint"
             );
             session
         }
@@ -1113,7 +1113,7 @@ mod tests {
         );
     }
 
-    /// `LAMP_NOT_FOR_ME_WORDS`: "not for me", however written, as the whole
+    /// `PAI_NOT_FOR_ME_WORDS`: "not for me", however written, as the whole
     /// reply or followed by the refusal's own clause, is a refusal; followed
     /// by anything else it is an answer, and one cut short is not known
     /// until more comes or it ends.
@@ -1144,7 +1144,7 @@ mod tests {
             "\u{2014} Not, for me.",
             "\u{201c}Not for me\u{201d}",
             "not_for_me{}",
-            // A speech tag first (`LAMP_SECOND_SPEECH_TAGS`) is not a word.
+            // A speech tag first (`PAI_SECOND_SPEECH_TAGS`) is not a word.
             "[softly] Not for me.",
             " [sighs][whispers] \"Not for me\"",
             // Single quotes enclosing the words.

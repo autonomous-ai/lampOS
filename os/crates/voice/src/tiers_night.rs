@@ -1,13 +1,13 @@
-//! The memory's night, done by the voice (`LAMP_MEMORY_TIERS`, the memory
+//! The memory's night, done by the voice (`PAI_MEMORY_TIERS`, the memory
 //! owner's choice on #4988, 3 Nov; the first builder's bounds on #4710).
 //!
-//! lamp-memory runs with no network, so its tiered store's nightly sleep
+//! pai-memory runs with no network, so its tiered store's nightly sleep
 //! (`docs/memory-design.md`, "The night, through the voice") is a job it
 //! queues: the voice takes it on the memory's socket
 //! (`tiers_sleep_take`), asks its relay's model, and gives the reply back
 //! (`tiers_sleep_give`), where the tiered store's own validator checks it.
 //!
-//! Only with `LAMP_MEMORY_TIERS` (`shadow` or `on`) in the voice's
+//! Only with `PAI_MEMORY_TIERS` (`shadow` or `on`) in the voice's
 //! environment, the memory's socket, the second route's file and its relay
 //! (`deepseek_base_url`): then one thread of its own, which every
 //! [`LOOK_EVERY`] does nothing unless all of these hold:
@@ -22,11 +22,11 @@
 //!   [`NIGHT_BYTES`] and [`NIGHT_TOKENS`].
 //!
 //! The bounds are this pass's own. The memory's `nightly` pass
-//! (`LAMP_MEMORY_NIGHTLY`) shares the night's hours and its quiet and slide
+//! (`PAI_MEMORY_NIGHTLY`) shares the night's hours and its quiet and slide
 //! gates but keeps its own budget: with both switches set, a night may ask
 //! the relay up to twice the calls, bytes and tokens, both through
 //! memory's one-at-a-time socket. The product sets both
-//! (`LAMP_MEMORY_NIGHTLY=on` and `LAMP_MEMORY_TIERS=shadow`, the owner's
+//! (`PAI_MEMORY_NIGHTLY=on` and `PAI_MEMORY_TIERS=shadow`, the owner's
 //! call of 27 Nov), so both passes run.
 //!
 //! A call is bounded by [`CALL_TIMEOUT`] and stops at once, the call in
@@ -55,9 +55,9 @@ use std::{
 };
 
 /// The memory's switch, read here too: the night runs only with it set in
-/// the voice's unit as well as in lamp-memory's.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_TIERS";
-/// The night's hours, local: lamp-memory's own (`tiers::NIGHT_FROM_HOUR`).
+/// the voice's unit as well as in pai-memory's.
+pub const ENVIRONMENT: &str = "PAI_MEMORY_TIERS";
+/// The night's hours, local: pai-memory's own (`tiers::NIGHT_FROM_HOUR`).
 pub const NIGHT_FROM_HOUR: u8 = 3;
 pub const NIGHT_UNTIL_HOUR: u8 = 6;
 /// No line heard or handed on for this long: the lamp is idle. Longer than
@@ -349,7 +349,7 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
                 .enable_time()
                 .enable_io()
                 .build()?,
-            log: Arc::new(|line| eprintln!("lamp-voice: {line}")),
+            log: Arc::new(|line| eprintln!("pai-voice: {line}")),
         })
     }
 
@@ -559,15 +559,15 @@ pub fn reply_of(text: &str) -> Option<Value> {
 /// the second route's relay, the night's thread is started; otherwise
 /// nothing, and why is said once when the switch is set.
 pub fn start_from_environment() {
-    if !switched_on(std::env::var(ENVIRONMENT).ok().as_deref()) {
+    if !switched_on(pai_env::var(ENVIRONMENT).ok().as_deref()) {
         return;
     }
-    let said = |why: &str| eprintln!("lamp-voice: tiers night off: {why}");
-    let Some(socket) = std::env::var_os(crate::remember::ENVIRONMENT)
+    let said = |why: &str| eprintln!("pai-voice: tiers night off: {why}");
+    let Some(socket) = pai_env::var_os(crate::remember::ENVIRONMENT)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
     else {
-        return said("no memory socket (LAMP_MEMORY_SOCKET)");
+        return said("no memory socket (PAI_MEMORY_SOCKET)");
     };
     // The relay's own credential, never a person's own key: the `nightly`
     // pass's own reading of the second route's file.
@@ -589,20 +589,20 @@ fn start(socket: &Path, model: Relay, local: LocalTime) {
         Ok(night) => night,
         Err(error) => {
             ON.store(false, Ordering::Relaxed);
-            return eprintln!("lamp-voice: tiers night off: {error}");
+            return eprintln!("pai-voice: tiers night off: {error}");
         }
     };
     let spawned = std::thread::Builder::new()
-        .name("lamp-voice-tiers-night".into())
+        .name("pai-voice-tiers-night".into())
         .spawn(move || night.run());
     match spawned {
         Ok(_) => eprintln!(
-            "lamp-voice: tiers night on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, after {} min quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night (LAMP_MEMORY_TIERS)",
+            "pai-voice: tiers night on: {NIGHT_FROM_HOUR:02}:00 to {NIGHT_UNTIL_HOUR:02}:00, after {} min quiet with the slide open, at most {NIGHT_CALLS} calls, {NIGHT_BYTES} bytes and {NIGHT_TOKENS} tokens a night (PAI_MEMORY_TIERS)",
             QUIET_FOR.as_secs() / 60
         ),
         Err(error) => {
             ON.store(false, Ordering::Relaxed);
-            eprintln!("lamp-voice: tiers night off: {error}");
+            eprintln!("pai-voice: tiers night off: {error}");
         }
     }
 }

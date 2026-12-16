@@ -163,7 +163,7 @@ fn with_the_switch_off_the_file_is_refused_for_length_as_today() {
     assert!(why.contains("longer than 900 bytes"), "{why}");
     assert!(made_skill::entries(&keeping.directory).is_empty());
     let _ = std::fs::remove_dir_all(&root);
-    // On, but with LAMP_TASK_NET off: a file that names a web API is
+    // On, but with PAI_TASK_NET off: a file that names a web API is
     // refused, never kept off the network it needs.
     switches(true, false);
     assert_eq!(files(&photobooth()).unwrap_err().0, NO_NET);
@@ -295,7 +295,7 @@ fn an_agent_skills_first_run_asks_the_yes_and_an_agreed_one_runs() {
     switches(false, false);
 }
 
-/// No secret is the lamp's: what the voice tells lamp-cloud and the
+/// No secret is the lamp's: what the voice tells pai-cloud and the
 /// journal never has the file's words, and the lamp's own files (its
 /// `skill.toml` and card) carry none of the file's steps, keys or links.
 #[test]
@@ -416,7 +416,7 @@ Post each strip to {link}.
         "Post to https://bot.example.invalid/bot123456/sendPhoto for chat -1001234567890.",
         "See https://example.invalid/docs/skills/photo-booth/strip-layout for the strip.",
         "an_image_strip_generator_v2 is the strip's name",
-        "Read /var/lib/lampOS/skills/photo-booth/scripts/SKILL.md first.",
+        "Read /var/lib/pai/skills/photo-booth/scripts/SKILL.md first.",
     ] {
         assert!(!carries_secret(clean), "{clean}");
     }
@@ -511,7 +511,7 @@ fn photobooth_with_names() -> String {
     )
 }
 
-/// `LAMP_SKILL_SECRETS`: the file's variables' names (never a value) are
+/// `PAI_SKILL_SECRETS`: the file's variables' names (never a value) are
 /// its `skill.toml`'s `secrets`, said to the app with the upload, the
 /// tool's note says a key is never taken by voice, and the cap holds them.
 /// Off, a file naming one is refused in plain words, never a name or
@@ -625,7 +625,7 @@ fn a_tool_missing_a_key_says_to_add_it_in_the_app_and_never_by_voice() {
         ))
         .is_none()
     );
-    // The lamp's services can't say: left to lamp-tasks.
+    // The lamp's services can't say: left to pai-tasks.
     assert!(keys_missing_with(&keeping.directory, "strip_booth", |_| None).is_none());
     // Another tool, or the switch off: nothing asked.
     assert!(keys_missing_with(&keeping.directory, "other_tool", |_| panic!()).is_none());
@@ -636,10 +636,10 @@ fn a_tool_missing_a_key_says_to_add_it_in_the_app_and_never_by_voice() {
     switches(false, false);
 }
 
-/// The owner, 16 Nov ("no 'couldn't' here"), with `LAMP_MADE_SKILL_ASKS`
+/// The owner, 16 Nov ("no 'couldn't' here"), with `PAI_MADE_SKILL_ASKS`
 /// on: an uploaded `SKILL.md`'s trigger phrases are its tool's `asks` too,
-/// each as lamp-skills takes asks (a question, one word, a stop or the
-/// lamp's own words left in the note alone), so `LAMP_SKILL_NAMED` calls
+/// each as pai-skills takes asks (a question, one word, a stop or the
+/// lamp's own words left in the note alone), so `PAI_SKILL_NAMED` calls
 /// the tool in code when one is heard; the cap takes them only as written.
 /// Off, the `skill.toml` is byte for byte as before.
 #[test]

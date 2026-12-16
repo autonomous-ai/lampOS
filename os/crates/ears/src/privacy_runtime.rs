@@ -463,7 +463,7 @@ fn pump(
 
 /// Room sound classes (#1669): model loading and inference run on their own
 /// thread, never on capture or the pump; capture only offers blocks. On a lamp with no slide
-/// (`route`, `LAMP_PRIVACY_CONTROLS=no-slide`) only with the person's stored
+/// (`route`, `PAI_PRIVACY_CONTROLS=no-slide`) only with the person's stored
 /// yes (`room_sounds`, read here and again every `YES_EVERY_US` while it
 /// runs; the lead's decision, First on #1722 at 07:33). Otherwise no thread, no model, no handoff for capture and no
 /// publisher for the pump.
@@ -478,7 +478,7 @@ fn start_classes(
 )> {
     match pai_ears::classes::start(route, || pai_ears::classes::room_sounds_yes(room_sounds)) {
         pai_ears::classes::Start::NotOnThisRoute => {
-            log("the sound classes need LAMP_PRIVACY_CONTROLS=on or no-slide: no classifier runs");
+            log("the sound classes need PAI_PRIVACY_CONTROLS=on or no-slide: no classifier runs");
             return Ok((None, None));
         }
         pai_ears::classes::Start::NoYes => {
@@ -519,7 +519,7 @@ fn start_classes(
                     let yes = !asks_again || pai_ears::classes::room_sounds_yes(&room_sounds);
                     if !yes {
                         log(&format!(
-                            "no yes to room sounds in {} any more: the classifier stops until lamp-ears starts again",
+                            "no yes to room sounds in {} any more: the classifier stops until pai-ears starts again",
                             room_sounds.display()
                         ));
                     }
@@ -567,10 +567,10 @@ impl Unpermitted {
 }
 
 /// Where the person's yes to room sounds is kept: the lamp's own file, except on a developer's computer (`--device bus:mic1`,
-/// in no product unit), where `LAMP_EARS_ROOM_SOUNDS_FILE` names an absolute path of the developer's own (the simulator keeps it
+/// in no product unit), where `PAI_EARS_ROOM_SOUNDS_FILE` names an absolute path of the developer's own (the simulator keeps it
 /// in its own folder, never under `/var/lib`). On a lamp's microphone the variable is not read.
 fn room_sounds_file(device: &str) -> std::path::PathBuf {
-    room_sounds_file_given(device, std::env::var_os("LAMP_EARS_ROOM_SOUNDS_FILE"))
+    room_sounds_file_given(device, pai_env::var_os("PAI_EARS_ROOM_SOUNDS_FILE"))
 }
 
 fn room_sounds_file_given(device: &str, given: Option<std::ffi::OsString>) -> std::path::PathBuf {
@@ -602,8 +602,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
         },
     );
     let export = pai_ears::pcm::export_enabled(
-        std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
-        std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref(),
+        pai_env::var("PAI_BUS_AUDIO").ok().as_deref(),
+        pai_env::var("PAI_PRIVACY_CONTROLS").ok().as_deref(),
     )?;
     let shared = Arc::new(Shared::new(export));
     let revoke_before_close = shared.clone();
@@ -618,9 +618,9 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let (send_input, input) = mpsc::sync_channel(CAPACITY);
     let (output, receive_output) = mpsc::sync_channel(CAPACITY);
     let (classes, receive_classes) = start_classes(
-        std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref(),
+        pai_env::var("PAI_PRIVACY_CONTROLS").ok().as_deref(),
         &room_sounds_file(&arguments.device),
-        std::env::var("LAMP_EARS_CLASSES_MODEL").ok(),
+        pai_env::var("PAI_EARS_CLASSES_MODEL").ok(),
         &shared,
     )?;
     let pump_shared = shared.clone();
@@ -639,7 +639,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     log("privacy controls on; microphone waits for Voice's fresh permission");
     if export {
         log(
-            "LAMP_BUS_AUDIO=on: raw mic1/audio export enabled under original privacy leases; bus recorders may retain PCM",
+            "PAI_BUS_AUDIO=on: raw mic1/audio export enabled under original privacy leases; bus recorders may retain PCM",
         );
     }
     let result = (|| {
@@ -783,7 +783,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    /// On a lamp with no slide (`LAMP_PRIVACY_CONTROLS=no-slide`) no
+    /// On a lamp with no slide (`PAI_PRIVACY_CONTROLS=no-slide`) no
     /// classifier starts without the person's stored yes (the lead's
     /// decision, 07:33), nor on any other route but `on`: no thread, no
     /// handoff, no publisher.

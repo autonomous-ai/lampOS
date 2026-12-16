@@ -33,7 +33,7 @@ fn fixture() -> (tempfile::TempDir, std::path::PathBuf) {
     (root, path)
 }
 fn command() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_lamp-surround"))
+    Command::new(env!("CARGO_BIN_EXE_pai-surround"))
 }
 fn alter(path: &std::path::Path, change: impl FnOnce(&mut Value)) {
     let mut doc: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();

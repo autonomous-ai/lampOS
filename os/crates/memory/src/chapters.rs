@@ -1,7 +1,7 @@
 //! Weekly chapters (the memory owner's extraction plan, B2, after nightly
 //! pass B): one short summary of a known person's local week, Monday to
 //! Sunday, written by the voice's night thread
-//! (`LAMP_MEMORY_WEEKLY_CHAPTERS`) from what pass B already checked and
+//! (`PAI_MEMORY_WEEKLY_CHAPTERS`) from what pass B already checked and
 //! kept of that week: the person's current episodes, facts, ahead items,
 //! patterns and feelings whose day is in it. A chapter never reads an
 //! exchange; it cites the items it rests on and is a child of every item the
@@ -15,7 +15,7 @@
 //! scope: the room, a rules scope and an unknown speaker are `bad_person`.
 //! A chapter is never in the session note, except as the summary of a
 //! `rich` one (`Days::session_open_rich`, #9389, off unless the voice sets
-//! `LAMP_MEMORY_NOTE_RICH`); `chapters` finds a person's chapters of a span
+//! `PAI_MEMORY_NOTE_RICH`); `chapters` finds a person's chapters of a span
 //! for a recall. No model is called here and nothing
 //! is spoken or shown. The contract is `docs/memory-days.md`, "Weekly
 //! chapters".

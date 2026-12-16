@@ -1,5 +1,5 @@
 //! An uploaded skill's secrets (an API key, a bot token), given in the app
-//! (`LAMP_SKILL_SECRETS`, off unless `on`, on in the product; the first
+//! (`PAI_SKILL_SECRETS`, off unless `on`, on in the product; the first
 //! builder's ruling, 12 Nov 19:44 on #6059: "never said aloud and never
 //! kept in the skill folder. They go in through the app, into root's store
 //! like service tokens, and reach the run only as an environment file read
@@ -11,11 +11,11 @@
 //!   Each value is kept by this one root process beside the services'
 //!   tokens, in `<store>/skill-secrets/<skill>.json` ([`DIR_NAME`]), 0600 in
 //!   a 0700 folder, written whole (beside, synced, renamed).
-//! - **The app's door** (the admin socket, `lamp-cloud.service` alone):
+//! - **The app's door** (the admin socket, `pai-cloud.service` alone):
 //!   [`LIST_OP`], [`SET_OP`], [`UNSET_OP`] (names only back, never a value)
 //!   and [`DROP_OP`] when the skill is removed. A wipe (a sign-out, an
 //!   unpairing, a reset) takes the folder with the rest of the store.
-//! - **The run's door** (the tools socket, `lamp-tasks.service` alone,
+//! - **The run's door** (the tools socket, `pai-tasks.service` alone,
 //!   [`RUN_ASKER_CGROUP`]): [`RUN_OP`], the set values of the names a skill
 //!   needs and the names missing, for the run's environment file.
 //! - **Never a value in a log**: a journal line names a skill, a name and a
@@ -34,9 +34,9 @@ use std::{
     sync::Mutex,
 };
 
-/// The switch, in lamp-services, lamp-cloud, lamp-voice, lamp-skills and
-/// lamp-tasks: `on` only.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_SECRETS";
+/// The switch, in pai-services, pai-cloud, pai-voice, pai-skills and
+/// pai-tasks: `on` only.
+pub const ENVIRONMENT: &str = "PAI_SKILL_SECRETS";
 /// The secrets' folder in the store.
 pub const DIR_NAME: &str = "skill-secrets";
 /// The most bytes of one value.
@@ -56,17 +56,17 @@ pub const SET_OP: &str = "skill_secret_set";
 pub const UNSET_OP: &str = "skill_secret_unset";
 /// Every value of a skill dropped: it was removed (`{"op","skill"}`).
 pub const DROP_OP: &str = "skill_secrets_drop";
-/// The run's ask on the tools socket (`{"op","skill"}`): lamp-tasks alone.
+/// The run's ask on the tools socket (`{"op","skill"}`): pai-tasks alone.
 pub const RUN_OP: &str = "run_secrets";
 /// The voice's own call on the tools socket, never offered to its model
 /// (`{"op":"call","name","args":{"skill"}}`): what an agent skill needs and
 /// has, names only, before its tool runs.
 pub const NAMES_CALL: &str = "skill_secrets_named";
-/// Where the system's manager puts `lamp-tasks.service`
-/// (`Slice=lampos-parts.slice`): the run door's one asker. A skill's run
+/// Where the system's manager puts `pai-tasks.service`
+/// (`Slice=pai-parts.slice`): the run door's one asker. A skill's run
 /// (Hermes) stays in that cgroup, but its namespace shows it no `/run`, so
 /// it never reaches this socket.
-pub const RUN_ASKER_CGROUP: &str = "/lampos.slice/lampos-parts.slice/lamp-tasks.service";
+pub const RUN_ASKER_CGROUP: &str = "/pai.slice/pai-parts.slice/pai-tasks.service";
 
 /// A request with a field more or less than its op takes.
 pub const BAD_FIELDS: &str = "the request has fields it doesn't take";
@@ -83,8 +83,8 @@ pub const BAD_VALUE: &str = "the value must be 1 to 4096 bytes on one line";
 pub const NOT_KEPT: &str = "the key could not be kept";
 /// The store not changed on an unset or a drop.
 pub const NOT_REMOVED: &str = "the key could not be removed";
-/// The switch off in lamp-services.
-pub const OFF: &str = "not on this lamp: a skill's keys (LAMP_SKILL_SECRETS)";
+/// The switch off in pai-services.
+pub const OFF: &str = "not on this lamp: a skill's keys (PAI_SKILL_SECRETS)";
 
 /// Whether the switch's value is on: `on` exactly.
 pub fn on(value: Option<&str>) -> bool {
@@ -164,7 +164,8 @@ const RESERVED: [&str; 52] = [
     "RES_OPTIONS",
 ];
 /// The beginnings of names reserved the same way.
-const RESERVED_HEADS: [&str; 16] = [
+const RESERVED_HEADS: [&str; 17] = [
+    "PAI_",
     "LAMP_",
     "HERMES_",
     "LD_",
@@ -592,10 +593,10 @@ impl Secrets {
             && file.package != crate::skill_writes::installed_package(&self.skills, skill);
         if gone || other {
             if self.remove(skill).is_err() {
-                eprintln!("lamp-services: skill {skill}'s keys could not be dropped");
+                eprintln!("pai-services: skill {skill}'s keys could not be dropped");
             } else {
                 eprintln!(
-                    "lamp-services: skill {skill}'s keys dropped: {}",
+                    "pai-services: skill {skill}'s keys dropped: {}",
                     if gone {
                         "it is no longer on the lamp"
                     } else {

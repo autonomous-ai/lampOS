@@ -34,7 +34,7 @@ const OPENAI_VOICE: &str = "nova";
 const ELEVENLABS_MODEL: &str = "eleven_flash_v2_5";
 
 /// The model a provider is asked for when none is set (`tts_model`,
-/// `LAMP_SECOND_SPEECH_MODEL`).
+/// `PAI_SECOND_SPEECH_MODEL`).
 pub fn default_model(provider: TtsProvider) -> &'static str {
     match provider {
         TtsProvider::OpenAi => OPENAI_MODEL,
@@ -198,7 +198,7 @@ pub const OWN_VOICE_LOST_LINE: &str =
     "Your ElevenLabs voice isn't working right now, so I'm back to my own voice.";
 
 /// The status ElevenLabs last refused the person's own voice with, 0 while
-/// it never was in this run (#8367): what `voice-keys` tells lamp-health.
+/// it never was in this run (#8367): what `voice-keys` tells pai-health.
 pub static OWN_VOICE_REFUSED: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
 
 /// Whether [`OWN_VOICE_REFUSED`] is Gemini's refusal of the person's own
@@ -251,7 +251,7 @@ impl OwnVoiceLost {
         OWN_VOICE_REFUSED.store(status, Ordering::Relaxed);
         if !self.lost.swap(true, Ordering::AcqRel) {
             self.say(format!(
-                "lamp-voice second: {provider} refused the person's own key or voice (HTTP {status}); the lamp's own voice from now on (LAMP_OWN_KEYS)"
+                "pai-voice second: {provider} refused the person's own key or voice (HTTP {status}); the lamp's own voice from now on (PAI_OWN_KEYS)"
             ));
         }
     }
@@ -275,7 +275,7 @@ impl OwnVoiceLost {
     pub(crate) fn failed_by(&self, why: &Error, provider: &str) {
         if !self.lost.swap(true, Ordering::AcqRel) {
             self.say(format!(
-                "lamp-voice second: the person's own {provider} voice failed a sentence twice ({why}); the lamp's own voice from now on (LAMP_OWN_KEYS)"
+                "pai-voice second: the person's own {provider} voice failed a sentence twice ({why}); the lamp's own voice from now on (PAI_OWN_KEYS)"
             ));
         }
     }
@@ -292,7 +292,7 @@ impl OwnVoiceLost {
             return text.to_owned();
         }
         self.say(format!(
-            "lamp-voice second: the person's {provider} voice isn't working: told once, in the lamp's own voice (LAMP_OWN_KEYS)"
+            "pai-voice second: the person's {provider} voice isn't working: told once, in the lamp's own voice (PAI_OWN_KEYS)"
         ));
         format!("{} {text}", own_voice_lost_line(provider))
     }
@@ -736,7 +736,7 @@ impl Tts {
         })
     }
 
-    /// #8367: the person's own voice (`LAMP_OWN_KEYS`), with `lamps`, the
+    /// #8367: the person's own voice (`PAI_OWN_KEYS`), with `lamps`, the
     /// lamp's own voice through the relay, to fall back to when ElevenLabs
     /// refuses the person's key or voice ([`Tts::speak_in`]).
     pub(crate) fn with_lamps_voice(mut self, lamps: Tts) -> Self {
@@ -830,7 +830,7 @@ impl Tts {
         };
         if refused.as_deref() != Some(model.as_str()) {
             eprintln!(
-                "lamp-voice second: request {request}: the speech socket refused {model} ({error}): no socket is opened ahead for it again until the voice starts again"
+                "pai-voice second: request {request}: the speech socket refused {model} ({error}): no socket is opened ahead for it again until the voice starts again"
             );
             *refused = Some(model);
         }
@@ -847,7 +847,7 @@ impl Tts {
         let now = Instant::now();
         if until.is_none_or(|until| until <= now) {
             eprintln!(
-                "lamp-voice second: request {request}: the speech socket is too busy ({error}): no socket is opened for {} s",
+                "pai-voice second: request {request}: the speech socket is too busy ({error}): no socket is opened for {} s",
                 SOCKET_BUSY_PAUSE.as_secs()
             );
             *until = Some(now + SOCKET_BUSY_PAUSE);
@@ -916,14 +916,14 @@ impl Tts {
         match opened {
             Ok(socket) => {
                 eprintln!(
-                    "lamp-voice second: request {request}: the speech socket is open, {} ms after it was asked",
+                    "pai-voice second: request {request}: the speech socket is open, {} ms after it was asked",
                     from.elapsed().as_millis()
                 );
                 *ahead = Some(Ahead::Open(request, Box::new(socket), Instant::now()));
             }
             Err(error) => {
                 eprintln!(
-                    "lamp-voice second: request {request}: the speech socket didn't open ({error}); its pieces go over HTTP"
+                    "pai-voice second: request {request}: the speech socket didn't open ({error}); its pieces go over HTTP"
                 );
                 crate::turn_ledger::failed_by(
                     request,
@@ -981,7 +981,7 @@ impl Tts {
             Err(error) => {
                 if matches!(error, Error::Timeout(_)) {
                     eprintln!(
-                        "lamp-voice second: request {}: the dialogue speech socket was slow to open: not open {} ms after its piece was ready",
+                        "pai-voice second: request {}: the dialogue speech socket was slow to open: not open {} ms after its piece was ready",
                         turn.request,
                         from.elapsed().as_millis()
                     );
@@ -990,7 +990,7 @@ impl Tts {
             }
         };
         eprintln!(
-            "lamp-voice second: request {}: the dialogue speech socket is open, {} ms after its piece was ready",
+            "pai-voice second: request {}: the dialogue speech socket is open, {} ms after its piece was ready",
             turn.request,
             from.elapsed().as_millis()
         );
@@ -1203,7 +1203,7 @@ impl Tts {
     }
 
     async fn speak_own(&self, text: &str, turn: Option<Turn>) -> Result<TtsStream> {
-        // Counted for the day, with LAMP_VOICE_DAY_TALLY=on (#7347).
+        // Counted for the day, with PAI_VOICE_DAY_TALLY=on (#7347).
         crate::day_tally::spoken(text);
         if let Some(turn) = turn
             && let Some(spoken) = self.on_socket(text, turn).await
@@ -1213,7 +1213,7 @@ impl Tts {
                 Ok(None) => return Ok(TtsStream::default()),
                 Err(error) => {
                     eprintln!(
-                        "lamp-voice second: request {}: the speech socket failed before its first audio ({error}); the piece goes over HTTP",
+                        "pai-voice second: request {}: the speech socket failed before its first audio ({error}); the piece goes over HTTP",
                         turn.request
                     );
                     crate::turn_ledger::failed_by(
@@ -1367,7 +1367,7 @@ impl Piece {
 
     fn began(self) {
         let first_ms = self.sent.elapsed().as_millis();
-        eprintln!("lamp-voice second: {}", self.told(first_ms));
+        eprintln!("pai-voice second: {}", self.told(first_ms));
         let Ok(mut tally) = self.tally.lock() else {
             return;
         };
@@ -1517,15 +1517,11 @@ async fn socket_audio(socket: &mut Socket) -> Result<Option<Vec<u8>>> {
                     match socket_error(text.as_str()) {
                         // The dialogue sessions all held: no audio comes.
                         Some(said) if said.starts_with(TOO_MANY) => {
-                            eprintln!(
-                                "lamp-voice second: the speech socket's service said: {said}"
-                            );
+                            eprintln!("pai-voice second: the speech socket's service said: {said}");
                             return Err(Error::Protocol(TOO_MANY));
                         }
                         Some(said) => {
-                            eprintln!(
-                                "lamp-voice second: the speech socket's service said: {said}"
-                            );
+                            eprintln!("pai-voice second: the speech socket's service said: {said}");
                             continue;
                         }
                         None => return Err(Error::Protocol("speech socket answer")),
@@ -1559,7 +1555,7 @@ fn closed(
     };
     let code = u16::from(frame.code);
     let reason: String = frame.reason.chars().take(160).collect();
-    eprintln!("lamp-voice second: the speech socket was closed: {code} \"{reason}\"");
+    eprintln!("pai-voice second: the speech socket was closed: {code} \"{reason}\"");
     // The relay may pass the dialogue sessions all held as a close only.
     if reason.contains(TOO_MANY) {
         return Err(Error::Protocol(TOO_MANY));

@@ -1,6 +1,6 @@
 //! Moves a skill brings, as files (#940, `docs/skills.md`): the same as the
 //! body's own gestures ([`crate::clips`]), read at start from a folder
-//! (`lamp-body --moves DIR`) instead of built in.
+//! (`pai-body --moves DIR`) instead of built in.
 //!
 //! One move a file, `NAME.json`:
 //!
@@ -21,7 +21,7 @@
 //!
 //! A skill sends its own move whole on the mood socket instead
 //! (`{"move":{"name":...,"step_ms":...,"frames":[...]}}`, [`Sent`]): held
-//! here to the same [`check`] (`lamp-skills` checks it the same way when it
+//! here to the same [`check`] (`pai-skills` checks it the same way when it
 //! loads the skill), then played as a gesture is, through the same
 //! smoothing, speed limits and anti-tip rule ([`crate::cog`]) as the body's
 //! own, and only as a gesture may be: never paused, held or slumped.
@@ -117,7 +117,7 @@ pub fn admission_reach(map_guards: bool, yaw_reach: u16) -> Reach {
     }
 }
 
-/// What the door's pre-check (lamp-control) holds a computer's move to: the SAME gate as the body's ([`app_reach_enabled`]), so a
+/// What the door's pre-check (pai-control) holds a computer's move to: the SAME gate as the body's ([`app_reach_enabled`]), so a
 /// lamp whose body keeps today's reach refuses a far move at the door with the reach in the words, as before, never answers
 /// `{"to":"body"}` for one the body will not play (Twelve's P1 on #8983). [`Reach::ANY`] only with the map in place
 /// for this lamp (`map_guards`), else today's, the yaw at 250, the most any lamp had.
@@ -125,7 +125,7 @@ pub fn door_reach_of(map_guards: bool) -> Reach {
     admission_reach(map_guards, YAW_REACH_ANY)
 }
 
-/// [`door_reach_of`] from lamp-control's own environment: the app's reach, and the map as the body would find it
+/// [`door_reach_of`] from pai-control's own environment: the app's reach, and the map as the body would find it
 /// ([`crate::reach_map::door_map_guards`]: a holding reach map and the lamp's own trusted map file naming this lamp). The body's
 /// own start checks (the stand inside the map) the door cannot make: a lamp whose body refused its map keeps today's reach as the
 /// move is taken ([`admission_reach`]) and refuses a far one there, in words. Read once.
@@ -194,17 +194,17 @@ pub fn busy(holder: Priority) -> &'static str {
     }
 }
 
-/// Why a `replace` gesture (a paired computer's, through lamp-control) is
+/// Why a `replace` gesture (a paired computer's, through pai-control) is
 /// refused: what plays is the conversation's or the person's, and the
 /// person always wins.
 pub const PERSON_USING: &str = "dropped: the person is using the lamp";
 
-/// Whether an asker's name is lamp-control's, for a paired computer:
-/// `control:<client>` as it sends it, or `lamp-control/control:<client>`
+/// Whether an asker's name is pai-control's, for a paired computer:
+/// `control:<client>` as it sends it, or `pai-control/control:<client>`
 /// for compatibility with unit-prefixed sources. Only such an
 /// ask's `replace` is honoured.
 pub fn from_control(source: &str) -> bool {
-    source.starts_with("control:") || source.starts_with("lamp-control/control:")
+    source.starts_with("control:") || source.starts_with("pai-control/control:")
 }
 
 /// Why a gesture playing was ended for a `replace` one: it eases out from
@@ -265,7 +265,7 @@ impl std::fmt::Debug for Source {
 }
 
 /// Who asked for a gesture or a move on the mood socket, as its datagram
-/// says, under `lamp-body --arbitration on`: neither, for every caller
+/// says, under `pai-body --arbitration on`: neither, for every caller
 /// before #940.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asker {
@@ -276,7 +276,7 @@ pub struct Asker {
     /// lower ([`crate::body::Asked::replace`]). Absent, false.
     pub replace: bool,
     /// `"lively": true`: started of itself only above energy level 1,
-    /// dropped while lamp-control holds the body
+    /// dropped while pai-control holds the body
     /// ([`crate::body::Asked::lively`]). Absent, false.
     pub lively: bool,
 }
@@ -322,8 +322,8 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
 /// the body restarts.
 pub const MOST_REPLACED_BYTES: usize = 4 * 1024 * 1024;
 
-/// How lamp-body begins the journal line and the `body/gesture` why of a
-/// move it refused as it read it (#8999): lamp-control knows the refusal
+/// How pai-body begins the journal line and the `body/gesture` why of a
+/// move it refused as it read it (#8999): pai-control knows the refusal
 /// by it, the newest of that name sent.
 pub const REFUSED: &str = "a move this body cannot play";
 
@@ -410,7 +410,7 @@ impl Sent {
     }
 
     /// The same, for a datagram that may also say who asks (`source`,
-    /// `priority`), under `lamp-body --arbitration on` (#940).
+    /// `priority`), under `pai-body --arbitration on` (#940).
     pub fn take_asked(
         &mut self,
         datagram: &[u8],
@@ -666,7 +666,7 @@ mod tests {
     use super::*;
 
     /// A refusal's mark is FNV-1a 64 of the datagram's bytes (#8999): the
-    /// published vectors, so lamp-control and a kit's own hash agree.
+    /// published vectors, so pai-control and a kit's own hash agree.
     #[test]
     fn a_datagrams_mark_is_its_fnv_1a_hash() {
         assert_eq!(mark(b""), "cbf29ce484222325");

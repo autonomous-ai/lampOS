@@ -167,8 +167,8 @@ fn private_debug_hides_endpoint_paths_and_model() {
 /// #1505: a generation's `document.json` as a later build writes it, with a
 /// field this build doesn't know at its top and in the provider. The same
 /// document without them reads; with them, `read_document` refuses it today,
-/// and a candidate checked at open stops lamp-surround starting. No fix yet,
-/// and no unit starts lamp-surround on a lamp: whoever makes it read one
+/// and a candidate checked at open stops pai-surround starting. No fix yet,
+/// and no unit starts pai-surround on a lamp: whoever makes it read one
 /// release forward flips this to a plain test (Tests).
 #[test]
 #[should_panic(expected = "invalid provider configuration")]

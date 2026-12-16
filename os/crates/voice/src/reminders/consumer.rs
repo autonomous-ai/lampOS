@@ -40,7 +40,7 @@ const REARM_US: u64 = 60_000_000;
 const REQUEST_BUDGET: Duration = Duration::from_millis(250);
 const PACE_US: u64 = 5_000_000;
 const QUEUE: usize = 4;
-/// With `LAMP_OFFLINE_RINGS=on` (#8632), how often a walk of the store for
+/// With `PAI_OFFLINE_RINGS=on` (#8632), how often a walk of the store for
 /// the soonest ring not yet due begins, at most: once a second, so it costs
 /// the tick's budget one Schedule call a second, not one every tick (the
 /// Reviewer-lead's P3 on #8687). A walk of more than one page goes on a
@@ -259,7 +259,7 @@ impl Journal {
         self.unavailable = why;
     }
     fn say(&mut self, line: String) {
-        eprintln!("lamp-voice schedule-consumer: {line}");
+        eprintln!("pai-voice schedule-consumer: {line}");
         #[cfg(test)]
         self.lines.push(line);
     }
@@ -301,7 +301,7 @@ struct Consumer<P: Persistence> {
     /// [`Self::cannot_ring`]: after [`REARM_US`] the re-fence is armed again,
     /// so a store put back while this voice runs is not refused for good.
     refusing_since: Option<u64>,
-    /// With `LAMP_OFFLINE_RINGS=on` (#8632): the store walked for the
+    /// With `PAI_OFFLINE_RINGS=on` (#8632): the store walked for the
     /// soonest ring not yet due ([`Self::upcoming`]).
     upcoming: Option<UpcomingWalk>,
     /// Rung with no link from the generic line, their words not told
@@ -357,7 +357,7 @@ impl<P: Persistence> Consumer<P> {
             link_waits: BTreeSet::new(),
         }
     }
-    /// With `LAMP_OFFLINE_RINGS=on` (#8632): one page of the store, at most
+    /// With `PAI_OFFLINE_RINGS=on` (#8632): one page of the store, at most
     /// 8 items, for the soonest timer or reminder set and not yet due; once
     /// the walk reaches the store's end, the voice is told it if it changed.
     /// Only the items' ids and times are read out, never their words.
@@ -1322,7 +1322,7 @@ fn clips_at_start<P: Persistence>(
         let gone = clips.clear();
         if gone > 0 {
             consumer.journal.say(format!(
-                "the offline ring clips were cleared ({gone} files): LAMP_OFFLINE_RINGS is off"
+                "the offline ring clips were cleared ({gone} files): PAI_OFFLINE_RINGS is off"
             ));
         }
         return None;

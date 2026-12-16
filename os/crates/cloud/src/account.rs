@@ -1,6 +1,6 @@
 //! The account link setup keeps: the company broker's address, its login,
 //! the two channels and the backend's base (setup's
-//! `/etc/lampOS/setup/backend.json`, root's, 0600, read through systemd's
+//! `/etc/pai/setup/backend.json`, root's, 0600, read through systemd's
 //! `LoadCredential=`). The broker's
 //! password is a secret: it is never printed, in a log line or a debug one.
 use serde::{Deserialize, Deserializer, Serialize};
@@ -124,7 +124,7 @@ impl Account {
 
 /// Keep `account` at `path`, as only this process's user may read it
 /// (0600), written whole: beside, synced, renamed. The rotated login a ping
-/// handed out lives here, in `lamp-cloud`'s own state folder, which the
+/// handed out lives here, in `pai-cloud`'s own state folder, which the
 /// reset removes.
 pub fn keep(path: &Path, account: &Account) -> io::Result<()> {
     let beside = path.with_extension("new");
@@ -234,12 +234,12 @@ mod tests {
     }
 
     /// Writes the rotated login as this build keeps it to
-    /// `LAMP_CLOUD_ROTATED_FIXTURE`, for the kept stores.
+    /// `PAI_CLOUD_ROTATED_FIXTURE`, for the kept stores.
     #[test]
     #[ignore = "writes a fixture"]
     fn write_a_rotated_fixture() {
         let target =
-            std::env::var_os("LAMP_CLOUD_ROTATED_FIXTURE").expect("LAMP_CLOUD_ROTATED_FIXTURE");
+            pai_env::var_os("PAI_CLOUD_ROTATED_FIXTURE").expect("PAI_CLOUD_ROTATED_FIXTURE");
         keep(Path::new(&target), &rotated_sample()).unwrap();
     }
 

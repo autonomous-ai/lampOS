@@ -295,7 +295,7 @@ fn freshness_rejects_future_and_stale_values_without_unsigned_underflow() {
 
 #[test]
 fn child_clock_report() {
-    if let Some(path) = std::env::var_os("LAMP_IPC_CLOCK_REPORT") {
+    if let Some(path) = std::env::var_os("PAI_IPC_CLOCK_REPORT") {
         fs::write(path, monotonic_ns().to_string()).unwrap();
     }
 }
@@ -307,7 +307,7 @@ fn monotonic_origin_is_shared_with_a_fresh_child_process() {
     let before = monotonic_ns();
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "child_clock_report"])
-        .env("LAMP_IPC_CLOCK_REPORT", &report)
+        .env("PAI_IPC_CLOCK_REPORT", &report)
         .stdout(Stdio::null())
         .spawn()
         .unwrap();

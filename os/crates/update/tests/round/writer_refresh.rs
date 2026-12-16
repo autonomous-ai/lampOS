@@ -288,13 +288,16 @@ fn a_new_writer_whose_first_apply_fails_is_put_back_after_that_apply() {
     lamp.systemd.applier = Some(Box::new(move || {
         apply::run(&root, &records, &key, &mut |_| Ok(()), &mut |_| {})
     }));
+    // lamp_with_settings models a legacy installation and signs a
+    // legacy manifest. Its Store path stays in that same generation.
+    let store = "/etc/lampOS/skills/store.env";
     let on = "LAMP_SKILLS_STORE=on\n";
     publish_settings(
         &mut lamp,
         3,
         vec![
             Setting::new(CONTROLS_JSON, "controls 3"),
-            Setting::new(manifest::STORE_ENV, on),
+            Setting::new(store, on),
         ],
     );
     let outcome = lamp.round();
@@ -302,7 +305,7 @@ fn a_new_writer_whose_first_apply_fails_is_put_back_after_that_apply() {
     assert_eq!(lamp.read(BACK), "lamp-update 1");
     assert_eq!(lamp.read(PREV), "old writer");
     assert_eq!(lamp.read(CONTROLS_JSON), "controls 3");
-    assert_eq!(lamp.read(manifest::STORE_ENV), on);
+    assert_eq!(lamp.read(store), on);
 }
 
 /// A writer put back after its own `back` failed stays put back: a build
@@ -323,11 +326,9 @@ fn a_build_waiting_on_a_writer_put_back_for_good_says_it_waits_for_a_newer_lamp_
     assert_eq!(lamp.read(BACK), "old writer");
     lamp.systemd.calls.borrow_mut().clear();
     lamp.config.settings = true;
-    publish_settings(
-        &mut lamp,
-        2,
-        vec![Setting::new(manifest::STORE_ENV, "LAMP_SKILLS_STORE=on\n")],
-    );
+    let mut build = product_build(&mut lamp, 2);
+    build.settings = vec![Setting::new(manifest::STORE_ENV, "PAI_SKILLS_STORE=on\n")];
+    needing(&mut lamp, build, pai_update::rollout::LEVEL);
     let outcome = lamp.round();
     assert!(
         matches!(&outcome, Outcome::Refused(why) if why.contains("put back as the settings writer for good")
@@ -339,7 +340,7 @@ fn a_build_waiting_on_a_writer_put_back_for_good_says_it_waits_for_a_newer_lamp_
 
 /// A far jump (#3689's climb meeting the Store's switch file): a lamp on an
 /// older updater, whose writer is that updater, meets first a build that
-/// needs updater 10 and writes `store.env` (install's off, the build's on).
+/// needs the rollout updater and changes the shipped `store.env` bytes.
 /// The climbed updater confirms by its dry round, which writes nothing and
 /// so is never held for the writer; the next round, which applies,
 /// refreshes the writer to it and switches to the build. From the 7071
@@ -360,47 +361,47 @@ fn far_jump_from(updater: u64) {
     let back = lamp.root.join(BACK.trim_start_matches('/'));
     fs::create_dir_all(back.parent().unwrap()).unwrap();
     fs::write(&back, "lamp-update 1").unwrap();
-    let off = lamp.read(manifest::STORE_ENV);
-    let on = "LAMP_SKILLS_STORE=on\n";
-    assert_ne!(off, on);
+    let installed = lamp.read(manifest::STORE_ENV);
+    let on = "PAI_SKILLS_STORE=on\n";
+    assert_ne!(installed, on);
     let (root, records) = (lamp.root.clone(), lamp.records());
     let key = lamp.config.key;
     lamp.systemd.applier = Some(Box::new(move || {
         apply::run(&root, &records, &key, &mut |_| Ok(()), &mut |_| {})
     }));
-    let mut build = product_build_with_updater(&mut lamp, 2, "lamp-update 10");
+    let mut build = product_build_with_updater(&mut lamp, 2, "lamp-update 17");
     build.settings = vec![Setting::new(manifest::STORE_ENV, on)];
-    needing(&mut lamp, build, manifest::STORE_ENV_UPDATER);
-    let ten = sha("lamp-update 10");
+    needing(&mut lamp, build, pai_update::rollout::LEVEL);
+    let next = sha("lamp-update 17");
     assert_eq!(
         lamp.round(),
         Outcome::Climbs {
             sequence: 2,
-            needed: manifest::STORE_ENV_UPDATER,
+            needed: pai_update::rollout::LEVEL,
             from: first,
-            to: ten.clone()
+            to: next.clone()
         },
         "from updater {updater}: {:?}",
         lamp.said
     );
     assert_eq!(lamp.read(BACK), "lamp-update 1");
 
-    // Updater 10 runs: its writer is still the older updater.
-    lamp.config.updater = manifest::STORE_ENV_UPDATER;
-    lamp.config.writer_from = Some(writer_swap::Running::new(b"lamp-update 10".to_vec()));
+    // The rollout updater runs: its writer is still the older updater.
+    lamp.config.updater = pai_update::rollout::LEVEL;
+    lamp.config.writer_from = Some(writer_swap::Running::new(b"lamp-update 17".to_vec()));
     let (root, records) = (lamp.root.clone(), lamp.records());
     lamp.systemd.writer = Some(Box::new(move || {
         writer_swap::unit_run(
             &root,
             &records,
-            b"lamp-update 10",
+            b"lamp-update 17",
             &pai_update::records::unix_ms,
             &mut |path: &Path| Ok(fixed_copy::answer(&sha256_hex(&fs::read(path).unwrap()))),
         )
         .map(|_| ())
     }));
     assert_eq!(
-        lamp.confirm(&ten),
+        lamp.confirm(&next),
         own::Confirm::Confirmed,
         "from updater {updater}: {:?}",
         lamp.said
@@ -413,13 +414,19 @@ fn far_jump_from(updater: u64) {
         "from updater {updater}: {:?}",
         lamp.said
     );
-    assert_eq!(lamp.read(BACK), "lamp-update 10");
+    assert_eq!(lamp.read(BACK), "lamp-update 17");
     assert_eq!(lamp.read(manifest::STORE_ENV), on);
-    assert_eq!(lamp.own_build(), ten);
+    assert_eq!(lamp.own_build(), next);
 }
 
 /// The build's lampos SDK, as the lamp names it (#7415).
-const SDK_CLIENT: &str = "/usr/local/lib/lampos/sdk-python/lampos/client.py";
+const SDK_CLIENT: &str = "/usr/local/lib/pai/sdk-python/lampos/client.py";
+
+fn started_sdk(lamp: &Lamp) -> bool {
+    lamp.calls()
+        .iter()
+        .any(|call| call == "start pai-sdk-refresh.service")
+}
 
 /// A lamp whose writer is this lamp-update already and whose SDK is an older build's: every file there,
 /// `client.py` with older bytes (lamp-0c89 on 14420, 19 Nov: its SDK of 18 Nov 07:13, no `connect_app`).
@@ -430,6 +437,10 @@ fn older_sdk() -> Lamp {
     writer_swap::note_back(&lamp.records(), b"lamp-update 1", done.at_unix_ms + 1).unwrap();
     lamp.round();
     assert!(!writer_swap::unproven(&lamp.root, &lamp.records()));
+    // Proving the recovery writer and staging the admitted product SDK
+    // are separate requests under different systemd permissions.
+    lamp.round();
+    assert!(started_sdk(&lamp), "{:?}", lamp.calls());
     assert!(pai_update::sdk_tree::present(&lamp.root));
     fs::write(
         lamp.root.join(SDK_CLIENT.trim_start_matches('/')),
@@ -443,19 +454,19 @@ fn older_sdk() -> Lamp {
 }
 
 /// #7415: the SDK followed a build only when the Hermes one-shot ran, so a lamp without it (OpenClaw by
-/// default) kept its first SDK. Now a round whose writer is this build already has the writer's unit put
+/// default) kept its first SDK. Now a round whose writer is this build already has the product SDK unit put
 /// the build's SDK in place, exactly its files, and a second round asks nothing more.
 #[test]
 fn a_round_puts_this_builds_sdk_over_an_older_one_and_a_second_round_changes_nothing() {
     let mut lamp = older_sdk();
     let done_before = lamp.read("/var/lib/lampos-update/writer-refresh.done");
     lamp.round();
-    assert!(started_writer(&lamp), "{:?}", lamp.calls());
+    assert!(started_sdk(&lamp), "{:?}", lamp.calls());
     assert!(pai_update::sdk_tree::present(&lamp.root));
     assert!(lamp.read(SDK_CLIENT).contains("def connect_app"));
     assert!(
         lamp.said.iter().any(|line| line
-            .starts_with("the build's lampos SDK is written at /usr/local/lib/lampos/sdk-python")),
+            .starts_with("the build's lampos SDK is written at /usr/local/lib/pai/sdk-python")),
         "{:?}",
         lamp.said
     );
@@ -470,6 +481,7 @@ fn a_round_puts_this_builds_sdk_over_an_older_one_and_a_second_round_changes_not
     // A second round: the SDK is this build's, so nothing is asked.
     lamp.systemd.calls.borrow_mut().clear();
     lamp.round();
+    assert!(!started_sdk(&lamp), "{:?}", lamp.calls());
     assert!(!started_writer(&lamp), "{:?}", lamp.calls());
 }
 
@@ -479,20 +491,32 @@ fn a_round_puts_this_builds_sdk_over_an_older_one_and_a_second_round_changes_not
 fn a_lamp_with_no_hermes_gets_the_builds_sdk_too() {
     let mut lamp = older_sdk();
     assert!(!lamp.exists("/usr/local/bin/hermes"));
-    fs::remove_dir_all(lamp.root.join("usr/local/lib/lampos/sdk-python")).unwrap();
+    fs::remove_dir_all(lamp.root.join("usr/local/lib/pai/sdk-python")).unwrap();
     lamp.round();
-    assert!(started_writer(&lamp), "{:?}", lamp.calls());
+    assert!(started_sdk(&lamp), "{:?}", lamp.calls());
     assert!(pai_update::sdk_tree::present(&lamp.root));
 }
 
-/// A writer's refresh lands the build's SDK in the same run, so a newer build's SDK comes with its writer.
+/// A standalone image has no product target and still gets its SDK
+/// directly with the writer. A product requires its own sandbox.
 #[test]
 fn a_writer_refreshed_brings_the_builds_sdk_with_it() {
     let mut lamp = lamp();
+    fs::remove_file(lamp.root.join("etc/systemd/system/pai.target")).unwrap();
     assert!(!pai_update::sdk_tree::present(&lamp.root));
     lamp.round();
     assert_eq!(lamp.read(BACK), "lamp-update 1");
     assert!(pai_update::sdk_tree::present(&lamp.root));
+    assert!(!started_sdk(&lamp));
+}
+
+#[test]
+fn refreshing_the_recovery_writer_does_not_stage_the_product_sdk() {
+    let mut lamp = lamp();
+    lamp.round();
+    assert!(started_writer(&lamp));
+    assert!(!started_sdk(&lamp));
+    assert!(!pai_update::sdk_tree::present(&lamp.root));
 }
 
 /// A unit that cannot run leaves the older SDK and the writer as they are, says so, and takes its request

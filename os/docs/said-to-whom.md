@@ -479,13 +479,13 @@ accounting without turning their missing gate decisions into holds.
 
 After the first builder obtains consent from everyone involved, a finite
 metadata capture can inspect present cue timing. It does not validate a new
-model. With the existing publishers running and `lamp-bus` on the lamp's
+model. With the existing publishers running and `pai-bus` on the lamp's
 PATH, this uses the current [bus CLI](bus.md#the-tool):
 
 ```sh
 umask 077
 trial_dir=$(mktemp -d /var/tmp/lamp-addressee.XXXXXX)
-lamp-bus record "$trial_dir" \
+pai-bus record "$trial_dir" \
   voice/state voice/heard voice/said room/state name/heard \
   humans/faces/tracked policy/decisions --seconds 600 --max-mb 16
 ```
@@ -541,7 +541,7 @@ utterance tests and independent positive-call tests are also necessary.
 Task 14 performed no lamp trial, runtime change, new model training, acoustic
 benchmark, power measurement or end-to-end latency measurement. Task 17's
 local model and comparison do not establish lamp accuracy, calibrated real
-probabilities or causal improvement over `LAMP_ATTENTION=busy`. The separately
+probabilities or causal improvement over `PAI_ATTENTION=busy`. The separately
 recorded played-scene file supplies script labels, but no actual first-output
 snapshots or exact joins to Voice's gate. The proposed capture contract changes
 no Voice behavior and supplies no new recording or latency measurement.

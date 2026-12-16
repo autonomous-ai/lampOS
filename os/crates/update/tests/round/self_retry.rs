@@ -102,8 +102,7 @@ fn an_updater_refused_for_good_does_not_block_a_newer_updater() {
     let mut lamp = Lamp::installed_switching_itself();
     lamp.config.updater = 1;
     let old = lamp.own_build();
-    let build = product_build_with_updater(&mut lamp, 2, BAD);
-    needing(&mut lamp, build, 2);
+    product_build_with_updater(&mut lamp, 2, BAD);
     boot(&lamp, "boot-a");
     assert!(
         matches!(lamp.round(), Outcome::Climbs { .. }),
@@ -118,13 +117,12 @@ fn an_updater_refused_for_good_does_not_block_a_newer_updater() {
         "{:?}",
         lamp.said
     );
-    let build = product_build_with_updater(&mut lamp, 3, "lamp-update 3");
-    needing(&mut lamp, build, 2);
+    product_build_with_updater(&mut lamp, 3, "lamp-update 3");
     assert_eq!(
         lamp.round(),
         Outcome::Climbs {
             sequence: 3,
-            needed: 2,
+            needed: pai_update::rollout::LEVEL,
             from: old,
             to: sha("lamp-update 3")
         },

@@ -1,4 +1,4 @@
-//! Find the source (`LAMP_SERVICE_RECORDS_SOURCE`, the linked-service
+//! Find the source (`PAI_SERVICE_RECORDS_SOURCE`, the linked-service
 //! memory plan, slice 7): the `record_source` tool, which fetches what one
 //! of the owner's service records points to, from the service that holds
 //! it, when they ask for more than its one-line summary.
@@ -13,13 +13,13 @@
 //!   their voice. Otherwise nothing is fetched and the model is told
 //!   `told::BRIEF` ([`OTHERS_HERE`]).
 //! - **Where.** A Harness task (`source_kind` `task`, `source_ref`
-//!   `{service:"lamp-tasks", id:"<store>:<task>"}`) is read from lamp-tasks
+//!   `{service:"pai-tasks", id:"<store>:<task>"}`) is read from pai-tasks
 //!   with `get_task`, then `get_observation` of its newest observation: a
 //!   task the store no longer holds, or a store put back (another
 //!   `store_id`), is [`NO_LONGER_AVAILABLE`]. An agent's row naming a
 //!   `session` is never fetched: [`IN_AGENT`]. Every other kind (a
 //!   connector record, a reminder, an agent's call without a session) has
-//!   no read-by-id at its service that changes nothing (lamp-schedule's
+//!   no read-by-id at its service that changes nothing (pai-schedule's
 //!   `get` marks a pending reminder offered), so what the record holds is
 //!   told, said `from_record`.
 //! - **Reads only.** Only `service_records`, `get_task` and
@@ -36,14 +36,14 @@
 //! - **Gone is gone.** [`GONE_RULE`]: a source no longer there is said so,
 //!   never described from memory beyond its summary.
 //!
-//! Acts only with `LAMP_SERVICE_RECORDS` on too; off, the tool is not
+//! Acts only with `PAI_SERVICE_RECORDS` on too; off, the tool is not
 //! offered and nobody runs it.
 use serde_json::{Value, json};
 use std::time::Duration;
 
-/// Only the exact value `on`, with `LAMP_SERVICE_RECORDS` on, on the second
+/// Only the exact value `on`, with `PAI_SERVICE_RECORDS` on, on the second
 /// route.
-pub const ENVIRONMENT: &str = "LAMP_SERVICE_RECORDS_SOURCE";
+pub const ENVIRONMENT: &str = "PAI_SERVICE_RECORDS_SOURCE";
 /// The tool's name.
 pub const NAME: &str = "record_source";
 /// The longest one `record_source` call takes, every service call in it.
@@ -77,7 +77,7 @@ mod switch {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 }
@@ -134,7 +134,7 @@ pub trait Sources {
     fn tasks(&mut self, line: &Value, wait: Duration) -> Option<Value>;
 }
 
-/// The lamp's sockets: the Days memory, and lamp-tasks' request socket
+/// The lamp's sockets: the Days memory, and pai-tasks' request socket
 /// when the tasks part is set.
 pub struct Sockets<'a> {
     pub memory: &'a std::path::Path,
@@ -258,7 +258,7 @@ fn detail_of(value: &Value) -> Value {
         fits(&mut value, low);
     }
     let mut text = value.to_string();
-    // Short fields alone over the bound (never from lamp-tasks or a
+    // Short fields alone over the bound (never from pai-tasks or a
     // record as kept): the text itself is cut at a character.
     if text.len() > DETAIL_BYTES {
         let mut end = DETAIL_BYTES;
@@ -383,7 +383,7 @@ pub fn answer(
                     Ok(_) | Err(_) => detail["answer_unread"] = json!(true),
                 }
             }
-            found(detail_of(&detail), "lamp-tasks")
+            found(detail_of(&detail), "pai-tasks")
         }
         "agent" if source.get("session").is_some() => not_found(IN_AGENT),
         _ => {
@@ -429,7 +429,7 @@ pub fn run(
     );
     told_as_read(request, &told);
     eprintln!(
-        "lamp-voice: request {request}: record_source found {}{} in {} ms (LAMP_SERVICE_RECORDS_SOURCE)",
+        "pai-voice: request {request}: record_source found {}{} in {} ms (PAI_SERVICE_RECORDS_SOURCE)",
         told["found"],
         told["reason"]
             .as_str()

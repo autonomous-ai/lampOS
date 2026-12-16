@@ -1,4 +1,4 @@
-//! `LAMP_RECALL_CHECKING_LINE` (#9784): a spoken turn whose round 1 only
+//! `PAI_RECALL_CHECKING_LINE` (#9784): a spoken turn whose round 1 only
 //! recalls, reads the desk time or lists reminders, with no words of its
 //! own, says one short line if nothing is said `APP_WAIT_LINE_AFTER` after
 //! the person's words ended, over the reads or the round after them; never

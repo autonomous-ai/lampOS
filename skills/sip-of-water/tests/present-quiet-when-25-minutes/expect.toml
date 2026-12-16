@@ -1,4 +1,4 @@
-# LAMP_NUDGES_PRESENT=on (#5207): 10:00, 25 minutes at the desk, then away:
+# PAI_NUDGES_PRESENT=on (#5207): 10:00, 25 minutes at the desk, then away:
 # nothing, short of its 30 minutes.
 clock = "10:00"
 present = true

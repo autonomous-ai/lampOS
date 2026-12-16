@@ -70,13 +70,13 @@ pub trait Effects {
     fn systemctl(&mut self, verb: Verb, unit: &str) -> Result<(), String>;
     /// Whether the unit's cgroup has no process left (or has none at all).
     fn unit_empty(&mut self, unit: &str) -> Result<bool, String>;
-    /// Tells lamp-control the app is gone (`{"app_forget": NAME}`), so what it
+    /// Tells pai-control the app is gone (`{"app_forget": NAME}`), so what it
     /// kept of the app goes too. Called only after both unit variants have
     /// stopped; an error leaves the remove cut, to be resumed.
     fn forget(&mut self, name: &str) -> Result<(), String>;
     /// A short wait between two `unit_empty` asks.
     fn pause(&mut self) {}
-    /// The one cap the apps share (`lampos-apps.slice`), set at runtime before the first app
+    /// The one cap the apps share (`pai-apps.slice`), set at runtime before the first app
     /// starts: the slice has no unit file (no round could carry one), and `--runtime` keeps it in
     /// `/run`, set again at each boot. An error means no app is started.
     fn limit_apps(&mut self) -> Result<(), String> {
@@ -89,7 +89,7 @@ pub trait Effects {
 pub const APPS_SLICE_LIMIT: [&str; 8] = [
     "set-property",
     "--runtime",
-    "lampos-apps.slice",
+    "pai-apps.slice",
     "CPUWeight=50",
     "IOWeight=50",
     "MemoryHigh=192M",

@@ -1,5 +1,5 @@
 //! A keep's relative day words given their date (#9377),
-//! and a told line's as it is read back (`LAMP_TOLD_DATES`).
+//! and a told line's as it is read back (`PAI_TOLD_DATES`).
 //!
 //! "Remember I have a doctor's appointment tomorrow", kept as said, still
 //! says "tomorrow" days later. Before a keep is
@@ -12,7 +12,7 @@
 //!
 //! A told line, an exchange the journal keeps word for word ("my lab
 //! refresher is next Friday"), is never rewritten in the store: with
-//! `LAMP_TOLD_DATES` on, recall's answer reads its `heard` and `you_said`
+//! `PAI_TOLD_DATES` on, recall's answer reads its `heard` and `you_said`
 //! back through [`told_text`], dated from the local day of its own
 //! `at_unix_ms`, so "yesterday" said on Monday 30 November reads
 //! "yesterday (Sun 29 Nov)" on any later day.
@@ -20,7 +20,7 @@
 //! Only clear words are dated, matched whole and without case:
 //! - English: today, tonight, tomorrow, the day after tomorrow, yesterday,
 //!   the day before yesterday; "this", "next" or "on" before a weekday;
-//!   this weekend; next week. With `LAMP_TOLD_DATES` on ([`Rules::Told`]),
+//!   this weekend; next week. With `PAI_TOLD_DATES` on ([`Rules::Told`]),
 //!   a keep's and a told line's alike: also "N days ago", N 1 to 60 in
 //!   digits or one to ten in words (English only), left as said after an
 //!   earlier day word in the line ("Yesterday Tess told me she flew in
@@ -29,7 +29,7 @@
 //!   week tomorrow", "once a week, on Friday") has no rule of its own, and
 //!   a line with a unit longer than a day (week, fortnight, month,
 //!   quarter, year, decade) is read by #9377's rules alone,
-//!   `LAMP_TOLD_DATES` on or off ([`says_other_unit`], #9959).
+//!   `PAI_TOLD_DATES` on or off ([`says_other_unit`], #9959).
 //! - Vietnamese: hôm nay, tối nay, ngày mai, a bare lower-case "mai" only
 //!   in a clear time position ("sáng mai", "mai tôi ...", "mai nhé"; never
 //!   "mai mốt", some day, nor a name: "chị mai", "với mai"), ngày kia, hôm
@@ -41,7 +41,7 @@
 //! - "this W": the W today or within 6 days on (0 to 6).
 //! - "next W": 8 to 14 days on; said on a Friday, "next Friday" is 14
 //!   days on, as `on::names_the_day` reads a kept fact's `on`. With
-//!   `LAMP_NEXT_WEEKDAY_NEXT_WEEK` on ([`next_weekday_ahead`]), both read
+//!   `PAI_NEXT_WEEKDAY_NEXT_WEEK` on ([`next_weekday_ahead`]), both read
 //!   it as the W of next week (Monday to Sunday), 1 to 13 days on, as
 //!   "thứ W tuần sau" is read: said on a Thursday, "next Wednesday" is 6
 //!   days on, "next Friday" 8.
@@ -60,7 +60,7 @@ use std::{borrow::Cow, sync::OnceLock};
 
 /// Told lines dated as recall reads them back ([`told_text`]): only the
 /// exact value `on`; off. Reaches both voice routes.
-pub const TOLD_ENVIRONMENT: &str = "LAMP_TOLD_DATES";
+pub const TOLD_ENVIRONMENT: &str = "PAI_TOLD_DATES";
 static TOLD_ON: OnceLock<bool> = OnceLock::new();
 
 #[cfg(test)]
@@ -100,7 +100,7 @@ pub(crate) fn set_told_for_test(on: bool) {
 /// now". It differs from off only when W is the day said or earlier in its
 /// week; there a kept event's `on`, and its follow-up rows, come a week
 /// earlier.
-pub const NEXT_WEEK_ENVIRONMENT: &str = "LAMP_NEXT_WEEKDAY_NEXT_WEEK";
+pub const NEXT_WEEK_ENVIRONMENT: &str = "PAI_NEXT_WEEKDAY_NEXT_WEEK";
 static NEXT_WEEK_ON: OnceLock<bool> = OnceLock::new();
 
 #[cfg(test)]
@@ -115,7 +115,7 @@ pub fn next_week_on() -> bool {
     if NEXT_WEEK_FOR_TEST.with(std::cell::Cell::get) {
         return true;
     }
-    *NEXT_WEEK_ON.get_or_init(|| std::env::var(NEXT_WEEK_ENVIRONMENT).ok().as_deref() == Some("on"))
+    *NEXT_WEEK_ON.get_or_init(|| pai_env::var(NEXT_WEEK_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`next_week_on`] on or off for the calling test's thread alone.
@@ -184,7 +184,7 @@ pub fn undated(text: &str) -> Cow<'_, str> {
     Cow::Owned(left)
 }
 
-/// Which words a text is dated by. With `LAMP_TOLD_DATES` off, #9377's,
+/// Which words a text is dated by. With `PAI_TOLD_DATES` off, #9377's,
 /// unchanged, so a keep uses the original rules
 /// ([`rules`]).
 #[derive(Clone, Copy, PartialEq)]
@@ -196,7 +196,7 @@ pub enum Rules {
     Told,
 }
 
-/// The rules a keep is dated by: [`Rules::Told`] with `LAMP_TOLD_DATES` on.
+/// The rules a keep is dated by: [`Rules::Told`] with `PAI_TOLD_DATES` on.
 pub fn rules() -> Rules {
     if told_on() { Rules::Told } else { Rules::Keep }
 }
@@ -394,7 +394,7 @@ fn read(
 /// week, fortnight, month, quarter, year, decade, in either number,
 /// hyphened or not: "week-long" is "week" and "long"; "of the month" says
 /// "month"). Such a line is read by #9377's rules even with
-/// `LAMP_TOLD_DATES` on: the told rules read days, and would date a phrase
+/// `PAI_TOLD_DATES` on: the told rules read days, and would date a phrase
 /// of a longer unit by its tail ("a month and two days ago" as two days
 /// ago), so it is read exactly as before #9390 (#9959). Hours and minutes
 /// are no such unit: no told rule reads them.
@@ -729,7 +729,7 @@ mod tests {
         }
     }
 
-    /// With `LAMP_TOLD_DATES` off a keep is dated exactly as #9377 dated
+    /// With `PAI_TOLD_DATES` off a keep is dated exactly as #9377 dated
     /// it: "next W" said on a W stays 14 days on, by either rules, and the
     /// told rules' words stay as said. "The day before yesterday" is two
     /// days back by either rules; "a week tomorrow" dates its "tomorrow",
@@ -799,7 +799,7 @@ mod tests {
     }
 
     /// Every week phrasing, said Wednesday 2 December 2026 at UTC+7, as
-    /// lamp-voice at 5743dcbaa7 (before #9390) dates it and the days from
+    /// pai-voice at 5743dcbaa7 (before #9390) dates it and the days from
     /// that day `on::names_the_day` names for it: the Reviewer-lead's 43 on
     /// #9630, rate phrases ("once a week, tomorrow ...") and the forms
     /// tried there. #9390 reads every one the same, by either rules; dating
@@ -1316,7 +1316,7 @@ mod tests {
             ),
             "Started two days ago (Fri 27 Nov)"
         );
-        // The one intended change: two days back, where lamp-voice dated
+        // The one intended change: two days back, where pai-voice dated
         // the day before yesterday as yesterday.
         for (said, lamp_voice, kept) in [
             (
@@ -1407,7 +1407,7 @@ mod tests {
         ));
     }
 
-    /// `LAMP_NEXT_WEEKDAY_NEXT_WEEK` (night 11-12 Dec: oswin-a42.p1's
+    /// `PAI_NEXT_WEEKDAY_NEXT_WEEK` (night 11-12 Dec: oswin-a42.p1's
     /// "next Wednesday" said on a Thursday read 13 days on, eamon-a42.p1's
     /// "next Friday" said on a Friday 14): for each day of one week said
     /// on (Monday 30 November to Sunday 6 December 2026) and each W, "next

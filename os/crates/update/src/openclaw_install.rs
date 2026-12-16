@@ -13,7 +13,7 @@
 //! starts it once OpenClaw is there, an install restarts it, and the
 //! switch off disables and stops it. The install leaves the gateway's token ([`GATEWAY_TOKEN`])
 //! in OpenClaw's first config ([`CONFIG`], its `gateway` block only:
-//! lamp-tasks merges its models, agents and skills keys in at its start),
+//! pai-tasks merges its models, agents and skills keys in at its start),
 //! checked by OpenClaw's own `config validate` before it lands (#7868).
 //!
 //! **As `lampos`, in a namespace, as Hermes.** [`WRAPPER`] and [`NS`] are
@@ -21,7 +21,7 @@
 //! [`crate::hermes_install::ns_text`]) with OpenClaw's folder and command:
 //! OpenClaw sees only [`ALLOWED`] (its own folder, the work folder, the
 //! skills read-only) over the same empty read-only `/run`, `/var/lib` and
-//! `/etc/lampOS`, its own `/tmp`, and no camera, mic or serial device. The
+//! `/etc/pai`, its own `/tmp`, and no camera, mic or serial device. The
 //! gateway runs the tools the model chooses, so it is the gateway that runs
 //! in the namespace. As Hermes, OpenClaw has a PID namespace of its own,
 //! but one for the Gateway and all its panes: OpenClaw 2026.11.2 refuses
@@ -36,11 +36,11 @@
 //! none of the lamp's services though it runs as `lampos`, as they do.
 //! With no gateway running, a call fails closed: it never runs in a new
 //! namespace of its own nor in the lamp's. A restart of the gateway ends
-//! its panes with its namespace. It is given only lamp-cloud's
+//! its panes with its namespace. It is given only pai-cloud's
 //! local forwarder token ([`TOKEN`], as [`TOKEN_ENV`]: the forwarder is the
 //! one Hermes uses) and its search-only token ([`SEARCH_TOKEN`], as
 //! [`SEARCH_TOKEN_ENV`], empty without the file). With [`SKILLS_SWITCH`] on, the namespace also shows
-//! lamp-skills' socket folder, read-only, as Hermes's does with its own
+//! pai-skills' socket folder, read-only, as Hermes's does with its own
 //! switch.
 //!
 //! **When.** As Hermes's: after a `serve` round that reached the channel,
@@ -60,8 +60,8 @@
 //! checked against [`PACKAGE_URL`] and [`PACKAGE_INTEGRITY`]), never
 //! resolved freely. The same `npm ci` puts in OpenClaw's official SearXNG
 //! plugin ([`SEARXNG_PACKAGE`] at [`VERSION`], [`SEARXNG_URL`],
-//! [`SEARXNG_INTEGRITY`]), not bundled in OpenClaw 2026.11.2; lamp-tasks
-//! loads it from [`SEARXNG_DIR`] for `web_search` through lamp-cloud. npm runs as `lampos` inside OpenClaw's own namespace
+//! [`SEARXNG_INTEGRITY`]), not bundled in OpenClaw 2026.11.2; pai-tasks
+//! loads it from [`SEARXNG_DIR`] for `web_search` through pai-cloud. npm runs as `lampos` inside OpenClaw's own namespace
 //! ([`NPM_CI_ENV`], the one mode of [`NS`]), with no package's install
 //! scripts: OpenClaw finishes its own package step at its first run (the
 //! install's `openclaw --version`, in the namespace too).
@@ -113,72 +113,72 @@ pub const RETRY_AFTER: Duration = hermes_install::RETRY_AFTER;
 
 /// OpenClaw's folder: `lampos`'s, 0700, the `HOME` it runs with. Its Node,
 /// its package, its state and the gateway's token are all under it.
-pub const PLACE: &str = "/var/lib/lampos-openclaw";
+pub const PLACE: &str = "/var/lib/pai-openclaw";
 /// Where the Node and the package of an OpenClaw not this build's are
 /// moved before an install (its state stays), removed once the new one
 /// runs.
-pub const ASIDE: &str = "/var/lib/lampos-openclaw.old";
+pub const ASIDE: &str = "/var/lib/pai-openclaw.old";
 /// OpenClaw's state (`OPENCLAW_STATE_DIR`): its config, its sessions, its
 /// workspace.
-pub const STATE: &str = "/var/lib/lampos-openclaw/state";
+pub const STATE: &str = "/var/lib/pai-openclaw/state";
 /// The variable OpenClaw reads its state folder from.
 pub const STATE_ENV: &str = "OPENCLAW_STATE_DIR";
 /// OpenClaw's config, in [`STATE`]: written here with its `gateway` block
-/// only; lamp-tasks merges in the rest.
-pub const CONFIG: &str = "/var/lib/lampos-openclaw/state/openclaw.json";
+/// only; pai-tasks merges in the rest.
+pub const CONFIG: &str = "/var/lib/pai-openclaw/state/openclaw.json";
 /// The gateway's token, made once at the install: `lampos`'s, 0600.
-pub const GATEWAY_TOKEN: &str = "/var/lib/lampos-openclaw/gateway-token";
+pub const GATEWAY_TOKEN: &str = "/var/lib/pai-openclaw/gateway-token";
 /// The gateway's loopback port.
 pub const PORT: u16 = 18789;
 /// The pinned Node runtime, unpacked whole.
-pub const NODE_DIR: &str = "/var/lib/lampos-openclaw/node";
+pub const NODE_DIR: &str = "/var/lib/pai-openclaw/node";
 /// Its `bin`, first on the `PATH` OpenClaw runs with.
-pub const NODE_BIN: &str = "/var/lib/lampos-openclaw/node/bin";
+pub const NODE_BIN: &str = "/var/lib/pai-openclaw/node/bin";
 /// Its `node`.
-pub const NODE: &str = "/var/lib/lampos-openclaw/node/bin/node";
+pub const NODE: &str = "/var/lib/pai-openclaw/node/bin/node";
 /// Its `npm`.
-pub const NPM: &str = "/var/lib/lampos-openclaw/node/bin/npm";
+pub const NPM: &str = "/var/lib/pai-openclaw/node/bin/npm";
 /// The header the Node version is read from, never run.
-pub const NODE_VERSION_H: &str = "/var/lib/lampos-openclaw/node/include/node/node_version.h";
+pub const NODE_VERSION_H: &str = "/var/lib/pai-openclaw/node/include/node/node_version.h";
 /// The npm folder OpenClaw is installed in: [`MANIFEST`] and [`LOCKFILE`]
 /// written there by root, then `npm ci` run there.
-pub const PREFIX: &str = "/var/lib/lampos-openclaw/npm";
+pub const PREFIX: &str = "/var/lib/pai-openclaw/npm";
 /// [`MANIFEST`] there.
-pub const MANIFEST_AT: &str = "/var/lib/lampos-openclaw/npm/package.json";
+pub const MANIFEST_AT: &str = "/var/lib/pai-openclaw/npm/package.json";
 /// [`LOCKFILE`] there.
-pub const LOCKFILE_AT: &str = "/var/lib/lampos-openclaw/npm/package-lock.json";
+pub const LOCKFILE_AT: &str = "/var/lib/pai-openclaw/npm/package-lock.json";
 /// The `openclaw` command npm links there. Never on any `PATH`: only
 /// [`NS`] runs it.
-pub const OPENCLAW: &str = "/var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw";
+pub const OPENCLAW: &str = "/var/lib/pai-openclaw/npm/node_modules/.bin/openclaw";
 /// The installed package's own `package.json`, its version read there.
-pub const PACKAGE_JSON: &str = "/var/lib/lampos-openclaw/npm/node_modules/openclaw/package.json";
+pub const PACKAGE_JSON: &str = "/var/lib/pai-openclaw/npm/node_modules/openclaw/package.json";
 /// The `openclaw` Harness finds on `lampos`'s login `PATH`:
 /// [`WRAPPER_TEXT`], root's, 0755.
 pub const WRAPPER: &str = "/usr/local/bin/openclaw";
 /// The script [`WRAPPER`] runs inside its first namespace: [`ns_text`],
 /// root's, 0755.
-pub const NS: &str = "/usr/local/lib/lampos/openclaw-ns";
+pub const NS: &str = "/usr/local/lib/pai/openclaw-ns";
 /// The gateway's unit: written by the round ([`UNIT_TEXT`]), enabled
 /// ([`WANTS`]) and started by it once OpenClaw is there, restarted by an
 /// install; disabled and stopped by the round with the switch off.
-pub const UNIT: &str = "lamp-openclaw-gateway.service";
-/// lamp-cloud's forwarder token, the one Hermes is given.
+pub const UNIT: &str = "pai-openclaw-gateway.service";
+/// pai-cloud's forwarder token, the one Hermes is given.
 pub const TOKEN: &str = hermes_install::TOKEN;
 /// The variable the forwarder's key is given in: the same as Hermes's, so
-/// lamp-tasks' provider entry names `${LAMP_HERMES_TOKEN}`.
+/// pai-tasks' provider entry names `${PAI_HERMES_TOKEN}`.
 pub const TOKEN_ENV: &str = hermes_install::TOKEN_ENV;
-/// lamp-cloud's search-only token, for its SearXNG-shaped search route.
+/// pai-cloud's search-only token, for its SearXNG-shaped search route.
 /// [`WRAPPER_TEXT`] gives it as [`SEARCH_TOKEN_ENV`], empty when the file
-/// is not there; lamp-tasks names `${LAMP_SEARCH_TOKEN}` in the plugin's
+/// is not there; pai-tasks names `${PAI_SEARCH_TOKEN}` in the plugin's
 /// `baseUrl`, so the token is never written in `openclaw.json`.
-pub const SEARCH_TOKEN: &str = "/var/lib/lampos-cloud/search-token";
+pub const SEARCH_TOKEN: &str = "/var/lib/pai-cloud/search-token";
 /// The variable [`SEARCH_TOKEN`] is given in.
-pub const SEARCH_TOKEN_ENV: &str = "LAMP_SEARCH_TOKEN";
+pub const SEARCH_TOKEN_ENV: &str = "PAI_SEARCH_TOKEN";
 /// Harness's project, where it starts OpenClaw's panes: as Hermes's.
 pub const WORK: &str = hermes_install::WORK;
 /// The lamp's skills, shown read-only.
 pub const SKILLS: &str = hermes_install::SKILLS;
-/// lamp-skills' socket folder, shown read-only with [`SKILLS_SWITCH`] on.
+/// pai-skills' socket folder, shown read-only with [`SKILLS_SWITCH`] on.
 pub const SKILLS_SOCKET: &str = hermes_install::SKILLS_SOCKET;
 /// All [`NS`] shows OpenClaw of what it hides, as Hermes's does.
 pub const ALLOWED: [&str; 3] = [PLACE, WORK, SKILLS];
@@ -187,24 +187,24 @@ pub const ALLOWED: [&str; 3] = [PLACE, WORK, SKILLS];
 /// `new` OpenClaw turn (agent `main`), which execs this launcher by its
 /// absolute path, never a file in [`WORK`] (which every gateway agent can
 /// write, so nothing there is allowed). A byte copy of the installed
-/// lamp-tasks ([`TASKS_BINARY`]), root's, 0755, beside lamp-update's own
-/// fixed files ([`sync_launcher`]); it reaches lamp-tasks through
+/// pai-tasks ([`TASKS_BINARY`]), root's, 0755, beside lamp-update's own
+/// fixed files ([`sync_launcher`]); it reaches pai-tasks through
 /// [`START_SOCKET_DIR`]. Taken out with the one run path off.
-pub const SKILL_START: &str = "/usr/local/lib/lampos/skill-start";
-/// The installed lamp-tasks [`SKILL_START`] is a copy of: lamp-tasks.service's
+pub const SKILL_START: &str = "/usr/local/lib/pai/skill-start";
+/// The installed pai-tasks [`SKILL_START`] is a copy of: pai-tasks.service's
 /// own `ExecStart` program (`hermes_install::RELAY`), its release's
 /// `current` link followed.
 pub const TASKS_BINARY: &str = hermes_install::RELAY;
-/// The folder of lamp-tasks' socket for [`SKILL_START`] (`start.sock`,
-/// which lamp-tasks makes in it). lamp-update's, never lamp-tasks' runtime
-/// folder (which a lamp-tasks restart wipes, leaving the gateway's bind of
+/// The folder of pai-tasks' socket for [`SKILL_START`] (`start.sock`,
+/// which pai-tasks makes in it). lamp-update's, never pai-tasks' runtime
+/// folder (which a pai-tasks restart wipes, leaving the gateway's bind of
 /// it stale): with the one run path on, the gateway's unit makes it at
 /// every start and keeps it past a stop ([`unit_text_for`]: `lampos`'s,
 /// 0755, until a reboot), Harness's one-shot makes it at once
 /// ([`sync_socket_dir`]), and [`NS`] shows it read-only (a unix socket
 /// still connects on a read-only mount), skipped when it is not there
 /// ([`RUNS_EDITS`]). Off, taken out.
-pub const START_SOCKET_DIR: &str = "/run/lampos-skill-start";
+pub const START_SOCKET_DIR: &str = "/run/pai-skill-start";
 /// The agent [`SKILL_START`] is allowed for.
 pub const RUN_AGENT: &str = "main";
 /// The fence agent of a withdrawn design (#7101): its [`OLD_RUN_START`]
@@ -213,13 +213,13 @@ pub const OLD_FENCE_AGENT: &str = "lamp-skill-run";
 /// The glob an earlier build of #6685 allowed (a run's `start` in
 /// [`WORK`], which every gateway agent can write): taken out of agent
 /// [`RUN_AGENT`]'s and [`OLD_FENCE_AGENT`]'s allow-lists, never added.
-pub const OLD_RUN_START: &str = "/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-*/start";
+pub const OLD_RUN_START: &str = "/var/lib/pai-tasks/harnesses/pai-tasks/skill-*/start";
 /// Free space `/var/lib` must hold before an install: the package unpacks
 /// to 275 MB, its dependencies and npm's cache come on top, and Node is
 /// about 190 MB. Not measured on a lamp yet: 2 GiB with room to spare.
 pub const NEEDS_FREE_KB: u64 = 2 * 1024 * 1024;
 /// The `PATH` npm and OpenClaw run with: the pinned Node first.
-pub const INSTALL_PATH: &str = "/var/lib/lampos-openclaw/node/bin:/usr/bin:/bin";
+pub const INSTALL_PATH: &str = "/var/lib/pai-openclaw/node/bin:/usr/bin:/bin";
 
 /// The pinned Node. TODO(#6226): share one pinned Node 24 with Harness's
 /// (crates/update/src/harness_install) once both have landed.
@@ -252,8 +252,8 @@ pub const SEARXNG_URL: &str =
     "https://registry.npmjs.org/@openclaw/searxng-plugin/-/searxng-plugin-2026.11.2.tgz";
 /// Its integrity, as the registry gives it (`dist.integrity`).
 pub const SEARXNG_INTEGRITY: &str = "sha512-WFEPd+l2Y4az7YPksRS7NAL/zq/YFRoLYMvFkGPNugXd449wgWHyVZ3D2bXP0A2VJ9rGSzlJRgnPOniTMzAG2g==";
-/// Where `npm ci` puts it: lamp-tasks names it in `plugins.load.paths`.
-pub const SEARXNG_DIR: &str = "/var/lib/lampos-openclaw/npm/node_modules/@openclaw/searxng-plugin";
+/// Where `npm ci` puts it: pai-tasks names it in `plugins.load.paths`.
+pub const SEARXNG_DIR: &str = "/var/lib/pai-openclaw/npm/node_modules/@openclaw/searxng-plugin";
 /// The npm project `npm ci` installs: `openclaw` and [`SEARXNG_PACKAGE`]
 /// at [`VERSION`] exactly.
 pub const MANIFEST: &str = include_str!("../openclaw/package.json");
@@ -319,35 +319,35 @@ pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: OpenClaw on the lamp (#6226; lampOS/docs/install.md, "OpenClaw on the lamp"). Written by lamp-update.
 # OpenClaw (its gateway and each Harness pane) runs as its caller (lampos), in a user and mount namespace where it sees
 # only its own folder, its work folder and the skills, no lamp service's files or sockets and no camera, mic or serial
-# device; it is given only lamp-cloud's local forwarder and search tokens. Its gateway's unit (LAMP_OPENCLAW_GATEWAY=on) starts it in
+# device; it is given only pai-cloud's local forwarder and search tokens. Its gateway's unit (LAMP_OPENCLAW_GATEWAY=on) starts it in
 # a PID namespace of its own, and every other call joins the running gateway's namespaces, so OpenClaw sees and can
 # signal only OpenClaw's processes, never a lamp service; with no gateway running, a call fails. It is never run any
 # other way.
-T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
-  echo "openclaw: no forwarder token at /var/lib/lampos-cloud/hermes-token; lamp-cloud makes it" >&2
+T=$(cat /var/lib/pai-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
+  echo "openclaw: no forwarder token at /var/lib/pai-cloud/hermes-token; pai-cloud makes it" >&2
   exit 1
 }
-LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
-S=$(cat /var/lib/lampos-cloud/search-token 2>/dev/null) || S=
-export LAMP_HERMES_TOKEN="$T" LAMP_SEARCH_TOKEN="$S" OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state OPENCLAW_NO_AUTO_UPDATE=1 PATH="/var/lib/lampos-openclaw/node/bin:$PATH" LAMP_NS_UID LAMP_NS_GID
+PAI_NS_UID=$(id -u) && PAI_NS_GID=$(id -g) || exit 1
+S=$(cat /var/lib/pai-cloud/search-token 2>/dev/null) || S=
+export PAI_HERMES_TOKEN="$T" PAI_SEARCH_TOKEN="$S" OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state OPENCLAW_NO_AUTO_UPDATE=1 PATH="/var/lib/pai-openclaw/node/bin:$PATH" PAI_NS_UID PAI_NS_GID
 unset T S
 A=${LAMP_OPENCLAW_GATEWAY-}
 unset LAMP_OPENCLAW_GATEWAY
 if [ "$A" = on ]; then
-  exec /usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/lampos/openclaw-ns "$@"
+  exec /usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /usr/local/lib/pai/openclaw-ns "$@"
 fi
 # The gateway's namespaces, by its unit's main process (that unshare, as lampos, in a user namespace of its own, still in
 # the unit's cgroup, so a pid reused after the gateway stopped is never taken for it). LAMP_OPENCLAW_GATEWAY=on from any
 # other caller only gives that caller namespaces of its own, never a way into the lamp's.
-P=$(/usr/bin/systemctl show -p MainPID --value lamp-openclaw-gateway.service 2>/dev/null) || P=
+P=$(/usr/bin/systemctl show -p MainPID --value pai-openclaw-gateway.service 2>/dev/null) || P=
 case $P in '' | 0 | *[!0-9]*) P= ;; esac
-if [ -n "$P" ] && { [ "$(stat -c %u "/proc/$P" 2>/dev/null)" != "$LAMP_NS_UID" ] || [ "$(readlink "/proc/$P/ns/user")" = "$(readlink /proc/self/ns/user)" ] || ! grep -q '/lamp-openclaw-gateway\.service$' "/proc/$P/cgroup" 2>/dev/null; }; then P=; fi
+if [ -n "$P" ] && { [ "$(stat -c %u "/proc/$P" 2>/dev/null)" != "$PAI_NS_UID" ] || [ "$(readlink "/proc/$P/ns/user")" = "$(readlink /proc/self/ns/user)" ] || ! grep -q '/lamp-openclaw-gateway\.service$' "/proc/$P/cgroup" 2>/dev/null; }; then P=; fi
 [ -n "$P" ] || {
-  echo "openclaw: its gateway (lamp-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it" >&2
+  echo "openclaw: its gateway (pai-openclaw-gateway.service) is not running in its own namespaces; nothing runs without it" >&2
   exit 1
 }
-export HOME=/var/lib/lampos-openclaw
-exec /usr/bin/nsenter --user="/proc/$P/ns/user" --mount="/proc/$P/ns/mnt" --pid="/proc/$P/ns/pid_for_children" --preserve-credentials --wd="$PWD" -- /usr/bin/unshare --user --map-user="$LAMP_NS_UID" --map-group="$LAMP_NS_GID" /var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw "$@"
+export HOME=/var/lib/pai-openclaw
+exec /usr/bin/nsenter --user="/proc/$P/ns/user" --mount="/proc/$P/ns/mnt" --pid="/proc/$P/ns/pid_for_children" --preserve-credentials --wd="$PWD" -- /usr/bin/unshare --user --map-user="$PAI_NS_UID" --map-group="$PAI_NS_GID" /var/lib/pai-openclaw/npm/node_modules/.bin/openclaw "$@"
 "#;
 
 /// What [`ns_text`] changes in Hermes's namespace script, in order, each
@@ -356,8 +356,8 @@ exec /usr/bin/nsenter --user="/proc/$P/ns/user" --mount="/proc/$P/ns/mnt" --pid=
 /// that each is found and that no Hermes is left.
 const ENGINE_EDITS: [(&str, &str); 7] = [
     (
-        "/var/lib/lampos-hermes/.local/bin/hermes \"$@\"",
-        "/var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw \"$@\"",
+        "/var/lib/pai-hermes/.local/bin/hermes \"$@\"",
+        "/var/lib/pai-openclaw/npm/node_modules/.bin/openclaw \"$@\"",
     ),
     (
         "(#5978; lampOS/docs/install.md,\n# \"Hermes on the lamp\")",
@@ -369,13 +369,13 @@ const ENGINE_EDITS: [(&str, &str); 7] = [
     ),
     ("/usr/local/bin/hermes", "/usr/local/bin/openclaw"),
     ("hermes-ns: ", "openclaw-ns: "),
-    ("H=/var/lib/lampos-hermes ", "H=/var/lib/lampos-openclaw "),
+    ("H=/var/lib/pai-hermes ", "H=/var/lib/pai-openclaw "),
     ("Hermes", "OpenClaw"),
 ];
 
 /// The line [`NPM_CI_MODE`] goes before: the script's last, which runs
 /// OpenClaw.
-const RUN_LINE: &str = "exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw \"$@\"\n";
+const RUN_LINE: &str = "exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/pai-openclaw/npm/node_modules/.bin/openclaw \"$@\"\n";
 
 /// [`NS`]'s one other mode, before OpenClaw would run: with [`NPM_CI_ENV`]
 /// `on`, the pinned Node's npm runs `npm ci` in [`PREFIX`] from the
@@ -387,8 +387,8 @@ unset LAMP_OPENCLAW_NPM_CI
 # LAMP_OPENCLAW_NPM_CI=on: lamp-update's install step. npm ci from the pinned lockfile lamp-update wrote in OpenClaw's npm
 # folder, with no package's install scripts, behind these same mounts; nothing else.
 if [ \"$M\" = on ]; then
-  cd /var/lib/lampos-openclaw/npm || fail \"no /var/lib/lampos-openclaw/npm\"
-  exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/lampos-openclaw/node/bin/node /var/lib/lampos-openclaw/node/bin/npm ci --omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifier --loglevel=http
+  cd /var/lib/pai-openclaw/npm || fail \"no /var/lib/pai-openclaw/npm\"
+  exec /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/pai-openclaw/node/bin/node /var/lib/pai-openclaw/node/bin/npm ci --omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifier --loglevel=http
 fi
 ";
 
@@ -413,7 +413,7 @@ pub const GATEWAY_RUN: &str = "# (#8289) The gateway runs as this shell's child,
 if [ \"${1-}\" = gateway ] && [ \"${2-}\" = run ]; then
   t=
   trap 't=TERM' TERM
-  /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/lampos-openclaw/npm/node_modules/.bin/openclaw \"$@\" &
+  /usr/bin/unshare --user --map-user=\"$U\" --map-group=\"$G\" /var/lib/pai-openclaw/npm/node_modules/.bin/openclaw \"$@\" &
   c=$!
   trap 't=TERM; kill -TERM \"$c\" 2>/dev/null' TERM
   [ -z \"$t\" ] || kill -TERM \"$c\" 2>/dev/null
@@ -428,32 +428,32 @@ fi
 /// on (the gateway mark's, [`wrapper_text_for`]), after [`ENGINE_EDITS`],
 /// each found exactly once (a test holds it): the pushed skills' folder
 /// (`hermes_install::PUSHED`) is shown read-only whenever it is there, not
-/// only with `LAMP_NS_NET=run`, which the gateway's unit never sets: a
+/// only with `PAI_NS_NET=run`, which the gateway's unit never sets: a
 /// skill's run, one turn on the gateway, runs a pushed skill's script from
-/// it. And [`START_SOCKET_DIR`], [`SKILL_START`]'s way to lamp-tasks:
+/// it. And [`START_SOCKET_DIR`], [`SKILL_START`]'s way to pai-tasks:
 /// staged with the rest before `/run` is hidden, moved back and remounted
 /// read-only, and its staging folder removed; skipped when it is not
 /// there, as the pushed skills are. Nothing else of
-/// `LAMP_NS_NET`'s (no network namespace, no `model.sock`, no relay)
+/// `PAI_NS_NET`'s (no network namespace, no `model.sock`, no relay)
 /// comes with it.
 const RUNS_EDITS: [(&str, &str); 6] = [
     (
-        "# It also shows the skills the owner's computer pushed, /var/lib/lampOS/skills-dev, read-only, when there.\n",
-        "# It also shows the skills the owner's computer pushed, /var/lib/lampOS/skills-dev, read-only, when there, for the\n\
+        "# It also shows the skills the owner's computer pushed, /var/lib/pai/skills-dev, read-only, when there.\n",
+        "# It also shows the skills the owner's computer pushed, /var/lib/pai/skills-dev, read-only, when there, for the\n\
          # gateway's every turn (#6685: a skill's run is one turn on it, its script under that folder), and\n\
-         # /run/lampos-skill-start, read-only, when there: /usr/local/lib/lampos/skill-start's way to lamp-tasks.\n",
+         # /run/pai-skill-start, read-only, when there: /usr/local/lib/pai/skill-start's way to pai-tasks.\n",
     ),
     (
-        "if [ \"${LAMP_NS_NET-}\" = run ] && [ -d \"$P\" ]; then mkdir -m 0700",
+        "if [ \"${PAI_NS_NET-}\" = run ] && [ -d \"$P\" ]; then mkdir -m 0700",
         "if [ -d \"$P\" ]; then mkdir -m 0700",
     ),
     (
-        " P=/var/lib/lampOS/skills-dev S=/tmp/.lampos-ns\n",
+        " P=/var/lib/pai/skills-dev S=/tmp/.lampos-ns\n",
         // Q= on a line of its own after the folders' line, so that line
-        // stays byte for byte the one lamp-tasks reads as the namespace
-        // showing lamp-control's socket (`pai_tasks::skill_task::
+        // stays byte for byte the one pai-tasks reads as the namespace
+        // showing pai-control's socket (`pai_tasks::skill_task::
         // AGENT_NS_TASKS_LINE`; c0a4's #7133 dry run, 15 Nov).
-        " P=/var/lib/lampOS/skills-dev S=/tmp/.lampos-ns\nQ=/run/lampos-skill-start\n",
+        " P=/var/lib/pai/skills-dev S=/tmp/.lampos-ns\nQ=/run/pai-skill-start\n",
     ),
     (
         "|| fail \"no $P\"; else P=; fi\n",
@@ -472,12 +472,12 @@ const RUNS_EDITS: [(&str, &str); 6] = [
 ];
 
 /// What a round shows OpenClaw (#6882, #6685): `skills` (its skills
-/// switch) as read; lamp-control's socket, the pushed skills and the
+/// switch) as read; pai-control's socket, the pushed skills and the
 /// gateway mark ([`Shown::tasks`] and [`Shown::one_path`]) with the one
 /// run path on (`one_path`: `LAMP_SKILL_DEFAULT_AGENT=on`), the same switch Hermes's one run path wrapper
 /// follows, and nothing else: lamp-update reads no gateway runs switch of
 /// its own (the lead on #6685: a skill's run on OpenClaw goes through
-/// Harness `new` as on Hermes, lamp-tasks deciding). With it off, OpenClaw
+/// Harness `new` as on Hermes, pai-tasks deciding). With it off, OpenClaw
 /// is shown what it was before #6685: [`ns_text`] and [`wrapper_text_for`]
 /// byte for byte as before.
 pub fn shown(skills: bool, one_path: bool) -> Shown {
@@ -492,7 +492,7 @@ pub fn shown(skills: bool, one_path: bool) -> Shown {
 /// A long-lived gateway must not keep a mount view made before control's
 /// socket exists. Type=simple ordering alone only waits for its process.
 /// Not there after 60 s, it logs one line and starts without it, never
-/// failing: a lamp before setup has no lamp-control (its unit's
+/// failing: a lamp before setup has no pai-control (its unit's
 /// ConditionPathExists), and a failed start would also run into the
 /// unit's start limit, keeping the gateway down after setup too.
 /// The wrapper clears GATEWAY_ENV before exec, so use the unit's exact
@@ -502,10 +502,10 @@ if [ "${1-}" = gateway ] && [ "${2-}" = run ]; then
   control_wait=0
   while [ ! -S "$L" ]; do
     if [ "$control_wait" -ge 60 ]; then
-      echo "lampos ns: lamp-control's socket not there after 60 s; the gateway starts without it" >&2
+      echo "lampos ns: pai-control's socket not there after 60 s; the gateway starts without it" >&2
       break
     fi
-    sleep 1 || { echo "lampos ns: lamp-control's socket wait interrupted; the gateway starts without it" >&2; break; }
+    sleep 1 || { echo "lampos ns: pai-control's socket wait interrupted; the gateway starts without it" >&2; break; }
     control_wait=$((control_wait + 1))
   done
   unset control_wait
@@ -517,8 +517,8 @@ fi
 /// the same allow-list, the same steps) for OpenClaw ([`ENGINE_EDITS`]),
 /// with its install mode ([`NPM_CI_MODE`]) and its gateway mode
 /// ([`GATEWAY_RUN`], #8289) before OpenClaw runs. With
-/// `shown.skills`, lamp-skills' socket folder is shown read-only too; with
-/// `shown.tasks`, lamp-control's socket alone, read-only (a round asks for
+/// `shown.skills`, pai-skills' socket folder is shown read-only too; with
+/// `shown.tasks`, pai-control's socket alone, read-only (a round asks for
 /// it with the one run path on only: a skill's run on the gateway reaches
 /// the lamp through it, #6685 step 4); neither, as before. With both
 /// `shown.tasks` and `shown.one_path`, the pushed skills' folder too
@@ -558,13 +558,13 @@ pub fn wrapper_text() -> String {
 
 /// The line after `#!/bin/sh` of OpenClaw's wrapper with the one run path
 /// on ([`Shown::one_path`], #6685 step 4): the same for every gateway
-/// agent, naming none, what lamp-tasks looks for
+/// agent, naming none, what pai-tasks looks for
 /// (`pai_tasks::gateway::GATEWAY_MARK`) before a skill's run goes to
 /// the lamp's default agent as one turn on its warm gateway.
 pub const GATEWAY_MARK: &str = "# lampOS: a gateway agent: a skill's run is one turn on its warm gateway (#6685). Written by lamp-update.\n";
 
 /// OpenClaw's data as a gateway agent, after [`GATEWAY_MARK`]: shell
-/// comments, each `#@<key> <value>`, which lamp-tasks reads
+/// comments, each `#@<key> <value>`, which pai-tasks reads
 /// (`pai_tasks::gateway::GatewayAgent`) and no shell runs. A skill's run
 /// on OpenClaw is a Harness `new` OpenClaw turn (agent `main`), which
 /// execs [`SKILL_START`] by absolute path, the one file agent `main`'s
@@ -574,7 +574,7 @@ pub const GATEWAY_MARK: &str = "# lampOS: a gateway agent: a skill's run is one 
 /// #7133, but `GatewayAgent`'s parse still needs every key, and they stay
 /// for the wrapper's byte identity. Never change these bytes.
 pub const GATEWAY_DATA: &str = r#"#@port 18789
-#@ns /usr/local/lib/lampos/openclaw-ns
+#@ns /usr/local/lib/pai/openclaw-ns
 #@agent lamp-skill-run
 #@turn gateway call agent --expect-final --json --timeout {ms} --params {"agentId":"{agent}","sessionKey":"agent:{agent}:{name}","message":{message},"idempotencyKey":"{name}","timeout":{secs},"deliver":false}
 #@stop gateway call chat.abort --json --timeout {ms} --params {"sessionKey":"agent:{agent}:{name}"}
@@ -617,9 +617,9 @@ pub fn wrapper_text_for(shown: Shown) -> String {
 /// its `gateway` keys with a "full process restart (supervisor restart)"
 /// that exits 0, and leaves the start to its supervisor; `on-failure` took
 /// that as done and left the gateway down. A `systemctl stop` (every stop
-/// lamp-update and lamp-setup make) still stops it.
+/// lamp-update and pai-setup make) still stops it.
 /// `TimeoutStopSec=150` (#8320): a stop that lands in the gateway's first
-/// start (a `PartOf=` restart by lamp-control, which [`settled`] never
+/// start (a `PartOf=` restart by pai-control, which [`settled`] never
 /// sees) drains about 80 s (79.9 s on kit-8306b); the default 90 s SIGKILLed
 /// one and left OpenClaw's state unreadable (gate G), so it gets 150 s.
 pub const UNIT_TEXT: &str = "\
@@ -630,16 +630,16 @@ pub const UNIT_TEXT: &str = "\
 # which Harness's panes join), as lampos, on loopback port 18789 with its own token.
 [Unit]
 Description=lampOS OpenClaw gateway for Harness (lamp-openclaw-gateway)
-After=network-online.target lamp-cloud.service
+After=network-online.target pai-cloud.service
 StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
 Type=simple
-User=lampos
-Group=lampos
-Environment=HOME=/var/lib/lampos-openclaw OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state LAMP_OPENCLAW_GATEWAY=on
-WorkingDirectory=/var/lib/lampos-openclaw/state
+User=pai
+Group=pai
+Environment=HOME=/var/lib/pai-openclaw OPENCLAW_STATE_DIR=/var/lib/pai-openclaw/state LAMP_OPENCLAW_GATEWAY=on
+WorkingDirectory=/var/lib/pai-openclaw/state
 # The updater holds this lock only across a stopped gateway's package switch.
 # A skipped start is retried after the switch. A terminated installer releases its lock.
 ExecCondition=+/usr/bin/flock --shared --nonblock /var/lib/lampos-update/openclaw-switch.lock /usr/bin/true
@@ -649,7 +649,7 @@ RestartSec=10
 # (#8320) a stop in the gateway's first start drains about 80 s: room for it before a SIGKILL.
 TimeoutStopSec=150
 StandardInput=null
-SyslogIdentifier=lamp-openclaw-gateway
+SyslogIdentifier=pai-openclaw-gateway
 Nice=10
 CPUWeight=20
 # (#6226: RAM floor) on lamp-c0a4 a memory throttle stalled the gateway (about 780k throttles, 18 s stalls, no turn
@@ -665,46 +665,46 @@ WantedBy=multi-user.target
 /// The lines [`unit_text_for`] adds after [`UNIT_TEXT`]'s
 /// `WorkingDirectory=` with the one run path on: [`START_SOCKET_DIR`] made
 /// by systemd at each start, `lampos`'s, 0755, and kept past a stop or
-/// restart (until a reboot), so lamp-tasks' socket in it outlives a
+/// restart (until a reboot), so pai-tasks' socket in it outlives a
 /// gateway restart and the folder is there before [`NS`] shows it.
 pub const START_DIR_LINES: &str = "\
-# LAMP_SKILL_DEFAULT_AGENT=on (#6685): the folder of lamp-tasks' socket for /usr/local/lib/lampos/skill-start, which
-# openclaw-ns shows read-only; kept past a stop, so lamp-tasks' socket in it outlives a gateway restart.
-RuntimeDirectory=lampos-skill-start
+# LAMP_SKILL_DEFAULT_AGENT=on (#6685): the folder of pai-tasks' socket for /usr/local/lib/pai/skill-start, which
+# openclaw-ns shows read-only; kept past a stop, so pai-tasks' socket in it outlives a gateway restart.
+RuntimeDirectory=pai-skill-start
 RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
 ";
 
 /// The lines [`unit_text_for`] puts for [`UNIT_TEXT`]'s `After=` with
 /// [`Shown::tasks`] and [`Shown::one_path`] on (#7135, #8320).
-pub const CONTROL_LINES: &str = "After=network-online.target lamp-cloud.service lamp-control.service\n\
-    Wants=lamp-control.service\n\
-    PartOf=lamp-control.service\n";
+pub const CONTROL_LINES: &str = "After=network-online.target pai-cloud.service pai-control.service\n\
+    Wants=pai-control.service\n\
+    PartOf=pai-control.service\n";
 
 /// The line of [`CONTROL_LINES`] that restarts the gateway with
-/// lamp-control (#8320).
-const PART_OF: &str = "PartOf=lamp-control.service";
+/// pai-control (#8320).
+const PART_OF: &str = "PartOf=pai-control.service";
 
 /// [`UNIT`]'s text for `shown`: with [`Shown::one_path`], [`UNIT_TEXT`]
 /// with [`START_DIR_LINES`] after its `WorkingDirectory=`; else
 /// [`UNIT_TEXT`], byte for byte. With [`Shown::tasks`] too, it starts
-/// after and wants lamp-control, and is `PartOf=` it (#8320): its
-/// namespace binds lamp-control's socket file once, at its start, and
-/// lamp-control's `RuntimeDirectory` is made anew (a new socket inode) at
-/// each lamp-control start, so a lamp-control restart (a round's switch,
-/// `lamp-setup restart`, the keeper, its own `Restart=on-failure`) restarts
+/// after and wants pai-control, and is `PartOf=` it (#8320): its
+/// namespace binds pai-control's socket file once, at its start, and
+/// pai-control's `RuntimeDirectory` is made anew (a new socket inode) at
+/// each pai-control start, so a pai-control restart (a round's switch,
+/// `pai-setup restart`, the keeper, its own `Restart=on-failure`) restarts
 /// the gateway too, and a stop stops it (a round's `gateway_on` starts it
 /// again). The cost: the gateway's start, about 60 s, after each
-/// lamp-control restart.
+/// pai-control restart.
 pub fn unit_text_for(shown: Shown) -> String {
-    let anchor = "WorkingDirectory=/var/lib/lampos-openclaw/state\n";
+    let anchor = "WorkingDirectory=/var/lib/pai-openclaw/state\n";
     if !shown.one_path {
         return UNIT_TEXT.to_owned();
     }
     let text = UNIT_TEXT.replacen(anchor, &format!("{anchor}{START_DIR_LINES}"), 1);
     if shown.tasks {
         text.replacen(
-            "After=network-online.target lamp-cloud.service\n",
+            "After=network-online.target pai-cloud.service\n",
             CONTROL_LINES,
             1,
         )
@@ -715,7 +715,7 @@ pub fn unit_text_for(shown: Shown) -> String {
 
 /// What `systemctl enable` makes of [`UNIT_TEXT`]'s `WantedBy`: a link in
 /// `multi-user.target.wants` to the unit. The round makes and removes it.
-pub const WANTS: &str = "/etc/systemd/system/multi-user.target.wants/lamp-openclaw-gateway.service";
+pub const WANTS: &str = "/etc/systemd/system/multi-user.target.wants/pai-openclaw-gateway.service";
 
 /// Set: `on` exactly; unset: `default` on a product lamp, off on another.
 pub fn wanted(switch: Option<&str>, product: bool, default: bool) -> bool {
@@ -821,7 +821,7 @@ struct Ask {
     remove: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     skills: bool,
-    /// [`Shown::tasks`]: lamp-control's socket shown (a round asks for it
+    /// [`Shown::tasks`]: pai-control's socket shown (a round asks for it
     /// with the one run path on only, #6685 step 4).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     tasks: bool,
@@ -831,7 +831,7 @@ struct Ask {
     one_path: bool,
     /// gateway selection on in the round that asked: the one-shot then
     /// starts or restarts the gateway only while OpenClaw is the lamp's
-    /// default agent, as lamp-tasks says it right before ([`steps`]). Off
+    /// default agent, as pai-tasks says it right before ([`steps`]). Off
     /// (an ask of an earlier build, the image's pre-install): always, as
     /// before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1152,7 +1152,7 @@ pub fn after_round_with(
         }
     }
     // #8320: whether the unit there before this write already restarted the
-    // gateway with lamp-control (`PartOf=`), read before the write.
+    // gateway with pai-control (`PartOf=`), read before the write.
     let had_part_of = fs::read_to_string(root.join(crate::writer_unit::FOLDER).join(UNIT))
         .is_ok_and(|text| text.lines().any(|line| line == PART_OF));
     match crate::writer_unit::write_unit(root, UNIT, &unit_text_for(shown)) {
@@ -1165,12 +1165,12 @@ pub fn after_round_with(
                 _ => written,
             };
             let restarted = loaded_as_written(systemd, say);
-            // #8320: a gateway showing lamp-control's socket, its unit just
+            // #8320: a gateway showing pai-control's socket, its unit just
             // written anew with `PartOf=` over one without it (the round
-            // that ships `PartOf=`, which restarted lamp-control before this
+            // that ships `PartOf=`, which restarted pai-control before this
             // write), is try-restarted once, so its namespace binds the
-            // socket lamp-control has now. Not when the unit before had
-            // `PartOf=` too: a lamp-control restart in this round's switch
+            // socket pai-control has now. Not when the unit before had
+            // `PartOf=` too: a pai-control restart in this round's switch
             // has restarted the gateway seconds ago, and a second stop in
             // its first start is #8324's 80 s drain (gate G). Only on a
             // write (the next round finds the same bytes) and only a
@@ -1178,7 +1178,7 @@ pub fn after_round_with(
             if reloaded && !restarted && !had_part_of && shown.tasks && shown.one_path {
                 match systemd.try_restart_gateway() {
                     Ok(()) => say(&format!(
-                        "{UNIT} written anew: the gateway restarted, so it shows lamp-control's socket as it is now (#8320)"
+                        "{UNIT} written anew: the gateway restarted, so it shows pai-control's socket as it is now (#8320)"
                     )),
                     Err(why) => say(&format!(
                         "{UNIT} written anew, the gateway not restarted: {why} (#8320)"
@@ -1191,7 +1191,7 @@ pub fn after_round_with(
     let mut before = record(records);
     // OpenClaw there, but agent main's allow-list entry not added yet with
     // the one run path on (an earlier build's, or an add that failed), or
-    // still recorded with it off, or the launcher not this lamp-tasks'
+    // still recorded with it off, or the launcher not this pai-tasks'
     // copy: the one-shot is asked (its steps do only that, the gateway
     // running), and asked again each round until done.
     let added = |said: &OpenclawInstall| said.install == "installed" && said.exec_allowlist;
@@ -1344,19 +1344,19 @@ pub fn after_round_with(
     }
 }
 
-/// lamp-tasks' socket for the app's calls, where it says the lamp's default
-/// agent (`app_engine_default_state`, the line lamp-cloud asks for
+/// pai-tasks' socket for the app's calls, where it says the lamp's default
+/// agent (`app_engine_default_state`, the line pai-cloud asks for
 /// `update.status`).
-pub const TASKS_APP_SOCKET: &str = "/run/lampos-tasks/app.sock";
+pub const TASKS_APP_SOCKET: &str = "/run/pai-tasks/app.sock";
 
-/// How long lamp-tasks is given to answer: as lamp-cloud's wait.
+/// How long pai-tasks is given to answer: as pai-cloud's wait.
 pub const TASKS_WAIT: Duration = Duration::from_secs(2);
 
-/// How often `serve` asks lamp-tasks, between rounds and during them, so a
+/// How often `serve` asks pai-tasks, between rounds and during them, so a
 /// choice of OpenClaw in the app starts its gateway within seconds.
 pub const KEEP_EVERY: Duration = Duration::from_secs(10);
 
-/// The most bytes of lamp-tasks' answer read: one small JSON line.
+/// The most bytes of pai-tasks' answer read: one small JSON line.
 const MOST_TASKS_REPLY: u64 = 4096;
 
 /// Whether OpenClaw's gateway is wanted now (#8105).
@@ -1368,20 +1368,20 @@ pub enum Gateway {
     /// Stopped and not started at boot: another agent is the lamp's
     /// default.
     NotWanted,
-    /// Left as it is: lamp-tasks not reached, or no default said yet.
+    /// Left as it is: pai-tasks not reached, or no default said yet.
     Unknown,
 }
 
-/// What lamp-tasks says on its read for lamp-update (#8105): the lamp's
+/// What pai-tasks says on its read for lamp-update (#8105): the lamp's
 /// default engine (`None` when it has none). Any other field of its answer
-/// (an older lamp-tasks' `openclaw_in_use`, say) is not read: the gateways
+/// (an older pai-tasks' `openclaw_in_use`, say) is not read: the gateways
 /// follow the default only.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Said {
     pub default: Option<String>,
 }
 
-/// lamp-tasks' answer at `socket`, `None` when it does not answer (down,
+/// pai-tasks' answer at `socket`, `None` when it does not answer (down,
 /// starting, its socket not there, or a refusal).
 pub fn said_default(socket: &Path) -> Option<Said> {
     use std::io::{BufRead, BufReader, Read, Write};
@@ -1397,7 +1397,7 @@ pub fn said_default(socket: &Path) -> Option<Said> {
     default_of(&asked().ok()?)
 }
 
-/// lamp-tasks' answer read ([`said_default`]): `None` for a refusal or a
+/// pai-tasks' answer read ([`said_default`]): `None` for a refusal or a
 /// line that is not its answer.
 fn default_of(reply: &str) -> Option<Said> {
     let reply: serde_json::Value = serde_json::from_str(reply.trim()).ok()?;
@@ -1415,7 +1415,7 @@ fn default_of(reply: &str) -> Option<Said> {
 }
 
 /// The rule (#8105): with the switch off, always [`Gateway::Wanted`]. On:
-/// wanted while lamp-tasks says OpenClaw is the lamp's default agent, not
+/// wanted while pai-tasks says OpenClaw is the lamp's default agent, not
 /// wanted while it says another, unknown with no answer or no default
 /// said, so a guess never starts or stops it. The default only: one agent
 /// gateway runs at a time (the owner's rule), so no hold keeps OpenClaw's
@@ -1881,7 +1881,7 @@ fn install_with(
     })
 }
 
-/// [`install_with`], lamp-tasks' answer read through `said` (asked only
+/// [`install_with`], pai-tasks' answer read through `said` (asked only
 /// with [`Ask::by_default`], right before each start or restart of the
 /// gateway).
 fn install_said(
@@ -2004,7 +2004,7 @@ fn steps(
     // when no edit runs (no gateway), so a switch-off's removes stay due.
     let had = record(records).is_some_and(|said| said.exec_allowlist);
     // First, before any wait or deferral below (#9041): the agent's
-    // launcher never stays an earlier build's lamp-tasks while its
+    // launcher never stays an earlier build's pai-tasks while its
     // package preparation waits for a selection or a round's unit.
     sync_launcher(root, shown, say);
     if present(root, shown) && kit.built() {
@@ -2093,7 +2093,7 @@ fn steps(
             match cutover::running_before_switch(run) {
                 Ok(true) => {
                     say(
-                        "OpenClaw's package preparation deferred: the gateway is running and lamp-tasks has not confirmed the selection",
+                        "OpenClaw's package preparation deferred: the gateway is running and pai-tasks has not confirmed the selection",
                     );
                     return unchecked;
                 }
@@ -2192,16 +2192,15 @@ fn steps(
             say,
         );
     }
-    // lamp-tasks merges OpenClaw's models and skills at its start. Before
-    // the gateway's (re)start: lamp-tasks' runtime folder is made again
+    // pai-tasks merges OpenClaw's models and skills at its start. Before
+    // the gateway's (re)start: pai-tasks' runtime folder is made again
     // with it, and the gateway's namespace shows START_SOCKET_DIR as it is
     // when the gateway starts.
     if !pinned_there {
         cutover.tasks_merge_requested = true;
-        if let Err(why) =
-            run(&["systemctl", "try-restart", "lamp-tasks.service"].map(str::to_owned))
+        if let Err(why) = run(&["systemctl", "try-restart", "pai-tasks.service"].map(str::to_owned))
         {
-            say(&format!("lamp-tasks.service not started again: {why}"));
+            say(&format!("pai-tasks.service not started again: {why}"));
         }
     }
     // Always on (the owner on #6226): started now, or restarted so one
@@ -2220,10 +2219,10 @@ fn steps(
     }
     cutover.allow_start();
     let mut restarted = false;
-    // Re-read the selection after lamp-tasks' restart and the search merge.
+    // Re-read the selection after pai-tasks' restart and the search merge.
     let mut selected = cutover.selection();
     if !pinned_there && selected == Gateway::Unknown {
-        // lamp-tasks has just restarted. Its answer can become available
+        // pai-tasks has just restarted. Its answer can become available
         // during the keeper's normal ten-second interval.
         for _ in 0..KEEP_EVERY.as_secs() / SETTLE_EVERY.as_secs() {
             std::thread::sleep(SETTLE_SLEEP);
@@ -2257,7 +2256,7 @@ fn steps(
         } else {
             if at_start == Gateway::Unknown {
                 say(&format!(
-                    "{UNIT}: lamp-tasks has not answered; restoring the gateway that was running before the package switch"
+                    "{UNIT}: pai-tasks has not answered; restoring the gateway that was running before the package switch"
                 ));
             }
             let verb = if pinned_there { "restart" } else { "start" };
@@ -2275,11 +2274,11 @@ fn steps(
             );
         }
         say(&format!(
-            "{UNIT} restarted only if it ran: lamp-tasks did not say the lamp's agent; lamp-update starts it once OpenClaw is"
+            "{UNIT} restarted only if it ran: pai-tasks did not say the lamp's agent; lamp-update starts it once OpenClaw is"
         ));
     } else if selected == Gateway::Unknown {
         say(&format!(
-            "{UNIT} left down: lamp-tasks has not confirmed OpenClaw and the installer has no permission to resume it"
+            "{UNIT} left down: pai-tasks has not confirmed OpenClaw and the installer has no permission to resume it"
         ));
     } else if gateway == Gateway::Wanted {
         say(&format!(
@@ -2324,10 +2323,10 @@ fn steps(
     remove_aside(root, say);
     let shown = match (shown.skills, shown.tasks) {
         (true, true) => {
-            "its own folder, its work folder, the skills, lamp-skills' socket and lamp-control's socket"
+            "its own folder, its work folder, the skills, pai-skills' socket and pai-control's socket"
         }
-        (true, false) => "its own folder, its work folder, the skills and lamp-skills' socket",
-        (false, true) => "its own folder, its work folder, the skills and lamp-control's socket",
+        (true, false) => "its own folder, its work folder, the skills and pai-skills' socket",
+        (false, true) => "its own folder, its work folder, the skills and pai-control's socket",
         (false, false) => "its own folder, its work folder and the skills",
     };
     say(&format!(
@@ -2382,7 +2381,7 @@ pub fn exec_allowlist_args(shown: Shown) -> Vec<[&'static str; 7]> {
 /// and not done. [`OLD_FENCE_AGENT`]'s remove fails on a lamp once that
 /// agent is gone from OpenClaw's config ("Config unavailable; cannot
 /// validate --agent"): expected, said in one line as harmless, and
-/// nothing depends on it. Any other edit that fails (#8444: lamp-control
+/// nothing depends on it. Any other edit that fails (#8444: pai-control
 /// restarted during it, and `PartOf=` restarted the gateway under it)
 /// waits, once per run, until the gateway is active, listens and is past
 /// its first start ([`settled`]), and is run once more; failing again it
@@ -2670,18 +2669,18 @@ fn settled(root: &Path, run: &mut Runner, say: &mut dyn FnMut(&str), retry: bool
     }
 }
 
-/// The longest [`search_merged`] waits for lamp-tasks' merge.
+/// The longest [`search_merged`] waits for pai-tasks' merge.
 pub const SEARCH_MERGE_AT_MOST: Duration = Duration::from_secs(90);
 
-/// Before the install's (re)start of the gateway, lamp-tasks just started
-/// again: with lamp-cloud's search token ([`SEARCH_TOKEN`], not empty) and
-/// the SearXNG plugin ([`SEARXNG_DIR`]) there, the merge lamp-tasks writes
+/// Before the install's (re)start of the gateway, pai-tasks just started
+/// again: with pai-cloud's search token ([`SEARCH_TOKEN`], not empty) and
+/// the SearXNG plugin ([`SEARXNG_DIR`]) there, the merge pai-tasks writes
 /// at its start (web search on, the plugin's folder in
 /// `plugins.load.paths` of [`CONFIG`]) is waited for, looking every
 /// [`SETTLE_EVERY`] and [`SEARCH_MERGE_AT_MOST`] at most, then the gateway
 /// is (re)started either way. OpenClaw loads its plugins only at the
-/// gateway's start, and lamp-tasks' write is checked by OpenClaw (seconds
-/// to a minute): a restart right after lamp-tasks' own left the gateway
+/// gateway's start, and pai-tasks' write is checked by OpenClaw (seconds
+/// to a minute): a restart right after pai-tasks' own left the gateway
 /// without `web_search` until its next start (lamp-ee17, 28 Nov: started
 /// 16:20:38 with `memory-core, openai`; `searxng` only after a switch at
 /// 16:35:22). Without the token or the plugin nothing is waited for.
@@ -2697,7 +2696,7 @@ fn search_merged(root: &Path, say: &mut dyn FnMut(&str), pause: &mut dyn FnMut()
         if names_searxng(root) {
             if waited > Duration::ZERO {
                 say(&format!(
-                    "{UNIT}: lamp-tasks' web search merge in after {} s: restarted with it",
+                    "{UNIT}: pai-tasks' web search merge in after {} s: restarted with it",
                     waited.as_secs()
                 ));
             }
@@ -2705,14 +2704,14 @@ fn search_merged(root: &Path, say: &mut dyn FnMut(&str), pause: &mut dyn FnMut()
         }
         if waited >= SEARCH_MERGE_AT_MOST {
             say(&format!(
-                "{UNIT}: lamp-tasks' web search merge not in after {} s: restarted anyway, web_search from its next start",
+                "{UNIT}: pai-tasks' web search merge not in after {} s: restarted anyway, web_search from its next start",
                 waited.as_secs()
             ));
             return;
         }
         if waited == Duration::ZERO {
             say(&format!(
-                "{UNIT}: the restart waits for lamp-tasks' web search merge (the SearXNG plugin loads only at the gateway's start)"
+                "{UNIT}: the restart waits for pai-tasks' web search merge (the SearXNG plugin loads only at the gateway's start)"
             ));
         }
         pause();
@@ -2825,7 +2824,7 @@ fn add_run_entry(run: &mut Runner, say: &mut dyn FnMut(&str), tries: u32) -> Opt
 
 /// [`SKILL_START`] there as `shown` wants it: with the one run path on, a
 /// regular file, 0755, holding [`TASKS_BINARY`]'s bytes; off, not there.
-/// Nothing is due when lamp-tasks is not installed.
+/// Nothing is due when pai-tasks is not installed.
 fn launcher_due(root: &Path, shown: Shown) -> bool {
     let place = on(root, SKILL_START);
     if !shown.one_path {
@@ -2982,7 +2981,7 @@ pub fn runs_long_step(argv: &[String]) -> bool {
 /// said. The new text is checked by
 /// OpenClaw's own `config validate --json` ([`validate_argv`], #7868) on a
 /// file beside the config, `lampos`'s, before it is renamed into place
-/// (`lamp_checked_replace`, lamp-tasks' checked replace): refused, the
+/// (`lamp_checked_replace`, pai-tasks' checked replace): refused, the
 /// config stays byte for byte, nothing is left beside it, and the install
 /// fails (`config`) with OpenClaw's words. A check that did not finish (a
 /// signal, its bound: `pai_checked_replace::check_did_not_finish`,
@@ -3021,7 +3020,7 @@ fn gateway_config(
     };
     let gateway = gateway_block_wanted(&token);
     // OpenClaw's state folder by handle, from root's /var/lib, never through a link. Seventh's P2 on
-    // #7872: held from the read to the rename, as every writer of the config does, so lamp-tasks' merge
+    // #7872: held from the read to the rename, as every writer of the config does, so pai-tasks' merge
     // and this block never drop each other's.
     let state = state_dir(root).map_err(|error| format!("{STATE}: {error}"))?;
     pai_checked_replace::lock(state.as_fd(), pai_checked_replace::LOCK_WITHIN)
@@ -3052,7 +3051,7 @@ fn gateway_config(
     }
     let text = serde_json::to_vec_pretty(&config).map_err(|error| error.to_string())?;
     // #7868: checked by OpenClaw itself before it is renamed into place,
-    // as lamp-tasks' writes are (#7108). With no namespace script OpenClaw
+    // as pai-tasks' writes are (#7108). With no namespace script OpenClaw
     // can't run, so there is nothing to check with: written unchecked.
     let ids = if fs::metadata(on(root, NS)).is_ok() {
         Some((install::uid_of(run, USER)?, gid_of(run, USER)?))
@@ -3133,7 +3132,7 @@ fn kept_token(root: &Path) -> Option<String> {
 }
 
 /// OpenClaw's folder, whose `state` holds the config and which holds the gateway's token.
-const OPENCLAW_DIR: &str = "/var/lib/lampos-openclaw";
+const OPENCLAW_DIR: &str = "/var/lib/pai-openclaw";
 /// The most of the config read: far over any OpenClaw writes.
 const MOST_CONFIG_BYTES: u64 = 1 << 20;
 /// The most of the token read: 64 hex and a line end.
@@ -3171,7 +3170,7 @@ fn openclaw_dir(root: &Path) -> io::Result<OwnedFd> {
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
         Mode::empty(),
     )?;
-    dir_at(&lib, "lampos-openclaw")
+    dir_at(&lib, PLACE.rsplit('/').next().expect("constant home path"))
 }
 
 /// [`CONFIG`], read only ([`read_owned`] in [`state_dir`]).
@@ -3269,7 +3268,7 @@ fn gateway_block_due(root: &Path) -> bool {
 /// Its check joins a running gateway ([`validate_argv`]), and one just
 /// (re)started may not be there to join yet: only that refusal
 /// (`pai_checked_replace::gateway_not_there`) is tried again, after each
-/// of [`GATEWAY_WAITS`] (lamp-tasks' schedule, #7268), each said in one
+/// of [`GATEWAY_WAITS`] (pai-tasks' schedule, #7268), each said in one
 /// line; past the last, it is refused as any refusal is.
 fn gateway_block(
     root: &Path,
@@ -3366,7 +3365,7 @@ fn in_namespace(uid: &str, gid: &str, npm_ci: bool, args: &[&str]) -> Vec<String
 }
 
 fn in_namespace_at(uid: &str, gid: &str, npm_ci: bool, args: &[&str], script: &str) -> Vec<String> {
-    let ids = [format!("LAMP_NS_UID={uid}"), format!("LAMP_NS_GID={gid}")];
+    let ids = [format!("PAI_NS_UID={uid}"), format!("PAI_NS_GID={gid}")];
     let mut tail: Vec<&str> = ids.iter().map(String::as_str).collect();
     let npm_ci_on = format!("{NPM_CI_ENV}=on");
     if npm_ci {
@@ -3382,10 +3381,10 @@ fn in_namespace_at(uid: &str, gid: &str, npm_ci: bool, args: &[&str], script: &s
 /// What [`as_lampos`] runs a command as `lampos` with.
 const RUNUSER: [&str; 4] = ["runuser", "-u", USER, "--"];
 
-/// What OpenClaw's own config check sees for `${LAMP_HERMES_TOKEN}`
+/// What OpenClaw's own config check sees for `${PAI_HERMES_TOKEN}`
 /// ([`validate_argv`]): a stand-in, as the check reads the file and calls
 /// no provider, and the forwarder's own token never goes on a command line.
-const CHECK_TOKEN: &str = "LAMP_HERMES_TOKEN=lamp-config-check";
+const CHECK_TOKEN: &str = "PAI_HERMES_TOKEN=lamp-config-check";
 
 /// What prints the `MainPID` of OpenClaw's gateway's unit: a number not
 /// `0` while it runs ([`has_main_pid`]), as [`WRAPPER`] finds the gateway.
@@ -3398,7 +3397,7 @@ pub fn has_main_pid(said: &str) -> bool {
 }
 
 /// [`MAIN_PID`] as a part not run through lamp-update's runner runs it,
-/// `systemctl` by its full path (lamp-setup's reset, lamp-tasks).
+/// `systemctl` by its full path (pai-setup's reset, pai-tasks).
 pub fn main_pid_argv() -> Vec<String> {
     std::iter::once("/usr/bin/systemctl")
         .chain(MAIN_PID[1..].iter().copied())
@@ -3433,7 +3432,7 @@ pub fn gateway_is_running(main_pid: &[String]) -> bool {
 /// Else, with no gateway and so no lock to clash with, inside OpenClaw's
 /// namespace of its own, as the install's `--version` runs
 /// ([`in_namespace`]), with [`CHECK_TOKEN`]. The install's `gateway` block
-/// (#7868) and lamp-setup's reset cut both run it; lamp-tasks, already
+/// (#7868) and pai-setup's reset cut both run it; pai-tasks, already
 /// `lampos`, runs its own-namespace form ([`own_namespace_validate_argv`],
 /// #8060).
 pub fn validate_argv(uid: &str, gid: &str, file: &str, joined: bool) -> Vec<String> {
@@ -3452,7 +3451,7 @@ pub fn validate_argv(uid: &str, gid: &str, file: &str, joined: bool) -> Vec<Stri
 }
 
 /// [`validate_argv`] in OpenClaw's namespace of its own (not `joined`),
-/// for a caller that is `lampos` already (lamp-tasks' `openclaw.json`
+/// for a caller that is `lampos` already (pai-tasks' `openclaw.json`
 /// writer, #8060): the same command, without `runuser`.
 pub fn own_namespace_validate_argv(uid: &str, gid: &str, file: &str) -> Vec<String> {
     let mut argv = validate_argv(uid, gid, file, false);

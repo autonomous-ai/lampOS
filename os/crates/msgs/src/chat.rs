@@ -1,14 +1,14 @@
 //! A person's text to the lamp from the Autonomous app, and what the lamp
 //! sends back (`chat/in`, `chat/out`, #1673, `docs/messages.md`).
-//! `lamp-cloud` carries both between the company's broker, as V1's
+//! `pai-cloud` carries both between the company's broker, as V1's
 //! `chat.send` and `chat.event`, and the bus; the voice answers them in
-//! text. Off unless `LAMP_MESSAGES=on`.
+//! text. Off unless `PAI_MESSAGES=on`.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// How long a text waits for its answer: `lamp-cloud` then ends its run as
+/// How long a text waits for its answer: `pai-cloud` then ends its run as
 /// a fault for the app, and a text still on `chat/in` by then is passed
 /// over unanswered, its functions never run ([`ChatIn::declaration`]'s
 /// lifespan; the reviewer on #1713).
@@ -23,7 +23,7 @@ pub const CHAT_ID_BYTES: usize = 64;
 /// A text the person sent (`chat/in`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatIn {
-    /// The run `lamp-cloud` acked it with: every piece of the reply carries
+    /// The run `pai-cloud` acked it with: every piece of the reply carries
     /// it, so the app can tell them apart.
     pub run_id: String,
     /// The app's own conversation, echoed back and never read.
@@ -38,7 +38,7 @@ pub struct ChatIn {
 }
 
 impl ChatIn {
-    pub const TYPE: &str = "lamp_msgs/ChatIn";
+    pub const TYPE: &str = "pai_msgs/ChatIn";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "chat/in";
 
@@ -92,7 +92,7 @@ pub struct ChatOut {
 }
 
 impl ChatOut {
-    pub const TYPE: &str = "lamp_msgs/ChatOut";
+    pub const TYPE: &str = "pai_msgs/ChatOut";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "chat/out";
 
@@ -127,7 +127,7 @@ pub const MESSAGE_TEXT_BYTES: usize = 280;
 /// A short text the lamp sends unasked, for the person's phone
 /// (`messages/out`): a skill's news while they are away, as guard mode's
 /// "Someone was at your desk at 14:31, for about 2 minutes."
-/// (`docs/guard-mode.md`). With `LAMP_MESSAGES=on`, `lamp-cloud` carries it
+/// (`docs/guard-mode.md`). With `PAI_MESSAGES=on`, `pai-cloud` carries it
 /// up as unasked news, which the backend pushes to the owner's phones
 /// (`pai_cloud::unasked`, `docs/messages.md`, "Unasked texts").
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,10 +137,10 @@ pub struct MessageOut {
     pub from: String,
     /// One line, at most [`MESSAGE_TEXT_BYTES`]: never a picture, and a
     /// name of anyone the lamp saw only in guard mode's named text, for
-    /// someone who said yes to being named (`LAMP_GUARD_NAMES`, #2562).
+    /// someone who said yes to being named (`PAI_GUARD_NAMES`, #2562).
     pub text: String,
     /// With a name in `text`: the same line as it reads with no name, the
-    /// words guard mode says with names off. `lamp-cloud` sends `text` only
+    /// words guard mode says with names off. `pai-cloud` sends `text` only
     /// when it sends at once and the eyes still say each of [`Self::named`]
     /// said yes; else this, so a held, retried or late text never names
     /// anyone who took their yes back (#2562). Left out when there is no
@@ -148,7 +148,7 @@ pub struct MessageOut {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unnamed: Option<String>,
     /// With `unnamed`: who `text` names, as their
-    /// [`crate::known::person_id`]s, never their names, for `lamp-cloud` to
+    /// [`crate::known::person_id`]s, never their names, for `pai-cloud` to
     /// check against the eyes' `tellable` as it sends
     /// ([`crate::known::still_tellable`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -159,7 +159,7 @@ pub struct MessageOut {
 pub const MOST_NAMED: usize = 3;
 
 impl MessageOut {
-    pub const TYPE: &str = "lamp_msgs/MessageOut";
+    pub const TYPE: &str = "pai_msgs/MessageOut";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "messages/out";
     /// A text not taken off the lamp within this long is old news, and is

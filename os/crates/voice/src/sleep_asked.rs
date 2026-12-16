@@ -5,12 +5,12 @@
 //! its asleep face, and a tap on the head wakes it.
 //!
 //! Never while onboarding is under way (#3767): the model is told so, and
-//! nothing sleeps. Declared only with `LAMP_SLEEP_ASKED=on`; never a skill.
+//! nothing sleeps. Declared only with `PAI_SLEEP_ASKED=on`; never a skill.
 use pai_gemini::Tool;
 use serde_json::{Value, json};
 
 /// `on` for the function to be declared. Anything else: never.
-pub const ENVIRONMENT: &str = "LAMP_SLEEP_ASKED";
+pub const ENVIRONMENT: &str = "PAI_SLEEP_ASKED";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--sleep-asked";
 /// The function the model calls.
@@ -44,7 +44,7 @@ pub fn during_onboarding(request: u64) -> bool {
 
 /// Whether the switch is on in this process's environment.
 pub fn switched_on() -> bool {
-    std::env::var(ENVIRONMENT).as_deref() == Ok("on")
+    pai_env::var(ENVIRONMENT).as_deref() == Ok("on")
 }
 
 /// The provider worker's flag, with the switch `on`.
@@ -63,7 +63,7 @@ pub fn only_with_head_sleep(arguments: &mut Vec<String>, head_sleep: bool) {
     if !head_sleep && arguments.iter().any(|argument| argument == FLAG) {
         arguments.retain(|argument| argument != FLAG);
         eprintln!(
-            "lamp-voice: {ENVIRONMENT}=on, but head sleep is off (LAMP_HEAD_TOUCH and the durable mute): go_to_sleep is not declared"
+            "pai-voice: {ENVIRONMENT}=on, but head sleep is off (PAI_HEAD_TOUCH and the durable mute): go_to_sleep is not declared"
         );
     }
 }
