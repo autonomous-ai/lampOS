@@ -101,6 +101,12 @@ giao dịch này. Thư viện không tự kích hoạt việc chuyển đổi.
 
 ### Chuẩn bị và hoàn tác dữ liệu riêng
 
+Tác vụ chuyển đổi chặn cả tên cũ và tên mới của từng đơn vị sản phẩm trong
+danh sách, kể cả sau khi khởi động lại. Tác vụ dừng nguồn kích hoạt trước
+dịch vụ và chỉ sao chép khi đã xác nhận tất cả đều dừng. Có thể hủy trước
+bản sao đầu tiên. Khi đã bắt đầu sao chép, phải hoàn tất hoặc hoàn tác giao
+dịch trước khi gỡ chặn. Trình cập nhật và trình dự phòng vẫn hoạt động.
+
 Sau khi dừng tiến trình ghi và giữ khóa cập nhật, thư viện kiểm kê các kho
 riêng trong `/var/lib`, `/etc` và `/opt`. Khi khôi phục, nhật ký kiểm tra
 cùng danh sách, gồm chủ sở hữu lời nhắc, thư mục riêng của ứng dụng và

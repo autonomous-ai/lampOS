@@ -4486,6 +4486,12 @@ for this transaction only. This library does not activate a migration.
 
 ### Preparing and reversing private state
 
+The migration job places a persistent condition on both names of each supplied
+product unit. It stops triggers before services and requires complete evidence
+of inactivity before copying. An interrupted stop can be cancelled before the
+first copy. Once copying starts, recovery must finish or undo the transaction
+before removing the barrier. The updater and its fallback stay outside it.
+
 With writers stopped and the update lock held, the migration library inventories
 private stores under `/var/lib`, `/etc` and `/opt`. The journal checks the
 same inventory on recovery, including reminder ownership, private app
