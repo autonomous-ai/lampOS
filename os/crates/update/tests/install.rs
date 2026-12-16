@@ -10565,6 +10565,56 @@ fn install_robot(lamp: &mut Lamp, path: &Path) -> Result<install::Installed, Str
 }
 
 #[test]
+fn direct_install_checks_the_store_before_writes_and_ignores_the_backup_afterwards() {
+    let mut lamp = Lamp::new(188, &[]);
+    let old = lamp.on("/etc/lampOS/skills");
+    let new = lamp.on("/etc/pai/skills");
+    fs::create_dir_all(&old).unwrap();
+    let run = |lamp: &mut Lamp| {
+        install::install_with_robot(
+            &lamp.config,
+            None,
+            &mut lamp.channel,
+            &mut lamp.host,
+            &mut |_| {},
+        )
+    };
+    for settings in [
+        "LAMP_SKILLS_STORE=off",
+        "PAI_SKILLS_STORE=off",
+        "LAMP_SKILLS_STORE=off\nPAI_SKILLS_STORE=on",
+    ] {
+        fs::write(old.join("store.env"), settings).unwrap();
+        assert!(run(&mut lamp).unwrap_err().contains("Store"));
+        assert!(!new.join("store.env").exists());
+        assert!(!lamp.on("/etc/systemd/system/pai.target").exists());
+        assert!(!lamp.on("/etc/pai/robot.toml").exists());
+    }
+    fs::write(old.join("store.env"), "LAMP_SKILLS_STORE=on").unwrap();
+    fs::write(
+        old.join("store-key.pub"),
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    )
+    .unwrap();
+    run(&mut lamp).unwrap();
+    assert_eq!(
+        pai_skills::package::store_keys(
+            &lamp.on("/var/lib/pai/skills"),
+            &new.join("store-key.pub")
+        )
+        .unwrap(),
+        vec![[0; 32]]
+    );
+    fs::write(old.join("store.env"), "LAMP_SKILLS_STORE=off").unwrap();
+    fs::write(old.join("store-key.pub"), "invalid backup").unwrap();
+    run(&mut lamp).unwrap();
+    assert_eq!(
+        pai_skills::package::store_key(&new.join("store-key.pub")).unwrap(),
+        [0; 32]
+    );
+}
+
+#[test]
 fn the_first_install_keeps_legacy_robot_identity_and_sysstat_consent() {
     let mut lamp = Lamp::new(188, &[]);
     let old = lamp.on("/etc/lampOS");

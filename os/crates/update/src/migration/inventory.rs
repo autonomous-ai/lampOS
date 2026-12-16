@@ -42,27 +42,36 @@ pub fn inspect(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
     Ok(plan)
 }
 
+/// Both consumers default to PAI_SKILLS_STORE=on. Only the offline copy
+/// carries the original file, so a direct install cannot preserve either off.
+pub(crate) fn check_store(root: &Path, copies_file: bool) -> Result<(), String> {
+    let why = "verify Store settings before switching cloud and skills management";
+    let bytes = match crate::regular_file::read(&root.join("etc/lampOS/skills/store.env"), 65536) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(why.into()),
+    };
+    let text = std::str::from_utf8(&bytes).map_err(|_| why)?;
+    let mut settings = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with(';'));
+    let safe = match settings.next() {
+        Some("LAMP_SKILLS_STORE=on" | "PAI_SKILLS_STORE=on") => true,
+        Some("PAI_SKILLS_STORE=off") => copies_file,
+        _ => false,
+    };
+    if !safe || settings.next().is_some() {
+        return Err(why.into());
+    }
+    Ok(())
+}
+
 pub fn preflight(root: &Path, secret: &[u8; 32]) -> Result<Plan, String> {
     let plan = inspect(root, secret)?;
-    // Both product consumers set PAI_SKILLS_STORE=on before reading the
-    // environment file. A legacy off would silently lose to that default.
+    check_store(root, true)?;
     for (old, _) in plan.paths() {
         match old {
-            "etc/lampOS/skills/store.env" => {
-                let why = "verify Store settings before switching cloud and skills management";
-                let bytes = crate::regular_file::read(&root.join(old), 65536).map_err(|_| why)?;
-                let text = std::str::from_utf8(&bytes).map_err(|_| why)?;
-                let mut settings = text.lines().map(str::trim).filter(|line| {
-                    !line.is_empty() && !line.starts_with('#') && !line.starts_with(';')
-                });
-                if !matches!(
-                    settings.next(),
-                    Some("LAMP_SKILLS_STORE=on" | "PAI_SKILLS_STORE=on" | "PAI_SKILLS_STORE=off")
-                ) || settings.next().is_some()
-                {
-                    return Err(why.into());
-                }
-            }
             "etc/lampOS/robot.toml" | "etc/lampOS/ROBOT.md" => {
                 pai_robot_file::RobotFile::read(&root.join("etc/lampOS/robot.toml"))
                     .map_err(|_| "invalid legacy robot profile pair")?;

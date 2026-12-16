@@ -4483,7 +4483,7 @@ before starting the product. A condition does not stop a running service.
 
 ## Private verification for the product rename
 
-The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. Because both Store consumers default to on, migration stops on legacy `LAMP_SKILLS_STORE=off`, conflicting declarations or an unrecognized switch file. An explicit `PAI_SKILLS_STORE=off` survives the copy.
+The migration inventory includes the robot file pair, the sysstat opt-in and the factory Store public key. A missing half of the pair blocks migration. Without an explicit robot, a first install reads the legacy pair before defaulting to Lamp, regenerates part markers and carries the opt-in before sysstat cleanup. Later installs leave the backup alone. Because both Store consumers default to on, migration stops on legacy `LAMP_SKILLS_STORE=off`, conflicting declarations or an unrecognized switch file. An explicit `PAI_SKILLS_STORE=off` survives the copy. Direct first installation stops before product writes for either off spelling or conflicting assignments. It checks the factory Store public key under the install lock, carries it without replacing a different key and ignores the old backup on subsequent installs.
 
 The offline copy and verification routines in `crates/update/src/migration`
 are library code. They do not yet change a running update. They require stopped

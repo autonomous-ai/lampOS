@@ -2124,6 +2124,7 @@ pub fn install_with_robot(
         made,
         own,
         profile,
+        store_key,
     } = before_units(config, source, channel, host, say)
         .map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
 
@@ -2153,6 +2154,15 @@ pub fn install_with_robot(
         say(&line);
     }
 
+    if let Some(bytes) = store_key {
+        put(
+            &config.root,
+            "/etc/pai/skills/store-key.pub",
+            &bytes,
+            0o644,
+            &mut changed,
+        )?;
+    }
     // The region job can replace both sysstat rules and remove daily files
     // immediately after installation. Carry the old opt-in before either.
     if config.first_layout_install()? {
@@ -2508,10 +2518,28 @@ pub fn not_the_builds_updater(
     ))
 }
 
+fn legacy_store_key(config: &Install) -> Result<Option<Vec<u8>>, String> {
+    let why = "cannot safely carry the factory Store public key";
+    let old = config.on("/etc/lampOS/skills/store-key.pub");
+    let new = config.on("/etc/pai/skills/store-key.pub");
+    let bytes = match crate::regular_file::read(&old, 4096) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(why.into()),
+    };
+    manifest::read_public_key(std::str::from_utf8(&bytes).map_err(|_| why)?).map_err(|_| why)?;
+    match crate::regular_file::read(&new, 4096) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Some(bytes)),
+        Ok(current) if current == bytes => Ok(None),
+        _ => Err(why.into()),
+    }
+}
+
 /// What install has when it comes to the units: the build, the records
 /// and their lock, held to the end, the state, and what it changed.
 struct Early {
     profile: profile::Profile,
+    store_key: Option<Vec<u8>>,
     manifest: Manifest,
     records: Records,
     lock: crate::records::Lock,
@@ -2539,6 +2567,12 @@ fn before_units(
     let lock = records
         .lock()
         .map_err(|error| format!("another lamp-update is running: {error}"))?;
+    let store_key = if config.first_layout_install()? {
+        crate::migration::inventory::check_store(&config.root, false)?;
+        legacy_store_key(config)?
+    } else {
+        None
+    };
     let profile = profile::Profile::load(config, source)?;
     // The base units below replace the installed ones, but local drop-ins
     // survive. Refuse an unknown or conflicting head reader before any
@@ -2672,6 +2706,7 @@ fn before_units(
 
     Ok(Early {
         profile,
+        store_key,
         manifest,
         records,
         lock,
