@@ -1,6 +1,6 @@
 //! `room/presence` (#1677): someone at the lamp, or nobody for how long.
-use lamp_bus::Kind;
-use lamp_msgs::{RoomPresence, SeenBy, declaration_of, first_topics, presence_topics};
+use pai_bus::Kind;
+use pai_msgs::{RoomPresence, SeenBy, declaration_of, first_topics, presence_topics};
 use serde_json::{Value, json};
 use std::time::Duration;
 

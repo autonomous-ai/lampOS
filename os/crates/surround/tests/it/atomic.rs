@@ -1,4 +1,4 @@
-use lamp_surround::atomic::{self, DirectoryLock};
+use pai_surround::atomic::{self, DirectoryLock};
 use std::{fs, os::unix::fs::PermissionsExt};
 
 fn temp_root() -> tempfile::TempDir {

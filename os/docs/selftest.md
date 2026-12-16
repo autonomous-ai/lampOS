@@ -16,7 +16,7 @@ the lamp.
   `/opt/lampOS/selftest/` as installed (`build_of`), absent when run from
   anywhere else, so `lamp-health` can tell an older rule's fail (#1399).
   And its `lamp`: the lamp that ran it, by its host name as the kernel has
-  it (`/proc/sys/kernel/hostname`, `lamp_selftest::lamp_of`), the name
+  it (`/proc/sys/kernel/hostname`, `pai_selftest::lamp_of`), the name
   `lamp-cloud`'s `info` answers as `hostname`: `lamp-` and the last four of
   its serial or Ethernet address, which the image's hotspot script gives it
   at the first boot. A test station refuses a report naming another lamp
@@ -124,7 +124,7 @@ next words too (the seventh on #1245). It looks for at most two minutes, and lea
 conversation longer than that for the next run, exit 0, saying so.
 A run a person asked for begins at once. Passive, it wakes nothing in sleep hours.
 A passive run that failed a part checks that part again half a minute later
-(`lamp_selftest::again`), and keeps the fail only if it fails twice: a part restarting
+(`pai_selftest::again`), and keeps the fail only if it fails twice: a part restarting
 at that moment, or a hand resting on a pad, would otherwise mark a sound lamp
 `error` for six hours (the reviewer on #1245). Every timed run reports
 `occasion: first_boot`, the passive one. The timer comes with `lamp-update install`,
@@ -188,8 +188,8 @@ unavailable bus, and 3 means the check lacked usable input, including a
 legacy installation without a robot file.
 
 From the full repository's `lampOS` directory, run
-`cargo test --locked -p lamp-robot-file` and
-`cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest`.
+`cargo test --locked -p pai-robot-file` and
+`cargo test --locked -p pai-selftest --test robots --bin lamp-selftest`.
 CI reads each `robots/*/robot.toml` and its sibling `ROBOT.md` with the
 product reader and compares both standalone lamp files byte for byte.
 The instructions in `ROBOT.md` must mention `robot.toml` and fit in 4096

@@ -1,5 +1,5 @@
 //! Independent authored labels exercise fitting mechanics, not lamp accuracy.
-use lamp_policy::{
+use pai_policy::{
     attention::{self, Answers},
     decide::Decider,
     policy::{
@@ -120,7 +120,7 @@ fn deterministic_fit_roundtrips_and_never_uses_test_labels_to_fit() {
     assert_eq!(first.report.local_share, 0.5);
     assert_eq!(
         first.report.baseline_source,
-        lamp_policy::policy::baseline::SOURCE
+        pai_policy::policy::baseline::SOURCE
     );
 }
 

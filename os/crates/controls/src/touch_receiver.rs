@@ -13,7 +13,7 @@
 //! not proof of persistence or exactly-once applied output. Validate the bus
 //! envelope/type/expiry separately: event and state publishers have different
 //! bus boot IDs; their shared payload session is the Controls owner identity.
-use lamp_msgs::{
+use pai_msgs::{
     ClockStamp, Invalid, TOUCH_INPUT_TTL_US, TOUCH_STATE_TTL_US, TouchEvent, TouchGesture,
     TouchIntent, TouchSource, TouchSourceState, TouchState,
 };

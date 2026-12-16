@@ -23,7 +23,7 @@
 //!
 //! A guest's words are kept in the room's memory, as today, and now marked
 //! as a guest's: the room's `append_linked` and `remember` carry
-//! `"speaker":"guest"` ([`lamp_msgs::known::GUEST_SPEAKER`]), kept as a row
+//! `"speaker":"guest"` ([`pai_msgs::known::GUEST_SPEAKER`]), kept as a row
 //! of the memory's `speakers` table. Recall tells a marked line
 //! `"said_by":"a guest"` and takes `guest: true` for only what a guest said,
 //! so the owner or an enrolled user can ask "what did my guest say?". A
@@ -195,12 +195,12 @@ pub const SAID: &str = "A guest said: ";
 /// Whether a memory entry is a guest's (`"said_by":"guest"`, the memory's
 /// mark), with the switch on.
 pub fn said(entry: &serde_json::Value) -> bool {
-    on() && entry["said_by"] == lamp_msgs::known::GUEST_SPEAKER
+    on() && entry["said_by"] == pai_msgs::known::GUEST_SPEAKER
 }
 
 /// The memory's functions with recall's `guest` (W2), with the switch on;
 /// off, as they are.
-pub(crate) fn described(mut tools: Vec<lamp_gemini::Tool>) -> Vec<lamp_gemini::Tool> {
+pub(crate) fn described(mut tools: Vec<pai_gemini::Tool>) -> Vec<pai_gemini::Tool> {
     if !on() {
         return tools;
     }

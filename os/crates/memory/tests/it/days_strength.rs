@@ -2,7 +2,7 @@
 //! adapted from memory-tiers): with the request's `strength`, a search's,
 //! a recall's and a session note's lines that are a plan or a maybe say so;
 //! without it, every answer is byte for byte what it was.
-use lamp_memory::{Options, days::Days, days_protocol, store::LocalTime};
+use pai_memory::{Options, days::Days, days_protocol, store::LocalTime};
 use serde_json::{Value, json};
 use std::{
     fs::{self, DirBuilder},

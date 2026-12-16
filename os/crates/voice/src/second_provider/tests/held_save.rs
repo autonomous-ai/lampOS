@@ -146,7 +146,7 @@ async fn run_timed(
     let (engine, _, _) = scripted(script.clone());
     let mut engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([12; 16]).unwrap(),
+            pai_turn_owner::BootId::new([12; 16]).unwrap(),
             cache.clone(),
             runner,
             None,
@@ -687,7 +687,7 @@ async fn a_held_setup_saves_yes_on_their_one_face_line_runs_with_the_switch() {
             let person = crate::remember::person_id(who);
             let request = NEXT.fetch_add(2, std::sync::atomic::Ordering::Relaxed) + 1;
             let key = RequestKey {
-                worker: lamp_turn_owner::BootId::new([73; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([73; 16]).unwrap(),
                 session: 1,
                 request,
             };

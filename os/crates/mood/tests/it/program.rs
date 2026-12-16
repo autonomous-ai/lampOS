@@ -1,5 +1,5 @@
-use lamp_bus::Bus;
-use lamp_msgs::MoodState;
+use pai_bus::Bus;
+use pai_msgs::MoodState;
 use std::{
     fs,
     process::{Child, Command, Stdio},

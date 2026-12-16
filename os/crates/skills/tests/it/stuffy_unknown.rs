@@ -9,8 +9,8 @@
 //! began again, its 10 minutes with it, and nothing was said. The skill
 //! here is the shipped `skills/stuffy-air`, fed the air part's own
 //! `AirState` messages from lamp-skills' start, the air already stuffy.
-use lamp_msgs::{AirFeel, AirState, SkillStage};
-use lamp_skills::{Call, Engine, Run, load};
+use pai_msgs::{AirFeel, AirState, SkillStage};
+use pai_skills::{Call, Engine, Run, load};
 use std::path::Path;
 
 const S: u64 = 1_000_000;

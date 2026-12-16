@@ -98,7 +98,7 @@ is silent between decisions for longer than the bus's lease.
 
 <a id="a-persons-rules-about-speaking-first-813"></a>
 **A person's rules about speaking first (#813, `--rules`).** The voice
-keeps `memory/rules` (`lamp_msgs::Rules`, [msgs.md](msgs.md)), kept until
+keeps `memory/rules` (`pai_msgs::Rules`, [msgs.md](msgs.md)), kept until
 the next, with typed facts from what the person at the lamp asked of it,
 for `person`, the memory's id of the known person or `everyone`:
 - `quiet` (never speak first) and `quiet_mornings` (not in the mornings);
@@ -920,7 +920,7 @@ owner before replacing it for a played-scene check, then restore that owner
 afterward. Do not start two Policy owners on the same bus. This command
 does not stop, restart or configure any other process.
 
-Build with `cargo build --release -p lamp-policy`. With the existing bus,
+Build with `cargo build --release -p pai-policy`. With the existing bus,
 the already provisioned decision-service key and authorization for the
 played scene, this one foreground command shows both judges:
 
@@ -1115,7 +1115,7 @@ available to Fourth; synthetic differences do not establish improvement.
 The offline executable takes one JSON object per line:
 
 ```sh
-cargo run --release -p lamp-policy --bin lamp-policy-fit --offline -- \
+cargo run --release -p pai-policy --bin lamp-policy-fit --offline -- \
   /ABSOLUTE/SCENES.jsonl /ABSOLUTE/NEW_WEIGHTS.json /ABSOLUTE/NEW_REPORT.json
 ```
 
@@ -1254,12 +1254,12 @@ moment question decides those asks by rules, in milliseconds, with no model aske
 It reads the person's goals and keeps a budget of nudges, and the hello question
 holds a greeting by the same goals.
 
-- **Goals** (`lamp_msgs::Goals` on `goals/state`, latest) are the quiet hours, the
+- **Goals** (`pai_msgs::Goals` on `goals/state`, latest) are the quiet hours, the
   focus windows and the nudge budget. They are kept in `goals.json` in `--log-dir`,
   written whole (a new file renamed over the old) before anything obeys them, and
   read back at the start; a file that cannot be used gives the defaults, said once
   in the journal (`the goals file could not be used at the start`). A change is
-  asked on `goals/set` (`lamp_msgs::GoalSet`: `set` or `clear` of `quiet_hours`,
+  asked on `goals/set` (`pai_msgs::GoalSet`: `set` or `clear` of `quiet_hours`,
   `focus` or `nudge_budget`, by `person`, `app` or `agent`); one that fails its
   check, or cannot be written, is refused (`a goals/set was refused`) and the goals
   stay. Who set them last is one of those or `default`, never free text: a saved
@@ -1673,7 +1673,7 @@ are those it had (`crates/msgs/tests/it/tasks.rs`).
 
 **Measured on the development Mac** (Apple M2 Max, macOS 26.6.2, release
 build, other sessions running: load average 14 to 20), with
-`cargo run --release -p lamp-policy --example progress_cost -- --samples 30`
+`cargo run --release -p pai-policy --example progress_cost -- --samples 30`
 and a stand-in that answers at once. The state and the arithmetic: 2.4 µs
 in the middle of 1,000 (139 µs the first). A status published on a bus in
 `/tmp` to its decision received there, through the loop, the asking thread
@@ -1981,7 +1981,7 @@ counted, and the rule says hello; two turns the lamp began itself: two).
 
 **Asked by a skill: the gate (#939, `--gate`).** The Policy is the one
 gate for everything the lamp starts itself (`docs/skills.md` on
-`lamp-voice`): a skill asks on `skills/ask` (`lamp_msgs::SkillAsk`, an
+`lamp-voice`): a skill asks on `skills/ask` (`pai_msgs::SkillAsk`, an
 event: the ask's number, the skill's name, the act, the person if known,
 and for a hello its minutes away and seconds there), and is answered by a
 `Decision` on `policy/decisions` that names the ask (`ask`), within 2 s

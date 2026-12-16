@@ -1,18 +1,18 @@
 [package]
-name = "lamp-schedule"
+name = "pai-schedule"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-lamp-ipc = { path = "../ipc" }
+pai-ipc = { path = "../ipc" }
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
 # `--zone system`: the zone every other part reads (#820).
-lamp-local-time = { path = "../local-time" }
+pai-local-time = { path = "../local-time" }
 jiff = { version = "0.2", features = ["serde", "tzdb-bundle-always"] }
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 rustix = { version = "1", features = ["fs", "process", "time", "net", "event"] }
@@ -20,7 +20,7 @@ getrandom = "0.4"
 signal-hook = "0.4"
 
 [dev-dependencies]
-lamp-bus = { path = "../bus", features = ["test-seam"] }
+pai-bus = { path = "../bus", features = ["test-seam"] }
 tempfile = "3"
 # Real zone files for `--zone system`, from the bundle jiff carries.
 jiff-tzdb = "0.1"
@@ -35,3 +35,7 @@ test = true
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "lamp-schedule"
+path = "src/main.rs"

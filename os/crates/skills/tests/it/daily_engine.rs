@@ -1,7 +1,7 @@
 //! Local windows and durable daily chances, through the real skill loader
 //! and engine. No lamp or wall-clock wait is needed.
-use lamp_msgs::Faces;
-use lamp_skills::{Call, Engine, LOCAL_CLOCK_TOPIC, Run, Skill, load, load_all};
+use pai_msgs::Faces;
+use pai_skills::{Call, Engine, LOCAL_CLOCK_TOPIC, Run, Skill, load, load_all};
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 const MIDNIGHT: u64 = 1_767_225_600_000; // 2026-01-01 UTC.
@@ -89,7 +89,7 @@ fn core_bedtime_manifest_is_enabled_and_has_no_model_function() {
     assert!(skill.triggers.is_empty());
     assert_eq!(
         skill.permissions,
-        lamp_skills::Permissions {
+        pai_skills::Permissions {
             output_limits: true,
             ..Default::default()
         }
@@ -102,7 +102,7 @@ fn core_bedtime_manifest_is_enabled_and_has_no_model_function() {
     assert!(limits.during.contains(6 * 60 - 1));
     assert!(!limits.during.contains(6 * 60));
     assert!(
-        lamp_skills::tools_file(&[skill])["tools"]
+        pai_skills::tools_file(&[skill])["tools"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -117,7 +117,7 @@ fn disabled_tool_is_excluded_even_when_passed_directly_to_the_catalogue() {
         "enabled = false\ntool = \"small_stretch\"\n[[do]]\nbody = { gesture = \"stretching\" }\n",
     );
     assert!(
-        lamp_skills::tools_file(&[skill])["tools"]
+        pai_skills::tools_file(&[skill])["tools"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -269,10 +269,10 @@ fn an_unsynchronized_clock_neither_spends_a_day_nor_approves_pending_output() {
         .asking_the_policy()
         .with_daily_journal(crate::journal(&path));
     assert!(engine.needs_daily_clock());
-    let local = lamp_local_time::LocalTime::Offset(0);
+    let local = pai_local_time::LocalTime::Offset(0);
     let wall = MIDNIGHT + 360 * 60_000;
     for (index, synchronized) in [None, Some(false)].into_iter().enumerate() {
-        let trusted = lamp_skills::daily::trusted_unix_ms(wall, synchronized);
+        let trusted = pai_skills::daily::trusted_unix_ms(wall, synchronized);
         engine.clock_in_with_trust(&local, index as u64, wall, trusted.is_some());
         assert!(engine.clock_tick(index as u64).is_empty());
         assert!(!path.exists(), "unknown time must not consume the day");
@@ -313,7 +313,7 @@ fn disabled_daily_skills_and_ordinary_quiet_hours_keep_their_existing_behavior()
     );
     let mut engine = Engine::new(vec![ordinary], true);
     assert!(!engine.needs_daily_clock());
-    let local = lamp_local_time::LocalTime::Offset(0);
+    let local = pai_local_time::LocalTime::Offset(0);
     engine.clock_in_with_trust(&local, 0, MIDNIGHT + 6 * 3_600_000, false);
     assert!(calls(engine.observe("fixture/state", 0, br#"{"ready":true}"#, None)).is_empty());
     engine.clock_in_with_trust(&local, 1, MIDNIGHT + 10 * 3_600_000, false);
@@ -1004,7 +1004,7 @@ fn a_daily_watch_losing_the_trusted_moment_says_so_once() {
     let root = private_root();
     let mut engine = bedtime_watch(root.path(), true);
     held_empty(&mut engine, 120);
-    let local = lamp_local_time::LocalTime::Offset(0);
+    let local = pai_local_time::LocalTime::Offset(0);
     let mut lines = Vec::new();
     for second in 121..=123_u64 {
         let now = second * 1_000_000;
@@ -1265,11 +1265,11 @@ fn without_a_rested_night_welcome_back_does_not_wait() {
 fn without_bedtime_morning_welcome_back_does_not_wait() {
     let root = private_root();
     let welcome = welcome_back(root.path());
-    let notes = lamp_skills::yield_notes(std::slice::from_ref(&welcome));
+    let notes = pai_skills::yield_notes(std::slice::from_ref(&welcome));
     let note = "welcome-back: yields_to bedtime-morning's morning, which is not a loaded daily trigger: ignored, it does not wait";
     assert_eq!(notes, vec![note]);
     let bedtime = bedtime_morning(root.path());
-    assert!(lamp_skills::yield_notes(&[bedtime, welcome.clone()]).is_empty());
+    assert!(pai_skills::yield_notes(&[bedtime, welcome.clone()]).is_empty());
     let mut engine = Engine::new(vec![welcome], true)
         .with_daily_journal(crate::journal(root.path().join("daily.json")));
     engine.rested(Some(TODAY - 1));
@@ -1573,8 +1573,8 @@ fn a_claimed_day_and_a_spoken_window_say_why_not_run() {
 /// (`LAMP_NUDGES_PRESENT=on`, #5207).
 fn welcome_back_present(_root: &Path) -> Skill {
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/welcome-back");
-    let greeting = lamp_skills::load_with(&from, true).unwrap();
-    assert!(lamp_skills::yield_notes(std::slice::from_ref(&greeting)).is_empty());
+    let greeting = pai_skills::load_with(&from, true).unwrap();
+    assert!(pai_skills::yield_notes(std::slice::from_ref(&greeting)).is_empty());
     greeting
 }
 

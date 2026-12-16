@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub use lamp_msgs::kit::{FLAG, ON};
+pub use pai_msgs::kit::{FLAG, ON};
 pub const PENDING: &str = "/etc/systemd/system/lamp-control.service.d/developer.pending";
 pub const CONTROL: &str = "lamp-control.service";
 pub const BRIDGE: &str = "lamp-bridge.service";
@@ -17,7 +17,7 @@ const OLD_TARGET: &str = "../lamp-control.service.d/developer.conf";
 
 /// One fail-closed check of the setting written by Connect SDK or the CLI.
 pub fn on() -> bool {
-    lamp_msgs::kit::on()
+    pai_msgs::kit::on()
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -64,10 +64,10 @@ impl Paths {
         self.units.join(BRIDGE).is_file()
     }
     pub fn enabled(&self) -> io::Result<bool> {
-        lamp_msgs::kit::read(&self.flag, self.owner)
+        pai_msgs::kit::read(&self.flag, self.owner)
     }
     fn check_folder(&self) -> io::Result<()> {
-        lamp_msgs::kit::check_folder(&self.flag, self.owner)
+        pai_msgs::kit::check_folder(&self.flag, self.owner)
     }
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         let folder = path.parent().unwrap();

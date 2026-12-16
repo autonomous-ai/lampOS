@@ -355,7 +355,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
 ];
 
 /// The fixed services whose stops Cloud may report. The install fixture
-/// holds this list equal to `lamp_cloud::reports::UNITS`, including the
+/// holds this list equal to `pai_cloud::reports::UNITS`, including the
 /// helpers installed by setup. No prefix drop-in reaches unlisted units.
 pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-actions.service",
@@ -465,7 +465,7 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on` (off in the
     // product units since 30 Nov, the owner and the boss, so they are quiet), and hear it
     // under the owner's desk-noticing yes, which covers them (the owner's
-    // call, 23 Nov on #7668; `lamp_skills::SEEN_PRODUCT`). Their one function, `seen_remarks` (their
+    // call, 23 Nov on #7668; `pai_skills::SEEN_PRODUCT`). Their one function, `seen_remarks` (their
     // `[stop]`), is reached through `use_skill`.
     "seen-celebrate",
     "seen-drink",
@@ -660,7 +660,7 @@ macro_rules! skill_file {
 /// A core pilot's brief, written beside its
 /// `agent.toml` from lamp-skills' own copy in its source
 /// (`crates/skills/src/core_agent/briefs`, pinned to
-/// `lamp_skills::core_agent::script` there): no skill folder of the
+/// `pai_skills::core_agent::script` there): no skill folder of the
 /// repository carries a script (the SDK's check, #7862), and the bundle
 /// writes the same ([`crate::product_skills::make`]).
 macro_rules! core_brief {
@@ -1836,7 +1836,7 @@ impl Host for System {
 /// `skipped-override` (`homeMove/conditions.ts` `OVERRIDE_NAMES`) and the
 /// home lampOS reads stays where it is.
 pub(crate) fn harness_data(home: &str) -> String {
-    use lamp_msgs::harness_hold::{DATA_DIR, HARNESS_DATA};
+    use pai_msgs::harness_hold::{DATA_DIR, HARNESS_DATA};
     format!("{DATA_DIR}={home}/{HARNESS_DATA}")
 }
 
@@ -2722,7 +2722,7 @@ fn before_units(
     // user, so one already in a home gets them when `install` runs again): nothing listens on its socket until the owner
     // turns the switch on in the app. The names are constants, never `lampos`.
     {
-        use lamp_msgs::local_agent::{GROUP, USER as AGENT};
+        use pai_msgs::local_agent::{GROUP, USER as AGENT};
         if !has_user(config, AGENT) {
             host.add_agent_user(AGENT, GROUP)?;
             // Said now as well as listed: a lamp-update that is not the

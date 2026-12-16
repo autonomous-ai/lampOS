@@ -93,7 +93,7 @@ product's `lamp-cloud.service` sets it since 9 Nov (#5752).
   least 0.10 of the picture's height is seen) until it says nobody again,
   which the eyes say 20 s after the last face or voice.
 - **Arrivals by sound** (#2562). The ears'
-  room sound classes (`ears/classes`, `lamp_msgs::SoundClasses`, from
+  room sound classes (`ears/classes`, `pai_msgs::SoundClasses`, from
   `lamp-ears`) now score a door and footsteps too
   (YAMNet's `Walk, footsteps`, and for a door the highest of `Door`,
   `Sliding door`, `Slam` and `Knock`: a knock on a door is AudioSet's
@@ -212,7 +212,7 @@ asked for it ([skills.md](skills.md), "A watch"): `[watch]` in `skill.toml`
 instead of triggers and steps, its tool's `[choice]` exactly `on` and
 `off`. The logic is `crates/skills/src/watch.rs`, the program's wiring
 `crates/skills/src/main.rs` (`watch_call`, `watched`, `watch_look`), and
-the text's type `lamp_msgs::MessageOut` (`crates/msgs/src/chat.rs`).
+the text's type `pai_msgs::MessageOut` (`crates/msgs/src/chat.rs`).
 
 ```toml
 [watch]
@@ -267,8 +267,8 @@ off guard" the voice's say service (`LAMP_SAY=on`).
   `a_named_text_behind_an_unacknowledged_publish_goes_unnamed` (the real
   client and event loop, a loopback broker with a receive maximum of 1 and
   `info`'s PUBACK held: unnamed; nothing ahead: named);
-  `lamp_msgs::chat::tests::a_named_text_carries_its_unnamed_words_and_older_readers_are_unaffected`,
-  `lamp_msgs::known::tests::still_tellable_is_every_one_named_now_and_nothing_unverifiable`.
+  `pai_msgs::chat::tests::a_named_text_carries_its_unnamed_words_and_older_readers_are_unaffected`,
+  `pai_msgs::known::tests::still_tellable_is_every_one_named_now_and_nothing_unverifiable`.
 - `crates/skills/tests/it/skills.rs`,
   `guard_modes_new_words_come_only_with_their_switch` (#2827): `keep_watch`'s
   description and `turn` choice in the tools file are the new words, off
@@ -292,9 +292,9 @@ off guard" the voice's say service (`LAMP_SAY=on`).
   The program tests' stand-in ring says the mark still shows after each
   skip of the clock past 30 s, as a ring does after each renewal.
 - `crates/skills/src/watch.rs`, `nobody_is_ever_named` checks the outgoing message and retained watch state.
-- `lamp_msgs::sound_classes::tests::scores_without_a_door_or_footsteps_read_as_none`.
-- `lamp_ears::classes::tests::a_knock_a_slam_or_a_sliding_door_is_the_door_and_a_tap_is_not`.
-- `lamp_msgs::chat::tests::a_text_sent_unasked_is_one_short_line_from_its_sender`.
+- `pai_msgs::sound_classes::tests::scores_without_a_door_or_footsteps_read_as_none`.
+- `pai_ears::classes::tests::a_knock_a_slam_or_a_sliding_door_is_the_door_and_a_tap_is_not`.
+- `pai_msgs::chat::tests::a_text_sent_unasked_is_one_short_line_from_its_sender`.
 
 ## Not shown, and open
 

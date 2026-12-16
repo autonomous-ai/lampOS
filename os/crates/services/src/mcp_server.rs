@@ -53,7 +53,7 @@ pub const COMMAND: &str = "/opt/lampOS/services/current/lamp-services";
 /// The server's name, and the `mcp_servers` entry's.
 pub const NAME: &str = "lamp-services";
 /// lamp-control's control socket, unless [`SOCKET_ENV`] names another
-/// (`lamp_tasks::skill_task::CONTROL_SOCKET`).
+/// (`pai_tasks::skill_task::CONTROL_SOCKET`).
 pub const SOCKET: &str = "/run/lampos-control/control.sock";
 /// The run's socket, as lamp-tasks gives it (`skill_task::SOCKET_ENV`).
 pub const SOCKET_ENV: &str = "LAMP_CONTROL_SOCKET";
@@ -112,7 +112,7 @@ impl std::fmt::Debug for Link {
 }
 
 /// A token's shape as lamp-control mints it: 32 bytes as unpadded
-/// base64url, 43 characters (`lamp_control::runs::token_shape`).
+/// base64url, 43 characters (`pai_control::runs::token_shape`).
 pub fn token_shape(text: &str) -> bool {
     text.len() == 43
         && text

@@ -271,8 +271,8 @@ wait and proof that the real exec reached the relay before runtime stepping.
 
 ## Relay clock preparation (#823)
 
-`lamp_voice_eval::physical::session::run_with_clock` accepts an explicit
-`Fn() -> lamp_turn_owner::MonoTime`. It reads that source for relay protocol
+`pai_voice_eval::physical::session::run_with_clock` accepts an explicit
+`Fn() -> pai_turn_owner::MonoTime`. It reads that source for relay protocol
 timestamps, the session deadline and the SIGTERM grace, including a fresh
 sample after a successful signal. A body `Clock` can be passed through
 `|| clock.now()`. Clock reads must not advance time, and the relay and runtime
@@ -492,7 +492,7 @@ wait duration and the same clock, so it can take a separate fresh sample for
 its wait start. The declared capture end does not establish when the recorder
 exits. Reading the clock must not advance time.
 
-The ordinary `room_recorder` entrypoint still uses `lamp_ipc::monotonic_ns`
+The ordinary `room_recorder` entrypoint still uses `pai_ipc::monotonic_ns`
 and one host sleep for `min(fail_after_ms, seconds * 1000)` milliseconds. Its
 arguments, optional sample count, arithmetic, private directory and ready-file
 contents, and configured return code are unchanged. This failure fixture
@@ -917,7 +917,7 @@ thread:
 - `provider_link.rs` reads `scenario_clock::monotonic_us` under `cfg(test)`,
   as `provider_worker.rs` does since #1035: the worker's link clock pairs its
   Tokio instants with the voice's microseconds, and in a scope both are
-  logical. Unscoped tests and release builds read `lamp_ipc::monotonic_us` as
+  logical. Unscoped tests and release builds read `pai_ipc::monotonic_us` as
   before;
 - what the service and the peers record (`Seen`) is stamped with
   `scenario_clock::instant()`, which is `Instant::now()` without a scope.
@@ -1101,7 +1101,7 @@ and a Stop closes the child's input and waits for its exit, as
 `cfg(test)`, as `coordinator.rs` does. Without a scope that is the host
 clock, so the other `hand_controls` tests, every other test and the lamp's
 build are unchanged. The bus publication and `restore`'s start stay on
-`lamp_ipc::monotonic_us`. The assertions are unchanged. The other
+`pai_ipc::monotonic_us`. The assertions are unchanged. The other
 `run_loop` callers (a fault on the first tick) and the ignored latency probe
 stay on the host clock.
 
@@ -1363,7 +1363,7 @@ fails both move tests again.
 ## The kept-note read gets the test's own bound (#1269)
 
 `remember::tests::someone_known_keeps_to_their_own_and_is_answered_from_theirs_then_the_room`
-failed once in a loaded `cargo test -p lamp-voice --lib` (the twelfth, while
+failed once in a loaded `cargo test -p pai-voice --lib` (the twelfth, while
 reviewing #1261) and passed alone. Its last exchange, `theirs_too`, read the
 person's kept notes with `FIRST_READ`, the lamp's real 300 ms for the first
 session's note, and the test's stand-in memory is a thread that has to

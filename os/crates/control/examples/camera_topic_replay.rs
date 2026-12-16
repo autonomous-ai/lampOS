@@ -1,13 +1,13 @@
 //! The fast camera stream end to end on recorded frames, off the lamp
 //! (#10152): a stand-in for the eyes says each frame on `camera/image` at
 //! the camera's rate (written beside the file, renamed over it, then said,
-//! as `lamp_eyes::camera_image` does), and one stream of lamp-control's
+//! as `pai_eyes::camera_image` does), and one stream of lamp-control's
 //! `Camera` takes them at the rate and size asked. Numbers only: no picture
 //! is written anywhere but the stand-in's file in a temporary folder, which
 //! is removed at the end, and none is shown.
 //!
 //! ```text
-//! cargo run --release -p lamp-control --example camera_topic_replay -- FRAMES_DIR [SECONDS] [SIZE] [FPS]
+//! cargo run --release -p pai-control --example camera_topic_replay -- FRAMES_DIR [SECONDS] [SIZE] [FPS]
 //! ```
 //!
 //! Prints the frames a second sent, the bytes a frame, the header's
@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use lamp_control::camera::{Camera, Sink};
+use pai_control::camera::{Camera, Sink};
 use serde_json::Value;
 
 /// The process's CPU time so far, user and system, as `ps` reads it.
@@ -50,12 +50,12 @@ fn spread(values: &mut [f64]) -> String {
 
 /// The stand-in eyes: each frame of `frames` in turn, 40 ms apart, until
 /// `stop`.
-fn eyes(bus: lamp_bus::Bus, file: PathBuf, frames: Arc<Vec<Vec<u8>>>, stop: Arc<AtomicBool>) {
+fn eyes(bus: pai_bus::Bus, file: PathBuf, frames: Arc<Vec<Vec<u8>>>, stop: Arc<AtomicBool>) {
     let mut out = bus
         .publisher_declared(
-            lamp_msgs::ImageRef::TOPIC,
-            &lamp_msgs::ImageRef::declaration(),
-            lamp_control::camera_topic::EYES_SOURCE,
+            pai_msgs::ImageRef::TOPIC,
+            &pai_msgs::ImageRef::declaration(),
+            pai_control::camera_topic::EYES_SOURCE,
         )
         .unwrap();
     out.expires_after(Some(Duration::from_secs(2)));
@@ -64,7 +64,7 @@ fn eyes(bus: lamp_bus::Bus, file: PathBuf, frames: Arc<Vec<Vec<u8>>>, stop: Arc<
     let mut index = 0usize;
     while !stop.load(Ordering::SeqCst) {
         let frame = &frames[index % frames.len()];
-        let size = lamp_control::camera_topic::jpeg_size(frame).unwrap();
+        let size = pai_control::camera_topic::jpeg_size(frame).unwrap();
         std::fs::write(&beside, frame).unwrap();
         std::fs::rename(&beside, &file).unwrap();
         let stamp = SystemTime::now()
@@ -72,8 +72,8 @@ fn eyes(bus: lamp_bus::Bus, file: PathBuf, frames: Arc<Vec<Vec<u8>>>, stop: Arc<
             .unwrap()
             .as_secs_f64();
         out.publish_json(
-            lamp_ipc::monotonic_us(),
-            &lamp_msgs::ImageRef {
+            pai_ipc::monotonic_us(),
+            &pai_msgs::ImageRef {
                 path: file.to_str().unwrap().to_owned(),
                 width: size.0,
                 height: size.1,
@@ -107,15 +107,15 @@ fn main() {
         names
             .iter()
             .map(|name| std::fs::read(name).unwrap())
-            .filter(|frame| lamp_control::camera_topic::jpeg_size(frame).is_some())
+            .filter(|frame| pai_control::camera_topic::jpeg_size(frame).is_some())
             .collect(),
     );
     // Short: a bus's socket path is at most 103 bytes (run with TMPDIR=/tmp
     // on a Mac).
     let folder = std::env::temp_dir().join(format!("ctr-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
-    let topic = lamp_control::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
+    let bus = pai_bus::Bus::new(folder.join("bus")).unwrap();
+    let topic = pai_control::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
     let span = Duration::from_secs(seconds);
 
     // The stand-in eyes alone, for the CPU that is theirs.
@@ -164,7 +164,7 @@ fn main() {
     };
     std::thread::sleep(Duration::from_millis(500));
     let asked = Instant::now();
-    let events: lamp_control::parts::Events = Arc::new(|_, event| eprintln!("event: {event}"));
+    let events: pai_control::parts::Events = Arc::new(|_, event| eprintln!("event: {event}"));
     let answer = camera
         .stream("c_1", true, Some(fps), size.as_deref(), events)
         .unwrap();

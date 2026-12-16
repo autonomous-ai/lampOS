@@ -13,9 +13,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The engines' homes' folder (`lamp_update::agent_ns::wrapper::HOMES`),
+/// The engines' homes' folder (`pai_update::agent_ns::wrapper::HOMES`),
 /// each engine's home `<engine>` in it.
-pub const ENGINE_HOMES: &str = lamp_update::agent_ns::wrapper::HOMES;
+pub const ENGINE_HOMES: &str = pai_update::agent_ns::wrapper::HOMES;
 
 /// Each engine's home in [`ENGINE_HOMES`] under `root` (`/` on a lamp)
 /// emptied and kept, its owner and mode with it, as the namespace and the

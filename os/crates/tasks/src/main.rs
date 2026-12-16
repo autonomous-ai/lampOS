@@ -1,4 +1,4 @@
-use lamp_tasks::runtime::{
+use pai_tasks::runtime::{
     Config, DAEMON_RETRY_AFTER, HarnessSwitches, REPORT_EVERY, SET_UP_LOOK_EVERY, SetUpLater,
     SystemClock, read_targets_or_newer, request, serve,
 };
@@ -9,9 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-fn robot_default() -> Option<lamp_tasks::harness::EngineKind> {
-    use lamp_robot_file::{AgentKind, RobotFile};
-    use lamp_tasks::harness::EngineKind;
+fn robot_default() -> Option<pai_tasks::harness::EngineKind> {
+    use pai_robot_file::{AgentKind, RobotFile};
+    use pai_tasks::harness::EngineKind;
     let robot = match RobotFile::installed() {
         Ok(file) => file?,
         Err(error) => {
@@ -42,17 +42,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         let mut bytes = Vec::new();
         io::stdin()
-            .take(lamp_tasks::protocol::MAX_LINE_BYTES as u64 + 2)
+            .take(pai_tasks::protocol::MAX_LINE_BYTES as u64 + 2)
             .read_to_end(&mut bytes)?;
         if bytes.last() == Some(&b'\n') {
             bytes.pop();
         }
-        if bytes.len() > lamp_tasks::protocol::MAX_LINE_BYTES {
+        if bytes.len() > pai_tasks::protocol::MAX_LINE_BYTES {
             return Err("request exceeds 8192 bytes".into());
         }
         // Validate before converting to Value, whose map would silently keep
         // only the last copy of a duplicated operation or guard field.
-        let typed = lamp_tasks::protocol::Request::parse(&bytes).map_err(io::Error::other)?;
+        let typed = pai_tasks::protocol::Request::parse(&bytes).map_err(io::Error::other)?;
         let value = serde_json::to_value(typed)?;
         println!("{}", request(&path, &value, Duration::from_millis(1500))?);
         return Ok(());
@@ -68,7 +68,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut executable = None;
     let mut targets = None;
     let mut boot_id = None;
-    let mut bus_root = PathBuf::from(lamp_bus::DEFAULT_ROOT);
+    let mut bus_root = PathBuf::from(pai_bus::DEFAULT_ROOT);
     let mut run_for = None;
     let mut as_person = false;
     // On unless `--no-watch`: confirmed on lamp-4ace on 2026-10-15
@@ -106,7 +106,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .next()
                     .ok_or("--targets-from-machines needs claude, codex or opencode")?;
                 from_machines = Some(
-                    serde_json::from_value::<lamp_tasks::harness::EngineKind>(
+                    serde_json::from_value::<pai_tasks::harness::EngineKind>(
                         serde_json::Value::String(engine),
                     )
                     .map_err(|_| "--targets-from-machines needs claude, codex or opencode")?,
@@ -216,14 +216,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             from_machines,
             engines: engines_from_machines,
             // The work folder is under `lampos`'s (Harness's) home.
-            lamp: lamp_tasks::runtime::lamp_side(std::env::var_os("HOME").map(PathBuf::from)).map(
-                |side| lamp_tasks::runtime::LampSide {
+            lamp: pai_tasks::runtime::lamp_side(std::env::var_os("HOME").map(PathBuf::from)).map(
+                |side| pai_tasks::runtime::LampSide {
                     robot_default: robot_default(),
                     // Codex and Claude Code are the lamp's engines while their
                     // wrapper is here (#9646, #9647).
                     direct: vec![
-                        lamp_tasks::harness::EngineKind::Codex,
-                        lamp_tasks::harness::EngineKind::Claude,
+                        pai_tasks::harness::EngineKind::Codex,
+                        pai_tasks::harness::EngineKind::Claude,
                     ],
                     ..side
                 },
@@ -231,13 +231,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }),
         sign_in_by_code,
         app_socket,
-        app_caller: lamp_tasks::runtime::app_caller_is_lamp_cloud,
+        app_caller: pai_tasks::runtime::app_caller_is_lamp_cloud,
         report_every: REPORT_EVERY,
         daemon_retry_after: DAEMON_RETRY_AFTER,
     };
     // Each run's own cgroup (#8180): serve into its leaf, the unit's
     // controllers handed down; said once either way.
-    lamp_tasks::run_cgroup::set_up();
+    pai_tasks::run_cgroup::set_up();
     let clock = SystemClock::new(boot_id.as_deref())?;
     let executable = executable.ok_or("--harness is required")?;
     let stop = Arc::new(AtomicBool::new(false));
@@ -265,9 +265,9 @@ fn main() {
     // it is the launcher whatever argv says, never lamp-tasks' commands.
     let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if let Some(args) =
-        lamp_tasks::skill_start::launcher_args(lamp_tasks::skill_start::exe_is_launcher(), &argv)
+        pai_tasks::skill_start::launcher_args(pai_tasks::skill_start::exe_is_launcher(), &argv)
     {
-        let (status, why) = lamp_tasks::skill_start::launcher_main(&args);
+        let (status, why) = pai_tasks::skill_start::launcher_main(&args);
         eprintln!("skill-start: {why}");
         std::process::exit(status);
     }
@@ -275,8 +275,8 @@ fn main() {
     // lamp's skill tools. A short client, one JSON line out, no service.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("skill") {
-        let (line, status) = lamp_tasks::skill_call::run(
-            std::path::Path::new(lamp_tasks::skill_call::TOOLS_DIR),
+        let (line, status) = pai_tasks::skill_call::run(
+            std::path::Path::new(pai_tasks::skill_call::TOOLS_DIR),
             &args[1..],
         );
         println!("{line}");
@@ -284,8 +284,8 @@ fn main() {
     }
     // `lamp-tasks make-try-fence` (#8157): a made skill's tried run,
     // started by lamp-tasks itself; the grant on stdin, then the fence.
-    if args.first().map(String::as_str) == Some(lamp_tasks::make_try::FENCE_ARG) {
-        let (status, why) = lamp_tasks::make_try::fence_main();
+    if args.first().map(String::as_str) == Some(pai_tasks::make_try::FENCE_ARG) {
+        let (status, why) = pai_tasks::make_try::fence_main();
         eprintln!("lamp-tasks make-try-fence: {why}");
         std::process::exit(status);
     }
@@ -293,15 +293,15 @@ fn main() {
     // namespace, started by its namespace script before Hermes; the run's
     // model calls on 127.0.0.1:7741 piped to lamp-tasks' bridge socket.
     if args.first().map(String::as_str) == Some("net-relay") {
-        if let Err(error) = lamp_tasks::net_bridge::relay_main(&args[1..]) {
+        if let Err(error) = pai_tasks::net_bridge::relay_main(&args[1..]) {
             eprintln!("lamp-tasks net-relay: {error}");
             std::process::exit(1);
         }
         std::process::exit(0);
     }
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     if let Err(error) = run() {
         // An error is also a shutdown path. A full stderr pipe or blocked
         // logging filesystem must not keep the service alive after it has
@@ -330,7 +330,7 @@ fn main() {
             let _ = received.recv_timeout(deadline.saturating_duration_since(Instant::now()));
         }
         // `exit` runs no destructor, so the guard would not pass the line on.
-        lamp_ipc::log_relay::finish(deadline.saturating_duration_since(Instant::now()));
+        pai_ipc::log_relay::finish(deadline.saturating_duration_since(Instant::now()));
         std::process::exit(1);
     }
 }

@@ -27,7 +27,7 @@ pub const BEFORE_WHEN: &str = ", without dates or times.";
 /// [`super::cache::changing`] says ("a Monday in October").
 pub const NOW: u64 = 1_792_980_000_000;
 /// Ho Chi Minh City's offset, in minutes.
-const ZONE: lamp_local_time::LocalTime = lamp_local_time::LocalTime::Offset(420);
+const ZONE: pai_local_time::LocalTime = pai_local_time::LocalTime::Offset(420);
 const DAY: u64 = 86_400_000;
 
 /// Which words a request is told.
@@ -151,7 +151,7 @@ const CHAT: &[(&str, &str)] = &[
 ];
 
 /// The functions as `arm` declares them: `before` with recall's old words.
-pub fn declared(mut tools: Vec<lamp_gemini::Tool>, arm: Arm) -> Vec<lamp_gemini::Tool> {
+pub fn declared(mut tools: Vec<pai_gemini::Tool>, arm: Arm) -> Vec<pai_gemini::Tool> {
     if arm == Arm::Before {
         for tool in tools.iter_mut().filter(|tool| tool.name == RECALL) {
             tool.description = tool.description.replace(RECALL_WHEN, BEFORE_WHEN);
@@ -407,7 +407,7 @@ mod tests {
         assert!(text(&asked[7]).contains("Saturday 24 October"));
         assert!(!text(&tea.messages("C", Arm::Before)[7]).contains("Saturday"));
         let tools = super::super::cache::functions();
-        let recall = |tools: Vec<lamp_gemini::Tool>| {
+        let recall = |tools: Vec<pai_gemini::Tool>| {
             tools
                 .into_iter()
                 .find(|tool| tool.name == RECALL)

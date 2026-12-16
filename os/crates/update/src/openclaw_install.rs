@@ -451,7 +451,7 @@ const RUNS_EDITS: [(&str, &str); 6] = [
         " P=/var/lib/lampOS/skills-dev S=/tmp/.lampos-ns\n",
         // Q= on a line of its own after the folders' line, so that line
         // stays byte for byte the one lamp-tasks reads as the namespace
-        // showing lamp-control's socket (`lamp_tasks::skill_task::
+        // showing lamp-control's socket (`pai_tasks::skill_task::
         // AGENT_NS_TASKS_LINE`; c0a4's #7133 dry run, 15 Nov).
         " P=/var/lib/lampOS/skills-dev S=/tmp/.lampos-ns\nQ=/run/lampos-skill-start\n",
     ),
@@ -559,13 +559,13 @@ pub fn wrapper_text() -> String {
 /// The line after `#!/bin/sh` of OpenClaw's wrapper with the one run path
 /// on ([`Shown::one_path`], #6685 step 4): the same for every gateway
 /// agent, naming none, what lamp-tasks looks for
-/// (`lamp_tasks::gateway::GATEWAY_MARK`) before a skill's run goes to
+/// (`pai_tasks::gateway::GATEWAY_MARK`) before a skill's run goes to
 /// the lamp's default agent as one turn on its warm gateway.
 pub const GATEWAY_MARK: &str = "# lampOS: a gateway agent: a skill's run is one turn on its warm gateway (#6685). Written by lamp-update.\n";
 
 /// OpenClaw's data as a gateway agent, after [`GATEWAY_MARK`]: shell
 /// comments, each `#@<key> <value>`, which lamp-tasks reads
-/// (`lamp_tasks::gateway::GatewayAgent`) and no shell runs. A skill's run
+/// (`pai_tasks::gateway::GatewayAgent`) and no shell runs. A skill's run
 /// on OpenClaw is a Harness `new` OpenClaw turn (agent `main`), which
 /// execs [`SKILL_START`] by absolute path, the one file agent `main`'s
 /// exec allow-list names ([`exec_allowlist`]).
@@ -909,17 +909,17 @@ const MOST_VERSION_FILE_BYTES: u64 = 1 << 20;
 
 /// The small file `path` below root's `/var/lib`, read through each folder's
 /// handle from there, never through a link and never waited on, a regular
-/// file at most `most` bytes ([`lamp_bus::files::read_regular_at`]); `None`
+/// file at most `most` bytes ([`pai_bus::files::read_regular_at`]); `None`
 /// for anything else.
 pub(crate) fn read_below_var_lib(root: &Path, path: &Path, most: u64) -> Option<Vec<u8>> {
     let lib = on(root, "/var/lib");
     let mut parts: Vec<&std::ffi::OsStr> = path.strip_prefix(&lib).ok()?.iter().collect();
     let name = parts.pop()?;
-    let mut dir = lamp_bus::files::dir(&lib).ok()?;
+    let mut dir = pai_bus::files::dir(&lib).ok()?;
     for part in parts {
-        dir = lamp_bus::files::dir_at(&dir, part).ok()?;
+        dir = pai_bus::files::dir_at(&dir, part).ok()?;
     }
-    lamp_bus::files::read_regular_at(&dir, name, most)
+    pai_bus::files::read_regular_at(&dir, name, most)
         .ok()
         .flatten()
 }
@@ -2167,7 +2167,7 @@ fn steps(
     // verdict: nothing is taken out and the record goes back, so the next
     // round tries again. Only OpenClaw's own refusal fails the install.
     match gateway_config(root, run, say) {
-        Err(why) if why.contains(lamp_checked_replace::DID_NOT_FINISH) => {
+        Err(why) if why.contains(pai_checked_replace::DID_NOT_FINISH) => {
             say(&format!("OpenClaw is not installed now: {why}"));
             return unchecked;
         }
@@ -2462,7 +2462,7 @@ pub const CONFIG_NOT_READY: &str = "Config unavailable";
 /// namespace does not show Node yet (c0a4, 21:22:21: `/usr/bin/env:
 /// 'node': No such file or directory`), before [`CONFIG_NOT_READY`]: one
 /// constant with the checked replace's retry, so the two never drift.
-pub use lamp_checked_replace::NODE_NOT_READY;
+pub use pai_checked_replace::NODE_NOT_READY;
 
 /// Whether an allow-list add was refused only because the gateway just
 /// (re)started is not ready yet ([`NODE_NOT_READY`], [`CONFIG_NOT_READY`]).
@@ -2482,12 +2482,12 @@ pub const ADD_AGAIN: Duration = if cfg!(test) {
 };
 
 /// [`gateway_block`]'s waits for a gateway not there to check the block:
-/// `lamp_checked_replace::GATEWAY_WAITS`, a millisecond each in tests, as
+/// `pai_checked_replace::GATEWAY_WAITS`, a millisecond each in tests, as
 /// [`ADD_AGAIN`] is.
 const GATEWAY_WAITS: [Duration; 8] = if cfg!(test) {
     [Duration::from_millis(1); 8]
 } else {
-    lamp_checked_replace::GATEWAY_WAITS
+    pai_checked_replace::GATEWAY_WAITS
 };
 
 /// `systemctl reset-failed` of the gateway's unit through `run`. A unit
@@ -2985,7 +2985,7 @@ pub fn runs_long_step(argv: &[String]) -> bool {
 /// (`lamp_checked_replace`, lamp-tasks' checked replace): refused, the
 /// config stays byte for byte, nothing is left beside it, and the install
 /// fails (`config`) with OpenClaw's words. A check that did not finish (a
-/// signal, its bound: `lamp_checked_replace::check_did_not_finish`,
+/// signal, its bound: `pai_checked_replace::check_did_not_finish`,
 /// #8225) is no refusal: the config stays too, and the error says
 /// [`NOT_CHECKED`].
 fn gateway_config(
@@ -3006,7 +3006,7 @@ fn gateway_config(
                 .map_err(|_| "no random bytes for the gateway's token".to_owned())?;
             let token = crate::manifest::hex(&bytes);
             let folder = openclaw_dir(root).map_err(|error| format!("{GATEWAY_TOKEN}: {error}"))?;
-            lamp_checked_replace::replace_checked_in(
+            pai_checked_replace::replace_checked_in(
                 folder.as_fd(),
                 &on(root, OPENCLAW_DIR),
                 named(GATEWAY_TOKEN),
@@ -3024,7 +3024,7 @@ fn gateway_config(
     // #7872: held from the read to the rename, as every writer of the config does, so lamp-tasks' merge
     // and this block never drop each other's.
     let state = state_dir(root).map_err(|error| format!("{STATE}: {error}"))?;
-    lamp_checked_replace::lock(state.as_fd(), lamp_checked_replace::LOCK_WITHIN)
+    pai_checked_replace::lock(state.as_fd(), pai_checked_replace::LOCK_WITHIN)
         .map_err(|error| format!("{STATE}: {error}"))?;
     let mut config = match read_owned(&state, named(CONFIG), MOST_CONFIG_BYTES) {
         Ok(None) => serde_json::Map::new(),
@@ -3073,18 +3073,18 @@ fn gateway_config(
         run(&validate_argv(uid, gid, &file, joined))
             .map(drop)
             .map_err(|why| {
-                let said = lamp_checked_replace::redact(&why);
-                if lamp_checked_replace::check_did_not_finish(&why) {
+                let said = pai_checked_replace::redact(&why);
+                if pai_checked_replace::check_did_not_finish(&why) {
                     format!(
                         "{} ({said}): {NOT_CHECKED}",
-                        lamp_checked_replace::DID_NOT_FINISH
+                        pai_checked_replace::DID_NOT_FINISH
                     )
                 } else {
                     format!("OpenClaw's own config check refused it: {said}")
                 }
             })
     };
-    lamp_checked_replace::replace_checked_in(
+    pai_checked_replace::replace_checked_in(
         state.as_fd(),
         &on(root, STATE),
         named(CONFIG),
@@ -3268,7 +3268,7 @@ fn gateway_block_due(root: &Path) -> bool {
 ///
 /// Its check joins a running gateway ([`validate_argv`]), and one just
 /// (re)started may not be there to join yet: only that refusal
-/// (`lamp_checked_replace::gateway_not_there`) is tried again, after each
+/// (`pai_checked_replace::gateway_not_there`) is tried again, after each
 /// of [`GATEWAY_WAITS`] (lamp-tasks' schedule, #7268), each said in one
 /// line; past the last, it is refused as any refusal is.
 fn gateway_block(
@@ -3280,7 +3280,7 @@ fn gateway_block(
     let mut waits = GATEWAY_WAITS.iter();
     let written = loop {
         match gateway_config(root, run, say) {
-            Err(why) if lamp_checked_replace::gateway_not_there(&why) => {
+            Err(why) if pai_checked_replace::gateway_not_there(&why) => {
                 let Some(wait) = waits.next() else {
                     break Err(why);
                 };

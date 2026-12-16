@@ -28,7 +28,7 @@ App Only, who built it, is off. The vision builder owns the service (#9348, `cra
   minutes with no ask (`--idle-s`). A load is about the model's size read
   from the disk and checked again.
 - **It eases off with the board's heat.** It reads `board/heat`
-  (`lamp_msgs::BoardHeat`, health.md): one client may ask 15 times a second
+  (`pai_msgs::BoardHeat`, health.md): one client may ask 15 times a second
   at `ok`, 5 at `warm` and once at `hot` (`rate`, with `retry_ms`), and all
   clients together 20, 6 and 2 times (`busy`). At about 20 ms a run the NPU
   stays more than half free, which is the eyes' share when they move here.
@@ -190,7 +190,7 @@ converted at its 256x256 input.
   its landmarks (`training/npu-yunet/README.md`, "The face mesh"). Checked at
   each load as YuNet's is, loaded at start beside it, and kept.
 - **Its input:** one u8 tensor `[1, 256, 256, 3]`, the crop as
-  `lamp_eyes::mesh::crop` cuts it (the face turned level, its box widened by
+  `pai_eyes::mesh::crop` cuts it (the face turned level, its box widened by
   a quarter, red, green and blue interleaved), each value times 255 and
   rounded; a pre-process node inside the `.nb` divides by 255 and makes the
   planes. A model of any other input is refused at its load.
@@ -304,7 +304,7 @@ settings, and nobody re-enrols when the NPU print ships.
 `lamp-npu print-check --model PATH --crops DIR --out DIR [--library PATH]
 [--device PATH]` runs aligned faces kept as files (each `<name>.f32`, 37,632
 little-endian f32 values, as the eyes send them) through `print`'s own path
-(`lamp_npu::print_check`): the pinned model's check and load, the values
+(`pai_npu::print_check`): the pinned model's check and load, the values
 checked and made half floats, the NPU's run and the answer's tensor read
 back through its quantisation. All of it but the socket, with no heat
 budget. It writes each print as `<name>.print` (128 f32), the times to
@@ -601,10 +601,10 @@ In order, and nothing is written before the last step
 
 1. The base is https on the pinned Store host (`--models-url` on
    `--models-host` exactly: no other host, no user, no port of its own);
-   `lamp_update::fetch`'s client follows redirects only to https.
+   `pai_update::fetch`'s client follows redirects only to https.
 2. The manifest (at most 4 KiB) and its signature are fetched into memory.
    The signature is checked before the manifest is read, with the Store's
-   keys as the image ships them (`lamp_skills::package::store_keys`: the
+   keys as the image ships them (`pai_skills::package::store_keys`: the
    build's `store-key.pub` in the skills folder, else the factory's), the
    same check and format as an app's `lamp-skill.sig`, never a key the
    manifest names.

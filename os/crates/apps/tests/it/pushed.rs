@@ -2,14 +2,14 @@
 //! from your own computer"): asked by lamp-control alone, with no owner's yes,
 //! marked with the computer, replaced by the same computer's push, never by
 //! the Store, and removed by that computer.
-use lamp_apps::ask::{Parts, answer, answer_door};
-use lamp_apps::install::{OTHER_COMPUTERS, PUSHED_HERE, STORE_HAS_IT, installed_record};
-use lamp_apps::layout::Layout;
-use lamp_apps::manage::NOT_PUSHED_BY;
-use lamp_apps::package::{AppPackage, AppSpec, sha256_hex};
-use lamp_apps::peer::{CLOUD, CONTROL, VOICE, door_ok, is_an_asker, is_the_door};
-use lamp_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
-use lamp_apps::yes::{Op, YesKey};
+use pai_apps::ask::{Parts, answer, answer_door};
+use pai_apps::install::{OTHER_COMPUTERS, PUSHED_HERE, STORE_HAS_IT, installed_record};
+use pai_apps::layout::Layout;
+use pai_apps::manage::NOT_PUSHED_BY;
+use pai_apps::package::{AppPackage, AppSpec, sha256_hex};
+use pai_apps::peer::{CLOUD, CONTROL, VOICE, door_ok, is_an_asker, is_the_door};
+use pai_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
+use pai_apps::yes::{Op, YesKey};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::os::unix::fs::MetadataExt;
@@ -222,7 +222,7 @@ fn a_revoked_computers_pushed_apps_stop_and_stay_stopped_and_no_other_app_is_tou
     assert_eq!(listed["ok"]["apps"][0]["stopped"], true, "{listed}");
     // The boot's start-all leaves it stopped and starts the others.
     r.fx.calls.clear();
-    let (started, errors) = lamp_apps::manage::start_all(&r.layout, &mut r.fx);
+    let (started, errors) = pai_apps::manage::start_all(&r.layout, &mut r.fx);
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(started, ["desk-timer", "english"]);
     assert!(
@@ -438,6 +438,6 @@ fn the_door_and_the_owners_verbs_are_never_crossed_and_off_refuses_all() {
             &json!({"list_pushed_by": "c_1"}).to_string(),
             &mut parts
         ),
-        json!({"refused": lamp_apps::ask::OFF})
+        json!({"refused": pai_apps::ask::OFF})
     );
 }

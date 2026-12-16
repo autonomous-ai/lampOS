@@ -10,7 +10,7 @@
 //! turns nobody asked for, reads that file at most once a second. Off
 //! unless `LAMP_VOICE_DAY_SHED=on`: then the header is not even read.
 //!
-//! The same rule as lamp-cloud's forwarder (`lamp_skills::relay_share`):
+//! The same rule as lamp-cloud's forwarder (`pai_skills::relay_share`):
 //! only a value from 0 to 1 is kept; a 2xx answer without the header says
 //! the lamp has no day limit; a refusal without it changes nothing; the
 //! reading is for one UTC day, the relay's.

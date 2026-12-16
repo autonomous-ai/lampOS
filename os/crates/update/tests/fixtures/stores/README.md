@@ -24,7 +24,7 @@ To write a new pair, choose an empty temporary folder and run:
 
 ```sh
 LAMP_UPDATE_RECORDS_FIXTURE=/tmp/update-records-fixture \
-  cargo test -p lamp-update --lib records::tests::write_records_fixtures \
+  cargo test -p pai-update --lib records::tests::write_records_fixtures \
   -- --ignored --exact
 ```
 

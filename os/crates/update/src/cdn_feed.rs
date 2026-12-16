@@ -25,7 +25,7 @@ use crate::{
     manifest,
     round::{Config, OWN_UNIT, Outcome},
 };
-use lamp_msgs::harness_hold::feed;
+use pai_msgs::harness_hold::feed;
 use std::{fs, path::Path};
 
 /// The switch: `on` exactly in lamp-update's environment, or, not set
@@ -36,7 +36,7 @@ pub const SWITCH: &str = "LAMP_UPDATE_CDN_FEED";
 pub const GITHUB_STABLE: &str =
     "https://github.com/autonomous-ai/lampOS/releases/download/lampos-stable/";
 /// The product's feed, `deploy/product/lamp-update.service`'s.
-pub const CDN: &str = lamp_msgs::harness_hold::STABLE_FEED;
+pub const CDN: &str = pai_msgs::harness_hold::STABLE_FEED;
 /// The drop-in written beside lamp-update's unit. Removing it and
 /// `systemctl daemon-reload` puts the GitHub feed back.
 pub const DROP_IN: &str = "zz-cdn-feed.conf";
@@ -291,7 +291,7 @@ mod tests {
     use ring::{rand::SystemRandom, signature::Ed25519KeyPair, signature::KeyPair};
     use std::collections::HashMap;
 
-    const CANARY: &str = lamp_msgs::harness_hold::CANARY_FEED;
+    const CANARY: &str = pai_msgs::harness_hold::CANARY_FEED;
 
     #[derive(Default)]
     struct Feeds(HashMap<String, Vec<u8>>);

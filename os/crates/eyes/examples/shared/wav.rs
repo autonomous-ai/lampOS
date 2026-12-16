@@ -4,7 +4,7 @@
 //! from the file only and kept in memory.
 use std::{cell::RefCell, rc::Rc};
 
-use lamp_eyes::own_speech::{Probability, Spans, Vad};
+use pai_eyes::own_speech::{Probability, Spans, Vad};
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 

@@ -1,14 +1,14 @@
 //! The model and voices, fetched once and kept (#8754): every file in
-//! [`lamp_msgs::phonon::MODEL_FILES`] and [`lamp_msgs::phonon::VOICES`],
+//! [`pai_msgs::phonon::MODEL_FILES`] and [`pai_msgs::phonon::VOICES`],
 //! from their pinned Hugging Face commits over https. A file is written as
 //! `<name>.part` and renamed into place only when its size and SHA-256
 //! match its pin; one that does not is removed and the fetch fails, so a
 //! half or wrong file is never loaded. A kept file is checked again at
 //! every start.
-use lamp_msgs::phonon::{
+use pai_msgs::phonon::{
     MODEL_BASE, MODEL_FILES, MODEL_FOLDER, Pinned, VOICE_SIZE, VOICES, VOICES_BASE,
 };
-use lamp_update::fetch::Channel;
+use pai_update::fetch::Channel;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -149,7 +149,7 @@ impl Write for Hashing<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_update::fetch::Fetch;
+    use pai_update::fetch::Fetch;
     use std::collections::HashMap;
 
     /// A channel that serves `files` by URL and counts what it was asked.

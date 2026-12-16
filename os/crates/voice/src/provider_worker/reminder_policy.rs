@@ -1,7 +1,7 @@
 //! Reminder-only authority. This never grants ordinary input or output permits.
 use super::ReminderDeferral;
 use crate::skill_words::{ReminderWords, fill};
-use lamp_gemini::{Event, Lineage, Notice};
+use pai_gemini::{Event, Lineage, Notice};
 
 #[derive(Clone, Copy)]
 pub(super) struct Deferred {
@@ -106,7 +106,7 @@ pub(super) fn checked_note(
         note
     };
     // The consumer joins only what fits ([`crate::reminders::JOINED_TEXT_BYTES`]).
-    if (again || !also.is_empty()) && note.len() > lamp_gemini::wire::MAX_NOTE_BYTES {
+    if (again || !also.is_empty()) && note.len() > pai_gemini::wire::MAX_NOTE_BYTES {
         return Err(ReminderDeferral::Invalid);
     }
     Ok(note)
@@ -240,7 +240,7 @@ mod tests {
         let also = vec![quote.clone(); crate::reminders::MAX_JOINED];
         let most = super::joined_note(&words(), &quote, &also);
         assert!(
-            most.len() <= lamp_gemini::wire::MAX_NOTE_BYTES,
+            most.len() <= pai_gemini::wire::MAX_NOTE_BYTES,
             "{}",
             most.len()
         );
@@ -250,7 +250,7 @@ mod tests {
             &["t".to_owned()],
         );
         assert!(
-            one.len() <= lamp_gemini::wire::MAX_NOTE_BYTES,
+            one.len() <= pai_gemini::wire::MAX_NOTE_BYTES,
             "{}",
             one.len()
         );
@@ -452,8 +452,8 @@ mod tests {
     /// (reviewer-two's P2 on #2890).
     #[test]
     fn words_the_check_passes_fit_the_longest_reminder() {
-        let most = lamp_gemini::wire::MAX_NOTE_BYTES;
-        let text = "t".repeat(lamp_schedule::engine::MAX_TEXT_BYTES);
+        let most = pai_gemini::wire::MAX_NOTE_BYTES;
+        let text = "t".repeat(pai_schedule::engine::MAX_TEXT_BYTES);
         let quoted = ReminderWords {
             minutes: "about \"{count}\" minutes".into(),
             days: "about {count} whole days".into(),

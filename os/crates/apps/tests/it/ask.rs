@@ -1,13 +1,13 @@
-use lamp_apps::ask::{OFF, Parts, Request, answer, build_sequence, parse};
-use lamp_apps::client::AdminYes;
-use lamp_apps::layout::Layout;
-use lamp_apps::lock::Running;
-use lamp_apps::package::{AppPackage, AppSpec, sha256_hex};
-use lamp_apps::peer::{CLOUD, VOICE, is_an_asker};
-use lamp_apps::peer::{peer_of, set_read_timeout, start_of_stat, there_first};
-use lamp_apps::real::{NoReader, SkillsFolder, uid_in};
-use lamp_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
-use lamp_apps::yes::{Op, Yes, YesKey};
+use pai_apps::ask::{OFF, Parts, Request, answer, build_sequence, parse};
+use pai_apps::client::AdminYes;
+use pai_apps::layout::Layout;
+use pai_apps::lock::Running;
+use pai_apps::package::{AppPackage, AppSpec, sha256_hex};
+use pai_apps::peer::{CLOUD, VOICE, is_an_asker};
+use pai_apps::peer::{peer_of, set_read_timeout, start_of_stat, there_first};
+use pai_apps::real::{NoReader, SkillsFolder, uid_in};
+use pai_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
+use pai_apps::yes::{Op, Yes, YesKey};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
@@ -286,8 +286,8 @@ fn a_sweep_runs_only_with_no_instance_alive() {
 
 #[test]
 fn the_real_companions_place_nothing_and_say_so() {
-    use lamp_apps::package::SkillFolder;
-    use lamp_apps::remove::Companions;
+    use pai_apps::package::SkillFolder;
+    use pai_apps::remove::Companions;
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("weather")).unwrap();
     let mut skills = SkillsFolder {

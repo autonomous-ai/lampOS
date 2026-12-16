@@ -301,7 +301,7 @@ mod tests {
     }
 
     fn offer(id: u64, text: &str, timer: bool) -> crate::reminders::Offer {
-        use lamp_schedule::delivery::{Correlation, DeliveryKey, PreparedToken};
+        use pai_schedule::delivery::{Correlation, DeliveryKey, PreparedToken};
         let token = |id| PreparedToken {
             key: DeliveryKey {
                 store_id: "0123456789abcdef0123456789abcdef".into(),

@@ -3,7 +3,7 @@
 //! their id beside it, in the `speakers` side table, and that person's
 //! "forget everything" (`forget_said`) removes the room's lines they said
 //! and nothing else. The id is never in anything the memory answers.
-use lamp_memory::{
+use pai_memory::{
     Options, Person,
     days::{DATABASE, Days},
     days_protocol,

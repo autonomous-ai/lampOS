@@ -1,9 +1,9 @@
 //! Deterministic retention/ownership tests, not acoustic or classifier evidence.
-use lamp_turn_owner::{
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, BoundaryGuard, CaptureState, Controller, MonoTime,
     OutputKind, OutputPermit, Permission, PlaybackToken, TurnOwner,
 };
-use lamp_voice::{
+use pai_voice::{
     activity::{Activity, ObservedAudio},
     admission::{
         AcceptanceBasis, Accepted, Candidate, CaptureLineage, Context, Decision, Evidence,

@@ -19,7 +19,7 @@
 //!
 //! Nothing here reads a device or keeps a clock: the coordinator gives it
 //! the blocks and when each was read.
-use lamp_audio::evidence::{EchoEvidence, Level, QUIET_BLOCKS_CEILING};
+use pai_audio::evidence::{EchoEvidence, Level, QUIET_BLOCKS_CEILING};
 
 /// A turn ends when the speaker has been given nothing for this many blocks.
 pub const TURN_ENDS_QUIET_BLOCKS: u8 = QUIET_BLOCKS_CEILING;

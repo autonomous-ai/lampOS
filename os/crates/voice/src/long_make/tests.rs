@@ -22,7 +22,7 @@ fn folder(name: &str) -> Folder {
 fn off_unless_set_on() {
     assert!(!on());
     assert_eq!(RUN_ON_AFTER, Duration::from_secs(60));
-    assert_eq!(MAKE_WITHIN, lamp_tasks::skill_make::RUN_ON_MOST_WITHIN);
+    assert_eq!(MAKE_WITHIN, pai_tasks::skill_make::RUN_ON_MOST_WITHIN);
     assert!(WRITE_WITHIN < MAKE_WITHIN);
     assert_eq!(
         RUN_ON_LINE,

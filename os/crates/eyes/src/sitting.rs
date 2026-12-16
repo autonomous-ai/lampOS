@@ -21,7 +21,7 @@
 //! count as a gap in the sitting, as a look away of as long does, and never
 //! more than that gap.
 use crate::activity::Look;
-use lamp_msgs::{Activity, RoomActivity};
+use pai_msgs::{Activity, RoomActivity};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -178,7 +178,7 @@ impl Keeper {
 pub fn at_start(now_us: u64) -> (Option<Keeper>, Option<Sitting>) {
     let file = PathBuf::from(PATH);
     let folder_there = file.parent().is_some_and(Path::is_dir);
-    let Some(boot) = lamp_bus::kernel_boot_id().filter(|_| folder_there) else {
+    let Some(boot) = pai_bus::kernel_boot_id().filter(|_| folder_there) else {
         eprintln!("lamp-eyes: a sitting is not kept across a restart: no {PATH} folder or boot id");
         return (None, None);
     };

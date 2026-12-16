@@ -117,7 +117,7 @@ static LOOKS: Mutex<Looks> = Mutex::new(Looks {
 /// are other processes, so what the gate reads is taken from the bus and the
 /// eyes' known file here, in the process that publishes `voice/line`. It
 /// reads on a thread of its own; [`owner_alone_now`] only reads what it kept.
-pub fn keep(bus: lamp_bus::Bus) {
+pub fn keep(bus: pai_bus::Bus) {
     static STARTED: Once = Once::new();
     STARTED.call_once(|| {
         let known = std::env::var_os(crate::known_faces::ENVIRONMENT)
@@ -130,7 +130,7 @@ pub fn keep(bus: lamp_bus::Bus) {
 
 /// [`keep`] with the known file, the owners' read and the pace given.
 fn keep_reading(
-    bus: lamp_bus::Bus,
+    bus: pai_bus::Bus,
     known: Option<PathBuf>,
     read_owners: fn() -> Vec<String>,
     every: Duration,
@@ -144,7 +144,7 @@ fn keep_reading(
 }
 
 fn read_once(
-    bus: &lamp_bus::Bus,
+    bus: &pai_bus::Bus,
     known: Option<&std::path::Path>,
     read_owners: fn() -> Vec<String>,
 ) {
@@ -157,7 +157,7 @@ fn read_once(
         .and_then(crate::known_faces::FaceObservation::read)
         .map(|face| face.name().to_owned());
     let faces_message = bus
-        .latest(lamp_msgs::Faces::TOPIC)
+        .latest(pai_msgs::Faces::TOPIC)
         .ok()
         .flatten()
         .filter(|message| !message.expired);
@@ -166,7 +166,7 @@ fn read_once(
         return note_rest(bus, person, read_owners, now);
     };
     let look = (message.header.boot.clone(), message.header.seq);
-    if let Ok(faces) = message.parse::<lamp_msgs::Faces>() {
+    if let Ok(faces) = message.parse::<pai_msgs::Faces>() {
         let mut looks = LOOKS.lock().unwrap_or_else(|p| p.into_inner());
         let every = crate::known_faces::count_at_desk(&faces, false);
         looks.newest = Some((now, every));
@@ -177,7 +177,7 @@ fn read_once(
                 && faces.faces[0]
                     .speaking
                     .as_ref()
-                    .is_some_and(|speaking| speaking.state == lamp_msgs::SpeakingState::Yes)
+                    .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
             {
                 looks.spoke_alone = Some((now, person.clone()));
             }
@@ -193,7 +193,7 @@ fn read_once(
 }
 
 fn note_rest(
-    bus: &lamp_bus::Bus,
+    bus: &pai_bus::Bus,
     person: Option<String>,
     read_owners: fn() -> Vec<String>,
     now: Instant,
@@ -359,7 +359,7 @@ mod tests {
     }
 
     /// A face whose mouth moves as a speaking one does.
-    fn face(id: &str) -> lamp_msgs::Face {
+    fn face(id: &str) -> pai_msgs::Face {
         serde_json::from_value(serde_json::json!({
             "id": id, "xmin": 0.1, "ymin": 0.1, "xmax": 0.3, "ymax": 0.4, "confidence": 0.9,
             "speaking": {"state": "yes", "score": 0.1}
@@ -368,7 +368,7 @@ mod tests {
     }
 
     /// A face whose mouth is still.
-    fn still_face(id: &str) -> lamp_msgs::Face {
+    fn still_face(id: &str) -> pai_msgs::Face {
         serde_json::from_value(serde_json::json!({
             "id": id, "xmin": 0.1, "ymin": 0.1, "xmax": 0.3, "ymax": 0.4, "confidence": 0.9,
             "speaking": {"state": "no", "score": 0.0}
@@ -389,32 +389,32 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lvb-said-scope-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut faces = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "test",
             )
             .unwrap();
         let mut room = bus
             .publisher_declared(
-                lamp_msgs::RoomState::TOPIC,
-                &lamp_msgs::RoomState::declaration(),
+                pai_msgs::RoomState::TOPIC,
+                &pai_msgs::RoomState::declaration(),
                 "test",
             )
             .unwrap();
         let known = root.join("known");
         std::fs::write(&known, format!("{OWNER}\n")).unwrap();
-        let quiet = lamp_msgs::RoomState {
-            state: lamp_msgs::Room::Quiet,
+        let quiet = pai_msgs::RoomState {
+            state: pai_msgs::Room::Quiet,
             another_voice: Some(false),
         };
         room.publish_json(1, &quiet).unwrap();
         faces
             .publish_json(
                 2,
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: vec![face("f1")],
                 },
             )
@@ -427,7 +427,7 @@ mod tests {
         // A look with no face (camera closed, privacy on, the owner gone)
         // takes it at once, though the known file is still there.
         faces
-            .publish_json(3, &lamp_msgs::Faces { faces: vec![] })
+            .publish_json(3, &pai_msgs::Faces { faces: vec![] })
             .unwrap();
         read_once(&bus, Some(&known), owner_ids);
         assert!(!owner_alone_now(Some(began)), "the newest look has nobody");
@@ -435,7 +435,7 @@ mod tests {
         faces
             .publish_json(
                 4,
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: vec![face("f1")],
                 },
             )
@@ -443,7 +443,7 @@ mod tests {
         faces
             .publish_json(
                 5,
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: vec![face("f1"), face("f2")],
                 },
             )
@@ -463,18 +463,18 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lvb-said-room-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut faces = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "test",
             )
             .unwrap();
         let mut room = bus
             .publisher_declared(
-                lamp_msgs::RoomState::TOPIC,
-                &lamp_msgs::RoomState::declaration(),
+                pai_msgs::RoomState::TOPIC,
+                &pai_msgs::RoomState::declaration(),
                 "test",
             )
             .unwrap();
@@ -482,8 +482,8 @@ mod tests {
         std::fs::write(&known, format!("{OWNER}\n")).unwrap();
         room.publish_json(
             1,
-            &lamp_msgs::RoomState {
-                state: lamp_msgs::Room::Quiet,
+            &pai_msgs::RoomState {
+                state: pai_msgs::Room::Quiet,
                 another_voice: Some(false),
             },
         )
@@ -491,7 +491,7 @@ mod tests {
         faces
             .publish_json(
                 2,
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: vec![face("f1")],
                 },
             )
@@ -505,7 +505,7 @@ mod tests {
         faces
             .publish_json(
                 3,
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: vec![face("f1")],
                 },
             )
@@ -530,18 +530,18 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lvb-said-voice-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut faces = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "test",
             )
             .unwrap();
         let mut room = bus
             .publisher_declared(
-                lamp_msgs::RoomState::TOPIC,
-                &lamp_msgs::RoomState::declaration(),
+                pai_msgs::RoomState::TOPIC,
+                &pai_msgs::RoomState::declaration(),
                 "test",
             )
             .unwrap();
@@ -550,8 +550,8 @@ mod tests {
         let mut said = |at: u64, another_voice: Option<bool>| {
             room.publish_json(
                 at,
-                &lamp_msgs::RoomState {
-                    state: lamp_msgs::Room::Quiet,
+                &pai_msgs::RoomState {
+                    state: pai_msgs::Room::Quiet,
                     another_voice,
                 },
             )
@@ -559,7 +559,7 @@ mod tests {
             faces
                 .publish_json(
                     at,
-                    &lamp_msgs::Faces {
+                    &pai_msgs::Faces {
                         faces: vec![face("f1")],
                     },
                 )
@@ -585,18 +585,18 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lvb-said-still-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut faces = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "test",
             )
             .unwrap();
         let mut room = bus
             .publisher_declared(
-                lamp_msgs::RoomState::TOPIC,
-                &lamp_msgs::RoomState::declaration(),
+                pai_msgs::RoomState::TOPIC,
+                &pai_msgs::RoomState::declaration(),
                 "test",
             )
             .unwrap();
@@ -604,8 +604,8 @@ mod tests {
         std::fs::write(&known, format!("{OWNER}\n")).unwrap();
         room.publish_json(
             1,
-            &lamp_msgs::RoomState {
-                state: lamp_msgs::Room::Quiet,
+            &pai_msgs::RoomState {
+                state: pai_msgs::Room::Quiet,
                 another_voice: Some(false),
             },
         )
@@ -615,7 +615,7 @@ mod tests {
         faces
             .publish_json(
                 2,
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: vec![still_face("f1")],
                 },
             )
@@ -629,7 +629,7 @@ mod tests {
         faces
             .publish_json(
                 3,
-                &lamp_msgs::Faces {
+                &pai_msgs::Faces {
                     faces: vec![face("f1")],
                 },
             )
@@ -656,28 +656,28 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lvb-said-bound-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut faces = bus
             .publisher_declared(
-                lamp_msgs::Faces::TOPIC,
-                &lamp_msgs::Faces::declaration(),
+                pai_msgs::Faces::TOPIC,
+                &pai_msgs::Faces::declaration(),
                 "test",
             )
             .unwrap();
         let mut room = bus
             .publisher_declared(
-                lamp_msgs::RoomState::TOPIC,
-                &lamp_msgs::RoomState::declaration(),
+                pai_msgs::RoomState::TOPIC,
+                &pai_msgs::RoomState::declaration(),
                 "test",
             )
             .unwrap();
         let known = root.join("known");
         let began = Instant::now();
-        let mut look = |at: u64, who: Option<&str>, speaking: lamp_msgs::Face| {
+        let mut look = |at: u64, who: Option<&str>, speaking: pai_msgs::Face| {
             room.publish_json(
                 at,
-                &lamp_msgs::RoomState {
-                    state: lamp_msgs::Room::Quiet,
+                &pai_msgs::RoomState {
+                    state: pai_msgs::Room::Quiet,
                     another_voice: Some(false),
                 },
             )
@@ -691,7 +691,7 @@ mod tests {
             faces
                 .publish_json(
                     at,
-                    &lamp_msgs::Faces {
+                    &pai_msgs::Faces {
                         faces: vec![speaking],
                     },
                 )

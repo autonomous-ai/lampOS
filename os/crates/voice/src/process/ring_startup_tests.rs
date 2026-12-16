@@ -555,7 +555,7 @@ fn the_ring_is_started_with_the_unplug_switch_and_only_when_it_is_on() {
                 Ok(())
             },
             |name| match name {
-                lamp_body::unplug::ENVIRONMENT => value.map(Into::into),
+                pai_body::unplug::ENVIRONMENT => value.map(Into::into),
                 _ => Some("a-secret".into()),
             },
         )

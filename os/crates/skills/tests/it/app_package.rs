@@ -2,8 +2,8 @@
 //! checked in memory, nothing written. Each refusal is a test of its own
 //! words; a package that is right reads, with its files and its companion
 //! skills told apart.
-use lamp_skills::app_package::{self, read_app_package_bytes};
-use lamp_skills::package::{self, MANIFEST, SIGNATURE, sha256_hex};
+use pai_skills::app_package::{self, read_app_package_bytes};
+use pai_skills::package::{self, MANIFEST, SIGNATURE, sha256_hex};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::{Value, json};
 
@@ -181,7 +181,7 @@ fn a_right_package_reads_with_its_files_and_companion_skills_told_apart() {
     assert_eq!(package.sha256, sha256_hex(&bytes));
     assert_eq!(
         package.signed_by,
-        lamp_update::manifest::fingerprint(&public(&key(1)))
+        pai_update::manifest::fingerprint(&public(&key(1)))
     );
     assert_eq!(
         serde_json::from_slice::<Value>(&package.manifest_bytes).unwrap()["name"],
@@ -827,7 +827,7 @@ fn an_apps_ops_and_views_read_and_a_manifest_without_them_is_unchanged() {
     // The views read back as the design wrote them (a whole number may be written back as `7.0`: the installed copy is
     // the manifest's own bytes, never this value, so the comparison is of the read types).
     let written = serde_json::to_value(&package.manifest).unwrap();
-    let designed: Vec<lamp_skills::app_views::View> =
+    let designed: Vec<pai_skills::app_views::View> =
         serde_json::from_value(gym_coach_views()["views"].clone()).unwrap();
     assert_eq!(package.manifest.views, designed);
     assert_eq!(written["ops"], gym_coach_views()["ops"]);

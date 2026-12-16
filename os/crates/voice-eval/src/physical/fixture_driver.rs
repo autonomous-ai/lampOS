@@ -9,7 +9,7 @@ use super::{
     },
 };
 use crate::{Result, invalid, stimulus::SceneTiming};
-use lamp_turn_owner::MonoTime;
+use pai_turn_owner::MonoTime;
 use serde_json::Value;
 use std::{
     cell::Cell,

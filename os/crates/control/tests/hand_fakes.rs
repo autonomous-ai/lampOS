@@ -4,7 +4,7 @@
 //! `FIXED_TRACK` and `FIXED_EVENTS`): so a program tried on a fake lamp
 //! hears what a lamp says.
 
-use lamp_control::watch::{Out, Watch};
+use pai_control::watch::{Out, Watch};
 use serde_json::{Value, json};
 
 /// The 250 ms check the door runs (`HAND_CHECK_US` in the fakes).

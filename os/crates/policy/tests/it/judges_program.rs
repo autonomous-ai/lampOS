@@ -1,6 +1,6 @@
 //! The exact opt-in operator executable, on a local bus and HTTP fixture.
-use lamp_bus::Bus;
-use lamp_msgs::{Decision, Diagnostic, Speech, VoiceState};
+use pai_bus::Bus;
+use pai_msgs::{Decision, Diagnostic, Speech, VoiceState};
 use serde_json::{Value, json};
 use std::{
     fs,

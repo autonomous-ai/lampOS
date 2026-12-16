@@ -22,7 +22,7 @@
 //! 3 s.
 //!
 //! Pure: it is told what was heard and when, and asked at a time.
-use lamp_msgs::{Voice, VoiceMute};
+use pai_msgs::{Voice, VoiceMute};
 use std::time::Duration;
 
 /// How long nobody has been heard or answered before the voice is switched.
@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(quiet.for_at_least(BETWEEN_TURNS, 19 * S), Ok(()));
     }
 
-    fn muted(reason: Option<lamp_msgs::MuteReason>) -> Heard {
+    fn muted(reason: Option<pai_msgs::MuteReason>) -> Heard {
         Heard::Mute(VoiceMute {
             muted: true,
             reason,
@@ -245,7 +245,7 @@ mod tests {
 
     #[test]
     fn a_voice_asleep_or_muted_for_privacy_is_quiet_at_once() {
-        for reason in [Some(lamp_msgs::MuteReason::Sleep), None] {
+        for reason in [Some(pai_msgs::MuteReason::Sleep), None] {
             // Muted, it says no state: only its mute, once a second.
             let mut quiet = Quiet::new(0);
             quiet.hear(muted(reason), S);
@@ -279,7 +279,7 @@ mod tests {
     #[test]
     fn a_stale_mute_or_one_in_a_turn_is_not_quiet() {
         let mut quiet = Quiet::new(0);
-        quiet.hear(muted(Some(lamp_msgs::MuteReason::Sleep)), 10 * S);
+        quiet.hear(muted(Some(pai_msgs::MuteReason::Sleep)), 10 * S);
         assert_eq!(quiet.for_at_least(QUIET, 13 * S), Ok(()));
         let why = quiet.for_at_least(QUIET, 14 * S).unwrap_err();
         assert!(why.contains("cannot be judged"), "{why}");

@@ -20,7 +20,7 @@
 //!
 //! Nothing here is the eyes' private files (`--known-file`): the bus only.
 use crate::gate::Inputs;
-use lamp_msgs::{ExpressionState, Faces, MicrophonePrivacy, RoomPresence};
+use pai_msgs::{ExpressionState, Faces, MicrophonePrivacy, RoomPresence};
 
 /// How long a `voice/privacy` lease is held after it came: its declared
 /// lifespan.
@@ -132,7 +132,7 @@ impl Readings {
 mod tests {
     use super::*;
     use crate::gate::{Closed, may_request};
-    use lamp_msgs::{ClockStamp, Face, SeenBy};
+    use pai_msgs::{ClockStamp, Face, SeenBy};
 
     const S: u64 = 1_000_000;
 

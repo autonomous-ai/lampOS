@@ -136,7 +136,7 @@ As above, and:
   your person, with a hand on the lamp, after you have said what will be
   read before anything moves.
 - **Build for the lamp** either on the lamp itself (`cargo build
-  --release -p lamp-body`, slow but plain) or with the cross-build image
+  --release -p pai-body`, slow but plain) or with the cross-build image
   the first builder uses ([brain-build.md](brain-build.md)).
 - **The gate** is the one in step 5 for the crates you touch, and then
   the lamp: the first command, what it showed, and how often, in your log
@@ -1214,7 +1214,7 @@ says "The lamp is well." only when every expected one is; memory is the
 one that does not report, so a memory that has stopped answering goes
 unnoticed until someone asks the lamp to remember.
 
-**Wanted.** Once a second on the bus's `diagnostics` (`lamp_msgs::Diagnostic`,
+**Wanted.** Once a second on the bus's `diagnostics` (`pai_msgs::Diagnostic`,
 name `memory`), as the actions part does since that afternoon
 (`crates/actions/src/server.rs`, `report`): well, with how many exchanges
 and kept things it holds and its slowest recent answer; a warning only for
@@ -1509,7 +1509,7 @@ which input it refused and why. What is left of it is task 18.
 now publishes `voice/timing`, `voice/activity` and `voice/playout`
 (`crates/voice/src/expression_out.rs`, `40e9b1c00`; what each is made
 from is in [expression.md](expression.md), "What the voice says, as
-built"). Passed through `lamp_expression::Engine` in a test on the Mac
+built"). Passed through `pai_expression::Engine` in a test on the Mac
 before it went on the lamp, twelve made-up seconds of the voice gave 264
 messages, none refused, and the planner planned its nod, glance, sway and
 yield. That test found one fault in the planner, mended in

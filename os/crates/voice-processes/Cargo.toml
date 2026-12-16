@@ -1,5 +1,5 @@
 [package]
-name = "lamp-voice-processes"
+name = "pai-voice-processes"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

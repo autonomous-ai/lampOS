@@ -1,6 +1,6 @@
 //! Readiness is evidence from the body and Expression, never a tool admission.
-use lamp_body::unplug::{CANCEL_TOPIC, Phase, Request, State};
-use lamp_bus::{Bus, Message};
+use pai_body::unplug::{CANCEL_TOPIC, Phase, Request, State};
+use pai_bus::{Bus, Message};
 use serde_json::Value;
 use std::io;
 
@@ -110,7 +110,7 @@ pub fn begin(bus: &Bus, may: &crate::Permissions, now: u64) -> io::Result<(Strin
             return Err(io::Error::other("invalid kept unplug request"));
         }
         // A cancelled request is over: the next unplug gets a fresh one.
-        if !lamp_body::unplug::cancelled(bus, &request) {
+        if !pai_body::unplug::cancelled(bus, &request) {
             return Ok((request.request, message.header.at_us));
         }
     }
@@ -131,7 +131,7 @@ pub fn stay_tool() -> Value {
 /// checks again itself: a live latch, and the body's own fresh, matching state
 /// in Folding (spoken only) or Ready, never Failed.
 pub fn may_stay(bus: &Bus, now: u64, ready_only: bool) -> Result<String, String> {
-    let Ok(Some(request)) = lamp_body::unplug::in_force(bus, Some("skills")) else {
+    let Ok(Some(request)) = pai_body::unplug::in_force(bus, Some("skills")) else {
         return Err("There is no unplug preparation to cancel.".into());
     };
     let state = bus
@@ -180,7 +180,7 @@ pub fn read(bus: &Bus, request: &str, since: u64, now: u64) -> io::Result<Progre
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::{Header, Kind};
+    use pai_bus::{Header, Kind};
     use serde_json::json;
 
     fn message(source: &str, payload: Value, at: u64) -> Message {

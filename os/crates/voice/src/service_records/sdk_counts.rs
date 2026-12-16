@@ -7,7 +7,7 @@
 //!
 //! - **Whose.** lamp-control answers the counts (its owner's socket,
 //!   `note_changes`) only for the pairings its side file marks as made from
-//!   the owner's app (`lamp_control::paired_by`): a keeper's
+//!   the owner's app (`pai_control::paired_by`): a keeper's
 //!   `lamp-control code`, a stale mark and no side file give nothing. The
 //!   row is the owner's (`person::owner_ids`, the first `p-` id); with no
 //!   known owner nothing is kept.
@@ -149,7 +149,7 @@ fn due(
     day_said: &str,
     room: usize,
 ) -> Vec<(Linked, u64)> {
-    let Some(owner) = owner.filter(|owner| lamp_msgs::known::is_person_id(owner)) else {
+    let Some(owner) = owner.filter(|owner| pai_msgs::known::is_person_id(owner)) else {
         return Vec::new();
     };
     let Some(computers) = answer["computers"].as_array() else {
@@ -308,7 +308,7 @@ fn poll_once() {
     };
     let owner = owner_ids()
         .into_iter()
-        .find(|id| lamp_msgs::known::is_person_id(id));
+        .find(|id| pai_msgs::known::is_person_id(id));
     let queued = put_rows(
         &answer,
         owner.as_deref(),

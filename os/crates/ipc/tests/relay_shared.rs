@@ -13,7 +13,7 @@ const NAME: &str = "a_worker_relay_leaves_its_parents_pipe_blocking";
 fn a_worker_relay_leaves_its_parents_pipe_blocking() {
     if std::env::var_os(CHILD).is_some() {
         {
-            let _log = lamp_ipc::log_relay::guard();
+            let _log = pai_ipc::log_relay::guard();
             eprintln!("a worker's line");
         }
         std::process::exit(0);

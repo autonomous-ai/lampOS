@@ -446,7 +446,7 @@ fn a_run_step_gets_its_skills_grants_and_nothing_more() {
 /// A run step granted `net` runs with its way out only with lamp-control
 /// agreeing for its folder as it is, the same check as a net task's: the
 /// owner's yes naming net, or, with `LAMP_MADE_CODE_ON_AT_ONCE` on, a made
-/// skill's folder with no yes (#8180, `lamp_control::task_yes`'s
+/// skill's folder with no yes (#8180, `pai_control::task_yes`'s
 /// `agreed_with_no_yes`; with it off, a made skill's yes again). Not
 /// agreed, refused before any token and its runner never runs; agreed,
 /// its token names the skill's other grants (net is lamp-tasks' own) and
@@ -1049,7 +1049,7 @@ fn no_product_file_takes_a_run_steps_fence_off() {
 fn same_user_is_taken_for_a_caller_only_in_a_container() {
     use crate::skill_task::{CALLER_UNIT, skill_caller};
     let own = rustix::process::geteuid().as_raw();
-    let caller = |uid: u32, unit: Option<&str>| lamp_ipc::caller::Caller {
+    let caller = |uid: u32, unit: Option<&str>| pai_ipc::caller::Caller {
         pid: 1,
         uid,
         unit: unit.map(str::to_owned),

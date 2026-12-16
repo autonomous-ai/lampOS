@@ -3,7 +3,7 @@
 //! beside the bench's. It opens no device and no connection.
 //!
 //! ```text
-//! cargo run --release -p lamp-voice --example name_rule_replay -- CASES.tsv [BARS]
+//! cargo run --release -p pai-voice --example name_rule_replay -- CASES.tsv [BARS]
 //! ```
 //!
 //! A line of `CASES.tsv` a hearing's window, tab-separated:
@@ -19,7 +19,7 @@
 //! would have asked for the second read (`asked`, `sure`, `under`).
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
-use lamp_voice::second_provider::name_rule::{
+use pai_voice::second_provider::name_rule::{
     Bars, Class, Opening, Path, Refused, SEGMENT_AFTER_US, Steps, decide, reads_the_segment,
 };
 use std::process::ExitCode;

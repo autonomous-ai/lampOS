@@ -1,5 +1,5 @@
 use super::*;
-use lamp_msgs::{ClockStamp, PrivacySwitch};
+use pai_msgs::{ClockStamp, PrivacySwitch};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -245,7 +245,7 @@ fn verified_close_requires_new_ready_open_and_done_commit_precedes_ack() {
     assert!(!second.kept().steps.contains_key("privacy"));
     second.maintain_privacy(T + 20_000, true).unwrap(); // loads RAM checkpoint, not evidence
     assert!(!second.kept().steps.contains_key("privacy"));
-    let after_io = T + 20_000 + lamp_msgs::PRIVACY_SWITCH_TTL_US;
+    let after_io = T + 20_000 + pai_msgs::PRIVACY_SWITCH_TTL_US;
     second.maintain_privacy(after_io, true).unwrap();
     assert!(!second.kept().steps.contains_key("privacy"));
     context(&mut second, after_io + 1, 4, true);
@@ -563,7 +563,7 @@ fn fast_reopen_cannot_use_a_closed_proof_while_its_storage_is_stalled() {
     assert!(!next.initialized);
     drop(release);
     next.drain_storage_for_test(T + 20_100);
-    let stale = T + 20_000 + lamp_msgs::PRIVACY_SWITCH_TTL_US;
+    let stale = T + 20_000 + pai_msgs::PRIVACY_SWITCH_TTL_US;
     next.maintain_privacy(stale, true).unwrap();
     next.maintain_privacy(stale, true).unwrap();
     assert!(!next.kept().steps.contains_key("privacy"));
@@ -683,19 +683,19 @@ enum Eyes {
 fn camera_flow(eyes: Eyes) -> (Outcome, String) {
     let (store, mut first) = walk();
     let root = store.path.join("bus");
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut publisher = match eyes {
         Eyes::Absent => None,
         _ => Some(
             bus.publisher_declared(
-                lamp_msgs::CameraClosed::TOPIC,
-                &lamp_msgs::CameraClosed::declaration(),
+                pai_msgs::CameraClosed::TOPIC,
+                &pai_msgs::CameraClosed::declaration(),
                 "eyes",
             )
             .unwrap(),
         ),
     };
-    first.eyes = Some(lamp_bus::Bus::new(&root).unwrap());
+    first.eyes = Some(pai_bus::Bus::new(&root).unwrap());
     let token = offer(&mut first, T, 1);
     deliver(&mut first, token, T);
     // The eyes' grant on a bus of its own: a socket path must be short, and
@@ -707,14 +707,14 @@ fn camera_flow(eyes: Eyes) -> (Outcome, String) {
             .get(..8)
             .unwrap()
     ));
-    let grants = lamp_bus::Bus::new(&socket)
+    let grants = pai_bus::Bus::new(&socket)
         .unwrap()
         .rescan_every(Duration::ZERO);
     let mut permit = grants
         .subscribe_typed(
-            lamp_msgs::CameraPermit::TOPIC,
+            pai_msgs::CameraPermit::TOPIC,
             "eyes",
-            lamp_msgs::CameraPermit::TYPE,
+            pai_msgs::CameraPermit::TYPE,
         )
         .unwrap();
     let mut link = crate::body_link::EyesLink::on(grants);
@@ -745,7 +745,7 @@ fn camera_flow(eyes: Eyes) -> (Outcome, String) {
     std::thread::sleep(Duration::from_millis(60));
     let mut told = Vec::new();
     while let Some(message) = permit.recv(Duration::ZERO).unwrap() {
-        let grant: lamp_msgs::CameraPermit = message.parse().unwrap();
+        let grant: pai_msgs::CameraPermit = message.parse().unwrap();
         told.push((grant.allowed, grant.close_receipt));
     }
     told.dedup_by(|this, before| *this == (false, None) && *before == (false, None));
@@ -775,7 +775,7 @@ fn camera_flow(eyes: Eyes) -> (Outcome, String) {
         publisher
             .publish_json(
                 1,
-                &lamp_msgs::CameraClosed {
+                &pai_msgs::CameraClosed {
                     close: close.token.wrapping_add(*token_offset),
                     released: *released,
                 },
@@ -783,10 +783,10 @@ fn camera_flow(eyes: Eyes) -> (Outcome, String) {
             .unwrap();
     }
     let mut second = store.cycle(T + 20_000, 3);
-    second.eyes = Some(lamp_bus::Bus::new(&root).unwrap());
+    second.eyes = Some(pai_bus::Bus::new(&root).unwrap());
     second.drain_storage_for_test(T + 20_000);
     second.maintain_privacy(T + 20_000, true).unwrap();
-    let after_io = T + 20_000 + lamp_msgs::PRIVACY_SWITCH_TTL_US;
+    let after_io = T + 20_000 + pai_msgs::PRIVACY_SWITCH_TTL_US;
     second.maintain_privacy(after_io, true).unwrap();
     context(&mut second, after_io + 2, 5, false);
     second.maintain_privacy(after_io + 2, true).unwrap();
@@ -836,8 +836,8 @@ fn without_eyes_on_the_bus_done_claims_the_microphones_only() {
 fn the_mute_reads_only_what_the_last_look_at_the_bus_kept() {
     let (store, mut first) = walk();
     let root = store.path.join("bus");
-    let bus = lamp_bus::Bus::new(&root).unwrap();
-    first.eyes = Some(lamp_bus::Bus::new(&root).unwrap());
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    first.eyes = Some(pai_bus::Bus::new(&root).unwrap());
     let token = offer(&mut first, T, 1);
     deliver(&mut first, token, T);
     assert!(!first.privacy_flow.eyes_give_receipts, "no eyes when armed");
@@ -849,8 +849,8 @@ fn the_mute_reads_only_what_the_last_look_at_the_bus_kept() {
     // so this close asks none.
     let publisher = bus
         .publisher_declared(
-            lamp_msgs::CameraClosed::TOPIC,
-            &lamp_msgs::CameraClosed::declaration(),
+            pai_msgs::CameraClosed::TOPIC,
+            &pai_msgs::CameraClosed::declaration(),
             "eyes",
         )
         .unwrap();
@@ -861,7 +861,7 @@ fn the_mute_reads_only_what_the_last_look_at_the_bus_kept() {
             .get(..8)
             .unwrap()
     ));
-    let mut link = crate::body_link::EyesLink::on(lamp_bus::Bus::new(&socket).unwrap());
+    let mut link = crate::body_link::EyesLink::on(pai_bus::Bus::new(&socket).unwrap());
     let (checkpoint, records) = first.take_close_candidate_telling(
         &receipt(2, T + 10_000, true),
         T + 10_000,
@@ -881,23 +881,23 @@ fn a_receipt_said_later_than_its_bound_or_by_another_source_proves_nothing() {
         "onboarding-camera-{}",
         crate::process::boot_text(crate::process::new_boot().unwrap())
     ));
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let close = privacy::CameraClose {
         token: 9,
         asked_unix_ms: unix_ms(),
     };
-    let receipt = lamp_msgs::CameraClosed {
+    let receipt = pai_msgs::CameraClosed {
         close: 9,
         released: true,
     };
-    let declaration = lamp_msgs::CameraClosed::declaration();
+    let declaration = pai_msgs::CameraClosed::declaration();
     let mut other = bus
-        .publisher_declared(lamp_msgs::CameraClosed::TOPIC, &declaration, "body")
+        .publisher_declared(pai_msgs::CameraClosed::TOPIC, &declaration, "body")
         .unwrap();
     other.publish_json(1, &receipt).unwrap();
     assert_eq!(camera_receipt(Some(&bus), close), Err("not_the_eyes"));
     let mut eyes = bus
-        .publisher_declared(lamp_msgs::CameraClosed::TOPIC, &declaration, "eyes")
+        .publisher_declared(pai_msgs::CameraClosed::TOPIC, &declaration, "eyes")
         .unwrap();
     eyes.publish_json(1, &receipt).unwrap();
     assert_eq!(camera_receipt(Some(&bus), close), Ok(()));

@@ -6,11 +6,11 @@ use crate::{
     store::Store,
     time::ClockSample,
 };
-use lamp_bus::{
+use pai_bus::{
     Bus, Publisher, StampClock,
     service::{Server, Writer},
 };
-use lamp_msgs::{ClockStamp, Diagnostic, Level, ScheduleDue};
+use pai_msgs::{ClockStamp, Diagnostic, Level, ScheduleDue};
 use serde_json::Value;
 use std::{
     fs::{self, File, OpenOptions},
@@ -116,7 +116,7 @@ impl Clock for SystemClock {
         let wall_trusted = self.trust_clock
             || (cfg!(target_os = "linux")
                 && Path::new("/run/systemd/timesync/synchronized").is_file())
-            || (self.kernel_clock && lamp_ipc::clock_synced() == Some(true));
+            || (self.kernel_clock && pai_ipc::clock_synced() == Some(true));
         Ok(ClockSample {
             unix_ms,
             boot_ms,
@@ -196,7 +196,7 @@ impl Drop for Binding {
 }
 
 fn bind(path: &Path) -> io::Result<(UnixListener, Binding)> {
-    if !path.is_absolute() || path.as_os_str().len() > lamp_bus::MOST_SOCKET_PATH_BYTES {
+    if !path.is_absolute() || path.as_os_str().len() > pai_bus::MOST_SOCKET_PATH_BYTES {
         return Err(invalid(
             "socket path must be absolute and at most 103 bytes",
         ));
@@ -505,7 +505,7 @@ const CALLERS: &[Writer] = &[
 
 // A request can expire while queued behind a commit. Give the store the
 // earlier deadline so it cannot start a late mutation.
-fn budget(header: &lamp_bus::Header, now: lamp_bus::Now<'_>, limit: Duration) -> Duration {
+fn budget(header: &pai_bus::Header, now: pai_bus::Now<'_>, limit: Duration) -> Duration {
     let age = match header.stamp_clock(&now) {
         StampClock::Monotonic => {
             Duration::from_micros(now.monotonic_us.saturating_sub(header.at_us))
@@ -850,12 +850,12 @@ mod tests {
 
     #[test]
     fn queued_work_only_gets_the_time_left_on_the_call() {
-        let now = lamp_bus::Now {
+        let now = pai_bus::Now {
             unix_ms: 10_000,
             monotonic_us: 3_000_000,
             boot_id: Some("boot"),
         };
-        let mut header: lamp_bus::Header = serde_json::from_value(serde_json::json!({
+        let mut header: pai_bus::Header = serde_json::from_value(serde_json::json!({
             "topic":"schedule/call/request", "kind":"event", "enc":"json",
             "source":"voice", "boot":"0123456789abcdef", "seq":1,
             "at_us":2_900_000, "at_unix_ms":9_800, "expires_ms":300, "clock":"boot"
@@ -880,7 +880,7 @@ mod tests {
 
     #[test]
     fn private_calls_and_socket_share_guards_items_and_refusals() {
-        use lamp_bus::service::{Caller, Client};
+        use pai_bus::service::{Caller, Client};
         use serde_json::json;
         let root = tempfile::tempdir_in(fs::canonicalize("/tmp").unwrap()).unwrap();
         let socket = root.path().join("run/s.sock");

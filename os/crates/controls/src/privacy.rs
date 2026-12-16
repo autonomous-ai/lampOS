@@ -6,7 +6,7 @@ use crate::{
     input::InputError,
     pins::{Lines, Pull},
 };
-use lamp_msgs::{ClockStamp, ControlFault, Diagnostic, PRIVACY_SWITCH_TTL_US, PrivacySwitch};
+use pai_msgs::{ClockStamp, ControlFault, Diagnostic, PRIVACY_SWITCH_TTL_US, PrivacySwitch};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
@@ -36,7 +36,7 @@ pub fn no_slide(value: Option<&OsStr>) -> bool {
 /// Apply only to an explicitly selected privacy route, with a slide or with
 /// none. The normal Bus discovery period can exceed the route's freshness
 /// budget when a subscriber joins late.
-pub fn selected_bus(bus: lamp_bus::Bus) -> lamp_bus::Bus {
+pub fn selected_bus(bus: pai_bus::Bus) -> pai_bus::Bus {
     bus.rescan_every(std::time::Duration::from_millis(5))
 }
 
@@ -328,7 +328,7 @@ pub struct Monitor {
     last: Option<(u64, u64)>,
     now: Option<u64>,
     terminal: Option<ControlFault>,
-    action_evidence: lamp_ipc::action_evidence::Reporter,
+    action_evidence: pai_ipc::action_evidence::Reporter,
     evidence_level: Option<bool>,
 }
 
@@ -357,7 +357,7 @@ impl Monitor {
     }
 
     /// Attach at the acquisition owner, after the physical route is selected.
-    pub fn attach_action_evidence(&mut self, reporter: lamp_ipc::action_evidence::Reporter) {
+    pub fn attach_action_evidence(&mut self, reporter: pai_ipc::action_evidence::Reporter) {
         self.action_evidence = reporter;
         self.evidence_level = None;
     }
@@ -401,14 +401,14 @@ impl Monitor {
                 && before != after
             {
                 let kind = if after {
-                    lamp_msgs::ActionEffectKind::PrivacyClose
+                    pai_msgs::ActionEffectKind::PrivacyClose
                 } else {
-                    lamp_msgs::ActionEffectKind::PrivacyOpen
+                    pai_msgs::ActionEffectKind::PrivacyOpen
                 };
                 self.action_evidence
-                    .observe(lamp_msgs::ActionEffect::unknown(
+                    .observe(pai_msgs::ActionEffect::unknown(
                         kind,
-                        lamp_msgs::ActionOrigin::Physical,
+                        pai_msgs::ActionOrigin::Physical,
                     ));
             }
             // First startup/recovery level is a baseline, not a proved movement.
@@ -626,10 +626,10 @@ impl Source {
                 } else {
                     level.to_owned()
                 };
-                Diagnostic::new(lamp_msgs::Level::Ok, SWITCH_ITEM, &message)
+                Diagnostic::new(pai_msgs::Level::Ok, SWITCH_ITEM, &message)
             }
             None => Diagnostic::new(
-                lamp_msgs::Level::Warn,
+                pai_msgs::Level::Warn,
                 SWITCH_ITEM,
                 &format!("unknown: {:?}", sample.fault),
             ),

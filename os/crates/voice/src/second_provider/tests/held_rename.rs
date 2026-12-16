@@ -162,7 +162,7 @@ async fn run_all(
     let eyes = Arc::new(SpeakingFaces::default());
     let mut engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([12; 16]).unwrap(),
+            pai_turn_owner::BootId::new([12; 16]).unwrap(),
             cache.clone(),
             runner,
             None,
@@ -183,7 +183,7 @@ async fn run_all(
     engine.memory_camera(true, 1);
     eyes.look(
         Instant::now(),
-        Some((("eyes", 0), &lamp_msgs::Faces { faces: Vec::new() })),
+        Some((("eyes", 0), &pai_msgs::Faces { faces: Vec::new() })),
     );
     std::thread::sleep(Duration::from_millis(20));
     let mut frame = 0u64;
@@ -211,9 +211,9 @@ async fn run_all(
             std::thread::spawn(move || {
                 let mut looked = Some(looked);
                 while !done.load(Ordering::Acquire) {
-                    let faces = lamp_msgs::Faces {
+                    let faces = pai_msgs::Faces {
                         faces: ["f1", "f2"]
-                            .map(|id| lamp_msgs::Face {
+                            .map(|id| pai_msgs::Face {
                                 pitch: None,
                                 looking: None,
                                 id: id.to_owned(),
@@ -224,11 +224,11 @@ async fn run_all(
                                 confidence: 1.0,
                                 yaw: None,
                                 facing: None,
-                                speaking: Some(lamp_msgs::Speaking {
+                                speaking: Some(pai_msgs::Speaking {
                                     state: if speaking.contains(&id) {
-                                        lamp_msgs::SpeakingState::Yes
+                                        pai_msgs::SpeakingState::Yes
                                     } else {
-                                        lamp_msgs::SpeakingState::No
+                                        pai_msgs::SpeakingState::No
                                     },
                                     score: 0.9,
                                     from: None,
@@ -598,15 +598,15 @@ async fn a_rename_the_trigger_asks_is_held_and_a_yes_renames_and_a_no_does_not()
     let root = std::env::temp_dir().join(format!("lvr-asked-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut eyes = bus
         .publisher_declared(
-            lamp_msgs::Faces::TOPIC,
-            &lamp_msgs::Faces::declaration(),
+            pai_msgs::Faces::TOPIC,
+            &pai_msgs::Faces::declaration(),
             "eyes",
         )
         .unwrap();
-    let face = lamp_msgs::Face {
+    let face = pai_msgs::Face {
         pitch: None,
         looking: None,
         id: "f1".into(),
@@ -622,7 +622,7 @@ async fn a_rename_the_trigger_asks_is_held_and_a_yes_renames_and_a_no_does_not()
     };
     eyes.publish_json(
         crate::scenario_clock::monotonic_us(),
-        &lamp_msgs::Faces { faces: vec![face] },
+        &pai_msgs::Faces { faces: vec![face] },
     )
     .unwrap();
     let known = crate::known_faces::known_file_of(&root.join("who.sock"));
@@ -637,7 +637,7 @@ async fn a_rename_the_trigger_asks_is_held_and_a_yes_renames_and_a_no_does_not()
     .unwrap();
     chat.forcing(crate::second_provider::worker::rename_asks(
         known,
-        lamp_bus::Bus::new(&root).unwrap(),
+        pai_bus::Bus::new(&root).unwrap(),
     ));
     let line = [Message::system("You are a lamp."), Message::user(GIVES)];
     assert_eq!(

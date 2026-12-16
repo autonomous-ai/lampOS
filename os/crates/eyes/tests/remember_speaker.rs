@@ -1,4 +1,4 @@
-use lamp_eyes::who::{MOST_PRINTS, Taking, ask_of};
+use pai_eyes::who::{MOST_PRINTS, Taking, ask_of};
 
 #[test]
 fn a_speaker_bound_enrollment_request_is_refused() {
@@ -10,7 +10,7 @@ fn a_speaker_bound_enrollment_request_is_refused() {
 fn live_capture_collects_the_requested_prints() {
     let mut taking = Taking::new("Fixture Speaker".into(), 1);
     for _ in 0..MOST_PRINTS {
-        taking.look(&[0.2], Some(vec![1.0; lamp_eyes::who::PRINT]));
+        taking.look(&[0.2], Some(vec![1.0; pai_eyes::who::PRINT]));
     }
     assert_eq!(taking.taken().unwrap().len(), MOST_PRINTS);
 }

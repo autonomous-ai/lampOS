@@ -494,9 +494,9 @@ pub fn is_here(
 }
 
 /// Frame capture time on the monotonic clock, or zero if unavailable.
-pub fn frame_us(timestamp: Option<lamp_camera::DriverTimestamp>) -> u64 {
+pub fn frame_us(timestamp: Option<pai_camera::DriverTimestamp>) -> u64 {
     timestamp
-        .filter(|at| at.domain == lamp_camera::TimestampDomain::HostMonotonic)
+        .filter(|at| at.domain == pai_camera::TimestampDomain::HostMonotonic)
         .map_or(0, |at| at.micros)
 }
 
@@ -973,7 +973,7 @@ mod tests {
     #[test]
     fn a_frame_is_dated_only_by_the_drivers_monotonic_time() {
         const ARRIVED_US: u64 = 1_000_000;
-        use lamp_camera::{DriverTimestamp, TimestampDomain, TimestampPoint};
+        use pai_camera::{DriverTimestamp, TimestampDomain, TimestampPoint};
         let at = |micros, domain| {
             Some(DriverTimestamp {
                 micros,

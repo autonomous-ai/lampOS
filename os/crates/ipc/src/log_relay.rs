@@ -100,7 +100,7 @@ fn program() -> String {
 
 /// Held for as long as `main` runs: the relay is installed when it is made,
 /// and when it goes the last lines are given half a second to reach the
-/// journal. `let _log = lamp_ipc::log_relay::guard();` as the first line of
+/// journal. `let _log = pai_ipc::log_relay::guard();` as the first line of
 /// a part's `main`.
 pub struct Guard {
     installed: bool,

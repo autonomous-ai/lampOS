@@ -1,5 +1,5 @@
 [package]
-name = "lamp-memory-tiers"
+name = "pai-memory-tiers"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -21,7 +21,7 @@ sha2.workspace = true
 hmac = "0.12"
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint", "hooks"] }
 unicode-normalization = "0.1"
-lamp-local-time = { path = "../local-time" }
+pai-local-time = { path = "../local-time" }
 jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "sync"] }
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }

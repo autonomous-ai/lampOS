@@ -470,7 +470,7 @@ pub fn prepare(
 
 /// [`prepare`], and a reset plan an earlier build shipped written over with
 /// this build's (El on #2975): `shipped_plans` are the SHA-256 of every plan
-/// a build carried (`lamp_update::install::RESET_PLAN_SHIPPED`). A moved lamp
+/// a build carried (`pai_update::install::RESET_PLAN_SHIPPED`). A moved lamp
 /// keeps its first plan otherwise, so a store added later (#2947's face
 /// consent) would survive a reset, once one is allowed. A plan changed by
 /// hand is kept.

@@ -1,6 +1,6 @@
 use super::*;
 use crate::{FrameInterval, PixelFormat, SourceId};
-use lamp_turn_owner::{BootId, MonoTime};
+use pai_turn_owner::{BootId, MonoTime};
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,

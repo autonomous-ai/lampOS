@@ -17,7 +17,7 @@ use crate::{
     pcm::CaptureStamp,
     privacy::{Permit, PublicationGate},
 };
-use lamp_msgs::{
+use pai_msgs::{
     OwnVoiceEvidence, SOUND_RAW_AGE_US, SoundClasses, SoundScores, SoundUnavailable, SoundWindow,
 };
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
@@ -74,19 +74,19 @@ pub const ROOM_SOUNDS_FILE: &str = "/var/lib/lampOS/consent/room-sounds.json";
 pub const YES_EVERY_US: u64 = 2_000_000;
 
 /// Whether `path` holds a yes to room sounds (#7767), by
-/// `lamp_msgs::consent`'s one rule with `LAMP_NOTICING_BY_DEFAULT`'s default
+/// `pai_msgs::consent`'s one rule with `LAMP_NOTICING_BY_DEFAULT`'s default
 /// (`consent::noticing_by_default`): a JSON object whose `room_sounds` is
 /// exactly `"yes"` is a yes; exactly `"no"`, unreadable, over 4096 bytes,
 /// not JSON, or anything else is no; `version` and other fields are not
 /// read. A missing file is no with the switch off, and a yes with it on.
 pub fn room_sounds_yes(path: &Path) -> bool {
-    room_sounds_allowed(path, lamp_msgs::consent::noticing_by_default())
+    room_sounds_allowed(path, pai_msgs::consent::noticing_by_default())
 }
 
 /// [`room_sounds_yes`] with the default given: a missing file is
 /// `by_default`.
 pub fn room_sounds_allowed(path: &Path, by_default: bool) -> bool {
-    lamp_msgs::consent::allowed(path, lamp_msgs::consent::ROOM_SOUNDS, by_default)
+    pai_msgs::consent::allowed(path, pai_msgs::consent::ROOM_SOUNDS, by_default)
 }
 
 /// Our own conversion of Google's `yamnet.h5` (#6232,

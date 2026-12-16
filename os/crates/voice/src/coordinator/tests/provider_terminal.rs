@@ -10,7 +10,7 @@ use crate::{
     provider_worker::{FailedStage, Fault},
     wire::{CaptureTiming, ReferenceTiming},
 };
-use lamp_audio::ownership::PlaybackCursor;
+use pai_audio::ownership::PlaybackCursor;
 use std::{cell::RefCell, rc::Rc};
 
 /// A host safety net only: scenario time bounds the run below.
@@ -389,7 +389,7 @@ fn run_with_notice_policy(
                             .channels
                             .control
                             .send(WorkerEvent::PlaybackClockReset {
-                                previous: lamp_audio::ownership::QueuedRange {
+                                previous: pai_audio::ownership::QueuedRange {
                                     epoch: 1,
                                     retired_through: cursor,
                                     accepted_through: cursor,

@@ -19,8 +19,8 @@
 //! environment says `on`.
 
 use crate::ring_wire::RingPhase;
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{
     ClockStamp, PersonActivity, Voice, VoiceEvent, VoicePlayout, VoiceProgress, VoiceSound,
     VoiceTiming,
 };
@@ -59,9 +59,9 @@ pub const RESCHEDULE_US: u64 = 20_000;
 /// the time anyone had read it.
 pub const LEAST_NOTICE_US: u64 = 10_000;
 /// The farthest ahead a first sound may be foretold, and a piece of sound
-/// said (`lamp_msgs::EXPRESSION_MAX_FUTURE_US`), less a margin for the
+/// said (`pai_msgs::EXPRESSION_MAX_FUTURE_US`), less a margin for the
 /// reader's own clock reading.
-pub const FARTHEST_US: u64 = lamp_msgs::EXPRESSION_MAX_FUTURE_US - 50_000;
+pub const FARTHEST_US: u64 = pai_msgs::EXPRESSION_MAX_FUTURE_US - 50_000;
 /// How long the lamp is said to be listening after it was cut off, when
 /// nobody then says anything it takes: after this it is at rest.
 pub const CUT_OFF_LISTENING_US: u64 = 2_000_000;
@@ -398,7 +398,7 @@ impl Timing {
         if let Some(piece) = self.say_piece(now_us) {
             said.push(piece);
         }
-        let rate = u64::from(lamp_audio::RENDER_RATE);
+        let rate = u64::from(pai_audio::RENDER_RATE);
         let per = (PIECE_US * rate / 1_000_000) as usize;
         let at = |index: usize| from_us + index as u64 * 1_000_000 / rate;
         // The first sample not yet said, rounded up to a whole sample.
@@ -657,7 +657,7 @@ impl ExpressionOut {
         let made = Bus::from_environment().and_then(|bus| {
             let clock_id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
             let base = std::env::var("INVOCATION_ID").unwrap_or_else(|_| {
-                format!("voice-{}-{}", std::process::id(), lamp_ipc::monotonic_us())
+                format!("voice-{}-{}", std::process::id(), pai_ipc::monotonic_us())
             });
             let session_id = session_named(&base, STARTS.fetch_add(1, Ordering::Relaxed));
             Self::on(&bus, clock_id.trim(), &session_id)
@@ -748,7 +748,7 @@ impl ExpressionOut {
         }
     }
 
-    fn put_second(&mut self, now_us: u64, said: &ResumableSaid) -> Result<(), lamp_msgs::Invalid> {
+    fn put_second(&mut self, now_us: u64, said: &ResumableSaid) -> Result<(), pai_msgs::Invalid> {
         match said {
             ResumableSaid::Progress(value) => value.check().map(|()| {
                 let _ = self.to_progress.publish_json(now_us, value);
@@ -829,7 +829,7 @@ impl ExpressionOut {
 /// How many of the voice's held samples can be foretold at once: the
 /// horizon and one piece more, at the render rate.
 pub fn foretell_samples() -> usize {
-    ((FORETELL_US + PIECE_US) * u64::from(lamp_audio::RENDER_RATE) / 1_000_000) as usize
+    ((FORETELL_US + PIECE_US) * u64::from(pai_audio::RENDER_RATE) / 1_000_000) as usize
 }
 
 /// When a piece of `frames` just written sounds, given the speaker's
@@ -837,7 +837,7 @@ pub fn foretell_samples() -> usize {
 /// queue has played, and the piece is the last `frames` of it. By the
 /// device's own count of what is queued, not by a microphone.
 pub fn sounds(frames: usize, queued_frames: usize, queue_observed_at_us: u64) -> (u64, u64) {
-    let us = |frames: usize| frames as u64 * 1_000_000 / u64::from(lamp_audio::RENDER_RATE);
+    let us = |frames: usize| frames as u64 * 1_000_000 / u64::from(pai_audio::RENDER_RATE);
     let end_us = queue_observed_at_us.saturating_add(us(queued_frames));
     (end_us.saturating_sub(us(frames)), end_us)
 }
@@ -1201,7 +1201,7 @@ mod tests {
             .subscribe_typed(VoiceSound::TOPIC, "watch", VoiceSound::TYPE)
             .unwrap();
         std::thread::sleep(Duration::from_millis(250));
-        let now = || lamp_ipc::monotonic_us();
+        let now = || pai_ipc::monotonic_us();
         for phase in [
             RingPhase::Listening,
             RingPhase::Waiting,
@@ -1214,7 +1214,7 @@ mod tests {
         let at = now();
         out.played(4, 240, 480, at, 120, at);
         out.foretell(4, &vec![5_000i16; foretell_samples()], at);
-        let count = |sub: &mut lamp_bus::Subscriber| {
+        let count = |sub: &mut pai_bus::Subscriber| {
             let mut n = 0;
             while let Ok(Some(_)) = sub.recv(Duration::from_millis(40)) {
                 n += 1;
@@ -1325,7 +1325,7 @@ mod tests {
                 .collect()
         };
         // Half a second held at the render rate: loud, then silent.
-        let per = (PIECE_US * u64::from(lamp_audio::RENDER_RATE) / 1_000_000) as usize;
+        let per = (PIECE_US * u64::from(pai_audio::RENDER_RATE) / 1_000_000) as usize;
         let mut held = vec![8_000i16; 2 * per];
         held.extend(vec![0i16; 23 * per]);
         // Not speaking: nothing.

@@ -1,5 +1,5 @@
 use super::*;
-use lamp_bus::Kind;
+use pai_bus::Kind;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The last message said on a real bus, `value` at `at_us`.
@@ -79,7 +79,7 @@ fn a_kept_hot_value_reads_hot() {
     std::fs::create_dir_all(&root).unwrap();
     let bus = Bus::new(&root).unwrap();
     let mut out = bus.publisher(TOPIC, Kind::Latest, "health").unwrap();
-    out.publish_json(lamp_bus::monotonic_us(), &heat("hot"))
+    out.publish_json(pai_bus::monotonic_us(), &heat("hot"))
         .unwrap();
     let mut heat_in = HeatIn::on(Some(Bus::new(&root).unwrap()));
     assert_eq!(heat_in.level(), HeatLevel::Hot);

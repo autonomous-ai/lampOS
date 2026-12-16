@@ -6,15 +6,15 @@
 //! Voice's production Days client against the real socket and store, with
 //! a scripted summary model. All content is synthetic; no provider,
 //! credentials, hardware or network are involved.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Server,
     days::{DATABASE, Days},
     days_protocol,
     protocol::Answer,
     server::{Memory, Stopper},
 };
-use lamp_voice::{
+use pai_voice::{
     conversation_summary,
     remember::{DaysClient, FORGET_EVERYTHING, RECALL},
 };
@@ -72,8 +72,8 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(
-                    lamp_voice::local_time::offset_here().unwrap_or(0) / 60,
+                local: pai_memory::store::LocalTime::Offset(
+                    pai_voice::local_time::offset_here().unwrap_or(0) / 60,
                 ),
             },
             now,
@@ -201,7 +201,7 @@ fn a_conversations_end_keeps_its_talk_note_in_its_scope_and_recall_finds_it() {
     if !in_child(TEST, &[]) {
         return;
     }
-    assert!(lamp_voice::remember::switch_forget_all(true));
+    assert!(pai_voice::remember::switch_forget_all(true));
     conversation_summary::summarize_with(Box::new(folding));
     let fixture = Fixture::new();
     let client = DaysClient::new(fixture.socket.clone()).unwrap();
@@ -256,7 +256,7 @@ fn a_conversations_end_keeps_its_talk_note_in_its_scope_and_recall_finds_it() {
         })
         .unwrap_or_else(|| panic!("{told}"));
     assert_eq!(hers["theirs"], true);
-    assert_eq!(hers["about"], lamp_voice::remember::TALK_THEIRS);
+    assert_eq!(hers["about"], pai_voice::remember::TALK_THEIRS);
     let day = hers["talked_on"].as_str().unwrap().to_owned();
     let (told, _) = client.run_for(
         &call(RECALL, json!({"about":"office plant"})),
@@ -274,7 +274,7 @@ fn a_conversations_end_keeps_its_talk_note_in_its_scope_and_recall_finds_it() {
         })
         .unwrap_or_else(|| panic!("{told}"));
     assert!(room.get("theirs").is_none(), "{told}");
-    assert_eq!(room["about"], lamp_voice::remember::TALK_ROOM);
+    assert_eq!(room["about"], pai_voice::remember::TALK_ROOM);
     assert_eq!(room["talked_on"], day);
     // A new conversation of hers: "what did we talk about earlier?", in
     // its words or with none, is told her talk note (lamp-06c1, 30 Oct:
@@ -332,7 +332,7 @@ const NEEDS_FACE_TEST: &str = "with_needs_face_a_room_conversation_keeps_no_talk
 /// switch off the room's is kept ([`TEST`] above).
 #[test]
 fn with_needs_face_a_room_conversation_keeps_no_talk_note() {
-    let needs_face = lamp_voice::remember::needs_face::ENVIRONMENT;
+    let needs_face = pai_voice::remember::needs_face::ENVIRONMENT;
     if !in_child(NEEDS_FACE_TEST, &[(needs_face, "on")]) {
         return;
     }

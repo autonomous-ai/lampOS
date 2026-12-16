@@ -35,7 +35,7 @@ temporary bus. The integration test skips if `lamp-bus` is missing.
 
 ```sh
 python -m pip install ./os/sdk/python numpy scipy
-(cd os && cargo build --locked -p lamp-bus --bin lamp-bus)
+(cd os && cargo build --locked -p pai-bus --bin lamp-bus)
 export PATH="$PWD/os/target/debug:$PATH"
 python -m unittest discover -s robots/reachy-mini/body -v
 ```

@@ -1,21 +1,21 @@
 [package]
-name = "lamp-body"
+name = "pai-body"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-lamp-ipc = { path = "../ipc" }
+pai-ipc = { path = "../ipc" }
 rustix = { version = "=1.1.5", features = ["fs", "process"] }
-lamp-turn-owner = { path = "../turn-owner" }
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
+pai-turn-owner = { path = "../turn-owner" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
 # V1's body model for its anti-tip rule (src/cog.rs).
-lamp-lean = { path = "../lean" }
+pai-lean = { path = "../lean" }
 # Telling systemd it is ready, alive and stopping (docs/work-split.md, task 27).
 # Without default features: the keeper binary's lamp-update is not built.
-lamp-keeper = { path = "../keeper", default-features = false }
+pai-keeper = { path = "../keeper", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 
@@ -23,14 +23,14 @@ serde_json.workspace = true
 rustix = { version = "=1.1.5", features = ["fs", "termios", "event", "process"] }
 nix = { version = "=0.29.0", default-features = false, features = ["pthread", "signal", "user"] }
 # The local day of the strain guard's daily peaks (#4501).
-lamp-local-time = { path = "../local-time" }
+pai-local-time = { path = "../local-time" }
 
 [target.'cfg(unix)'.dev-dependencies]
 # A pty stands in for the servo line in the port-open test (the sim's own use).
 rustix = { version = "=1.1.5", features = ["pty"] }
 
 [dev-dependencies]
-lamp-bus = { path = "../bus", features = ["test-seam"] }
+pai-bus = { path = "../bus", features = ["test-seam"] }
 nix = { version = "=0.29.0", default-features = false, features = ["signal"] }
 
 [lints]

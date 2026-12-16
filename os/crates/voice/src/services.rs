@@ -39,7 +39,7 @@
 //! A call may wait [`DEADLINE`], longer than the executive's: a mail box or a
 //! web service takes seconds to answer.
 use crate::service_records::Status;
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
@@ -295,7 +295,7 @@ pub fn tools_told(folder: &Path, read: Option<&str>) -> Vec<Tool> {
 const MOST_DESCRIPTION_BYTES: usize = 1_024;
 
 /// The link's most for a function's parameters, as JSON text.
-const MOST_PARAMETERS_BYTES: usize = lamp_gemini::MAX_TOOL_JSON_BYTES;
+const MOST_PARAMETERS_BYTES: usize = pai_gemini::MAX_TOOL_JSON_BYTES;
 
 /// What, by service, a function takes (`what` for [`READ`], `action` for
 /// [`WRITE`]): the service's sentence that begins "<parameter>, by
@@ -527,7 +527,7 @@ mod kept {
 /// Tests: the SHA-256 a run's send names for `read_back`.
 #[cfg(test)]
 pub fn read_back_sha256_for_test(read_back: &str) -> String {
-    lamp_services::serve::read_back_sha256(read_back)
+    pai_services::serve::read_back_sha256(read_back)
 }
 
 /// Tests: `f` on this thread's waiting write.
@@ -1024,7 +1024,7 @@ pub fn wait_for_run_yes(request: u64, run: &crate::run_write_yes::RunWrite, now:
     kept.service.clone_from(&run.service);
     kept.run = Some(RunYes {
         skill: run.skill.clone(),
-        sha256: lamp_services::serve::read_back_sha256(&run.read_back),
+        sha256: pai_services::serve::read_back_sha256(&run.read_back),
     });
     // Its run named for the person it is read back to, and its calls kept
     // as their agent rows (`LAMP_SERVICE_RECORDS_AGENT`).
@@ -1166,7 +1166,7 @@ pub fn run_declined_with(
 pub fn run_write_waiting(folder: &Path) -> Option<crate::run_write_yes::RunWrite> {
     let told = crate::tools::exchange(
         &folder.join(crate::tools::CALL_SOCKET),
-        &json!({"op": "call", "name": lamp_services::serve::RUN_WAITING, "args": {}}),
+        &json!({"op": "call", "name": pai_services::serve::RUN_WAITING, "args": {}}),
         LINKED_DEADLINE,
     )?;
     if told.get("ok").and_then(Value::as_bool) != Some(true) {
@@ -2749,7 +2749,7 @@ pub fn skill_write_approve(
 ) -> Result<Value, String> {
     let told = crate::tools::exchange(
         &folder.join(crate::tools::CALL_SOCKET),
-        &json!({"op": "call", "name": lamp_services::skill_writes::APPROVE,
+        &json!({"op": "call", "name": pai_services::skill_writes::APPROVE,
                 "args": {"skill": asks.skill, "writes": asks.writes, "sha256": asks.sha256}}),
         APPROVE_DEADLINE,
     )
@@ -2775,7 +2775,7 @@ pub fn skill_writes_approved(
 ) -> Option<(bool, bool)> {
     let told = crate::tools::exchange(
         &folder.join(crate::tools::CALL_SOCKET),
-        &json!({"op": "call", "name": lamp_services::skill_writes::APPROVED,
+        &json!({"op": "call", "name": pai_services::skill_writes::APPROVED,
                 "args": {"skill": asks.skill, "writes": asks.writes, "sha256": asks.sha256}}),
         LINKED_DEADLINE,
     )?;
@@ -2796,7 +2796,7 @@ pub fn skill_writes_approved(
 pub fn skill_writes_sent(folder: &Path) -> Option<Vec<Value>> {
     let told = crate::tools::exchange(
         &folder.join(crate::tools::CALL_SOCKET),
-        &json!({"op": "call", "name": lamp_services::skill_writes::SENT}),
+        &json!({"op": "call", "name": pai_services::skill_writes::SENT}),
         LINKED_DEADLINE,
     )?;
     if told.get("ok").and_then(Value::as_bool) != Some(true) {
@@ -3088,7 +3088,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lamp-services-draft-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        lamp_services::tools::write(&dir).unwrap();
+        pai_services::tools::write(&dir).unwrap();
         let offered = tools(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         let write = offered.iter().find(|tool| tool.name == WRITE).unwrap();
@@ -3137,7 +3137,7 @@ mod tests {
             std::env::temp_dir().join(format!("lamp-services-secmail-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        lamp_services::tools::write(&dir).unwrap();
+        pai_services::tools::write(&dir).unwrap();
         let offered = tools(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         let read = offered.iter().find(|tool| tool.name == READ).unwrap();
@@ -3164,7 +3164,7 @@ mod tests {
     /// #7498: on lamp-a63e on 17 Nov the second route's model read Gmail
     /// with a `what` none of its kinds, and only each retry answered. The
     /// offered `service_read`'s `what` names each service's kinds of read,
-    /// the words a refusal names ([`lamp_services::reads::kinds`]), on the
+    /// the words a refusal names ([`pai_services::reads::kinds`]), on the
     /// field itself, so no cut of the description loses them; the
     /// description and the parameters keep within the link's most.
     #[test]
@@ -3172,7 +3172,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lamp-services-kinds-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        lamp_services::tools::write(&dir).unwrap();
+        pai_services::tools::write(&dir).unwrap();
         let offered = tools(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         let read = offered.iter().find(|tool| tool.name == READ).unwrap();
@@ -3187,11 +3187,11 @@ mod tests {
             .as_array()
             .unwrap();
         let (_, by_service) = said
-            .split_once(lamp_services::tools::KINDS_OPEN)
+            .split_once(pai_services::tools::KINDS_OPEN)
             .unwrap_or_else(|| panic!("{said}"));
         let by_service = by_service.split(". ").next().unwrap();
         for code in services.iter().filter_map(Value::as_str) {
-            let kinds = lamp_services::reads::kinds(code);
+            let kinds = pai_services::reads::kinds(code);
             if kinds.is_empty() {
                 continue;
             }
@@ -3238,7 +3238,7 @@ mod tests {
             std::env::temp_dir().join(format!("lamp-services-recurring-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        lamp_services::tools::write(&dir).unwrap();
+        pai_services::tools::write(&dir).unwrap();
         let before = tools(&dir);
         let none = tools_told(&dir, None);
         let told = tools_told(&dir, Some(crate::skill_recurring::READ_TOLD));
@@ -3328,7 +3328,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("lamp-services-acts-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        lamp_services::tools::write(&dir).unwrap();
+        pai_services::tools::write(&dir).unwrap();
         let write = tools(&dir)
             .into_iter()
             .find(|tool| tool.name == WRITE)
@@ -3338,11 +3338,11 @@ mod tests {
             "{} {}",
             write.description, parameters["properties"]["action"]["description"]
         );
-        for (code, actions) in lamp_services::writes::ACTIONS {
+        for (code, actions) in pai_services::writes::ACTIONS {
             // Gmail and Calendar edit things here, so their lines are the short ones.
             let actions = match *code {
-                "gmail" => lamp_services::writes::GMAIL_ACTIONS_SHORT,
-                "google_calendar" => lamp_services::writes::CALENDAR_ACTIONS_SHORT,
+                "gmail" => pai_services::writes::GMAIL_ACTIONS_SHORT,
+                "google_calendar" => pai_services::writes::CALENDAR_ACTIONS_SHORT,
                 _ => actions,
             };
             assert!(told.contains(&format!("{code}: {actions}")), "{code}");
@@ -3489,7 +3489,7 @@ mod tests {
     fn an_ask_for_a_draft_is_saved_or_told_plainly_and_is_never_a_remember() {
         assert!(WRITE_RULE.contains("A mail draft: gmail's action save_draft"));
         assert!(WRITE_RULE.contains("if refused, say what the call said."));
-        assert!(lamp_services::writes::NO_DRAFTS.contains(
+        assert!(pai_services::writes::NO_DRAFTS.contains(
             "I can't save a draft yet. I can read it to you and send it when you say yes."
         ));
         assert!(WRITE_RULE.contains("never a remember"));
@@ -3508,7 +3508,7 @@ mod tests {
     /// as unavailable.
     #[test]
     fn a_drafts_budget_ends_well_before_the_voice_stops_waiting() {
-        assert!(lamp_services::mail::DRAFT_WITHIN + Duration::from_secs(3) <= DEADLINE);
+        assert!(pai_services::mail::DRAFT_WITHIN + Duration::from_secs(3) <= DEADLINE);
     }
 
     /// The owner's ask of 10 Nov: a Gmail draft prepared is kept as a
@@ -4646,19 +4646,19 @@ mod tests {
         // (`READ_BACK_JSON_MOST`), as it answers, still reaches the model
         // with the voice's words to say it (Reviewer-three's P2 on #5825).
         let longest: String = "word "
-            .repeat(lamp_services::writes::READ_BACK_JSON_MOST)
+            .repeat(pai_services::writes::READ_BACK_JSON_MOST)
             .chars()
-            .take(lamp_services::writes::READ_BACK_JSON_MOST - 2)
+            .take(pai_services::writes::READ_BACK_JSON_MOST - 2)
             .collect();
         let mut told = json!({"read_back": longest, "send_id": "a".repeat(32), "sent": false,
             "next": "Nothing is sent yet. Read read_back to the person in full; send only if their next words say send."});
         assert_eq!(
             json!(longest).to_string().len(),
-            lamp_services::writes::READ_BACK_JSON_MOST
+            pai_services::writes::READ_BACK_JSON_MOST
         );
         assert!(
             json!({"ok": true, "result": told}).to_string().len()
-                < lamp_services::reads::ANSWER_MOST
+                < pai_services::reads::ANSWER_MOST
         );
         let write = call(
             WRITE,
@@ -4850,7 +4850,7 @@ mod tests {
     fn a_held_name_is_never_the_owner_present_or_alone() {
         use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
         let key = RequestKey {
-            worker: lamp_turn_owner::BootId::new([58; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([58; 16]).unwrap(),
             session: 1,
             request: 1,
         };
@@ -4934,7 +4934,7 @@ mod tests {
     {
         use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
         let key = RequestKey {
-            worker: lamp_turn_owner::BootId::new([57; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([57; 16]).unwrap(),
             session: 1,
             request: 1,
         };

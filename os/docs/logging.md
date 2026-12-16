@@ -1,13 +1,13 @@
 # Shared operational logging
 
-`lamp_bus::logging` gives a part an explicitly constructed logger and
+`pai_bus::logging` gives a part an explicitly constructed logger and
 `lamp-bus logs` follows all participating parts on one event topic. No existing
 runtime starts using it automatically. `Logger::default()` and
 `Logger::disabled()` perform no I/O, create no worker and admit no records.
 No global log facade, environment switch, service, deployment file or existing
 stdout/stderr behavior is changed.
 
-It is separate from `lamp_ipc::log_relay`, which keeps each part's stderr
+It is separate from `pai_ipc::log_relay`, which keeps each part's stderr
 lines flowing to the journal without blocking. The relay carries everything a
 part prints, as text, to one machine's journal; this stream carries chosen
 operational records, typed, to anyone on the Bus who follows them.
@@ -71,7 +71,7 @@ bus limits are unchanged.
 ## Admission and worker ownership
 
 ```rust,no_run
-use lamp_bus::{Bus, logging::{Logger, LogLevel, Admission, FINISH_WAIT}};
+use pai_bus::{Bus, logging::{Logger, LogLevel, Admission, FINISH_WAIT}};
 
 let bus = Bus::from_environment()?;
 // Explicit startup I/O, outside interaction handling.

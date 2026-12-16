@@ -13,7 +13,7 @@ use std::fmt;
 
 // Reuse the same inert protocol fixture in integration and supervisor unit tests.
 #[cfg(test)]
-extern crate self as lamp_body;
+extern crate self as pai_body;
 
 pub mod ask;
 #[cfg(any(unix, test))]

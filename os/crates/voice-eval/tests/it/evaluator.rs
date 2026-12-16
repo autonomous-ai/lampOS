@@ -3,7 +3,7 @@
 //! trials; they are synthetic reconstructions, not the private recordings.
 use crate::common;
 
-use lamp_voice_eval::{
+use pai_voice_eval::{
     annotations::{Annotations, AttemptAnnotation, StepAnnotation, template},
     evaluate::{self, Evidence, FindingKind, Metric, MetricKind, Outcome},
     import::{ImportOptions, import_trace},
@@ -59,7 +59,7 @@ fn import(
         path
     });
     let out = dir.join(name);
-    lamp_voice_eval::ledger::create_run_directory(&out).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&out).unwrap();
     import_trace(
         &plan,
         &catalog,
@@ -71,7 +71,7 @@ fn import(
             room_metadata: room_path.as_deref(),
             room_receipt: None,
             room_independent: false,
-            source: lamp_voice_eval::record::StimulusSource::Unknown,
+            source: pai_voice_eval::record::StimulusSource::Unknown,
         },
         &out,
     )
@@ -192,8 +192,8 @@ fn a_trace_without_run_records_is_unscored_not_passed() {
     record.events.retain(|e| {
         !matches!(
             e.kind,
-            lamp_voice_eval::events::EventKind::RunStart { .. }
-                | lamp_voice_eval::events::EventKind::RunEnd { .. }
+            pai_voice_eval::events::EventKind::RunStart { .. }
+                | pai_voice_eval::events::EventKind::RunEnd { .. }
         )
     });
     let score = evaluate::score(&record, plan.plan.answer_deadline_ms, None);
@@ -237,7 +237,7 @@ fn an_imported_attempt_says_when_the_second_route_answered_alone() {
     assert_eq!(alone.evidence["voice_route"], "second");
     assert!(alone.events.iter().any(|e| matches!(
         &e.kind,
-        lamp_voice_eval::events::EventKind::RunStart { voice_route: Some(route), .. } if route == "second"
+        pai_voice_eval::events::EventKind::RunStart { voice_route: Some(route), .. } if route == "second"
     )));
     let gemini = import(&dir.path, "gemini", "quick-chat", &with_route(None), None);
     assert!(gemini.evidence.get("voice_route").is_none());
@@ -246,7 +246,7 @@ fn an_imported_attempt_says_when_the_second_route_answered_alone() {
     let events = dir.join("other.jsonl");
     fs::write(&events, with_route(Some("deepseek"))).unwrap();
     let out = dir.join("o-other");
-    lamp_voice_eval::ledger::create_run_directory(&out).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&out).unwrap();
     let refused = import_trace(
         &plan,
         &catalog,
@@ -258,7 +258,7 @@ fn an_imported_attempt_says_when_the_second_route_answered_alone() {
             room_metadata: None,
             room_receipt: None,
             room_independent: false,
-            source: lamp_voice_eval::record::StimulusSource::Unknown,
+            source: pai_voice_eval::record::StimulusSource::Unknown,
         },
         &out,
     );
@@ -277,7 +277,7 @@ fn provider_mismatch_and_unknown_turns_are_rejected_on_import() {
         ("fixed-reply-echo-only", vec![("greet".to_owned(), Some(9))]),
     ] {
         let out = dir.join(&format!("o-{scenario}"));
-        lamp_voice_eval::ledger::create_run_directory(&out).unwrap();
+        pai_voice_eval::ledger::create_run_directory(&out).unwrap();
         assert!(
             import_trace(
                 &plan,
@@ -290,7 +290,7 @@ fn provider_mismatch_and_unknown_turns_are_rejected_on_import() {
                     room_metadata: None,
                     room_receipt: None,
                     room_independent: false,
-                    source: lamp_voice_eval::record::StimulusSource::Unknown,
+                    source: pai_voice_eval::record::StimulusSource::Unknown,
                 },
                 &out
             )
@@ -304,8 +304,8 @@ fn provider_mismatch_and_unknown_turns_are_rejected_on_import() {
 // measured by these annotation regression tests.
 fn room(dir: &Path) -> (Value, String) {
     let wav = dir.join("room.wav");
-    lamp_sound_fixtures::write_wave(&wav, &vec![0.0; 160_000]).unwrap();
-    let sha = lamp_sound_fixtures::hash(&fs::read(wav).unwrap());
+    pai_sound_fixtures::write_wave(&wav, &vec![0.0; 160_000]).unwrap();
+    let sha = pai_sound_fixtures::hash(&fs::read(wav).unwrap());
     let metadata = json!({"valid": true, "status": "captured_unscored", "room_wav_sha256": sha, "start_requested_host_ns": 1_000_000_000_u64});
     (metadata, sha)
 }
@@ -523,13 +523,13 @@ fn import_with(
     scenario: &str,
     text: &str,
     turns: Vec<(String, Option<u64>)>,
-) -> lamp_voice_eval::Result<AttemptRecord> {
+) -> pai_voice_eval::Result<AttemptRecord> {
     let catalog = StimulusCatalog::load().unwrap();
     let plan = LoadedPlan::default_plan(&catalog).unwrap();
     let events = dir.join(format!("{name}.jsonl"));
     fs::write(&events, text).unwrap();
     let out = dir.join(name);
-    lamp_voice_eval::ledger::create_run_directory(&out).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&out).unwrap();
     import_trace(
         &plan,
         &catalog,
@@ -541,7 +541,7 @@ fn import_with(
             room_metadata: None,
             room_receipt: None,
             room_independent: false,
-            source: lamp_voice_eval::record::StimulusSource::Unknown,
+            source: pai_voice_eval::record::StimulusSource::Unknown,
         },
         &out,
     )
@@ -618,7 +618,7 @@ fn imports_must_declare_every_stimulus_and_undeclared_steps_are_unscored() {
     // A record whose declaration is incomplete scores that step as unknown and
     // demotes unattributed findings to hypotheses.
     let mut partial = record.clone();
-    partial.attribution = lamp_voice_eval::record::Attribution::Declared {
+    partial.attribution = pai_voice_eval::record::Attribution::Declared {
         turns: vec![("invite".into(), 1)],
         absent: vec![],
     };
@@ -641,7 +641,7 @@ fn a_trace_with_run_start_but_no_run_end_is_not_scored() {
     let mut record = import(&dir.path, "p", "fixed-reply-echo-only", &h4_trace(), None);
     record
         .events
-        .retain(|e| !matches!(e.kind, lamp_voice_eval::events::EventKind::RunEnd { .. }));
+        .retain(|e| !matches!(e.kind, pai_voice_eval::events::EventKind::RunEnd { .. }));
     let score = evaluate::score(&record, 15_000, None);
     assert_eq!(score.outcome, Outcome::Incomplete);
     assert!(
@@ -717,7 +717,7 @@ fn rates_exclude_invalid_attempts_and_unscored_opportunities() {
             reason: "test".into(),
         };
     }
-    let summary = lamp_voice_eval::report::summarize(&[&failed, &invalid, &unscored]);
+    let summary = pai_voice_eval::report::summarize(&[&failed, &invalid, &unscored]);
     assert_eq!(summary.invalid_excluded, 1);
     assert_eq!(
         summary.false_interruption_opportunities.of, 1,
@@ -730,7 +730,7 @@ fn rates_exclude_invalid_attempts_and_unscored_opportunities() {
 fn the_evaluator_detects_every_injected_failure_and_passes_clean_controls() {
     let catalog = StimulusCatalog::load().unwrap();
     let plan = LoadedPlan::default_plan(&catalog).unwrap();
-    let results = lamp_voice_eval::canary::run(&plan, &catalog).unwrap();
+    let results = pai_voice_eval::canary::run(&plan, &catalog).unwrap();
     assert!(results.len() >= 20);
     let missed: Vec<_> = results.iter().filter(|r| !r.detected).collect();
     assert!(missed.is_empty(), "{missed:#?}");
@@ -739,7 +739,7 @@ fn the_evaluator_detects_every_injected_failure_and_passes_clean_controls() {
 
 #[test]
 fn loudspeaker_and_direct_human_attempts_are_reported_separately() {
-    use lamp_voice_eval::record::StimulusSource;
+    use pai_voice_eval::record::StimulusSource;
     let dir = common::Private::new("src");
     let loudspeaker = import(&dir.path, "ls", "fixed-reply-echo-only", &h4_trace(), None);
     let mut human = loudspeaker.clone();
@@ -751,7 +751,7 @@ fn loudspeaker_and_direct_human_attempts_are_reported_separately() {
         evaluate::score(&loudspeaker, 15_000, None),
         evaluate::score(&human, 15_000, None),
     ];
-    let report = lamp_voice_eval::report::build("r", "p", "s", &scores, Vec::new(), Vec::new());
+    let report = pai_voice_eval::report::build("r", "p", "s", &scores, Vec::new(), Vec::new());
     let sources: Vec<_> = report.strata.iter().map(|g| g.source).collect();
     assert_eq!(
         sources,
@@ -765,7 +765,7 @@ fn loudspeaker_and_direct_human_attempts_are_reported_separately() {
         "never pooled"
     );
     assert!(report.limitations.iter().any(|l| l.contains("Jieli")));
-    let markdown = lamp_voice_eval::report::markdown(
+    let markdown = pai_voice_eval::report::markdown(
         &report,
         &LoadedPlan::default_plan(&StimulusCatalog::load().unwrap())
             .unwrap()

@@ -1,5 +1,5 @@
 [package]
-name = "lamp-surround"
+name = "pai-surround"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,10 +13,10 @@ network-manager = ["dep:zbus"]
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
-lamp-ipc = { path = "../ipc" }
-lamp-gemini = { path = "../gemini" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+pai-ipc = { path = "../ipc" }
+pai-gemini = { path = "../gemini" }
 tough = { version = "=0.24.0", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -40,3 +40,7 @@ tower = { version = "0.5", features = ["util"] }
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "lamp-surround"
+path = "src/main.rs"

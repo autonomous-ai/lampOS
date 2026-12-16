@@ -87,10 +87,10 @@ pub(super) fn play(
         shared: state.clone(),
         cursor: 0,
         previous: None,
-        clock: lamp_ipc::monotonic_ns,
+        clock: pai_ipc::monotonic_ns,
     };
     let error_state = state.clone();
-    report["build_started_host_monotonic_ns"] = json!(lamp_ipc::monotonic_ns());
+    report["build_started_host_monotonic_ns"] = json!(pai_ipc::monotonic_ns());
     let stream = device.build_output_stream(
         config,
         move |output: &mut [f32], info: &cpal::CallbackInfo| {
@@ -98,7 +98,7 @@ pub(super) fn play(
             renderer.render(
                 output,
                 Times {
-                    host_ns: lamp_ipc::monotonic_ns(),
+                    host_ns: pai_ipc::monotonic_ns(),
                     callback_ns: u64::try_from(timestamp.callback.as_nanos()).unwrap_or(0),
                     device_ns: u64::try_from(timestamp.device.as_nanos()).unwrap_or(0),
                 },
@@ -117,7 +117,7 @@ pub(super) fn play(
         },
         Some(Duration::from_secs(3)),
     )?;
-    report["build_finished_host_monotonic_ns"] = json!(lamp_ipc::monotonic_ns());
+    report["build_finished_host_monotonic_ns"] = json!(pai_ipc::monotonic_ns());
     report["audio_stream_opened"] = json!(true);
     report["initial_stream_buffer_frames"] = json!(stream.buffer_size().ok());
     let mut errors = Vec::new();
@@ -128,7 +128,7 @@ pub(super) fn play(
             stop_reason = "cancelled_before_start";
             return Ok(());
         }
-        report["start_requested_host_monotonic_ns"] = json!(lamp_ipc::monotonic_ns());
+        report["start_requested_host_monotonic_ns"] = json!(pai_ipc::monotonic_ns());
         stream.start()?;
         if let Some(io) = prepared_io.as_mut() {
             match prepared_start(options, &state, report, io, attempt_id)? {
@@ -154,7 +154,7 @@ pub(super) fn play(
                 target,
                 duration_ns,
                 began.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64,
-                lamp_ipc::monotonic_ns(),
+                pai_ipc::monotonic_ns(),
                 cancelled,
             ) {
                 stop_reason = reason;
@@ -182,13 +182,13 @@ pub(super) fn play(
         report["prepared_start"]["control_lines_after_decision"] = json!(late);
     }
     // Control never waits for a callback to notice cancellation or a stalled stream.
-    report["stop_requested_host_monotonic_ns"] = json!(lamp_ipc::monotonic_ns());
+    report["stop_requested_host_monotonic_ns"] = json!(pai_ipc::monotonic_ns());
     if let Err(error) = stream.pause() {
         errors.push(format!("pause: {error}"));
     }
     report["final_stream_buffer_frames"] = json!(stream.buffer_size().ok());
     drop(stream);
-    report["stream_dropped_host_monotonic_ns"] = json!(lamp_ipc::monotonic_ns());
+    report["stream_dropped_host_monotonic_ns"] = json!(pai_ipc::monotonic_ns());
     let snapshot = state.snapshot();
     let route_end = identity(&device);
     let config_end = device
@@ -267,7 +267,7 @@ fn prepared_start(
     }
     let ready = json!({
         "schema": 1, "kind": "prepared_ready", "attempt_id": attempt_id,
-        "ready_monotonic_ns": lamp_ipc::monotonic_ns(), "clock": GRANT_CLOCK,
+        "ready_monotonic_ns": pai_ipc::monotonic_ns(), "clock": GRANT_CLOCK,
         "source_sha256": report["source"]["sha256"],
         "prepared_sha256_float32_le": report["prepared"]["sha256_float32_le"],
         "output": report["selected_output"],
@@ -289,7 +289,7 @@ fn prepared_start(
         state,
         &mut gate,
         max_wait_ns,
-        lamp_ipc::monotonic_ns,
+        pai_ipc::monotonic_ns,
         || inputs.recv_timeout(Duration::from_millis(2)).ok(),
         cancelled,
     )?;

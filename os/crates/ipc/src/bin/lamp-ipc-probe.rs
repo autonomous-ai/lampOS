@@ -1,7 +1,7 @@
 //! IPC-only qualification across separate processes. This is not an acoustic,
 //! model, actuator, or end-to-end interaction latency measurement.
 
-use lamp_ipc::{Endpoint, MAX_DATAGRAM_BYTES, monotonic_ns};
+use pai_ipc::{Endpoint, MAX_DATAGRAM_BYTES, monotonic_ns};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde_json::{Value, json};
 use std::fs::{self, DirBuilder, File, OpenOptions};

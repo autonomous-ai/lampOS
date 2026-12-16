@@ -16,11 +16,11 @@
 //! frames: a lamp. What the coordinator does with the speech a lapse drops
 //! is shown in `coordinator::tests::speaker_lapse`.
 #![cfg(target_os = "linux")]
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, Permission,
 };
-use lamp_voice::{
+use pai_voice::{
     audio_workers::{speaker, speaker_on},
     process::{SessionDirectory, new_boot},
     reference::PRIME_FRAMES,
@@ -518,18 +518,14 @@ fn an_aged_first_reference_prepare_reaches_the_real_speakers_validation() {
 fn soft_speaker(
     boot: BootId,
     sound: std::sync::Arc<std::sync::Mutex<Vec<i16>>>,
-) -> (lamp_audio::pcm::Speaker, lamp_audio::soft_pcm::SoftFaults) {
-    let queue = lamp_audio::soft_pcm::SoftPcm::real_time(move |frames| {
+) -> (pai_audio::pcm::Speaker, pai_audio::soft_pcm::SoftFaults) {
+    let queue = pai_audio::soft_pcm::SoftPcm::real_time(move |frames| {
         sound.lock().unwrap().extend_from_slice(frames);
     });
     let faults = queue.faults();
-    let speaker = lamp_audio::pcm::Speaker::with_pcm(
-        Box::new(queue),
-        lamp_audio::soft_pcm::FORMAT,
-        boot,
-        true,
-    )
-    .unwrap();
+    let speaker =
+        pai_audio::pcm::Speaker::with_pcm(Box::new(queue), pai_audio::soft_pcm::FORMAT, boot, true)
+            .unwrap();
     (speaker, faults)
 }
 
@@ -607,7 +603,7 @@ fn a_speaker_gone_mid_run_is_opened_again_with_nothing_replayed() {
                 move || {
                     // Off USB for two tries, then back.
                     if counted.fetch_add(1, Ordering::SeqCst) < 2 {
-                        return Err(lamp_audio::pcm::PcmError::new(
+                        return Err(pai_audio::pcm::PcmError::new(
                             "snd_pcm_open",
                             rustix::io::Errno::NODEV.raw_os_error(),
                         )

@@ -173,11 +173,11 @@ pub fn binary_frame(header: &Value, jpeg: &[u8]) -> Vec<u8> {
     [&length[..], &header, jpeg].concat()
 }
 
-/// Asks the ring for its mark (`light/mark`, `lamp_msgs::RingMark`) for a
+/// Asks the ring for its mark (`light/mark`, `pai_msgs::RingMark`) for a
 /// client: `blink` once for a snapshot, else held [`MARK_HOLDS`] ahead.
 pub type Mark = Arc<dyn Fn(&str, bool) + Send + Sync>;
 /// When the ring last drew a client's mark, as it said (`light/mark_drawn`,
-/// `lamp_msgs::RingMarkDrawn`): none, never or not lately.
+/// `pai_msgs::RingMarkDrawn`): none, never or not lately.
 pub type Drawn = Arc<dyn Fn(&str) -> Option<std::time::Instant> + Send + Sync>;
 /// A picture goes only while the ring said it drew its client's mark this
 /// recently: a mark asked but not drawn stops the pictures (Thirteen's P2
@@ -222,20 +222,20 @@ pub const MARK_EVERY: Duration = Duration::from_secs(1);
 /// ...to hold this far ahead, so one lost renewal leaves no gap.
 pub const MARK_HOLDS: Duration = Duration::from_secs(2);
 
-/// The mark asked for on the bus, `lamp_msgs::RingMark` on `light/mark`, on
+/// The mark asked for on the bus, `pai_msgs::RingMark` on `light/mark`, on
 /// the boot's monotonic clock `clock_id`, as `kind` (the camera's, or the
 /// microphone's), with `publish` sending it.
 pub fn mark_on(
     clock_id: String,
-    kind: lamp_msgs::MarkKind,
-    publish: impl Fn(&lamp_msgs::RingMark) + Send + Sync + 'static,
+    kind: pai_msgs::MarkKind,
+    publish: impl Fn(&pai_msgs::RingMark) + Send + Sync + 'static,
 ) -> Mark {
     Arc::new(move |client: &str, blink: bool| {
-        let now_us = lamp_ipc::monotonic_us();
-        publish(&lamp_msgs::RingMark {
-            claim: lamp_msgs::Claim {
+        let now_us = pai_ipc::monotonic_us();
+        publish(&pai_msgs::RingMark {
+            claim: pai_msgs::Claim {
                 source: format!("control:{client}"),
-                priority: lamp_msgs::Priority::Skill,
+                priority: pai_msgs::Priority::Skill,
                 clock_id: clock_id.clone(),
                 until_us: now_us + u64::try_from(MARK_HOLDS.as_micros()).unwrap_or(u64::MAX),
             },
@@ -276,7 +276,7 @@ pub fn frame_of(
     topic: &crate::camera_topic::Topic,
     said: &crate::camera_topic::Said,
 ) -> Result<Frame, &'static str> {
-    let now_us = lamp_ipc::monotonic_us();
+    let now_us = pai_ipc::monotonic_us();
     let jpeg = topic.read(said, now_us).map_err(|why| match why {
         "replaced" | "not whole" => BEING_WRITTEN,
         _ => CAMERA_CLOSED,
@@ -302,7 +302,7 @@ pub fn newest(topic: &crate::camera_topic::Topic) -> Result<Frame, &'static str>
 /// snapshot whose blink is never drawn reads nothing.
 fn open_now(topic: &crate::camera_topic::Topic) -> Result<(), &'static str> {
     let said = topic.latest().ok().flatten().ok_or(CAMERA_CLOSED)?;
-    let fresh = lamp_ipc::monotonic_us().saturating_sub(said.captured_us())
+    let fresh = pai_ipc::monotonic_us().saturating_sub(said.captured_us())
         <= crate::camera_topic::FRESH.as_micros() as u64;
     (said.source == crate::camera_topic::EYES_SOURCE && fresh)
         .then_some(())
@@ -704,7 +704,7 @@ fn run_fast(
         if !running.load(Ordering::SeqCst) {
             return;
         }
-        let Ok(jpeg) = reading.read(&said, lamp_ipc::monotonic_us()) else {
+        let Ok(jpeg) = reading.read(&said, pai_ipc::monotonic_us()) else {
             continue;
         };
         let (width, height) = (said.image.width, said.image.height);
@@ -717,7 +717,7 @@ fn run_fast(
         }
         pace.sent(now);
         last = Some(said.stamp());
-        let age_ms = lamp_ipc::monotonic_us().saturating_sub(said.captured_us()) / 1_000;
+        let age_ms = pai_ipc::monotonic_us().saturating_sub(said.captured_us()) / 1_000;
         let header = json!({
             "ev": "camera.frame", "bytes": jpeg.len(), "width": width, "height": height,
             "fps_now": rate.now(), "age_ms": age_ms,
@@ -764,12 +764,12 @@ mod tests {
 
     /// The eyes' side of `camera/image` for a test: a bus and the eyes'
     /// folder of its own, its frames written beside the file and renamed
-    /// over it, then said, as `lamp_eyes::camera_image` says them.
+    /// over it, then said, as `pai_eyes::camera_image` says them.
     struct Eyes {
         folder: PathBuf,
-        bus: lamp_bus::Bus,
+        bus: pai_bus::Bus,
         topic: crate::camera_topic::Topic,
-        publisher: lamp_bus::Publisher,
+        publisher: pai_bus::Publisher,
     }
 
     impl Eyes {
@@ -783,12 +783,12 @@ mod tests {
             ));
             let _ = std::fs::remove_dir_all(&folder);
             std::fs::create_dir_all(&folder).unwrap();
-            let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
+            let bus = pai_bus::Bus::new(folder.join("bus")).unwrap();
             let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
             let mut publisher = bus
                 .publisher_declared(
-                    lamp_msgs::ImageRef::TOPIC,
-                    &lamp_msgs::ImageRef::declaration(),
+                    pai_msgs::ImageRef::TOPIC,
+                    &pai_msgs::ImageRef::declaration(),
                     crate::camera_topic::EYES_SOURCE,
                 )
                 .unwrap();
@@ -818,8 +818,8 @@ mod tests {
                 .as_secs_f64();
             self.publisher
                 .publish_json(
-                    lamp_ipc::monotonic_us(),
-                    &lamp_msgs::ImageRef {
+                    pai_ipc::monotonic_us(),
+                    &pai_msgs::ImageRef {
                         path: self.topic.file().to_str().unwrap().to_owned(),
                         width: size.0,
                         height: size.1,
@@ -904,15 +904,15 @@ mod tests {
         let mut other = eyes
             .bus
             .publisher_declared(
-                lamp_msgs::ImageRef::TOPIC,
-                &lamp_msgs::ImageRef::declaration(),
+                pai_msgs::ImageRef::TOPIC,
+                &pai_msgs::ImageRef::declaration(),
                 "someone",
             )
             .unwrap();
         other
             .publish_json(
-                lamp_ipc::monotonic_us(),
-                &lamp_msgs::ImageRef {
+                pai_ipc::monotonic_us(),
+                &pai_msgs::ImageRef {
                     path: eyes.topic.file().to_str().unwrap().to_owned(),
                     width: 320,
                     height: 240,
@@ -1160,7 +1160,7 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
-        let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(folder.join("bus")).unwrap();
         let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
         let got: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
         let into = got.clone();
@@ -1180,8 +1180,8 @@ mod tests {
         let answer = camera.stream("c_1", true, Some(30), size, events).unwrap();
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::ImageRef::TOPIC,
-                &lamp_msgs::ImageRef::declaration(),
+                pai_msgs::ImageRef::TOPIC,
+                &pai_msgs::ImageRef::declaration(),
                 crate::camera_topic::EYES_SOURCE,
             )
             .unwrap();
@@ -1196,8 +1196,8 @@ mod tests {
                 .unwrap()
                 .as_secs_f64();
             eyes.publish_json(
-                lamp_ipc::monotonic_us(),
-                &lamp_msgs::ImageRef {
+                pai_ipc::monotonic_us(),
+                &pai_msgs::ImageRef {
                     path: topic.file().to_str().unwrap().to_owned(),
                     width: size.0,
                     height: size.1,
@@ -1282,7 +1282,7 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
-        let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(folder.join("bus")).unwrap();
         let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
         let sink: Sink = Arc::default();
         let _ = sink.set(Arc::new(|_: &str, _, _: Option<u64>, _: &[u8]| true));
@@ -1291,14 +1291,14 @@ mod tests {
             .fast(sink);
         let mut eyes = bus
             .publisher_declared(
-                lamp_msgs::ImageRef::TOPIC,
-                &lamp_msgs::ImageRef::declaration(),
+                pai_msgs::ImageRef::TOPIC,
+                &pai_msgs::ImageRef::declaration(),
                 crate::camera_topic::EYES_SOURCE,
             )
             .unwrap();
         eyes.expires_after(Some(Duration::from_secs(2)));
         let frame = crate::camera_topic::synthetic(640, 480);
-        let say = |eyes: &mut lamp_bus::Publisher, count: u32| {
+        let say = |eyes: &mut pai_bus::Publisher, count: u32| {
             for _ in 0..count {
                 let beside = folder.join("camera.jpg.new");
                 std::fs::write(&beside, &frame).unwrap();
@@ -1308,8 +1308,8 @@ mod tests {
                     .unwrap()
                     .as_secs_f64();
                 eyes.publish_json(
-                    lamp_ipc::monotonic_us(),
-                    &lamp_msgs::ImageRef {
+                    pai_ipc::monotonic_us(),
+                    &pai_msgs::ImageRef {
                         path: topic.file().to_str().unwrap().to_owned(),
                         width: 640,
                         height: 480,
@@ -1321,7 +1321,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(40));
             }
         };
-        let listeners = || bus.subscribers(lamp_msgs::ImageRef::TOPIC).unwrap().len();
+        let listeners = || bus.subscribers(pai_msgs::ImageRef::TOPIC).unwrap().len();
         // No stream: no subscriber, no file opened.
         say(&mut eyes, 10);
         assert_eq!((listeners(), topic.reads()), (0, 0));
@@ -1365,7 +1365,7 @@ mod tests {
             ));
             let _ = std::fs::remove_dir_all(&folder);
             std::fs::create_dir_all(&folder).unwrap();
-            let bus = lamp_bus::Bus::new(folder.join("bus")).unwrap();
+            let bus = pai_bus::Bus::new(folder.join("bus")).unwrap();
             let topic = crate::camera_topic::Topic::at(bus.clone(), &folder).unwrap();
             let sent = Arc::new(std::sync::atomic::AtomicUsize::new(0));
             let counted = sent.clone();
@@ -1393,8 +1393,8 @@ mod tests {
             camera.stream("c_1", true, Some(25), None, events).unwrap();
             let mut eyes = bus
                 .publisher_declared(
-                    lamp_msgs::ImageRef::TOPIC,
-                    &lamp_msgs::ImageRef::declaration(),
+                    pai_msgs::ImageRef::TOPIC,
+                    &pai_msgs::ImageRef::declaration(),
                     crate::camera_topic::EYES_SOURCE,
                 )
                 .unwrap();
@@ -1410,8 +1410,8 @@ mod tests {
                         .unwrap()
                         .as_secs_f64();
                     eyes.publish_json(
-                        lamp_ipc::monotonic_us(),
-                        &lamp_msgs::ImageRef {
+                        pai_ipc::monotonic_us(),
+                        &pai_msgs::ImageRef {
                             path: topic.file().to_str().unwrap().to_owned(),
                             width: 640,
                             height: 480,

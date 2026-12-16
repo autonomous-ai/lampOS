@@ -135,18 +135,18 @@ impl Arm {
 }
 
 /// What the actions part tells the model after a light or volume change
-/// it asked for (`lamp_actions::SHORT_NEXT`; a
+/// it asked for (`pai_actions::SHORT_NEXT`; a
 /// test holds the two the same).
 pub const SHORT_NEXT: &str = "It is done. About this change, say only a word or two, in your own words and not the same each time. Answer anything else they asked as you would.";
 
 /// The actions part's answer to a light or volume call `name` it did,
-/// short, as `lamp_actions::Outcome::Done(..).line_for(name, true)` makes
+/// short, as `pai_actions::Outcome::Done(..).line_for(name, true)` makes
 /// it, its own words (`"say"`, #2877) included.
 pub fn done_line(name: &str, done: &str) -> serde_json::Value {
     json!({"ok": true, "result": {"result": done, "next": SHORT_NEXT, "say": short_say(name)}})
 }
 
-/// `lamp_actions::short_say`: a call's own words after a change answered
+/// `pai_actions::short_say`: a call's own words after a change answered
 /// short (#2877; a test holds the two the same).
 pub fn short_say(name: &str) -> &'static str {
     match name {
@@ -163,7 +163,7 @@ pub fn short_say(name: &str) -> &'static str {
 /// Every function a spoken turn declares: the voice's own, and the actions
 /// part's from its catalog in `actions` (the light's and the volume's on a
 /// lamp, with the installed descriptions).
-pub fn functions(actions: Option<std::path::PathBuf>) -> Vec<lamp_gemini::Tool> {
+pub fn functions(actions: Option<std::path::PathBuf>) -> Vec<pai_gemini::Tool> {
     let mut tools = super::cache::functions();
     let theirs = crate::tools::declared(&crate::tools::Settings {
         exec: actions,
@@ -984,7 +984,7 @@ impl HeedingLine {
 /// The functions a heeding line is asked with: every one a spoken turn
 /// declares ([`functions`]), and the schedule's from the actions part's
 /// catalog in `actions`, as a voice with `--schedule-tools` reads them.
-pub fn heeding_functions(actions: Option<std::path::PathBuf>) -> Vec<lamp_gemini::Tool> {
+pub fn heeding_functions(actions: Option<std::path::PathBuf>) -> Vec<pai_gemini::Tool> {
     let mut declared = functions(actions.clone());
     let schedule = crate::tools::declared(&crate::tools::Settings {
         exec: actions,
@@ -1353,15 +1353,15 @@ mod tests {
     /// The actions part's catalog as it writes it, in a folder of its own.
     /// [`heeding_functions`] from a catalog with the light, the volume and the
     /// schedule, as lamp-actions offers them with the schedule on.
-    fn heeding_functions_here() -> Vec<lamp_gemini::Tool> {
+    fn heeding_functions_here() -> Vec<pai_gemini::Tool> {
         let dir = std::env::temp_dir().join(format!(
             "probe-heeding-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut offered = lamp_actions::catalog(true, true);
-        offered.extend(lamp_actions::schedule::catalog());
+        let mut offered = pai_actions::catalog(true, true);
+        offered.extend(pai_actions::schedule::catalog());
         std::fs::write(
             dir.join("tools.json"),
             serde_json::to_string(&json!({"tools": offered})).unwrap(),
@@ -1372,7 +1372,7 @@ mod tests {
         tools
     }
 
-    fn functions_here() -> Vec<lamp_gemini::Tool> {
+    fn functions_here() -> Vec<pai_gemini::Tool> {
         let dir = std::env::temp_dir().join(format!(
             "probe-tools-{}-{:?}",
             std::process::id(),
@@ -1381,7 +1381,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
             dir.join("tools.json"),
-            serde_json::to_string(&json!({"tools": lamp_actions::catalog(true, true)})).unwrap(),
+            serde_json::to_string(&json!({"tools": pai_actions::catalog(true, true)})).unwrap(),
         )
         .unwrap();
         let tools = functions(Some(dir.clone()));
@@ -1391,16 +1391,16 @@ mod tests {
 
     #[test]
     fn the_actions_short_answer_is_theirs() {
-        assert_eq!(SHORT_NEXT, lamp_actions::SHORT_NEXT);
+        assert_eq!(SHORT_NEXT, pai_actions::SHORT_NEXT);
         assert_eq!(
             done_line("light_dimmer", "My light is a step dimmer."),
-            lamp_actions::Outcome::Done("My light is a step dimmer.".into())
+            pai_actions::Outcome::Done("My light is a step dimmer.".into())
                 .line_for("light_dimmer")
         );
-        for function in lamp_actions::catalog(true, true) {
+        for function in pai_actions::catalog(true, true) {
             assert_eq!(
                 short_say(function.name),
-                lamp_actions::short_say(function.name),
+                pai_actions::short_say(function.name),
                 "{}",
                 function.name
             );

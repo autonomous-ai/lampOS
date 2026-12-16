@@ -3,7 +3,7 @@
 //! quiet, and the round switches without waiting. A voice that says nothing
 //! at all is still waited for.
 use super::*;
-use lamp_msgs::{MuteReason, VoiceMute};
+use pai_msgs::{MuteReason, VoiceMute};
 
 /// A muted voice: its mute once a second, if it says one, and no state.
 struct MutedVoice {

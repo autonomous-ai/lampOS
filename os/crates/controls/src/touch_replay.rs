@@ -4,7 +4,7 @@
 //! authored timing/continuity reconstruction before becoming these records.
 
 use crate::touch::{GpioSample, StripSample, TouchConfig, TouchEngine, TouchOutput};
-use lamp_msgs::{ControlFault, TouchState};
+use pai_msgs::{ControlFault, TouchState};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
@@ -40,7 +40,7 @@ pub enum Input {
         fault: ControlFault,
     },
     Privacy {
-        sample: lamp_msgs::PrivacySwitch,
+        sample: pai_msgs::PrivacySwitch,
     },
     PrivacyFault {
         fault: ControlFault,
@@ -59,7 +59,7 @@ pub struct Frame {
     pub now_us: u64,
     pub output: TouchOutput,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub controls: Option<lamp_msgs::ControlsState>,
+    pub controls: Option<pai_msgs::ControlsState>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

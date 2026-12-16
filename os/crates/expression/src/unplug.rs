@@ -1,8 +1,8 @@
 //! Presentation follows the body's confirmed fold; it never claims a fold itself.
 use crate::Output;
-use lamp_body::unplug::{Phase, REQUEST_TOPIC, Request, STATE_TOPIC, State, cancelled};
-use lamp_bus::{Bus, Kind, Message, Published, Publisher};
-use lamp_msgs::ExpressionFace;
+use pai_body::unplug::{Phase, REQUEST_TOPIC, Request, STATE_TOPIC, State, cancelled};
+use pai_bus::{Bus, Kind, Message, Published, Publisher};
+use pai_msgs::ExpressionFace;
 use std::{io, time::Duration};
 
 const ACK_TOPIC: &str = "expression/unplug_state";
@@ -66,7 +66,7 @@ impl Unplug {
             return None;
         }
         // Privacy authority is independent of voice and is never forged for sleep.
-        let privacy = self.bus.latest(lamp_msgs::MicrophonePrivacy::TOPIC).ok()?;
+        let privacy = self.bus.latest(pai_msgs::MicrophonePrivacy::TOPIC).ok()?;
         if crate::runtime::privacy_muted_in(privacy) {
             return None;
         }

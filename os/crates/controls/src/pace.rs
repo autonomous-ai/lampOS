@@ -1,7 +1,7 @@
 //! Shared pacing for the touch, privacy-only and strip Controls loops.
 
 /// A gap this long between two steps outlasts the privacy reading.
-pub const LONG_GAP_US: u64 = lamp_msgs::PRIVACY_SWITCH_TTL_US;
+pub const LONG_GAP_US: u64 = pai_msgs::PRIVACY_SWITCH_TTL_US;
 /// Count steps whose elapsed duration reaches the privacy polling period.
 pub const SLOW_STEP_US: u64 = crate::privacy::STEP_US;
 
@@ -76,7 +76,7 @@ pub(crate) fn try_run_step<T, E>(
 ) -> Result<T, E> {
     run_step_with(
         poll_us,
-        lamp_ipc::monotonic_us,
+        pai_ipc::monotonic_us,
         thread_cpu_us,
         |rest| std::thread::sleep(std::time::Duration::from_micros(rest)),
         step,
@@ -172,12 +172,12 @@ mod tests {
             let elapsed = Cell::new(0);
             run_step_with(
                 1_000,
-                lamp_ipc::monotonic_us,
+                pai_ipc::monotonic_us,
                 thread_cpu_us,
                 |us| rest.set(us),
                 |began| {
                     std::thread::sleep(std::time::Duration::from_millis(30));
-                    elapsed.set(lamp_ipc::monotonic_us().saturating_sub(began));
+                    elapsed.set(pai_ipc::monotonic_us().saturating_sub(began));
                     Ok::<_, ()>(())
                 },
             )

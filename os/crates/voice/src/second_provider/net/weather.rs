@@ -85,8 +85,8 @@ pub const NO_SUCH_DAY: &str = "the forecast doesn't reach that day";
 
 /// The function as the model is told it ([`DESCRIPTION`]): two optional
 /// words, the place and the day.
-pub fn declaration() -> lamp_gemini::Tool {
-    lamp_gemini::Tool {
+pub fn declaration() -> pai_gemini::Tool {
+    pai_gemini::Tool {
         name: NAME.into(),
         description: DESCRIPTION.into(),
         parameters: Some(json!({
@@ -285,7 +285,7 @@ const WEEKDAYS: [&str; 7] = [
     "Saturday",
 ];
 
-use lamp_weather_skill::day_number;
+use pai_weather_skill::day_number;
 
 /// The day of the week of a `YYYY-MM-DD` date, as the forecast names its
 /// days. 1 January 1970 was a Thursday.
@@ -590,7 +590,7 @@ impl Weather {
 
     /// The owner's place now, as the weather looks it up.
     fn owner_here(&self) -> Option<Place> {
-        let place = lamp_msgs::owner_place::read(self.owner_place.as_deref()?)?;
+        let place = pai_msgs::owner_place::read(self.owner_place.as_deref()?)?;
         Some(Place {
             name: place.name,
             latitude: place.lat,
@@ -778,7 +778,7 @@ impl Weather {
 
     /// The forecast of `place` from the backup, when there is one and
     /// Open-Meteo's `error` is that it couldn't be reached or answered
-    /// only with a server error ([`lamp_weather_skill::backs_up`]): fetched within what is left before `until`
+    /// only with a server error ([`pai_weather_skill::backs_up`]): fetched within what is left before `until`
     /// less its answer's [`FORECAST_ANSWERED_IN`], in Open-Meteo's shape
     /// ([`met::as_open_meteo`]), with how many ms it took. `None` when it
     /// isn't asked; the journal's words when it fails too, never the place.
@@ -791,7 +791,7 @@ impl Weather {
     ) -> Option<std::result::Result<(Value, u128), String>> {
         let (fetch, offset) = self.backup.as_ref()?;
         let began = Instant::now();
-        let forecast = lamp_weather_skill::forecast(
+        let forecast = pai_weather_skill::forecast(
             met::failure(error),
             (place.latitude, place.longitude),
             now,

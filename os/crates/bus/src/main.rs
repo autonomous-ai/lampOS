@@ -3,8 +3,8 @@
 //! Everything here goes through the library the lamp's processes use, so a
 //! `tap` is an ordinary subscriber and can be as slow as it likes without a
 //! publisher noticing.
-use lamp_bus::logging::{Log, LogLevel, keep::Kept};
-use lamp_bus::{Bus, Declaration, Header, Kind, Message, Notice, Publisher, Subscriber};
+use pai_bus::logging::{Log, LogLevel, keep::Kept};
+use pai_bus::{Bus, Declaration, Header, Kind, Message, Notice, Publisher, Subscriber};
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, HashMap},
@@ -358,7 +358,7 @@ fn run(given: impl Iterator<Item = String>) -> Result<ExitCode, Failure> {
                 .unwrap_or(64);
             let words = arguments.words(1, 1)?;
             Ok(
-                if lamp_bus::privacy_recording::record(
+                if pai_bus::privacy_recording::record(
                     &bus,
                     Path::new(&words[0]),
                     seconds,

@@ -23,7 +23,7 @@
 //!   lamp-cloud's, or the apps helper's, a unit of `lamp-apps-manage@` (an
 //!   instance per CONNECTION, not per app) in `lampos-parts.slice` and
 //!   nothing below it.
-use lamp_skills::app_package::{AppManifest, GRANTS, Setting, SettingKind, app_name_ok};
+use pai_skills::app_package::{AppManifest, GRANTS, Setting, SettingKind, app_name_ok};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -61,7 +61,7 @@ pub const READ_EVERY: Duration = Duration::from_millis(100);
 /// The one panel an app may set in a minute.
 pub const PANEL_EVERY: Duration = Duration::from_secs(60);
 /// How long an app has to take a trigger offered it: the voice's own hold
-/// (`lamp_voice::app_triggers::HOLD`), after which it goes the model's way.
+/// (`pai_voice::app_triggers::HOLD`), after which it goes the model's way.
 pub const TRIGGER_FOR: Duration = Duration::from_secs(3);
 /// The triggers offered and not yet taken, at most.
 pub const MOST_OFFERED: usize = 16;
@@ -200,7 +200,7 @@ pub fn key_of(value: &Value) -> Result<Key, String> {
     if !app_name_ok(&name) {
         return Err("bad request: name is not an app's name".into());
     }
-    if !lamp_skills::version_ok(&version) {
+    if !pai_skills::version_ok(&version) {
         return Err("bad request: version is not MAJOR.MINOR.PATCH".into());
     }
     if sha256.len() != 64
@@ -220,7 +220,7 @@ pub fn key_of(value: &Value) -> Result<Key, String> {
     for grant in listed {
         let Some(grant) = grant
             .as_str()
-            .filter(|grant| GRANTS.contains(grant) && lamp_skills::app_package::doctor_on(grant))
+            .filter(|grant| GRANTS.contains(grant) && pai_skills::app_package::doctor_on(grant))
         else {
             return Err("bad request: a grant is not one of the door's".into());
         };
@@ -229,7 +229,7 @@ pub fn key_of(value: &Value) -> Result<Key, String> {
     // Sorted and de-duplicated here, whatever order they came in.
     grants.sort();
     grants.dedup();
-    if let Some(why) = lamp_skills::app_package::report_refused(&grants) {
+    if let Some(why) = pai_skills::app_package::report_refused(&grants) {
         return Err(format!("bad request: {why}"));
     }
     if op == "remove" && (!grants.is_empty() || net || logs) {
@@ -333,7 +333,7 @@ pub struct Live {
     calls: BTreeMap<String, (String, Instant)>,
     /// The calls ended (answered, timed out, or their app gone) and not yet
     /// told to the voice (`apps/called`).
-    called_out: Vec<lamp_msgs::AppCalled>,
+    called_out: Vec<pai_msgs::AppCalled>,
     /// The calls ended as `timeout` and not yet told to their app
     /// (`app.call.stopped`): by app and call, whichever path ended them
     /// (Twelve's P3 on #8496: an expiry inside an answer or a new call was
@@ -592,7 +592,7 @@ impl Live {
             Ok(result) => (Some(result), None),
             Err(error) => (None, Some(error)),
         };
-        self.called_out.push(lamp_msgs::AppCalled {
+        self.called_out.push(pai_msgs::AppCalled {
             call: call.to_owned(),
             app: name.to_owned(),
             result,
@@ -614,7 +614,7 @@ impl Live {
             .collect();
         for name in late {
             if let Some((call, _)) = self.calls.remove(&name) {
-                self.called_out.push(lamp_msgs::AppCalled {
+                self.called_out.push(pai_msgs::AppCalled {
                     call: call.clone(),
                     app: name.clone(),
                     result: None,
@@ -626,7 +626,7 @@ impl Live {
     }
 
     /// The calls ended since the last drain, for the voice.
-    pub fn drain_called(&mut self) -> Vec<lamp_msgs::AppCalled> {
+    pub fn drain_called(&mut self) -> Vec<pai_msgs::AppCalled> {
         std::mem::take(&mut self.called_out)
     }
 
@@ -669,7 +669,7 @@ impl Live {
         // `stopped` or `not running`: the voice says those as "nothing was
         // done", and an app gone mid-call may have done it.
         if let Some((call, _)) = self.calls.remove(name) {
-            self.called_out.push(lamp_msgs::AppCalled {
+            self.called_out.push(pai_msgs::AppCalled {
                 call,
                 app: name.to_owned(),
                 result: None,

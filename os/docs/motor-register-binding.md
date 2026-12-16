@@ -50,7 +50,7 @@ limited by the protocol's lack of transaction IDs.
 Build the standalone Linux inspector from this source with:
 
 ```text
-cargo build --release --locked --offline -j2 -p lamp-body --bin lamp-body-inspect
+cargo build --release --locked --offline -j2 -p pai-body --bin lamp-body-inspect
 ```
 
 Root must qualify the Linux binary and hash, exclude every foreign bus handle,

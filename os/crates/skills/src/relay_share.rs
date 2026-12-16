@@ -2,7 +2,7 @@
 //! follow-up to #7151's 20 runs a skill and 100 in all). Always on.
 //!
 //! Each `do.task` run is an agent session whose chats go through
-//! lamp-cloud's model forwarder (`lamp_cloud::hermes_llm`, `127.0.0.1:7741`)
+//! lamp-cloud's model forwarder (`pai_cloud::hermes_llm`, `127.0.0.1:7741`)
 //! on the voice's key, so they spend the same daily allowance the voice
 //! talks on. The relay says how much of that day is used on each HTTP answer
 //! of a metered route: [`HEADER`], a number from 0 to 1, counted the way the

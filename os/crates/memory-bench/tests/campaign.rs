@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     Result,
     campaign::{Campaign, Plan},
     hash, invalid,
@@ -328,12 +328,12 @@ fn reservation_binds_usage_kind_and_wrong_kind_cannot_refund_after_restart() {
         r.charged_microusd = 1;
         r.outcome = "accounted".into();
         if audio {
-            r.usage = Some(lamp_memory_bench::model::Usage {
+            r.usage = Some(pai_memory_bench::model::Usage {
                 input_tokens: 1,
                 output_tokens: 0,
             });
         } else {
-            r.audio_usage = Some(lamp_memory_bench::audio::Usage { audio_micros: 1 });
+            r.audio_usage = Some(pai_memory_bench::audio::Usage { audio_micros: 1 });
         }
         assert!(c.audit("typed", "model_completed", &r).is_err());
         assert_eq!(c.charged_microusd(), 70);

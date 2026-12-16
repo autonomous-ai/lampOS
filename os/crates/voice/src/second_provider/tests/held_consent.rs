@@ -242,7 +242,7 @@ async fn a_held_reports_line_is_told_only_its_admitted_persons_context() {
         Arc::new(Instant::now),
     )
     .with_memory_scope(
-        lamp_turn_owner::BootId::new([25; 16]).unwrap(),
+        pai_turn_owner::BootId::new([25; 16]).unwrap(),
         cache.clone(),
         runner,
         Some(Arc::new(|lease: &ScopeLease| {

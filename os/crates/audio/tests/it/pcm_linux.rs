@@ -1,7 +1,7 @@
 #![cfg(target_os = "linux")]
-use lamp_audio::{RENDER_SAMPLES, pcm::Speaker};
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{
+use pai_audio::{RENDER_SAMPLES, pcm::Speaker};
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, OutputKind,
     Permission,
 };
@@ -197,8 +197,8 @@ fn playable_null(
 ) -> (
     Speaker,
     Controller,
-    lamp_turn_owner::TurnOwner,
-    lamp_turn_owner::OutputPermit,
+    pai_turn_owner::TurnOwner,
+    pai_turn_owner::OutputPermit,
 ) {
     let boot = BootId::new([id; 16]).unwrap();
     let mut speaker = Speaker::open("null", boot).unwrap();

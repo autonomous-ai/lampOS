@@ -2,8 +2,8 @@
 //! The clock advances only in the test driver; child/transport I/O stays real.
 use crate::common;
 
-use lamp_turn_owner::MonoTime;
-use lamp_voice_eval::physical::{
+use pai_turn_owner::MonoTime;
+use pai_voice_eval::physical::{
     protocol::SessionLine,
     session::{self, SERVE_STOP_GRACE_US, SessionOptions},
 };

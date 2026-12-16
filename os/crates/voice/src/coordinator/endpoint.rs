@@ -12,8 +12,8 @@ use crate::{
     options::{DirectedOptions, Endpoint, TurnTaking},
 };
 #[cfg(not(test))]
-use lamp_ipc::monotonic_us;
-use lamp_turn_end_wire::{
+use pai_ipc::monotonic_us;
+use pai_turn_end_wire::{
     Availability, Classifier, Limits, Monitor, ProcessClassifier, Report, SMART_TURN_MODEL_FILE,
     SMART_TURN_MODEL_SHA256, Teardown, WORKER_EXECUTABLE, WorkerCommand,
 };
@@ -301,7 +301,7 @@ impl EndpointRig {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_turn_end_wire::{Outcome, Submit, Token};
+    use pai_turn_end_wire::{Outcome, Submit, Token};
 
     /// #2135, #2602 and the night A/B: the responsive profile's floor goes
     /// to 0.5 s with the start counted, short lines from 0.2 s are asked, an

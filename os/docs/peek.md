@@ -703,16 +703,16 @@ The voice and lamp-tasks don't know lamp-peek's mode, and the bus is a
 folder any lamp part may subscribe in. So a turn's exchange with the model
 (`voice/exchange`) and a task's steps (`tasks/step`) go on the bus with
 names, numbers and times only, and their words go to lamp-peek alone
-(`crates/peek/src/words.rs`, `lamp_ipc::monitor`), as the eyes' frames go
+(`crates/peek/src/words.rs`, `pai_ipc::monitor`), as the eyes' frames go
 to lamp-control alone (`crates/eyes/src/tap.rs`).
 
-- **The mode**, `peek/monitor` (`lamp_msgs::PeekMonitor { on }`, latest,
+- **The mode**, `peek/monitor` (`pai_msgs::PeekMonitor { on }`, latest,
   every 5 s, good for 15 s; a flag file beside the socket until #10152):
   said on by a thread of its own (`words::Mode`) once the words socket
   listens, every 5 s while lamp-peek runs, and off when it stops; said off
   at start in any other mode. Unsaid for 15 s, it is off, so a lamp-peek
   that died stops the words by then (and its socket goes with its unit).
-  The voice and lamp-tasks read its kept latest (`lamp_ipc::monitor::on`,
+  The voice and lamp-tasks read its kept latest (`pai_ipc::monitor::on`,
   never kept) before each hand-over: off, nothing connects, and the mode
   ended mid-turn stops the next. Only the mode is on the bus, never a
   word.
@@ -720,7 +720,7 @@ to lamp-control alone (`crates/eyes/src/tap.rs`).
   connection, `{"topic":…,"message":…}`, the exchange or the step whole,
   at most 128 KiB, read within 200 ms. A writer hands words over only to a
   listener the kernel names `lamp-peek.service` as `lampos`
-  (`SO_PEERCRED` and the pid's cgroup). Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`lamp_ipc::monitor::Handover`). lamp-peek
+  (`SO_PEERCRED` and the pid's cgroup). Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`). lamp-peek
   takes a line only from a connector the kernel names
   `lamp-voice.service` as root or `lamp-tasks.service` as `lampos`; any
   other is closed before a byte is read.
@@ -779,7 +779,7 @@ fills its pipe and stalls.
 
 ## Tests
 
-`cargo test -p lamp-peek` runs the page on a real bus in a directory of its
+`cargo test -p pai-peek` runs the page on a real bus in a directory of its
 own, and asks for it over HTTP:
 
 - `every_view_reads_only_and_answers_only_get`: the bus's directory is the
@@ -865,7 +865,7 @@ own, and asks for it over HTTP:
     `the_mode_is_said_while_held_and_off_once_dropped`;
     `only_a_writer_let_in_reaches_the_timeline` (a connector not named the
     voice or lamp-tasks hands nothing over; without words on, nothing is
-    kept). `lamp_ipc::monitor::tests`:
+    kept). `pai_ipc::monitor::tests`:
     `the_mode_is_read_from_the_bus_each_time`,
     `a_listener_that_is_not_lamp_peek_is_handed_no_words`,
     `the_mode_ended_stops_the_next_hand_over`,

@@ -589,8 +589,8 @@ the stops against the played lines.
 
 ```sh
 # from os/, with the lamp's name models and stop.onnx in MODELS
-cargo build --release -p lamp-audio
-cargo run --release -p lamp-name --example stop_words_replay -- \
+cargo build --release -p pai-audio
+cargo run --release -p pai-name --example stop_words_replay -- \
   --models MODELS --stop-least 0.5,0.7,0.9 \
   --lamp-audio target/release/lamp-audio \
   ~/lamp-voice-data/stop-1021/BUNDLE[:PLAYS] ...
@@ -617,7 +617,7 @@ cargo run --release -p lamp-name --example stop_words_replay -- \
   before a line. **A false stop** is any stop outside those. It prints a
   table per bundle, `source | bar | catches | false stops | other |
   first-catch latency`, then one for all the bundles together.
-- **The tests** (`cargo test -p lamp-name --example stop_words_replay`)
+- **The tests** (`cargo test -p pai-name --example stop_words_replay`)
   build a synthetic replay: silence with loud bursts, scored by a stand-in
   for the models behind `quiet::Models`. They cover reading the bundle, the
   lamp's clock, `Quiet` and `Stops` as the product runs them, and the
@@ -640,7 +640,7 @@ it only on recordings made for the purpose, such as the Mac's `say` voices.
 
 ```sh
 # from os/, with the second route's file and its credential (0600)
-cargo run --release -p lamp-voice --example stop_words_stt_replay -- \
+cargo run --release -p pai-voice --example stop_words_stt_replay -- \
   --second-config ~/lamp-voice-data/second.json --sources raw,processed --words \
   ~/lamp-voice-data/names/cutab-night0151-now:$HOME/lamp-voice-data/names/cutab-night0151-now/plays-stops.tsv \
   ~/lamp-voice-data/names/cutab-night0151-6db:$HOME/lamp-voice-data/names/cutab-night0151-6db/plays-stops.tsv
@@ -679,7 +679,7 @@ cargo run --release -p lamp-voice --example stop_words_stt_replay -- \
 - **The plays** are read as `stop_words_replay` reads them: with a fourth
   column, only its `cut` lines are stop lines.
 - **The table** is `stop_words_replay`'s, with `stt` as the bar.
-- **The tests** (`cargo test -p lamp-voice --example stop_words_stt_replay`)
+- **The tests** (`cargo test -p pai-voice --example stop_words_stt_replay`)
   use scripted ears in place of the relay. They cover the bundle's reading,
   `StopWords` as the voice runs it (the matcher, a turned-round "don't
   stop", the lamp's own words, the cadence for `raw`, sending only while
@@ -1382,7 +1382,7 @@ asked.
   18 speech starts and no words at all over two replies with "Lamp, stop."
   and "Stop." played over them: when the lamp's own voice reaches the
   microphone far louder than the person, the canceller suppresses both
-  (`lamp_audio::duplex`), so a short word said over the lamp is gone
+  (`pai_audio::duplex`), so a short word said over the lamp is gone
   before the speech-to-text gets it (the first builder on #1047). The
   capture worker is asked for the raw blocks (`--raw-blocks`, only then)
   and sends each beside the cancelled one (`MicrophoneFrame::raw`).

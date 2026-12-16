@@ -5,7 +5,7 @@
 #![allow(unsafe_code)]
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use lamp_update::{
+use pai_update::{
     manifest::{self, File as BuildFile, Manifest, sha256_hex},
     own,
 };

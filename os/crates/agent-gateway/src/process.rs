@@ -11,7 +11,7 @@
 //! lamp-tasks' work folder, the skills and the skill-start launcher, as
 //! Hermes's direct runs are. A skill's run or a make goes to it only while
 //! that wrapper is lamp-update's namespaced one
-//! (`lamp_tasks::direct::takes_runs`); its arguments follow the turn's
+//! (`pai_tasks::direct::takes_runs`); its arguments follow the turn's
 //! kind ([`Args`]). No kept
 //! conversation: every task starts fresh, so [`AgentSession::reset`] has
 //! nothing to do.

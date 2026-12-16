@@ -5,8 +5,8 @@
 //! authority transition independently, even while a frame is pending, and send
 //! each returned frame's snapshot on priority control before its data message.
 use crate::ring_wire::{RingFeedback, RingFrame, RingPhase, RingRejection};
-use lamp_ring::ChannelCeiling;
-use lamp_turn_owner::{
+use pai_ring::ChannelCeiling;
+use pai_turn_owner::{
     BoundaryGuard, Controller, Error as AuthorityError, MonoTime, OutputKind, Snapshot,
 };
 use std::io;
@@ -588,7 +588,7 @@ fn supersession_reason(reason: RingRejection) -> bool {
 mod tests {
     use super::*;
     use crate::ring_wire::RingBlankReason;
-    use lamp_turn_owner::{
+    use pai_turn_owner::{
         AdmissionState, AdmittedInput, BootId, CaptureState, OutputPermit, Permission, TurnOwner,
     };
     use std::time::Instant;

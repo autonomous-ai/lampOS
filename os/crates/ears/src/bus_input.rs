@@ -1,13 +1,13 @@
 //! The room microphone read off the bus: `--device bus:mic1`, for a developer's computer beside
 //! `lamp-sim --microphone`, which publishes the host's microphone on `mic1/audio` as
-//! `lamp_msgs::Audio` (20 ms, 320 samples, 16 kHz mono S16LE). Off unless asked for and in no
+//! `pai_msgs::Audio` (20 ms, 320 samples, 16 kHz mono S16LE). Off unless asked for and in no
 //! product unit. It is a [`Capture`], so the privacy owner above it (the lease, the classes, the
 //! body sounds, `ears/level`, `ears/sudden`) is the lamp's own and does not know the sound came
 //! off the bus. Nothing is waited on and nothing is kept: sound the owner has not read for a second
 //! is dropped, oldest first. It writes nothing to disk.
 use crate::privacy::Capture;
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::Audio;
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::Audio;
 use std::{collections::VecDeque, io, time::Duration};
 
 /// The device name that selects it.
@@ -143,7 +143,7 @@ mod tests {
         let mut into = [0i16; 320];
         assert_eq!(input.read(&mut into).unwrap(), 0, "nothing yet, no wait");
         publisher
-            .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block(100))
+            .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block(100))
             .unwrap();
         assert_eq!(read_some(&mut input, &mut into), 320);
         assert_eq!((into[0], into[319]), (100, 419));
@@ -151,7 +151,7 @@ mod tests {
         // A second and a half is more than it holds: the oldest goes.
         for k in 0..75i16 {
             publisher
-                .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &block(k))
+                .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &block(k))
                 .unwrap();
         }
         let mut seen = 0;

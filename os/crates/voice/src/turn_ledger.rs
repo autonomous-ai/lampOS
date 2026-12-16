@@ -3,7 +3,7 @@
 //! "Lamp Doctor's grants"): the times, the outcome, the counts, each failed
 //! call as a case, and nothing anyone said. The events carry words (the
 //! transcripts); the ledger counts them as they pass and keeps no text, and
-//! [`lamp_msgs::TurnRecord`] has no field to put one in.
+//! [`pai_msgs::TurnRecord`] has no field to put one in.
 //!
 //! A failed call is told here by the code that saw it ([`failed`], beside its
 //! journal line), with the request it was made for; the turn's record takes
@@ -13,7 +13,7 @@
 //! Published on `voice/turn` from a thread of its own, one `try_send` away
 //! from the caller, never waited on; nothing reads the
 //! topic unless an installed, running app holds `turns` (lamp-control).
-use lamp_msgs::doctor::{
+use pai_msgs::doctor::{
     Admission, CallKind, CaseOutcome, Evidence, FailedCall, Fault, MOST_WAIT_MS, Origin, Outcome,
     Proof, Route, SnapshotReason, Terminal, TurnAccounting, TurnRecord,
 };
@@ -446,7 +446,7 @@ pub struct Account {
 fn new_epoch() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    hasher.write_u64(lamp_ipc::monotonic_us());
+    hasher.write_u64(pai_ipc::monotonic_us());
     hasher.finish().max(1)
 }
 
@@ -616,7 +616,7 @@ fn completion_terminal(
 
 impl Ledger {
     pub fn new() -> Self {
-        Self::with_clock(lamp_ipc::clock_synced)
+        Self::with_clock(pai_ipc::clock_synced)
     }
 
     /// A ledger reading the clock's trust from `clock` (tests give one).
@@ -953,14 +953,14 @@ impl Snapshots {
         let prev = self.seq;
         self.seq = self.seq.saturating_add(1);
         let wall = now_secs();
-        let mono = lamp_ipc::monotonic_us();
+        let mono = pai_ipc::monotonic_us();
         let jump = self.last.is_some_and(|(was_wall, was_mono)| {
             let wall_gone = i128::from(wall) - i128::from(was_wall);
             let mono_gone = i128::from(mono.saturating_sub(was_mono) / 1_000_000);
             wall_gone < 0 || (wall_gone - mono_gone).abs() > 120
         });
         self.last = Some((wall, mono));
-        let clock = lamp_ipc::clock_synced().map_or(Evidence::Unknown, Evidence::from);
+        let clock = pai_ipc::clock_synced().map_or(Evidence::Unknown, Evidence::from);
         account.snapshot(
             self.seq,
             prev,
@@ -976,7 +976,7 @@ impl Snapshots {
 
 fn publish(told: mpsc::Receiver<Told>) {
     let (build, build_id) = build_of(&read_state());
-    let bus = lamp_bus::Bus::from_environment().ok();
+    let bus = pai_bus::Bus::from_environment().ok();
     let mut records = bus.as_ref().and_then(|bus| {
         bus.publisher_declared(TurnRecord::TOPIC, &TurnRecord::declaration(), "voice")
             .ok()
@@ -1005,7 +1005,7 @@ fn publish(told: mpsc::Receiver<Told>) {
             }
             match records.as_mut() {
                 Some(out) => out
-                    .publish_json(lamp_ipc::monotonic_us(), &record)
+                    .publish_json(pai_ipc::monotonic_us(), &record)
                     .map(|_| ())
                     .map_err(|error| {
                         eprintln!("lamp-voice: a turn record was not told: {error}");
@@ -1027,7 +1027,7 @@ fn publish(told: mpsc::Receiver<Told>) {
             if let Some(out) = accounts.as_mut()
                 && snapshot.check().is_ok()
             {
-                let _ = out.publish_json(lamp_ipc::monotonic_us(), &snapshot);
+                let _ = out.publish_json(pai_ipc::monotonic_us(), &snapshot);
             }
         },
     );
@@ -1119,7 +1119,7 @@ pub fn build_of(state: &str) -> (u32, Option<String>) {
                     .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         })
         .map(|commit| commit[..12].to_owned())
-        .filter(|id| lamp_msgs::doctor::build_id_ok(id));
+        .filter(|id| pai_msgs::doctor::build_id_ok(id));
     (build, id)
 }
 

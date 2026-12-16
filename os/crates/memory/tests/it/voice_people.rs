@@ -2,14 +2,14 @@
 //! person at the lamp uses them, against the real store on a socket, in both
 //! modes. Two known people and the room; neither is ever answered from the
 //! other's scope. All content is synthetic.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Person, Server, Store,
     days::Days,
     protocol::Answer,
     server::{Memory, Stopper},
 };
-use lamp_voice::remember::{DaysClient, FORGET, RECALL, REMEMBER, person_id, run_for};
+use pai_voice::remember::{DaysClient, FORGET, RECALL, REMEMBER, person_id, run_for};
 use serde_json::{Value, json};
 use std::{
     fs::{self, DirBuilder},
@@ -74,8 +74,8 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(
-                    lamp_voice::local_time::offset_here().unwrap_or(0) / 60,
+                local: pai_memory::store::LocalTime::Offset(
+                    pai_voice::local_time::offset_here().unwrap_or(0) / 60,
                 ),
             },
             now,
@@ -353,7 +353,7 @@ fn days_two_known_people_and_the_room_are_never_answered_from_each_other() {
 /// returns a rule. Voice's Days client against the real store.
 #[test]
 fn days_a_rule_is_told_in_the_next_session_to_that_person_only_until_it_is_forgotten() {
-    use lamp_voice::rules::{FORGET_RULE, KEEP_RULE, LIST_RULES};
+    use pai_voice::rules::{FORGET_RULE, KEEP_RULE, LIST_RULES};
     let fixture = Fixture::new(|options, now| Days::open(options, now).unwrap());
     let (minh, sam) = (person_id("Minh"), person_id("Sam"));
     let client = DaysClient::new(fixture.socket.clone()).unwrap();
@@ -416,7 +416,7 @@ fn days_a_rule_is_told_in_the_next_session_to_that_person_only_until_it_is_forgo
 
 fn keep(client: &DaysClient, person: &str, args: Value) -> Value {
     let (told, ok) = client.rule_for(
-        &call(lamp_voice::rules::KEEP_RULE, args),
+        &call(pai_voice::rules::KEEP_RULE, args),
         BUDGET,
         Some(person),
     );
@@ -426,7 +426,7 @@ fn keep(client: &DaysClient, person: &str, args: Value) -> Value {
 
 fn listed(client: &DaysClient, person: &str) -> Vec<(u64, String)> {
     let (told, ok) = client.rule_for(
-        &call(lamp_voice::rules::LIST_RULES, json!({})),
+        &call(pai_voice::rules::LIST_RULES, json!({})),
         BUDGET,
         Some(person),
     );
@@ -470,7 +470,7 @@ fn days_a_rule_is_taken_back_by_its_number_and_never_by_default() {
     );
     let forget = |args: Value| {
         client.rule_for(
-            &call(lamp_voice::rules::FORGET_RULE, args),
+            &call(pai_voice::rules::FORGET_RULE, args),
             BUDGET,
             Some(&minh),
         )
@@ -507,7 +507,7 @@ fn days_every_rule_kept_is_told_and_a_rule_past_the_most_is_refused() {
         )["kept_rule"],
         true
     );
-    for n in 1..lamp_voice::rules::MOST_RULES {
+    for n in 1..pai_voice::rules::MOST_RULES {
         let long = format!("Rule {n}: {}.", "x".repeat(185));
         assert!(long.len() <= 200);
         assert_eq!(
@@ -518,7 +518,7 @@ fn days_every_rule_kept_is_told_and_a_rule_past_the_most_is_refused() {
     let told = keep(&client, &minh, json!({"rule":"One more."}));
     assert_eq!(told["kept_rule"], false, "{told}");
     let rules = listed(&client, &minh);
-    assert_eq!(rules.len(), lamp_voice::rules::MOST_RULES);
+    assert_eq!(rules.len(), pai_voice::rules::MOST_RULES);
     assert_eq!(rules[0].1, "Never speak first.");
     let note = client.told_for_session_within(1, Some(&minh), true, SESSION);
     for (number, text) in &rules {
@@ -534,7 +534,7 @@ fn days_rules_kept_at_once_never_pass_the_most() {
     let fixture = Fixture::new(|options, now| Days::open(options, now).unwrap());
     let minh = person_id("Minh");
     let client = DaysClient::new(fixture.socket.clone()).unwrap();
-    for n in 1..lamp_voice::rules::MOST_RULES {
+    for n in 1..pai_voice::rules::MOST_RULES {
         keep(&client, &minh, json!({"rule":format!("Rule {n}.")}));
     }
     let kept: Vec<Value> = std::thread::scope(|scope| {
@@ -551,7 +551,7 @@ fn days_rules_kept_at_once_never_pass_the_most() {
         1,
         "{kept:?}"
     );
-    assert_eq!(listed(&client, &minh).len(), lamp_voice::rules::MOST_RULES);
+    assert_eq!(listed(&client, &minh).len(), pai_voice::rules::MOST_RULES);
 }
 
 /// An answer given under a rule is journalled, linked to that rule in the
@@ -639,7 +639,7 @@ fn days_an_answer_under_a_rule_is_journalled_and_goes_when_the_rule_is_forgotten
             .contains("Orchid")
     );
     let (told, _) = client.rule_for(
-        &call(lamp_voice::rules::FORGET_RULE, json!({"number":number})),
+        &call(pai_voice::rules::FORGET_RULE, json!({"number":number})),
         BUDGET,
         Some(&minh),
     );
@@ -764,7 +764,7 @@ fn days_a_rule_kept_without_its_acknowledgement_lets_nothing_unlinked_be_journal
     let client = DaysClient::new(fixture.socket.clone()).unwrap();
     let (told, ok) = client.rule_for(
         &call(
-            lamp_voice::rules::KEEP_RULE,
+            pai_voice::rules::KEEP_RULE,
             json!({"rule":"Address them as Orchid."}),
         ),
         BUDGET,
@@ -783,7 +783,7 @@ fn days_a_rule_kept_without_its_acknowledgement_lets_nothing_unlinked_be_journal
         Some(&minh)
     ));
     let (told, _) = client.rule_for(
-        &call(lamp_voice::rules::FORGET_RULE, json!({"number":rules[0].0})),
+        &call(pai_voice::rules::FORGET_RULE, json!({"number":rules[0].0})),
         BUDGET,
         Some(&minh),
     );
@@ -846,7 +846,7 @@ fn days_a_malformed_rule_acknowledgement_is_not_taken_and_journals_nothing() {
         let client = DaysClient::new(fixture.socket.clone()).unwrap();
         let (told, ok) = client.rule_for(
             &call(
-                lamp_voice::rules::KEEP_RULE,
+                pai_voice::rules::KEEP_RULE,
                 json!({"rule":"Address them as Orchid."}),
             ),
             BUDGET,
@@ -861,7 +861,7 @@ fn days_a_malformed_rule_acknowledgement_is_not_taken_and_journals_nothing() {
         ));
         let number = listed(&client, &minh)[0].0;
         let (told, ok) = client.rule_for(
-            &call(lamp_voice::rules::FORGET_RULE, json!({"number":number})),
+            &call(pai_voice::rules::FORGET_RULE, json!({"number":number})),
             BUDGET,
             Some(&minh),
         );

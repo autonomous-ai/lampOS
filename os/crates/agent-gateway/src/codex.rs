@@ -25,7 +25,7 @@ pub const NAME: &str = "codex";
 /// run or a make runs with Codex's own sandbox off: the launcher's fence
 /// and a make's checks need their own namespaces, which Codex's sandbox
 /// doesn't allow, and lamp-tasks hands either over only while Codex's
-/// program is lamp-update's namespaced one (`lamp_tasks::direct::takes_runs`).
+/// program is lamp-update's namespaced one (`pai_tasks::direct::takes_runs`).
 pub fn args(words: &str, kind: TurnKind) -> Vec<String> {
     let unboxed: &[&str] = match kind {
         TurnKind::Spoken => &[],

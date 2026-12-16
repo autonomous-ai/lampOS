@@ -1,31 +1,31 @@
-use lamp_voice::{config::ProviderConfig, process::parse_boot, transport::WorkerChannels};
+use pai_voice::{config::ProviderConfig, process::parse_boot, transport::WorkerChannels};
 use std::{io, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 fn main() {
     // The service and its workers: a log line never blocks them or ends
-    // them (`lamp_voice::log_relay`), and their last lines are passed on.
+    // them (`pai_voice::log_relay`), and their last lines are passed on.
     let relayed = matches!(std::env::args().nth(1).as_deref(), Some("serve" | "worker"))
-        && lamp_voice::log_relay::install()
+        && pai_voice::log_relay::install()
             .map_err(|error| eprintln!("lamp-voice: log lines go straight to the journal: {error}"))
             .is_ok();
     // The stall recorders (#1178) finish their lines once every device is
     // closed: after `run`, or while a panic unwinds out of it.
-    let stalls_end = lamp_voice::stalls::Finishing(std::time::Duration::from_millis(300));
+    let stalls_end = pai_voice::stalls::Finishing(std::time::Duration::from_millis(300));
     let result = run();
     // A clean stop: forgets handed off the voice's way are written first,
     // within a bound (`LAMP_HISTORY_FORGET`, #7771; Twelve on #8086).
-    lamp_voice::history_forget::drain();
+    pai_voice::history_forget::drain();
     if let Err(error) = &result {
         eprintln!("lamp-voice: {error}");
     }
     drop(stalls_end);
     if relayed {
-        lamp_voice::log_relay::finish(std::time::Duration::from_millis(500));
+        pai_voice::log_relay::finish(std::time::Duration::from_millis(500));
     }
     // A stop (SIGTERM) met at any of the run's checks is the service being
     // stopped, not a fault: exit 0, as the main loop's own stop does.
-    if !lamp_voice::exits_clean(&result) {
+    if !pai_voice::exits_clean(&result) {
         std::process::exit(1);
     }
 }
@@ -60,9 +60,9 @@ fn probe_options(
 ) -> Result<(
     u32,
     Option<std::path::PathBuf>,
-    Option<lamp_voice::second_provider::probe::wire::Mode>,
+    Option<pai_voice::second_provider::probe::wire::Mode>,
 )> {
-    use lamp_voice::second_provider::probe::wire::Mode;
+    use pai_voice::second_provider::probe::wire::Mode;
     let usage = || {
         io::Error::other(
             "usage: probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--look JPEG | --wire [--kept] [--speech] | --wire --socket | --wire --sizes]",
@@ -100,7 +100,7 @@ fn probe_options(
     };
     if !(1..=50).contains(&runs)
         || (wire.is_some_and(|mode| mode.kept || mode.socket)
-            && runs > lamp_voice::second_provider::probe::wire::MOST_KEPT_RUNS)
+            && runs > pai_voice::second_provider::probe::wire::MOST_KEPT_RUNS)
     {
         return Err(usage().into());
     }
@@ -113,13 +113,13 @@ fn run() -> Result<()> {
         args.first().map(String::as_str),
         Some("serve" | "worker" | "directed" | "stt-check" | "probe-cascade")
     ) {
-        lamp_voice::call_name::load()?;
+        pai_voice::call_name::load()?;
     }
     // The voice runs only as a command on its list, and a worker only in a
     // role on it: the lists the records guard knows too
     // (lamp-voice-processes, #1071).
     if let Some(command) = args.first()
-        && lamp_voice_processes::Command::parse(command).is_none()
+        && pai_voice_processes::Command::parse(command).is_none()
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -128,8 +128,8 @@ fn run() -> Result<()> {
         .into());
     }
     if let [command, role, ..] = args.as_slice()
-        && command == lamp_voice_processes::Command::Worker.as_str()
-        && lamp_voice_processes::WorkerRole::parse(role).is_none()
+        && command == pai_voice_processes::Command::Worker.as_str()
+        && pai_voice_processes::WorkerRole::parse(role).is_none()
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -142,9 +142,9 @@ fn run() -> Result<()> {
         // records (#800): one line a short turn, then counts. Reads only;
         // what was heard is printed as kinds, never as words.
         [command,sessions] if command=="short-turns" => {
-            let shorts=lamp_voice::short_turns::short_turns(&lamp_voice::short_turns::records_under(Path::new(sessions))?);
+            let shorts=pai_voice::short_turns::short_turns(&pai_voice::short_turns::records_under(Path::new(sessions))?);
             for short in &shorts { println!("{}",short.row()); }
-            println!("{}",lamp_voice::short_turns::summary(&shorts));
+            println!("{}",pai_voice::short_turns::summary(&shorts));
         },
         // stt-check CONFIG WAV [ROUNDS] [--held-ms MS]: how soon the second
         // voice's speech-to-text (its CONFIG, the file
@@ -157,7 +157,7 @@ fn run() -> Result<()> {
         [command, config, wav, rest @ ..] if command == "stt-check" && rest.len() <= 3 => {
             let (rounds, held_ms) = stt_check_options(rest)?;
             // Apply the unit’s key terms.
-            let config = lamp_voice::second_config::load_from_path(Path::new(config))?
+            let config = pai_voice::second_config::load_from_path(Path::new(config))?
                 .with_environment(|name| std::env::var_os(name))?;
             let mut reader = hound::WavReader::open(wav)?;
             let spec = reader.spec();
@@ -170,7 +170,7 @@ fn run() -> Result<()> {
                 use tokio::time::{Duration, Instant, interval};
                 for round in 1..=rounds {
                     let asked = Instant::now();
-                    let stream = lamp_voice::second_provider::net::SttStream::connect(&config).await?;
+                    let stream = pai_voice::second_provider::net::SttStream::connect(&config).await?;
                     let connected = asked.elapsed();
                     let first_words = stream.first_words();
                     let sent = Instant::now();
@@ -202,7 +202,7 @@ fn run() -> Result<()> {
         // what held each: `lamp-voice stalls [DIR] [--minutes N]`, the
         // voice's run folder and the last 15 minutes unless given. Reads only.
         [command, rest @ ..] if command == "stalls" && rest.len() <= 3 => {
-            let mut dir = std::path::PathBuf::from(lamp_voice::stalls::DEFAULT_DIR);
+            let mut dir = std::path::PathBuf::from(pai_voice::stalls::DEFAULT_DIR);
             let mut minutes = 15u64;
             let mut words = rest.iter();
             while let Some(word) = words.next() {
@@ -217,16 +217,16 @@ fn run() -> Result<()> {
             }
             print!(
                 "{}",
-                lamp_voice::stalls::summary(&dir, lamp_ipc::monotonic_us(), minutes * 60_000_000)?
+                pai_voice::stalls::summary(&dir, pai_ipc::monotonic_us(), minutes * 60_000_000)?
             );
         },
         [command] if command == "schedule-consumer" => {
-            lamp_voice::reminders::run_consumer()?;
+            pai_voice::reminders::run_consumer()?;
         },
         // marked [MARKS]: the moments people marked for review, newest first.
         [command, rest @ ..] if command == "marked" && rest.len() <= 1 => {
-            let marks = rest.first().map_or(lamp_voice::marked::DEFAULT_MARKS, String::as_str);
-            for line in lamp_voice::marked::list(Path::new(marks))? {
+            let marks = rest.first().map_or(pai_voice::marked::DEFAULT_MARKS, String::as_str);
+            for line in pai_voice::marked::list(Path::new(marks))? {
                 println!("{line}");
             }
         },
@@ -235,17 +235,17 @@ fn run() -> Result<()> {
             let config=ProviderConfig::load(Path::new(path))?.into_session()?;
             let jpeg=std::fs::read(picture)?;
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use lamp_gemini::Event;
-                let mut connection=lamp_gemini::connect(config,lamp_gemini::SessionId::new(1)?).await?;
+                use pai_gemini::Event;
+                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
                 let input=connection.input();
-                let request=lamp_gemini::RequestId::new(1)?;
+                let request=pai_gemini::RequestId::new(1)?;
                 input.try_written(request,note,Some(&jpeg))?;
-                let asked=lamp_ipc::monotonic_us();
+                let asked=pai_ipc::monotonic_us();
                 let (mut said,mut samples,mut first,mut ended)=(String::new(),0usize,None,"timeout");
                 let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(15);
                 loop {
                     match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(lamp_ipc::monotonic_us()-asked); samples+=pcm.len(); }
+                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(pai_ipc::monotonic_us()-asked); samples+=pcm.len(); }
                         Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
                         Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
                         Ok(Some(Event::Unanswered{..})) => { ended="unanswered"; break; }
@@ -266,7 +266,7 @@ fn run() -> Result<()> {
         // the first-output files under FIRST_OUTPUT. Reads only; prints one
         // line a turn, then medians. Numbers and function names, no words.
         [command,sessions,rest @ ..] if command=="turn-times" && rest.len()<=1 => {
-            use lamp_voice::turn_times::{lines_under,summary,turns};
+            use pai_voice::turn_times::{lines_under,summary,turns};
             let events=lines_under(Path::new(sessions),"events-")?;
             let first=match rest.first() { Some(directory)=>lines_under(Path::new(directory),"first-output-")?, None=>Vec::new() };
             let turns=turns(&events,&first);
@@ -282,41 +282,41 @@ fn run() -> Result<()> {
         // `--thinking TOKENS` sets the thinking budget for this run only, to
         // compare with the one in CONFIG.
         [command,path,flag,rounds,rest @ ..] if command=="provider-check" && (flag=="--tool-turns" || flag=="--hand-overs") && matches!(rest.len(),0|2) => {
-            use lamp_voice::tool_turns::{HAND_OVERS,PAUSE,SCRIPT,Timeline,failed,next_pause,stand_in,summary_of};
+            use pai_voice::tool_turns::{HAND_OVERS,PAUSE,SCRIPT,Timeline,failed,next_pause,stand_in,summary_of};
             // --hand-overs: the requests of #854 instead, asked of Claude Code or of the lamp.
             let script=if flag=="--hand-overs" { HAND_OVERS } else { SCRIPT };
             let rounds:usize=rounds.parse().ok().filter(|rounds|(1..=20).contains(rounds)).ok_or("ROUNDS is a number from 1 to 20")?;
             let thinking:Option<u32>=match rest { [flag,tokens] if flag=="--thinking"=>Some(tokens.parse().map_err(|_|"--thinking takes a number of tokens")?), []=>None, _=>return Err("provider-check CONFIG --tool-turns|--hand-overs ROUNDS [--thinking TOKENS]".into()) };
             // The functions and their answers as with the lead-in (#799) and with work asked of the staff handed over every time (#854), as always.
-            let place=lamp_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:lamp_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in:true,asked:true,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions:false,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
+            let place=pai_voice::agent_tasks::Place{directory:"/nonexistent".into(),target:pai_voice::agent_tasks::DEFAULT_TARGET.into(),who:false,lead_in:true,asked:true,needs:None,staff_note:false,named_only:false,correct:false,sign_in:false,sign_in_app:false,questions:false,now:false,one_yes:false,reply_named:false,harness_status:false,stop:false};
             // With the switch, each session is told after the persona what a lamp's would be (#854).
-            let note=lamp_voice::agent_tasks::session_note(&place).unwrap_or_default();
+            let note=pai_voice::agent_tasks::session_note(&place).unwrap_or_default();
             // The lamp's own light functions, as the actions part declares them, so a step warmer is told apart from the colour warm (#6456).
-            let light=lamp_actions::catalog(false,true).into_iter().map(|function|lamp_gemini::Tool{name:function.name.into(),description:function.description.into(),parameters:function.parameters,silent:false});
+            let light=pai_actions::catalog(false,true).into_iter().map(|function|pai_gemini::Tool{name:function.name.into(),description:function.description.into(),parameters:function.parameters,silent:false});
             let (tools,note,computer)=if flag=="--hand-overs" {
                 // #6547: declared as the lamp's own are, from its environment (its actions,
                 // skills, clock, use_skill), with its own target, so each request's route can
                 // be scored; nothing that writes or asks a socket. LAMP_HAND_OVERS_COMPUTER=ENGINE
                 // (`claude`, `codex`) adds one paired computer whose agent runs ENGINE.
-                let (mut settings,_)=lamp_voice::tools::take(&lamp_voice::tools::arguments_from_environment())?;
+                let (mut settings,_)=pai_voice::tools::take(&pai_voice::tools::arguments_from_environment())?;
                 let place=settings.tasks.take().unwrap_or(place);
-                let engine=std::env::var(lamp_voice::tool_turns::COMPUTER_ENVIRONMENT).ok();
-                let place=lamp_voice::agent_tasks::Place{who:engine.is_some(),..place};
-                settings=lamp_voice::tools::Settings{decline:true,memory:None,who:None,mark:None,onboarding:None,tasks:Some(place.clone()),..settings};
+                let engine=std::env::var(pai_voice::tool_turns::COMPUTER_ENVIRONMENT).ok();
+                let place=pai_voice::agent_tasks::Place{who:engine.is_some(),..place};
+                settings=pai_voice::tools::Settings{decline:true,memory:None,who:None,mark:None,onboarding:None,tasks:Some(place.clone()),..settings};
                 // The tasks' functions as with the lamp's own target, each in its place, so the bound is the lamp's.
-                let (tasks,computer)=lamp_voice::agent_tasks::tools_on_the_lamp(&place,engine.as_deref());
-                let mut tools:Vec<lamp_gemini::Tool>=lamp_voice::tools::declared(&settings).into_iter().map(|tool|tasks.iter().find(|task|task.name==tool.name).cloned().unwrap_or(tool)).collect();
-                let light:Vec<lamp_gemini::Tool>=light.filter(|tool|!tools.iter().any(|known|known.name==tool.name)).collect();
+                let (tasks,computer)=pai_voice::agent_tasks::tools_on_the_lamp(&place,engine.as_deref());
+                let mut tools:Vec<pai_gemini::Tool>=pai_voice::tools::declared(&settings).into_iter().map(|tool|tasks.iter().find(|task|task.name==tool.name).cloned().unwrap_or(tool)).collect();
+                let light:Vec<pai_gemini::Tool>=light.filter(|tool|!tools.iter().any(|known|known.name==tool.name)).collect();
                 tools.extend(light);
-                let after=lamp_voice::session_tools::told_after(&tools,&settings).unwrap_or_default();
-                let note=format!("{}{after}",lamp_voice::agent_tasks::session_note(&place).unwrap_or_default());
+                let after=pai_voice::session_tools::told_after(&tools,&settings).unwrap_or_default();
+                let note=format!("{}{after}",pai_voice::agent_tasks::session_note(&place).unwrap_or_default());
                 (tools,note,computer)
             } else {
-                (lamp_voice::tools::declared(&lamp_voice::tools::Settings{decline:true,exec:None,memory:None,clock:false,..Default::default()}).into_iter().chain(light).chain(lamp_voice::agent_tasks::tools(&place)).collect(),note,"")
+                (pai_voice::tools::declared(&pai_voice::tools::Settings{decline:true,exec:None,memory:None,clock:false,..Default::default()}).into_iter().chain(light).chain(pai_voice::agent_tasks::tools(&place)).collect(),note,"")
             };
             let mut results=Vec::new();
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use lamp_gemini::Event;
+                use pai_gemini::Event;
                 // One session after another, never two at once, with a pause
                 // between them that grows after each that could not be opened.
                 let mut pause=PAUSE;
@@ -328,7 +328,7 @@ fn run() -> Result<()> {
                         let mut config=ProviderConfig::load(Path::new(path))?.into_session()?.tools(tools.clone())?;
                         if !note.is_empty() { let written=config.instruction_text().to_owned(); config=config.instruction(&format!("{written}{note}"))?; }
                         if let Some(tokens)=thinking { config=config.thinking_budget(tokens)?; }
-                        let mut connection=match lamp_gemini::connect(config,lamp_gemini::SessionId::new(1)?).await {
+                        let mut connection=match pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await {
                             Ok(connection)=>connection,
                             Err(error)=>{
                                 let row=failed(scripted,round,"connect",&error.to_string());
@@ -345,12 +345,12 @@ fn run() -> Result<()> {
                         for (index,line) in scripted.lines.iter().enumerate() {
                             // Only the last line is timed; those before it set the scene.
                             let timed=index+1==scripted.lines.len();
-                            if let Err(error)=input.try_written(lamp_gemini::RequestId::new(index as u64+1)?,line,None) {
+                            if let Err(error)=input.try_written(pai_gemini::RequestId::new(index as u64+1)?,line,None) {
                                 broke=Some(error.to_string());
                                 break;
                             }
-                            let asked=lamp_ipc::monotonic_us();
-                            let since=||lamp_ipc::monotonic_us().saturating_sub(asked);
+                            let asked=pai_ipc::monotonic_us();
+                            let since=||pai_ipc::monotonic_us().saturating_sub(asked);
                             let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(14);
                             loop {
                                 match tokio::time::timeout_at(deadline,connection.next_event()).await {
@@ -386,7 +386,7 @@ fn run() -> Result<()> {
             summary["lead_in"]=serde_json::json!(true);
             println!("{summary}");
             // #6547: the routes as a table, a line a request, then the totals by class.
-            print!("{}",lamp_voice::tool_turns::table(&summary,script));
+            print!("{}",pai_voice::tool_turns::table(&summary,script));
         },
         // A written request to a session that was told of two functions:
         // the voice's own way of saying a thing was not for it, and one of
@@ -396,19 +396,19 @@ fn run() -> Result<()> {
         // Every call is answered as done. Nothing is captured or played,
         // and nothing on the lamp is changed.
         [command,path,flag,then,note] if command=="provider-check" && flag=="--tools" && then=="--written" => {
-            let own=lamp_voice::tools::declared(&lamp_voice::tools::Settings{decline:true,exec:None,memory:None,clock:false,..Default::default()});
-            let colour=lamp_gemini::Tool{name:"light_colour".into(),description:"Set the colour of your own light when you are asked to.".into(),parameters:Some(serde_json::json!({"type":"object","properties":{"colour":{"type":"string","enum":["white","warm","red","green","blue","purple"]}},"required":["colour"]})),silent:false};
+            let own=pai_voice::tools::declared(&pai_voice::tools::Settings{decline:true,exec:None,memory:None,clock:false,..Default::default()});
+            let colour=pai_gemini::Tool{name:"light_colour".into(),description:"Set the colour of your own light when you are asked to.".into(),parameters:Some(serde_json::json!({"type":"object","properties":{"colour":{"type":"string","enum":["white","warm","red","green","blue","purple"]}},"required":["colour"]})),silent:false};
             // LAMP_PROBE_PLAIN set: the voice's own function is declared as an ordinary one, to compare.
-            let own:Vec<lamp_gemini::Tool>=own.into_iter().map(|mut tool|{tool.silent=std::env::var_os("LAMP_PROBE_PLAIN").is_none();tool}).collect();
+            let own:Vec<pai_gemini::Tool>=own.into_iter().map(|mut tool|{tool.silent=std::env::var_os("LAMP_PROBE_PLAIN").is_none();tool}).collect();
             let config=ProviderConfig::load(Path::new(path))?.into_session()?.tools(own.into_iter().chain([colour]).collect())?;
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use lamp_gemini::Event;
-                let started=lamp_ipc::monotonic_us();
-                let mut connection=lamp_gemini::connect(config,lamp_gemini::SessionId::new(1)?).await?;
-                let setup_us=lamp_ipc::monotonic_us()-started;
+                use pai_gemini::Event;
+                let started=pai_ipc::monotonic_us();
+                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
+                let setup_us=pai_ipc::monotonic_us()-started;
                 let input=connection.input();
-                input.try_written(lamp_gemini::RequestId::new(1)?,note,None)?;
-                let asked=lamp_ipc::monotonic_us();
+                input.try_written(pai_gemini::RequestId::new(1)?,note,None)?;
+                let asked=pai_ipc::monotonic_us();
                 let (mut said,mut samples,mut first,mut ended)=(String::new(),0usize,None,"timeout");
                 let mut calls=Vec::new();
                 // The order of what came, with the time of each, audio once.
@@ -416,7 +416,7 @@ fn run() -> Result<()> {
                 let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(14);
                 loop {
                     let event=tokio::time::timeout_at(deadline,connection.next_event()).await;
-                    let at_ms=(lamp_ipc::monotonic_us()-asked)/1000;
+                    let at_ms=(pai_ipc::monotonic_us()-asked)/1000;
                     let kind=match &event {
                         Ok(Some(Event::ToolCall{..}))=>Some("call"),
                         Ok(Some(Event::ToolCallsCancelled{..}))=>Some("calls_withdrawn"),
@@ -431,12 +431,12 @@ fn run() -> Result<()> {
                     if let Some(kind)=kind { order.push(format!("{kind}@{at_ms}")); }
                     match event {
                         Ok(Some(Event::ToolCall{call,..})) => {
-                            let answer=if call.name==lamp_voice::tools::NOT_FOR_ME { lamp_voice::tools::declined() } else { serde_json::json!({"done":true}) };
+                            let answer=if call.name==pai_voice::tools::NOT_FOR_ME { pai_voice::tools::declined() } else { serde_json::json!({"done":true}) };
                             let sent=input.try_tool_response(&call.id,&call.name,&answer).is_ok();
-                            calls.push(serde_json::json!({"name":call.name,"args":call.args,"after_us":lamp_ipc::monotonic_us()-asked,"audio_samples_before":samples,"answer_sent":sent}));
+                            calls.push(serde_json::json!({"name":call.name,"args":call.args,"after_us":pai_ipc::monotonic_us()-asked,"audio_samples_before":samples,"answer_sent":sent}));
                         }
                         Ok(Some(Event::ToolCallsCancelled{ids,..})) => calls.push(serde_json::json!({"withdrawn":ids.len()})),
-                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(lamp_ipc::monotonic_us()-asked); samples+=pcm.len(); }
+                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(pai_ipc::monotonic_us()-asked); samples+=pcm.len(); }
                         Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
                         Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
                         Ok(Some(Event::Unanswered{..})) => { ended="unanswered"; break; }
@@ -445,7 +445,7 @@ fn run() -> Result<()> {
                         Err(_) => break,
                     }
                 }
-                println!("{}",serde_json::json!({"status":"tools_tried","setup_us":setup_us,"ended":ended,"ended_after_us":lamp_ipc::monotonic_us()-asked,"order":order,"calls":calls,"first_audio_us":first,"audio_samples":samples,"said":said,"state":format!("{:?}",connection.state()),"microphone_opened":false,"audio_sent":false}));
+                println!("{}",serde_json::json!({"status":"tools_tried","setup_us":setup_us,"ended":ended,"ended_after_us":pai_ipc::monotonic_us()-asked,"order":order,"calls":calls,"first_audio_us":first,"audio_samples":samples,"said":said,"state":format!("{:?}",connection.state()),"microphone_opened":false,"audio_sent":false}));
                 connection.shutdown();
                 Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
             })?;
@@ -453,12 +453,12 @@ fn run() -> Result<()> {
         [command,path,flag,note] if command=="provider-check" && (flag=="--note" || flag=="--written") => {
             let config=ProviderConfig::load(Path::new(path))?.into_session()?;
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use lamp_gemini::Event;
-                let started=lamp_ipc::monotonic_us();
-                let mut connection=lamp_gemini::connect(config,lamp_gemini::SessionId::new(1)?).await?;
-                let setup_us=lamp_ipc::monotonic_us()-started;
+                use pai_gemini::Event;
+                let started=pai_ipc::monotonic_us();
+                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
+                let setup_us=pai_ipc::monotonic_us()-started;
                 let input=connection.input();
-                let request=lamp_gemini::RequestId::new(1)?;
+                let request=pai_gemini::RequestId::new(1)?;
                 if flag=="--written" {
                     input.try_written(request,note,None)?;
                 } else {
@@ -466,12 +466,12 @@ fn run() -> Result<()> {
                     input.try_note(request,note)?;
                     input.try_end(request)?;
                 }
-                let asked=lamp_ipc::monotonic_us();
+                let asked=pai_ipc::monotonic_us();
                 let (mut said,mut samples,mut first,mut ended)=(String::new(),0usize,None,"timeout");
                 let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(12);
                 loop {
                     match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(lamp_ipc::monotonic_us()-asked); samples+=pcm.len(); }
+                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(pai_ipc::monotonic_us()-asked); samples+=pcm.len(); }
                         Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
                         Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
                         Ok(Some(Event::Unanswered{..})) => { ended="unanswered"; break; }
@@ -495,13 +495,13 @@ fn run() -> Result<()> {
             let config=ProviderConfig::load(Path::new(path))?.into_session()?;
             let samples:Vec<i16>=std::fs::read(sound)?.chunks_exact(2).map(|pair| i16::from_le_bytes([pair[0],pair[1]])).collect();
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use lamp_gemini::Event;
-                let mut connection=lamp_gemini::connect(config,lamp_gemini::SessionId::new(1)?).await?;
+                use pai_gemini::Event;
+                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
                 let input=connection.input();
-                let request=lamp_gemini::RequestId::new(1)?;
+                let request=pai_gemini::RequestId::new(1)?;
                 input.try_start(request)?;
                 let mut noted=false;
-                for (sequence,block) in samples.chunks(lamp_gemini::MAX_INPUT_SAMPLES).enumerate() {
+                for (sequence,block) in samples.chunks(pai_gemini::MAX_INPUT_SAMPLES).enumerate() {
                     input.try_audio(request,sequence as u64,std::time::Instant::now(),block)?;
                     if !noted && sequence>=25 {
                         input.try_note(request,note)?;
@@ -513,12 +513,12 @@ fn run() -> Result<()> {
                     input.try_note(request,note)?;
                 }
                 input.try_end(request)?;
-                let asked=lamp_ipc::monotonic_us();
+                let asked=pai_ipc::monotonic_us();
                 let (mut heard,mut said,mut audio,mut first,mut ended)=(String::new(),String::new(),0usize,None,"timeout");
                 let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(12);
                 loop {
                     match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(lamp_ipc::monotonic_us()-asked); audio+=pcm.len(); }
+                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(pai_ipc::monotonic_us()-asked); audio+=pcm.len(); }
                         Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
                         Ok(Some(Event::UncorrelatedInputTranscript{text,..})) => heard.push_str(&text),
                         Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
@@ -540,16 +540,16 @@ fn run() -> Result<()> {
         [command,path,flag,context,then,note] if command=="provider-check" && flag=="--context" && then=="--then-sound-and-written" => {
             let config=ProviderConfig::load(Path::new(path))?.into_session()?;
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use lamp_gemini::Event;
-                let mut connection=lamp_gemini::connect(config,lamp_gemini::SessionId::new(1)?).await?;
+                use pai_gemini::Event;
+                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
                 let input=connection.input();
                 input.try_context(context)?;
                 tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                let heard=lamp_gemini::RequestId::new(1)?;
+                let heard=pai_gemini::RequestId::new(1)?;
                 input.try_start(heard)?;
                 let mut noise=0x2545_f491u32;
                 for sequence in 0..50u64 {
-                    let block:Vec<i16>=(0..lamp_gemini::MAX_INPUT_SAMPLES).map(|_| { noise=noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); ((noise>>24) as i16)-128 }).collect();
+                    let block:Vec<i16>=(0..pai_gemini::MAX_INPUT_SAMPLES).map(|_| { noise=noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); ((noise>>24) as i16)-128 }).collect();
                     input.try_audio(heard,sequence,std::time::Instant::now(),&block)?;
                     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
                 }
@@ -571,7 +571,7 @@ fn run() -> Result<()> {
                 let (mut said,mut samples,mut ended)=(String::new(),0usize,"not_tried");
                 if sound_ended!="connection_ended" {
                     ended="timeout";
-                    input.try_written(lamp_gemini::RequestId::new(2)?,note,None)?;
+                    input.try_written(pai_gemini::RequestId::new(2)?,note,None)?;
                     let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(12);
                     loop {
                         match tokio::time::timeout_at(deadline,connection.next_event()).await {
@@ -596,8 +596,8 @@ fn run() -> Result<()> {
         [command,path,flag,context,then,note] if command=="provider-check" && flag=="--context" && then=="--written" => {
             let config=ProviderConfig::load(Path::new(path))?.into_session()?;
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                use lamp_gemini::Event;
-                let mut connection=lamp_gemini::connect(config,lamp_gemini::SessionId::new(1)?).await?;
+                use pai_gemini::Event;
+                let mut connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
                 let input=connection.input();
                 input.try_context(context)?;
                 // Three seconds for anything to come back for the context alone.
@@ -610,13 +610,13 @@ fn run() -> Result<()> {
                         _ => {}
                     }
                 }
-                input.try_written(lamp_gemini::RequestId::new(1)?,note,None)?;
-                let asked=lamp_ipc::monotonic_us();
+                input.try_written(pai_gemini::RequestId::new(1)?,note,None)?;
+                let asked=pai_ipc::monotonic_us();
                 let (mut said,mut samples,mut first,mut ended)=(String::new(),0usize,None,"timeout");
                 let deadline=tokio::time::Instant::now()+std::time::Duration::from_secs(12);
                 loop {
                     match tokio::time::timeout_at(deadline,connection.next_event()).await {
-                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(lamp_ipc::monotonic_us()-asked); samples+=pcm.len(); }
+                        Ok(Some(Event::Audio{pcm,..})) => { first.get_or_insert(pai_ipc::monotonic_us()-asked); samples+=pcm.len(); }
                         Ok(Some(Event::OutputTranscript{text,..})) => said.push_str(&text),
                         Ok(Some(Event::TurnComplete{..})) => { ended="turn_complete"; break; }
                         Ok(Some(Event::Unanswered{..})) => { ended="unanswered"; break; }
@@ -631,21 +631,21 @@ fn run() -> Result<()> {
             })?;
         },
         [command, config, wav] if command == "stt-check" => {
-            lamp_voice::stop_words::stt_check(Path::new(config), Path::new(wav))?;
+            pai_voice::stop_words::stt_check(Path::new(config), Path::new(wav))?;
         }
         [command,path] if command=="provider-check" => {
             let config=ProviderConfig::load(Path::new(path))?.into_session()?;
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
-                let started=lamp_ipc::monotonic_us();
-                let connection=lamp_gemini::connect(config,lamp_gemini::SessionId::new(1)?).await?;
-                println!("{}",serde_json::json!({"status":"setup_complete","setup_us":lamp_ipc::monotonic_us()-started,"microphone_opened":false,"audio_sent":false}));
+                let started=pai_ipc::monotonic_us();
+                let connection=pai_gemini::connect(config,pai_gemini::SessionId::new(1)?).await?;
+                println!("{}",serde_json::json!({"status":"setup_complete","setup_us":pai_ipc::monotonic_us()-started,"microphone_opened":false,"audio_sent":false}));
                 connection.shutdown();
                 Ok::<(),Box<dyn std::error::Error+Send+Sync>>(())
             })?;
         },
         #[cfg(target_os = "linux")]
         [command, config, seconds, output] if command == "camera-inspect" => {
-            lamp_voice::camera_inspect::run(Path::new(config), seconds.parse()?, Path::new(output))?;
+            pai_voice::camera_inspect::run(Path::new(config), seconds.parse()?, Path::new(output))?;
         }
         #[cfg(target_os = "linux")]
         [command, role, dir, parent, worker, config, digest, flags @ ..] if command == "worker" && role == "camera" => {
@@ -653,50 +653,50 @@ fn run() -> Result<()> {
             let worker = parse_boot(worker)?;
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
             channels.connect(Path::new(dir), role, true)?;
-            let consumers = lamp_voice::camera_worker::parse_frame_consumers(flags)?;
-            lamp_voice::camera_worker::run(channels, parent, worker, Path::new(config), digest, Path::new(dir), &consumers)?;
+            let consumers = pai_voice::camera_worker::parse_frame_consumers(flags)?;
+            pai_voice::camera_worker::run(channels, parent, worker, Path::new(config), digest, Path::new(dir), &consumers)?;
         }
         // Off Linux this takes only the silent microphone and the bus speaker
         // (`FixtureOptions::parse`): the one way a Mac starts the voice's workers.
         #[cfg(unix)]
         [command, wav, sha256, seconds, output, flags @ ..] if command == "directed-fixture" => {
-            let options = lamp_voice::fixture_provider::FixtureOptions::parse(flags)?;
+            let options = pai_voice::fixture_provider::FixtureOptions::parse(flags)?;
             let seconds = seconds.parse()?;
             options.check_seconds(seconds)?;
-            lamp_voice::coordinator::run_fixture(Path::new(wav), sha256, seconds, Path::new(output), options)?;
+            pai_voice::coordinator::run_fixture(Path::new(wav), sha256, seconds, Path::new(output), options)?;
         }
         [command, role, dir, parent, worker, flag, wav, sha256, timed @ ..]
             if command == "worker" && role == "provider" && flag == "--fixture"
-                && (timed.is_empty() || timed == [lamp_voice::fixture_provider::TIMED_FLAG]) => {
+                && (timed.is_empty() || timed == [pai_voice::fixture_provider::TIMED_FLAG]) => {
             let parent = parse_boot(parent)?;
             let worker = parse_boot(worker)?;
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
             channels.connect(Path::new(dir), role, true)?;
-            lamp_voice::fixture_provider::run(channels, parent, Path::new(wav), sha256, !timed.is_empty())?;
+            pai_voice::fixture_provider::run(channels, parent, Path::new(wav), sha256, !timed.is_empty())?;
         }
         #[cfg(unix)]
         [command, config, output, flags @ ..] if command == "serve" => {
-            let options = lamp_voice::options::SessionOptions::parse(flags)?;
+            let options = pai_voice::options::SessionOptions::parse(flags)?;
             options.validate_serve()?;
-            lamp_voice::coordinator::run_serve(Path::new(config), Path::new(output), options)?;
+            pai_voice::coordinator::run_serve(Path::new(config), Path::new(output), options)?;
         }
         #[cfg(unix)]
         [command, config, seconds, output, flags @ ..] if command == "directed" => {
-            let options = lamp_voice::options::SessionOptions::parse(flags)?;
-            lamp_voice::coordinator::run_directed_session(Path::new(config), seconds.parse()?, Path::new(output), options)?;
+            let options = pai_voice::options::SessionOptions::parse(flags)?;
+            pai_voice::coordinator::run_directed_session(Path::new(config), seconds.parse()?, Path::new(output), options)?;
         }
         #[cfg(unix)]
         [command, role, dir, parent, worker, device, flags @ ..]
             if command == "worker" && matches!(role.as_str(), "capture" | "speaker") => {
-            let options = lamp_voice::options::AudioWorkerOptions::parse(flags, role == "capture")?;
+            let options = pai_voice::options::AudioWorkerOptions::parse(flags, role == "capture")?;
             let parent = parse_boot(parent)?;
             let worker = parse_boot(worker)?;
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
             channels.connect(Path::new(dir), role, true)?;
             if role == "capture" {
-                lamp_voice::audio_workers::capture_with_options(channels,parent,worker,Path::new(dir),device,&options)?;
+                pai_voice::audio_workers::capture_with_options(channels,parent,worker,Path::new(dir),device,&options)?;
             } else {
-                lamp_voice::audio_workers::speaker(channels,parent,worker,Path::new(dir),device,options.diagnostic_directory.as_deref())?;
+                pai_voice::audio_workers::speaker(channels,parent,worker,Path::new(dir),device,options.diagnostic_directory.as_deref())?;
             }
         }
         [command, role, dir, parent, worker, extra, flags @ ..] if command == "worker" && role == "provider" => {
@@ -706,17 +706,17 @@ fn run() -> Result<()> {
             channels.connect(Path::new(dir), role, true)?;
             match role.as_str() {
                 "provider" => {
-                    let (continuation, files, visual) = lamp_voice::provider_worker::parse_flags(Path::new(dir), flags)?;
+                    let (continuation, files, visual) = pai_voice::provider_worker::parse_flags(Path::new(dir), flags)?;
                     let visual = visual.map(|source| (source, worker));
-                    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(lamp_voice::provider_worker::run_with_continuation(channels,parent,Path::new(extra),lamp_voice::provider_worker::Reporting::Coordinated,visual,continuation,files))?;
+                    tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(pai_voice::provider_worker::run_with_continuation(channels,parent,Path::new(extra),pai_voice::provider_worker::Reporting::Coordinated,visual,continuation,files))?;
                 },
                 _ => return Err(io::Error::other("unknown worker role").into()),
             }
         }
         // worker second DIR PARENT WORKER PROVIDER_CONFIG SECOND_CONFIG [--wait-cue] [--down-line] [--only-voice] [--gemini-chat] [--gemini-speech] [the provider worker's flags but --keep-link]
         [command, role, dir, parent, worker, provider_config, second_config, flags @ ..] if command == "worker" && role == "second" => {
-            let (route, flags) = lamp_voice::second_provider::worker::RouteFlags::take(flags);
-            let (_, files, _) = lamp_voice::second_provider::worker::parse_flags(Path::new(dir), flags)?;
+            let (route, flags) = pai_voice::second_provider::worker::RouteFlags::take(flags);
+            let (_, files, _) = pai_voice::second_provider::worker::parse_flags(Path::new(dir), flags)?;
             let parent = parse_boot(parent)?;
             let worker = parse_boot(worker)?;
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
@@ -727,8 +727,8 @@ fn run() -> Result<()> {
             channels.connect(Path::new(dir), role, true)?;
             // Both boots, named: the coordinator's for the authority it sends,
             // the worker's own for the offers it stamps (#2793, #3319).
-            let boots = lamp_voice::second_provider::worker::WorkerBoots { coordinator: parent, own: worker };
-            lamp_voice::second_provider::worker::serve(channels, boots, Path::new(provider_config), Path::new(second_config), files, route)?;
+            let boots = pai_voice::second_provider::worker::WorkerBoots { coordinator: parent, own: worker };
+            pai_voice::second_provider::worker::serve(channels, boots, Path::new(provider_config), Path::new(second_config), files, route)?;
         }
         // probe-cache PROVIDER_CONFIG SECOND_CONFIG [RUNS]
         [command, provider_config, second_config, rest @ ..] if command == "probe-cache" => {
@@ -739,7 +739,7 @@ fn run() -> Result<()> {
                 _ => return Err(usage().into()),
             };
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                lamp_voice::second_provider::probe::cache::run(Path::new(provider_config), Path::new(second_config), runs),
+                pai_voice::second_provider::probe::cache::run(Path::new(provider_config), Path::new(second_config), runs),
             )?;
         }
         // probe-cut-in PROVIDER_CONFIG SECOND_CONFIG [RUNS]
@@ -751,7 +751,7 @@ fn run() -> Result<()> {
                 _ => return Err(usage().into()),
             };
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                lamp_voice::second_provider::probe::cut_in::run(Path::new(provider_config), Path::new(second_config), runs),
+                pai_voice::second_provider::probe::cut_in::run(Path::new(provider_config), Path::new(second_config), runs),
             )?;
         }
         // probe-tools PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--recall | --when | --nightly | --keep [--keep-said] | --face]
@@ -769,13 +769,13 @@ fn run() -> Result<()> {
                     _ => return Err(usage().into()),
                 };
                 tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                    lamp_voice::second_provider::probe::make_asks::run(Path::new(provider_config), Path::new(second_config), runs),
+                    pai_voice::second_provider::probe::make_asks::run(Path::new(provider_config), Path::new(second_config), runs),
                 )?;
                 return Ok(());
             }
             // probe-tools PROVIDER_CONFIG SECOND_CONFIG --held-yes [--wording new|old] [--times N]
             if rest.first().is_some_and(|first| first == "--held-yes") {
-                use lamp_voice::second_provider::probe::held_yes::Wording;
+                use pai_voice::second_provider::probe::held_yes::Wording;
                 let (mut runs, mut wordings) = (10, Wording::ALL.to_vec());
                 let mut options = rest[1..].iter();
                 while let Some(option) = options.next() {
@@ -787,12 +787,12 @@ fn run() -> Result<()> {
                     }
                 }
                 tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                    lamp_voice::second_provider::probe::held_yes::run(Path::new(provider_config), Path::new(second_config), runs, &wordings),
+                    pai_voice::second_provider::probe::held_yes::run(Path::new(provider_config), Path::new(second_config), runs, &wordings),
                 )?;
                 return Ok(());
             }
             if rest.first().is_some_and(|first| first == "--doubt") {
-                use lamp_voice::second_provider::probe::doubt::Wording;
+                use pai_voice::second_provider::probe::doubt::Wording;
                 let (mut runs, mut wordings) = (3, Wording::ALL.to_vec());
                 let mut options = rest[1..].iter();
                 while let Some(option) = options.next() {
@@ -804,18 +804,18 @@ fn run() -> Result<()> {
                     }
                 }
                 tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                    lamp_voice::second_provider::probe::doubt::run(Path::new(provider_config), Path::new(second_config), runs, &wordings),
+                    pai_voice::second_provider::probe::doubt::run(Path::new(provider_config), Path::new(second_config), runs, &wordings),
                 )?;
                 return Ok(());
             }
-            if let Some(asked) = lamp_voice::remember::observe_past::asked(rest) {
+            if let Some(asked) = pai_voice::remember::observe_past::asked(rest) {
                 // The pass's own blocking model call, as on the lamp: no outer runtime.
-                lamp_voice::remember::observe_past::run(Path::new(second_config), &asked.ok_or_else(usage)?)?;
+                pai_voice::remember::observe_past::run(Path::new(second_config), &asked.ok_or_else(usage)?)?;
                 return Ok(());
             }
-            if let Some(past) = lamp_voice::second_provider::probe::nightly::past_of(rest) {
+            if let Some(past) = pai_voice::second_provider::probe::nightly::past_of(rest) {
                 // The night's own runtime, as on the lamp: blocking, no outer one.
-                lamp_voice::second_provider::probe::nightly::run_past(Path::new(second_config), &past.ok_or_else(usage)?)?;
+                pai_voice::second_provider::probe::nightly::run_past(Path::new(second_config), &past.ok_or_else(usage)?)?;
                 return Ok(());
             }
             if let [first @ .., last] = rest
@@ -827,7 +827,7 @@ fn run() -> Result<()> {
                     _ => return Err(usage().into()),
                 };
                 tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                    lamp_voice::second_provider::probe::face_question::run(Path::new(provider_config), Path::new(second_config), runs),
+                    pai_voice::second_provider::probe::face_question::run(Path::new(provider_config), Path::new(second_config), runs),
                 )?;
                 return Ok(());
             }
@@ -844,7 +844,7 @@ fn run() -> Result<()> {
                     _ => return Err(usage().into()),
                 };
                 tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                    lamp_voice::second_provider::probe::keep_quietly::run(Path::new(provider_config), Path::new(second_config), runs, keep_said),
+                    pai_voice::second_provider::probe::keep_quietly::run(Path::new(provider_config), Path::new(second_config), runs, keep_said),
                 )?;
                 return Ok(());
             }
@@ -864,14 +864,14 @@ fn run() -> Result<()> {
             };
             if nightly {
                 // The night's own runtime, as on the lamp: blocking, no outer one.
-                lamp_voice::second_provider::probe::nightly::run(Path::new(second_config), runs)?;
+                pai_voice::second_provider::probe::nightly::run(Path::new(second_config), runs)?;
                 return Ok(());
             }
             let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
             if when_only {
-                runtime.block_on(lamp_voice::second_provider::probe::when_asked::run(Path::new(provider_config), Path::new(second_config), runs))?;
+                runtime.block_on(pai_voice::second_provider::probe::when_asked::run(Path::new(provider_config), Path::new(second_config), runs))?;
             } else {
-                runtime.block_on(lamp_voice::second_provider::probe::tools::run(Path::new(provider_config), Path::new(second_config), runs, recall_only))?;
+                runtime.block_on(pai_voice::second_provider::probe::tools::run(Path::new(provider_config), Path::new(second_config), runs, recall_only))?;
             }
         }
         // probe-reminders PROVIDER_CONFIG SECOND_CONFIG [RUNS]
@@ -883,7 +883,7 @@ fn run() -> Result<()> {
                 _ => return Err(usage().into()),
             };
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(
-                lamp_voice::second_provider::probe::reminders::run(Path::new(provider_config), Path::new(second_config), runs),
+                pai_voice::second_provider::probe::reminders::run(Path::new(provider_config), Path::new(second_config), runs),
             )?;
         }
         // probe-cascade PROVIDER_CONFIG SECOND_CONFIG [RUNS] [--look JPEG | --wire [--kept] [--speech] | --wire --socket | --wire --sizes]
@@ -892,28 +892,28 @@ fn run() -> Result<()> {
             let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
             if let Some(mode) = wire {
                 // The relay's near addresses, read as the voice reads them.
-                let routes = runtime.block_on(lamp_voice::second_provider::probe::relay_routes_at(Path::new(second_config)))?;
+                let routes = runtime.block_on(pai_voice::second_provider::probe::relay_routes_at(Path::new(second_config)))?;
                 // Its requests are made by hand, one at a time, blocking;
                 // the chats that build them are made in the runtime.
                 let _entered = runtime.enter();
-                lamp_voice::second_provider::probe::wire::run(Path::new(provider_config), Path::new(second_config), runs, mode, &routes)?;
+                pai_voice::second_provider::probe::wire::run(Path::new(provider_config), Path::new(second_config), runs, mode, &routes)?;
             } else {
                 runtime.block_on(
-                    lamp_voice::second_provider::probe::run(Path::new(provider_config), Path::new(second_config), runs, look.as_deref()),
+                    pai_voice::second_provider::probe::run(Path::new(provider_config), Path::new(second_config), runs, look.as_deref()),
                 )?;
             }
         }
         #[cfg(target_os = "linux")]
-        [command, role, dir, parent, worker, mode, flags @ ..] if command == "worker" && role == "ring" && mode == lamp_voice::ring_caps::FLAG => {
+        [command, role, dir, parent, worker, mode, flags @ ..] if command == "worker" && role == "ring" && mode == pai_voice::ring_caps::FLAG => {
             let parent = parse_boot(parent)?;
             let worker = parse_boot(worker)?;
-            let (bus_root, flags) = lamp_voice::bus_out::take_root(flags)?;
+            let (bus_root, flags) = pai_voice::bus_out::take_root(flags)?;
             if !flags.is_empty() {
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, "unknown capped ring worker option").into());
             }
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
             channels.connect(Path::new(dir), role, true)?;
-            lamp_voice::ring_worker::run_with_caps(channels, parent, bus_root.as_deref())?;
+            pai_voice::ring_worker::run_with_caps(channels, parent, bus_root.as_deref())?;
         }
         // worker ring DIR PARENT WORKER --continuous [--resting CEILING] [--bus-root DIR] [--eye] [--head-touch] [--light-requests] [--output-caps]
         #[cfg(target_os = "linux")]
@@ -927,22 +927,22 @@ fn run() -> Result<()> {
                 }
                 rest => (None, rest),
             };
-            let (bus_root, flags) = lamp_voice::bus_out::take_root(flags)?;
-            let (eye, flags) = lamp_voice::ring_sight::take(flags);
-            let (eye_strong, flags) = lamp_voice::ring_sight::take_strong(flags);
-            let (head_touch, flags) = lamp_voice::ring_head::take(flags);
-            let (light_requests, flags) = lamp_voice::ring_light::take(flags);
-            let (light_keep, flags) = lamp_voice::ring_light::take_keep(flags);
-            let (output_caps, flags) = lamp_voice::ring_caps::take(flags);
+            let (bus_root, flags) = pai_voice::bus_out::take_root(flags)?;
+            let (eye, flags) = pai_voice::ring_sight::take(flags);
+            let (eye_strong, flags) = pai_voice::ring_sight::take_strong(flags);
+            let (head_touch, flags) = pai_voice::ring_head::take(flags);
+            let (light_requests, flags) = pai_voice::ring_light::take(flags);
+            let (light_keep, flags) = pai_voice::ring_light::take_keep(flags);
+            let (output_caps, flags) = pai_voice::ring_caps::take(flags);
             if !flags.is_empty() {
                 return Err(io::Error::new(io::ErrorKind::InvalidInput, "unknown ring worker option").into());
             }
             let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
             channels.connect(Path::new(dir), role, true)?;
-            lamp_voice::ring_worker::run_continuous(
+            pai_voice::ring_worker::run_continuous(
                 channels,
                 parent,
-                lamp_voice::ring_worker::RingOptions {
+                pai_voice::ring_worker::RingOptions {
                     resting: ceiling,
                     bus_root: bus_root.as_deref(),
                     eye,
@@ -955,13 +955,13 @@ fn run() -> Result<()> {
             )?;
         }
         // worker privacy DIR PARENT WORKER --controls-root ROOT [--no-slide]
-        [command,role,dir,parent,worker,flags @ ..] if command=="worker" && role=="privacy" && flags.first().is_some_and(|flag| flag==lamp_voice::privacy_bus::ROOT_FLAG) => {
+        [command,role,dir,parent,worker,flags @ ..] if command=="worker" && role=="privacy" && flags.first().is_some_and(|flag| flag==pai_voice::privacy_bus::ROOT_FLAG) => {
             let parent=parse_boot(parent)?;
             let worker=parse_boot(worker)?;
-            let (root,route,ride)=lamp_voice::privacy_bus::worker_route(flags)?;
+            let (root,route,ride)=pai_voice::privacy_bus::worker_route(flags)?;
             let mut channels=WorkerChannels::bind(Path::new(dir),role,parent,worker,true)?;
             channels.connect(Path::new(dir),role,true)?;
-            lamp_voice::privacy_bus::run(channels,parent,&root,route,ride)?;
+            pai_voice::privacy_bus::run(channels,parent,&root,route,ride)?;
         },
         #[cfg(target_os="linux")]
         [command,role,dir,parent,worker,mode,flag,root] if command=="worker" && role=="ring" && mode=="--privacy" && flag=="--bus-root" => {
@@ -971,12 +971,12 @@ fn run() -> Result<()> {
             if !root.is_absolute() { return Err(io::Error::other("privacy indicator root must be absolute").into()); }
             let mut channels=WorkerChannels::bind(Path::new(dir),role,parent,worker,true)?;
             channels.connect(Path::new(dir),role,true)?;
-            lamp_voice::privacy_indicator::run(channels,parent,root,None)?;
+            pai_voice::privacy_indicator::run(channels,parent,root,None)?;
         },
         // The same, painting by the person's kept look (#8696), with
         // LAMP_PRIVACY_LIGHT=on in the voice.
         #[cfg(target_os="linux")]
-        [command,role,dir,parent,worker,mode,flag,root,look_flag,look] if command=="worker" && role=="ring" && mode=="--privacy" && flag=="--bus-root" && look_flag==lamp_voice::privacy_indicator::LOOK_FLAG => {
+        [command,role,dir,parent,worker,mode,flag,root,look_flag,look] if command=="worker" && role=="ring" && mode=="--privacy" && flag=="--bus-root" && look_flag==pai_voice::privacy_indicator::LOOK_FLAG => {
             let parent=parse_boot(parent)?;
             let worker=parse_boot(worker)?;
             let root=Path::new(root);
@@ -984,7 +984,7 @@ fn run() -> Result<()> {
             if !root.is_absolute() || !look.is_absolute() { return Err(io::Error::other("privacy indicator paths must be absolute").into()); }
             let mut channels=WorkerChannels::bind(Path::new(dir),role,parent,worker,true)?;
             channels.connect(Path::new(dir),role,true)?;
-            lamp_voice::privacy_indicator::run(channels,parent,root,Some(look))?;
+            pai_voice::privacy_indicator::run(channels,parent,root,Some(look))?;
         },
         [command,role,dir,parent,worker] if command=="worker" => {
             let parent=parse_boot(parent)?;
@@ -993,9 +993,9 @@ fn run() -> Result<()> {
             channels.connect(Path::new(dir),role,true)?;
             match role.as_str() {
                 #[cfg(target_os="linux")]
-                "privacy"=>lamp_voice::physical_privacy::run(channels)?,
+                "privacy"=>pai_voice::physical_privacy::run(channels)?,
                 #[cfg(target_os="linux")]
-                "ring"=>lamp_voice::ring_worker::run(channels,parent)?,
+                "ring"=>pai_voice::ring_worker::run(channels,parent)?,
                 "probe"=>probe(channels)?,
                 _=>return Err(io::Error::other("worker is not integrated yet").into()),
             }
@@ -1006,14 +1006,14 @@ fn run() -> Result<()> {
 }
 
 fn probe(mut channels: WorkerChannels) -> Result<()> {
-    use lamp_voice::wire::{Control, WorkerEvent};
+    use pai_voice::wire::{Control, WorkerEvent};
     channels.control.send(WorkerEvent::Ready)?;
-    let mut last = lamp_ipc::monotonic_us();
+    let mut last = pai_ipc::monotonic_us();
     loop {
         match channels.control.receive()? {
             Some(Control::Stop) => return Ok(()),
             Some(Control::Authority { .. }) => {
-                last = lamp_ipc::monotonic_us();
+                last = pai_ipc::monotonic_us();
                 channels.control.send(WorkerEvent::Ready)?;
             }
             Some(
@@ -1028,7 +1028,7 @@ fn probe(mut channels: WorkerChannels) -> Result<()> {
             }
             None => {}
         }
-        if lamp_ipc::monotonic_us().saturating_sub(last) > 250_000 {
+        if pai_ipc::monotonic_us().saturating_sub(last) > 250_000 {
             return Err(io::Error::other("controller heartbeat expired").into());
         }
         std::thread::sleep(std::time::Duration::from_millis(2));

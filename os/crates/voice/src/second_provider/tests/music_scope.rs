@@ -27,9 +27,9 @@ fn context_for(person: Option<&str>) -> Told {
 /// End, inside the real turn's speaking interval. Distinct frames satisfy
 /// the evidence threshold without a feeder thread or a scheduling delay.
 fn show_speaker(eyes: &SpeakingFaces, speaker: &str) {
-    let faces = lamp_msgs::Faces {
+    let faces = pai_msgs::Faces {
         faces: ["f1", "f2"]
-            .map(|id| lamp_msgs::Face {
+            .map(|id| pai_msgs::Face {
                 pitch: None,
                 looking: None,
                 id: id.to_owned(),
@@ -40,11 +40,11 @@ fn show_speaker(eyes: &SpeakingFaces, speaker: &str) {
                 confidence: 1.0,
                 yaw: None,
                 facing: None,
-                speaking: Some(lamp_msgs::Speaking {
+                speaking: Some(pai_msgs::Speaking {
                     state: if id == speaker {
-                        lamp_msgs::SpeakingState::Yes
+                        pai_msgs::SpeakingState::Yes
                     } else {
-                        lamp_msgs::SpeakingState::No
+                        pai_msgs::SpeakingState::No
                     },
                     score: 0.9,
                     from: None,
@@ -140,7 +140,7 @@ async fn prepared_music_for(speaker: &str, revoke: bool) {
         ..Default::default()
     });
     let (engine, ordinary, _) = scripted(script.clone());
-    let boot = lamp_turn_owner::BootId::new([75; 16]).unwrap();
+    let boot = pai_turn_owner::BootId::new([75; 16]).unwrap();
     let person = crate::remember::person_id("music-known-face");
     let expected_person = (!narrowed).then(|| person.clone());
     let calls = Arc::new(AtomicUsize::new(0));

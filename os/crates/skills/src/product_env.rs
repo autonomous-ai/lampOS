@@ -12,8 +12,8 @@ use std::{
 
 /// The running program's unit.
 pub const UNIT: &str = "lamp-skills.service";
-/// Where the product's units are on a lamp (`lamp_update::install::UNITS`).
-pub const UNITS: &str = lamp_update::install::UNITS;
+/// Where the product's units are on a lamp (`pai_update::install::UNITS`).
+pub const UNITS: &str = pai_update::install::UNITS;
 
 /// What [`UNIT`] under `units` and its drop-ins (`UNIT.d/*.conf`, in name
 /// order) set, as systemd reads them: each later value of a variable
@@ -44,14 +44,14 @@ pub fn of_unit(units: &Path) -> Result<Vec<(String, String)>, String> {
     let mut set: Vec<(String, String)> = Vec::new();
     let mut files: Vec<String> = Vec::new();
     for text in &texts {
-        let found = lamp_update::switches::environment(text);
+        let found = pai_update::switches::environment(text);
         if found.cleared {
             set.clear();
         }
         for (name, value) in found.set {
             assign(&mut set, name, value);
         }
-        let (cleared, named) = lamp_update::switches::environment_files(text);
+        let (cleared, named) = pai_update::switches::environment_files(text);
         if cleared {
             files.clear();
         }
@@ -61,7 +61,7 @@ pub fn of_unit(units: &Path) -> Result<Vec<(String, String)>, String> {
     // without it only when it may be missing, and then it sets nothing too.
     for path in &files {
         if let Ok(text) = fs::read_to_string(path) {
-            for (name, value) in lamp_update::switches::environment_file(&text).set {
+            for (name, value) in pai_update::switches::environment_file(&text).set {
                 assign(&mut set, name, value);
             }
         }

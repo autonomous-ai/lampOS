@@ -1,12 +1,12 @@
 //! Local process/IPC qualification with a memory-only sink and synthetic state.
 //! No SPI, microphone, speaker, provider, camera or motor is opened.
-use lamp_ipc::monotonic_us;
-use lamp_ring::{EncodedFrame, FrameSink};
-use lamp_turn_owner::{
+use pai_ipc::monotonic_us;
+use pai_ring::{EncodedFrame, FrameSink};
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, CaptureState, Controller, MonoTime, OutputKind, Permission,
     TurnOwner,
 };
-use lamp_voice::{
+use pai_voice::{
     choreography::RingChoreographer,
     process::{SessionDirectory, Worker, new_boot, parse_boot},
     ring_wire::{RingBlankReason, RingFeedback},

@@ -7,7 +7,7 @@
 //! directory, which systemd removes, and with it the list of what the lamp
 //! can do: the voice then offers its model none of it.
 
-use lamp_actions::{
+use pai_actions::{
     Executive,
     light::BusLight,
     sound::{Amixer, Volume},
@@ -62,7 +62,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
             "--bus-root" => parsed.bus = Some(absolute(&value)?),
             "--caps-dir" => {
                 let path = PathBuf::from(value);
-                if !lamp_actions::caps_service::safe_path(&path) {
+                if !pai_actions::caps_service::safe_path(&path) {
                     return Err("--caps-dir must be absolute without dot components".into());
                 }
                 parsed.caps_dir = Some(path);
@@ -94,7 +94,7 @@ fn caps_dir_from(value: Option<&std::ffi::OsStr>) -> Result<Option<PathBuf>, Str
         return Ok(None);
     };
     let path = PathBuf::from(value);
-    if !lamp_actions::caps_service::safe_path(&path) {
+    if !pai_actions::caps_service::safe_path(&path) {
         return Err("LAMP_OUTPUT_CAPS_DIR must be absolute without dot components".into());
     }
     Ok(Some(path))
@@ -102,8 +102,8 @@ fn caps_dir_from(value: Option<&std::ffi::OsStr>) -> Result<Option<PathBuf>, Str
 
 fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let mut arguments = match parse(std::env::args().skip(1)) {
         Ok(Some(arguments)) => arguments,
         Ok(None) => {
@@ -116,9 +116,8 @@ fn main() -> ExitCode {
         }
     };
     if arguments.caps_dir.is_none() {
-        match caps_dir_from(
-            std::env::var_os(lamp_actions::caps_service::DIR_ENVIRONMENT).as_deref(),
-        ) {
+        match caps_dir_from(std::env::var_os(pai_actions::caps_service::DIR_ENVIRONMENT).as_deref())
+        {
             Ok(directory) => arguments.caps_dir = directory,
             Err(why) => {
                 eprintln!("lamp-actions: {why}");
@@ -126,15 +125,15 @@ fn main() -> ExitCode {
             }
         }
     }
-    let schedule = match lamp_actions::schedule::Adapter::from_environment() {
+    let schedule = match pai_actions::schedule::Adapter::from_environment() {
         Ok(adapter) => adapter,
         Err(error) => {
             eprintln!("lamp-actions: invalid Schedule configuration: {error}");
             return ExitCode::from(2);
         }
     };
-    let caps = match lamp_actions::caps_service::Config::configured(
-        std::env::var_os(lamp_actions::caps_service::ENVIRONMENT).as_deref(),
+    let caps = match pai_actions::caps_service::Config::configured(
+        std::env::var_os(pai_actions::caps_service::ENVIRONMENT).as_deref(),
         arguments.caps_dir.as_deref(),
         arguments.bus.as_deref(),
     ) {
@@ -145,9 +144,9 @@ fn main() -> ExitCode {
         }
     };
     let mut sound = arguments.mixer.map(|(card, control)| {
-        let reporter = lamp_ipc::action_evidence::Reporter::from_environment_at(
-            lamp_msgs::ActionServer::Actions,
-            &[lamp_msgs::ActionCapability::Volume],
+        let reporter = pai_ipc::action_evidence::Reporter::from_environment_at(
+            pai_msgs::ActionServer::Actions,
+            &[pai_msgs::ActionCapability::Volume],
             arguments.bus.as_deref(),
         );
         Volume::new(Amixer { card, control }, arguments.ceiling).reporting(reporter)
@@ -156,7 +155,7 @@ fn main() -> ExitCode {
     // it serves, then each later change kept in the same durable folder.
     match (sound.take(), arguments.caps_dir.as_ref()) {
         (Some(mut volume), Some(directory)) => {
-            use lamp_actions::kept_volume as kept;
+            use pai_actions::kept_volume as kept;
             if let Some(level) = kept::read(directory) {
                 match volume.restore_within(level, kept::RESTORE_START_BY, kept::RESTORE_EVERY) {
                     Ok(now) => {
@@ -178,7 +177,7 @@ fn main() -> ExitCode {
         }
     }
     let speaker =
-        match lamp_actions::speaker_state::Service::from_environment(arguments.bus.as_deref()) {
+        match pai_actions::speaker_state::Service::from_environment(arguments.bus.as_deref()) {
             Ok(speaker) => speaker,
             Err(error) => {
                 eprintln!("lamp-actions: invalid speaker observation configuration: {error}");
@@ -188,28 +187,28 @@ fn main() -> ExitCode {
     // The speaker's volume said on the bus after each change, for every
     // reader (lamp-control's `volume.changed`): with a bus and a mixer.
     let volume_out = match (arguments.bus.as_ref(), sound.as_ref()) {
-        (Some(root), Some(_)) => lamp_bus::Bus::new(root)
-            .and_then(|bus| lamp_actions::volume_out::VolumeOut::on(&bus))
+        (Some(root), Some(_)) => pai_bus::Bus::new(root)
+            .and_then(|bus| pai_actions::volume_out::VolumeOut::on(&bus))
             .inspect_err(|error| eprintln!("lamp-actions: the volume is not said: {error}"))
             .ok(),
         _ => None,
     };
     // The lamp's health hears from this part on the same bus.
     let health = arguments.bus.as_ref().and_then(|root| {
-        lamp_bus::Bus::new(root)
+        pai_bus::Bus::new(root)
             .and_then(|bus| {
                 bus.publisher_declared(
-                    lamp_msgs::Diagnostic::TOPIC,
-                    &lamp_msgs::Diagnostic::declaration(),
+                    pai_msgs::Diagnostic::TOPIC,
+                    &pai_msgs::Diagnostic::declaration(),
                     "actions",
                 )
             })
             .inspect_err(|error| eprintln!("lamp-actions: its health is not said: {error}"))
             .ok()
     });
-    let bus = arguments.bus.map(lamp_bus::Bus::new);
+    let bus = arguments.bus.map(pai_bus::Bus::new);
     let calls = match &bus {
-        Some(Ok(bus)) => match lamp_actions::server::bind_calls(bus) {
+        Some(Ok(bus)) => match pai_actions::server::bind_calls(bus) {
             Ok(server) => Some(server),
             Err(error) => {
                 eprintln!("lamp-actions: cannot bind actions/call: {error}");
@@ -233,7 +232,7 @@ fn main() -> ExitCode {
         None => None,
     };
     let mut executive = Executive { sound, light };
-    match lamp_actions::server::serve_with_calls(
+    match pai_actions::server::serve_with_calls(
         &arguments.dir,
         &mut executive,
         &AtomicBool::new(false),

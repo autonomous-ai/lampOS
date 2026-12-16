@@ -1,8 +1,8 @@
 //! Optional owner observations. One bounded queue moves serialization and bus
 //! I/O away from actuators. A closed prefix accounts for every reserved ticket,
 //! including lost and rejected observations; open tickets cannot close a tail.
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{
     ActionCapability, ActionCoverage, ActionDone, ActionDoneV2, ActionEffect, ActionEffectKind,
     ActionEvidence, ActionObservation, ActionOrigin, ActionRecordKind, ActionServer,
 };

@@ -39,7 +39,7 @@ What the voice's hello did, and where it went:
 ## Someone at the lamp
 
 The eyes say the near face's size on `eyes/near` after each look that finds
-one (`lamp_msgs::EyesNear`: the face's height as a share of the picture's, no
+one (`pai_msgs::EyesNear`: the face's height as a share of the picture's, no
 picture, nothing else; nothing said for a second and a half means nobody; a
 file until #10152). The voice reads it on its bus; without a bus nobody is
 known to be at the lamp from the eyes. From it the voice keeps one thing
@@ -282,7 +282,7 @@ giving the model one with everything said was switched off).
   `--eyes-look PATH` and takes a picture up to 15 s old instead of 1 s
   (`FULL_FRESH`, as long as a look may wait to begin, and as long as the
   keeper keeps the still; at 3 s a look that began late went without it, #842),
-  and of up to 184 KiB instead of 64 (`lamp_gemini::MAX_LOOK_IMAGE_BYTES`).
+  and of up to 184 KiB instead of 64 (`pai_gemini::MAX_LOOK_IMAGE_BYTES`).
 - A still for writing on paper (#941): one look may ask its own side, 320
   to 4096 (`sight::Look::side_next`): what a skill tool's look step will
   ask with `look = { side = N }` once skill tools (#984) carry it to the
@@ -504,7 +504,7 @@ is not. One JSON line in:
 When the voice begins the turn, one line, so that the body and the light
 can move with the words (the first builder on #939):
 `{"event":"begun","at_us":…}`, the moment on the shared monotonic clock
-(`lamp_ipc::monotonic_us`) in microseconds; the first sound follows when
+(`pai_ipc::monotonic_us`) in microseconds; the first sound follows when
 the model's comes, about a second later. A say that is never begun has no
 such line. Then one line, once the outcome is known; the connection stays
 open until then:
@@ -845,9 +845,9 @@ with why (`the speech cache is off`, `not in the speech cache, and not
 rendered: …`), and the asker says the words another way. Its samples are
 played as a skill's sound is, with the same gates. At start the voice
 renders the cache's fixed lines (`tts_cache::WARM`), the shutdown's
-`lamp_msgs::GOING_TO_SLEEP` first, then a hand's hold's sleep line
-`lamp_msgs::SLEEP_LINE` (#3748, `LAMP_SLEEP_LINE`, controls.md), then the
-factory reset's `lamp_msgs::RESET_STARTING` (#5929, setup.md), on a
+`pai_msgs::GOING_TO_SLEEP` first, then a hand's hold's sleep line
+`pai_msgs::SLEEP_LINE` (#3748, `LAMP_SLEEP_LINE`, controls.md), then the
+factory reset's `pai_msgs::RESET_STARTING` (#5929, setup.md), on a
 thread of its own, tried again until kept (after a minute, then twice as
 long each time, at most hourly; a line that renders empty or past 20 s is
 never asked for again in that run), so the first
@@ -964,7 +964,7 @@ lets go and says on `diagnostics` what it needs a person to do
 ([body.md](body.md), `--refused-let-go`); a body that runs but will not stand
 says what its owner can do in an `asks` fact on every report of that run
 (#6834, body.md's "does not stand, and says why"). The voice reads that
-diagnostic (`lamp_body::ask::asks`: the body's `asks` fact, or its own error
+diagnostic (`pai_body::ask::asks`: the body's `asks` fact, or its own error
 while starting or paused; never another part's, a stop or any other
 warning) on a thread of its own
 (`body_ask`), and hands the line to its own say service as `text`, skill
@@ -999,7 +999,7 @@ yet run; off in the product unit until its lamp-52e6 row.
 
 With the say service and bus running, `voice/say` (`lamp_msgs/Say`) takes
 one line through a [private service](bus-services.md). Use
-`lamp_bus::action::Client::new_private` and reuse the same call ID on retry.
+`pai_bus::action::Client::new_private` and reuse the same call ID on retry.
 For example, a goal body can be
 `{"skill":"timer","text":"Time is up.","priority":6,"expires_in_ms":30000}`.
 The kernel identifies the calling unit and user. The action accepts notes,

@@ -20,7 +20,7 @@ Its two HOLDs at `621c91233` (Reviewer-three, the Reviewer) are answered at
   newest frame (MJPEG as the camera made it, never decoded or encoded for
   this) replaces `/run/lampos-eyes/camera.jpg` (since 12 Dec `/run/lampos-eyes-image/camera.jpg`) at most every 250 ms, written
   to `camera.jpg.new` and renamed over it, mode 0640 set whatever the umask.
-  After each new frame, `camera/image` says `lamp_msgs::ImageRef` (path,
+  After each new frame, `camera/image` says `pai_msgs::ImageRef` (path,
   width and height from the frame's own SOF header, `jpeg`, the capture time
   from the driver's monotonic timestamp taken onto the wall clock), declared
   with `ImageRef::declaration()`, source `eyes`, each message good for 2 s.
@@ -112,9 +112,9 @@ at all, so nothing is encoded twice.
 
 ## What builds and passes (Mac, x86_64, `CARGO_TARGET_DIR=$HOME/lamp-tools/targets/kit-camera`)
 
-- `cargo fmt -p lamp-eyes -- --check`, `cargo build -p lamp-eyes`,
-  `cargo clippy -p lamp-eyes --all-targets -- -D warnings`: pass.
-- `cargo test -p lamp-eyes`: the new tests pass (`camera_image::tests`, 9: a
+- `cargo fmt -p pai-eyes -- --check`, `cargo build -p pai-eyes`,
+  `cargo clippy -p pai-eyes --all-targets -- -D warnings`: pass.
+- `cargo test -p pai-eyes`: the new tests pass (`camera_image::tests`, 9: a
   frame said on a temporary bus root with its file renamed into place at
   0640 and decodable, the next held 250 ms, a cut frame not said, the file
   gone at a close and at drop; switch off, `ON`, `1`, bus off: nothing
@@ -128,7 +128,7 @@ at all, so nothing is encoded twice.
   1 s bound under the full parallel run at load averages of 15 to 30; the
   whole suite passes with `--test-threads=1`.
 - Linux ARM64 type-check: `cargo clippy --target aarch64-unknown-linux-gnu
-  -p lamp-eyes --all-targets -- -D warnings` passes on the host with a
+  -p pai-eyes --all-targets -- -D warnings` passes on the host with a
   stand-in C compiler and archiver (tract-linalg's kernels are not built) and
   the cross image's `/usr/include` copied out for v4l2r's bindgen. A planted
   type error in the Linux path failed it, so that path is checked. It is a

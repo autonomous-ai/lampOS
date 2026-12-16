@@ -7,8 +7,8 @@
 //! at ten times a second, and only while it is seated.
 
 use crate::first_stand::{HOLD_US, Touches};
-use lamp_bus::Bus;
-use lamp_msgs::{SelfTest, TouchSource, TouchState};
+use pai_bus::Bus;
+use pai_msgs::{SelfTest, TouchSource, TouchState};
 
 const LOOK_EVERY_US: u64 = 100_000;
 

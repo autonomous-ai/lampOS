@@ -4,8 +4,8 @@
 //! model is ready; no fetch on a lamp with no pose app), and the rest of
 //! its rules.
 use base64::{Engine, engine::general_purpose::STANDARD};
-use lamp_msgs::HeatLevel;
-use lamp_npu::{
+use pai_msgs::HeatLevel;
+use pai_npu::{
     BOARD,
     engine::{Fake, Input, LoadError, Tensor},
     head,
@@ -13,7 +13,7 @@ use lamp_npu::{
     serve,
     service::{Conditions, Config, Service},
 };
-use lamp_update::fetch::{Channel, Fetch};
+use pai_update::fetch::{Channel, Fetch};
 use ring::{rand::SystemRandom, signature::Ed25519KeyPair, signature::KeyPair};
 use serde_json::{Value, json};
 use std::{

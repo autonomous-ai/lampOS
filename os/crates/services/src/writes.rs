@@ -383,7 +383,7 @@ pub fn prepare_mcp(
 /// The most bytes a read-back takes as JSON (quoted, escaped): with the
 /// prepare's `send_id`, `sent` and the voice's own words to say it, what
 /// the model is given stays within its 4,096-byte tool answer
-/// (`lamp_gemini::MAX_TOOL_JSON_BYTES`; a voice test holds this). Every
+/// (`pai_gemini::MAX_TOOL_JSON_BYTES`; a voice test holds this). Every
 /// write's caps are checked first; this is the whole read-back's, so rows
 /// of blank cells, each said, can't outgrow the answer (Reviewer-three's
 /// P2 on #5825).
@@ -1116,7 +1116,7 @@ impl Clock {
     pub fn here() -> Self {
         Self {
             now: Timestamp::now(),
-            zone: lamp_local_time::LocalTime::zone("system")
+            zone: pai_local_time::LocalTime::zone("system")
                 .ok()
                 .map(|zone| zone.time_zone()),
         }
@@ -1127,7 +1127,7 @@ impl Clock {
         Self {
             now: Timestamp::from_millisecond(now_unix_ms).unwrap_or(Timestamp::UNIX_EPOCH),
             zone: zone
-                .and_then(|name| lamp_local_time::LocalTime::zone(name).ok())
+                .and_then(|name| pai_local_time::LocalTime::zone(name).ok())
                 .map(|zone| zone.time_zone()),
         }
     }

@@ -1,13 +1,13 @@
 //! Frame link over real Unix stream sockets in one process. Time is passed
 //! explicitly to the server, so stall and hello deadlines are deterministic.
-use lamp_camera::{
+use pai_camera::{
     CallTiming, CaptureId, FrameId, FrameObservation, NegotiatedMode, PixelFormat, SourceId,
     frames::{
         CloseReason, FrameClient, FrameServer, LinkEvent, MAX_REQUEST_AGE_US, Role,
         STALL_DEADLINE_US,
     },
 };
-use lamp_turn_owner::{BootId, CameraGrant, Controller, MonoTime, Permission};
+use pai_turn_owner::{BootId, CameraGrant, Controller, MonoTime, Permission};
 use std::{
     fs,
     io::{Read, Write},
@@ -115,7 +115,7 @@ fn pump(
     client: &mut FrameClient,
     now_us: u64,
     out: &mut Vec<u8>,
-) -> std::io::Result<Option<lamp_camera::frames::FrameMeta>> {
+) -> std::io::Result<Option<pai_camera::frames::FrameMeta>> {
     let deadline = Instant::now() + Duration::from_secs(3);
     while Instant::now() < deadline {
         server.service(now_us);

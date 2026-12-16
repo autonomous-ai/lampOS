@@ -1,5 +1,5 @@
 //! Whether someone is at the lamp, for a standing lamp to stay up while
-//! they are (#7301): `room/presence` (`lamp_msgs::RoomPresence`, said by
+//! they are (#7301): `room/presence` (`pai_msgs::RoomPresence`, said by
 //! lamp-eyes, `docs/presence.md`), a face seen or a voice said to the lamp
 //! within 20 s, or nobody for how long.
 //!
@@ -10,8 +10,8 @@
 //! the bus or not valid is nobody: with the camera closed nothing is said,
 //! and the lamp folds as it does today.
 
-use lamp_bus::{Bus, Message};
-use lamp_msgs::RoomPresence;
+use pai_bus::{Bus, Message};
+use pai_msgs::RoomPresence;
 use std::time::{Duration, Instant};
 
 pub const TOPIC: &str = RoomPresence::TOPIC;
@@ -60,7 +60,7 @@ impl PresenceIn {
         let now = Instant::now();
         if self.looked.is_none_or(|at| now - at >= LOOK_EVERY) {
             self.looked = Some(now);
-            let now_us = lamp_ipc::monotonic_us();
+            let now_us = pai_ipc::monotonic_us();
             self.present = self
                 .bus
                 .latest(TOPIC)
@@ -75,7 +75,7 @@ impl PresenceIn {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::Kind;
+    use pai_bus::Kind;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     /// The last message said on a real bus, `value` at `at_us`.

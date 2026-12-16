@@ -3,8 +3,8 @@
 //! The timeline is lamp-06c1's (28 Oct, 18:4x, read-only): `head-3` and
 //! `head-4`, its two head pads, as `controls/touch_state` said them, each
 //! level held until the next row.
-use lamp_controls::{input::Level, touch::*};
-use lamp_msgs::{ClockStamp, HeadPet, TouchGesture};
+use pai_controls::{input::Level, touch::*};
+use pai_msgs::{ClockStamp, HeadPet, TouchGesture};
 
 /// (seconds, mask): bit 2 is `head-3`, bit 3 is `head-4`, as on lamp-06c1.
 const TIMELINE: &[(f64, u16)] = &[

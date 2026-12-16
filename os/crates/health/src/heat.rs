@@ -22,7 +22,7 @@
 //! Everything here is arithmetic on readings and the times they were
 //! taken, so a test can walk a zone through each line from both sides.
 use crate::board::{ERROR_WITHOUT_TRIPS_C, Reading, Zone};
-use lamp_msgs::{BoardHeat, HeatLevel};
+use pai_msgs::{BoardHeat, HeatLevel};
 use std::{
     fmt,
     time::{Duration, Instant},

@@ -22,7 +22,7 @@ Absolute input paths are supported. No build-machine or sibling repository
 path is embedded in the utility.
 
 ```sh
-cargo run -p lamp-audio --locked --offline -- replay-aec \
+cargo run -p pai-audio --locked --offline -- replay-aec \
   /path/to/copied/runtime artifacts/aec-comparison-01
 ```
 
@@ -39,7 +39,7 @@ not conversational, microphone-quality, or acoustic-latency acceptance.
 Hash-verified, intact fault-ended recordings can be explored explicitly:
 
 ```sh
-cargo run -p lamp-audio --locked --offline -- replay-aec \
+cargo run -p pai-audio --locked --offline -- replay-aec \
   /path/to/copied/failed-runtime artifacts/aec-fault-prefix-01 \
   --exploratory-prefix
 ```
@@ -58,7 +58,7 @@ an older recording whose processing was independently established from a
 pinned source archive, an operator may attach an explicit historical claim:
 
 ```sh
-cargo run -p lamp-audio --locked --offline -- replay-aec \
+cargo run -p pai-audio --locked --offline -- replay-aec \
   /path/to/copied/runtime artifacts/aec-historical-01 \
   --exploratory-prefix \
   --historical-processing on artifacts/pinned-source/source-manifest.json
@@ -170,7 +170,7 @@ processor the voice's capture worker gives mic2, with noise suppression on or
 off, and writes the result as a WAV of the same length (#5540):
 
 ```sh
-cargo run -p lamp-audio --release --locked --offline -- process-wav \
+cargo run -p pai-audio --release --locked --offline -- process-wav \
   IN.wav OUT.wav --ns on|off [--linear]
 ```
 
@@ -206,9 +206,9 @@ about 11 dB lower with `--ns on`.
 ## Local verification
 
 ```sh
-cargo fmt --check -p lamp-audio
-cargo clippy -p lamp-audio --all-targets --locked --offline -- -D warnings
-cargo test -p lamp-audio --locked --offline
+cargo fmt --check -p pai-audio
+cargo clippy -p pai-audio --all-targets --locked --offline -- -D warnings
+cargo test -p pai-audio --locked --offline
 ```
 
 The replay tests use synthetic offline fixtures to verify exact DSP call

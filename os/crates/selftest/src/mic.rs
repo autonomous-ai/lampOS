@@ -5,8 +5,8 @@
 //! and read: the self-test never opens a microphone, which is the voice's
 //! and behind its privacy switch.
 use crate::{Check, kernel};
-use lamp_bus::Bus;
-use lamp_msgs::{Audio, PartResult, Verdict};
+use pai_bus::Bus;
+use pai_msgs::{Audio, PartResult, Verdict};
 use std::time::{Duration, Instant};
 
 /// The topic the voice microphone is heard on.

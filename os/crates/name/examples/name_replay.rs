@@ -3,7 +3,7 @@
 //! device and no connection, and writes no sound.
 //!
 //! ```text
-//! cargo run --release -p lamp-name --example name_replay -- \
+//! cargo run --release -p pai-name --example name_replay -- \
 //!     MODELS_DIR [--bars 0.5,0.9] [--least 0.9] [--step-ms 10] [--wake 0.03] \
 //!     [--scores] [--fresh on|off] FILE...
 //! ```
@@ -27,9 +27,9 @@
 //! - Last for each file: `FILE<TAB>highest<TAB>SOUND_S<TAB>SCORE`.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
-use lamp_name::hear::Hearer;
-use lamp_name::quiet::{self, Quiet};
-use lamp_name::said::Hearings;
+use pai_name::hear::Hearer;
+use pai_name::quiet::{self, Quiet};
+use pai_name::said::Hearings;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -135,7 +135,7 @@ fn run(given: &Given) -> Result<(), String> {
         let (mut highest, mut at_step) = (0f32, 0u64);
         let clock = Instant::now();
         let at = |step: u64| clock + Duration::from_millis(80 * step);
-        let said = |bar: f32, heard: Option<lamp_msgs::NameHeard>, step: u64| {
+        let said = |bar: f32, heard: Option<pai_msgs::NameHeard>, step: u64| {
             if let Some(heard) = heard {
                 let began_s = seconds(step) - f64::from(heard.ago_ms) / 1e3;
                 println!(

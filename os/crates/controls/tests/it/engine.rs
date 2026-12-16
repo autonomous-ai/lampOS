@@ -1,11 +1,11 @@
-use lamp_controls::{
+use pai_controls::{
     engine::{
         Config, Engine, HEAD_DECISION_US, HEAD_PAT_LONGEST_US, HEAD_SESSION_US,
         MAX_PENDING_GESTURES,
     },
     input::{INPUT_FRESH_US, Level, Observation, PinReader, ScriptedPins},
 };
-use lamp_msgs::{
+use pai_msgs::{
     ClockStamp, ControlFault, ControlGesture, ControlIntent, ControlSource, Gesture, HoldTier,
 };
 

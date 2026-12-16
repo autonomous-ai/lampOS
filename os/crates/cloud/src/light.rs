@@ -1,11 +1,11 @@
 //! The app's Light row (`led.resting.*`, Fourth on #1396) on this lamp's
 //! light. V1's resting light is any `[r, g, b]`; this lamp's is the
-//! person's own light (`lamp_msgs::Light`): on or off, one of ten colours
+//! person's own light (`pai_msgs::Light`): on or off, one of ten colours
 //! by name, a level from 1 to 5, what the ring rests in between turns. So a
 //! colour the app sends is taken as the nearest of the ten, at the level
 //! its brightest channel comes to, and the app is told the light's own
 //! colours back in V1's shape (`docs/mqtt.md`, `led.resting.*`).
-use lamp_msgs::Light;
+use pai_msgs::Light;
 use serde_json::{Value, json};
 
 /// How the ring moves while a light is on: a slow breath, never a still

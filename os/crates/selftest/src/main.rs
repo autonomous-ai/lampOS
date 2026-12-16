@@ -3,9 +3,9 @@
 //! prints one line a part (docs/selftest.md).
 mod compliance;
 
-use lamp_bus::Bus;
-use lamp_msgs::{Occasion, SelfTest, Verdict};
-use lamp_selftest::{
+use pai_bus::Bus;
+use pai_msgs::{Occasion, SelfTest, Verdict};
+use pai_selftest::{
     AGAIN_AFTER, BUDGET, hand, head, kernel, listen, mic, quiet, report, ring, speaker, voice_route,
 };
 use std::{
@@ -92,8 +92,8 @@ fn absolute(flag: &str, value: &str) -> Result<PathBuf, String> {
 }
 
 fn main() -> ExitCode {
-    // Its log lines never block it or end it (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // Its log lines never block it or end it (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let given: Vec<String> = std::env::args().skip(1).collect();
     let arguments = match parse(&given) {
         Ok(Some(arguments)) => arguments,
@@ -164,7 +164,7 @@ fn main() -> ExitCode {
             ask: Box::new(|what| eprintln!("lamp-selftest: {what}")),
         }));
     }
-    let mut test = lamp_selftest::run(arguments.occasion, &mut checks, BUDGET);
+    let mut test = pai_selftest::run(arguments.occasion, &mut checks, BUDGET);
     // A passive run checks a failed part once more, half a minute later,
     // and keeps the fail only if it fails again (the reviewer on #1245): it
     // runs by itself every six hours, and lamp-health says its fails.
@@ -175,7 +175,7 @@ fn main() -> ExitCode {
         );
         std::thread::sleep(AGAIN_AFTER);
         quiet::wait(|| quiet::read(&bus), std::thread::sleep);
-        test = lamp_selftest::again(test, &mut checks, BUDGET);
+        test = pai_selftest::again(test, &mut checks, BUDGET);
     }
     print!("{}", report::text(&test));
     match report::keep(&arguments.dir, &test) {

@@ -1,9 +1,9 @@
-use lamp_mood::engine::{
+use pai_mood::engine::{
     AIR_QUALIFY_US, DIRECT_ATTENTION_US, ENERGY_HALF_LIFE_US, Engine, Event, EventKind,
     FACE_ATTENTION_US, FaceTarget, MAX_EVENT_LEASE_US, MINUTE_US, NUDGE_FADE_US, QUIET_BEGIN_US,
     QUIET_FULL_US, Reject, SECOND_US, SUDDEN_COOLDOWN_US, WARMTH_COOLDOWN_US, WARMTH_HALF_LIFE_US,
 };
-use lamp_msgs::{
+use pai_msgs::{
     AttentionTarget, Familiarity, MOOD_STATE_PERIOD_US, MOOD_STATE_TTL_US, MoodState, mood_topics,
 };
 
@@ -878,7 +878,7 @@ fn mood_output_contract_has_one_expiring_topic_and_explicit_unknown_familiarity(
     let declaration = MoodState::declaration();
     assert_eq!(declaration.type_name, MoodState::TYPE);
     assert_eq!(declaration.version, 1);
-    assert_eq!(declaration.kind, lamp_bus::Kind::Latest);
+    assert_eq!(declaration.kind, pai_bus::Kind::Latest);
     assert_eq!(declaration.period_ms, Some(MOOD_STATE_PERIOD_US / 1_000));
     assert_eq!(declaration.lifespan_ms, Some(MOOD_STATE_TTL_US / 1_000));
     let original = state(&engine(DAY));
@@ -936,7 +936,7 @@ fn metadata_event_round_trip_carries_no_speech_or_face_history() {
 /// a change of level is a change worth saying.
 #[test]
 fn the_familiar_level_is_held_only_for_its_lease() {
-    use lamp_msgs::FamiliarLevel;
+    use pai_msgs::FamiliarLevel;
     let mut mood = engine(DAY);
     assert_eq!(state(&mood).familiar, None);
     let at = 10 * SECOND_US;
@@ -983,7 +983,7 @@ fn the_familiar_level_is_held_only_for_its_lease() {
 /// it on from the last state said lands where Mood itself does.
 #[test]
 fn the_breath_goes_on_at_the_pace_and_never_jumps() {
-    use lamp_msgs::{MOOD_BREATH_US, MOOD_PACE_SLOWEST, plain_breath_phase};
+    use pai_msgs::{MOOD_BREATH_US, MOOD_PACE_SLOWEST, plain_breath_phase};
     let phase = |engine: &Engine| f64::from(state(engine).breath.unwrap().phase);
     let pace = |engine: &Engine| state(engine).breath.unwrap().pace;
     let mut mood = Engine::new("host-boot".into(), 7 * SECOND_US, DAY).unwrap();
@@ -1017,8 +1017,8 @@ fn the_breath_goes_on_at_the_pace_and_never_jumps() {
 /// most once in its cooldown; a smile held on doesn't add again.
 #[test]
 fn a_smile_brightens_the_lamp_a_little_once_in_its_cooldown() {
-    use lamp_mood::engine::SMILE_COOLDOWN_US;
-    use lamp_msgs::SeemsKind::{Positive, Unsure};
+    use pai_mood::engine::SMILE_COOLDOWN_US;
+    use pai_msgs::SeemsKind::{Positive, Unsure};
     let mut mood = engine(DAY);
     send(
         &mut mood,
@@ -1060,7 +1060,7 @@ fn a_smile_brightens_the_lamp_a_little_once_in_its_cooldown() {
 /// One read is no smile, and reads of two kinds don't add up to one.
 #[test]
 fn one_read_or_a_broken_run_is_no_smile() {
-    use lamp_msgs::SeemsKind::{Negative, Positive};
+    use pai_msgs::SeemsKind::{Negative, Positive};
     let mut mood = engine(DAY);
     send(
         &mut mood,
@@ -1079,8 +1079,8 @@ fn one_read_or_a_broken_run_is_no_smile() {
 /// minutes, while a face is near. A smile, or nobody near, ends it early.
 #[test]
 fn someone_low_quiets_the_lamp_for_two_minutes_unless_they_smile_or_go() {
-    use lamp_mood::engine::QUIET_US;
-    use lamp_msgs::SeemsKind::{Negative, Positive};
+    use pai_mood::engine::QUIET_US;
+    use pai_msgs::SeemsKind::{Negative, Positive};
     // A face the eyes keep seeing, renewed every 10 s for 15.
     let near = |mood: &mut Engine, at: u64| {
         mood.apply(
@@ -1148,7 +1148,7 @@ fn someone_low_quiets_the_lamp_for_two_minutes_unless_they_smile_or_go() {
 /// Asleep, how a face seems changes nothing.
 #[test]
 fn a_sleeping_lamp_takes_nothing_from_how_a_face_seems() {
-    use lamp_msgs::SeemsKind::{Negative, Positive};
+    use pai_msgs::SeemsKind::{Negative, Positive};
     let mut mood = engine(NIGHT);
     assert!(state(&mood).asleep);
     // Checked after the smiles and again after the low reads: the low
@@ -1253,16 +1253,16 @@ fn felt_near(mood: &mut Engine, at: u64) {
     .unwrap();
 }
 
-fn felt(kind: lamp_msgs::FeltKind, until_us: u64) -> Option<lamp_msgs::Felt> {
-    Some(lamp_msgs::Felt { kind, until_us })
+fn felt(kind: pai_msgs::FeltKind, until_us: u64) -> Option<pai_msgs::Felt> {
+    Some(pai_msgs::Felt { kind, until_us })
 }
 
 /// A smile or kindly touch is glad. Low follows three negative reads nearby.
 #[test]
 fn each_evidence_says_what_the_lamp_felt() {
-    use lamp_mood::engine::{FELT_HOLD_US, QUIET_US};
-    use lamp_msgs::FeltKind::{Glad, Low};
-    use lamp_msgs::SeemsKind::{Negative, Positive};
+    use pai_mood::engine::{FELT_HOLD_US, QUIET_US};
+    use pai_msgs::FeltKind::{Glad, Low};
+    use pai_msgs::SeemsKind::{Negative, Positive};
     assert_eq!(
         FELT_HOLD_US,
         90 * SECOND_US,
@@ -1321,8 +1321,8 @@ fn a_bang_or_stuffy_air_is_no_feeling() {
 /// spell, or sooner when nobody is near or the lamp sleeps.
 #[test]
 fn a_feeling_runs_out_with_its_hold() {
-    use lamp_mood::engine::{FELT_HOLD_US, QUIET_US};
-    use lamp_msgs::FeltKind::{Glad, Low};
+    use pai_mood::engine::{FELT_HOLD_US, QUIET_US};
+    use pai_msgs::FeltKind::{Glad, Low};
 
     let mut mood = engine(DAY);
     send(&mut mood, SECOND_US, EventKind::Touch { kind: true });
@@ -1340,7 +1340,7 @@ fn a_feeling_runs_out_with_its_hold() {
         send(
             &mut mood,
             2 * SECOND_US - 2 + at,
-            EventKind::Seems(Some(lamp_msgs::SeemsKind::Negative)),
+            EventKind::Seems(Some(pai_msgs::SeemsKind::Negative)),
         );
     }
     let until = 2 * SECOND_US + QUIET_US;
@@ -1361,7 +1361,7 @@ fn a_feeling_runs_out_with_its_hold() {
         send(
             &mut mood,
             2 * SECOND_US - 2 + at,
-            EventKind::Seems(Some(lamp_msgs::SeemsKind::Negative)),
+            EventKind::Seems(Some(pai_msgs::SeemsKind::Negative)),
         );
     }
     send(&mut mood, 3 * SECOND_US, EventKind::Faces(None));
@@ -1382,9 +1382,9 @@ fn a_feeling_runs_out_with_its_hold() {
 /// replaces low.
 #[test]
 fn a_kindly_touch_keeps_low_company() {
-    use lamp_mood::engine::QUIET_US;
-    use lamp_msgs::FeltKind::Low;
-    use lamp_msgs::SeemsKind::Negative;
+    use pai_mood::engine::QUIET_US;
+    use pai_msgs::FeltKind::Low;
+    use pai_msgs::SeemsKind::Negative;
 
     let mut mood = engine(DAY);
     felt_near(&mut mood, 0);

@@ -35,7 +35,7 @@ references are the whole of it; read them in this order.
 3. **Its tests:** [references/testing.md](references/testing.md). That is
    cases in `tests/`, each with recordings and `expect.toml`. Build the
    runtime from this repository and run them. From `os/`,
-   `cargo build -p lamp-skills` puts it at `target/debug/lamp-skills`; put
+   `cargo build -p pai-skills` puts it at `target/debug/lamp-skills`; put
    that on your `PATH`, or give its path, for the commands below.
 
    ```sh

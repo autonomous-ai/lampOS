@@ -13,7 +13,7 @@
 use super::policy_holds::Desk;
 use super::*;
 use crate::provider_worker::seen_in_tests;
-use lamp_msgs::{ReportsBy, ReportsRequest, ReportsState};
+use pai_msgs::{ReportsBy, ReportsRequest, ReportsState};
 
 /// The tests here share [`crate::reports_stop::TEST_ROOT`]: one at a time.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -68,16 +68,14 @@ fn cloud(
     bus: &std::path::Path,
     first: ReportsState,
 ) -> (std::sync::mpsc::Receiver<ReportsRequest>, Listening) {
-    let bus = lamp_bus::Bus::new(bus).unwrap();
+    let bus = pai_bus::Bus::new(bus).unwrap();
     let mut taking = bus
         .subscribe_typed(ReportsRequest::TOPIC, "cloud", ReportsRequest::TYPE)
         .unwrap();
     let mut state = bus
         .publisher_declared(ReportsState::TOPIC, &ReportsState::declaration(), "cloud")
         .unwrap();
-    state
-        .publish_json(lamp_ipc::monotonic_us(), &first)
-        .unwrap();
+    state.publish_json(pai_ipc::monotonic_us(), &first).unwrap();
     let (told, asks) = std::sync::mpsc::channel();
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let listening = Listening(done.clone());
@@ -86,7 +84,7 @@ fn cloud(
         let mut said = std::time::Instant::now();
         while !done.load(std::sync::atomic::Ordering::Relaxed) {
             if said.elapsed() >= Duration::from_secs(1) {
-                let _ = state.publish_json(lamp_ipc::monotonic_us(), &current);
+                let _ = state.publish_json(pai_ipc::monotonic_us(), &current);
                 said = std::time::Instant::now();
             }
             let Ok(taken) = taking.recv(Duration::from_millis(100)) else {
@@ -103,7 +101,7 @@ fn cloud(
                 held: ask.held,
                 at_s: Some(wall_s()),
             };
-            let _ = state.publish_json(lamp_ipc::monotonic_us(), &current);
+            let _ = state.publish_json(pai_ipc::monotonic_us(), &current);
             said = std::time::Instant::now();
             if told.send(ask).is_err() {
                 return;

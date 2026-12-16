@@ -19,7 +19,7 @@ Physical (operator-authorized; same readiness checks as `physical-run`): put
 through the prepared player and refuses raw audio diagnostics.
 
 ```sh
-cargo run --release -p lamp-voice-eval -- physical-run --config FILE --plan fixtures/voice-eval-serve-v1.json \
+cargo run --release -p pai-voice-eval -- physical-run --config FILE --plan fixtures/voice-eval-serve-v1.json \
   --cache .cache/acoustic --manifest M... --out NEW_DIR --scenario serve-conversation [--execute]
 ```
 
@@ -92,7 +92,7 @@ Offline, with no device and no audio, using the fake serve runtime, the real
 relay and a fake prepared player whose "first copy" is a room datagram:
 
 ```sh
-cargo run -p lamp-voice-eval -- serve-offline --out NEW_DIR --cache .cache/acoustic --manifest M... \
+cargo run -p pai-voice-eval -- serve-offline --out NEW_DIR --cache .cache/acoustic --manifest M... \
   [--plan FILE] [--fake-arg --fake-reopen-ms --fake-arg 700] [--player-fault 2:late:150]
 ```
 

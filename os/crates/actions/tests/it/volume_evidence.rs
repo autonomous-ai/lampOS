@@ -1,6 +1,6 @@
 //! Production startup and amixer probe wiring, with a deterministic host mixer.
-use lamp_bus::Bus;
-use lamp_msgs::ActionDone;
+use pai_bus::Bus;
+use pai_msgs::ActionDone;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -100,7 +100,7 @@ fi
     assert_eq!(reads.lines().filter(|line| *line == "-q").count(), 1);
     assert!(bus.publishers(ActionDone::TOPIC).unwrap().is_empty());
     assert!(
-        bus.declaration(lamp_msgs::ActionCoverage::TOPIC)
+        bus.declaration(pai_msgs::ActionCoverage::TOPIC)
             .unwrap()
             .is_none()
     );

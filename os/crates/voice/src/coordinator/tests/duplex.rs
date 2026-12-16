@@ -10,7 +10,7 @@
 //! tail and the staleness of hearing in `turn_taking`.
 use super::*;
 use crate::{activity::START_BLOCKS, admission::Hold, turn_taking::HEARING_STALE_US};
-use lamp_audio::{
+use pai_audio::{
     duplex::Confirmation,
     evidence::{EchoEvidence, EchoMatch, Level},
     ownership::PlaybackCursor,
@@ -260,10 +260,10 @@ impl Harness {
             let now = MonoTime::from_micros(at);
             let until = MonoTime::from_micros(at + 500_000);
             self.owner
-                .set_capture(now, lamp_turn_owner::CaptureState::RetainingUntil(until))
+                .set_capture(now, pai_turn_owner::CaptureState::RetainingUntil(until))
                 .unwrap();
             self.owner
-                .set_admission(now, lamp_turn_owner::AdmissionState::OpenUntil(until))
+                .set_admission(now, pai_turn_owner::AdmissionState::OpenUntil(until))
                 .unwrap();
         }
         let context = AdmissionContext {
@@ -1220,7 +1220,7 @@ fn a_soft_lead_is_counted_only_for_an_ordinary_start() {
 /// evidence showing less than 640 ms of quiet.
 #[test]
 fn a_start_reaches_past_the_reply_only_as_the_lamps_sound_ends() {
-    use lamp_audio::evidence::QUIET_BLOCKS_CEILING;
+    use pai_audio::evidence::QUIET_BLOCKS_CEILING;
     assert!(reaches_past_reply(true, Some(&evidence(30, None))));
     assert!(reaches_past_reply(
         true,
@@ -2892,12 +2892,12 @@ fn a_stop_heard_by_the_listener_ends_the_reply_though_only_quiet_follows() {
     let root = std::path::PathBuf::from(format!("/tmp/lvc-stop-heard-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
-    let mut stop_in = crate::bus_out::NameIn::on_topic(&root, lamp_msgs::StopHeard::TOPIC).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let mut stop_in = crate::bus_out::NameIn::on_topic(&root, pai_msgs::StopHeard::TOPIC).unwrap();
     let mut says = bus
         .publisher_declared(
-            lamp_msgs::StopHeard::TOPIC,
-            &lamp_msgs::StopHeard::declaration(),
+            pai_msgs::StopHeard::TOPIC,
+            &pai_msgs::StopHeard::declaration(),
             "name",
         )
         .unwrap();
@@ -2906,7 +2906,7 @@ fn a_stop_heard_by_the_listener_ends_the_reply_though_only_quiet_follows() {
     h.blocks(20, 0.99, Some(evidence(0, OWN)));
     says.publish_json(
         1,
-        &lamp_msgs::StopHeard {
+        &pai_msgs::StopHeard {
             score: 0.95,
             ago_ms: 0,
         },

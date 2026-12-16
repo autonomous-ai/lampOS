@@ -14,7 +14,7 @@ import re
 import subprocess
 import sys
 
-ALWAYS = {"lamp-cloud", "lamp-voice-eval", "lamp-update"}
+ALWAYS = {"pai-cloud", "pai-voice-eval", "pai-update"}
 SHARED_CRATES = {"msgs", "bus", "ipc"}
 READ_DOCS = {
     "os/docs/attention.md",
@@ -190,9 +190,9 @@ def quick_tests(argv):
                         if any(path.startswith(f"os/{directory}/") for path in paths))
         # The serial voice suite can exhaust the hosted x86 job (#10894).
         # Link its tests here and run them on ARM64. Other owners still run.
-        if "lamp-voice" in owners:
-            owners.remove("lamp-voice")
-            yield "os", ["-p", "lamp-voice", "--no-run"]
+        if "pai-voice" in owners:
+            owners.remove("pai-voice")
+            yield "os", ["-p", "pai-voice", "--no-run"]
         if owners:
             yield "os", [arg for name in owners for arg in ("-p", name)]
     if any(path.startswith(".github/tools/lampos-promote/") for path in paths):

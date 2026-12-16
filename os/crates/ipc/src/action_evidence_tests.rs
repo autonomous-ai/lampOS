@@ -1,5 +1,5 @@
 use super::*;
-use lamp_msgs::{ActionEffectResult, SpeakerMuteChange, VolumeDirection};
+use pai_msgs::{ActionEffectResult, SpeakerMuteChange, VolumeDirection};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

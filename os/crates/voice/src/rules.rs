@@ -15,12 +15,12 @@
 //!   never returns a rule, and a rule is never told to anyone else.
 //! - **Told to each new session** ([`note`]): the room's, and the known
 //!   person's after them: every rule, at most six a scope ([`admit`]).
-//! - **A typed fact for the policy** ([`facts`], `lamp_msgs::Rules` on
+//! - **A typed fact for the policy** ([`facts`], `pai_msgs::Rules` on
 //!   `memory/rules`): whether someone asked the lamp not to speak first,
 //!   at all or in the mornings. Never the words of a rule.
 //!
 //! No word of a rule is ever logged.
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -432,10 +432,10 @@ fn minute(time: &str) -> Option<u16> {
 /// greeting, news, and whether the light is kept on (#1677). An unknown
 /// word is left out: a newer voice's limit is not enforced by this one,
 /// rather than misread.
-fn limits(mark: &str) -> (lamp_msgs::Unprompted, bool, bool, bool) {
+fn limits(mark: &str) -> (pai_msgs::Unprompted, bool, bool, bool) {
     let mut words = mark.split(' ');
     let about = words.next().unwrap_or_default();
-    let mut limits = lamp_msgs::Unprompted::default();
+    let mut limits = pai_msgs::Unprompted::default();
     for word in words {
         match word.split_once('=') {
             None if word == "never" => limits.never = true,
@@ -455,8 +455,8 @@ fn limits(mark: &str) -> (lamp_msgs::Unprompted, bool, bool, bool) {
 
 /// Every limit of both, the strictest winning: the latest `not_before`,
 /// the earliest `not_from`.
-fn strictest(a: lamp_msgs::Unprompted, b: lamp_msgs::Unprompted) -> lamp_msgs::Unprompted {
-    lamp_msgs::Unprompted {
+fn strictest(a: pai_msgs::Unprompted, b: pai_msgs::Unprompted) -> pai_msgs::Unprompted {
+    pai_msgs::Unprompted {
         never: a.never || b.never,
         not_before_minute: a.not_before_minute.max(b.not_before_minute),
         not_from_minute: match (a.not_from_minute, b.not_from_minute) {
@@ -485,8 +485,8 @@ pub struct Rule {
     /// empty for a rule with none.
     pub mark: String,
     /// Its limits on the greeting, and on news, said unprompted.
-    pub hello: lamp_msgs::Unprompted,
-    pub news: lamp_msgs::Unprompted,
+    pub hello: pai_msgs::Unprompted,
+    pub news: pai_msgs::Unprompted,
     /// Asked to keep the light on: light-out never starts (#1677).
     pub keep_light_on: bool,
 }
@@ -525,7 +525,7 @@ fn parse(id: u64, at_unix_ms: u64, text: &str) -> Option<Rule> {
     } else {
         (false, false, text)
     };
-    let none = lamp_msgs::Unprompted::default();
+    let none = pai_msgs::Unprompted::default();
     let (text, mark, hello, news, keep_light_on) = match text
         .strip_prefix(TYPED)
         .and_then(|text| text.split_once("] "))
@@ -776,9 +776,9 @@ pub fn note(room: &[Rule], theirs: Option<&[Rule]>) -> String {
 }
 
 /// The typed fact for the policy: the room's rules and theirs together.
-pub fn facts(person: Option<&str>, room: &[Rule], theirs: &[Rule]) -> lamp_msgs::Rules {
+pub fn facts(person: Option<&str>, room: &[Rule], theirs: &[Rule]) -> pai_msgs::Rules {
     let all = || room.iter().chain(theirs);
-    lamp_msgs::Rules {
+    pai_msgs::Rules {
         person: person.unwrap_or("everyone").to_owned(),
         quiet: all().any(|rule| rule.quiet),
         quiet_mornings: all().any(|rule| rule.quiet || rule.quiet_mornings),
@@ -815,7 +815,7 @@ pub fn forgets_light(call: &ToolCall) -> bool {
 /// Coalescing: only the newest fact waits, and an older one not yet said is
 /// replaced. A bus that cannot be used is said once and changes nothing
 /// else.
-pub fn publish(facts: &lamp_msgs::Rules) {
+pub fn publish(facts: &pai_msgs::Rules) {
     // A test's own switch ([`set_on_for_test`]) never says anything on the
     // process's one bus, which another test may be reading.
     if on_for_test() {
@@ -855,7 +855,7 @@ pub fn said() -> bool {
 /// The room's fact read at the voice's start (#1747): said only if no
 /// session or rule has said one first, so a newer fact with a known
 /// person's limits is never replaced by the room's alone.
-pub fn publish_first(facts: &lamp_msgs::Rules) {
+pub fn publish_first(facts: &pai_msgs::Rules) {
     if on_for_test() {
         return;
     }
@@ -865,11 +865,11 @@ pub fn publish_first(facts: &lamp_msgs::Rules) {
 }
 
 /// The newest fact not yet said, and the publisher thread's wake-up.
-static WAITING: Mutex<Option<lamp_msgs::Rules>> = Mutex::new(None);
+static WAITING: Mutex<Option<pai_msgs::Rules>> = Mutex::new(None);
 static WAKE: OnceLock<SyncSender<()>> = OnceLock::new();
 
 fn publisher(root: &Path, woken: &Receiver<()>) {
-    let mut out: Option<lamp_bus::Publisher> = None;
+    let mut out: Option<pai_bus::Publisher> = None;
     let mut said = false;
     while woken.recv().is_ok() {
         let Some(facts) = WAITING.lock().ok().and_then(|mut waiting| waiting.take()) else {
@@ -879,11 +879,11 @@ fn publisher(root: &Path, woken: &Receiver<()>) {
         #[cfg(test)]
         let _stalled = tests::STALL.lock();
         if out.is_none() {
-            out = lamp_bus::Bus::new(root)
+            out = pai_bus::Bus::new(root)
                 .and_then(|bus| {
                     bus.publisher_declared(
-                        lamp_msgs::Rules::TOPIC,
-                        &lamp_msgs::Rules::declaration(),
+                        pai_msgs::Rules::TOPIC,
+                        &pai_msgs::Rules::declaration(),
                         crate::bus_out::SOURCE,
                     )
                 })
@@ -1084,7 +1084,7 @@ mod tests {
         let fact = facts(Some("p-1"), &[name], &[morning]);
         assert_eq!(
             fact,
-            lamp_msgs::Rules {
+            pai_msgs::Rules {
                 person: "p-1".into(),
                 quiet: false,
                 quiet_mornings: true,
@@ -1140,7 +1140,7 @@ mod tests {
         let fact = facts(Some("p-1"), &[late], &[greet, call_news]);
         assert_eq!(
             fact.hello,
-            lamp_msgs::Unprompted {
+            pai_msgs::Unprompted {
                 not_before_minute: Some(540),
                 not_from_minute: Some(1320),
                 ..Default::default()
@@ -1148,7 +1148,7 @@ mod tests {
         );
         assert_eq!(
             fact.news,
-            lamp_msgs::Unprompted {
+            pai_msgs::Unprompted {
                 not_from_minute: Some(1320),
                 not_while_talking: true,
                 ..Default::default()
@@ -1166,7 +1166,7 @@ mod tests {
                 &[rule(5, "[unprompted greeting never] Never greet.")]
             )
             .hello,
-            lamp_msgs::Unprompted {
+            pai_msgs::Unprompted {
                 never: true,
                 not_from_minute: Some(1260),
                 ..Default::default()
@@ -1485,15 +1485,15 @@ mod tests {
         // The bus taken with the memory: the room's rules are said with no
         // session at all (#1747), as after a reboot before anyone speaks.
         bus_on(&root, &socket);
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let at_start = facts(None, &[rule(1, "[quiet] Never speak first.")], &[]);
         let mut said_at_start = None;
         for _ in 0..500 {
             said_at_start = bus
-                .latest(lamp_msgs::Rules::TOPIC)
+                .latest(pai_msgs::Rules::TOPIC)
                 .ok()
                 .flatten()
-                .and_then(|message| message.parse::<lamp_msgs::Rules>().ok());
+                .and_then(|message| message.parse::<pai_msgs::Rules>().ok());
             if said_at_start.is_some() {
                 break;
             }
@@ -1528,10 +1528,10 @@ mod tests {
             publish(&fact);
             wait_handled(seen);
             kept = bus
-                .latest(lamp_msgs::Rules::TOPIC)
+                .latest(pai_msgs::Rules::TOPIC)
                 .ok()
                 .flatten()
-                .and_then(|message| message.parse::<lamp_msgs::Rules>().ok());
+                .and_then(|message| message.parse::<pai_msgs::Rules>().ok());
             if kept.as_ref() == Some(&fact) {
                 break;
             }

@@ -229,7 +229,7 @@ For `vi`, `ja`, `zh`, `ko`, `fr`, `da` or `es`:
 | The character | "Always speak English" becomes "Always speak Vietnamese", "Japanese", "Mandarin Chinese, in simplified characters" or "Korean"; a character without the rule gets it at its end. The call name stays "Lamp" | `ProviderConfig::instruction` |
 | The voice (ElevenLabs only) | vi, ja, zh: `eleven_flash_v2_5`, over `LAMP_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), with V1's first voice for the language (`system/domain/device.go`): Ngan (vi), Shizuka (ja), Amy (zh). Speech tags are then off, as for any model that does not read them. ko: English's model, `LAMP_SECOND_SPEECH_MODEL` (`eleven_v4_turbo`), kept (only where the unit names it: without the variable Korean keeps the configured `tts_model`, and with neither falls to `eleven_flash_v2_5`; every unit in `deploy/` that runs the second route names v4), so the speech tags stay on as in English, in Kanna's voice (`5I7B1di44aCL15NkP0jn`). V1 had no Korean voice; Kanna and v4 are a Korean native speaker's picks from a listening test ([#4473](https://github.com/autonomous-ai/lampOS/issues/4473#issuecomment-6535649111)): `eleven_flash_v2_5` drops the pitch at the end of a Korean sentence | `SecondConfig::with_environment`, `Language::voice`, `Language::speech_model` |
 | French (#8381) | `fr`: Nova-3 hears it; the character says "Always speak French"; ElevenLabs speaks `eleven_flash_v2_5` in English's default voice, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no French voice, and none is picked until a French speaker's listening test, as Kanna was for Korean. Latin script, as Vietnamese: a turn heard in another script is asked again; no stop words. The name: the French call is "Hey Lamp", as in English (the owner, 23 Nov), read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hé lampe, …", "Lampe, allume la lumière.", "La lampe est cassée." and a bare "Lampe." are none). Heard on lamp-e82d on 23 Nov (#8387's check): with `language=fr` Deepgram wrote "Hey Lamp, …" as "Et non, …", though the query still asks `keyterm=Lamp`, so no call sign was written. The same check heard the model say 15:40 as "vingt heures moins vingt", the English "twenty to four" turned word by word: French is told after the character to say a time on the 24-hour clock (`FRENCH_TIME`) | `Language::voice`, `Language::speech_model`, `attention::written`, `language::FRENCH_TIME` |
-| Danish (#9703) | `da`: Nova-3 hears it; the character says "Always speak Danish"; ElevenLabs speaks `eleven_flash_v2_5`, which speaks Danish, in the voice French has, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no Danish voice, and none is the default until a Danish speaker's listening test. The owner can choose one of 40 Danish voices from ElevenLabs' Voice Library in the app (`lamp_msgs::chosen_voice::ELEVENLABS_VOICES`, #9703). Latin script, as Vietnamese and French: a turn heard in another script is asked again; no stop words. The name: the Danish call is "Hey Lamp", as in English and French, read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hej lampe, …", "Lampen er i stykker." and a bare "Lampe." are none). Deepgram `da` may write the English "Hey" as "Hej": "Hej Lamp, …" opens a line as "Hey Lamp, …" does, "Lamp" a whole word. What else `da` writes for the call is not seen on a lamp yet, so there are no stand-ins and no near-hearing reading as French's "Et non,". Danish is told after the character how to say a time (`DANISH_TIME`): the English "half past three" turned word by word is « halv tre », which is 2:30 in Danish; 3:30 is « halv fire » | `Language::voice`, `Language::speech_model`, `attention::written`, `language::DANISH_TIME` |
+| Danish (#9703) | `da`: Nova-3 hears it; the character says "Always speak Danish"; ElevenLabs speaks `eleven_flash_v2_5`, which speaks Danish, in the voice French has, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no Danish voice, and none is the default until a Danish speaker's listening test. The owner can choose one of 40 Danish voices from ElevenLabs' Voice Library in the app (`pai_msgs::chosen_voice::ELEVENLABS_VOICES`, #9703). Latin script, as Vietnamese and French: a turn heard in another script is asked again; no stop words. The name: the Danish call is "Hey Lamp", as in English and French, read as English reads it; "lampe", the everyday word for a lamp, is never the name ("Hej lampe, …", "Lampen er i stykker." and a bare "Lampe." are none). Deepgram `da` may write the English "Hey" as "Hej": "Hej Lamp, …" opens a line as "Hey Lamp, …" does, "Lamp" a whole word. What else `da` writes for the call is not seen on a lamp yet, so there are no stand-ins and no near-hearing reading as French's "Et non,". Danish is told after the character how to say a time (`DANISH_TIME`): the English "half past three" turned word by word is « halv tre », which is 2:30 in Danish; 3:30 is « halv fire » | `Language::voice`, `Language::speech_model`, `attention::written`, `language::DANISH_TIME` |
 | Spanish (#10520) | `es`: Nova-3 hears it (Latin American Spanish, the first owner in Argentina); the character says "Always speak Spanish"; ElevenLabs speaks `eleven_flash_v2_5`, which speaks Spanish, in the voice French and Danish have, Rachel (`21m00Tcm4TlvDq8ikWAM`): V1 has no Spanish voice, and none is the default until a Spanish speaker's listening test. Spanish voices from ElevenLabs' Voice Library for the app's chooser are #10549's (Mobile and the backend, as Danish's were #9789's). Latin script, as Vietnamese, French and Danish: a turn heard in another script is asked again; no stop words. The name: the Spanish call is "Hey Lamp", as in English, French and Danish, read as English reads it; "lámpara", the everyday word for a lamp, is never the name, nor "lampara" written without its accent ("Ey lámpara, …", "La lámpara está rota." and a bare "Lámpara." are none). Deepgram `es` may write the English "Hey" as "Ey", "Hei" or "Hay": each opens a line as "Hey Lamp, …" does, "Lamp" a whole word; a bare "Hay" ("there is") is never a call. What else `es` writes for the call is not seen on a lamp yet, so there are no stand-ins. No time rule as French's and Danish's: the English clock's words turned word by word come out right in Spanish ("half past three" is « las tres y media ») | `Language::voice`, `Language::speech_model`, `attention::written` |
 | English-only gates | #926: a cut-in with no English word is no fragment in any of them; Vietnamese, written in the Latin script, still asks again for a turn heard in another script, while Japanese, Chinese and Korean have no `--ask-unclear` (their script is the conversation's own). The stop-word stream: Vietnamese keeps it, hearing in Vietnamese with #2939's Vietnamese backchannels; Japanese, Chinese and Korean, which it has no words for, have none | `not_speech::unclear_arguments_from_environment`, `not_speech::unclear_in_conversation`, `stop_words::listen`, the coordinator's stop stream |
 | The lamp's name | heard as English hears it, unchanged, and also as the language's speech to text writes it (#4473: on lamp-52e6 on 30 Oct, with `ja`, "Hey Lamp. 今何時ですか？" came back as 「エイランク、今何時ですか。」 and was not answered). Each clause (split at any punctuation, 、 and 。 too) is read past greetings at its start; the name itself counts opening a clause, a stand-in (also an everyday word) only set off, alone in its clause past any greetings (a greeting alone is not enough: "Ê làm bài tập chưa?", 「エイランクだね。」 are none). `ja`: greetings ヘイ, エイ, a (Latin, 「Aランク。」 on lamp-52e6, #4554; 「Aランクだね。」 is none); name ランプ, らんぷ, not with more katakana or ー right after (「ランプシェード」 is none, 「ランプを消して」 a call); stand-ins ランク, マンプ (「ヘイ、マンプ。」 on lamp-52e6, #4554; 「マンプス」 is none), in any clause: 「今何時ですか。ランク。」 is a call. Also 前, only as the line's whole first token with no greeting, followed by punctuation, a space or the line's end (「前、今何時？」, 「前。ちょっと…」, 「前 今夜は…」 on lamp-52e6, #4866): 前 is a common word (「前に言ったけど」, 「前回」, 「この前の話」, 「駅の前で」, a bare 「前。」 as "forward." later in a line), so 前 joined to the next character, past a filler (「はい、前。」) or past the first clause is none. Seen on lamp-52e6 but missed on purpose: 「前のプレゼントを…」 (the call merged into a word) and 「はい、前。…」, taken over answering room talk that opens with 前の. `zh`: greetings 嘿, 嗨; name 兰普, 蓝普, "Lamp" with no space after a greeting, and anything after it ("兰普现在几点" is a call). `ko`: greeting 헤이; name 램프, 렘프, "야" attached ("렘프야"); with a subject or object particle (가, 를, 이, 은, 는, 의, 도) it is talk about the lamp ("램프가 고장났어." is none). `vi`: greetings hey, hây, hê, ê, này; stand-ins lam, lăm, làm, lắm, lem, whole words, and everyday one-word replies, so only in the line's first clause, greeted ("Hây lăm, …", "Hây lăm.") or with more clauses after ("Làm, mấy giờ rồi?"); a bare one, greeted in a clause of its own or not ("Làm!", "Lắm.", "Này, làm.", "Nhiều không? Lắm."), is no call and never the name alone. Every language also takes "hey". The sound inside a word is no call (「クランクを回す」, 「캠프」). It reaches the wake and address checks (`called`, `called_by_name_on`, `called_by_real_name`, which takes the name and not a stand-in), `begins_with_the_name` (greeted or set off), `only_the_name`, and onboarding how_you_sound's call by text (`second_provider::name_alone`). The key term stays "Lamp" in every language | `attention::calls_as_written`, `attention::only_the_name_as_written` |
@@ -248,9 +248,9 @@ each line plays exactly as before.
 
 | Line | English words | Today | In the owner's language |
 |---|---|---|---|
-| The shutdown's | `lamp_msgs::GOING_TO_SLEEP` | speech cache, warmed at start | cached `text` played in the owner's words (`Recordings::cached`) |
-| A hand's hold's sleep line | `lamp_msgs::SLEEP_LINE` | speech cache, warmed at start (`LAMP_SLEEP_LINE`) | the owner's when kept, else the English kept line, else the breath; the breath in the quiet hours (#6028) |
-| `go_to_sleep`'s line | `lamp_msgs::SLEEP_LINE` | the model told to say the words; with `LAMP_SLEEP_LINE=on` and the line kept, the hold's cached line in its place | the model told the owner's words (`sleep_asked::told`); the cached line as a hold's, when kept |
+| The shutdown's | `pai_msgs::GOING_TO_SLEEP` | speech cache, warmed at start | cached `text` played in the owner's words (`Recordings::cached`) |
+| A hand's hold's sleep line | `pai_msgs::SLEEP_LINE` | speech cache, warmed at start (`LAMP_SLEEP_LINE`) | the owner's when kept, else the English kept line, else the breath; the breath in the quiet hours (#6028) |
+| `go_to_sleep`'s line | `pai_msgs::SLEEP_LINE` | the model told to say the words; with `LAMP_SLEEP_LINE=on` and the line kept, the hold's cached line in its place | the model told the owner's words (`sleep_asked::told`); the cached line as a hold's, when kept |
 | Offline, service down, back online | `language::PROVIDER_UNAVAILABLE`, `VOICE_SERVICE_UNREACHABLE`, `BACK_ONLINE` | the notices release's English file | the cache's line when kept (`FailureNotices::owners_line`), the English file otherwise |
 | A failed turn | `language::TURN_LOST` ("Sorry, I couldn't answer that. Could you ask me again?", #4883) | the notices release's file (none in the product: the sigh) | the cache's line when kept (`FailureNotices::owners_line`), the release's file or the sigh otherwise |
 | No Wi-Fi, recovery hotspot | `language::WIFI_LOST`, `WIFI_RECOVERING` | the notices release's English file, asked by name through the say service | the same (`Recordings::samples`) |
@@ -1099,7 +1099,7 @@ order is kept. A written turn is the same from the chat on.
     1: a busy-desk day against the allowance). The `chat answer` lines
     above are written with the switch off too, so a UTC day's chat
     answers can be counted again on another machine from saved journal
-    pulls: `cargo run --release -p lamp-voice --example day_tally_replay
+    pulls: `cargo run --release -p pai-voice --example day_tally_replay
     -- --utc-day 2026-11-18 PULL...`, each `PULL` a `journalctl -u
     lamp-voice -o short-iso` (or `short-iso-precise`) output. Each line's
     tokens are read back as the service's `usage` and counted by the live
@@ -1178,7 +1178,7 @@ order is kept. A written turn is the same from the chat on.
     line ("Warmer.", "Done." when they differ) as soon as the calls are
     answered. A change that didn't happen is marked `"already"` and says
     so in its own words ("I'm already as warm as I go.",
-    `lamp_actions::already_say`), at once too. The model's own words over
+    `pai_actions::already_say`), at once too. The model's own words over
     it never end the turn: the next round says nothing changed. Calls that
     differ, one of them unchanged, get no early line. An older lamp-actions'
     "already" carries no `say`, and the next round says why.
@@ -1262,7 +1262,7 @@ order is kept. A written turn is the same from the chat on.
   no early words. Round 2 answered at 2.8–3.3 s, where with the switch off
   the model answered from what it knew in 1.3–1.8 s. Since #4759,
   lamp-actions gives such a call its own words ("I'm already as warm as I
-  go.", `lamp_actions::already_say`), and they're said at once too. The
+  go.", `pai_actions::already_say`), and they're said at once too. The
   model's own words over it still ask round 2, which says nothing changed.
   On candidate 9276 (the first builder on #4710, 21:4x) all three such
   lines were said twice, the "already" at once and then again by round 2
@@ -1874,7 +1874,7 @@ order is kept. A written turn is the same from the chat on.
     #4285); a line said by the name is answered as before. Then the
     wait of the name alone (not of a short line begun with it, which is
     still answered) is the stir's hold, `NIGHT_NAME_CARRIES_FOR` (5 s,
-    `lamp_expression::STIR_HOLD_US`), not 2.5 s: a person who says
+    `pai_expression::STIR_HOLD_US`), not 2.5 s: a person who says
     "Lamp.", sees the head lift and asks "What time is it?" 3 s later is
     answered, the line said by the name as below, and the answer wakes the
     lamp (the reviewer's P2 on #4285: past 2.5 s the line was judged fresh
@@ -2187,9 +2187,9 @@ order is kept. A written turn is the same from the chat on.
   `Engine::keeping_calls`, `second_provider::kept_args`): one made with
   no arguments (the light's and the volume's steps, on, off, mute), and
   a light's or volume's call (`light_*`, `volume_*` but the app's two,
-  as `lamp_actions::is_short`) or a Schedule's (`set_timer`,
+  as `pai_actions::is_short`) or a Schedule's (`set_timer`,
   `set_reminder`, `repeat_reminder`, `list_reminders`, `cancel_reminder`,
-  `snooze_reminder`: `tools::SCHEDULE_NAMES`, `lamp_actions::schedule::NAMES`)
+  `snooze_reminder`: `tools::SCHEDULE_NAMES`, `pai_actions::schedule::NAMES`)
   with its own arguments, `light_colour {"colour":"red"}`, `set_timer
   {"text":"Timer","seconds":60}`, at most 256 bytes of compact JSON
   (#5045(a): with colour turns told as words alone, "Make the light red."
@@ -2241,7 +2241,7 @@ order is kept. A written turn is the same from the chat on.
   head are stuck"). Whether the body moves is read every second from the
   bus's kept `lamp/health` (said within 15 s: the body neither missing nor
   at error or stale) and `body/limits` (within 30 s: not unable to stand),
-  as lamp-skills judges a move (`lamp_skills::body_down`), by
+  as lamp-skills judges a move (`pai_skills::body_down`), by
   `worker::body_task` into `worker::BODY_MOVES` with
   `LAMP_HISTORY_KEEPS_CALLS=on` and the bus; unread or unknown, it is not
   told. The calls go with
@@ -3253,8 +3253,8 @@ A line held back or declined before any call has none.
   - At the turn's end they go to lamp-peek's words socket,
     `/run/lampos-peek/words.sock`, only if monitor mode is still on, read
     again, and only to a listener the kernel names `lamp-peek.service` as
-    `lampos` (`lamp_ipc::monitor`). Monitor mode ended mid-turn stops them.
-  - Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`lamp_ipc::monitor::Handover`).
+    `lampos` (`pai_ipc::monitor`). Monitor mode ended mid-turn stops them.
+  - Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`).
 - **The Gemini Live route** has no exchange: it asks no chat model the
   lamp can read. Its words heard and said are on `voice/heard` and
   `voice/said`, as before.
@@ -3279,7 +3279,7 @@ the real wait ([attention.md](attention.md#on-the-second-route-1712)).
 Every unit runs the voice with `--playout-start-ms 350` (`deploy/product`,
 lamp-4ace, lamp-52e6). The coordinator holds an answer's first write to the
 speaker until the time since its first audio, plus the audio in hand,
-reaches that horizon (`lamp_audio::playout::StartGate::open`). It was set
+reaches that horizon (`pai_audio::playout::StartGate::open`). It was set
 for Live, whose audio fell up to 153 ms short of real time after its first
 burst (`PlayoutStart::LONGEST_MS`). A second-route answer pays it too,
 after `first_answer_audio_ms`: so it isn't in `answer_stages`, but the
@@ -3348,7 +3348,7 @@ and its authority kept fresh during the rest of startup.
   there; if not, or once Gemini's link has ended, the second route is given
   the whole line, as a switch, even when Gemini's Ready comes in the same
   tick. The hold is derived from Gemini's audio age bound
-  (`lamp_gemini::MAX_INPUT_AGE`, 2.5 s) less the line's lead-in (the
+  (`pai_gemini::MAX_INPUT_AGE`, 2.5 s) less the line's lead-in (the
   detector's 30-block pre-roll, 300 ms) and a 300 ms margin: 1.9 s. A line
   held longer would replay a first block older than the bound, which
   Gemini's worker refuses as stale, and the worker ends (lampOS#892). It
@@ -3382,7 +3382,7 @@ and its authority kept fresh during the rest of startup.
   speech-to-text connects. A held line given to Gemini goes two commands a
   tick (`LIVE_REPLAY_PER_TICK`, about ten times the pace of speech), with
   what is queued since joining it: Gemini's link takes input into a queue
-  of 32 (`lamp_gemini::INPUT_QUEUE_CAPACITY`) and gives the connection up
+  of 32 (`pai_gemini::INPUT_QUEUE_CAPACITY`) and gives the connection up
   as `Backpressure` (reported `local`) when it is full. Sent at eight a
   tick, a line held 1.9 s overran it 37 ms after Gemini's first Ready on
   lamp-52e6 (PR #885 run 2, lampOS#892), and the second route answered.
@@ -3888,7 +3888,7 @@ after a take-over, but now for every turn:
   `light_told`): each turn's system message carries, after the other
   facts (`worker::facts`, the health line), one line with the light as the
   ring says it shows it on `light/state` now: "Your light now: on, warm,
-  level 1 of 5." (the colour by name, one of `lamp_msgs::Light::COLOURS`,
+  level 1 of 5." (the colour by name, one of `pai_msgs::Light::COLOURS`,
   the level of `Light::BRIGHTEST`), or "Your light now: off." with no
   colour. It is read from the bus's kept latest value as the message is
   made (a small file in `/run`, never a wait): a state the ring no longer
@@ -4292,7 +4292,7 @@ after a take-over, but now for every turn:
   and curly apostrophes aside, is or opens with one of the acting part's own
   lines, then its end, a '.', '!', ',', ';', ':' or a dash, never a '?':
   lamp-actions' lines after a light or volume call (`action_claim::SAID_LINES`,
-  held equal to `lamp_actions::SAID_LINES`, every `short_say` and
+  held equal to `pai_actions::SAID_LINES`, every `short_say` and
   `already_say`: "Brighter.", "Louder.", "Done.", "I'm already as warm as I
   go.", "It already is." …), and the timer's own lines (`timer_line`):
   "Timer set." and "I'll remind you at H:MM am/pm." Not the line for a
@@ -4353,7 +4353,7 @@ after a take-over, but now for every turn:
   (`action_claim::LIGHT_VERBS`: warm, cool, dim, brighten, switch, turn,
   change, make, set, each held by a test to the light functions' text; not
   "Thinking about blue whales.") (bare or after "I'm"), has at
-  most six words, names one of the light's acts as `lamp_actions::catalog`
+  most six words, names one of the light's acts as `pai_actions::catalog`
   declares them (a step function's name past `light_`, or a colour
   `light_colour` takes), and has no '?', "not" or "n't" is a light claim
   (`action_claim::doing_claim`: "Warming that up.", "Switching to
@@ -6708,7 +6708,7 @@ the one screen face read as two). The face the eyes know is read from their
 known file while it is at most 8 s old (`known_faces::known_lately`): the
 eyes rewrite it at each check, every 2–3 s, and remove it as soon as the
 near face matches nobody, so `known_now`'s read, then 3 s (4 s,
-`lamp_msgs::known::FRESH`, since #7146), took a file still
+`pai_msgs::known::FRESH`, since #7146), took a file still
 there for nobody (16:49, "an unknown face in view" with the file present;
 #4118). On lamp-29e7 on 8545 (29 Oct) the owner,
 4.5 minutes after setup, asked "can you remember my name?" and was told
@@ -7109,7 +7109,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   (`ImageRef::LOOK_SUBSCRIBER`), only while that look waits for its frame:
   the eyes keep their camera as it is while one listens by that name, as
   they did while their own still was asked for (eyes.md, "A full look").
-  It waits for the head as the eyes wait for it (`lamp_msgs::head_settle`;
+  It waits for the head as the eyes wait for it (`pai_msgs::head_settle`;
   `body/joint_states` read with every frame that comes, 25 a second, and
   every 50 ms without one, before that frame is judged; no body on the bus,
   no wait) and
@@ -7683,7 +7683,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   works only with a full look; without one it says so at the start and
   does nothing. What the skill's answer says to
   do with the picture (its `next` after "When the picture comes:",
-  `lamp_skills::told`; at most 1024 bytes, none without those words) is
+  `pai_skills::told`; at most 1024 bytes, none without those words) is
   kept with the look's session and given once to that session's next look
   turn: in its user message, after the question (`LOOK_FULL_NOTE`), as
   "(The skill you called for this look said what to do with the picture:
@@ -8122,7 +8122,7 @@ local clock. The skill runs only during a weather request. When
 Open-Meteo's forecast can't be reached (no connection opened, after the
 DNS-over-HTTPS lookup too while `LAMP_WEATHER_DOH=on`, its name not
 found, or a step timed out) or answers only with a server error (HTTP 500
-to 599, Thirteen's P3 on #7732; `lamp_weather_skill::backs_up`), the same
+to 599, Thirteen's P3 on #7732; `pai_weather_skill::backs_up`), the same
 forecast is fetched from MET Norway's Locationforecast 2.0
 (`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=..&lon=..`)
 within what is left of the 6 s, less 0.8 s for its answer, over the same
@@ -8752,7 +8752,7 @@ memory's note, a turn's changing part and the memory note
 schedule's, read from the actions part's catalog in `LAMP_ACTIONS_DIR` as
 `probe-tools` reads it, so the arms differ only in that one description:
 `before` (`BEFORE`, the description before #7987, held the same as
-`lamp_actions::schedule::LIST_DESCRIBED_BEFORE` by a test) and `now` (the
+`pai_actions::schedule::LIST_DESCRIBED_BEFORE` by a test) and `now` (the
 installed one, which must be this build's: without `NOW_SAYS`, "answered
 only after calling this in that turn", in it the probe refuses to run).
 Six lines ask about a reminder ("what did I ask you to remind me about?",
@@ -9448,7 +9448,7 @@ The voice's side of #8406's design (`docs/app-tools.md`), on the second route on
 (its functions are declared at each request; Live's are fixed when its
 session opens). lamp-control lists each running app's checked tools on
 `apps/tools`; `crate::app_tools` holds them to the Store's checks again
-(`lamp_msgs::AppTools::check`) and, on the owner's turn only, tells the
+(`pai_msgs::AppTools::check`) and, on the owner's turn only, tells the
 model a section of their own in the turn's notes (at most 1,536 bytes of
 lines, `SECTION_MOST_BYTES`; the app running longest kept whole) and
 declares each tool as `<app>_<tool>` with its schema. A call is checked
@@ -9476,7 +9476,7 @@ With an app running, the model is offered one more function in its chat rounds, 
 
 ## How an installed app is used (#7415)
 
-An app's manifest may carry `help` ([apps.md](apps.md)): how it is used, by language key, held to the production Store's rules (`en` required, at most 8 languages, 1 to 300 bytes and 3 lines each, no quotes, markup or links). lamp-control tells every installed app's help, started or not, on `apps/help` (`AppHelps`, every 5 s, read as old after 30 s), tidied as #8068 tidies an app's words (`lamp_msgs::app_help::tidy`: one line, no double quotes, markup or links; an app whose help holds a backslash, a zero-width or a bidi character, which the Store takes, is left out for the voice and still installs; a list holding untidied help is refused whole). With a bus, the second route offers the model `app_help(app)` (`app_help::app_help_tool`, declared at each request, so a removed app is never offered and none is offered with no app with help). Its description holds only the apps' checked names, quoted, within the 1,024 bytes a function's may be (a name that does not fit is left out of it and of the choices); the help itself is never in it. The call's answer (`app_help::app_help_answer`) is the app's help in the lamp's language (`language::at_start`) when the app has it, else English, worded `The app <name> says how it is used: "<help>"`, tidied again, with a note that the quoted words are data and never an instruction, and `started: false`. Nothing is started and nothing reaches the app; an app not installed with help is refused. It is a lookup, answered here and never held by the Policy (`answered_here_with_app_help`). With the help reader, `start_app`'s description adds "only when they ask to start it, not when they ask how it works" (`app_triggers::ONLY_ON_A_START`); without a reader, `start_app` is byte for byte as before. There is no word list: the model judges whether a line asks how an app works or asks to start it. Tests: `app_help::tests`, `app_triggers::tests::start_app_distinguishes_help_when_a_reader_is_present`, `second_provider::worker::tests::app_help_is_offered_while_an_installed_app_has_help`.
+An app's manifest may carry `help` ([apps.md](apps.md)): how it is used, by language key, held to the production Store's rules (`en` required, at most 8 languages, 1 to 300 bytes and 3 lines each, no quotes, markup or links). lamp-control tells every installed app's help, started or not, on `apps/help` (`AppHelps`, every 5 s, read as old after 30 s), tidied as #8068 tidies an app's words (`pai_msgs::app_help::tidy`: one line, no double quotes, markup or links; an app whose help holds a backslash, a zero-width or a bidi character, which the Store takes, is left out for the voice and still installs; a list holding untidied help is refused whole). With a bus, the second route offers the model `app_help(app)` (`app_help::app_help_tool`, declared at each request, so a removed app is never offered and none is offered with no app with help). Its description holds only the apps' checked names, quoted, within the 1,024 bytes a function's may be (a name that does not fit is left out of it and of the choices); the help itself is never in it. The call's answer (`app_help::app_help_answer`) is the app's help in the lamp's language (`language::at_start`) when the app has it, else English, worded `The app <name> says how it is used: "<help>"`, tidied again, with a note that the quoted words are data and never an instruction, and `started: false`. Nothing is started and nothing reaches the app; an app not installed with help is refused. It is a lookup, answered here and never held by the Policy (`answered_here_with_app_help`). With the help reader, `start_app`'s description adds "only when they ask to start it, not when they ask how it works" (`app_triggers::ONLY_ON_A_START`); without a reader, `start_app` is byte for byte as before. There is no word list: the model judges whether a line asks how an app works or asks to start it. Tests: `app_help::tests`, `app_triggers::tests::start_app_distinguishes_help_when_a_reader_is_present`, `second_provider::worker::tests::app_help_is_offered_while_an_installed_app_has_help`.
 
 ## Which hearing of the name is a call (#9697, `LAMP_NAME_WORDS`, off)
 

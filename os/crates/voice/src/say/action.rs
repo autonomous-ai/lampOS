@@ -4,7 +4,7 @@ use super::{
     Answer, Asked, CLOUD_UNIT, Caller, Cancel, Folders, MOST_WAITING, Outcome, Recordings, Request,
     STOPPED_BY_ASKER, TURN_SKILL, Watch, Words, owner_seen_alone, parse_from, prepare,
 };
-use lamp_bus::{
+use pai_bus::{
     Bus,
     action::{Outcome as ResultKind, Server},
     service::Writer,
@@ -154,8 +154,8 @@ fn line(body: &Value, unit: &str) -> Result<Request, &'static str> {
 }
 
 impl Lines {
-    fn accept(&self, server: &mut Server, goal: lamp_bus::action::Goal) -> Option<Pending> {
-        let read_at_us = lamp_ipc::monotonic_us();
+    fn accept(&self, server: &mut Server, goal: pai_bus::action::Goal) -> Option<Pending> {
+        let read_at_us = pai_ipc::monotonic_us();
         let request = match goal
             .caller
             .unit
@@ -222,7 +222,7 @@ impl Lines {
         if asked.cancel.load(Ordering::Acquire) {
             return Some(Outcome::Dropped(STOPPED_BY_ASKER.into()));
         }
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         if now >= asked.expires_at_us {
             return Some(Outcome::Expired);
         }

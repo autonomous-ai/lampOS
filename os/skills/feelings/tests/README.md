@@ -20,7 +20,7 @@ unit tests in `crates/skills`. That the ring keeps it
 under the night's caps is `ring_caps`' host test in `crates/voice`.
 
 A case names a move only (`body.move`); its frames are held to the body's
-caps and speed limits (`lamp_body::moves::check`) when the skill loads, so
+caps and speed limits (`pai_body::moves::check`) when the skill loads, so
 any case run checks them. Their sizes come from the #3691 lamp check: the
 head-pitch servo lifting the head's weight loses about 30 to 50 counts, so
 glad lifts 110 and lively 90, and low's return eases to 25 counts above rest

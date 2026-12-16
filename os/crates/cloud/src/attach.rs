@@ -13,7 +13,7 @@
 //! 64 KiB), the SHA-256 and the id, writes it to
 //! `/run/lampos-attachments/<id>` (0600, in a 0700 folder; tmpfs, so a
 //! reboot empties it; only the newest is kept), and puts an
-//! `attachments/arrived` event on the bus (`lamp_msgs::AttachRef`, a path,
+//! `attachments/arrived` event on the bus (`pai_msgs::AttachRef`, a path,
 //! never the bytes). Then the kind's second reply, `success` or `failure`,
 //! lets the backend delete its copy. `request_id` ("Lamp asks for the
 //! file") is reserved and ignored for now.
@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use lamp_msgs::AttachRef;
+use pai_msgs::AttachRef;
 use serde_json::{Value, json};
 
 use crate::settings::Outcome;
@@ -76,7 +76,7 @@ pub struct Attachments {
     /// HTTPS only: off only in tests, against a local port.
     pub https_only: bool,
     /// The bus `attachments/arrived` goes on; none tells nobody.
-    pub bus: Option<lamp_bus::Bus>,
+    pub bus: Option<pai_bus::Bus>,
     busy: AtomicBool,
     done: Mutex<Vec<Outcome>>,
 }
@@ -97,7 +97,7 @@ impl Attachments {
     pub fn product(
         account: &crate::account::Account,
         key: &str,
-        bus: Option<lamp_bus::Bus>,
+        bus: Option<pai_bus::Bus>,
     ) -> Option<Arc<Self>> {
         let base = account.llm_base_url.trim().trim_end_matches('/');
         let base = base.strip_suffix("/v1").unwrap_or(base);
@@ -230,7 +230,7 @@ impl Attachments {
                 crate::lamp::SOURCE,
             )
             .map_err(|_| NOT_TOLD.to_owned())?;
-        out.publish_json(lamp_ipc::monotonic_us(), attach)
+        out.publish_json(pai_ipc::monotonic_us(), attach)
             .map(|_| ())
             .map_err(|_| NOT_TOLD.to_owned())
     }
@@ -310,7 +310,7 @@ pub fn decoded(data: &Value, id: &str) -> Result<(String, String, Vec<u8>, u64),
         .as_str()
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
-    let actual = lamp_skills::package::sha256_hex(&bytes);
+    let actual = pai_skills::package::sha256_hex(&bytes);
     if bytes.is_empty()
         || bytes.len() as u64 != size
         || actual != sha256

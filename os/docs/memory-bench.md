@@ -752,7 +752,7 @@ validation. The development fixture contains 2,220 events (50 utterances, eight
 conversation starts/ends and four arrivals/departures per day) and 206 questions. Its registration records
 hashes and the fixed twelve-arm candidate order; human review is still pending.
 
-From `os/`, `cargo run -p lamp-memory-bench -- generate PERSONA NEW_DIRECTORY`
+From `os/`, `cargo run -p pai-memory-bench -- generate PERSONA NEW_DIRECTORY`
 writes separate observed events, evaluator-only answer keys/questions, and
 registration hashes. `validate DIRECTORY` checks those hashes, chronology,
 question schedules and citation eligibility. `score QUESTIONS ANSWERS` runs

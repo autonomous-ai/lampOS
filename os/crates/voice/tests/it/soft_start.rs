@@ -3,7 +3,7 @@
 //! usual 300 ms, never past a block heard while the lamp was sounding, and
 //! never later than the usual start. A yield's start and a start without the
 //! extra retention are unchanged.
-use lamp_voice::activity::{
+use pai_voice::activity::{
     Activity, ObservedAudio, PRE_ROLL_BLOCKS, SOFT_START_LEAD_BLOCKS, START_BLOCKS, TurnDetector,
 };
 

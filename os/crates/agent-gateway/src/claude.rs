@@ -18,7 +18,7 @@ use crate::{Engine, TurnKind};
 /// The program's name (`/usr/local/bin/claude`, lamp-update's wrapper).
 pub const NAME: &str = "claude";
 
-/// The skill-start launcher (`lamp_tasks::skill_start::LAUNCHER`): the one
+/// The skill-start launcher (`pai_tasks::skill_start::LAUNCHER`): the one
 /// command a skill's run may run.
 pub const LAUNCHER: &str = "/usr/local/lib/lampos/skill-start";
 
@@ -26,7 +26,7 @@ pub const LAUNCHER: &str = "/usr/local/lib/lampos/skill-start";
 /// as Claude Code is set up; a skill's run may run only the launcher
 /// ([`LAUNCHER`]), as OpenClaw's exec allow-list holds; a make edits its
 /// folder and runs its shell, in the namespace its program makes (only
-/// then does lamp-tasks hand it one, `lamp_tasks::direct::takes_runs`).
+/// then does lamp-tasks hand it one, `pai_tasks::direct::takes_runs`).
 /// The allow-list comes before `-p`, so it never takes the words.
 pub fn args(words: &str, kind: TurnKind) -> Vec<String> {
     let launcher = format!("Bash({LAUNCHER}:*)");

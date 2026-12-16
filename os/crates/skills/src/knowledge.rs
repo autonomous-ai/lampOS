@@ -18,9 +18,9 @@ pub const FILE_MOST_BYTES: u64 = 32_768;
 pub const SECTION_MOST_BYTES: usize = 2_400;
 /// The most one call's answer may be as JSON (`{"next": ...}`, a look's
 /// words included), the skills' line at its longest included: under the
-/// link's bound for an answer (`lamp_gemini::MAX_TOOL_JSON_BYTES`, 4,096,
-/// less the 16 `lamp_voice::tools::sendable` keeps), with room for the
-/// note `use_skill` adds (`lamp_voice::use_skill::ran`, about 210 bytes
+/// link's bound for an answer (`pai_gemini::MAX_TOOL_JSON_BYTES`, 4,096,
+/// less the 16 `pai_voice::tools::sendable` keeps), with room for the
+/// note `use_skill` adds (`pai_voice::use_skill::ran`, about 210 bytes
 /// for a skill name of the most, 64).
 pub const TOLD_MOST_BYTES: usize = 3_700;
 

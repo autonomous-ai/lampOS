@@ -570,12 +570,12 @@ mod tests {
         assert!(request.require_output().is_err());
     }
 
-    fn current_input() -> (lamp_turn_owner::Controller, Option<super::super::Reply>) {
-        use lamp_turn_owner::{
+    fn current_input() -> (pai_turn_owner::Controller, Option<super::super::Reply>) {
+        use pai_turn_owner::{
             AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, OutputKind,
             Permission,
         };
-        let at = MonoTime::from_micros(lamp_ipc::monotonic_us());
+        let at = MonoTime::from_micros(pai_ipc::monotonic_us());
         let lease = MonoTime::from_micros(at.as_micros() + 100_000);
         let mut owner = Controller::new(BootId::new([7; 16]).unwrap(), at);
         owner
@@ -619,8 +619,8 @@ mod tests {
             media: Default::default(),
             local_only: None,
             last_provider_audio_at_us: None,
-            start: lamp_audio::playout::StartGate::new(0),
-            need: lamp_audio::playout::StartNeed::default(),
+            start: pai_audio::playout::StartGate::new(0),
+            need: pai_audio::playout::StartNeed::default(),
             handed: 0,
             sounded: false,
         };
@@ -688,8 +688,8 @@ mod tests {
             },
             provider_worker::ProviderOutput,
         };
-        use lamp_ipc::monotonic_us;
-        use lamp_turn_owner::{AdmittedInput, BootId, MonoTime};
+        use pai_ipc::monotonic_us;
+        use pai_turn_owner::{AdmittedInput, BootId, MonoTime};
         use std::collections::VecDeque;
         let now = || MonoTime::from_micros(monotonic_us());
         for failure_after_end in [false, true] {

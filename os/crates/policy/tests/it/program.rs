@@ -2,9 +2,9 @@
 //! the voice on a bus of its own and the decision model's service on
 //! 127.0.0.1, and reads what the program publishes, writes down and
 //! prints. Nothing leaves the machine.
-use lamp_bus::Bus;
-use lamp_msgs::{Decision, Speech, VoiceState};
-use lamp_policy::attention;
+use pai_bus::Bus;
+use pai_msgs::{Decision, Speech, VoiceState};
+use pai_policy::attention;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -28,7 +28,7 @@ struct Running(Option<Child>);
 impl Running {
     /// Kill it once it has printed a line starting with each of `last`,
     /// or after `WAIT`, and return everything it printed. Its lines go
-    /// through `lamp_ipc::log_relay`'s thread, so a line written just
+    /// through `pai_ipc::log_relay`'s thread, so a line written just
     /// before a kill may not have reached the pipe yet: killed at once, a
     /// slow ARM64 runner lost the last of them.
     fn end(mut self, last: &[&str]) -> Output {
@@ -322,7 +322,7 @@ fn the_program_judges_what_the_voice_hears_and_prints_nothing_of_it() {
     assert_eq!(asked["state"]["room"], "unknown");
     let questions = asked["questions"].as_object().unwrap();
     for (name, question) in attention::questions() {
-        let lamp_policy::decide::Question::Noul { instructions } = question else {
+        let pai_policy::decide::Question::Noul { instructions } = question else {
             panic!("{name} is not a yes-or-no question");
         };
         assert_eq!(

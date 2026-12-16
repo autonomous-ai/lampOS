@@ -2,8 +2,8 @@
 //! built through lamp-sound-fixtures's own cache API. Synthetic tones stand in for
 //! speech only to exercise code paths; they are never fixture speech.
 #![allow(dead_code)]
-use lamp_sound_fixtures::{Asset, Cache, RenderReport, SceneAsset, hash, write_wave};
-use lamp_voice_eval::stimulus::StimulusCatalog;
+use pai_sound_fixtures::{Asset, Cache, RenderReport, SceneAsset, hash, write_wave};
+use pai_voice_eval::stimulus::StimulusCatalog;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,

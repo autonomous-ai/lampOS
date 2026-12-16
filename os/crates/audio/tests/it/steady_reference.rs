@@ -17,7 +17,7 @@
 //!   level against the echo.
 //! - **The voice's side** is the capture-clocked reference as the lamp runs
 //!   it (`--reference-clock capture`): accepted packets into
-//!   `lamp_audio::drift::Resampler`, one render block read for each capture
+//!   `pai_audio::drift::Resampler`, one render block read for each capture
 //!   block at the rate `drift::Controller` asks, as
 //!   `ReferenceAssembly::render_for_capture` does in `crates/voice`.
 //!
@@ -27,7 +27,7 @@
 //! truth. The measures are printed by the ignored test
 //! `steady_reference_measures` (`--release --include-ignored --nocapture`);
 //! the tests that run by default hold the findings that must not regress.
-use lamp_audio::{
+use pai_audio::{
     CAPTURE_SAMPLES, CaptureBlock, EchoProcessor, RENDER_SAMPLES, Reference, RenderBlock,
     drift::{Controller, Resampler, TARGET_FRAMES},
     steady::{HOLD_FRAMES, SteadyReference},

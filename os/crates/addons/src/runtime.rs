@@ -9,8 +9,8 @@
 use crate::carry;
 use crate::rules::{ASLEEP_FRESH_US, Drop, Judge, Verdict};
 use crate::situation::{TOPICS, Watcher};
-use lamp_bus::{Bus, Message, Publisher, Subscriber};
-use lamp_msgs::{
+use pai_bus::{Bus, Message, Publisher, Subscriber};
+use pai_msgs::{
     AddonAsk, AddonDecision, AddonProposal, Decision, ExpressionRestState, Light, LightRequest,
     MicrophonePrivacy, MoodNudge, MoodState, OnboardingPending, Pause, RoomState, VoiceMute,
     VoiceState,
@@ -26,7 +26,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// The product's switch, as `lamp-skills`' (`lamp_skills::ADDONS_ENVIRONMENT`).
+/// The product's switch, as `lamp-skills`' (`pai_skills::ADDONS_ENVIRONMENT`).
 pub const ENVIRONMENT: &str = "LAMP_ADDONS";
 
 /// The body's mood socket, where a gesture is asked (`lamp-skills`' own
@@ -95,7 +95,7 @@ pub fn serve(config: Config, stop: Arc<AtomicBool>) -> io::Result<Report> {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
-    serve_on(config, stop, bus, lamp_ipc::monotonic_us, || {})
+    serve_on(config, stop, bus, pai_ipc::monotonic_us, || {})
 }
 
 // Tests share one controlled clock with the Bus and publish only after state

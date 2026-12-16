@@ -1,4 +1,4 @@
-use lamp_controls::{
+use pai_controls::{
     mpr121::{self, Charge, Config, Signals},
     touch_calibrate::{self, Chip, Clock, Plan, Verdict, quiet_swing, thresholds},
 };
@@ -603,7 +603,7 @@ fn the_new_footprint_keeps_a_pad_lit_until_it_falls_below_its_release() {
 
 #[test]
 fn the_own_level_ignores_a_swipe_that_only_grazed_the_pad() {
-    use lamp_controls::touch_calibrate::own_level;
+    use pai_controls::touch_calibrate::own_level;
     assert_eq!(own_level(&[]), None);
     assert_eq!(own_level(&[30]), Some(30));
     // 9 is under half of 33: a graze, not the level.
@@ -617,7 +617,7 @@ fn the_own_level_ignores_a_swipe_that_only_grazed_the_pad() {
 
 #[test]
 fn a_kept_session_replays_to_the_same_report_without_a_chip() {
-    use lamp_controls::touch_calibrate::{analyse, collect};
+    use pai_controls::touch_calibrate::{analyse, collect};
     let base = base();
     let time = Rc::new(Cell::new(7 * S));
     let mut clock = FakeClock(time.clone());

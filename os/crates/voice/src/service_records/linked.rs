@@ -230,7 +230,7 @@ pub fn put(mut change: Linked) -> Put {
     if !super::on() {
         return Put::Off;
     }
-    if !lamp_msgs::known::is_person_id(&change.person) {
+    if !pai_msgs::known::is_person_id(&change.person) {
         return Put::NoPerson;
     }
     if !key_ok(&change.key)

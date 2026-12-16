@@ -52,7 +52,7 @@ async fn run(
     let (engine, _, _) = scripted(script);
     let engine = if scoped {
         engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([79; 16]).unwrap(),
+            pai_turn_owner::BootId::new([79; 16]).unwrap(),
             Arc::new(crate::memory_scope::FaceCache::default()),
             runner,
             Some(Arc::new(|_| Told::from("SYSTEM".to_owned()))),
@@ -65,7 +65,7 @@ async fn run(
         .announcing(false);
     engine.memory_camera(true, 1);
     engine.privacy((true, 1, true, 1));
-    let at_us = lamp_ipc::monotonic_us();
+    let at_us = pai_ipc::monotonic_us();
     let at = Instant::now();
     // All observations and packets were captured before the delayed task
     // begins: using task start/finish would miss this speaker entirely.
@@ -73,8 +73,8 @@ async fn run(
     let ended_us = at_us - 500_000;
     let mut observed = Vec::new();
     for (seq, age) in [900_000, 800_000, 700_000, 600_000].into_iter().enumerate() {
-        let faces = lamp_msgs::Faces {
-            faces: vec![lamp_msgs::Face {
+        let faces = pai_msgs::Faces {
+            faces: vec![pai_msgs::Face {
                 pitch: None,
                 looking: None,
                 id: "f1".into(),
@@ -85,8 +85,8 @@ async fn run(
                 confidence: 1.0,
                 yaw: None,
                 facing: Some(true),
-                speaking: Some(lamp_msgs::Speaking {
-                    state: lamp_msgs::SpeakingState::Yes,
+                speaking: Some(pai_msgs::Speaking {
+                    state: pai_msgs::SpeakingState::Yes,
                     score: 0.9,
                     from: None,
                 }),
@@ -143,9 +143,9 @@ async fn remember_speaker_records_an_ordinary_request_from_its_microphone_clock(
     assert_eq!((proof.began_us, proof.ended_us), (began_us, ended_us));
     assert_eq!(proof.face, "eyes/f1");
     assert_eq!(proof.heard, "My name is Kesh, remember my face");
-    assert!(proof.is_current(lamp_ipc::monotonic_us()));
+    assert!(proof.is_current(pai_ipc::monotonic_us()));
     engine.stop_through(request);
-    assert!(!proof.is_current(lamp_ipc::monotonic_us()));
+    assert!(!proof.is_current(pai_ipc::monotonic_us()));
     assert!(
         crate::speaking_faces::line_seen(request)
             .unwrap()
@@ -186,7 +186,7 @@ async fn remember_speaker_privacy_close_and_reopen_during_stt_cannot_revive_enro
     );
     let (answer, _) = crate::known_faces::run_scoped(
         std::path::Path::new("/missing-enrollment.sock"),
-        &lamp_gemini::ToolCall {
+        &pai_gemini::ToolCall {
             id: "privacy".into(),
             name: crate::known_faces::REMEMBER.into(),
             args: json!({"name":"Kesh"}),
@@ -265,7 +265,7 @@ async fn late_room_publish_after_epoch_change(privacy: bool) {
         run(false, true, false, if privacy { 3 } else { 2 }).await;
     let mut room = line.expect("the first publication reached the enrollment tool");
     let proof = room.enrollment.as_ref().unwrap().clone();
-    assert!(proof.is_current(lamp_ipc::monotonic_us()));
+    assert!(proof.is_current(pai_ipc::monotonic_us()));
     let lease = engine
         .turn
         .as_ref()
@@ -291,7 +291,7 @@ async fn late_room_publish_after_epoch_change(privacy: bool) {
         crate::remember_speaker::forget();
     }
     assert!(lease.is_current(), "this is not the stopped-lease control");
-    assert!(!proof.is_current(lamp_ipc::monotonic_us()));
+    assert!(!proof.is_current(pai_ipc::monotonic_us()));
     assert!(
         crate::speaking_faces::line_seen(request)
             .unwrap()
@@ -311,7 +311,7 @@ async fn late_room_publish_after_epoch_change(privacy: bool) {
     // Even the task's retained pre-invalidation line refuses before transport.
     let (answer, _) = crate::known_faces::run_scoped(
         std::path::Path::new("/missing-enrollment.sock"),
-        &lamp_gemini::ToolCall {
+        &pai_gemini::ToolCall {
             id: "late-room".into(),
             name: crate::known_faces::REMEMBER.into(),
             args: json!({"name":"Kesh"}),

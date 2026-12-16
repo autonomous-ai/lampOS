@@ -1,7 +1,7 @@
 //! Explicit observations of successful fixture transport operations only.
 //! Publication and reads are bounded and nonblocking; neither performs I/O or
 //! samples time. A snapshot describes transport acceptance, never handled work.
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use std::{
     fmt, io,
     sync::{

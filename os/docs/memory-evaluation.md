@@ -67,7 +67,7 @@ use its own `cargo` executable. The evaluator creates the per-query output
 with exclusive creation, so use a new filename when repeating the run.
 
 ```sh
-/Users/autonomous/.cargo/bin/cargo build -p lamp-memory --bin lamp-memory-eval --release
+/Users/autonomous/.cargo/bin/cargo build -p pai-memory --bin lamp-memory-eval --release
 target/release/lamp-memory-eval \
   /private/tmp/lamp-fourth-research/longmemeval_s_cleaned.json \
   --units both --repeats 3 \
@@ -213,8 +213,8 @@ rank ties, corpus isolation and output-file protection. Focused Clippy and
 format checks passed. From `os/`, the focused Cargo commands were:
 
 ```sh
-/Users/autonomous/.cargo/bin/cargo test -p lamp-memory --bin lamp-memory-eval --test retrieval
-/Users/autonomous/.cargo/bin/cargo clippy -p lamp-memory --bin lamp-memory-eval --test retrieval -- -D warnings
+/Users/autonomous/.cargo/bin/cargo test -p pai-memory --bin lamp-memory-eval --test retrieval
+/Users/autonomous/.cargo/bin/cargo clippy -p pai-memory --bin lamp-memory-eval --test retrieval -- -D warnings
 ```
 
 A separate Python calculator reread the public labels and the 1,778
@@ -248,7 +248,7 @@ It does not reuse the LongMemEval corpus. Exact values and machine metadata
 are in [memory-socket-results.json](memory-socket-results.json).
 
 ```sh
-/Users/autonomous/.cargo/bin/cargo test -p lamp-memory --release --test it days_timing:: -- --ignored --nocapture
+/Users/autonomous/.cargo/bin/cargo test -p pai-memory --release --test it days_timing:: -- --ignored --nocapture
 ```
 
 The boundary starts before socket connect and request serialization, then

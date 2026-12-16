@@ -2,10 +2,10 @@
 //! (#1673, `docs/messages.md`): `chat.send` is acked with a run and put on
 //! `chat/in`, and what a voice sends back on `chat/out` comes out as V1's
 //! `chat.event` data. A voice of the test's own stands in for the lamp's.
-use lamp_bus::Bus;
-use lamp_cloud::answer::{Lamp, answer};
-use lamp_cloud::lamp::{Places, Real, Ring, Texts, Wifi};
-use lamp_msgs::{ChatIn, ChatOut, ChatPart, MessageOut};
+use pai_bus::Bus;
+use pai_cloud::answer::{Lamp, answer};
+use pai_cloud::lamp::{Places, Real, Ring, Texts, Wifi};
+use pai_msgs::{ChatIn, ChatOut, ChatPart, MessageOut};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -63,7 +63,7 @@ fn events_until(lamp: &mut Real, enough: usize) -> Vec<Value> {
     let until = Instant::now() + Duration::from_secs(1);
     let mut events = Vec::new();
     while events.len() < enough && Instant::now() < until {
-        events.extend(lamp.chat_events(lamp_cloud::chat::now_ms()));
+        events.extend(lamp.chat_events(pai_cloud::chat::now_ms()));
         std::thread::sleep(Duration::from_millis(5));
     }
     events
@@ -98,7 +98,7 @@ fn a_text_goes_on_the_bus_and_its_answer_comes_back_as_v1s_chat_events() {
     // the app has given up on is never answered (the reviewer on #1713).
     assert_eq!(
         message.header.expires_ms,
-        Some(lamp_msgs::CHAT_ANSWER_WITHIN.as_millis() as u64)
+        Some(pai_msgs::CHAT_ANSWER_WITHIN.as_millis() as u64)
     );
     let text: ChatIn = message.parse().unwrap();
     assert_eq!(text.run_id, run);
@@ -111,7 +111,7 @@ fn a_text_goes_on_the_bus_and_its_answer_comes_back_as_v1s_chat_events() {
         (ChatPart::Final, "It's six."),
     ] {
         says.publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &ChatOut {
                 run_id: Some(run.clone()),
                 session_id: Some("s1".into()),
@@ -137,13 +137,13 @@ fn with_nothing_listening_a_text_is_refused_at_once_and_off_it_is_not_here() {
     let (mut lamp, _) = lamp("nobody", true);
     assert_eq!(
         answer(&mut lamp, "chat.send", &json!({"message": "hi"})),
-        Err(lamp_cloud::chat::NOBODY.to_owned())
+        Err(pai_cloud::chat::NOBODY.to_owned())
     );
     let (mut lamp, _) = lamp_off();
     assert!(!lamp.texting());
     assert_eq!(
         answer(&mut lamp, "chat.send", &json!({"message": "hi"})),
-        Err(lamp_cloud::wire::not_here("chat.send"))
+        Err(pai_cloud::wire::not_here("chat.send"))
     );
 }
 
@@ -155,13 +155,13 @@ fn lamp_off() -> (Real, PathBuf) {
 fn task_news_comes_out_with_no_text_asked_first() {
     let (mut lamp, bus_root) = lamp("news", true);
     // The lamp listens from its first look.
-    assert!(lamp.chat_events(lamp_cloud::chat::now_ms()).is_empty());
+    assert!(lamp.chat_events(pai_cloud::chat::now_ms()).is_empty());
     let mut says = Bus::new(&bus_root)
         .unwrap()
         .publisher_declared(ChatOut::TOPIC, &ChatOut::declaration(), "voice")
         .unwrap();
     says.publish_json(
-        lamp_ipc::monotonic_us(),
+        pai_ipc::monotonic_us(),
         &ChatOut {
             run_id: None,
             session_id: None,
@@ -177,11 +177,11 @@ fn task_news_comes_out_with_no_text_asked_first() {
 }
 
 /// The skills' lines heard on `messages/out` within a second, given.
-fn lines_until(lamp: &mut Real, enough: usize) -> Vec<lamp_cloud::unasked::Piece> {
+fn lines_until(lamp: &mut Real, enough: usize) -> Vec<pai_cloud::unasked::Piece> {
     let until = Instant::now() + Duration::from_secs(1);
     let mut due = Vec::new();
     while due.len() < enough && Instant::now() < until {
-        due.extend(lamp.unasked(lamp_cloud::chat::now_ms(), true).due);
+        due.extend(lamp.unasked(pai_cloud::chat::now_ms(), true).due);
         std::thread::sleep(Duration::from_millis(5));
     }
     due
@@ -197,14 +197,10 @@ fn lines_until(lamp: &mut Real, enough: usize) -> Vec<lamp_cloud::unasked::Piece
 fn a_named_text_goes_named_only_while_its_yes_stands_as_it_goes() {
     let (mut lamp, bus_root) = lamp("unasked-named", true);
     let known = bus_root.with_file_name("known");
-    let tellable = lamp_msgs::known::tellable_of(&known);
+    let tellable = pai_msgs::known::tellable_of(&known);
     std::fs::write(&tellable, "Minh\n").unwrap();
     lamp.texts = Texts::on(true).knowing(Some(known.clone()));
-    assert!(
-        lamp.unasked(lamp_cloud::chat::now_ms(), true)
-            .due
-            .is_empty()
-    );
+    assert!(lamp.unasked(pai_cloud::chat::now_ms(), true).due.is_empty());
     let skills = Bus::new(&bus_root).unwrap();
     let mut texts = skills
         .publisher_declared(MessageOut::TOPIC, &MessageOut::declaration(), "skills")
@@ -216,7 +212,7 @@ fn a_named_text_goes_named_only_while_its_yes_stands_as_it_goes() {
         from: "skill:guard-mode".into(),
         text: named.into(),
         unnamed: Some(unnamed.into()),
-        named: vec![lamp_msgs::known::person_id("Minh")],
+        named: vec![pai_msgs::known::person_id("Minh")],
     };
     let said = |event: &Value| {
         (
@@ -225,38 +221,38 @@ fn a_named_text_goes_named_only_while_its_yes_stands_as_it_goes() {
         )
     };
     // The yes stands: named.
-    texts.publish_json(lamp_ipc::monotonic_us(), &out).unwrap();
+    texts.publish_json(pai_ipc::monotonic_us(), &out).unwrap();
     let due = lines_until(&mut lamp, 1);
     assert_eq!(due.len(), 1, "{due:?}");
     assert_eq!(said(&due[0].data["event"]), (named.into(), named.into()));
     // Published with the yes; taken back before lamp-cloud reads it off
     // the bus; then read, connected: unnamed, summary and detail both.
-    texts.publish_json(lamp_ipc::monotonic_us(), &out).unwrap();
+    texts.publish_json(pai_ipc::monotonic_us(), &out).unwrap();
     std::fs::write(&tellable, "Lan\n").unwrap();
     let until = Instant::now() + Duration::from_secs(1);
-    let mut heard = lamp_cloud::unasked::Heard::default();
+    let mut heard = pai_cloud::unasked::Heard::default();
     while heard.due.is_empty() && Instant::now() < until {
-        heard = lamp.unasked(lamp_cloud::chat::now_ms(), true);
+        heard = lamp.unasked(pai_cloud::chat::now_ms(), true);
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(heard.due.len(), 1, "{:?}", heard.due);
     let event = &heard.due[0].data["event"];
     assert_eq!(said(event), (unnamed.into(), unnamed.into()));
     assert!(!event.to_string().contains("Minh"), "{event}");
-    assert_eq!(heard.lines, [lamp_cloud::unasked::NOT_CONFIRMED]);
+    assert_eq!(heard.lines, [pai_cloud::unasked::NOT_CONFIRMED]);
     // The broker away, the yes back: held, and later sent unnamed.
     std::fs::write(&tellable, "Minh\n").unwrap();
-    texts.publish_json(lamp_ipc::monotonic_us(), &out).unwrap();
+    texts.publish_json(pai_ipc::monotonic_us(), &out).unwrap();
     let until = Instant::now() + Duration::from_secs(1);
     let mut lines = Vec::new();
     while lines.is_empty() && Instant::now() < until {
-        let heard = lamp.unasked(lamp_cloud::chat::now_ms(), false);
+        let heard = lamp.unasked(pai_cloud::chat::now_ms(), false);
         assert!(heard.due.is_empty());
         lines = heard.lines;
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert_eq!(lines, [lamp_cloud::unasked::HELD_UNNAMED]);
-    let heard = lamp.unasked(lamp_cloud::chat::now_ms(), true);
+    assert_eq!(lines, [pai_cloud::unasked::HELD_UNNAMED]);
+    let heard = lamp.unasked(pai_cloud::chat::now_ms(), true);
     assert!(heard.lines.is_empty(), "said once: {:?}", heard.lines);
     assert_eq!(heard.due.len(), 1, "{:?}", heard.due);
     assert_eq!(
@@ -265,8 +261,8 @@ fn a_named_text_goes_named_only_while_its_yes_stands_as_it_goes() {
     );
     // No known file for lamp-cloud: never named.
     lamp.texts = Texts::on(true);
-    lamp.unasked(lamp_cloud::chat::now_ms(), true);
-    texts.publish_json(lamp_ipc::monotonic_us(), &out).unwrap();
+    lamp.unasked(pai_cloud::chat::now_ms(), true);
+    texts.publish_json(pai_ipc::monotonic_us(), &out).unwrap();
     let due = lines_until(&mut lamp, 1);
     assert_eq!(due.len(), 1, "{due:?}");
     assert_eq!(
@@ -284,11 +280,7 @@ fn a_skills_line_on_messages_out_comes_off_the_bus_as_task_news() {
         let name = if texting { "unasked" } else { "unasked-off" };
         let (mut lamp, bus_root) = lamp(name, texting);
         // Listening first, as from the start.
-        assert!(
-            lamp.unasked(lamp_cloud::chat::now_ms(), true)
-                .due
-                .is_empty()
-        );
+        assert!(lamp.unasked(pai_cloud::chat::now_ms(), true).due.is_empty());
         let skills = Bus::new(&bus_root).unwrap();
         let mut texts = skills
             .publisher_declared(MessageOut::TOPIC, &MessageOut::declaration(), "skills")
@@ -296,7 +288,7 @@ fn a_skills_line_on_messages_out_comes_off_the_bus_as_task_news() {
         let text = "Someone was at your desk at 14:31, for about 2 minutes.";
         texts
             .publish_json(
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
                 &MessageOut {
                     from: "skill:guard-mode".into(),
                     text: text.into(),
@@ -315,7 +307,7 @@ fn a_skills_line_on_messages_out_comes_off_the_bus_as_task_news() {
                     .iter()
                     .all(|listener| !listener.socket.starts_with("cloud")),
             );
-            let due = lamp.unasked(lamp_cloud::chat::now_ms(), true).due;
+            let due = lamp.unasked(pai_cloud::chat::now_ms(), true).due;
             assert!(due.is_empty(), "{due:?}");
             continue;
         }
@@ -338,11 +330,7 @@ fn a_skills_line_on_messages_out_comes_off_the_bus_as_task_news() {
 #[test]
 fn a_line_from_another_publisher_on_messages_out_is_not_sent() {
     let (mut lamp, bus_root) = lamp("unasked-elsewhere", true);
-    assert!(
-        lamp.unasked(lamp_cloud::chat::now_ms(), true)
-            .due
-            .is_empty()
-    );
+    assert!(lamp.unasked(pai_cloud::chat::now_ms(), true).due.is_empty());
     let bus = Bus::new(&bus_root).unwrap();
     let line = |text: &str| MessageOut {
         from: "skill:guard-mode".into(),
@@ -359,7 +347,7 @@ fn a_line_from_another_publisher_on_messages_out_is_not_sent() {
         .unwrap();
     for _ in 0..2 {
         shell
-            .publish_json(lamp_ipc::monotonic_us(), &line("Someone was at your desk."))
+            .publish_json(pai_ipc::monotonic_us(), &line("Someone was at your desk."))
             .unwrap();
     }
     // The skill's line after them, on the same socket: once it is due, the
@@ -368,14 +356,14 @@ fn a_line_from_another_publisher_on_messages_out_is_not_sent() {
         .publisher_declared(MessageOut::TOPIC, &MessageOut::declaration(), "skills")
         .unwrap();
     skills
-        .publish_json(lamp_ipc::monotonic_us(), &line("From the skill."))
+        .publish_json(pai_ipc::monotonic_us(), &line("From the skill."))
         .unwrap();
     let until = Instant::now() + Duration::from_secs(5);
     let mut journal = Vec::new();
     let mut due = Vec::new();
     while due.is_empty() {
         assert!(Instant::now() < until, "the skill's line never came");
-        let heard = lamp.unasked(lamp_cloud::chat::now_ms(), true);
+        let heard = lamp.unasked(pai_cloud::chat::now_ms(), true);
         journal.extend(heard.lines);
         due.extend(heard.due);
         std::thread::sleep(Duration::from_millis(5));
@@ -405,11 +393,7 @@ fn with_only_skills_lines_carried_a_skills_line_comes_off_the_bus_and_no_other()
     assert!(!lamp.texting());
     assert!(lamp.skill_lines());
     // Listening first, as from the start.
-    assert!(
-        lamp.unasked(lamp_cloud::chat::now_ms(), true)
-            .due
-            .is_empty()
-    );
+    assert!(lamp.unasked(pai_cloud::chat::now_ms(), true).due.is_empty());
     let bus = Bus::new(&bus_root).unwrap();
     let line = |text: &str| MessageOut {
         from: "skill:guard-mode".into(),
@@ -425,21 +409,21 @@ fn with_only_skills_lines_carried_a_skills_line_comes_off_the_bus_and_no_other()
         )
         .unwrap();
     shell
-        .publish_json(lamp_ipc::monotonic_us(), &line("Someone was at your desk."))
+        .publish_json(pai_ipc::monotonic_us(), &line("Someone was at your desk."))
         .unwrap();
     let mut skills = bus
         .publisher_declared(MessageOut::TOPIC, &MessageOut::declaration(), "skills")
         .unwrap();
     let text = "Someone was at your desk at 14:31, for about 2 minutes.";
     skills
-        .publish_json(lamp_ipc::monotonic_us(), &line(text))
+        .publish_json(pai_ipc::monotonic_us(), &line(text))
         .unwrap();
     let until = Instant::now() + Duration::from_secs(5);
     let mut journal = Vec::new();
     let mut due = Vec::new();
     while due.is_empty() {
         assert!(Instant::now() < until, "the skill's line never came");
-        let heard = lamp.unasked(lamp_cloud::chat::now_ms(), true);
+        let heard = lamp.unasked(pai_cloud::chat::now_ms(), true);
         journal.extend(heard.lines);
         due.extend(heard.due);
         std::thread::sleep(Duration::from_millis(5));
@@ -468,19 +452,19 @@ fn with_only_skills_lines_carried_no_text_goes_in_and_no_voice_news_comes_out() 
         .unwrap();
     assert_eq!(
         answer(&mut lamp, "chat.send", &json!({"message": "hi"})),
-        Err(lamp_cloud::wire::not_here("chat.send"))
+        Err(pai_cloud::wire::not_here("chat.send"))
     );
     assert!(
         heard.recv(Duration::from_millis(100)).unwrap().is_none(),
         "nothing on chat/in"
     );
     // A look as the session's tick would take, then the voice's news.
-    assert!(lamp.chat_events(lamp_cloud::chat::now_ms()).is_empty());
+    assert!(lamp.chat_events(pai_cloud::chat::now_ms()).is_empty());
     let mut says = voice
         .publisher_declared(ChatOut::TOPIC, &ChatOut::declaration(), "voice")
         .unwrap();
     says.publish_json(
-        lamp_ipc::monotonic_us(),
+        pai_ipc::monotonic_us(),
         &ChatOut {
             run_id: None,
             session_id: None,

@@ -1,9 +1,9 @@
 //! The eyes' stand-in for the virtual lamp, for its whole run: the camera's frames on `camera/image` as lamp-eyes says
-//! them, by the eyes' own code (`lamp_eyes::camera_image`), the only way any part of the lamp gets a picture (#10152):
+//! them, by the eyes' own code (`pai_eyes::camera_image`), the only way any part of the lamp gets a picture (#10152):
 //! lamp-control's snapshot and stream (`--camera-image-folder`, [`image_folder`]), the real voice's look and the developer
 //! kit's `camera/jpeg` read these frames, and nothing reads the lamp's own picture file but these eyes. While a
 //! permission to see is in force ([`open`]: the real voice's grant on `voice/camera_permit`
-//! (`LAMP_EYES_PERMIT_SOCKET`, `lamp_msgs::CameraPermit`, renewed every 0.5 s while the microphone is permitted,
+//! (`LAMP_EYES_PERMIT_SOCKET`, `pai_msgs::CameraPermit`, renewed every 0.5 s while the microphone is permitted,
 //! no writer list in the single-user simulator, crates/voice/src/body_link.rs); a client's mark or the always switch, as the ring tells it with
 //! [`note_host`]; or the developer kit asking, [`note_kit`]), each new picture the lamp's camera makes (`DIR/sight.jpg`,
 //! the simulator's own picture file: the MuJoCo head camera, the host's or the page's) is written to the eyes' file
@@ -19,9 +19,9 @@
 //! end of the lamp (drop of [`Eyes`]), as the real eyes remove theirs when the camera closes; the voice's still goes
 //! then too, as its unit's stop removes it.
 
-use lamp_bus::Bus;
-use lamp_eyes::camera_image::{self, CameraImage};
-use lamp_msgs::CameraPermit;
+use pai_bus::Bus;
+use pai_eyes::camera_image::{self, CameraImage};
+use pai_msgs::CameraPermit;
 use std::io::{self, Read as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -53,7 +53,7 @@ fn under_run(dir: &Path, path: &str) -> PathBuf {
         .join(path.strip_prefix("/run/").unwrap_or(path))
 }
 
-/// `camera/image`'s file on this lamp: the real eyes' (`lamp_eyes::camera_image::PATH`) under its own `/run`.
+/// `camera/image`'s file on this lamp: the real eyes' (`pai_eyes::camera_image::PATH`) under its own `/run`.
 pub fn image_file(dir: &Path) -> PathBuf {
     under_run(dir, camera_image::PATH)
 }
@@ -226,9 +226,9 @@ fn unix_us(now: SystemTime) -> u64 {
         .map_or(0, |since| since.as_micros() as u64)
 }
 
-/// A grant on `voice/camera_permit` (`lamp_msgs::CameraPermit`): what the voice says to the eyes, yes or no. Anything
+/// A grant on `voice/camera_permit` (`pai_msgs::CameraPermit`): what the voice says to the eyes, yes or no. Anything
 /// else is not one.
-pub fn permit(message: &lamp_bus::Message) -> Option<bool> {
+pub fn permit(message: &pai_bus::Message) -> Option<bool> {
     message
         .parse::<CameraPermit>()
         .ok()
@@ -242,7 +242,7 @@ pub fn permitted(now: SystemTime) -> bool {
 }
 
 /// Whether `jpeg` begins with a start of image and ends with an end of image, as every frame the eyes keep does
-/// (`lamp_eyes::kept::whole_jpeg`).
+/// (`pai_eyes::kept::whole_jpeg`).
 fn whole_jpeg(jpeg: &[u8]) -> bool {
     jpeg.len() >= 4 && jpeg.starts_with(&[0xff, 0xd8]) && jpeg.ends_with(&[0xff, 0xd9])
 }
@@ -325,7 +325,7 @@ impl Frames {
             }
             self.card_said = Some(std::time::Instant::now());
             let now = SystemTime::now();
-            let now_us = lamp_ipc::monotonic_us();
+            let now_us = pai_ipc::monotonic_us();
             return self
                 .image
                 .frame_at(card, now_us, hold, &held, now_us, unix_us(now));
@@ -335,7 +335,7 @@ impl Frames {
         };
         self.said = Some(made);
         let now = SystemTime::now();
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         let age_us = now.duration_since(made).unwrap_or_default().as_micros() as u64;
         let captured_us = now_us.saturating_sub(age_us).max(1);
         self.image
@@ -435,7 +435,7 @@ pub fn start(dir: &Path, bus_root: &Path, card: Option<Vec<u8>>) -> io::Result<E
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::ImageRef;
+    use pai_msgs::ImageRef;
     use std::cell::Cell;
     use std::os::unix::fs::PermissionsExt as _;
 
@@ -481,7 +481,7 @@ mod tests {
     }
 
     /// The last `camera/image` message on the bus, and its frame.
-    fn said(bus: &Bus) -> Option<(lamp_bus::Message, ImageRef)> {
+    fn said(bus: &Bus) -> Option<(pai_bus::Message, ImageRef)> {
         let message = bus.latest(ImageRef::TOPIC).unwrap()?;
         let image = message.parse::<ImageRef>().unwrap();
         Some((message, image))
@@ -490,11 +490,11 @@ mod tests {
     #[test]
     fn the_camera_is_open_for_a_second_and_a_half_after_a_yes_and_shut_by_a_no() {
         let _turn = PERMIT.lock().unwrap_or_else(|e| e.into_inner());
-        let message = |payload: &[u8]| lamp_bus::Message {
-            header: lamp_bus::Header {
+        let message = |payload: &[u8]| pai_bus::Message {
+            header: pai_bus::Header {
                 topic: CameraPermit::TOPIC.into(),
-                kind: lamp_bus::Kind::Latest,
-                enc: lamp_bus::JSON.into(),
+                kind: pai_bus::Kind::Latest,
+                enc: pai_bus::JSON.into(),
                 type_name: Some(CameraPermit::TYPE.into()),
                 source: "voice".into(),
                 boot: "0123456789abcdef".into(),
@@ -535,13 +535,13 @@ mod tests {
     fn the_lamps_run_holds_the_products_paths_and_the_voice_is_told_it() {
         assert_eq!(
             format!("/run/{VOICE_STILL}"),
-            lamp_voice::look_topic::STILL_FILE
+            pai_voice::look_topic::STILL_FILE
         );
-        assert_eq!(camera_image::PATH, lamp_voice::look_topic::EYES_IMAGE);
-        assert_eq!(RUN_ENVIRONMENT, lamp_voice::look_topic::SIM_RUN_ENVIRONMENT);
+        assert_eq!(camera_image::PATH, pai_voice::look_topic::EYES_IMAGE);
+        assert_eq!(RUN_ENVIRONMENT, pai_voice::look_topic::SIM_RUN_ENVIRONMENT);
         assert_eq!(
-            lamp_eyes::bus_out::SOURCE,
-            lamp_voice::look_topic::EYES_SOURCE
+            pai_eyes::bus_out::SOURCE,
+            pai_voice::look_topic::EYES_SOURCE
         );
         let (root, dir) = scratch("run");
         assert_eq!(
@@ -572,7 +572,7 @@ mod tests {
                 .map(|(_, value)| value.clone())
         };
         assert_eq!(
-            value(lamp_voice::body_link::EYES_ENVIRONMENT).as_deref(),
+            value(pai_voice::body_link::EYES_ENVIRONMENT).as_deref(),
             Some(CameraPermit::TOPIC)
         );
         assert_eq!(
@@ -679,7 +679,7 @@ mod tests {
             .header
             .at_us
             .saturating_sub(said_unix_us.saturating_sub((image.stamp * 1e6) as u64));
-        let age_us = lamp_ipc::monotonic_us().saturating_sub(captured_us);
+        let age_us = pai_ipc::monotonic_us().saturating_sub(captured_us);
         assert!(age_us < 1_000_000, "{age_us}");
         let file = image_file(&dir);
         assert_eq!(std::fs::read(&file).unwrap(), first);
@@ -767,12 +767,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The real voice's keeper (`lamp_voice::look_topic::Keeper`, at the paths a `sim-paths` voice is told) takes a frame
+    /// The real voice's keeper (`pai_voice::look_topic::Keeper`, at the paths a `sim-paths` voice is told) takes a frame
     /// these eyes said as a look's still, by every check it holds a lamp's eyes to (source, path, age, capture after the
     /// ask and the permission, a whole JPEG of the size said, written no later than said), and keeps it with the ask's id.
     #[test]
     fn the_voices_keeper_takes_a_frame_these_eyes_said_as_a_looks_still() {
-        use lamp_voice::look_topic::{Keeper, Offered, Said};
+        use pai_voice::look_topic::{Keeper, Offered, Said};
         let (root, dir) = scratch("keeper");
         run_folder(&dir).unwrap();
         let bus = Bus::new(root.join("bus")).unwrap();
@@ -780,11 +780,11 @@ mod tests {
         let mut keeper = Keeper::new(voice_still(&dir), image_file(&dir));
         // Asked and permitted half a second ago: the voice reads a frame's capture from its header's clock, said after
         // the frame's file was written, so a loaded machine's write must not make it look captured before the ask.
-        let asked_us = lamp_ipc::monotonic_us().saturating_sub(500_000);
+        let asked_us = pai_ipc::monotonic_us().saturating_sub(500_000);
         keeper.permit(true, asked_us);
         keeper.ask(42, asked_us);
         // No body on this bus: nothing to wait for (`head_settle::Head::Absent`).
-        keeper.body(lamp_msgs::head_settle::Head::Absent, asked_us);
+        keeper.body(pai_msgs::head_settle::Head::Absent, asked_us);
         assert!(!frames.step(&|| true, false));
         picture(&dir, &jpeg(64, 48), later());
         assert!(frames.step(&|| true, false));
@@ -796,11 +796,11 @@ mod tests {
             at_unix_ms: message.header.at_unix_ms,
         };
         assert_eq!(
-            keeper.frame(&said, lamp_ipc::monotonic_us(), unix_us(SystemTime::now())),
+            keeper.frame(&said, pai_ipc::monotonic_us(), unix_us(SystemTime::now())),
             Offered::Kept
         );
         let still = std::fs::read(voice_still(&dir)).unwrap();
-        assert_eq!(lamp_voice::sight::still_id(&still), Some(42));
+        assert_eq!(pai_voice::sight::still_id(&still), Some(42));
         drop(keeper);
         drop(frames);
         let _ = std::fs::remove_dir_all(&root);
@@ -823,7 +823,7 @@ mod tests {
         let mut say = |allowed| {
             client
                 .publish_json(
-                    lamp_bus::monotonic_us(),
+                    pai_bus::monotonic_us(),
                     &CameraPermit {
                         allowed,
                         close_receipt: None,

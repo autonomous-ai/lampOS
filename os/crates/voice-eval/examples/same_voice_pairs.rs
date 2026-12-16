@@ -4,7 +4,7 @@
 //! for its print, and the cosine of every pair of lines told as the same
 //! voice or another, against the voice's two bars.
 //!
-//! `cargo run --release -p lamp-voice-eval --example same_voice_pairs --
+//! `cargo run --release -p pai-voice-eval --example same_voice_pairs --
 //!  MODEL.onnx (INDEX.tsv | --bus RECORDING.jsonl --plays PLAYS.tsv
 //!  [--offset-ms MS]) [--end-silence-ms 600] [--pairs]`
 //!
@@ -22,7 +22,7 @@
 //!   whose `at_unix_ms` falls from 300 ms before a play's start to 700 ms
 //!   after its end, both moved by `--offset-ms` (the recording's clock minus
 //!   the player's), and never past the play before's end or the play
-//!   after's start. Blocks must be `lamp_msgs::Audio` at 16 kHz, one
+//!   after's start. Blocks must be `pai_msgs::Audio` at 16 kHz, one
 //!   channel, `S16LE`; a lost block is left out, not filled.
 //!
 //! - **Lines:** each clip, with 600 ms of lead-in and 2.5 s of tail at a
@@ -47,10 +47,10 @@
 //! pair too, as `a<TAB>b<TAB>group<TAB>cosine`, a line's id being its clip's
 //! place among the index's clips (from 1), its piece and its start
 //! (`3.1@2410ms`).
-use lamp_audio::{CAPTURE_SAMPLES, CaptureBlock};
-use lamp_same_voice::{Voice, cosine, read_wav};
-use lamp_voice::activity::{Activity, ObservedAudio, SpeechProbability, TurnDetector};
-use lamp_voice::same_voice::{ASKED_AT, DIFFERENT_BELOW, LEAST_SAMPLES, SAME_FROM};
+use pai_audio::{CAPTURE_SAMPLES, CaptureBlock};
+use pai_same_voice::{Voice, cosine, read_wav};
+use pai_voice::activity::{Activity, ObservedAudio, SpeechProbability, TurnDetector};
+use pai_voice::same_voice::{ASKED_AT, DIFFERENT_BELOW, LEAST_SAMPLES, SAME_FROM};
 use std::path::Path;
 
 type Error = Box<dyn std::error::Error>;
@@ -226,13 +226,13 @@ fn clips_from_index(index_path: &Path) -> Result<Clips, Error> {
     Ok(clips)
 }
 
-/// One `lamp_msgs::Audio` payload's count and samples: 16 kHz, one channel,
+/// One `pai_msgs::Audio` payload's count and samples: 16 kHz, one channel,
 /// `S16LE`, whole samples only.
 fn samples_of(payload: &[u8]) -> Result<(u64, Vec<i16>), Error> {
-    let (audio, pcm) = lamp_msgs::Audio::split(payload)?;
+    let (audio, pcm) = pai_msgs::Audio::split(payload)?;
     if audio.sample_rate != 16_000
         || audio.channels != 1
-        || audio.sample_format != lamp_msgs::Audio::S16LE
+        || audio.sample_format != pai_msgs::Audio::S16LE
     {
         return Err(format!(
             "a block at {} Hz, {} channels, {}: not 16 kHz mono S16LE",
@@ -254,7 +254,7 @@ fn samples_of(payload: &[u8]) -> Result<(u64, Vec<i16>), Error> {
 
 /// The clips a microphone's recording holds for each play of `PLAYS.tsv`,
 /// each with its voice's label; and how many blocks were lost inside the
-/// clips (a step of more than one in `lamp_msgs::Audio::sequence` between
+/// clips (a step of more than one in `pai_msgs::Audio::sequence` between
 /// two blocks of one clip). A clip runs from 300 ms before its play's start
 /// (`afplay`'s start is taken before its sound, tens of ms early) to 700 ms
 /// after its end, but never past the play before's end or the play after's
@@ -533,10 +533,10 @@ mod tests {
 
     #[test]
     fn a_block_gives_whole_samples_or_an_error() {
-        let header = lamp_msgs::Audio {
+        let header = pai_msgs::Audio {
             sample_rate: 16_000,
             channels: 1,
-            sample_format: lamp_msgs::Audio::S16LE.into(),
+            sample_format: pai_msgs::Audio::S16LE.into(),
             sequence: 7,
         };
         let whole = header.block(&[0x01, 0x00, 0xff, 0xff]).unwrap();
@@ -547,7 +547,7 @@ mod tests {
         assert_eq!(samples_of(&short).unwrap(), (7, vec![2]));
         let odd = header.block(&[0x01, 0x00, 0xff]).unwrap();
         assert!(samples_of(&odd).is_err());
-        let stereo = lamp_msgs::Audio {
+        let stereo = pai_msgs::Audio {
             channels: 2,
             ..header
         }
@@ -580,17 +580,17 @@ mod tests {
     fn a_play_with_no_sound_recorded_is_counted_and_left_out_unless_all_are() {
         let folder = std::env::temp_dir().join(format!("svp-empty-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let block = lamp_msgs::Audio {
+        let block = pai_msgs::Audio {
             sample_rate: 16_000,
             channels: 1,
-            sample_format: lamp_msgs::Audio::S16LE.into(),
+            sample_format: pai_msgs::Audio::S16LE.into(),
             sequence: 0,
         };
         // Blocks from 10.0 s to 10.5 s only: the first play has sound, the
         // second (20 s on) none.
         let mut recording = String::new();
         for n in 0..50u64 {
-            let audio = lamp_msgs::Audio {
+            let audio = pai_msgs::Audio {
                 sequence: n,
                 ..block.clone()
             };

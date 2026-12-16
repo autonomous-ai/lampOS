@@ -1,5 +1,5 @@
 [package]
-name = "lamp-sound-fixtures"
+name = "pai-sound-fixtures"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,3 +13,7 @@ hound.workspace = true
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "lamp-sound-fixtures"
+path = "src/main.rs"

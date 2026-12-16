@@ -3,7 +3,7 @@
 
 use super::Progress;
 use crate::known_faces::VerifiedForget;
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -46,7 +46,7 @@ impl Ticket {
         if !super::walk_v2::on() {
             return None;
         }
-        let snapshot = lamp_ipc::private_store::load(file, 64 * 1024).ok()??;
+        let snapshot = pai_ipc::private_store::load(file, 64 * 1024).ok()??;
         let progress: Progress = serde_json::from_slice(&snapshot.bytes).ok()?;
         progress.check().ok()?;
         Self::from_progress(&progress)
@@ -144,7 +144,7 @@ impl Association {
         if !super::walk_v2::on() {
             return None;
         }
-        let snapshot = lamp_ipc::private_store::load(file, 64 * 1024).ok()??;
+        let snapshot = pai_ipc::private_store::load(file, 64 * 1024).ok()??;
         let progress: Progress = serde_json::from_slice(&snapshot.bytes).ok()?;
         progress.check().ok()?;
         if progress.walk_v2_face_scrub.is_some() || progress.walk_v2_face_redo {
@@ -175,7 +175,7 @@ impl Association {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::required_face::{Authority, PersonId};
+    use pai_msgs::required_face::{Authority, PersonId};
 
     #[test]
     fn erase_effect_requires_exact_walk_generation_receipt_and_stable_identity() {

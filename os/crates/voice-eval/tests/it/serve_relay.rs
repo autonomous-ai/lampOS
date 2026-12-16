@@ -6,7 +6,7 @@ use crate::common;
 #[path = "common/serve_relay_clock.rs"]
 mod serve_relay_clock;
 
-use lamp_voice_eval::physical::{
+use pai_voice_eval::physical::{
     protocol::{ServeEnd, SessionLine},
     session::{self, SessionOptions},
 };
@@ -26,7 +26,7 @@ fn options_with(
     relay: &[&str],
 ) -> SessionOptions {
     let plan = dir.join("plan.json");
-    fs::write(&plan, lamp_voice_eval::plan::SERVE_PLAN).unwrap();
+    fs::write(&plan, pai_voice_eval::plan::SERVE_PLAN).unwrap();
     let mut arguments: Vec<String> = vec!["--runtime".into(), BIN.into()];
     let plan = plan.display().to_string();
     let mut prefix = vec![

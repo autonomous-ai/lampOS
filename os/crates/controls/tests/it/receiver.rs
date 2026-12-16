@@ -1,5 +1,5 @@
-use lamp_controls::{mute::MuteRecord, receiver::Receiver};
-use lamp_msgs::{
+use pai_controls::{mute::MuteRecord, receiver::Receiver};
+use pai_msgs::{
     ClockStamp, ControlFault, ControlGesture, ControlIntent, ControlSource, ControlsState, Gesture,
 };
 
@@ -42,7 +42,7 @@ fn state(session: &str, sequence: u64, at_us: u64) -> ControlsState {
         head_active: false,
         base_ready: false,
         base_held_us: None,
-        base_tier: lamp_msgs::HoldTier::None,
+        base_tier: pai_msgs::HoldTier::None,
         latest_stop: None,
         latest_mute: None,
         event_sequence: 0,

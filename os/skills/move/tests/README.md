@@ -17,7 +17,7 @@ the tool, as `[[call_tool]]` in `expect.toml`.
 | `move-centre-nobody` | `move_lamp(move = "centre")` with nobody in view: the note alone, nothing moves |
 
 That each move file is within what the body takes (its reach, speeds and
-length) is checked as the skill loads (`lamp_body::moves::check`), and that
+length) is checked as the skill loads (`pai_body::moves::check`), and that
 a body that has stopped, gone quiet, is let go asking for a hand or does
 not stand this run refuses the call aloud, centre too, is the program's
 (`crates/skills/src/main.rs`, `CANNOT_MOVE`; test

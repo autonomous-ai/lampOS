@@ -20,7 +20,7 @@ use crate::{
     facing,
     picture::{Frame, HEIGHT, Picture, WIDTH},
 };
-use lamp_msgs::required_face::Yaw;
+use pai_msgs::required_face::Yaw;
 
 pub const MINIMUM_SCORE: f32 = 0.85;
 pub const MINIMUM_NATIVE_EYE_PIXELS: f32 = 48.0;

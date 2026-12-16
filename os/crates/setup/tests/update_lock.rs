@@ -15,9 +15,9 @@
 mod change_rig;
 
 use change_rig::{NEXT, Root, S, Script};
-use lamp_msgs::Voice;
-use lamp_setup::change::{self, answer};
-use lamp_update::quiet::Heard;
+use pai_msgs::Voice;
+use pai_setup::change::{self, answer};
+use pai_update::quiet::Heard;
 use serde_json::json;
 use std::{fs, path::PathBuf, sync::atomic::Ordering, time::Duration};
 
@@ -35,7 +35,7 @@ fn a_zone_restart_waits_for_no_update_and_holds_its_lock() {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    let records = lamp_update::records::Records::new(folder.clone());
+    let records = pai_update::records::Records::new(folder.clone());
     let resting =
         || -> Box<dyn Fn(u64) -> Vec<Heard>> { Box::new(|_| vec![Heard::State(Voice::Resting)]) };
     // No update: the lock after 45 s of quiet, held while the caller acts.
@@ -46,7 +46,7 @@ fn a_zone_restart_waits_for_no_update_and_holds_its_lock() {
     let held = change::quiet_and_unlocked(
         &mut ears,
         &records,
-        lamp_update::quiet::QUIET,
+        pai_update::quiet::QUIET,
         change::QUIET_MOST,
     )
     .unwrap();
@@ -62,7 +62,7 @@ fn a_zone_restart_waits_for_no_update_and_holds_its_lock() {
     let Err(why) = change::quiet_and_unlocked(
         &mut ears,
         &records,
-        lamp_update::quiet::QUIET,
+        pai_update::quiet::QUIET,
         Duration::from_secs(120),
     ) else {
         panic!("taken while an update held it");
@@ -85,7 +85,7 @@ fn a_zone_restart_waits_for_no_update_and_holds_its_lock() {
     let held = change::quiet_and_unlocked(
         &mut ears,
         &records,
-        lamp_update::quiet::QUIET,
+        pai_update::quiet::QUIET,
         change::QUIET_MOST,
     )
     .unwrap();
@@ -101,13 +101,13 @@ fn a_zone_restart_waits_for_no_update_and_holds_its_lock() {
 /// line that asks neither is a change, not a power request.
 #[test]
 fn a_restart_or_shutdown_is_answered_first_and_refused_under_an_update() {
-    use lamp_keeper::restart::{INSTALLING, REQUEST, SHUTDOWN_REQUEST};
+    use pai_keeper::restart::{INSTALLING, REQUEST, SHUTDOWN_REQUEST};
     let folder = std::env::temp_dir().join(format!(
         "lsc-power-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    let records = lamp_update::records::Records::new(folder.clone());
+    let records = pai_update::records::Records::new(folder.clone());
     assert!(change::power(r#"{"person_name":"Lan"}"#, true, &records).is_none());
     assert!(change::power(r#"{"shutdown":"machine"}"#, true, &records).is_none());
     for (line, power, done) in [
@@ -153,7 +153,7 @@ fn idle() -> Script {
 fn a_language_takes_the_update_lock_before_it_is_written() {
     let root = Root::new();
     let config = root.config();
-    let records = lamp_update::records::Records::new(root.0.join("update"));
+    let records = pai_update::records::Records::new(root.0.join("update"));
     let held = records.lock().unwrap();
     let mut ears = idle();
     let (reply, done, lock) =
@@ -227,7 +227,7 @@ fn a_change_made_while_the_last_one_holds_the_lock_waits_and_applies() {
     use std::{cell::RefCell, rc::Rc};
     let root = Root::new();
     let config = root.config();
-    let records = lamp_update::records::Records::new(root.0.join("update"));
+    let records = pai_update::records::Records::new(root.0.join("update"));
     let (_, done, first) = change::answer_holding(
         r#"{"voice": "Kanna"}"#,
         &config,
@@ -267,19 +267,19 @@ fn a_change_made_while_the_last_one_holds_the_lock_waits_and_applies() {
     );
 }
 
-fn records_folder(name: &str) -> (PathBuf, lamp_update::records::Records) {
+fn records_folder(name: &str) -> (PathBuf, pai_update::records::Records) {
     let folder = std::env::temp_dir().join(format!(
         "lsc-{name}-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    (folder.clone(), lamp_update::records::Records::new(folder))
+    (folder.clone(), pai_update::records::Records::new(folder))
 }
 
 /// systemd as the test sees it: each call, and whether lamp-update's lock
 /// was held when it came; `stop` fails when told to.
 struct Units<'a> {
-    records: &'a lamp_update::records::Records,
+    records: &'a pai_update::records::Records,
     calls: Vec<(String, bool)>,
     stop_fails: bool,
 }
@@ -1074,7 +1074,7 @@ fn the_dev_monitor_off_removes_the_kept_turns_after_lamp_peek_stopped() {
     assert!(!kept_new.exists());
     // The product's: lamp-peek's file, in a folder root's unit may write
     // and the reset wipes.
-    let own: lamp_setup::serve::Config =
+    let own: pai_setup::serve::Config =
         serde_json::from_str(include_str!("../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(own.monitor_kept, std::path::Path::new(change::MONITOR_KEPT));
     let unit = include_str!("../../../deploy/product/lamp-setup-change@.service");
@@ -1107,7 +1107,7 @@ fn a_key_change_restarts_the_voice_after_one_second_of_quiet() {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    let records = lamp_update::records::Records::new(folder.clone());
+    let records = pai_update::records::Records::new(folder.clone());
     assert_eq!(change::KEY_CHANGE_QUIET, Duration::from_secs(1));
     // At rest: the lock after 1 s of quiet.
     let mut ears = Script {
@@ -1151,7 +1151,7 @@ fn a_key_change_restarts_the_voice_after_one_second_of_quiet() {
     let held = change::quiet_and_unlocked(
         &mut ears,
         &records,
-        lamp_update::quiet::QUIET,
+        pai_update::quiet::QUIET,
         change::QUIET_MOST,
     )
     .unwrap();
@@ -1167,7 +1167,7 @@ fn a_key_change_restarts_the_voice_after_one_second_of_quiet() {
 /// Deepgram.
 #[test]
 fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
-    use lamp_setup::keys::{self, Check, Given, Store, Verdict};
+    use pai_setup::keys::{self, Check, Given, Store, Verdict};
     struct Works;
     impl Check for Works {
         fn check(&mut self, _: &Given) -> Verdict {
@@ -1253,7 +1253,7 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
 /// the person's model key. The voice still restarts after 1 s of rest.
 #[test]
 fn lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding() {
-    use lamp_setup::keys::{self, Check, Given, Store, Verdict};
+    use pai_setup::keys::{self, Check, Given, Store, Verdict};
     use std::{cell::Cell, rc::Rc};
     struct Works;
     impl Check for Works {
@@ -1263,7 +1263,7 @@ fn lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding() 
     }
     struct Timed<'a> {
         clock: Rc<Cell<u64>>,
-        records: &'a lamp_update::records::Records,
+        records: &'a pai_update::records::Records,
         calls: Vec<(String, u64, bool)>,
     }
     impl change::Systemd for Timed<'_> {
@@ -1326,7 +1326,7 @@ fn lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding() 
 /// unit says so and the voice still restarts.
 #[test]
 fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
-    use lamp_setup::keys::{self, Done};
+    use pai_setup::keys::{self, Done};
     let (folder, records) = records_folder("keys-phonon");
     for missing in [false, true] {
         let done = Done {
@@ -1432,7 +1432,7 @@ impl change::Systemd for Readers {
 /// happens, with no new change asked, and neither unit holds the old choice.
 #[test]
 fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
-    use lamp_setup::keys::{self, Check, Given, Owed, Store, Verdict};
+    use pai_setup::keys::{self, Check, Given, Owed, Store, Verdict};
     struct Never;
     impl Check for Never {
         fn check(&mut self, _: &Given) -> Verdict {
@@ -1448,7 +1448,7 @@ fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
         // The lamp with Phonon chosen, both readers started on it.
         let _ = fs::remove_file(&owed_file);
         store
-            .keep_phonon(lamp_msgs::phonon::voice("Toby").expect("a voice"))
+            .keep_phonon(pai_msgs::phonon::voice("Toby").expect("a voice"))
             .unwrap();
         let mut readers = Readers::started_on(choice.clone());
         assert!(readers.phonon_holds.is_some() && readers.voice_holds.is_some());
@@ -1472,7 +1472,7 @@ fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
         let mut ears;
         if blocked_by == "the lock's state" {
             fs::write(&blocker, b"in the way").unwrap();
-            lock_records = lamp_update::records::Records::new(blocker.clone());
+            lock_records = pai_update::records::Records::new(blocker.clone());
             let cleared = blocker.clone();
             ears = Script {
                 now: 0,
@@ -1484,7 +1484,7 @@ fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
                 }),
             };
         } else {
-            lock_records = lamp_update::records::Records::new(folder.clone());
+            lock_records = pai_update::records::Records::new(folder.clone());
             ears = Script {
                 now: 0,
                 at: Box::new(|_| vec![Heard::State(Voice::Speaking), Heard::Speech]),
@@ -1601,7 +1601,7 @@ fn a_removed_phonon_choice_is_still_taken_once_a_blocked_restart_clears() {
 /// nothing owed; and the file's lines round-trip.
 #[test]
 fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
-    use lamp_setup::keys::{self, Debt, Done, Owed};
+    use pai_setup::keys::{self, Debt, Done, Owed};
     let (folder, records) = records_folder("keys-owed-once");
     fs::create_dir_all(&folder).unwrap();
     let owed_file = folder.join("restart-owed");
@@ -1782,8 +1782,8 @@ impl change::Systemd for Shared {
 }
 
 /// A Phonon choice removed: the voice and Phonon owe a restart.
-fn phonon_removed() -> lamp_setup::keys::Done {
-    lamp_setup::keys::Done {
+fn phonon_removed() -> pai_setup::keys::Done {
+    pai_setup::keys::Done {
         restart_voice: true,
         restart_cloud: false,
         restart_phonon: true,
@@ -1792,8 +1792,8 @@ fn phonon_removed() -> lamp_setup::keys::Done {
 }
 
 /// A model key kept: the voice and lamp-cloud owe a restart.
-fn model_key_kept() -> lamp_setup::keys::Done {
-    lamp_setup::keys::Done {
+fn model_key_kept() -> pai_setup::keys::Done {
+    pai_setup::keys::Done {
         restart_voice: true,
         restart_cloud: true,
         restart_phonon: false,
@@ -1815,7 +1815,7 @@ fn resting() -> Script {
 /// request pays it once it works.
 #[test]
 fn a_failed_restart_stays_owed_and_is_tried_again_until_it_works() {
-    use lamp_setup::keys::{self, Owed};
+    use pai_setup::keys::{self, Owed};
     let (folder, records) = records_folder("keys-owed-fails");
     fs::create_dir_all(&folder).unwrap();
     let owed_file = folder.join("restart-owed");
@@ -1908,7 +1908,7 @@ fn a_failed_restart_stays_owed_and_is_tried_again_until_it_works() {
 /// owed. The voice is paid either way.
 #[test]
 fn a_unit_not_on_the_lamp_is_nothing_to_do_but_a_failed_one_stays_owed() {
-    use lamp_setup::keys::{self, Owed};
+    use pai_setup::keys::{self, Owed};
     for (here, stays) in [
         (Ok(false), false),
         (Ok(true), true),
@@ -1981,7 +1981,7 @@ fn a_unit_not_on_the_lamp_is_nothing_to_do_but_a_failed_one_stays_owed() {
 /// generation, exactly the unit that holds the older change.
 #[test]
 fn an_older_restart_never_strikes_out_a_newer_change_for_the_same_unit() {
-    use lamp_setup::keys::{self, Debt};
+    use pai_setup::keys::{self, Debt};
     use std::{
         cell::Cell,
         rc::Rc,
@@ -2099,7 +2099,7 @@ impl change::Ears for Waiting {
 /// whichever helper has the lock, and nothing is left owed.
 #[test]
 fn a_request_waiting_for_the_update_lock_keeps_its_own_restart_owed() {
-    use lamp_setup::keys::{self, Owed};
+    use pai_setup::keys::{self, Owed};
     use std::sync::{Arc, Mutex, atomic::AtomicBool, mpsc};
     let (folder, records) = records_folder("keys-owed-waiting");
     fs::create_dir_all(&folder).unwrap();
@@ -2123,7 +2123,7 @@ fn a_request_waiting_for_the_update_lock_keeps_its_own_restart_owed() {
             fs::write(&kept, "second").unwrap();
             let published = keys::publish(Some(&model_key_kept()), &owed_file);
             let generation = published.generation;
-            let records = lamp_update::records::Records::new(folder);
+            let records = pai_update::records::Records::new(folder);
             let mut ears = Waiting {
                 now: 0,
                 looked: Vec::new(),
@@ -2182,7 +2182,7 @@ fn a_request_waiting_for_the_update_lock_keeps_its_own_restart_owed() {
 /// lost, and each unit is owed at the newest generation that owes it.
 #[test]
 fn requests_publishing_at_once_each_keep_their_own_generation() {
-    use lamp_setup::keys::{self, Debt, Done, Unit};
+    use pai_setup::keys::{self, Debt, Done, Unit};
     let (folder, _) = records_folder("keys-owed-publish");
     fs::create_dir_all(&folder).unwrap();
     let owed_file = folder.join("restart-owed");
@@ -2253,7 +2253,7 @@ impl std::io::Write for Reply {
 /// pays them; a delivered reply leaves the same debt.
 #[test]
 fn a_reply_that_cannot_be_delivered_leaves_the_restart_owed() {
-    use lamp_setup::keys::{self, Check, Given, Owed, Store, Verdict};
+    use pai_setup::keys::{self, Check, Given, Owed, Store, Verdict};
     struct Never;
     impl Check for Never {
         fn check(&mut self, _: &Given) -> Verdict {
@@ -2267,7 +2267,7 @@ fn a_reply_that_cannot_be_delivered_leaves_the_restart_owed() {
         let owed_file = folder.join("restart-owed");
         let choice = folder.join("own/phonon.voice");
         store
-            .keep_phonon(lamp_msgs::phonon::voice("Toby").expect("a voice"))
+            .keep_phonon(pai_msgs::phonon::voice("Toby").expect("a voice"))
             .unwrap();
         let mut readers = Readers::started_on(choice.clone());
         let (reply, done) = keys::answer_speaking(
@@ -2334,7 +2334,7 @@ fn a_reply_that_cannot_be_delivered_leaves_the_restart_owed() {
 /// restarts at once.
 #[test]
 fn a_debt_that_cannot_be_read_stays_owed_and_is_paid_once_it_can() {
-    use lamp_setup::keys::{self, Owed};
+    use pai_setup::keys::{self, Owed};
     for fault in ["none", "clears at 20 s", "never clears"] {
         let (folder, records) = records_folder("keys-owed-unread");
         fs::create_dir_all(&folder).unwrap();
@@ -2429,9 +2429,9 @@ fn a_debt_that_cannot_be_read_stays_owed_and_is_paid_once_it_can() {
 fn developer_kit_change_holds_lock_through_all_parts_and_never_reports_partial_success() {
     let root = Root::new();
     let config = root.config();
-    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+    let paths = pai_update::developer::Paths::new(&config.control_dropin);
     fs::create_dir_all(&paths.units).unwrap();
-    fs::write(paths.units.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+    fs::write(paths.units.join(pai_update::developer::BRIDGE), "unit").unwrap();
     let (folder, records) = records_folder("kit");
     let mut units = Units {
         records: &records,
@@ -2494,7 +2494,7 @@ fn developer_kit_change_holds_lock_through_all_parts_and_never_reports_partial_s
 fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organisers() {
     use std::collections::BTreeMap;
     struct Running<'a> {
-        records: &'a lamp_update::records::Records,
+        records: &'a pai_update::records::Records,
         states: BTreeMap<String, bool>,
         calls: Vec<String>,
     }
@@ -2521,9 +2521,9 @@ fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organise
     }
     let root = Root::new();
     let config = root.config();
-    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+    let paths = pai_update::developer::Paths::new(&config.control_dropin);
     fs::create_dir_all(&paths.units).unwrap();
-    fs::write(paths.units.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+    fs::write(paths.units.join(pai_update::developer::BRIDGE), "unit").unwrap();
     // The former independent flag cannot keep the kit on after the app says Off.
     let obsolete = root.0.join("etc/lampOS/kit/on");
     fs::create_dir_all(obsolete.parent().unwrap()).unwrap();
@@ -2549,9 +2549,9 @@ fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organise
                 .unwrap()
                 .0;
         assert!(reply.get("done").is_some(), "{reply}");
-        let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+        let paths = pai_update::developer::Paths::new(&config.control_dropin);
         assert_eq!(paths.enabled().unwrap(), on);
-        assert_eq!(units.states[lamp_update::developer::BRIDGE], on);
+        assert_eq!(units.states[pai_update::developer::BRIDGE], on);
         assert_eq!(units.calls.first().unwrap(), "stop lamp-bridge.service");
         assert!(units.calls.contains(&"restart lamp-tasks.service".into()));
         assert!(units.calls.contains(&"restart lamp-control.service".into()));
@@ -2574,8 +2574,8 @@ fn connect_sdk_on_off_toggles_the_running_bridge_and_the_same_choice_as_organise
 fn connect_sdk_on_without_a_bridge_unit_refuses_while_installation_holds_the_lock() {
     let root = Root::new();
     let config = root.config();
-    let records = lamp_update::records::Records::new(root.0.join("update"));
-    let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+    let records = pai_update::records::Records::new(root.0.join("update"));
+    let paths = pai_update::developer::Paths::new(&config.control_dropin);
     assert!(!paths.installed());
     let _installer = records.lock().unwrap();
     let mut ears = idle();
@@ -2610,8 +2610,8 @@ fn connect_sdk_rechecks_installation_after_waiting_for_both_on_and_off() {
         if !on {
             assert!(answer(r#"{"control":true}"#, &config, true).1.is_some());
         }
-        let records = lamp_update::records::Records::new(root.0.join("update"));
-        let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+        let records = pai_update::records::Records::new(root.0.join("update"));
+        let paths = pai_update::developer::Paths::new(&config.control_dropin);
         assert!(!paths.installed());
         let installer = Rc::new(RefCell::new(Some(records.lock().unwrap())));
         let letting = installer.clone();
@@ -2624,7 +2624,7 @@ fn connect_sdk_rechecks_installation_after_waiting_for_both_on_and_off() {
                     // The request must not change the choice during installation.
                     assert_eq!(choice.exists(), !on);
                     fs::create_dir_all(&units_path).unwrap();
-                    fs::write(units_path.join(lamp_update::developer::BRIDGE), "unit").unwrap();
+                    fs::write(units_path.join(pai_update::developer::BRIDGE), "unit").unwrap();
                     letting.borrow_mut().take();
                 }
                 Vec::new()
@@ -2648,7 +2648,7 @@ fn connect_sdk_rechecks_installation_after_waiting_for_both_on_and_off() {
         assert_eq!(ears.now, 3 * S);
         assert!(installer.borrow().is_none());
         assert_eq!(reply, json!({"done": {"on": on, "closed": !on}}));
-        let paths = lamp_update::developer::Paths::new(&config.control_dropin);
+        let paths = pai_update::developer::Paths::new(&config.control_dropin);
         assert_eq!(paths.enabled().unwrap(), on);
         assert_eq!(units.calls.first().unwrap().0, "stop lamp-bridge.service");
         assert!(units.calls.iter().all(|(_, locked)| *locked));
@@ -2674,7 +2674,7 @@ fn connect_sdk_rechecks_installation_after_waiting_for_both_on_and_off() {
 fn legacy_connect_sdk_on_writes_and_restarts_under_one_lock_before_reply() {
     let root = Root::new();
     let config = root.config();
-    let records = lamp_update::records::Records::new(root.0.join("update"));
+    let records = pai_update::records::Records::new(root.0.join("update"));
     let mut units = Units {
         records: &records,
         calls: Vec::new(),
@@ -2714,7 +2714,7 @@ fn legacy_connect_sdk_on_writes_and_restarts_under_one_lock_before_reply() {
 /// such pass pays the debt.
 #[test]
 fn a_request_that_changes_nothing_makes_one_pass_and_leaves() {
-    use lamp_setup::keys::{self, Owed};
+    use pai_setup::keys::{self, Owed};
     let (folder, records) = records_folder("keys-owed-one-pass");
     fs::create_dir_all(&folder).unwrap();
     let owed_file = folder.join("restart-owed");
@@ -2818,7 +2818,7 @@ fn a_request_that_changes_nothing_makes_one_pass_and_leaves() {
 /// pass.
 #[test]
 fn only_a_request_that_owes_a_restart_waits_the_half_hour() {
-    use lamp_setup::keys;
+    use pai_setup::keys;
     assert_eq!(keys::settle_bound(true), change::QUIET_MOST);
     assert_eq!(keys::settle_bound(false), keys::ONE_PASS_MOST);
     assert!(keys::ONE_PASS_MOST < change::UPDATE_LOOK_EVERY);

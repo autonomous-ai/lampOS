@@ -25,7 +25,7 @@ The model key (the provider you give OpenClaw) is yours or the hackathon's; this
 - **No lamp:** `lamp fake --everything` (needs the SDK, [develop.md](develop.md) section 1). Give it its own folder:
   `LAMPOS_HOME=$HOME/.lampos-try lamp fake --everything`.
 - **The virtual desktop lamp:** [simulator-lamp.md](simulator-lamp.md). Build **with lamp-skills** or skill push is refused:
-  `cargo build -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills`.
+  `cargo build -p pai-sim -p pai-body -p pai-control -p pai-skills`.
 - **A real lamp:** the owner turns developer access on in the app and gives you a
   code: `lamp pair CODE --pin PIN --host lamp-xxxx.local --name openclaw` ([develop.md](develop.md), "Pairing").
   **Pair as `openclaw`**: the lamp writes a computer's name in its journal and the app only when it is a plain word (letters, digits, `_` and `-`, 32 at most); anything else, such as "My OpenClaw", shows as "a name the door doesn't write" and only the id is left.
@@ -95,7 +95,7 @@ Every command below was run on 30 Nov 2026 (Linux, OpenClaw 2026.11.2) except th
 Folders live under `~/.lampsim`, not `/tmp` (lamp-body refuses a lock folder under a world-writable parent).
 
 **1. Build the virtual lamp (once, minutes; cold about 25 on 4 jobs).** From `os/` of a `lamp-voice` checkout:
-`cargo build -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills`. `lamp-skills` matters: without it a skill push is refused "not on this lamp".
+`cargo build -p pai-sim -p pai-body -p pai-control -p pai-skills`. `lamp-skills` matters: without it a skill push is refused "not on this lamp".
 
 **2. Start the lamp.** `mkdir -m 700 -p ~/.lampsim && target/debug/lamp-sim run ~/.lampsim/demo --bin-dir target/debug --listen 127.0.0.1:7741 &`.
 Wait a few seconds for "lamp-control: ..." lines. For the 3D lamp on screen run `node sdk/js/examples/twin/virtual-lamp.js --lamp-sim target/debug/lamp-sim` instead (it needs the rigged CAD: `git lfs pull`, or `--glb`).

@@ -1,4 +1,4 @@
-use lamp_body::{
+use pai_body::{
     Joint,
     command::{JointSelection, PositionFrame, SelectedPositionFrame},
     units::EncoderCounts,

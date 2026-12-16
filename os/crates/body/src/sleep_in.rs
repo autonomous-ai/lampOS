@@ -9,8 +9,8 @@
 //! voice open again after a sleep (a tap on the head) is told once, so the
 //! body stands at once: the lift.
 
-use lamp_bus::Bus;
-use lamp_msgs::{MuteReason, VoiceMute};
+use pai_bus::Bus;
+use pai_msgs::{MuteReason, VoiceMute};
 use std::time::{Duration, Instant};
 
 /// The switch, the voice's and Expression's own (#711).
@@ -219,7 +219,7 @@ mod tests {
             hears_name: false,
         };
         out.publish_json(1, &asleep).unwrap();
-        std::thread::sleep(Duration::from_millis(20 + lamp_bus::EXPIRY_GRACE_MS + 100));
+        std::thread::sleep(Duration::from_millis(20 + pai_bus::EXPIRY_GRACE_MS + 100));
         sleep.look_now();
         assert!(!sleep.asleep());
         // Gone old is not woken: nothing stands it up.

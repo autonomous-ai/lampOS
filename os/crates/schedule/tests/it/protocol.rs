@@ -1,4 +1,4 @@
-use lamp_schedule::protocol::{MAX_LINE_BYTES, Request};
+use pai_schedule::protocol::{MAX_LINE_BYTES, Request};
 
 #[test]
 fn one_line_requests_reject_unknown_and_duplicate_fields() {

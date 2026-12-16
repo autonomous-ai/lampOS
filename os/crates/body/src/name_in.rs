@@ -3,8 +3,8 @@
 //! never waited for: the body's loop reads and writes the servos every
 //! 20 ms and a hearing is a few bytes, a few times a minute at most.
 
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::NameHeard;
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::NameHeard;
 use std::{io, time::Duration};
 
 /// A hearing whose name began longer ago than this is not a call to turn

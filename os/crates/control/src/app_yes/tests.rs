@@ -321,7 +321,7 @@ fn a_panels_revision_goes_on_across_runs_and_a_remove_starts_it_again() {
 
 #[test]
 fn the_apps_grant_list_is_the_doors_plain_grants() {
-    // `lamp_skills::app_package::GRANTS` copies the door's by hand, then
+    // `pai_skills::app_package::GRANTS` copies the door's by hand, then
     // `remember`, an app's own grant that no door op reads.
     // `agent` (`agent.task`) is a paired computer's alone, given by the owner in the app at pairing: never an app's.
     let doors: Vec<String> = crate::protocol::Grant::ALL
@@ -329,7 +329,7 @@ fn the_apps_grant_list_is_the_doors_plain_grants() {
         .filter(|grant| **grant != crate::protocol::Grant::Agent)
         .map(|grant| json!(grant).as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(GRANTS[15], lamp_skills::app_package::REMEMBER_GRANT);
+    assert_eq!(GRANTS[15], pai_skills::app_package::REMEMBER_GRANT);
     // `remember` and Lamp Doctor's two are apps' own, no computer's.
     for own in &GRANTS[15..] {
         assert!(crate::protocol::Grant::from_wire(own).is_none(), "{own}");
@@ -385,7 +385,7 @@ fn a_yes_to_report_is_refused_even_when_turns_is_enabled() {
         let why = ask(json!([grant])).unwrap_err();
         assert!(why.contains("not one of the door's"), "{grant}: {why}");
     }
-    lamp_skills::app_package::with_doctor_turns(true, || {
+    pai_skills::app_package::with_doctor_turns(true, || {
         assert!(ask(json!(["turns", "hear"])).is_ok());
         assert!(ask(json!(["turns"])).is_ok());
         assert!(ask(json!(["report"])).is_err());

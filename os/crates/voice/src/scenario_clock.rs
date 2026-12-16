@@ -52,7 +52,7 @@ pub(crate) struct Scope {
 
 impl Scope {
     pub(crate) fn enter(watchdog: Duration) -> io::Result<Self> {
-        Self::enter_at(watchdog, lamp_ipc::monotonic_us())
+        Self::enter_at(watchdog, pai_ipc::monotonic_us())
     }
 
     /// A fixture with backdated events supplies enough history explicitly.
@@ -140,7 +140,7 @@ pub(crate) fn monotonic_us() -> u64 {
         active
             .borrow()
             .as_ref()
-            .map_or_else(lamp_ipc::monotonic_us, |state| {
+            .map_or_else(pai_ipc::monotonic_us, |state| {
                 state.epoch_us
                     + u64::try_from(state.elapsed.as_micros()).expect("bounded scenario time")
             })
@@ -157,9 +157,9 @@ pub(crate) fn host_deadline() -> Option<Instant> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Clock;
 
-impl lamp_body::control::Clock for Clock {
-    fn now(&self) -> lamp_turn_owner::MonoTime {
-        lamp_turn_owner::MonoTime::from_micros(monotonic_us())
+impl pai_body::control::Clock for Clock {
+    fn now(&self) -> pai_turn_owner::MonoTime {
+        pai_turn_owner::MonoTime::from_micros(monotonic_us())
     }
 }
 
@@ -381,9 +381,9 @@ mod tests {
                     assert_eq!(monotonic_us() - before, steps * 2_000);
                     std::thread::spawn(|| {
                         assert!(!is_active());
-                        let before = lamp_ipc::monotonic_us();
+                        let before = pai_ipc::monotonic_us();
                         let value = monotonic_us();
-                        assert!(value >= before && value <= lamp_ipc::monotonic_us());
+                        assert!(value >= before && value <= pai_ipc::monotonic_us());
                     })
                     .join()
                     .unwrap();

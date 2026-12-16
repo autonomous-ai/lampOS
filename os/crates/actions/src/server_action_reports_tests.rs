@@ -1,5 +1,5 @@
 use super::*;
-use lamp_msgs::{ActionDone, ActionOutcome, ActionReason, ActionServer};
+use pai_msgs::{ActionDone, ActionOutcome, ActionReason, ActionServer};
 
 struct Sound(u8, Option<UnixStream>);
 impl Mixer for Sound {
@@ -17,10 +17,10 @@ impl Light for NoLight {
     fn there(&mut self) -> bool {
         false
     }
-    fn shown(&mut self) -> Option<lamp_msgs::Light> {
+    fn shown(&mut self) -> Option<pai_msgs::Light> {
         None
     }
-    fn ask(&mut self, _: &lamp_msgs::Light) -> bool {
+    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
         false
     }
 }
@@ -30,13 +30,13 @@ fn socket_call_answers_once_then_reports_without_private_input() {
     let root = std::path::PathBuf::from(format!(
         "/tmp/aa-{}-{}",
         std::process::id(),
-        lamp_ipc::monotonic_us()
+        pai_ipc::monotonic_us()
     ));
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut input = bus
         .subscribe_typed(ActionDone::TOPIC, "t", ActionDone::TYPE)
         .unwrap();
-    let reports = lamp_ipc::actions_done::Reporter::new(&bus, ActionServer::Actions).unwrap();
+    let reports = pai_ipc::actions_done::Reporter::new(&bus, ActionServer::Actions).unwrap();
     for (id, request, state, reason) in [
         (1, b"{\"op\":\"call\",\"name\":\"volume_up\",\"args\":{}}\n".as_slice(), ActionOutcome::Done, None),
         (2, b"{\"op\":\"call\",\"name\":\"private_appointment_words\",\"args\":{\"text\":\"private_person\"}}\n".as_slice(), ActionOutcome::Refused, Some(ActionReason::UnknownOperation)),
@@ -92,17 +92,17 @@ fn socket_call_answers_once_then_reports_without_private_input() {
 
 #[test]
 fn owner_effect_survives_reply_failure_beside_unchanged_legacy_receipt() {
-    use lamp_msgs::{ActionCapability, ActionDoneV2, ActionEffectResult, VolumeDirection};
+    use pai_msgs::{ActionCapability, ActionDoneV2, ActionEffectResult, VolumeDirection};
     let root = tempfile::Builder::new()
         .prefix("avr-")
         .tempdir_in("/tmp")
         .unwrap();
-    let bus = lamp_bus::Bus::new(root.path()).unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
     let mut input = bus
         .subscribe_typed(ActionDone::TOPIC, "t", ActionDone::TYPE)
         .unwrap();
-    let receipts = lamp_ipc::actions_done::Reporter::new(&bus, ActionServer::Actions).unwrap();
-    let evidence = lamp_ipc::action_evidence::Reporter::new(
+    let receipts = pai_ipc::actions_done::Reporter::new(&bus, ActionServer::Actions).unwrap();
+    let evidence = pai_ipc::action_evidence::Reporter::new(
         &bus,
         ActionServer::Actions,
         &[ActionCapability::Volume],
@@ -161,7 +161,7 @@ fn owner_effect_survives_reply_failure_beside_unchanged_legacy_receipt() {
 
 #[test]
 fn owner_effect_survives_apps_additional_level_read_failure() {
-    use lamp_msgs::{ActionCapability, ActionDoneV2, ActionEffectResult, VolumeDirection};
+    use pai_msgs::{ActionCapability, ActionDoneV2, ActionEffectResult, VolumeDirection};
     struct ThirdReadFails {
         raw: u8,
         reads: u8,
@@ -184,11 +184,11 @@ fn owner_effect_survives_apps_additional_level_read_failure() {
         .prefix("ava-")
         .tempdir_in("/tmp")
         .unwrap();
-    let bus = lamp_bus::Bus::new(root.path()).unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
     let mut input = bus
         .subscribe_typed(ActionDone::TOPIC, "t", ActionDone::TYPE)
         .unwrap();
-    let reporter = lamp_ipc::action_evidence::Reporter::new(
+    let reporter = pai_ipc::action_evidence::Reporter::new(
         &bus,
         ActionServer::Actions,
         &[ActionCapability::Volume],
@@ -220,10 +220,10 @@ fn owner_effect_survives_apps_additional_level_read_failure() {
 
 #[test]
 fn private_calls_and_socket_share_one_mixer_and_the_same_refusals() {
-    use lamp_bus::service::{Caller, Client};
+    use pai_bus::service::{Caller, Client};
     use serde_json::json;
     let root = tempfile::tempdir_in("/tmp").unwrap();
-    let bus = lamp_bus::Bus::new(root.path().join("b")).unwrap();
+    let bus = pai_bus::Bus::new(root.path().join("b")).unwrap();
     let dir = root.path().join("actions");
     let caller = Caller {
         pid: std::process::id(),
@@ -255,8 +255,7 @@ fn private_calls_and_socket_share_one_mixer_and_the_same_refusals() {
     let mut client = Client::new_private(&bus, SERVICE, TYPE, "voice").unwrap();
     let wait = Duration::from_secs(3);
     let ask = |body: &Value| {
-        lamp_schedule::client::exchange(&dir.join(CALL_SOCKET), body, Instant::now() + wait)
-            .unwrap()
+        pai_schedule::client::exchange(&dir.join(CALL_SOCKET), body, Instant::now() + wait).unwrap()
     };
     let up = json!({"op":"call","name":"volume_up","args":{}});
     let reply = client.call("raise", &up, wait).unwrap();

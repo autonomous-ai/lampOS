@@ -61,7 +61,7 @@ use crate::wire::{
     RecoveryCounts, ReferenceCause as Cause, ReferenceStatus, ReferenceTrust as Trust,
     RenderPayload, RenderReference,
 };
-use lamp_audio::{
+use pai_audio::{
     CAPTURE_RATE, EchoProcessor, RENDER_RATE, RENDER_SAMPLES, RenderBlock, drift::TARGET_FRAMES,
 };
 use std::collections::VecDeque;

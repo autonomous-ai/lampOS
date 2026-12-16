@@ -11,7 +11,7 @@
 use crate::faces;
 use crate::sitting::Sitting;
 use crate::who::{SAME_PERSON, likeness};
-use lamp_msgs::{Activity, RoomActivity, Side, StoodUp};
+use pai_msgs::{Activity, RoomActivity, Side, StoodUp};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 

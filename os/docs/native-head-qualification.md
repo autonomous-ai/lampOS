@@ -9,7 +9,7 @@ qualification, collision inference, an automatic gesture producer, or permission
 to move based on a model's words.
 
 The trusted provisioner must supply an explicit `Plan` JSON matching
-`lamp_voice::head_qualification::Plan`. It includes a complete numeric `HeadPlan`,
+`pai_voice::head_qualification::Plan`. It includes a complete numeric `HeadPlan`,
 SHA-256 of the original private motor and camera configurations, the original
 motor `placement_source`, a nonzero placement-review SHA-256, the actual Linux
 kernel boot ID, and current-boot monotonic review/expiry times. No numeric pose,

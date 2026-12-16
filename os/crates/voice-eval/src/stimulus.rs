@@ -1,7 +1,7 @@
 //! Stimuli: the existing `desk-v1` catalog plus voice-eval additions, resolved
 //! through the existing verified acoustic cache. Nothing here synthesizes speech.
 use crate::{Result, invalid};
-use lamp_sound_fixtures::{Cache, Catalog, RenderReport, Scene, hash};
+use pai_sound_fixtures::{Cache, Catalog, RenderReport, Scene, hash};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -12,7 +12,7 @@ use std::{
 pub const DESK_SOURCE: &str = include_str!("../../../fixtures/desk-v1.json");
 pub const EXTENSION_SOURCE: &str = include_str!("../../../fixtures/voice-eval-stimuli-v1.json");
 pub const BLOCK_SAMPLES: usize = 160;
-const RATE: u32 = lamp_sound_fixtures::RATE;
+const RATE: u32 = pai_sound_fixtures::RATE;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TriggerKind {

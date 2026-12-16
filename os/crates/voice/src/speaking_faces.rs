@@ -13,7 +13,7 @@
 //! Nothing new is kept: the looks are passing ids (`f3`) and whether each
 //! reads speaking, in memory only and dropped after [`KEPT`], and the
 //! reading is used for its line and gone.
-use lamp_msgs::{Faces, SpeakingState};
+use pai_msgs::{Faces, SpeakingState};
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
@@ -158,7 +158,7 @@ pub fn saw_line_scoped(mut seen: LineSeen, lease: &crate::memory_scope::ScopeLea
     if seen
         .enrollment
         .as_ref()
-        .is_some_and(|proof| !proof.is_current(lamp_ipc::monotonic_us()))
+        .is_some_and(|proof| !proof.is_current(pai_ipc::monotonic_us()))
     {
         seen.enrollment.take();
     }
@@ -168,7 +168,7 @@ pub fn saw_line_scoped(mut seen: LineSeen, lease: &crate::memory_scope::ScopeLea
 
 /// What the eyes saw saying request `request`'s line, if it was read.
 pub fn line_seen(request: u64) -> Option<LineSeen> {
-    expire_enrollment(lamp_ipc::monotonic_us());
+    expire_enrollment(pai_ipc::monotonic_us());
     LINES_SEEN
         .lock()
         .ok()?
@@ -457,7 +457,7 @@ impl SpeakingFaces {
                     .filter(|face| {
                         face.speaking.is_some_and(|speaking| {
                             speaking.state == SpeakingState::No
-                                && speaking.from == Some(lamp_msgs::SpeakingFrom::Mesh)
+                                && speaking.from == Some(pai_msgs::SpeakingFrom::Mesh)
                         })
                     })
                     .map(|face| face.id.clone())
@@ -469,7 +469,7 @@ impl SpeakingFaces {
             .filter(|face| face.facing == Some(true))
             .map(|face| face.id.clone())
             .collect();
-        let state = |face: &&lamp_msgs::Face| face.speaking.map(|speaking| speaking.state);
+        let state = |face: &&pai_msgs::Face| face.speaking.map(|speaking| speaking.state);
         let turned_faces: Vec<_> = frame
             .map(|(_, faces)| {
                 faces
@@ -1392,7 +1392,7 @@ impl Drop for Reader {
 /// The reader of `humans/faces/tracked` on the bus at `root`, feeding `eyes`;
 /// `None` when the bus cannot be opened.
 pub fn read_from(eyes: std::sync::Arc<SpeakingFaces>, root: &Path) -> Option<Reader> {
-    let bus = lamp_bus::Bus::new(root).ok()?;
+    let bus = pai_bus::Bus::new(root).ok()?;
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopped = stop.clone();
     let thread = std::thread::Builder::new()
@@ -1400,7 +1400,7 @@ pub fn read_from(eyes: std::sync::Arc<SpeakingFaces>, root: &Path) -> Option<Rea
         .spawn(move || {
             while !stopped.load(std::sync::atomic::Ordering::Acquire) {
                 std::thread::sleep(EVERY);
-                expire_enrollment(lamp_ipc::monotonic_us());
+                expire_enrollment(pai_ipc::monotonic_us());
                 let frame = bus
                     .latest(Faces::TOPIC)
                     .ok()
@@ -1739,7 +1739,7 @@ fn pose_over(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{Face, Speaking};
+    use pai_msgs::{Face, Speaking};
 
     /// #4339: no face but theirs (or none) in any of the eyes' looks
     /// through a line, and at least one look there; another face in one, or

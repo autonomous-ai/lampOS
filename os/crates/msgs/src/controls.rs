@@ -1,7 +1,7 @@
 //! Hand gestures ask the existing owners to stop, close software input, or
 //! acknowledge petting. No controls message is a microphone/camera permit.
 use crate::{ClockStamp, Invalid, shutdown_hold};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

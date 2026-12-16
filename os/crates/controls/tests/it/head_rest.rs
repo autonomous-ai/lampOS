@@ -2,8 +2,8 @@
 //! A pad the factory step measured as pulsing reads touched only while its
 //! line keeps changing, so a line whose rest flips, as lamp-cb94's line 97
 //! did for 77 s with no hand on it, is never a touch, a stroke or a sleep.
-use lamp_controls::{input::Level, touch::*};
-use lamp_msgs::{ClockStamp, TouchEvent, TouchGesture};
+use pai_controls::{input::Level, touch::*};
+use pai_msgs::{ClockStamp, TouchEvent, TouchGesture};
 
 struct Rig {
     engine: TouchEngine,

@@ -1,5 +1,5 @@
 [package]
-name = "lamp-memory-bench"
+name = "pai-memory-bench"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,7 +18,7 @@ serde_json = { workspace = true, features = ["raw_value"] }
 sha2.workspace = true
 jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 hmac = "=0.12.1"
-lamp-memory = { path = "../memory" }
+pai-memory = { path = "../memory" }
 nix = { version = "=0.29.0", default-features = false, features = ["fs", "poll", "process", "signal"] }
 # Same transport pins and TLS provider as the product's second voice route.
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }

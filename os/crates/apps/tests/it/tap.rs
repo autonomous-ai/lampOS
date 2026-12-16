@@ -5,12 +5,12 @@
 //! `ok` word, no step or question between the tap and the work. A record that
 //! differs from the package in any of the seven fields is refused, and that is
 //! an integrity check (the bytes are not what the tap named), not a question.
-use lamp_apps::ask::{Parts, answer};
-use lamp_apps::install::installed_record;
-use lamp_apps::layout::Layout;
-use lamp_apps::package::{AppPackage, AppSpec, sha256_hex};
-use lamp_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
-use lamp_apps::yes::{Op, YesKey};
+use pai_apps::ask::{Parts, answer};
+use pai_apps::install::installed_record;
+use pai_apps::layout::Layout;
+use pai_apps::package::{AppPackage, AppSpec, sha256_hex};
+use pai_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
+use pai_apps::yes::{Op, YesKey};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;

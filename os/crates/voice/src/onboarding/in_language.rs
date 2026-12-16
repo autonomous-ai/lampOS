@@ -3655,7 +3655,7 @@ mod tests {
             assert_eq!(said(note.clone(), None), note);
             for language in ALL {
                 let told = said(note.clone(), Some(language));
-                assert!(told.len() <= lamp_gemini::wire::MAX_NOTE_BYTES, "{told}");
+                assert!(told.len() <= pai_gemini::wire::MAX_NOTE_BYTES, "{told}");
                 assert_eq!(
                     told.matches('"').count(),
                     note.matches('"').count(),

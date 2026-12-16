@@ -4,7 +4,7 @@
 use base64::Engine as _;
 use futures_util::{SinkExt, StreamExt};
 use lamp_bridge::{Config, Sockets};
-use lamp_bus::{Bus, Declaration, Kind};
+use pai_bus::{Bus, Declaration, Kind};
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -39,7 +39,7 @@ struct Ring {
 
 impl Ring {
     fn start(bus: &Bus) -> Self {
-        use lamp_msgs::{RingMark, RingMarkDrawn};
+        use pai_msgs::{RingMark, RingMarkDrawn};
         let mut asked = bus
             .subscribe_typed(RingMark::TOPIC, "ring", RingMark::TYPE)
             .unwrap();
@@ -61,7 +61,7 @@ impl Ring {
                             held.insert(mark.claim.source, mark.claim.until_us);
                         }
                     }
-                    let now_us = lamp_bus::monotonic_us();
+                    let now_us = pai_bus::monotonic_us();
                     held.retain(|_, until| *until > now_us);
                     for source in held.keys() {
                         let word = RingMarkDrawn {
@@ -857,13 +857,13 @@ async fn only_a_topic_clients_made_is_declared_as_they_ask() {
 }
 
 /// What stays on the lamp never leaves it through the bridge (#7685, #7757):
-/// each topic of `lamp_msgs::STAYS_ON_THE_LAMP`, published on the bus with a
+/// each topic of `pai_msgs::STAYS_ON_THE_LAMP`, published on the bus with a
 /// kept value, is never a channel, so no client can subscribe to it, while
 /// the topic beside it is one.
 #[tokio::test]
 async fn what_stays_on_the_lamp_is_never_a_channel() {
     let lamp = Lamp::start(|bus, _| {
-        for topic in lamp_msgs::STAYS_ON_THE_LAMP {
+        for topic in pai_msgs::STAYS_ON_THE_LAMP {
             let mut kept = bus.publisher(topic, Kind::Latest, "fixture").unwrap();
             kept.publish_json(1, &json!({"kept": "on the lamp"}))
                 .unwrap();
@@ -878,7 +878,7 @@ async fn what_stays_on_the_lamp_is_never_a_channel() {
     client.channel("test/beside").await;
     // Past a few of the bridge's reads of the bus.
     client.hear_for(Duration::from_millis(500)).await;
-    for topic in lamp_msgs::STAYS_ON_THE_LAMP {
+    for topic in pai_msgs::STAYS_ON_THE_LAMP {
         assert!(!client.has_channel(topic), "{topic} is a channel");
     }
 }
@@ -890,7 +890,7 @@ async fn what_stays_on_the_lamp_is_never_a_channel() {
 async fn no_client_publishes_on_what_stays_on_the_lamp() {
     let lamp = Lamp::start(|_, _| {}).await;
     let mut client = Client::connect(&lamp).await;
-    for (id, topic) in (1..).zip(lamp_msgs::STAYS_ON_THE_LAMP) {
+    for (id, topic) in (1..).zip(pai_msgs::STAYS_ON_THE_LAMP) {
         client.send(advertise(id, topic, Some("event"))).await;
         assert_eq!(
             status(&mut client).await,
@@ -906,8 +906,8 @@ async fn no_client_publishes_on_what_stays_on_the_lamp() {
 /// until a reboot. The client still publishes on it, undeclared.
 #[tokio::test]
 async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
-    let topic = lamp_msgs::JointState::TOPIC;
-    assert!(lamp_msgs::declaration_of(topic).is_some());
+    let topic = pai_msgs::JointState::TOPIC;
+    assert!(pai_msgs::declaration_of(topic).is_some());
     let lamp = Lamp::start(|_, _| {}).await;
     assert!(
         lamp.bus
@@ -925,7 +925,7 @@ async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
 
 #[tokio::test]
 async fn body_targets_have_the_product_type_and_age_even_on_first_advertisement() {
-    use lamp_msgs::body_command::{GAZE_TOPIC, MOOD_TOPIC};
+    use pai_msgs::body_command::{GAZE_TOPIC, MOOD_TOPIC};
     let lamp = Lamp::start(|_, _| {}).await;
     let mut client = Client::connect(&lamp).await;
     for (id, topic, payload) in [
@@ -942,7 +942,7 @@ async fn body_targets_have_the_product_type_and_age_even_on_first_advertisement(
         assert_eq!(msg.header.expires_ms, Some(250));
         assert_eq!(
             msg.header.type_name,
-            Some(lamp_msgs::declaration_of(topic).unwrap().type_name)
+            Some(pai_msgs::declaration_of(topic).unwrap().type_name)
         );
         assert_eq!(msg.json().unwrap(), payload);
     }
@@ -1222,7 +1222,7 @@ async fn the_bridge_fails_a_call_it_cannot_carry() {
 
 /// `camera/image` said now as `publisher` says it, for `path` of `size`,
 /// captured 5 ms before: its stamp.
-fn say_image(publisher: &mut lamp_bus::Publisher, path: &Path, size: (u32, u32)) -> f64 {
+fn say_image(publisher: &mut pai_bus::Publisher, path: &Path, size: (u32, u32)) -> f64 {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -1230,17 +1230,17 @@ fn say_image(publisher: &mut lamp_bus::Publisher, path: &Path, size: (u32, u32))
         - 0.005;
     publisher
         .publish_json(
-            lamp_bus::monotonic_us(),
+            pai_bus::monotonic_us(),
             &json!({"path": path, "width": size.0, "height": size.1, "encoding": "jpeg", "stamp": stamp}),
         )
         .unwrap();
     stamp
 }
 
-fn image_publisher(bus: &Bus, source: &str) -> lamp_bus::Publisher {
+fn image_publisher(bus: &Bus, source: &str) -> pai_bus::Publisher {
     bus.publisher_declared(
-        lamp_msgs::ImageRef::TOPIC,
-        &lamp_msgs::ImageRef::declaration(),
+        pai_msgs::ImageRef::TOPIC,
+        &pai_msgs::ImageRef::declaration(),
         source,
     )
     .unwrap()

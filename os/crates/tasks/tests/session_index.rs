@@ -1,6 +1,6 @@
 //! #6274: the index of the sessions the lamp itself started or handed work
-//! to (`lamp_tasks::session_index`): their id, name and last use only.
-use lamp_tasks::session_index::{self, MOST_INDEXED};
+//! to (`pai_tasks::session_index`): their id, name and last use only.
+use pai_tasks::session_index::{self, MOST_INDEXED};
 use serde_json::Value;
 use std::{fs, os::unix::fs::PermissionsExt};
 

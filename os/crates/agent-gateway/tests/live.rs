@@ -15,15 +15,15 @@
 //!   follow keywords (`tool`, `slowtool`, `slow`, `hang`). With a real model
 //!   the hang case is skipped and the tool case asks in plain words.
 //!
-//! Run: `cargo test -p lamp-agent-gateway --test live -- --ignored --nocapture`.
+//! Run: `cargo test -p pai-agent-gateway --test live -- --ignored --nocapture`.
 
 use std::io::Write as _;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use lamp_agent_gateway::openclaw::{Config, Session};
-use lamp_agent_gateway::{AgentSession, Error, Outcome, Phase, RunId, Turn, TurnKind};
+use pai_agent_gateway::openclaw::{Config, Session};
+use pai_agent_gateway::{AgentSession, Error, Outcome, Phase, RunId, Turn, TurnKind};
 
 struct Live {
     session: Session,

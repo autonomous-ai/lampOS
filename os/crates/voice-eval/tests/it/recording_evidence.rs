@@ -1,8 +1,8 @@
 //! Synthetic file-only regressions. Never opens an audio device or transport.
 use crate::common;
 
-use lamp_sound_fixtures::hash;
-use lamp_voice_eval::{
+use pai_sound_fixtures::hash;
+use pai_voice_eval::{
     annotations::{Annotations, AttemptAnnotation, StepAnnotation},
     import::{
         ImportOptions, MAX_ROOM_WAV_BYTES, import_trace, load_room_evidence, room_evidence,
@@ -50,7 +50,7 @@ fn import(dir: &Path, metadata: &Path) -> AttemptRecord {
     let catalog = StimulusCatalog::load().unwrap();
     let plan = LoadedPlan::default_plan(&catalog).unwrap();
     let out = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&out).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&out).unwrap();
     import_trace(
         &plan,
         &catalog,
@@ -62,7 +62,7 @@ fn import(dir: &Path, metadata: &Path) -> AttemptRecord {
             room_metadata: Some(metadata),
             room_receipt: None,
             room_independent: true,
-            source: lamp_voice_eval::record::StimulusSource::Unknown,
+            source: pai_voice_eval::record::StimulusSource::Unknown,
         },
         &out,
     )
@@ -507,7 +507,7 @@ fn missing_or_corrupt_metadata_retains_the_attempt_and_reason() {
         assert_eq!(record.status, AttemptStatus::Completed);
         assert_eq!(record.evidence["room_audio"]["valid"], false);
         assert!(record.evidence["room_audio"]["verification_error"].is_string());
-        let (rows, truncated) = lamp_voice_eval::ledger::read_rows(&dir.join("run")).unwrap();
+        let (rows, truncated) = pai_voice_eval::ledger::read_rows(&dir.join("run")).unwrap();
         assert!(!truncated);
         let finished = rows
             .iter()
@@ -531,7 +531,7 @@ fn valid_metadata_without_its_recording_is_retained_as_invalid_evidence() {
     let record = import(&dir.path, &path);
     assert_eq!(record.evidence["room_audio"]["valid"], false);
     assert!(record.evidence["room_audio"]["verification_error"].is_string());
-    let (rows, truncated) = lamp_voice_eval::ledger::read_rows(&dir.join("run")).unwrap();
+    let (rows, truncated) = pai_voice_eval::ledger::read_rows(&dir.join("run")).unwrap();
     assert!(!truncated);
     assert!(rows.iter().any(|row| row["row"] == "attempt_finished"));
 }

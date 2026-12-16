@@ -23,13 +23,13 @@
 //! A named text (older senders, #2562) is sent
 //! named only when it can go at once, with the broker there, and the eyes'
 //! `tellable` file, read just then, still has a yes from each one it names
-//! (`lamp_msgs::known::still_tellable`, [`Outbox::due_checked`]): a text
+//! (`pai_msgs::known::still_tellable`, [`Outbox::due_checked`]): a text
 //! that waited on the bus while a yes was taken back goes unnamed. Held
 //! instead, because the broker is away or the send failed or was lost
 //! before its ack, it holds its `unnamed` words in place of its text: a held
 //! or retried text never names anyone. The journal says so once each time
 //! ([`HELD_UNNAMED`], [`NOT_CONFIRMED`]).
-use lamp_msgs::MessageOut;
+use pai_msgs::MessageOut;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -202,7 +202,7 @@ impl Outbox {
 
     /// The pieces to send now, oldest first: a named one as it is only if
     /// `still` says each one it names still said yes, asked now, as it goes
-    /// (`lamp_msgs::known::still_tellable`); else as its unnamed words.
+    /// (`pai_msgs::known::still_tellable`); else as its unnamed words.
     pub fn due_checked(&mut self, still: impl Fn(&[String]) -> bool) -> Vec<Piece> {
         let mut due: Vec<Piece> = self.waiting.drain(..).collect();
         for piece in &mut due {
@@ -320,7 +320,7 @@ mod tests {
     fn named() -> MessageOut {
         MessageOut {
             unnamed: Some(UNNAMED.into()),
-            named: vec![lamp_msgs::known::person_id("Minh")],
+            named: vec![pai_msgs::known::person_id("Minh")],
             ..guard(NAMED)
         }
     }
@@ -343,7 +343,7 @@ mod tests {
             outbox.take(("skills", "b1", 1), &named(), 0, event),
             Taken::Kept
         );
-        let due = outbox.due_checked(|ids| ids == [lamp_msgs::known::person_id("Minh")]);
+        let due = outbox.due_checked(|ids| ids == [pai_msgs::known::person_id("Minh")]);
         assert_eq!(message(&due[0]), (&json!(NAMED), &json!(NAMED)));
         assert!(outbox.held_lines().is_empty());
         // Lost before its ack: again, with no name.

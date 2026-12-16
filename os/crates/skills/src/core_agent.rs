@@ -15,8 +15,8 @@ pub struct Task {
 pub const OVERLAY: &str = "agent.toml";
 
 /// Its task's script: the run-time brief, as a voice make's
-/// (`lamp_voice::make_no_cannot::RUN`).
-pub const RUN: &str = lamp_voice::make_no_cannot::RUN;
+/// (`pai_voice::make_no_cannot::RUN`).
+pub const RUN: &str = pai_voice::make_no_cannot::RUN;
 
 /// A core skill whose line may go through the lamp's agent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -215,7 +215,7 @@ pub fn pilot(name: &str) -> Option<&'static Pilot> {
 /// byte for byte, in this crate's `src/core_agent/briefs/<name>.py`,
 /// never in a skill folder of the repository (the SDK's check refuses a
 /// script there, #7862): install and the build's bundle write it beside
-/// the pilot's `agent.toml` on a lamp (`lamp_update::install`'s
+/// the pilot's `agent.toml` on a lamp (`pai_update::install`'s
 /// `core_brief!`).
 pub fn script(pilot: &Pilot) -> String {
     format!(

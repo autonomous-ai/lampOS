@@ -1,6 +1,6 @@
 //! Explicit private configuration. Neither the HAL nor os-server configuration
 //! is read by this runtime. Provisioning may migrate values once outside source.
-use lamp_gemini::{
+use pai_gemini::{
     BarrierPolicy, Credential, RecoveryPolicy, Resumption, SessionConfig, ThinkingLevel, Timeouts,
 };
 use serde::Deserialize;
@@ -198,10 +198,10 @@ impl From<ReconnectContext> for Resumption {
 /// With no setup person's name given, it says it cannot verify its owner,
 /// never that it has none (lamp-06c1, 26 Oct, P38/P39: the name file was
 /// absent and the lamp said it had no owner).
-pub use lamp_msgs::persona::CHAT_INSTRUCTION;
+pub use pai_msgs::persona::CHAT_INSTRUCTION;
 
 /// Availability is not sight: only an attached frame supplies visual evidence.
-pub use lamp_msgs::persona::CAMERA_CHAT_INSTRUCTION;
+pub use pai_msgs::persona::CAMERA_CHAT_INSTRUCTION;
 
 /// Where the coordinator reads whether the provider file's unset waits
 /// are filled in ([`ProviderConfig::with_patience`]). Off unless `on`.
@@ -236,8 +236,8 @@ pub fn take_patience(flags: &[String]) -> (bool, &[String]) {
 
 /// The shipped documents end in a pointer for readers with filesystem
 /// access. Voice expands it at startup, before either route sees the text.
-fn robot_character(robot: lamp_robot_file::RobotFile) -> Option<String> {
-    use lamp_robot_file::Part;
+fn robot_character(robot: pai_robot_file::RobotFile) -> Option<String> {
+    use pai_robot_file::Part;
 
     let words = robot.words.trim_end();
     let words = words
@@ -268,7 +268,7 @@ impl ProviderConfig {
     /// is Google's own, not a relay's, and it is sent as an API key. A
     /// relay's key is never given to Google.
     pub fn google_credential_file(&self) -> Option<&Path> {
-        (self.endpoint == lamp_gemini::GOOGLE_ENDPOINT
+        (self.endpoint == pai_gemini::GOOGLE_ENDPOINT
             && matches!(self.authentication, Authentication::ApiKey))
         .then(|| Path::new(&self.credential_file))
     }
@@ -287,11 +287,11 @@ impl ProviderConfig {
         }
         config.unread_line = line;
         config
-            .with_robot(lamp_robot_file::RobotFile::installed()?)
+            .with_robot(pai_robot_file::RobotFile::installed()?)
             .checked()
     }
 
-    fn with_robot(mut self, robot: Option<lamp_robot_file::RobotFile>) -> Self {
+    fn with_robot(mut self, robot: Option<pai_robot_file::RobotFile>) -> Self {
         self.robot_persona = robot.and_then(robot_character);
         self
     }
@@ -595,7 +595,7 @@ mod tests {
             ))
             .unwrap()
         };
-        let google = config(lamp_gemini::GOOGLE_ENDPOINT, "");
+        let google = config(pai_gemini::GOOGLE_ENDPOINT, "");
         assert_eq!(google.voice(), "Kore");
         assert_eq!(
             google.google_credential_file(),
@@ -604,11 +604,8 @@ mod tests {
         let relay = "wss://campaign-api.autonomous.ai/api/v1/ai/v1/ws/gemini/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
         assert_eq!(config(relay, "").google_credential_file(), None);
         assert_eq!(
-            config(
-                lamp_gemini::GOOGLE_ENDPOINT,
-                r#","authentication":"bearer""#
-            )
-            .google_credential_file(),
+            config(pai_gemini::GOOGLE_ENDPOINT, r#","authentication":"bearer""#)
+                .google_credential_file(),
             None
         );
     }
@@ -839,7 +836,7 @@ mod tests {
 
     #[test]
     fn installed_and_legacy_lamp_keep_both_instructions_byte_for_byte() {
-        let lamp = lamp_robot_file::RobotFile::read_robot(
+        let lamp = pai_robot_file::RobotFile::read_robot(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/robots/lamp"),
         )
         .unwrap();
@@ -872,7 +869,7 @@ mod tests {
     #[test]
     fn both_routes_and_forget_use_the_document_and_only_the_declared_parts() {
         let words = "You are Reachy Mini.\n\nTake turns.\n\nSee robot.toml for my parts.\n";
-        let robot = lamp_robot_file::RobotFile::parse(
+        let robot = pai_robot_file::RobotFile::parse(
             r#"
 id = "reachy-mini"
 name = "Reachy Mini"
@@ -903,13 +900,13 @@ device = "/dev/test"
     fn lamp_id_alone_does_not_hide_a_changed_document_or_parts() {
         let lamp = include_str!("../../../deploy/robots/lamp/robot.toml");
         let custom =
-            lamp_robot_file::RobotFile::parse(lamp, "My new words. See robot.toml.").unwrap();
+            pai_robot_file::RobotFile::parse(lamp, "My new words. See robot.toml.").unwrap();
         assert!(
             robot_character(custom)
                 .unwrap()
                 .starts_with("My new words. See robot.toml.")
         );
-        let minimal = lamp_robot_file::RobotFile::parse(
+        let minimal = pai_robot_file::RobotFile::parse(
             "id = 'lamp'\nname = 'Lamp'\n[voice]",
             &format!("{CHAT_INSTRUCTION}\n\nSee robot.toml for my parts."),
         )

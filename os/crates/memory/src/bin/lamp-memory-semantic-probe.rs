@@ -3,7 +3,7 @@
 //! files' sizes. The model is found and checked as lamp-memory finds it
 //! (`LAMP_MEMORY_SEMANTIC_MODEL`, `_MODEL_SHA256`, `_TOKENIZER_SHA256`).
 //! Prints numbers only, never a line's words. Development only.
-use lamp_memory::semantic::{self, local};
+use pai_memory::semantic::{self, local};
 use std::{env, fs, path::Path, process::ExitCode, time::Instant};
 
 const USAGE: &str = "usage: lamp-memory-semantic-probe ENTRIES_FILE [QUERIES_FILE]\n\

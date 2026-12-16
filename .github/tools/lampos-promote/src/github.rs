@@ -151,7 +151,7 @@ fn consume(mut source: impl Read, output: Output) -> Result<Answer> {
         Output::Bytes(_) => Answer::Bytes(bytes),
         Output::Hash(_) => Answer::Hash(HashSize {
             size,
-            sha256: lamp_update::manifest::hex(digest.finish().as_ref()),
+            sha256: pai_update::manifest::hex(digest.finish().as_ref()),
         }),
     })
 }
@@ -627,7 +627,7 @@ mod tests {
             panic!()
         };
         assert_eq!(info.size, bytes.len() as u64);
-        assert_eq!(info.sha256, lamp_update::manifest::sha256_hex(&bytes));
+        assert_eq!(info.sha256, pai_update::manifest::sha256_hex(&bytes));
         assert!(consume(bytes.as_slice(), Output::Hash(99_999)).is_err());
         assert!(consume(bytes.as_slice(), Output::Bytes(99_999)).is_err());
     }

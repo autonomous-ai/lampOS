@@ -1,4 +1,4 @@
-use lamp_bus::Bus;
+use pai_bus::Bus;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

@@ -40,7 +40,7 @@ fn unix_ms() -> u64 {
 }
 
 fn now_us() -> u64 {
-    lamp_bus::monotonic_us()
+    pai_bus::monotonic_us()
 }
 
 /// A message of the eyes' for `file`, said now and captured `ago_ms` before.

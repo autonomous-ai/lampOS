@@ -27,7 +27,7 @@ hỏng.
 
 | Khối | Đo bởi | Đến `lamp-cloud` bằng cách nào |
 |---|---|---|
-| `voice_turn_ms` | `lamp-voice`: từ lúc quyết định người nói đã xong tới âm thanh đầu tiên của câu trả lời, chính là `after_decision_ms` của `answer_first_audio` trong trace (câu đèn tự nói, không có điểm kết thúc lời, không được đếm) | `voice/turn_time` (`lamp_msgs::VoiceTurnTime {after_ms}`, một event), chỉ phát khi giọng có `LAMP_REPORT_COUNTERS=on` (`turn_time_out.rs`) |
+| `voice_turn_ms` | `lamp-voice`: từ lúc quyết định người nói đã xong tới âm thanh đầu tiên của câu trả lời, chính là `after_decision_ms` của `answer_first_audio` trong trace (câu đèn tự nói, không có điểm kết thúc lời, không được đếm) | `voice/turn_time` (`pai_msgs::VoiceTurnTime {after_ms}`, một event), chỉ phát khi giọng có `LAMP_REPORT_COUNTERS=on` (`turn_time_out.rs`) |
 | `ota_download_s` | bước `fetching` của `lamp-update`: từ `step_started_at_unix_ms` của nó tới của bước kế tiếp trong cùng một vòng; vòng kết thúc ngay trong `fetching` (tải hỏng) không được đếm | `update/status`, đọc mỗi giây khi có lời đồng ý (`counters::Fetching`) |
 | `wifi_setup` | lần join của `lamp-setup` (`wifi::join`): `ok`, `fail_password` (`wrong_password`), `fail_no_ip` (`no_dhcp`), `fail_other` (mọi lý do khác) | tổng cộng dồn trong `/etc/lampOS/setup/wifi-setup.json` (0644, bị xoá khi reset), chỉ ghi khi setup có `LAMP_REPORT_COUNTERS=on` (`wifi_counts.rs`) |
 | `mqtt` | kết nối của chính `lamp-cloud` (`online.rs`): `transport` hiện tại (`tcp`, hoặc `wss` khi cầu nối F9 đang sống), `reconnects` (mỗi CONNACK sau cái đầu tiên kể từ khi `lamp-cloud` chạy), `tcp_fail` (kết nối TCP không tới được CONNACK), `wss_switches` (số lần chuyển sang WSS) | trong cùng tiến trình (`Reports::link`) |

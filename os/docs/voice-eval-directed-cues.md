@@ -166,8 +166,8 @@ Run the finite process/socket tests serially to avoid unnecessary host
 scheduling contention:
 
 ```sh
-cargo test --locked --offline -p lamp-voice-eval --lib
-cargo test --locked --offline -p lamp-voice-eval --test it physical_loopback:: -- --test-threads=1
+cargo test --locked --offline -p pai-voice-eval --lib
+cargo test --locked --offline -p pai-voice-eval --test it physical_loopback:: -- --test-threads=1
 ```
 
 Local scheduling assertions are test sanity bounds, not hardware latency gates.

@@ -2,7 +2,7 @@
 
 `LAMP_SIM_MIC=lavfi:anullsrc=r=16000:cl=mono lamp-sim run DIR --microphone` on a new DIR (real lamp-ears, lamp-name,
 lamp-body with `--look-at-name on`, no key, no voice). The microphone is ffmpeg's own silence, so no host device was opened and the only
-calls are the ones sent here. Each is a `name/heard` (score 0.97) from `cargo run --release -p lamp-sim --example name_call_check`: the
+calls are the ones sent here. Each is a `name/heard` (score 0.97) from `cargo run --release -p pai-sim --example name_call_check`: the
 real lamp-name cannot be made to hear its name without speech, and none was made or kept. Each line gives the call's time on the
 machine's monotonic clock.
 

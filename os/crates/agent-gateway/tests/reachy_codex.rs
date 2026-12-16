@@ -1,6 +1,6 @@
 //! Real spoken-turn adapter and CLI with a disconnected loopback model.
 //! See robots/reachy-mini/codex/README.md for the separate on-device check.
-use lamp_agent_gateway::{AgentSession, Outcome, Turn, TurnKind, codex, process};
+use pai_agent_gateway::{AgentSession, Outcome, Turn, TurnKind, codex, process};
 use std::{path::Path, time::Duration};
 
 #[test]

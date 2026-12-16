@@ -22,7 +22,7 @@
 //!   before the piece came, as the voice's own rule takes it
 //!   (`crate::attention`). The Policy's decision carries the number of the
 //!   pieces it judged: a piece of another turn ends the utterance open
-//!   (`lamp_policy::gather`, the reviewer on #908, 06:40), so one decision
+//!   (`pai_policy::gather`, the reviewer on #908, 06:40), so one decision
 //!   is never about two turns' words. So a decision is its own turn's
 //!   however late it comes, and never another's (the reviewer on #908: a
 //!   late decision about the turn before must never release or hold this
@@ -118,7 +118,7 @@ pub const FOLLOWS_FLAG: &str = "--follows-run";
 /// The longest an action waits for the turn's decision.
 pub const WAIT: Duration = Duration::from_secs(2);
 /// A hearing of the name at this score or more lets the action run, as the
-/// Policy counts the name heard (`lamp_policy::attention::NAME_HEARD_FROM`).
+/// Policy counts the name heard (`pai_policy::attention::NAME_HEARD_FROM`).
 pub const NAME_FROM: f32 = 0.9;
 /// A `follows_lamp` answer this high or more makes a `stay_quiet` a reply
 /// to the lamp, for its schedule ([`Verdict::StayQuietFollowing`]). On the
@@ -128,7 +128,7 @@ pub const NAME_FROM: f32 = 0.9;
 pub const FOLLOWS_FROM: f32 = 0.6;
 /// A `stay_quiet` is a reply to the lamp only if the lamp's sound went out
 /// within this before the turn: the Policy's own "in conversation"
-/// (`lamp_policy::attention::IN_CONVERSATION_SECONDS`, 20 s). All of the
+/// (`pai_policy::attention::IN_CONVERSATION_SECONDS`, 20 s). All of the
 /// first builder's 79 rows were in conversation; out of it a high
 /// `follows_lamp` is not measured, and follows no line of the lamp's (the
 /// reviewer on #1054).
@@ -155,7 +155,7 @@ pub const SCHEDULE_HELD: [&str; 4] = [
     "set_timer",
     "set_reminder",
     "cancel_reminder",
-    lamp_actions::schedule::MOVE,
+    pai_actions::schedule::MOVE,
 ];
 
 /// Of [`SCHEDULE_HELD`], those that a reply to the lamp still runs
@@ -169,7 +169,7 @@ pub const SETS: [&str; 4] = [
     "set_timer",
     "set_reminder",
     "cancel_reminder",
-    lamp_actions::schedule::MOVE,
+    pai_actions::schedule::MOVE,
 ];
 
 /// Of [`SCHEDULE_HELD`], the two that only set something to come.
@@ -177,7 +177,7 @@ pub const SETS_TO_COME: [&str; 2] = ["set_timer", "set_reminder"];
 
 /// Of [`SCHEDULE_HELD`], the two that take away what was set: a cancel, and
 /// a move, which takes the one moved from its old time (#8840).
-pub const TAKES_AWAY: [&str; 2] = ["cancel_reminder", lamp_actions::schedule::MOVE];
+pub const TAKES_AWAY: [&str; 2] = ["cancel_reminder", pai_actions::schedule::MOVE];
 
 /// A request's change of the schedule, kept whole on the second route
 /// (Fifth's gate on lamp-52e6 at 16714, 29 Nov 07:01). There the hearing
@@ -264,7 +264,7 @@ impl Change {
                 self.took_away = true;
                 self.unreplaced += 1;
             }
-            lamp_actions::schedule::MOVE if told["moved"] == true => self.took_away = true,
+            pai_actions::schedule::MOVE if told["moved"] == true => self.took_away = true,
             _ if SETS_TO_COME.contains(&name)
                 && matches!(told["status"].as_str(), Some("committed" | "already_set")) =>
             {
@@ -460,7 +460,7 @@ pub fn why_run(verdict: Option<Verdict>, name_heard: bool, sets: bool) -> &'stat
 
 /// The Policy's attention decisions, each its own turn's by number.
 pub struct Verdicts {
-    decisions: lamp_bus::Subscriber,
+    decisions: pai_bus::Subscriber,
     /// What the Policy decided of each turn, by the turn's number, and
     /// whether its choice was `answer` (not `look_up`), for a line let out
     /// only as a conversation going on ([`Self::says`]). Of two decisions
@@ -475,10 +475,10 @@ pub struct Verdicts {
 impl Verdicts {
     pub fn on(root: &Path) -> io::Result<Self> {
         Ok(Self {
-            decisions: lamp_bus::Bus::new(root)?.subscribe_typed(
-                lamp_msgs::Decision::TOPIC,
+            decisions: pai_bus::Bus::new(root)?.subscribe_typed(
+                pai_msgs::Decision::TOPIC,
                 crate::bus_out::SOURCE,
-                lamp_msgs::Decision::TYPE,
+                pai_msgs::Decision::TYPE,
             )?,
             decided: VecDeque::new(),
             shadowed: VecDeque::new(),
@@ -492,13 +492,13 @@ impl Verdicts {
             let Ok(Some(message)) = self.decisions.recv(Duration::ZERO) else {
                 break;
             };
-            if let Ok(decision) = message.parse::<lamp_msgs::Decision>() {
+            if let Ok(decision) = message.parse::<pai_msgs::Decision>() {
                 self.took(&decision);
             }
         }
     }
 
-    fn took(&mut self, decision: &lamp_msgs::Decision) {
+    fn took(&mut self, decision: &pai_msgs::Decision) {
         if decision.about != "attention" {
             return;
         }
@@ -561,7 +561,7 @@ mod tests {
         choice: &str,
         shadow: bool,
         request: Option<u64>,
-    ) -> lamp_msgs::Decision {
+    ) -> pai_msgs::Decision {
         serde_json::from_value(json!({
             "about": about, "choice": choice, "probability": 0.235, "answers": {},
             "by": "typesafe/jev-1.13-20260917", "took_ms": 540, "shadow": shadow,
@@ -629,7 +629,7 @@ mod tests {
             ("set_reminder", Gate::Run),
             // #8840: a cancel and a move run on a reply, as a set does.
             ("cancel_reminder", Gate::Run),
-            (lamp_actions::schedule::MOVE, Gate::Run),
+            (pai_actions::schedule::MOVE, Gate::Run),
         ] {
             assert!(
                 holds(&schedule, name),
@@ -659,7 +659,7 @@ mod tests {
         let place = std::path::PathBuf::from("/run/lamp-actions");
         for name in crate::tools::SCHEDULE_NAMES
             .into_iter()
-            .chain([lamp_actions::schedule::MOVE])
+            .chain([pai_actions::schedule::MOVE])
         {
             assert_eq!(
                 sets(&Route::Schedule(place.clone()), name),
@@ -667,7 +667,7 @@ mod tests {
                     "set_timer",
                     "set_reminder",
                     "cancel_reminder",
-                    lamp_actions::schedule::MOVE
+                    pai_actions::schedule::MOVE
                 ]
                 .contains(&name),
                 "{name}"
@@ -753,7 +753,7 @@ mod tests {
     /// or kept the old one; a cancel or a move after a held set is held.
     #[test]
     fn a_requests_change_of_the_schedule_runs_whole_or_not_at_all() {
-        use lamp_actions::schedule::MOVE;
+        use pai_actions::schedule::MOVE;
         // The list, the cancel, then the set the rule holds: it runs.
         let mut change = Change::default();
         assert_eq!(
@@ -838,7 +838,7 @@ mod tests {
     /// at its new time, and replaces no other.
     #[test]
     fn only_a_cancel_with_nothing_run_after_it_leaves_one_missing() {
-        use lamp_actions::schedule::MOVE;
+        use pai_actions::schedule::MOVE;
         let cancelled = json!({"status": "committed", "id": 7, "cancelled": true});
         let moved = json!({"moved": true, "status": "committed", "id": 8, "old_id": 7});
         let set = json!({"status": "committed", "id": 9, "clock": "07:11"});

@@ -22,7 +22,7 @@ pub mod driver;
 pub mod proof;
 pub mod store;
 
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 pub use proof::{Attempt, Authority, Binding, Receipt};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};

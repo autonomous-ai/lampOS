@@ -24,19 +24,19 @@
 //! at the next turn either way.
 //!
 //! The yes is kept as onboarding keeps room sounds' and face expressions'
-//! (`lamp_msgs::consent`): `seen-activity.json` beside them, written whole
+//! (`pai_msgs::consent`): `seen-activity.json` beside them, written whole
 //! by the same writer (`onboarding::storage::keep_yes`), 0640
 //! `root:lampos`, `"by":"voice"`. Anyone's "stop" turns it off, the safe
 //! side, and so does any forget ([`forgotten`]) and setup's reset. A stop
 //! and a forget also raise the app's mark beside it to the lamp's now
-//! ([`lamp_msgs::consent::SEEN_ACTIVITY_MARK`], Heron's P2 on #7551), so no
+//! ([`pai_msgs::consent::SEEN_ACTIVITY_MARK`], Heron's P2 on #7551), so no
 //! desk noticing yes the app sent before it lands after it: the mark raised
 //! and the yes removed under the mark's lock, which root's helper holds
 //! across its own check and write (Twelve's P2 on #7551).
 //! lamp-seen only reads the file, and says the lines back itself, on and
 //! off, so the model is told to add nothing to them.
 //!
-//! With `LAMP_NOTICING_BY_DEFAULT=on` (#7767, `lamp_msgs::consent`, off
+//! With `LAMP_NOTICING_BY_DEFAULT=on` (#7767, `pai_msgs::consent`, off
 //! unless set, on in the product units) a missing file is on, so a way off keeps a no
 //! ([`run_by_default`]): the stop writes `"no"` for seen activity and face
 //! expressions both, under the mark's lock with the mark raised, as the
@@ -44,7 +44,7 @@
 //! anyone's spoken ask, a no in either file turned back to a yes; the model judges the phrase, from the two
 //! descriptions ([`tools_for`]), and no function is added. A forget keeps a
 //! no in place and never turns noticing on ([`forget_takes`]).
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
     io,
@@ -138,9 +138,9 @@ pub fn is_tool(name: &str) -> bool {
 }
 
 /// The three functions, as [`tools_for`] gives them for this process's
-/// `LAMP_NOTICING_BY_DEFAULT` (`lamp_msgs::consent::noticing_by_default`).
+/// `LAMP_NOTICING_BY_DEFAULT` (`pai_msgs::consent::noticing_by_default`).
 pub fn tools() -> [Tool; 3] {
-    tools_for(lamp_msgs::consent::noticing_by_default())
+    tools_for(pai_msgs::consent::noticing_by_default())
 }
 
 /// `look_at_my_desk` with `LAMP_NOTICING_BY_DEFAULT` on (#7767): "start
@@ -382,11 +382,11 @@ pub fn state_note(path: Option<&Path>, heard: &str) -> Option<String> {
 }
 
 /// The state at `path` (seen activity's file; face expressions' beside
-/// it), by lamp-seen's and lamp-eyes' own rule (`lamp_msgs::consent::read_or`
+/// it), by lamp-seen's and lamp-eyes' own rule (`pai_msgs::consent::read_or`
 /// with `by_default`: a kept record, else the default), in words for the
 /// model, with the function to call.
 pub fn state_note_at(path: &Path, by_default: bool) -> String {
-    use lamp_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, file_in, read_or};
+    use pai_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, file_in, read_or};
     let seen = read_or(path, SEEN_ACTIVITY, by_default);
     let face = path
         .parent()
@@ -437,7 +437,7 @@ fn state_words(yes: bool, by_default: bool, face: bool) -> String {
 /// `text`, a request's note on Live, with the desk noticing's state taken
 /// out of it ([`LiveState`]), when it has it: so another note due in the
 /// same request still fits under the service's cap
-/// (`lamp_gemini::wire::MAX_NOTE_BYTES`), the state yielding its room.
+/// (`pai_gemini::wire::MAX_NOTE_BYTES`), the state yielding its room.
 pub fn without_state_note(text: &str) -> Option<String> {
     [true, false]
         .into_iter()
@@ -856,7 +856,7 @@ impl ClaimWatch {
 /// line saying so. Nothing when both are off already (the stop was called
 /// first, or it was off): the claim is true. Whether it ran.
 pub fn stop_claimed(path: &Path, request: u64) -> bool {
-    use lamp_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, file_in};
+    use pai_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, file_in};
     let face_on = path
         .parent()
         .and_then(|folder| file_in(folder, FACE_EXPRESSIONS))
@@ -955,7 +955,7 @@ pub fn stop_instead(call: &ToolCall, heard: Option<&str>) -> Option<ToolCall> {
     })
 }
 
-/// Where the yes is kept: beside room sounds' (`lamp_msgs::consent::FOLDER`).
+/// Where the yes is kept: beside room sounds' (`pai_msgs::consent::FOLDER`).
 pub fn path() -> PathBuf {
     crate::onboarding::seen_activity_beside(Path::new(crate::onboarding::ROOM_SOUNDS_PATH))
 }
@@ -1094,7 +1094,7 @@ pub fn turn_began(request: u64) {
 pub fn run(call: &ToolCall, request: u64, heard: bool, posture: bool) -> Value {
     run_in(
         &path(),
-        lamp_msgs::consent::noticing_by_default(),
+        pai_msgs::consent::noticing_by_default(),
         call,
         (request, heard),
         posture,
@@ -1145,7 +1145,7 @@ fn run_in(
             // Once the old nos are done (#7767), a stop with the switch
             // since turned off keeps a no as well, so the next on still
             // reads it as no (Heron's P3 on #7940).
-            let done = path.parent().is_some_and(lamp_msgs::consent::old_nos_done);
+            let done = path.parent().is_some_and(pai_msgs::consent::old_nos_done);
             if by_default || done {
                 return run_by_default(
                     path,
@@ -1191,9 +1191,9 @@ fn run_at(
     at: u64,
     group: impl FnOnce() -> Option<u32>,
 ) -> Value {
-    let key = lamp_msgs::consent::SEEN_ACTIVITY;
+    let key = pai_msgs::consent::SEEN_ACTIVITY;
     if name == LOOK {
-        if lamp_msgs::consent::read(path, key).yes {
+        if pai_msgs::consent::read(path, key).yes {
             return json!({"ok": true, "note": LOOKING_ALREADY});
         }
         if !heard {
@@ -1215,7 +1215,7 @@ fn run_at(
         };
     }
     let lock = lock_beside(path);
-    raise_mark_beside(lock.as_ref(), path, lamp_msgs::consent::now_unix_ms());
+    raise_mark_beside(lock.as_ref(), path, pai_msgs::consent::now_unix_ms());
     let removed = remove(path);
     drop(lock);
     match removed {
@@ -1257,7 +1257,7 @@ fn run_by_default(
     at: u64,
     group: impl FnOnce() -> Option<u32>,
 ) -> Value {
-    use lamp_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, file_in};
+    use pai_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, file_in};
     let face = path
         .parent()
         .and_then(|folder| file_in(folder, FACE_EXPRESSIONS));
@@ -1304,7 +1304,7 @@ fn run_by_default(
         };
     }
     let lock = lock_beside(path);
-    raise_mark_beside(lock.as_ref(), path, lamp_msgs::consent::now_unix_ms());
+    raise_mark_beside(lock.as_ref(), path, pai_msgs::consent::now_unix_ms());
     let group = group();
     let mut kept = Ok(());
     for (file, key) in both {
@@ -1328,9 +1328,9 @@ fn run_by_default(
 /// raise and removal (Twelve's P2 on #7551), so root's helper never keeps an
 /// app yes it checked before it. One not taken is said in the journal; the
 /// yes is removed all the same, the safe side.
-fn lock_beside(path: &Path) -> Option<lamp_msgs::consent::MarkLock> {
+fn lock_beside(path: &Path) -> Option<pai_msgs::consent::MarkLock> {
     let folder = path.parent()?;
-    lamp_msgs::consent::lock_mark(folder)
+    pai_msgs::consent::lock_mark(folder)
         .inspect_err(|error| {
             eprintln!(
                 "lamp-voice: the app's mark could not be locked in {}: {error}",
@@ -1344,7 +1344,7 @@ fn lock_beside(path: &Path) -> Option<lamp_msgs::consent::MarkLock> {
 /// raised to it under `lock`, so the helper refuses any desk noticing yes
 /// the app sent before. A mark not written (or no lock) is said in the
 /// journal; the yes is removed all the same.
-fn raise_mark_beside(lock: Option<&lamp_msgs::consent::MarkLock>, path: &Path, at_ms: u64) {
+fn raise_mark_beside(lock: Option<&pai_msgs::consent::MarkLock>, path: &Path, at_ms: u64) {
     let Some(lock) = lock else { return };
     if let Err(error) = lock.raise(at_ms) {
         eprintln!(
@@ -1363,10 +1363,10 @@ fn remove(path: &Path) -> io::Result<bool> {
     // the coordinator's on a fresh lamp). A yes is removed holding the consent folder, after the mark's
     // lock, first, then a fresh revision (#5500); a revision that can't be
     // kept never keeps the yes, it is only logged
-    // (`lamp_msgs::consent::Held::withdraw_at`). The answer says whether a
+    // (`pai_msgs::consent::Held::withdraw_at`). The answer says whether a
     // yes was there.
     let there = std::fs::symlink_metadata(path).is_ok();
-    lamp_msgs::consent::take_back_at(path, lamp_msgs::consent::SEEN_ACTIVITY)?;
+    pai_msgs::consent::take_back_at(path, pai_msgs::consent::SEEN_ACTIVITY)?;
     Ok(there)
 }
 
@@ -1377,19 +1377,19 @@ fn remove(path: &Path) -> io::Result<bool> {
 /// With `LAMP_NOTICING_BY_DEFAULT` on, only a kept yes is removed
 /// ([`forget_takes`]).
 pub fn forgotten(path: &Path) {
-    forgotten_or(path, lamp_msgs::consent::noticing_by_default());
+    forgotten_or(path, pai_msgs::consent::noticing_by_default());
 }
 
 /// Whether a forget removes `key`'s file at `path` (#7767, the first
 /// builder's answer 1 on #7767): with `by_default` on, or with it off and
-/// [`lamp_msgs::consent::OLD_NOS_DONE`] beside `path` (the rule that keeps
+/// [`pai_msgs::consent::OLD_NOS_DONE`] beside `path` (the rule that keeps
 /// a no, as `lamp-setup change`'s `keeps_no`), only a kept yes, so a kept
 /// no (or a file that can't be read, off) stays and a forget never turns
 /// noticing on, nor lets a later switch-on read it as on (Twelve's P3 3 on
 /// #8631). With neither, always, as before.
 pub fn forget_takes(path: &Path, key: &str, by_default: bool) -> bool {
-    let keeps_no = by_default || path.parent().is_some_and(lamp_msgs::consent::old_nos_done);
-    !keeps_no || lamp_msgs::consent::read(path, key).yes
+    let keeps_no = by_default || path.parent().is_some_and(pai_msgs::consent::old_nos_done);
+    !keeps_no || pai_msgs::consent::read(path, key).yes
 }
 
 /// [`forgotten`] with `LAMP_NOTICING_BY_DEFAULT` given.
@@ -1398,12 +1398,12 @@ fn forgotten_or(path: &Path, by_default: bool) {
     // a forget on a lamp without seen activity writes nothing.
     let marked = path
         .parent()
-        .is_some_and(|folder| lamp_msgs::consent::mark_in(folder).exists());
+        .is_some_and(|folder| pai_msgs::consent::mark_in(folder).exists());
     let lock = (marked || path.exists())
         .then(|| lock_beside(path))
         .flatten();
-    raise_mark_beside(lock.as_ref(), path, lamp_msgs::consent::now_unix_ms());
-    let removed = if forget_takes(path, lamp_msgs::consent::SEEN_ACTIVITY, by_default) {
+    raise_mark_beside(lock.as_ref(), path, pai_msgs::consent::now_unix_ms());
+    let removed = if forget_takes(path, pai_msgs::consent::SEEN_ACTIVITY, by_default) {
         remove(path)
     } else {
         // A kept no or the default stays (#7767); its revision is renewed
@@ -1411,7 +1411,7 @@ fn forgotten_or(path: &Path, by_default: bool) {
         // P3 on #8704), best effort: it never changes what the forget does.
         if path.exists()
             && let Err(error) =
-                lamp_msgs::consent::renew_holding(path, lamp_msgs::consent::SEEN_ACTIVITY)
+                pai_msgs::consent::renew_holding(path, pai_msgs::consent::SEEN_ACTIVITY)
         {
             eprintln!(
                 "lamp-voice provider: a forget could not renew {}: {error}",
@@ -1451,9 +1451,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         // A lamp whose earlier nos are kept (#7767,
-        // `lamp_msgs::consent::OLD_NOS_DONE`), where a missing file with
+        // `pai_msgs::consent::OLD_NOS_DONE`), where a missing file with
         // the switch on is the default; with it off, read by nobody here.
-        std::fs::write(folder.join(lamp_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
+        std::fs::write(folder.join(pai_msgs::consent::OLD_NOS_DONE), b"{}").unwrap();
         folder
     }
 
@@ -1565,12 +1565,12 @@ mod tests {
         );
         assert_eq!(
             path(),
-            Path::new(lamp_msgs::consent::FOLDER).join("seen-activity.json")
+            Path::new(pai_msgs::consent::FOLDER).join("seen-activity.json")
         );
         assert_eq!(
-            lamp_msgs::consent::file_in(
-                Path::new(lamp_msgs::consent::FOLDER),
-                lamp_msgs::consent::SEEN_ACTIVITY
+            pai_msgs::consent::file_in(
+                Path::new(pai_msgs::consent::FOLDER),
+                pai_msgs::consent::SEEN_ACTIVITY
             ),
             Some(path())
         );
@@ -1784,7 +1784,7 @@ mod tests {
         assert_eq!(kept.permissions().mode() & 0o777, 0o640);
         assert_eq!(kept.gid(), group);
         assert!(!path.with_extension("storage-next").exists());
-        let read = lamp_msgs::consent::read(&path, lamp_msgs::consent::SEEN_ACTIVITY);
+        let read = pai_msgs::consent::read(&path, pai_msgs::consent::SEEN_ACTIVITY);
         assert!(read.yes && !read.by_app() && read.at_unix_s == Some(7));
         // Said again, kept as it was: lamp-seen says nothing new.
         assert_eq!(
@@ -1792,7 +1792,7 @@ mod tests {
             json!({"ok": true, "note": LOOKING_ALREADY})
         );
         assert_eq!(
-            lamp_msgs::consent::read(&path, lamp_msgs::consent::SEEN_ACTIVITY).at_unix_s,
+            pai_msgs::consent::read(&path, pai_msgs::consent::SEEN_ACTIVITY).at_unix_s,
             Some(7)
         );
         // With no group known, root's alone.
@@ -1812,16 +1812,16 @@ mod tests {
         // Anyone's stop, the owner's or not, with no offer: the app's mark
         // raised to the lamp's now (Heron's P2 on #7551), so the helper
         // refuses any desk noticing yes the app sent before it.
-        let mark = lamp_msgs::consent::mark_in(&folder);
-        assert_eq!(lamp_msgs::consent::read_mark(&mark), Some(0));
-        let before = lamp_msgs::consent::now_unix_ms();
+        let mark = pai_msgs::consent::mark_in(&folder);
+        assert_eq!(pai_msgs::consent::read_mark(&mark), Some(0));
+        let before = pai_msgs::consent::now_unix_ms();
         assert_eq!(
             run_at(&path, STOP, true, 9, || panic!("no write")),
             json!({"ok": true, "note": STOPPED})
         );
         assert!(!path.exists());
-        let stopped = lamp_msgs::consent::read_mark(&mark).unwrap();
-        assert!(stopped >= before && stopped <= lamp_msgs::consent::now_unix_ms());
+        let stopped = pai_msgs::consent::read_mark(&mark).unwrap();
+        assert!(stopped >= before && stopped <= pai_msgs::consent::now_unix_ms());
         assert_eq!(
             run_at(&path, STOP, true, 9, || None),
             json!({"ok": true, "note": NOT_LOOKING})
@@ -1829,19 +1829,19 @@ mod tests {
         // An app yes too (`"by":"app"`), and with none there nothing.
         std::fs::write(
             &path,
-            lamp_msgs::consent::bytes(
-                lamp_msgs::consent::SEEN_ACTIVITY,
+            pai_msgs::consent::bytes(
+                pai_msgs::consent::SEEN_ACTIVITY,
                 5,
-                lamp_msgs::consent::BY_APP,
+                pai_msgs::consent::BY_APP,
             ),
         )
         .unwrap();
         // A forget raises it too; a mark already later stays.
-        lamp_msgs::consent::raise_mark(&mark, 1).unwrap();
-        let before = lamp_msgs::consent::now_unix_ms();
+        pai_msgs::consent::raise_mark(&mark, 1).unwrap();
+        let before = pai_msgs::consent::now_unix_ms();
         forgotten(&path);
         assert!(!path.exists());
-        assert!(lamp_msgs::consent::read_mark(&mark).unwrap() >= before.max(stopped));
+        assert!(pai_msgs::consent::read_mark(&mark).unwrap() >= before.max(stopped));
         forgotten(&path);
         // A removal that fails says not done.
         std::fs::create_dir(&path).unwrap();
@@ -1858,14 +1858,14 @@ mod tests {
     /// when something was on; off, the stop removes, as before.
     #[test]
     fn with_the_switch_on_a_stop_keeps_a_no_for_both() {
-        use lamp_msgs::consent::{
+        use pai_msgs::consent::{
             BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, mark_in, no_bytes, read_mark,
         };
         let folder = folder("stop-default");
         let path = file_in(&folder);
         let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
         let group = std::fs::metadata(&folder).unwrap().gid();
-        let before = lamp_msgs::consent::now_unix_ms();
+        let before = pai_msgs::consent::now_unix_ms();
         // Nothing kept: on by default, so it stops.
         assert_eq!(
             run_by_default(&path, STOP, false, 9, || Some(group)),
@@ -1887,7 +1887,7 @@ mod tests {
         );
         assert!(!allowed(&path, SEEN_ACTIVITY, true));
         // A kept yes: a no in its place.
-        std::fs::write(&path, lamp_msgs::consent::bytes(SEEN_ACTIVITY, 5, BY_VOICE)).unwrap();
+        std::fs::write(&path, pai_msgs::consent::bytes(SEEN_ACTIVITY, 5, BY_VOICE)).unwrap();
         assert_eq!(
             run_by_default(&path, STOP, false, 11, || None)["note"],
             STOPPED
@@ -1897,7 +1897,7 @@ mod tests {
         run_at(&path, STOP, false, 0, || None);
         assert!(!path.exists() && face.exists());
         // A no that can't be written says not done (the held write's
-        // temporary, `lamp_msgs::consent::keep_with_group`, blocked).
+        // temporary, `pai_msgs::consent::keep_with_group`, blocked).
         std::fs::create_dir(path.with_extension("change-next")).unwrap();
         assert_eq!(
             run_by_default(&path, STOP, false, 12, || None),
@@ -1913,7 +1913,7 @@ mod tests {
     /// off says it is looking again, never that it was already.
     #[test]
     fn with_the_switch_on_the_answer_counts_face_reads_too() {
-        use lamp_msgs::consent::{
+        use pai_msgs::consent::{
             BY_APP, BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, no_bytes,
         };
         let folder = folder("faces-default");
@@ -1951,7 +1951,7 @@ mod tests {
     /// kept no to a yes too.
     #[test]
     fn with_the_switch_on_start_looking_again_is_anyones_spoken_yes() {
-        use lamp_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, no_bytes};
+        use pai_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, no_bytes};
         let folder = folder("look-default");
         let path = file_in(&folder);
         let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
@@ -1976,7 +1976,7 @@ mod tests {
         );
         assert_eq!(
             sans_rev(&path),
-            lamp_msgs::consent::bytes(SEEN_ACTIVITY, 8, BY_VOICE)
+            pai_msgs::consent::bytes(SEEN_ACTIVITY, 8, BY_VOICE)
         );
         assert!(allowed(&face, FACE_EXPRESSIONS, false));
         // Off: with no offer just before, a spoken start keeps a yes over
@@ -1990,7 +1990,7 @@ mod tests {
             run_at(&path, LOOK, true, 9, || None),
             json!({"ok": true, "note": LOOKING})
         );
-        assert!(lamp_msgs::consent::read(&path, SEEN_ACTIVITY).yes);
+        assert!(pai_msgs::consent::read(&path, SEEN_ACTIVITY).yes);
         let _ = std::fs::remove_dir_all(folder);
     }
 
@@ -2113,7 +2113,7 @@ mod tests {
     /// is watched.
     #[test]
     fn a_claimed_stop_with_no_call_runs_the_stop() {
-        use lamp_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed};
+        use pai_msgs::consent::{FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed};
         let folder = folder("claimed-stop");
         let path = file_in(&folder);
         let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
@@ -2203,7 +2203,7 @@ mod tests {
     /// whatever its reply says.
     #[test]
     fn a_claim_in_a_turn_nobody_spoke_runs_nothing() {
-        use lamp_msgs::consent::{SEEN_ACTIVITY, allowed};
+        use pai_msgs::consent::{SEEN_ACTIVITY, allowed};
         let folder = folder("claimed-unheard");
         let path = file_in(&folder);
         let mut watch = ClaimWatch::default();
@@ -2217,7 +2217,7 @@ mod tests {
     /// before its "?" arrives.
     #[test]
     fn live_pieces_are_judged_once_their_sentence_ended() {
-        use lamp_msgs::consent::{SEEN_ACTIVITY, allowed};
+        use pai_msgs::consent::{SEEN_ACTIVITY, allowed};
         let folder = folder("claimed-live");
         let path = file_in(&folder);
         let heard = Some("Lamp, my eyes hurt, should you keep looking?");
@@ -2234,7 +2234,7 @@ mod tests {
     /// the stop.
     #[test]
     fn live_pieces_split_inside_a_word_are_joined_as_given() {
-        use lamp_msgs::consent::{SEEN_ACTIVITY, allowed};
+        use pai_msgs::consent::{SEEN_ACTIVITY, allowed};
         let folder = folder("claimed-live-split");
         let path = file_in(&folder);
         let heard = Some("Now stop watching the");
@@ -2250,7 +2250,7 @@ mod tests {
     /// "." still runs the stop, and a question left open still runs none.
     #[test]
     fn a_last_sentence_with_no_stop_is_judged_at_the_end() {
-        use lamp_msgs::consent::{SEEN_ACTIVITY, allowed};
+        use pai_msgs::consent::{SEEN_ACTIVITY, allowed};
         let folder = folder("claimed-end");
         let path = file_in(&folder);
         let heard = Some("Now stop watching the");
@@ -2274,7 +2274,7 @@ mod tests {
     /// refused, and anyone's stop still keeps a no, as before.
     #[test]
     fn with_the_switch_on_a_guests_look_when_on_already_is_on_already() {
-        use lamp_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, no_bytes};
+        use pai_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, no_bytes};
         let folder = folder("look-guest-on");
         let path = file_in(&folder);
         let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
@@ -2317,7 +2317,7 @@ mod tests {
     /// default, a kept no off, faces alone said apart, a kept yes on.
     #[test]
     fn the_state_note_names_the_state_read_and_what_to_call() {
-        use lamp_msgs::consent::{
+        use pai_msgs::consent::{
             BY_APP, BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, bytes, no_bytes,
         };
         for heard in [
@@ -2371,7 +2371,7 @@ mod tests {
     /// naming it after the input closed are late.
     #[test]
     fn live_tells_a_line_naming_the_looking_the_state_once_while_its_input_is_open() {
-        use lamp_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, no_bytes};
+        use pai_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, no_bytes};
         let folder = folder("live-state");
         let path = file_in(&folder);
         let face = crate::onboarding::face_expressions_beside(&folder.join("room-sounds.json"));
@@ -2518,7 +2518,7 @@ mod tests {
     /// done mark, it removes whatever is there, as before.
     #[test]
     fn with_the_switch_on_a_forget_keeps_a_no() {
-        use lamp_msgs::consent::{BY_APP, SEEN_ACTIVITY, allowed, bytes, no_bytes};
+        use pai_msgs::consent::{BY_APP, SEEN_ACTIVITY, allowed, bytes, no_bytes};
         let folder = folder("forget-default");
         let path = file_in(&folder);
         for text in [no_bytes(SEEN_ACTIVITY, 5, BY_APP), b"not json".to_vec()] {
@@ -2533,7 +2533,7 @@ mod tests {
         forgotten_or(&path, true);
         assert!(!path.exists() && allowed(&path, SEEN_ACTIVITY, true));
         // Off with no done mark: a no is removed, as any file was.
-        std::fs::remove_file(folder.join(lamp_msgs::consent::OLD_NOS_DONE)).unwrap();
+        std::fs::remove_file(folder.join(pai_msgs::consent::OLD_NOS_DONE)).unwrap();
         for text in [no_bytes(SEEN_ACTIVITY, 5, BY_APP), b"not json".to_vec()] {
             std::fs::write(&path, &text).unwrap();
             assert!(forget_takes(&path, SEEN_ACTIVITY, false));
@@ -2550,11 +2550,11 @@ mod tests {
     /// as before.
     #[test]
     fn with_the_switch_off_and_the_done_mark_a_forget_keeps_a_no() {
-        use lamp_msgs::consent::{BY_APP, OLD_NOS_DONE, SEEN_ACTIVITY, allowed, bytes, no_bytes};
+        use pai_msgs::consent::{BY_APP, OLD_NOS_DONE, SEEN_ACTIVITY, allowed, bytes, no_bytes};
         let folder = folder("forget-done-mark");
         let path = file_in(&folder);
         // `folder` writes the done mark.
-        assert!(lamp_msgs::consent::old_nos_done(&folder));
+        assert!(pai_msgs::consent::old_nos_done(&folder));
         let no = no_bytes(SEEN_ACTIVITY, 5, BY_APP);
         std::fs::write(&path, &no).unwrap();
         assert!(!forget_takes(&path, SEEN_ACTIVITY, false));
@@ -2580,16 +2580,16 @@ mod tests {
     #[test]
     fn a_stop_waits_for_the_helpers_lock() {
         let folder = folder("lock");
-        std::fs::remove_file(folder.join(lamp_msgs::consent::OLD_NOS_DONE)).unwrap();
+        std::fs::remove_file(folder.join(pai_msgs::consent::OLD_NOS_DONE)).unwrap();
         let path = file_in(&folder);
         forgotten(&path);
         let left: Vec<_> = std::fs::read_dir(&folder)
             .unwrap()
             .map(|entry| entry.unwrap().file_name())
             .collect();
-        assert_eq!(left, [lamp_msgs::consent::STATE_FILE]);
-        let mark = lamp_msgs::consent::mark_in(&folder);
-        let helper = lamp_msgs::consent::lock_mark(&folder).unwrap();
+        assert_eq!(left, [pai_msgs::consent::STATE_FILE]);
+        let mark = pai_msgs::consent::mark_in(&folder);
+        let helper = pai_msgs::consent::lock_mark(&folder).unwrap();
         std::thread::scope(|scope| {
             let stop = scope.spawn(|| run_at(&path, STOP, false, 9, || None));
             std::thread::sleep(std::time::Duration::from_millis(200));
@@ -2598,10 +2598,10 @@ mod tests {
             helper.raise(10).unwrap();
             std::fs::write(
                 &path,
-                lamp_msgs::consent::bytes(
-                    lamp_msgs::consent::SEEN_ACTIVITY,
+                pai_msgs::consent::bytes(
+                    pai_msgs::consent::SEEN_ACTIVITY,
                     5,
-                    lamp_msgs::consent::BY_APP,
+                    pai_msgs::consent::BY_APP,
                 ),
             )
             .unwrap();
@@ -2609,7 +2609,7 @@ mod tests {
             assert_eq!(stop.join().unwrap(), json!({"ok": true, "note": STOPPED}));
         });
         assert!(!path.exists());
-        assert!(lamp_msgs::consent::read_mark(&mark).unwrap() > 10);
+        assert!(pai_msgs::consent::read_mark(&mark).unwrap() > 10);
         let _ = std::fs::remove_dir_all(folder);
     }
 
@@ -2619,13 +2619,13 @@ mod tests {
     #[test]
     fn a_stop_removes_the_yes_when_its_revision_cannot_be_kept() {
         let folder = folder("blocked-rev");
-        std::fs::remove_file(folder.join(lamp_msgs::consent::OLD_NOS_DONE)).unwrap();
+        std::fs::remove_file(folder.join(pai_msgs::consent::OLD_NOS_DONE)).unwrap();
         let path = file_in(&folder);
-        lamp_msgs::consent::keep_yes_holding(
+        pai_msgs::consent::keep_yes_holding(
             &path,
-            lamp_msgs::consent::SEEN_ACTIVITY,
+            pai_msgs::consent::SEEN_ACTIVITY,
             5,
-            lamp_msgs::consent::BY_VOICE,
+            pai_msgs::consent::BY_VOICE,
             None,
         )
         .unwrap();
@@ -2636,13 +2636,13 @@ mod tests {
         );
         assert!(!path.exists());
         std::fs::remove_dir(folder.join("app-revs.change-next")).unwrap();
-        let state = std::fs::read(folder.join(lamp_msgs::consent::STATE_FILE)).unwrap();
+        let state = std::fs::read(folder.join(pai_msgs::consent::STATE_FILE)).unwrap();
         assert_eq!(
             run_at(&path, STOP, false, 0, || None),
             json!({"ok": true, "note": NOT_LOOKING})
         );
         assert_ne!(
-            std::fs::read(folder.join(lamp_msgs::consent::STATE_FILE)).unwrap(),
+            std::fs::read(folder.join(pai_msgs::consent::STATE_FILE)).unwrap(),
             state,
             "a stop with no yes renews the revision"
         );
@@ -2651,9 +2651,9 @@ mod tests {
 
     /// The revision an app `consent.get` hands out for seen activity now.
     fn app_rev(folder: &Path) -> String {
-        lamp_msgs::consent::hold(folder)
+        pai_msgs::consent::hold(folder)
             .unwrap()
-            .rev(lamp_msgs::consent::SEEN_ACTIVITY)
+            .rev(pai_msgs::consent::SEEN_ACTIVITY)
             .unwrap()
     }
 
@@ -2664,7 +2664,7 @@ mod tests {
     #[test]
     fn a_stop_while_already_off_makes_an_older_app_yes_stale() {
         let folder = folder("stop-off-stale");
-        std::fs::remove_file(folder.join(lamp_msgs::consent::OLD_NOS_DONE)).unwrap();
+        std::fs::remove_file(folder.join(pai_msgs::consent::OLD_NOS_DONE)).unwrap();
         let path = file_in(&folder);
         let old = app_rev(&folder);
         assert_eq!(
@@ -2683,16 +2683,16 @@ mod tests {
     #[test]
     fn a_stop_on_a_fresh_lamp_makes_an_older_app_yes_stale() {
         let folder = folder("stop-fresh-stale");
-        std::fs::remove_file(folder.join(lamp_msgs::consent::OLD_NOS_DONE)).unwrap();
+        std::fs::remove_file(folder.join(pai_msgs::consent::OLD_NOS_DONE)).unwrap();
         let path = file_in(&folder);
-        let key = lamp_msgs::consent::SEEN_ACTIVITY;
-        assert!(!folder.join(lamp_msgs::consent::STATE_FILE).exists());
-        let old = lamp_msgs::consent::rev(&folder, key, &lamp_msgs::consent::Revs::read(&folder));
+        let key = pai_msgs::consent::SEEN_ACTIVITY;
+        assert!(!folder.join(pai_msgs::consent::STATE_FILE).exists());
+        let old = pai_msgs::consent::rev(&folder, key, &pai_msgs::consent::Revs::read(&folder));
         assert_eq!(
             run_at(&path, STOP, false, 0, || None),
             json!({"ok": true, "note": NOT_LOOKING})
         );
-        assert!(folder.join(lamp_msgs::consent::STATE_FILE).exists());
+        assert!(folder.join(pai_msgs::consent::STATE_FILE).exists());
         assert_ne!(app_rev(&folder), old, "the app's old revision is stale");
         let _ = std::fs::remove_dir_all(folder);
     }
@@ -2702,7 +2702,7 @@ mod tests {
     #[test]
     fn a_forget_while_already_off_makes_an_older_app_yes_stale() {
         let folder = folder("forget-off-stale");
-        std::fs::remove_file(folder.join(lamp_msgs::consent::OLD_NOS_DONE)).unwrap();
+        std::fs::remove_file(folder.join(pai_msgs::consent::OLD_NOS_DONE)).unwrap();
         let path = file_in(&folder);
         let old = app_rev(&folder);
         forgotten_or(&path, false);
@@ -2721,7 +2721,7 @@ mod tests {
     /// nothing is written.
     #[test]
     fn a_heard_start_with_no_owner_and_no_mouth_turns_it_on() {
-        use lamp_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, no_bytes};
+        use pai_msgs::consent::{BY_VOICE, FACE_EXPRESSIONS, SEEN_ACTIVITY, allowed, no_bytes};
         // Switched on, after a stop: anyone's spoken start turns both on.
         let switched = folder("anyone-default");
         let path = file_in(&switched);
@@ -2760,7 +2760,7 @@ mod tests {
             run_in(&path, false, &call(LOOK), (88_052, true), false),
             json!({"ok": true, "note": LOOKING})
         );
-        assert!(lamp_msgs::consent::read(&path, SEEN_ACTIVITY).yes);
+        assert!(pai_msgs::consent::read(&path, SEEN_ACTIVITY).yes);
         let _ = std::fs::remove_dir_all(opt_in);
     }
 }

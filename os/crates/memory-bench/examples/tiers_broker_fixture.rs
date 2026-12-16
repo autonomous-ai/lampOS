@@ -1,5 +1,5 @@
 //! Synthetic broker/cap integration fixture. No live calls or scores.
-use lamp_memory_bench::{
+use pai_memory_bench::{
     Result,
     model::{Call, Client, Prices, Provider, Purpose, Reply, Usage},
     model_worker::Worker,
@@ -38,7 +38,7 @@ impl Provider for Fixture {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() != 3 {
-        return Err(lamp_memory_bench::invalid(
+        return Err(pai_memory_bench::invalid(
             "usage: tiers_broker_fixture ABSOLUTE_ADAPTER NEW_ABSOLUTE_STATE_DIRECTORY",
         ));
     }

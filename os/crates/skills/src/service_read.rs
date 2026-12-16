@@ -8,9 +8,9 @@
 //!   skill's only step, with a trigger and no tool, and `[permissions]
 //!   services = { <code> = "read" }` and `speak = true`. Any service in
 //!   `lamp-services`' catalogue with a fixed read, and none that only sends
-//!   (`lamp_services::spoken::not_readable`); any of its fixed reads, never
+//!   (`pai_services::spoken::not_readable`); any of its fixed reads, never
 //!   a whole text or a free-form read (a query, a path, an MCP call;
-//!   `lamp_services::spoken::skill_read_refused`). A calendar's
+//!   `pai_services::spoken::skill_read_refused`). A calendar's
 //!   events take `day = "today" | "tomorrow"`. Reads only: no skill writes
 //!   to a service.
 //! - **Who reads**: this program, as its own caller of `lamp-services`'
@@ -27,7 +27,7 @@
 //!   with nothing said. Judged again before each line: a face or a voice
 //!   that comes stops it after the line said, with [`STOP_LINE`] alone.
 //!   In the voice's private room (`LAMP_PRIVATE_ROOM=on`,
-//!   `lamp_voice::person::private_room`, the owner's call on 6 Nov) no
+//!   `pai_voice::person::private_room`, the owner's call on 6 Nov) no
 //!   ownership check runs: one face alone in view will do, with no owner's
 //!   name or known face. Counting faces is not an ownership check, so two
 //!   faces still hold it and a face that comes still stops it; a voice
@@ -41,7 +41,7 @@
 //!   closed ("another read under way"), under the same [`WAIT`], so a read
 //!   queued behind another still skips the day when its hour runs out.
 //! - **What is said**: one rule keyed by service
-//!   (`lamp_services::spoken::lines`): the count, then each event's time
+//!   (`pai_services::spoken::lines`): the count, then each event's time
 //!   and title, each mail's sender and subject, and for any other service
 //!   each item's title or name; never a body, a message's text, a file's
 //!   content or a comment. Security mail and one-time codes are left out by
@@ -49,12 +49,12 @@
 //! - **The journal**: counts and the gate's outcome only ([`run`]'s words),
 //!   never a title, a sender or a subject.
 //! - **Not linked**: a read
-//!   refused because its service isn't linked (`lamp_services::serve::
+//!   refused because its service isn't linked (`pai_services::serve::
 //!   NOT_LINKED`, never one that couldn't be reached) says so once, as
 //!   exact words behind the same gate, kept per skill ([`Room::link_note`])
 //!   until a read of it succeeds again. Off, a refused read says nothing.
-use lamp_msgs::{SkillTask, SkillTaskStage};
-use lamp_services::{serve::NOT_LINKED, spoken};
+use pai_msgs::{SkillTask, SkillTaskStage};
+use pai_services::{serve::NOT_LINKED, spoken};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::sync::Mutex;
@@ -277,7 +277,7 @@ pub struct ReadFile {
 pub struct ReadStep {
     /// The service's code in `lamp-services`' catalogue.
     pub service: String,
-    /// What is read, as the service lists it (`lamp_services::reads::WHATS`).
+    /// What is read, as the service lists it (`pai_services::reads::WHATS`).
     pub what: String,
     /// A calendar's events: "today" or "tomorrow".
     pub day: Option<String>,
@@ -304,7 +304,7 @@ impl ReadFile {
         }
         // An order is left out whole, search words beside it too: the read
         // gives the latest, as it meant. Drive's files take no query for
-        // that, and a mail search needs one (`lamp_services::reads::plan`),
+        // that, and a mail search needs one (`pai_services::reads::plan`),
         // so it is the recent mail: the only skill read that needs a query
         // (Thirteen's P2 on #5402). Any other read takes none.
         let order_read_as_none = self
@@ -405,7 +405,7 @@ impl ReadStep {
 
     /// The lines said of `answer` (`lamp-services`' quoted result): the
     /// count first, then one for each item, by the service's rule
-    /// (`lamp_services::spoken::lines`). An item left out (a security mail
+    /// (`pai_services::spoken::lines`). An item left out (a security mail
     /// or message) is neither said nor counted.
     pub fn lines(&self, answer: &Value) -> Vec<String> {
         spoken::lines(&self.service, &self.what, self.day.as_deref(), answer)
@@ -463,7 +463,7 @@ pub struct Seen {
     pub paused: bool,
     /// In the lamp's quiet hours or the skill's own `[quiet]`.
     pub quiet: bool,
-    /// The voice's private room (`lamp_voice::person::private_room`): no
+    /// The voice's private room (`pai_voice::person::private_room`): no
     /// ownership check, so the owner's name and their known face are not
     /// asked; one face alone in view and no voice still are.
     pub private_room: bool,
@@ -571,7 +571,7 @@ pub trait Room {
     /// [`SAY_WHY_EVERY`]. The default keeps nothing.
     fn waits(&mut self, _why: &str) {}
     /// Says `text` as exact words as the answer to the conversation that
-    /// asked the run (`lamp_voice::made_run::answers_now`), with no gate of
+    /// asked the run (`pai_voice::made_run::answers_now`), with no gate of
     /// a read's: Ok once it began, or whenever it may have (its outcome
     /// lost: the say socket timed out or closed with the line queued), so it
     /// is never said twice; Err only when the voice surely never played it
@@ -667,7 +667,7 @@ pub const NOT_JUST_YOU: &str = "I'll tell you when it's just you.";
 pub enum Asker {
     /// Its owner, asked by voice now: in the private room
     /// (`LAMP_PRIVATE_ROOM`) whoever asked; outside it the owner the voice
-    /// heard (the person scope naming them, `lamp_voice::made_run`).
+    /// heard (the person scope naming them, `pai_voice::made_run`).
     Owner,
     /// Asked by voice now by anyone else: a guest, or nobody named.
     Another,
@@ -972,7 +972,7 @@ fn judge_through_blinks(room: &mut impl Room) -> Result<(), Closed> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_services::{mail::MailAsk, reads::Plan};
+    use pai_services::{mail::MailAsk, reads::Plan};
 
     fn alone() -> Seen {
         Seen {
@@ -1801,10 +1801,10 @@ mod tests {
         // As lamp-services plans them: Drive's latest files, and a mail
         // search, which needs a query, read as the recent mail (Thirteen's
         // P2 on #5402: left a search, it failed on every run).
-        let entry = lamp_services::store::Entry::default();
+        let entry = pai_services::store::Entry::default();
         let plan = |read: &str| {
             let read = step(read).unwrap();
-            lamp_services::reads::plan(&read.service, &read.args(None).unwrap(), &entry, 0)
+            pai_services::reads::plan(&read.service, &read.args(None).unwrap(), &entry, 0)
         };
         let mail = r#"service = "gmail", what = "search", query = "newest first""#;
         assert_eq!(step(mail).unwrap().what, "recent");
@@ -2349,7 +2349,7 @@ mod tests {
     /// its outcome; never a word of the answer.
     #[test]
     fn an_answer_at_its_gate_is_told_held_then_told_or_dropped() {
-        use lamp_msgs::SkillTaskStage::{Dropped, Held, Told};
+        use pai_msgs::SkillTaskStage::{Dropped, Held, Told};
         let held = held_news("mail-check", Closed::NotAlone.words());
         held.check().unwrap();
         assert_eq!(

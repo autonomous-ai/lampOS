@@ -1,4 +1,4 @@
-use lamp_apps::yes::{Op, YesKey, parse_reply, request_line};
+use pai_apps::yes::{Op, YesKey, parse_reply, request_line};
 
 fn key() -> YesKey {
     YesKey {

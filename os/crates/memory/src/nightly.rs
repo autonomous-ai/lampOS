@@ -102,7 +102,7 @@ const LABEL_BYTES: usize = 32;
 pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const JOB_MS: u64 = DAY_MS;
 /// How many days back a day's pass may still run: the voice's
-/// `lamp_voice::nightly::DAYS_BACK`, mirrored (lamp-voice never links this
+/// `pai_voice::nightly::DAYS_BACK`, mirrored (lamp-voice never links this
 /// crate) and pinned equal by `tests/nightly_days_back.rs`. A forget marks
 /// today and these days before it ([`Days::forget_mark`]).
 pub const DAYS_BACK: u32 = 3;
@@ -113,7 +113,7 @@ pub const DAYS_BACK: u32 = 3;
 /// (Heron's point on #5333). A line said later is read.
 pub const FORGET_TURN_MS: u64 = 60_000;
 /// Person-days a `nightly_pending` answer names at most: the voice's
-/// `lamp_voice::nightly::MOST_PENDING`.
+/// `pai_voice::nightly::MOST_PENDING`.
 pub const PENDING_MOST: u32 = 32;
 
 pub(crate) fn bad(message: &'static str) -> Error {
@@ -123,7 +123,7 @@ pub(crate) fn bad(message: &'static str) -> Error {
 /// Only a known person's own scope has a nightly pass: never the room, a
 /// rules scope or an unknown speaker.
 pub(crate) fn known(person: &Person) -> Result<()> {
-    if lamp_msgs::known::is_person_id(person.as_str()) {
+    if pai_msgs::known::is_person_id(person.as_str()) {
         Ok(())
     } else {
         Err(Error::new(
@@ -979,7 +979,7 @@ impl Days {
     /// match and stayed; this keeps the night from keeping it. Only a known
     /// person's own scope has a night: any other scope marks nothing.
     pub fn forget_mark(&mut self, person: &Person) -> Result<()> {
-        if !lamp_msgs::known::is_person_id(person.as_str()) {
+        if !pai_msgs::known::is_person_id(person.as_str()) {
             return Ok(());
         }
         let Some(today) = Day::at(self.now, &self.local) else {
@@ -1024,7 +1024,7 @@ impl Days {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows
             .into_iter()
-            .filter(|(person, _)| lamp_msgs::known::is_person_id(person))
+            .filter(|(person, _)| pai_msgs::known::is_person_id(person))
             .take(PENDING_MOST as usize)
             .collect())
     }

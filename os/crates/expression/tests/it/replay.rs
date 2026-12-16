@@ -1,5 +1,5 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use lamp_expression::{
+use pai_expression::{
     Catalogue, Engine, LEASE_US, TICK_US,
     replay::{self, ClockAnchor, Summary, WarningKind},
 };

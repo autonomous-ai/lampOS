@@ -74,7 +74,7 @@ pub fn files(places: &Places, data: &Value) -> Result<Value, String> {
     let name = data
         .get("name")
         .and_then(Value::as_str)
-        .filter(|name| lamp_skills::package::skill_name_ok(name))
+        .filter(|name| pai_skills::package::skill_name_ok(name))
         .ok_or_else(|| crate::skills::NOT_A_NAME.to_owned())?;
     fs::read_dir(&places.folder).map_err(|_| "the lamp's skills can't be read now".to_owned())?;
     let (folder, group) = crate::skills::located(places, name)

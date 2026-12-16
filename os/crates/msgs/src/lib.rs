@@ -22,8 +22,8 @@
 //!   new `VERSION`.
 //!
 //! ```no_run
-//! use lamp_bus::Bus;
-//! use lamp_msgs::JointState;
+//! use pai_bus::Bus;
+//! use pai_msgs::JointState;
 //!
 //! let bus = Bus::from_environment()?;
 //! let mut joints = bus.publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")?;
@@ -42,13 +42,13 @@
 //! }
 //! # Ok::<(), std::io::Error>(())
 //! ```
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fmt, io, time::Duration};
 
 // Transport metadata is shared with the bus CLI, which cannot depend back on
-// this crate. The canonical schema is defined once in lamp_bus::logging.
-pub use lamp_bus::logging::{Log, LogLevel};
+// this crate. The canonical schema is defined once in pai_bus::logging.
+pub use pai_bus::logging::{Log, LogLevel};
 
 /// The independent root-controlled kit choice, shared by runtime readers.
 pub mod kit;
@@ -2531,7 +2531,7 @@ pub struct BodyGesture {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
     /// For a move refused as it was read, its datagram's mark
-    /// (`lamp_body::moves::mark`), so its sender knows which send it was
+    /// (`pai_body::moves::mark`), so its sender knows which send it was
     /// (#8999).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<String>,

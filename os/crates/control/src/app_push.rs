@@ -9,11 +9,11 @@
 //!   pairing grants, as a pushed skill may.
 //! - **Unsigned, on this path only.** The package is read with every check a
 //!   Store package has but the signature, and it must carry none
-//!   (`lamp_skills::app_package::read_pushed_app_package_bytes`); the apps'
+//!   (`pai_skills::app_package::read_pushed_app_package_bytes`); the apps'
 //!   helper reads it the same way again, and takes that verb from
 //!   lamp-control's cgroup alone, never from lamp-cloud.
 use crate::protocol::{Error, ErrorCode, Grant};
-use lamp_skills::app_package::{REMEMBER_GRANT, read_pushed_app_package_bytes};
+use pai_skills::app_package::{REMEMBER_GRANT, read_pushed_app_package_bytes};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 

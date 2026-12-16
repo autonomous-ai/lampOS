@@ -6,11 +6,11 @@
 //!
 //! The door checks the ask here, by `apps.remember`'s gates and order
 //! ([`crate::app_remember`]): whether the server accepts app writes,
-//! the grant, the words (`lamp_msgs::app_fact::tidy`, at most 120
+//! the grant, the words (`pai_msgs::app_fact::tidy`, at most 120
 //! characters, never cut), `for_ms` (1 ms to 10 minutes), the lamp not
 //! private and the rate ([`EVERY`] an app, held across its reconnects). A
 //! checked line goes to the voice on `apps/context`
-//! ([`lamp_msgs::app_fact::AppContext`]) and is answered `{"ok":true}` once
+//! ([`pai_msgs::app_fact::AppContext`]) and is answered `{"ok":true}` once
 //! published: the line lives in the voice's RAM only, so there is no
 //! memory round trip to wait for. An empty `line` clears the app's line
 //! (no `for_ms` then); a clear is never refused for the privacy switch or
@@ -20,7 +20,7 @@
 use crate::app_remember::Gates;
 use crate::app_yes::Live;
 use crate::protocol::{Error, ErrorCode};
-use lamp_msgs::app_fact::{self, AppContext};
+use pai_msgs::app_fact::{self, AppContext};
 use serde_json::{Map, Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -151,7 +151,7 @@ pub type Sink = Arc<dyn Fn(&AppContext) -> bool + Send + Sync>;
 
 /// Starts the bus side: the sink that publishes an app's line or its clear.
 /// With the apps on and a bus; with none, an ask is answered [`UNTOLD`].
-pub fn start(bus: &lamp_bus::Bus, shared: Arc<crate::server::Shared>) {
+pub fn start(bus: &pai_bus::Bus, shared: Arc<crate::server::Shared>) {
     match bus.publisher_declared(AppContext::TOPIC, &AppContext::declaration(), "control") {
         Ok(publisher) => {
             let publisher = Mutex::new(publisher);
@@ -161,7 +161,7 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<crate::server::Shared>) {
                     .map_err(|_| "poisoned".to_owned())
                     .and_then(|mut publisher| {
                         publisher
-                            .publish_json(lamp_ipc::monotonic_us(), line)
+                            .publish_json(pai_ipc::monotonic_us(), line)
                             .map_err(|error| error.to_string())
                     });
                 match sent {

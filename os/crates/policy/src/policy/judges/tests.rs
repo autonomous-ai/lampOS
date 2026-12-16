@@ -1,6 +1,6 @@
 use super::*;
 use crate::{decide::Answer, gather::LampThen, policy::Timing};
-use lamp_msgs::Face;
+use pai_msgs::Face;
 
 fn judgement(p: f32) -> Judgement {
     Judgement {

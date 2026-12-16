@@ -26,7 +26,7 @@ name = "Desk Robot"
 Its `ROBOT.md` might read “You are a small robot sitting on a desk.
 See robot.toml for my parts.”
 
-Use `lamp_robot_file::RobotFile::read_robot(dir)` to check the pair and the
+Use `pai_robot_file::RobotFile::read_robot(dir)` to check the pair and the
 directory name against the id (lowercase ASCII letters, digits, hyphen and
 underscore, starting with a letter or digit). `read(path)` takes the path
 to a relocated TOML file and reads its sibling. `installed()` reads

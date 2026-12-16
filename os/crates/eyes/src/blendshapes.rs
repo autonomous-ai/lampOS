@@ -9,7 +9,7 @@
 //! `positive`, `negative` or `unsure` ([`judge`]) is ours, and is what the
 //! measure tests. No picture, point or score is kept or said: only the kind
 //! and the confidence, on `humans/seems` as FER+ says it.
-use lamp_msgs::{HumanSeems, SeemsKind, SeemsReader};
+use pai_msgs::{HumanSeems, SeemsKind, SeemsReader};
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path, sync::Arc};
 use tract_onnx::prelude::*;

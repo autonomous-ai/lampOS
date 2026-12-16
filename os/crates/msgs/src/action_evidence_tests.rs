@@ -1,6 +1,6 @@
 use super::*;
 use crate::{ActionCaller, ActionOutcome};
-use lamp_bus::Bus;
+use pai_bus::Bus;
 use std::{path::PathBuf, time::Duration};
 
 fn effect() -> ActionEffect {
@@ -61,7 +61,7 @@ impl Root {
         Self(PathBuf::from(format!(
             "/tmp/aev-msgs-{}-{}",
             std::process::id(),
-            lamp_bus::monotonic_us()
+            pai_bus::monotonic_us()
         )))
     }
 }

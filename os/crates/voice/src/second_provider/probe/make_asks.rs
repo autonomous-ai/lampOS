@@ -733,11 +733,11 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     // the actions part's catalog its own.
     let catalogs = private.0.join("actions");
     std::fs::DirBuilder::new().mode(0o700).create(&catalogs)?;
-    let mut executive = lamp_actions::catalog(true, true);
-    executive.extend(lamp_actions::schedule::catalog());
+    let mut executive = pai_actions::catalog(true, true);
+    executive.extend(pai_actions::schedule::catalog());
     std::fs::write(
         catalogs.join(crate::tools::CATALOG_FILE),
-        lamp_actions::catalog_file(&executive),
+        pai_actions::catalog_file(&executive),
     )?;
     // The kept rules' functions are declared only once the memory's start
     // set the switch (`crate::remember::start`): set here as it would.

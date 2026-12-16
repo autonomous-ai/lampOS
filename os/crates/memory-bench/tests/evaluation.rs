@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     evaluation,
     model::{Call, Client, Prices, Provider, Reply, Usage},
     model_worker::Worker,
@@ -73,7 +73,7 @@ struct Fake {
     reply: Reply,
 }
 impl Provider for Fake {
-    fn invoke(&mut self, call: &Call, _deadline: Instant) -> lamp_memory_bench::Result<Reply> {
+    fn invoke(&mut self, call: &Call, _deadline: Instant) -> pai_memory_bench::Result<Reply> {
         self.seen.lock().unwrap().push(call.clone());
         Ok(self.reply.clone())
     }
@@ -401,7 +401,7 @@ fn maximum_probe_names_keep_bounded_sources_and_temporal_citations() {
     }
     let first = evaluation::probe_source_id(&q.id, 0);
     let next = evaluation::probe_source_id(&q.id, 1);
-    assert!(lamp_memory_bench::protocol::valid_id(&first));
+    assert!(pai_memory_bench::protocol::valid_id(&first));
     assert_ne!(first, next);
     assert_eq!(evaluation::probe_source_id("q001", 0), "probe-q001-0");
     let mut e = source();

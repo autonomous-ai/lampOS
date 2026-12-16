@@ -155,20 +155,20 @@ fn trust_fixture() {
     owner_presence::TRUST_TEST_PEER.with(|trust| trust.set(true));
 }
 fn target_reply(request: Value, present: bool) -> Value {
-    use lamp_msgs::required_face::{Reply, Request};
+    use pai_msgs::required_face::{Reply, Request};
     let Request::InspectTarget { query, target } =
-        lamp_msgs::required_face::decode_request(&serde_json::to_vec(&request).unwrap()).unwrap()
+        pai_msgs::required_face::decode_request(&serde_json::to_vec(&request).unwrap()).unwrap()
     else {
         panic!("bound setups must never use the legacy list");
     };
     assert_eq!(
         target,
-        lamp_msgs::required_face::PersonId::new(PERSON)
+        pai_msgs::required_face::PersonId::new(PERSON)
             .unwrap()
             .target_digest()
     );
     serde_json::from_slice(
-        &lamp_msgs::required_face::encode_reply(&Reply::TargetState {
+        &pai_msgs::required_face::encode_reply(&Reply::TargetState {
             query,
             target,
             authority: completed_checkpoint().binding().authority,
@@ -277,7 +277,7 @@ fn delayed_presence_cannot_cross_progress_checkpoint_or_forget() {
                     "generation" => std::fs::write(file, br#"{"steps":{},"owner":"Example Name","walk_v2_evidence_generation":2}"#).unwrap(),
                     "checkpoint" => {
                         std::fs::create_dir_all(checkpoint.parent().unwrap()).unwrap();
-                        std::fs::write(checkpoint, serde_json::to_vec(&json!({"schema":2,"erased":lamp_turn_owner::BootId::new([9;16]).unwrap()})).unwrap()).unwrap();
+                        std::fs::write(checkpoint, serde_json::to_vec(&json!({"schema":2,"erased":pai_turn_owner::BootId::new([9;16]).unwrap()})).unwrap()).unwrap();
                     }
                     "forget" => owner_forgotten(),
                     _ => unreachable!(),
@@ -376,7 +376,7 @@ fn slow_presence_keeps_cache_reads_off_io_and_times_out() {
 
 mod generated_checkpoint {
     use crate::onboarding::required_face::*;
-    use lamp_turn_owner::BootId;
+    use pai_turn_owner::BootId;
     use sha2::{Digest, Sha256};
     fn digest(bytes: &[u8]) -> [u8; 32] {
         Sha256::digest(bytes).into()
@@ -553,7 +553,7 @@ fn owner_snapshot_keeps_ids_across_alias_change_for_all_readers() {
             );
             let t = Instant::now();
             let arrived = crate::attachments::Arrived {
-                attach: lamp_msgs::AttachRef {
+                attach: pai_msgs::AttachRef {
                     path: "/unused".into(),
                     id: "0123456789abcdef".into(),
                     kind: "photo".into(),
@@ -612,7 +612,7 @@ fn actual_app_forget_clears_presence_without_legacy_erasure_or_resurrection() {
     isolated(
         "actual_app_forget_clears_presence_without_legacy_erasure_or_resurrection",
         || {
-            use lamp_eyes::required_face::runtime::{Dispatch, Runtime};
+            use pai_eyes::required_face::runtime::{Dispatch, Runtime};
             use std::os::unix::fs::PermissionsExt;
             let f = Fixture::new();
             std::fs::set_permissions(&f.root, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -631,21 +631,21 @@ fn actual_app_forget_clears_presence_without_legacy_erasure_or_resurrection() {
             let mut eyes = Runtime::start(people, std::sync::Arc::new(|| None)).unwrap();
             let until = Instant::now() + Duration::from_secs(5);
             while eyes.person_for_forget(PERSON).is_none() {
-                eyes.poll(lamp_ipc::monotonic_us());
+                eyes.poll(pai_ipc::monotonic_us());
                 assert!(Instant::now() < until);
                 std::thread::park_timeout(Duration::from_millis(1));
             }
             f.refresh(eyes.people_json());
             assert_eq!(owner_now().as_deref(), Some("Example Name"));
             let (Dispatch::Pending(id), metadata) =
-                eyes.forget_named(PERSON, lamp_ipc::monotonic_us()).unwrap()
+                eyes.forget_named(PERSON, pai_ipc::monotonic_us()).unwrap()
             else {
                 panic!("real erase must queue");
             };
             let until = Instant::now() + Duration::from_secs(5);
             loop {
                 if let Some((_, reply)) = eyes
-                    .poll(lamp_ipc::monotonic_us())
+                    .poll(pai_ipc::monotonic_us())
                     .into_iter()
                     .find(|(done, _)| *done == id)
                 {
@@ -664,7 +664,7 @@ fn actual_app_forget_clears_presence_without_legacy_erasure_or_resurrection() {
             // any later legacy name, including a re-enrollment with the same alias.
             f.put_checkpoint(
                 &serde_json::to_vec(
-                    &json!({"schema":2,"erased":lamp_turn_owner::BootId::new([9;16]).unwrap()}),
+                    &json!({"schema":2,"erased":pai_turn_owner::BootId::new([9;16]).unwrap()}),
                 )
                 .unwrap(),
             );
@@ -698,7 +698,7 @@ fn bound_presence_rejects_mismatched_and_older_replies() {
                     let state = &mut reply["required_face_v1"];
                     match case {
                         "query" => {
-                            state["query"] = json!(lamp_turn_owner::BootId::new([99; 16]).unwrap())
+                            state["query"] = json!(pai_turn_owner::BootId::new([99; 16]).unwrap())
                         }
                         "target" => state["target"] = json!(([99_u8; 32])),
                         "revision" => state["revision"] = json!(6),
@@ -821,7 +821,7 @@ fn anonymous_attachment_allowed() -> bool {
     let t = Instant::now();
     let state = owner_state();
     let arrived = crate::attachments::Arrived {
-        attach: lamp_msgs::AttachRef {
+        attach: pai_msgs::AttachRef {
             path: "/unused".into(),
             id: "0123456789abcdef".into(),
             kind: "photo".into(),
@@ -861,7 +861,7 @@ fn only_confirmed_no_face_allows_anonymous_attachment_fallback() {
                 b"legacy checkpoint".to_vec(),
                 completed_checkpoint().encode().unwrap(),
                 serde_json::to_vec(
-                    &json!({"schema":2,"erased":lamp_turn_owner::BootId::new([9;16]).unwrap(),
+                    &json!({"schema":2,"erased":pai_turn_owner::BootId::new([9;16]).unwrap(),
                     "pending":{"before":([1_u8;32]),"after":([2_u8;32])}}),
                 )
                 .unwrap(),
@@ -877,7 +877,7 @@ fn only_confirmed_no_face_allows_anonymous_attachment_fallback() {
             }
             f.put_checkpoint(
                 &serde_json::to_vec(
-                    &json!({"schema":2,"erased":lamp_turn_owner::BootId::new([9;16]).unwrap()}),
+                    &json!({"schema":2,"erased":pai_turn_owner::BootId::new([9;16]).unwrap()}),
                 )
                 .unwrap(),
             );

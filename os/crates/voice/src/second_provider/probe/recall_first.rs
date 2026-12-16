@@ -145,7 +145,7 @@ pub fn spoken(character: &str, arm: Arm) -> String {
 
 /// The functions as `arm` declares them: `before` with recall's description
 /// as it was.
-pub fn declared(mut tools: Vec<lamp_gemini::Tool>, arm: Arm) -> Vec<lamp_gemini::Tool> {
+pub fn declared(mut tools: Vec<pai_gemini::Tool>, arm: Arm) -> Vec<pai_gemini::Tool> {
     if arm == Arm::Before {
         for tool in tools.iter_mut().filter(|tool| tool.name == RECALL) {
             tool.description = tool
@@ -300,7 +300,7 @@ mod tests {
         assert!(before.contains(super::super::super::worker::MEMORY_CALLS_NOTE));
         assert!(now.contains(DAYS_NOTE) && now.contains("green tea"));
         let tools = super::super::cache::functions();
-        let recall = |tools: &[lamp_gemini::Tool]| {
+        let recall = |tools: &[pai_gemini::Tool]| {
             tools
                 .iter()
                 .find(|tool| tool.name == RECALL)
@@ -314,7 +314,7 @@ mod tests {
         assert_eq!(recall(&declared(tools.clone(), Arm::Now)), recall(&tools));
         assert!(recall(&tools).contains(RECALL_OWN_PREFERENCE));
         // The others are as they are.
-        let others = |tools: Vec<lamp_gemini::Tool>| {
+        let others = |tools: Vec<pai_gemini::Tool>| {
             tools
                 .into_iter()
                 .filter(|tool| tool.name != RECALL)

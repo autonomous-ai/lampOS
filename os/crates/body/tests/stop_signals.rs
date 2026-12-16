@@ -27,7 +27,7 @@ fn main() {
         return;
     }
     if std::env::var_os(CHILD).is_some() {
-        let unplug = lamp_body::unplug::Adapter::held(|_| false).unwrap();
+        let unplug = pai_body::unplug::Adapter::held(|_| false).unwrap();
         assert!(unplug.is_some(), "the unplug adapter did not start");
         let mut mask = SigSet::empty();
         mask.add(Signal::SIGINT);
@@ -47,8 +47,8 @@ fn main() {
     let _ = std::fs::remove_dir_all(&root);
     let mut child = Command::new(std::env::current_exe().unwrap())
         .env(CHILD, "1")
-        .env(lamp_body::unplug::ENVIRONMENT, "on")
-        .env(lamp_bus::ROOT_VARIABLE, &root)
+        .env(pai_body::unplug::ENVIRONMENT, "on")
+        .env(pai_bus::ROOT_VARIABLE, &root)
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();

@@ -83,7 +83,7 @@ fn went_answered(
 }
 
 /// The requested-audio contexts the calls were run with.
-type AudioContexts = Arc<Mutex<Vec<(String, lamp_msgs::RequestedAudioContext)>>>;
+type AudioContexts = Arc<Mutex<Vec<(String, pai_msgs::RequestedAudioContext)>>>;
 
 /// [`went_answered`], and with `audio_contexts`, the worker's requested-audio
 /// runner on, as on a lamp: each call runs through it, its context
@@ -125,7 +125,7 @@ fn went_in(
         engine = engine.handing_named_agents_the_line();
     }
     if let Some(contexts) = audio_contexts {
-        let boot = lamp_turn_owner::BootId::new([72; 16]).unwrap();
+        let boot = pai_turn_owner::BootId::new([72; 16]).unwrap();
         let scoped_seen = calls.clone();
         let scoped_answer = audio_answer.clone();
         let scoped: ScopedToolRunner = Arc::new(move |_, heard, name, args, _| {

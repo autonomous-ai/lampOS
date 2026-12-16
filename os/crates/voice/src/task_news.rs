@@ -29,8 +29,8 @@
 //! Tasks marked `no_news` stay available to explicit task reads and their
 //! delivery bridge, but never become unsolicited news here, including progress.
 use crate::skill_words::{NewsWords, fill};
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::{AgentState, Decision, Sign, TaskStatus};
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{AgentState, Decision, Sign, TaskStatus};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -83,7 +83,7 @@ pub const TOGETHER_MOST: usize = 3;
 const TOGETHER_TASK_CHARS: usize = 60;
 /// Told together, each answer keeps at least this many characters, or
 /// fewer tasks are told together: less is no gist. One note holds
-/// `lamp_gemini::wire::MAX_NOTE_BYTES`.
+/// `pai_gemini::wire::MAX_NOTE_BYTES`.
 const TOGETHER_ANSWER_LEAST: usize = 120;
 /// Nothing said by or to the lamp for this long before news is told.
 pub const QUIET_US: u64 = 15_000_000;
@@ -146,7 +146,7 @@ pub const AFTER_LAMP_US: u64 = 3_000_000;
 /// after a reply (`duplex-listening.md`). The duplex mask's wait before it
 /// hears anyone in the clear (`Hearing::clear_after_blocks`, 10 ms each).
 pub const LAMP_TAIL_US: u64 =
-    lamp_audio::duplex::Hearing::EVALUATED.clear_after_blocks as u64 * 10_000;
+    pai_audio::duplex::Hearing::EVALUATED.clear_after_blocks as u64 * 10_000;
 
 thread_local! {
     /// The news whose telling began ([`begun`]), for the coordinator to
@@ -1992,14 +1992,14 @@ fn failed_hand_over(item: &Value, now: &BootClock) -> Option<bool> {
 }
 
 /// lamp-tasks' code for a task past its life before it was sent
-/// (`lamp_tasks::engine`'s `tick`).
+/// (`pai_tasks::engine`'s `tick`).
 const EXPIRED: &str = "expired";
 
 /// lamp-tasks' code for work a restart of it ended (`Engine::open`): a
 /// queued task is `invalidated`, one being sent `uncertain`.
 const RESTART: &str = "restart";
 
-/// lamp-tasks' queued life (`lamp_tasks::engine::QUEUED_MS`, never linked
+/// lamp-tasks' queued life (`pai_tasks::engine::QUEUED_MS`, never linked
 /// here; a test keeps the two the same).
 const QUEUED_MS: u64 = 30 * 60_000;
 
@@ -2095,15 +2095,15 @@ fn note_joined(words: &NewsWords, task: &Value, session: &Value) -> Option<Strin
 }
 
 /// lamp-tasks' code for a task refused at once because its agent is not the
-/// lamp's default now (`lamp_tasks::direct::NOT_DEFAULT`; lamp-tasks is
+/// lamp's default now (`pai_tasks::direct::NOT_DEFAULT`; lamp-tasks is
 /// only a dev-dependency here, so a test holds the two the same).
 const NOT_DEFAULT_CODE: &str = "agent_not_lamp_default";
 /// lamp-tasks' last words for a task its agent switch ended
-/// (`lamp_tasks::direct::SWITCHED`, held the same by a test).
+/// (`pai_tasks::direct::SWITCHED`, held the same by a test).
 const SWITCHED_WORDS: &str =
     "This task ended because the lamp switched to another agent. Please ask again.";
 /// lamp-tasks' last words for a task whose stop it could not resolve in
-/// time, ended `failed` with its end unknown (`lamp_tasks::direct::LOST_TRACK`,
+/// time, ended `failed` with its end unknown (`pai_tasks::direct::LOST_TRACK`,
 /// the exact text: lamp-tasks gives no code for it).
 const LOST_TRACK_WORDS: &str = "I lost track of this task after you asked me to stop it, so it may still be running. Please check on it.";
 
@@ -2494,7 +2494,7 @@ fn finished(task: &Value, data: &Value, age_ms: u64) -> Option<Finished> {
 
 /// The note for finished tasks told together: what each was and the
 /// beginning of its answer, the answers cut alike to one written turn
-/// (`lamp_gemini::wire::MAX_NOTE_BYTES`). None if each would keep less than
+/// (`pai_gemini::wire::MAX_NOTE_BYTES`). None if each would keep less than
 /// [`TOGETHER_ANSWER_LEAST`] of an answer that is longer.
 fn note_together(words: &NewsWords, parts: &[&Finished]) -> Option<String> {
     let first = parts.first()?.who;
@@ -2554,7 +2554,7 @@ fn note_together(words: &NewsWords, parts: &[&Finished]) -> Option<String> {
     let mut answer_most = longest;
     loop {
         let text = say(answer_most);
-        let over = text.len().saturating_sub(lamp_gemini::wire::MAX_NOTE_BYTES);
+        let over = text.len().saturating_sub(pai_gemini::wire::MAX_NOTE_BYTES);
         if over == 0 {
             return Some(text);
         }
@@ -2846,7 +2846,7 @@ fn beats_due(
 /// within this (#8977 review): lamp-tasks quiet, the task it last showed
 /// at work may have settled since. It publishes after each read, every
 /// 30 s in a machine's first ten minutes of a task, then every two
-/// minutes (`lamp_tasks::engine::WATCH_LATER_MS`, 120 s; checked above it
+/// minutes (`pai_tasks::engine::WATCH_LATER_MS`, 120 s; checked above it
 /// in `no_beat_once_the_task_settles_or_its_news_waits_or_its_slot_passed`):
 /// above its slowest read, with room for the read itself, so a status on
 /// time is never stale.
@@ -3241,7 +3241,7 @@ impl ProgressReader {
 const GOES_ON: &str = " …(it goes on)";
 
 /// The note `say` makes, cut to what one written turn may hold
-/// (`lamp_gemini::wire::MAX_NOTE_BYTES`). The transport refuses a longer
+/// (`pai_gemini::wire::MAX_NOTE_BYTES`). The transport refuses a longer
 /// one as `InvalidConfiguration`, and the provider worker ends on that
 /// refusal: on lamp-4ace on 2026-10-15 the voice ended so 4 ms after
 /// committing news, three times in three.
@@ -3270,7 +3270,7 @@ fn fitted(
         );
         // A character is at least one byte: leaving out this many is enough
         // for what is over, or more than enough.
-        let over = text.len().saturating_sub(lamp_gemini::wire::MAX_NOTE_BYTES);
+        let over = text.len().saturating_sub(pai_gemini::wire::MAX_NOTE_BYTES);
         if over == 0 {
             return Some(text);
         }
@@ -3451,7 +3451,7 @@ mod tests {
             let mut answer_most = longest;
             loop {
                 let text = say(answer_most);
-                let over = text.len().saturating_sub(lamp_gemini::wire::MAX_NOTE_BYTES);
+                let over = text.len().saturating_sub(pai_gemini::wire::MAX_NOTE_BYTES);
                 if over == 0 {
                     return Some(text);
                 }
@@ -3867,7 +3867,7 @@ mod tests {
         let long = json!({"state":"idle","answer":"word ".repeat(400)});
         let long = super::note(&own(), &task("claude", json!([])), &long, 0).unwrap();
         assert!(
-            long.contains("(it goes on)") && long.len() <= lamp_gemini::wire::MAX_NOTE_BYTES,
+            long.contains("(it goes on)") && long.len() <= pai_gemini::wire::MAX_NOTE_BYTES,
             "{}",
             long.len()
         );
@@ -3884,10 +3884,10 @@ mod tests {
         let english = "Here is what I found and changed, file by file. ".repeat(40);
         let vietnamese = "Đây là những gì tôi đã tìm thấy và sửa, từng tệp một. ".repeat(40);
         // What the transport does with a note one byte over.
-        let over = "x".repeat(lamp_gemini::wire::MAX_NOTE_BYTES + 1);
+        let over = "x".repeat(pai_gemini::wire::MAX_NOTE_BYTES + 1);
         assert!(matches!(
-            lamp_gemini::wire::encode_written_turn(&over, None),
-            Err(lamp_gemini::Error::InvalidConfiguration)
+            pai_gemini::wire::encode_written_turn(&over, None),
+            Err(pai_gemini::Error::InvalidConfiguration)
         ));
         let asks = [
             "Suggest three names for a desk lamp".to_owned(),
@@ -3901,11 +3901,11 @@ mod tests {
                         let data = json!({"state": state, "answer": answer});
                         let told = note(&own(), &task, &data, age_ms).unwrap();
                         assert!(
-                            told.len() <= lamp_gemini::wire::MAX_NOTE_BYTES,
+                            told.len() <= pai_gemini::wire::MAX_NOTE_BYTES,
                             "{state}: {} bytes",
                             told.len()
                         );
-                        lamp_gemini::wire::encode_written_turn(&told, None).unwrap();
+                        pai_gemini::wire::encode_written_turn(&told, None).unwrap();
                         assert!(told.contains("(it goes on)"), "{told}");
                         assert!(told.ends_with(".)"), "{told}");
                     }
@@ -3926,7 +3926,7 @@ mod tests {
             0,
         )
         .unwrap();
-        lamp_gemini::wire::encode_written_turn(&told, None).unwrap();
+        pai_gemini::wire::encode_written_turn(&told, None).unwrap();
         assert!(told.contains("(it goes on)"), "{told}");
         assert!(told.contains("\"Ask Claude Code on my office computer to look at why the build is slow and tell me what it finds\""));
         // A note that fits is exactly as before.
@@ -4031,7 +4031,7 @@ mod tests {
                     age_ms,
                 )
                 .unwrap();
-                lamp_gemini::wire::encode_written_turn(&told, None).unwrap();
+                pai_gemini::wire::encode_written_turn(&told, None).unwrap();
                 // The gist first, in one line, then where the rest is.
                 assert!(
                     told.contains("then its gist in one plain line from that beginning")
@@ -4539,7 +4539,7 @@ mod tests {
                 "code":code,"confirmed":confirmed,
                 "finished":{"boot_id":"boot-a","monotonic_ms":NOW - 5_000}}})
         };
-        assert_eq!(QUEUED_MS, lamp_tasks::engine::QUEUED_MS);
+        assert_eq!(QUEUED_MS, pai_tasks::engine::QUEUED_MS);
         let yes = json!({"boot_id":"boot-a","monotonic_ms":NOW - 60_000});
         assert_eq!(
             failed_hand_over(&ended(yes.clone(), "restart"), &now()),
@@ -4759,10 +4759,10 @@ mod tests {
     /// lamp's short line, never as a hand-over that did not reach its agent.
     #[test]
     fn a_task_for_an_agent_not_the_lamps_now_is_told_so() {
-        assert_eq!(NOT_DEFAULT_CODE, lamp_tasks::direct::NOT_DEFAULT);
-        assert_eq!(SWITCHED_WORDS, lamp_tasks::direct::SWITCHED);
+        assert_eq!(NOT_DEFAULT_CODE, pai_tasks::direct::NOT_DEFAULT);
+        assert_eq!(SWITCHED_WORDS, pai_tasks::direct::SWITCHED);
         let task = task("openclaw", json!([]));
-        let code = told_code(Some(lamp_tasks::direct::NOT_DEFAULT), Some(3_600_000));
+        let code = told_code(Some(pai_tasks::direct::NOT_DEFAULT), Some(3_600_000));
         let told = note_failed(&own(), &task, false, code).unwrap();
         assert!(
             told.contains(crate::skill_words::NOT_DEFAULT_LINE)
@@ -4785,7 +4785,7 @@ mod tests {
     #[test]
     fn a_task_whose_stop_was_lost_track_of_is_told_so() {
         // The words are the tasks part's own: a change there must fail here.
-        assert_eq!(LOST_TRACK_WORDS, lamp_tasks::direct::LOST_TRACK);
+        assert_eq!(LOST_TRACK_WORDS, pai_tasks::direct::LOST_TRACK);
         let task = task("hermes", json!([]));
         let data = json!({"state":"failed","answer":LOST_TRACK_WORDS,"truncated":false});
         let told = super::note(&own(), &task, &data, 0).unwrap();
@@ -4814,7 +4814,7 @@ mod tests {
         let task = task("openclaw", json!([]));
         for state in ["stopped", "failed"] {
             let data =
-                json!({"state":state,"answer":lamp_tasks::direct::SWITCHED,"truncated":false});
+                json!({"state":state,"answer":pai_tasks::direct::SWITCHED,"truncated":false});
             let told = super::note(&own(), &task, &data, 0).unwrap();
             // The lamp's exact line, said as written: never a prompt for
             // the chat model to word (lamp, Hermes to OpenClaw: the model
@@ -5064,7 +5064,7 @@ mod tests {
     /// with the shipped words and with the longest a skill may give.
     #[test]
     fn a_failed_hand_over_note_fits_one_written_turn_whatever_the_task() {
-        let most = lamp_gemini::wire::MAX_NOTE_BYTES;
+        let most = pai_gemini::wire::MAX_NOTE_BYTES;
         let mut long = task("claude", json!([]));
         long["text"] = json!("界".repeat(250));
         let mut longest = own();
@@ -5202,7 +5202,7 @@ mod tests {
             run: RUN,
             unread: vec![],
             settled: Vec::new(),
-            tasks: vec![lamp_msgs::TaskProgress {
+            tasks: vec![pai_msgs::TaskProgress {
                 task: 3,
                 engine: "claude".into(),
                 state,
@@ -5386,11 +5386,11 @@ mod tests {
                 )
                 .unwrap();
                 assert!(
-                    told.len() <= lamp_gemini::wire::MAX_NOTE_BYTES,
+                    told.len() <= pai_gemini::wire::MAX_NOTE_BYTES,
                     "{} bytes",
                     told.len()
                 );
-                lamp_gemini::wire::encode_written_turn(&told, None).unwrap();
+                pai_gemini::wire::encode_written_turn(&told, None).unwrap();
                 assert!(
                     told.contains("(it goes on)") && told.ends_with("No question at the end.)"),
                     "{told}"
@@ -5707,7 +5707,7 @@ mod tests {
             (told.key.as_str(), told.also.clone()),
             ("s:1:1", vec!["s:2:1".to_owned(), "s:4:1".to_owned()])
         );
-        assert!(told.note.len() <= lamp_gemini::wire::MAX_NOTE_BYTES);
+        assert!(told.note.len() <= pai_gemini::wire::MAX_NOTE_BYTES);
         assert!(told.note.contains("three pieces of work"), "{}", told.note);
         for (who, id) in [("Claude Code", 1), ("Codex", 2), ("Claude Code", 4)] {
             assert!(
@@ -5761,7 +5761,7 @@ mod tests {
         assert!(news.waiting().is_some());
         let told = news.tell_together().unwrap();
         assert_eq!(told.also, vec!["s:2:1".to_owned()]);
-        assert!(told.note.len() <= lamp_gemini::wire::MAX_NOTE_BYTES);
+        assert!(told.note.len() <= pai_gemini::wire::MAX_NOTE_BYTES);
         assert!(told.note.contains("two pieces of work"), "{}", told.note);
         for id in [1, 2] {
             let kept = told
@@ -5811,7 +5811,7 @@ mod tests {
             (third.key.as_str(), third.also.clone()),
             ("s:4:1", vec!["s:5:1".to_owned()])
         );
-        assert!(third.note.len() <= lamp_gemini::wire::MAX_NOTE_BYTES);
+        assert!(third.note.len() <= pai_gemini::wire::MAX_NOTE_BYTES);
         assert!(third.note.contains("never only that"), "{}", third.note);
         assert!(news.waiting().is_none());
         // Nothing cut, nothing said of the rest.
@@ -5824,8 +5824,8 @@ mod tests {
         assert!(!whole.note.contains("never only that"), "{}", whole.note);
     }
 
-    fn settled(task: u64) -> lamp_msgs::TaskSettled {
-        lamp_msgs::TaskSettled {
+    fn settled(task: u64) -> pai_msgs::TaskSettled {
+        pai_msgs::TaskSettled {
             task,
             engine: "claude".into(),
             state: AgentState::Idle,
@@ -6980,7 +6980,7 @@ mod tests {
             run: 1,
             unread: vec![],
             settled: Vec::new(),
-            tasks: vec![lamp_msgs::TaskProgress {
+            tasks: vec![pai_msgs::TaskProgress {
                 task: 2,
                 engine: "openclaw".into(),
                 state,
@@ -7150,7 +7150,7 @@ mod tests {
         };
         assert!(stale_at(0, 0).is_empty());
         assert!(
-            STATUS_STALE.as_millis() > u128::from(lamp_tasks::engine::WATCH_LATER_MS),
+            STATUS_STALE.as_millis() > u128::from(pai_tasks::engine::WATCH_LATER_MS),
             "above lamp-tasks' slowest publish"
         );
         assert!(stale_at(151, 31).is_empty(), "b0 dropped, status stale");
@@ -7306,7 +7306,7 @@ mod tests {
         let mut working = status_of(AgentState::Working, 1, Some(0));
         let entry = working.tasks[0].clone();
         working.tasks = (2..=7)
-            .map(|task| lamp_msgs::TaskProgress {
+            .map(|task| pai_msgs::TaskProgress {
                 task,
                 ..entry.clone()
             })

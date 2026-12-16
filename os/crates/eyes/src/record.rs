@@ -240,7 +240,7 @@ impl Recorder {
         let at_us = if at_us > 0 {
             at_us
         } else {
-            lamp_ipc::monotonic_us()
+            pai_ipc::monotonic_us()
         };
         Some(Look {
             look: self.looks,

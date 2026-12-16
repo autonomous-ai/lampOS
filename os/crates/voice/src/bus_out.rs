@@ -27,8 +27,8 @@
 //! said. It stays on this machine: the bus's root is a directory in memory
 //! that only the lamp's own programs can enter.
 use crate::ring_wire::RingPhase;
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{
     LineBy, LineSource, LinkFault, Room, RoomState, SaidLine, Speech, TurnVerdict, Voice,
     VoiceDecision, VoiceLink, VoiceRemarked, VoiceState, VoiceTurn,
 };
@@ -195,16 +195,16 @@ impl DecisionOut {
 /// names and its stages' times), since any lamp part may subscribe there;
 /// its words, for a turn the lamp answered only, handed to `words`:
 /// lamp-peek's words socket, which takes them only while it is in monitor mode and only for a listener the kernel names lamp-peek
-/// (`lamp_ipc::monitor::send_words`).
+/// (`pai_ipc::monitor::send_words`).
 pub struct ExchangeOut {
     exchange: Publisher,
-    words: Box<dyn FnMut(&lamp_msgs::VoiceExchange) + Send>,
+    words: Box<dyn FnMut(&pai_msgs::VoiceExchange) + Send>,
 }
 
 impl ExchangeOut {
     pub fn on(root: &Path) -> io::Result<Self> {
         Self::with_words(root, |exchange| {
-            lamp_ipc::monitor::send_words(lamp_msgs::VoiceExchange::TOPIC, || {
+            pai_ipc::monitor::send_words(pai_msgs::VoiceExchange::TOPIC, || {
                 serde_json::to_value(exchange).ok()
             });
         })
@@ -213,13 +213,13 @@ impl ExchangeOut {
     /// Its words handed to `words` in place of lamp-peek's socket.
     pub fn with_words(
         root: &Path,
-        words: impl FnMut(&lamp_msgs::VoiceExchange) + Send + 'static,
+        words: impl FnMut(&pai_msgs::VoiceExchange) + Send + 'static,
     ) -> io::Result<Self> {
         let bus = Bus::new(root)?;
         Ok(Self {
             exchange: bus.publisher_declared(
-                lamp_msgs::VoiceExchange::TOPIC,
-                &lamp_msgs::VoiceExchange::declaration(),
+                pai_msgs::VoiceExchange::TOPIC,
+                &pai_msgs::VoiceExchange::declaration(),
                 SOURCE,
             )?,
             words: Box::new(words),
@@ -230,7 +230,7 @@ impl ExchangeOut {
     /// the turn and they were kept, then the bus's copy with none. One its
     /// own check refuses is not sent; a send that fails changes nothing
     /// for the voice.
-    pub fn tell(&mut self, exchange: lamp_msgs::VoiceExchange, answered: bool, now_us: u64) {
+    pub fn tell(&mut self, exchange: pai_msgs::VoiceExchange, answered: bool, now_us: u64) {
         if exchange.check().is_err() {
             return;
         }
@@ -249,11 +249,11 @@ impl ExchangeOut {
 /// (Seventh's read on #7288).
 fn keeping_hand_over(handed: &mut Option<VoiceDecision>, decision: VoiceDecision) -> VoiceDecision {
     match decision.kind {
-        lamp_msgs::DecisionKind::Handed => {
+        pai_msgs::DecisionKind::Handed => {
             *handed = Some(decision.clone());
             decision
         }
-        lamp_msgs::DecisionKind::Answered => {
+        pai_msgs::DecisionKind::Answered => {
             match handed.take_if(|step| step.request == decision.request) {
                 Some(step) => VoiceDecision {
                     tools: decision.tools,
@@ -304,7 +304,7 @@ pub const AUDIO_ENVIRONMENT: &str = "LAMP_BUS_AUDIO";
 const AUDIO_BLOCK_BYTES: usize = 640;
 
 /// What the microphone hears, for a part of the lamp that listens for
-/// itself (`mic1/audio` or `mic2/audio`, `lamp_msgs::Audio`): the sound as
+/// itself (`mic1/audio` or `mic2/audio`, `pai_msgs::Audio`): the sound as
 /// the voice hears it, after its echo canceller, 16 kHz, one channel,
 /// 20 ms to a message. Only what the voice was given: with the microphone
 /// closed there is nothing to publish, and nothing is.
@@ -336,12 +336,12 @@ impl MicOut {
     }
 
     pub fn on(bus: &Bus, microphone: &str) -> io::Result<Self> {
-        let topic = lamp_msgs::Audio::TOPICS
+        let topic = pai_msgs::Audio::TOPICS
             .into_iter()
             .find(|topic| topic.strip_suffix("/audio") == Some(microphone))
             .ok_or_else(|| io::Error::other("no audio topic for that microphone"))?;
         Ok(Self {
-            audio: bus.publisher_declared(topic, &lamp_msgs::Audio::declaration(), SOURCE)?,
+            audio: bus.publisher_declared(topic, &pai_msgs::Audio::declaration(), SOURCE)?,
             held: Vec::with_capacity(AUDIO_BLOCK_BYTES * 2),
             sequence: 0,
             alive_at_us: 0,
@@ -356,17 +356,17 @@ impl MicOut {
             self.held.extend_from_slice(&sample.to_le_bytes());
         }
         while self.held.len() >= AUDIO_BLOCK_BYTES {
-            let header = lamp_msgs::Audio {
+            let header = pai_msgs::Audio {
                 sample_rate: 16_000,
                 channels: 1,
-                sample_format: lamp_msgs::Audio::S16LE.into(),
+                sample_format: pai_msgs::Audio::S16LE.into(),
                 sequence: self.sequence,
             };
             self.sequence += 1;
             if let Ok(payload) = header.block(&self.held[..AUDIO_BLOCK_BYTES]) {
                 let _ = self
                     .audio
-                    .publish_bytes(now_us, lamp_msgs::Audio::ENCODING, &payload);
+                    .publish_bytes(now_us, pai_msgs::Audio::ENCODING, &payload);
             }
             self.held.drain(..AUDIO_BLOCK_BYTES);
             self.alive_at_us = now_us;
@@ -387,7 +387,7 @@ impl MicOut {
 /// for it (`name/heard`, `docs/name.md`): for the rule that decides
 /// whether an answer is played (`crate::attention`).
 pub struct NameIn {
-    heard: lamp_bus::Subscriber,
+    heard: pai_bus::Subscriber,
     looked_at_us: Option<u64>,
 }
 
@@ -398,7 +398,7 @@ const NAME_LOOK_EVERY_US: u64 = 20_000;
 
 impl NameIn {
     pub fn on(root: &Path) -> io::Result<Self> {
-        Self::on_topic(root, lamp_msgs::NameHeard::TOPIC)
+        Self::on_topic(root, pai_msgs::NameHeard::TOPIC)
     }
 
     /// The same for `topic`: `name/heard`, each hearing when it is over, or
@@ -410,10 +410,10 @@ impl NameIn {
     /// The same as subscriber `name`, for a second reader of a topic
     /// another of the voice's own already reads as `voice`.
     pub fn on_topic_as(root: &Path, topic: &str, name: &str) -> io::Result<Self> {
-        let kind = if topic == lamp_msgs::StopHeard::TOPIC {
-            lamp_msgs::StopHeard::TYPE
+        let kind = if topic == pai_msgs::StopHeard::TOPIC {
+            pai_msgs::StopHeard::TYPE
         } else {
-            lamp_msgs::NameHeard::TYPE
+            pai_msgs::NameHeard::TYPE
         };
         Ok(Self {
             heard: Bus::new(root)?.subscribe_typed(topic, name, kind)?,
@@ -424,7 +424,7 @@ impl NameIn {
     /// The subscriber, if the bus is switched on and can be used. A bus
     /// that cannot is said once and the voice goes on without.
     pub fn from_environment() -> Option<Self> {
-        Self::from_environment_on(lamp_msgs::NameHeard::TOPIC)
+        Self::from_environment_on(pai_msgs::NameHeard::TOPIC)
     }
 
     /// The same for `topic`.
@@ -437,9 +437,9 @@ impl NameIn {
         if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
-        let root = std::env::var_os(lamp_bus::ROOT_VARIABLE)
+        let root = std::env::var_os(pai_bus::ROOT_VARIABLE)
             .filter(|root| !root.is_empty())
-            .unwrap_or_else(|| lamp_bus::DEFAULT_ROOT.into());
+            .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.into());
         match Self::on_topic_as(Path::new(&root), topic, name) {
             Ok(names) => Some(names),
             Err(error) => {
@@ -473,11 +473,11 @@ impl NameIn {
             // A stop word's hearing (`stop/heard`) is the same score and
             // age as the name's.
             let heard = message
-                .parse::<lamp_msgs::NameHeard>()
+                .parse::<pai_msgs::NameHeard>()
                 .map(|heard| (heard.score, heard.ago_ms))
                 .or_else(|_| {
                     message
-                        .parse::<lamp_msgs::StopHeard>()
+                        .parse::<pai_msgs::StopHeard>()
                         .map(|heard| (heard.score, heard.ago_ms))
                 });
             if let Ok((score, ago_ms)) = heard {
@@ -495,7 +495,7 @@ impl NameIn {
 /// Controls (`controls/touch`, #711, #9641), for the rule that decides whether an answer is played
 /// (`crate::attention`): a tap asks the lamp to listen.
 pub struct TapsIn {
-    touches: lamp_bus::Subscriber,
+    touches: pai_bus::Subscriber,
     /// Where `voice/state` is read: whether the lamp was speaking.
     bus: Bus,
     looked_at_us: Option<u64>,
@@ -517,9 +517,9 @@ impl TapsIn {
         let bus = Bus::new(root)?;
         Ok(Self {
             touches: bus.subscribe_typed(
-                lamp_msgs::TouchEvent::TOPIC,
+                pai_msgs::TouchEvent::TOPIC,
                 SOURCE,
-                lamp_msgs::TouchEvent::TYPE,
+                pai_msgs::TouchEvent::TYPE,
             )?,
             bus,
             looked_at_us: None,
@@ -565,8 +565,8 @@ impl TapsIn {
         newest
     }
 
-    fn tap(&mut self, message: &lamp_bus::Message, now_us: u64) -> Option<u64> {
-        let event = message.parse::<lamp_msgs::TouchEvent>().ok()?;
+    fn tap(&mut self, message: &pai_bus::Message, now_us: u64) -> Option<u64> {
+        let event = message.parse::<pai_msgs::TouchEvent>().ok()?;
         let released = event.released_us?;
         let identity = (event.session_id.clone(), event.stamp.sequence);
         let fresh = !message.expired
@@ -597,8 +597,8 @@ impl TapsIn {
 /// go under its 2 s hold (#9641, the lead): Controls' Tap for the button, a
 /// Stop by its own rule. Its holds (the mute from 2 s, the shutdown from 5 s)
 /// are Holds and never calls.
-fn is_tap(event: &lamp_msgs::TouchEvent) -> bool {
-    use lamp_msgs::{TouchGesture, TouchSource};
+fn is_tap(event: &pai_msgs::TouchEvent) -> bool {
+    use pai_msgs::{TouchGesture, TouchSource};
     event.gesture == TouchGesture::Tap
         && matches!(event.source, TouchSource::Head | TouchSource::Primary)
 }
@@ -610,8 +610,8 @@ pub(crate) fn test_button_press(
     began_us: u64,
     held_us: u64,
     sequence: u64,
-) -> lamp_msgs::TouchEvent {
-    use lamp_msgs::{TouchGesture, TouchIntent, TouchSource};
+) -> pai_msgs::TouchEvent {
+    use pai_msgs::{TouchGesture, TouchIntent, TouchSource};
     let (_, touches) = crate::hand_controls::test_head_touch("boot", began_us);
     let mut press = touches[0].clone();
     press.source = TouchSource::Primary;
@@ -687,15 +687,15 @@ fn room_at(state: Room, at_ms: u64, now_ms: u64) -> crate::room_told::Room {
 /// when they have said nothing still fresh (not running, the camera closed,
 /// the look older than its two seconds).
 pub fn someone_turned_to_lamp(bus: &Bus) -> Option<bool> {
-    let message = bus.latest(lamp_msgs::Faces::TOPIC).ok()??;
+    let message = bus.latest(pai_msgs::Faces::TOPIC).ok()??;
     turned_in(&message)
 }
 
-fn turned_in(message: &lamp_bus::Message) -> Option<bool> {
+fn turned_in(message: &pai_bus::Message) -> Option<bool> {
     if message.expired {
         return None;
     }
-    let faces = message.parse::<lamp_msgs::Faces>().ok()?;
+    let faces = message.parse::<pai_msgs::Faces>().ok()?;
     Some(faces.faces.iter().any(|face| face.facing == Some(true)))
 }
 
@@ -705,13 +705,13 @@ fn turned_in(message: &lamp_bus::Message) -> Option<bool> {
 /// `room_told::RoomTold::seen_talking`); with nobody in view it may be one
 /// person whose face the eyes don't see.
 pub fn someone_in_view_turned_away(bus: &Bus) -> bool {
-    let Ok(Some(message)) = bus.latest(lamp_msgs::Faces::TOPIC) else {
+    let Ok(Some(message)) = bus.latest(pai_msgs::Faces::TOPIC) else {
         return false;
     };
     if message.expired {
         return false;
     }
-    message.parse::<lamp_msgs::Faces>().is_ok_and(|faces| {
+    message.parse::<pai_msgs::Faces>().is_ok_and(|faces| {
         faces.faces.iter().any(|face| face.facing == Some(false))
             && !faces.faces.iter().any(|face| face.facing == Some(true))
     })
@@ -727,12 +727,12 @@ pub fn someone_in_view_turned_away(bus: &Bus) -> bool {
 /// (`LAMP_JOIN_CUT_WORDS`). The second route reads it once a verdict for
 /// both.
 pub fn faces_in_view(bus: &Bus) -> Option<usize> {
-    let message = bus.latest(lamp_msgs::Faces::TOPIC).ok()??;
+    let message = bus.latest(pai_msgs::Faces::TOPIC).ok()??;
     if message.expired {
         return None;
     }
     Some(crate::known_faces::people_at_lamp(
-        &message.parse::<lamp_msgs::Faces>().ok()?,
+        &message.parse::<pai_msgs::Faces>().ok()?,
     ))
 }
 
@@ -752,9 +752,9 @@ pub fn health(
     down_for_us: u64,
     refusal: Option<crate::provider_worker::Fault>,
     mic_at_start: Option<crate::wire::OpenWaited>,
-) -> lamp_msgs::Diagnostic {
+) -> pai_msgs::Diagnostic {
     use crate::provider_worker::Fault;
-    use lamp_msgs::{Diagnostic, Level};
+    use pai_msgs::{Diagnostic, Level};
     let well = |link: &str| match mic_at_start {
         Some(waited) => Diagnostic::new(Level::Ok, SOURCE, &waited.plain()).with("link", link),
         None => Diagnostic::ok(SOURCE).with("link", link),
@@ -805,8 +805,8 @@ pub fn health(
 /// The voice's report with, while `off`, that the light ring faulted past
 /// its restarts and stays off this session (#1620): a warning, with the
 /// fact `ring` = `off`. The voice goes on; what else is said comes after.
-pub fn ring_off(report: lamp_msgs::Diagnostic, off: bool) -> lamp_msgs::Diagnostic {
-    use lamp_msgs::{Diagnostic, Level};
+pub fn ring_off(report: pai_msgs::Diagnostic, off: bool) -> pai_msgs::Diagnostic {
+    use pai_msgs::{Diagnostic, Level};
     if !off {
         return report;
     }
@@ -829,8 +829,8 @@ pub fn ring_off(report: lamp_msgs::Diagnostic, off: bool) -> lamp_msgs::Diagnost
 /// this lamp's key turn after turn though the link is up (#2231,
 /// `coordinator::key_refusals`): a warning, with `refused` = `key`. What
 /// was wrong before is said after it.
-pub fn chat_key_refused(report: lamp_msgs::Diagnostic, refused: bool) -> lamp_msgs::Diagnostic {
-    use lamp_msgs::{Diagnostic, Level};
+pub fn chat_key_refused(report: pai_msgs::Diagnostic, refused: bool) -> pai_msgs::Diagnostic {
+    use pai_msgs::{Diagnostic, Level};
     if !refused {
         return report;
     }
@@ -852,7 +852,7 @@ pub fn chat_key_refused(report: lamp_msgs::Diagnostic, refused: bool) -> lamp_ms
 /// The voice's report with the linked records it could not save because
 /// their outbox was full (the linked-service memory plan, slice 2): a fact,
 /// `linked_dropped`, beside it once any went, its level unchanged.
-pub fn linked_dropped(report: lamp_msgs::Diagnostic, dropped: u64) -> lamp_msgs::Diagnostic {
+pub fn linked_dropped(report: pai_msgs::Diagnostic, dropped: u64) -> pai_msgs::Diagnostic {
     if dropped == 0 {
         report
     } else {
@@ -865,10 +865,10 @@ pub fn linked_dropped(report: lamp_msgs::Diagnostic, dropped: u64) -> lamp_msgs:
 /// kinds and how long it has lasted, beside what else is said, so the team
 /// hears of it before a person does. `None`, the report as it is.
 pub fn model_refusing(
-    report: lamp_msgs::Diagnostic,
+    report: pai_msgs::Diagnostic,
     refusing: Option<&(String, u64)>,
-) -> lamp_msgs::Diagnostic {
-    use lamp_msgs::{Diagnostic, Level};
+) -> pai_msgs::Diagnostic {
+    use pai_msgs::{Diagnostic, Level};
     let Some((kinds, for_us)) = refusing else {
         return report;
     };
@@ -896,8 +896,8 @@ pub fn model_refusing(
 /// row failed before they heard anything (#1567): a warning, never that it
 /// is muted, since it is not, and the count as the fact `could_not_start`.
 /// What was wrong before is said after it.
-pub fn could_not_start(report: lamp_msgs::Diagnostic, runs: u32) -> lamp_msgs::Diagnostic {
-    use lamp_msgs::{Diagnostic, Level};
+pub fn could_not_start(report: pai_msgs::Diagnostic, runs: u32) -> pai_msgs::Diagnostic {
+    use pai_msgs::{Diagnostic, Level};
     if runs == 0 {
         return report;
     }
@@ -999,12 +999,12 @@ impl Waiting {
 }
 
 /// The voice's report while it waits: well, saying the microphones are
-/// off and why ([`lamp_msgs::MICROPHONES_OFF`]); a warning for a mute
+/// off and why ([`pai_msgs::MICROPHONES_OFF`]); a warning for a mute
 /// nobody chose and a switch that cannot be read. With `owed`, a due
 /// reminder waits for them to open, and the report says so ([`OWED`], and
 /// `reminder` `owed`), at the same level (#1545).
-pub fn waiting_health(waiting: Waiting, owed: bool) -> lamp_msgs::Diagnostic {
-    use lamp_msgs::{Diagnostic, Level, MICROPHONES_OFF};
+pub fn waiting_health(waiting: Waiting, owed: bool) -> pai_msgs::Diagnostic {
+    use pai_msgs::{Diagnostic, Level, MICROPHONES_OFF};
     let (level, why) = match waiting {
         Waiting::Switch => (Level::Ok, "(the privacy switch)"),
         Waiting::Muted => (Level::Ok, "(muted)"),
@@ -1048,7 +1048,7 @@ pub const OWED: &str = "a reminder is owed, to be said when they open";
 /// forgotten, asked by the app or by voice. Never waits, and looks at the
 /// bus at most every half second however often it is asked.
 pub struct ForgotIn {
-    forgot: lamp_bus::Subscriber,
+    forgot: pai_bus::Subscriber,
     looked_at_us: Option<u64>,
 }
 
@@ -1060,9 +1060,9 @@ impl ForgotIn {
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             forgot: bus.subscribe_typed(
-                lamp_msgs::MemoryForgot::TOPIC,
+                pai_msgs::MemoryForgot::TOPIC,
                 SOURCE,
-                lamp_msgs::MemoryForgot::TYPE,
+                pai_msgs::MemoryForgot::TYPE,
             )?,
             looked_at_us: None,
         })
@@ -1086,7 +1086,7 @@ impl ForgotIn {
             if message.header.source != "memory" {
                 continue;
             }
-            if let Ok(forgot) = message.parse::<lamp_msgs::MemoryForgot>()
+            if let Ok(forgot) = message.parse::<pai_msgs::MemoryForgot>()
                 && forgot.check().is_ok()
             {
                 forgotten.push(forgot.person);
@@ -1116,8 +1116,8 @@ impl WaitHealth {
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             health: bus.publisher_declared(
-                lamp_msgs::Diagnostic::TOPIC,
-                &lamp_msgs::Diagnostic::declaration(),
+                pai_msgs::Diagnostic::TOPIC,
+                &pai_msgs::Diagnostic::declaration(),
                 SOURCE,
             )?,
             reported: None,
@@ -1129,7 +1129,7 @@ impl WaitHealth {
     /// failing before it hears shows the count each time it tries, not only
     /// in a good run's first report (the reviewer on #1592).
     pub fn report_could_not_start(&mut self, now_us: u64, runs: u32) {
-        let trying = lamp_msgs::Diagnostic::ok(SOURCE).with("link", "connecting");
+        let trying = pai_msgs::Diagnostic::ok(SOURCE).with("link", "connecting");
         let _ = self
             .health
             .publish_json(now_us, &could_not_start(trying, runs));
@@ -1194,7 +1194,7 @@ pub fn voice_of(phase: Option<RingPhase>) -> Voice {
 
 pub struct BusOut {
     onboarding: Option<Publisher>,
-    last_onboarding: Option<(lamp_msgs::OnboardingPending, u64)>,
+    last_onboarding: Option<(pai_msgs::OnboardingPending, u64)>,
     state: Publisher,
     heard: Publisher,
     said: Publisher,
@@ -1248,12 +1248,12 @@ pub struct BusOut {
 /// a fault nobody can read. Every way out of the session drops this.
 impl Drop for BusOut {
     fn drop(&mut self) {
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         if self.device_gone_since_us.is_some_and(|since| {
             now_us.saturating_sub(since) >= crate::open_at_start::GONE_AT_START.as_micros() as u64
         }) {
             let report =
-                lamp_msgs::Diagnostic::new(lamp_msgs::Level::Error, SOURCE, DEVICE_GONE_NOT_BACK)
+                pai_msgs::Diagnostic::new(pai_msgs::Level::Error, SOURCE, DEVICE_GONE_NOT_BACK)
                     .with("link", "closed");
             let _ = self.health.publish_json(now_us, &report);
         }
@@ -1301,8 +1301,8 @@ impl BusOut {
             input_at: None,
             owner_alone: crate::said_scope::owner_alone_now,
             health: bus.publisher_declared(
-                lamp_msgs::Diagnostic::TOPIC,
-                &lamp_msgs::Diagnostic::declaration(),
+                pai_msgs::Diagnostic::TOPIC,
+                &pai_msgs::Diagnostic::declaration(),
                 SOURCE,
             )?,
             link: None,
@@ -1326,15 +1326,15 @@ impl BusOut {
     pub fn with_onboarding(mut self, bus: &Bus, enabled: bool) -> io::Result<Self> {
         if enabled {
             self.onboarding = Some(bus.publisher_declared(
-                lamp_msgs::OnboardingPending::TOPIC,
-                &lamp_msgs::OnboardingPending::declaration(),
+                pai_msgs::OnboardingPending::TOPIC,
+                &pai_msgs::OnboardingPending::declaration(),
                 SOURCE,
             )?);
         }
         Ok(self)
     }
 
-    pub fn onboarding_pending(&mut self, value: &lamp_msgs::OnboardingPending, now_us: u64) {
+    pub fn onboarding_pending(&mut self, value: &pai_msgs::OnboardingPending, now_us: u64) {
         let Some(out) = self.onboarding.as_mut() else {
             return;
         };
@@ -1632,7 +1632,7 @@ impl BusOut {
             app: None,
             request: Some(request),
             cut,
-            scope: self.reply_alone.then_some(lamp_msgs::LineScope::Owner),
+            scope: self.reply_alone.then_some(pai_msgs::LineScope::Owner),
         };
         let _ = self.line.publish_json(now_us, &line);
     }
@@ -1685,7 +1685,7 @@ mod tests {
     /// of its request still shows it; another request's answer is as it is.
     #[test]
     fn a_turn_that_handed_work_over_ends_as_its_hand_over() {
-        use lamp_msgs::HandStage;
+        use pai_msgs::HandStage;
         let mut handed = None;
         let prepared = VoiceDecision::handed(8, 4, Some("openclaw"), HandStage::Prepared);
         assert_eq!(keeping_hand_over(&mut handed, prepared.clone()), prepared);
@@ -1722,8 +1722,8 @@ mod tests {
     /// the next hand-over.
     #[test]
     fn an_exchange_is_on_the_bus_without_words_and_its_words_go_only_to_peek() {
-        use lamp_ipc::monitor::{WORDS_SOCKET_NAME, line, send_when};
-        use lamp_msgs::{ExchangeCall, ExchangeWords, VoiceExchange};
+        use pai_ipc::monitor::{WORDS_SOCKET_NAME, line, send_when};
+        use pai_msgs::{ExchangeCall, ExchangeWords, VoiceExchange};
         use std::io::Read;
         let (bus, root) = bus("exchange");
         let peek = root.join("peek");
@@ -1760,7 +1760,7 @@ mod tests {
             sent: Some(ExchangeWords::of("What is the weather in Hanoi?")),
             reply: Some(ExchangeWords::of("Clear and warm in Hanoi.")),
         };
-        let on_the_bus = |watch: &mut lamp_bus::Subscriber, request: u64| {
+        let on_the_bus = |watch: &mut pai_bus::Subscriber, request: u64| {
             let message = watch
                 .recv(Duration::from_millis(500))
                 .unwrap()
@@ -1834,20 +1834,20 @@ mod tests {
         let mut forgot = ForgotIn::on(&bus).unwrap();
         let mut memory = bus
             .publisher_declared(
-                lamp_msgs::MemoryForgot::TOPIC,
-                &lamp_msgs::MemoryForgot::declaration(),
+                pai_msgs::MemoryForgot::TOPIC,
+                &pai_msgs::MemoryForgot::declaration(),
                 "memory",
             )
             .unwrap();
         let mut other = bus
             .publisher_declared(
-                lamp_msgs::MemoryForgot::TOPIC,
-                &lamp_msgs::MemoryForgot::declaration(),
+                pai_msgs::MemoryForgot::TOPIC,
+                &pai_msgs::MemoryForgot::declaration(),
                 "eyes",
             )
             .unwrap();
-        let person = lamp_msgs::known::person_id("Jim");
-        let told = |person: Option<&str>| lamp_msgs::MemoryForgot {
+        let person = pai_msgs::known::person_id("Jim");
+        let told = |person: Option<&str>| pai_msgs::MemoryForgot {
             person: person.map(str::to_owned),
         };
         memory.publish_json(1, &told(Some(&person))).unwrap();
@@ -1868,7 +1868,7 @@ mod tests {
     fn a_refused_key_or_quota_is_said_as_it_is_and_at_once() {
         use crate::provider_worker::Fault;
         let key = health(false, 0, Some(Fault::Authentication), None);
-        assert_eq!(key.level, lamp_msgs::Level::Warn);
+        assert_eq!(key.level, pai_msgs::Level::Warn);
         assert!(
             key.message.contains("refused this lamp's key"),
             "{}",
@@ -1903,7 +1903,7 @@ mod tests {
         // A link up again is well, whatever was refused before.
         assert_eq!(
             health(true, 0, Some(Fault::Authentication), None).level,
-            lamp_msgs::Level::Ok
+            pai_msgs::Level::Ok
         );
     }
 
@@ -1914,7 +1914,7 @@ mod tests {
         let well = health(true, 0, None, None);
         assert_eq!(model_refusing(well.clone(), None), well);
         let refusing = model_refusing(well, Some(&("quota".to_owned(), 600_000_000)));
-        assert_eq!(refusing.level, lamp_msgs::Level::Warn);
+        assert_eq!(refusing.level, pai_msgs::Level::Warn);
         assert!(
             refusing
                 .message
@@ -1940,7 +1940,7 @@ mod tests {
         let well = health(true, 0, None, None);
         assert_eq!(chat_key_refused(well.clone(), false), well);
         let refused = chat_key_refused(well, true);
-        assert_eq!(refused.level, lamp_msgs::Level::Warn);
+        assert_eq!(refused.level, pai_msgs::Level::Warn);
         assert!(
             refused
                 .message
@@ -2045,27 +2045,27 @@ mod tests {
         );
         assert_eq!(
             waiting_health(Waiting::Reading, false).level,
-            lamp_msgs::Level::Ok
+            pai_msgs::Level::Ok
         );
         let switch = waiting_health(Waiting::Switch, false);
-        assert_eq!(switch.level, lamp_msgs::Level::Ok);
+        assert_eq!(switch.level, pai_msgs::Level::Ok);
         assert_eq!(
             switch.message,
             "the microphones are off (the privacy switch)"
         );
-        assert!(switch.message.starts_with(lamp_msgs::MICROPHONES_OFF));
+        assert!(switch.message.starts_with(pai_msgs::MICROPHONES_OFF));
         assert_eq!(
             waiting_health(Waiting::RestartGuard, false).level,
-            lamp_msgs::Level::Warn
+            pai_msgs::Level::Warn
         );
         assert_eq!(
             waiting_health(Waiting::Unreadable, false).level,
-            lamp_msgs::Level::Warn
+            pai_msgs::Level::Warn
         );
         assert!(waiting_health(Waiting::Opening, false).message.is_empty());
         // #8269: a device gone mid-run is a warning, said with the wait.
         let gone = waiting_health(Waiting::DeviceGone, false);
-        assert_eq!(gone.level, lamp_msgs::Level::Warn);
+        assert_eq!(gone.level, pai_msgs::Level::Warn);
         assert_eq!(
             gone.message,
             "the microphones are off (an audio device went mid-run; waiting up to 10 s for it to come back)"
@@ -2073,17 +2073,17 @@ mod tests {
         // #1545: a due reminder waiting is said beside why, at the same
         // level, and marked; the opening report carries the mark only.
         let owed = waiting_health(Waiting::Muted, true);
-        assert_eq!(owed.level, lamp_msgs::Level::Ok);
+        assert_eq!(owed.level, pai_msgs::Level::Ok);
         assert_eq!(
             owed.message,
             "the microphones are off (muted); a reminder is owed, to be said when they open"
         );
         let unread = waiting_health(Waiting::Unreadable, true);
-        assert_eq!(unread.level, lamp_msgs::Level::Warn);
+        assert_eq!(unread.level, pai_msgs::Level::Warn);
         assert!(unread.message.ends_with(OWED));
         let opening = waiting_health(Waiting::Opening, true);
         assert!(opening.message.is_empty());
-        let marked = |report: &lamp_msgs::Diagnostic| {
+        let marked = |report: &pai_msgs::Diagnostic| {
             report
                 .values
                 .iter()
@@ -2112,9 +2112,9 @@ mod tests {
         let (bus, root) = bus("start");
         let mut hears = bus
             .subscribe_typed(
-                lamp_msgs::Diagnostic::TOPIC,
+                pai_msgs::Diagnostic::TOPIC,
                 "test",
-                lamp_msgs::Diagnostic::TYPE,
+                pai_msgs::Diagnostic::TYPE,
             )
             .unwrap();
         let mut health = WaitHealth::on(&bus).unwrap();
@@ -2123,9 +2123,9 @@ mod tests {
             .recv(WAIT)
             .unwrap()
             .unwrap()
-            .parse::<lamp_msgs::Diagnostic>()
+            .parse::<pai_msgs::Diagnostic>()
             .unwrap();
-        assert_eq!(said.level, lamp_msgs::Level::Warn);
+        assert_eq!(said.level, pai_msgs::Level::Warn);
         assert!(
             said.message
                 .starts_with("the voice could not start (2 times")
@@ -2147,7 +2147,7 @@ mod tests {
     /// else is wrong, never as a mute, and not at all once one has heard.
     #[test]
     fn a_ring_off_for_good_is_a_warning_with_its_fact_and_the_rest_after() {
-        use lamp_msgs::Level;
+        use pai_msgs::Level;
         let well = health(true, 0, None, None);
         assert_eq!(ring_off(well.clone(), false), well);
         let off = ring_off(well, true);
@@ -2156,7 +2156,7 @@ mod tests {
             off.message,
             "the light ring faulted and stays off until the voice starts again"
         );
-        let fact = |report: &lamp_msgs::Diagnostic, key: &str| {
+        let fact = |report: &pai_msgs::Diagnostic, key: &str| {
             report
                 .values
                 .iter()
@@ -2177,7 +2177,7 @@ mod tests {
 
     #[test]
     fn runs_that_could_not_start_are_a_warning_never_a_mute() {
-        use lamp_msgs::Level;
+        use pai_msgs::Level;
         let well = health(true, 0, None, None);
         assert_eq!(could_not_start(well.clone(), 0), well);
         let once = could_not_start(well.clone(), 1);
@@ -2253,9 +2253,9 @@ mod tests {
         // switch opened, an empty report at once, not a second later.
         let mut hears = bus
             .subscribe_typed(
-                lamp_msgs::Diagnostic::TOPIC,
+                pai_msgs::Diagnostic::TOPIC,
                 "test",
-                lamp_msgs::Diagnostic::TYPE,
+                pai_msgs::Diagnostic::TYPE,
             )
             .unwrap();
         let mut health = WaitHealth::on(&bus).unwrap();
@@ -2264,7 +2264,7 @@ mod tests {
         health.report(4_000, Waiting::Opening, false);
         let mut heard = Vec::new();
         while let Some(message) = hears.recv(Duration::from_millis(50)).unwrap() {
-            heard.push(message.parse::<lamp_msgs::Diagnostic>().unwrap().message);
+            heard.push(message.parse::<pai_msgs::Diagnostic>().unwrap().message);
         }
         assert_eq!(heard, ["the microphones are off (the privacy switch)", ""]);
         let _ = std::fs::remove_dir_all(root);
@@ -2294,7 +2294,7 @@ mod tests {
 
     #[test]
     fn onboarding_is_opt_in_and_retries_publish_only_valid_bounded_identity() {
-        use lamp_msgs::{OnboardingInvitation, OnboardingPending, OnboardingStep};
+        use pai_msgs::{OnboardingInvitation, OnboardingPending, OnboardingStep};
         let (bus, root) = bus("onboard");
         let mut pending = OnboardingPending {
             invitations: vec![OnboardingInvitation {
@@ -2389,7 +2389,7 @@ mod tests {
 
     #[test]
     fn someone_is_turned_to_the_lamp_only_when_the_eyes_newest_fresh_look_says_so() {
-        use lamp_msgs::{Face, Faces};
+        use pai_msgs::{Face, Faces};
         let (bus, root) = bus("faces");
         // No eyes: nothing known.
         assert_eq!(someone_turned_to_lamp(&bus), None);
@@ -2411,8 +2411,8 @@ mod tests {
             facing,
             follows: None,
         };
-        let say = |eyes: &mut lamp_bus::Publisher, faces: Vec<Face>| {
-            eyes.publish_json(lamp_ipc::monotonic_us(), &Faces { faces })
+        let say = |eyes: &mut pai_bus::Publisher, faces: Vec<Face>| {
+            eyes.publish_json(pai_ipc::monotonic_us(), &Faces { faces })
                 .unwrap();
         };
         say(&mut eyes, vec![]);
@@ -2432,7 +2432,7 @@ mod tests {
     /// fresh, none known.
     #[test]
     fn the_faces_in_view_are_counted_only_from_the_eyes_newest_fresh_look() {
-        use lamp_msgs::{Face, Faces};
+        use pai_msgs::{Face, Faces};
         let (bus, root) = bus("faces-counted");
         assert_eq!(faces_in_view(&bus), None);
         let mut eyes = bus
@@ -2453,8 +2453,8 @@ mod tests {
             facing,
             follows: None,
         };
-        let say = |eyes: &mut lamp_bus::Publisher, faces: Vec<Face>| {
-            eyes.publish_json(lamp_ipc::monotonic_us(), &Faces { faces })
+        let say = |eyes: &mut pai_bus::Publisher, faces: Vec<Face>| {
+            eyes.publish_json(pai_ipc::monotonic_us(), &Faces { faces })
                 .unwrap();
         };
         say(&mut eyes, vec![]);
@@ -2473,7 +2473,7 @@ mod tests {
 
     #[test]
     fn the_voice_is_well_while_it_can_reach_the_service_or_has_only_just_lost_it() {
-        use lamp_msgs::{Diagnostic, Level};
+        use pai_msgs::{Diagnostic, Level};
         let facts = |report: &Diagnostic| -> Vec<(String, String)> {
             report
                 .values
@@ -2564,7 +2564,7 @@ mod tests {
 
     #[test]
     fn a_hearing_of_the_name_is_taken_from_the_bus_dated_from_when_it_began() {
-        use lamp_msgs::NameHeard;
+        use pai_msgs::NameHeard;
         let (bus, root) = bus("name");
         let mut names = NameIn::on(&root).unwrap();
         // Nothing heard: nothing, at once.
@@ -2601,14 +2601,14 @@ mod tests {
     #[test]
     fn a_head_tap_is_taken_from_the_bus_once_while_fresh_and_nothing_else_is() {
         // #711: only Controls' head Tap asks the lamp to listen.
-        use lamp_msgs::{TouchEvent, TouchGesture, TouchIntent};
+        use pai_msgs::{TouchEvent, TouchGesture, TouchIntent};
         let (bus, root) = bus("taps");
         let mut taps = TapsIn::on(&root).unwrap();
         assert_eq!(taps.newest(5_000_000), None);
         let mut says = bus
             .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
             .unwrap();
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let (_, touches) = crate::hand_controls::test_head_touch("boot", now - 400_000);
         let touch = touches[0].clone();
         let mut tap = touch.clone();
@@ -2654,7 +2654,7 @@ mod tests {
     /// press whose hand came while the lamp was speaking (it stopped it).
     #[test]
     fn a_button_press_is_a_tap_and_its_hold_is_not() {
-        use lamp_msgs::TouchEvent;
+        use pai_msgs::TouchEvent;
         let (bus, root) = bus("button");
         let mut taps = TapsIn::on(&root).unwrap();
         let mut says = bus
@@ -2663,7 +2663,7 @@ mod tests {
         let mut voice = bus
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), SOURCE)
             .unwrap();
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let look_until = |taps: &mut TapsIn, from: u64, until: u64| {
             let mut look = from;
             let mut taken = None;
@@ -2714,7 +2714,7 @@ mod tests {
     /// lamp. One whose hand came once the lamp was quiet still is a call.
     #[test]
     fn a_head_tap_that_stopped_the_lamps_speech_is_no_call() {
-        use lamp_msgs::{TouchEvent, TouchGesture, TouchIntent};
+        use pai_msgs::{TouchEvent, TouchGesture, TouchIntent};
         let (bus, root) = bus("tap-stop");
         let mut taps = TapsIn::on(&root).unwrap();
         let mut voice = bus
@@ -2723,7 +2723,7 @@ mod tests {
         let mut says = bus
             .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
             .unwrap();
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let tap_from = |began: u64, sequence: u64| {
             let (_, touches) = crate::hand_controls::test_head_touch("boot", began);
             let mut tap = touches[0].clone();
@@ -2782,7 +2782,7 @@ mod tests {
 
     #[test]
     fn what_the_microphone_hears_goes_out_twenty_milliseconds_to_a_message() {
-        use lamp_msgs::Audio;
+        use pai_msgs::Audio;
         let (bus, root) = bus("mic");
         let mut hears = bus
             .subscribe_typed("mic2/audio", "test", Audio::TYPE)
@@ -2907,7 +2907,7 @@ mod tests {
             .subscribe_typed("voice/said", "s", Speech::TYPE)
             .unwrap();
         let mut lines = bus
-            .subscribe_typed("voice/line", "l", lamp_msgs::SaidLine::TYPE)
+            .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
         let pieces = [" snake_case is valid.", " not_for_me{}", " Done. "];
         for (i, piece) in pieces.iter().enumerate() {
@@ -2923,7 +2923,7 @@ mod tests {
                 .unwrap();
             assert_eq!(msg.text, piece);
         }
-        let line: lamp_msgs::SaidLine = lines
+        let line: pai_msgs::SaidLine = lines
             .recv(Duration::from_millis(100))
             .unwrap()
             .unwrap()
@@ -2942,7 +2942,7 @@ mod tests {
         let (bus, root) = bus("line-reply");
         let mut out = BusOut::on(&bus).unwrap();
         let mut lines = bus
-            .subscribe_typed("voice/line", "l", lamp_msgs::SaidLine::TYPE)
+            .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
         out.input_started(1);
         out.heard("What is my name?", true, 1);
@@ -2963,7 +2963,7 @@ mod tests {
         out.settle(false, 10 + REPLY_STALE_US);
         let mut got = Vec::new();
         while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
-            let line: lamp_msgs::SaidLine = message.parse().unwrap();
+            let line: pai_msgs::SaidLine = message.parse().unwrap();
             got.push((
                 line.text,
                 line.by,
@@ -2973,7 +2973,7 @@ mod tests {
                 line.cut,
             ));
         }
-        use lamp_msgs::{LineBy::Lamp, LineSource::Reply};
+        use pai_msgs::{LineBy::Lamp, LineSource::Reply};
         assert_eq!(
             got,
             [
@@ -2998,11 +2998,11 @@ mod tests {
     /// said (#4209).
     #[test]
     fn a_line_played_without_the_model_is_told_with_who_had_it_said() {
-        use lamp_msgs::{LineBy, LineSource};
+        use pai_msgs::{LineBy, LineSource};
         let (bus, root) = bus("line-played");
         let mut out = BusOut::on(&bus).unwrap();
         let mut lines = bus
-            .subscribe_typed("voice/line", "l", lamp_msgs::SaidLine::TYPE)
+            .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
         out.line_played(
             "Build passed.",
@@ -3028,7 +3028,7 @@ mod tests {
         out.line_played("", LineBy::Lamp, LineSource::Cached, None, 4);
         let mut got = Vec::new();
         while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
-            let line: lamp_msgs::SaidLine = message.parse().unwrap();
+            let line: pai_msgs::SaidLine = message.parse().unwrap();
             got.push((
                 line.text,
                 line.by,
@@ -3082,7 +3082,7 @@ mod tests {
             .subscribe_typed("voice/heard", "h", Speech::TYPE)
             .unwrap();
         let mut line = bus
-            .subscribe_typed("voice/line", "l", lamp_msgs::SaidLine::TYPE)
+            .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
         // Nothing is said for four leases, and the state is told as it
         // would be once a second on a lamp, here every 100 ms.
@@ -3178,7 +3178,7 @@ mod tests {
             .unwrap()
             .with_owner_alone(|input| input.is_some() && ALONE.load(Ordering::SeqCst));
         let mut lines = bus
-            .subscribe_typed("voice/line", "l", lamp_msgs::SaidLine::TYPE)
+            .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
         out.input_started(1);
         out.said(1, "Your mail", false, 1);
@@ -3211,18 +3211,18 @@ mod tests {
         out.reply_ended(6, false, 9);
         let mut got = Vec::new();
         while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
-            let line: lamp_msgs::SaidLine = message.parse().unwrap();
+            let line: pai_msgs::SaidLine = message.parse().unwrap();
             got.push((line.request, line.scope));
         }
         assert_eq!(
             got,
             vec![
-                (Some(1), Some(lamp_msgs::LineScope::Owner)),
+                (Some(1), Some(pai_msgs::LineScope::Owner)),
                 (Some(2), None),
-                (Some(3), Some(lamp_msgs::LineScope::Owner)),
+                (Some(3), Some(pai_msgs::LineScope::Owner)),
                 (Some(4), None),
                 (Some(5), None),
-                (Some(6), Some(lamp_msgs::LineScope::Owner)),
+                (Some(6), Some(pai_msgs::LineScope::Owner)),
                 (Some(6), None),
             ]
         );

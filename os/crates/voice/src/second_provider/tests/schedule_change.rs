@@ -207,13 +207,13 @@ impl Schedule {
                         "clock": "07:11"
                     })
                 }
-                (lamp_actions::schedule::MOVE, Some(at)) => {
+                (pai_actions::schedule::MOVE, Some(at)) => {
                     let (old, mut set) = kept.remove(at);
                     set["time"] = args["time"].clone();
                     kept.push((next, set));
                     json!({"moved": true, "status": "committed", "id": next, "old_id": old, "clock": args["time"]})
                 }
-                (lamp_actions::schedule::MOVE, None) => json!({"moved": false, "matches": []}),
+                (pai_actions::schedule::MOVE, None) => json!({"moved": false, "matches": []}),
                 _ => json!({"ok": true}),
             };
             Box::pin(async move { answer })
@@ -251,7 +251,7 @@ fn ten_minutes() -> Value {
 fn rule(heard: &str, simple: bool) -> Arc<Mutex<super::worker::Heeding>> {
     let mut rule = super::worker::Heeding::new(false, false, None, None);
     rule.as_the_only_voice(true, false);
-    let began = lamp_ipc::monotonic_us();
+    let began = pai_ipc::monotonic_us();
     if simple {
         rule.hearing_only_said_to_me();
         rule.taking_simple_calls();
@@ -574,7 +574,7 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
                     vec![
                         call(
                             "move",
-                            lamp_actions::schedule::MOVE,
+                            pai_actions::schedule::MOVE,
                             json!({"id": 7, "time": "16:30"}),
                         ),
                         call("forget", "forget", json!({"about": "old secret"})),
@@ -635,7 +635,7 @@ fn a_forget_drops_the_words_that_waited_for_its_round() {
             engine.submit(end(1));
             turn(&mut engine).await
         });
-    assert_eq!(schedule.ran(), [lamp_actions::schedule::MOVE, "forget"]);
+    assert_eq!(schedule.ran(), [pai_actions::schedule::MOVE, "forget"]);
     let asked = script.asked.lock().unwrap();
     assert!(
         serde_json::to_string(&asked[0])
@@ -677,7 +677,7 @@ fn a_set_held_after_a_move_leaves_nothing_missing() {
         vec![
             calling(vec![call(
                 "move",
-                lamp_actions::schedule::MOVE,
+                pai_actions::schedule::MOVE,
                 json!({"id": 7, "time": "16:30"}),
             )]),
             calling(vec![call("held", "set_timer", ten_minutes())]),
@@ -685,12 +685,12 @@ fn a_set_held_after_a_move_leaves_nothing_missing() {
         ],
         Some(&["set_timer"]),
     );
-    assert_eq!(schedule.ran(), [lamp_actions::schedule::MOVE]);
+    assert_eq!(schedule.ran(), [pai_actions::schedule::MOVE]);
     assert_eq!(
         schedule.kept(),
         [json!({"text": "stretch", "time": "16:30", "repeat": "daily"})]
     );
-    assert_eq!(put, [lamp_actions::schedule::MOVE, "set_timer"]);
+    assert_eq!(put, [pai_actions::schedule::MOVE, "set_timer"]);
     assert!(
         !said_lines.contains(&format!("said:{CANCELLED_NOT_SET}")),
         "a completed move already set its replacement: {said_lines:?}"
@@ -725,7 +725,7 @@ fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
     let mut rounds = if first_moves {
         vec![calling(vec![call(
             "move_first",
-            lamp_actions::schedule::MOVE,
+            pai_actions::schedule::MOVE,
             json!({"id": 7, "time": "16:30"}),
         )])]
     } else {
@@ -792,7 +792,7 @@ fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
             turn(&mut engine).await
         });
     let ran = if first_moves {
-        vec![lamp_actions::schedule::MOVE, "cancel_reminder"]
+        vec![pai_actions::schedule::MOVE, "cancel_reminder"]
     } else {
         vec!["cancel_reminder", "set_timer", "cancel_reminder"]
     };
@@ -856,7 +856,7 @@ fn a_cancel_or_a_move_said_back_to_the_lamp_still_runs() {
         !rule_now
             .lock()
             .unwrap()
-            .holds_call(1, lamp_actions::schedule::MOVE)
+            .holds_call(1, pai_actions::schedule::MOVE)
     );
     let schedule = Schedule::holding(&[stretch()]);
     let said_lines = turn_on(
@@ -866,13 +866,13 @@ fn a_cancel_or_a_move_said_back_to_the_lamp_still_runs() {
         vec![
             calling(vec![call(
                 "c1",
-                lamp_actions::schedule::MOVE,
+                pai_actions::schedule::MOVE,
                 json!({"id": 9, "time": "16:30"}),
             )]),
             saying("Moved to 4:30 pm every day."),
         ],
     );
-    assert_eq!(schedule.ran(), [lamp_actions::schedule::MOVE]);
+    assert_eq!(schedule.ran(), [pai_actions::schedule::MOVE]);
     assert_eq!(
         schedule.kept(),
         [json!({"text": "stretch", "time": "16:30", "repeat": "daily"})]

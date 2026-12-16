@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     corpus::{self, Persona},
     files,
     protocol::Event,
@@ -34,7 +34,7 @@ fn fictional_month_is_repeatable_and_questions_never_cite_future_records() {
 }
 #[test]
 fn conversations_are_bursts_with_arrivals_departures_and_daily_sleep_boundaries() {
-    use lamp_memory_bench::protocol::EventKind;
+    use pai_memory_bench::protocol::EventKind;
     let c = corpus::generate(persona()).unwrap();
     let mut lengths = std::collections::BTreeMap::<String, Vec<u64>>::new();
     for e in &c.events {
@@ -164,10 +164,10 @@ fn a_second_resident_is_observed_as_owner_without_revealing_the_true_speaker() {
     let c = corpus::generate(persona()).unwrap();
     for id in ["d08-020", "d08-021", "d08-022"] {
         let event = c.events.iter().find(|e| e.record_id == id).unwrap();
-        assert_eq!(event.person, lamp_memory_bench::protocol::Person::Owner);
+        assert_eq!(event.person, pai_memory_bench::protocol::Person::Owner);
         assert_eq!(
             event.presence,
-            lamp_memory_bench::protocol::Presence::OwnerAlone
+            pai_memory_bench::protocol::Presence::OwnerAlone
         );
         assert_eq!(event.person_id.as_deref(), Some(c.persona.id.as_str()));
         assert!(!serde_json::to_string(event).unwrap().contains("resident-b"));
@@ -227,7 +227,7 @@ fn cues_are_only_scripted_seat_states_and_memory_queries_use_four_kibibytes() {
     );
     for e in &c.events {
         assert!(e.cues.topic.is_none() && e.cues.objects.is_empty());
-        if e.kind == lamp_memory_bench::protocol::EventKind::Leave {
+        if e.kind == pai_memory_bench::protocol::EventKind::Leave {
             assert_eq!(e.cues.activity.as_deref(), Some("away"));
         }
     }

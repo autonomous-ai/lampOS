@@ -1180,7 +1180,7 @@ fn offer_live_faces(
 ) -> u64 {
     let (jpeg, _) = noisy_jpeg(640, 480);
     let began = Instant::now();
-    let start = lamp_ipc::monotonic_us();
+    let start = pai_ipc::monotonic_us();
     let mut fed = start.saturating_sub(200_000);
     let mut taken = 0;
     for frame in 0..frames {
@@ -1270,7 +1270,7 @@ fn a_camera_close_leaves_nothing_and_nothing_from_before_reaches_the_npu() {
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), before);
     let counts = asd.counts.lock().unwrap().clone();
     assert!(counts.cleared >= 40, "{counts:?}");
-    assert!(asd.verdicts.of(1, lamp_ipc::monotonic_us()).is_none());
+    assert!(asd.verdicts.of(1, pai_ipc::monotonic_us()).is_none());
 }
 
 #[test]
@@ -1322,7 +1322,7 @@ fn two_near_faces_are_both_read_every_second() {
     // 4 s of frames with two faces cropped together: their seconds fall due
     // on the same frame, and both go to the NPU every second.
     offer_live_faces(&asd, 100, None, &[(1, left), (2, right)]);
-    let frames_ended = lamp_ipc::monotonic_us();
+    let frames_ended = pai_ipc::monotonic_us();
     std::thread::sleep(Duration::from_millis(600));
     let counts = asd.counts.lock().unwrap().clone();
     // Every second due is handed to the NPU's thread, none skipped: read,
@@ -1363,7 +1363,7 @@ fn after_more_than_two_seconds_of_frames_each_crop_and_mfcc_goes_by_its_own_age(
     let most = RING_US + IDLE_CHECK_US + 100_000;
     for _ in 0..6 {
         std::thread::sleep(Duration::from_millis(150));
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         if let Some(oldest) = asd.oldest_held_us() {
             assert!(
                 now.saturating_sub(oldest) <= most,
@@ -1436,7 +1436,7 @@ fn a_close_while_a_read_is_at_the_npu_sends_none_of_its_crops_after_it() {
     // `asd_visual`, and no verdict is set.
     std::thread::sleep(Duration::from_millis(2000));
     assert_eq!(visual_asked.load(Ordering::SeqCst), 0);
-    assert!(asd.verdicts.of(1, lamp_ipc::monotonic_us()).is_none());
+    assert!(asd.verdicts.of(1, pai_ipc::monotonic_us()).is_none());
     let counts = asd.counts.lock().unwrap().clone();
     assert!(counts.cleared >= 1, "{counts:?}");
     assert_eq!(counts.seconds, 0, "{counts:?}");
@@ -1488,7 +1488,7 @@ fn reads_waiting_behind_a_slow_npu_go_once_their_oldest_crop_is_past_two_seconds
         // thread's crops and the reads waiting for the NPU's thread.
         scope.spawn(|| {
             while !done.load(Ordering::SeqCst) {
-                let now = lamp_ipc::monotonic_us();
+                let now = pai_ipc::monotonic_us();
                 if let Some(oldest) = asd.oldest_held_us() {
                     most_seen.fetch_max(now.saturating_sub(oldest), Ordering::SeqCst);
                 }

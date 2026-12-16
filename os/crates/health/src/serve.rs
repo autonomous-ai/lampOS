@@ -18,8 +18,8 @@ use crate::{
     heat::{self, Heat},
     parts::{self, Parts, Taken},
 };
-use lamp_bus::{Bus, Declaration, Publisher, Subscriber};
-use lamp_msgs::{BoardHeat, BoardState, Diagnostic, Health, Level, Online, SelfTest};
+use pai_bus::{Bus, Declaration, Publisher, Subscriber};
+use pai_msgs::{BoardHeat, BoardState, Diagnostic, Health, Level, Online, SelfTest};
 use serde::Serialize;
 use std::{
     fmt, io,
@@ -397,9 +397,9 @@ impl Serve<'_> {
             return;
         }
         // On the boot clock, as readers age a kept value
-        // (`lamp_bus::monotonic_us`), not since lamp-health started: one
+        // (`pai_bus::monotonic_us`), not since lamp-health started: one
         // started more than its 15 s after boot would read as expired.
-        let at_us = lamp_bus::monotonic_us();
+        let at_us = pai_bus::monotonic_us();
         if self.heat_out.publish(at_us, &value, self.say) {
             self.totals.heats += 1;
         } else {

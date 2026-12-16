@@ -6,14 +6,14 @@
 //! never said so. No model, no lamp: Harness is a stand-in that answers at
 //! once, and the coordinator's proof that a turn was heard whole is
 //! `coordinator::tests::say`'s.
-use lamp_tasks::{
+use pai_tasks::{
     engine::{CLOSE_RETRY_MS, Clock as Sample},
     harness::{Closed, EngineKind, Launch, LaunchOutcome, Observation, Target},
     runtime::{
         Adapter, Clock, Config, DAEMON_RETRY_AFTER, REPORT_EVERY, request, serve_with_adapter,
     },
 };
-use lamp_voice::task_news::{BootClock, TaskNews};
+use pai_voice::task_news::{BootClock, TaskNews};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -133,7 +133,7 @@ impl Place {
             set_up_later: None,
             sign_in_by_code: false,
             app_socket: None,
-            app_caller: lamp_tasks::runtime::app_caller_is_lamp_cloud,
+            app_caller: pai_tasks::runtime::app_caller_is_lamp_cloud,
             report_every: REPORT_EVERY,
             daemon_retry_after: DAEMON_RETRY_AFTER,
         };

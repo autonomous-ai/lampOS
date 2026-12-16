@@ -1,8 +1,8 @@
 //! Real anonymous IPC and claim transfer around the parent state owner.
 //! No Schedule, provider, microphone or acoustic outcome is inferred here.
 use super::*;
-use lamp_schedule::delivery::{Correlation, DeliveryKey, RetirementBasis};
-use lamp_turn_owner::{
+use pai_schedule::delivery::{Correlation, DeliveryKey, RetirementBasis};
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, Permission,
 };
 use std::{

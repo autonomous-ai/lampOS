@@ -1,6 +1,6 @@
 //! Conversation-end receipts through the real optional store, without a model.
 //! Temporary synthetic data only; these are not lamp latency measurements.
-use lamp_memory::{
+use pai_memory::{
     Options, Person,
     days::{DATABASE, Days},
     days_protocol,
@@ -34,7 +34,7 @@ impl Scratch {
             Options {
                 dir: self.0.clone(),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(0),
+                local: pai_memory::store::LocalTime::Offset(0),
             },
             NOW,
         )

@@ -1,6 +1,6 @@
 //! Explicit, bounded Require/2 s probes. This is not the production supervisor.
 use super::{Outcome, bounded_regular_file, session};
-use lamp_gemini::{
+use pai_gemini::{
     BarrierPolicy, BarrierWait, Connection, Event, InputSender, Lineage, MAX_SUCCESSOR_PATIENCE,
     RequestId, Resumption, SessionConfig, SessionId, State, SuccessorStart, Timeouts,
 };
@@ -536,7 +536,7 @@ async fn trial(
         (Some(false), _) => "no_barrier_at_second_start",
         _ => "second_start_not_observed",
     };
-    let outcome = if state == State::Disconnected(lamp_gemini::Error::BarrierTimeout) {
+    let outcome = if state == State::Disconnected(pai_gemini::Error::BarrierTimeout) {
         "strict_barrier_timeout"
     } else if stopped.is_err() {
         if answered {
@@ -637,7 +637,7 @@ pub(super) async fn run(arguments: &[String]) -> Outcome<Value> {
     }
     let config = config(session(Path::new(provider))?, quiet, wait)?.successor_start(start)?;
     let connecting = Instant::now();
-    let mut result = match lamp_gemini::connect(config, SessionId::new(1)?).await {
+    let mut result = match pai_gemini::connect(config, SessionId::new(1)?).await {
         Ok(connection) => {
             trial(
                 connection,

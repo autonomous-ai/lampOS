@@ -1,6 +1,6 @@
 //! Optional bounded acquisition recording, never on the pin-reader thread.
 use crate::replay::{MAX_BYTES, MAX_DURATION_US, MAX_LINE_BYTES, MAX_LINES, Record};
-use lamp_msgs::ControlFault;
+use pai_msgs::ControlFault;
 use serde::Serialize;
 use std::{
     fs::OpenOptions,
@@ -333,7 +333,7 @@ mod tests {
         input::{Level, Observation},
         replay,
     };
-    use lamp_msgs::ClockStamp;
+    use pai_msgs::ClockStamp;
 
     #[test]
     fn touch_recording_queue_loss_marks_both_sources_instead_of_splicing_a_hold() {
@@ -516,8 +516,8 @@ mod tests {
             observation: None,
             fault: None,
             privacy_fault: None,
-            privacy: Some(lamp_msgs::PrivacySwitch {
-                stamp: lamp_msgs::ClockStamp {
+            privacy: Some(pai_msgs::PrivacySwitch {
+                stamp: pai_msgs::ClockStamp {
                     clock_id: "boot".into(),
                     at_us: at,
                     sequence,

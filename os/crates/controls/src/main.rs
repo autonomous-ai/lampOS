@@ -1,5 +1,5 @@
-use lamp_bus::Bus;
-use lamp_controls::{
+use pai_bus::Bus;
+use pai_controls::{
     engine::Config,
     pace, replay,
     runtime::{self, MissingPins, Service},
@@ -66,7 +66,7 @@ struct Args {
     profile: Option<String>,
     sink: Option<PathBuf>,
     session: Option<String>,
-    plan: lamp_controls::touch_calibrate::Plan,
+    plan: pai_controls::touch_calibrate::Plan,
     replay: Option<PathBuf>,
     /// `serve --privacy-from FILE`: the slide read from a test input.
     privacy_from: Option<PathBuf>,
@@ -296,7 +296,7 @@ fn config(args: &Args) -> Result<Config, Box<dyn std::error::Error>> {
             return Err("controls configuration exceeds 16 KiB".into());
         }
         // A newer build's fields are read past and named (#1680).
-        let (config, unread) = lamp_controls::forward::read::<Config>(path, &bytes)?;
+        let (config, unread) = pai_controls::forward::read::<Config>(path, &bytes)?;
         if let Some(line) = unread {
             eprintln!("lamp-controls: {line}");
         }
@@ -315,7 +315,7 @@ fn config(args: &Args) -> Result<Config, Box<dyn std::error::Error>> {
 /// The board's wiring, from its file.
 fn pins(
     path: &std::path::Path,
-) -> Result<lamp_controls::pins::PinsConfig, Box<dyn std::error::Error>> {
+) -> Result<pai_controls::pins::PinsConfig, Box<dyn std::error::Error>> {
     let mut bytes = Vec::new();
     File::open(path)?.take(16_385).read_to_end(&mut bytes)?;
     if bytes.len() > 16_384 {
@@ -324,7 +324,7 @@ fn pins(
     // Strict at its top (`PinsConfig`); a pin's unknown fields are named,
     // and serde's reason is told without its message (#1680).
     let (wiring, unread) =
-        lamp_controls::forward::read::<lamp_controls::pins::PinsConfig>(path, &bytes)?;
+        pai_controls::forward::read::<pai_controls::pins::PinsConfig>(path, &bytes)?;
     if let Some(line) = unread {
         eprintln!("lamp-controls: {line}");
     }
@@ -360,18 +360,18 @@ fn reader(
     args: &Args,
     config: &Config,
     clock: &str,
-) -> Result<Box<dyn lamp_controls::input::PinReader>, Box<dyn std::error::Error>> {
-    use lamp_controls::pins::{GpioLines, LinePins};
+) -> Result<Box<dyn pai_controls::input::PinReader>, Box<dyn std::error::Error>> {
+    use pai_controls::pins::{GpioLines, LinePins};
     let Some(path) = &args.pins else {
         return Ok(Box::new(MissingPins));
     };
     let wiring = pins(path)?;
     wiring.check(config)?;
     if wiring.buttons.is_empty() && wiring.head_pads.is_empty() {
-        return Ok(Box::new(lamp_controls::touch_pins::NoGpio));
+        return Ok(Box::new(pai_controls::touch_pins::NoGpio));
     }
     let lines = GpioLines::open(&wiring)?;
-    let session = format!("pins-{}-{}", std::process::id(), lamp_ipc::monotonic_us());
+    let session = format!("pins-{}-{}", std::process::id(), pai_ipc::monotonic_us());
     Ok(Box::new(LinePins::new(
         lines, wiring, config, clock, session,
     )?))
@@ -382,7 +382,7 @@ fn reader(
     args: &Args,
     _: &Config,
     _: &str,
-) -> Result<Box<dyn lamp_controls::input::PinReader>, Box<dyn std::error::Error>> {
+) -> Result<Box<dyn pai_controls::input::PinReader>, Box<dyn std::error::Error>> {
     if args.pins.is_some() {
         return Err("--pins reads GPIO lines, which this system does not have".into());
     }
@@ -398,7 +398,7 @@ fn probe(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
         .map(|pin| ("button", pin))
         .chain(wiring.head_pads.iter().map(|pin| ("head_pad", pin)))
     {
-        let read = lamp_controls::pins::GpioLines::probe(&wiring.chip, pin.line);
+        let read = pai_controls::pins::GpioLines::probe(&wiring.chip, pin.line);
         println!(
             "{}",
             match read {
@@ -423,7 +423,7 @@ fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     if args.command == "discover-head" {
         println!(
             "{}",
-            serde_json::to_string(&lamp_controls::head_discovery::run(
+            serde_json::to_string(&pai_controls::head_discovery::run(
                 args.seconds.unwrap(),
                 args.rest_seconds.unwrap_or(0),
                 args.lines_from.as_deref(),
@@ -436,7 +436,7 @@ fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         if profile.len() > 16_384 {
             return Err("MPR121 profile exceeds 16 KiB".into());
         }
-        return lamp_controls::strip_worker::run(
+        return pai_controls::strip_worker::run(
             serde_json::from_str(profile)?,
             args.sink.as_ref().unwrap(),
             args.clock.as_deref().unwrap(),
@@ -454,7 +454,7 @@ fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
     if args.command == "clock" {
         println!(
             "{}",
-            serde_json::json!({"clock_id":clock,"at_us":lamp_ipc::monotonic_us()})
+            serde_json::json!({"clock_id":clock,"at_us":pai_ipc::monotonic_us()})
         );
         return Ok(());
     }
@@ -517,7 +517,7 @@ enum PrivacyRoute {
     /// The route is off, or `on` with no privacy section (said at start).
     None,
     /// `on`: the slide named by the pins file's privacy section.
-    Slide(lamp_controls::privacy::Pins),
+    Slide(pai_controls::privacy::Pins),
     /// `no-slide`: no slide is wired; each `controls/state` says so.
     NoSlide,
 }
@@ -544,18 +544,18 @@ fn say_privacy(privacy: &PrivacyRoute) {
         ),
         PrivacyRoute::None if privacy_selected() => eprintln!(
             "lamp-controls: {}=on but the pins file has no privacy section: no privacy source",
-            lamp_controls::privacy::ENV
+            pai_controls::privacy::ENV
         ),
         PrivacyRoute::None => {}
     }
 }
 
 fn privacy_selected() -> bool {
-    lamp_controls::privacy::selected(std::env::var_os(lamp_controls::privacy::ENV).as_deref())
+    pai_controls::privacy::selected(std::env::var_os(pai_controls::privacy::ENV).as_deref())
 }
 
 fn no_slide_selected() -> bool {
-    lamp_controls::privacy::no_slide(std::env::var_os(lamp_controls::privacy::ENV).as_deref())
+    pai_controls::privacy::no_slide(std::env::var_os(pai_controls::privacy::ENV).as_deref())
 }
 
 /// `--privacy-from` stands in for a slide only: the route must be on with a
@@ -567,7 +567,7 @@ fn check_privacy_from(
     if from.is_some() && !matches!(privacy, PrivacyRoute::Slide(_)) {
         return Err(format!(
             "--privacy-from needs {}=on and a privacy section in --pins",
-            lamp_controls::privacy::ENV
+            pai_controls::privacy::ENV
         ));
     }
     Ok(())
@@ -575,36 +575,32 @@ fn check_privacy_from(
 
 fn privacy_source(
     bus: &Bus,
-    pins: &lamp_controls::privacy::Pins,
+    pins: &pai_controls::privacy::Pins,
     clock: &str,
     from: Option<&std::path::Path>,
-) -> Result<lamp_controls::privacy::Source, Box<dyn std::error::Error>> {
-    let session = format!(
-        "privacy-{}-{}",
-        std::process::id(),
-        lamp_ipc::monotonic_us()
-    );
-    let reader: Box<dyn lamp_controls::privacy::Reader> = match from {
+) -> Result<pai_controls::privacy::Source, Box<dyn std::error::Error>> {
+    let session = format!("privacy-{}-{}", std::process::id(), pai_ipc::monotonic_us());
+    let reader: Box<dyn pai_controls::privacy::Reader> = match from {
         // A test on a lamp (#2602): the slide's reading from a file.
         Some(path) => {
             eprintln!(
                 "lamp-controls: privacy from a test input: {}, not the slide (--privacy-from, a test flag no product unit passes)",
                 path.display()
             );
-            Box::new(lamp_controls::privacy::FileReader::new(
+            Box::new(pai_controls::privacy::FileReader::new(
                 path, clock, &session,
             ))
         }
-        None => lamp_controls::privacy::open(pins, clock, &session)?,
+        None => pai_controls::privacy::open(pins, clock, &session)?,
     };
-    let mut source = lamp_controls::privacy::Source::new(reader, clock);
-    source.monitor.attach_action_evidence(
-        lamp_ipc::action_evidence::Reporter::from_environment_at(
-            lamp_msgs::ActionServer::Controls,
-            &[lamp_msgs::ActionCapability::PrivacySlide],
+    let mut source = pai_controls::privacy::Source::new(reader, clock);
+    source
+        .monitor
+        .attach_action_evidence(pai_ipc::action_evidence::Reporter::from_environment_at(
+            pai_msgs::ActionServer::Controls,
+            &[pai_msgs::ActionCapability::PrivacySlide],
             Some(bus.root()),
-        ),
-    );
+        ));
     Ok(source)
 }
 
@@ -612,7 +608,7 @@ fn serve(
     args: Args,
     config: Config,
     clock: &str,
-    reader: Box<dyn lamp_controls::input::PinReader>,
+    reader: Box<dyn pai_controls::input::PinReader>,
     privacy: PrivacyRoute,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let bus = if let Some(root) = args.bus_root {
@@ -621,7 +617,7 @@ fn serve(
         Bus::from_environment()?
     };
     let bus = if privacy.on() {
-        lamp_controls::privacy::selected_bus(bus)
+        pai_controls::privacy::selected_bus(bus)
     } else {
         bus
     };
@@ -650,15 +646,15 @@ fn serve(
         .map(|signal| signal_hook::flag::register(signal, stop.clone()))
         .into_iter()
         .collect::<io::Result<Vec<_>>>()?;
-    let started = lamp_ipc::monotonic_us();
+    let started = pai_ipc::monotonic_us();
     let mut hands = HandLog::default();
     while !stop.load(Ordering::Relaxed)
         && args
             .seconds
-            .is_none_or(|seconds| lamp_ipc::monotonic_us() - started < seconds * 1_000_000)
+            .is_none_or(|seconds| pai_ipc::monotonic_us() - started < seconds * 1_000_000)
     {
         pace::run_step(service.poll_us(), |began| {
-            let output = service.step(lamp_ipc::monotonic_us);
+            let output = service.step(pai_ipc::monotonic_us);
             hands.note(began, &output);
         });
     }
@@ -675,21 +671,21 @@ fn serve(
 
 #[cfg(target_os = "linux")]
 fn touch_reader(
-    wiring: &lamp_controls::touch_pins::TouchPinsConfig,
+    wiring: &pai_controls::touch_pins::TouchPinsConfig,
     clock: &str,
-) -> Result<Box<dyn lamp_controls::input::PinReader>, Box<dyn std::error::Error>> {
+) -> Result<Box<dyn pai_controls::input::PinReader>, Box<dyn std::error::Error>> {
     let Some((pins, config)) = wiring.gpio_config() else {
-        return Ok(Box::new(lamp_controls::touch_pins::NoGpio));
+        return Ok(Box::new(pai_controls::touch_pins::NoGpio));
     };
-    let lines = match lamp_controls::pins::GpioLines::open(&pins) {
+    let lines = match pai_controls::pins::GpioLines::open(&pins) {
         Ok(lines) => lines,
         Err(error) => {
-            return Ok(Box::new(lamp_controls::touch_pins::FailedGpio::new(
+            return Ok(Box::new(pai_controls::touch_pins::FailedGpio::new(
                 error.to_string(),
             )));
         }
     };
-    Ok(Box::new(lamp_controls::pins::LinePins::new(
+    Ok(Box::new(pai_controls::pins::LinePins::new(
         lines,
         pins,
         &config,
@@ -697,7 +693,7 @@ fn touch_reader(
         format!(
             "touch-gpio-{}-{}",
             std::process::id(),
-            lamp_ipc::monotonic_us()
+            pai_ipc::monotonic_us()
         ),
     )?))
 }
@@ -707,39 +703,39 @@ fn touch_reader(
 /// read no touch and said nothing.
 #[cfg(target_os = "linux")]
 fn head_lines(
-    wiring: &lamp_controls::touch_pins::TouchPinsConfig,
-) -> Option<lamp_controls::touch_pins::HeadLines> {
+    wiring: &pai_controls::touch_pins::TouchPinsConfig,
+) -> Option<pai_controls::touch_pins::HeadLines> {
     (!wiring.head_pads.is_empty()).then(|| {
-        lamp_controls::touch_pins::HeadLines::probed(&wiring.head_pads, |pad| {
-            lamp_controls::pins::GpioLines::probe_ending(&wiring.chip, pad.line, pad.pull)
+        pai_controls::touch_pins::HeadLines::probed(&wiring.head_pads, |pad| {
+            pai_controls::pins::GpioLines::probe_ending(&wiring.chip, pad.line, pad.pull)
         })
     })
 }
 
 #[cfg(not(target_os = "linux"))]
 fn head_lines(
-    _: &lamp_controls::touch_pins::TouchPinsConfig,
-) -> Option<lamp_controls::touch_pins::HeadLines> {
+    _: &pai_controls::touch_pins::TouchPinsConfig,
+) -> Option<pai_controls::touch_pins::HeadLines> {
     None
 }
 
 #[cfg(not(target_os = "linux"))]
 fn touch_reader(
-    _: &lamp_controls::touch_pins::TouchPinsConfig,
+    _: &pai_controls::touch_pins::TouchPinsConfig,
     _: &str,
-) -> Result<Box<dyn lamp_controls::input::PinReader>, Box<dyn std::error::Error>> {
+) -> Result<Box<dyn pai_controls::input::PinReader>, Box<dyn std::error::Error>> {
     Err("touch hardware requires Linux; replay opens no hardware".into())
 }
 
 /// `--touch-from FILE` (#2602): the GPIO reader with the head pads' lines read
-/// from FILE ([`lamp_controls::pins::FileLines`]), and the primary button's
+/// from FILE ([`pai_controls::pins::FileLines`]), and the primary button's
 /// too (#9641, a row's press); the reset stays on its line. Its reader session says `test-input`, so every TouchEvent
 /// and the touch state name the source.
 fn touch_from_reader(
-    wiring: &lamp_controls::touch_pins::TouchPinsConfig,
+    wiring: &pai_controls::touch_pins::TouchPinsConfig,
     clock: &str,
     path: &std::path::Path,
-) -> Result<Box<dyn lamp_controls::input::PinReader>, Box<dyn std::error::Error>> {
+) -> Result<Box<dyn pai_controls::input::PinReader>, Box<dyn std::error::Error>> {
     let (pins, config) = wiring
         .gpio_config()
         .ok_or("--touch-from needs --touch and head pads in --pins")?;
@@ -757,7 +753,7 @@ fn touch_from_reader(
         match open_lines(&others) {
             Ok(lines) => Some(lines),
             Err(error) => {
-                return Ok(Box::new(lamp_controls::touch_pins::FailedGpio::new(
+                return Ok(Box::new(pai_controls::touch_pins::FailedGpio::new(
                     error.to_string(),
                 )));
             }
@@ -767,8 +763,8 @@ fn touch_from_reader(
         "lamp-controls: head pads from a test input: {}, not their lines, the primary button too (--touch-from, a test flag no product unit passes)",
         path.display()
     );
-    let lines = lamp_controls::pins::FileLines::new(path, from_file, others);
-    Ok(Box::new(lamp_controls::pins::LinePins::new(
+    let lines = pai_controls::pins::FileLines::new(path, from_file, others);
+    Ok(Box::new(pai_controls::pins::LinePins::new(
         lines,
         pins,
         &config,
@@ -776,27 +772,27 @@ fn touch_from_reader(
         format!(
             "touch-test-input-{}-{}",
             std::process::id(),
-            lamp_ipc::monotonic_us()
+            pai_ipc::monotonic_us()
         ),
     )?))
 }
 
 #[cfg(target_os = "linux")]
 fn open_lines(
-    pins: &lamp_controls::pins::PinsConfig,
-) -> io::Result<Box<dyn lamp_controls::pins::Lines>> {
-    Ok(Box::new(lamp_controls::pins::GpioLines::open(pins)?))
+    pins: &pai_controls::pins::PinsConfig,
+) -> io::Result<Box<dyn pai_controls::pins::Lines>> {
+    Ok(Box::new(pai_controls::pins::GpioLines::open(pins)?))
 }
 
 #[cfg(not(target_os = "linux"))]
 fn open_lines(
-    _: &lamp_controls::pins::PinsConfig,
-) -> io::Result<Box<dyn lamp_controls::pins::Lines>> {
+    _: &pai_controls::pins::PinsConfig,
+) -> io::Result<Box<dyn pai_controls::pins::Lines>> {
     Err(io::Error::other("touch hardware requires Linux"))
 }
 
 fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std::error::Error>> {
-    use lamp_controls::{touch_pins, touch_pins::TouchPinsConfig, touch_runtime};
+    use pai_controls::{touch_pins, touch_pins::TouchPinsConfig, touch_runtime};
     let wiring = TouchPinsConfig::load(args.pins.as_ref().expect("validated pins argument"))?;
     // The base strip is off when serving; a replay reads what it was
     // recorded with.
@@ -823,7 +819,7 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
     {
         if args.command == "replay" {
             let records =
-                lamp_controls::touch_replay::read(File::open(args.input.as_ref().unwrap())?)?;
+                pai_controls::touch_replay::read(File::open(args.input.as_ref().unwrap())?)?;
             let writer: Box<dyn Write> = if let Some(path) = args.output {
                 Box::new(BufWriter::with_capacity(
                     8 * 1024,
@@ -836,7 +832,7 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
             } else {
                 Box::new(io::stdout().lock())
             };
-            let summary = lamp_controls::touch_replay::run_privacy_only(
+            let summary = pai_controls::touch_replay::run_privacy_only(
                 config, clock, &records, args.until, writer,
             )?;
             eprintln!("{}", serde_json::to_string(&summary)?);
@@ -846,13 +842,13 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
             args,
             config,
             clock,
-            Box::new(lamp_controls::touch_pins::NoGpio),
+            Box::new(pai_controls::touch_pins::NoGpio),
             PrivacyRoute::Slide(pins.clone()),
         );
     }
     let touch = wiring.check(&config)?;
     if args.command == "replay" {
-        let records = lamp_controls::touch_replay::read(File::open(args.input.as_ref().unwrap())?)?;
+        let records = pai_controls::touch_replay::read(File::open(args.input.as_ref().unwrap())?)?;
         let writer: Box<dyn Write> = if let Some(path) = args.output {
             Box::new(BufWriter::with_capacity(
                 8 * 1024,
@@ -865,7 +861,7 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         } else {
             Box::new(io::stdout().lock())
         };
-        let summary = lamp_controls::touch_replay::run_with_privacy(
+        let summary = pai_controls::touch_replay::run_with_privacy(
             touch,
             clock,
             &records,
@@ -891,7 +887,7 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         Bus::from_environment()?
     };
     let bus = if privacy.on() {
-        lamp_controls::privacy::selected_bus(bus)
+        pai_controls::privacy::selected_bus(bus)
     } else {
         bus
     };
@@ -900,12 +896,12 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         config,
         wiring.clone(),
         gpio,
-        None::<lamp_controls::strip_worker::Worker>,
+        None::<pai_controls::strip_worker::Worker>,
         clock,
     )?;
     // A pet on the head (#3997), only with head pads to read.
     if !wiring.head_pads.is_empty() {
-        let hold = lamp_controls::touch::HEAD_PET_HOLD;
+        let hold = pai_controls::touch::HEAD_PET_HOLD;
         eprintln!("lamp-controls: head pets on (controls/pet), a kept hand's sleep: {hold:?}");
         service.head_pet(&bus, hold)?;
     }
@@ -931,15 +927,15 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         .map(|signal| signal_hook::flag::register(signal, stop.clone()))
         .into_iter()
         .collect::<io::Result<Vec<_>>>()?;
-    let started = lamp_ipc::monotonic_us();
+    let started = pai_ipc::monotonic_us();
     let mut hands = HandLog::default();
     while !stop.load(Ordering::Relaxed)
         && args
             .seconds
-            .is_none_or(|seconds| lamp_ipc::monotonic_us() - started < seconds * 1_000_000)
+            .is_none_or(|seconds| pai_ipc::monotonic_us() - started < seconds * 1_000_000)
     {
         pace::run_step(service.poll_us(), |began| {
-            let output = service.step(lamp_ipc::monotonic_us);
+            let output = service.step(pai_ipc::monotonic_us);
             hands.note_reset(began, &output, service.reset_refused());
         });
     }
@@ -960,7 +956,7 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
 /// The report goes to stdout; the new pins file is written only when every
 /// working pad gave thresholds, and never over an existing file.
 fn calibrate_touch(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
-    use lamp_controls::{touch_calibrate, touch_pins::TouchPinsConfig};
+    use pai_controls::{touch_calibrate, touch_pins::TouchPinsConfig};
     let (mut wiring, unread) =
         TouchPinsConfig::read(args.pins.as_ref().expect("checked when parsed"))?;
     // The new file is written from what this build reads: a newer build's
@@ -1042,8 +1038,8 @@ fn calibrate_touch(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     match parse(std::env::args().skip(1)) {
         Ok(None) => {
             println!("{USAGE}");
@@ -1081,7 +1077,7 @@ impl HandLog {
     const LINES: u32 = 20;
     const WINDOW_US: u64 = 10_000_000;
 
-    fn note(&mut self, at_us: u64, output: &lamp_controls::engine::Output) {
+    fn note(&mut self, at_us: u64, output: &pai_controls::engine::Output) {
         let state = &output.state;
         let mut now = state
             .buttons
@@ -1129,13 +1125,8 @@ impl HandLog {
     /// enough to ask for a factory reset, so a hold that did nothing can be
     /// told from one Controls never saw (the reviewer on #1167). A line read
     /// pressed through its first second is said once, and nothing more of it.
-    fn note_reset(
-        &mut self,
-        at_us: u64,
-        output: &lamp_controls::touch::TouchOutput,
-        refused: bool,
-    ) {
-        use lamp_msgs::TouchSource;
+    fn note_reset(&mut self, at_us: u64, output: &pai_controls::touch::TouchOutput, refused: bool) {
+        use pai_msgs::TouchSource;
         let Some(reset) = output
             .state
             .sources
@@ -1160,7 +1151,7 @@ impl HandLog {
                 format!(
                     "reset held {} ms and let go: {} asked, enabled: {}",
                     event.observed_us.saturating_sub(event.began_us) / 1000,
-                    if event.when_quiet == lamp_msgs::TouchIntent::OpenSetup {
+                    if event.when_quiet == pai_msgs::TouchIntent::OpenSetup {
                         "setup's hotspot"
                     } else {
                         "a factory reset"

@@ -915,7 +915,7 @@ A call written as words is kept nowhere, on either route
 Neither rule has a test of its own: both are a few lines in the service's
 main loop, on a cancellation path that existing coordinator tests cover for
 the provider's own interruptions. The whole `lamp-voice` host suite passes
-with them (`cargo test -p lamp-voice -- --test-threads=2`; one test of a
+with them (`cargo test -p pai-voice -- --test-threads=2`; one test of a
 motor worker's two-second start timed out in one such run and passed alone
 three times in three).
 

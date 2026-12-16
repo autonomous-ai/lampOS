@@ -1,4 +1,4 @@
-use lamp_apps::name::{app_name_ok, net_unit, plain_unit, user_name};
+use pai_apps::name::{app_name_ok, net_unit, plain_unit, user_name};
 
 #[test]
 fn names_follow_nines_rule() {

@@ -1,8 +1,8 @@
 //! Real Voice routing and Actions server, with an isolated in-process Schedule
 //! engine behind a fixture socket. No provider, account, audio or lamp is used.
 use super::*;
-use lamp_actions::{Executive, light::Light, schedule::Adapter, sound::Mixer};
-use lamp_schedule::{
+use pai_actions::{Executive, light::Light, schedule::Adapter, sound::Mixer};
+use pai_schedule::{
     engine::{Engine, Persistence},
     protocol::{Guard, Request, refusal},
     time::{ClockSample, When},
@@ -178,10 +178,10 @@ impl Light for NoLight {
     fn there(&mut self) -> bool {
         false
     }
-    fn shown(&mut self) -> Option<lamp_msgs::Light> {
+    fn shown(&mut self) -> Option<pai_msgs::Light> {
         None
     }
-    fn ask(&mut self, _: &lamp_msgs::Light) -> bool {
+    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
         panic!("fixture has no light")
     }
 }
@@ -198,10 +198,10 @@ impl Actions {
         let flag = stop.clone();
         let worker = thread::spawn(move || {
             let mut executive = Executive {
-                sound: None::<lamp_actions::sound::Volume<NoMixer>>,
+                sound: None::<pai_actions::sound::Volume<NoMixer>>,
                 light: None::<NoLight>,
             };
-            lamp_actions::server::serve_reporting_with_schedule(
+            pai_actions::server::serve_reporting_with_schedule(
                 &path,
                 &mut executive,
                 &flag,
@@ -210,7 +210,7 @@ impl Actions {
             )
         });
         let deadline = Instant::now() + Duration::from_secs(10);
-        while !root.0.join(lamp_actions::server::READY_FILE).exists() {
+        while !root.0.join(pai_actions::server::READY_FILE).exists() {
             assert!(
                 Instant::now() < deadline,
                 "Actions fixture did not become ready"
@@ -279,7 +279,7 @@ fn every_voice_route_reaches_actual_actions_and_returns_schedule_resolved_result
             .collect::<Vec<_>>(),
         SCHEDULE_NAMES
             .into_iter()
-            .chain([lamp_actions::schedule::MOVE])
+            .chain([pai_actions::schedule::MOVE])
             .collect::<Vec<_>>()
     );
     assert!(declared.iter().all(|tool| tool.validate().is_ok()));
@@ -452,7 +452,7 @@ fn voice_lines_hear_and_cancel_only_their_own_reminders() {
     let line = |snapshot: ScopeSnapshot, request: u64| {
         RequestScope::new(
             RequestKey {
-                worker: lamp_turn_owner::BootId::new([5; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([5; 16]).unwrap(),
                 session: 1,
                 request,
             },

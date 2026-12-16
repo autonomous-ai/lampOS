@@ -1,8 +1,8 @@
 //! Scene-D fixture contract: real services, private stores and an injected clock.
 //! No lamp, microphone, playback or room material is used by these tests.
 use super::*;
-use lamp_schedule::protocol::{Guard, Request};
-use lamp_schedule::time::When;
+use pai_schedule::protocol::{Guard, Request};
+use pai_schedule::time::When;
 
 const LABEL: &str = "synthetic timer fixture";
 const KEY: &str = "11111111111111111111111111111111";
@@ -77,15 +77,15 @@ fn without_request_id(mut item: Value) -> Value {
     item
 }
 
-fn due(schedule: &Schedule) -> lamp_msgs::ScheduleDue {
-    let bus = lamp_bus::Bus::new(schedule.root.path().join("b")).unwrap();
+fn due(schedule: &Schedule) -> pai_msgs::ScheduleDue {
+    let bus = pai_bus::Bus::new(schedule.root.path().join("b")).unwrap();
     let mut found = None;
     wait(|| {
         found = bus
-            .latest(lamp_msgs::ScheduleDue::TOPIC)
+            .latest(pai_msgs::ScheduleDue::TOPIC)
             .unwrap()
             .and_then(|m| {
-                let due: lamp_msgs::ScheduleDue = serde_json::from_slice(&m.payload).unwrap();
+                let due: pai_msgs::ScheduleDue = serde_json::from_slice(&m.payload).unwrap();
                 (due.ready && due.pending == 1).then_some(due)
             });
         found.is_some()

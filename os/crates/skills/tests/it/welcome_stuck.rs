@@ -1,13 +1,13 @@
 //! lamp-06c1, build 5627: after a welcome back whose say expired, later
 //! arrivals gave no Triggered until lamp-skills restarted.
-use lamp_msgs::SkillStage;
-use lamp_skills::{Engine, load};
+use pai_msgs::SkillStage;
+use pai_skills::{Engine, load};
 use std::{fs, path::Path};
 
 const S: u64 = 1_000_000;
 
 /// Welcome back as it ran on lamp-06c1: away 30 s, cooldown 1 m.
-fn lamp_copy(dir: &Path) -> lamp_skills::Skill {
+fn lamp_copy(dir: &Path) -> pai_skills::Skill {
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/welcome-back");
     let to = dir.join("welcome-back");
     fs::create_dir_all(to.join("lights")).unwrap();
@@ -29,7 +29,7 @@ fn lamp_copy(dir: &Path) -> lamp_skills::Skill {
 const FACE: &[u8] = br#"{"faces":[{"id":1,"xmin":0.4,"xmax":0.6,"ymin":0.3,"ymax":0.55}]}"#;
 const NOBODY: &[u8] = br#"{"faces":[]}"#;
 
-fn triggered(runs: &[lamp_skills::Run]) -> bool {
+fn triggered(runs: &[pai_skills::Run]) -> bool {
     runs.iter()
         .any(|run| run.events.iter().any(|e| e.stage == SkillStage::Triggered))
 }
@@ -241,7 +241,7 @@ fn drop_mask_counts_faces_without_their_contents() {
         { "id": "face-fixture-a", "xmin": 0.12345, "xmax": 0.4, "ymin": 0.2, "ymax": 0.6, "confidence": 0.9 },
         { "id": "face-fixture-b", "xmin": 0.6, "xmax": 0.9, "ymin": 0.23456, "ymax": 0.7, "confidence": 0.9 }
     ] });
-    let faces: lamp_msgs::Faces = serde_json::from_value(payload.clone()).unwrap();
+    let faces: pai_msgs::Faces = serde_json::from_value(payload.clone()).unwrap();
     faces.check().unwrap();
     assert_eq!(faces.faces.len(), 2);
     // The faces are present, but not for the five seconds this condition needs.

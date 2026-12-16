@@ -17,7 +17,7 @@ use crate::{
     },
     units::NormalizedPosition,
 };
-use lamp_turn_owner::{BootId, OutputPermit, Snapshot};
+use pai_turn_owner::{BootId, OutputPermit, Snapshot};
 use rustix::termios::{self, QueueSelector};
 use std::{fmt, io, path::PathBuf, time::Instant};
 

@@ -1,7 +1,7 @@
 //! Skills a paired computer pushed over lamp-control (#3869): the
 //! developer folder, loaded after the skills folder and held to the
 //! protocol's grants.
-use lamp_skills::{PUSHED_FROM, Pushed, load_all_with, load_each_with};
+use pai_skills::{PUSHED_FROM, Pushed, load_all_with, load_each_with};
 use std::{
     collections::BTreeSet,
     fs,
@@ -305,7 +305,7 @@ fn a_pushed_skill_never_joins_a_lamp_skills_apart_group() {
 /// the push in flight (`push/push.json` beside `push/package.tar`).
 mod install {
     use super::*;
-    use lamp_skills::package::{
+    use pai_skills::package::{
         HELD_FOR_THE_PICTURE, PUSH_INDEX, PUSH_PACKAGE, install_pushed_at, pack, pushed_from,
         sha256_hex,
     };
@@ -353,7 +353,7 @@ mod install {
         sha
     }
 
-    fn install(lamp: &Lamp, sha: &str) -> Result<lamp_skills::package::PushedDone, String> {
+    fn install(lamp: &Lamp, sha: &str) -> Result<pai_skills::package::PushedDone, String> {
         install_pushed_at(
             &lamp.folders.skills,
             &lamp.folders.pushed,
@@ -540,7 +540,7 @@ mod install {
 
     /// One line asked of the manage helper, as lamp-control asks it.
     fn ask(lamp: &Lamp, state: &Path, line: &str) -> serde_json::Value {
-        ask_as(lamp, state, line, lamp_skills::package::Asker::Control)
+        ask_as(lamp, state, line, pai_skills::package::Asker::Control)
     }
 
     /// One line asked of the manage helper by `asker`.
@@ -548,16 +548,16 @@ mod install {
         lamp: &Lamp,
         state: &Path,
         line: &str,
-        asker: lamp_skills::package::Asker,
+        asker: pai_skills::package::Asker,
     ) -> serde_json::Value {
         let mut answer = Vec::new();
-        lamp_skills::package::asked(
+        pai_skills::package::asked(
             &lamp.folders.skills,
             &lamp.folders.skills.join("no-made"),
             state,
             Duration::from_secs(2),
             None,
-            Some(lamp_skills::package::Pushes {
+            Some(pai_skills::package::Pushes {
                 dev: &lamp.folders.pushed,
                 push: &lamp.push,
                 asker,
@@ -656,7 +656,7 @@ mod install {
             &["speak"],
             NOW - 1_000,
         );
-        let off = lamp_skills::package::off_pushed_by_at(
+        let off = pai_skills::package::off_pushed_by_at(
             &lamp.folders.pushed,
             &state,
             "c_1",
@@ -667,7 +667,7 @@ mod install {
         .unwrap();
         assert_eq!(
             off,
-            lamp_skills::package::Changed::Off(Vec::new()),
+            pai_skills::package::Changed::Off(Vec::new()),
             "nothing of c_1's was on yet"
         );
         assert_eq!(
@@ -701,7 +701,7 @@ mod install {
     /// lands; a revoke before it still holds for a push made before that.
     #[test]
     fn a_re_pair_with_fewer_grants_turns_off_what_asks_more_and_stops_older_pushes() {
-        use lamp_skills::package::{grants_pushed_by_at, off_pushed_by_at};
+        use pai_skills::package::{grants_pushed_by_at, off_pushed_by_at};
         let lamp = lamp();
         let state = lamp.work.path().join("state");
         fs::create_dir_all(&state).unwrap();
@@ -726,7 +726,7 @@ mod install {
         .unwrap();
         assert_eq!(
             off,
-            lamp_skills::package::Changed::Off(vec!["desk-glow".to_owned()])
+            pai_skills::package::Changed::Off(vec!["desk-glow".to_owned()])
         );
         // A push made before it under the old grants.
         let late = kept(
@@ -799,7 +799,7 @@ mod install {
     /// and it asks nothing else; the app keeps its own, by their units.
     #[test]
     fn only_lamp_control_asks_for_pushed_skills_and_nothing_else() {
-        use lamp_skills::package::{Asker, CONTROL, NOT_ITS_REQUEST, asker_of};
+        use pai_skills::package::{Asker, CONTROL, NOT_ITS_REQUEST, asker_of};
         let lamp = lamp();
         let state = lamp.work.path().join("state");
         fs::create_dir_all(&state).unwrap();
@@ -829,7 +829,7 @@ mod install {
     /// for the dropped.
     #[test]
     fn the_change_record_fails_closed() {
-        use lamp_skills::package::{REVOKED, grants_pushed_by_at};
+        use pai_skills::package::{REVOKED, grants_pushed_by_at};
         let lamp = lamp();
         let state = lamp.work.path().join("state");
         fs::create_dir_all(&state).unwrap();
@@ -927,7 +927,7 @@ mod install {
     /// push is ordered against a change by `rev` too.
     #[test]
     fn changes_go_by_the_doors_revision_and_an_older_one_is_stale() {
-        use lamp_skills::package::{Changed, PUSH_INDEX, grants_pushed_by_at};
+        use pai_skills::package::{Changed, PUSH_INDEX, grants_pushed_by_at};
         let lamp = lamp();
         let state = lamp.work.path().join("state");
         fs::create_dir_all(&state).unwrap();
@@ -1031,7 +1031,7 @@ mod install {
         skill(&source, name, &format!("version = \"{version}\"\n{toml}"));
         let out = lamp.work.path().join("out");
         let packed =
-            lamp_skills::package::pack_signed_by(&source.join(name), &out, key, key.is_some())
+            pai_skills::package::pack_signed_by(&source.join(name), &out, key, key.is_some())
                 .unwrap();
         let bytes = fs::read(&packed).unwrap();
         let sha = sha256_hex(&bytes);
@@ -1052,11 +1052,11 @@ mod install {
     /// and its name pinned to its author's whole key.
     #[test]
     fn a_shared_push_is_checked_shown_and_pinned_to_its_author() {
-        use lamp_skills::package::ASKS_DIFFER;
+        use pai_skills::package::ASKS_DIFFER;
         let lamp = lamp();
         let (one, two, store) = (author(1), author(2), author(3));
         store_key(&lamp, &store);
-        let fingerprint = |key| lamp_update::manifest::fingerprint(&public(key));
+        let fingerprint = |key| pai_update::manifest::fingerprint(&public(key));
         // Signed with the asks shown: installed, said as its author's.
         let sha = kept_signed(
             &lamp,
@@ -1218,7 +1218,7 @@ mod install {
     /// author: a yes kept without the author is no yes for a shared skill.
     #[test]
     fn the_camera_yes_names_the_author_too() {
-        use lamp_skills::package::{PICTURE_YES, picture_yes};
+        use pai_skills::package::{PICTURE_YES, picture_yes};
         let lamp = lamp();
         store_key(&lamp, &author(3));
         let toml = "tool = \"sees_desk\"\n[permissions]\ncamera = true\n[[do]]\nlook = true\n";
@@ -1291,7 +1291,7 @@ mod install {
     fn a_helper_given_no_developer_folder_refuses_every_pushed_request() {
         let lamp = lamp();
         let mut answer = Vec::new();
-        lamp_skills::package::asked(
+        pai_skills::package::asked(
             &lamp.folders.skills,
             &lamp.folders.skills.join("no-made"),
             &lamp.folders.skills.join("no-state"),
@@ -1303,7 +1303,7 @@ mod install {
         )
         .unwrap();
         let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap();
-        assert_eq!(answer["refused"], lamp_skills::package::PUSH_OFF);
+        assert_eq!(answer["refused"], pai_skills::package::PUSH_OFF);
     }
 
     /// The Reviewer-lead's P3 on #3879: the owner's yes to the picture is
@@ -1323,16 +1323,16 @@ mod install {
             ask(&lamp, &state, &format!("{{\"install_pushed\": \"{sha}\"}}"))["done"]["on"],
             false
         );
-        assert!(lamp_skills::package::picture_yes(&lamp.folders.pushed).is_empty());
+        assert!(pai_skills::package::picture_yes(&lamp.folders.pushed).is_empty());
         // The owner's yes in the app.
         let on = ask_as(
             &lamp,
             &state,
             r#"{"on": "sees-desk"}"#,
-            lamp_skills::package::Asker::App,
+            pai_skills::package::Asker::App,
         );
         assert!(on.get("done").is_some(), "{on}");
-        let yes = lamp_skills::package::picture_yes(&lamp.folders.pushed);
+        let yes = pai_skills::package::picture_yes(&lamp.folders.pushed);
         assert!(yes.contains("sees-desk"));
         let listed = ask(&lamp, &state, r#"{"list_pushed_by": "c_1"}"#);
         assert_eq!(listed["done"][0]["on"], true, "{listed}");
@@ -1348,7 +1348,7 @@ mod install {
             now,
         );
         ask(&lamp, &state, &format!("{{\"install_pushed\": \"{sha}\"}}"));
-        assert!(lamp_skills::package::picture_yes(&lamp.folders.pushed).is_empty());
+        assert!(pai_skills::package::picture_yes(&lamp.folders.pushed).is_empty());
     }
 }
 
@@ -1357,7 +1357,7 @@ mod install {
 /// protocol's order, body, light, speak, look, camera.
 #[test]
 fn the_asks_of_a_skill_are_grants_asked_in_the_protocols_order() {
-    use lamp_skills::package::grants_asked;
+    use pai_skills::package::grants_asked;
     let rows: [(&str, &[&str]); 7] = [
         (
             "tool = \"t\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Say you will.\"\n",
@@ -1394,7 +1394,7 @@ fn the_asks_of_a_skill_are_grants_asked_in_the_protocols_order() {
     let dir = tempfile::tempdir().unwrap();
     for (at, (toml, asks)) in rows.iter().enumerate() {
         let folder = skill(dir.path(), &format!("row-{at}"), toml);
-        let loaded = lamp_skills::load(&folder).unwrap_or_else(|why| panic!("row {at}: {why}"));
+        let loaded = pai_skills::load(&folder).unwrap_or_else(|why| panic!("row {at}: {why}"));
         let names: Vec<&str> = grants_asked(&loaded)
             .iter()
             .map(|(grant, _)| *grant)

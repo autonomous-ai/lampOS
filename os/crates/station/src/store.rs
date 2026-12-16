@@ -74,7 +74,7 @@ fn write_part(dir: &Path, run_id: &str, bytes: &[u8]) -> io::Result<PathBuf> {
 pub fn lamp_dir(place: &Path, lamp: &str) -> io::Result<PathBuf> {
     if lamp.is_empty()
         || lamp.starts_with('.')
-        || !lamp_msgs::SelfTest::is_own_name(lamp)
+        || !pai_msgs::SelfTest::is_own_name(lamp)
         || !lamp.bytes().all(|b| {
             b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.')
         })
@@ -84,7 +84,7 @@ pub fn lamp_dir(place: &Path, lamp: &str) -> io::Result<PathBuf> {
             && lamp
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
-            && !lamp_msgs::SelfTest::is_own_name(lamp)
+            && !pai_msgs::SelfTest::is_own_name(lamp)
         {
             "it's a name lamps share, not one lamp's own: give the lamp its own, such as lamp-<the last four of its serial>"
         } else {

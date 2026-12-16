@@ -67,7 +67,7 @@ use crate::frames::Sink;
 use crate::gate::Closed;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use client::{Client, Failure, Outcome};
-use lamp_msgs::HumanPosture;
+use pai_msgs::HumanPosture;
 use rand_core::RngCore;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};

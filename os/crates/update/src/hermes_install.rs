@@ -169,7 +169,7 @@ pub const WRAPPER: &str = "/usr/local/bin/hermes";
 /// root's, 0755, beside lamp-update's own fixed files.
 pub const NS: &str = "/usr/local/lib/lampos/hermes-ns";
 /// lamp-cloud's local token for its Hermes forwarder
-/// (`lamp_cloud::hermes_llm::TOKEN_FILE` in its state folder, `lampos`'s,
+/// (`pai_cloud::hermes_llm::TOKEN_FILE` in its state folder, `lampos`'s,
 /// 0600). The only secret Hermes is given.
 pub const TOKEN: &str = "/var/lib/lampos-cloud/hermes-token";
 /// The variable Hermes reads its forwarder key from: Hermes's
@@ -178,7 +178,7 @@ pub const TOKEN: &str = "/var/lib/lampos-cloud/hermes-token";
 pub const TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";
 /// The folder Harness starts Hermes in, and every folder Harness may make
 /// beside it: Harness's project `~/harnesses/lamp-tasks` in its home
-/// (`lamp_tasks::runtime::MACHINES_PROJECT` under
+/// (`pai_tasks::runtime::MACHINES_PROJECT` under
 /// [`crate::install::HARNESS_HOME`]). lamp-tasks makes its `lamp`
 /// subfolder (with `AGENTS.md`) and Harness starts Hermes there; the
 /// project, not only `lamp`, is shown because Harness names the project
@@ -187,10 +187,10 @@ pub const TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";
 pub const WORK: &str = "/var/lib/lampos-tasks/harnesses/lamp-tasks";
 /// The lamp's skills, which Hermes reads in place: shown read-only.
 pub const SKILLS: &str = "/var/lib/lampOS/skills";
-/// The skills the owner's own computer pushed (`lamp_skills::PUSHED_DIR`):
+/// The skills the owner's own computer pushed (`pai_skills::PUSHED_DIR`):
 /// with `tasks`, shown read-only to a skill's run alone
 /// ([`NET_ENV`] `run`), when it is there, so a pushed skill's task finds
-/// its script (`lamp_tasks::skill_task::PUSHED`).
+/// its script (`pai_tasks::skill_task::PUSHED`).
 pub const PUSHED: &str = "/var/lib/lampOS/skills-dev";
 /// lamp-skills' tools folder (`tools.json` and `call.sock`), the voice's
 /// `LAMP_SKILLS_DIR`: with [`SKILLS_SWITCH`] on, the one folder under
@@ -199,13 +199,13 @@ pub const PUSHED: &str = "/var/lib/lampOS/skills-dev";
 /// every other lamp service's folder is.
 pub const SKILLS_SOCKET: &str = "/run/lampos-skills";
 /// lamp-control's socket a skill's run reaches with its one-run token
-/// (`lamp_tasks::skill_task::CONTROL_SOCKET`): with `tasks`,
+/// (`pai_tasks::skill_task::CONTROL_SOCKET`): with `tasks`,
 /// the one file under `/run/lampos-control` [`ns_text`] shows Hermes,
 /// read-only, when it is there. Never the folder, so lamp-control's
 /// owner socket (`admin.sock`) beside it stays hidden.
 pub const CONTROL_SOCKET: &str = "/run/lampos-control/control.sock";
 /// The variable a skill's run is started with (`run` exactly, set by
-/// lamp-tasks' `skill_task::HermesRunner`, `lamp_tasks::skill_task::NET_ENV`)
+/// lamp-tasks' `skill_task::HermesRunner`, `pai_tasks::skill_task::NET_ENV`)
 /// to have a network namespace of its own: with `tasks`,
 /// [`wrapper_text`] then adds `--net` to its first `unshare`, and [`NS`]
 /// shows [`MODEL_SOCKET`] and starts [`RELAY`] in it. Opting in only takes
@@ -213,13 +213,13 @@ pub const CONTROL_SOCKET: &str = "/run/lampos-control/control.sock";
 /// Hermes started by Harness's panes never sets it.
 pub const NET_ENV: &str = "LAMP_NS_NET";
 /// lamp-tasks' bridge to lamp-cloud's model forwarder
-/// (`lamp_tasks::net_bridge::MODEL_SOCKET`, `lampos`'s, 0600 in its 0700
+/// (`pai_tasks::net_bridge::MODEL_SOCKET`, `lampos`'s, 0600 in its 0700
 /// runtime folder): with [`NET_ENV`] `run`, the one file under
 /// `/run/lampos-tasks` [`NS`] shows, read-only.
 pub const MODEL_SOCKET: &str = "/run/lampos-tasks/model.sock";
 /// The variable a run granted `net` is started with too (with [`NET_ENV`]
 /// `run`, set by lamp-tasks' `skill_make::net_runner`,
-/// `lamp_tasks::egress::EGRESS_ENV`): its own folder's name, `make-<run
+/// `pai_tasks::egress::EGRESS_ENV`): its own folder's name, `make-<run
 /// id>`; or, on the one run path, `skill-<run id>`, set by the wrapper
 /// itself for a run whose egress socket lamp-tasks made
 /// ([`agent_ns::wrapper::ONE_PATH_EGRESS_LINES`]), as Harness passes the
@@ -235,7 +235,7 @@ pub const MODEL_SOCKET: &str = "/run/lampos-tasks/model.sock";
 /// gives the run `HTTPS_PROXY`, `HTTP_PROXY` (both cases), `NO_PROXY` and
 /// `NODE_USE_ENV_PROXY=1`. Without it, a held run is as before.
 pub const EGRESS_ENV: &str = "LAMP_NS_EGRESS";
-/// lamp-tasks' egress sockets' folder (`lamp_tasks::egress::EGRESS_DIR`).
+/// lamp-tasks' egress sockets' folder (`pai_tasks::egress::EGRESS_DIR`).
 pub const EGRESS_DIR: &str = "/run/lampos-tasks/egress";
 
 /// The lines [`NS`] runs, with `tasks`, before it stages the
@@ -247,7 +247,7 @@ pub const EGRESS_DIR: &str = "/run/lampos-tasks/egress";
 /// [`PUSHED`], never another skill's (Heron's P3 on #7590, made required
 /// by the first builder). lamp-tasks names that folder, one line, beside the run's
 /// egress socket in its private folder, [`EGRESS_DIR`]`/<name>.folder`
-/// (`lamp_tasks::egress::OWN_SKILL_FILE`, 0600, made with the socket and
+/// (`pai_tasks::egress::OWN_SKILL_FILE`, 0600, made with the socket and
 /// removed with it), which no run can see or write (Heron's P3 at
 /// `2533a4f02b`); read here before `/run` is hidden. A file that is missing, a link, or names anything but
 /// one plain folder directly in [`SKILLS`] or [`PUSHED`] ends the run
@@ -282,7 +282,7 @@ pub const OWN_SKILL_LINES: &str = own_skill_lines!();
 /// What [`NS`] starts inside a skill run's network namespace, in the
 /// background before Hermes, as the caller's own ids in a nested user
 /// namespace of its own: lamp-tasks' `net-relay`, listening on
-/// lamp-cloud's forwarder address (`lamp_cloud::hermes_llm::PORT`) and
+/// lamp-cloud's forwarder address (`pai_cloud::hermes_llm::PORT`) and
 /// piping each connection to [`MODEL_SOCKET`]. `/opt` is not hidden, and
 /// this is lamp-tasks.service's own `ExecStart` program.
 pub const RELAY: &str = "/opt/lampOS/tasks/current/lamp-tasks";
@@ -369,14 +369,14 @@ exec /usr/bin/unshare --map-root-user --mount --pid --kill-child --mount-proc --
 /// The folder a skill's run starts in, as `<RUN_FOLDERS>/skill-<run-id>`
 /// (#6510 Part 1 step 2): lamp-tasks' Harness project [`WORK`], where
 /// lamp-tasks makes the run's folder (0700) and has Harness start the
-/// engine (`lamp_tasks::skill_task::HarnessRunner`).
+/// engine (`pai_tasks::skill_task::HarnessRunner`).
 pub const RUN_FOLDERS: &str = WORK;
 /// Where lamp-tasks leaves a run's one-run token, as `<run-id>`
-/// (`lamp_tasks::run_token_file::RUNS_DIR`: tmpfs, 0600 in `lampos`'s
+/// (`pai_tasks::run_token_file::RUNS_DIR`: tmpfs, 0600 in `lampos`'s
 /// 0700 folder; the wrapper runs as `lampos` too).
 pub const RUNS: &str = "/run/lampos-tasks/runs";
 /// The lampos SDK a skill's script imports (`crate::sdk_tree::DIR`,
-/// `lamp_tasks::skill_task::SDK_PYTHONPATH`): a run's `PYTHONPATH`.
+/// `pai_tasks::skill_task::SDK_PYTHONPATH`): a run's `PYTHONPATH`.
 pub const SDK_PYTHONPATH: &str = "/usr/local/lib/lampos/sdk-python";
 
 /// The file Hermes's terminal sources before its session's login snapshot
@@ -496,7 +496,7 @@ pub const ONE_RUN_LINES: &str = one_run_lines!();
 /// namespace is owned by the new user namespace (one `unshare(2)` with
 /// `CLONE_NEWUSER`), and the variable passed on to [`NS`]; any other
 /// value is unset, so [`NS`] never sees `run` without `--net`.
-/// Where a voice make's own home may be (`lamp_tasks::skill_make`, #6643,
+/// Where a voice make's own home may be (`pai_tasks::skill_make`, #6643,
 /// the first builder's 19:14 ruling): a fresh, empty folder in the make's
 /// folder in lamp-tasks' work folder, removed after. With `tasks`
 /// on, [`wrapper_text`] takes [`HOME_ENV`] only when it names one of these
@@ -514,7 +514,7 @@ pub const ONE_RUN_LINES: &str = one_run_lines!();
 /// install lock at all ends it; each of these mounts is `mount -n`, as
 /// `/run` is read-only by then and util-linux could not write its utab),
 /// so the program runs on its prepared runtime (the make's home links `installs`
-/// and `tools` there, `lamp_tasks::skill_make::RUNTIME_LINKS`: Hermes
+/// and `tools` there, `pai_tasks::skill_make::RUNTIME_LINKS`: Hermes
 /// keeps dependency state per data root and, finding none, would sync its
 /// own first, #6643 on lamp-c0a4) but a make never reads or leaves memory,
 /// sessions or state

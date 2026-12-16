@@ -1,5 +1,5 @@
 [package]
-name = "lamp-eyes"
+name = "pai-eyes"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -33,15 +33,15 @@ name = "glance_replay"
 test = true
 
 [dependencies]
-lamp-robot-file = { path = "../robot-file" }
-lamp-ipc = { path = "../ipc" }
+pai-robot-file = { path = "../robot-file" }
+pai-ipc = { path = "../ipc" }
 serde.workspace = true
 serde_json.workspace = true
 # Scheduling and file access flags.
 libc = "0.2"
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
-lamp-local-time = { path = "../local-time" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+pai-local-time = { path = "../local-time" }
 sha2.workspace = true
 # Opaque account repair tickets use OS entropy, as tasks and schedule do.
 getrandom = "0.4"
@@ -59,10 +59,10 @@ mozjpeg-sys = "=2.2.3"
 jpeg-encoder = "=0.7.1"
 # Its pure frame types on every target: a photo yes dates a frame by the
 # driver's timestamp (`photo::frame_us`); the Linux backend is used on Linux.
-lamp-camera = { path = "../camera" }
+pai-camera = { path = "../camera" }
 # The camera worker's boot and its operations' clock (`BootId`, `MonoTime`),
 # and the required-face trial's boots.
-lamp-turn-owner = { path = "../turn-owner" }
+pai-turn-owner = { path = "../turn-owner" }
 # The effective user a private folder is checked against (`process`), and
 # lamp-npu's faces socket (`net`).
 rustix = { version = "=1.1.5", features = ["process", "net"] }
@@ -70,9 +70,9 @@ rustix = { version = "=1.1.5", features = ["process", "net"] }
 [dev-dependencies]
 # The permit's tests name the voice's service as the sender in the kernel's
 # place (`Bus::subscribe_from_naming`); the eyes' own build never has it.
-lamp-bus = { path = "../bus", features = ["test-seam"] }
+pai-bus = { path = "../bus", features = ["test-seam"] }
 # The offline hands benchmark compares tract with the pinned ONNX runtime.
-lamp-turn-end = { path = "../turn-end" }
+pai-turn-end = { path = "../turn-end" }
 ort = { version = "=2.0.0-rc.14", default-features = false, features = ["std", "load-dynamic", "api-30"] }
 # Decodes the recorded bus messages a replay test reads.
 base64 = "0.22"

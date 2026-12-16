@@ -1,7 +1,7 @@
 //! Authored clocks, not a captured lamp trace. Payload stamps represent
 //! publication; Record.at_us separately represents injected receipt time.
 //! These tests establish planned light/body requests, not physical delivery.
-use lamp_expression::{
+use pai_expression::{
     Catalogue, Engine, TICK_US,
     replay::{self, Record, Summary, WarningKind},
 };
@@ -119,7 +119,7 @@ fn publication_receipt_and_next_tick_are_separate_authored_boundaries() {
         (5, 20_000, 40_000, 21_700, 41_700, 60_000, 0.46),
         (6, 40_000, 60_000, 41_700, 61_700, 80_000, 0.38),
     ] {
-        let lamp_expression::Input::Playout(frame) = &input[index].input else {
+        let pai_expression::Input::Playout(frame) = &input[index].input else {
             panic!("fixture row must remain a playout frame");
         };
         assert_eq!((frame.start_us, frame.end_us), (start, end));

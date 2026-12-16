@@ -1,7 +1,7 @@
 //! Same-host attended operator, not an authority or camera-evidence producer.
 //! Every requested action must be present in argv. No retry or implicit return.
-use lamp_ipc::{Endpoint, MAX_DATAGRAM_BYTES, monotonic_us};
-use lamp_voice::head_qualification::{Action, CONTROL_AGE_US, Reply, Request, Stage};
+use pai_ipc::{Endpoint, MAX_DATAGRAM_BYTES, monotonic_us};
+use pai_voice::head_qualification::{Action, CONTROL_AGE_US, Reply, Request, Stage};
 use std::{
     fs::OpenOptions,
     io::{self, Write},
@@ -62,7 +62,7 @@ fn exchange(endpoint: &Endpoint, request: &Request, log: &mut std::fs::File) -> 
 fn await_servicing(
     endpoint: &Endpoint,
     log: &mut std::fs::File,
-) -> io::Result<lamp_turn_owner::BootId> {
+) -> io::Result<pai_turn_owner::BootId> {
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut bytes = [0; MAX_DATAGRAM_BYTES];
     loop {

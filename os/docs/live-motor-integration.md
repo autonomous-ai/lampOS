@@ -15,7 +15,7 @@ lamp-voice directed PRIVATE_PROVIDER.json SECONDS NEW_OUTPUT \
 
 Both motor arguments are required together. `directed-fixture` rejects them.
 These flags authorize opening the configured idle bus, not arbitrary motion.
-The dedicated executable is built by `cargo build --release -p lamp-body
+The dedicated executable is built by `cargo build --release -p pai-body
 --bin lamp-body-worker`; there is no executable search or legacy fallback.
 Real serial execution remains Linux-only and unqualified on hardware.
 

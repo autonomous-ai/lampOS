@@ -50,7 +50,7 @@ runner's preparation phase, then execute its selected binary serially inside
 the isolated runtime:
 
 ```sh
-cargo test --locked --release -p lamp-cloud --test release_pair --no-run \
+cargo test --locked --release -p pai-cloud --test release_pair --no-run \
   --message-format=json
 # Inside the isolated runtime, using the executable selected from Cargo JSON:
 /tmp/pair-input/cloud-release-pair --ignored --nocapture --test-threads=1

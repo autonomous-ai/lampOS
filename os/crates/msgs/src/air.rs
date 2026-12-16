@@ -1,7 +1,7 @@
 //! The air around the lamp (`lamp-air`, `docs/air.md`): what the SEN63C
 //! measures, and how the air would feel to a person at the desk.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

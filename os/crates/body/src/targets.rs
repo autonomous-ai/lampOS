@@ -5,8 +5,8 @@ use crate::{
     gaze::{Seen, Sight},
     gesture::Mood,
 };
-use lamp_bus::{Bus, Declaration, Header, Kind, Message, Now, StampClock, Subscriber, Writer};
-use lamp_msgs::body_command;
+use pai_bus::{Bus, Declaration, Header, Kind, Message, Now, StampClock, Subscriber, Writer};
+use pai_msgs::body_command;
 use serde::{Deserialize, Serialize};
 use std::{
     io,
@@ -206,7 +206,7 @@ mod tests {
                 targets.expected,
                 listed,
                 Box::new(move |_| {
-                    Some(lamp_bus::caller::Caller {
+                    Some(pai_bus::caller::Caller {
                         unit: Some(unit.into()),
                         uid,
                         pid: std::process::id(),

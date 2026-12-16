@@ -45,7 +45,7 @@ pub struct ContactsForgot {
 }
 
 fn owner_only(person: &Person) -> Result<()> {
-    if lamp_msgs::known::is_person_id(person.as_str()) {
+    if pai_msgs::known::is_person_id(person.as_str()) {
         Ok(())
     } else {
         Err(Error::new("bad_person", "only a known person has contacts"))

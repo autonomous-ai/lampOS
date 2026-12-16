@@ -116,8 +116,8 @@ impl Search {
 
     /// The functions as the model is told them ([`DESCRIPTION`]): the search, then for
     /// DeepSeek the fetch.
-    pub fn declarations(&self) -> Vec<lamp_gemini::Tool> {
-        let mut tools = vec![lamp_gemini::Tool {
+    pub fn declarations(&self) -> Vec<pai_gemini::Tool> {
+        let mut tools = vec![pai_gemini::Tool {
             name: NAME.into(),
             description: DESCRIPTION.into(),
             parameters: Some(json!({
@@ -128,7 +128,7 @@ impl Search {
             silent: false,
         }];
         if matches!(self.backend, Backend::DeepSeek { .. }) {
-            tools.push(lamp_gemini::Tool {
+            tools.push(pai_gemini::Tool {
                 name: FETCH.into(),
                 description: "Read one web page a search found, when its summary is not \
                     enough. Give its address."

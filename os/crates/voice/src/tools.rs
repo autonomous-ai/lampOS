@@ -30,7 +30,7 @@
 //! Every call is answered, whatever becomes of it: the service generates
 //! nothing more for a request until its calls are.
 
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -431,12 +431,12 @@ pub fn arguments_from_environment() -> Vec<String> {
     ));
     flags.extend(crate::language_asked::arguments(
         Path::new(crate::language_asked::SOCKET),
-        std::env::var(lamp_msgs::chosen_voice::ENVIRONMENT)
+        std::env::var(pai_msgs::chosen_voice::ENVIRONMENT)
             .ok()
             .as_deref(),
     ));
     flags.extend(crate::without_a_tool::arguments(
-        std::env::var(lamp_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
+        std::env::var(pai_msgs::SHUTDOWN_SWITCH).ok().as_deref(),
     ));
     flags.extend(crate::seen_yes::arguments_or(
         std::env::var(crate::seen_yes::POSTURE_ENVIRONMENT)
@@ -445,7 +445,7 @@ pub fn arguments_from_environment() -> Vec<String> {
         std::env::var(crate::seen_yes::OFFER_ENVIRONMENT)
             .ok()
             .as_deref(),
-        lamp_msgs::consent::noticing_by_default(),
+        pai_msgs::consent::noticing_by_default(),
     ));
     flags.extend(crate::services::arguments(
         std::env::var(crate::services::ENVIRONMENT).ok().as_deref(),
@@ -471,7 +471,7 @@ pub(crate) fn schedule_arguments(tools: Option<&str>, speak: Option<&str>) -> Ve
 /// The six [`SCHEDULE_NAMES`], and `move_reminder` (#8840), which the
 /// executive's catalog offers after the six.
 pub fn is_schedule_tool(name: &str) -> bool {
-    SCHEDULE_NAMES.contains(&name) || name == lamp_actions::schedule::MOVE
+    SCHEDULE_NAMES.contains(&name) || name == pai_actions::schedule::MOVE
 }
 
 fn arguments(
@@ -832,7 +832,7 @@ pub fn time_now() -> Value {
 /// ([`crate::use_skill`], #1668). A name the voice uses itself is left out
 /// of the executive's.
 ///
-/// Past [`lamp_gemini::MAX_TOOLS`] the bound cuts by [`fit`]: only the
+/// Past [`pai_gemini::MAX_TOOLS`] the bound cuts by [`fit`]: only the
 /// skills' functions that are not a core skill's, the last first.
 pub fn declared(settings: &Settings) -> Vec<Tool> {
     let (tools, cut, core) = uncut(settings);
@@ -849,8 +849,8 @@ pub fn declared(settings: &Settings) -> Vec<Tool> {
 pub fn uncut(settings: &Settings) -> (Vec<Tool>, Vec<String>, BTreeSet<String>) {
     uncut_within(
         settings,
-        lamp_gemini::MAX_TOOLS,
-        lamp_gemini::MOST_DESCRIPTION_BYTES,
+        pai_gemini::MAX_TOOLS,
+        pai_gemini::MOST_DESCRIPTION_BYTES,
     )
 }
 
@@ -890,14 +890,14 @@ pub fn uncut_within(
     (tools, cut, core)
 }
 
-/// `tools` within [`lamp_gemini::MAX_TOOLS`], cut only by `cut`: each
+/// `tools` within [`pai_gemini::MAX_TOOLS`], cut only by `cut`: each
 /// named there left out in its order until the rest fit, and none other.
 /// When nothing in `cut` is left and the rest are still past the bound,
 /// the error is the list as it then is: the lamp's own and its core
 /// skills' functions alone are over (the owner's rule, on #2614: at the
 /// bound a core skill's function is never the one cut).
 pub fn within_bound(tools: Vec<Tool>, cut: &[String]) -> Result<Vec<Tool>, Vec<Tool>> {
-    within(tools, cut, lamp_gemini::MAX_TOOLS)
+    within(tools, cut, pai_gemini::MAX_TOOLS)
 }
 
 /// [`within_bound`] past `bound` functions, not Live's: the second route's
@@ -921,7 +921,7 @@ pub fn within(mut tools: Vec<Tool>, cut: &[String], bound: usize) -> Result<Vec<
 /// rest fit, and named on an error line, never silently. Whatever is cut
 /// is said once, on a plain line naming each ([`said_cut`]).
 pub fn fit(tools: Vec<Tool>, cut: &[String], core: &BTreeSet<String>) -> Vec<Tool> {
-    fit_within(tools, cut, core, lamp_gemini::MAX_TOOLS)
+    fit_within(tools, cut, core, pai_gemini::MAX_TOOLS)
 }
 
 /// [`fit`] past `bound` functions, not Live's: the second route's own
@@ -1042,8 +1042,8 @@ fn skills_after(settings: &Settings, told: &[Tool]) -> Vec<Tool> {
 pub(crate) fn core_tools(settings: &Settings) -> Vec<Tool> {
     core_tools_within(
         settings,
-        lamp_gemini::MAX_TOOLS,
-        lamp_gemini::MOST_DESCRIPTION_BYTES,
+        pai_gemini::MAX_TOOLS,
+        pai_gemini::MOST_DESCRIPTION_BYTES,
     )
 }
 
@@ -1204,14 +1204,14 @@ pub fn skills_folders(settings: &Settings) -> Vec<PathBuf> {
 /// The executive's and the services' catalogs are not the skills': they
 /// stay `CATALOG_FILE` in their own folders.
 pub fn skills_catalog(folder: &Path) -> PathBuf {
-    skills_catalog_on(lamp_bus::Bus::from_environment().ok().as_ref(), folder)
+    skills_catalog_on(pai_bus::Bus::from_environment().ok().as_ref(), folder)
 }
 
 /// [`skills_catalog`] with the bus `bus`.
-pub fn skills_catalog_on(bus: Option<&lamp_bus::Bus>, folder: &Path) -> PathBuf {
+pub fn skills_catalog_on(bus: Option<&pai_bus::Bus>, folder: &Path) -> PathBuf {
     let said = bus
-        .and_then(|bus| bus.latest(lamp_msgs::SkillTools::TOPIC).ok().flatten())
-        .and_then(|message| message.parse::<lamp_msgs::SkillTools>().ok());
+        .and_then(|bus| bus.latest(pai_msgs::SkillTools::TOPIC).ok().flatten())
+        .and_then(|message| message.parse::<pai_msgs::SkillTools>().ok());
     match said {
         None => folder.join(CATALOG_FILE),
         Some(said) => {
@@ -1326,7 +1326,7 @@ fn read_catalog(path: &Path) -> Result<Vec<Tool>, String> {
         .tools;
     // More functions than a session takes is no fault of the file: the
     // first that fit are told (`declared`), as before #1020 (Sixth on it).
-    let (kept, left_out) = admitted_within(tools, usize::MAX, lamp_gemini::MOST_DESCRIPTION_BYTES);
+    let (kept, left_out) = admitted_within(tools, usize::MAX, pai_gemini::MOST_DESCRIPTION_BYTES);
     if left_out.is_empty() {
         Ok(kept)
     } else {
@@ -1426,12 +1426,12 @@ pub enum Route {
 }
 
 /// The executive's calls for the Autonomous app alone,
-/// `lamp_actions::APP_CALLS` (a test holds the two lists equal; the voice
+/// `pai_actions::APP_CALLS` (a test holds the two lists equal; the voice
 /// does not link `lamp-actions`).
 pub const APP_CALLS: [&str; 4] = ["volume_level", "volume_to", "volume_step", "volume_muted"];
 
 /// Whether `name` is one of the light's or the volume's functions, the
-/// executive's changes the model asks for: `lamp_actions::is_short`, which
+/// executive's changes the model asks for: `pai_actions::is_short`, which
 /// a test holds this equal to (the voice does not link `lamp-actions`). A
 /// call of one is kept with its arguments in a later turn's history
 /// (`LAMP_HISTORY_KEEPS_CALLS`, `second_provider::kept_args`).
@@ -1440,7 +1440,7 @@ pub fn is_light_or_volume(name: &str) -> bool {
 }
 
 /// The light's and the volume's functions that take no arguments, as the
-/// executive's catalog declares them (`lamp_actions::catalog`, a test
+/// executive's catalog declares them (`pai_actions::catalog`, a test
 /// holds the two equal): a call of one whose arguments are too long to
 /// keep is kept bare (`second_provider::kept_args`).
 pub const LIGHT_OR_VOLUME_BARE: [&str; 10] = [
@@ -1707,7 +1707,7 @@ fn keep_back_if_kept_nothing(
     marked: bool,
     (told, answered): (&Value, bool),
     lease: Option<&crate::memory_scope::ScopeLease>,
-    context: Option<&lamp_msgs::RequestedAudioContext>,
+    context: Option<&pai_msgs::RequestedAudioContext>,
 ) {
     if marked
         && answered
@@ -1761,7 +1761,7 @@ pub fn answer_keeping_news(
 /// A local recording offer is private transport data, never model context.
 pub(crate) struct ToolAnswer {
     pub told: Value,
-    pub requested_audio: Option<lamp_msgs::RequestedAudioOffer>,
+    pub requested_audio: Option<pai_msgs::RequestedAudioOffer>,
     /// The person asked the lamp to sleep, and the model was told the line
     /// to say first ([`crate::sleep_asked`]): the route tells the
     /// coordinator, which asks the sleep once that line has played.
@@ -1784,7 +1784,7 @@ impl ToolAnswer {
 pub(crate) fn answer_spoken(
     settings: &Settings,
     call: &ToolCall,
-    context: &lamp_msgs::RequestedAudioContext,
+    context: &pai_msgs::RequestedAudioContext,
 ) -> ToolAnswer {
     answer_inner(
         settings,
@@ -1803,7 +1803,7 @@ pub(crate) fn answer_spoken(
 pub(crate) fn answer_spoken_scoped(
     settings: &Settings,
     call: &ToolCall,
-    context: &lamp_msgs::RequestedAudioContext,
+    context: &pai_msgs::RequestedAudioContext,
     lease: &crate::memory_scope::ScopeLease,
 ) -> ToolAnswer {
     answer_inner(
@@ -1822,7 +1822,7 @@ pub(crate) fn answer_spoken_scoped(
 pub(crate) fn answer_spoken_scoped_keeping_news(
     settings: &Settings,
     call: &ToolCall,
-    context: &lamp_msgs::RequestedAudioContext,
+    context: &pai_msgs::RequestedAudioContext,
     lease: &crate::memory_scope::ScopeLease,
 ) -> ToolAnswer {
     answer_inner(
@@ -1841,7 +1841,7 @@ fn answer_inner(
     call: &ToolCall,
     request: u64,
     heard: bool,
-    context: Option<&lamp_msgs::RequestedAudioContext>,
+    context: Option<&pai_msgs::RequestedAudioContext>,
     lease: Option<&crate::memory_scope::ScopeLease>,
     keep_news: bool,
 ) -> ToolAnswer {
@@ -1993,14 +1993,14 @@ pub const MOVES_ONLY_AT_THE_LAMP: &str =
     "That one moves me, so I do it only when someone asks me at the lamp.";
 
 /// The skills' tools whose skill asks for the body, as each skills folder's
-/// tools file names them beside its tools (`body`, `lamp_skills::tools_file`):
+/// tools file names them beside its tools (`body`, `pai_skills::tools_file`):
 /// what a text never runs ([`answer_typed`]). An older file names none.
 pub fn moving_skills(settings: &Settings) -> BTreeSet<String> {
     named_beside(settings, "body")
 }
 
 /// The skills' tools of core skills, as each skills folder's tools file
-/// names them beside its tools (`core`, `lamp_skills::tools_file`): never
+/// names them beside its tools (`core`, `pai_skills::tools_file`): never
 /// the ones the bound cuts ([`uncut`]). An older file names none.
 pub fn core_skills(settings: &Settings) -> BTreeSet<String> {
     named_beside(settings, "core")
@@ -2009,7 +2009,7 @@ pub fn core_skills(settings: &Settings) -> BTreeSet<String> {
 /// A search's note and walk on the second route, as its skill's file says
 /// them (`[search]`'s `note`, `walk` and `looked`, and its choice's
 /// `default`) and its skills folder's tools file gives them beside its
-/// tools (`searches`, `lamp_skills::tools_file`).
+/// tools (`searches`, `pai_skills::tools_file`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 pub struct SearchWalk {
     /// What the model is told, once a search, of a look it left.
@@ -2075,7 +2075,7 @@ fn told_ran(settings: &Settings, skills: &[Tool], call: &ToolCall, told: &mut Va
 }
 
 /// Each skill's `when` line, by its tool, from the first skills folder
-/// whose tools file gives one (`when`, `lamp_skills::tools_file`,
+/// whose tools file gives one (`when`, `pai_skills::tools_file`,
 /// #6218): empty from an older file.
 pub fn skill_whens(settings: &Settings) -> std::collections::BTreeMap<String, String> {
     let mut whens = std::collections::BTreeMap::new();
@@ -2092,7 +2092,7 @@ pub fn skill_whens(settings: &Settings) -> std::collections::BTreeMap<String, St
 }
 
 /// Each skill's ask phrases, by its tool, from the first skills folder
-/// whose tools file gives them (`asks`, `lamp_skills::tools_file`, from its
+/// whose tools file gives them (`asks`, `pai_skills::tools_file`, from its
 /// `skill.toml`'s `asks`, #6772): what [`crate::skill_named`] matches a
 /// heard line against beside the tool's name. Empty from an older file.
 pub fn skill_asks(settings: &Settings) -> std::collections::BTreeMap<String, Vec<String>> {
@@ -2120,7 +2120,7 @@ fn catalog_asks(files: &[Value], key: &str) -> std::collections::BTreeMap<String
 /// The key of lamp-skills' tools file that gives each skill made on the
 /// lamp started by its own words (`LAMP_MADE_SKILL_ASKS`): its phrases by
 /// the skill's name, for a skill with `asks` and no tool
-/// (`lamp_skills::tools_file`). Absent with none, as before.
+/// (`pai_skills::tools_file`). Absent with none, as before.
 pub const MADE_ASKS: &str = "made_asks";
 
 /// Each made skill's own words, by its name, from the first skills folder
@@ -2174,7 +2174,7 @@ pub(crate) fn run_spoken_call(
     call: &ToolCall,
     request: u64,
     heard: bool,
-    context: Option<&lamp_msgs::RequestedAudioContext>,
+    context: Option<&pai_msgs::RequestedAudioContext>,
 ) -> (&'static str, ToolAnswer, bool) {
     run_spoken_call_inner(settings, route, call, request, heard, context, None)
 }
@@ -2185,7 +2185,7 @@ pub(crate) fn run_spoken_call_scoped(
     call: &ToolCall,
     request: u64,
     heard: bool,
-    context: Option<&lamp_msgs::RequestedAudioContext>,
+    context: Option<&pai_msgs::RequestedAudioContext>,
     lease: &crate::memory_scope::ScopeLease,
 ) -> (&'static str, ToolAnswer, bool) {
     run_spoken_call_inner(settings, route, call, request, heard, context, Some(lease))
@@ -2197,7 +2197,7 @@ fn run_spoken_call_inner(
     call: &ToolCall,
     request: u64,
     heard: bool,
-    context: Option<&lamp_msgs::RequestedAudioContext>,
+    context: Option<&pai_msgs::RequestedAudioContext>,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> (&'static str, ToolAnswer, bool) {
     if !spoken_scope_current(lease, request, context) {
@@ -2370,7 +2370,7 @@ fn scope_current(lease: Option<&crate::memory_scope::ScopeLease>, request: u64) 
 fn spoken_scope_current(
     lease: Option<&crate::memory_scope::ScopeLease>,
     request: u64,
-    context: Option<&lamp_msgs::RequestedAudioContext>,
+    context: Option<&pai_msgs::RequestedAudioContext>,
 ) -> bool {
     scope_current(lease, request)
         && lease.zip(context).is_none_or(|(lease, context)| {
@@ -3528,7 +3528,7 @@ fn ask_with_context(
     directory: &Path,
     call: &ToolCall,
     deadline: Duration,
-    context: Option<&lamp_msgs::RequestedAudioContext>,
+    context: Option<&pai_msgs::RequestedAudioContext>,
     asker: Option<(u64, bool, Option<&crate::memory_scope::ScopeLease>)>,
 ) -> (ToolAnswer, bool) {
     let mut line = json!({"op":"call","name":call.name,"args":call.args});
@@ -3575,11 +3575,11 @@ fn ask_with_context(
 
 fn take_requested_audio(
     told: &mut Value,
-    context: Option<&lamp_msgs::RequestedAudioContext>,
-) -> Option<lamp_msgs::RequestedAudioOffer> {
+    context: Option<&pai_msgs::RequestedAudioContext>,
+) -> Option<pai_msgs::RequestedAudioOffer> {
     let private = told.as_object_mut()?.remove("requested_audio")?;
     let expected = context?;
-    let offer: lamp_msgs::RequestedAudioOffer = serde_json::from_value(private).ok()?;
+    let offer: pai_msgs::RequestedAudioOffer = serde_json::from_value(private).ok()?;
     if offer.check().is_err() || &offer.context != expected {
         return None;
     }
@@ -3623,7 +3623,7 @@ pub fn ask_schedule_for(
     if let Some(caller) = caller {
         line["caller"] = caller.clone();
     }
-    match lamp_schedule::client::exchange(&directory.join(CALL_SOCKET), &line, until) {
+    match pai_schedule::client::exchange(&directory.join(CALL_SOCKET), &line, until) {
         Ok(answer) => {
             let told = match answer.get("ok").and_then(Value::as_bool) {
                 Some(true) => answer.get("result").cloned(),
@@ -3649,7 +3649,7 @@ fn schedule_uncertain() -> Value {
 
 /// Whether the provider link will carry this to the model.
 pub fn sendable(told: &Value) -> bool {
-    told.to_string().len() + 16 <= lamp_gemini::MAX_TOOL_JSON_BYTES
+    told.to_string().len() + 16 <= pai_gemini::MAX_TOOL_JSON_BYTES
 }
 
 /// One line of JSON to a local stream socket and one line back, inside
@@ -3733,7 +3733,7 @@ fn read_answer(
 /// The functions of `tools` the service's link takes, in their order, and
 /// each it would refuse, left out, by name and why: a description or
 /// parameters it would not take (the length of the description given), a
-/// name given twice, or past [`lamp_gemini::MAX_TOOLS`]. One refused
+/// name given twice, or past [`pai_gemini::MAX_TOOLS`]. One refused
 /// function used to leave a session with none at all (`thread::equipped`);
 /// on lamp-4ace on 2026-10-16 one description 12 bytes too long would have
 /// done that, and nothing said so (#799). Names and lengths only:
@@ -3741,8 +3741,8 @@ fn read_answer(
 pub fn admitted(tools: Vec<Tool>) -> (Vec<Tool>, Vec<String>) {
     admitted_within(
         tools,
-        lamp_gemini::MAX_TOOLS,
-        lamp_gemini::MOST_DESCRIPTION_BYTES,
+        pai_gemini::MAX_TOOLS,
+        pai_gemini::MOST_DESCRIPTION_BYTES,
     )
 }
 
@@ -3813,7 +3813,7 @@ mod tests {
     fn the_skills_tools_file_is_where_skills_tools_says() {
         let dir = std::env::temp_dir().join(format!("lv-skills-tools-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
         let folder = dir.join("skills");
         assert_eq!(
             skills_catalog_on(Some(&bus), &folder),
@@ -3822,15 +3822,15 @@ mod tests {
         assert_eq!(skills_catalog_on(None, &folder), folder.join(CATALOG_FILE));
         let mut said = bus
             .publisher_declared(
-                lamp_msgs::SkillTools::TOPIC,
-                &lamp_msgs::SkillTools::declaration(),
+                pai_msgs::SkillTools::TOPIC,
+                &pai_msgs::SkillTools::declaration(),
                 "skills",
             )
             .unwrap();
-        let say = |said: &mut lamp_bus::Publisher, file: &Path| {
+        let say = |said: &mut pai_bus::Publisher, file: &Path| {
             said.publish_json(
                 1,
-                &lamp_msgs::SkillTools {
+                &pai_msgs::SkillTools {
                     file: file.to_string_lossy().into_owned(),
                 },
             )
@@ -3868,7 +3868,7 @@ mod tests {
     fn scoped_dispatch_rejects_wrong_request_and_revoked_scope_before_routing() {
         let owner = crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([6; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([6; 16]).unwrap(),
                 session: 1,
                 request: 1,
             },
@@ -4037,7 +4037,7 @@ mod tests {
             use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
             let owner = RequestScope::new(
                 RequestKey {
-                    worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -4145,9 +4145,9 @@ mod tests {
             silent: false,
         };
         let link = || {
-            lamp_gemini::SessionConfig::new(
-                lamp_gemini::GOOGLE_ENDPOINT,
-                lamp_gemini::Credential::api_key("test-only").unwrap(),
+            pai_gemini::SessionConfig::new(
+                pai_gemini::GOOGLE_ENDPOINT,
+                pai_gemini::Credential::api_key("test-only").unwrap(),
             )
             .unwrap()
         };
@@ -4172,7 +4172,7 @@ mod tests {
             ]
         );
         assert!(link().tools(kept).is_ok());
-        let many: Vec<Tool> = (0..=lamp_gemini::MAX_TOOLS)
+        let many: Vec<Tool> = (0..=pai_gemini::MAX_TOOLS)
             .map(|index| tool(&format!("f{index}"), 9))
             .collect();
         let (kept, left_out) = admitted(many);
@@ -4414,7 +4414,7 @@ mod tests {
         )
         .unwrap();
         assert!(told.contains(crate::onboarding::STEP), "{told}");
-        for word in lamp_msgs::ONBOARDING_STEPS
+        for word in pai_msgs::ONBOARDING_STEPS
             .into_iter()
             .chain(["face", "smil", "frown", "express"])
         {
@@ -4464,11 +4464,11 @@ mod tests {
 
     /// The light's and the volume's functions, whose calls a later turn's
     /// history keeps with their arguments (#5045(a)), are the executive's
-    /// own (`lamp_actions::is_short`), and the bare ones its catalog's
+    /// own (`pai_actions::is_short`), and the bare ones its catalog's
     /// functions of them that take none.
     #[test]
     fn the_light_and_volume_functions_are_the_executives() {
-        let catalog = lamp_actions::catalog(true, true);
+        let catalog = pai_actions::catalog(true, true);
         let names = catalog
             .iter()
             .map(|function| function.name)
@@ -4477,13 +4477,13 @@ mod tests {
         for name in names {
             assert_eq!(
                 is_light_or_volume(name),
-                lamp_actions::is_short(name),
+                pai_actions::is_short(name),
                 "{name}"
             );
         }
         let bare: Vec<&str> = catalog
             .iter()
-            .filter(|function| lamp_actions::is_short(function.name))
+            .filter(|function| pai_actions::is_short(function.name))
             .filter(|function| function.parameters.is_none())
             .map(|function| function.name)
             .collect();
@@ -4497,10 +4497,10 @@ mod tests {
 
     /// The Schedule's functions, whose calls a later turn's history keeps
     /// with their arguments (lamp-52e6 at 9928, 4 Nov), are the executive's
-    /// own, in its order (`lamp_actions::schedule::NAMES`).
+    /// own, in its order (`pai_actions::schedule::NAMES`).
     #[test]
     fn the_schedule_functions_are_the_executives() {
-        assert_eq!(SCHEDULE_NAMES, lamp_actions::schedule::NAMES);
+        assert_eq!(SCHEDULE_NAMES, pai_actions::schedule::NAMES);
     }
 
     #[test]
@@ -4632,12 +4632,12 @@ mod tests {
         // The app's two volume calls are never the model's: run by nobody,
         // with the executive there (the reviewer on #1418). They are the
         // executive's own list, both ways (the reviewer on #1458).
-        assert_eq!(lamp_actions::APP_CALLS.as_slice(), APP_CALLS.as_slice());
+        assert_eq!(pai_actions::APP_CALLS.as_slice(), APP_CALLS.as_slice());
         for name in APP_CALLS {
-            assert!(lamp_actions::is_app_call(name), "{name}");
+            assert!(pai_actions::is_app_call(name), "{name}");
         }
-        for offered in lamp_actions::catalog(true, true) {
-            assert!(!lamp_actions::is_app_call(offered.name), "{}", offered.name);
+        for offered in pai_actions::catalog(true, true) {
+            assert!(!pai_actions::is_app_call(offered.name), "{}", offered.name);
         }
         for name in APP_CALLS {
             assert_eq!(route(&settings, name), Route::Nobody, "{name}");
@@ -5052,8 +5052,8 @@ mod tests {
         // The label questions below are the ones the catalog fixes with the
         // switch on (the Reviewer-lead's P2 on #8274), so the lamp asks them
         // in these words.
-        let on = lamp_actions::schedule::asking_how_long(
-            lamp_actions::schedule::catalog_with(false),
+        let on = pai_actions::schedule::asking_how_long(
+            pai_actions::schedule::catalog_with(false),
             true,
         );
         let said = |name: &str| on.iter().find(|f| f.name == name).unwrap().description;
@@ -5212,7 +5212,7 @@ mod tests {
                 .read_line(&mut line)
                 .unwrap();
             let answer =
-                json!({"ok":true,"result":{"text":"x".repeat(lamp_gemini::MAX_TOOL_JSON_BYTES)}});
+                json!({"ok":true,"result":{"text":"x".repeat(pai_gemini::MAX_TOOL_JSON_BYTES)}});
             writeln!(stream, "{answer}").unwrap();
         });
         assert_eq!(
@@ -5549,8 +5549,8 @@ mod tests {
         );
     }
 
-    fn audio_context() -> lamp_msgs::RequestedAudioContext {
-        lamp_msgs::RequestedAudioContext {
+    fn audio_context() -> pai_msgs::RequestedAudioContext {
+        pai_msgs::RequestedAudioContext {
             worker_boot: "a".repeat(32),
             provider_session: 3,
             request: 7,
@@ -5560,8 +5560,8 @@ mod tests {
         }
     }
 
-    fn audio_offer(context: lamp_msgs::RequestedAudioContext) -> lamp_msgs::RequestedAudioOffer {
-        lamp_msgs::RequestedAudioOffer {
+    fn audio_offer(context: pai_msgs::RequestedAudioContext) -> pai_msgs::RequestedAudioOffer {
+        pai_msgs::RequestedAudioOffer {
             skills_boot: "skills-test".into(),
             definition_generation: 2,
             offer_id: 1,
@@ -5570,8 +5570,8 @@ mod tests {
             sha256: "a".repeat(64),
             frames: 24_000,
             issued_us: context.issued_us,
-            start_before_us: context.issued_us + lamp_msgs::REQUESTED_AUDIO_START_US,
-            finish_before_us: context.issued_us + lamp_msgs::REQUESTED_AUDIO_START_US + 1_000_000,
+            start_before_us: context.issued_us + pai_msgs::REQUESTED_AUDIO_START_US,
+            finish_before_us: context.issued_us + pai_msgs::REQUESTED_AUDIO_START_US + 1_000_000,
             context,
         }
     }
@@ -5600,9 +5600,9 @@ mod tests {
         snapshot: crate::memory_scope::ScopeSnapshot,
     ) -> (
         std::sync::Arc<crate::memory_scope::RequestScope>,
-        lamp_msgs::RequestedAudioContext,
+        pai_msgs::RequestedAudioContext,
     ) {
-        let worker = lamp_turn_owner::BootId::new([0xaa; 16]).unwrap();
+        let worker = pai_turn_owner::BootId::new([0xaa; 16]).unwrap();
         let mut context = audio_context();
         context.worker_boot = crate::process::boot_text(worker);
         let owner = crate::memory_scope::RequestScope::new(
@@ -5789,7 +5789,7 @@ mod tests {
     fn own_scope(request: u64, name: &str) -> std::sync::Arc<crate::memory_scope::RequestScope> {
         std::sync::Arc::new(crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([0x51; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([0x51; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -6444,7 +6444,7 @@ mod tests {
             Ok(40)
         );
         let names: Vec<String> = declared(&with).into_iter().map(|tool| tool.name).collect();
-        assert_eq!(names.len(), lamp_gemini::MAX_TOOLS);
+        assert_eq!(names.len(), pai_gemini::MAX_TOOLS);
         assert_eq!(
             [&names[0], &names[1], &names[31]],
             [NOT_FOR_ME, "f0", "f30"]
@@ -6811,7 +6811,7 @@ mod tests {
         std::fs::write(dir.join(CATALOG_FILE), json!({"tools": lights}).to_string()).unwrap();
         settings.use_skill = true;
         let told = names(declared(&settings));
-        assert_eq!(told.len(), lamp_gemini::MAX_TOOLS);
+        assert_eq!(told.len(), pai_gemini::MAX_TOOLS);
         assert!(
             told.iter().any(|name| name == crate::use_skill::NAME),
             "{told:?}"
@@ -6831,7 +6831,7 @@ mod tests {
         settings.use_skill = false;
         settings.reports_stop = true;
         let told = names(declared(&settings));
-        assert_eq!(told.len(), lamp_gemini::MAX_TOOLS);
+        assert_eq!(told.len(), pai_gemini::MAX_TOOLS);
         for kept in ["light_24", "dance", crate::reports_stop::NAME] {
             assert!(told.iter().any(|name| name == kept), "{kept}: {told:?}");
         }
@@ -7109,7 +7109,7 @@ mod tests {
         let names =
             |tools: Vec<Tool>| -> Vec<String> { tools.into_iter().map(|tool| tool.name).collect() };
         let live = names(core_tools(&settings));
-        assert_eq!(live.len(), lamp_gemini::MAX_TOOLS, "{live:?}");
+        assert_eq!(live.len(), pai_gemini::MAX_TOOLS, "{live:?}");
         assert!(!live.iter().any(|name| name == "light_24"), "{live:?}");
         let chat = names(crate::second_provider::worker::chat_tools(
             &settings,
@@ -8126,7 +8126,7 @@ mod tests {
         let large: &'static [u8] = Box::leak(
             format!(
                 "{{\"ok\":true,\"result\":{{\"pad\":\"{}\"}}}}\n",
-                "p".repeat(lamp_gemini::MAX_TOOL_JSON_BYTES)
+                "p".repeat(pai_gemini::MAX_TOOL_JSON_BYTES)
             )
             .into_bytes()
             .into_boxed_slice(),
@@ -8183,7 +8183,7 @@ mod tests {
         let request = 2_807;
         let owner = crate::memory_scope::RequestScope::looking_later(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([0x28; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([0x28; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -8289,7 +8289,7 @@ mod tests {
             let request = 4_584 + at as u64;
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([0x45; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x45; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -8350,7 +8350,7 @@ mod tests {
                 let request = 9_699 + at;
                 let owner = crate::memory_scope::RequestScope::new(
                     crate::memory_scope::RequestKey {
-                        worker: lamp_turn_owner::BootId::new([0x96; 16]).unwrap(),
+                        worker: pai_turn_owner::BootId::new([0x96; 16]).unwrap(),
                         session: 1,
                         request,
                     },
@@ -8420,7 +8420,7 @@ mod tests {
     fn a_bare_forget_on_a_one_face_line_forgets_nothing() {
         let ann = crate::remember::person_id("Ann");
         let key = |at: u64, offset: u64| crate::memory_scope::RequestKey {
-            worker: lamp_turn_owner::BootId::new([0x88; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([0x88; 16]).unwrap(),
             session: 1,
             request: 10_538_000 + at * 10 + offset,
         };
@@ -8624,7 +8624,7 @@ mod tests {
     fn one_face_kept_stores_the_kept_id_and_peeking_takes_nothing() {
         let ann = crate::remember::person_id("Ann");
         let key = |request: u64| crate::memory_scope::RequestKey {
-            worker: lamp_turn_owner::BootId::new([0x89; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([0x89; 16]).unwrap(),
             session: 1,
             request,
         };
@@ -8662,7 +8662,7 @@ mod tests {
         crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
         let ann = crate::remember::person_id("Ann");
         let key = |request: u64| crate::memory_scope::RequestKey {
-            worker: lamp_turn_owner::BootId::new([0x8a; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([0x8a; 16]).unwrap(),
             session: 1,
             request,
         };
@@ -8751,7 +8751,7 @@ mod tests {
             });
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([0x8b; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x8b; 16]).unwrap(),
                     session: 1,
                     request: 8_570_300 + at,
                 },
@@ -8848,7 +8848,7 @@ mod tests {
             });
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([0x8c; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x8c; 16]).unwrap(),
                     session: 1,
                     request: 8_654_300 + at,
                 },
@@ -8951,7 +8951,7 @@ mod tests {
         let served = held_forget_memory(&socket, done.clone());
         let owner = crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([0x8d; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([0x8d; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -9074,7 +9074,7 @@ mod tests {
             });
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([0x57; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x57; 16]).unwrap(),
                     session: 1,
                     request: 6_673_000 + at,
                 },
@@ -9182,7 +9182,7 @@ mod tests {
             });
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([0x58; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x58; 16]).unwrap(),
                     session: 1,
                     request: 6_674_000 + at,
                 },
@@ -9315,7 +9315,7 @@ mod tests {
     fn agreed_lease(request: u64, about: &str) -> crate::memory_scope::RequestScope {
         let owner = crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([0x59; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([0x59; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -9626,7 +9626,7 @@ mod tests {
             });
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([0x56; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x56; 16]).unwrap(),
                     session: 1,
                     request: 5_627_000 + at,
                 },
@@ -9745,7 +9745,7 @@ mod tests {
             let request = 9_374_000 + at;
             let room = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([0x93; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x93; 16]).unwrap(),
                     session: at + 1,
                     request,
                 },
@@ -9800,7 +9800,7 @@ mod tests {
         let request = 9_382_100;
         let room = crate::memory_scope::RequestScope::looking_later(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([0x95; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([0x95; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -9877,7 +9877,7 @@ mod tests {
             });
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([0x50; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x50; 16]).unwrap(),
                     session: 1,
                     request: 5_022 + at,
                 },
@@ -9936,7 +9936,7 @@ mod tests {
             });
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([0x51; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x51; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -10007,7 +10007,7 @@ mod tests {
             let request = 2_808;
             let owner = crate::memory_scope::RequestScope::looking_later(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([0x29; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([0x29; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -10185,7 +10185,7 @@ mod tests {
             crate::thread::THREAD.lock().unwrap().line_of(request, said);
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -10253,7 +10253,7 @@ mod tests {
             crate::service_read_ids::forget();
             let owner = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -10358,7 +10358,7 @@ mod tests {
         let scoped = |snapshot: crate::memory_scope::ScopeSnapshot, request: u64| {
             crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                    worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
                     session: 1,
                     request,
                 },
@@ -10561,7 +10561,7 @@ mod tests {
             start_with("Hand it over.".into()),
             start_with("x".repeat(1_000)),
         ];
-        let live = lamp_gemini::MOST_DESCRIPTION_BYTES;
+        let live = pai_gemini::MOST_DESCRIPTION_BYTES;
         crate::agent_tasks::tell_make(&mut tools, live);
         crate::agent_tasks::tell_make(&mut tools, live);
         assert_eq!(

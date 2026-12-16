@@ -2,7 +2,7 @@
 //! `docs/cloud.md`, "Health and crash reports"). `lamp-cloud` sends them; on the bus there is only
 //! the way to turn them off and whether they are on. Off unless
 //! `LAMP_REPORTS=on`.
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

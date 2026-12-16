@@ -1,7 +1,7 @@
 //! `skills/tools` (#10709): the running program says where it keeps the
 //! skills' tools file, so the voice reads it there.
-use lamp_bus::Bus;
-use lamp_msgs::SkillTools;
+use pai_bus::Bus;
+use pai_msgs::SkillTools;
 use std::{
     fs,
     path::Path,

@@ -1,5 +1,5 @@
-use lamp_bus::Kind;
-use lamp_msgs::*;
+use pai_bus::Kind;
+use pai_msgs::*;
 use serde_json::{Value, json};
 
 fn event() -> TouchEvent {
@@ -683,7 +683,7 @@ fn a_head_pet_is_checked_for_its_times_swaps_and_intensity() {
 /// only; a Shutdown is never retained in the state.
 #[test]
 fn a_primary_hold_is_a_mute_or_a_shutdown_in_its_window() {
-    use lamp_msgs::{ClockStamp, TouchEvent, TouchGesture, TouchIntent, TouchSource};
+    use pai_msgs::{ClockStamp, TouchEvent, TouchGesture, TouchIntent, TouchSource};
     let hold = |held_us: u64, intent: TouchIntent| TouchEvent {
         stamp: ClockStamp {
             clock_id: "boot".into(),
@@ -739,7 +739,7 @@ fn a_primary_hold_is_a_mute_or_a_shutdown_in_its_window() {
 /// from that source's own publisher, on this boot's clock, fresh.
 #[test]
 fn a_shutdown_request_is_accepted_only_from_its_sources_publisher_fresh() {
-    use lamp_msgs::{ClockStamp, SHUTDOWN_REQUEST_TTL_US, ShutdownRequest, ShutdownSource};
+    use pai_msgs::{ClockStamp, SHUTDOWN_REQUEST_TTL_US, ShutdownRequest, ShutdownSource};
     let request = |source| ShutdownRequest {
         stamp: ClockStamp {
             clock_id: "boot".into(),

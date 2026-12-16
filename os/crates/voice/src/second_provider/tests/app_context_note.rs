@@ -45,7 +45,7 @@ async fn told(in_view: InView, before: impl FnOnce(), private: bool) -> Vec<Stri
         Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
     let mut engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([13; 16]).unwrap(),
+            pai_turn_owner::BootId::new([13; 16]).unwrap(),
             cache.clone(),
             runner,
             None,
@@ -80,7 +80,7 @@ async fn told(in_view: InView, before: impl FnOnce(), private: bool) -> Vec<Stri
 
 /// The door's line, as the bus writer applies it, for a minute.
 fn coach_line() {
-    let line = lamp_msgs::app_fact::AppContext {
+    let line = pai_msgs::app_fact::AppContext {
         app: "gym-coach".into(),
         name: "Gym Coach".into(),
         line: "set 2 of 3, 7 squats".into(),
@@ -126,7 +126,7 @@ fn an_apps_live_line_is_told_on_the_owners_turn_until_cleared() {
         InView::Owner,
         || {
             coach_line();
-            let clear = lamp_msgs::app_fact::AppContext::clear("gym-coach");
+            let clear = pai_msgs::app_fact::AppContext::clear("gym-coach");
             crate::app_context::apply(&clear, crate::app_context::now_ms(), false).unwrap();
         },
         false,

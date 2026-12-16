@@ -14,7 +14,7 @@ message (`clock`). Re-recording a case on lamp-06c1, at its lamp check,
 replaces the written one.
 
 **Run** with `lamp-skills test os/skills/head-pat-wiggle` (or `cargo
-test -p lamp-skills`, which runs every skill's cases). The move itself is
+test -p pai-skills`, which runs every skill's cases). The move itself is
 held to the body's check and to half its caps by
 `head_pat_wiggle_is_small_quick_and_the_bases_alone`.
 

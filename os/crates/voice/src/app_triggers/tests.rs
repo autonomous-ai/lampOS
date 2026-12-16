@@ -100,7 +100,7 @@ fn the_app_is_told_the_trigger_and_never_the_words_around_it() {
 /// answered by their own took, and neither waits for the other.
 #[test]
 fn two_lines_waiting_at_once_each_get_their_own_took_without_waiting_on_each_other() {
-    use lamp_bus::Bus;
+    use pai_bus::Bus;
     let dir = std::env::temp_dir().join(format!("at{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -113,7 +113,7 @@ fn two_lines_waiting_at_once_each_get_their_own_took_without_waiting_on_each_oth
         .unwrap();
     triggers
         .publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &AppTriggers {
                 apps: vec![AppsTriggers {
                     app: "store-test".into(),
@@ -142,7 +142,7 @@ fn two_lines_waiting_at_once_each_get_their_own_took_without_waiting_on_each_oth
     std::thread::sleep(Duration::from_millis(500));
     for turn in [6u64, 5] {
         took.publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &AppTook {
                 turn,
                 app: "store-test".into(),

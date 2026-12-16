@@ -2,7 +2,7 @@
 //! (docs/updates.md). On the lamp: `check` says what the newest build of
 //! its channel would change, `once` does one round, `serve` one round
 //! every so often. Where builds are made: `manifest` and `sign`.
-use lamp_update::{
+use pai_update::{
     Config, Outcome, World,
     fetch::Web,
     install::{self, Host, Install, System},
@@ -211,7 +211,7 @@ fn main() -> ExitCode {
 /// units, 1 when not, 2 for a wrong option or a file that cannot be read, so
 /// a script tells a bad input from a lamp that differs (Twelve on #1346).
 fn check_units(options: &BTreeMap<String, String>) -> ExitCode {
-    use lamp_update::check_units;
+    use pai_update::check_units;
     if options
         .keys()
         .any(|name| !["cat", "product", "image", "variant"].contains(&name.as_str()))
@@ -241,14 +241,14 @@ fn check_units(options: &BTreeMap<String, String>) -> ExitCode {
     let image = match options.get("image") {
         None => None,
         Some(lamp) => {
-            let shipped = lamp_update::image::shipped_from(lamp_update::image::SHIPPED)
-                .and_then(|shipped| lamp_update::image::from_tree(Path::new(lamp), &shipped));
+            let shipped = pai_update::image::shipped_from(pai_update::image::SHIPPED)
+                .and_then(|shipped| pai_update::image::from_tree(Path::new(lamp), &shipped));
             match shipped {
                 Ok(files) => Some(check_units::image_units(
                     &files,
                     options
                         .get("variant")
-                        .map_or(lamp_update::image::STANDARD, String::as_str),
+                        .map_or(pai_update::image::STANDARD, String::as_str),
                 )),
                 Err(error) => {
                     eprintln!("lamp-update: {lamp}: {error}");
@@ -300,14 +300,14 @@ fn manifest_settings_on(deploy: &Path, choice: Option<&str>) -> Result<bool, Str
 /// An explicit off, invalid value, or non-UTF8 value never enables it.
 fn settings_switches(choice: Option<&std::ffi::OsStr>, self_switch: bool) -> (bool, bool) {
     (
-        lamp_update::apply::on(choice.and_then(std::ffi::OsStr::to_str)),
+        pai_update::apply::on(choice.and_then(std::ffi::OsStr::to_str)),
         choice.is_none() && self_switch,
     )
 }
 
 fn write_product_skills(options: &BTreeMap<String, String>) -> Result<(), String> {
     known(options, &["skills", "out"])?;
-    let bundle = lamp_update::product_skills::make(
+    let bundle = pai_update::product_skills::make(
         Path::new(wanted(options, "skills")?),
         install::PRODUCT_SKILLS,
     )
@@ -346,9 +346,9 @@ fn make_manifest(options: &BTreeMap<String, String>) -> Result<(), String> {
             let deploy = Path::new(wanted(options, "deploy")?);
             let shipped_path = deploy.join("image/shipped.json");
             let shipped = std::fs::read_to_string(&shipped_path)
-                .and_then(|text| lamp_update::image::shipped_from(&text))
+                .and_then(|text| pai_update::image::shipped_from(&text))
                 .map_err(|error| format!("{}: {error}", shipped_path.display()))?;
-            lamp_update::image::from_tree(Path::new(lamp), &shipped)
+            pai_update::image::from_tree(Path::new(lamp), &shipped)
                 .map_err(|error| format!("{lamp}: {error}"))?
         }
     };
@@ -367,7 +367,7 @@ fn make_manifest(options: &BTreeMap<String, String>) -> Result<(), String> {
         None => Vec::new(),
         Some(path) => {
             let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-            lamp_update::install::models_from(&text).map_err(|error| format!("{path}: {error}"))?
+            pai_update::install::models_from(&text).map_err(|error| format!("{path}: {error}"))?
         }
     };
     let min_updater = match options.get("min-updater") {
@@ -442,7 +442,7 @@ fn install(options: &BTreeMap<String, String>) -> Result<(), String> {
         channel: channel.to_owned(),
         channel_url,
         key,
-        records: lamp_update::install::RECORDS.into(),
+        records: pai_update::install::RECORDS.into(),
         setup,
         models: install::models()?,
     };
@@ -510,7 +510,7 @@ fn harness_off(options: &BTreeMap<String, String>) -> Result<(), String> {
     let mut say = |line: &str| eprintln!("lamp-update: {line}");
     let left = install::harness_off(
         Path::new("/"),
-        lamp_update::install::RECORDS,
+        pai_update::install::RECORDS,
         &mut System,
         &mut say,
     )?;
@@ -530,7 +530,7 @@ fn harness_on(options: &BTreeMap<String, String>) -> Result<(), String> {
     let mut say = |line: &str| eprintln!("lamp-update: {line}");
     let changed = install::harness_on(
         Path::new("/"),
-        lamp_update::install::RECORDS,
+        pai_update::install::RECORDS,
         &mut System,
         &mut say,
     )?;
@@ -550,11 +550,11 @@ fn harness_on(options: &BTreeMap<String, String>) -> Result<(), String> {
 fn harness_install(options: &BTreeMap<String, String>) -> Result<(), String> {
     known(options, &[])?;
     let mut say = |line: &str| eprintln!("lamp-update: {line}");
-    lamp_update::hermes_install::one_shot(
+    pai_update::hermes_install::one_shot(
         Path::new("/"),
-        Path::new(lamp_update::install::RECORDS),
+        Path::new(pai_update::install::RECORDS),
         &mut install::output_of,
-        &mut lamp_update::records::unix_ms,
+        &mut pai_update::records::unix_ms,
         &mut say,
     )
 }
@@ -566,12 +566,12 @@ fn harness_install(options: &BTreeMap<String, String>) -> Result<(), String> {
 /// `harness-install`'s one-shot. Nothing is started. Ends with 1 unless
 /// every part wanted is there after.
 fn agents_preinstall(options: &BTreeMap<String, String>) -> Result<(), String> {
-    use lamp_update::{harness_install::product, preinstall};
+    use pai_update::{harness_install::product, preinstall};
     known(options, &[])?;
     let root = Path::new("/");
-    let records = Path::new(lamp_update::install::RECORDS);
+    let records = Path::new(pai_update::install::RECORDS);
     let mut say = |line: &str| eprintln!("lamp-update: {line}");
-    if !product::product_lamp(root, Path::new(lamp_update::install::UNITS)) {
+    if !product::product_lamp(root, Path::new(pai_update::install::UNITS)) {
         return Err("not a product lamp: run `lamp-update install --setup on` first".into());
     }
     // lamp-update's own unit's environment, as a round on this image will
@@ -584,7 +584,7 @@ fn agents_preinstall(options: &BTreeMap<String, String>) -> Result<(), String> {
                 .map(|(_, value)| value.clone())
         })
     };
-    let switches = lamp_update::switches::update_switches(root, true, |name| {
+    let switches = pai_update::switches::update_switches(root, true, |name| {
         env(name).map(std::ffi::OsString::from)
     });
     let wanted = preinstall::wanted(true, switches, &env);
@@ -607,11 +607,11 @@ fn agents_preinstall(options: &BTreeMap<String, String>) -> Result<(), String> {
         let mut skipped = Vec::new();
         let ended = {
             let mut run = preinstall::on_image(&mut output_of, &mut skipped);
-            lamp_update::hermes_install::one_shot(
+            pai_update::hermes_install::one_shot(
                 root,
                 records,
                 &mut run,
-                &mut lamp_update::records::unix_ms,
+                &mut pai_update::records::unix_ms,
                 &mut say,
             )
         };
@@ -630,8 +630,8 @@ fn agents_preinstall(options: &BTreeMap<String, String>) -> Result<(), String> {
 /// `lamp-update back`: lamp-update-back, at its fixed path (#1680).
 fn back(options: &BTreeMap<String, String>) -> Result<(), String> {
     known(options, &[])?;
-    let records = Path::new(lamp_update::install::RECORDS);
-    let unit = lamp_update::round::OWN_UNIT;
+    let records = Path::new(pai_update::install::RECORDS);
+    let unit = pai_update::round::OWN_UNIT;
     let state = Systemctl::default()
         .states(&[unit.to_owned()])?
         .into_iter()
@@ -641,7 +641,7 @@ fn back(options: &BTreeMap<String, String>) -> Result<(), String> {
     let back = own::back(
         records,
         Path::new("/"),
-        lamp_update::records::unix_ms(),
+        pai_update::records::unix_ms(),
         &state,
         &mut say,
     )?;
@@ -671,14 +671,11 @@ fn back(options: &BTreeMap<String, String>) -> Result<(), String> {
     // One that found the lock held ran no more than its start, which
     // proves nothing (Seventh's P3 on #4107).
     if !busy
-        && let Ok(own_bytes) = lamp_update::fixed_copy::own_bytes()
-        && let Err(error) = lamp_update::writer_swap::note_back(
-            records,
-            &own_bytes,
-            lamp_update::records::unix_ms(),
-        )
+        && let Ok(own_bytes) = pai_update::fixed_copy::own_bytes()
+        && let Err(error) =
+            pai_update::writer_swap::note_back(records, &own_bytes, pai_update::records::unix_ms())
     {
-        say(&format!("{}: {error}", lamp_update::writer_swap::BACK_OK));
+        say(&format!("{}: {error}", pai_update::writer_swap::BACK_OK));
     }
     Ok(())
 }
@@ -687,7 +684,7 @@ fn back(options: &BTreeMap<String, String>) -> Result<(), String> {
 /// and which bytes it runs from, before it is put at a fixed path (#3689).
 fn writer_probe(options: &BTreeMap<String, String>) -> Result<(), String> {
     known(options, &[])?;
-    println!("{}", lamp_update::fixed_copy::own_answer()?);
+    println!("{}", pai_update::fixed_copy::own_answer()?);
     Ok(())
 }
 
@@ -698,31 +695,31 @@ fn writer_probe(options: &BTreeMap<String, String>) -> Result<(), String> {
 /// round is at work.
 fn writer_refresh(options: &BTreeMap<String, String>) -> Result<(), String> {
     known(options, &[])?;
-    let running = lamp_update::fixed_copy::own_bytes()?;
-    let sdk_dir = lamp_update::sdk_tree::DIR;
-    let ran = lamp_update::writer_swap::unit_run(
+    let running = pai_update::fixed_copy::own_bytes()?;
+    let sdk_dir = pai_update::sdk_tree::DIR;
+    let ran = pai_update::writer_swap::unit_run(
         Path::new("/"),
-        Path::new(lamp_update::install::RECORDS),
+        Path::new(pai_update::install::RECORDS),
         &running,
-        &lamp_update::records::unix_ms,
-        &mut |path: &Path| lamp_update::fixed_copy::run_probe(path),
+        &pai_update::records::unix_ms,
+        &mut |path: &Path| pai_update::fixed_copy::run_probe(path),
     )?;
     let (done, sdk) = match ran {
-        lamp_update::writer_swap::UnitRun::Sdk { written: true } => {
+        pai_update::writer_swap::UnitRun::Sdk { written: true } => {
             println!("the build's lampos SDK is written at {sdk_dir}");
             return Ok(());
         }
-        lamp_update::writer_swap::UnitRun::Sdk { written: false } => {
+        pai_update::writer_swap::UnitRun::Sdk { written: false } => {
             println!("the build's lampos SDK already is at {sdk_dir}");
             return Ok(());
         }
-        lamp_update::writer_swap::UnitRun::Writer { done, sdk } => (done, sdk),
+        pai_update::writer_swap::UnitRun::Writer { done, sdk } => (done, sdk),
     };
     // A new writer is judged by its own `back` only: a failure systemd
     // still shows from the copy before is cleared (Seventh's P3 on #4107).
     if done.before.is_some() && !done.proven {
         let _ = Command::new("systemctl")
-            .args(["reset-failed", lamp_update::writer_swap::BACK_UNIT])
+            .args(["reset-failed", pai_update::writer_swap::BACK_UNIT])
             .status();
     }
     let build = &done.build[..12];
@@ -731,7 +728,7 @@ fn writer_refresh(options: &BTreeMap<String, String>) -> Result<(), String> {
         (Some(before), true) => println!(
             "the settings writer is build {build}, and build {} is kept at {}",
             &before[..12],
-            lamp_update::writer_swap::PREV
+            pai_update::writer_swap::PREV
         ),
         (Some(_), false) => {
             println!("the settings writer is build {build}, but its folder could not be synced")
@@ -753,7 +750,7 @@ fn apply(options: &BTreeMap<String, String>) -> Result<(), String> {
     let key = fs::read_to_string(key_file).map_err(|error| format!("{key_file}: {error}"))?;
     let key = manifest::read_public_key(&key).map_err(|why| format!("{key_file}: {why}"))?;
     let mut say = |line: &str| eprintln!("lamp-update-apply: {line}");
-    // Each command has passed lamp_update::image::guard in apply::run.
+    // Each command has passed pai_update::image::guard in apply::run.
     let mut command = |parts: &[&str]| {
         let status = Command::new(parts[0])
             .args(&parts[1..])
@@ -765,9 +762,9 @@ fn apply(options: &BTreeMap<String, String>) -> Result<(), String> {
             Err(format!("{}: {status}", parts.join(" ")))
         }
     };
-    lamp_update::apply::run(
+    pai_update::apply::run(
         Path::new("/"),
-        Path::new(lamp_update::install::RECORDS),
+        Path::new(pai_update::install::RECORDS),
         &key,
         &mut command,
         &mut say,
@@ -884,16 +881,16 @@ fn config(
     let bus_root = options
         .get("bus-root")
         .cloned()
-        .or_else(|| std::env::var(lamp_bus::ROOT_VARIABLE).ok())
-        .unwrap_or_else(|| lamp_bus::DEFAULT_ROOT.to_owned());
+        .or_else(|| std::env::var(pai_bus::ROOT_VARIABLE).ok())
+        .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.to_owned());
     let running = running_folder(&root);
     let self_switch = own::on(std::env::var(own::SWITCH).ok().as_deref());
-    let settings_env = std::env::var_os(lamp_update::apply::SWITCH);
+    let settings_env = std::env::var_os(pai_update::apply::SWITCH);
     let (settings, product_settings) = settings_switches(settings_env.as_deref(), self_switch);
     let mut config = Config {
         root,
         units: "/etc/systemd/system/".into(),
-        records: lamp_update::install::RECORDS.into(),
+        records: pai_update::install::RECORDS.into(),
         channel: channel.to_owned(),
         channel_url,
         key,
@@ -905,44 +902,44 @@ fn config(
         self_switch,
         running,
         updater: manifest::UPDATER,
-        models: lamp_update::models::on(std::env::var(lamp_update::models::SWITCH).ok().as_deref()),
+        models: pai_update::models::on(std::env::var(pai_update::models::SWITCH).ok().as_deref()),
         // Not set at all: the switch file a round carries decides.
-        models_file: std::env::var_os(lamp_update::models::SWITCH).is_none(),
+        models_file: std::env::var_os(pai_update::models::SWITCH).is_none(),
         settings,
         product_settings,
-        image: lamp_update::image::on(std::env::var(lamp_update::image::SWITCH).ok().as_deref()),
+        image: pai_update::image::on(std::env::var(pai_update::image::SWITCH).ok().as_deref()),
         // Set below: the product default needs the config's root and units.
         first_update: false,
         auto_update: false,
-        writer_from: lamp_update::fixed_copy::own_bytes()
+        writer_from: pai_update::fixed_copy::own_bytes()
             .ok()
-            .map(lamp_update::writer_swap::Running::new),
+            .map(pai_update::writer_swap::Running::new),
     };
     // The first update after setup (#6284): on by this build's default on a
     // product lamp, since lamp-update's own unit is never carried by a round
     // (own_unit_line_tests) and so can't be given the switch on a lamp in a
     // home; LAMP_FIRST_UPDATE=off turns it off, and another lamp needs `on`.
-    config.first_update = lamp_update::hermes_install::wanted(
-        std::env::var(lamp_update::first_update::SWITCH)
+    config.first_update = pai_update::hermes_install::wanted(
+        std::env::var(pai_update::first_update::SWITCH)
             .ok()
             .as_deref(),
         config.apply
-            && lamp_update::harness_install::product::product_lamp(
+            && pai_update::harness_install::product::product_lamp(
                 &config.root,
                 &config.on(&config.units),
             ),
-        lamp_update::first_update::PRODUCT_DEFAULT,
+        pai_update::first_update::PRODUCT_DEFAULT,
     );
     // The owner's Auto update (#8769): on by this build's default on a
     // product lamp, for the same reason; LAMP_UPDATE_AUTO=off turns it off.
-    config.auto_update = lamp_update::hermes_install::wanted(
-        std::env::var(lamp_update::auto::SWITCH).ok().as_deref(),
+    config.auto_update = pai_update::hermes_install::wanted(
+        std::env::var(pai_update::auto::SWITCH).ok().as_deref(),
         config.apply
-            && lamp_update::harness_install::product::product_lamp(
+            && pai_update::harness_install::product::product_lamp(
                 &config.root,
                 &config.on(&config.units),
             ),
-        lamp_update::auto::PRODUCT_DEFAULT,
+        pai_update::auto::PRODUCT_DEFAULT,
     );
     Ok((
         config,
@@ -1092,14 +1089,14 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 // A new build taken from GitHub while the CDN is down
                 // (#7728) confirms on GitHub too, the CDN read first.
                 if matches!(confirmed, Ok(own::Confirm::NotProven(_)))
-                    && lamp_update::cdn_feed::falls_back(&config, true)
-                    && lamp_update::cdn_feed::due(
+                    && pai_update::cdn_feed::falls_back(&config, true)
+                    && pai_update::cdn_feed::due(
                         &config.on(&config.records),
-                        lamp_update::records::unix_ms(),
+                        pai_update::records::unix_ms(),
                     )
                 {
                     own::confirm(
-                        &lamp_update::cdn_feed::on_github(&config),
+                        &pai_update::cdn_feed::on_github(&config),
                         &mut world,
                         running.as_deref(),
                     )
@@ -1149,24 +1146,22 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // The app's Check for update (#4153): read between rounds only by a
     // `serve` that acts, the one that says `update/status`.
     let mut app_check = (config.apply && command == "serve")
-        .then(|| lamp_update::app_check::AppCheck::new(&bus_root, &mut say));
+        .then(|| pai_update::app_check::AppCheck::new(&bus_root, &mut say));
     // The first update after setup (#6284, LAMP_FIRST_UPDATE=on): only
     // the `serve` that acts, the one the app's check is read by.
     let mut first = app_check
         .is_some()
-        .then(|| lamp_update::first_update::First::new(&config))
+        .then(|| pai_update::first_update::First::new(&config))
         .flatten();
     // lamp-update's own switches (#6607): set in its environment, or not set
     // there, from the carried /etc/lampOS/update.env (no round rewrites this
     // unit); skill tasks from the file only on a product lamp. Read here once,
     // and again after each round: a round that writes or changes the file
     // starts lamp-update again (below), so they take effect with no reboot.
-    let switches_product = lamp_update::harness_install::product::product_lamp(
-        &config.root,
-        &config.on(&config.units),
-    );
+    let switches_product =
+        pai_update::harness_install::product::product_lamp(&config.root, &config.on(&config.units));
     let read_switches = || {
-        lamp_update::switches::update_switches(&config.root, switches_product, |name| {
+        pai_update::switches::update_switches(&config.root, switches_product, |name| {
             std::env::var_os(name)
         })
     };
@@ -1177,7 +1172,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // the lamp's root.
     if switches.now {
         app_check = app_check
-            .map(|check| check.with_now(lamp_update::update_now::Marks::under(&config.root)));
+            .map(|check| check.with_now(pai_update::update_now::Marks::under(&config.root)));
     }
     // An old lamp's GitHub stable feed moved to its CDN mirror (#7728): off
     // unless set, here or in the carried /etc/lampOS/update.env (on in the
@@ -1188,14 +1183,14 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let mut cdn_feed_said = String::new();
     // Every lamp on the CDN feed, switch or not: GitHub after an hour of
     // CDN failures (#7728).
-    let falls_back = lamp_update::cdn_feed::falls_back(&config, command == "serve");
+    let falls_back = pai_update::cdn_feed::falls_back(&config, command == "serve");
     // The agents' switches (#5197, #5978, #6226), read in the one place the
     // image's pre-install reads them too (#7274): only a `serve` that acts
     // takes a product lamp's defaults.
-    let agents = lamp_update::preinstall::wanted(
+    let agents = pai_update::preinstall::wanted(
         config.apply
             && command == "serve"
-            && lamp_update::harness_install::product::product_lamp(
+            && pai_update::harness_install::product::product_lamp(
                 &config.root,
                 &config.on(&config.units),
             ),
@@ -1205,14 +1200,14 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // Harness before the sign-in (#5197): only a `serve` that acts, with
     // its switch on.
     let harness = {
-        use lamp_update::harness_install::{self as harness, product};
+        use pai_update::harness_install::{self as harness, product};
         let acts = config.apply && command == "serve";
         // A lamp installed as the product takes this build's own default
         // and pin when its environment sets none (#5229).
         let wanted = agents.harness.clone();
         let on = acts && wanted.on;
         if acts {
-            harness::at_start(&config.root, &records, on, lamp_update::records::unix_ms());
+            harness::at_start(&config.root, &records, on, pai_update::records::unix_ms());
             if wanted.source == product::Source::Build {
                 say(&format!(
                     "Harness before the sign-in: {} by this build's default on a product lamp",
@@ -1225,7 +1220,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // Hermes on the lamp (#5978): only with Harness's install on too, as it
     // rides on Harness's one-shot.
     let hermes = {
-        use lamp_update::hermes_install as hermes;
+        use pai_update::hermes_install as hermes;
         let acts = config.apply && command == "serve";
         // Always on (the product owner's decision, 10 Nov, with the first builder's
         // schedule: crate::hermes_schedule). Its skills switch
@@ -1242,7 +1237,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 &records,
                 on,
                 shown,
-                lamp_update::records::unix_ms(),
+                pai_update::records::unix_ms(),
             );
         }
         // Off, a `serve` that acts still takes out what an earlier install
@@ -1251,7 +1246,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     };
     // OpenClaw on the lamp (#6226): as Hermes, beside it, on Harness's one-shot.
     let openclaw = {
-        use lamp_update::openclaw_install as openclaw;
+        use pai_update::openclaw_install as openclaw;
         let acts = config.apply && command == "serve";
         // Always on, beside Hermes, the default engine, under Harness (#6498). Its skills
         // switch is read as the product's default, and the one run path
@@ -1267,7 +1262,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 &records,
                 on,
                 shown,
-                lamp_update::records::unix_ms(),
+                pai_update::records::unix_ms(),
             );
         }
         acts.then_some((on, shown))
@@ -1290,10 +1285,10 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     let gateway_by_default = matches!(openclaw, Some((true, _))) && hermes_gateway_switch;
     let tasks_app_socket = config
         .root
-        .join(lamp_update::openclaw_install::TASKS_APP_SOCKET.trim_start_matches('/'));
+        .join(pai_update::openclaw_install::TASKS_APP_SOCKET.trim_start_matches('/'));
     let gateway_lock = std::sync::Arc::new(std::sync::Mutex::new(()));
     if gateway_by_default || hermes_gateway {
-        use lamp_update::{gateway_keeper, openclaw_install as openclaw};
+        use pai_update::{gateway_keeper, openclaw_install as openclaw};
         if gateway_by_default {
             say(
                 "OpenClaw's gateway runs only while OpenClaw is the lamp's agent (LAMP_HERMES_GATEWAY)",
@@ -1329,7 +1324,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                             &records,
                             &mut systemd,
                             openclaw::said_default(&socket),
-                            &mut lamp_update::install::output_of,
+                            &mut pai_update::install::output_of,
                             &mut said,
                         );
                     }
@@ -1354,22 +1349,22 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // voice heard from the start, so speech freezes it and a lost privacy
     // reading stops it; one watch for Hermes's and OpenClaw's both (#6226).
     let hermes_watch = (matches!(hermes, Some((true, _))) || matches!(openclaw, Some((true, _))))
-        .then(|| lamp_update::hermes_schedule::Watcher::start(&bus_root, &records));
+        .then(|| pai_update::hermes_schedule::Watcher::start(&bus_root, &records));
     // The lamp's agents for the app (#6240). Hermes's state on update/status, and the app's tap heard beside
     // the app's checks.
-    let engines = lamp_update::engines::Engines {
+    let engines = pai_update::engines::Engines {
         root: config.root.clone(),
         hermes_on: matches!(hermes, Some((true, _))),
         frozen: hermes_watch
             .as_ref()
-            .map(lamp_update::hermes_schedule::Watcher::frozen)
+            .map(pai_update::hermes_schedule::Watcher::frozen)
             .unwrap_or_default(),
         pending: Default::default(),
         // OpenClaw beside Hermes, said and installed as Hermes is (#6240,
         // V2's ask of 12 Nov): on as its install is (its switch, Harness's).
         openclaw_on: matches!(openclaw, Some((true, _))),
         openclaw_pending: Default::default(),
-        taps: taps.map(|on| lamp_update::engines::Tap {
+        taps: taps.map(|on| pai_update::engines::Tap {
             on,
             pending: Default::default(),
         }),
@@ -1381,13 +1376,13 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         // thread of its own every five minutes (`HARNESS_LOOK_EVERY`), only by a `serve` that acts.
         if config.apply && command == "serve" {
             engines.look_at_harness_every(
-                lamp_update::engines::HARNESS_LOOK_EVERY,
-                lamp_update::engines::harness_run(),
+                pai_update::engines::HARNESS_LOOK_EVERY,
+                pai_update::engines::harness_run(),
                 |line: &str| eprintln!("lamp-update: {line}"),
             );
         }
         app_check = app_check.map(|check| {
-            check.with_engines(lamp_update::engines::Asks::new(
+            check.with_engines(pai_update::engines::Asks::new(
                 &bus_root,
                 &records,
                 engines.clone(),
@@ -1400,7 +1395,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     // with its switch on.
     // Held in a cell: the round's phase and target both tell it (#5473).
     let telling = std::cell::RefCell::new(config.apply.then(|| {
-        lamp_update::status::Telling::start(
+        pai_update::status::Telling::start(
             &bus_root,
             &records,
             harness.is_some(),
@@ -1411,9 +1406,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     loop {
         // Held for the round and its after-steps (#8105).
         let round_lock = gateway_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let before_setup = lamp_update::first_update::before_setup(&config);
+        let before_setup = pai_update::first_update::before_setup(&config);
         if let Some(first) = &mut first {
-            first.begin(lamp_update::records::unix_ms(), &mut say);
+            first.begin(pai_update::records::unix_ms(), &mut say);
         }
         let outcome = {
             let mut phase = |now: &'static str| {
@@ -1421,7 +1416,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     telling.phase(now);
                 }
             };
-            let mut target = |build: &lamp_update::records::Build| {
+            let mut target = |build: &pai_update::records::Build| {
                 if let Some(telling) = telling.borrow_mut().as_mut() {
                     telling.target(build);
                 }
@@ -1441,16 +1436,16 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 target: &mut target,
                 now: asked_now
                     .as_mut()
-                    .map(|asked| asked as &mut dyn lamp_update::update_now::NowAsk),
+                    .map(|asked| asked as &mut dyn pai_update::update_now::NowAsk),
             };
             if falls_back {
                 // On the CDN feed, GitHub after an hour of CDN failures
                 // (#7728): the CDN first on every round, never sticky.
                 let mut say = |line: &str| eprintln!("lamp-update: {line}");
-                lamp_update::cdn_feed::round_on(
+                pai_update::cdn_feed::round_on(
                     &config,
                     &records,
-                    lamp_update::records::unix_ms(),
+                    pai_update::records::unix_ms(),
                     &mut |config| round(config, &mut world),
                     &mut say,
                 )
@@ -1468,7 +1463,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 Outcome::Unreachable(_) | Outcome::SelfSwitched { .. } | Outcome::Climbs { .. }
             )
         {
-            lamp_update::hermes_gateway::after_round_off(&config.root, &mut systemd, &mut say);
+            pai_update::hermes_gateway::after_round_off(&config.root, &mut systemd, &mut say);
         }
         // Once the channel was reached, so the lamp has its network; never
         // before a switch of its own, whose new build does its own round.
@@ -1480,14 +1475,14 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         {
             // A move to a newer pin waits while Harness is in use (#5957):
             // tasks/status on the bus, and Harness's own processes.
-            lamp_update::harness_install::after_round_when(
+            pai_update::harness_install::after_round_when(
                 &config.root,
                 &records,
                 pin,
                 &mut systemd,
-                lamp_update::records::unix_ms(),
+                pai_update::records::unix_ms(),
                 &mut || {
-                    lamp_update::harness_install::busy::in_use(
+                    pai_update::harness_install::busy::in_use(
                         &config.root,
                         Some(bus_root.as_path()),
                     )
@@ -1500,7 +1495,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             // while the other still runs, so neither step below starts its
             // gateway beside the other's.
             let (openclaw_gateway, hermes_gateway_wanted) = {
-                use lamp_update::{gateway_keeper, openclaw_install};
+                use pai_update::{gateway_keeper, openclaw_install};
                 let said = (gateway_by_default || hermes_gateway)
                     .then(|| openclaw_install::said_default(&tasks_app_socket))
                     .flatten();
@@ -1513,15 +1508,15 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                         openclaw_install::gateway_wanted(gateway_by_default, said.clone())
                     }),
                     (hermes_on && hermes_gateway)
-                        .then(|| lamp_update::hermes_gateway::gateway_wanted(said)),
+                        .then(|| pai_update::hermes_gateway::gateway_wanted(said)),
                     &mut say,
                 )
             };
             if let (Some(_), Some((true, shown))) = (&hermes_watch, hermes) {
-                use lamp_update::{hermes_install, hermes_schedule};
-                let now_unix_ms = lamp_update::records::unix_ms();
+                use pai_update::{hermes_install, hermes_schedule};
+                let now_unix_ms = pai_update::records::unix_ms();
                 let window = hermes_schedule::window(&hermes_schedule::Moment {
-                    walk_under_way: lamp_update::walk::under_way(&config),
+                    walk_under_way: pai_update::walk::under_way(&config),
                 })
                 // The app's tap (#6240): a recent failure does not hold it.
                 .map(|window| {
@@ -1547,13 +1542,13 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 engines.settle(&records);
                 // Hermes's gateway after Hermes's own step (LAMP_HERMES_GATEWAY).
                 if let (true, Some(wanted)) = (hermes_gateway, hermes_gateway_wanted) {
-                    lamp_update::hermes_gateway::after_round(
+                    pai_update::hermes_gateway::after_round(
                         &config.root,
                         &records,
                         shown,
                         wanted,
                         &mut systemd,
-                        lamp_update::records::unix_ms(),
+                        pai_update::records::unix_ms(),
                         &mut say,
                     );
                 }
@@ -1561,10 +1556,10 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             // OpenClaw after Hermes, in its own window by its own record's
             // last try; Hermes's install under way holds it to a later round.
             if let (Some(_), Some((true, shown))) = (&hermes_watch, openclaw) {
-                use lamp_update::{hermes_schedule, openclaw_install};
-                let now_unix_ms = lamp_update::records::unix_ms();
+                use pai_update::{hermes_schedule, openclaw_install};
+                let now_unix_ms = pai_update::records::unix_ms();
                 let window = hermes_schedule::window(&hermes_schedule::Moment {
-                    walk_under_way: lamp_update::walk::under_way(&config),
+                    walk_under_way: pai_update::walk::under_way(&config),
                 })
                 // The app's tap (#6240): a recent failure does not hold it.
                 .map(|window| {
@@ -1581,7 +1576,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     openclaw_gateway.unwrap_or(openclaw_install::Gateway::Wanted),
                     gateway_by_default,
                     &mut systemd,
-                    &mut lamp_update::install::output_of,
+                    &mut pai_update::install::output_of,
                     now_unix_ms,
                     window,
                     &mut say,
@@ -1591,14 +1586,14 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             // Codex and Claude Code after OpenClaw (#9646, #9647): only a
             // tap the round has not taken up yet installs one; its window
             // is then `Asked`, never while the setup walk is under way.
-            for (engine, on) in lamp_update::tap_install::ENGINES.into_iter().zip(taps) {
-                use lamp_update::hermes_schedule;
+            for (engine, on) in pai_update::tap_install::ENGINES.into_iter().zip(taps) {
+                use pai_update::hermes_schedule;
                 if !on || hermes_watch.is_none() {
                     continue;
                 }
                 let asked = engines.tap_pending(engine);
                 let window = hermes_schedule::window(&hermes_schedule::Moment {
-                    walk_under_way: lamp_update::walk::under_way(&config),
+                    walk_under_way: pai_update::walk::under_way(&config),
                 })
                 .map(|window| {
                     if asked {
@@ -1609,14 +1604,14 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 });
                 // Hermes's skills and tasks switches, as read for Hermes's
                 // gateway: the namespace shows the lamp's sockets by them.
-                lamp_update::tap_install::after_round(
+                pai_update::tap_install::after_round(
                     &config.root,
                     &records,
                     engine,
                     asked,
                     agents.hermes.1,
                     &mut systemd,
-                    lamp_update::records::unix_ms(),
+                    pai_update::records::unix_ms(),
                     window,
                     &mut say,
                 );
@@ -1629,7 +1624,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 Outcome::Unreachable(_) | Outcome::SelfSwitched { .. } | Outcome::Climbs { .. }
             )
         {
-            lamp_update::hermes_install::after_round_off(
+            pai_update::hermes_install::after_round_off(
                 &config.root,
                 &records,
                 &mut systemd,
@@ -1642,7 +1637,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 Outcome::Unreachable(_) | Outcome::SelfSwitched { .. } | Outcome::Climbs { .. }
             )
         {
-            lamp_update::openclaw_install::after_round_off(
+            pai_update::openclaw_install::after_round_off(
                 &config.root,
                 &records,
                 &mut systemd,
@@ -1657,9 +1652,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 Outcome::Unreachable(_) | Outcome::SelfSwitched { .. } | Outcome::Climbs { .. }
             )
         {
-            for (engine, on) in lamp_update::tap_install::ENGINES.into_iter().zip(taps) {
+            for (engine, on) in pai_update::tap_install::ENGINES.into_iter().zip(taps) {
                 if !on {
-                    lamp_update::tap_install::after_round_off(
+                    pai_update::tap_install::after_round_off(
                         &config.root,
                         &records,
                         engine,
@@ -1669,7 +1664,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 }
             }
         }
-        let kept = lamp_update::first_update::kept(before_setup, &outcome);
+        let kept = pai_update::first_update::kept(before_setup, &outcome);
         if let Some(telling) = telling.borrow_mut().as_mut() {
             if kept {
                 let at_unix_ms = std::time::SystemTime::now()
@@ -1687,9 +1682,9 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         } else {
             say(&format!(
                 "setup is not done: the channel is out of reach, not told, asked again in {} s",
-                lamp_update::first_update::BEFORE_SETUP_AGAIN.as_secs()
+                pai_update::first_update::BEFORE_SETUP_AGAIN.as_secs()
             ));
-            every.min(lamp_update::first_update::BEFORE_SETUP_AGAIN)
+            every.min(pai_update::first_update::BEFORE_SETUP_AGAIN)
         };
         if let Some(first) = &mut first {
             first.ended(&outcome, &mut say);
@@ -1722,11 +1717,11 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         // program starts again in its own place, with the same options, so
         // its switches take effect with no reboot. An exec that fails returns
         // here, and the switches wait for the next start.
-        if lamp_update::switches::restart_for(switches, read_switches()) {
+        if pai_update::switches::restart_for(switches, read_switches()) {
             eprintln!("lamp-update: {text}");
             eprintln!(
                 "lamp-update: {} changed: lamp-update starts again",
-                lamp_update::manifest::UPDATE_ENV
+                pai_update::manifest::UPDATE_ENV
             );
             match std::env::current_exe() {
                 Ok(program) => {
@@ -1744,7 +1739,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         // After any round, an up-to-date or unreachable one too (#7018's
         // rule: the build that carries it acts itself, not one build late).
         if cdn_feed {
-            use lamp_update::cdn_feed::{self, Moved};
+            use pai_update::cdn_feed::{self, Moved};
             match cdn_feed::move_to_cdn(
                 &config.on(&config.units),
                 &config.channel_url,
@@ -1756,7 +1751,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                 Moved::Moved => {
                     eprintln!(
                         "lamp-update: {} follows {} now (#7728): lamp-update starts again on it",
-                        lamp_update::round::OWN_UNIT,
+                        pai_update::round::OWN_UNIT,
                         cdn_feed::CDN
                     );
                     match std::env::current_exe() {
@@ -1795,10 +1790,10 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
         // the wait (#4153); one that came during the round is dropped.
         match (&mut app_check, &mut first) {
             (Some(app_check), Some(first)) => {
-                use lamp_update::app_check::Woken;
+                use pai_update::app_check::Woken;
                 app_check.forget(&mut say);
                 let mut due =
-                    |say: &mut dyn FnMut(&str)| first.due(lamp_update::records::unix_ms(), say);
+                    |say: &mut dyn FnMut(&str)| first.due(pai_update::records::unix_ms(), say);
                 match app_check.wait_or(ears.as_mut(), every, &mut say, &mut due) {
                     Woken::Asked => {
                         eprintln!("lamp-update: the app asked for a check: a round now");
@@ -1806,7 +1801,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                         // its refusal before the round, as without the first
                         // update (#6800).
                         app_check.retry_asked(
-                            &lamp_update::records::Records::new(records.clone()),
+                            &pai_update::records::Records::new(records.clone()),
                             &mut say,
                         );
                     }
@@ -1820,7 +1815,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     // The owner's retry of a refused build (#6266) drops its
                     // refusal before the round.
                     app_check.retry_asked(
-                        &lamp_update::records::Records::new(records.clone()),
+                        &pai_update::records::Records::new(records.clone()),
                         &mut say,
                     );
                 }
@@ -1888,11 +1883,11 @@ mod product_settings_tests {
 /// The round's side of the owner's Update now (#7517): the app's check heard
 /// during the round, and what the round says of it on `update/status`.
 struct NowAsked<'a, 'b> {
-    check: &'a mut lamp_update::app_check::AppCheck,
-    telling: &'b std::cell::RefCell<Option<lamp_update::status::Telling>>,
+    check: &'a mut pai_update::app_check::AppCheck,
+    telling: &'b std::cell::RefCell<Option<pai_update::status::Telling>>,
 }
 
-impl lamp_update::update_now::NowAsk for NowAsked<'_, '_> {
+impl pai_update::update_now::NowAsk for NowAsked<'_, '_> {
     fn heard(&mut self) -> bool {
         self.check
             .hear_now(&mut |line| eprintln!("lamp-update: {line}"))
@@ -2030,7 +2025,7 @@ mod own_unit_line_tests {
     /// through a one-shot unit of its own, and Harness's place, don't.
     #[test]
     fn a_round_writes_itself_only_where_the_7071_sandbox_lets_it() {
-        use lamp_update::{added, install, manifest, own, product_skills, unit, writer_swap};
+        use pai_update::{added, install, manifest, own, product_skills, unit, writer_swap};
         for path in [
             install::RECORDS,
             install::UNITS,
@@ -2054,13 +2049,13 @@ mod own_unit_line_tests {
             install::HARNESS,
             install::HARNESS_HOME,
             // Setup's first-update file goes by a unit of its own (#8874).
-            lamp_msgs::FIRST_UPDATE_FILE,
+            pai_msgs::FIRST_UPDATE_FILE,
         ] {
             assert!(!writable(&SANDBOX_7071, path), "{path}");
         }
         // OpenClaw's config (#7868): a round's check of its `gateway`
         // block only reads it; Harness's one-shot writes it.
-        let openclaw_config = std::path::Path::new(lamp_update::openclaw_install::CONFIG)
+        let openclaw_config = std::path::Path::new(pai_update::openclaw_install::CONFIG)
             .parent()
             .unwrap()
             .to_str()

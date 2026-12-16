@@ -56,7 +56,7 @@ pub struct Refusal {
     pub commit: String,
     pub why: String,
     pub at_unix_ms: u64,
-    /// Why, as a fixed name for the app ([`lamp_msgs::UpdateRefused::REASONS`]);
+    /// Why, as a fixed name for the app ([`pai_msgs::UpdateRefused::REASONS`]);
     /// absent in an entry written before (#6266): [`Refusal::reason`] then reads
     /// it from `why`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -78,7 +78,7 @@ impl Refusal {
     /// `other`.
     pub fn reason(&self) -> &'static str {
         let name = self.kind.as_deref().and_then(|kind| {
-            lamp_msgs::UpdateRefused::REASONS
+            pai_msgs::UpdateRefused::REASONS
                 .iter()
                 .find(|n| **n == kind)
         });

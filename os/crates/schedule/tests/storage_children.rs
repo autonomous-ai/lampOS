@@ -4,7 +4,7 @@
 //! another test thread has open. A test that then drops and reopens its store
 //! sees it as owned. Here no such test runs beside them, and `ONE_AT_A_TIME`
 //! keeps the two from overlapping each other.
-use lamp_schedule::store::{MAX_STATE_BYTES, Store};
+use pai_schedule::store::{MAX_STATE_BYTES, Store};
 use rusqlite::{Connection, params};
 use std::{
     fs, io,

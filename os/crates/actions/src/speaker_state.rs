@@ -1,7 +1,7 @@
 //! Opt-in speaker observations from the existing, sole mixer owner.
 use crate::sound::{Mixer, Observation, Volume};
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{ClockStamp, SpeakerState};
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{ClockStamp, SpeakerState};
 use serde_json::Value;
 use std::{
     ffi::OsStr,
@@ -306,7 +306,7 @@ impl Service {
     }
 
     fn emit(&mut self) -> io::Result<()> {
-        self.state.stamp.at_us = lamp_ipc::monotonic_us();
+        self.state.stamp.at_us = pai_ipc::monotonic_us();
         self.state.stamp.sequence = self
             .publisher
             .totals()

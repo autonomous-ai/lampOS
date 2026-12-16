@@ -166,7 +166,7 @@ fn as_make_name(name: &str) -> String {
 }
 
 /// The lamp's tools as OpenAI function declarations.
-fn functions(tools: &[lamp_gemini::Tool]) -> Vec<Value> {
+fn functions(tools: &[pai_gemini::Tool]) -> Vec<Value> {
     tools
         .iter()
         .map(|tool| {
@@ -189,12 +189,12 @@ fn functions(tools: &[lamp_gemini::Tool]) -> Vec<Value> {
 /// The lamp's tools as they stand now: asked at each chat request, as a
 /// Live session is told them when it opens (`thread::Recalling::equipped`),
 /// so the executive's come and go with the executive.
-pub type Declare = Arc<dyn Fn() -> Vec<lamp_gemini::Tool> + Send + Sync>;
+pub type Declare = Arc<dyn Fn() -> Vec<pai_gemini::Tool> + Send + Sync>;
 
 /// Of the tools declared now, those a request with these messages is given
 /// ([`Chat::narrowing`]) for the `few` probe arm.
 pub type Narrow =
-    Arc<dyn Fn(Vec<lamp_gemini::Tool>, &[Message]) -> Vec<lamp_gemini::Tool> + Send + Sync>;
+    Arc<dyn Fn(Vec<pai_gemini::Tool>, &[Message]) -> Vec<pai_gemini::Tool> + Send + Sync>;
 
 /// The function a request with these messages must call, if any
 /// ([`Chat::forcing`]): sent as the request's `tool_choice`.
@@ -215,7 +215,7 @@ pub struct Forced {
 
 /// `tool`'s parameters cut to `fields`, each required; a field it does
 /// not declare is left out.
-fn kept_fields(tool: &mut lamp_gemini::Tool, fields: &[&str]) {
+fn kept_fields(tool: &mut pai_gemini::Tool, fields: &[&str]) {
     let Some(parameters) = tool.parameters.as_mut() else {
         return;
     };
@@ -236,7 +236,7 @@ fn kept_fields(tool: &mut lamp_gemini::Tool, fields: &[&str]) {
 
 /// `tool`'s parameters with `parameter` told only `value`, and required,
 /// when it has that parameter.
-fn pinned(tool: &mut lamp_gemini::Tool, (parameter, value): (&str, &str)) {
+fn pinned(tool: &mut pai_gemini::Tool, (parameter, value): (&str, &str)) {
     let Some(parameters) = tool.parameters.as_mut() else {
         return;
     };
@@ -699,7 +699,7 @@ impl Chat {
         messages: &[Message],
         only: Option<&[&str]>,
         without: &[&str],
-    ) -> Vec<lamp_gemini::Tool> {
+    ) -> Vec<pai_gemini::Tool> {
         let mut declared = (self.declare)();
         declared.retain(|tool| !without.contains(&tool.name.as_str()));
         if let Some(only) = only {
@@ -728,7 +728,7 @@ impl Chat {
 
     /// The function a request on `messages`, given `declared`, must call
     /// ([`Self::forcing`]), when it is among them.
-    fn forced_among(&self, messages: &[Message], declared: &[lamp_gemini::Tool]) -> Option<Forced> {
+    fn forced_among(&self, messages: &[Message], declared: &[pai_gemini::Tool]) -> Option<Forced> {
         self.force
             .get()
             .and_then(|force| force(messages))
@@ -2007,7 +2007,7 @@ data: [DONE]
     /// from the next request on, and one it takes away is not.
     #[test]
     fn the_tools_are_declared_as_they_stand_at_each_request() {
-        let offered: Arc<std::sync::Mutex<Vec<lamp_gemini::Tool>>> = Arc::default();
+        let offered: Arc<std::sync::Mutex<Vec<pai_gemini::Tool>>> = Arc::default();
         let now = offered.clone();
         let chat = Chat::with(
             "http://127.0.0.1:9/v1/",
@@ -2035,7 +2035,7 @@ data: [DONE]
     /// lamp has none of them.
     #[test]
     fn a_round_told_only_some_functions_declares_those_alone() {
-        let offered: Vec<lamp_gemini::Tool> = serde_json::from_value(json!([
+        let offered: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
             {"name": "dance", "description": "Dance."},
             {"name": "reports_stop", "description": "Stop the reports."}
         ]))
@@ -2074,7 +2074,7 @@ data: [DONE]
     /// told memory's read, whatever else it is told.
     #[test]
     fn a_body_without_leaves_out_only_the_named_functions() {
-        let offered: Vec<lamp_gemini::Tool> = serde_json::from_value(json!([
+        let offered: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
             {"name": "light_on", "description": "Light."},
             {"name": "recall", "description": "Recall."},
             {"name": "remember", "description": "Remember."}
@@ -2110,7 +2110,7 @@ data: [DONE]
     /// given the tools its narrow keeps for that request's messages.
     #[test]
     fn a_narrowed_chat_is_given_what_its_narrow_keeps_for_the_messages() {
-        let tool = |name: &str| lamp_gemini::Tool {
+        let tool = |name: &str| pai_gemini::Tool {
             name: name.into(),
             description: "A tool.".into(),
             parameters: None,
@@ -2185,7 +2185,7 @@ data: [DONE]
     /// look's picture as an image part, as the configured chat sends them.
     #[test]
     fn gemini_is_asked_at_its_openai_endpoint_with_minimal_thinking() {
-        let tools: Vec<lamp_gemini::Tool> = serde_json::from_value(json!([
+        let tools: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
             {"name": "light_on", "description": "Light on."}
         ]))
         .unwrap();
@@ -2293,7 +2293,7 @@ data: [DONE]
     /// and a look's picture as an image part.
     #[test]
     fn openrouter_is_asked_for_the_fastest_provider_and_searches_only_when_switched() {
-        let tools: Vec<lamp_gemini::Tool> = serde_json::from_value(json!([
+        let tools: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
             {"name": "light_on", "description": "Light on."}
         ]))
         .unwrap();
@@ -2367,7 +2367,7 @@ data: [DONE]
     /// `thinking`, a field OpenAI refuses.
     #[test]
     fn an_own_compatible_deepseek_model_is_asked_with_thinking_off_and_no_other() {
-        let tool = lamp_gemini::Tool {
+        let tool = pai_gemini::Tool {
             name: "light_on".into(),
             description: "A tool.".into(),
             parameters: None,
@@ -2500,7 +2500,7 @@ data: [DONE]
 
     #[test]
     fn tools_are_declared_as_functions() {
-        let tools: Vec<lamp_gemini::Tool> = serde_json::from_value(json!([
+        let tools: Vec<pai_gemini::Tool> = serde_json::from_value(json!([
             {"name": "the_time", "description": "Now."},
             {"name": "remember", "description": "Keep a fact.",
              "parameters": {"type": "object", "properties": {"fact": {"type": "string"}}}},

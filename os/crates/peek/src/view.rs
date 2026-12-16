@@ -5,8 +5,8 @@ use crate::{
     units::UnitRow,
     watch::{self, Seen},
 };
-use lamp_bus::Message;
-use lamp_msgs::{ExpressionBody, Faces, JointState, RoomPresence, VoiceState};
+use pai_bus::Message;
+use pai_msgs::{ExpressionBody, Faces, JointState, RoomPresence, VoiceState};
 use std::{
     fmt::Write,
     time::{Duration, Instant},
@@ -106,7 +106,7 @@ pub fn cam_svg(
                 if face
                     .speaking
                     .as_ref()
-                    .is_some_and(|speaking| speaking.state == lamp_msgs::SpeakingState::Yes)
+                    .is_some_and(|speaking| speaking.state == pai_msgs::SpeakingState::Yes)
                 {
                     label.push_str(" speaking");
                 }

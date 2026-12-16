@@ -138,7 +138,7 @@ refuses media. Written requests, Messages requests and Messages
 
 On the second voice route, an offer plays only when the spoken line that led
 to the call asks to play something (#5764,
-`lamp_voice::requested_audio::asks_to_play`). Some sentence of the line must
+`pai_voice::requested_audio::asks_to_play`). Some sentence of the line must
 start, past greetings and one lead-in such as "can you", "could I", "I'd like
 to" or "let's", with an ask: play, put on, put some or put something, turn
 on, start, hear, listen to, or Vietnamese "mở/bật/phát nhạc", "mở/bật/phát
@@ -165,7 +165,7 @@ relax." do not. A line with "don't", "not", "never", "no", "stop", "cancel",
 does not ask. These phrases override an earlier request; "scratch" or
 "changed" alone does not cancel a request. A line the grammar misses still
 asks when it holds, as words in a row anywhere, one of the called skill's own
-`asks` phrases (from its `skill.toml`, `lamp_voice::tools::skill_asks`) that
+`asks` phrases (from its `skill.toml`, `pai_voice::tools::skill_asks`) that
 is itself an ask by these rules and that the skill-name matcher does not
 refuse, with no word or phrase above that cancels (#5749,
 `asks_to_play_or_skill_ask`): on lamp-52e6 at 13059, "Hey Lamp, play me

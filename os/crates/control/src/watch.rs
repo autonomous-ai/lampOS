@@ -322,11 +322,11 @@ impl Watch {
     pub fn hold_pixels(
         &mut self,
         client: &str,
-        light: &lamp_msgs::Light,
+        light: &pai_msgs::Light,
         pixels: &[[u8; 3]],
         until_us: u64,
     ) {
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         self.held_pixels
             .retain(|held| held.client != client && held.until_us > now);
         self.held_pixels.push(HeldPixels {
@@ -353,7 +353,7 @@ impl Watch {
     /// light is the one they named. None until the ring says.
     fn shows_now(&self) -> Option<Value> {
         let mut shows = self.shows.clone()?;
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let held = self.held_pixels.iter().rev().find(|held| {
             held.until_us > now
                 && shows["on"] == json!(held.on)
@@ -735,15 +735,15 @@ impl Watch {
     /// known, or the ring is showing something other than that light (a
     /// computer's or a skill's, which a cue never takes over), or the light is
     /// below a pulse's own least level
-    /// ([`lamp_msgs::LightPattern::PULSE_LEAST_LEVEL`]): raising a dim room's
+    /// ([`pai_msgs::LightPattern::PULSE_LEAST_LEVEL`]): raising a dim room's
     /// light to it would flash the whole ring several times brighter and snap
     /// back, a status blink, so a dim room is left quiet.
-    pub fn cue_light(&self) -> Option<lamp_msgs::Light> {
+    pub fn cue_light(&self) -> Option<pai_msgs::Light> {
         if self.private || self.paused || self.asleep || self.talking {
             return None;
         }
-        let mut light: lamp_msgs::Light = serde_json::from_value(self.light.clone()).ok()?;
-        if !light.on || !lamp_msgs::Light::COLOURS.contains(&light.colour.as_str()) {
+        let mut light: pai_msgs::Light = serde_json::from_value(self.light.clone()).ok()?;
+        if !light.on || !pai_msgs::Light::COLOURS.contains(&light.colour.as_str()) {
             return None;
         }
         // The ring draws something else over the person's light: leave it.
@@ -754,10 +754,10 @@ impl Watch {
         {
             return None;
         }
-        if light.level < lamp_msgs::LightPattern::PULSE_LEAST_LEVEL {
+        if light.level < pai_msgs::LightPattern::PULSE_LEAST_LEVEL {
             return None;
         }
-        light.level = light.level.min(lamp_msgs::Light::BRIGHTEST);
+        light.level = light.level.min(pai_msgs::Light::BRIGHTEST);
         Some(light)
     }
 
@@ -930,7 +930,7 @@ pub fn phrases_in<'a>(heard: &str, phrases: &'a [String]) -> Vec<&'a str> {
     // knight lamp" never match.
     phrases
         .iter()
-        .filter(|phrase| lamp_msgs::phrase_in(heard, phrase))
+        .filter(|phrase| pai_msgs::phrase_in(heard, phrase))
         .map(String::as_str)
         .collect()
 }
@@ -1834,7 +1834,7 @@ mod tests {
     /// own message (the first builder's yes on `shows.pixels`, option B).
     #[test]
     fn a_computers_held_pixels_show_while_held_and_drawn() {
-        let light = lamp_msgs::Light {
+        let light = pai_msgs::Light {
             on: true,
             colour: "red".to_owned(),
             level: 3,
@@ -1845,7 +1845,7 @@ mod tests {
         let mut expected = vec!["#000000".to_owned(); 32];
         expected[0] = "#ff0000".to_owned();
         expected[31] = "#0010ff".to_owned();
-        let later = lamp_ipc::monotonic_us() + 60 * S;
+        let later = pai_ipc::monotonic_us() + 60 * S;
         let mut watch = Watch::new();
         let red = json!({"on": true, "colour": "red", "level": 3});
         let warm = json!({"on": true, "colour": "warm", "level": 1});
@@ -1867,7 +1867,7 @@ mod tests {
         watch.take("light/drawn", &red, 3 * S);
         assert!(watch.state(StateKind::Light)["shows"]["pixels"].is_array());
         // Another computer's own pixels of another light: the one drawn wins.
-        let blue = lamp_msgs::Light {
+        let blue = pai_msgs::Light {
             on: true,
             colour: "blue".to_owned(),
             level: 2,

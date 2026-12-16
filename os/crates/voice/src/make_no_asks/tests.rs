@@ -823,7 +823,7 @@ fn make_and_remove_are_told_at_once_and_never_asked_first() {
     made_skill::set_scripts_here(Some(true));
     made_skill::set_writes_here(Some(true));
     made_skill::set_off_said_here(Some(true));
-    let remove_of = |tool: &lamp_gemini::Tool| {
+    let remove_of = |tool: &pai_gemini::Tool| {
         tool.parameters.as_ref().unwrap()["properties"][crate::made_remove::REMOVE]["description"]
             .as_str()
             .unwrap()
@@ -869,7 +869,7 @@ fn make_and_remove_are_told_at_once_and_never_asked_first() {
     assert!(on.description.len() <= 1_024, "{}", on.description.len());
     let parameters = on.parameters.as_ref().unwrap().to_string().len();
     assert!(
-        parameters <= lamp_gemini::MAX_TOOL_JSON_BYTES,
+        parameters <= pai_gemini::MAX_TOOL_JSON_BYTES,
         "{parameters}"
     );
     assert!(on.validate().is_ok());

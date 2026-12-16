@@ -118,7 +118,7 @@ impl Arm {
 
 /// Every function a spoken turn declares, the face ones as `arm` declares
 /// them.
-pub fn functions(arm: Arm) -> Vec<lamp_gemini::Tool> {
+pub fn functions(arm: Arm) -> Vec<pai_gemini::Tool> {
     let mut tools: Vec<_> = super::cache::functions()
         .into_iter()
         .filter(|tool| tool.name != REMEMBER && tool.name != FORGET)

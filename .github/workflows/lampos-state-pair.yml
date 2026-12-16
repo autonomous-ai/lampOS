@@ -93,7 +93,7 @@ jobs:
           result=0
           for part in schedule tasks voice; do
             set +e
-            cargo test --locked --release -p "lamp-$part" --test release_pair \
+            cargo test --locked --release -p "pai-$part" --test release_pair \
               -- --ignored --nocapture --test-threads=1 \
               2>&1 | tee "/tmp/pair-output/$part-tests.log"
             part_result=${PIPESTATUS[0]}

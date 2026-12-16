@@ -19,8 +19,8 @@
 //! another. What is left must be a real day from the lamp's local today to
 //! [`WITHIN_DAYS`] after it ([`day_within`]), as the memory's own check of
 //! an event day.
-use lamp_gemini::ToolCall;
-use lamp_local_time::LocalTime;
+use pai_gemini::ToolCall;
+use pai_local_time::LocalTime;
 use serde_json::Value;
 use std::borrow::Cow;
 

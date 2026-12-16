@@ -1,4 +1,4 @@
-use lamp_turn_owner::{BootId, CameraGrant, MonoTime};
+use pai_turn_owner::{BootId, CameraGrant, MonoTime};
 use std::{fmt, num::NonZeroU64};
 
 /// The largest buffer a frame may need. A UVC driver sizes an MJPG buffer at
@@ -403,7 +403,7 @@ pub enum ErrorKind {
     InvalidConfig(&'static str),
     AllocationFailed,
     IncompatibleNegotiation,
-    Authority(lamp_turn_owner::Error),
+    Authority(pai_turn_owner::Error),
     ClockUnavailable,
     ClockRegression,
     Closed,

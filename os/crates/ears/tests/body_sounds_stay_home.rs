@@ -110,7 +110,7 @@ fn no_skill_or_script_outside_the_crates_names_a_persons_body_sounds() {
 /// sounds on or off: the body scores are not in `SoundScores` at all.
 #[test]
 fn the_scores_on_ears_classes_are_the_five_it_always_had() {
-    let scores = serde_json::to_value(lamp_msgs::SoundScores {
+    let scores = serde_json::to_value(pai_msgs::SoundScores {
         speech: 0.1,
         music: 0.2,
         laughter: 0.3,

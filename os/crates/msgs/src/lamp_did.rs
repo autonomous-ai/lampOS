@@ -7,7 +7,7 @@
 //! heard"), as numbers and named states. It stays on the lamp: the voice keeps
 //! the last hour in memory and nothing else reads it.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// What the lamp did outwardly.

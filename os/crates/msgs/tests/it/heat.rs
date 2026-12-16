@@ -1,6 +1,6 @@
 //! `board/heat` (#7879): how hot the board is for the work that can wait.
-use lamp_bus::Kind;
-use lamp_msgs::{BoardHeat, HeatLevel, declaration_of, first_topics, heat_topics};
+use pai_bus::Kind;
+use pai_msgs::{BoardHeat, HeatLevel, declaration_of, first_topics, heat_topics};
 use serde_json::{Value, json};
 use std::time::Duration;
 

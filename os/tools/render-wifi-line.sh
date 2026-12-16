@@ -38,10 +38,10 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 # The example renders the WAV and writes the manifest beside it, with the provider file's voice and
 # model, the approval and the WAV's SHA-256; it makes the folder.
 case $folder in /*) ;; *) folder=$(pwd)/$folder ;; esac
-(cd "$here" && cargo run -q --locked -p lamp-gemini --example render_line -- \
+(cd "$here" && cargo run -q --locked -p pai-gemini --example render_line -- \
     "$provider" "$folder" "$KIND" "$LINE" "$approval")
 
 # The loader's own check, as the voice will read the folder.
 accept=
 [ "$approval" = test ] && accept=--accept-test
-(cd "$here" && cargo run -q --locked -p lamp-audio -- notices "$folder" $accept)
+(cd "$here" && cargo run -q --locked -p pai-audio -- notices "$folder" $accept)

@@ -1,5 +1,5 @@
 [package]
-name = "lamp-station"
+name = "pai-station"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,7 +17,7 @@ path = "src/main.rs"
 [dependencies]
 # The self-test's verdicts and its own consistency check, so the station and
 # the lamp cannot each have their own idea of a report.
-lamp-msgs = { path = "../msgs" }
+pai-msgs = { path = "../msgs" }
 serde.workspace = true
 serde_json.workspace = true
 # The matrix's hash in each record: an edited matrix that kept its version shows.

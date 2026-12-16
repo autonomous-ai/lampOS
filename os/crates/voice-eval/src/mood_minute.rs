@@ -10,7 +10,7 @@
 //! checks, and after the marks the clap's pace and the head's fit once Mood
 //! stopped. Mood's phase at each sample is [`MoodState::breath_at`]'s, the
 //! plain one [`plain_breath_phase`]'s: the readers' own. Numbers only.
-use lamp_msgs::{MOOD_PACE_QUICKEST, MOOD_PACE_SLOWEST, MoodState, plain_breath_phase};
+use pai_msgs::{MOOD_PACE_QUICKEST, MOOD_PACE_SLOWEST, MoodState, plain_breath_phase};
 use serde_json::Value;
 use std::{
     io,
@@ -234,7 +234,7 @@ pub fn run(dir: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{ClockStamp, Familiarity, MOOD_BREATH_US, MoodBreath};
+    use pai_msgs::{ClockStamp, Familiarity, MOOD_BREATH_US, MoodBreath};
     use serde_json::json;
 
     const START: u64 = 2_000_000_000;

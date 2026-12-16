@@ -559,7 +559,7 @@ mod tests {
     #[test]
     fn a_taken_back_or_unbound_ask_sends_no_tool_choice() {
         use crate::second_provider::net::{Chat, Declare, Message};
-        let tool = |name: &str| lamp_gemini::Tool {
+        let tool = |name: &str| pai_gemini::Tool {
             name: name.into(),
             description: "Set it.".into(),
             parameters: None,

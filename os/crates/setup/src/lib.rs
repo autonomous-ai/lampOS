@@ -24,8 +24,8 @@ pub const SUBSCRIBER: &str = "setup";
 /// added here, and a test holds each to the bus's rule for a name.
 pub const SUBSCRIBERS: [&str; 2] = [SUBSCRIBER, change::SUBSCRIBER];
 
-use lamp_bus::Subscriber;
-use lamp_msgs::TouchEvent;
+use pai_bus::Subscriber;
+use pai_msgs::TouchEvent;
 use std::{
     io,
     time::{Duration, Instant},
@@ -70,10 +70,10 @@ pub enum Watched {
 }
 
 /// The watcher's part in turning the lamp off (#3697, `docs/shutdown.md`):
-/// [`lamp_msgs::ShutdownRequest`]s, whoever asks (the button, the app),
-/// each taken by [`lamp_msgs::ShutdownRequest::accept`].
+/// [`pai_msgs::ShutdownRequest`]s, whoever asks (the button, the app),
+/// each taken by [`pai_msgs::ShutdownRequest::accept`].
 pub struct ShutdownWatch<'a> {
-    /// Subscribed to [`lamp_msgs::ShutdownRequest::TOPIC`].
+    /// Subscribed to [`pai_msgs::ShutdownRequest::TOPIC`].
     pub requests: &'a mut Subscriber,
     /// Starts `lamp-setup shutdown`: `Some` with `LAMP_SHUTDOWN` on; `None`
     /// off, when a valid request is only logged.
@@ -94,7 +94,7 @@ pub struct ShutdownWatch<'a> {
 pub type Shutdown<'a> = Option<ShutdownWatch<'a>>;
 
 /// The reset pinhole's short press (`docs/setup.md`, "Setting the Wi-Fi
-/// again"): `Some` with [`lamp_msgs::SETUP_PRESS_SWITCH`] on, what opens
+/// again"): `Some` with [`pai_msgs::SETUP_PRESS_SWITCH`] on, what opens
 /// setup's hotspot (handed to `lamp-setup recover`); `None` off, when a valid
 /// press is only logged.
 pub type SetupPress<'a> = Option<&'a mut dyn FnMut() -> io::Result<()>>;
@@ -167,14 +167,14 @@ pub fn watch_refused(
 /// with the switch on and `--enable` starts the shutdown. A start that fails
 /// is said, and watching goes on.
 fn shutdown_asked(
-    message: &lamp_bus::Message,
+    message: &pai_bus::Message,
     watch: &mut ShutdownWatch<'_>,
     clock_id: &str,
     enabled: bool,
     now: &impl Fn() -> u64,
     log: &mut impl FnMut(&str),
 ) {
-    let request = match message.parse::<lamp_msgs::ShutdownRequest>() {
+    let request = match message.parse::<pai_msgs::ShutdownRequest>() {
         Ok(request) => request,
         Err(error) => {
             log(&format!(
@@ -255,7 +255,7 @@ fn watch_with(
         };
         // The pinhole's short press: setup's hotspot, nothing wiped, and
         // watching goes on.
-        if event.when_quiet == lamp_msgs::TouchIntent::OpenSetup {
+        if event.when_quiet == pai_msgs::TouchIntent::OpenSetup {
             match (
                 reset::accept_setup_press(&event, clock_id, now()),
                 setup_press.as_mut(),
@@ -263,7 +263,7 @@ fn watch_with(
                 (Err(why), _) => log(&format!("reset pinhole's short press passed over: {why}")),
                 (Ok(()), None) => log(&format!(
                     "reset pinhole pressed 1 to 4 s: not acted on, {} is not on",
-                    lamp_msgs::SETUP_PRESS_SWITCH
+                    pai_msgs::SETUP_PRESS_SWITCH
                 )),
                 (Ok(()), Some(_)) if !enabled => {
                     log("reset pinhole pressed 1 to 4 s: not acted on, --enable is not set")
@@ -290,7 +290,7 @@ fn watch_with(
                 shadow = true;
             }
             Err(why) => {
-                if event.source == lamp_msgs::TouchSource::Reset {
+                if event.source == pai_msgs::TouchSource::Reset {
                     log(&format!("reset event passed over: {why}"));
                 }
             }

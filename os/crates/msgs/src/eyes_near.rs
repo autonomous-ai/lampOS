@@ -4,7 +4,7 @@
 //! person). No picture, no place, no identity: one number. It was the file
 //! `present` in the eyes' runtime folder until it moved onto the bus (#10152,
 //! "everything talks over topics").
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -32,7 +32,7 @@ impl EyesNear {
 
     /// The size `message`, `eyes/near`'s latest, says: an unexpired message
     /// with a finite size; anything else, none.
-    pub fn size_in(message: Option<&lamp_bus::Message>) -> Option<f32> {
+    pub fn size_in(message: Option<&pai_bus::Message>) -> Option<f32> {
         message
             .filter(|message| !message.expired)
             .and_then(|message| message.parse::<Self>().ok())

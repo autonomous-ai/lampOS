@@ -213,7 +213,7 @@ fn the_setup_keep_knows_the_walks_steps() {
         .expect("a steps= line");
     assert_eq!(
         line.split(' ').collect::<Vec<_>>(),
-        lamp_msgs::ONBOARDING_STEPS
+        pai_msgs::ONBOARDING_STEPS
     );
 }
 
@@ -284,7 +284,7 @@ fn nothing_is_kept_without_a_walk_under_way() {
     lamp.tick();
     assert!(!lamp.keep.exists());
     lamp.set_up();
-    lamp.walked(&lamp_msgs::ONBOARDING_STEPS);
+    lamp.walked(&pai_msgs::ONBOARDING_STEPS);
     for _ in 0..30 {
         lamp.tick();
     }
@@ -390,7 +390,7 @@ fn the_hour_after_the_walk_is_kept_then_nothing_until_a_walk_begins_again() {
         .unwrap();
     let during = lamp.closed(1, MB, -5400);
     lamp.tick();
-    lamp.walked(&lamp_msgs::ONBOARDING_STEPS);
+    lamp.walked(&pai_msgs::ONBOARDING_STEPS);
     for _ in 0..19 {
         lamp.tick();
     }
@@ -450,7 +450,7 @@ fn the_setup_kept_is_deleted_after_72_hours() {
     lamp.tick();
     let first = lamp.closed(1, MB, 60);
     lamp.tick();
-    lamp.walked(&lamp_msgs::ONBOARDING_STEPS);
+    lamp.walked(&pai_msgs::ONBOARDING_STEPS);
     fs::remove_file(lamp.from.join(&first)).unwrap();
     lamp.tick();
     assert_eq!(lamp.kept(), [first]);
@@ -513,7 +513,7 @@ fn a_forgotten_setup_keeps_nothing_more_of_that_walk() {
     fs::remove_file(slot.join(&first)).unwrap();
     lamp.closed(2, MB, 120);
     lamp.tick();
-    lamp.walked(&lamp_msgs::ONBOARDING_STEPS);
+    lamp.walked(&pai_msgs::ONBOARDING_STEPS);
     for _ in 0..25 {
         lamp.tick();
     }

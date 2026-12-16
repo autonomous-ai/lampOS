@@ -2,7 +2,7 @@ use crate::{
     base::{BaseGestureKind, BaseRecognizer},
     input::{INPUT_FRESH_US, InputError, Observation, check_name},
 };
-use lamp_msgs::{
+use pai_msgs::{
     ButtonControlState, CONTROL_MAX_BUTTONS, CONTROL_MAX_HEAD_PADS, ClockStamp, ControlFault,
     ControlGesture, ControlIntent, ControlSource, ControlsState, Gesture, HoldTier, hold_tier,
 };
@@ -266,7 +266,7 @@ pub struct Engine {
     rejected_inputs: u64,
     /// [`Self::set_shutdown`].
     shutdown: bool,
-    action_evidence: lamp_ipc::action_evidence::Reporter,
+    action_evidence: pai_ipc::action_evidence::Reporter,
 }
 
 impl Engine {
@@ -320,7 +320,7 @@ impl Engine {
     }
 
     /// Attach only the physical button recognition owner, never its retained replay.
-    pub fn attach_action_evidence(&mut self, reporter: lamp_ipc::action_evidence::Reporter) {
+    pub fn attach_action_evidence(&mut self, reporter: pai_ipc::action_evidence::Reporter) {
         self.action_evidence = reporter;
     }
 
@@ -506,7 +506,7 @@ impl Engine {
                 // touch path's shutdown (or its cancel), never this mute.
                 if self.shutdown
                     && gesture == Gesture::LongPress
-                    && duration_us >= lamp_msgs::SHUTDOWN_HOLD_US
+                    && duration_us >= pai_msgs::SHUTDOWN_HOLD_US
                 {
                     continue;
                 }
@@ -617,9 +617,9 @@ impl Engine {
             && intent == ControlIntent::Stop
         {
             self.action_evidence
-                .observe(lamp_msgs::ActionEffect::unknown(
-                    lamp_msgs::ActionEffectKind::ButtonStop,
-                    lamp_msgs::ActionOrigin::Physical,
+                .observe(pai_msgs::ActionEffect::unknown(
+                    pai_msgs::ActionEffectKind::ButtonStop,
+                    pai_msgs::ActionOrigin::Physical,
                 ));
         }
         match intent {

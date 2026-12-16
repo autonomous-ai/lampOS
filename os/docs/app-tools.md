@@ -52,9 +52,9 @@ Two fixes were agreed on #8386 the same evening:
 - **A skill's tool** is declared in `skill.toml` (`tool = "..."`, at most one
   `[choice]` and one `[flag]`), and `lamp-skills` writes every loaded skill's
   tool into its **tools file**, `tools.json` in `/run/lampos-skills`
-  (`lamp_skills::tools_file`; [skills.md](skills.md#tools-for-the-model)).
+  (`pai_skills::tools_file`; [skills.md](skills.md#tools-for-the-model)).
   The file is `{"tools": [{"name", "description", "parameters"}]}`, each entry
-  a `lamp_gemini::Tool`, plus file-level keys (`body`, `core`, `when`, …).
+  a `pai_gemini::Tool`, plus file-level keys (`body`, `core`, `when`, …).
 - **The voice reads it** at every session open: `tools::skill_tools` and
   `skills_after` (`crates/voice/src/tools.rs`) list the skills' functions
   after the voice's own and the executive's, leaving out a name already
@@ -65,7 +65,7 @@ Two fixes were agreed on #8386 the same evening:
   `SECTION_MOST_BYTES`). `use_skill::translate` makes the call the skill's
   own, and `lamp-skills` answers it on `call.sock`, within `ASK_DEADLINE`
   (1.5 s).
-- **The link's own bounds** (`lamp_gemini::Tool::validate`): a name is a
+- **The link's own bounds** (`pai_gemini::Tool::validate`): a name is a
   lower-case letter then up to 47 of `a-z`, `0-9` and `_`; a description is 1
   to 1,024 bytes; `parameters` is a JSON Schema object of at most 4,096
   bytes. A call's arguments and its answer are 4,096 bytes at most
@@ -122,7 +122,7 @@ entry, for example:
 }
 ```
 
-**The Store's checks** (built on the lamp in `lamp_msgs::app_tools`; the Store's own copy is proposed; the package reader, `lamp_skills::app_package`,
+**The Store's checks** (built on the lamp in `pai_msgs::app_tools`; the Store's own copy is proposed; the package reader, `pai_skills::app_package`,
 runs the same ones, and the voice runs the link's own again at each read):
 
 - **Count:** at most 8 tools an app, and the file at most 8 KiB.
@@ -390,7 +390,7 @@ moves the dates (Wed 25, Thu 26, Fri 27 Nov).
      with `hear` and `phrase.heard`) beside its tools on `apps/tools`
      (`phrases`, left out when none). The voice matches the turn's line
      against them with the one match lamp-control tells `phrase.heard`
-     with (`lamp_msgs::phrase_in`), and on a match neither the section nor
+     with (`pai_msgs::phrase_in`), and on a match neither the section nor
      the functions hold that app's tools, for every round of that turn;
      the other apps' tools and the lamp's own stay, and the turn is not
      ended. So "Hey Lamp, end workout" ends the session once, by the

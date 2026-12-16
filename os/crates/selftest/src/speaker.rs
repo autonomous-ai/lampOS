@@ -3,8 +3,8 @@
 //! `selftest/speaker` what its microphone made of the lamp's own last
 //! speaking turn. Nothing is played. Only at the factory and when asked.
 use crate::Check;
-use lamp_bus::Bus;
-use lamp_msgs::{Occasion, PartResult, SpeakerCheck, SpeakerCheckRequest, Verdict};
+use pai_bus::Bus;
+use pai_msgs::{Occasion, PartResult, SpeakerCheck, SpeakerCheckRequest, Verdict};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The voice answers within this: it answers from what it already has, on

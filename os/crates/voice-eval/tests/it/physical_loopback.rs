@@ -5,7 +5,7 @@
 //! sockets, signal handling and cleanup stay in the path.
 use crate::common;
 
-use lamp_voice_eval::{
+use pai_voice_eval::{
     evaluate::{self, FindingKind, Outcome},
     events::{EventKind, EventSource},
     physical::{
@@ -73,7 +73,7 @@ fn config_with_fault(
         room_independent: false,
         allowance_seconds: 10,
         ring_channel_ceiling: None,
-        stimulus_source: lamp_voice_eval::record::StimulusSource::LoudspeakerSynthetic,
+        stimulus_source: pai_voice_eval::record::StimulusSource::LoudspeakerSynthetic,
         runtime_flags: Default::default(),
     }
 }
@@ -89,7 +89,7 @@ fn run(
     scenario: &str,
     scenes: &[&str],
 ) -> (
-    lamp_voice_eval::record::AttemptRecord,
+    pai_voice_eval::record::AttemptRecord,
     evaluate::AttemptScore,
 ) {
     run_mode(scenario, scenes, fixture(), 12, None)
@@ -108,11 +108,11 @@ fn run_mode(
     seconds: u16,
     fault: Option<&str>,
 ) -> (
-    lamp_voice_eval::record::AttemptRecord,
+    pai_voice_eval::record::AttemptRecord,
     evaluate::AttemptScore,
 ) {
     run_plan(
-        lamp_voice_eval::plan::DEFAULT_PLAN,
+        pai_voice_eval::plan::DEFAULT_PLAN,
         scenario,
         scenes,
         mode,
@@ -129,7 +129,7 @@ fn run_plan(
     seconds: u16,
     fault: Option<&str>,
 ) -> (
-    lamp_voice_eval::record::AttemptRecord,
+    pai_voice_eval::record::AttemptRecord,
     evaluate::AttemptScore,
 ) {
     let catalog = StimulusCatalog::load().unwrap();
@@ -151,7 +151,7 @@ fn run_plan(
             .with_fixture_driver(fixture_clock)
             .unwrap();
     let run = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&run).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&run).unwrap();
     let options = SuiteOptions {
         run_id: "loop".into(),
         scenarios: vec![scenario.into()],
@@ -193,7 +193,7 @@ fn cue_triggered_acknowledgment_is_injected_during_playback_and_scored() {
     let trigger = ack.trigger.as_ref().unwrap();
     assert_eq!(
         trigger.event_domain,
-        lamp_voice_eval::events::ClockDomain::LampMonotonic
+        pai_voice_eval::events::ClockDomain::LampMonotonic
     );
     assert!(
         trigger.runner_time_method.contains("mapped"),
@@ -293,14 +293,14 @@ fn directed_mode_keeps_provider_fault_and_asset_restrictions() {
     );
 }
 
-fn cue_time(record: &lamp_voice_eval::record::AttemptRecord, name: &str, turn: u64) -> u64 {
+fn cue_time(record: &pai_voice_eval::record::AttemptRecord, name: &str, turn: u64) -> u64 {
     record.evidence["cue_receipts"].as_array().unwrap().iter()
         .find(|r| r["accepted"] == true && r["cue"]["kind"] == name && r["cue"]["turn"].as_u64() == Some(turn))
         .unwrap_or_else(|| panic!("missing {name} cue for {turn}: {}", record.evidence))
         ["cue"]["event_us"].as_u64().unwrap()
 }
 
-fn assert_directed_receipts(record: &lamp_voice_eval::record::AttemptRecord) {
+fn assert_directed_receipts(record: &pai_voice_eval::record::AttemptRecord) {
     assert_eq!(
         record.status,
         AttemptStatus::Completed,
@@ -479,14 +479,14 @@ fn directed_missing_or_stale_retirement_never_falls_back_to_a_timer_or_final_tra
 
 /// A player whose output device fails: nothing reaches the room.
 struct BrokenPlayer;
-impl lamp_voice_eval::physical::mac::Player for BrokenPlayer {
+impl pai_voice_eval::physical::mac::Player for BrokenPlayer {
     fn start(
         &mut self,
         _: &std::path::Path,
-        _: &lamp_voice_eval::stimulus::SceneTiming,
+        _: &pai_voice_eval::stimulus::SceneTiming,
         _: &std::path::Path,
         _: &std::path::Path,
-    ) -> lamp_voice_eval::Result<std::thread::JoinHandle<serde_json::Value>> {
+    ) -> pai_voice_eval::Result<std::thread::JoinHandle<serde_json::Value>> {
         Ok(std::thread::spawn(
             || serde_json::json!({"valid": false, "status": "failed", "error": "output device unavailable"}),
         ))
@@ -521,7 +521,7 @@ fn undelivered_stimuli_are_withheld_not_scored_as_silence() {
         .with_fixture_driver(fixture_clock)
         .unwrap();
     let run = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&run).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&run).unwrap();
     let options = SuiteOptions {
         run_id: "brk".into(),
         scenarios: vec!["fixed-reply-echo-only".into()],
@@ -578,7 +578,7 @@ printf '%s\n' '{"type":"session_start","schema":1,"lamp_us":1,"mode":"fixture","
         }),
     );
     let run = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&run).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&run).unwrap();
     let options = SuiteOptions {
         run_id: "cut".into(),
         scenarios: vec!["fixed-reply-echo-only".into()],
@@ -718,7 +718,7 @@ fn missing_or_stale_whole_completion_withholds_followup_after_valid_retirement()
 #[test]
 fn physical_next_turn_ready_follows_lamp_voice_readiness_cues() {
     let mut source: serde_json::Value =
-        serde_json::from_str(lamp_voice_eval::plan::DEFAULT_PLAN).unwrap();
+        serde_json::from_str(pai_voice_eval::plan::DEFAULT_PLAN).unwrap();
     for scenario in source["scenarios"].as_array_mut().unwrap() {
         if scenario["id"] == "rapid-follow-up" {
             scenario["steps"][1]["trigger"]["after"] = serde_json::json!("next_turn_ready");

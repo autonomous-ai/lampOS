@@ -59,7 +59,7 @@ pub struct Identity {
 /// one device type, `lamp`, for both generations, and the Autonomous app and
 /// the backend's record tell them apart by this (#1396, the first builder and
 /// the backend, 19 Oct). Setup's status says the same
-/// (`lamp_setup::serve::GENERATION`); V1's lamps say none.
+/// (`pai_setup::serve::GENERATION`); V1's lamps say none.
 pub const GENERATION: &str = "lamp-v2";
 
 impl Identity {

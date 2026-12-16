@@ -7,13 +7,13 @@
 //! - **On, and kept but not on**, by [`Source`]: read from the skills folder
 //!   with `lamp-skills`' own loader and its off file, as the skills page
 //!   reads them. A made skill's maker is the one on its own card
-//!   (`made_by`, [`lamp_skills::usage::made_by`]), so nothing else is asked.
+//!   (`made_by`, [`pai_skills::usage::made_by`]), so nothing else is asked.
 //! - **Runs**, by [`Source`], and by Store package: `lamp-skills`' running
-//!   totals ([`lamp_skills::usage::RUNS_FILE`] in its `--state-dir`), made
+//!   totals ([`pai_skills::usage::RUNS_FILE`] in its `--state-dir`), made
 //!   skills' split by the same card.
 //! - **Made-skill asks, by voice and from the app**, by [`Outcome`]: the
 //!   voice's running totals per maker, asked on its app-make socket
-//!   (`{"counts": {}}`, `lamp_voice::made_counts`). The app's makes are
+//!   (`{"counts": {}}`, `pai_voice::made_counts`). The app's makes are
 //!   counted here, on the lamp, never by the backend, so none is counted
 //!   twice.
 //!
@@ -24,8 +24,8 @@
 //! never a day still going, so two reports never tell a run apart. The
 //! first reading only begins the count, so nothing from before it is put on
 //! one day; a total that went down (a file begun again) counts from 0.
-use lamp_skills::SkillKind;
-use lamp_skills::usage::{Maker, Source as Found};
+use pai_skills::SkillKind;
+use pai_skills::usage::{Maker, Source as Found};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -177,14 +177,14 @@ impl Places {
     pub fn product() -> Self {
         let page = crate::skills::Places::product();
         Self {
-            runs: page.off.with_file_name(lamp_skills::usage::RUNS_FILE),
+            runs: page.off.with_file_name(pai_skills::usage::RUNS_FILE),
             folder: page.folder,
             off: page.off,
             voice: crate::make_skill::SOCKET.into(),
             manage: page.manage,
             addons: page.addons,
-            localtime: lamp_local_time::SYSTEM_LOCALTIME.into(),
-            timezone: lamp_local_time::SYSTEM_TIMEZONE.into(),
+            localtime: pai_local_time::SYSTEM_LOCALTIME.into(),
+            timezone: pai_local_time::SYSTEM_TIMEZONE.into(),
         }
     }
 }
@@ -192,9 +192,9 @@ impl Places {
 /// Minutes east of UTC at `now_s` in the zone `places` names; 0 (UTC) when
 /// it can't be read.
 fn offset_minutes(places: &Places, now_s: u64) -> i32 {
-    lamp_local_time::SystemZone::open(&places.localtime, &places.timezone)
+    pai_local_time::SystemZone::open(&places.localtime, &places.timezone)
         .map(|zone| {
-            lamp_local_time::LocalTime::System(zone).offset_minutes_at(now_s.saturating_mul(1_000))
+            pai_local_time::LocalTime::System(zone).offset_minutes_at(now_s.saturating_mul(1_000))
         })
         .unwrap_or_default()
 }
@@ -227,18 +227,18 @@ pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
         offset_minutes: offset_minutes(places, now_s),
         ..Reading::default()
     };
-    for (folder, loaded) in lamp_skills::load_each(&places.folder) {
+    for (folder, loaded) in pai_skills::load_each(&places.folder) {
         let (source, on) = match &loaded {
             Ok(skill) => (
-                of(&lamp_skills::usage::source_of(skill, &folder)),
+                of(&pai_skills::usage::source_of(skill, &folder)),
                 skill.enabled
                     && !off.contains(&skill.name)
                     && (skill.kind != SkillKind::Addon || places.addons),
             ),
             // One that doesn't load is kept, and not on.
             Err(_) => {
-                let installed = lamp_skills::package::installed_from(&folder);
-                let source = match (&installed, lamp_skills::usage::made_by(&folder)) {
+                let installed = pai_skills::package::installed_from(&folder);
+                let source = match (&installed, pai_skills::usage::made_by(&folder)) {
                     (Some(installed), _) if installed.from_store => Source::Store,
                     (_, Some(maker)) => made(maker),
                     _ => Source::Other,
@@ -253,7 +253,7 @@ pub fn read(places: &Places, now_s: u64) -> Option<Reading> {
         };
         *counts.entry(source).or_default() += 1;
     }
-    reading.runs = lamp_skills::usage::read(&places.runs).map(|totals| Runs {
+    reading.runs = pai_skills::usage::read(&places.runs).map(|totals| Runs {
         by_source: BTreeMap::from([
             (Source::Core, totals.core),
             (Source::Store, totals.store),
@@ -440,7 +440,7 @@ fn totals(reading: &Reading) -> Vec<(&'static str, BTreeMap<String, u64>)> {
             "store",
             runs.store
                 .iter()
-                .filter(|(sha256, _)| lamp_skills::package::sha256_ok(sha256))
+                .filter(|(sha256, _)| pai_skills::package::sha256_ok(sha256))
                 .map(|(sha256, runs)| (format!("store/{sha256}"), *runs))
                 .collect(),
         ));
@@ -739,7 +739,7 @@ mod tests {
     fn made_runs_split_by_the_card_whoever_answers() {
         use std::sync::atomic::Ordering;
         let page = crate::skills::tests::places("made-split");
-        let runs = page.off.with_file_name(lamp_skills::usage::RUNS_FILE);
+        let runs = page.off.with_file_name(pai_skills::usage::RUNS_FILE);
         let silent = Places {
             folder: page.folder.clone(),
             off: page.off.clone(),
@@ -769,13 +769,13 @@ mod tests {
         let make = |name: &str, front: &str| {
             crate::skills::tests::skill(&page, name, name, front, "[permissions]\nbody = true");
         };
-        let counting = lamp_skills::usage::Counting::default();
+        let counting = pai_skills::usage::Counting::default();
         let run = |name: &str, times: u64| {
-            for (folder, loaded) in lamp_skills::load_each(&page.folder) {
+            for (folder, loaded) in pai_skills::load_each(&page.folder) {
                 if let Ok(skill) = loaded
                     && skill.name == name
                 {
-                    let source = lamp_skills::usage::source_of(&skill, &folder);
+                    let source = pai_skills::usage::source_of(&skill, &folder);
                     counting.counter(source).fetch_add(times, Ordering::Relaxed);
                 }
             }

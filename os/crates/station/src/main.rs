@@ -5,7 +5,7 @@
 //! one lamp's records back; `lamp-station complete` says whether every
 //! lamp's latest record is complete against a matrix (docs/production-testing.md).
 use jiff::Timestamp;
-use lamp_station::{
+use pai_station::{
     Refused, Utc, complete, fleet,
     inputs::{self, Answers},
     matrix::Matrix,

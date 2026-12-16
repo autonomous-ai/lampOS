@@ -1,6 +1,6 @@
-use lamp_camera::*;
-use lamp_turn_owner::{BootId, Controller, MonoTime, Permission, Snapshot};
-use lamp_voice::{
+use pai_camera::*;
+use pai_turn_owner::{BootId, Controller, MonoTime, Permission, Snapshot};
+use pai_voice::{
     camera_config::{CameraConfig, UsbIdentity},
     camera_inspect::{MAX_FRAME_SAMPLES, MetadataReport, Observer},
     camera_worker::{
@@ -84,7 +84,7 @@ struct PortState {
     start_delay: u64,
     read_delay: u64,
     stop_delay: u64,
-    timestamp_override: Option<lamp_camera::DriverTimestamp>,
+    timestamp_override: Option<pai_camera::DriverTimestamp>,
     payload_override: Option<Vec<u8>>,
     revoked_before_stop: bool,
     after_start: VecDeque<Control>,
@@ -133,14 +133,11 @@ impl PortIo for FakePort {
             source: mode().source,
             bytes_used: payload.len(),
             driver_sequence: s.reads as u32,
-            timestamp: Some(
-                s.timestamp_override
-                    .unwrap_or(lamp_camera::DriverTimestamp {
-                        micros: 123,
-                        domain: TimestampDomain::Unknown,
-                        point: lamp_camera::TimestampPoint::Unknown,
-                    }),
-            ),
+            timestamp: Some(s.timestamp_override.unwrap_or(pai_camera::DriverTimestamp {
+                micros: 123,
+                domain: TimestampDomain::Unknown,
+                point: pai_camera::TimestampPoint::Unknown,
+            })),
         }))
     }
     fn stop(&mut self, _: OperationBudget) -> Result<(), PortError> {
@@ -199,7 +196,7 @@ impl Rig {
     fn new() -> Self {
         Self::build(None)
     }
-    fn build(frames: Option<lamp_camera::frames::FrameServer>) -> Self {
+    fn build(frames: Option<pai_camera::frames::FrameServer>) -> Self {
         let clock = TestClock(Rc::new(Cell::new(1000)));
         let state = Rc::new(RefCell::new(PortState::default()));
         let link = Link::default();
@@ -309,7 +306,7 @@ fn original_grant_unknown_timestamp_and_metadata_only_survive_delivery() {
     assert_eq!(frame.capture_epoch, 1);
     assert_eq!(
         frame.driver_timestamp.unwrap().domain,
-        lamp_voice::camera_worker::ClockDomain::Unknown
+        pai_voice::camera_worker::ClockDomain::Unknown
     );
     let json = serde_json::to_value(frame).unwrap();
     assert!(json.get("bytes").is_none());
@@ -521,7 +518,7 @@ struct Parent {
     owner: Controller,
     observer: Observer,
     report: MetadataReport,
-    grant: lamp_turn_owner::CameraGrant,
+    grant: pai_turn_owner::CameraGrant,
 }
 impl Parent {
     fn new() -> Self {
@@ -768,7 +765,7 @@ fn queued_old_progress_cannot_hide_a_current_worker_stall() {
 
 mod frame_link {
     use super::*;
-    use lamp_camera::frames::{CloseReason, FrameClient, FrameServer, LinkEvent, Role};
+    use pai_camera::frames::{CloseReason, FrameClient, FrameServer, LinkEvent, Role};
     use std::{os::unix::fs::PermissionsExt, path::PathBuf};
 
     struct Dir(PathBuf);
@@ -786,7 +783,7 @@ mod frame_link {
     const CONSUMER: u8 = 7;
 
     fn rig(dir: &Dir) -> (Rig, FrameClient) {
-        let socket = dir.0.join(lamp_voice::camera_worker::FRAME_SOCKET);
+        let socket = dir.0.join(pai_voice::camera_worker::FRAME_SOCKET);
         let server =
             FrameServer::bind(&socket, boot(1), &[(Role::Perception, boot(CONSUMER))], 256)
                 .unwrap();
@@ -805,7 +802,7 @@ mod frame_link {
         }
         panic!("consumer not accepted");
     }
-    fn receive(r: &mut Rig, client: &mut FrameClient) -> (lamp_camera::frames::FrameMeta, Vec<u8>) {
+    fn receive(r: &mut Rig, client: &mut FrameClient) -> (pai_camera::frames::FrameMeta, Vec<u8>) {
         let mut out = Vec::new();
         for _ in 0..200 {
             r.step().unwrap();
@@ -919,7 +916,7 @@ mod frame_link {
 
     #[test]
     fn consumer_flags_are_strict() {
-        use lamp_voice::camera_worker::parse_frame_consumers;
+        use pai_voice::camera_worker::parse_frame_consumers;
         let hex = "07".repeat(16);
         let ok = parse_frame_consumers(&["--frame-consumer".into(), format!("perception={hex}")])
             .unwrap();
@@ -1037,10 +1034,10 @@ fn timestamp_fault_receipt_retains_exact_comparison_without_frame_bytes() {
             r.clock.0.set(prior);
             let mut state = r.state.borrow_mut();
             state.frames = 1;
-            state.timestamp_override = Some(lamp_camera::DriverTimestamp {
+            state.timestamp_override = Some(pai_camera::DriverTimestamp {
                 micros: prior,
                 domain: TimestampDomain::HostMonotonic,
-                point: lamp_camera::TimestampPoint::StartOfExposure,
+                point: pai_camera::TimestampPoint::StartOfExposure,
             });
             drop(state);
             r.step().unwrap();
@@ -1050,10 +1047,10 @@ fn timestamp_fault_receipt_retains_exact_comparison_without_frame_bytes() {
             let mut state = r.state.borrow_mut();
             state.frames = 1;
             state.read_delay = 37;
-            state.timestamp_override = Some(lamp_camera::DriverTimestamp {
+            state.timestamp_override = Some(pai_camera::DriverTimestamp {
                 micros: timestamp,
                 domain: TimestampDomain::HostMonotonic,
-                point: lamp_camera::TimestampPoint::StartOfExposure,
+                point: pai_camera::TimestampPoint::StartOfExposure,
             });
             state.payload_override = Some([&[0xff, 0xd8], PIXELS, &[0xff, 0xd9]].concat());
         }
@@ -1140,10 +1137,10 @@ fn refresh_camera_at(r: &mut Rig, at_us: u64) {
 fn queue_monotonic_frame(r: &mut Rig, exposure_us: u64) {
     let mut state = r.state.borrow_mut();
     state.frames = 1;
-    state.timestamp_override = Some(lamp_camera::DriverTimestamp {
+    state.timestamp_override = Some(pai_camera::DriverTimestamp {
         micros: exposure_us,
         domain: TimestampDomain::HostMonotonic,
-        point: lamp_camera::TimestampPoint::StartOfExposure,
+        point: pai_camera::TimestampPoint::StartOfExposure,
     });
 }
 

@@ -2,8 +2,8 @@
 //! real child, readers, SIGTERM, kill, reap, metadata and output. This helper
 //! owns only its real runner writer and the explicitly controlled fake peer.
 use super::{BIN, Runner};
-use lamp_turn_owner::MonoTime;
-use lamp_voice_eval::{
+use pai_turn_owner::MonoTime;
+use pai_voice_eval::{
     Result, invalid,
     physical::{
         fixture_control::{ParentListener, ParentPeer, Progress, Role, Step},

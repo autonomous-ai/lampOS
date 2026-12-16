@@ -3,7 +3,7 @@
 //! then could never judge quiet. The bus's own check (`lamp_bus`'s private
 //! `name::subscriber`, `[a-z][a-z0-9_]{0,31}`) is reached through a real
 //! subscription, so the rule is never copied here.
-use lamp_bus::Bus;
+use pai_bus::Bus;
 use std::{fs, io, path::PathBuf};
 
 struct Root(PathBuf);
@@ -28,7 +28,7 @@ impl Drop for Root {
 fn every_subscriber_name_in_the_crate_is_one_the_bus_takes() {
     let root = Root::new("ok");
     let bus = Bus::new(&root.0).unwrap();
-    for name in lamp_setup::SUBSCRIBERS {
+    for name in pai_setup::SUBSCRIBERS {
         if let Err(error) = bus.subscribe("voice/state", name) {
             panic!("the bus refuses subscriber {name:?}: {error}");
         }

@@ -41,9 +41,9 @@ const fn line(at: u64, long: u64, heard: &'static str, face: &'static str) -> St
 }
 
 /// One frame of the eyes: `face` seen speaking, turned to the lamp.
-fn frame(face: &str) -> lamp_msgs::Faces {
-    use lamp_msgs::{Face, Speaking, SpeakingState};
-    lamp_msgs::Faces {
+fn frame(face: &str) -> pai_msgs::Faces {
+    use pai_msgs::{Face, Speaking, SpeakingState};
+    pai_msgs::Faces {
         faces: vec![Face {
             pitch: None,
             looking: None,

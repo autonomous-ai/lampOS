@@ -3,14 +3,14 @@
 //! any forget or a redo of setup.
 //!
 //! The yes is kept as room sounds and face expressions are (#5500,
-//! `lamp_msgs::consent`): [`FILE`] in the consent folder,
+//! `pai_msgs::consent`): [`FILE`] in the consent folder,
 //! `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"|"app"}`,
 //! present only while the yes stands (Fourteen's design on #6543). It is a
 //! yes only when [`KEY`] is exactly `"yes"`; missing, unreadable, over
-//! `lamp_msgs::consent::MOST_BYTES` (4096), not JSON or anything else is
+//! `pai_msgs::consent::MOST_BYTES` (4096), not JSON or anything else is
 //! no. With `LAMP_NOTICING_BY_DEFAULT=on` (#7767, off unless set, on in
 //! the product's units) a missing file is a yes nobody gave and a kept
-//! `"no"` stays no. It is read with `lamp_msgs::consent::read_or`, the
+//! `"no"` stays no. It is read with `pai_msgs::consent::read_or`, the
 //! same rule lamp-ears keeps for `room-sounds.json`, and read again every
 //! [`READ_EVERY`], as lamp-ears asks its yes again every 2 s: once the file is gone, the gate
 //! closes at the next read.
@@ -26,7 +26,7 @@
 //! ([`Record`], [`SAID_FILE`]), never under `consent/`, so a restart says
 //! neither again. A record left over after a removed yes means nothing,
 //! because the yes is what the gate reads.
-use lamp_msgs::consent::{self, Kept};
+use pai_msgs::consent::{self, Kept};
 use serde_json::{Value, json};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -123,7 +123,7 @@ pub struct File {
 }
 
 impl File {
-    /// The product's: [`FILE`] in `lamp_msgs::consent::FOLDER`.
+    /// The product's: [`FILE`] in `pai_msgs::consent::FOLDER`.
     pub fn product() -> Self {
         Self::in_folder(Path::new(consent::FOLDER))
     }
@@ -152,7 +152,7 @@ impl File {
 }
 
 impl Reader for File {
-    /// `lamp_msgs::consent`'s one rule ([`consent::read_or`], as
+    /// `pai_msgs::consent`'s one rule ([`consent::read_or`], as
     /// [`consent::allowed`] reads it): a kept `"no"` is no, a missing file
     /// is [`File::by_default`]'s, a yes nobody gave
     /// ([`consent::BY_DEFAULT`], with no time), and a file that can't be

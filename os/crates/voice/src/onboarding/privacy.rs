@@ -3,8 +3,8 @@
 //! The caller supplies receipts already accepted by Controls' existing fence.
 //! Close observation is memory-only; persist only after revocation and verified
 //! teardown. Opening still requires the ordinary privacy gate and input readiness.
-use lamp_msgs::PrivacySwitch;
-use lamp_turn_owner::BootId;
+use pai_msgs::PrivacySwitch;
+use pai_turn_owner::BootId;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -576,7 +576,7 @@ fn save(path: &Path, stored: &Stored) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::ClockStamp;
+    use pai_msgs::ClockStamp;
     const T: u64 = 1_000_000;
     fn epoch() -> Epoch {
         Epoch {
@@ -783,7 +783,7 @@ mod tests {
             let mut now = T + 10_000;
             match case {
                 0 => close.physical.stamp.sequence = 10,
-                1 => now += lamp_msgs::PRIVACY_SWITCH_TTL_US,
+                1 => now += pai_msgs::PRIVACY_SWITCH_TTL_US,
                 2 => close.physical.stamp.at_us = T - 1,
                 3 => close.controls_session = "replacement".into(),
                 4 => close.physical.reader_session_id = "replacement".into(),

@@ -351,7 +351,7 @@ fn place_and_lay(
 /// lamp-control alone ([`crate::ask::answer_door`]), which holds the
 /// pairing and its grants. Read with every check a Store package has but the
 /// signature, which it must not carry
-/// (`lamp_skills::app_package::read_pushed_app_package_bytes`); no owner's
+/// (`pai_skills::app_package::read_pushed_app_package_bytes`); no owner's
 /// yes is taken (the owner's pairing of that computer is the consent, the
 /// first builder on #7570). A push replaces the same computer's push of that
 /// name, any version; never a Store app, nor another computer's.

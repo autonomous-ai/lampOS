@@ -4,7 +4,7 @@
 //! how a bus message is put into JSON for a client: as the bus has it, never
 //! rewritten, but for sound, which is not JSON on the bus.
 use base64::Engine as _;
-use lamp_bus::{Bus, Header};
+use pai_bus::{Bus, Header};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -271,7 +271,7 @@ impl ClientTopics {
 /// `None` when the root could not be read, so a passing fault does not take
 /// every channel away. A bus topic named as one of the bridge's own
 /// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's. So is
-/// each that stays on the lamp (`lamp_msgs::STAYS_ON_THE_LAMP`).
+/// each that stays on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
 pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     let topics = bus.topics().ok()?;
     Some(
@@ -280,12 +280,12 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
             .filter(|topic| !MADE_TOPICS.contains(&topic.name.as_str()))
             // What stays on the lamp is never a channel, so no client reads
             // it, switched on or not (#7685, #7757).
-            .filter(|topic| !lamp_msgs::STAYS_ON_THE_LAMP.contains(&topic.name.as_str()))
+            .filter(|topic| !pai_msgs::STAYS_ON_THE_LAMP.contains(&topic.name.as_str()))
             .map(|topic| match bus.declaration(&topic.name).ok().flatten() {
                 Some(declared) => Found {
                     kind: match declared.kind {
-                        lamp_bus::Kind::Latest => LATEST,
-                        lamp_bus::Kind::Event => EVENT,
+                        pai_bus::Kind::Latest => LATEST,
+                        pai_bus::Kind::Event => EVENT,
                     },
                     schema_name: declared.type_name,
                     topic: topic.name,
@@ -305,9 +305,9 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
 /// `none` as `{}`; anything else as `{"enc", "data_b64"}`.
 pub fn payload(header: &Header, payload: &[u8]) -> Vec<u8> {
     match header.enc.as_str() {
-        lamp_bus::JSON => payload.to_vec(),
-        lamp_bus::NONE => b"{}".to_vec(),
-        enc if enc == lamp_msgs::Audio::ENCODING => audio(payload)
+        pai_bus::JSON => payload.to_vec(),
+        pai_bus::NONE => b"{}".to_vec(),
+        enc if enc == pai_msgs::Audio::ENCODING => audio(payload)
             .unwrap_or_else(|| other(enc, payload))
             .to_string()
             .into_bytes(),
@@ -335,7 +335,7 @@ fn other(enc: &str, payload: &[u8]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::Kind;
+    use pai_bus::Kind;
 
     fn header(enc: &str) -> Header {
         Header {
@@ -355,16 +355,16 @@ mod tests {
 
     #[test]
     fn sound_goes_as_its_header_and_its_samples_in_base64() {
-        let block = lamp_msgs::Audio {
+        let block = pai_msgs::Audio {
             sample_rate: 16_000,
             channels: 1,
-            sample_format: lamp_msgs::Audio::S16LE.into(),
+            sample_format: pai_msgs::Audio::S16LE.into(),
             sequence: 7,
         }
         .block(&[1, 0, 255, 127])
         .unwrap();
         let sent: Value =
-            serde_json::from_slice(&payload(&header(lamp_msgs::Audio::ENCODING), &block)).unwrap();
+            serde_json::from_slice(&payload(&header(pai_msgs::Audio::ENCODING), &block)).unwrap();
         assert_eq!(
             sent,
             json!({
@@ -374,7 +374,7 @@ mod tests {
         );
         // No header line: the bytes still go, labelled.
         let sent: Value =
-            serde_json::from_slice(&payload(&header(lamp_msgs::Audio::ENCODING), b"\x01\x02"))
+            serde_json::from_slice(&payload(&header(pai_msgs::Audio::ENCODING), b"\x01\x02"))
                 .unwrap();
         assert_eq!(sent, json!({"enc": "json+pcm", "data_b64": "AQI="}));
         assert_eq!(payload(&header("json"), br#"{"a":1}"#), br#"{"a":1}"#);

@@ -40,7 +40,7 @@ the start:
 
 ## What to expect
 
-The breaker lines come from `lamp_eyes::npu::Breaker`. Each op has its own
+The breaker lines come from `pai_eyes::npu::Breaker`. Each op has its own
 (`faces`, `mesh`, `print`).
 
 ### Baseline

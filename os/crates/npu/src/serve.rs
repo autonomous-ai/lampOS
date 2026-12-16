@@ -14,7 +14,7 @@
 //! `pose` only through lamp-control, whose grant check comes first.
 use crate::service::{Conditions, Service};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use lamp_msgs::{BoardHeat, HeatLevel};
+use pai_msgs::{BoardHeat, HeatLevel};
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -84,13 +84,13 @@ pub fn answer(
 /// watch reads `voice/privacy`), or when the bus can't be read; the heat
 /// ok when none is said or it has run out (`BoardHeat`'s own rule).
 pub fn conditions(root: &Path) -> Conditions {
-    let Ok(bus) = lamp_bus::Bus::new(root) else {
+    let Ok(bus) = pai_bus::Bus::new(root) else {
         return Conditions {
             private: true,
             heat: HeatLevel::Ok,
         };
     };
-    let private = match bus.latest(lamp_msgs::MicrophonePrivacy::TOPIC) {
+    let private = match bus.latest(pai_msgs::MicrophonePrivacy::TOPIC) {
         Ok(None) => false,
         Ok(Some(message)) => serde_json::from_slice::<Value>(&message.payload)
             .map_or(true, |payload| {

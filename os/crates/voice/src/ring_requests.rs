@@ -9,7 +9,7 @@
 //! An asker gives its light back by asking again with a time already
 //! passed, or by not asking again before its time. A claim holds only on
 //! the ring's own clock, and never for more than 30 s from now
-//! ([`lamp_msgs::Claim::holds_at`]), so a skill renews what it keeps.
+//! ([`pai_msgs::Claim::holds_at`]), so a skill renews what it keeps.
 //!
 //! The person comes first. When they ask for their own light
 //! (`light/command`), every request below a person's whose claim began
@@ -24,7 +24,7 @@
 //! The loser is told (#940): a request held but not shown is said
 //! outranked, naming what is over it, once for each thing over it and
 //! again after each renewal while it stays hidden ([`Requests::outranked`]).
-use lamp_msgs::{Light, LightOutranked, LightRequest, Priority};
+use pai_msgs::{Light, LightOutranked, LightRequest, Priority};
 
 /// At most this many askers are kept at once, given way or not; another is
 /// passed over until one's claim lapses or is given back.
@@ -181,7 +181,7 @@ impl Requests {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::Claim;
+    use pai_msgs::Claim;
 
     const BOOT: &str = "boot-one";
     const S: u64 = 1_000_000;

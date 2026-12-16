@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     Result, model::*, model_worker::Worker, protocol::*, runner::Runner, session::Session,
     transport::Process,
 };
@@ -355,7 +355,7 @@ fn plain_language_forget_invalidates_the_snapshot_and_refreshes_before_answer() 
 
 #[test]
 fn recent_history_clears_all_scopes_and_drops_the_forget_confirmation() {
-    use lamp_memory_bench::conversation::Conversation;
+    use pai_memory_bench::conversation::Conversation;
     let mut history = Conversation::default();
     history
         .record(&event("e1", "private value", 10), ForgetEffect::default())

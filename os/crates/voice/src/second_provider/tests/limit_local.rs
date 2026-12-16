@@ -17,7 +17,7 @@ fn an_unmatched_line_is_journaled_by_its_word_count_only() {
     assert!(!line.to_lowercase().contains("weather"));
 }
 
-/// What lamp-actions answers (`lamp_actions::Outcome::line_for`): a done step with its line, a refusal for the
+/// What lamp-actions answers (`pai_actions::Outcome::line_for`): a done step with its line, a refusal for the
 /// cooler step.
 fn told(name: &str) -> Value {
     let short = |say: &str| json!({"result": "done", "next": crate::second_provider::probe::tools::SHORT_NEXT, "say": say});

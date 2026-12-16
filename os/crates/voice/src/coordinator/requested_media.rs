@@ -1,7 +1,7 @@
 //! A requested recording continues its spoken owner after real confirmation
 //! retirement. File and socket work belongs to `requested_audio::Service`.
 use super::*;
-use lamp_msgs::{RequestedAudioContext, RequestedAudioOffer};
+use pai_msgs::{RequestedAudioContext, RequestedAudioOffer};
 
 #[derive(Default)]
 pub(super) struct RequestedMedia {

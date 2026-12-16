@@ -1,6 +1,6 @@
 //! Calls on private services share a wire type. The topic identifies
 //! the service. No operation, payload or caller identifier crosses over.
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

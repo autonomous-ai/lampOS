@@ -1,7 +1,7 @@
 //! The Policy's logged attention decisions asked again of other decision
-//! models (#871): `lamp_policy::replay`. Run where the logs are; it prints
+//! models (#871): `pai_policy::replay`. Run where the logs are; it prints
 //! no words. Nothing on the bus, nothing acts.
-use lamp_policy::{
+use pai_policy::{
     decide::{DEFAULT_ENDPOINT, Decider, Jev},
     replay::{self, Should},
 };
@@ -241,7 +241,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Option<Run>, String> {
             return Err("--probe-connections needs --endpoint, the one lamp-policy asks".into());
         }
         let model = match models {
-            None => lamp_policy::decide::DEFAULT_MODEL.to_owned(),
+            None => pai_policy::decide::DEFAULT_MODEL.to_owned(),
             Some(models) if models.len() == 1 => models[0].clone(),
             Some(_) => return Err("--probe-connections asks one model".into()),
         };
@@ -530,7 +530,7 @@ mod tests {
                 deadline,
                 ..
             }) => {
-                assert_eq!(model, lamp_policy::decide::DEFAULT_MODEL);
+                assert_eq!(model, pai_policy::decide::DEFAULT_MODEL);
                 assert_eq!(rounds, 2);
                 assert_eq!(endpoint, "https://campaign-api.autonomous.ai/x");
                 assert_eq!(deadline, Duration::from_secs(10));

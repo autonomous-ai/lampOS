@@ -3,7 +3,7 @@ use crate::fixture_protocol::{
     Bootstrap, Channel, Checked, Connected, HOST_WAIT, Outcome, Step, VERSION, invalid, marker,
     read_frame, remaining,
 };
-use lamp_memory::health::{PublicationOutcome, REPORT_EVERY, ReportProgress, ReportSchedule};
+use pai_memory::health::{PublicationOutcome, REPORT_EVERY, ReportProgress, ReportSchedule};
 use std::{
     fs::File,
     io::{self, Read, Write},

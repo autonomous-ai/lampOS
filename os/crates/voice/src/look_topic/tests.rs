@@ -685,7 +685,7 @@ fn the_thread_listens_only_while_a_look_waits_and_keeps_its_frame() {
         .unwrap();
     look.permit(true);
     let frame = jpeg(1280, 960, 10);
-    let say = |out: &mut lamp_bus::Publisher| {
+    let say = |out: &mut pai_bus::Publisher| {
         let _ = fs::remove_file(&at.image);
         fs::write(&at.image, &frame).unwrap();
         let image = ImageRef {
@@ -695,7 +695,7 @@ fn the_thread_listens_only_while_a_look_waits_and_keeps_its_frame() {
             encoding: "jpeg".into(),
             stamp: unix_us() as f64 / 1e6,
         };
-        out.publish_json(lamp_ipc::monotonic_us(), &image).unwrap();
+        out.publish_json(pai_ipc::monotonic_us(), &image).unwrap();
     };
     // No look: not listening, and a frame said is nobody's.
     say(&mut out);
@@ -747,14 +747,14 @@ fn the_voices_unit_removes_the_still_after_any_stop() {
 /// would pass over every frame.
 #[test]
 fn the_eyes_image_is_the_file_the_eyes_write() {
-    assert_eq!(EYES_IMAGE, lamp_eyes::camera_image::PATH);
-    assert_eq!(EYES_SOURCE, lamp_eyes::bus_out::SOURCE);
+    assert_eq!(EYES_IMAGE, pai_eyes::camera_image::PATH);
+    assert_eq!(EYES_SOURCE, pai_eyes::bus_out::SOURCE);
 }
 
 /// A build without `sim-paths` (every product build) keeps the still and
 /// reads the eyes' frame at the product's paths, whatever
 /// `LAMP_SIM_RUN_DIR` says; a `sim-paths` build reads them under it, as
-/// lamp-sim places them (`lamp_sim::eyes::RUN`: its `lampos-voice` and
+/// lamp-sim places them (`pai_sim::eyes::RUN`: its `lampos-voice` and
 /// `lampos-eyes-image`), and only an absolute folder whose paths the worker
 /// takes.
 #[test]
@@ -1046,10 +1046,10 @@ fn the_voices_unit_sees_the_eyes_image_and_is_given_the_eyes() {
 /// share; one of another boot not at all.
 #[test]
 fn a_head_readings_age_is_judged_by_the_clock_its_stamp_names() {
-    let header = |clock: Option<&str>| lamp_bus::Header {
+    let header = |clock: Option<&str>| pai_bus::Header {
         topic: JointState::TOPIC.into(),
-        kind: lamp_bus::Kind::Latest,
-        enc: lamp_bus::JSON.into(),
+        kind: pai_bus::Kind::Latest,
+        enc: pai_bus::JSON.into(),
         type_name: None,
         source: "body".into(),
         boot: "0123456789abcdef".into(),

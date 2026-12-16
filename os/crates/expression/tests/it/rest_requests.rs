@@ -1,6 +1,6 @@
-use lamp_bus::{Bus, Header, Kind, Message};
-use lamp_expression::{Catalogue, Engine, Input, Output, runtime};
-use lamp_msgs::{
+use pai_bus::{Bus, Header, Kind, Message};
+use pai_expression::{Catalogue, Engine, Input, Output, runtime};
+use pai_msgs::{
     ClockStamp, ExpressionBody, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
     ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionSleepClaim,
     ExpressionState, JointState, MuteReason, NameHeard, Pause, Voice, VoiceEvent, VoiceMute,
@@ -131,7 +131,7 @@ impl Fixture {
         self.engine.tick(self.now)
     }
 
-    fn offer(&mut self, episode: u64, op: Op) -> Result<(), lamp_expression::Error> {
+    fn offer(&mut self, episode: u64, op: Op) -> Result<(), pai_expression::Error> {
         self.request_sequence += 1;
         self.engine.ingest_rest(
             self.now,
@@ -839,7 +839,7 @@ fn live_bus_request_uses_the_existing_writer_and_publishes_only_a_planning_recei
 
 #[test]
 fn live_privacy_read_error_refuses_rest_until_a_valid_open_lease() {
-    use lamp_msgs::MicrophonePrivacy;
+    use pai_msgs::MicrophonePrivacy;
 
     let root = Root::new();
     let (bus, clock) = bus_on_test_clock(&root.0);

@@ -3,8 +3,8 @@
 //! sides.
 use crate::tree;
 
-use lamp_health::board::{self, Reading, Unread, Zone};
-use lamp_msgs::{Diagnostic, Level};
+use pai_health::board::{self, Reading, Unread, Zone};
+use pai_msgs::{Diagnostic, Level};
 use std::path::Path;
 use tree::Tree;
 

@@ -1,5 +1,5 @@
 [package]
-name = "lamp-lean"
+name = "pai-lean"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,10 +9,10 @@ publish.workspace = true
 glam = { version = "=0.33.12", default-features = false, features = ["std", "f64"] }
 serde.workspace = true
 serde_json.workspace = true
-lamp-msgs = { path = "../msgs" }
+pai-msgs = { path = "../msgs" }
 
 [dev-dependencies]
-lamp-expression = { path = "../expression" }
+pai-expression = { path = "../expression" }
 
 [lints]
 workspace = true

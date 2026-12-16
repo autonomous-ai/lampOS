@@ -11,7 +11,7 @@
 # cooking-spike.jsonl (8 minutes), ONE A SLOT: once Smoky air has spoken it says nothing for 30 minutes whatever
 # comes, so a second trace in the same slot would show nothing. dust.jsonl (96 minutes) and slow-rise.jsonl (97.5
 # minutes) are refused: they are test-only, since their 96 and 90 minutes cannot be shortened without changing the
-# trace (`cargo test -p lamp-skills air_traces` replays all four in virtual time). Dusty air is on in the product
+# trace (`cargo test -p pai-skills air_traces` replays all four in virtual time). Dusty air is on in the product
 # since #9608, with V1's numbers: a dusty-air found on is left on.
 #
 # The live sensor. lamp-air says the room's own air/state every 5 s, and a replay beside it would not show the
@@ -160,7 +160,7 @@ read_trace() {
   if [ $((LENGTH + OVERHEAD)) -le "$SLOT" ]; then
     ok "it fits the slot: $LENGTH s and about $OVERHEAD s around it, in $SLOT s"
   else
-    no "it does not fit the slot: $LENGTH s and about $OVERHEAD s around it is more than $SLOT s. $NAME is test-only: real time cannot be shortened without changing the skills' numbers or the trace (cargo test -p lamp-skills air_traces replays it in virtual time)"
+    no "it does not fit the slot: $LENGTH s and about $OVERHEAD s around it is more than $SLOT s. $NAME is test-only: real time cannot be shortened without changing the skills' numbers or the trace (cargo test -p pai-skills air_traces replays it in virtual time)"
   fi
 }
 

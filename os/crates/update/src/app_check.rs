@@ -1,5 +1,5 @@
 //! The app's Check for update (#4153): lamp-cloud says one `update/check`
-//! (`lamp_msgs::UpdateCheck`) when the owner taps it, and `lamp-update
+//! (`pai_msgs::UpdateCheck`) when the owner taps it, and `lamp-update
 //! serve` starts its next round then instead of after `--every-s`.
 //!
 //! Only the wait between rounds is cut short. The round is the same round:
@@ -13,8 +13,8 @@
 //! wait as a check does, and the next round's Hermes step takes it up.
 //! One said while a round ran is kept as asked, without ending a wait.
 use crate::world::Ears;
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::UpdateCheck;
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::UpdateCheck;
 use std::{
     path::Path,
     time::{Duration, Instant},
@@ -334,8 +334,8 @@ pub fn drop_refusals(
 mod tests {
     use super::*;
     use crate::quiet::Heard;
-    use lamp_bus::Publisher;
-    use lamp_msgs::Health;
+    use pai_bus::Publisher;
+    use pai_msgs::Health;
 
     /// Ears that hear nothing and only take the time, counting the listens.
     #[derive(Default)]
@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn a_tap_to_install_an_agent_ends_the_wait_and_is_kept_from_a_round() {
         use crate::engines::{Asks, Engines};
-        use lamp_msgs::EngineInstallAsk;
+        use pai_msgs::EngineInstallAsk;
         let tap = EngineInstallAsk {
             engine: "hermes".into(),
         };

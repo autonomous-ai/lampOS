@@ -7,11 +7,11 @@ use crate::{
     transport::WorkerChannels,
     wire::{Control, WorkerEvent},
 };
-use lamp_ipc::monotonic_us;
-use lamp_ring::{
+use pai_ipc::monotonic_us;
+use pai_ring::{
     BlankReason, BlankReceipt, ChannelCeiling, Failure, FrameSink, GuardedRing, PIXEL_COUNT,
 };
-use lamp_turn_owner::{BootId, BoundaryGuard, Error as AuthorityError, MonoTime, OutputKind};
+use pai_turn_owner::{BootId, BoundaryGuard, Error as AuthorityError, MonoTime, OutputKind};
 use std::{io, time::Duration};
 
 pub const CONTROL_BUDGET: usize = 16;
@@ -79,7 +79,7 @@ pub struct Senses {
     pub update: Option<crate::ring_update::RingUpdate>,
     /// The primary button held: from 2 s to 5 s the face's sleep cue
     /// ([`crate::ring_face::Face::button`], #9208); with `LAMP_SHUTDOWN=on`,
-    /// held 5 to 15 s ([`lamp_msgs::shutdown_hold`]), the ring shows
+    /// held 5 to 15 s ([`pai_msgs::shutdown_hold`]), the ring shows
     /// [`shutdown_warning`] in place of its face (#3697).
     pub button: Option<crate::ring_head::RingHead>,
     /// The reset button held, for the reset's red (#5929): from 2 s it
@@ -95,16 +95,16 @@ pub struct Senses {
 /// ([`SetupLook::Failed`]), steady, no brighter than the setup light. Released
 /// there, the lamp turns off; held past it, the warning goes and nothing is
 /// asked.
-pub fn shutdown_warning() -> [lamp_ring::Rgb; PIXEL_COUNT] {
-    use lamp_ring::setup::{SetupLook, setup_pixels};
+pub fn shutdown_warning() -> [pai_ring::Rgb; PIXEL_COUNT] {
+    use pai_ring::setup::{SetupLook, setup_pixels};
     setup_pixels(SetupLook::Failed, SetupLook::Failed, 1.0, 1.0)
 }
 
 /// The reset's red at full (#5929): the whole ring, no brighter than the
-/// setup light ([`lamp_ring::setup::PEAK_CHANNEL`]), and a colour the setup
+/// setup light ([`pai_ring::setup::PEAK_CHANNEL`]), and a colour the setup
 /// light never shows, so it is not read as setup.
-pub fn reset_warning_lit() -> [lamp_ring::Rgb; PIXEL_COUNT] {
-    [lamp_ring::Rgb::new(lamp_ring::setup::PEAK_CHANNEL, 0, 0); PIXEL_COUNT]
+pub fn reset_warning_lit() -> [pai_ring::Rgb; PIXEL_COUNT] {
+    [pai_ring::Rgb::new(pai_ring::setup::PEAK_CHANNEL, 0, 0); PIXEL_COUNT]
 }
 
 /// From the reset hold's 2 s the red blinks, this long lit then this long
@@ -115,41 +115,41 @@ const RESET_WARN_FROM_US: u64 = 2_000_000;
 
 /// While the reset button is held (`held`, as Controls last said; #5929):
 /// nothing under 2 s; from 2 s the red blinks, counting; from 5 s
-/// ([`lamp_controls::touch::RESET_HOLD_US`]) it stays lit: let go now and
+/// ([`pai_controls::touch::RESET_HOLD_US`]) it stays lit: let go now and
 /// the lamp resets. Let go before, the red goes and nothing happens.
-pub fn reset_warning(held: Option<u64>) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
+pub fn reset_warning(held: Option<u64>) -> Option<[pai_ring::Rgb; PIXEL_COUNT]> {
     reset_cue(held, false)
 }
 
 /// The reset pinhole's short press (`docs/setup.md`, "Setting the Wi-Fi
 /// again"): let go from 1 s and before 4 s, setup's hotspot opens. While it
 /// is held there the whole ring shows setup's own soft white
-/// ([`lamp_ring::setup::SetupLook::Waiting`], the hotspot's look), no colour
+/// ([`pai_ring::setup::SetupLook::Waiting`], the hotspot's look), no colour
 /// of the reset's red, the shutdown's amber or the sleep's blue.
-pub fn setup_press_cue() -> [lamp_ring::Rgb; PIXEL_COUNT] {
-    [lamp_ring::setup::SetupLook::Waiting.colour(); PIXEL_COUNT]
+pub fn setup_press_cue() -> [pai_ring::Rgb; PIXEL_COUNT] {
+    [pai_ring::setup::SetupLook::Waiting.colour(); PIXEL_COUNT]
 }
 
 /// [`reset_warning`], and with `setup_press` (its switch,
-/// [`lamp_msgs::SETUP_PRESS_SWITCH`], on) the press's window first: from 1 s
+/// [`pai_msgs::SETUP_PRESS_SWITCH`], on) the press's window first: from 1 s
 /// to 4 s [`setup_press_cue`]; the red then blinks from 4 s, not 2 s, and
 /// stays lit from 5 s as before.
-pub fn reset_cue(held: Option<u64>, setup_press: bool) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
-    if setup_press && held.is_some_and(lamp_msgs::setup_press) {
+pub fn reset_cue(held: Option<u64>, setup_press: bool) -> Option<[pai_ring::Rgb; PIXEL_COUNT]> {
+    if setup_press && held.is_some_and(pai_msgs::setup_press) {
         return Some(setup_press_cue());
     }
     let from = if setup_press {
-        lamp_msgs::SETUP_PRESS_UNDER_US
+        pai_msgs::SETUP_PRESS_UNDER_US
     } else {
         RESET_WARN_FROM_US
     };
     let held = held.filter(|&held| held >= from)?;
-    let lit = held >= lamp_controls::touch::RESET_HOLD_US
+    let lit = held >= pai_controls::touch::RESET_HOLD_US
         || ((held - from) / RESET_BLINK_US).is_multiple_of(2);
     Some(if lit {
         reset_warning_lit()
     } else {
-        [lamp_ring::Rgb::new(0, 0, 0); PIXEL_COUNT]
+        [pai_ring::Rgb::new(0, 0, 0); PIXEL_COUNT]
     })
 }
 
@@ -162,13 +162,13 @@ pub fn reset_cue(held: Option<u64>, setup_press: bool) -> Option<[lamp_ring::Rgb
 /// and found it too bright, so it is half that. Blue is no colour of the reset's red or the shutdown's amber. Past
 /// 5 s it goes: the hold no longer sleeps (the shutdown's amber, with its
 /// switch, from 5 s).
-pub const SLEEP_CUE: lamp_ring::Rgb = lamp_ring::Rgb::new(8, 24, 64);
+pub const SLEEP_CUE: pai_ring::Rgb = pai_ring::Rgb::new(8, 24, 64);
 const SLEEP_CUE_FROM_US: u64 = 2_000_000;
 const SLEEP_CUE_TO_US: u64 = 5_000_000;
 
 /// [`SLEEP_CUE`] over the whole ring while the primary button is held
 /// `held` in the sleep hold's window, else `None`.
-pub fn sleep_cue(held: u64) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
+pub fn sleep_cue(held: u64) -> Option<[pai_ring::Rgb; PIXEL_COUNT]> {
     (SLEEP_CUE_FROM_US..SLEEP_CUE_TO_US)
         .contains(&held)
         .then_some([SLEEP_CUE; PIXEL_COUNT])
@@ -212,7 +212,7 @@ pub fn run_with_sink_resting(
 
 #[cfg(target_os = "linux")]
 pub fn run(mut link: WorkerChannels, controller_boot: BootId) -> io::Result<()> {
-    match lamp_ring::linux::open(controller_boot) {
+    match pai_ring::linux::open(controller_boot) {
         Ok((ring, _configuration)) => {
             run_guarded(link, controller_boot, ring, false, None, Senses::default())
         }
@@ -231,7 +231,7 @@ pub fn run_with_caps(
         caps: Some(open_caps(bus_root)),
         ..Senses::default()
     };
-    match lamp_ring::linux::open(controller_boot) {
+    match pai_ring::linux::open(controller_boot) {
         Ok((ring, _configuration)) => run_guarded(link, controller_boot, ring, false, None, senses),
         Err(error) => report_start_failure(&mut link, error),
     }
@@ -342,7 +342,7 @@ pub fn run_continuous(
         }
     });
     let unplug = bus_root
-        .filter(|_| lamp_body::unplug::enabled())
+        .filter(|_| pai_body::unplug::enabled())
         .map(crate::ring_unplug::RingUnplug::on)
         .transpose()?;
     let night = bus_root.map(crate::ring_night::RingNight::on).transpose()?;
@@ -354,11 +354,11 @@ pub fn run_continuous(
     // (#9036), so its cue reads the button whatever the shutdown's (#9208);
     // the shutdown's warning stays behind its switch (#3697), in the loop.
     let button = bus_root
-        .map(|root| crate::ring_head::RingHead::on_source(root, lamp_msgs::TouchSource::Primary))
+        .map(|root| crate::ring_head::RingHead::on_source(root, pai_msgs::TouchSource::Primary))
         .transpose()?;
     // Whenever there is a bus: the reset button is on wherever it is wired.
     let reset = bus_root
-        .map(|root| crate::ring_head::RingHead::on_source(root, lamp_msgs::TouchSource::Reset))
+        .map(|root| crate::ring_head::RingHead::on_source(root, pai_msgs::TouchSource::Reset))
         .transpose()?;
     // Whenever there is a bus: the mark is never behind a switch.
     let marks = bus_root.and_then(|root| {
@@ -390,7 +390,7 @@ pub fn run_continuous(
         Ok(resting) => resting,
         Err(error) => return report_start_failure(&mut link, io::Error::other(error)),
     };
-    match lamp_ring::linux::open(controller_boot) {
+    match pai_ring::linux::open(controller_boot) {
         Ok((ring, _configuration)) => {
             run_guarded(link, controller_boot, ring, true, resting, senses)
         }
@@ -725,9 +725,9 @@ fn service(
     } = senses;
     // The shutdown's warning only with its switch (#3697); the button's
     // sleep cue whatever it is (#9208).
-    let shutdown = lamp_msgs::shutdown_switched_on();
+    let shutdown = pai_msgs::shutdown_switched_on();
     // The reset pinhole's short press and its cue only with its switch.
-    let setup_press = lamp_msgs::setup_press_switched_on();
+    let setup_press = pai_msgs::setup_press_switched_on();
     // How far the button's sleep cue has been said for this hold (#9208).
     let mut cue_said = 0u8;
     let mut light = light.map(|(light, begins)| {
@@ -1164,12 +1164,12 @@ impl CapEase {
 /// So nothing a computer asks for covers the warning or the unplug.
 #[derive(Debug, PartialEq)]
 enum RestWins {
-    Warning([lamp_ring::Rgb; PIXEL_COUNT]),
+    Warning([pai_ring::Rgb; PIXEL_COUNT]),
     Unplug,
     Face,
 }
 
-fn rest_wins(warning: Option<[lamp_ring::Rgb; PIXEL_COUNT]>, unplugging: bool) -> RestWins {
+fn rest_wins(warning: Option<[pai_ring::Rgb; PIXEL_COUNT]>, unplugging: bool) -> RestWins {
     match (warning, unplugging) {
         (Some(pixels), _) => RestWins::Warning(pixels),
         (None, true) => RestWins::Unplug,
@@ -1181,7 +1181,7 @@ fn rest_wins(warning: Option<[lamp_ring::Rgb; PIXEL_COUNT]>, unplugging: bool) -
 /// [`shutdown_warning`] while the primary button is held (`held`, as
 /// Controls last said) in the shutdown's window, or `None`.
 #[cfg(test)]
-fn warning(held: Option<u64>, reset: Option<u64>) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
+fn warning(held: Option<u64>, reset: Option<u64>) -> Option<[pai_ring::Rgb; PIXEL_COUNT]> {
     warning_with(held, reset, false)
 }
 
@@ -1191,9 +1191,9 @@ fn warning_with(
     held: Option<u64>,
     reset: Option<u64>,
     setup_press: bool,
-) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
+) -> Option<[pai_ring::Rgb; PIXEL_COUNT]> {
     reset_cue(reset, setup_press).or_else(|| {
-        held.filter(|&held| lamp_msgs::shutdown_hold(held))
+        held.filter(|&held| pai_msgs::shutdown_hold(held))
             .map(|_| shutdown_warning())
     })
 }
@@ -1315,7 +1315,7 @@ impl LateSaid {
     fn line(
         &mut self,
         late_writes: u64,
-        last: Option<lamp_ring::LateWrite>,
+        last: Option<pai_ring::LateWrite>,
         now_us: u64,
     ) -> Option<String> {
         if late_writes == self.seen {
@@ -1335,7 +1335,7 @@ impl LateSaid {
         let mut line = format!(
             "lamp-voice ring: SPI write {} us, over {} us, late for {} ms",
             last.elapsed_us,
-            lamp_ring::WRITE_BUDGET_US,
+            pai_ring::WRITE_BUDGET_US,
             last.run_us / 1_000
         );
         if unsaid > 0 {
@@ -1351,7 +1351,7 @@ impl LateSaid {
 /// requested light's reach (`light/reached`).
 fn rest<S: FrameSink>(
     ring: &mut GuardedRing<S>,
-    pixels: &[lamp_ring::Rgb; PIXEL_COUNT],
+    pixels: &[pai_ring::Rgb; PIXEL_COUNT],
     ceiling: ChannelCeiling,
     own_light: bool,
     light: Option<&mut RingLight>,
@@ -1378,7 +1378,7 @@ fn draw(
     frame: &RingFrame,
     at_us: u64,
     ceiling: u8,
-) -> [lamp_ring::Rgb; PIXEL_COUNT] {
+) -> [pai_ring::Rgb; PIXEL_COUNT] {
     if frame.listening {
         face.hum_frame(frame.permit.owner().turn(), at_us);
     }
@@ -1389,13 +1389,13 @@ fn draw(
 mod drawn_tests {
     use super::*;
     use crate::ring_light::DRAWN_TOPIC;
-    use lamp_bus::Bus;
-    use lamp_msgs::Light;
-    use lamp_turn_owner::{AdmissionState, CaptureState, Controller, Permission};
+    use pai_bus::Bus;
+    use pai_msgs::Light;
+    use pai_turn_owner::{AdmissionState, CaptureState, Controller, Permission};
 
     struct Sink(usize);
     impl FrameSink for Sink {
-        fn write_frame(&mut self, _: &lamp_ring::EncodedFrame) -> io::Result<()> {
+        fn write_frame(&mut self, _: &pai_ring::EncodedFrame) -> io::Result<()> {
             self.0 += 1;
             Ok(())
         }
@@ -1416,7 +1416,7 @@ mod drawn_tests {
             .unwrap();
         if turn {
             let owner = controller
-                .admit(now(), lamp_turn_owner::AdmittedInput::NewTurn)
+                .admit(now(), pai_turn_owner::AdmittedInput::NewTurn)
                 .unwrap();
             controller.input_ended(now(), owner).unwrap();
         }
@@ -1445,7 +1445,7 @@ mod drawn_tests {
             .set_admission(now(), AdmissionState::OpenUntil(until))
             .unwrap();
         let owner = controller
-            .admit(now(), lamp_turn_owner::AdmittedInput::NewTurn)
+            .admit(now(), pai_turn_owner::AdmittedInput::NewTurn)
             .unwrap();
         controller.input_ended(now(), owner).unwrap();
         let plan = controller
@@ -1492,7 +1492,7 @@ mod drawn_tests {
         std::fs::create_dir_all(&root).unwrap();
         let (mut light, _) = RingLight::on(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let pixels = [lamp_ring::Rgb::new(6, 4, 2); PIXEL_COUNT];
+        let pixels = [pai_ring::Rgb::new(6, 4, 2); PIXEL_COUNT];
         let ceiling = ChannelCeiling::new(40).unwrap();
         // The privacy switch closed: refused, nothing drawn is said.
         let mut closed = ring_with(Permission::Denied, false);
@@ -1519,7 +1519,7 @@ mod drawn_tests {
         let mut face = Face::default();
         face.pixels(Some(&[[255, 0, 0]; PIXEL_COUNT]));
         let pixels = face.render(Mood::Resting, 0, 1_000_000, 120);
-        assert_eq!(pixels[5], lamp_ring::Rgb::new(120, 0, 0));
+        assert_eq!(pixels[5], pai_ring::Rgb::new(120, 0, 0));
         let ceiling = ChannelCeiling::new(120).unwrap();
         let mut muted = ring_with(Permission::Denied, false);
         assert!(muted.show_resting(&pixels, ceiling).unwrap().is_none());
@@ -1566,14 +1566,14 @@ mod drawn_tests {
         face.pixels(Some(&[[255, 0, 0]; PIXEL_COUNT]));
         let pixels = face.render(Mood::Resting, 0, 1_000_000, 120);
         assert!(face.draws_own_pixels());
-        assert_eq!(pixels[5], lamp_ring::Rgb::new(120, 0, 0));
+        assert_eq!(pixels[5], pai_ring::Rgb::new(120, 0, 0));
         let marked = crate::ring_mark::marked_apart(pixels);
         assert_eq!(marked[mark], crate::ring_mark::MARK_BRIGHT);
         for at in beside {
-            assert_eq!(marked[at], lamp_ring::Rgb::BLACK);
+            assert_eq!(marked[at], pai_ring::Rgb::BLACK);
         }
         // The computer's own red at a third: the mark is the brightest red.
-        assert_eq!(marked[5], lamp_ring::Rgb::new(40, 0, 0));
+        assert_eq!(marked[5], pai_ring::Rgb::new(40, 0, 0));
         // Thirteen's case on #4943: red dots with dark neighbours all round,
         // the mark's own look. Marked, every dot is dimmer than the mark.
         let mut dots = [[0u8; 3]; PIXEL_COUNT];
@@ -1594,13 +1594,13 @@ mod drawn_tests {
         let mut face = Face::new();
         face.pixels(Some(&fake));
         let drawn = face.render(Mood::Resting, 0, 1_000_000, 120);
-        assert_eq!(drawn[mark], lamp_ring::Rgb::BLACK);
+        assert_eq!(drawn[mark], pai_ring::Rgb::BLACK);
         let mut white = fake;
         white[mark] = [255, 255, 255];
         face.pixels(Some(&white));
         assert_eq!(
             face.render(Mood::Resting, 0, 1_100_000, 120)[mark],
-            lamp_ring::Rgb::new(120, 120, 120)
+            pai_ring::Rgb::new(120, 120, 120)
         );
         // Without a computer's pixels, the mark is #4521's own, alone.
         let mut plain = Face::new();
@@ -1625,7 +1625,7 @@ mod drawn_tests {
     /// nothing is said; drawn, it is said once 350 ms have shown it.
     #[test]
     fn a_requested_light_is_reached_only_on_resting_frames_the_ring_draws() {
-        use lamp_msgs::{Claim, LightReached, LightRequest, Priority};
+        use pai_msgs::{Claim, LightReached, LightRequest, Priority};
         use std::time::Instant;
         let root = std::path::PathBuf::from(format!("/tmp/lv-reach-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -1661,7 +1661,7 @@ mod drawn_tests {
             light.tick(monotonic_us());
             std::thread::sleep(Duration::from_millis(2));
         }
-        let pixels = [lamp_ring::Rgb::new(6, 4, 2); PIXEL_COUNT];
+        let pixels = [pai_ring::Rgb::new(6, 4, 2); PIXEL_COUNT];
         let ceiling = ChannelCeiling::new(40).unwrap();
         // The privacy switch closed: half a second of refused frames.
         let mut closed = ring_with(Permission::Denied, false);
@@ -1699,7 +1699,7 @@ mod drawn_tests {
 #[cfg(test)]
 mod late_said_tests {
     use super::*;
-    use lamp_ring::LateWrite;
+    use pai_ring::LateWrite;
 
     #[test]
     fn late_writes_are_said_at_most_once_a_minute_with_the_unsaid_counted() {
@@ -1726,7 +1726,7 @@ mod late_said_tests {
 #[cfg(test)]
 mod ring_said_tests {
     use super::*;
-    use lamp_turn_owner::Error as Denial;
+    use pai_turn_owner::Error as Denial;
 
     #[test]
     fn a_black_says_its_reason_and_whether_it_faded() {
@@ -1797,8 +1797,8 @@ mod lifetime_tests {
 #[cfg(test)]
 mod shutdown_warning_tests {
     use super::*;
-    use lamp_controls::{input::Level, touch::*};
-    use lamp_msgs::{ClockStamp, TouchSource, TouchState};
+    use pai_controls::{input::Level, touch::*};
+    use pai_msgs::{ClockStamp, TouchSource, TouchState};
 
     #[test]
     fn the_warning_shows_only_while_the_button_is_held_in_the_shutdown_window() {
@@ -1859,7 +1859,7 @@ mod shutdown_warning_tests {
         let state: TouchState = state.unwrap();
         let root = std::path::PathBuf::from(format!("/tmp/lrw-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut said = bus
             .publisher_declared(TouchState::TOPIC, &TouchState::declaration(), "controls")
             .unwrap();
@@ -1927,8 +1927,8 @@ mod reset_warning_tests {
             "a new hold"
         );
     }
-    use lamp_controls::{input::Level, touch::*};
-    use lamp_msgs::{ClockStamp, TouchSource, TouchState};
+    use pai_controls::{input::Level, touch::*};
+    use pai_msgs::{ClockStamp, TouchSource, TouchState};
 
     /// Nothing under 2 s; from 2 s the red blinks, half a second lit and half
     /// dark by Controls' own count; from 5 s it stays lit, however long.
@@ -1937,11 +1937,11 @@ mod reset_warning_tests {
         let red = reset_warning_lit();
         assert!(
             red.iter()
-                .all(|pixel| *pixel == lamp_ring::Rgb::new(24, 0, 0)),
+                .all(|pixel| *pixel == pai_ring::Rgb::new(24, 0, 0)),
             "{:?}",
             red[0]
         );
-        let dark = [lamp_ring::Rgb::new(0, 0, 0); PIXEL_COUNT];
+        let dark = [pai_ring::Rgb::new(0, 0, 0); PIXEL_COUNT];
         for (held, shown) in [
             (None, None),
             (Some(0), None),
@@ -1966,7 +1966,7 @@ mod reset_warning_tests {
     fn with_the_setup_press_the_pinhole_shows_white_then_red() {
         let white = setup_press_cue();
         let red = reset_warning_lit();
-        let dark = [lamp_ring::Rgb::new(0, 0, 0); PIXEL_COUNT];
+        let dark = [pai_ring::Rgb::new(0, 0, 0); PIXEL_COUNT];
         assert_ne!(white, red);
         assert_ne!(white[0], SLEEP_CUE);
         assert_ne!(white, shutdown_warning());
@@ -2038,7 +2038,7 @@ mod reset_warning_tests {
     fn reset_held(state: &TouchState, tag: &str) -> Option<u64> {
         let root = std::path::PathBuf::from(format!("/tmp/lrr-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut said = bus
             .publisher_declared(TouchState::TOPIC, &TouchState::declaration(), "controls")
             .unwrap();

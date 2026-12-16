@@ -10,7 +10,7 @@
 //! that the lamp's owner owns the device, and says `refused` when not. These
 //! types carry the closed set the lamp may say (a height, a stop), never a free word for the cloud.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;

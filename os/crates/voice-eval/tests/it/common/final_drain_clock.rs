@@ -1,7 +1,7 @@
 //! One explicit delayed-line fixture; real pipe enqueue and backend drain stay separate.
 use super::{Recording, Rig, Then, lines};
-use lamp_turn_owner::MonoTime;
-use lamp_voice_eval::{
+use pai_turn_owner::MonoTime;
+use pai_voice_eval::{
     Result,
     physical::mac::{FixtureDriver, PhysicalBackend},
 };
@@ -227,7 +227,7 @@ mod tests {
     use super::*;
     // `final_dispatch`, which loads this file as its `final_drain_clock`.
     use super::super::{session_end, start_line};
-    use lamp_voice_eval::{events::EventKind, runner::Backend};
+    use pai_voice_eval::{events::EventKind, runner::Backend};
     use std::process::{Child, ExitStatus, Stdio};
 
     struct ChildGuard(Child);

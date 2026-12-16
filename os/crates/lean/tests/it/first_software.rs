@@ -7,7 +7,7 @@
 //! standing that morning. Agreement shows the conversion, not the lamp: the
 //! masses are estimates (docs/lean.md, "lamp-4ace, 14 October").
 
-use lamp_lean::{Angles, Model};
+use pai_lean::{Angles, Model};
 
 const FILE: &str = include_str!("../../../../deploy/lamp-4ace/lean-first-software.json");
 

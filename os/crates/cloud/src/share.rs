@@ -1,7 +1,7 @@
 //! A skill made on this lamp, sent to the Skills Store so other owners can
 //! add it (fourteen-P13; the first builder on Queue #3997, 30 Oct 15:5x).
 //! The owner's act from the app only, never by voice: `skills.share` packs
-//! the made skill that is on (`lamp_skills::package::pack`, unsigned) and
+//! the made skill that is on (`pai_skills::package::pack`, unsigned) and
 //! uploads it to the Store's owner upload with the lamp's own key; a
 //! reviewer reads it there before it is listed, and only approval signs it
 //! with the Store's key. `skills.shared` reads back where each sent skill
@@ -115,7 +115,7 @@ impl Store {
 fn name(data: &Value) -> Result<String, String> {
     data.get("name")
         .and_then(Value::as_str)
-        .filter(|name| lamp_skills::package::skill_name_ok(name))
+        .filter(|name| pai_skills::package::skill_name_ok(name))
         .map(str::to_owned)
         .ok_or_else(|| crate::skills::NOT_A_NAME.to_owned())
 }
@@ -262,7 +262,7 @@ pub fn shareable(places: &crate::skills::Places, name: &str) -> Result<PathBuf, 
         Ok(folder) => return Ok(folder),
         Err(first) => first,
     };
-    if !lamp_skills::package::skill_name_ok(name) {
+    if !pai_skills::package::skill_name_ok(name) {
         return Err(first);
     }
     // The same rows the page lists, judged by the same test, so Share and
@@ -357,17 +357,17 @@ fn in_language(why: String, language: &str) -> String {
 }
 
 /// A pack refusal as the owner is told it: the told-only one
-/// (`lamp_skills::package::refused_told_only`) as [`SPEAKS_ON_ITS_OWN`],
+/// (`pai_skills::package::refused_told_only`) as [`SPEAKS_ON_ITS_OWN`],
 /// any other as it is.
 fn plain(why: String) -> String {
-    if lamp_skills::package::refused_told_only(&why) {
+    if pai_skills::package::refused_told_only(&why) {
         SPEAKS_ON_ITS_OWN.to_owned()
     } else {
         why
     }
 }
 
-/// The packer's refusals (`lamp_skills::package::pack`, as a preview's copy
+/// The packer's refusals (`pai_skills::package::pack`, as a preview's copy
 /// meets them) that have words of the packer's own, in those words and in
 /// Vietnamese (Twelve's P3 on #8670); the first that fits is taken. `{}`
 /// stands for what a line names, kept as the packer said it: a skill's
@@ -375,7 +375,7 @@ fn plain(why: String) -> String {
 /// the system's error, the reader's reason). The loader's reasons keep
 /// their own words, but for the two a copy meets because a shared skill is
 /// made here no more (`made: here` taken out): a skill started by its own
-/// words. The four made rules are `lamp_skills::Skill::made_refuses`'s. The
+/// words. The four made rules are `pai_skills::Skill::made_refuses`'s. The
 /// told-only refusal is not here: it refuses the preview itself
 /// ([`SPEAKS_ON_ITS_OWN_VI`]).
 const PACK_REFUSED_VI: [(&str, &str); 16] = [
@@ -504,7 +504,7 @@ pub fn pack(folder: &Path, scratch: &Path) -> Result<(String, Vec<u8>), String> 
     let _ = fs::remove_dir_all(&work);
     let packed = (|| {
         let copy = prepared(folder, &work)?;
-        let tar = lamp_skills::package::pack(&copy, &work.join("out")).map_err(plain)?;
+        let tar = pai_skills::package::pack(&copy, &work.join("out")).map_err(plain)?;
         let bytes = packed_bytes(&tar)?;
         let file_name = tar
             .file_name()
@@ -603,8 +603,8 @@ pub(crate) fn seen(
         let copy = prepared(folder, &work)?;
         copied();
         let files = shown(&copy)?;
-        let packed = match lamp_skills::package::pack(&copy, &work.join("out")) {
-            Ok(tar) => Ok(lamp_skills::package::sha256_hex(&packed_bytes(&tar)?)),
+        let packed = match pai_skills::package::pack(&copy, &work.join("out")) {
+            Ok(tar) => Ok(pai_skills::package::sha256_hex(&packed_bytes(&tar)?)),
             Err(why) => Err(plain(why)),
         };
         Ok((packed, files))
@@ -854,7 +854,7 @@ pub const CHANGED: &str = "the skill changed since you looked: look again before
 /// that same SHA-256, so the lamp sends only the bytes the owner saw: none,
 /// [`NOT_SEEN`]; another, as when the skill was made again since,
 /// [`CHANGED`] (the Reviewer-lead's P2 on #4948). The package carries no
-/// time (`lamp_skills::package`), so packing the same files again gives the
+/// time (`pai_skills::package`), so packing the same files again gives the
 /// same bytes.
 pub fn share(
     store: &Store,
@@ -901,13 +901,13 @@ pub fn share(
         .and_then(Value::as_str)
         .ok_or_else(|| NOT_SEEN.to_owned())?;
     let (file_name, tar) = pack(&folder, scratch).map_err(|why| in_language(why, language))?;
-    if lamp_skills::package::sha256_hex(&tar) != seen {
+    if pai_skills::package::sha256_hex(&tar) != seen {
         return Err(CHANGED.to_owned());
     }
     // A folder a computer pushed holds `.pushed.json` (a dot file: never in
     // the package); the upload says so beside `author`, in a field of its
     // own and not in `lamp-skill.json`, which the Store refuses a new key in.
-    let made_with = fs::symlink_metadata(folder.join(lamp_skills::PUSHED_FROM))
+    let made_with = fs::symlink_metadata(folder.join(pai_skills::PUSHED_FROM))
         .is_ok_and(|file| file.is_file())
         .then_some(MADE_WITH_SDK);
     let (boundary, body) = multipart(&file_name, &tar, author.as_deref(), made_with, visibility);

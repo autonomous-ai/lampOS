@@ -2714,7 +2714,7 @@ fn no_product_file_sets_the_removed_tasks_switch() {
 /// file sets it to anything else.
 #[test]
 fn the_made_scripts_switch_is_on_in_the_product() {
-    let name = lamp_voice::made_skill::SCRIPTS_ENVIRONMENT;
+    let name = pai_voice::made_skill::SCRIPTS_ENVIRONMENT;
     assert_eq!(name, "LAMP_MADE_SCRIPTS");
     let switch = format!("Environment={name}=on");
     let setting = format!("{name}=");
@@ -2771,15 +2771,15 @@ fn the_rename_switches_are_on_in_the_product() {
     );
     for (name, want) in [
         (
-            lamp_voice::known_faces::RENAME_ASKED_ENVIRONMENT,
+            pai_voice::known_faces::RENAME_ASKED_ENVIRONMENT,
             "LAMP_NAMES_RENAME_ASKED",
         ),
         (
-            lamp_voice::known_faces::RENAME_YES_ENVIRONMENT,
+            pai_voice::known_faces::RENAME_YES_ENVIRONMENT,
             "LAMP_NAMES_RENAME_YES",
         ),
         (
-            lamp_voice::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
+            pai_voice::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
             "LAMP_NAME_LEARN_FIX",
         ),
     ] {
@@ -3723,7 +3723,7 @@ fn a_failing_logger_never_fails_the_wrapper() {
 
 /// #6506: lamp-tasks offers an engine on the lamp only when its program
 /// in `/usr/local/bin` carries this line in its first 512 bytes
-/// (`lamp_tasks::runtime::LAMP_WRAPPER_MARK`). Hermes's and OpenClaw's
+/// (`pai_tasks::runtime::LAMP_WRAPPER_MARK`). Hermes's and OpenClaw's
 /// wrappers, with the tasks switch on or off, all do.
 #[test]
 fn every_engine_wrapper_carries_the_mark_lamp_tasks_looks_for() {

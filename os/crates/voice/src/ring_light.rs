@@ -1,6 +1,6 @@
 //! The lamp's own light on the bus (`docs/bus.md`): the ring's owner takes
 //! what is asked for on `light/command` and says what it shows on
-//! `light/state`, both `lamp_msgs::Light`.
+//! `light/state`, both `pai_msgs::Light`.
 //!
 //! Whoever wants the light changed (the actions program, when someone
 //! says "make your light blue") publishes the light wanted and reads the
@@ -42,8 +42,8 @@
 //! lamp with the light it has, and a request that is not a light there is
 //! (a colour that does not exist, a level outside 1 to 5) is passed over.
 use crate::{ring_face::Lit, ring_requests::Requests};
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{Light, LightOutranked, LightPattern, LightReached, LightRequest, PatternKind};
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{Light, LightOutranked, LightPattern, LightReached, LightRequest, PatternKind};
 use std::{io, path::Path, time::Duration};
 
 /// The name the ring's owner publishes under.
@@ -713,7 +713,7 @@ impl RingLight {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::Kind;
+    use pai_bus::Kind;
 
     /// How far these tests move the ring's clock at a time: past a look,
     /// as when a look was every 50 ms (#1806).
@@ -1064,12 +1064,12 @@ mod tests {
 
     fn request(
         source: &str,
-        priority: lamp_msgs::Priority,
+        priority: pai_msgs::Priority,
         until_us: u64,
         colour: &str,
     ) -> LightRequest {
         LightRequest {
-            claim: lamp_msgs::Claim {
+            claim: pai_msgs::Claim {
                 source: source.into(),
                 priority,
                 clock_id: "boot-test".into(),
@@ -1115,7 +1115,7 @@ mod tests {
         assert_eq!(taken(&mut ring, &mut at), Lit::of(true, "blue", 2));
         let glow = request(
             "skill:welcome",
-            lamp_msgs::Priority::Skill,
+            pai_msgs::Priority::Skill,
             at + 10_000_000,
             "green",
         );
@@ -1158,7 +1158,7 @@ mod tests {
         glows
             .publish_json(
                 1,
-                &request("skill:welcome", lamp_msgs::Priority::Skill, until, "green"),
+                &request("skill:welcome", pai_msgs::Priority::Skill, until, "green"),
             )
             .unwrap();
         assert_eq!(taken(&mut ring, &mut at), Lit::of(true, "green", 4));
@@ -1166,7 +1166,7 @@ mod tests {
         assert_eq!(ring.held(), Lit::of(true, "green", 4));
         assert_eq!(state(&bus), Some(light(true, "blue", 2)));
         // From another boot, it is not shown.
-        let mut other = request("skill:other", lamp_msgs::Priority::Safety, until, "red");
+        let mut other = request("skill:other", pai_msgs::Priority::Safety, until, "red");
         other.claim.clock_id = "boot-two".into();
         glows.publish_json(2, &other).unwrap();
         for _ in 0..5 {
@@ -1185,7 +1185,7 @@ mod tests {
     /// with when.
     fn rested_for(
         ring: &mut RingLight,
-        reached: &mut lamp_bus::Subscriber,
+        reached: &mut pai_bus::Subscriber,
         at: &mut u64,
         for_us: u64,
         own_light: bool,
@@ -1238,7 +1238,7 @@ mod tests {
         let white = |level: u8| {
             let mut asked = request(
                 "skill:desk-tutor",
-                lamp_msgs::Priority::Skill,
+                pai_msgs::Priority::Skill,
                 25_000_000,
                 "white",
             );
@@ -1312,7 +1312,7 @@ mod tests {
         glows
             .publish_json(
                 1,
-                &request("skill:brief", lamp_msgs::Priority::Skill, until, "green"),
+                &request("skill:brief", pai_msgs::Priority::Skill, until, "green"),
             )
             .unwrap();
         assert_eq!(taken(&mut ring, &mut at), Lit::of(true, "green", 4));
@@ -1342,7 +1342,7 @@ mod tests {
         let glow = |at: u64| {
             request(
                 "skill:focus",
-                lamp_msgs::Priority::Skill,
+                pai_msgs::Priority::Skill,
                 at + 5_000_000,
                 "purple",
             )
@@ -1377,7 +1377,7 @@ mod tests {
         let mut tests = bus
             .publisher_declared(TEST_TOPIC, &Light::declaration(), "selftest")
             .unwrap();
-        let skill = lamp_msgs::Priority::Skill;
+        let skill = pai_msgs::Priority::Skill;
         let out = |until_us, fade_ms| {
             let mut asked = request("skill:light-out", skill, until_us, "warm");
             asked.light.on = false;
@@ -1431,7 +1431,7 @@ mod tests {
         let mut tests = bus
             .publisher_declared(TEST_TOPIC, &Light::declaration(), "selftest")
             .unwrap();
-        let skill = lamp_msgs::Priority::Skill;
+        let skill = pai_msgs::Priority::Skill;
         let with = |source: &str, until_us, kind, period_ms| {
             let mut asked = request(source, skill, until_us, "green");
             asked.pattern = Some(LightPattern {
@@ -1524,7 +1524,7 @@ mod tests {
         let mut glows = bus
             .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
             .unwrap();
-        let told = |outranked: &mut lamp_bus::Subscriber| {
+        let told = |outranked: &mut pai_bus::Subscriber| {
             let mut said = Vec::new();
             while let Some(message) = outranked.recv(Duration::ZERO).unwrap() {
                 let told: LightOutranked = message.parse().unwrap();
@@ -1534,7 +1534,7 @@ mod tests {
         };
         let mut at = 0u64;
         ring.tick(at);
-        let skill = lamp_msgs::Priority::Skill;
+        let skill = pai_msgs::Priority::Skill;
         let tutor = request("skill:tutor", skill, 10_000_000, "white");
         glows.publish_json(1, &tutor).unwrap();
         looked(&mut ring, &mut at);
@@ -1617,7 +1617,7 @@ mod tests {
         let glow = |at: u64| {
             request(
                 "skill:focus",
-                lamp_msgs::Priority::Skill,
+                pai_msgs::Priority::Skill,
                 at + 5_000_000,
                 "purple",
             )
@@ -1731,7 +1731,7 @@ mod tests {
     }
 
     /// The summed channels of a frame.
-    fn brightness(frame: &[lamp_ring::Rgb; lamp_ring::PIXEL_COUNT]) -> u32 {
+    fn brightness(frame: &[pai_ring::Rgb; pai_ring::PIXEL_COUNT]) -> u32 {
         frame
             .iter()
             .map(|pixel| u32::from(pixel.red) + u32::from(pixel.green) + u32::from(pixel.blue))
@@ -1775,7 +1775,7 @@ mod tests {
         face.light(taken(&mut ring, &mut at).unwrap());
         let mut evening = request(
             "skill:bedtime-morning",
-            lamp_msgs::Priority::Skill,
+            pai_msgs::Priority::Skill,
             at + 30_000_000,
             "warm",
         );

@@ -1,15 +1,15 @@
 //! A made skill's write to one of the owner's linked services (#6066, the
 //! owner's lift of rule (b), 10 Nov): "when I arrive, mail my boss that I'm
 //! in". Off unless `LAMP_SKILL_WRITES=on` ([`ENVIRONMENT`]), here and in
-//! `lamp-services` (`lamp_services::skill_writes`).
+//! `lamp-services` (`pai_services::skill_writes`).
 //!
 //! - **The step**: `write = { service = "<code>", action = "<action>",
 //!   ... }`, a skill's only step, with a trigger and no tool, and
 //!   `[permissions] services = { <code> = "write" }`. One of
-//!   `lamp_services::skill_writes::KINDS`: a mail, a calendar event, an
+//!   `pai_services::skill_writes::KINDS`: a mail, a calendar event, an
 //!   issue, a task or a comment; never a public post, a draft or an MCP
 //!   tool call. **Every field is the file's own**, checked as it loads
-//!   (`lamp_services::skill_writes::check`); nothing is filled at run time.
+//!   (`pai_services::skill_writes::check`); nothing is filled at run time.
 //! - **Loads only with the switch on**, and with its permission.
 //! - **Who sends**: this program, on `lamp-services`' tools socket, with the
 //!   skill's name and the step's exact content ([`WriteStep::content`]).
@@ -38,7 +38,7 @@
 //!   Harness never made, though lamp-tasks asked once more (#7092,
 //!   [`Unrun::NotMade`]), is not sent either, and the lamp tells the owner
 //!   once ([`NOT_SENT_LINE`]). Off, the write goes as above, unchanged.
-use lamp_services::skill_writes;
+use pai_services::skill_writes;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
@@ -81,7 +81,7 @@ pub fn agent() -> bool {
 pub const OFF: &str = "write: a skill's writes are off on this lamp (LAMP_SKILL_WRITES is not on)";
 
 /// `write = { … }`, as the folder writes it: `service`, `action` and the
-/// action's own fields (`lamp_services::skill_writes::KINDS`).
+/// action's own fields (`pai_services::skill_writes::KINDS`).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WriteFile {
@@ -178,7 +178,7 @@ impl WriteStep {
     /// The line `lamp-tasks` takes for `skill`'s write, its folder `folder`,
     /// run through the lamp's agent: `{"op": "skill_write", "skill",
     /// "folder", "grants": [<the one>], "write": <the exact content>}`
-    /// (`lamp_tasks::skill_task::WriteHandOver`).
+    /// (`pai_tasks::skill_task::WriteHandOver`).
     pub fn hand_line(&self, skill: &str, folder: &Path) -> String {
         json!({"op": "skill_write", "skill": skill,
                "folder": folder.to_string_lossy(),
@@ -201,7 +201,7 @@ const MOST_FILE_BYTES: u64 = 64 * 1024;
 /// alone, whatever this process's switches: its only `[[do]]` step a
 /// `write` and nothing beside it, its content checked ([`WriteFile::step`]);
 /// none otherwise, or for a file that is a link. lamp-control names a fixed
-/// write's run's one grant from it (`lamp_control::task_yes::KeptYes`),
+/// write's run's one grant from it (`pai_control::task_yes::KeptYes`),
 /// as `lamp-services` holds its send to the owner's kept yes.
 pub fn fixed_write_of(folder: &Path) -> Option<WriteStep> {
     use std::io::Read as _;
@@ -255,7 +255,7 @@ pub enum Unrun {
 }
 
 /// lamp-tasks' code for a fixed write's run Harness never made
-/// (`lamp_tasks::skill_task::NOT_MADE`, #7092).
+/// (`pai_tasks::skill_task::NOT_MADE`, #7092).
 pub const NOT_MADE: &str = "not_made";
 
 /// What the lamp says, exactly, when a fixed write's run was never made
@@ -265,10 +265,10 @@ pub const NOT_SENT_LINE: &str =
 
 /// lamp-tasks' refusals that come before a run's agent begins: off, a line
 /// it doesn't take, no token, another run going, or its agent not started
-/// (`lamp_tasks::skill_task::NOT_STARTED`: Harness signed out or not set
+/// (`pai_tasks::skill_task::NOT_STARTED`: Harness signed out or not set
 /// up, no Hermes target, a launch Harness never sent), or a run granted
 /// `net` that can't be given its way out (`no_net`,
-/// `lamp_tasks::skill_task::NO_NET`, said aloud: [`crate::task::refusal_said`]).
+/// `pai_tasks::skill_task::NO_NET`, said aloud: [`crate::task::refusal_said`]).
 /// `run_failed` is none of them: the run had begun.
 pub const NOT_TAKEN: [&str; 7] = [
     "off",

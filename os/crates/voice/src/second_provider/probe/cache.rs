@@ -104,7 +104,7 @@ pub fn changing(n: u32) -> String {
 /// the time, the memory's, the faces', a mark, setup's walk and the stop of
 /// reports. The actions part's light and volume are its own catalog file on
 /// the lamp, so they are not among them.
-pub fn functions() -> Vec<lamp_gemini::Tool> {
+pub fn functions() -> Vec<pai_gemini::Tool> {
     crate::tools::declared(&settings())
 }
 

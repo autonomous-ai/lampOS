@@ -1,6 +1,6 @@
 use super::*;
-use lamp_bus::Bus;
-use lamp_msgs::Diagnostic;
+use pai_bus::Bus;
+use pai_msgs::Diagnostic;
 use std::{
     cell::Cell,
     fs,
@@ -447,7 +447,7 @@ fn a_newer_schema_is_reported_as_the_cleanup_paused_until_this_builds_is_back() 
         },
     ));
     for paused in &said[..2] {
-        assert_eq!(paused.level, lamp_msgs::Level::Warn);
+        assert_eq!(paused.level, pai_msgs::Level::Warn);
         assert_eq!(
             (paused.name.as_str(), paused.message.as_str()),
             ("records", "a newer schema, cleanup paused")

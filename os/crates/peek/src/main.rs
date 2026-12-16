@@ -3,8 +3,8 @@
 //! socket (`LAMP_PEEK_ADMIN_SOCKET`), never the token. In monitor mode
 //! the turns are kept 7 days in `$STATE_DIRECTORY/turns.jsonl` (#9211);
 //! in any other mode, the switch off too, that file is removed at start.
-use lamp_bus::Bus;
-use lamp_peek::{
+use pai_bus::Bus;
+use pai_peek::{
     DEFAULT_SESSIONS, LISTEN, SESSIONS, SWITCH,
     history::{self, History},
     monitor::{self, Monitor},
@@ -55,7 +55,7 @@ fn main() -> ExitCode {
     // in any other mode before anything else, so words stop with the mode;
     // said on only once its words socket listens ([`run`]).
     if !monitor {
-        drop(words::Mode::say(lamp_bus::Bus::from_environment(), false));
+        drop(words::Mode::say(pai_bus::Bus::from_environment(), false));
         eprintln!("lamp-peek: off ({SWITCH} is not monitor)");
         return ExitCode::SUCCESS;
     }
@@ -65,7 +65,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let ran = run(listen, kept);
-    drop(words::Mode::say(lamp_bus::Bus::from_environment(), false));
+    drop(words::Mode::say(pai_bus::Bus::from_environment(), false));
     match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -96,7 +96,7 @@ fn run(listen: SocketAddr, kept: Option<PathBuf>) -> std::io::Result<()> {
     let writing = match &kept {
         Some(path) => {
             let mut file = History::new(path.clone(), history::MOST_BYTES);
-            let back = file.load(history::now_unix_ms(), lamp_peek::timeline::KEPT);
+            let back = file.load(history::now_unix_ms(), pai_peek::timeline::KEPT);
             let counts = file.counts();
             let (sender, writing) = history::spawn(file)?;
             timeline.keep_history(sender, back, counts);
@@ -118,12 +118,12 @@ fn run(listen: SocketAddr, kept: Option<PathBuf>) -> std::io::Result<()> {
         let listener = words::bind(&own_folder())?;
         let said = words::Mode::say(Ok(bus.clone()), true);
         let seen = Arc::clone(&seen);
-        let lampos = lamp_ipc::caller::uid_named("lampos");
+        let lampos = pai_ipc::caller::uid_named("lampos");
         thread::Builder::new()
             .name("lamp-peek-words".into())
             .spawn(move || {
                 words::serve(&listener, &seen, |caller| {
-                    lamp_ipc::monitor::writer_may(caller, lampos)
+                    pai_ipc::monitor::writer_may(caller, lampos)
                 });
             })?;
         said

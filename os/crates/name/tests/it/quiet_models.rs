@@ -1,11 +1,11 @@
 //! Verify the cached leading silence against installed models.
 //!
 //!     LAMP_NAME_MODELS=/opt/lampOS/name/models LAMP_NAME_SOUND=a.wav:b.raw \
-//!         cargo test -p lamp-name --test it quiet_models:: -- --ignored
+//!         cargo test -p pai-name --test it quiet_models:: -- --ignored
 //!
 //! Each file is 16 kHz, one channel, 16 bits, raw or WAV, given 20 ms at a
 //! time as the voice sends it.
-use lamp_name::{
+use pai_name::{
     hear::Hearer,
     quiet::{LEAD, Quiet},
 };

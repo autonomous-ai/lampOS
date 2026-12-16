@@ -1,8 +1,8 @@
 //! Voice transport adapter for the native weather skill.
 use super::super::{Error, OPENING, public::get_public_json_as};
 use super::Fetch;
-use lamp_weather_skill::Failure;
-pub use lamp_weather_skill::{LEFT_FOR_IT, USER_AGENT, as_open_meteo, code, url};
+use pai_weather_skill::Failure;
+pub use pai_weather_skill::{LEFT_FOR_IT, USER_AGENT, as_open_meteo, code, url};
 use std::sync::Arc;
 
 /// The lamp's offset east of UTC, in seconds, at a time (seconds since

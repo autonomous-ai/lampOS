@@ -264,13 +264,13 @@ fn invalid_order_and_duplicate_ids_do_not_move_the_clock() {
 }
 #[test]
 fn all_arms_initialize_and_nightly_removal_makes_no_model_request() {
-    for arm in lamp_memory_tiers::Arm::ALL {
+    for arm in pai_memory_tiers::Arm::ALL {
         let mut p = ArmProcess::new(&arm.name());
         assert_eq!(
             p.inspect()["data"]["stats"]["arm_description"],
             arm.description()
         );
-        if arm == lamp_memory_tiers::Arm::TiersMinusNightlySleep {
+        if arm == pai_memory_tiers::Arm::TiersMinusNightlySleep {
             p.ingest("record", "A blue notebook.", 1000);
             let result = p.request("sleep", json!({"at_unix_ms":1100,"cadence":"nightly"}));
             assert_eq!(result["data"]["reason"], "not_applicable");
@@ -309,10 +309,10 @@ fn broker_refusal_preserves_records_and_terminates_without_retry() {
     assert_eq!(refusal["error"]["code"], "model");
     assert!(!p.wait_exit().success());
     let store =
-        lamp_memory_tiers::Store::open(p._dir.path().join("tiers.sqlite"), "owner-a").unwrap();
+        pai_memory_tiers::Store::open(p._dir.path().join("tiers.sqlite"), "owner-a").unwrap();
     assert_eq!(
         store
-            .records(lamp_memory_tiers::Access::OWNER_ALONE)
+            .records(pai_memory_tiers::Access::OWNER_ALONE)
             .unwrap()
             .len(),
         1
@@ -494,10 +494,10 @@ fn storage_failure_ends_the_run_before_any_later_answer() {
     ));
     assert!(!p.wait_exit().success());
     let store =
-        lamp_memory_tiers::Store::open(p._dir.path().join("tiers.sqlite"), "owner-a").unwrap();
+        pai_memory_tiers::Store::open(p._dir.path().join("tiers.sqlite"), "owner-a").unwrap();
     assert_eq!(
         store
-            .records(lamp_memory_tiers::Access::OWNER_ALONE)
+            .records(pai_memory_tiers::Access::OWNER_ALONE)
             .unwrap()
             .len(),
         1
@@ -564,9 +564,9 @@ fn failed_probe_cleanup_ends_run_without_overwriting_main_store() {
     assert_eq!(reply["ok"], false);
     assert!(!p.wait_exit().success());
     let main =
-        lamp_memory_tiers::Store::open(p._dir.path().join("tiers.sqlite"), "owner-a").unwrap();
+        pai_memory_tiers::Store::open(p._dir.path().join("tiers.sqlite"), "owner-a").unwrap();
     assert_eq!(
-        main.records(lamp_memory_tiers::Access::OWNER_ALONE)
+        main.records(pai_memory_tiers::Access::OWNER_ALONE)
             .unwrap()
             .len(),
         1
@@ -609,9 +609,9 @@ fn paced_episodes_cut_on_topic_or_matching_owner_departure() {
     assert_eq!(p.request("ingest", json!({"event":event}))["ok"], true);
     p.close();
     let store =
-        lamp_memory_tiers::Store::open(p._dir.path().join("tiers.sqlite"), "owner-a").unwrap();
+        pai_memory_tiers::Store::open(p._dir.path().join("tiers.sqlite"), "owner-a").unwrap();
     let records = store
-        .records(lamp_memory_tiers::Access::OWNER_ALONE)
+        .records(pai_memory_tiers::Access::OWNER_ALONE)
         .unwrap();
     assert_eq!(records.len(), 5);
     assert_eq!(records[0].episode_id, records[1].episode_id);

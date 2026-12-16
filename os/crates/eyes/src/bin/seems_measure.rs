@@ -6,7 +6,7 @@
 //! under the bar (wrong at most 1 in 10). With `--delete`, both files are
 //! removed afterwards. Under 20 reads judged say "too
 //! few", not whether the bar is met. It reads and prints numbers only.
-use lamp_eyes::seems_log::{measure, table};
+use pai_eyes::seems_log::{measure, table};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {

@@ -1,4 +1,4 @@
-use lamp_body::{
+use pai_body::{
     Joint,
     protocol::{MatchedReply, ReadOnlyRequest, ReadWindow, StatusParser},
     readback::DecodeError,

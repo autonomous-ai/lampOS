@@ -132,7 +132,7 @@ Dựng auditor chỉ đọc trên máy Linux ARM64 từ đúng head:
 
 ```sh
 cd os
-cargo build --locked --release -p lamp-msgs --example action_receipts
+cargo build --locked --release -p pai-msgs --example action_receipts
 sha256sum target/release/examples/action_receipts
 ```
 

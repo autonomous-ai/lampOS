@@ -1,5 +1,5 @@
 //! The eyes' own speech detector (`LAMP_EYES_SPEECH_OWN`, #9157) on a WAV
-//! file, offline: `cargo run -q -p lamp-eyes --release --example
+//! file, offline: `cargo run -q -p pai-eyes --release --example
 //! own_speech_wav MODEL WAV [--held FILE] [--probs FILE]`, the model the
 //! pinned Silero VAD (`models/speech/SOURCE.md`) and the file 16-bit mono
 //! 16 kHz PCM. The windows are read as lamp-eyes reads them: the gate
@@ -31,7 +31,7 @@
 //! written; the sound is read from the file only.
 use std::{cell::RefCell, rc::Rc, time::Instant};
 
-use lamp_eyes::own_speech::{Feed, GATE_DBFS, Spans, Vad, WINDOW};
+use pai_eyes::own_speech::{Feed, GATE_DBFS, Spans, Vad, WINDOW};
 
 #[path = "shared/wav.rs"]
 mod wav;

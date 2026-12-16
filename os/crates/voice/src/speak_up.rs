@@ -9,8 +9,8 @@
 //! (#10152: once a file the eyes kept), and from it the voice knows someone is at the lamp, for a reminder
 //! or news that waits for a person, and how familiar Mood says that person
 //! is (#1670), told with a skill's note ([`crate::person::at_the_lamp`]).
-use lamp_bus::{Bus, Message};
-use lamp_msgs::{FamiliarLevel, MOOD_STATE_TTL_US, MoodState};
+use pai_bus::{Bus, Message};
+use pai_msgs::{FamiliarLevel, MOOD_STATE_TTL_US, MoodState};
 
 /// What the model is given with the picture when the lamp takes a look,
 /// and without one when its eyes are shut.
@@ -201,8 +201,8 @@ impl Presence {
             self.familiar = familiar_in(bus.latest(MoodState::TOPIC).ok().flatten(), now_us);
         }
         self.near = self.eyes.as_ref().and_then(|bus| {
-            let said = bus.latest(lamp_msgs::EyesNear::TOPIC).ok().flatten();
-            lamp_msgs::EyesNear::size_in(said.as_ref()).map(|size| size >= NEAR)
+            let said = bus.latest(pai_msgs::EyesNear::TOPIC).ok().flatten();
+            pai_msgs::EyesNear::size_in(said.as_ref()).map(|size| size >= NEAR)
         });
         self.near
     }
@@ -370,7 +370,7 @@ mod tests {
         let latest = || bus.latest(MoodState::TOPIC).unwrap();
         assert_eq!(familiar_in(latest(), 5_000_000), None);
         let state = |familiar| MoodState {
-            stamp: lamp_msgs::ClockStamp {
+            stamp: pai_msgs::ClockStamp {
                 clock_id: "boot".into(),
                 at_us: 5_000_000,
                 sequence: 1,
@@ -381,7 +381,7 @@ mod tests {
             warmth: 0.6,
             asleep: false,
             attention: None,
-            familiarity: lamp_msgs::Familiarity::Unknown,
+            familiarity: pai_msgs::Familiarity::Unknown,
             familiar,
             felt: None,
             breath: None,
@@ -491,13 +491,13 @@ mod tests {
         let (bus, root) = bus("near");
         let mut out = bus
             .publisher_declared(
-                lamp_msgs::EyesNear::TOPIC,
-                &lamp_msgs::EyesNear::declaration(),
+                pai_msgs::EyesNear::TOPIC,
+                &pai_msgs::EyesNear::declaration(),
                 "eyes",
             )
             .unwrap();
         let mut say = |size: f32| {
-            out.publish_json(1, &lamp_msgs::EyesNear { size }).unwrap();
+            out.publish_json(1, &pai_msgs::EyesNear { size }).unwrap();
         };
         let mut arrival = Presence::new(Some(Bus::new(&root).unwrap()));
         assert_eq!(arrival.near_now(S), None, "nothing said: not known");

@@ -5,7 +5,7 @@ use crate::{
     CaptureConfig, CaptureId, FRAME_SILENCE_DEADLINE_US, NegotiatedMode, OperationBudget,
     PixelFormat, PortError, PortFrame, PortIo, SourceId, jpeg::mjpeg_size,
 };
-use lamp_ipc::monotonic_us;
+use pai_ipc::monotonic_us;
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use std::{
     io::{self, Read},
@@ -290,7 +290,7 @@ impl PortIo for RpicamPort {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_turn_owner::{BootId, MonoTime};
+    use pai_turn_owner::{BootId, MonoTime};
     use std::{num::NonZeroU64, path::Path};
 
     fn budget(us: u64) -> OperationBudget {

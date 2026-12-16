@@ -1,6 +1,6 @@
 //! The `lamp-bus` binary, run the way a shell runs it, with the test as the
 //! other end of the bus.
-use lamp_bus::{Bus, Declaration, Kind, Published};
+use pai_bus::{Bus, Declaration, Kind, Published};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,

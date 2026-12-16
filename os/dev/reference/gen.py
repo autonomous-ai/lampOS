@@ -12,7 +12,7 @@ Everything comes from the lamp's own sources, read fresh each run:
   compiling a small Rust program against `lamp-msgs` itself (type, kind,
   version, period, lifespan exactly as the code has them);
 - the fields: the message types' Rust definitions in `crates/msgs` (and
-  `lamp_bus::logging` for `Log`), with their doc comments;
+  `pai_bus::logging` for `Log`), with their doc comments;
 - what each topic means: the tables in `docs/msgs.md`;
 - who publishes and who listens: the tables in `docs/bus.md`;
 - the services: `dev/bridge/src/services.rs` (names, sockets, limits);
@@ -351,7 +351,7 @@ class Rust:
             if path.name.endswith("_tests.rs"):
                 continue
             self._read(path, self._module_of(path))
-        self._read(BUS_LOGGING, "lamp_bus::logging")
+        self._read(BUS_LOGGING, "pai_bus::logging")
         need(self.catalogues, "no *_topics() catalogue found in crates/msgs")
         # The body's own words (its joints' names) are machine words too.
         for path in sorted((LAMPOS / "crates/body/src").rglob("*.rs")):
@@ -387,15 +387,15 @@ class Rust:
 
     def path_of(self, module: str, name: str) -> str | None:
         """How a program outside the crate names `name` of `module`."""
-        if module == "lamp_bus::logging":
-            return f"lamp_msgs::{name}" if name in ("Log", "LogLevel") else None
+        if module == "pai_bus::logging":
+            return f"pai_msgs::{name}" if name in ("Log", "LogLevel") else None
         if module == "":
-            return f"lamp_msgs::{name}"
+            return f"pai_msgs::{name}"
         top = module.split("::")[0]
         if top in self.reexports and (self.reexports[top] is None or name in self.reexports[top]):
-            return f"lamp_msgs::{name}"
+            return f"pai_msgs::{name}"
         if top in self.public_mods and "::" not in module:
-            return f"lamp_msgs::{module}::{name}"
+            return f"pai_msgs::{module}::{name}"
         return None
 
     def _read(self, path: Path, module: str) -> None:
@@ -410,7 +410,7 @@ class Rust:
             or re.fullmatch(r"[A-Za-z0-9_.:+-]{1,64}/[A-Za-z0-9_./:+-]{1,64}", v)
             or re.fullmatch(r"[A-Z0-9_]{2,16}", v)
         )
-        for m in re.finditer(r"pub fn (\w+_topics)\(\)\s*->\s*Vec<\(&'static str,\s*(?:lamp_bus::)?Declaration\)>", text):
+        for m in re.finditer(r"pub fn (\w+_topics)\(\)\s*->\s*Vec<\(&'static str,\s*(?:pai_bus::)?Declaration\)>", text):
             if not mask[m.start()]:
                 continue
             call = self.path_of(module, m.group(1))
@@ -553,7 +553,7 @@ class Rust:
                     topic_doc, _ = doc_before(body_lines, index)
                     if topic_doc:
                         self.topic_docs.setdefault(own.group(2), topic_doc)
-            if re.search(r"pub fn declaration\(\)\s*->\s*(?:lamp_bus::)?Declaration", body):
+            if re.search(r"pub fn declaration\(\)\s*->\s*(?:pai_bus::)?Declaration", body):
                 info.has_declaration = True
             if tm or topic or topics or info.has_declaration:
                 self.types[m.group(1)] = info
@@ -578,7 +578,7 @@ class Rust:
             return self.qualified[f"{module}::{name}"]
         keys = self.by_name.get(name, [])
         for key in keys:
-            if self.path_of(self.qualified[key].module, name) == f"lamp_msgs::{name}" or len(keys) == 1:
+            if self.path_of(self.qualified[key].module, name) == f"pai_msgs::{name}" or len(keys) == 1:
                 return self.qualified[key]
         return self.qualified[keys[0]] if keys else None
 

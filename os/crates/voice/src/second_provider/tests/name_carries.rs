@@ -93,7 +93,7 @@ fn audio_at(request: u64, at_us: u64) -> ProviderInput {
         privacy_generation: 1,
         sequence: 1,
         read_completed_at_us: at_us,
-        samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+        samples: vec![0; pai_audio::CAPTURE_SAMPLES],
     }
 }
 
@@ -739,7 +739,7 @@ async fn asleep_for_the_night_the_lamps_name_alone_is_held_back() {
 /// night, stirs the lamp, and the person, seeing its head lift, asks "What
 /// time is it?" 3.5 s later, past [`NAME_CARRIES_FOR`]. The name's window
 /// stays open for the stir's hold ([`NIGHT_NAME_CARRIES_FOR`],
-/// `lamp_expression::STIR_HOLD_US`), so the line is said by it and asked,
+/// `pai_expression::STIR_HOLD_US`), so the line is said by it and asked,
 /// "Lamp." before it, and its answer wakes the lamp. Begun past 5 s, the
 /// line is judged as its own and held, as before. Another person's line
 /// inside 5 s is judged as its own and held, and the name is still not
@@ -1311,7 +1311,7 @@ async fn looking_at_its_name_a_spoken_stop_ends_a_held_calls_carry() {
 fn a_held_names_window_is_the_stirs_hold() {
     assert_eq!(
         NIGHT_NAME_CARRIES_FOR,
-        Duration::from_micros(lamp_expression::STIR_HOLD_US)
+        Duration::from_micros(pai_expression::STIR_HOLD_US)
     );
 }
 
@@ -1326,16 +1326,16 @@ fn only_expressions_state_says_it_rests_through_sounds() {
             std::process::id(),
             names.len()
         ));
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut out = bus
             .publisher(
-                lamp_msgs::ExpressionState::TOPIC,
-                lamp_bus::Kind::Latest,
+                pai_msgs::ExpressionState::TOPIC,
+                pai_bus::Kind::Latest,
                 source,
             )
             .unwrap();
-        let state = lamp_msgs::ExpressionState {
-            stamp: lamp_msgs::ClockStamp {
+        let state = pai_msgs::ExpressionState {
+            stamp: pai_msgs::ClockStamp {
                 clock_id: "boot".into(),
                 at_us,
                 sequence: 1,
@@ -1352,13 +1352,13 @@ fn only_expressions_state_says_it_rests_through_sounds() {
         };
         out.publish_json(at_us, &state).unwrap();
         let message = bus
-            .latest(lamp_msgs::ExpressionState::TOPIC)
+            .latest(pai_msgs::ExpressionState::TOPIC)
             .unwrap()
             .unwrap();
         let _ = std::fs::remove_dir_all(root);
         crate::second_provider::rests_through_sounds(&message)
     };
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let resting = ["asleep", crate::second_provider::RESTING_THROUGH_SOUNDS];
     assert!(read("expression", &resting, now));
     assert!(!read("expression", &["asleep"], now));
@@ -1815,7 +1815,7 @@ async fn a_lines_soft_lead_reaches_the_rule_only_from_its_own_first_sound() {
 /// its rule, and the line is asked with its whole words, never as a call.
 #[tokio::test(start_paused = true)]
 async fn the_line_after_a_bare_call_hears_the_calls_sound_first() {
-    let frame = lamp_audio::CAPTURE_SAMPLES;
+    let frame = pai_audio::CAPTURE_SAMPLES;
     let played = script(&["Lamp", "Lamp, go to sleep."]);
     let judged = Judged::default();
     let (mut engine, now) = lamp(&played, true, &judged);

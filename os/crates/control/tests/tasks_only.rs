@@ -63,7 +63,7 @@ fn serve(dir: &Path, port: u16, door: bool) -> Child {
         for p in [&folder, folder.parent().unwrap()] {
             std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        std::fs::write(&flag, lamp_msgs::kit::ON).unwrap();
+        std::fs::write(&flag, pai_msgs::kit::ON).unwrap();
         std::fs::set_permissions(&flag, std::fs::Permissions::from_mode(0o644)).unwrap();
     } else {
         let _ = std::fs::remove_file(&flag);

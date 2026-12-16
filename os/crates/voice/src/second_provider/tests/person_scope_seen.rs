@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 fn known_file(what: &str, eyes: &SpeakingFaces) -> std::path::PathBuf {
     eyes.look(
         Instant::now(),
-        Some(((BOOT, 0), &lamp_msgs::Faces { faces: vec![] })),
+        Some(((BOOT, 0), &pai_msgs::Faces { faces: vec![] })),
     );
     // No tolerance at the boot's first frame (Fourth's P2 on #3038).
     std::thread::sleep(Duration::from_millis(5));
@@ -116,7 +116,7 @@ thread_local! {
     static CARRIED_UNHEARD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The murmured line's mouths the next [`lines_known`] on this thread
     /// reads in place of [`S4_OPENING_MOUTHS`], once.
-    static MURMUR_MOUTHS: std::cell::Cell<Option<&'static [lamp_msgs::SpeakingState]>> =
+    static MURMUR_MOUTHS: std::cell::Cell<Option<&'static [pai_msgs::SpeakingState]>> =
         const { std::cell::Cell::new(None) };
     /// For the next [`lines_known`] on this thread, once: line 1's answer
     /// stops before this sentence is played, and line 2 begins then, so
@@ -184,7 +184,7 @@ static KEEP_MARK_TESTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new((
 /// `LAMP_SECOND_SPEAKING_FACE` on, then the engine's scoping by sight set
 /// as `seen` (the worker always scopes by sight; the rig drives both), whose
 /// eyes' reader fails to start: a relative bus root, which
-/// `lamp_bus::Bus::new` refuses (reviewer-two's P2, Second's P3 on #3437).
+/// `pai_bus::Bus::new` refuses (reviewer-two's P2, Second's P3 on #3437).
 fn failed_reader(engine: Engine, known: &std::path::Path, seen: bool) -> Engine {
     assert!(engine.scopes_context());
     let (engine, eyes, reader) = super::super::worker::see_who_speaks(
@@ -239,7 +239,7 @@ const FIRST_LOOK_WAIT: Duration = Duration::from_secs(10);
 fn feed_faces(
     eyes: Arc<SpeakingFaces>,
     in_view: Vec<(&'static str, bool)>,
-    mouths: &'static [lamp_msgs::SpeakingState],
+    mouths: &'static [pai_msgs::SpeakingState],
     corners: Option<&'static str>,
     boot: &'static str,
     done: Arc<AtomicBool>,
@@ -251,10 +251,10 @@ fn feed_faces(
         let mut frame = 0u64;
         while !done.load(Ordering::Acquire) {
             let mouth = (!mouths.is_empty()).then(|| mouths[frame as usize % mouths.len()]);
-            let faces = lamp_msgs::Faces {
+            let faces = pai_msgs::Faces {
                 faces: in_view
                     .iter()
-                    .map(|&(id, speaks)| lamp_msgs::Face {
+                    .map(|&(id, speaks)| pai_msgs::Face {
                         pitch: None,
                         looking: None,
                         id: id.to_owned(),
@@ -265,17 +265,17 @@ fn feed_faces(
                         confidence: 1.0,
                         yaw: None,
                         facing: None,
-                        speaking: Some(lamp_msgs::Speaking {
+                        speaking: Some(pai_msgs::Speaking {
                             state: mouth.unwrap_or(if speaks {
-                                lamp_msgs::SpeakingState::Yes
+                                pai_msgs::SpeakingState::Yes
                             } else {
-                                lamp_msgs::SpeakingState::No
+                                pai_msgs::SpeakingState::No
                             }),
                             score: 0.9,
                             from: Some(if corners == Some(id) {
-                                lamp_msgs::SpeakingFrom::Corners
+                                pai_msgs::SpeakingFrom::Corners
                             } else {
-                                lamp_msgs::SpeakingFrom::Mesh
+                                pai_msgs::SpeakingFrom::Mesh
                             }),
                         }),
                         follows: None,
@@ -300,11 +300,11 @@ fn feed_faces(
 /// then named for the reply by `named_alone`
 /// ([`SpeakingFaces::alone_in_view`]; lamp-06c1, 5 Nov, S4's opening line:
 /// read speaking in 1 of 9 looks).
-const S4_OPENING_MOUTHS: &[lamp_msgs::SpeakingState] = &[
-    lamp_msgs::SpeakingState::Yes,
-    lamp_msgs::SpeakingState::Unknown,
-    lamp_msgs::SpeakingState::Unknown,
-    lamp_msgs::SpeakingState::Unknown,
+const S4_OPENING_MOUTHS: &[pai_msgs::SpeakingState] = &[
+    pai_msgs::SpeakingState::Yes,
+    pai_msgs::SpeakingState::Unknown,
+    pai_msgs::SpeakingState::Unknown,
+    pai_msgs::SpeakingState::Unknown,
 ];
 
 /// What one line admitted as the owner A's came to: the scope each memory
@@ -586,7 +586,7 @@ async fn lines_named(
     past_silent: Option<(bool, crate::second_provider::AnotherVoice)>,
     voice: Voice,
     name_one_face: bool,
-    mouths: &'static [lamp_msgs::SpeakingState],
+    mouths: &'static [pai_msgs::SpeakingState],
 ) -> Outcome {
     lines_known(
         what,
@@ -624,7 +624,7 @@ async fn lines_known(
     saves: bool,
     past_silent: Option<(bool, crate::second_provider::AnotherVoice)>,
     voice: Voice,
-    (name_one_face, mouths): (bool, &'static [lamp_msgs::SpeakingState]),
+    (name_one_face, mouths): (bool, &'static [pai_msgs::SpeakingState]),
     known_at: fn(u64, &std::path::Path),
     (thread, murmur, real): (bool, Option<u64>, Option<&Real>),
 ) -> Outcome {
@@ -699,7 +699,7 @@ async fn lines_known(
         });
             let told = match &route {
                 Some(route) if crate::remember::is_tool(&name) => {
-                    let call = lamp_gemini::ToolCall {
+                    let call = pai_gemini::ToolCall {
                         id: String::new(),
                         name,
                         args,
@@ -732,7 +732,7 @@ async fn lines_known(
     let seen_told = told_leases.clone();
     let told_thread = TOLD_THREAD.with(|on| on.replace(false));
     let engine = engine.with_memory_scope(
-        lamp_turn_owner::BootId::new([41; 16]).unwrap(),
+        pai_turn_owner::BootId::new([41; 16]).unwrap(),
         cache.clone(),
         runner,
         Some(Arc::new(move |lease: &ScopeLease| {
@@ -1363,7 +1363,7 @@ async fn a_late_looks_keeper_needs_the_owners_own_face_seen_speaking() {
             })
         });
         let engine = engine.with_memory_scope(
-            lamp_turn_owner::BootId::new([42; 16]).unwrap(),
+            pai_turn_owner::BootId::new([42; 16]).unwrap(),
             cache.clone(),
             runner,
             Some(Arc::new(|lease: &ScopeLease| {
@@ -2312,9 +2312,9 @@ async fn her_seen_yes_to_a_carried_keep_writes_the_car_in_her_scope() {
 /// her scope on her seen yes.
 #[tokio::test]
 async fn stock_s4_carried_keep_on_the_product_switches_writes_the_car_on_her_yes() {
-    use lamp_msgs::SpeakingState::{No, Unknown, Yes};
+    use pai_msgs::SpeakingState::{No, Unknown, Yes};
     // Request 291's looks: speaking 1, still 7, unread 1.
-    const OPENING_291: &[lamp_msgs::SpeakingState] = &[Yes, No, No, No, No, No, No, No, Unknown];
+    const OPENING_291: &[pai_msgs::SpeakingState] = &[Yes, No, No, No, No, No, No, No, Unknown];
     let a = crate::remember::person_id("A");
     fn hidden_then_back(request: u64, known: &std::path::Path) {
         match request {
@@ -2415,8 +2415,8 @@ async fn stock_s4_carried_keep_on_the_product_switches_writes_the_car_on_her_yes
 /// her, and never told her context.
 #[tokio::test]
 async fn a_lone_face_never_read_speaking_opens_no_carried_keep() {
-    use lamp_msgs::SpeakingState::{No, Unknown};
-    const NEVER_SPEAKING: &[lamp_msgs::SpeakingState] = &[No, No, No, Unknown];
+    use pai_msgs::SpeakingState::{No, Unknown};
+    const NEVER_SPEAKING: &[pai_msgs::SpeakingState] = &[No, No, No, Unknown];
     let a = crate::remember::person_id("A");
     fn left(request: u64, known: &std::path::Path) {
         if request == 2 {
@@ -2475,8 +2475,8 @@ async fn a_lone_face_never_read_speaking_opens_no_carried_keep() {
 /// (fails closed) and with another voice heard before line 1.
 #[tokio::test]
 async fn a_guests_line_beside_her_named_lone_face_opens_no_conversation_of_hers() {
-    use lamp_msgs::SpeakingState::No;
-    const STILL: &[lamp_msgs::SpeakingState] = &[No];
+    use pai_msgs::SpeakingState::No;
+    const STILL: &[pai_msgs::SpeakingState] = &[No];
     let a = crate::remember::person_id("A");
     fn left(request: u64, known: &std::path::Path) {
         if request == 2 {
@@ -2490,7 +2490,7 @@ async fn a_guests_line_beside_her_named_lone_face_opens_no_conversation_of_hers(
     // (what, the one-face count on, line 1's mouths, `named_alone` murmur on
     // line 1, voice, past_silent)
     type PastSilent = Option<(bool, crate::second_provider::AnotherVoice)>;
-    type Mouths = &'static [lamp_msgs::SpeakingState];
+    type Mouths = &'static [pai_msgs::SpeakingState];
     type Case = (&'static str, bool, Mouths, Option<u64>, Voice, PastSilent);
     let cases: Vec<Case> = vec![
         (
@@ -2616,8 +2616,8 @@ async fn the_carry_window_counts_from_the_lines_start_not_its_end() {
         let now = Instant::now();
         let span = Duration::from_secs_f32(gone_before_start + line_for + 0.5);
         let t0 = now - span;
-        let face = |id: &str| lamp_msgs::Faces {
-            faces: vec![lamp_msgs::Face {
+        let face = |id: &str| pai_msgs::Faces {
+            faces: vec![pai_msgs::Face {
                 pitch: None,
                 looking: None,
                 id: id.to_owned(),
@@ -2628,15 +2628,15 @@ async fn the_carry_window_counts_from_the_lines_start_not_its_end() {
                 confidence: 1.0,
                 yaw: None,
                 facing: None,
-                speaking: Some(lamp_msgs::Speaking {
-                    state: lamp_msgs::SpeakingState::No,
+                speaking: Some(pai_msgs::Speaking {
+                    state: pai_msgs::SpeakingState::No,
                     score: 0.9,
                     from: None,
                 }),
                 follows: None,
             }],
         };
-        let empty = lamp_msgs::Faces { faces: vec![] };
+        let empty = pai_msgs::Faces { faces: vec![] };
         eyes.look(t0 - Duration::from_millis(200), Some(((BOOT, 0), &empty)));
         eyes.look(t0, Some(((BOOT, 1), &face("f1"))));
         std::thread::sleep(Duration::from_millis(5));
@@ -2937,7 +2937,7 @@ fn a_carried_line_is_kept_out_of_the_journal_whether_or_not_it_saves() {
     for (request, saves) in [(4_339_101_u64, true), (4_339_102, false)] {
         let scope = RequestScope::new(
             RequestKey {
-                worker: lamp_turn_owner::BootId::new([43; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([43; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -3213,7 +3213,7 @@ async fn whats_my_name(
 async fn whats_my_name_read(
     what: &str,
     in_view: Vec<(&'static str, bool)>,
-    mouths: &'static [lamp_msgs::SpeakingState],
+    mouths: &'static [pai_msgs::SpeakingState],
     voice: Voice,
     name_one_face: bool,
 ) -> Outcome {
@@ -3246,8 +3246,8 @@ async fn whats_my_name_read(
 /// or not the mouth rule held; the line stays the room's.
 #[tokio::test]
 async fn a_lone_known_face_the_mouth_rule_named_is_named_by_the_one_face_count_too() {
-    use lamp_msgs::SpeakingState::{No, Unknown, Yes};
-    const MOUTHS: &[lamp_msgs::SpeakingState] = &[
+    use pai_msgs::SpeakingState::{No, Unknown, Yes};
+    const MOUTHS: &[pai_msgs::SpeakingState] = &[
         Yes, Yes, No, No, No, No, Unknown, Unknown, Unknown, Unknown, Unknown, Unknown,
     ];
     let a = crate::remember::person_id("A");
@@ -4259,7 +4259,7 @@ async fn a_forget_the_route_refuses_after_the_late_look_drops_the_talk() {
         move |request, heard, name: String, args: Value, lease: ScopeLease| {
             // The late look takes the room's line by the one-face rule.
             assert!(lease.keep_for_one_face_recorded(&person), "a room's line");
-            let call = lamp_gemini::ToolCall {
+            let call = pai_gemini::ToolCall {
                 id: String::new(),
                 name,
                 args,
@@ -4279,7 +4279,7 @@ async fn a_forget_the_route_refuses_after_the_late_look_drops_the_talk() {
     let (engine, _, _) = scripted(script);
     let mut engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([44; 16]).unwrap(),
+            pai_turn_owner::BootId::new([44; 16]).unwrap(),
             Arc::new(FaceCache::default()),
             runner,
             Some(Arc::new(|lease: &ScopeLease| {
@@ -5862,7 +5862,7 @@ async fn services_sight(on: bool, request: u64) -> Option<crate::speaking_faces:
     let runner: ScopedToolRunner = Arc::new(|_, _, _, _, _| Box::pin(async { json!({"ok":true}) }));
     let mut engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([43; 16]).unwrap(),
+            pai_turn_owner::BootId::new([43; 16]).unwrap(),
             cache.clone(),
             runner,
             Some(Arc::new(|_: &ScopeLease| Told::from("SYSTEM".to_owned()))),
@@ -6673,7 +6673,7 @@ fn a_carried_line_read_as_theirs_is_journalled_but_never_in_a_talk_note() {
     let request = 9_110_901_u64;
     let scope = RequestScope::new(
         RequestKey {
-            worker: lamp_turn_owner::BootId::new([44; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([44; 16]).unwrap(),
             session: 1,
             request,
         },
@@ -8499,7 +8499,7 @@ fn a_sticky_or_gap_line_is_unchanged_with_the_switch() {
 fn the_held_run_alone_passes_one_face_refused() {
     crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
     let key = crate::memory_scope::RequestKey {
-        worker: lamp_turn_owner::BootId::new([0x85; 16]).unwrap(),
+        worker: pai_turn_owner::BootId::new([0x85; 16]).unwrap(),
         session: 1,
         request: 8_570_001,
     };
@@ -10396,11 +10396,11 @@ async fn q2_with_the_switch_off_a_keep_with_two_silent_faces_is_not_theirs() {
 
 /// A real Days store behind the memory socket, shared with the test so it
 /// can read what was kept once the lines are said.
-struct SharedDays(Arc<Mutex<lamp_memory::days::Days>>);
+struct SharedDays(Arc<Mutex<pai_memory::days::Days>>);
 
-impl lamp_memory::server::Memory for SharedDays {
-    fn answer(&mut self, line: &[u8], now: u64) -> lamp_memory::protocol::Answer {
-        lamp_memory::days_protocol::answer(&mut self.0.lock().unwrap(), line, now)
+impl pai_memory::server::Memory for SharedDays {
+    fn answer(&mut self, line: &[u8], now: u64) -> pai_memory::protocol::Answer {
+        pai_memory::days_protocol::answer(&mut self.0.lock().unwrap(), line, now)
     }
 }
 
@@ -10431,22 +10431,22 @@ async fn a_held_correction_run_on_a_later_yes_replaces_the_old_fact_in_the_store
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_millis() as u64;
-    let mut days = lamp_memory::days::Days::open(
-        lamp_memory::Options {
+    let mut days = pai_memory::days::Days::open(
+        pai_memory::Options {
             dir: dir.clone(),
             keep_days: 30,
-            local: lamp_memory::store::LocalTime::zone("America/New_York").unwrap(),
+            local: pai_memory::store::LocalTime::zone("America/New_York").unwrap(),
         },
         now - 60_000,
     )
     .unwrap();
-    let person = lamp_memory::Person::new(&crate::remember::person_id("A")).unwrap();
+    let person = pai_memory::Person::new(&crate::remember::person_id("A")).unwrap();
     let old = days
         .remember(&person, now - 60_000, "Umbrella is turquoise.")
         .unwrap();
     let days = Arc::new(Mutex::new(days));
     let _ = std::fs::remove_file(&socket);
-    let server = lamp_memory::Server::bind(&socket).unwrap();
+    let server = pai_memory::Server::bind(&socket).unwrap();
     let stopper = server.stopper();
     let serving = {
         let days = days.clone();
@@ -10902,7 +10902,7 @@ async fn owner_away_line(
     });
     let engine = engine
         .with_memory_scope(
-            lamp_turn_owner::BootId::new([43; 16]).unwrap(),
+            pai_turn_owner::BootId::new([43; 16]).unwrap(),
             cache.clone(),
             runner,
             Some(Arc::new(|lease: &ScopeLease| {

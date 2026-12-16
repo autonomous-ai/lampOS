@@ -1,7 +1,7 @@
 //! Bounded routine ownership, independent of transport and wall time.
 use crate::Error;
 use crate::alive::{Context, Life};
-use lamp_msgs::{
+use pai_msgs::{
     EXPRESSION_REST_FRESH_US, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
     ExpressionRestRequest as Request,
 };
@@ -417,7 +417,7 @@ fn takes_over(gate: &Gate, request: &Request, active: Option<&Active>) -> bool {
 mod tests {
     use super::*;
     use crate::{Catalogue, alive::Scheduling};
-    use lamp_msgs::{ClockStamp, Voice};
+    use pai_msgs::{ClockStamp, Voice};
 
     #[test]
     fn a_rest_transport_gap_spends_the_active_episode_before_a_renewal() {

@@ -3,7 +3,7 @@
 //! be checked on a Mac before a lamp run and the lamp's numbers read
 //! against it. Run only when named:
 //!
-//!   cargo run --release -p lamp-ears --example score_wav -- MODEL.onnx FILE.wav...
+//!   cargo run --release -p pai-ears --example score_wav -- MODEL.onnx FILE.wav...
 //!
 //! MODEL is the pinned `yamnet.onnx` with `yamnet.data` beside it
 //! (`classes.rs`; neither is in the repository). Each FILE is 16 kHz mono
@@ -13,7 +13,7 @@
 //! longest stretch music holds (Music sway asks for 20 s, with 5 s gaps).
 //! The scores are the model's on the file's own sound, with no lamp, no
 //! room and no microphone between.
-use lamp_ears::classes::{Frontend, Model, PATCH_HOP, bounds};
+use pai_ears::classes::{Frontend, Model, PATCH_HOP, bounds};
 use std::path::Path;
 
 /// `skills/music-sway/skill.toml`'s `above`, `for` and `gap`.

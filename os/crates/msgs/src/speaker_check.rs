@@ -3,7 +3,7 @@
 //! made of the lamp's own last speaking turn (`selftest/speaker`); nothing
 //! is played. See `docs/speaker-check.md`.
 use crate::{Invalid, invalid};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

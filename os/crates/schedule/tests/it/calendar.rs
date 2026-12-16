@@ -1,4 +1,4 @@
-use lamp_schedule::time::{
+use pai_schedule::time::{
     ClockSample, Deadline, Fold, MAX_AFTER_SECONDS, MAX_UNIX_MS, MIN_UNIX_MS, Repeat, TimeError,
     Weekday, When, advance, remaining_ms, resolve, validate_zone,
 };

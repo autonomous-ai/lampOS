@@ -198,7 +198,7 @@ Kind: off unless set (`timesync`, the default, reads as before).
 kernel says it is set, so a lamp can drop `--trust-clock` (it trusts a clock
 never set): calendar reminders and new requests then wait
 (`waiting_for_clock`, "trusted wall clock required") until chrony sets the
-clock. One reader for both, `lamp_ipc::clock_synced`. Kind: off unless set.
+clock. One reader for both, `pai_ipc::clock_synced`. Kind: off unless set.
 The product's schedule unit has `--kernel-clock` in place of `--trust-clock`;
 lamp-4ace's and lamp-52e6's units still have `--trust-clock`.
 

@@ -1,4 +1,4 @@
-use lamp_body::{
+use pai_body::{
     Joint,
     calibration::{CalibrationRecord, UnitCalibration, UnitId},
     control::{BusPort, Clock, MotorControl, QualifiedEnvelope, Timing},
@@ -10,7 +10,7 @@ use lamp_body::{
     trajectory::{JointEnvelope, RawProfile},
     units::NormalizedPosition,
 };
-use lamp_turn_owner::{
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, OutputKind,
     Permission,
 };

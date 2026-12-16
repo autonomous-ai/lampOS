@@ -6,11 +6,11 @@ use super::{
 };
 #[cfg(test)]
 use crate::scenario_clock::monotonic_us;
-use lamp_bus::{Bus, Kind, Message};
+use pai_bus::{Bus, Kind, Message};
 #[cfg(not(test))]
-use lamp_ipc::monotonic_us;
-use lamp_msgs::ScheduleDue;
-use lamp_schedule::{
+use pai_ipc::monotonic_us;
+use pai_msgs::ScheduleDue;
+use pai_schedule::{
     client,
     delivery::{
         AbsentEvidence, AckEvidence, Correlation, DeliveryKey, DeliveryLedger, Evidence,
@@ -152,7 +152,7 @@ impl Freshness {
 /// Said late enough to join others and wait for a pause in the talk, as
 /// [`Offer::late_line`] says it.
 fn late_line(late: bool, late_by_ms: Option<u64>) -> bool {
-    late_by_ms.is_none_or(|ms| late && ms >= lamp_schedule::engine::SAID_LATE_MS)
+    late_by_ms.is_none_or(|ms| late && ms >= pai_schedule::engine::SAID_LATE_MS)
 }
 
 /// A due item given up with nothing proven a second time: it may have been
@@ -1347,7 +1347,7 @@ pub(super) fn run(ledger_dir: &Path, socket: &Path, root: &Path) -> io::Result<(
     client::validate_socket(socket).map_err(invalid)?;
     let mut transport = WorkerTransport::from_stdin()?;
     let session = crate::process::boot_text(crate::process::new_boot()?);
-    let clock = lamp_controls::runtime::clock_id(None)?;
+    let clock = pai_controls::runtime::clock_id(None)?;
     let mut ledger = DeliveryLedger::open(Store::open(ledger_dir)?, &session).map_err(invalid)?;
     ledger.refence_at_start();
     // One left by an earlier consumer is never this one's judgement.
@@ -1371,10 +1371,10 @@ pub(super) fn run(ledger_dir: &Path, socket: &Path, root: &Path) -> io::Result<(
             let Some(command) = transport.receive::<ToWorker>()? else {
                 break;
             };
-            consumer.command(command, lamp_ipc::monotonic_us())?;
+            consumer.command(command, pai_ipc::monotonic_us())?;
         }
         if Instant::now() >= next {
-            let now = lamp_ipc::monotonic_us();
+            let now = pai_ipc::monotonic_us();
             let due = match freshness.read(&bus, &clock, now) {
                 Ok(due) => {
                     consumer.journal.due(None);

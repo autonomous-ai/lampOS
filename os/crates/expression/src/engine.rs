@@ -1,7 +1,7 @@
 use crate::alive::{self, Life};
 use crate::catalogue::{add, blend, clamp, ease};
 use crate::{Catalogue, Error, LEASE_US, Trigger};
-use lamp_msgs::{
+use pai_msgs::{
     BodyOffsets, ClockStamp, ControlGesture, ExpressionBody, ExpressionFace, ExpressionGaze,
     ExpressionLease, ExpressionLight, ExpressionState, Faces, JointState, Light, NameHeard,
     PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, Speech, SuddenSound, TouchEvent,
@@ -368,7 +368,7 @@ pub struct Engine {
     routine: Option<rest::Rest>,
     routine_paused: bool,
     privacy_muted: bool,
-    /// The character's energy level (`lamp_body::energy`, #6893), 0 or 1
+    /// The character's energy level (`pai_body::energy`, #6893), 0 or 1
     /// for today: a pause clip's cooldown is the catalogue's.
     energy: u8,
     /// The skill that claims the night's sleep (#940), while its claim is
@@ -526,11 +526,7 @@ impl Engine {
     /// lamp-skills that is down or older than night-sleep, so the built-in
     /// schedule runs as it did before skills held the night. The release
     /// after removes it.
-    pub fn set_sleep_claim(
-        &mut self,
-        now_us: u64,
-        claim: Option<&lamp_msgs::ExpressionSleepClaim>,
-    ) {
+    pub fn set_sleep_claim(&mut self, now_us: u64, claim: Option<&pai_msgs::ExpressionSleepClaim>) {
         if self.routine.is_none() {
             return;
         }
@@ -625,7 +621,7 @@ impl Engine {
     pub fn ingest_rest(
         &mut self,
         now_us: u64,
-        request: lamp_msgs::ExpressionRestRequest,
+        request: pai_msgs::ExpressionRestRequest,
     ) -> Result<(), Error> {
         self.ingest_rest_with_gap(now_us, request, false)
     }
@@ -633,7 +629,7 @@ impl Engine {
     pub(crate) fn ingest_rest_with_gap(
         &mut self,
         now_us: u64,
-        request: lamp_msgs::ExpressionRestRequest,
+        request: pai_msgs::ExpressionRestRequest,
         lost_input: bool,
     ) -> Result<(), Error> {
         self.advance(now_us)?;
@@ -655,12 +651,12 @@ impl Engine {
 
     /// A fresh planning receipt, never proof of applied motion. The existing
     /// body owner still enforces its folded/paused and local motor guards.
-    pub fn rest_state(&mut self, now_us: u64) -> Option<lamp_msgs::ExpressionRestState> {
+    pub fn rest_state(&mut self, now_us: u64) -> Option<pai_msgs::ExpressionRestState> {
         let _ = self.advance(now_us);
         self.sync_routine(now_us);
         self.routine
             .as_ref()
-            .map(|routine| lamp_msgs::ExpressionRestState {
+            .map(|routine| pai_msgs::ExpressionRestState {
                 stamp: ClockStamp {
                     clock_id: self.clock_id.clone(),
                     at_us: now_us,
@@ -672,7 +668,7 @@ impl Engine {
                 phase: routine.phase,
                 reason: routine
                     .reason
-                    .filter(|_| routine.phase == lamp_msgs::ExpressionRestPhase::Refused)
+                    .filter(|_| routine.phase == pai_msgs::ExpressionRestPhase::Refused)
                     .map(str::to_owned),
             })
     }
@@ -885,7 +881,7 @@ impl Engine {
     }
 
     /// How lively the idle layer's moves are from the lamp's inner state, from
-    /// -0.5 to 0.5 ([`lamp_msgs::mood_liveliness`]), added to the catalogue's
+    /// -0.5 to 0.5 ([`pai_msgs::mood_liveliness`]), added to the catalogue's
     /// energy; `None`, the catalogue's alone (#1670).
     pub fn set_mood_liveliness(&mut self, liveliness: Option<f32>) {
         if let Some(life) = &mut self.life {
@@ -895,7 +891,7 @@ impl Engine {
 
     /// The character's energy level (`character/energy`, read under
     /// the energy level, #6893): above 1 a pause nod may come sooner
-    /// after the last (`lamp_body::energy::pause_cooldown_us`, never under
+    /// after the last (`pai_body::energy::pause_cooldown_us`, never under
     /// 3 s); 1, the catalogue's own.
     pub fn set_energy(&mut self, level: u8) {
         self.energy = level;
@@ -1716,7 +1712,7 @@ impl Engine {
                             if now_us <= start.saturating_add(clip.stroke_us)
                                 && runtime.last_started.is_none_or(|last| {
                                     now_us.saturating_sub(last)
-                                        >= lamp_body::energy::pause_cooldown_us(
+                                        >= pai_body::energy::pause_cooldown_us(
                                             clip.cooldown_us,
                                             self.energy,
                                         )
@@ -1913,7 +1909,7 @@ impl Engine {
             .iter()
             .filter(|face| face.confidence >= self.catalogue.gaze.minimum_confidence)
             .max_by(|a, b| {
-                let area = |f: &lamp_msgs::Face| (f.xmax - f.xmin) * (f.ymax - f.ymin);
+                let area = |f: &pai_msgs::Face| (f.xmax - f.xmin) * (f.ymax - f.ymin);
                 area(a).total_cmp(&area(b)).then_with(|| b.id.cmp(&a.id))
             })?;
         Some(ExpressionGaze {

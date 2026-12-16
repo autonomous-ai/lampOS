@@ -584,9 +584,9 @@ jobs:
         # planner tool from a separate target directory; the workspace gate
         # above still builds every example from both packages.
         run: |
-          cargo build --locked --release -p lamp-schedule --example schedule_check \
+          cargo build --locked --release -p pai-schedule --example schedule_check \
             --target-dir target/lampos-artifact-examples --message-format=json-render-diagnostics > arm64-schedule-example.jsonl
-          cargo build --locked --release -p lamp-expression --example replay_cost \
+          cargo build --locked --release -p pai-expression --example replay_cost \
             --target-dir target/lampos-artifact-examples --message-format=json-render-diagnostics > arm64-expression-example.jsonl
       - name: publication CLI rehearsal (local test key and simulated GitHub only)
         run: python3 -I .github/scripts/lampos-publish-cli-test.py --updater os/target/release/lamp-update
@@ -594,8 +594,8 @@ jobs:
         working-directory: os
         run: |
           cargo test --locked --release --workspace --doc -- --test-threads=1
-          cargo test --locked --release -p lamp-ipc --test relay_signals
-          cargo test --locked --release -p lamp-turn-end-wire --test process
+          cargo test --locked --release -p pai-ipc --test relay_signals
+          cargo test --locked --release -p pai-turn-end-wire --test process
       - name: export only current Cargo targets and their SHA-256
         run: >-
           python3 -B -I .github/scripts/lampos-publish-artifact.py --workspace os
@@ -717,7 +717,7 @@ jobs:
           PICKED_MEMBERS: ${{ needs.arm64.outputs.picked_members }}
         run: |
           echo "cores: $(nproc)"
-          filter='not (binary_id(lamp-ipc::relay_signals) | binary_id(lamp-turn-end-wire::process))'
+          filter='not (binary_id(pai-ipc::relay_signals) | binary_id(pai-turn-end-wire::process))'
           # Missing or inconsistent transport selects all; no empty selection.
           picked=$(python3 -B -I ../.github/scripts/lampos-pr-crates.py --filter) || picked='all()'
           filter="$filter & ($picked)"
@@ -855,7 +855,7 @@ jobs:
         # The two own-harness tests cannot be listed; the ARM64 job leaves them out the same way.
         run: >-
           cargo nextest list --locked --release --workspace --profile pr
-          -E 'not (binary_id(lamp-ipc::relay_signals) | binary_id(lamp-turn-end-wire::process))' > /dev/null
+          -E 'not (binary_id(pai-ipc::relay_signals) | binary_id(pai-turn-end-wire::process))' > /dev/null
       - name: save the cache
         if: steps.lv.outputs.key == '' && steps.cache.outputs.cache-hit != 'true'
         timeout-minutes: 10
@@ -1059,7 +1059,7 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: build lamp-update from this commit
         working-directory: os
-        run: cargo build --locked --release -p lamp-update --bin lamp-update
+        run: cargo build --locked --release -p pai-update --bin lamp-update
       # Logs of this repository are public: the three values stay out of them.
       - name: keep the mirror's values out of the logs
         env:

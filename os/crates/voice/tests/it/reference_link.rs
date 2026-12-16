@@ -1,4 +1,4 @@
-use lamp_voice::{
+use pai_voice::{
     process::{SessionDirectory, new_boot},
     transport::ReferenceChannels,
     wire::{PreparedPrime, PrimeDisposition, ReferenceControl},
@@ -39,7 +39,7 @@ fn direct_control_remains_usable_when_actual_render_socket_is_full() {
         .control
         .send(ReferenceControl::Stopped {
             playback_epoch: 2,
-            observed_at_us: lamp_ipc::monotonic_us(),
+            observed_at_us: pai_ipc::monotonic_us(),
         })
         .unwrap();
     assert!(matches!(
@@ -89,7 +89,7 @@ fn trusted_reference_peer_boot_cannot_be_learned_from_incoming_messages() {
         .control
         .send(ReferenceControl::Stopped {
             playback_epoch: 1,
-            observed_at_us: lamp_ipc::monotonic_us(),
+            observed_at_us: pai_ipc::monotonic_us(),
         })
         .unwrap();
     assert_eq!(
@@ -156,10 +156,10 @@ fn terminal_notice_reaches_capture_when_speaker_closes_first() {
         ReferenceChannels::bind(&dir.path, "speaker", speaker_boot, capture_boot).unwrap();
     assert!(capture.connect_step().unwrap());
     assert!(speaker.connect_step().unwrap());
-    let earliest = lamp_ipc::monotonic_us();
+    let earliest = pai_ipc::monotonic_us();
     speaker.notify_stopped_after_local_close(7);
     drop(speaker);
-    let latest = lamp_ipc::monotonic_us();
+    let latest = pai_ipc::monotonic_us();
     match capture.control.receive::<ReferenceControl>().unwrap() {
         Some(ReferenceControl::Stopped {
             playback_epoch,
@@ -225,7 +225,7 @@ fn terminal_notice_uses_an_existing_control_connection_without_connecting_data()
     let dir = SessionDirectory::create().unwrap();
     let speaker_boot = new_boot().unwrap();
     let capture_boot = new_boot().unwrap();
-    let mut capture_control = lamp_voice::transport::Channel::bind(
+    let mut capture_control = pai_voice::transport::Channel::bind(
         &dir.path.join("ref.c.capture"),
         capture_boot,
         speaker_boot,

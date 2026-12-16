@@ -20,7 +20,7 @@
 //! decode a look and nothing at the moment of asking.
 //!
 //! The head's settling below is the voice's rule for its look's frame
-//! (`lamp_msgs::head_settle`), first written for the eyes' still and tested
+//! (`pai_msgs::head_settle`), first written for the eyes' still and tested
 //! here; the speaking read takes its speeds and freshness too. The head is
 //! the body's: it already turns to the face the eyes see and to
 //! a call. A look waits only while `body/joint_states` says it moves: a
@@ -49,22 +49,22 @@
 //! the aim turns by their difference, so it is 36 (`tests/full_look_replay.rs`).
 
 /// The head's settling, shared with the voice's look from `camera/image`
-/// (`lamp_msgs::head_settle`, #10152).
-pub use lamp_msgs::head_settle::{
+/// (`pai_msgs::head_settle`, #10152).
+pub use pai_msgs::head_settle::{
     ASKED_RADIANS, DRIFT_RADIANS, FRESH_MS, GIVE_UP_US, HEAD, Head, SETTLE_AT_MOST_US,
     STILL_FOR_US, STILL_RADIANS_A_SECOND, Wanted, aim_speeds, head, head_by, head_of, unix_ms,
 };
 
 /// Whether a look waits for a `camera/image` frame: the voice subscribes to
-/// it as [`lamp_msgs::ImageRef::LOOK_SUBSCRIBER`] only while one does
+/// it as [`pai_msgs::ImageRef::LOOK_SUBSCRIBER`] only while one does
 /// (its look's picture, #10152), so a live subscriber by that name is a
 /// look pending, and the full size's retry ([`Upgrade::due`]) waits for it. A
 /// socket a dead subscriber left counts for nothing. A socket's name is the
 /// subscriber's, its process and a count, `.` between them.
-pub fn look_listens(listeners: &[lamp_bus::Listener]) -> bool {
+pub fn look_listens(listeners: &[pai_bus::Listener]) -> bool {
     listeners.iter().any(|listener| {
         listener.listening
-            && listener.socket.split('.').next() == Some(lamp_msgs::ImageRef::LOOK_SUBSCRIBER)
+            && listener.socket.split('.').next() == Some(pai_msgs::ImageRef::LOOK_SUBSCRIBER)
     })
 }
 
@@ -127,7 +127,7 @@ impl Upgrade {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::JointState;
+    use pai_msgs::JointState;
     use std::f64::consts::TAU;
 
     const MS: u64 = 1_000;
@@ -164,7 +164,7 @@ mod tests {
     /// left, is none.
     #[test]
     fn a_look_listens_by_its_name_on_a_live_socket_only() {
-        let listener = |socket: &str, listening: bool| lamp_bus::Listener {
+        let listener = |socket: &str, listening: bool| pai_bus::Listener {
             socket: socket.into(),
             listening,
         };

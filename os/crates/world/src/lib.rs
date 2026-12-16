@@ -2,7 +2,7 @@
 //! merged into one snapshot of the moment, `world/state`. It decides nothing
 //! and moves nothing. Every input is read for counts, times and states only:
 //! a heard or said line's words are never kept, and no name, face id or
-//! picture reaches the snapshot ([`lamp_msgs::WorldState`] has no text).
+//! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
 pub mod read;
 
 /// The bus name lamp-world publishes `world/state` and its diagnostics
@@ -17,7 +17,7 @@ pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
 /// Every name lamp-world subscribes under, held to the same rule.
 pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 
-use lamp_msgs::{
+use pai_msgs::{
     AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, Room, RoomPresence,
     RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech, SpokeKind, TalkingTo,
     TaskStatus, TurnVerdict, Voice, VoiceMute, VoicePlayout, VoiceState, VoiceTurn, WorldState,

@@ -1,7 +1,7 @@
-use lamp_controls::strip_worker::{
+use pai_controls::strip_worker::{
     DeviceClaim, MAX_PACKET_BYTES, Packet, SILENCE_US, STARTUP_US, StripReader, Worker,
 };
-use lamp_msgs::{ClockStamp, ControlFault};
+use pai_msgs::{ClockStamp, ControlFault};
 use std::{
     fs, io,
     os::unix::net::UnixDatagram,
@@ -66,7 +66,7 @@ fn worker_fixture() {
     if mode == "session" {
         session = "other-reader".into();
     }
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let at_us = match mode.as_str() {
         "stale" => now - 100_000,
         "future" => now + 1_000_000,
@@ -112,17 +112,17 @@ fn spawn(root: &Root, mode: &str) -> Worker {
         &root.0,
         "worker-clock",
         "worker-session",
-        lamp_ipc::monotonic_us(),
+        pai_ipc::monotonic_us(),
     )
     .unwrap()
 }
 
 fn receive(
     worker: &mut Worker,
-) -> Result<lamp_controls::touch::StripSample, lamp_controls::input::InputError> {
+) -> Result<pai_controls::touch::StripSample, pai_controls::input::InputError> {
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
-        if let Some(sample) = worker.read(lamp_ipc::monotonic_us())? {
+        if let Some(sample) = worker.read(pai_ipc::monotonic_us())? {
             return Ok(sample);
         }
         assert!(
@@ -141,7 +141,7 @@ fn acquisition_keeps_worker_time_and_sequence_then_child_is_reaped() {
     assert_eq!(sample.mask, 7);
     assert_eq!(sample.stamp.sequence, 1);
     assert_eq!(sample.session_id, "worker-session");
-    assert!(sample.stamp.at_us <= lamp_ipc::monotonic_us());
+    assert!(sample.stamp.at_us <= pai_ipc::monotonic_us());
     let cleanup = worker.shutdown();
     assert!(cleanup.kill_requested && cleanup.exit_observed);
     assert_eq!(cleanup.success, Some(false));
@@ -165,7 +165,7 @@ fn malformed_faulted_or_mismatched_workers_never_become_releases() {
         let root = Root::new();
         let mut worker = spawn(&root, mode);
         assert_eq!(receive(&mut worker).unwrap_err().fault, fault, "{mode}");
-        assert!(worker.read(lamp_ipc::monotonic_us()).unwrap().is_none());
+        assert!(worker.read(pai_ipc::monotonic_us()).unwrap().is_none());
         assert!(worker.shutdown().exit_observed, "{mode}");
     }
 }
@@ -174,7 +174,7 @@ fn malformed_faulted_or_mismatched_workers_never_become_releases() {
 fn silent_worker_has_bounded_startup_and_never_restarts() {
     let root = Root::new();
     let mut worker = spawn(&root, "silent");
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     for _ in 0..1000 {
         assert!(worker.read(now).unwrap().is_none());
     }
@@ -241,7 +241,7 @@ fn an_existing_socket_path_is_never_unlinked_by_a_second_worker() {
 fn queued_fresh_packets_cannot_rescue_expired_startup_or_silence() {
     for established in [false, true] {
         let root = Root::new();
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let mut worker = spawn(&root, "silent");
         let path = fs::read_dir(&root.0)
             .unwrap()
@@ -260,9 +260,9 @@ fn queued_fresh_packets_cannot_rescue_expired_startup_or_silence() {
             session_id: "worker-session".into(),
             mask: 0,
         };
-        let first = lamp_ipc::monotonic_us();
+        let first = pai_ipc::monotonic_us();
         if established {
-            lamp_controls::strip_worker::send(&sender, &packet(first, 1)).unwrap();
+            pai_controls::strip_worker::send(&sender, &packet(first, 1)).unwrap();
             assert!(worker.read(first).unwrap().is_some());
         }
         let expired = if established {
@@ -270,7 +270,7 @@ fn queued_fresh_packets_cannot_rescue_expired_startup_or_silence() {
         } else {
             now + STARTUP_US + 1_000_000
         };
-        lamp_controls::strip_worker::send(&sender, &packet(expired, 2)).unwrap();
+        pai_controls::strip_worker::send(&sender, &packet(expired, 2)).unwrap();
         assert_eq!(worker.read(expired).unwrap_err().fault, ControlFault::Stale);
         assert!(worker.read(expired + 1).unwrap().is_none());
         assert!(worker.shutdown().exit_observed);
@@ -295,7 +295,7 @@ fn device_claim_is_exclusive_until_the_child_really_exits() {
         &root.0,
         "worker-clock",
         "worker-session",
-        lamp_ipc::monotonic_us(),
+        pai_ipc::monotonic_us(),
     )
     .unwrap();
     receive(&mut worker).unwrap();
@@ -316,7 +316,7 @@ fn device_claim_is_exclusive_until_the_child_really_exits() {
 /// `/run/lampos-controls`.
 #[test]
 fn the_device_claim_is_kept_in_the_services_own_folder() {
-    use lamp_controls::strip_worker::claim_root;
+    use pai_controls::strip_worker::claim_root;
     let own = std::path::PathBuf::from("/run/lampos-controls");
     assert_eq!(claim_root(None), own);
     assert_eq!(claim_root(Some("/run/lampos-controls:/run/x".into())), own);
@@ -328,7 +328,7 @@ fn the_device_claim_is_kept_in_the_services_own_folder() {
 /// write (`calibrate-touch`).
 #[test]
 fn a_claim_folder_not_the_services_alone_is_refused() {
-    use lamp_controls::strip_worker::folder_is_ours;
+    use pai_controls::strip_worker::folder_is_ours;
     use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
     let root = Root::new();
     let me = fs::metadata(&root.0).unwrap().uid();

@@ -634,7 +634,7 @@ impl Timeline {
 
 /// Milliseconds of the model's audio, whole.
 fn audio_ms(samples: usize) -> f64 {
-    (samples as f64 * 1_000.0 / f64::from(lamp_gemini::OUTPUT_RATE)).round()
+    (samples as f64 * 1_000.0 / f64::from(pai_gemini::OUTPUT_RATE)).round()
 }
 
 fn median(mut values: Vec<f64>) -> Option<f64> {
@@ -981,7 +981,7 @@ mod tests {
             .into_iter()
             .map(|tool| tool.name)
             .chain(
-                lamp_actions::catalog(false, true)
+                pai_actions::catalog(false, true)
                     .into_iter()
                     .map(|function| function.name.to_owned()),
             )

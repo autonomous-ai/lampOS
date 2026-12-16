@@ -20,7 +20,7 @@ fn music_tools() -> (crate::process::SessionDirectory, crate::tools::Settings) {
 fn music_engine(
     script: Arc<Script>,
     settings: crate::tools::Settings,
-    boot: lamp_turn_owner::BootId,
+    boot: pai_turn_owner::BootId,
 ) -> Engine {
     Engine::new(
         script,
@@ -52,10 +52,10 @@ fn music_reply(asked: &Value) -> Value {
 
 fn one_offer<'a>(
     outputs: &'a [ProviderOutput],
-    boot: lamp_turn_owner::BootId,
+    boot: pai_turn_owner::BootId,
     request: u64,
     call_id: &str,
-) -> &'a lamp_msgs::RequestedAudioOffer {
+) -> &'a pai_msgs::RequestedAudioOffer {
     let offers: Vec<_> = outputs
         .iter()
         .filter_map(|event| match event {
@@ -112,7 +112,7 @@ async fn a_music_call_followed_by_one_moment_is_not_a_holding_answer() {
         ),
         ..Script::default()
     });
-    let boot = lamp_turn_owner::BootId::new([71; 16]).unwrap();
+    let boot = pai_turn_owner::BootId::new([71; 16]).unwrap();
     let mut engine = music_engine(script.clone(), settings, boot).holding_answers(true);
     engine.submit(start(47));
     engine.submit(audio(47, 1));
@@ -160,10 +160,10 @@ async fn a_music_call_followed_by_one_moment_is_not_a_holding_answer() {
 #[tokio::test]
 async fn the_written_holding_continuation_has_no_music_capability() {
     let (directory, settings) = music_tools();
-    let boot = lamp_turn_owner::BootId::new([72; 16]).unwrap();
+    let boot = pai_turn_owner::BootId::new([72; 16]).unwrap();
     // A well-formed ticket in an ordinary reply is still not authority.
     let unasked =
-        crate::second_provider::requested_audio_tests::offered(lamp_msgs::RequestedAudioContext {
+        crate::second_provider::requested_audio_tests::offered(pai_msgs::RequestedAudioContext {
             worker_boot: crate::process::boot_text(boot),
             provider_session: 1,
             request: 48,
@@ -294,7 +294,7 @@ async fn delayed_written_news_keeps_music_unheard_on_both_sides_of_the_deadline(
             let audio_runner: RequestedAudioRunner = Arc::new(|_, _, _| {
                 panic!("neither a late Written Music call nor task news has spoken authority")
             });
-            let boot = lamp_turn_owner::BootId::new([75; 16]).unwrap();
+            let boot = pai_turn_owner::BootId::new([75; 16]).unwrap();
             let mut engine = engine
                 .with_memory_scope(boot, Arc::default(), scoped, None)
                 .requesting_audio(boot, audio_runner)
@@ -437,7 +437,7 @@ async fn a_failure_after_a_music_call_does_not_resend_or_offer_again() {
         ),
         ..Script::default()
     });
-    let boot = lamp_turn_owner::BootId::new([74; 16]).unwrap();
+    let boot = pai_turn_owner::BootId::new([74; 16]).unwrap();
     let mut engine = music_engine(script.clone(), settings, boot).holding_answers(true);
     engine.submit(start(50));
     engine.submit(audio(50, 1));

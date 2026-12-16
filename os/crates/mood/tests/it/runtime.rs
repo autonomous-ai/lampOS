@@ -1,8 +1,8 @@
-use lamp_mood::{
+use pai_mood::{
     engine::{Event, EventKind},
     runtime::{Clock, Config, Counters, Report, Sample, SystemClock, Transport, run, serve},
 };
-use lamp_msgs::MoodState;
+use pai_msgs::MoodState;
 use std::{
     io,
     sync::{

@@ -1,5 +1,5 @@
 [package]
-name = "lamp-policy"
+name = "pai-policy"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,17 +16,17 @@ name = "lamp-policy"
 path = "src/main.rs"
 
 [dependencies]
-lamp-ipc = { path = "../ipc" }
+pai-ipc = { path = "../ipc" }
 serde.workspace = true
 serde_json.workspace = true
 httparse = "1.10"
 # The same features as lamp-gemini, so that one rustls is built for both.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
-lamp-bus = { path = "../bus" }
-lamp-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
 # The hour of the day across daylight saving (#820).
-lamp-local-time = { path = "../local-time" }
+pai-local-time = { path = "../local-time" }
 
 [lints]
 workspace = true

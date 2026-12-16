@@ -15893,7 +15893,7 @@ fn a_reading_lamp_makes_the_whole_of_a_gestures_pitch() {
 fn gestures_said(
     seconds: u64,
     mut ask: impl FnMut(Duration) -> Asked,
-) -> Vec<(&'static str, lamp_msgs::GestureState)> {
+) -> Vec<(&'static str, pai_msgs::GestureState)> {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -15925,7 +15925,7 @@ fn gestures_said(
 /// lamp stood up, then that it was over, in that order, and nothing else.
 #[test]
 fn a_nod_says_began_and_then_over_on_body_gesture() {
-    use lamp_msgs::GestureState::{Began, Over};
+    use pai_msgs::GestureState::{Began, Over};
     let said = gestures_said(14, once(Duration::from_secs(1), false));
     assert_eq!(said, [("nod", Began), ("nod", Over)]);
 }
@@ -15934,7 +15934,7 @@ fn a_nod_says_began_and_then_over_on_body_gesture() {
 /// says so; it never began, so no `over` follows.
 #[test]
 fn a_pause_during_the_rise_says_dropped_on_body_gesture() {
-    use lamp_msgs::GestureState::Dropped;
+    use pai_msgs::GestureState::Dropped;
     let mut asked = false;
     let said = gestures_said(16, move |now| {
         if now >= Duration::from_millis(1_500) {
@@ -15955,7 +15955,7 @@ fn a_pause_during_the_rise_says_dropped_on_body_gesture() {
 /// #1230), and nothing began.
 #[test]
 fn a_gesture_the_anti_tip_rule_refuses_says_dropped_on_body_gesture() {
-    use lamp_msgs::GestureState::Dropped;
+    use pai_msgs::GestureState::Dropped;
     let mut asked = false;
     let said = gestures_said(10, move |now| {
         let due = !asked && now >= Duration::from_secs(1);
@@ -16039,7 +16039,7 @@ fn two_fates_in_one_step_are_both_kept() {
 fn arbitrated_said(
     asks: Vec<(Duration, &'static Clip, Priority)>,
     seconds: u64,
-) -> Vec<(&'static str, lamp_msgs::GestureState)> {
+) -> Vec<(&'static str, pai_msgs::GestureState)> {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -16088,7 +16088,7 @@ fn arbitrated_said(
 /// no `over`, and the nod began after it (the fifth on #1230).
 #[test]
 fn a_gesture_ended_for_a_higher_ask_says_dropped_not_over() {
-    use lamp_msgs::GestureState::{Began, Dropped, Over};
+    use pai_msgs::GestureState::{Began, Dropped, Over};
     let said = arbitrated_said(
         vec![
             (
@@ -16129,7 +16129,7 @@ fn a_gesture_ended_for_a_higher_ask_says_dropped_not_over() {
 /// `dropped: busy, conversation`): `body/gesture` says it `dropped`.
 #[test]
 fn an_ask_dropped_as_busy_says_dropped() {
-    use lamp_msgs::GestureState::Dropped;
+    use pai_msgs::GestureState::Dropped;
     let ms = Duration::from_millis;
     let said = arbitrated_said(
         vec![
@@ -16149,7 +16149,7 @@ fn an_ask_dropped_as_busy_says_dropped() {
 /// held by a hand`): `body/gesture` says it `dropped`.
 #[test]
 fn an_ask_dropped_as_held_by_a_hand_says_dropped() {
-    use lamp_msgs::GestureState::Dropped;
+    use pai_msgs::GestureState::Dropped;
     let ms = Duration::from_millis;
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
     lamp.hand = Some((ms(1_500), ms(4_500), YAW, f32::from(HOME[2]) + 40.0));

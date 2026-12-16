@@ -512,7 +512,7 @@ async fn inspect(dir: &Path, task: &Task) -> Result<Option<(Value, bool)>, Strin
         return Ok(None);
     }
     let mut event = task.event("finished");
-    event["answer"] = json!(lamp_msgs::cut_whole_chars(answer, MOST_ANSWER_BYTES));
+    event["answer"] = json!(pai_msgs::cut_whole_chars(answer, MOST_ANSWER_BYTES));
     event["untrusted"] = json!(true);
     Ok(Some((event, true)))
 }
@@ -1042,7 +1042,7 @@ mod tests {
     }
 
     fn shared_at(dir: &Path) -> Arc<Shared> {
-        let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
         let mut paths = crate::Sockets::under(dir);
         paths.tasks = dir.to_owned();
         Arc::new(Shared::new(

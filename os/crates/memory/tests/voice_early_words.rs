@@ -5,14 +5,14 @@
 //! are A's in the store and in A's recall. With a second face seen in the
 //! conversation, or the conversation ended between, nothing moves. All
 //! content is synthetic.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Server,
     days::Days,
     protocol::Answer,
     server::{Memory, Stopper},
 };
-use lamp_voice::{
+use pai_voice::{
     early_words,
     remember::{DaysClient, RECALL, REMEMBER, person_id},
 };
@@ -73,7 +73,7 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(0),
+                local: pai_memory::store::LocalTime::Offset(0),
             },
             now,
         )

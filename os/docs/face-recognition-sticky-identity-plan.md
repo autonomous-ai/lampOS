@@ -316,13 +316,13 @@ on only when exactly `on`, until its row passes.
 - After code changes, update `docs/eyes.md` and/or `docs/memory.md` and the
   `docs/switches.md` rows to match the code.
 - Narrow local gates; CI runs the full suites.
-  - Voice: `cargo test -p lamp-voice <touched modules>` (for example
+  - Voice: `cargo test -p pai-voice <touched modules>` (for example
     `memory_scope::`, `known_faces::`, `second_provider::`, `remember::`).
   - Any change to `remember.rs`, `memory_scope.rs` or code `DaysClient`
     calls: also run the `lamp-memory` targets that drive the voice:
     `--test voice`, `--test voice_people`, `--test voice_submit`,
     `--test voice_timing`.
-  - Eyes: `cargo test -p lamp-eyes`.
+  - Eyes: `cargo test -p pai-eyes`.
   - `cargo clippy -p <touched crate> --all-targets -- -D warnings` and
     `cargo fmt --check`.
 - On the shared Mac:

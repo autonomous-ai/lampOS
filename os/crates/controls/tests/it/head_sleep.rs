@@ -1,8 +1,8 @@
 //! Sleep from the head (#711) is the software mute with the reason `sleep`:
 //! a hand held three seconds sets it, and a later tap on the head clears it
 //! through the same prepared, saved and committed clear as a short press.
-use lamp_controls::{mute::MuteRecord, receiver::Receiver};
-use lamp_msgs::MuteReason;
+use pai_controls::{mute::MuteRecord, receiver::Receiver};
+use pai_msgs::MuteReason;
 use std::{
     fs,
     os::unix::fs::PermissionsExt,

@@ -82,7 +82,7 @@ pub const RESTED: Duration = BETWEEN_TURNS;
 /// frozen.
 pub const MOST_FROZEN: Duration = Duration::from_secs(40 * 60);
 /// The voice's privacy lease is renewed every 10 ms and lasts 50 ms
-/// (`lamp_msgs::MicrophonePrivacy`). The newest one older than this, once a
+/// (`pai_msgs::MicrophonePrivacy`). The newest one older than this, once a
 /// fresh one was seen, is the reading lost: past its life by the watch's
 /// own look and a little slack, so a late look is not taken for a loss.
 pub const LOST_AFTER: Duration = Duration::from_millis(250);
@@ -489,7 +489,7 @@ impl Watcher {
 fn watch_installs(bus_root: &Path, records: &Path, frozen: &AtomicBool, began: Instant) {
     let mut say = |line: &str| eprintln!("lamp-update: {line}");
     let mut ears = BusEars::named(bus_root, LISTENER, &mut say);
-    let mut heat_in = HeatIn::on(lamp_bus::Bus::new(bus_root).ok());
+    let mut heat_in = HeatIn::on(pai_bus::Bus::new(bus_root).ok());
     let mut openclaw_turn = false;
     let mut systemd = Systemctl::default();
     let mut heard = Quiet::new(0);

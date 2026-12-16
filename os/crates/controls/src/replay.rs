@@ -3,7 +3,7 @@ use crate::{
     input::Observation,
     runtime::POLL_US,
 };
-use lamp_msgs::ControlFault;
+use pai_msgs::ControlFault;
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
@@ -21,7 +21,7 @@ pub struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fault: Option<ControlFault>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub privacy: Option<lamp_msgs::PrivacySwitch>,
+    pub privacy: Option<pai_msgs::PrivacySwitch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub privacy_fault: Option<ControlFault>,
 }

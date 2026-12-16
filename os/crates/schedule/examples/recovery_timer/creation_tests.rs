@@ -1,5 +1,5 @@
 use super::*;
-use lamp_schedule::{engine::Engine, time::ClockSample};
+use pai_schedule::{engine::Engine, time::ClockSample};
 use std::{
     fs, io,
     os::unix::fs::{PermissionsExt, symlink},
