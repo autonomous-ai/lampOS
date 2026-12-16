@@ -1,5 +1,7 @@
 # Plan: HAL owns wellbeing log
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Status: **Partially implemented** (2026-04-22). Bugs A+B fixed, Bug C still pending.
 
 ## Bugs to fix

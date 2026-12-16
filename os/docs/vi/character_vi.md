@@ -1,7 +1,7 @@
 # Nhân vật của robot khi trò chuyện
 
-Khi khởi động, `lamp-voice` đọc `/etc/lampOS/robot.toml` và
-`/etc/lampOS/ROBOT.md`. Cần cài cả hai tệp cùng nhau. Nếu chỉ có một
+Khi khởi động, `pai-voice` đọc `/etc/pai/robot.toml` và
+`/etc/pai/ROBOT.md`. Cần cài cả hai tệp cùng nhau. Nếu chỉ có một
 tệp hoặc nội dung không hợp lệ, hệ thống dừng tải cấu hình.
 
 Cả hai đường xử lý giọng nói đều dùng lời chỉ dẫn trong `ROBOT.md`.

@@ -1,0 +1,38 @@
+# lamp-update-harness: puts Harness on the lamp before its sign-in, with Harness's own installer, installed only
+# (lampOS/docs/install.md, "Harness before the sign-in", #5197). Written and started by a round of lamp-update
+# with LAMP_HARNESS_AT_ONBOARDING=on, whose own sandbox cannot write /usr/local/bin or Harness's home; never
+# enabled. Outside lampos.target, as lamp-update is. With Hermes on it puts the pinned Hermes there
+# after Harness, as lampos, with its wrapper in /usr/local/bin and its namespace script in /usr/local/lib/lampos
+# (lampOS/docs/install.md, "Hermes on the lamp", #5978).
+[Unit]
+Description=lampOS updates, Harness put on the lamp (lamp-update-harness)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+# Its own PATH, the system's folders only: every command the install names by itself is the system's.
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# The folder of the namespace scripts and the SDK is made before the sandbox, by "+" (no sandbox for this line): the
+# "-" of ReadWritePaths skips a folder that is missing, and a lamp that took lamp-update from the channel never
+# ran the installer that makes it (#6507).
+ExecStartPre=+/usr/bin/install -d -m 0755 -o root -g root /usr/local/lib/lampos
+ExecStart=/opt/lampOS/update/current/lamp-update harness-install
+StandardInput=null
+SyslogIdentifier=lamp-update-harness
+TimeoutStartSec=3600
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+CPUQuota=100%
+IOWriteBandwidthMax=/var/lib 8M
+IOReadBandwidthMax=/var/lib 16M
+IOWriteIOPSMax=/var/lib 200
+IOReadIOPSMax=/var/lib 400
+MemoryHigh=600M
+NoNewPrivileges=yes
+ProtectSystem=full
+ReadWritePaths=/usr/local/bin -/usr/local/lib/lampos
+ProtectHome=yes
+PrivateTmp=yes

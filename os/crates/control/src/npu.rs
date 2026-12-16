@@ -1,5 +1,5 @@
 //! `pose` (docs/control.md, "Poses"; docs/npu.md): one JPEG of the
-//! client's own, sent on to the lamp's NPU service (`lamp-npu`) and its
+//! client's own, sent on to the lamp's NPU service (`pai-npu`) and its
 //! answer given back. The grant (`camera`), the local-only rule and the
 //! lamp's privacy are the door's, checked before anything is sent; the
 //! service's own rules (its rate, the board's heat, its model) answer in
@@ -13,8 +13,8 @@ use std::{
     time::Duration,
 };
 
-/// lamp-npu's socket (`pai_npu::SOCKET`).
-pub const SOCKET: &str = "/run/lampos-npu/npu.sock";
+/// pai-npu's socket (`pai_npu::SOCKET`).
+pub const SOCKET: &str = "/run/pai-npu/npu.sock";
 /// How long one pose may take: a run is tens of ms, a first load under a
 /// second.
 pub const WAIT: Duration = Duration::from_secs(5);
@@ -64,7 +64,7 @@ impl Npu {
     }
 }
 
-/// lamp-npu's answer line as the door's reply: its fields but `ok`, or its
+/// pai-npu's answer line as the door's reply: its fields but `ok`, or its
 /// refusal. A code this build does not know is `refused`, in its words.
 pub fn reply(answer: &str) -> Result<Value, Error> {
     let answer: Value = serde_json::from_str(answer).map_err(|_| {

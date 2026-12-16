@@ -36,7 +36,7 @@ phải 0 hay nửa đêm tự đặt. Không suy độ tin cậy đồng hồ t�
 Thời điểm ở tương lai được giữ nhưng không đủ điều kiện.
 
 `source.reference` chỉ chấp nhận URL issue, pull, commit hoặc actions run dưới
-`https://github.com/autonomous-ai/lampOS/`; issue/pull có thể có anchor comment
+`https://github.com/autonomous-ai/physical-ai/`; issue/pull có thể có anchor comment
 bằng số. Không cho query string hay host khác. `sha256` gồm 64 chữ số hex thường.
 Hash tệp riêng tư không cho phép công bố nội dung tệp đó.
 
@@ -76,7 +76,7 @@ thời điểm đo. `workingDay` là true, false hoặc null; không tự đoán
 hay cuối tuần. `events` đếm promotion thành công, không đếm build, lần thử
 workflow hay đèn cài đặt. Dữ kiện này chỉ có phạm vi toàn đội.
 Promotion thành công vẫn đạt dòng này vào ngày được khai báo không làm việc;
-số 0 trong ngày đó là **Not a working day**. [Lịch nguồn hiện tại](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7255983035)
+số 0 trong ngày đó là **Not a working day**. [Lịch nguồn hiện tại](https://github.com/autonomous-ai/physical-ai/issues/8793#issuecomment-7255983035)
 là thứ Hai–thứ Sáu theo GMT+7, cho phép promote trong 07:00–21:00. Chủ sản phẩm
 quyết định ngoại lệ ngày lễ. Bên tạo dữ liệu khai báo `workingDay` theo lịch;
 trình duyệt vẫn yêu cầu trường rõ ràng, không suy ra từ ngày nhập, việc thiếu
@@ -86,7 +86,7 @@ phải bằng chứng đã phát hành thành công.
 Nguồn bản ghi qua đèn được duyệt còn cho phép `offline_replay_10w_bar0.9_v1`
 cho `hey_lamp` và `simple_call_detector_lines_bar0.9_v1` cho `quiet`, loại nguồn
 `wake_test`. Dòng chính ghi rõ **Recorded audio replay**. Đây là giao thức cố
-định từ [chủ nguồn](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7254475406),
+định từ [chủ nguồn](https://github.com/autonomous-ai/physical-ai/issues/8793#issuecomment-7254475406),
 không phải điểm offline chung; không trộn replay/live trong tổng hợp hay xu
 hướng. Quiet vẫn cần ít nhất một giờ quan sát.
 

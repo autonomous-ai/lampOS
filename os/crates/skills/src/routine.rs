@@ -45,7 +45,7 @@ pub const NOT_ANSWERED: &str = "Expression did not answer the rest in time";
 
 /// Refusals of a rest ask that will meet the next ask too (#940, the first
 /// builder's P2 on #2744), so the rest path is down until an ask is
-/// admitted: Expression's clock and lamp-skills' disagree or its loop lags
+/// admitted: Expression's clock and pai-skills' disagree or its loop lags
 /// (Expression's `rest observation is future, stale or expired`), no trusted
 /// local clock, no fresh Expression, no answer in time, or a bound spent.
 /// Every other refusal passes with the moment: the voice in a turn, a hand
@@ -586,7 +586,7 @@ impl Manager {
         match written {
             Ok(()) => *kept = nights,
             Err(error) => eprintln!(
-                "lamp-skills: the night rested not kept in {}: {error}",
+                "pai-skills: the night rested not kept in {}: {error}",
                 file.display()
             ),
         }
@@ -795,7 +795,7 @@ impl Manager {
                     source.stirred = stirred(name, active, voice);
                 } else if active.resettled > 0 && !active.admitted {
                     eprintln!(
-                        "lamp-skills: skill:{name}: Expression did not take its settling again; it stays awake"
+                        "pai-skills: skill:{name}: Expression did not take its settling again; it stays awake"
                     );
                 }
                 cancel(&mut self.publisher, source, now);
@@ -837,14 +837,14 @@ impl Manager {
             if !stir.resettle.during.contains(moment.minute) || !stir.during.contains(moment.minute)
             {
                 eprintln!(
-                    "lamp-skills: skill:{name}: the night window ended; it does not settle again"
+                    "pai-skills: skill:{name}: the night window ended; it does not settle again"
                 );
                 source.stirred = None;
                 continue;
             }
             if matches!(voice, Some(Voice::Thinking | Voice::Speaking)) {
                 eprintln!(
-                    "lamp-skills: skill:{name}: the voice took a turn; someone is up, so the night's rest ends"
+                    "pai-skills: skill:{name}: the voice took a turn; someone is up, so the night's rest ends"
                 );
                 source.stirred = None;
                 continue;
@@ -863,7 +863,7 @@ impl Manager {
                 Desk::Empty => {}
                 Desk::Face => {
                     eprintln!(
-                        "lamp-skills: skill:{name}: a face is in view; someone is up, so the night's rest ends"
+                        "pai-skills: skill:{name}: a face is in view; someone is up, so the night's rest ends"
                     );
                     source.stirred = None;
                     continue;
@@ -907,7 +907,7 @@ impl Manager {
                 resettled,
             };
             eprintln!(
-                "lamp-skills: skill:{name}: woke at a night sound; the voice has rested {} s again and no face is in view, so it settles again ({resettled} of {})",
+                "pai-skills: skill:{name}: woke at a night sound; the voice has rested {} s again and no face is in view, so it settles again ({resettled} of {})",
                 stir.resettle.after_us / 1_000_000,
                 stir.resettle.most
             );
@@ -1088,7 +1088,7 @@ impl Manager {
 /// The core skill that holds when the lamp sleeps at night (#940).
 pub const NIGHT_SLEEP: &str = "night-sleep";
 
-/// What lamp-skills says on `expression/sleep_claim` (#940): while the
+/// What pai-skills says on `expression/sleep_claim` (#940): while the
 /// folder `dir/night-sleep` loads as a skill granted the night's sleep, a
 /// claim naming it, on while it is enabled and not `stopped` (turned off by a
 /// person, or snoozed). Turned off, it still claims the night: a person
@@ -1234,26 +1234,26 @@ fn stirred(name: &str, active: &Active, voice: Option<Voice>) -> Option<Stirred>
         Some(Voice::Listening) => {}
         Some(Voice::Thinking | Voice::Speaking) => {
             eprintln!(
-                "lamp-skills: skill:{name}: Expression ended its rest for a turn; someone is up, so it does not settle again"
+                "pai-skills: skill:{name}: Expression ended its rest for a turn; someone is up, so it does not settle again"
             );
             return None;
         }
         Some(Voice::Resting) | None => {
             eprintln!(
-                "lamp-skills: skill:{name}: Expression ended its rest, not for a sound; it does not settle again"
+                "pai-skills: skill:{name}: Expression ended its rest, not for a sound; it does not settle again"
             );
             return None;
         }
     }
     if active.resettled >= resettle.most {
         eprintln!(
-            "lamp-skills: skill:{name}: woke at a night sound; it has settled again {} times tonight and stays awake",
+            "pai-skills: skill:{name}: woke at a night sound; it has settled again {} times tonight and stays awake",
             resettle.most
         );
         return None;
     }
     eprintln!(
-        "lamp-skills: skill:{name}: woke at a night sound; it settles again once the voice has rested {} s with no face in view",
+        "pai-skills: skill:{name}: woke at a night sound; it settles again once the voice has rested {} s with no face in view",
         resettle.after_us / 1_000_000
     );
     Some(Stirred {
@@ -1451,7 +1451,7 @@ mod tests {
             self.manager
                 .tick(self.now, sampled_at_us, Some(&LocalTime::Offset(0)), wall);
         }
-        /// lamp-skills restarted: a fresh manager on the same bus, the
+        /// pai-skills restarted: a fresh manager on the same bus, the
         /// nights read back from `dir` before the first load.
         fn restart(&mut self, dir: &Path) {
             let (mut manager, client) =
@@ -2777,7 +2777,7 @@ mod tests {
     /// `now`, so one written in between is stamped a little after `now`.
     /// That is no reason to end an admitted rest: the state is judged at
     /// the next tick, as an ask issued after the tick's sample waits (the
-    /// lamp-skills routine test on ARM64, 31 Oct: "routine cancelled while
+    /// pai-skills routine test on ARM64, 31 Oct: "routine cancelled while
     /// awaiting Rest", 45 ms in).
     #[test]
     fn a_state_written_just_after_the_ticks_clock_read_keeps_the_admitted_rest() {

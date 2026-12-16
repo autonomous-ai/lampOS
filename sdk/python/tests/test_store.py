@@ -1,6 +1,6 @@
 """`pai app check`, `pack`, `submit`, `pai login` and `logout`, and the library's status and
 request-public (pai.store), against a fake Store on this computer that answers as Backend3's spec
-says (#7415, 20 Nov): the SDK's tests (os/sdk/python/tests/test_app_store.py) for the kit."""
+says (#7415, 20 Nov): the SDK's tests (os/crates/tasks/script-helper/tests/test_app_store.py) for the kit."""
 
 from __future__ import annotations
 

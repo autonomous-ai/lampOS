@@ -1,9 +1,11 @@
 # Starting, setting up and maintaining a lamp
 
-**Not the product's path.** `lamp-surround` runs on no lamp
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
+**Not the product's path.** `pai-surround` runs on no lamp
 ([deploy/product/README.md](../deploy/product/README.md)): a product lamp is
-set up by `lamp-setup` ([setup.md](setup.md)) and updated by `lamp-update`
-([updates.md](updates.md)), with the reset plan in `lamp-setup`. This page is
+set up by `pai-setup` ([setup.md](setup.md)) and updated by `lamp-update`
+([updates.md](updates.md)), with the reset plan in `pai-setup`. This page is
 the design and the host-tested crate of task 12, kept as a record.
 
 ## What exists and what we take
@@ -17,7 +19,7 @@ disappears before DHCP finishes. Its original update race lost the live tree,
 staging tree and backup after two requests thirty seconds apart. These are
 V1's documented observations, not new measurements by Third.
 
-Rebuild the ownership. `lamp-surround` owns its configuration generations,
+Rebuild the ownership. `pai-surround` owns its configuration generations,
 setup/maintenance progress and verified releases. Voice, Body, Eyes and each
 store keep their own hardware and records. Nothing uses legacy HAL or
 os-server. A process being alive does not establish a capability, and a stopped
@@ -68,7 +70,7 @@ review evidence only, never build inputs for this crate.
 
 ## Process and switches
 
-`crates/surround` builds `lamp-surround`; it does not require legacy HAL,
+`crates/surround` builds `pai-surround`; it does not require legacy HAL,
 os-server, a sibling source tree, a cloud account or a provider connection.
 Its static HTML/CSS/JavaScript is embedded at build time. All runtime policy,
 network integration, persistence and owner transport are Rust.
@@ -85,9 +87,9 @@ bus is independent of maintenance and publishes service health only.
 ```sh
 cargo build --locked -p pai-surround
 cargo run --locked -p pai-surround -- --help
-lamp-surround doctor --config /etc/lampos/surround.json
-lamp-surround plan --config /etc/lampos/surround.json
-lamp-surround serve --config /etc/lampos/surround.json
+pai-surround doctor --config /etc/pai/surround.json
+pai-surround plan --config /etc/pai/surround.json
+pai-surround serve --config /etc/pai/surround.json
 ```
 
 Use `fixtures/surround.json` under the crate as a schema example, not a claim
@@ -212,7 +214,7 @@ activate an unprovisioned recovery network.
 Provider settings stage a complete immutable generation: Surround's
 versioned `document.json`, Voice's **unversioned** `provider.json`, a separate
 `provider.key`, optional instructions, then a hash manifest. All generated
-paths point inside that generation. Validation reuses `lamp-gemini` and does
+paths point inside that generation. Validation reuses `pai-gemini` and does
 not connect to the provider. Empty/whitespace-only instructions are refused.
 `candidate.json` selects staged data; saving never restarts Voice.
 `Configurations::select_quiescent` performs whole-generation CAS only when
@@ -240,7 +242,7 @@ The signed manifest (`release::ReleaseManifest`, schema 1) identifies an
 increasing `release_sequence`, exact board/architecture/protocol and a data
 schema range. Its target name is a single plain filename, such as `stable.json`
 (up to 128 ASCII letters, digits, dots, underscores or hyphens; no path).
-It contains exactly `lamp-voice`, `lamp-body`, `lamp-eyes`, each
+It contains exactly `pai-voice`, `pai-body`, `pai-eyes`, each
 with SHA-256 and byte length. Every binary is separately a signed TUF target
 at `binaries/<sha256>/<name>`; local storage uses the same hash/name layout.
 The manifest's SHA-256 identifies the complete set. No archive, arbitrary

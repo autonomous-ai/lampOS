@@ -1,4 +1,4 @@
-//! With `LAMP_STORE_APPS` not `on`, nothing of the apps acts (the first
+//! With `PAI_STORE_APPS` not `on`, nothing of the apps acts (the first
 //! builder's call on #7813: the socket and the boot start are enabled and
 //! their folders made whatever the switch says, so each must do nothing off).
 use pai_apps::ask::{OFF, Parts, answer};
@@ -11,15 +11,15 @@ use std::process::Command;
 
 /// The real binary's `start-all`, with the switch unset, off, or anything but
 /// `on`: it says so, exits success and touches nothing. Were it to run, it
-/// would write the launcher under `/opt/lampOS/apps` and fail here, so a
+/// would write the launcher under `/opt/pai/apps` and fail here, so a
 /// regression that ignores the switch cannot pass.
 #[test]
 fn start_all_with_the_switch_off_starts_nothing() {
     for switch in [None, Some(""), Some("off"), Some("ON"), Some("1")] {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-apps-manage"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pai-apps-manage"));
         command.arg("start-all").env_clear();
         if let Some(value) = switch {
-            command.env("LAMP_STORE_APPS", value);
+            command.env("PAI_STORE_APPS", value);
         }
         let out = command.output().unwrap();
         let said = String::from_utf8_lossy(&out.stderr);

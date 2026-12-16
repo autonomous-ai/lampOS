@@ -1,7 +1,7 @@
 //! The apps installed on the lamp, started or not, for the voice
 //! (`apps/installed`, the newest kept; the owner's ask of 30 Nov, after
 //! lamp-9adf heard "let's do squats with Gym Coach" as "Let's do plus with
-//! 10 codes."). lamp-control tells each installed app's manifest name, its
+//! 10 codes."). pai-control tells each installed app's manifest name, its
 //! title, and a one-line summary of what it does, from its English `help`
 //! ([`summary_of`]). Local to the lamp, with no audio.
 use crate::Invalid;
@@ -61,12 +61,12 @@ fn title_ok(title: &str) -> bool {
 }
 
 impl InstalledApps {
-    pub const TYPE: &str = "lamp_msgs/InstalledApps";
+    pub const TYPE: &str = "pai_msgs/InstalledApps";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/installed";
     pub const MAX_APPS: usize = 32;
 
-    /// Said by lamp-control every 5 s; older than 30 s is a dead
+    /// Said by pai-control every 5 s; older than 30 s is a dead
     /// publisher's, and the voice reads none.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)

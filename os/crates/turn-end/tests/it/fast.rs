@@ -1,10 +1,10 @@
 //! The fast model: the pinned model rewritten to 8 bits and run by ONNX
-//! Runtime, in process and as the real `lamp-turn-end --fast` worker behind
+//! Runtime, in process and as the real `pai-turn-end --fast` worker behind
 //! the core's client.
 //!
 //! Tests that need the model and the library are ignored by default: install
 //! the pinned model and ONNX Runtime library under `.cache/endpoint/` (or set
-//! `LAMP_SMART_TURN_MODEL` and `LAMP_ONNX_RUNTIME`), then run
+//! `PAI_SMART_TURN_MODEL` and `PAI_ONNX_RUNTIME`), then run
 //! `cargo test -p pai-turn-end --test it fast:: -- --include-ignored`.
 use pai_turn_end::{
     FAST_THREADS, FastTurn, FeatureExtractor, ONNX_RUNTIME, SMART_TURN_V3_2, SmartTurn, reference,
@@ -24,12 +24,12 @@ fn cache(file_name: &str) -> PathBuf {
 }
 
 fn model_path() -> PathBuf {
-    std::env::var_os("LAMP_SMART_TURN_MODEL")
+    std::env::var_os("PAI_SMART_TURN_MODEL")
         .map_or_else(|| cache(SMART_TURN_V3_2.file_name), PathBuf::from)
 }
 
 fn runtime_path() -> PathBuf {
-    std::env::var_os("LAMP_ONNX_RUNTIME").map_or_else(
+    std::env::var_os("PAI_ONNX_RUNTIME").map_or_else(
         || cache(ONNX_RUNTIME.expect("no pinned ONNX Runtime here").file_name),
         PathBuf::from,
     )
@@ -119,7 +119,7 @@ fn fast_model_gives_its_recorded_probability_close_to_the_exact_one() {
 
 fn fast_worker(runtime: &Path) -> ProcessClassifier {
     let mut command =
-        WorkerCommand::smart_turn_fast(env!("CARGO_BIN_EXE_lamp-turn-end").into(), model_path());
+        WorkerCommand::smart_turn_fast(env!("CARGO_BIN_EXE_pai-turn-end").into(), model_path());
     command.args.push("--runtime".into());
     command.args.push(runtime.into());
     ProcessClassifier::spawn(command, Limits::default())

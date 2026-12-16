@@ -1,0 +1,63 @@
+# lampOS controls: the button and the touch pads: what a hand did, on the bus (lampOS/docs/controls.md).
+# The product unit (lampOS/docs/install.md). --touch is the path that publishes controls/touch with the
+# reset button held 5 s, which lamp-setup-reset's watch-reset acts on (El on #705, 2026-10-16: without it
+# the reset button did nothing). The head pads are on controls/touch too, which the product's voice
+# (PAI_HEAD_TOUCH) and Expression (--head-touch) read (#711); so the pins have no "legacy_head", which
+# would give a pat to the old engine as well (docs/controls.md).
+[Unit]
+Description=lampOS controls (pai-controls)
+# A lamp updated before its first robot file still has every part.
+ConditionPathExists=|!/etc/pai/robot.toml
+ConditionPathExists=|/etc/pai/parts/controls
+PartOf=pai.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/pai-setup/done
+# Not after the voice: the voice is after Controls (pai-voice.service), so at a shutdown or reboot it stops
+# first and never sees the privacy switch go unreadable as a fault (#3697).
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=pai
+Group=pai
+Slice=pai-parts.slice
+# Real-time round-robin at 30, above the voice's 20 (#2602): Controls' one loop also reads the privacy switch. At
+# ordinary priority it shared its core with the voice's real-time workers (Nine's ps on lamp-75c9, 21 Oct).
+# A coincident scheduling gap still needs measurement. Both touch and privacy-only loops rest for at least their
+# thread CPU work, without sleeping again for blocked time (health: slow_steps, longest_gap_us, long_gaps).
+# The kernel's real-time throttling stays as it is.
+CPUSchedulingPolicy=rr
+CPUSchedulingPriority=30
+# The strip child keeps RR 30 too: a hand must still be read while the voice is busy.
+# The privacy route (docs/privacy-switch.md): Controls reads the lamp's privacy switch (chip 1 line 9, the pins file's
+# privacy section), Voice leases the microphones from it and Ears captures only under that lease. Set in Controls,
+# Voice and Ears together (the lead on #1711, 20 Oct 09:33: the lamps have the switch; the first builder at 09:51).
+Environment=PAI_PRIVACY_CONTROLS=on
+# On after the checks: the button and the app on lamp-52e6 (#3697, 2 Nov), the app's power-off on lamp-0c89 (#3698, 30 Oct).
+Environment=PAI_SHUTDOWN=on
+# The reset pinhole's short press (1 to 4 s) opens setup's hotspot, nothing wiped (Queue #9075, 4 Dec; docs/setup.md).
+Environment=PAI_RESET_OPENS_SETUP=on
+# camera/image's folder: only the units that read the camera see it (#10152).
+InaccessiblePaths=-/run/pai-eyes-image
+ExecStart=/opt/pai/controls/current/pai-controls serve --touch --config /etc/pai/controls/controls.json --pins /etc/pai/controls/controls-pins.json --bus-root /run/pai-bus --enable
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-controls
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+# The touch strip's device claim (strip_worker::claim_root): a folder of the
+# service's own, never the world-writable /run/lock. Kept across a stop, so
+# calibrate-touch (run with the service stopped) takes the same claim.
+RuntimeDirectory=pai-controls
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=pai.target

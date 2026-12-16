@@ -456,16 +456,16 @@ impl Link for TestLink {
 }
 #[test]
 fn inert_child() {
-    let Ok(directory) = std::env::var("LAMP_LIVE_MOTOR_TEST_DIRECTORY") else {
+    let Ok(directory) = std::env::var("PAI_LIVE_MOTOR_TEST_DIRECTORY") else {
         return;
     };
     eprintln!("motor_fixture_phase=child_entry at_us={}", monotonic_us());
     let directory = PathBuf::from(directory);
-    let mode = std::env::var("LAMP_LIVE_MOTOR_TEST_MODE").unwrap();
-    let parent = parse_boot(&std::env::var("LAMP_LIVE_MOTOR_TEST_PARENT").unwrap()).unwrap();
-    let own = parse_boot(&std::env::var("LAMP_LIVE_MOTOR_TEST_WORKER").unwrap()).unwrap();
+    let mode = std::env::var("PAI_LIVE_MOTOR_TEST_MODE").unwrap();
+    let parent = parse_boot(&std::env::var("PAI_LIVE_MOTOR_TEST_PARENT").unwrap()).unwrap();
+    let own = parse_boot(&std::env::var("PAI_LIVE_MOTOR_TEST_WORKER").unwrap()).unwrap();
     let c = Config::read(Path::new(
-        &std::env::var("LAMP_LIVE_MOTOR_TEST_CONFIG").unwrap(),
+        &std::env::var("PAI_LIVE_MOTOR_TEST_CONFIG").unwrap(),
     ))
     .unwrap();
     let valid = c.validate().unwrap();
@@ -653,7 +653,7 @@ fn prepare_fixture(mode: &str) -> (crate::process::SessionDirectory, PreparedMot
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     let executable = dir.path.join("test-worker");
     let script = format!(
-        "#!/bin/sh\nif [ \"$1\" = --fixture-preflight ]; then printf R; exit 0; fi\nexport LAMP_LIVE_MOTOR_TEST_CONFIG=\"$2\" LAMP_LIVE_MOTOR_TEST_DIRECTORY=\"$4\" LAMP_LIVE_MOTOR_TEST_PARENT=\"$6\" LAMP_LIVE_MOTOR_TEST_WORKER=\"$8\"\nexport LAMP_LIVE_MOTOR_TEST_MODE={}\nexec {} --exact coordinator::motor::tests::inert_child --nocapture >\"$LAMP_LIVE_MOTOR_TEST_DIRECTORY/child-output\" 2>&1\n",
+        "#!/bin/sh\nif [ \"$1\" = --fixture-preflight ]; then printf R; exit 0; fi\nexport PAI_LIVE_MOTOR_TEST_CONFIG=\"$2\" PAI_LIVE_MOTOR_TEST_DIRECTORY=\"$4\" PAI_LIVE_MOTOR_TEST_PARENT=\"$6\" PAI_LIVE_MOTOR_TEST_WORKER=\"$8\"\nexport PAI_LIVE_MOTOR_TEST_MODE={}\nexec {} --exact coordinator::motor::tests::inert_child --nocapture >\"$PAI_LIVE_MOTOR_TEST_DIRECTORY/child-output\" 2>&1\n",
         quoted(mode),
         quoted(std::env::current_exe().unwrap().to_str().unwrap())
     );

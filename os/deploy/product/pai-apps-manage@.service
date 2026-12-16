@@ -1,0 +1,39 @@
+# The Store apps' manage helper, one request (#7415, docs/apps.md): started by pai-apps-manage.socket for each
+# connection, as root, the connection its standard input and output. `pai-apps-manage asked` reads one line and
+# answers one line; every change but a list needs PAI_STORE_APPS=on in this environment (the unit sets it, #7415, #7956).
+# The owner's yes is asked of pai-control's admin socket (a unix socket); the package is read from the staging
+# folder, never fetched here (PrivateNetwork). It makes no user and writes no unit. It writes no app's data: a remove asks systemd
+# (`systemctl clean --what=state`) to take the dynamic user's state and its link away, so no app's data path is writable here. Slice= the parts', which pai-control reads.
+[Unit]
+Description=lampOS apps' manage helper (pai-apps-manage asked)
+CollectMode=inactive-or-failed
+# The folders its sandbox names are made first by pai-apps-folders.service, outside this sandbox (#7920); while they
+# are absent this unit is skipped (the Conditions), never failed, as a lamp that has not yet added that unit.
+Wants=pai-apps-folders.service
+ConditionPathIsDirectory=/opt/pai/apps
+ConditionPathIsDirectory=/var/lib/pai-apps-state
+After=pai-apps-folders.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+Slice=pai-parts.slice
+# PAI_STORE_APPS: #7415, the Store apps; on in the product by the first builder's DEFAULT-ON of 20 Nov; its rules are its rows in docs/switches.md.
+Environment=PAI_STORE_APPS=on
+ExecStart=/opt/pai/apps-manage/current/pai-apps-manage asked
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+SyslogIdentifier=pai-apps-manage
+RuntimeMaxSec=60
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/pai/apps /var/lib/pai-apps-state -/var/lib/pai/skills
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_FOWNER

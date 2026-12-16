@@ -1,4 +1,4 @@
-//! The desk as the bus says it, read as `lamp-seen serve` reads it
+//! The desk as the bus says it, read as `pai-seen serve` reads it
 //! ([`crate::watch::Readings`]), for the keep's, posture's and the hold's
 //! tests.
 use crate::gate::{Closed, may_request};

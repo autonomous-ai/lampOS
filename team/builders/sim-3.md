@@ -10,10 +10,10 @@ Role file of sim-3. How a builder works is in [joining.md](../../os/docs/joining
 
 ## Branches it may push
 
-- `lamp-sim-3`: finished work, rebased on `origin/lamp-voice`.
+- `lamp-sim-3`: finished work, rebased on `origin/main`.
 - `sim-3/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -46,7 +46,7 @@ the platform sim-1's and sim-2's READ ASKs list as "not run". It:
 
 ## It may not
 
-- Touch another builder's lamp, branch or crates; push to `lamp-voice`.
+- Touch another builder's lamp, branch or crates; push to `main`.
 - Touch any physical lamp.
 - Commit Python, credentials, or pictures of a person, face or screen.
 - Make any other issue or label, or a spending account, without the

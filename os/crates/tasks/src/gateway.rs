@@ -2,16 +2,16 @@
 //! (#6226). OpenClaw's TUI panes talk to one running Gateway (loopback
 //! [`PORT`]), which Harness never starts. lamp-update's Gateway unit
 //! runs it: always, or with
-//! `LAMP_HERMES_GATEWAY` on only while OpenClaw is the lamp's
+//! `PAI_HERMES_GATEWAY` on only while OpenClaw is the lamp's
 //! default or in use (#8105, [`in_use_said`]: a wait here or a Harness pane
-//! on it). lamp-tasks never starts or stops it itself; a wait marks it
+//! on it). pai-tasks never starts or stops it itself; a wait marks it
 //! wanted, and lamp-update starts it within its 10 s look. A TUI started while the
 //! Gateway is still coming up loses its first prompt, and Harness neither
 //! retries nor says so (lamp-c0a4), so before `harness new openclaw`
-//! lamp-tasks waits until the Gateway takes a connection and answers, at
+//! pai-tasks waits until the Gateway takes a connection and answers, at
 //! most [`READY_WITHIN`]; else the hand-over is not sent, with
 //! [`NOT_READY`], and the person is told it failed. With
-//! `LAMP_HERMES_GATEWAY` on, a launch is first held in the
+//! `PAI_HERMES_GATEWAY` on, a launch is first held in the
 //! queue until the Gateway serves ([`cold_answers`]), at most
 //! [`COLD_WITHIN`].
 use std::io::{Read, Write};
@@ -29,19 +29,19 @@ use crate::skill_task::{PYTHONPATH_ENV, SOCKET_ENV, SkillRun};
 /// Where the Gateway listens, on loopback.
 pub const PORT: u16 = 18789;
 
-/// [`PORT`], or in a `sim-paths` build the one lamp-sim chose: two virtual lamps on one computer each run a Gateway of their own.
+/// [`PORT`], or in a `sim-paths` build the one pai-sim chose: two virtual lamps on one computer each run a Gateway of their own.
 pub fn port() -> u16 {
-    sim_port("LAMP_SIM_OPENCLAW_PORT").unwrap_or(PORT)
+    sim_port("PAI_SIM_OPENCLAW_PORT").unwrap_or(PORT)
 }
 
 /// A port `name` gives a `sim-paths` build; a product build never reads it.
 pub(crate) fn sim_port(name: &str) -> Option<u16> {
-    let value = cfg!(feature = "sim-paths").then(|| std::env::var(name).ok())?;
+    let value = cfg!(feature = "sim-paths").then(|| pai_env::var(name).ok())?;
     value?.parse().ok().filter(|port| *port > 0)
 }
 /// How long a launch waits for a Gateway not answering yet before it is
 /// given up: its own start after a boot or a restart (27-50 s on lamp-c0a4
-/// with two plugins). A Gateway stopped by `LAMP_HERMES_GATEWAY`
+/// with two plugins). A Gateway stopped by `PAI_HERMES_GATEWAY`
 /// starts colder (port 107-112 s, RPCs 220-241 s on lamp-e82d, #8105): the
 /// launch is held in the queue for that ([`COLD_WITHIN`]) before this wait.
 pub const READY_WITHIN: Duration = Duration::from_secs(60);
@@ -54,7 +54,7 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(2);
 /// The code a hand-over is not sent with when the Gateway did not answer.
 pub const NOT_READY: &str = "openclaw_gateway_not_ready";
 
-/// When lamp-tasks last needed OpenClaw's Gateway (#8105): a launch or a
+/// When pai-tasks last needed OpenClaw's Gateway (#8105): a launch or a
 /// run on OpenClaw waiting for it, in ms on [`mono_ms`]'s clock plus one,
 /// 0 for never in this start. Marked at each look of
 /// [`Gateway::before_launch_until`], whatever the lamp's default engine, so
@@ -98,7 +98,7 @@ static PANES_ON_OPENCLAW: std::sync::atomic::AtomicU8 = std::sync::atomic::Atomi
 static PANES_READ_AT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// When lamp-update last asked whether OpenClaw is in use, as
-/// [`WANTED_AT_MS`]: it asks only with `LAMP_HERMES_GATEWAY`
+/// [`WANTED_AT_MS`]: it asks only with `PAI_HERMES_GATEWAY`
 /// on, so the panes are read only then (Twelve's P1 on #8223).
 static UPDATE_ASKED_AT_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -111,13 +111,13 @@ const PANE_ENDED: [&str; 6] = ["stopped", "failed", "offline", "exited", "done",
 
 /// Whether a pane in `listed` runs OpenClaw, by Harness's own `agent`
 /// field: a pane whose agent can't be read counts as OpenClaw, and an
-/// ended pane ([`PANE_ENDED`]) runs nothing. `own` is lamp-tasks' own kept
+/// ended pane ([`PANE_ENDED`]) runs nothing. `own` is pai-tasks' own kept
 /// pane's agent id (`one_session::OneSession::own_agent`): it counts only
-/// while `working`, a turn still running in it. Idle, it is only lamp-tasks'
+/// while `working`, a turn still running in it. Idle, it is only pai-tasks'
 /// standing session, never a person's: while OpenClaw is the default,
 /// lamp-update keeps the Gateway for the default alone, and once the
 /// default moved away (or with the direct session) nothing
-/// types into it, and lamp-tasks closes it itself. Counted, it kept
+/// types into it, and pai-tasks closes it itself. Counted, it kept
 /// OpenClaw's Gateway beside Hermes's after an engine switch (lamp-ee17,
 /// its kept session listed idle while its close was refused `WORKING`).
 /// Any other pane keeps the rule a person's pane needs (#8105).
@@ -134,7 +134,7 @@ pub fn panes_on_openclaw(listed: &[crate::harness::Listed], own: Option<&str>) -
 
 /// Takes a read of the lamp's own panes: one on OpenClaw marks it wanted
 /// and keeps it in use while it's listed; a failed read keeps the last.
-/// `own`: lamp-tasks' own kept pane, as [`panes_on_openclaw`] takes it.
+/// `own`: pai-tasks' own kept pane, as [`panes_on_openclaw`] takes it.
 pub fn panes_read(read: &Result<Vec<crate::harness::Listed>, String>, own: Option<&str>) {
     let Ok(listed) = read else {
         return;
@@ -163,7 +163,7 @@ pub const COLD_WITHIN: Duration = Duration::from_secs(480);
 const COLD_EVERY: Duration = Duration::from_secs(1);
 
 /// Whether lamp-update has asked since this process started: it asks only
-/// with `LAMP_HERMES_GATEWAY` on, every 10 s, so a launch is held
+/// with `PAI_HERMES_GATEWAY` on, every 10 s, so a launch is held
 /// for a cold Gateway only then, and off is as before. Kept for the
 /// process's life once set (Twelve on #8234: a round that pauses the asks
 /// is just when the Gateway may be cold).
@@ -295,7 +295,7 @@ pub fn panes_due(last: Option<Instant>) -> bool {
 /// [`IN_USE_HOLD`] of a need or with a pane on OpenClaw at the last good
 /// read; no with neither once the panes were read; unknown (`None`) before
 /// the first read or once the last is over two [`PANES_EVERY`] old, so a
-/// lamp-tasks just started, or a pause in the reads, never stops the
+/// pai-tasks just started, or a pause in the reads, never stops the
 /// Gateway under an open pane (Twelve on #8223). A pane on OpenClaw at the
 /// last read stays yes however old: it errs toward keeping it up.
 pub fn in_use_said() -> Option<bool> {
@@ -396,13 +396,13 @@ pub const APPROVALS_READ: [&str; 7] = [
 /// The approvals read's environment, as lamp-update runs OpenClaw's own
 /// calls (`pai_update::openclaw_install`'s `as_lampos`: `HOME` its
 /// `PLACE`, `OPENCLAW_STATE_DIR` its `STATE`, `PATH` its `INSTALL_PATH`,
-/// `SHELL`): with lamp-tasks' own `HOME` the CLI would not find the
+/// `SHELL`): with pai-tasks' own `HOME` the CLI would not find the
 /// Gateway's config and token, and the read would never succeed. Both
 /// run as `lampos`.
 pub const APPROVALS_ENV: [(&str, &str); 4] = [
-    ("HOME", "/var/lib/lampos-openclaw"),
-    ("OPENCLAW_STATE_DIR", "/var/lib/lampos-openclaw/state"),
-    ("PATH", "/var/lib/lampos-openclaw/node/bin:/usr/bin:/bin"),
+    ("HOME", "/var/lib/pai-openclaw"),
+    ("OPENCLAW_STATE_DIR", "/var/lib/pai-openclaw/state"),
+    ("PATH", "/var/lib/pai-openclaw/node/bin:/usr/bin:/bin"),
     ("SHELL", "/bin/sh"),
 ];
 /// Agent `main`'s exec allow-list entry for the launcher, put back once
@@ -484,15 +484,15 @@ pub struct Serving {
     served: std::sync::Arc<std::sync::Mutex<Option<u64>>>,
 }
 
-/// The lamp's [`ReadTurns`], for all of lamp-tasks: one approvals read at
+/// The lamp's [`ReadTurns`], for all of pai-tasks: one approvals read at
 /// a time, whichever run waits (#7174).
 static READS: std::sync::OnceLock<std::sync::Arc<ReadTurns>> = std::sync::OnceLock::new();
 
-/// The lamp's [`Serving::served`], for all of lamp-tasks.
+/// The lamp's [`Serving::served`], for all of pai-tasks.
 static SERVED: std::sync::OnceLock<std::sync::Arc<std::sync::Mutex<Option<u64>>>> =
     std::sync::OnceLock::new();
 
-/// The lamp's [`Adds`], for all of lamp-tasks.
+/// The lamp's [`Adds`], for all of pai-tasks.
 static ADDS: std::sync::OnceLock<std::sync::Arc<Adds>> = std::sync::OnceLock::new();
 
 fn lamp_adds() -> std::sync::Arc<Adds> {
@@ -1213,7 +1213,7 @@ impl Drop for Reading<'_> {
     }
 }
 
-/// The Gateway's approvals read ([`APPROVALS_READ`]) run as lamp-tasks'
+/// The Gateway's approvals read ([`APPROVALS_READ`]) run as pai-tasks'
 /// own user, each bounded by `within`: ready when one exits 0. One at a
 /// time across every [`ApprovalsRead`] sharing its [`ReadTurns`]: a run
 /// that finds one in flight waits for it and takes its outcome. After a
@@ -1403,7 +1403,7 @@ pub struct Gateway {
 }
 
 /// The lamp's Gateway unit, run by lamp-update.
-pub const GATEWAY_UNIT: &str = "lamp-openclaw-gateway.service";
+pub const GATEWAY_UNIT: &str = "pai-openclaw-gateway.service";
 
 /// Whether [`GATEWAY_UNIT`] is up now, by its `ActiveState`: `active`,
 /// `activating` or `reloading` is up (a Gateway starting has a running unit
@@ -1424,7 +1424,7 @@ pub fn unit_up_of(state: &str) -> Option<bool> {
 pub const UNIT_SHOW_WITHIN: Duration = Duration::from_secs(2);
 
 /// [`unit_up_of`] the Gateway unit's state, read now (`systemctl show
-/// lamp-openclaw-gateway.service -p ActiveState --value`), at most
+/// pai-openclaw-gateway.service -p ActiveState --value`), at most
 /// [`UNIT_SHOW_WITHIN`]: None when it fails or takes longer (killed).
 fn gateway_unit_up() -> Option<bool> {
     let mut shown = std::process::Command::new("systemctl")
@@ -1658,7 +1658,7 @@ pub struct GatewayAgent {
     /// The gateway's port, on loopback only.
     pub port: u16,
     /// The namespace script the gateway runs in: it must show
-    /// lamp-control's socket.
+    /// pai-control's socket.
     pub ns: PathBuf,
     /// The agent a skill's run is one turn of (its fence).
     pub agent: String,
@@ -1773,7 +1773,7 @@ pub const INTERPRETER: &str = "python3";
 /// environment reaches them; and the run's folder is in `WORK`, which every
 /// agent in the gateway reads and writes, so nothing of the run's start is
 /// written there. The run is made live in `starts` with its grant (script,
-/// folders, lamp-control's socket, SDK, token) for the launcher
+/// folders, pai-control's socket, SDK, token) for the launcher
 /// ([`crate::skill_start`]) to claim once, and the Harness task
 /// ([`prompt`]) asks the agent to run the launcher with the run's id.
 /// A run granted `net` names its own `egress` socket in its grant (#7742).
@@ -1987,7 +1987,7 @@ pub const SCRIPT_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 /// What a lamp's run hides of the gateway's namespace ([`FENCE_TEXT`]),
 /// naming no engine: all of `/var/lib` (the
 /// agents' state and config, such as OpenClaw's `openclaw.json` and its
-/// gateway token, lamp-tasks' Harness project with every other run, the
+/// gateway token, pai-tasks' Harness project with every other run, the
 /// other skills), the gateway's own `/var/tmp` and `/dev/shm`, and the
 /// skill-start launcher's socket folder
 /// ([`crate::skill_start::START_DIR`]), so a run's own script can't ask
@@ -2002,7 +2002,7 @@ pub const HIDDEN: [&str; 4] = [
 
 /// What the launcher runs in the run's own namespaces (`sh -c`, its
 /// arguments: the caller's uid and gid, the project, the run's folder, the
-/// skill's folder, lamp-control's socket, the SDK's path, the interpreter,
+/// skill's folder, pai-control's socket, the SDK's path, the interpreter,
 /// the script, then the paths hidden), in order: no hidden path (nor the
 /// project) in a folder shown again; a fresh `/tmp` (none of the gateway's
 /// files, a staging no other process reaches); the run's folder and the
@@ -2014,10 +2014,11 @@ pub const HIDDEN: [&str; 4] = [
 /// (the launcher's socket) told `started` and closed, and the script run
 /// with an environment of [`SCRIPT_PATH`], `HOME` the run's folder, the
 /// socket, the SDK and the token only. Any step that fails ends the fence
-/// before the script runs, and lamp-tasks never reads `started`. Every
+/// before the script runs, and pai-tasks never reads `started`. Every
 /// `mount` is `mount -n`: `/run` is read-only in the gateway's namespace
 /// (lamp-c0a4), so a mount that writes libmount's utab fails after it has
-/// mounted, and the fence would fail closed.
+/// mounted, and the fence would fail closed. The gateway namespace already
+/// exposes the granted socket under both names before making /run read-only.
 pub const FENCE_TEXT: &str = r#"u=$1 g=$2 p=$3 r=$4 k=$5 so=$6 py=$7 i=$8 s=$9
 shift 9
 no() { echo "the run's fence was not made ($1): the script was not run" >&2; exit 1; }
@@ -2038,21 +2039,21 @@ mount -n --move "$t2" "$k" || no "the skill's folder back"
 mount -n --move "$t1" "$r" || no "the run's folder back"
 rmdir "$t1" "$t2" || no "the staging"
 cd "$r" || no "the run's folder"
-exec unshare --user --map-user="$u" --map-group="$g" -- env -i PATH="$SCRIPT_PATH" HOME="$r" LAMP_CONTROL_SOCKET="$so" PYTHONPATH="$py" /bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; LAMP_CONTROL_TOKEN=$t; unset t; export LAMP_CONTROL_TOKEN; printf "started\n" >&4 || exit 1; exec 4>&-; exec "$@"' run "$i" "$s"
+exec unshare --user --map-user="$u" --map-group="$g" -- env -i PATH="$SCRIPT_PATH" HOME="$r" PAI_CONTROL_SOCKET="$so" PYTHONPATH="$py" /bin/sh -c 'IFS= read -r t <&3 || exit 1; exec 3<&-; PAI_CONTROL_TOKEN=$t; unset t; export PAI_CONTROL_TOKEN; export LAMP_CONTROL_SOCKET=$PAI_CONTROL_SOCKET LAMP_CONTROL_TOKEN=$PAI_CONTROL_TOKEN; printf "started\n" >&4 || exit 1; exec 4>&-; exec "$@"' run "$i" "$s"
 "#;
 
-/// lamp-tasks' own program, which the fence of a run granted `net` starts
-/// its relay with (`lamp-tasks net-relay --egress`, #7742): the one
+/// pai-tasks' own program, which the fence of a run granted `net` starts
+/// its relay with (`pai-tasks net-relay --egress`, #7742): the one
 /// lamp-update's agent namespace scripts start, `/opt` shown in the
 /// gateway's namespace.
-pub const RELAY: &str = "/opt/lampOS/tasks/current/lamp-tasks";
+pub const RELAY: &str = "/opt/pai/tasks/current/pai-tasks";
 
 /// The line [`FENCE_NET_EDITS`] adds that starts a run's relay to its own
-/// egress socket ([`crate::skill_start::EGRESS_FD`]): lamp-tasks reads the
+/// egress socket ([`crate::skill_start::EGRESS_FD`]): pai-tasks reads the
 /// installed launcher for it before it gives a gateway agent's run its way
 /// out (#7742), so an older launcher, whose fence has none, is refused in
 /// words before anything is made.
-pub const FENCE_NET_LINE: &str = "m=$(unshare --user --map-user=\"$u\" --map-group=\"$g\" -- /opt/lampOS/tasks/current/lamp-tasks net-relay --egress /proc/self/fd/5 &)\n";
+pub const FENCE_NET_LINE: &str = "m=$(unshare --user --map-user=\"$u\" --map-group=\"$g\" -- /opt/pai/tasks/current/pai-tasks net-relay --egress /proc/self/fd/5 &)\n";
 
 /// What [`fence_args`] changes in [`FENCE_TEXT`] for a run granted `net`
 /// (#7742, its grant naming its egress socket), each found exactly once (a
@@ -2064,7 +2065,7 @@ pub const FENCE_NET_LINE: &str = "m=$(unshare --user --map-user=\"$u\" --map-gro
 /// [`RELAY`] `net-relay --egress` started as the caller's own ids in a
 /// nested user namespace (no capability over these mounts) with its web
 /// proxy on `127.0.0.1:3128` and DNS on `127.0.0.1:53`, both piped to the
-/// egress socket on fd 5, where lamp-tasks lets out only the public web on
+/// egress socket on fd 5, where pai-tasks lets out only the public web on
 /// ports 80 and 443 ([`crate::egress`]); its `ready` is waited for (none,
 /// the fence fails). Fd 5 is then closed, so the script holds no
 /// descriptor of it, and the script is given `HTTPS_PROXY`, `HTTP_PROXY`
@@ -2081,7 +2082,7 @@ pub const FENCE_NET_EDITS: [(&str, &str); 2] = [
             "echo 53 > /proc/sys/net/ipv4/ip_unprivileged_port_start || no \"port 53 in the run's own network\"\n",
             "q=$(readlink -f /etc/resolv.conf) || q=/etc/resolv.conf\n",
             "[ -f \"$q\" ] && printf 'nameserver 127.0.0.1\\n' > /tmp/.lampos-dns && mount -n --bind /tmp/.lampos-dns \"$q\" && mount -n -o remount,bind,ro,nosuid,nodev,noexec \"$q\" && rm -f /tmp/.lampos-dns || no \"resolv.conf naming 127.0.0.1\"\n",
-            "m=$(unshare --user --map-user=\"$u\" --map-group=\"$g\" -- /opt/lampOS/tasks/current/lamp-tasks net-relay --egress /proc/self/fd/5 &)\n",
+            "m=$(unshare --user --map-user=\"$u\" --map-group=\"$g\" -- /opt/pai/tasks/current/pai-tasks net-relay --egress /proc/self/fd/5 &)\n",
             "[ \"$m\" = ready ] || no \"the run's relay on 127.0.0.1:3128 and 127.0.0.1:53\"\n",
             "exec 5<&-\n",
             "cd \"$r\" || no \"the run's folder\"\n",
@@ -2326,7 +2327,7 @@ mod tests {
         );
     }
 
-    /// lamp-ee17 after an engine switch to Hermes: lamp-tasks' own kept
+    /// lamp-ee17 after an engine switch to Hermes: pai-tasks' own kept
     /// OpenClaw pane, listed idle (its close refused `WORKING` for 27 min),
     /// kept OpenClaw's Gateway in use. Its own idle pane no longer counts,
     /// nor marks the Gateway wanted; a turn still working in it does, and
@@ -2388,7 +2389,7 @@ mod tests {
             Some(false)
         );
         assert_eq!(
-            allows_skill_start(&with("main", "/usr/local/lib/lampos/skill-start*")),
+            allows_skill_start(&with("main", "/usr/local/lib/pai/skill-start*")),
             Some(false)
         );
         assert_eq!(
@@ -2472,7 +2473,7 @@ mod tests {
             prompt: "p".into(),
             target: Target {
                 machine_id: "a".repeat(32),
-                project: "~/harnesses/lamp-tasks/lamp".into(),
+                project: "~/harnesses/pai-tasks/lamp".into(),
                 engine,
             },
             session: None,
@@ -2879,7 +2880,7 @@ mod tests {
         assert!(SERVING_WITHIN < crate::skill_task::RUN_LIFETIME / 2);
     }
 
-    /// #7170: the read is run with [`APPROVALS_ENV`], not lamp-tasks' own:
+    /// #7170: the read is run with [`APPROVALS_ENV`], not pai-tasks' own:
     /// a read that sees another `HOME` or state folder is not served.
     #[test]
     fn the_approvals_read_runs_with_openclaws_env() {
@@ -3695,7 +3696,7 @@ mod tests {
     }
 
     /// #6226, the owner: the Gateway runs always, so a
-    /// task never starts or stops its unit: lamp-tasks has no code that does ([`Probe`] only looks).
+    /// task never starts or stops its unit: pai-tasks has no code that does ([`Probe`] only looks).
     #[test]
     fn a_task_never_starts_or_stops_the_gateway_unit() {
         let unit = concat!("lamp-openclaw-", "gateway");
@@ -3828,11 +3829,11 @@ mod tests {
     #[test]
     fn the_fence_hides_others_state_and_fails_closed() {
         for shown in [
-            "/var/lib/lampos-openclaw/state/openclaw.json",
-            "/var/lib/lampos-openclaw/gateway-token",
-            "/var/lib/lampos-tasks/harnesses/lamp-tasks",
-            "/var/lib/lampOS/skills",
-            "/var/lib/lampOS/skills-dev",
+            "/var/lib/pai-openclaw/state/openclaw.json",
+            "/var/lib/pai-openclaw/gateway-token",
+            "/var/lib/pai-tasks/harnesses/pai-tasks",
+            "/var/lib/pai/skills",
+            "/var/lib/pai/skills-dev",
         ] {
             assert!(
                 HIDDEN.iter().any(|h| Path::new(shown).starts_with(h)),
@@ -3898,12 +3899,12 @@ mod tests {
     #[test]
     fn a_net_grant_gets_the_fence_with_its_relay_and_no_other_grant_does() {
         let mut grant = crate::skill_start::Grant {
-            script: "/var/lib/lampOS/skills/s/scripts/main.py".into(),
+            script: "/var/lib/pai/skills/s/scripts/main.py".into(),
             interpreter: INTERPRETER.into(),
-            skill: "/var/lib/lampOS/skills/s".into(),
-            run: "/var/lib/lampos-tasks/harnesses/lamp-tasks/skill-task-1".into(),
-            socket: "/run/lampos-control/control.sock".into(),
-            pythonpath: "/opt/lampOS/sdk".into(),
+            skill: "/var/lib/pai/skills/s".into(),
+            run: "/var/lib/pai-tasks/harnesses/pai-tasks/skill-task-1".into(),
+            socket: "/run/pai-control/control.sock".into(),
+            pythonpath: "/opt/pai/sdk".into(),
             token: "secret".into(),
             egress: None,
         };
@@ -3916,7 +3917,7 @@ mod tests {
         let plain = text_of(&grant);
         assert_eq!(plain, FENCE_TEXT.replace("\"$SCRIPT_PATH\"", SCRIPT_PATH));
         assert!(!plain.contains("net-relay") && !plain.contains("PROXY"));
-        grant.egress = Some("/run/lampos-tasks/egress/skill-task-1.sock".into());
+        grant.egress = Some("/run/pai-tasks/egress/skill-task-1.sock".into());
         let net = text_of(&grant);
         for (from, to) in FENCE_NET_EDITS {
             assert_eq!(FENCE_TEXT.matches(from).count(), 1, "{from}");
@@ -3977,9 +3978,10 @@ mod tests {
         std::fs::write(
             &python,
             format!(
-                "#!/bin/sh\nprintf 'python3 %s|%s|%s|%s|%s|%s|%s|%s\\n' \"$*\" \"$LAMP_CONTROL_TOKEN\" \
-                 \"$LAMP_CONTROL_SOCKET\" \"$PYTHONPATH\" \"$HOME\" \"$PATH\" \"${{LAMP_HERMES_TOKEN-none}}\" \"$(pwd)\" >> {}\n",
-                log.display()
+                "#!/bin/sh\n[ \"${legacy}_CONTROL_SOCKET\" = \"$PAI_CONTROL_SOCKET\" ] && [ \"${legacy}_CONTROL_TOKEN\" = \"$PAI_CONTROL_TOKEN\" ] || exit 91\nprintf 'python3 %s|%s|%s|%s|%s|%s|%s|%s\\n' \"$*\" \"$PAI_CONTROL_TOKEN\" \
+                 \"$PAI_CONTROL_SOCKET\" \"$PYTHONPATH\" \"$HOME\" \"$PATH\" \"${{PAI_HERMES_TOKEN-none}}\" \"$(pwd)\" >> {}\n",
+                log.display(),
+                legacy = "LAMP",
             ),
         )
         .unwrap();
@@ -3989,7 +3991,7 @@ mod tests {
             interpreter: python.display().to_string(),
             skill: dir.path().join("skills/s"),
             run: folder.clone(),
-            socket: "/run/lampos-control/control.sock".into(),
+            socket: "/run/pai-control/control.sock".into(),
             pythonpath: "/sdk".into(),
             token: "run-secret".into(),
             egress: None,
@@ -4020,7 +4022,7 @@ mod tests {
                 "PATH",
                 format!("{}:{RUN_PATH}", at.dir.path().join("bin").display()),
             )
-            .env("LAMP_HERMES_TOKEN", "gateway-secret")
+            .env("PAI_HERMES_TOKEN", "gateway-secret")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -4085,7 +4087,7 @@ mod tests {
         assert_eq!(
             lines[9].rsplit_once('|').unwrap().0,
             format!(
-                "python3 {d}/skills/s/main.py|run-secret|/run/lampos-control/control.sock|/sdk|\
+                "python3 {d}/skills/s/main.py|run-secret|/run/pai-control/control.sock|/sdk|\
                  {d}/project/skill-task-1|/usr/local/bin:/usr/bin:/bin|none"
             ),
             "{log}"
@@ -4109,7 +4111,7 @@ mod tests {
                 || line.starts_with("unshare --user --map-user")),
             "{log}"
         );
-        // Never said started: lamp-tasks fails the run closed.
+        // Never said started: pai-tasks fails the run closed.
         assert_eq!(std::fs::read_to_string(&at.said).unwrap(), "");
     }
 

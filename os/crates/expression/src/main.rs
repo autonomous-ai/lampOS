@@ -20,11 +20,11 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "lamp-expression serve [--enable] [--bus-root PATH] [--clock-id ID] [--catalogue FILE] [--startle FILE] [--record FILE] [--seconds N] [--utc-offset-minutes N | --zone system|NAME] [--kernel-clock] [--head-touch]\n\
-lamp-expression replay --input FILE [--output FILE] --clock-id ID [--enable] [--catalogue FILE] [--startle FILE] [--until-us N] [--long]\n\
-lamp-expression import --clock-id ID [--long] [--utc-offset-minutes N | --zone system|NAME] FILE...\n\
-lamp-expression catalogue\n\
-lamp-expression clock [--clock-id ID]\n\n\
+const USAGE: &str = "pai-expression serve [--enable] [--bus-root PATH] [--clock-id ID] [--catalogue FILE] [--startle FILE] [--record FILE] [--seconds N] [--utc-offset-minutes N | --zone system|NAME] [--kernel-clock] [--head-touch]\n\
+pai-expression replay --input FILE [--output FILE] --clock-id ID [--enable] [--catalogue FILE] [--startle FILE] [--until-us N] [--long]\n\
+pai-expression import --clock-id ID [--long] [--utc-offset-minutes N | --zone system|NAME] FILE...\n\
+pai-expression catalogue\n\
+pai-expression clock [--clock-id ID]\n\n\
 Default is shadow mode: no body or light command is published.\n\
 Replay writes one JSON line per injected 20 ms clock step and never touches a bus.\n\
 Live timestamps use lamp-ipc CLOCK_MONOTONIC microseconds; Linux defaults to its boot ID.\n\
@@ -39,7 +39,7 @@ fallback while no skill claims the night. Actuator output still needs --enable.\
 --head-touch reads the head's requests from --touch Controls: a hand kept on the head is leaned\n\
 into, a three-second hold puts it to sleep, a tap wakes it (docs/alive.md, #711).\n\
 --startle reads the startle, a glance at a sudden sound, from its skill's file (#2822): serve\n\
-reads /var/lib/lampOS/skills/startle/skill.toml without it, replay none. No other startle.\n\
+reads /var/lib/pai/skills/startle/skill.toml without it, replay none. No other startle.\n\
 No command opens hardware, launches a provider, or changes a device's service settings.";
 
 #[derive(Debug, Default)]
@@ -240,7 +240,7 @@ fn catalogue(path: Option<&PathBuf>) -> Result<Catalogue, Box<dyn std::error::Er
     // does not know (#1680).
     if !unread.is_empty() {
         eprintln!(
-            "lamp-expression: {}: fields this build does not read, ignored: {}",
+            "pai-expression: {}: fields this build does not read, ignored: {}",
             path.display(),
             unread.join(", ")
         );
@@ -285,7 +285,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
             stdout.write_all(b"\n")?;
         }
         for warning in imported.warnings {
-            eprintln!("lamp-expression: {warning:?}");
+            eprintln!("pai-expression: {warning:?}");
         }
         return Ok(());
     }
@@ -300,10 +300,10 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(path) = startle {
         match startle::read(&path) {
             Ok(clip) => {
-                eprintln!("lamp-expression: the startle from {}", path.display());
+                eprintln!("pai-expression: the startle from {}", path.display());
                 catalogue.behaviours.push(clip);
             }
-            Err(error) => eprintln!("lamp-expression: no startle until a restart: {error}"),
+            Err(error) => eprintln!("pai-expression: no startle until a restart: {error}"),
         }
     }
     // With no skill claiming the night, the built-in schedule is the
@@ -330,7 +330,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
             args.until,
             bounds(args.long),
         )?;
-        eprintln!("lamp-expression: replay {summary:?}; simulated request timing only");
+        eprintln!("pai-expression: replay {summary:?}; simulated request timing only");
         return Ok(());
     }
     // Read before `args` is taken apart: a zone that cannot be found ends the
@@ -361,7 +361,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     // Keep the plain breath when the shared mood is stale.
     service = service.with_mood_breath(&bus);
     eprintln!(
-        "lamp-expression: started mode={} clock_id={} root={}{}{}",
+        "pai-expression: started mode={} clock_id={} root={}{}{}",
         if args.enabled { "enabled" } else { "shadow" },
         clock,
         bus.root().display(),
@@ -395,7 +395,7 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
         ));
     }
     eprintln!(
-        "lamp-expression: stopped steps={} refused={} dropped={} output_errors={} longest_step_us={} records_lost={}",
+        "pai-expression: stopped steps={} refused={} dropped={} output_errors={} longest_step_us={} records_lost={}",
         service.counts.steps,
         service.counts.refused,
         service.counts.dropped,
@@ -419,14 +419,14 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(why) => {
-            eprintln!("lamp-expression: {why}\n{USAGE}");
+            eprintln!("pai-expression: {why}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
     match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("lamp-expression: {error}");
+            eprintln!("pai-expression: {error}");
             ExitCode::FAILURE
         }
     }

@@ -10,7 +10,7 @@
 # 127.0.0.1:8765: `export ROBOT=127.0.0.1:8765`, then `pai hello`. For the lamp's camera, microphone
 # and speaker, open the link it prints in your browser and say yes (--no-page for none of the three).
 #
-# The lamp's agent answers with a stand-in until you give it your relay key (`LAMP_RELAY_KEY=...` in a .env beside where you start it; an older bundle's lamp-sim reads no .env: `lamp-sim keys set relay`):
+# The lamp's agent answers with a stand-in until you give it your relay key (`PAI_RELAY_KEY=...` in a .env beside where you start it; an older bundle's lamp-sim reads no .env: `lamp-sim keys set relay`):
 # then the next start fetches OpenClaw and its Node once and runs the real one, with no command or file tool.
 set -euo pipefail
 repo=autonomous-ai/physical-ai
@@ -21,8 +21,11 @@ kit_versions() {
   local refs
   refs=$(curl -fsSL --retry 3 "https://api.github.com/repos/$repo/git/matching-refs/tags/physical-ai-sdk-") || {
     echo "native-sim: could not read the kit versions of $repo" >&2; return 1; }
-  printf '%s\n' "$refs" | grep -Eo 'refs/tags/physical-ai-sdk-[0-9][0-9.]*(rc[0-9]+)?"' | sed 's/.*physical-ai-sdk-//; s/"$//' \
-    | sort -t . -k1,1nr -k2,2nr -k3,3nr || true
+  # Compare the release components numerically, then final before rc, then rc number.
+  printf '%s\n' "$refs" | grep -Eo 'refs/tags/physical-ai-sdk-[0-9]+\.[0-9]+\.[0-9]+(rc[0-9]+)?"' \
+    | sed 's/.*physical-ai-sdk-//; s/"$//' \
+    | awk -F '[.]|rc' '{print $1, $2, $3, (NF == 3), ($4 + 0), $0}' \
+    | sort -k1,1nr -k2,2nr -k3,3nr -k4,4nr -k5,5nr | cut -d' ' -f6 || true
 }
 sum_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
 # get URL TO: a large download that died (a computer that slept, a reset stream) goes on from where it stopped, five tries in all.
@@ -94,7 +97,7 @@ agent_parts() {
       && (cd "$to" && PATH="$to/node/bin:$PATH" npm ci --ignore-scripts --no-audit --no-fund >npm.log 2>&1) \
       && printf '%s' "$stamp" > "$to/stamp" || return 1
   fi
-  # lamp-mcp is Python: without it the agent still answers, but cannot say, light or look. Its packages are the pinned, hashed ones of
+  # lamp-mcp is Python: without it the agent still answers, but cannot use lamp tools. Its packages are the pinned, hashed ones of
   # the bundle's requirements.lock (nothing else is fetched: the two SDK folders are built with the setuptools in that lock); a bundle
   # from before the lock has the old, unpinned install, said. The venv is stamped with the lock's sum, so a venv of another lock, or
   # of none, is made again, and a failed one is tried again at each start.
@@ -113,7 +116,7 @@ agent_parts() {
     fi \
     && printf '%s' "$want" > "$to/venv/lock.sha"; } >"$to/pip.log" 2>&1; then
     rm -rf "${to:?}/venv"
-    echo "native-sim: the agent cannot say, light or look: its python packages did not install; the reason is in $to/pip.log, and the next start tries again" >&2
+    echo "native-sim: the agent cannot use lamp tools: its python packages did not install; the reason is in $to/pip.log, and the next start tries again" >&2
   fi
 }
 
@@ -275,6 +278,13 @@ fi
 mkdir -p "$cache/bin"
 rm -rf "${cache:?}/bin/$name"
 tar -C "$cache/bin" -xzf "$bundle"
+sim="$cache/bin/$name/pai-sim"
+relay_var=PAI_RELAY_KEY
+if [ ! -x "$sim" ]; then
+  sim="$cache/bin/$name/lamp-sim"
+  relay_var=LAMP_RELAY_KEY
+fi
+[ -x "$sim" ] || { echo "native-sim: no simulator executable in $name" >&2; exit 1; }
 if [ -n "$mujoco" ]; then
   if mujoco_ready "$bundle" "$cache"; then
     set -- "$@" --mujoco-world "$mujoco_world" --mujoco-python "$mujoco_python"
@@ -306,7 +316,7 @@ voice=
 if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
   agent=--agent
   # voice-keys names which keys are set, never a value.
-  have=$("$cache/bin/$name/lamp-sim" voice-keys 2>/dev/null || true)
+  have=$("$sim" voice-keys 2>/dev/null || true)
   if printf '%s\n' "$have" | grep -q '^relay\.key: set'; then
     if [ -n "$page$mic" ] && extra voice "the lamp's voice, which hears you and answers (about 23 MB)"; then
       voice=--real-voice=second
@@ -322,16 +332,16 @@ if [ -x "$cache/bin/$name/lamp-forwarder" ]; then
   else
     # Only a lamp-sim that reads a .env (it says so in voice-keys) is told to use one: an older bundle's is told `keys set relay`.
     if printf '%s\n' "$have" | grep -q '^\.env:'; then
-      how="put LAMP_RELAY_KEY=... in .env here, run this again"
+      how="put $relay_var=... in .env here, run this again"
     else
-      how="$cache/bin/$name/lamp-sim keys set relay"
+      how="$sim keys set relay"
     fi
     tell "native-sim: no relay key: the lamp hears \"Hey Lamp\" and room sounds, not words ($how)"
   fi
 fi
 trap - EXIT
 exec 2>&3 3>&- # lamp-sim keeps the terminal for its few lines
-exec "$cache/bin/$name/lamp-sim" run "$dir" ${log:+--log "$log"} ${kit:+"$kit"} ${page:+"$page"} ${agent:+"$agent"} ${voice:+"$voice"} "$@"
+exec "$sim" run "$dir" ${log:+--log "$log"} ${kit:+"$kit"} ${page:+"$page"} ${agent:+"$agent"} ${voice:+"$voice"} "$@"
 }
 
 main "$@"

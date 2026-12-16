@@ -1,10 +1,10 @@
 //! A lamp agent's gateway, spoken to directly: no Harness CLI, no TUI, no
-//! tmux. lamp-tasks keeps one connection and one long-lived session on the
+//! tmux. pai-tasks keeps one connection and one long-lived session on the
 //! agent's own gateway, hands every task and every make into that session,
 //! and reads a run's progress from the gateway's own events.
 //!
 //! [`AgentSession`] is the engine-neutral contract (V1's `AgentGateway`,
-//! narrowed to what lamp-tasks needs). [`openclaw`] implements it over
+//! narrowed to what pai-tasks needs). [`openclaw`] implements it over
 //! OpenClaw's gateway WebSocket (`ws://127.0.0.1:18789`, token auth, as V1's
 //! `runtimes/openclaw` does). [`hermes`] implements it over Hermes' own API
 //! server, its Runs API (`http://127.0.0.1:8642`, Bearer key). [`codex`]
@@ -41,12 +41,12 @@ pub enum Engine {
     Claude,
 }
 
-/// What lamp-tasks hands over: one task, or one make, into the kept session.
+/// What pai-tasks hands over: one task, or one make, into the kept session.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Turn {
-    /// lamp-tasks' own id for this task (its record, its spoken news).
+    /// pai-tasks' own id for this task (its record, its spoken news).
     pub task_id: String,
-    /// The words the agent is given, already in lamp-tasks' shape
+    /// The words the agent is given, already in pai-tasks' shape
     /// ("New task <id>: ...", the reply-language line).
     pub message: String,
     /// What kind of hand-over this is: a spoken task, a skill's `do.task`,
@@ -65,21 +65,21 @@ pub enum TurnKind {
     Make,
 }
 
-/// The gateway's id of one run (its `runId`), or lamp-tasks' own key until
+/// The gateway's id of one run (its `runId`), or pai-tasks' own key until
 /// the gateway names it.
 #[derive(
     Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 pub struct RunId(pub String);
 
-/// Where a run is now, as the gateway's events say it: what lamp-tasks
+/// Where a run is now, as the gateway's events say it: what pai-tasks
 /// answers "how far along is the task?" from.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Progress {
     pub run: RunId,
     pub task_id: String,
     pub phase: Phase,
-    /// When the run was handed over (lamp-tasks' clock).
+    /// When the run was handed over (pai-tasks' clock).
     pub started_at: SystemTime,
     /// When the last event of this run came.
     pub updated_at: SystemTime,
@@ -150,11 +150,11 @@ pub enum Outcome {
     },
 }
 
-/// What a session can't do now, in words lamp-tasks journals or says.
+/// What a session can't do now, in words pai-tasks journals or says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     /// The gateway is not up or not serving yet (the #8237 "getting
-    /// ready" window): try again; lamp-tasks may tell the person.
+    /// ready" window): try again; pai-tasks may tell the person.
     NotReady(String),
     /// Connected, but the gateway refused (auth, protocol version, scope).
     Refused(String),
@@ -189,7 +189,7 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// The one long-lived session lamp-tasks keeps on an agent's gateway.
+/// The one long-lived session pai-tasks keeps on an agent's gateway.
 ///
 /// Every call is bounded by its own deadline; none blocks on a person.
 pub trait AgentSession: Send {
@@ -213,7 +213,7 @@ pub trait AgentSession: Send {
     /// Every run handed over and not yet ended, oldest first.
     fn running(&self) -> Vec<Progress>;
 
-    /// The newest run this session knows for lamp-tasks' task `task_id`,
+    /// The newest run this session knows for pai-tasks' task `task_id`,
     /// ended or not, as the session keeps it: a lookup that never sends
     /// and never starts a run. `None` when it knows none (a send whose
     /// reply never came and that it does not follow).
@@ -232,13 +232,13 @@ pub trait AgentSession: Send {
     fn reset(&mut self) -> Result<(), Error>;
 
     /// Forgets the reconnect back-off grown by refused connects, so the
-    /// next call dials at once: lamp-tasks calls it when the lamp's default
+    /// next call dials at once: pai-tasks calls it when the lamp's default
     /// agent was switched to this engine (lamp-update is starting its
     /// gateway now). No-op for a session with no back-off.
     fn reset_backoff(&mut self) {}
 
     /// The longest reconnect back-off a refused connect grows to from now
-    /// on (30 s until told): lamp-tasks gives 2 s while this engine is the
+    /// on (30 s until told): pai-tasks gives 2 s while this engine is the
     /// lamp's default or something waits on it. A server's own "retry
     /// after" and a slow handshake's retry are not bounded by it. No-op for
     /// a session with no back-off.

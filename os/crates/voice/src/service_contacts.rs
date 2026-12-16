@@ -1,11 +1,11 @@
-//! Service contacts (`LAMP_SERVICE_CONTACTS`, beside `LAMP_SERVICE_RECORDS`,
+//! Service contacts (`PAI_SERVICE_CONTACTS`, beside `PAI_SERVICE_RECORDS`,
 //! the connector records plan, PR 1c): the addresses of the owner's mails,
 //! saved as contacts in the Days memory (`service_contact`), so "mail
 //! Octavia" fills in her address a day later, and the read-back still says
 //! it.
 //!
-//! Off unless the second worker has `LAMP_SERVICE_CONTACTS=on` and
-//! `LAMP_SERVICE_RECORDS=on` with the Days memory; off, nothing is saved,
+//! Off unless the second worker has `PAI_SERVICE_CONTACTS=on` and
+//! `PAI_SERVICE_RECORDS=on` with the Days memory; off, nothing is saved,
 //! looked up or filled in, and a mail is prepared exactly as before.
 //!
 //! - **Saved only from a confirmed read-back.** A contact is planned at the
@@ -33,9 +33,9 @@
 use serde_json::{Value, json};
 use std::{collections::VecDeque, time::Duration};
 
-/// Only the exact value `on`, with `LAMP_SERVICE_RECORDS` on, on the second
+/// Only the exact value `on`, with `PAI_SERVICE_RECORDS` on, on the second
 /// route.
-pub const ENVIRONMENT: &str = "LAMP_SERVICE_CONTACTS";
+pub const ENVIRONMENT: &str = "PAI_SERVICE_CONTACTS";
 /// The longest a lookup in the mail step waits for the memory: a local
 /// socket, answered in milliseconds.
 const LOOKUP_DEADLINE: Duration = Duration::from_millis(400);
@@ -94,7 +94,7 @@ mod kept {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 
@@ -134,7 +134,7 @@ mod kept {
         ON.with(Cell::get)
     }
 
-    /// The memory's two ops, as `lamp-memory` answers them.
+    /// The memory's two ops, as `pai-memory` answers them.
     pub fn exchange(line: &Value, _wait: std::time::Duration) -> Option<Value> {
         if DOWN.with(Cell::get) {
             return None;
@@ -271,7 +271,7 @@ pub fn fill(owner: Option<&str>, args: &mut Value) -> Result<Vec<Planned>, Value
             match saved(owner, &one) {
                 Ok(Some((name, address))) => {
                     eprintln!(
-                        "lamp-voice: a mail's {key} filled in from a saved contact (LAMP_SERVICE_CONTACTS)"
+                        "pai-voice: a mail's {key} filled in from a saved contact (PAI_SERVICE_CONTACTS)"
                     );
                     out.push(address.clone());
                     filled.push(Planned {
@@ -282,13 +282,13 @@ pub fn fill(owner: Option<&str>, args: &mut Value) -> Result<Vec<Planned>, Value
                 }
                 Ok(None) => {
                     eprintln!(
-                        "lamp-voice: a mail named someone with no saved address; nothing prepared (LAMP_SERVICE_CONTACTS)"
+                        "pai-voice: a mail named someone with no saved address; nothing prepared (PAI_SERVICE_CONTACTS)"
                     );
                     return Err(json!({"error": NO_CONTACT.replace("{name}", &one)}));
                 }
                 Err(()) => {
                     eprintln!(
-                        "lamp-voice: the memory did not give the saved addresses; nothing prepared (LAMP_SERVICE_CONTACTS)"
+                        "pai-voice: the memory did not give the saved addresses; nothing prepared (PAI_SERVICE_CONTACTS)"
                     );
                     return Err(json!({ "error": NO_CONTACTS_NOW }));
                 }
@@ -529,7 +529,7 @@ pub fn plan(
     {
         told["read_back"] = json!(format!("{read_back}{notes}"));
         eprintln!(
-            "lamp-voice: a read-back asks before a saved address is replaced (LAMP_SERVICE_CONTACTS)"
+            "pai-voice: a read-back asks before a saved address is replaced (PAI_SERVICE_CONTACTS)"
         );
     }
     let contacts: Vec<Planned> = contacts
@@ -577,7 +577,7 @@ pub fn sent(send_id: &str) {
         .filter(|planned| planned.replaces.is_some())
         .count();
     eprintln!(
-        "lamp-voice: a confirmed send saves {} mail contact(s), {replaced} replacing a saved address (LAMP_SERVICE_CONTACTS)",
+        "pai-voice: a confirmed send saves {} mail contact(s), {replaced} replacing a saved address (PAI_SERVICE_CONTACTS)",
         plan.contacts.len()
     );
     for planned in plan.contacts {
@@ -614,12 +614,12 @@ fn save(line: Value) {
                 if let Some(answer) = kept::exchange(&line, SAVE_DEADLINE) {
                     if answer["ok"] == true {
                         eprintln!(
-                            "lamp-voice: a mail contact saved: {} (LAMP_SERVICE_CONTACTS)",
+                            "pai-voice: a mail contact saved: {} (PAI_SERVICE_CONTACTS)",
                             answer["kept"].as_str().unwrap_or("?")
                         );
                     } else {
                         eprintln!(
-                            "lamp-voice: a mail contact was refused by the memory: {} (LAMP_SERVICE_CONTACTS)",
+                            "pai-voice: a mail contact was refused by the memory: {} (PAI_SERVICE_CONTACTS)",
                             answer["error"].as_str().unwrap_or("no reason")
                         );
                     }
@@ -627,11 +627,11 @@ fn save(line: Value) {
                 }
             }
             eprintln!(
-                "lamp-voice: the memory did not take a mail contact after {SAVE_TRIES} tries; it is not saved (LAMP_SERVICE_CONTACTS)"
+                "pai-voice: the memory did not take a mail contact after {SAVE_TRIES} tries; it is not saved (PAI_SERVICE_CONTACTS)"
             );
         });
     if spawned.is_err() {
-        eprintln!("lamp-voice: a mail contact was not saved: no thread (LAMP_SERVICE_CONTACTS)");
+        eprintln!("pai-voice: a mail contact was not saved: no thread (PAI_SERVICE_CONTACTS)");
     }
 }
 

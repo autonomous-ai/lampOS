@@ -21,7 +21,7 @@ mod viewer {
 const MOST_HEAD: usize = 16 * 1024;
 
 /// What `/` is without Mirror built in.
-const PLACEHOLDER: &[u8] = b"<!doctype html><meta charset=\"utf-8\"><title>lamp-bridge</title><p>lamp-bridge: Mirror is not built into this binary; the lamp's topics and services are at ws://this-address:8765 (foxglove.websocket.v1).</p>\n";
+const PLACEHOLDER: &[u8] = b"<!doctype html><meta charset=\"utf-8\"><title>pai-bridge</title><p>pai-bridge: Mirror is not built into this binary; the lamp's topics and services are at ws://this-address:8765 (foxglove.websocket.v1).</p>\n";
 
 const HTML: &str = "text/html; charset=utf-8";
 const TEXT: &str = "text/plain; charset=utf-8";

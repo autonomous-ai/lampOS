@@ -2,12 +2,12 @@
 //! Harness waits for a later round (#5957): a handed-over task worked on,
 //! a sign-in pending, or a hand-over being sent.
 //!
-//! lamp-tasks keeps its store private (its own user, an exclusive lock), so
+//! pai-tasks keeps its store private (its own user, an exclusive lock), so
 //! nothing here opens it. Two read-only signs are used instead:
 //!
 //! - `tasks/status`'s kept value on the bus ([`TaskStatus`]): a task in
 //!   `tasks` or `unread` is being worked on. A value that can't be read as
-//!   one is taken as in use. No value at all (lamp-tasks not run with
+//!   one is taken as in use. No value at all (pai-tasks not run with
 //!   `--progress`, or no bus) says nothing.
 //! - The lamp's processes, under `<root>/proc`: a Harness command line
 //!   (`harness` or its `cli.js`) followed by `login` (a sign-in by code,
@@ -21,7 +21,7 @@ use std::{fs, io::Read, path::Path};
 pub const TASK_WORKED_ON: &str = "a handed-over task is being worked on";
 /// `tasks/status` there but not read: bounded as a task is (#6656), since
 /// it may say one is being worked on.
-pub const TASKS_UNREAD: &str = "lamp-tasks' status can't be read";
+pub const TASKS_UNREAD: &str = "pai-tasks' status can't be read";
 
 /// Whether `why` is about `tasks/status` (a task worked on, or a status
 /// not read), which defers a move for at most [`super::DEFER_CAP`]
@@ -47,11 +47,11 @@ pub fn in_use(root: &Path, bus: Option<&Path>) -> Option<&'static str> {
 }
 
 /// [`in_use`] as the one-shot looks: the processes under `root` and the
-/// bus at `LAMP_BUS_ROOT`, else [`pai_bus::DEFAULT_ROOT`].
+/// bus at `LAMP_BUS_ROOT`, else [`crate::UPDATE_BUS_ROOT`].
 pub fn in_use_here(root: &Path) -> Option<&'static str> {
-    let bus = std::env::var_os(pai_bus::ROOT_VARIABLE)
+    let bus = std::env::var_os(crate::UPDATE_BUS_VARIABLE)
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.into());
+        .unwrap_or_else(|| crate::UPDATE_BUS_ROOT.into());
     in_use(root, Some(&bus))
 }
 
@@ -101,7 +101,7 @@ fn harness_running(proc: &Path) -> Option<&'static str> {
 
 /// What a command line (NUL-separated) says Harness is doing, when it is a
 /// sign-in or a hand-over. Only flag options (`--json`, no value of their
-/// own) are passed over before the verb, as Harness and lamp-tasks use them.
+/// own) are passed over before the verb, as Harness and pai-tasks use them.
 fn harness_command(cmdline: &[u8]) -> Option<&'static str> {
     let args: Vec<&[u8]> = cmdline.split(|b| *b == 0).collect();
     let program = args.iter().position(|arg| {
@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn a_sign_in_or_a_hand_over_is_harness_in_use() {
         let node = |rest: &str| {
-            format!("/opt/node/bin/node\0/var/lib/lampos-tasks/.harness/cli/cli.js\0{rest}\0")
+            format!("/opt/node/bin/node\0/var/lib/pai-tasks/.harness/cli/cli.js\0{rest}\0")
         };
         assert_eq!(
             harness_command(node("login\0--code\0--json").as_bytes()),
@@ -197,7 +197,7 @@ mod tests {
         fs::create_dir_all(relative.join(TaskStatus::TOPIC)).unwrap();
         assert_eq!(
             in_use(root.path(), Some(relative)),
-            Some("lamp-tasks' status can't be read")
+            Some("pai-tasks' status can't be read")
         );
     }
 
@@ -225,7 +225,7 @@ mod tests {
         said.publish_json(0, &value("{}")).unwrap();
         assert_eq!(
             in_use(root.path(), Some(bus_root.path())),
-            Some("lamp-tasks' status can't be read")
+            Some("pai-tasks' status can't be read")
         );
     }
 }

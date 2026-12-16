@@ -18,10 +18,10 @@ not a place in a line. The first builder corrects it where it must be.
 
 ## Branches it may push
 
-- `lamp-backend3`: its log, rebased on `origin/lamp-voice`.
+- `lamp-backend3`: its log, rebased on `origin/main`.
 - `backend3/*`: one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 
@@ -36,15 +36,15 @@ The cloud side of the Skills Store and the apps a lamp can install.
   on the lamp.
 - **Review gates:** it reviews submissions until a named reviewer is in
   place (asked of V2 on
-  [#8363](https://github.com/autonomous-ai/lampOS/issues/8363)), refuses
+  [#8363](https://github.com/autonomous-ai/physical-ai/issues/8363)), refuses
   native code, and applies the evaluation rules a tools app must
   pass before it is listed
-  ([#8406](https://github.com/autonomous-ai/lampOS/issues/8406)).
+  ([#8406](https://github.com/autonomous-ai/physical-ai/issues/8406)).
 - **Store media:** a skill's icon and image, added when the app side asks.
 - **App building on the cloud side** of the SDK app service
-  ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415)), and the
+  ([#7415](https://github.com/autonomous-ai/physical-ai/issues/7415)), and the
   permission check for the lamp driving other devices
-  ([#7470](https://github.com/autonomous-ai/lampOS/issues/7470)).
+  ([#7470](https://github.com/autonomous-ai/physical-ai/issues/7470)).
 - **Lamp log checks:** reading what a lamp did around a report, and filing
   what it finds on the current Queue issue for the first builder.
 - Outside this repository: the backend side of the `builder:backend3` issues,
@@ -70,7 +70,7 @@ The cloud side of the Skills Store and the apps a lamp can install.
 - Touch any lamp until one is named here, or a lamp's owner and its person say yes for that one action.
 - Cut a lamp's power, or move it without first saying what will move.
 - Touch another builder's branch or crates unless a task says so; push to
-  `lamp-voice`.
+  `main`.
 - Copy anything from the private backend or app repositories into this
   public repository: no code, hosts, collections, credentials, message-link
   details or keys. Field names and their meanings only.

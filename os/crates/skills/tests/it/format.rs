@@ -1,6 +1,6 @@
 //! The public skill format, version 1 (`docs/skill-format.md`): every skill
 //! folder in the repo validates against `docs/skill-format.schema.json`, the
-//! schema refuses what lamp-skills refuses in shape, and its lists stay in
+//! schema refuses what pai-skills refuses in shape, and its lists stay in
 //! step with the code's.
 //!
 //! The validator here takes only the JSON Schema keywords the schema uses,
@@ -287,7 +287,7 @@ fn loads(toml_text: &str) -> Result<(), String> {
     pai_skills::load(&folder).map(|_| ())
 }
 
-/// What lamp-skills refuses in shape, the schema refuses too: each case is
+/// What pai-skills refuses in shape, the schema refuses too: each case is
 /// the good skill with one thing changed, refused by the schema and by
 /// `pai_skills::load` alike.
 #[test]
@@ -360,7 +360,7 @@ fn the_schema_refuses_what_lamp_skills_refuses_in_shape() {
             !check(&as_json(&bad)).is_empty(),
             "the schema accepted {why}: {bad}"
         );
-        assert!(loads(&bad).is_err(), "lamp-skills loaded {why}: {bad}");
+        assert!(loads(&bad).is_err(), "pai-skills loaded {why}: {bad}");
     }
 }
 
@@ -408,7 +408,7 @@ fn a_tasks_tell_once_is_the_formats_and_any_other_value_is_refused() {
             !check(&as_json(&bad)).is_empty(),
             "the schema accepted {why}: {bad}"
         );
-        assert!(loads_task(&bad).is_err(), "lamp-skills loaded {why}: {bad}");
+        assert!(loads_task(&bad).is_err(), "pai-skills loaded {why}: {bad}");
     }
 }
 
@@ -504,7 +504,7 @@ fn a_read_step_is_the_same_in_the_schema_and_the_loader() {
         ),
     ] {
         assert!(!check(&as_json(&bad)).is_empty(), "the schema took {bad}");
-        assert!(loads(&bad).is_err(), "lamp-skills loaded {bad}");
+        assert!(loads(&bad).is_err(), "pai-skills loaded {bad}");
     }
     for loader_only in [
         read(
@@ -526,11 +526,11 @@ fn a_read_step_is_the_same_in_the_schema_and_the_loader() {
     ] {
         assert!(
             loads(&loader_only).is_err(),
-            "lamp-skills loaded {loader_only}"
+            "pai-skills loaded {loader_only}"
         );
     }
     // A lamp, 5 Nov: an order is no query, it matched no file. Never made
-    // so (`lamp-skills pack`), though one already on a lamp loads, its
+    // so (`pai-skills pack`), though one already on a lamp loads, its
     // order read as none (build 10300's refused round on lamp-9adf).
     let order = read(
         drive,
@@ -550,7 +550,7 @@ fn a_read_step_is_the_same_in_the_schema_and_the_loader() {
         pai_skills::load(&folder).unwrap().made_refuses(),
         Some(pai_skills::service_read::QUERY_NOT_AN_ORDER)
     );
-    // The schema's services are lamp-services' readable ones, in both lists.
+    // The schema's services are pai-services' readable ones, in both lists.
     let readable: Vec<String> = pai_services::spoken::readable()
         .into_iter()
         .map(str::to_owned)

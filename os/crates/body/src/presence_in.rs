@@ -1,6 +1,6 @@
 //! Whether someone is at the lamp, for a standing lamp to stay up while
 //! they are (#7301): `room/presence` (`pai_msgs::RoomPresence`, said by
-//! lamp-eyes, `docs/presence.md`), a face seen or a voice said to the lamp
+//! pai-eyes, `docs/presence.md`), a face seen or a voice said to the lamp
 //! within 20 s, or nobody for how long.
 //!
 //! Read only with presence, from the topic's kept value at

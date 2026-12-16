@@ -1,5 +1,7 @@
 # Claude Desktop Buddy — Spec tích hợp
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 > Biến đèn Lamp thành Hardware Buddy của Claude Desktop. Chạy như plugin
 > Go độc lập trên Pi, bridge trạng thái BLE của Claude vào hệ HAL
 > (LED/display/audio) và Lamp (OpenClaw/sensing) sẵn có.

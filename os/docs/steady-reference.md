@@ -18,7 +18,7 @@ person with the echo.
 `pai_audio::steady::SteadyReference` stands between the reference and the
 canceller and holds the echo in one place as the canceller sees it. It is
 off unless asked for: `EchoProcessor::with_reference(_, Reference::Steady)`,
-and `lamp-audio replay-aec … --steady-reference` over a recording.
+and `pai-audio replay-aec … --steady-reference` over a recording.
 
 ## What exists and what we take
 
@@ -199,8 +199,8 @@ Before that, over the recordings of 2026-10-14 (or any recorded with the
 audio diagnostics), run the replay twice:
 
 ```sh
-lamp-audio replay-aec RUN artifacts/replay-given
-lamp-audio replay-aec RUN artifacts/replay-steady --steady-reference
+pai-audio replay-aec RUN artifacts/replay-given
+pai-audio replay-aec RUN artifacts/replay-steady --steady-reference
 ```
 
 Each segment of `report.json` now says, over the blocks while the lamp was
@@ -231,7 +231,7 @@ about 5.4 ms.
 On `main` as it was made (`64ebb8b33`); the audio crate's tests
 pass on the first builder's Mac (153, two ignored) and clippy is clean.
 
-**The replay could not be used on the lamp's recordings.** `lamp-audio
+**The replay could not be used on the lamp's recordings.** `pai-audio
 replay-aec` was run over four of the recordings of 2026-10-14
 (`cut-a`, `cut-b`, `cut-c`, `cut-d`: words played over the lamp's voice),
 as given and with `--steady-reference`. Three stopped at once with
@@ -255,7 +255,7 @@ flag, the same evening.
 
 ## The replay takes the lamp's recordings (task 20, 2026-10-14)
 
-`lamp-audio replay-aec` now follows a recording made with the
+`pai-audio replay-aec` now follows a recording made with the
 capture-clocked reference, as the lamp runs, through to its end.
 
 - **How it knows.** The session's `events.jsonl` says, in its `run_start`,
@@ -301,8 +301,8 @@ devices in a capture-clocked session anywhere in the tests.
 On the lamp's recordings, with nothing played by people in them:
 
 ```sh
-lamp-audio replay-aec RUN artifacts/replay-as-recorded
-lamp-audio replay-aec RUN artifacts/replay-steady --steady-reference
+pai-audio replay-aec RUN artifacts/replay-as-recorded
+pai-audio replay-aec RUN artifacts/replay-steady --steady-reference
 ```
 
 The first should say `replay_complete_for_recorded_capture: true` and,

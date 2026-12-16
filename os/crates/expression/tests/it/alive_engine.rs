@@ -760,7 +760,7 @@ fn its_name_wakes_it_with_a_stretch_and_no_leap() {
 }
 
 /// The night's sleep says itself in `expression/state`, the one value the
-/// ring's asleep face reads (#3748, `lamp-voice`'s `ring_night`): asleep
+/// ring's asleep face reads (#3748, `pai-voice`'s `ring_night`): asleep
 /// while it sleeps, and no longer from the tick its name wakes it.
 #[test]
 fn the_nights_sleep_says_asleep_for_the_rings_face_until_it_wakes() {
@@ -2100,7 +2100,7 @@ mod head {
     }
 
     /// The seventh on #1282: the tap that clears the voice's mute (the
-    /// restart guard's, `LAMP_RESTORED_MUTE`) gets its look up once the
+    /// restart guard's, `PAI_RESTORED_MUTE`) gets its look up once the
     /// voice says it is open. A mute opened later than that, by something
     /// else, gives no look up for an old tap.
     #[test]

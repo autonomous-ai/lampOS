@@ -1,0 +1,6 @@
+# lamp-update (#8874): a lease before the first time sync asks for the time at once.
+case "$reason" in
+BOUND|REBOOT|RENEW|REBIND|BOUND6|REBOOT6)
+	[ -e /run/systemd/timesync/synchronized ] || systemctl try-restart --no-block systemd-timesyncd.service || :
+	;;
+esac

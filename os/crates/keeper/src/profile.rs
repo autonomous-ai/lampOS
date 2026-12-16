@@ -1,5 +1,5 @@
 //! What a V1 lamp lacks for the generic lamp-os package, written by
-//! `lamp-keeper prepare` (#2163): the package profile the package's units are
+//! `pai-keeper prepare` (#2163): the package profile the package's units are
 //! filled from, the settings and the runtime directories. Each is written
 //! only when it is absent, so a lamp that has them (a V2 lamp, or one moved
 //! by hand) keeps its own.
@@ -22,11 +22,11 @@ use std::{
 };
 
 /// The profile the package's adapter fills the units from.
-pub const PROFILE: &str = "/etc/lampOS/package-profile.json";
-/// This lamp's own poses, from lamp-body-measure (the factory's or by hand).
-pub const LAMP_ENV: &str = "/etc/lampOS/body/lamp.env";
+pub const PROFILE: &str = "/etc/pai/package-profile.json";
+/// This lamp's own poses, from pai-body-measure (the factory's or by hand).
+pub const PAI_ENV: &str = "/etc/pai/body/lamp.env";
 /// The parts' account: the V1 image's, which already has dialout, audio and video.
-pub const LAMP_USER: &str = "orangepi";
+pub const PAI_USER: &str = "orangepi";
 /// Base yaw and head pitch counts that bring a face to the picture's middle:
 /// the middle of two V1 lamps of this model (docs/body.md: 727,553 and
 /// 782,557), until this lamp's is measured with a face.
@@ -47,8 +47,8 @@ const PARTS: [&str; 9] = [
     "memory",
 ];
 /// The generic controls run without `--touch`, which refuses these keys, and
-/// without `LAMP_PRIVACY_CONTROLS=on`, which a `privacy` section needs: the
-/// product's pins carry it since #2143, and lamp-controls refused to start
+/// without `PAI_PRIVACY_CONTROLS=on`, which a `privacy` section needs: the
+/// product's pins carry it since #2143, and pai-controls refused to start
 /// on a moved lamp-a63e with it (#2396's run, 21 Oct). So a moved lamp has
 /// no `reset`, whatever its own files say (#2937, the first builder, 22:47):
 /// V1's head pad idles high (`hal/drivers/ttp223.py`), as a button does, so
@@ -63,7 +63,7 @@ const GENERIC_REFUSED_PINS: [&str; 3] = ["reset", "legacy_head", "privacy"];
 /// them.
 const SETUP_SETTINGS: [(&str, &str, u32); 2] = [
     (
-        "/etc/lampOS/setup/serve.json",
+        "/etc/pai/setup/serve.json",
         include_str!("../../setup/fixtures/serve-own-page.json"),
         0o644,
     ),
@@ -75,38 +75,34 @@ const SETUP_SETTINGS: [(&str, &str, u32); 2] = [
 ];
 /// Where setup's reset plan goes: what a reset would wipe. A moved lamp has
 /// no reset (`GENERIC_REFUSED_PINS`); the plan marks it prepared for setup.
-const SETUP_RESET_PLAN: &str = "/etc/lampOS/setup/reset-plan.json";
-/// Setup's marker, which lamp-setup writes once a lamp is set up and the
+const SETUP_RESET_PLAN: &str = "/etc/pai/setup/reset-plan.json";
+/// Setup's marker, which pai-setup writes once a lamp is set up and the
 /// reset removes. A lamp moved from V1 is already on its home's Wi-Fi (it
 /// got the package over it), so prepare writes the marker with the reset
 /// plan, and its setup never opens a hotspot at the move. Only then: a lamp
 /// with a plan and no marker had its marker removed (put back into setup),
 /// and stays there.
-pub const SETUP_MARKER: &str = "/var/lib/lampos-setup/done";
+pub const SETUP_MARKER: &str = "/var/lib/pai-setup/done";
 /// The settings the package carries in `provision/`, where each goes, and its mode.
 const SETTINGS: [(&str, &str, u32); 3] = [
-    (
-        "voice-provider.json",
-        "/etc/lampOS/voice/provider.json",
-        0o600,
-    ),
-    ("controls.json", "/etc/lampOS/controls/controls.json", 0o644),
+    ("voice-provider.json", "/etc/pai/voice/provider.json", 0o600),
+    ("controls.json", "/etc/pai/controls/controls.json", 0o644),
     (
         "controls-pins.json",
-        "/etc/lampOS/controls/controls-pins.json",
+        "/etc/pai/controls/controls-pins.json",
         0o644,
     ),
 ];
 /// The runtime directories: path, mode, and whether the parts' account owns it.
 const DIRECTORIES: [(&str, u32, bool); 8] = [
-    ("/var/lib/lampOS", 0o755, false),
-    ("/var/lib/lampOS/voice", 0o700, false),
-    ("/var/lib/lampOS/voice/sessions", 0o700, false),
-    ("/var/lib/lampos-memory", 0o700, true),
-    ("/var/lib/lampos-actions", 0o755, true),
-    ("/var/lib/lampos-locks", 0o755, false),
-    ("/var/lib/lampos-locks/motor", 0o700, true),
-    ("/var/lib/lampos-locks/camera", 0o700, true),
+    ("/var/lib/pai", 0o755, false),
+    ("/var/lib/pai/voice", 0o700, false),
+    ("/var/lib/pai/voice/sessions", 0o700, false),
+    ("/var/lib/pai-memory", 0o700, true),
+    ("/var/lib/pai-actions", 0o755, true),
+    ("/var/lib/pai-locks", 0o755, false),
+    ("/var/lib/pai-locks/motor", 0o700, true),
+    ("/var/lib/pai-locks/camera", 0o700, true),
 ];
 
 /// What the probe found on this lamp.
@@ -346,7 +342,7 @@ pub fn body_poses(lamp_env: &str) -> Result<String, String> {
 
 /// The profile for this lamp, as the adapter reads it. `BODY_POSES` only
 /// when the lamp has its `lamp.env` already: the generic body unit reads its
-/// poses from that file, or from the seated ones `lamp-body-measure.service`
+/// poses from that file, or from the seated ones `pai-body-measure.service`
 /// reads after cutover (#2163); the substitution is for older packages'
 /// units, which took them in the unit.
 pub fn profile(unit_id: &str, hardware: &Hardware, poses: Option<&str>) -> serde_json::Value {
@@ -364,18 +360,18 @@ pub fn profile(unit_id: &str, hardware: &Hardware, poses: Option<&str>) -> serde
         "gaze": gaze,
         "substitutions": {
             "UNIT_ID": unit_id,
-            "LAMP_USER": LAMP_USER,
-            "MEMORY_USER": LAMP_USER,
+            "PAI_USER": PAI_USER,
+            "MEMORY_USER": PAI_USER,
             "SERVO_DEVICE": hardware.servo,
             "CAMERA_DEVICE": hardware.camera_device,
             "CAMERA_USB": hardware.camera_usb,
-            "MOTOR_LOCK_DIR": "/var/lib/lampos-locks/motor",
-            "CAMERA_LOCK_DIR": "/var/lib/lampos-locks/camera",
+            "MOTOR_LOCK_DIR": "/var/lib/pai-locks/motor",
+            "CAMERA_LOCK_DIR": "/var/lib/pai-locks/camera",
             "VOICE_OPTIONS": VOICE_OPTIONS.replace("{mic}", &hardware.microphone),
             "FAST_CPUS": hardware.fast_cpus,
-            "MEMORY_DIR": "/var/lib/lampos-memory",
-            "MEMORY_SOCKET": "/var/lib/lampos-memory/memory.sock",
-            "ACTIONS_DIR": "/var/lib/lampos-actions",
+            "MEMORY_DIR": "/var/lib/pai-memory",
+            "MEMORY_SOCKET": "/var/lib/pai-memory/memory.sock",
+            "ACTIONS_DIR": "/var/lib/pai-actions",
             "MIXER_CARD": hardware.mixer.0,
             "MIXER_CONTROL": hardware.mixer.1,
             "HEALTH_EXPECT": health_expect.join(" "),
@@ -501,14 +497,14 @@ pub fn prepare_with(
             hardware.fast_cpus,
             hardware.judge_zones
         ));
-        // No poses yet is not a refusal: lamp-body-measure.service reads
+        // No poses yet is not a refusal: pai-body-measure.service reads
         // them seated, at rest, after cutover, and the body stays seated
         // until a person confirms its first stand (#2163).
-        let poses = match fs::read_to_string(on(root, LAMP_ENV)) {
+        let poses = match fs::read_to_string(on(root, PAI_ENV)) {
             Ok(lamp_env) => Some(body_poses(&lamp_env)?),
             Err(_) => {
                 say(&format!(
-                    "no {LAMP_ENV}: the poses are read seated after cutover (lamp-body-measure.service)"
+                    "no {PAI_ENV}: the poses are read seated after cutover (pai-body-measure.service)"
                 ));
                 None
             }
@@ -561,7 +557,7 @@ pub fn prepare_with(
         .iter()
         .any(|(path, _, owned)| *owned && absent(&on(root, path)))
     {
-        Some(account(root, LAMP_USER)?)
+        Some(account(root, PAI_USER)?)
     } else {
         None
     };
@@ -575,10 +571,10 @@ pub fn prepare_with(
     // completes, never a plan and no marker, which reads as a lamp reset
     // into setup and would open its hotspot by itself.
     if marker {
-        // As lamp-setup keeps it: its state directory root's only (the
+        // As pai-setup keeps it: its state directory root's only (the
         // unit's `StateDirectoryMode=0700`), the marker empty.
-        let folder = on(root, "/var/lib/lampos-setup");
-        let failed = |error: std::io::Error| format!("/var/lib/lampos-setup: {error}");
+        let folder = on(root, "/var/lib/pai-setup");
+        let failed = |error: std::io::Error| format!("/var/lib/pai-setup: {error}");
         if absent(&folder) {
             fs::create_dir_all(&folder).map_err(failed)?;
             fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).map_err(failed)?;
@@ -649,7 +645,7 @@ mod tests {
     }
 
     const CARDS: &str = " 0 [allwinnerhdmi ]: allwinner-hdmi - allwinner-hdmi\n                      allwinner-hdmi\n 1 [device_micro2  ]: USB-Audio - device_micro2\n                      device_micro2 at usb-xhci\n";
-    const LAMP_ENV_TEXT: &str = "# lamp-a63e, read at rest\nBODY_POSES=\"--home 1768,2060,2036 --folded-arm 2048,2046 --stand 1740,2060,2036,1300,1200 --pitch-window 1740,2030 --torque on\"\n";
+    const PAI_ENV_TEXT: &str = "# lamp-a63e, read at rest\nBODY_POSES=\"--home 1768,2060,2036 --folded-arm 2048,2046 --stand 1740,2060,2036,1300,1200 --pitch-window 1740,2030 --torque on\"\n";
 
     /// A V1 lamp as lamp-a63e is: one servo adapter, one USB camera (and
     /// its metadata node), the two sound cards, four slow and two fast CPUs.
@@ -659,7 +655,7 @@ mod tests {
         // The parts' account is this test's own, so the chown needs no root.
         let mine = fs::metadata(&dir.0).unwrap();
         let me = format!(
-            "{LAMP_USER}:x:{}:{}::/home/{LAMP_USER}:/bin/bash\n",
+            "{PAI_USER}:x:{}:{}::/home/{PAI_USER}:/bin/bash\n",
             mine.uid(),
             mine.gid()
         );
@@ -697,7 +693,7 @@ mod tests {
         dir.file("/sys/devices/system/cpu/cpufreq/x", "");
         dir.file("/sys/class/thermal/thermal_zone0/type", "cpu-thermal\n");
         dir.file("/sys/class/thermal/thermal_zone1/type", "gpu-thermal\n");
-        dir.file(LAMP_ENV, LAMP_ENV_TEXT);
+        dir.file(PAI_ENV, PAI_ENV_TEXT);
         dir.file(
             "/release/provision/voice-provider.json",
             "{\"provider\":\"second\"}\n",
@@ -725,7 +721,7 @@ mod tests {
         {"name":"factory_reset","chip":0,"line":100,"debounce_ns":200000000,"behavior":"factory_reset","hold_s":5}]}}}"#;
 
     /// Where the generic controls read their pins.
-    const PINS: &str = "/etc/lampOS/controls/controls-pins.json";
+    const PINS: &str = "/etc/pai/controls/controls-pins.json";
 
     fn pins_of(lamp: &Dir) -> serde_json::Value {
         serde_json::from_str(&fs::read_to_string(on(&lamp.0, PINS)).unwrap()).unwrap()
@@ -761,14 +757,14 @@ mod tests {
     }
 
     /// Writes the pins file prepare gives a lamp moved from V1, from this
-    /// build's product file, as a kept store for lamp-controls' tests
+    /// build's product file, as a kept store for pai-controls' tests
     /// (`crates/controls/tests/fixtures/stores/README.md`), when
-    /// `LAMP_CONTROLS_MOVED_PINS_FIXTURE` names the file to write.
+    /// `PAI_CONTROLS_MOVED_PINS_FIXTURE` names the file to write.
     #[test]
     #[ignore = "writes a fixture"]
     fn write_a_moved_pins_fixture() {
-        let target = std::env::var_os("LAMP_CONTROLS_MOVED_PINS_FIXTURE")
-            .expect("LAMP_CONTROLS_MOVED_PINS_FIXTURE");
+        let target = pai_env::var_os("PAI_CONTROLS_MOVED_PINS_FIXTURE")
+            .expect("PAI_CONTROLS_MOVED_PINS_FIXTURE");
         let product = include_str!("../../../deploy/product/settings/controls-pins.json");
         std::fs::write(target, generic_pins(product).unwrap()).unwrap();
     }
@@ -848,7 +844,7 @@ mod tests {
 
     #[test]
     fn poses_take_the_models_gaze_until_this_lamps_is_measured() {
-        let poses = body_poses(LAMP_ENV_TEXT).unwrap();
+        let poses = body_poses(PAI_ENV_TEXT).unwrap();
         assert!(poses.starts_with("--home 1768,2060,2036 "));
         assert!(poses.ends_with("--gaze 755,555"));
         let measured = body_poses("BODY_POSES=\"--home 1,2,3 --gaze 727,553\"\n").unwrap();
@@ -866,8 +862,8 @@ mod tests {
         })
         .unwrap();
         assert_eq!(wrote[0], PROFILE);
-        assert!(wrote.contains(&"/etc/lampOS/controls/controls-pins.json".to_owned()));
-        assert!(wrote.contains(&"/var/lib/lampos-locks/motor".to_owned()));
+        assert!(wrote.contains(&"/etc/pai/controls/controls-pins.json".to_owned()));
+        assert!(wrote.contains(&"/var/lib/pai-locks/motor".to_owned()));
         assert!(said.iter().any(|line| line.contains("not measured")));
 
         let profile: serde_json::Value =
@@ -897,10 +893,9 @@ mod tests {
                 & 0o777
         };
         assert_eq!(mode(PROFILE), 0o644);
-        assert_eq!(mode("/etc/lampOS/voice/provider.json"), 0o600);
-        assert_eq!(mode("/var/lib/lampos-locks/motor"), 0o700);
-        let pins =
-            fs::read_to_string(on(&lamp.0, "/etc/lampOS/controls/controls-pins.json")).unwrap();
+        assert_eq!(mode("/etc/pai/voice/provider.json"), 0o600);
+        assert_eq!(mode("/var/lib/pai-locks/motor"), 0o700);
+        let pins = fs::read_to_string(on(&lamp.0, "/etc/pai/controls/controls-pins.json")).unwrap();
         assert!(
             pins.contains("button")
                 && !pins.contains("reset")
@@ -918,7 +913,7 @@ mod tests {
         assert!(wrote.contains(&SETUP_MARKER.to_owned()));
         assert_eq!(fs::read(on(&lamp.0, SETUP_MARKER)).unwrap(), b"");
         assert_eq!(mode(SETUP_MARKER), 0o600);
-        assert_eq!(mode("/var/lib/lampos-setup"), 0o700);
+        assert_eq!(mode("/var/lib/pai-setup"), 0o700);
     }
 
     /// #2937: a moved lamp put back into setup has setup's plan and no
@@ -970,7 +965,7 @@ mod tests {
     /// kept; and one already this build's is left.
     #[test]
     fn a_shipped_reset_plan_is_written_over_and_a_changed_one_kept() {
-        let old = "{\"marker\":\"/var/lib/lampos-setup/done\",\"wipe\":[]}\n";
+        let old = "{\"marker\":\"/var/lib/pai-setup/done\",\"wipe\":[]}\n";
         let sum: String = sha2::Sha256::digest(old.as_bytes())
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -1027,16 +1022,16 @@ mod tests {
     fn prepare_keeps_what_a_lamp_already_has() {
         let lamp = v1_lamp();
         lamp.file(PROFILE, "{\"unit_id\":\"lamp-a63e\"}\n");
-        lamp.file("/etc/lampOS/voice/provider.json", "mine\n");
+        lamp.file("/etc/pai/voice/provider.json", "mine\n");
         let wrote = prepare(&lamp.0, &lamp.0.join("release"), &mut yes, &mut |_| {}).unwrap();
         assert!(!wrote.contains(&PROFILE.to_owned()));
-        assert!(!wrote.contains(&"/etc/lampOS/voice/provider.json".to_owned()));
+        assert!(!wrote.contains(&"/etc/pai/voice/provider.json".to_owned()));
         assert_eq!(
             fs::read_to_string(on(&lamp.0, PROFILE)).unwrap(),
             "{\"unit_id\":\"lamp-a63e\"}\n"
         );
         assert_eq!(
-            fs::read_to_string(on(&lamp.0, "/etc/lampOS/voice/provider.json")).unwrap(),
+            fs::read_to_string(on(&lamp.0, "/etc/pai/voice/provider.json")).unwrap(),
             "mine\n"
         );
         let again = prepare(&lamp.0, &lamp.0.join("release"), &mut yes, &mut |_| {}).unwrap();
@@ -1052,7 +1047,7 @@ mod tests {
         prepare(&lamp.0, &lamp.0.join("release"), &mut yes, &mut |_| {}).unwrap();
         lamp.file(
             "/etc/passwd",
-            "root:x:0:0::/root:/bin/bash\nlampos:x:990:990::/:/bin/false\n",
+            "root:x:0:0::/root:/bin/bash\npai:x:990:990::/:/bin/false\n",
         );
         let again = prepare(&lamp.0, &lamp.0.join("release"), &mut yes, &mut |_| {}).unwrap();
         assert!(again.is_empty(), "{again:?}");
@@ -1061,19 +1056,19 @@ mod tests {
     #[test]
     fn a_file_that_appears_is_not_replaced() {
         let lamp = v1_lamp();
-        let path = on(&lamp.0, "/etc/lampOS/voice/provider.json");
-        lamp.file("/etc/lampOS/voice/provider.json", "theirs\n");
+        let path = on(&lamp.0, "/etc/pai/voice/provider.json");
+        lamp.file("/etc/pai/voice/provider.json", "theirs\n");
         assert!(write_new(&path, "ours\n", 0o600).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "theirs\n");
         assert!(absent(&path.with_extension("keeper-new")));
     }
 
     /// #2163: a V1 lamp with no poses is prepared, and its poses are left
-    /// to lamp-body-measure.service after cutover.
+    /// to pai-body-measure.service after cutover.
     #[test]
     fn a_lamp_without_poses_is_prepared_and_left_to_the_seated_measure() {
         let lamp = v1_lamp();
-        fs::remove_file(on(&lamp.0, LAMP_ENV)).unwrap();
+        fs::remove_file(on(&lamp.0, PAI_ENV)).unwrap();
         let mut said = Vec::new();
         let wrote = prepare(&lamp.0, &lamp.0.join("release"), &mut yes, &mut |line| {
             said.push(line.to_owned())
@@ -1082,24 +1077,24 @@ mod tests {
         assert_eq!(wrote[0], PROFILE);
         assert!(
             said.iter()
-                .any(|line| line.contains("lamp-body-measure.service"))
+                .any(|line| line.contains("pai-body-measure.service"))
         );
         let profile: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(on(&lamp.0, PROFILE)).unwrap()).unwrap();
         assert!(profile["substitutions"].get("BODY_POSES").is_none());
         assert_eq!(profile["gaze"], "not measured");
-        assert!(!absent(&on(&lamp.0, "/var/lib/lampos-locks/motor")));
+        assert!(!absent(&on(&lamp.0, "/var/lib/pai-locks/motor")));
     }
 
     #[test]
     fn a_refusal_writes_nothing() {
         let lamp = v1_lamp();
-        lamp.file(LAMP_ENV, "BODY_POSES=\"--folded-arm 1,2\"\n");
+        lamp.file(PAI_ENV, "BODY_POSES=\"--folded-arm 1,2\"\n");
         let why = prepare(&lamp.0, &lamp.0.join("release"), &mut yes, &mut |_| {}).unwrap_err();
         assert!(why.contains("--home"), "{why}");
         assert!(absent(&on(&lamp.0, PROFILE)));
-        assert!(absent(&on(&lamp.0, "/etc/lampOS/voice/provider.json")));
-        assert!(absent(&on(&lamp.0, "/var/lib/lampos-locks")));
+        assert!(absent(&on(&lamp.0, "/etc/pai/voice/provider.json")));
+        assert!(absent(&on(&lamp.0, "/var/lib/pai-locks")));
 
         let lamp = v1_lamp();
         let why = prepare(

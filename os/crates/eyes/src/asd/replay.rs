@@ -1,7 +1,7 @@
-//! `lamp-eyes-replay --asd`: a recording's frames at 25 a second and its
+//! `pai-eyes-replay --asd`: a recording's frames at 25 a second and its
 //! sound's MFCCs run through the lamp's own Light-ASD read ([`super::Reader`]:
 //! the same crop, ring, second and head), with the two encoders run by tract
-//! on the laptop from their ONNX files instead of asked of lamp-npu, so the
+//! on the laptop from their ONNX files instead of asked of pai-npu, so the
 //! offline numbers come from the code the lamp runs (the contract §3).
 //!
 //! The recording, `DIR`:
@@ -31,7 +31,7 @@ use tract_onnx::prelude::*;
 
 type Plan = Arc<TypedRunnableModel>;
 
-/// The two encoders by tract, from the ONNX files lamp-npu's `.nb` were
+/// The two encoders by tract, from the ONNX files pai-npu's `.nb` were
 /// made from (`asd_npu_export.py`).
 pub struct Tract {
     visual: Plan,
@@ -357,7 +357,7 @@ pub fn replay<E: Encoders>(
     Ok(summary)
 }
 
-/// `lamp-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR]`.
+/// `pai-eyes-replay --asd DIR --visual ONNX --audio ONNX --head BIN [--out DIR]`.
 pub fn main(args: &[String]) -> Result<(), String> {
     let mut rest = args.iter();
     let (mut dir, mut visual, mut audio, mut head, mut out) = (None, None, None, None, None);

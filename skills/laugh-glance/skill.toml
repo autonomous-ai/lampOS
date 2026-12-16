@@ -7,8 +7,8 @@
 # Laugh glance (#1669: the owner's 19 Oct "laughing", creature.md item 7, read
 # as "a glance up at a laugh ... rare and small, and never while the lamp is speaking or someone is talking
 # to it"; docs/creature.md: "a glance now and then at whoever laughs"). It
-# reads ears/classes (from lamp-ears) and glances at the
-# face in view, once, when someone laughs. Written to lamp-skills' schema
+# reads ears/classes (from pai-ears) and glances at the
+# face in view, once, when someone laughs. Written to pai-skills' schema
 # (docs/skills.md).
 needs = ["ears", "eyes", "body"]
 # A core skill (docs/skills.md, "Core and installable skills"), held out of

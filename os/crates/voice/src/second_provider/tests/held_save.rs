@@ -49,7 +49,7 @@ async fn run_with(
 
 /// As [`run_with`], with "who you are" open or not as `setup` says, else
 /// as the environment's walk file says (none here), and with the eyes'
-/// speaking read on (`LAMP_EYES_SPEAKING`) when `sight`.
+/// speaking read on (`PAI_EYES_SPEAKING`) when `sight`.
 async fn run_full(
     turns: &[(&'static str, Lamp)],
     two_faces_at: Option<usize>,
@@ -63,7 +63,7 @@ async fn run_full(
 
 /// As [`run_full`], with the eyes taking `slow` over each save and each
 /// chat's first event coming a second late, and what the voice was asked
-/// to say; with `LAMP_FACE_NO_ASK`'s engine switch when `no_ask`
+/// to say; with `PAI_FACE_NO_ASK`'s engine switch when `no_ask`
 /// ([`Engine::keeping_faces_unasked`]).
 async fn run_timed(
     turns: &[(&'static str, Lamp)],
@@ -508,7 +508,7 @@ async fn at_setup_a_yes_to_the_read_back_with_no_call_asks_the_face_question() {
     }
 }
 
-/// With `LAMP_FACE_NO_ASK` (the first builder's ruling on #7810): a plain
+/// With `PAI_FACE_NO_ASK` (the first builder's ruling on #7810): a plain
 /// yes to a name said back at setup, with no save called, runs no save and
 /// has no face question asked; nor does a yes to a face question the model
 /// asked all the same. A yes is no proof that the face in view said the
@@ -649,7 +649,7 @@ async fn past_setup_a_yes_to_the_read_back_with_no_call_keeps_nothing() {
 }
 
 /// The memory owner's rule ("the mouth (seen-speaking) check gates forget
-/// only, never remember or keep"), with `LAMP_KEEP_QUIETLY_ONE_FACE`: a
+/// only, never remember or keep"), with `PAI_KEEP_QUIETLY_ONE_FACE`: a
 /// held setup face save is let go by a plain yes to the face on a line held
 /// only by a face's gap or carried in their conversation, when the line is
 /// theirs by the face-in-view rule (`keep_quietly::saw`). On lamp-06c1 (18

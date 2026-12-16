@@ -15,10 +15,10 @@ use std::{
 
 // The Connect SDK bridge is started only in developer mode. Its clients
 // may publish both targets, but only the bridge itself has this identity.
-const BRIDGE: Writer = Writer::new("lamp-bridge.service", "lampos");
-const SKILLS: Writer = Writer::new("lamp-skills.service", "lampos");
-const GAZE: &[Writer] = &[Writer::new("lamp-eyes.service", "lampos"), SKILLS, BRIDGE];
-const MOOD: &[Writer] = &[Writer::new("lamp-voice.service", "root"), SKILLS, BRIDGE];
+const BRIDGE: Writer = Writer::new("pai-bridge.service", "pai");
+const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
+const GAZE: &[Writer] = &[Writer::new("pai-eyes.service", "pai"), SKILLS, BRIDGE];
+const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), SKILLS, BRIDGE];
 
 /// The bus tolerates 50 ms of skew. Commands must still be within their
 /// own lifetime at intake, on the clock selected by the bus.
@@ -182,9 +182,9 @@ mod tests {
             assert_eq!(
                 writers,
                 &[
-                    Writer::new("lamp-eyes.service", "lampos"),
-                    Writer::new("lamp-skills.service", "lampos"),
-                    Writer::new("lamp-bridge.service", "lampos"),
+                    Writer::new("pai-eyes.service", "pai"),
+                    Writer::new("pai-skills.service", "pai"),
+                    Writer::new("pai-bridge.service", "pai"),
                 ]
             );
             TEST_GAZE
@@ -192,9 +192,9 @@ mod tests {
             assert_eq!(
                 writers,
                 &[
-                    Writer::new("lamp-voice.service", "root"),
-                    Writer::new("lamp-skills.service", "lampos"),
-                    Writer::new("lamp-bridge.service", "lampos"),
+                    Writer::new("pai-voice.service", "root"),
+                    Writer::new("pai-skills.service", "pai"),
+                    Writer::new("pai-bridge.service", "pai"),
                 ]
             );
             MOOD
@@ -220,8 +220,8 @@ mod tests {
     #[test]
     fn commands_need_the_right_unit_and_uid_even_with_a_plausible_source() {
         for (gaze_unit, mood_unit, uid) in [
-            ("lamp-voice.service", "lamp-eyes.service", 0),
-            ("lamp-eyes.service", "lamp-voice.service", 1),
+            ("pai-voice.service", "pai-eyes.service", 0),
+            ("pai-eyes.service", "pai-voice.service", 1),
             ("lamp-other.service", "lamp-other.service", 0),
         ] {
             let root = Scratch::new();
@@ -266,8 +266,8 @@ mod tests {
                 .unwrap()
                 .boot_id(Some("boot"))
                 .clocks(|| 1000, || 1_000_000);
-            let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), "lamp-bridge.service", 0);
-            let mut mood = fixture(&bus, Targets::moods(&bus).unwrap(), "lamp-voice.service", 0);
+            let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), "pai-bridge.service", 0);
+            let mut mood = fixture(&bus, Targets::moods(&bus).unwrap(), "pai-voice.service", 0);
             let earlier = Bus::new(&root.0)
                 .unwrap()
                 .boot_id(Some("boot"))
@@ -294,7 +294,7 @@ mod tests {
     fn latest_gaze_is_one_observation_and_null_is_a_real_release() {
         let root = Scratch::new();
         let bus = Bus::new(&root.0).unwrap();
-        let mut input = fixture(&bus, Targets::gaze(&bus).unwrap(), "lamp-eyes.service", 0);
+        let mut input = fixture(&bus, Targets::gaze(&bus).unwrap(), "pai-eyes.service", 0);
         let mut eyes = bus
             .publisher_declared(Seen::TOPIC, &Seen::declaration(), "eyes")
             .unwrap();
@@ -335,7 +335,7 @@ mod tests {
             toward: Some(-0.5),
         };
         voice.publish_json(1, &pose).unwrap();
-        let mut input = fixture(&bus, Targets::moods(&bus).unwrap(), "lamp-voice.service", 0);
+        let mut input = fixture(&bus, Targets::moods(&bus).unwrap(), "pai-voice.service", 0);
         assert_eq!(input.newest(), None);
         // Start a publisher after subscription so discovery needs no sleep.
         let mut skill = bus
@@ -371,7 +371,7 @@ mod tests {
     fn wrong_kind_or_missing_type_cannot_command_a_body() {
         let root = Scratch::new();
         let bus = Bus::new(&root.0).unwrap();
-        let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), "lamp-eyes.service", 0);
+        let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), "pai-eyes.service", 0);
         let mut eyes = bus
             .publisher_declared(
                 Seen::TOPIC,
@@ -381,7 +381,7 @@ mod tests {
             .unwrap();
         eyes.publish_json(1, &Seen { face: None }).unwrap();
         assert_eq!(gaze.newest(), None);
-        let mut moods = fixture(&bus, Targets::moods(&bus).unwrap(), "lamp-voice.service", 0);
+        let mut moods = fixture(&bus, Targets::moods(&bus).unwrap(), "pai-voice.service", 0);
         let mut raw = bus
             .publisher(MoodCommand::TOPIC, Kind::Latest, "raw")
             .unwrap();

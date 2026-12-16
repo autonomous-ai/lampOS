@@ -1,4 +1,6 @@
-# Bring lampOS to a new robot in a day
+# Bring pai to a new robot in a day
+
+> The updater `lamp-update` keeps its original program name, paths and settings.
 
 Every robot needs two files in `robots/<id>/`. **`robot.toml` gives programs
 the facts. `ROBOT.md` gives the brain its words.** Start with voice and add
@@ -66,7 +68,7 @@ Keep the description in `ROBOT.md`. Remove any old `describe` field.
 ## 3. Give motors one owner
 
 ```sh
-lamp-bus tap voice/state
+pai-bus tap voice/state
 ```
 
 On a running robot, watch a turn, then press Ctrl-C. Follow the
@@ -81,7 +83,7 @@ Keep reading during movement. Let one loop send poses to the local driver.
 | `mood/state` | Scale movement by energy. Sleep interrupts gestures. |
 
 Accept named requests such as `{"gesture":"nod"}` on the local datagram
-socket `/run/lampos-body/mood.sock`. Publish the request with `state` set to
+socket `/run/pai-body/mood.sock`. Publish the request with `state` set to
 `began`, `over` or `dropped` on `body/gesture`. Drop busy, unknown or
 over-speed requests. Reachy takes at least 100 ms to change ordinary poses
 and 0.8 seconds to approach a recording. Its recording check caps
@@ -101,9 +103,9 @@ ending in `/`. Set `id` to your robot folder name in the same shell.
 ```sh
 sudo lamp-update install --channel-url "${CHANNEL_URL:?set CHANNEL_URL}" \
   --robot "robots/$id/robot.toml"
-sudo cmp "robots/$id/robot.toml" /etc/lampOS/robot.toml
-sudo cmp "robots/$id/ROBOT.md" /etc/lampOS/ROBOT.md
-ls -1 /etc/lampOS/parts/
+sudo cmp "robots/$id/robot.toml" /etc/pai/robot.toml
+sudo cmp "robots/$id/ROBOT.md" /etc/pai/ROBOT.md
+ls -1 /etc/pai/parts/
 ```
 
 The installer reads both files from the same folder. Expect one empty
@@ -120,13 +122,13 @@ Keep capture closed on missing state or mute. Ears needs Voice's fresh
 microphone lease too.
 
 For a body, install its program and dependencies separately. Point
-`lamp-body.service` at it and disable any competing serial driver before
+`pai-body.service` at it and disable any competing serial driver before
 starting the robot. Setting `program` alone launches nothing.
 
 ## 5. Check before and after startup
 
 ```sh
-(cd os && cargo test --locked -p pai-selftest --test robots --bin lamp-selftest)
+(cd os && cargo test --locked -p pai-selftest --test robots --bin pai-selftest)
 ```
 
 Run this in the full checkout before installation. The
@@ -138,15 +140,15 @@ voice and the microphone lease. Hardware and privacy still need live checks.
 After normal startup, run on the awake robot with bus access.
 
 ```sh
-lamp-selftest --check-parts --bus-root /run/lampos-bus
-sudo lamp-health show
+pai-selftest --check-parts --bus-root /run/pai-bus
+sudo pai-health show
 ```
 
 Expect exit 0 from the first command. It checks fresh reports and flags
 running services for absent parts without moving or playing sound. Light
 also needs fresh `light/state`. A fresh error still counts as a report,
 so inspect health. Check fresh `controls/state` and `voice/mute` with
-`lamp-bus latest`. Verify that mute closes capture. Leave any existing
+`pai-bus latest`. Verify that mute closes capture. Leave any existing
 mute in place. Only when the owner allows capture, the slide is open
 if fitted and Voice has a fresh lease, use the configured wake phrase and ask a question.
 Confirm one audible answer.
@@ -159,16 +161,16 @@ Codex preference. Use an installer that accepts the shipped `[agent]` table
 ([#10898](https://github.com/autonomous-ai/physical-ai/pull/10898)).
 Follow the [Reachy installer guide](https://github.com/autonomous-ai/physical-ai/blob/main/robots/reachy-mini/INSTALL.md)
 on Pollen's Debian 13 arm64 image. Prepare its matching tools, wheels,
-signed channel and trusted key. Stop `lampos.target` before reinstalling.
+signed channel and trusted key. Stop `pai.target` before reinstalling.
 
 ```sh
 sudo robots/reachy-mini/install.sh /mnt/build file:///mnt/channel/ /mnt/trust/key.pub
 ```
 
 Keep Pollen's motion daemon. The installer sets up the body and
-`lampos-reachy-privacy.service` for a robot without a slide. Audio and
+`pai-reachy-privacy.service` for a robot without a slide. Audio and
 the Pi camera wait for Pollen to release them. Complete setup before
-starting `lampos.target`. Expect `voice`, `ears`, `eyes` and `body`.
+starting `pai.target`. Expect `voice`, `ears`, `eyes` and `body`.
 Run step 5 and check that sleep interrupts a gesture.
 
 **Unitree Go2-W.** In `robots/unitree-go2w/`, `ROBOT.md` tells the robot

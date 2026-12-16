@@ -50,26 +50,27 @@ fn each_shipped_template_socket_and_timer_belongs_to_its_part_or_none() {
             (name.as_str(), part)
         })
         .collect();
+    let current = |part: &str| Some((format!("/opt/pai/{part}/"), format!("pai-{part}")));
     let expected = BTreeMap::from([
-        // The Store apps' templates (#7956): named `lamp-<x>`, so a round carries them with the apps-manage part.
-        ("lamp-app-net@.service", linked("apps-manage")),
-        ("lamp-app@.service", linked("apps-manage")),
-        ("lamp-apps-manage.socket", linked("apps-manage")),
-        ("lamp-apps-manage@.service", linked("apps-manage")),
-        ("lamp-eyes-camera.socket", linked("eyes")),
-        ("lamp-eyes-camera@.service", linked("eyes")),
-        ("lamp-keeper-restart.socket", None),
-        ("lamp-keeper-restart@.service", None),
-        ("lamp-records.timer", linked("records")),
-        ("lamp-selftest.timer", linked("selftest")),
-        ("lamp-setup-change.socket", linked("setup")),
-        ("lamp-setup-change@.service", linked("setup")),
-        ("lamp-setup-keys.socket", linked("setup")),
-        ("lamp-setup-keys@.service", linked("setup")),
-        ("lamp-setup-wifi.socket", linked("setup")),
-        ("lamp-setup-wifi@.service", linked("setup")),
-        ("lamp-skills-manage.socket", linked("skills")),
-        ("lamp-skills-manage@.service", linked("skills")),
+        // The Store apps' templates (#7956): named `pai-<x>`, so a round carries them with the apps-manage part.
+        ("pai-app-net@.service", current("apps-manage")),
+        ("pai-app@.service", current("apps-manage")),
+        ("pai-apps-manage.socket", current("apps-manage")),
+        ("pai-apps-manage@.service", current("apps-manage")),
+        ("pai-eyes-camera.socket", current("eyes")),
+        ("pai-eyes-camera@.service", current("eyes")),
+        ("pai-keeper-restart.socket", None),
+        ("pai-keeper-restart@.service", None),
+        ("pai-records.timer", current("records")),
+        ("pai-selftest.timer", current("selftest")),
+        ("pai-setup-change.socket", current("setup")),
+        ("pai-setup-change@.service", current("setup")),
+        ("pai-setup-keys.socket", current("setup")),
+        ("pai-setup-keys@.service", current("setup")),
+        ("pai-setup-wifi.socket", current("setup")),
+        ("pai-setup-wifi@.service", current("setup")),
+        ("pai-skills-manage.socket", current("skills")),
+        ("pai-skills-manage@.service", current("skills")),
         ("lamp-update-back.timer", None),
     ]);
     assert_eq!(found, expected);

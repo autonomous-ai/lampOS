@@ -13,7 +13,10 @@ DAEMONS = """actions control expression health memory mood npu
 policy schedule seen skills tasks update world""".split()
 ONESHOTS = "apps-folders apps-start region".split()
 # addons and peek are disabled without owner drop-ins. play is a compatibility stub.
-CLEAN_EXIT = {"lamp-addons.service", "lamp-peek.service", "lamp-play.service"}
+CLEAN_EXIT = {"addons", "peek", "play"}
+RECOVERY = {"update", "update-apply", "update-back"}
+UPDATE_ROOT = Path("/opt/lampOS/update")
+UPDATE_KEY = Path("/etc/lampOS/update/key.pub")
 EXCLUDED = {
     "air": "I2C air sensor on bus 0",
     "air-clock": "sets the board I2C clock",
@@ -33,7 +36,7 @@ EXCLUDED = {
     "setup-recover": "provisioned Wi-Fi hotspot",
     "setup-reset": "device-specific reset plan",
     "setup-wifi-restore": "saved WLAN configuration",
-    "records": "requires a real lamp-voice.service invocation ID even when inactive",
+    "records": "requires a real voice service invocation ID even when inactive",
     "selftest": "first-boot board diagnostic waits for voice and reads /dev/kmsg",
     "update-apply": "requires a staged update transaction",
     "update-back": "requires a rollback transaction",
@@ -43,17 +46,39 @@ EXCLUDED = {
 SUFFIXES = {".service", ".socket", ".target", ".timer", ".path", ".slice"}
 
 
+def prefix(product):
+    return "pai" if (product / "pai-npu.service").is_file() else "lamp"
+
+
+def binary_path(name, layout):
+    if name == "lamp-update":
+        return UPDATE_ROOT / "current" / name
+    if name in ("schedule_check", "replay_cost"):
+        return None
+    family, _, part = name.partition("-")
+    if family != layout or part == "update" or not re.fullmatch("[a-z0-9-]+", part):
+        raise ValueError(f"unexpected smoke binary {name}")
+    root = "/opt/pai" if layout == "pai" else "/opt/lampOS"
+    return Path(root) / part / "current" / name
+
+
 def inventory(product):
+    layout = prefix(product)
+
+    def service(name):
+        family = "lamp" if name in RECOVERY else layout
+        return f"{family}-{name}.service"
+
     units = {p.name for p in product.iterdir() if p.suffix in SUFFIXES}
     sockets = sorted(u for u in units if u.endswith(".socket"))
-    skip = {f"lamp-{name}.service": why for name, why in EXCLUDED.items()}
+    skip = {service(name): why for name, why in EXCLUDED.items()}
     for sock in sockets:
         skip[sock.replace(".socket", "@.service")] = f"accepted connection on {sock}"
     for unit in units:
         if unit.endswith((".timer", ".path")):
             skip[unit] = "activation trigger, no persistent process"
-    services = [f"lamp-{s}.service" for s in DAEMONS]
-    once = [f"lamp-{s}.service" for s in ONESHOTS] + sorted(CLEAN_EXIT)
+    services = [service(s) for s in DAEMONS]
+    once = [service(s) for s in ONESHOTS] + sorted(map(service, CLEAN_EXIT))
     expected = set(services + once) | set(skip)
     actual = {u for u in units if u.endswith((".service", ".timer", ".path"))}
     if actual != expected:
@@ -75,47 +100,54 @@ def put(src, dest, mode=0o644):
 def install():
     if (os.uname().machine != "aarch64" or Path("/proc/1/comm").read_text().strip() != "systemd"
             or Path("/run/systemd/container").read_text().strip() != "systemd-nspawn"
-            or os.listdir("/sys/class/net") != ["lo"] or Path("/opt/lampOS").exists()):
+            or os.listdir("/sys/class/net") != ["lo"] or Path("/opt/lampOS").exists()
+            or Path("/opt/pai").exists() or UPDATE_KEY.exists()):
         raise RuntimeError("requires a fresh isolated ARM64 nspawn guest")
-    for user in ("lampos", "lampos-memory"):
+    layout = prefix(PRODUCT)
+    account = "pai" if layout == "pai" else "lampos"
+    setup = Path(f"/var/lib/{account}-setup")
+    bus = f"/run/{account}-bus"
+    setting = "PAI" if layout == "pai" else "LAMP"
+    for user in (account, account + "-memory"):
         run("useradd", "--system", "--user-group", "--no-create-home", user)
     for path in PRODUCT.iterdir():
         if path.suffix in SUFFIXES:
             put(path, Path("/etc/systemd/system") / path.name)
-    put(PRODUCT / "lampos.conf", "/etc/tmpfiles.d/lampos.conf")
-    run("systemd-tmpfiles", "--create", "/etc/tmpfiles.d/lampos.conf")
-    run("install", "-d", "-o", "lampos", "-g", "lampos", "-m", "0700", "/var/lib/lampos-setup")
-    Path("/var/lib/lampos-setup/done").touch()
-    etc = Path("/etc/lampOS")
+    tmpfiles = f"{account}.conf"
+    put(PRODUCT / tmpfiles, f"/etc/tmpfiles.d/{tmpfiles}")
+    run("systemd-tmpfiles", "--create", f"/etc/tmpfiles.d/{tmpfiles}")
+    run("install", "-d", "-o", account, "-g", account, "-m", "0700", setup)
+    (setup / "done").touch()
+    etc = Path("/etc/pai" if layout == "pai" else "/etc/lampOS")
     for name in ("expression", "controls", "controls-pins", "records"):
         folder = etc if name == "records" else etc / name.split("-")[0]
         put(PRODUCT / "settings" / f"{name}.json", folder / f"{name}.json")
-    (etc / "zone.env").write_text("LAMP_ZONE=UTC\nLAMP_UTC_OFFSET_MINUTES=0\n")
+    (etc / "zone.env").write_text(f"{setting}_ZONE=UTC\n{setting}_UTC_OFFSET_MINUTES=0\n")
     (etc / "policy").mkdir()
     (etc / "policy/jev.key").write_text("offline-smoke\n")
-    put(PRODUCT / "settings/var/lib/lampOS/skills/store-key.pub", "/etc/lampOS/skills/store-key.pub")
+    put(PRODUCT / "settings/var/lib/lampOS/skills/store-key.pub", etc / "skills/store-key.pub")
     # Offline fixture only. No production key or network is available to the updater.
-    (etc / "update").mkdir()
-    (etc / "update/key.pub").write_text("A" * 43 + "=\n")
+    UPDATE_KEY.parent.mkdir(parents=True)
+    UPDATE_KEY.write_text("A" * 43 + "=\n")
     bins = ROOT / "bin"
     for line in (bins / "SHA256SUMS").read_text().splitlines():
         digest, name = line.split()
-        if not re.fullmatch("lamp-[a-z0-9-]+", name):
+        dest = binary_path(name, layout)
+        if dest is None:
             continue
         binary = bins / name
         with binary.open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() != digest:
                 raise ValueError(f"bad artifact digest for {name}")
-        dest = Path("/opt/lampOS") / name[5:] / "current" / name
         put(binary, dest, 0o755)
     run("systemctl", "daemon-reload")
     # A container can silently lack mount isolation. Prove the original
     # read-only failure would be visible here before trusting any passes.
-    probe = ["systemd-run", "--quiet", "--wait", "--pipe", "-p", "User=lampos",
+    probe = ["systemd-run", "--quiet", "--wait", "--pipe", "-p", f"User={account}",
              "-p", "ProtectSystem=strict"]
-    run(*probe, "/usr/bin/test", "!", "-w", "/run/lampos-bus")
-    run(*probe, "-p", "ReadWritePaths=/run/lampos-bus",
-        "/usr/bin/test", "-w", "/run/lampos-bus")
+    run(*probe, "/usr/bin/test", "!", "-w", bus)
+    run(*probe, "-p", f"ReadWritePaths={bus}",
+        "/usr/bin/test", "-w", bus)
 
 
 def snapshot(names):
@@ -174,7 +206,8 @@ def main():
     # Folders must exist before apps-start evaluates its conditions.
     for unit in once:
         args = ["systemctl", "start"]
-        if unit in CLEAN_EXIT:
+        clean_exit = unit.partition("-")[2].removesuffix(".service") in CLEAN_EXIT
+        if clean_exit:
             args.append("--wait")
         result = subprocess.run([*args, unit], timeout=60)
         row = snapshot([unit])[unit]
@@ -182,7 +215,7 @@ def main():
             print("FAIL", unit, row)
             failed.add(unit)
         else:
-            print("PASS", unit, "expected clean exit" if unit in CLEAN_EXIT else "oneshot")
+            print("PASS", unit, "expected clean exit" if clean_exit else "oneshot")
     names = sockets + services
     start = subprocess.run(["systemctl", "start", *services], timeout=60)
     failed.update(monitor(names))

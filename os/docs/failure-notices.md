@@ -1,7 +1,9 @@
 # Spoken failure notices
 
-Scope: `crates/audio/src/notice.rs`, the `lamp-audio notices` check, and the
-optional same-owner integration in `lamp-voice`. The loader plays nothing by
+> The updater `lamp-update` keeps its original program name, paths and settings.
+
+Scope: `crates/audio/src/notice.rs`, the `pai-audio notices` check, and the
+optional same-owner integration in `pai-voice`. The loader plays nothing by
 itself. Live playback requires explicit configuration and a still-valid owned
 failed turn. No recording is in this source: the product's five are in the
 `notices-2026-11-03` release, placed by `lamp-update install` (below).
@@ -56,7 +58,7 @@ No wording or voice has been approved.
 
 | Field | Rule |
 |---|---|
-| `kind` | `provider_unavailable`, `turn_lost`, `service_refused`, `back_online` (#830), `voice_service_unreachable` (#830), `signed_out` (accepted in the manifest only), `wifi_lost` (#1959: the Wi-Fi helper's no-Wi-Fi line, played only when asked through the say service as `recording`, `setup.md`) or `wifi_recovering` (#3743: the recovery hotspot's line, asked the same way by `lamp-setup recover`, `setup.md`, "When the saved network is gone") |
+| `kind` | `provider_unavailable`, `turn_lost`, `service_refused`, `back_online` (#830), `voice_service_unreachable` (#830), `signed_out` (accepted in the manifest only), `wifi_lost` (#1959: the Wi-Fi helper's no-Wi-Fi line, played only when asked through the say service as `recording`, `setup.md`) or `wifi_recovering` (#3743: the recovery hotspot's line, asked the same way by `pai-setup recover`, `setup.md`, "When the saved network is gone") |
 | `language` | A BCP 47 tag, matched exactly. `en` does not satisfy `en-US` |
 | `transcript` | The words in the recording, 1 to 240 bytes, no control characters. Kept for records and review; never sent anywhere to be spoken |
 | `voice`, `voice_revision` | What produced the recording, 1 to 64 bytes each |
@@ -135,8 +137,8 @@ nothing here ships one.
 ## Checking a directory
 
 ```sh
-lamp-audio notices /path/to/notices              # as a production runtime would
-lamp-audio notices /path/to/notices --accept-test
+pai-audio notices /path/to/notices              # as a production runtime would
+pai-audio notices /path/to/notices --accept-test
 ```
 
 Prints the capability as JSON: what loaded, with transcript, voice, hash and
@@ -171,7 +173,7 @@ provider (`queue_input`/`queue_input_end` send nothing for it). When it has
 settled, `select_failure_notice_in` selects the `provider_unavailable`
 recording ("Sorry, I can't reach the internet right now. I'll be back soon.")
 for each admitted speech turn. A sound such as a cough that passes through
-`LAMP_SHORT_SOUNDS` without becoming speech gets no notice.
+`PAI_SHORT_SOUNDS` without becoming speech gets no notice.
 
 The line counts as said only once the speaker has taken some of it (the
 turn's playback has begun) or it has retired, never when it is merely
@@ -206,7 +208,7 @@ stays local. The coordinator uses the same recent playback signal for
 offline turn to the provider or authorize any action.
 
 **A timer's or reminder's ring offline is no failure line (#8632, #8708,
-`LAMP_OFFLINE_RINGS=on`).** A due one rings from its clip as a turn of the
+`PAI_OFFLINE_RINGS=on`).** A due one rings from its clip as a turn of the
 lamp's own, a reminder in its own words when its clip was rendered while
 online ([schedule.md](schedule.md), "With no link"). A reminder that rang
 with the generic "You have a reminder." instead is said in its words once
@@ -266,7 +268,7 @@ product, until 11 Dec; now it is always on and the unit sets nothing.
 ## Service down: the internet answers, the voice service doesn't (#830)
 
 A link down past its grace period while
-`lamp-health --reach-probe on` finds the internet answering (a relay outage),
+`pai-health --reach-probe on` finds the internet answering (a relay outage),
 and nothing else able to answer (no second route answering), is its own
 outage (`service_down_now`). Speech heard then is admitted as a local-only
 turn exactly as offline speech is, with the same breath, instead of being
@@ -277,13 +279,13 @@ follows (`Outage::service`). Reported in
 `failure_notice_capability` as `service_down`.
 
 **Ship the recording only with a voice that knows the kind.** The manifest
-is read whole: a `lamp-voice` from before this kind, given a manifest that
+is read whole: a `pai-voice` from before this kind, given a manifest that
 lists `voice_service_unreachable`, refuses every notice (`InvalidManifest`),
 the offline line included. `back_online` was the same. So a manifest with
 the new kind goes onto a lamp only with, or after, the build that knows it.
 
 **Unlike offline, the internet is up here.** With
-`LAMP_STOP_WORDS=heard-always` and a second route that is set but not
+`PAI_STOP_WORDS=heard-always` and a second route that is set but not
 answering, speech over the service line's playback can reach the second
 voice's speech-to-text, as speech over any of the lamp's speech can; that is
 inside heard-always's own scope.
@@ -361,22 +363,22 @@ name, tap or recent reply. It waits for the failed turn to settle and
 skips this cue if the route already reported a failure line.
 
 `wifi_recovering` (#3743, the words agreed with Sixth on #3020) is new in
-`notices-2026-11-03`. On a lamp without that release, `lamp-setup recover`
+`notices-2026-11-03`. On a lamp without that release, `pai-setup recover`
 asks for it, the voice answers `not_provisioned`, the journal says so and
 nothing is heard.
 
 They and `manifest.json` are in the release `notices-2026-11-03`, pinned by
 size and SHA-256 in `deploy/product/models.json`. `lamp-update install`
-places them in `/opt/lampOS/voice/notices`, the folder the product unit's
-`--failure-notice-dir` names, each as a link into `/opt/lampOS/models/`,
+places them in `/opt/pai/voice/notices`, the folder the product unit's
+`--failure-notice-dir` names, each as a link into `/opt/pai/models/`,
 which the loader follows (#5362). A lamp moved from V1 gets no install, and its
-package carries no notices, so `lamp-keeper prepare` places the same six
-files, by install's own fetch and check, in `/var/lib/lampOS/voice/notices`
+package carries no notices, so `pai-keeper prepare` places the same six
+files, by install's own fetch and check, in `/var/lib/pai/voice/notices`
 (#2943, [keeper.md](keeper.md)): only a missing one, and a failed fetch is
 said, never a refusal. The generic voice unit (`deploy/units`) names that
 folder, in the product unit's language, held to both by `lamp-update`'s
 unit test. Not the product's folder: the package's packager takes every
-`/opt/lampOS` path in a unit for one it carries. The manifest lists every kind, so it goes only
+`/opt/pai` path in a unit for one it carries. The manifest lists every kind, so it goes only
 onto a voice that knows them all: `wifi_lost` is known from `a441fea06`,
 build 4142 on, and `wifi_recovering` and the 15 s limit from stable 8389 on.
 A moved lamp that already holds the `notices-2026-10-20` manifest and
@@ -401,11 +403,11 @@ reason>"`, and `failure_notice_capability` carries `"fallback":"sigh"`. With
 no `--failure-notice-dir` nothing stands in, and the lamp stays silent as
 before. The sigh says only that something is wrong, not what. The recorded
 lines, which say why, are still the answer: the product's come from
-`notices-2026-11-03` by install, and a moved lamp's by `lamp-keeper prepare`.
+`notices-2026-11-03` by install, and a moved lamp's by `pai-keeper prepare`.
 
 ## Optional same-owner live integration
 
-`lamp-voice directed` and `lamp-voice serve` accept the paired options
+`pai-voice directed` and `pai-voice serve` accept the paired options
 `--failure-notice-dir ABS_PATH --failure-notice-language TAG`. Both must be
 explicit. Omission preserves silent failure behavior. Fixture-provider and
 child-worker commands reject these options. This integration loads seven
@@ -507,7 +509,7 @@ cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -
 cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --lib fixture_provider:: -- --test-threads=1
 cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-audio --test it notice:: -- --test-threads=1
 cargo test --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --test it -- process:: privacy_state:: --test-threads=1
-cargo build --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --bin lamp-voice
+cargo build --release --locked --offline -j2 --target aarch64-unknown-linux-gnu -p pai-voice --bin pai-voice
 ```
 
 The 407-file source manifest is

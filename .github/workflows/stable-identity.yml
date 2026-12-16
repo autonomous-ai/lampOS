@@ -1,0 +1,27 @@
+name: Verify update identity
+on:
+  pull_request:
+    paths:
+      - 'os/crates/update/stable-update.pub'
+      - '.github/scripts/stable-install*.py'
+      - '.github/workflows/stable-install.yml'
+      - '.github/workflows/stable-identity.yml'
+
+permissions:
+  contents: read
+concurrency:
+  group: stable-identity-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  releases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify stable 21233 and candidate 21434 with the proposed public key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECK_RELEASES: '1'
+        run: python3 -IB .github/scripts/stable-install-test.py

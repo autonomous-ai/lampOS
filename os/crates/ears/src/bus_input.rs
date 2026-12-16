@@ -1,5 +1,5 @@
 //! The room microphone read off the bus: `--device bus:mic1`, for a developer's computer beside
-//! `lamp-sim --microphone`, which publishes the host's microphone on `mic1/audio` as
+//! `pai-sim --microphone`, which publishes the host's microphone on `mic1/audio` as
 //! `pai_msgs::Audio` (20 ms, 320 samples, 16 kHz mono S16LE). Off unless asked for and in no
 //! product unit. It is a [`Capture`], so the privacy owner above it (the lease, the classes, the
 //! body sounds, `ears/level`, `ears/sudden`) is the lamp's own and does not know the sound came
@@ -23,13 +23,13 @@ pub fn is_bus_device(device: &str) -> bool {
 }
 
 /// The bus microphone with raw export on would publish its own input back onto the topic it reads (a loop) and make this
-/// program a raw-sound publisher: refused, as lamp-voice refuses `bus:mic1` with `LAMP_BUS_AUDIO=on`. `audio` is the
+/// program a raw-sound publisher: refused, as pai-voice refuses `bus:mic1` with `PAI_BUS_AUDIO=on`. `audio` is the
 /// variable's value, and only the exact `on` selects export (`pcm::export_enabled`).
 pub fn refuse_with_export(device: &str, audio: Option<&str>) -> io::Result<()> {
     if is_bus_device(device) && audio == Some("on") {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "--device bus:mic1 reads mic1/audio, which LAMP_BUS_AUDIO=on would publish too: leave LAMP_BUS_AUDIO off",
+            "--device bus:mic1 reads mic1/audio, which PAI_BUS_AUDIO=on would publish too: leave PAI_BUS_AUDIO off",
         ));
     }
     Ok(())
@@ -66,7 +66,7 @@ impl BusInput {
                 if !self.said_malformed {
                     self.said_malformed = true;
                     eprintln!(
-                        "lamp-ears: bus mic1: dropped a block that is not mono 16 kHz S16LE (further ones not logged)"
+                        "pai-ears: bus mic1: dropped a block that is not mono 16 kHz S16LE (further ones not logged)"
                     );
                 }
                 continue;
@@ -173,7 +173,7 @@ mod tests {
     fn the_bus_microphone_is_refused_with_raw_export_on_and_only_then() {
         let refused = refuse_with_export("bus:mic1", Some("on")).unwrap_err();
         assert_eq!(refused.kind(), io::ErrorKind::InvalidInput);
-        assert!(refused.to_string().contains("LAMP_BUS_AUDIO"), "{refused}");
+        assert!(refused.to_string().contains("PAI_BUS_AUDIO"), "{refused}");
         for ok in [None, Some(""), Some("off"), Some("ON")] {
             assert!(refuse_with_export("bus:mic1", ok).is_ok(), "{ok:?}");
         }

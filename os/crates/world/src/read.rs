@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// At most this many messages are taken from one topic in one look.
 pub const MOST_AT_ONCE: usize = 64;
 
-/// Each topic lamp-world reads, and what it is.
+/// Each topic pai-world reads, and what it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
     Faces,
@@ -79,7 +79,7 @@ impl Input {
     }
 }
 
-/// What lamp-world has read and passed over, for its diagnostic.
+/// What pai-world has read and passed over, for its diagnostic.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     /// Messages taken into the moment.

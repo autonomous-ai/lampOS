@@ -1,6 +1,6 @@
-//! A skill added from a file in the owner's app (`LAMP_SKILL_UPLOAD`, off
+//! A skill added from a file in the owner's app (`PAI_SKILL_UPLOAD`, off
 //! by default; the first builder on the Queue, 3 Nov 14:33, with Backend3's
-//! rules). `lamp-cloud` fetches the file the app uploaded, checks its
+//! rules). `pai-cloud` fetches the file the app uploaded, checks its
 //! SHA-256, refuses a Store-signed package and one with code, and hands
 //! its two files here over the app-make socket ([`crate::app_make`]):
 //! `{"upload": {"skill_md", "skill_toml"?, "request_id"?}}`, `skill_toml`
@@ -25,7 +25,7 @@
 //!   trigger-less skill whose function's note is the file's text, the
 //!   model's instruction, with nothing but `speak`.
 //! - **The same checks as a made skill**: [`made_skill::plainly`] says what
-//!   it does, `lamp-skills pack` checks it, and it is kept beside the made
+//!   it does, `pai-skills pack` checks it, and it is kept beside the made
 //!   skills, at most five made or added ([`made_skill::keep_added`]).
 //! - **On at once, with no spoken yes** (#5977; the owner, 10 Nov: a made skill
 //!   goes on with no spoken yes; the app's ask is the ask): once kept it
@@ -39,15 +39,15 @@ use crate::made_skill::{self, Files, Keeping, Made, Refused};
 use serde_json::{Value, json};
 use std::path::Path;
 
-/// The switch, in the coordinator's environment and `lamp-cloud`'s. `on`
+/// The switch, in the coordinator's environment and `pai-cloud`'s. `on`
 /// only.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_UPLOAD";
+pub const ENVIRONMENT: &str = "PAI_SKILL_UPLOAD";
 /// What an added skill is kept as made from: this, and when it was taken.
 pub const FROM: &str = "upload:";
-/// `lamp-skills`' folder, core and installable skills side by side.
-pub const SKILLS_FOLDER: &str = "/var/lib/lampOS/skills";
+/// `pai-skills`' folder, core and installable skills side by side.
+pub const SKILLS_FOLDER: &str = "/var/lib/pai/skills";
 /// Skills pushed from a computer (`pai_skills::PUSHED_DIR`).
-pub const PUSHED_FOLDER: &str = "/var/lib/lampOS/skills-dev";
+pub const PUSHED_FOLDER: &str = "/var/lib/pai/skills-dev";
 /// The most of a written skill's note: the file's text, the model's
 /// instruction. The say service refuses longer words at every call, so a
 /// longer note would be put on and never work (Thirteen's P2 on #5080).
@@ -60,7 +60,7 @@ pub const NO_ASK: &str = "the lamp can't ask about it aloud now";
 
 /// Whether the switch is on in this process's environment.
 pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// A bare `SKILL.md` as a written skill: a trigger-less skill started only
@@ -74,9 +74,9 @@ pub fn written(card: &str) -> Result<Files, Refused> {
     )
 }
 
-/// [`written`], with its function's `asks` given (`LAMP_MADE_SKILL_ASKS`:
+/// [`written`], with its function's `asks` given (`PAI_MADE_SKILL_ASKS`:
 /// its trigger phrases as [`crate::upload_agent::asks_checked`] keeps
-/// them, so `LAMP_SKILL_NAMED` calls it in code when one is heard); none,
+/// them, so `PAI_SKILL_NAMED` calls it in code when one is heard); none,
 /// and its `skill.toml` is as before, byte for byte.
 pub fn written_with(card: &str, asks: &[String]) -> Result<Files, Refused> {
     let unread = || Refused(made_skill_md_unread(), None);
@@ -259,7 +259,7 @@ pub fn take(
 }
 
 /// [`take`], and a bare `SKILL.md`'s trigger phrases left out of its
-/// function's `asks` with why (`LAMP_MADE_SKILL_ASKS`,
+/// function's `asks` with why (`PAI_MADE_SKILL_ASKS`,
 /// [`crate::upload_agent::asks_checked`]: not plain words the lamp can
 /// start it by, or words that would start another skill on the lamp,
 /// [`made_skill::ask_taken`]), for the app; the rest still goes on.
@@ -283,7 +283,7 @@ pub fn take_telling(
     {
         return Err(Refused("its name isn't a skill's name".into(), None));
     }
-    // A made or added skill removed since (by the app or `lamp-skills
+    // A made or added skill removed since (by the app or `pai-skills
     // remove`) is dropped from the kept ones first, as a voice make's name
     // is (`made_skill::free_name`): on lamp-9adf, 15 Nov 16:14, a file
     // added again 3 minutes after the app removed its skill was refused as
@@ -298,17 +298,17 @@ pub fn take_telling(
     ) {
         return Err(Refused(why, None));
     }
-    // An agent skill (`LAMP_UPLOAD_TO_AGENT`): the file whole, run by the
+    // An agent skill (`PAI_UPLOAD_TO_AGENT`): the file whole, run by the
     // lamp's agent ([`crate::upload_agent`]).
     // Its trigger phrases as its function's asks, each checked as a made
-    // skill's are, none another skill's (`LAMP_MADE_SKILL_ASKS`).
+    // skill's are, none another skill's (`PAI_MADE_SKILL_ASKS`).
     let (asks, left_out) =
         crate::upload_agent::asks_checked(&crate::upload_agent::triggers(skill_md), |ask| {
             made_skill::ask_taken(&place.skills, &keeping.directory, &name, ask)
         });
     if !left_out.is_empty() {
         eprintln!(
-            "lamp-voice: a skill added from a file: {} of its trigger phrases left out of its asks",
+            "pai-voice: a skill added from a file: {} of its trigger phrases left out of its asks",
             left_out.len()
         );
     }
@@ -386,7 +386,7 @@ pub fn not_on_line(why: &str) -> String {
 /// `directory`: `kept` (kept, and being put on), `on`, `left_off` (kept
 /// and not put on: its `not_on` says why; or asked about before 10 Nov and
 /// never said yes to) or `none` (not kept, or not one added from a file).
-/// `lamp-cloud` asks it until the skill is on or left off, so the backend
+/// `pai-cloud` asks it until the skill is on or left off, so the backend
 /// is told only then (`skills.upload.<upload_id>`'s second reply).
 pub fn state(directory: &Path, sha256: &str) -> &'static str {
     let entries = made_skill::entries(directory);
@@ -471,7 +471,7 @@ pub fn line(
     Some(
         match take_telling(place, keeping, skill_toml, skill_md, now_unix_ms) {
             Ok((made, left_out)) => {
-                eprintln!("lamp-voice: a skill added from a file: kept; put on now");
+                eprintln!("pai-voice: a skill added from a file: kept; put on now");
                 let mut kept = json!({
                     "name": made.name,
                     "description": made.description,
@@ -482,12 +482,12 @@ pub fn line(
                     "grants": made_skill::agent_grants(&keeping.directory, &made.sha256),
                 });
                 // The keys' names it needs, for the app to ask for
-                // (`LAMP_SKILL_SECRETS`); never a value.
+                // (`PAI_SKILL_SECRETS`); never a value.
                 if let Some(secrets) = made_skill::agent_secrets(&keeping.directory, &made.sha256) {
                     kept["secrets"] = json!(secrets);
                 }
                 // Its trigger phrases left out of its asks, and why
-                // (`LAMP_MADE_SKILL_ASKS`): absent with none, as before.
+                // (`PAI_MADE_SKILL_ASKS`): absent with none, as before.
                 if !left_out.is_empty() {
                     kept["asks_left_out"] = json!(
                         left_out
@@ -499,7 +499,7 @@ pub fn line(
                 (json!({ "kept": kept }), Some(made))
             }
             Err(Refused(why, _)) => {
-                eprintln!("lamp-voice: a skill added from a file was not kept");
+                eprintln!("pai-voice: a skill added from a file was not kept");
                 (json!({"refused": why}), None)
             }
         },
@@ -908,7 +908,7 @@ mod tests {
         let sha = made.sha256.clone();
         assert_eq!(told["kept"]["sha256"], sha);
         assert!(line(&json!({"made": {}}), true, true, &place, &keeping, NOW).is_none());
-        // What became of it, as lamp-cloud asks until it is on or left off.
+        // What became of it, as pai-cloud asks until it is on or left off.
         let added = json!({"added": {"sha256": sha.clone()}});
         let state_of = |now| line(&added, true, true, &place, &keeping, now).unwrap().0;
         assert_eq!(state_of(NOW), json!({"state": "kept"}));
@@ -924,8 +924,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The first builder's answer 3 on #7249 (`LAMP_MADE_SKILL_ASKS`, with
-    /// `LAMP_UPLOAD_TO_AGENT` off): a bare `SKILL.md`'s trigger phrases
+    /// The first builder's answer 3 on #7249 (`PAI_MADE_SKILL_ASKS`, with
+    /// `PAI_UPLOAD_TO_AGENT` off): a bare `SKILL.md`'s trigger phrases
     /// are its written function's `asks`, each through the same check as
     /// a made skill's; one refused (a question, one word of its own, or
     /// words that would start another skill on the lamp) is left out and

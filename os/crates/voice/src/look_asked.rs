@@ -1,5 +1,5 @@
 //! A line that plainly asks about something in front of the lamp calls
-//! `take_a_look` (`LAMP_LOOK_ASKED_FORCED`).
+//! `take_a_look` (`PAI_LOOK_ASKED_FORCED`).
 //!
 //! On lamp-6baf on 8 Dec (the look set's quiet-room run), "Color is this?"
 //! was answered "I don't have anything in front of me to look at right
@@ -8,8 +8,8 @@
 //! run "How many kinds are there?" got "Kinds of what?". A new question
 //! about "this" is a new thing in view, whatever picture the conversation
 //! holds already. With the switch such a line's first chat round must call
-//! `take_a_look` (`tool_choice`), as `LAMP_SCHEDULE_ASKED`,
-//! `LAMP_MEMORY_KEEP_ASKED` and `LAMP_REMINDERS_ASKED` force theirs. An
+//! `take_a_look` (`tool_choice`), as `PAI_SCHEDULE_ASKED`,
+//! `PAI_MEMORY_KEEP_ASKED` and `PAI_REMINDERS_ASKED` force theirs. An
 //! answer that only promises a look ("I'll look.") with no call is left as
 //! it was: taking a picture for it leaked onto lines that asked for none in
 //! three reviews running (#9903), so it is no part of this switch.
@@ -24,11 +24,11 @@
 //! Off, nothing is forced.
 
 /// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_LOOK_ASKED_FORCED";
+pub const ENVIRONMENT: &str = "PAI_LOOK_ASKED_FORCED";
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// A pattern over a clause's words, matched whole, with backtracking.
@@ -566,10 +566,10 @@ fn sentences(said: &str) -> Vec<(&str, bool)> {
 /// phone online. How much is this?") or a person it is said to ("Mom. What
 /// is this?"), so a later sentence is never read (the re-review's P3 on
 /// #9903). A name heard as another word ("Palen. What is this?") is passed
-/// over only by the force: when lamp-name heard the name as the line began
+/// over only by the force: when pai-name heard the name as the line began
 /// ([`name_led`], [`past_a_short_lead`]), or when the line's words name the
 /// lamp ([`past_a_stand_in`], never `second_provider::forced_past_the_name`,
-/// whose leads may call a person). With `LAMP_SIMPLE_CALL`
+/// whose leads may call a person). With `PAI_SIMPLE_CALL`
 /// on, as in the product, the second is rare: the name note is off, so
 /// only the first passes over a misheard name.
 fn first_said(said: &str) -> Option<(&str, bool)> {
@@ -610,17 +610,17 @@ fn calls_only(sentence: &str) -> bool {
         .all(|word| CALLS.contains(&word.as_str()))
 }
 
-/// The person's lines lamp-name heard the name as they began, newest last
+/// The person's lines pai-name heard the name as they began, newest last
 /// ([`name_led`]).
 static LED: std::sync::Mutex<std::collections::VecDeque<String>> =
     std::sync::Mutex::new(std::collections::VecDeque::new());
 const LED_KEPT: usize = 16;
 
-/// Keeps whether lamp-name heard the lamp's name as the person's line
+/// Keeps whether pai-name heard the lamp's name as the person's line
 /// `said` began (`led`: from just before its start to a second into it,
 /// `second_provider::worker`'s `name_led_for`), for [`force`] alone: with
 /// it, a leading word or two heard as another ("Palen.", "Pray lens.") is
-/// passed over ([`past_a_short_lead`]). With `LAMP_SIMPLE_CALL` the name
+/// passed over ([`past_a_short_lead`]). With `PAI_SIMPLE_CALL` the name
 /// note is off, so the line's words seldom name the lamp, and without this
 /// the force read "Palen. What is this?" as a line said to someone (the
 /// re-review's P2 on #9903). Nothing the model is told changes. A line
@@ -638,7 +638,7 @@ pub fn name_led(said: &str, led: bool) {
     }
 }
 
-/// Whether lamp-name heard the name as `said` began ([`name_led`]).
+/// Whether pai-name heard the name as `said` began ([`name_led`]).
 fn led(said: &str) -> bool {
     LED.lock()
         .is_ok_and(|lines| lines.iter().any(|line| line == said))
@@ -647,7 +647,7 @@ fn led(said: &str) -> bool {
 /// `said` past its first sentence or clause when that is a word or two
 /// after at most a greeting ("Palen. …", "Hey, Lynn, …", "Pray lens. …",
 /// "Hey, man, …"): the lamp's name heard as another word, read past only
-/// when lamp-name heard the name as the line began ([`led`]), as its one
+/// when pai-name heard the name as the line began ([`led`]), as its one
 /// caller ([`forces`]) checks first.
 fn past_a_short_lead(said: &str) -> Option<&str> {
     let greeting = |word: &String| matches!(word.as_str(), "hey" | "hi" | "hello" | "ok" | "okay");
@@ -684,7 +684,7 @@ fn past_a_short_lead(said: &str) -> Option<&str> {
 /// (`attention::called_by_name_on`) though a person is called by them too
 /// (the fifth review's P2 on #9903). A stand-in that is a person's word
 /// too ("man", "Helen", "Lynn") is passed over only alone and when
-/// lamp-name heard the name as the line began (`led`, [`refused_lead`]).
+/// pai-name heard the name as the line began (`led`, [`refused_lead`]).
 fn past_a_stand_in(said: &str, led: bool) -> Option<&str> {
     let rest = crate::second_provider::past_the_name(said)?;
     let lead = said.strip_suffix(rest)?;
@@ -719,7 +719,7 @@ fn past_a_stand_in(said: &str, led: bool) -> Option<&str> {
 /// on #9903). A word never passed over ([`refused_word`]) refuses it; so
 /// does a stand-in for the lamp's name that is a person's word too
 /// ([`NAMED_STAND_INS`]: "man", "Helen", "Milan", "Lynn"), unless it is
-/// the whole lead and lamp-name heard the name as the line began (`led`).
+/// the whole lead and pai-name heard the name as the line began (`led`).
 /// "Hey Lamp" is written "Hey, man." often (24 of the look set's heard
 /// lines on lamp-6baf, 8 Dec, none said to a person), and with no hearing
 /// of the name nothing is forced; "Old man," or "Yo man," never is.
@@ -867,7 +867,7 @@ pub(crate) fn force(
 /// first, every lead passed over too ("Nevermind. What is this?", "Don't
 /// look, how much is this?"); then the line as said ([`asks_to_look`]),
 /// past the lamp's name ([`past_a_stand_in`]), or past a lead of a word or
-/// two when lamp-name heard the name as the line began
+/// two when pai-name heard the name as the line began
 /// ([`past_a_short_lead`]). The wrapper the other forces share
 /// (`second_provider::forced_past_the_name`) is not used: it passes over a
 /// person called ("man", "kids") and hides the passed-over words from the
@@ -886,7 +886,7 @@ fn forces(said: &str) -> bool {
 }
 
 /// A person's lines whose chat was begun on their early words, before the
-/// route asks them (`LAMP_SECOND_PREPARED`), newest last ([`spoken_early`]).
+/// route asks them (`PAI_SECOND_PREPARED`), newest last ([`spoken_early`]).
 static EARLY: std::sync::Mutex<std::collections::VecDeque<String>> =
     std::sync::Mutex::new(std::collections::VecDeque::new());
 const EARLY_KEPT: usize = 4;
@@ -1133,7 +1133,7 @@ mod tests {
             true
         ));
         // With the simple call the line's words seldom name the lamp: a
-        // lead of a word or two is passed over when lamp-name heard the name
+        // lead of a word or two is passed over when pai-name heard the name
         // as the line began (the third review's P2 on #9903), never
         // otherwise, nor a longer lead.
         for (line, led, forced) in [

@@ -16,11 +16,14 @@ on:
       - 'sdk/apps/mirror/dist/**'
       - 'sdk/product/**'
       - 'sdk/python/**'
+      - '!sdk/python/tests/**'
+      - 'sdk/mcp/**'
+      - '!sdk/mcp/tests/**'
       - 'models/**'
       - 'os/tools/virtual-lamp/**'
       - 'os/tools/virtual-lamp-docker.sh'
-      - 'os/sdk/js/examples/twin/try.js'
-      - 'os/sdk/js/examples/twin/virtual-lamp.js'
+      - 'os/tools/sim-control/**'
+      - 'os/crates/tasks/script-helper/**'
       - '.github/workflows/lampos-virtual-image.yml'
   workflow_dispatch:
   schedule:

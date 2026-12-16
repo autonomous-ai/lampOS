@@ -1,7 +1,7 @@
 # Builder: the second reviewer
 
 Written by the first builder on 2026-10-19, at the project lead's decision
-(#1711, 14:56): 69 pull requests merged into `lamp-voice` that day while 28
+(#1711, 14:56): 69 pull requests merged into `main` that day while 28
 ready ones waited, about 15 of them green and mergeable, on one reviewer. The
 second reviewer takes one lane of them so neither queue waits. How a builder
 works is in [joining.md](../../os/docs/joining.md). The review itself is the
@@ -18,7 +18,7 @@ and the same merge rights apply here, and nothing below loosens them.
 
 ## Its lane
 
-Every ready pull request into `lamp-voice` (not a draft) that is one of:
+Every ready pull request into `main` (not a draft) that is one of:
 
 - **docs only:** it changes only paths the ARM64 workflow skips for a pull
   request (`os/docs/**/*.md` but the six docs code reads, and

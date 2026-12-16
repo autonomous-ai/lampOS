@@ -735,14 +735,14 @@ fn the_thread_listens_only_while_a_look_waits_and_keeps_its_frame() {
 /// are tested above (the PM's ruling, c7672489157).
 #[test]
 fn the_voices_unit_removes_the_still_after_any_stop() {
-    let unit = include_str!("../../../../deploy/product/lamp-voice.service");
+    let unit = include_str!("../../../../deploy/product/pai-voice.service");
     assert!(unit.contains("\nRuntimeDirectoryPreserve=yes\n"));
     let line = format!("\nExecStopPost=-/usr/bin/rm -f {STILL_FILE} {STILL_FILE}.new\n");
     assert!(unit.contains(&line), "{line}");
 }
 
 /// The one file the voice takes a frame from is the one the eyes write, and
-/// the one publisher it takes is the eyes (lamp-eyes is a dev-dependency):
+/// the one publisher it takes is the eyes (pai-eyes is a dev-dependency):
 /// moved to a folder of its own by #10303, a path or a source that differs
 /// would pass over every frame.
 #[test]
@@ -753,13 +753,13 @@ fn the_eyes_image_is_the_file_the_eyes_write() {
 
 /// A build without `sim-paths` (every product build) keeps the still and
 /// reads the eyes' frame at the product's paths, whatever
-/// `LAMP_SIM_RUN_DIR` says; a `sim-paths` build reads them under it, as
-/// lamp-sim places them (`pai_sim::eyes::RUN`: its `lampos-voice` and
+/// `PAI_SIM_RUN_DIR` says; a `sim-paths` build reads them under it, as
+/// pai-sim places them (`pai_sim::eyes::RUN`: its `lampos-voice` and
 /// `lampos-eyes-image`), and only an absolute folder whose paths the worker
 /// takes.
 #[test]
 fn the_paths_move_under_the_simulated_run_only_in_a_sim_paths_build() {
-    assert_eq!(SIM_RUN_ENVIRONMENT, "LAMP_SIM_RUN_DIR");
+    assert_eq!(SIM_RUN_ENVIRONMENT, "PAI_SIM_RUN_DIR");
     if cfg!(not(feature = "sim-paths")) {
         assert_eq!(still_file(), PathBuf::from(STILL_FILE));
         assert_eq!(eyes_image(), PathBuf::from(EYES_IMAGE));
@@ -767,11 +767,11 @@ fn the_paths_move_under_the_simulated_run_only_in_a_sim_paths_build() {
     let root = std::ffi::OsStr::new("/home/dev/.lampsim/b/run");
     assert_eq!(
         sim_resolved(Some(root), STILL_FILE),
-        PathBuf::from("/home/dev/.lampsim/b/run/lampos-voice/look.jpg")
+        PathBuf::from("/home/dev/.lampsim/b/run/pai-voice/look.jpg")
     );
     assert_eq!(
         sim_resolved(Some(root), EYES_IMAGE),
-        PathBuf::from("/home/dev/.lampsim/b/run/lampos-eyes-image/camera.jpg")
+        PathBuf::from("/home/dev/.lampsim/b/run/pai-eyes-image/camera.jpg")
     );
     for refused in ["", "run", "../run"] {
         let refused = std::ffi::OsStr::new(refused);
@@ -793,7 +793,7 @@ fn the_paths_move_under_the_simulated_run_only_in_a_sim_paths_build() {
     assert_eq!(sim_resolved(None, EYES_IMAGE), PathBuf::from(EYES_IMAGE));
 }
 
-/// A `LAMP_SIM_RUN_DIR` the voice does not take is said at start, never
+/// A `PAI_SIM_RUN_DIR` the voice does not take is said at start, never
 /// silently: in a `sim-paths` build a refused folder with the paths then
 /// used (also when it is taken for the still but not for the longer image
 /// path), in any other the variable as ignored.
@@ -804,10 +804,7 @@ fn a_simulated_run_not_taken_is_said() {
     let long = format!("/{}", "a".repeat(200));
     for refused in ["", "run", "/x/../y", long.as_str()] {
         let line = sim_refused_line(root(refused)).expect(refused);
-        assert!(
-            line.starts_with("lamp-voice: LAMP_SIM_RUN_DIR \""),
-            "{line}"
-        );
+        assert!(line.starts_with("pai-voice: PAI_SIM_RUN_DIR \""), "{line}");
         assert!(
             line.ends_with(&format!(
                 "refused (an absolute folder, no .., its paths at most 200 bytes): \
@@ -817,18 +814,18 @@ fn a_simulated_run_not_taken_is_said() {
         );
     }
     // Long enough for the image's path only to pass 200 bytes.
-    let split = format!("/{}", "a".repeat(200 - "/lampos-voice/look.jpg".len() - 1));
+    let split = format!("/{}", "a".repeat(200 - "/pai-voice/look.jpg".len() - 1));
     let line = sim_refused_line(root(&split)).unwrap();
     assert!(
         line.ends_with(&format!(
-            "the still is {split}/lampos-voice/look.jpg, the image {EYES_IMAGE}"
+            "the still is {split}/pai-voice/look.jpg, the image {EYES_IMAGE}"
         )),
         "{line}"
     );
     assert_eq!(
         sim_ignored_line(),
-        "lamp-voice: LAMP_SIM_RUN_DIR is ignored: this build has no sim paths, \
-         the still is /run/lampos-voice/look.jpg, the image /run/lampos-eyes-image/camera.jpg"
+        "pai-voice: PAI_SIM_RUN_DIR is ignored: this build has no sim paths, \
+         the still is /run/pai-voice/look.jpg, the image /run/pai-eyes-image/camera.jpg"
     );
 }
 
@@ -904,8 +901,8 @@ fn as_systemd_takes(path: &str) -> String {
 }
 
 /// Whether one of `hidden` hides `folder`: the folder itself or any folder
-/// above it (`/run`, `/`), whole names only (`/run/lampos-eyes` is not
-/// above `/run/lampos-eyes-image`).
+/// above it (`/run`, `/`), whole names only (`/run/pai-eyes` is not
+/// above `/run/pai-eyes-image`).
 fn hides(hidden: &[String], folder: &str) -> bool {
     hidden
         .iter()
@@ -932,35 +929,27 @@ fn environment_value(unit: &str, name: &str) -> Option<String> {
 #[test]
 fn a_units_hides_and_settings_are_read_however_they_are_written() {
     const EYES: &str = crate::body_link::EYES_ENVIRONMENT;
-    let unit = "[Service]\nInaccessiblePaths=-/dev/ttyACM0 /run/lampos-eyes-image/\n\
+    let unit = "[Service]\nInaccessiblePaths=-/dev/ttyACM0 /run/pai-eyes-image/\n\
                 # InaccessiblePaths=/run/b\n\
-                Environment=\"LAMP_EYES_PERMIT_SOCKET=/run/x.sock\" OTHER=1\n";
+                Environment=\"PAI_EYES_PERMIT_SOCKET=/run/x.sock\" OTHER=1\n";
     assert_eq!(
         inaccessible_paths(unit),
-        ["/dev/ttyACM0", "/run/lampos-eyes-image"]
+        ["/dev/ttyACM0", "/run/pai-eyes-image"]
     );
     assert_eq!(
         environment_value(unit, EYES).as_deref(),
         Some("/run/x.sock")
     );
     let unit = "InaccessiblePaths=+/run/a\nInaccessiblePaths=\nInaccessiblePaths=-/run/c\n\
-                Environment=LAMP_EYES_PERMIT_SOCKET=/run/x.sock\n\
-                Environment=LAMP_EYES_PERMIT_SOCKET=\n";
+                Environment=PAI_EYES_PERMIT_SOCKET=/run/x.sock\n\
+                Environment=PAI_EYES_PERMIT_SOCKET=\n";
     assert_eq!(inaccessible_paths(unit), ["/run/c"]);
     assert_eq!(environment_value(unit, EYES).as_deref(), Some(""));
     assert_eq!(environment_value("", EYES), None);
     // Specifiers and `/var/run` as systemd resolves them for a system unit.
     assert_eq!(
-        inaccessible_paths(
-            "InaccessiblePaths=-%t/lampos-eyes-image/ /var/run -%S/x /var/run/x %%t\n"
-        ),
-        [
-            "/run/lampos-eyes-image",
-            "/run",
-            "/var/lib/x",
-            "/run/x",
-            "%t"
-        ]
+        inaccessible_paths("InaccessiblePaths=-%t/pai-eyes-image/ /var/run -%S/x /var/run/x %%t\n"),
+        ["/run/pai-eyes-image", "/run", "/var/lib/x", "/run/x", "%t"]
     );
     // A quoted path as systemd unquotes it, the `-` or `+` inside the
     // quotes or before them.
@@ -969,38 +958,38 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
         ["/run", "/dev/ttyACM0", "/run/x", "/run"]
     );
     // A hide of a folder above it hides the eyes' image folder too.
-    let folder = "/run/lampos-eyes-image";
+    let folder = "/run/pai-eyes-image";
     for unit in [
-        "InaccessiblePaths=/run/lampos-eyes-image\n",
-        "InaccessiblePaths=-/run/lampos-eyes-image/\n",
+        "InaccessiblePaths=/run/pai-eyes-image\n",
+        "InaccessiblePaths=-/run/pai-eyes-image/\n",
         "InaccessiblePaths=/run\n",
         "InaccessiblePaths=-/run/\n",
         "InaccessiblePaths=/dev/ttyACM0 +/\n",
         // `/var/run` links to `/run`, and systemd follows the link.
         "InaccessiblePaths=/var/run\n",
-        "InaccessiblePaths=-/var/run/lampos-eyes-image/\n",
+        "InaccessiblePaths=-/var/run/pai-eyes-image/\n",
         // `%t` is the runtime folder, `/run` for a system unit.
-        "InaccessiblePaths=%t/lampos-eyes-image\n",
+        "InaccessiblePaths=%t/pai-eyes-image\n",
         "InaccessiblePaths=-%t\n",
         // A specifier not resolved here is taken as hiding everything.
         "InaccessiblePaths=%d/x\n",
         // Quoted, as systemd unquotes it.
         "InaccessiblePaths=\"/run\"\n",
-        "InaccessiblePaths=\"-/run/lampos-eyes-image/\"\n",
+        "InaccessiblePaths=\"-/run/pai-eyes-image/\"\n",
         "InaccessiblePaths=-\"%t\"\n",
         "InaccessiblePaths=/dev/ttyACM0 '/var/run'\n",
     ] {
         assert!(hides(&inaccessible_paths(unit), folder), "{unit}");
     }
     for unit in [
-        "InaccessiblePaths=/run/lampos-eyes\n",
-        "InaccessiblePaths=/run/lampos-eyes-imagex\n",
-        "InaccessiblePaths=/run/lampos-eyes-image/camera.jpg\n",
+        "InaccessiblePaths=/run/pai-eyes\n",
+        "InaccessiblePaths=/run/pai-eyes-imagex\n",
+        "InaccessiblePaths=/run/pai-eyes-image/camera.jpg\n",
         "InaccessiblePaths=/var/runx\n",
-        "InaccessiblePaths=%S/lampos-eyes\n",
-        "InaccessiblePaths=-%t/lampos-eyes\n",
-        "InaccessiblePaths=\"/run/lampos-eyes\"\n",
-        "InaccessiblePaths=\"/run/lampos-eyes-imagex\"\n",
+        "InaccessiblePaths=%S/pai-eyes\n",
+        "InaccessiblePaths=-%t/pai-eyes\n",
+        "InaccessiblePaths=\"/run/pai-eyes\"\n",
+        "InaccessiblePaths=\"/run/pai-eyes-imagex\"\n",
         "InaccessiblePaths=/run\nInaccessiblePaths=\n",
         "",
     ] {
@@ -1011,9 +1000,9 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
 /// The product's voice takes a look's picture from `camera/image` (#10152,
 /// shipped on by #10242): it is given the eyes, and its unit does not hide
 /// the eyes' image folder, which every other part's unit but the eyes' and
-/// lamp-seen's does (#10303; lamp-update's
+/// pai-seen's does (#10303; lamp-update's
 /// `only_the_eyes_see_camera_images_folder` names the voice beside
-/// lamp-seen). Under that hide the file is never there, and every look would
+/// pai-seen). Under that hide the file is never there, and every look would
 /// go without its picture. The hide is read however it is written (with or
 /// without `-`, quoted or not, beside other paths, after an empty reset, of a
 /// folder above it such as `/run`, through `/var/run`, or with a specifier
@@ -1022,13 +1011,13 @@ fn a_units_hides_and_settings_are_read_however_they_are_written() {
 /// passes every test, and its looks then go with `no file` in the journal.
 #[test]
 fn the_voices_unit_sees_the_eyes_image_and_is_given_the_eyes() {
-    let unit = include_str!("../../../../deploy/product/lamp-voice.service");
+    let unit = include_str!("../../../../deploy/product/pai-voice.service");
     let folder = Path::new(EYES_IMAGE)
         .parent()
         .unwrap()
         .display()
         .to_string();
-    assert_eq!(folder, "/run/lampos-eyes-image");
+    assert_eq!(folder, "/run/pai-eyes-image");
     let hidden = inaccessible_paths(unit);
     assert!(!hides(&hidden, &folder), "{hidden:?}");
     // Its other hide stays: only the body opens the servo port.

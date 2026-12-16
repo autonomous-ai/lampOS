@@ -17,10 +17,10 @@ use std::{
 };
 use tokio::sync::{mpsc, oneshot};
 
-const USAGE: &str = "lamp-surround serve --config FILE [--enable] [--clock-id ID] [--listen-loopback PORT] [--seconds N]\n\
-lamp-surround doctor --config FILE\n\
-lamp-surround plan --config FILE [--enable] [--clock-id ID]\n\
-lamp-surround clock [--clock-id ID]\n\n\
+const USAGE: &str = "pai-surround serve --config FILE [--enable] [--clock-id ID] [--listen-loopback PORT] [--seconds N]\n\
+pai-surround doctor --config FILE\n\
+pai-surround plan --config FILE [--enable] [--clock-id ID]\n\
+pai-surround clock [--clock-id ID]\n\n\
 Maintenance requires BOTH config.enabled=true and --enable. Network ownership has its own enable switch.\n\
 Default HTTP transport is a private Unix socket; loopback TCP is an explicit local preview option.\n\
 doctor and plan do not connect to owners, start services or change networking.\n\

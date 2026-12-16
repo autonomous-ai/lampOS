@@ -6,7 +6,7 @@
 //! bus `latest` file written and renamed under `/tmp` waits for it, so
 //! `light_call`'s twenty calls took 19, 38, 57 ... 164 ms beside `diagnostics`
 //! and `news_told` in a full run, against 3 ms alone or beside sixteen busy
-//! processes. A lamp's bus is on tmpfs (`/run/lampos-bus`), and Linux has no
+//! processes. A lamp's bus is on tmpfs (`/run/pai-bus`), and Linux has no
 //! `F_FULLFSYNC`. Flushing tests share the lock with each other; the timed
 //! test takes it alone, so it times the light calls and not another test's
 //! flush.

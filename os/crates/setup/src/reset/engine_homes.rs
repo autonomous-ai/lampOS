@@ -28,7 +28,7 @@ pub fn forget_engine_homes(root: &Path) -> io::Result<usize> {
 }
 
 /// What [`forget_engine_homes`] would do under `root`, one step an entry,
-/// changing nothing (`lamp-setup forget-engine-homes --dry-run`): the same
+/// changing nothing (`pai-setup forget-engine-homes --dry-run`): the same
 /// walk, only not acted on. Paths only, never what a home holds.
 pub fn plan_engine_homes(root: &Path) -> io::Result<Vec<AgentStep>> {
     let mut steps = Vec::new();

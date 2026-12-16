@@ -78,11 +78,11 @@ pub fn source(name: &str) -> io::Result<()> {
 
 /// What a message is: the package it is defined in, lower-case tokens as in
 /// a topic, then the type's own name, which begins with a capital, joined by
-/// `/` (`lamp_msgs/JointState`). The full type name travels
+/// `/` (`pai_msgs/JointState`). The full type name travels
 /// in every header and is the name two programs have to agree on.
 pub fn type_name(name: &str) -> io::Result<()> {
     const RULE: &str = "a type: a package of [a-z][a-z0-9_]{0,31} tokens, then /, then \
-                        [A-Z][A-Za-z0-9]{0,31}, 64 bytes at most (lamp_msgs/JointState)";
+                        [A-Z][A-Za-z0-9]{0,31}, 64 bytes at most (pai_msgs/JointState)";
     let own = |text: &str| {
         let bytes = text.as_bytes();
         (1..=MOST_TOKEN_BYTES).contains(&bytes.len())
@@ -149,7 +149,7 @@ mod tests {
             "room.state",
             "light.wanted",
             "a.b",
-            "lamp-body",
+            "pai-body",
             "a-b",
             "a/b-c",
             "0",
@@ -237,7 +237,7 @@ mod tests {
             "A",
             "a b",
             "..",
-            "lamp-body",
+            "pai-body",
             "-",
             "_",
             "_a",
@@ -264,8 +264,8 @@ mod tests {
     #[test]
     fn a_type_is_a_package_and_a_capitalised_name() {
         for name in [
-            "lamp_msgs/JointState",
-            "lamp_msgs/Audio",
+            "pai_msgs/JointState",
+            "pai_msgs/Audio",
             "sensor_msgs/msg/JointState",
             "a/B",
             "hri_msgs/NormalizedRegionOfInterest2D",
@@ -275,18 +275,18 @@ mod tests {
         for name in [
             "",
             "JointState",
-            "lamp_msgs",
-            "lamp_msgs/",
-            "lamp_msgs/jointState",
-            "lamp_msgs/Joint_State",
-            "lamp_msgs/Joint State",
+            "pai_msgs",
+            "pai_msgs/",
+            "pai_msgs/jointState",
+            "pai_msgs/Joint_State",
+            "pai_msgs/Joint State",
             "Lamp/JointState",
             "lamp-msgs/JointState",
             "/JointState",
-            "lamp_msgs//JointState",
-            "lamp_msgs/JointState/",
-            "lamp_msgs/\"x\"",
-            &format!("lamp_msgs/{}", "T".repeat(33)),
+            "pai_msgs//JointState",
+            "pai_msgs/JointState/",
+            "pai_msgs/\"x\"",
+            &format!("pai_msgs/{}", "T".repeat(33)),
             &format!("{}/{}/T", "a".repeat(32), "b".repeat(32)),
         ] {
             let error = type_name(name).unwrap_err();

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 
 const here = new URL(".", import.meta.url);
-export const CATALOG = JSON.parse(readFileSync(new URL("../../python/src/lamp/catalog.json", here), "utf8"));
+export const CATALOG = JSON.parse(readFileSync(new URL("../../python/src/pai/catalog.json", here), "utf8"));
 export const TOPICS = CATALOG.topics;
 export const SERVICES = CATALOG.services;
 

@@ -1,4 +1,4 @@
-//! The air around the lamp (`lamp-air`, `docs/air.md`): what the SEN63C
+//! The air around the lamp (`pai-air`, `docs/air.md`): what the SEN63C
 //! measures, and how the air would feel to a person at the desk.
 use crate::Invalid;
 use pai_bus::{Declaration, Kind};
@@ -56,7 +56,7 @@ pub struct AirState {
 }
 
 impl AirState {
-    pub const TYPE: &str = "lamp_msgs/AirState";
+    pub const TYPE: &str = "pai_msgs/AirState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "air/state";
 

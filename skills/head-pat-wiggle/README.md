@@ -7,7 +7,7 @@ See `SKILL.md` for what it does and `tests/README.md` for its cases.
 - **Goes with Head pat**, which says the line (at most once in 10 s). Its own
   skill because a skill's `[[while]]` conditions hold for all its triggers:
   the line waits for a quiet voice, the wiggle does not.
-- **Needs** head pads: `lamp-controls` says `controls/pet` (docs/controls.md,
+- **Needs** head pads: `pai-controls` says `controls/pet` (docs/controls.md,
   "A pet") only on a lamp that has them.
 - **Core, in the product** (`install::PRODUCT_SKILLS`) with Head pat since
   #4133's design owner's yes (29 Oct).
@@ -39,7 +39,7 @@ See `SKILL.md` for what it does and `tests/README.md` for its cases.
   pushing the body (`body/hand`). The body plays it as a gesture: only
   standing, and not while held, paused, leased or busy with another.
 - **Tune** the size in the move file (the test holds it to half the caps) and
-  how often in `cooldown`; `lamp-skills test` on this folder runs its cases.
+  how often in `cooldown`; `pai-skills test` on this folder runs its cases.
 - **Latency:** sent to the body's `mood.sock` 2 s after the `ended` message
   (the pads free that long, read from `controls/state` every 100 ms); the
   body began a clip 280–350 ms after a send on a standing lamp (#1199): about

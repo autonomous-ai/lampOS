@@ -6,7 +6,7 @@
 //! WAV named by the SHA-256 of `voice|model|language|text`, and played from
 //! there on every later ask, with no network. [`WARM`] is rendered at start,
 //! so the first shutdown is said from the cache even offline, and so is a
-//! hand's hold's sleep line (#3748, `LAMP_SLEEP_LINE`).
+//! hand's hold's sleep line (#3748, `PAI_SLEEP_LINE`).
 //!
 //! For an owner's language other than English (#4473 (c),
 //! `crate::language`), the lamp's fixed lines in that language are warmed
@@ -28,7 +28,7 @@ use std::{
 };
 
 /// Where the rendered lines are kept: the voice's own state (root's, 0700).
-pub const DIR: &str = "/var/lib/lampOS/voice/tts-cache";
+pub const DIR: &str = "/var/lib/pai/voice/tts-cache";
 /// At most this many lines are kept; past it the oldest go first, never the
 /// owner's current lines (#4883, [`TtsCache::make_room`]). Only the lamp's
 /// own fixed lines come here: [`WARM`] and the fixed lines in the owner's
@@ -93,7 +93,7 @@ pub(crate) const WARM_EVERY: Duration = Duration::from_secs(60);
 /// How long the person's own Gemini voice, or Phonon on the lamp (#8754),
 /// gives way to the lamp's own after it fails two lines in a row (#8762's
 /// review, [`Strikes`]): the lines in that time never wait on Google or a
-/// busy `lamp-phonon`. Past it, that voice is asked again,
+/// busy `pai-phonon`. Past it, that voice is asked again,
 /// so a fixed line the warming said in the lamp's voice is warmed in theirs
 /// on a later try ([`TtsCache::warm`]), never left the lamp's until the
 /// voice restarts. The reply path gives way until the voice restarts
@@ -101,18 +101,18 @@ pub(crate) const WARM_EVERY: Duration = Duration::from_secs(60);
 pub(crate) const GIVE_WAY_FOR: Duration = Duration::from_secs(600);
 pub(crate) const WARM_EVERY_MOST: Duration = Duration::from_secs(3_600);
 /// How soon the warming tries again while Phonon on the lamp is not up
-/// ([`NOT_UP`]): `lamp-phonon` starts with the voice and serves once its
+/// ([`NOT_UP`]): `pai-phonon` starts with the voice and serves once its
 /// model is loaded (about 1.7 s on a lamp), so its fixed lines are warmed
 /// in its voice seconds later, not after [`WARM_EVERY`]'s minute and
 /// doubling.
 pub(crate) const NOT_UP_EVERY: Duration = Duration::from_secs(5);
 /// The tries at [`NOT_UP_EVERY`] before the warming waits as for any other
-/// failure ([`WARM_EVERY`], doubling): two minutes, so a `lamp-phonon` still
+/// failure ([`WARM_EVERY`], doubling): two minutes, so a `pai-phonon` still
 /// fetching its model or stopped is asked at most once a minute, then less
 /// often, after that.
 pub(crate) const NOT_UP_TRIES: u32 = 24;
 
-/// Why Phonon on the lamp did not say a line: `lamp-phonon` is not up, its
+/// Why Phonon on the lamp did not say a line: `pai-phonon` is not up, its
 /// socket not there yet or the connection refused (it starts with the
 /// voice and loads its model first). The lamp's own voice says the line for
 /// now; it is no failure of Phonon's ([`Strikes`]), and the next line asks
@@ -133,7 +133,7 @@ const REFUSED: &str = "not in the speech cache, and rendered empty or too long";
 const FOR_NOW: &str =
     "said in the lamp's own voice for now, the voice the person chose asked again later";
 
-/// Why Phonon on the lamp did not say a line: `lamp-phonon` took it and
+/// Why Phonon on the lamp did not say a line: `pai-phonon` took it and
 /// sent no first sound within its bound, busy making another asker's
 /// sentence (a reply's; it makes one at a time). The lamp's own voice says
 /// the line for now; it is no failure of Phonon's ([`Strikes`], Fifth's P3
@@ -242,7 +242,7 @@ impl Strikes {
             .swap(true, std::sync::atomic::Ordering::Relaxed)
         {
             eprintln!(
-                "lamp-voice: the speech cache: {} is not up yet; the lamp's own voice says its lines for now, counted as no failure, and it is asked again with the next line (first time only, LAMP_OWN_KEYS)",
+                "pai-voice: the speech cache: {} is not up yet; the lamp's own voice says its lines for now, counted as no failure, and it is asked again with the next line (first time only, PAI_OWN_KEYS)",
                 self.named
             );
         }
@@ -271,7 +271,7 @@ impl Strikes {
         if state.0 >= 2 {
             *state = (0, Some(std::time::Instant::now() + self.give_way_for));
             eprintln!(
-                "lamp-voice: the speech cache: {} failed two lines in a row ({why}); the lamp's own voice for the next {} s, then it again (LAMP_OWN_KEYS)",
+                "pai-voice: the speech cache: {} failed two lines in a row ({why}); the lamp's own voice for the next {} s, then it again (PAI_OWN_KEYS)",
                 self.named,
                 self.give_way_for.as_secs()
             );
@@ -298,7 +298,7 @@ pub type Stream =
 /// Whether the person's own voice was refused in this run (#8367).
 pub type Lost = Box<dyn Fn() -> bool + Send + Sync>;
 
-/// The lamp's own voice behind the person's (#8367, `LAMP_OWN_KEYS`,
+/// The lamp's own voice behind the person's (#8367, `PAI_OWN_KEYS`,
 /// [`TtsCache::falling_back_to`]): its own lines under its own key.
 struct Lamps {
     cache: TtsCache,
@@ -475,7 +475,7 @@ impl TtsCache {
         self
     }
 
-    /// `LAMP_OFFLINE_RINGS=on` (#8632): the offline ring's two lines,
+    /// `PAI_OFFLINE_RINGS=on` (#8632): the offline ring's two lines,
     /// "Your timer is done." and "You have a reminder.", are warmed in the
     /// owner's words ([`crate::language::ring_words`]), so a timer or
     /// reminder due with no link rings from here ([`Self::ring_clip`]).
@@ -633,20 +633,20 @@ impl TtsCache {
             .map_err(|why| format!("not in the speech cache, and not rendered: {why}"))?;
         if samples.is_empty() || samples.len() > MOST_FRAMES as usize {
             eprintln!(
-                "lamp-voice: a line for the speech cache rendered empty or past {} s: not asked again",
+                "pai-voice: a line for the speech cache rendered empty or past {} s: not asked again",
                 MOST_FRAMES / SOUND_RATE
             );
             refused.insert(text.to_owned());
             return Err(REFUSED.into());
         }
         if let Err(why) = self.store(&path, &samples) {
-            eprintln!("lamp-voice: a line rendered for the speech cache was not kept: {why}");
+            eprintln!("pai-voice: a line rendered for the speech cache was not kept: {why}");
         }
         Ok(samples)
     }
 
     /// `text` rendered now through the speech service, never kept: a paired
-    /// computer's exact words (`exact`, lamp-control's `say`), which are
+    /// computer's exact words (`exact`, pai-control's `say`), which are
     /// not the lamp's own fixed lines and must not fill [`MOST_FILES`]. Or
     /// why not: the service's refusal, or a piece empty or past
     /// [`MOST_FRAMES`]. A line past [`MOST_PIECE_CHARS`] is rendered in
@@ -745,7 +745,7 @@ impl TtsCache {
                 )
             });
         if let Err(why) = spawned {
-            eprintln!("lamp-voice: a long exact line's later pieces are not rendered: {why}");
+            eprintln!("pai-voice: a long exact line's later pieces are not rendered: {why}");
             feed.close_short();
         }
         Ok(Played::Pieces(Arc::new(Pieces { feed })))
@@ -821,7 +821,7 @@ impl TtsCache {
                         }
                         None => {
                             eprintln!(
-                                "lamp-voice: an exact line's next piece was {why}: the line ends there"
+                                "pai-voice: an exact line's next piece was {why}: the line ends there"
                             );
                             feed.close_short();
                         }
@@ -898,7 +898,7 @@ impl TtsCache {
             }
             Err(why) if heard > 0 => {
                 eprintln!(
-                    "lamp-voice: the speech cache: {} broke off a line after some of its sound ({why}); the lamp's own voice says that piece again and the rest of the line (LAMP_OWN_KEYS)",
+                    "pai-voice: the speech cache: {} broke off a line after some of its sound ({why}); the lamp's own voice says that piece again and the rest of the line (PAI_OWN_KEYS)",
                     strikes.named
                 );
                 strikes.failed(&why);
@@ -966,7 +966,7 @@ impl TtsCache {
                 }
                 Err(why) => {
                     eprintln!(
-                        "lamp-voice: a long exact line's next piece was {why}: the line ends there"
+                        "pai-voice: a long exact line's next piece was {why}: the line ends there"
                     );
                     feed.close_short();
                     return;
@@ -1129,7 +1129,7 @@ fn read(path: &Path) -> Option<Vec<i16>> {
 }
 
 /// The cache over the second route's speech service, when it is configured
-/// (`LAMP_VOICE_SECOND_CONFIG`), with [`WARM`] rendered on a thread of its
+/// (`PAI_VOICE_SECOND_CONFIG`), with [`WARM`] rendered on a thread of its
 /// own, tried again every minute until kept. Without it, none: a cached ask
 /// is refused and its asker says the words another way. Made once per
 /// process: the say service and the hold's sleep line (#3748) share it.
@@ -1388,7 +1388,7 @@ fn render_gemini(
     })
 }
 
-/// `text` rendered whole by Phonon on the lamp (#8754), `lamp-phonon` at
+/// `text` rendered whole by Phonon on the lamp (#8754), `pai-phonon` at
 /// `socket` in `voice`, within [`phonon_render_within`], on a runtime of its own;
 /// an error when it is not up ([`NOT_UP`]: the model still being loaded or
 /// fetched, the service stopped) or fails.
@@ -1433,7 +1433,7 @@ fn phonon_missed(why: crate::second_provider::net::Error) -> String {
     }
 }
 
-/// `text` streamed by Phonon on the lamp (#8754), `lamp-phonon` at
+/// `text` streamed by Phonon on the lamp (#8754), `pai-phonon` at
 /// `socket` in `voice`, each packet handed to `sink` as it comes, on a
 /// runtime of its own ([`Stream`]): its first sound due within Phonon's
 /// first-sound bound and each read after it within its stall bound, with
@@ -1490,12 +1490,12 @@ fn made_from_environment() -> Option<Arc<TtsCache>> {
             let mut again = WarmAgain::default();
             while let Err(why) = warming.warm(&lines) {
                 if !told {
-                    eprintln!("lamp-voice: the speech cache's lines are not rendered yet, tried again after a minute, then less often, at most hourly (in seconds while Phonon on the lamp is starting): {why}");
+                    eprintln!("pai-voice: the speech cache's lines are not rendered yet, tried again after a minute, then less often, at most hourly (in seconds while Phonon on the lamp is starting): {why}");
                     told = true;
                 }
                 std::thread::sleep(again.after(&why));
             }
-            eprintln!("lamp-voice: the speech cache holds its {} line(s)", lines.len());
+            eprintln!("pai-voice: the speech cache holds its {} line(s)", lines.len());
         });
     Some(cache)
 }
@@ -1563,7 +1563,7 @@ pub(crate) struct Renderers {
     /// The person's own Gemini voice (#8754, #8762), at Google's own API
     /// in the speech model the keys helper checked.
     pub gemini: Box<dyn Fn(crate::second_config::OwnGeminiVoice, Refused) -> Render>,
-    /// Phonon on the lamp (#8754), `lamp-phonon` at its socket, in the
+    /// Phonon on the lamp (#8754), `pai-phonon` at its socket, in the
     /// chosen voice: a line made whole, to be kept.
     pub phonon: Box<dyn Fn(pai_msgs::phonon::Voice) -> Render>,
     /// The same, streamed: a say line, played as its sound comes.
@@ -1623,7 +1623,7 @@ pub(crate) fn voiced(
     };
     // Phonon on the lamp (#8754, the test lamp on #8768): every line the
     // cache says, an exact one through the say service or a fixed one, said
-    // by lamp-phonon, as the route's answers are; before, all of them were
+    // by pai-phonon, as the route's answers are; before, all of them were
     // the lamp's own ElevenLabs voice. The keys helper keeps it alone, never
     // beside the person's ElevenLabs or Gemini voice.
     if let Some(voice) = phonon {
@@ -1648,7 +1648,7 @@ pub(crate) fn voiced(
             phonon_stream(text, sink)
         });
         eprintln!(
-            "lamp-voice: the speech cache keeps its lines in Phonon on the lamp, voice {}, apart from the lamp's (LAMP_OWN_KEYS)",
+            "pai-voice: the speech cache keeps its lines in Phonon on the lamp, voice {}, apart from the lamp's (PAI_OWN_KEYS)",
             voice.name
         );
         return settled(TtsCache::new(
@@ -1674,13 +1674,13 @@ pub(crate) fn voiced(
             Box::new(move |status| {
                 if !refused.swap(true, std::sync::atomic::Ordering::AcqRel) {
                     eprintln!(
-                        "lamp-voice: the speech cache: Gemini refused the person's own key or voice (HTTP {status}); its lines are the lamp's own voice, kept as the lamp's, until the voice starts again (LAMP_OWN_KEYS)"
+                        "pai-voice: the speech cache: Gemini refused the person's own key or voice (HTTP {status}); its lines are the lamp's own voice, kept as the lamp's, until the voice starts again (PAI_OWN_KEYS)"
                     );
                 }
             }),
         );
         eprintln!(
-            "lamp-voice: the speech cache keeps its lines in the person's own Gemini voice, apart from the lamp's (LAMP_OWN_KEYS)"
+            "pai-voice: the speech cache keeps its lines in the person's own Gemini voice, apart from the lamp's (PAI_OWN_KEYS)"
         );
         return settled(TtsCache::new(
             dir,
@@ -1709,13 +1709,13 @@ pub(crate) fn voiced(
             Box::new(move |status| {
                 if !refused.swap(true, std::sync::atomic::Ordering::AcqRel) {
                     eprintln!(
-                        "lamp-voice: the speech cache: ElevenLabs refused the person's own key or voice (HTTP {status}); its lines are the lamp's own voice, kept as the lamp's, until the voice starts again (LAMP_OWN_KEYS)"
+                        "pai-voice: the speech cache: ElevenLabs refused the person's own key or voice (HTTP {status}); its lines are the lamp's own voice, kept as the lamp's, until the voice starts again (PAI_OWN_KEYS)"
                     );
                 }
             }),
         );
         eprintln!(
-            "lamp-voice: the speech cache keeps its lines in the person's own voice, apart from the lamp's (LAMP_OWN_KEYS)"
+            "pai-voice: the speech cache keeps its lines in the person's own voice, apart from the lamp's (PAI_OWN_KEYS)"
         );
         settled(TtsCache::new(dir, &voice, &model, &language, render)).falling_back_to(
             lamps_cache(lamps),
@@ -1734,22 +1734,22 @@ pub(crate) fn voiced(
 pub fn built_from_environment() -> Option<TtsCache> {
     let config = match crate::second_config::load_from_env().and_then(|config| {
         config
-            .map(|config| config.with_environment(|name| std::env::var_os(name)))
+            .map(|config| config.with_environment(|name| pai_env::var_os(name)))
             .transpose()
     }) {
         Ok(Some(config)) => config,
         Ok(None) => return None,
         Err(why) => {
-            eprintln!("lamp-voice: no speech cache: {why}");
+            eprintln!("pai-voice: no speech cache: {why}");
             return None;
         }
     };
     // The person's own voice (#8367), read as the second route's worker
-    // reads it (`LAMP_OWN_KEYS`, the unit's credentials); its lines are
+    // reads it (`PAI_OWN_KEYS`, the unit's credentials); its lines are
     // journalled by the worker.
     let own_keys =
-        std::env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
-    let credentials = std::env::var_os(crate::second_config::CREDENTIALS_ENV);
+        pai_env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
+    let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
     let (own, _) = config.with_own_keys(own_keys, credentials.as_deref());
     // Phonon on the lamp (#8754), chosen as the worker reads it: with the
     // switch on, the unit's `own_phonon.voice`, and the lamp in English.
@@ -2411,7 +2411,7 @@ mod tests {
 
     /// The lamp's own voice says `[1; 2_400]`, the person's ElevenLabs
     /// voice `[3; 2_400]`, Phonon `[2; 2_400]` when `serving`, else fails
-    /// as a `lamp-phonon` that answered but sent no sound in time does;
+    /// as a `pai-phonon` that answered but sent no sound in time does;
     /// each asking is kept in the returned list.
     fn phonon_stand_ins(serving: bool) -> (Renderers, Asked) {
         phonon_stand_ins_with(Arc::new(move |_: &str| serving))
@@ -2904,7 +2904,7 @@ mod tests {
         assert_eq!(cache.kept(pai_msgs::GOING_TO_SLEEP), Some(fixed));
     }
 
-    /// A line Phonon can't say (`lamp-phonon` not serving yet, stopped, or
+    /// A line Phonon can't say (`pai-phonon` not serving yet, stopped, or
     /// failing) is said in the lamp's own voice, never left unsaid, and
     /// kept, if a fixed line, under the lamp's key only; the next line asks
     /// Phonon again.
@@ -2932,7 +2932,7 @@ mod tests {
     }
 
     /// The Reviewer-lead's P3 2 on #8754's pull request, as #8762's review
-    /// on the person's Gemini voice: a slow or failing `lamp-phonon` made
+    /// on the person's Gemini voice: a slow or failing `pai-phonon` made
     /// every say line wait its whole bound before the lamp's own voice said
     /// it. Two lines in a row Phonon fails give way to the lamp's own for
     /// [`GIVE_WAY_FOR`]: the lines in that time never ask Phonon, and a
@@ -3124,7 +3124,7 @@ mod tests {
         assert!(asked.lock().unwrap().is_empty());
     }
 
-    /// The render behind Phonon's lines (#8754) asks `lamp-phonon` on its
+    /// The render behind Phonon's lines (#8754) asks `pai-phonon` on its
     /// socket for the line in the chosen voice and hands back its samples
     /// whole; with no service there, it fails, so the cache gives way to
     /// the lamp's voice.
@@ -3165,7 +3165,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// A test lamp's restart: `lamp-voice` and `lamp-phonon` start
+    /// A test lamp's restart: `pai-voice` and `pai-phonon` start
     /// together, and Phonon loads its model for about 1.7 s before its
     /// socket is there. The speech cache's lines in that time found no
     /// service; two of them counted as two failures in a row, and every
@@ -3239,7 +3239,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// `renderers`' Phonon asks `lamp-phonon` at `socket`, as on a lamp.
+    /// `renderers`' Phonon asks `pai-phonon` at `socket`, as on a lamp.
     fn phonon_at(renderers: &mut Renderers, socket: &Path) {
         let at = socket.to_owned();
         renderers.phonon = Box::new(move |voice: pai_msgs::phonon::Voice| -> Render {
@@ -3255,7 +3255,7 @@ mod tests {
         });
     }
 
-    /// A `lamp-phonon` at `socket` that answers each of `lines` connections
+    /// A `pai-phonon` at `socket` that answers each of `lines` connections
     /// with `seconds` of speech in its ~80 ms frames, made at a real-time
     /// factor of 0.9, as measured on a lamp's big cores (`docs/phonon.md`).
     fn phonon_at_pace(
@@ -3454,7 +3454,7 @@ mod tests {
     }
 
     /// Fifth's P3 1 on #8768's pull request: a say line asked while
-    /// `lamp-phonon` makes another asker's sentence (a reply's) had no first
+    /// `pai-phonon` makes another asker's sentence (a reply's) had no first
     /// sound within Phonon's 1.5 s bound, and that counted as a failure: two
     /// of them gave say lines to the lamp's own voice for ten minutes. Such a
     /// line is still said in the lamp's own voice, but counts as no failure;

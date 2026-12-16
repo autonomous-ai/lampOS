@@ -38,7 +38,7 @@ pub struct State<'a> {
     pub held: &'a mut Held,
     pub takeover: &'a mut Takeover,
     pub known: &'a mut Option<Known>,
-    /// `LAMP_FACE_MISMATCH_LETS_GO`: its limits, if on, and the clear
+    /// `PAI_FACE_MISMATCH_LETS_GO`: its limits, if on, and the clear
     /// prints not like the one held so far.
     pub mismatch: &'a mut Mismatch,
 }
@@ -101,10 +101,10 @@ pub fn near<'a>(face: &Face, filled: (usize, usize), id: Option<&'a str>) -> Nea
     }
 }
 
-/// `LAMP_FACE_MISMATCH_LETS_GO=on`: while a name is held, clear prints not
+/// `PAI_FACE_MISMATCH_LETS_GO=on`: while a name is held, clear prints not
 /// like the held person let them go ([`Gate`]); a print not clear enough
 /// counts neither for nor against that, and is decided as before.
-pub const MISMATCH_ENVIRONMENT: &str = "LAMP_FACE_MISMATCH_LETS_GO";
+pub const MISMATCH_ENVIRONMENT: &str = "PAI_FACE_MISMATCH_LETS_GO";
 
 /// What makes a print clear enough to count, how many clear prints under
 /// the bar let the one held go, and how many prints under it of any score.
@@ -173,7 +173,7 @@ impl Gate {
     };
 
     /// [`Gate::PRODUCT`], with [`STRICT_HOLD`] as its bar when `strict`
-    /// (`LAMP_FACE_STRICT_MATCH`).
+    /// (`PAI_FACE_STRICT_MATCH`).
     pub fn of(strict: bool) -> Self {
         if strict {
             Self {
@@ -234,16 +234,16 @@ impl Mismatch {
     }
 
     /// On with the product's limits when the environment says `on`, the
-    /// strict bar under them with `LAMP_FACE_STRICT_MATCH=on`
+    /// strict bar under them with `PAI_FACE_STRICT_MATCH=on`
     /// ([`Gate::of`]).
     pub fn from_environment() -> Self {
-        let on = std::env::var(MISMATCH_ENVIRONMENT).ok().as_deref() == Some("on");
+        let on = pai_env::var(MISMATCH_ENVIRONMENT).ok().as_deref() == Some("on");
         Self::new(on.then(|| Gate::of(strict_on())))
     }
 }
 
 /// The bars the decision matches at: the product's ([`Bars::PRODUCT`]), or
-/// others for the replay's tuning (`lamp-eyes-replay --bars`).
+/// others for the replay's tuning (`pai-eyes-replay --bars`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bars {
     /// A match ([`who::SAME_PERSON`]).
@@ -259,7 +259,7 @@ impl Bars {
         rematch: who::REMATCH_LIKENESS,
     };
 
-    /// `LAMP_FACE_STRICT_MATCH=on`: a match at [`STRICT_SAME`]; T7's
+    /// `PAI_FACE_STRICT_MATCH=on`: a match at [`STRICT_SAME`]; T7's
     /// rematch as before.
     pub const STRICT: Self = Self {
         same: STRICT_SAME,
@@ -272,19 +272,19 @@ impl Bars {
     }
 }
 
-/// `LAMP_FACE_STRICT_MATCH=on` (off unless set): a match needs
+/// `PAI_FACE_STRICT_MATCH=on` (off unless set): a match needs
 /// [`STRICT_SAME`] instead of `who::SAME_PERSON` (0.363), and a miss still
 /// like the one held, the hold's and the mismatch's bar, [`STRICT_HOLD`]
 /// instead of `who::HOLD_LIKENESS` (0.30). Chosen on the replay of one
 /// person and generated strangers and checked on a held-out exam recording
 /// (scholes-P1, `docs/vision-eval.md`, "The strict match switch").
-pub const STRICT_ENVIRONMENT: &str = "LAMP_FACE_STRICT_MATCH";
+pub const STRICT_ENVIRONMENT: &str = "PAI_FACE_STRICT_MATCH";
 pub const STRICT_SAME: f32 = 0.45;
 pub const STRICT_HOLD: f32 = 0.36;
 
-/// Whether `LAMP_FACE_STRICT_MATCH` is `on`.
+/// Whether `PAI_FACE_STRICT_MATCH` is `on`.
 pub fn strict_on() -> bool {
-    std::env::var(STRICT_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(STRICT_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// One recognition check, as the decision reads it.
@@ -296,7 +296,7 @@ pub struct Check<'a> {
     pub near: Option<Near<'a>>,
     /// The check's time: a match is stamped with it.
     pub now: Instant,
-    /// `LAMP_FACE_TAKEOVER_SCORE` (`who::takeover_score_on`).
+    /// `PAI_FACE_TAKEOVER_SCORE` (`who::takeover_score_on`).
     pub takeover_score: bool,
     /// The bars it matches at.
     pub bars: Bars,
@@ -324,10 +324,10 @@ pub enum Path {
     /// No print and nobody kept: nobody known at the lamp.
     Cleared,
     /// Clear prints not like the one held, enough in a row: let go
-    /// (`LAMP_FACE_MISMATCH_LETS_GO`).
+    /// (`PAI_FACE_MISMATCH_LETS_GO`).
     Mismatched,
     /// Prints of any score not like the one held, [`Gate::after_any`] in a
-    /// row: let go (`LAMP_FACE_MISMATCH_LETS_GO`'s slow rule).
+    /// row: let go (`PAI_FACE_MISMATCH_LETS_GO`'s slow rule).
     MismatchedSlow,
 }
 
@@ -432,7 +432,7 @@ pub fn check(
     Decision::Cleared
 }
 
-/// With LAMP_FACE_MISMATCH_LETS_GO, a clear print while a name is held: one
+/// With PAI_FACE_MISMATCH_LETS_GO, a clear print while a name is held: one
 /// under [`Gate::below`] to the one held, with nobody else matched (another
 /// enrolled person is the takeover's, T4), adds to the run; one at or over
 /// it ends the run. The run reaching [`Gate::after`] lets the one held go at
@@ -501,13 +501,13 @@ fn mismatched(
     state.mismatch.count += u32::from(clear);
     let path = if clear && state.mismatch.count >= gate.after {
         eprintln!(
-            "lamp-eyes: {} clear prints in a row under {} to the one held: let go (LAMP_FACE_MISMATCH_LETS_GO)",
+            "pai-eyes: {} clear prints in a row under {} to the one held: let go (PAI_FACE_MISMATCH_LETS_GO)",
             gate.after, gate.below
         );
         Path::Mismatched
     } else if gate.after_any > 0 && state.mismatch.slow >= gate.after_any {
         eprintln!(
-            "lamp-eyes: {} prints in a row under {} to the one held, of any score: let go (LAMP_FACE_MISMATCH_LETS_GO)",
+            "pai-eyes: {} prints in a row under {} to the one held, of any score: let go (PAI_FACE_MISMATCH_LETS_GO)",
             gate.after_any, gate.below
         );
         Path::MismatchedSlow
@@ -568,7 +568,7 @@ fn printed(
                     Some(Rematch::Taken(name, likeness)) => {
                         rematched = true;
                         eprintln!(
-                            "lamp-eyes: matched again at {likeness:.3}, someone matched within {} min (bar {})",
+                            "pai-eyes: matched again at {likeness:.3}, someone matched within {} min (bar {})",
                             who::REMATCH_WITHIN.as_secs() / 60,
                             who::REMATCH_LIKENESS
                         );
@@ -596,7 +596,7 @@ fn printed(
             .as_deref()
             .and_then(|held_name| state.people.likeness_to(held_name, print)),
         near_id,
-        // A rematch never counts; with LAMP_FACE_TAKEOVER_SCORE, nor a
+        // A rematch never counts; with PAI_FACE_TAKEOVER_SCORE, nor a
         // poorly seen face (`who::takeover_uncounted`).
         who::takeover_uncounted(
             rematched,
@@ -607,17 +607,17 @@ fn printed(
     let waits_takeover = matches!(sticky, StickyLook::KeepsHeld | StickyLook::NotALook(_));
     match sticky {
         StickyLook::KeepsHeld => eprintln!(
-            "lamp-eyes: another known face on one look: the one held stays until a second (within {} s)",
+            "pai-eyes: another known face on one look: the one held stays until a second (within {} s)",
             who::TAKEOVER_WITHIN.as_secs()
         ),
         StickyLook::SecondLook => {
-            eprintln!("lamp-eyes: another known face on two looks: the name moves")
+            eprintln!("pai-eyes: another known face on two looks: the name moves")
         }
         StickyLook::NotALook(Uncounted::Rematch) => eprintln!(
-            "lamp-eyes: another known face on a rematch at the lower bar: not a look, the one held stays"
+            "pai-eyes: another known face on a rematch at the lower bar: not a look, the one held stays"
         ),
         StickyLook::NotALook(Uncounted::Score) => eprintln!(
-            "lamp-eyes: another known face on a face scored {} (a look needs {}, LAMP_FACE_TAKEOVER_SCORE): not a look, the one held stays",
+            "pai-eyes: another known face on a face scored {} (a look needs {}, PAI_FACE_TAKEOVER_SCORE): not a look, the one held stays",
             look.near
                 .map_or_else(|| "none".to_owned(), |near| format!("{:.2}", near.score)),
             who::TAKEOVER_SCORE
@@ -637,7 +637,7 @@ fn printed(
         .held
         .printed(print, near_id)
         .filter(|_| state.known.is_some());
-    // With the hold on (`LAMP_FACE_KNOWN_HOLD`), a
+    // With the hold on (`PAI_FACE_KNOWN_HOLD`), a
     // miss within the hold keeps the one known, as they were, only while the
     // face still looks like them (`who::Held::keeps_print`): a stranger's face
     // lets them go at once (#3285).
@@ -709,7 +709,7 @@ fn printed(
     let gap = gap_read.map(|(alike, same)| {
         let alike = alike.map_or_else(|| "none".to_owned(), |alike| format!("{alike:.3}"));
         format!(
-            "lamp-eyes: known hold: after a gap the near face is {alike} to the last held print (same face at {}): {}",
+            "pai-eyes: known hold: after a gap the near face is {alike} to the last held print (same face at {}): {}",
             who::SAME_PERSON,
             who::gap_told(same, held, carried, matched_any, away)
         )

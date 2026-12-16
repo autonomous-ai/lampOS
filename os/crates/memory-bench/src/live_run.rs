@@ -436,7 +436,7 @@ pub fn execute(
     } else {
         live_http::Http::from_environment(
             policy.chat.clone(),
-            "LAMP_BENCH_CHAT_KEY",
+            "PAI_BENCH_CHAT_KEY",
             &output.join("provider"),
         )
     };
@@ -550,7 +550,7 @@ pub fn create_speech(
     } else {
         live_speech::Speech::from_environment(
             policy.speech.clone(),
-            "LAMP_BENCH_SPEECH_KEY",
+            "PAI_BENCH_SPEECH_KEY",
             &artifacts,
         )
     };

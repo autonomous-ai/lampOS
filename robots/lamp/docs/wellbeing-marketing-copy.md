@@ -1,5 +1,7 @@
 # Wellbeing Skill — brief cho Marketing chỉnh copy nhắc nhở
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../robot.toml) và [hướng dẫn cài đặt](../../../os/docs/install.md).
+
 > File này tóm tắt skill **wellbeing** (nhắc uống nước / nghỉ ngơi) và phần **habit-aware** (nhắc theo thói quen riêng) để marketing chỉnh lại lời nói của Lamp.
 >
 > File gốc cần chỉnh:

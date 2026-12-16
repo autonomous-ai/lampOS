@@ -1,8 +1,8 @@
-//! `lamp-station`: makes one production run's record from the lamp's
+//! `pai-station`: makes one production run's record from the lamp's
 //! self-test report, the station's answers and the coverage matrix, keeps
 //! it in `--out` (and with `--records`, in the records' place under the
-//! lamp's name), and prints the run's verdict; `lamp-station records` reads
-//! one lamp's records back; `lamp-station complete` says whether every
+//! lamp's name), and prints the run's verdict; `pai-station records` reads
+//! one lamp's records back; `pai-station complete` says whether every
 //! lamp's latest record is complete against a matrix (docs/production-testing.md).
 use jiff::Timestamp;
 use pai_station::{
@@ -14,13 +14,13 @@ use pai_station::{
 };
 use std::{fs, path::PathBuf, process::ExitCode};
 
-const USAGE: &str = "usage: lamp-station --matrix PATH --answers PATH [--selftest PATH]
+const USAGE: &str = "usage: pai-station --matrix PATH --answers PATH [--selftest PATH]
   --device ID --revision REVISION --batch BATCH --lampos-build COMMIT
   --suite VERSION+COMMIT --station station-ID --operator op-DIGITS
   --occasion routine|retest|qualification [--retest-of RECORD] --out DIR
   [--records PLACE]
-       lamp-station records --records PLACE --device ID [--matrix PATH]
-       lamp-station complete --records PLACE --matrix PATH [--device ID]...";
+       pai-station records --records PLACE --device ID [--matrix PATH]
+       pai-station complete --records PLACE --matrix PATH [--device ID]...";
 const HELP: &str = "Makes the record of one production test run: every check's verdict and
 measurement, the failures against their limits, and the run's verdict. The
 record is written whole into --out as <run id>.json; one already there is
@@ -28,7 +28,7 @@ never written over. With --records, the folder chosen for the fleet's
 records, it is also kept there as <lamp>/<run id>.json, the same way.
 Nothing is sent anywhere.
 
-`lamp-station records` lists one lamp's records in that place, oldest
+`pai-station records` lists one lamp's records in that place, oldest
 first: each run's verdict, matrix version and tool commit, and a file there
 that is not this lamp's record with why. With --matrix, each is judged
 against that matrix version: complete, or what it lacks, so a run with a
@@ -42,7 +42,7 @@ complete, with --matrix) and every file in its folder is its record, 1 not,
 3 the lamp has none, 2 the arguments were refused or the place could not be
 read.
 
-`lamp-station complete` takes each lamp's folder in the place, or each lamp
+`pai-station complete` takes each lamp's folder in the place, or each lamp
 named with --device, and judges its latest routine or retest record (by the
 record's own start time) against --matrix: one line per lamp, `complete` or
 `not complete` with each gap's kind and check, and the run's verdict as its
@@ -144,7 +144,7 @@ const FLAGS: [&str; 14] = [
     "--records",
 ];
 
-/// What `lamp-station records` is given.
+/// What `pai-station records` is given.
 #[derive(Debug, PartialEq)]
 struct Lookup {
     place: PathBuf,
@@ -230,7 +230,7 @@ fn lookup(given: &[String]) -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(why) => {
-            eprintln!("lamp-station records: {why}\n{USAGE}");
+            eprintln!("pai-station records: {why}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
@@ -238,7 +238,7 @@ fn lookup(given: &[String]) -> ExitCode {
         Some(path) => match Matrix::read(path) {
             Ok(matrix) => Some(matrix),
             Err(why) => {
-                eprintln!("lamp-station records: {why}");
+                eprintln!("pai-station records: {why}");
                 return ExitCode::from(2);
             }
         },
@@ -247,7 +247,7 @@ fn lookup(given: &[String]) -> ExitCode {
     let found = match store::lamp_records(&lookup.place, &lookup.lamp) {
         Ok(found) => found,
         Err(error) => {
-            eprintln!("lamp-station records: {error}");
+            eprintln!("pai-station records: {error}");
             return ExitCode::from(2);
         }
     };
@@ -270,7 +270,7 @@ fn lookup(given: &[String]) -> ExitCode {
     }
 }
 
-/// What `lamp-station complete` is given.
+/// What `pai-station complete` is given.
 #[derive(Debug, PartialEq)]
 struct Pilot {
     place: PathBuf,
@@ -316,7 +316,7 @@ fn parse_complete(given: &[String]) -> Result<Option<Pilot>, String> {
 /// against the matrix. Reads only.
 fn pilot(given: &[String]) -> ExitCode {
     let refused = |why: String| {
-        eprintln!("lamp-station complete: {why}");
+        eprintln!("pai-station complete: {why}");
         ExitCode::from(2)
     };
     let pilot = match parse_complete(given) {
@@ -437,7 +437,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(why) => {
-            eprintln!("lamp-station: {why}\n{USAGE}");
+            eprintln!("pai-station: {why}\n{USAGE}");
             return ExitCode::from(2);
         }
     };
@@ -446,21 +446,21 @@ fn main() -> ExitCode {
     let record = match make(arguments) {
         Ok(record) => record,
         Err(why) => {
-            eprintln!("lamp-station: refused, no record made: {why}");
+            eprintln!("pai-station: refused, no record made: {why}");
             return ExitCode::from(2);
         }
     };
     let kept = match store::keep(&out, &record) {
         Ok(path) => path,
         Err(error) => {
-            eprintln!("lamp-station: no record made: {error}");
+            eprintln!("pai-station: no record made: {error}");
             return ExitCode::from(2);
         }
     };
-    eprintln!("lamp-station: kept {}", kept.display());
+    eprintln!("pai-station: kept {}", kept.display());
     if let Some(place) = place {
         match store::keep_for_lamp(&place, &record) {
-            Ok(path) => eprintln!("lamp-station: kept {}", path.display()),
+            Ok(path) => eprintln!("pai-station: kept {}", path.display()),
             Err(error) => {
                 // The run can't be made again (--out keeps it), so say how
                 // its record reaches the place by hand, unless it's there.
@@ -476,7 +476,7 @@ fn main() -> ExitCode {
                     )
                 };
                 eprintln!(
-                    "lamp-station: kept in --out, but not in the records' place: {error}{by_hand}"
+                    "pai-station: kept in --out, but not in the records' place: {error}{by_hand}"
                 );
                 return ExitCode::from(2);
             }

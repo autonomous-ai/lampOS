@@ -1,5 +1,7 @@
 # LED Control — Tài Liệu
 
+> Các tên và đường dẫn của v1 trên trang này chỉ dùng để tham khảo. Xem [cấu hình đèn hiện tại](../../robot.toml) và [hướng dẫn cài đặt](../../../../os/docs/install.md).
+
 Khi presence trở lại từ idle/away, đèn khôi phục theo trạng thái người dùng/đèn nghỉ dùng chung, gồm lựa chọn đèn nghỉ hiện tại và các điều kiện bảo vệ hiệu ứng đang chạy. Presence không giữ cache màu riêng hay khôi phục màu emotion. Khi idle, độ sáng giảm dựa trên màu nền người dùng đã lưu hoặc preset đèn nghỉ hiện tại; lệnh tắt đèn vẫn được giữ nguyên.
 
 Trong lúc thu giọng Harness thủ công, khi recorder/STT sẵn sàng, LED chuyển sang preset listening hiện có (Lamp: xanh dương nhẹ `[0, 0, 3]`, tốc độ `0.3`), kể cả chưa có transcript đầu tiên. Kết thúc, hủy, timeout hoặc lỗi đều xóa trạng thái LED thu và khôi phục theo thứ tự ưu tiên bình thường; thinking/TTS sau đó giữ hành vi hiện có. Cue này chỉ đổi LED, không di chuyển servo hay đổi cài đặt đã lưu.
@@ -317,7 +319,7 @@ của bootstrap, và màu trắng setup-needed đều đi qua HAL. OS giữ máy
 và gửi *tên trạng thái* xuống HAL (`POST /led/status`: booting/error/ota/connectivity/
 wifi_connecting/hal_down/agent_down/hardware/ready_flash/ota_progress/ota_error/ota_success/setup); HAL tra
 màu/effect/speed từ `STATUS_LED_PRESETS`, override per-device qua section `status_led` trong
-`presets.json` (xem [ROBOT-SPEC.md § Per-device presets](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/ROBOT-SPEC.md#per-device-presets-presetsjson)).
+`presets.json` (xem [ROBOT-SPEC.md § Per-device presets](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/ROBOT-SPEC.md#per-device-presets-presetsjson)).
 Trạng thái solid từ `/led/status` lưu thêm `source: "status:<name>"` trong
 sidecar LED. Khi `/led/off` không transient gặp `source: "status:setup"`, HAL
 hiểu đây là dọn cue setup: xoá cue đã lưu rồi restore đèn nghỉ đã cấu hình,
@@ -380,7 +382,7 @@ về tối, đúng cái sleep đang muốn.
 
 ### Setup-needed solid (lamp)
 
-Khi lamp start và `config.SetUpCompleted == false` (device đang ở AP/provisioning mode), `system/server/server.go` spawn goroutine background (`waitAndPaintSetupReady` trong `system/server/config_watch.go`, chỉ trên device có capability `light`) gửi `POST /led/status` với state `setup` và retry có backoff (1 s, nhân đôi, tối đa 10 s) cho tới khi HAL xác nhận, setup hoàn tất, hoặc server tắt — HAL paint strip trắng solid báo "device ready, vào hotspot đi". Không chờ `/health` (route LED có thể xác nhận trước khi các driver không liên quan healthy); retry xử lý race lúc cold boot khi os-server bind :5000 trước HAL :5001. Không dùng state machine `statusled`. Trắng chỉ là tạm thời: `POST /api/device/setup` thành công sẽ xoá saved setup state này thay vì giữ nó thành user LED preference, rồi restore settle về ambient resting look (trắng ấm mờ, sáng đều). Blue-breathing booting vẫn show trong lúc init. Xem [setup-flow_vi.md](../../../../docs/vi/setup-flow_vi.md#ap-mode).
+Khi lamp start và `config.SetUpCompleted == false` (device đang ở AP/provisioning mode), `system/server/server.go` spawn goroutine background (`waitAndPaintSetupReady` trong `system/server/config_watch.go`, chỉ trên device có capability `light`) gửi `POST /led/status` với state `setup` và retry có backoff (1 s, nhân đôi, tối đa 10 s) cho tới khi HAL xác nhận, setup hoàn tất, hoặc server tắt — HAL paint strip trắng solid báo "device ready, vào hotspot đi". Không chờ `/health` (route LED có thể xác nhận trước khi các driver không liên quan healthy); retry xử lý race lúc cold boot khi os-server bind :5000 trước HAL :5001. Không dùng state machine `statusled`. Trắng chỉ là tạm thời: `POST /api/device/setup` thành công sẽ xoá saved setup state này thay vì giữ nó thành user LED preference, rồi restore settle về ambient resting look (trắng ấm mờ, sáng đều). Blue-breathing booting vẫn show trong lúc init. Xem [setup-flow_vi.md](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/setup-flow_vi.md#ap-mode).
 
 ## Ambient Idle Behaviors
 
@@ -479,7 +481,7 @@ Mỗi emotion preset có LED color riêng:
 
 Một thiết bị có thể ghi đè các giá trị emotion/scene/aim này (và kích thước vòng LED) mà
 không đổi bảng mặc định dùng chung, qua file `robots/<type>/presets.json`. Đây là cơ chế
-nền tảng — xem [ROBOT-SPEC.md § Per-device presets](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/ROBOT-SPEC.md#per-device-presets-presetsjson).
+nền tảng — xem [ROBOT-SPEC.md § Per-device presets](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/ROBOT-SPEC.md#per-device-presets-presetsjson).
 
 ### Trạng thái thoại LIVE
 
@@ -487,7 +489,7 @@ Thoại LIVE dùng cùng HW emotion `listening` và helper thinking của realti
 theo lượt, gồm hành vi LED, màn hình và thân hiện có. Không có lớp LED riêng
 cho LIVE. Emotion cần transcript có chữ và cùng điều kiện hướng tới device;
 tiếng ồn hay mở mic không tự bật emotion. Thinking cần bằng chứng kết thúc
-từ provider, không dùng ước lượng im lặng local. Xem [realtime voice](../../../../docs/vi/realtime-voice_vi.md#phản-hồi-hw-emotion-trong-chế-độ-live) để biết thời điểm gọi và dọn trạng thái.
+từ provider, không dùng ước lượng im lặng local. Xem [realtime voice](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/vi/realtime-voice_vi.md#phản-hồi-hw-emotion-trong-chế-độ-live) để biết thời điểm gọi và dọn trạng thái.
 
 ### Intent giảm sáng tương đối
 

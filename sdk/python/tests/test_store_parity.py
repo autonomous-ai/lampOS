@@ -1,5 +1,5 @@
 """pai app and the SDK's `lamp app` say the same of the same app: the check's lines, the pack's bytes,
-and the bounds both hold to. The SDK (os/sdk/python/src) runs in a Python of its own, from this
+and the bounds both hold to. The SDK (os/crates/tasks/script-helper/src) runs in a Python of its own, from this
 checkout, so a change to its rules that the kit's copy (pai.store) does not take fails here."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pai.store import client as kit_client
 from pai.store import moves as kit_moves
 
 REPO = Path(__file__).resolve().parents[3]
-SDK = REPO / "os" / "sdk" / "python" / "src"
+SDK = REPO / "os" / "crates" / "tasks" / "script-helper" / "src"
 
 pytestmark = pytest.mark.skipif(not (SDK / "lampos" / "app.py").is_file(), reason="the SDK is not beside this copy")
 

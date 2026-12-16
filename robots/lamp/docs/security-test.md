@@ -1,5 +1,7 @@
 # Security Test Checklist
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Branch: `feat/security` — PR #69
 
 Pi IP (Tailscale): `100.119.50.21`  

@@ -1,0 +1,27 @@
+{
+  "test_public": "tPuXcGS0dkvFTk6h7UaExqQrgDLWr7uGqyFvlfSon4Q=",
+  "gate": {
+    "authorization": "eyJhdWRpZW5jZSI6ImdhdGUiLCJjZG5fZW52ZWxvcGVfc2hhMjU2IjoiY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZCIsImNoYW5uZWwiOiJsYW1wLXZvaWNlIiwiZXhwaXJlc19hdCI6MTgwMDAwMDMwMCwiZ2F0ZV9pZHMiOlsiMDk2MTA3YjMxMDNkZjJmYzRhN2RkYjM4NWMyOTYyOWQ5MDk1OWIzMGMwY2I1NWJlYWU1YTg2YzRiYjk0NjFkOSJdLCJnaXRodWJfZW52ZWxvcGVfc2hhMjU2IjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsIm5vdF9iZWZvcmUiOjE4MDAwMDAwMDAsInJldmlzaW9uIjoxLCJzZXF1ZW5jZSI6MjE0MzUsInNoYXJlX2JwcyI6MTAwMDB9",
+    "format": "lampos-rollout/1",
+    "key": "fa3c4d4a677cbcdb",
+    "signature": "7DmUD/nDJU3Tbsh0fBgFoVxEC3K+CS5l2JSvrEQu6e/xsag5k2tyZTHLzDsIh342sFzqfNxUoDbsjDVJIzzPDQ=="
+  },
+  "stable": {
+    "authorization": "eyJhdWRpZW5jZSI6InN0YWJsZSIsImNkbl9lbnZlbG9wZV9zaGEyNTYiOiJjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkIiwiY2hhbm5lbCI6ImxhbXAtdm9pY2UiLCJleHBpcmVzX2F0IjoxODAwMDAwMzAwLCJnYXRlX2lkcyI6W10sImdpdGh1Yl9lbnZlbG9wZV9zaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIiwibm90X2JlZm9yZSI6MTgwMDAwMDAwMCwicmV2aXNpb24iOjIsInNlcXVlbmNlIjoyMTQzNSwic2hhcmVfYnBzIjoxMDAwfQ==",
+    "format": "lampos-rollout/1",
+    "key": "fa3c4d4a677cbcdb",
+    "signature": "kb18kRIesFnMeu7deSn5F1UoB/ka6ycgiK7LBU96sJl2Ri29WBwinE3gh6Qjnc8/5wbUb/aTazD66YKaC/m3BA=="
+  },
+  "pause": {
+    "authorization": "eyJhdWRpZW5jZSI6InN0YWJsZSIsImNkbl9lbnZlbG9wZV9zaGEyNTYiOiJjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkIiwiY2hhbm5lbCI6ImxhbXAtdm9pY2UiLCJleHBpcmVzX2F0IjoxODAwMDAwMzAwLCJnYXRlX2lkcyI6W10sImdpdGh1Yl9lbnZlbG9wZV9zaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIiwibm90X2JlZm9yZSI6MTgwMDAwMDAwMCwicmV2aXNpb24iOjMsInNlcXVlbmNlIjoyMTQzNSwic2hhcmVfYnBzIjowfQ==",
+    "format": "lampos-rollout/1",
+    "key": "fa3c4d4a677cbcdb",
+    "signature": "HepPTS8bJq7apXsPBVAlgR4soj3MUQMF+UAuxDsPwfu2/UMmrym6S+qpAxZ7yL7JyS8gBaItMXrDxBTfVCpFCA=="
+  },
+  "widen": {
+    "authorization": "eyJhdWRpZW5jZSI6InN0YWJsZSIsImNkbl9lbnZlbG9wZV9zaGEyNTYiOiJjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkIiwiY2hhbm5lbCI6ImxhbXAtdm9pY2UiLCJleHBpcmVzX2F0IjoxODAwMDAwMzAwLCJnYXRlX2lkcyI6W10sImdpdGh1Yl9lbnZlbG9wZV9zaGEyNTYiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIiwibm90X2JlZm9yZSI6MTgwMDAwMDAwMCwicmV2aXNpb24iOjQsInNlcXVlbmNlIjoyMTQzNSwic2hhcmVfYnBzIjoxMDAwMH0=",
+    "format": "lampos-rollout/1",
+    "key": "fa3c4d4a677cbcdb",
+    "signature": "w1oAIZVDQlqjLlybBYQ1Ip1/FgU2pEzUujrNyRh6CHJJlS35wJ5daj2turN28hJnEXpfa79D7i3HzhPXtLNcDw=="
+  }
+}

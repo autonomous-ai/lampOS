@@ -1,18 +1,18 @@
 //! The lamp's parts that setup's finish leaves behind, started
 //! (docs/setup.md, "The parts a target already up leaves behind"). Setup's
-//! marker starts `lampos.target` through `lampos-setup-done.path`, and the
+//! marker starts `pai.target` through `pai-setup-done.path`, and the
 //! target pulls in every part it wants.
 //! If the target is already active when the marker comes, starting it again
 //! does nothing, and a part its own `ConditionPathExists=` skipped at boot,
 //! before the marker was there, stays dead until the next reboot. A tester's
-//! lamp showed it with `lamp-services`: skipped at boot, never started after
+//! lamp showed it with `pai-services`: skipped at boot, never started after
 //! setup, and for five days the app showed accounts linked that went nowhere.
 //!
 //! So, just after writing the marker, setup asks systemd which units
-//! `lampos.target` wants (its `Wants=`, which are the units enabled into it)
+//! `pai.target` wants (its `Wants=`, which are the units enabled into it)
 //! and starts each one that is inactive with `--no-block`. One-shots are left
 //! out, since a one-shot part that already ran reads as inactive and would
-//! run again, and so are templates. `lamp-services.service` goes first. A
+//! run again, and so are templates. `pai-services.service` goes first. A
 //! running part is never restarted, and a failed one is left as it is. When
 //! the target itself is not active, the path's start of it pulls them all in,
 //! and nothing more is asked.
@@ -25,15 +25,15 @@
 use std::{io, time::Duration};
 
 /// The lamp as one.
-pub const TARGET: &str = "lampos.target";
+pub const TARGET: &str = "pai.target";
 /// The linked services' part, started first.
-pub const SERVICES: &str = "lamp-services.service";
+pub const SERVICES: &str = "pai-services.service";
 /// The longest one `systemctl start --no-block` may take: it returns once
 /// systemd has the job.
 pub const START_WITHIN: Duration = Duration::from_secs(5);
 const SYSTEMCTL: &str = "/usr/bin/systemctl";
 
-/// The units `lampos.target` wants, one line of names.
+/// The units `pai.target` wants, one line of names.
 pub fn wants_command() -> Vec<String> {
     [
         SYSTEMCTL,
@@ -117,7 +117,7 @@ pub fn waiting(wants: &[String], shown: &str) -> Vec<String> {
     picked
 }
 
-/// Start what `lampos.target` wants and does not run, as the module says.
+/// Start what `pai.target` wants and does not run, as the module says.
 /// `read` is given a query and returns its output; `run` is given a start
 /// and its bound. Never fails setup: what went wrong is logged.
 pub fn start(
@@ -162,24 +162,24 @@ pub fn start(
 mod tests {
     use super::*;
 
-    const SHOWN: &str = "Id=lamp-voice.service\nActiveState=active\nType=exec\n\n\
-        Id=lamp-mood.service\nActiveState=inactive\nType=simple\n\n\
-        Id=lamp-services.service\nActiveState=inactive\nType=simple\n\n\
-        Id=lamp-air-clock.service\nActiveState=inactive\nType=oneshot\n\n\
-        Id=lamp-cloud.service\nActiveState=failed\nType=simple\n\n\
-        Id=lamp-body.service\nActiveState=activating\nType=notify\n\n\
-        Id=lamp-setup-keys.socket\nActiveState=inactive\n\n\
-        Id=lampos.target\nActiveState=active\n";
+    const SHOWN: &str = "Id=pai-voice.service\nActiveState=active\nType=exec\n\n\
+        Id=pai-mood.service\nActiveState=inactive\nType=simple\n\n\
+        Id=pai-services.service\nActiveState=inactive\nType=simple\n\n\
+        Id=pai-air-clock.service\nActiveState=inactive\nType=oneshot\n\n\
+        Id=pai-cloud.service\nActiveState=failed\nType=simple\n\n\
+        Id=pai-body.service\nActiveState=activating\nType=notify\n\n\
+        Id=pai-setup-keys.socket\nActiveState=inactive\n\n\
+        Id=pai.target\nActiveState=active\n";
 
     fn wants() -> Vec<String> {
         [
-            "lamp-voice.service",
-            "lamp-mood.service",
-            "lamp-services.service",
-            "lamp-air-clock.service",
-            "lamp-cloud.service",
-            "lamp-body.service",
-            "lamp-setup-keys.socket",
+            "pai-voice.service",
+            "pai-mood.service",
+            "pai-services.service",
+            "pai-air-clock.service",
+            "pai-cloud.service",
+            "pai-body.service",
+            "pai-setup-keys.socket",
         ]
         .map(str::to_owned)
         .to_vec()
@@ -190,9 +190,9 @@ mod tests {
         assert_eq!(
             waiting(&wants(), SHOWN),
             [
-                "lamp-services.service",
-                "lamp-mood.service",
-                "lamp-setup-keys.socket"
+                "pai-services.service",
+                "pai-mood.service",
+                "pai-setup-keys.socket"
             ]
         );
     }
@@ -200,11 +200,11 @@ mod tests {
     #[test]
     fn with_the_target_not_active_its_own_start_pulls_them_and_none_is_started() {
         let shown = SHOWN.replace(
-            "Id=lampos.target\nActiveState=active",
-            "Id=lampos.target\nActiveState=inactive",
+            "Id=pai.target\nActiveState=active",
+            "Id=pai.target\nActiveState=inactive",
         );
         assert!(waiting(&wants(), &shown).is_empty());
-        let unshown = SHOWN.replace("Id=lampos.target\nActiveState=active\n", "");
+        let unshown = SHOWN.replace("Id=pai.target\nActiveState=active\n", "");
         assert!(waiting(&wants(), &unshown).is_empty());
     }
 
@@ -217,7 +217,7 @@ mod tests {
             |argv| {
                 asked.push(argv.join(" "));
                 Ok(if argv.contains(&"--property=Wants".to_owned()) {
-                    "lamp-voice.service lamp-mood.service lamp-services.service\n".into()
+                    "pai-voice.service pai-mood.service pai-services.service\n".into()
                 } else {
                     SHOWN.into()
                 })
@@ -231,20 +231,20 @@ mod tests {
         assert_eq!(
             asked,
             [
-                "/usr/bin/systemctl show --property=Wants --value -- lampos.target",
-                "/usr/bin/systemctl show --property=Id,ActiveState,Type -- lamp-voice.service \
-                 lamp-mood.service lamp-services.service lampos.target",
+                "/usr/bin/systemctl show --property=Wants --value -- pai.target",
+                "/usr/bin/systemctl show --property=Id,ActiveState,Type -- pai-voice.service \
+                 pai-mood.service pai-services.service pai.target",
             ]
         );
         assert_eq!(
             ran,
             [
                 (
-                    "/usr/bin/systemctl start --no-block -- lamp-services.service".to_owned(),
+                    "/usr/bin/systemctl start --no-block -- pai-services.service".to_owned(),
                     START_WITHIN
                 ),
                 (
-                    "/usr/bin/systemctl start --no-block -- lamp-mood.service".to_owned(),
+                    "/usr/bin/systemctl start --no-block -- pai-mood.service".to_owned(),
                     START_WITHIN
                 ),
             ]
@@ -252,8 +252,8 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "started lamp-services.service, which lampos.target wants and was not running",
-                "started lamp-mood.service, which lampos.target wants and was not running",
+                "started pai-services.service, which pai.target wants and was not running",
+                "started pai-mood.service, which pai.target wants and was not running",
             ]
         );
     }
@@ -278,7 +278,7 @@ mod tests {
         start(
             |argv| {
                 Ok(if argv.contains(&"--property=Wants".to_owned()) {
-                    "lamp-services.service lamp-mood.service".into()
+                    "pai-services.service pai-mood.service".into()
                 } else {
                     SHOWN.into()
                 })
@@ -295,8 +295,8 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "lamp-services.service could not be started (systemctl ended with exit status: 5); it starts at the next boot",
-                "started lamp-mood.service, which lampos.target wants and was not running",
+                "pai-services.service could not be started (systemctl ended with exit status: 5); it starts at the next boot",
+                "started pai-mood.service, which pai.target wants and was not running",
             ]
         );
     }

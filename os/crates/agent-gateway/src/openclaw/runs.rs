@@ -301,7 +301,7 @@ impl Runs {
                 run.tokens = run.tokens.max(total);
             }
             // run_status, usage, item, command_output, and the run-local
-            // `error` stream (`seq gap`) say nothing lamp-tasks keeps.
+            // `error` stream (`seq gap`) say nothing pai-tasks keeps.
             _ => {}
         }
     }

@@ -23,7 +23,7 @@ works under the light (Apple's ELEGNT).
 - Taken: all four, as written below; the last one is optional since #5955 (the lead, 10 Nov: the breath and drift go on with someone working close and still), and the product leaves it out.
 
 **The ring breathes and blinks already.** At rest the ring shows "a slow,
-dim, warm breath (5.2 s)" and, with `LAMP_RING_EYE=on`, blinks every 7 to
+dim, warm breath (5.2 s)" and, with `PAI_RING_EYE=on`, blinks every 7 to
 16 s ([ring-choreography.md](ring-choreography.md)). Its breath is a pure
 function of the boot clock: `0.5 - 0.5 cos(2 pi s / 5.2)` with `s` the
 seconds of `CLOCK_MONOTONIC` within the hour (`crates/voice/src/ring_face.rs`).
@@ -76,8 +76,8 @@ changed):
 | Still for work (PARKED (#5955): off on every lamp, `WORK_GATE` in alive.rs, even where an installed catalogue still has `work`; the product has none) | A face of at least 0.04 of the picture (about a fifth of it each way) whose middle has stayed within 0.05 of the picture for 5 s; held 30 s after (a head bent over work is often no face) | Nothing from this layer: the body moves plainly and little |
 | Falling asleep | 23:00 to 06:00 local time, the voice resting, the body free, and the eyes reporting nobody for 15 minutes | Over 4 s, everything else gives way to the sleeping pose: the head bowed 0.023 rad (15 counts, all lamp-4ace's down reach allows) |
 | Asleep | Until woken | Only a slow breath: the head lifts 0.015 rad (10 counts) over 9 s. No clip begins: a bang, talk in the room, the voice listening are not answered by Expression |
-| Stirring | With `LAMP_REST_THROUGH_SOUNDS=on`, asleep for the night: its counted name (#4285, see below) | The head rises 0.04 rad (about 26 counts, 2.3 degrees) from its bow over 0.4 s, eased, from the next tick; held while its answer is awaited, 5 s from the last counted name, then back down over 2 s. Its answer begins a full wake from where the stir holds the head |
-| Waking | Its name (with `LAMP_REST_THROUGH_SOUNDS=on`, asleep for the night, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (with `LAMP_REST_THROUGH_SOUNDS=on` in `lamp-expression`, asleep for the night, speaking only, #1672: see below); outside the night, the first face seen | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
+| Stirring | With `PAI_REST_THROUGH_SOUNDS=on`, asleep for the night: its counted name (#4285, see below) | The head rises 0.04 rad (about 26 counts, 2.3 degrees) from its bow over 0.4 s, eased, from the next tick; held while its answer is awaited, 5 s from the last counted name, then back down over 2 s. Its answer begins a full wake from where the stir holds the head |
+| Waking | Its name (with `PAI_REST_THROUGH_SOUNDS=on`, asleep for the night, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (with `PAI_REST_THROUGH_SOUNDS=on` in `pai-expression`, asleep for the night, speaking only, #1672: see below); outside the night, the first face seen | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
 | Energy | Always | One number, 0 to 1 (0.5 in the catalogue): the same moves 0.7 to 1.3 times as large and 1.25 to 0.75 times as long. Where Mood runs, its liveliness (`pai_msgs::mood_liveliness`, -0.5 to 0.5: its breath's pace laid on that range, 0 when calm and awake) is added to the catalogue's, within 0 to 1: livelier with energy, quieter dozing and asleep, exactly where the breath is quicker or slower (#1670). The breath's period is the lamp's one breath, so it stays with the ring |
 
 Since #3748, the ring shows the same asleep
@@ -94,8 +94,8 @@ with words not said to the lamp, whose answer is held back. On lamp-06c1
 on 28 to 29 Oct that woke the night's sleep three times (00:43:38 and
 01:51:37 on lines of no words, 03:35:52 on three words not said to it),
 though talk in the room should not wake it. With
-`LAMP_REST_THROUGH_SOUNDS=on` in `lamp-expression` (off unless set, the
-same switch as `lamp-skills'`, [switches.md](switches.md)), asleep for the
+`PAI_REST_THROUGH_SOUNDS=on` in `pai-expression` (off unless set, the
+same switch as `pai-skills'`, [switches.md](switches.md)), asleep for the
 night, the built-in sleep or the rest of the skill that claims it, the
 voice thinking does not wake it: the voice speaking, its own answer, does,
 as it begins. A touch, a tap on the head and a reminder wake it as
@@ -114,7 +114,7 @@ begins the full wake from where the stir holds the head. With no answer
 (a name held back, nobody going on, a TV) it settles back to its bow over
 2 s and the night's sleep is unbroken: still asleep, the skill's rest
 still held, no wake. A false name from a TV costs a stir, never a wake.
-The voice keeps its side of that (`lamp-voice` reads the same switch,
+The voice keeps its side of that (`pai-voice` reads the same switch,
 second route): while `expression/state` names `resting_through_sounds`
 (beside `asleep`, only in the night's sleep with the switch), a line that
 is only the lamp's name ("Lamp.", "Hey Lamp", or the name the coordinator
@@ -170,7 +170,7 @@ overflow fails closed, and repeated names do not extend earlier deadlines.
 Voice cancellation, owner restart, lost retained input or stale Voice clears
 the evidence. A normal Resting-to-Listening turn preserves a pending name.
 Uncorroborated names produce a one-shot journal line beginning
-`lamp-expression: ignored sleeping name`, with a reason and count (bursts
+`pai-expression: ignored sleeping name`, with a reason and count (bursts
 are coalesced between ticks). This does not change microphone privacy or the
 independent touch, reminder, morning-face and Thinking/Speaking wake paths.
 
@@ -183,7 +183,7 @@ and every reflex that wakes it. The skill holds today's trigger exactly:
 nobody seen for 15 minutes (`present = false`, `for = "15m"`), the voice
 resting all those 15 minutes (`[[while]]` on `voice/state`, `for = "15m"`:
 the built-in clock began again whenever the voice was not resting, so not
-Bedtime's 30 s; with `LAMP_REST_THROUGH_SOUNDS=on`, #1672, the voice
+Bedtime's 30 s; with `PAI_REST_THROUGH_SOUNDS=on`, #1672, the voice
 listening or thinking is carried through, `through`, so a sound heard as no
 words is slept through, a baby or an alarm with no words too, and only
 words heard, its name heard (written down or not), a new push (one
@@ -200,7 +200,7 @@ grant `sleep`, [skills.md](skills.md)).
 Expression holds the claimed skill's rest as it holds its own sleep: the
 voice listening (a night sound), a new voice turn, a privacy mute or the
 body held do not end it; its name with speech, a touch, a tap on the head, a
-reminder, a conversation (with `LAMP_REST_THROUGH_SOUNDS=on`, the lamp's
+reminder, a conversation (with `PAI_REST_THROUGH_SOUNDS=on`, the lamp's
 own answer, not the voice thinking, and its name only a stir), manual sleep or Expression off do. The first face out of the night wakes it, as it wakes the built-in
 sleep. It begins on the built-in sleep's own conditions (a free body and a
 resting voice; a privacy mute does not keep it awake). Another skill's rest
@@ -210,7 +210,7 @@ keeps the generic gate ([expression.md](expression.md#leased-skill-rest-requests
 the next with the head down (#940, the first builder's P2 on #2710). A
 newer episode, or a new skills session's first rest, of the skill that
 claims the night takes the active rest over as it is: no release, no
-`Releasing`, no settle again. Its lease lapsed (lamp-skills restarting, as
+`Releasing`, no settle again. Its lease lapsed (pai-skills restarting, as
 an update round does), the sleep is held down for 10 s
 (`rest::SLEEP_HOLD_US`) for that taker, and a reflex still wakes it. With
 no taker by then, Expression lets the skill's rest go, and the built-in
@@ -224,7 +224,7 @@ the same way. Tests in `night_sleep.rs`:
 `a_dead_claimer_passes_the_night_to_the_fallback_with_no_lift`; with the
 handover made a release, the first two fail.
 
-**The claim.** lamp-skills says
+**The claim.** pai-skills says
 `expression/sleep_claim` (`{"skill":"night-sleep","on":true}`) at each
 reload and every 60 s while the folder loads. Turned off by a person (the
 `off` file) or disabled, it says `on: false`: a lamp that does not sleep at
@@ -232,9 +232,9 @@ night is that person's choice, so Expression does not sleep by itself
 either. Expression reads it once a second: a
 claim from `skills` said under 180 s ago gives the night to the skill.
 None, or one older, is the fallback: Expression sleeps by its own schedule
-as before, so a crashed lamp-skills or an old skills folder never leaves a
+as before, so a crashed pai-skills or an old skills folder never leaves a
 lamp that does not sleep. Nor does a skill that cannot rest (the first
-builder's P2 on #2744): lamp-skills says the claim only while its rest
+builder's P2 on #2744): pai-skills says the claim only while its rest
 client has a fresh receipt from Expression and night sleep's last rest ask
 was not refused for a reason that repeats (`routine::REPEATS`: Expression's
 `rest observation is future, stale or expired`, no trusted local clock, no
@@ -242,13 +242,13 @@ fresh Expression, no answer in time, a spent bound). A refusal that passes
 with the moment (the voice in a turn, a hand, a lean) or an admitted rest
 clears it. Otherwise it says nothing, the last claim goes stale within
 180 s, and Expression's own sleep takes the night; a person's `on: false`
-is still said. lamp-skills' journal says each change once (`night sleep
+is still said. pai-skills' journal says each change once (`night sleep
 cannot rest (...)`, `night sleep can rest again`); the test is
 `a_rest_always_refused_gives_the_night_to_the_fallback`, which fails with
 the claim read from the file alone. The journal says each change once:
-`lamp-expression: no skill claims the night's sleep: Expression sleeps by
+`pai-expression: no skill claims the night's sleep: Expression sleeps by
 its own schedule, the fallback kept for one release (#940)`, and
-`lamp-expression: night-sleep claims the night's sleep (on): ...`. A
+`pai-expression: night-sleep claims the night's sleep (on): ...`. A
 claim that comes back while the fallback sleeps leaves that sleep be; the
 first face of the morning or a reflex wakes it. The fallback is marked
 `FALLBACK (#940` in `engine.rs` and `runtime.rs`, and goes in the release
@@ -266,7 +266,7 @@ tick. Nothing a person sees or hears changes: the same bow, breath and
 settle, no light and no sound. Known differences, none in the fixture: a
 face below Expression's 0.6 confidence counts as someone for the skill; a
 rest refused by Expression (the body held) is tried again a minute later;
-and a lamp-skills restarted mid-night counts its 15 minutes from its start.
+and a pai-skills restarted mid-night counts its 15 minutes from its start.
 A lamp nobody saw for a whole day keeps its head down through 22:59 and
 23:00, as the built-in sleep does: the rest's longest window (23:00 to
 22:59) carries a rest still held in its last minute into the next night,
@@ -326,15 +326,15 @@ change (#820); `--utc-offset-minutes` is the same all year, as before. The two
 together are refused; an unknown zone ends the start (never a silent UTC).
 `--zone system` follows `/etc/localtime`: when setup points it at the home's
 zone while Expression runs, the next minute's reading takes the new zone, with
-no restart. A change that cannot be read keeps the last zone (`lamp-local-time`,
+no restart. A change that cannot be read keeps the last zone (`pai-local-time`,
 shared with Memory and the policy).
-`lamp-expression import --zone NAME` or `--utc-offset-minutes N` adds the same
+`pai-expression import --zone NAME` or `--utc-offset-minutes N` adds the same
 time of day to an imported recording, from the recording's own wall clock, so
 that a replay can see night.
 
 ### The head (#711)
 
-Off unless `lamp-expression serve --head-touch`, and Controls runs with
+Off unless `pai-expression serve --head-touch`, and Controls runs with
 `--touch`. The owner's design is in [creature.md](creature.md#touch):
 - **A hand kept on the head a second** (Controls' head Stroke) is leaned
   into: the head lifts a hair and tilts toward it (`LEAN`: pitch -0.015,
@@ -347,7 +347,7 @@ Off unless `lamp-expression serve --head-touch`, and Controls runs with
   as the night's own sleep does: the same bow and breath. Never while
   onboarding is under way (#3747): the voice declines that hold, and its
   word that it is awake keeps Expression from folding.
-  The voice says so first, with `LAMP_SLEEP_LINE=on` (on in the product,
+  The voice says so first, with `PAI_SLEEP_LINE=on` (on in the product,
   #6028): "Going to sleep. Tap my head to wake me." at the hold's 2 s, in
   the owner's language, the breath in its place in the quiet hours
   ([controls.md](controls.md)). The ring's asleep face is the voice's, in
@@ -386,7 +386,7 @@ Off unless `lamp-expression serve --head-touch`, and Controls runs with
     - **The voice's own mute:** `voice/mute` muted, not `sleep`. The
       voice's sleep is not this: a tap still wakes it.
     - **The privacy switch closed:** `voice/privacy` with `physical_muted`.
-      Only the Controls privacy route (`LAMP_PRIVACY_CONTROLS=on`, or
+      Only the Controls privacy route (`PAI_PRIVACY_CONTROLS=on`, or
       `no-slide`, whose leases say `no_slide` and are never closed) says
       `voice/privacy`, and `voice/mute` leaves the switch out. So with the
       route off, on every lamp today, a closed switch still gets a look-up
@@ -400,7 +400,7 @@ Off unless `lamp-expression serve --head-touch`, and Controls runs with
       lease that fails its check or doesn't parse all count as closed. Only
       never said counts as open.
     - **The tap that clears the voice's mute** (the restart guard's,
-      `LAMP_RESTORED_MUTE`, `controls.md`) gets its look-up, or wakes the
+      `PAI_RESTORED_MUTE`, `controls.md`) gets its look-up, or wakes the
       lamp, once the voice says it is open, within `TAP_OPENS_US` (1.5 s)
       of the tap (the seventh on #1282). The voice's once-a-second "still
       muted" in between uses nothing up.
@@ -427,7 +427,7 @@ software mute with the reason `sleep`: microphones off (First, #711).
   it opens, only its mute. While that mute says sleep, Expression stands
   its last timing in as a resting voice, so the asleep face is held through
   the sleep, not dropped as "fresh voice timing" missing 0.5 s in (#3748).
-- The body sleeps with it (#1362): lamp-body, with `LAMP_HEAD_TOUCH=on`,
+- The body sleeps with it (#1362): pai-body, with `PAI_HEAD_TOUCH=on`,
   reads the same word and folds now, over its stand time, even with
   somebody in front of it ([body.md](body.md), "Asleep"). The sleeping pose
   here is the head's only, 0.023 rad, too small to see; the fold is what a
@@ -465,7 +465,7 @@ refused. A replay longer than ten minutes is refused without `--long`; an
 import takes touch and reminders and is given the time of day; the live
 service tells the planner the time every minute.
 
-**A written hour through the built `lamp-expression replay --long`**
+**A written hour through the built `pai-expression replay --long`**
 (debug build; the voice resting, joints and the room every 100 ms, the
 eyes reporting nobody every 600 ms; inputs written, not recorded):
 
@@ -487,7 +487,7 @@ Smallest first. Nothing below moves the lamp until step 3.
    with nobody talking to it:
 
    ```sh
-   lamp-bus record /tmp/quiet-hour voice/progress voice/activity voice/sound \
+   pai-bus record /tmp/quiet-hour voice/progress voice/activity voice/sound \
      body/joint_states humans/faces/tracked room/state light/command \
      room/activity name/heard ears/sudden controls/gesture schedule/due \
      --seconds 3600 --max-mb 128
@@ -500,9 +500,9 @@ Smallest first. Nothing below moves the lamp until step 3.
    then, on a laptop or the lamp:
 
    ```sh
-   lamp-expression import --clock-id "$(cat /proc/sys/kernel/random/boot_id)" \
+   pai-expression import --clock-id "$(cat /proc/sys/kernel/random/boot_id)" \
      --long --utc-offset-minutes 420 /tmp/quiet-hour/*.jsonl > hour.jsonl
-   lamp-expression replay --long --enable --clock-id "$(cat /proc/sys/kernel/random/boot_id)" \
+   pai-expression replay --long --enable --clock-id "$(cat /proc/sys/kernel/random/boot_id)" \
      --catalogue alive-behaviours.json --input hour.jsonl > /dev/null
    ```
 
@@ -514,11 +514,11 @@ Smallest first. Nothing below moves the lamp until step 3.
    should fall asleep. (The import needs the boot of the recording: run it
    before the lamp restarts, or give that boot's id.)
 2. **Install the catalogue** (copied to
-   `/opt/lampOS/expression/catalogues/alive-lamp-4ace.json`) and add to
-   the `lamp-expression serve` command lamp-4ace runs (the unit made from
-   `deploy/units/lamp-expression.service`, with `--enable`):
-   `--catalogue /opt/lampOS/expression/catalogues/alive-lamp-4ace.json --utc-offset-minutes 420`.
-   The body keeps `LAMP_EXPRESSION_BODY=on` and `--rest-glance on` (without
+   `/opt/pai/expression/catalogues/alive-lamp-4ace.json`) and add to
+   the `pai-expression serve` command lamp-4ace runs (the unit made from
+   `deploy/units/pai-expression.service`, with `--enable`):
+   `--catalogue /opt/pai/expression/catalogues/alive-lamp-4ace.json --utc-offset-minutes 420`.
+   The body keeps `PAI_EXPRESSION_BODY=on` and `--rest-glance on` (without
    it a resting lamp takes nothing from Expression). For one idle author,
    the body's `--idle on` should go off.
 3. **Watch it at rest**, standing and folded, ten minutes each: does the
@@ -530,7 +530,7 @@ Smallest first. Nothing below moves the lamp until step 3.
 
 ## On lamp-4ace (first builder, 2026-10-14)
 
-Merged at 23:03 (pull request #729). Its CI build of `lamp-expression`
+Merged at 23:03 (pull request #729). Its CI build of `pai-expression`
 (`321e44e3…`, run 38581248942) ran on lamp-4ace from 23:02 with lamp-4ace's
 catalogue as it was, without an `alive` part: a minute, no restart,
 Expression `ok`. From 23:07 it runs `deploy/lamp-4ace/expression-alive-lamp-4ace.json`
@@ -553,7 +553,7 @@ checks of the overnight soak.
 2. **The servo heard.** A head always moving a little at rest is heard in a
    quiet room, and the name listener and the voice listen at rest. Ten
    minutes of the microphone at rest, with and without the layer, through
-   `lamp-name check`, would say whether it matters.
+   `pai-name check`, would say whether it matters.
 3. **Sleep broken by a voice.** Expression holds its own plan, but the
    body's listening pose answers any speech the voice takes as a turn: a
    lamp asleep still looks up when two people talk near it, until the

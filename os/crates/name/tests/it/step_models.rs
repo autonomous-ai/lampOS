@@ -3,7 +3,7 @@
 //! falls. The models are not in the repository, so this runs only where
 //! they are installed:
 //!
-//!     LAMP_NAME_MODELS=/opt/lampOS/name/models LAMP_NAME_SOUND=a.wav:b.raw \
+//!     PAI_NAME_MODELS=/opt/pai/name/models PAI_NAME_SOUND=a.wav:b.raw \
 //!         cargo test -p pai-name --test it step_models:: -- --ignored
 //!
 //! Each file is 16 kHz, one channel, 16 bits, raw or WAV, with the lamp's
@@ -46,10 +46,10 @@ fn highest_woken(models: &Path, step_ms: usize, wake: Option<f32>, samples: &[i1
 }
 
 #[test]
-#[ignore = "needs the installed models: LAMP_NAME_MODELS and LAMP_NAME_SOUND"]
+#[ignore = "needs the installed models: PAI_NAME_MODELS and PAI_NAME_SOUND"]
 fn a_word_heard_at_its_best_place_is_heard_at_10_ms_wherever_it_falls() {
-    let models = std::env::var("LAMP_NAME_MODELS").expect("LAMP_NAME_MODELS");
-    let sound = std::env::var("LAMP_NAME_SOUND").expect("LAMP_NAME_SOUND");
+    let models = std::env::var("PAI_NAME_MODELS").expect("PAI_NAME_MODELS");
+    let sound = std::env::var("PAI_NAME_SOUND").expect("PAI_NAME_SOUND");
     let models = Path::new(&models);
     for file in sound.split(':') {
         let samples = samples_of(file);
@@ -82,10 +82,10 @@ fn a_word_heard_at_its_best_place_is_heard_at_10_ms_wherever_it_falls() {
 /// fall on it, and take far less time over the sound before it. Each file
 /// is timed whole: always awake, woken, and the 80 ms grid alone.
 #[test]
-#[ignore = "needs the installed models: LAMP_NAME_MODELS and LAMP_NAME_SOUND"]
+#[ignore = "needs the installed models: PAI_NAME_MODELS and PAI_NAME_SOUND"]
 fn woken_grids_hear_what_the_grids_always_awake_hear() {
-    let models = std::env::var("LAMP_NAME_MODELS").expect("LAMP_NAME_MODELS");
-    let sound = std::env::var("LAMP_NAME_SOUND").expect("LAMP_NAME_SOUND");
+    let models = std::env::var("PAI_NAME_MODELS").expect("PAI_NAME_MODELS");
+    let sound = std::env::var("PAI_NAME_SOUND").expect("PAI_NAME_SOUND");
     let models = Path::new(&models);
     let timed = |step_ms, wake, samples: &[i16]| {
         let started = std::time::Instant::now();

@@ -1,9 +1,9 @@
 //! The board's heat (#7879, `board/heat`, `pai_msgs::BoardHeat`, said by
-//! lamp-health) and the pace it sets for the work nobody waits for here:
+//! pai-health) and the pace it sets for the work nobody waits for here:
 //! activity's bursts and posture's frames.
 //!
 //! - **Read** from the topic's kept value at most once a second, as
-//!   lamp-body reads `room/presence`: never waiting longer than a file read,
+//!   pai-body reads `room/presence`: never waiting longer than a file read,
 //!   and with no subscriber name.
 //! - **A value past its life** (`BoardHeat::LASTS`), from the future, past
 //!   its own life on the bus or not valid is ok: full speed.
@@ -87,7 +87,7 @@ impl Pace {
     }
 
     /// The journal's line for a change to this pace at `level`, without
-    /// the `lamp-seen: ` prefix.
+    /// the `pai-seen: ` prefix.
     pub fn line(self, level: HeatLevel) -> String {
         let bursts = format!("bursts every {} s", self.burst_every_us / 1_000_000);
         if self.posture_every_us == Self::FULL.posture_every_us {

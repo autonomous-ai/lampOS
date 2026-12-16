@@ -146,18 +146,18 @@ impl Reporter {
             return ActionCaller::Unknown;
         };
         match caller.unit.as_deref() {
-            Some("lamp-voice.service") => ActionCaller::Voice,
-            Some("lamp-skills.service") => ActionCaller::Skills,
-            Some("lamp-control.service") => ActionCaller::Control,
-            Some("lamp-tasks.service") => ActionCaller::Tasks,
-            Some("lamp-expression.service") => ActionCaller::Expression,
-            Some("lamp-eyes.service") => ActionCaller::Eyes,
-            Some("lamp-cloud.service") => ActionCaller::Cloud,
-            Some("lamp-actions.service") => ActionCaller::Actions,
-            Some("lamp-addons.service") => ActionCaller::Addons,
-            Some("lamp-policy.service") => ActionCaller::Policy,
-            Some("lamp-setup.service") => ActionCaller::Setup,
-            Some("lamp-body.service") => ActionCaller::Body,
+            Some("pai-voice.service") => ActionCaller::Voice,
+            Some("pai-skills.service") => ActionCaller::Skills,
+            Some("pai-control.service") => ActionCaller::Control,
+            Some("pai-tasks.service") => ActionCaller::Tasks,
+            Some("pai-expression.service") => ActionCaller::Expression,
+            Some("pai-eyes.service") => ActionCaller::Eyes,
+            Some("pai-cloud.service") => ActionCaller::Cloud,
+            Some("pai-actions.service") => ActionCaller::Actions,
+            Some("pai-addons.service") => ActionCaller::Addons,
+            Some("pai-policy.service") => ActionCaller::Policy,
+            Some("pai-setup.service") => ActionCaller::Setup,
+            Some("pai-body.service") => ActionCaller::Body,
             None if caller.uid == 0 => ActionCaller::RootHelper,
             _ => ActionCaller::Unknown,
         }
@@ -338,7 +338,7 @@ mod tests {
         let mut caller = crate::caller::Caller {
             pid: 1,
             uid: 1000,
-            unit: Some("lamp-voice.service".into()),
+            unit: Some("pai-voice.service".into()),
         };
         assert_eq!(Reporter::caller(Some(&caller)), ActionCaller::Voice);
         caller.unit = Some("a-private-name.service".into());

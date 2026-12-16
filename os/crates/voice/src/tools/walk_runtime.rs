@@ -1014,7 +1014,7 @@ pub(crate) fn long_heard(
         Flight::Start => {}
     }
     let in_thread = flight.clone();
-    let spawned=std::thread::Builder::new().name("lamp-walk-long-made".into()).spawn(move || {
+    let spawned=std::thread::Builder::new().name("pai-walk-long-made".into()).spawn(move || {
         let _flight=FlightGuard(in_thread);
         // Ack is owed on every return, even an unknown/refused activation.
         let _finished=Finished(Some(finished));

@@ -2,7 +2,7 @@
 
 **How they were made.** Not on a lamp: no lamp says `controls/pet` yet
 (#3997). Each case's `.jsonl` files were
-written by Head pat's script, in the format `lamp-bus record` writes:
+written by Head pat's script, in the format `pai-bus record` writes:
 `controls/pet` as Controls says a pet (told apart, then every 100 ms, each
 good for 500 ms, then `ended`; 2 s long unless said); `voice/state` once a
 second; `expression/state` every 400 ms, each good for 500 ms, with
@@ -13,12 +13,12 @@ apart) to its end. Each `expect.toml` sets the local time of the case's first
 message (`clock`). Re-recording a case on lamp-06c1, at its lamp check,
 replaces the written one.
 
-**Run** with `lamp-skills test skills/head-pat-wiggle` (or `cargo
+**Run** with `pai-skills test skills/head-pat-wiggle` (or `cargo
 test -p pai-skills`, which runs every skill's cases). The move itself is
 held to the body's check and to half its caps by
 `head_pat_wiggle_is_small_quick_and_the_bases_alone`.
 
-| Case | What it holds | Result (lamp-skills, #3997) |
+| Case | What it holds | Result (pai-skills, #3997) |
 |---|---|---|
 | `a-pet-end-gives-a-wiggle` | Awake; a pet from 20 s to 22 s | Pass: one wiggle at 24 s, 2 s after the lift, none during the pet |
 | `every-pet-gets-a-wiggle` | A pet every 6 s from 20 s to 92 s, the pads free 2.8 s between | Pass: 13 wiggles, 2 s after each end, 24 s to 96 s |

@@ -19,7 +19,7 @@
 //! - the **reader** is the line's person as memory's reads take it
 //!   ([`ScopeLease::scope`]): a one-face line reads the room's, so it hears
 //!   none of that person's, and a held scope reads nothing of theirs;
-//! - with `LAMP_ONE_FACE_REMINDERS` ([`ONE_FACE_ENVIRONMENT`], lamp-29e7 on
+//! - with `PAI_ONE_FACE_REMINDERS` ([`ONE_FACE_ENVIRONMENT`], lamp-29e7 on
 //!   3 Nov: the person's face alone in 17 of 17 looks, read speaking in 0,
 //!   and "What reminders do I have?" left out their own), a one-face line's
 //!   `list_reminders`, `cancel_reminder` and `snooze_reminder` are asked as
@@ -52,11 +52,11 @@ const READS: [&str; 4] = [
 ];
 
 /// `on` exactly; off unless set. The second route's worker reads it.
-pub const ONE_FACE_ENVIRONMENT: &str = "LAMP_ONE_FACE_REMINDERS";
+pub const ONE_FACE_ENVIRONMENT: &str = "PAI_ONE_FACE_REMINDERS";
 
 /// Whether [`ONE_FACE_ENVIRONMENT`] is on.
 pub(crate) fn one_face_on() -> bool {
-    std::env::var(ONE_FACE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ONE_FACE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// What a reminders forget is told when the reminders could not go.
@@ -75,7 +75,7 @@ fn reader(lease: Option<&ScopeLease>) -> Option<String> {
 /// ([`ScopeLease::narrow_to_room`] ends the keep). `None` for every other
 /// line: two faces, an unknown face or another voice never take the keep,
 /// nor a carried line unless it is read as its person's
-/// (`LAMP_CONVERSATION_CARRIED_MEMORY`, `ScopeLease::read_carried`).
+/// (`PAI_CONVERSATION_CARRIED_MEMORY`, `ScopeLease::read_carried`).
 fn one_face_reader(lease: Option<&ScopeLease>, name: &str) -> Option<String> {
     let lease = lease.filter(|_| READS.contains(&name))?;
     lease.scope().filter(|scope| !scope.held())?;
@@ -98,14 +98,14 @@ fn setter(lease: Option<&ScopeLease>) -> Option<String> {
 }
 
 /// The caller a committed reminder's linked record is kept by
-/// (`LAMP_SERVICE_RECORDS_REMINDERS`, `reminder_rows::after_call`), beside
+/// (`PAI_SERVICE_RECORDS_REMINDERS`, `reminder_rows::after_call`), beside
 /// the `caller` the Schedule was told. Outside the private room it is that
 /// caller. In the private room the Schedule is told `{"everyone":true}`, with
 /// no setter, so the record names its creator here: the person a keep in
 /// the line would be written for ([`setter`]: the line's own person, the
 /// known face the eyes named, or the one-face keep), else the lamp's owner.
 /// Never dropped while the lamp knows its owner (#7960's ROW on lamp-06c1:
-/// every reminder set by voice under `LAMP_PRIVATE_ROOM`, on in the product,
+/// every reminder set by voice under `PAI_PRIVATE_ROOM`, on in the product,
 /// kept no row). The Schedule's own item stays everyone's.
 pub fn record_caller(lease: Option<&ScopeLease>, name: &str, caller: &Value) -> Value {
     if !crate::person::private_room() {
@@ -193,13 +193,13 @@ fn forget_reminders_within(
         Some(0) => {}
         Some(cancelled) => {
             eprintln!(
-                "lamp-voice: a person's forget of everything cancelled the {cancelled} reminders they set"
+                "pai-voice: a person's forget of everything cancelled the {cancelled} reminders they set"
             );
             told.0["reminders"] = json!({"cancelled": cancelled});
         }
         None => {
             eprintln!(
-                "lamp-voice: a person's forget of everything could not cancel the reminders they set"
+                "pai-voice: a person's forget of everything could not cancel the reminders they set"
             );
             told.0["reminders"] = json!(REMINDERS_KEPT);
         }
@@ -386,7 +386,7 @@ mod tests {
     }
 
     /// lamp-29e7 (3 Nov): Ann's face the one face in view, never read
-    /// speaking, no other voice. With `LAMP_ONE_FACE_REMINDERS`, "What
+    /// speaking, no other voice. With `PAI_ONE_FACE_REMINDERS`, "What
     /// reminders do I have?" hears Ann's own and the room's, never Bo's,
     /// and so do the cancel and snooze lookups; a set call, the owner flag
     /// and every line not taken by one face are as without it.
@@ -446,7 +446,7 @@ mod tests {
         revoked.revoke();
         let told = caller_among(Some(&lease), "list_reminders", &owners, true);
         assert_eq!(told["asker"]["person"], Value::Null, "revoked");
-        // Kept for the owner away (`LAMP_OWNER_AWAY_KEEP`, #9374): its keep
+        // Kept for the owner away (`PAI_OWNER_AWAY_KEEP`, #9374): its keep
         // only, never its reminders' reads, nor whom a reminder is set by.
         let away = scope(ScopeSnapshot::room(), 38);
         assert!(away.lease().keep_for_owner_away(&id("Ann")));

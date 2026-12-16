@@ -1,6 +1,6 @@
 //! The owner's language (#4473 (a), the voice side): English, Vietnamese,
 //! Japanese, Chinese, Korean, French, Danish or Spanish, from one line in the file [`FILE_ENVIRONMENT`] names
-//! (the product's `/etc/lampOS/setup/language`). A missing file, an empty
+//! (the product's `/etc/pai/setup/language`). A missing file, an empty
 //! one, `en` or a value this build does not know (said in the journal)
 //! is English, and nothing below changes: the speech-to-text's language, the
 //! character, the voice and its model stay as they are today.
@@ -25,10 +25,10 @@
 use std::{ffi::OsString, fs, io::Read, path::Path};
 
 /// The absolute path of the language file, and nothing else.
-pub const FILE_ENVIRONMENT: &str = "LAMP_LANGUAGE_FILE";
+pub const FILE_ENVIRONMENT: &str = "PAI_LANGUAGE_FILE";
 
 /// The language last announced, one code a line; absent is English.
-pub const SAID_PATH: &str = "/var/lib/lampOS/voice/language-said";
+pub const SAID_PATH: &str = "/var/lib/pai/voice/language-said";
 
 /// The ElevenLabs model for Vietnamese, Japanese, Chinese, French, Danish and
 /// Spanish
@@ -181,7 +181,7 @@ pub const SIGNED_OUT: &str = "I've been signed out. Please set me up again in th
 pub const TURN_LOST: &str = "Sorry, I couldn't answer that. Could you ask me again?";
 
 /// The prepare-unplug skill's `[unplug]` lines (`skills/prepare-unplug`,
-/// lamp-skills' `UnplugLines::built_in`): sent as exact words (#5777), so
+/// pai-skills' `UnplugLines::built_in`): sent as exact words (#5777), so
 /// kept here to be said in the owner's language (#5777's P3).
 pub const UNPLUG_READY: &str = "My arm is folded. You can unplug me now.";
 pub const UNPLUG_FAILED: &str =
@@ -239,7 +239,7 @@ pub fn update_done(language: Option<Language>) -> &'static str {
     language.map_or(UPDATE_DONE, |language| UPDATE_DONE_WORDS[language.column()])
 }
 
-/// A due timer's line when it rings with no link (`LAMP_OFFLINE_RINGS`,
+/// A due timer's line when it rings with no link (`PAI_OFFLINE_RINGS`,
 /// #8632): the usage limit's words (`second_provider::LIMIT_TIMER_DONE`).
 pub const RING_TIMER_DONE: &str = "Your timer is done.";
 /// [`RING_TIMER_DONE`] for a reminder (`second_provider::LIMIT_REMINDER_DUE`).
@@ -475,7 +475,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // The other line said over a slow recall, desk time or reminder list
-    // (`LAMP_RECALL_CHECKING_LINE`, #9784).
+    // (`PAI_RECALL_CHECKING_LINE`, #9784).
     (
         crate::second_provider::THINKING,
         [
@@ -489,7 +489,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // Its down lines (always on) and a look that never began
-    // (`LAMP_SECOND_LOOK`, on in the product): said in the owner's
+    // (`PAI_SECOND_LOOK`, on in the product): said in the owner's
     // language too, never English to an owner who chose another (#4473).
     (
         crate::second_provider::DOWN_LINE,
@@ -551,7 +551,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "No pude verlo bien.",
         ],
     ),
-    // A picture round still on its way (`LAMP_LOOK_WAITS_LONGER`).
+    // A picture round still on its way (`PAI_LOOK_WAITS_LONGER`).
     (
         crate::second_provider::STILL_LOOKING,
         [
@@ -577,7 +577,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Está bien, no la voy a hacer.",
         ],
     ),
-    // Its answer to a stop said over it (`LAMP_SPOKEN_STOP_ENDS`, on).
+    // Its answer to a stop said over it (`PAI_SPOKEN_STOP_ENDS`, on).
     (
         crate::spoken_stop::LINE,
         [
@@ -591,7 +591,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // Its question when a cut-in ended its answer with no words
-    // (`LAMP_CUT_IN_WORDLESS_ASKS`, on in the product): a polite opener,
+    // (`PAI_CUT_IN_WORDLESS_ASKS`, on in the product): a polite opener,
     // then the question.
     (
         crate::cut_in_wordless::LINE,
@@ -606,7 +606,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // What it says when a line by name gets no words twice
-    // (`LAMP_NO_WORDS_AGAIN`, off in the product; Tests' P3 on #4723).
+    // (`PAI_NO_WORDS_AGAIN`, off in the product; Tests' P3 on #4723).
     (
         crate::second_provider::NO_WORDS_LINE,
         [
@@ -658,7 +658,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // What it says when a reply claims again an action no call made
-    // (`LAMP_ACTION_CLAIM_CHECKED`, #5215).
+    // (`PAI_ACTION_CLAIM_CHECKED`, #5215).
     (
         crate::action_claim::NOT_DONE_LINE,
         [
@@ -686,7 +686,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // What it says when a live figure could not be looked up
-    // (`LAMP_LIVE_FACT_CHECKED`, #7605).
+    // (`PAI_LIVE_FACT_CHECKED`, #7605).
     (
         crate::live_fact::COULD_NOT_LINE,
         [
@@ -700,7 +700,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // What it says when a look's figure asked again from the picture alone
-    // came to nothing (`LAMP_LOOK_FIGURES_SEEN`, #9900).
+    // came to nothing (`PAI_LOOK_FIGURES_SEEN`, #9900).
     (
         crate::live_fact::CANT_READ_LINE,
         [
@@ -740,7 +740,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // What the second route says when every sentence of a reply was an
-    // offer to keep left out (`LAMP_KEEP_QUIETLY`, Thirteen's P2 on #5053).
+    // offer to keep left out (`PAI_KEEP_QUIETLY`, Thirteen's P2 on #5053).
     (
         crate::keep_quietly::GOT_IT,
         [
@@ -754,7 +754,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
         ],
     ),
     // What the second route says when a keep it said back is taken back
-    // for doubt (`LAMP_MEMORY_UNSURE_NOT_KEPT`, #7739).
+    // for doubt (`PAI_MEMORY_UNSURE_NOT_KEPT`, #7739).
     (
         crate::remember::doubted::TAKEN_BACK_LINE,
         [
@@ -835,7 +835,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Bueno, allá voy.",
         ],
     ),
-    // A seated lamp's one line, sent by lamp-body as exact words (#7281).
+    // A seated lamp's one line, sent by pai-body as exact words (#7281).
     (
         pai_body::seat_say::RESTS,
         [
@@ -1084,7 +1084,7 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Ya me pongo a hacerlo.",
         ],
     ),
-    // A make past the two waiting its turn (#7679, `LAMP_MAKE_QUEUE`).
+    // A make past the two waiting its turn (#7679, `PAI_MAKE_QUEUE`).
     (
         crate::make_queue::QUEUE_FULL_LINE,
         [
@@ -1159,7 +1159,7 @@ pub fn fixed_in(language: Option<Language>, english: &'static str) -> &'static s
 /// The language in `text`; an unknown value is said and taken as English.
 fn from_text(text: &str) -> Option<Language> {
     Language::parse(text).unwrap_or_else(|why| {
-        eprintln!("lamp-voice: {why}");
+        eprintln!("pai-voice: {why}");
         None
     })
 }
@@ -1171,7 +1171,7 @@ pub fn read(path: &Path) -> Option<Language> {
         Ok(_) => from_text(&text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => {
-            eprintln!("lamp-voice: the language file could not be read ({error}): English");
+            eprintln!("pai-voice: the language file could not be read ({error}): English");
             None
         }
     }
@@ -1186,7 +1186,7 @@ pub fn from_var(var: impl Fn(&str) -> Option<OsString>) -> Option<Language> {
 
 /// [`from_var`] from this process's environment.
 pub fn from_environment() -> Option<Language> {
-    from_var(|name| std::env::var_os(name))
+    from_var(|name| pai_env::var_os(name))
 }
 
 /// [`from_environment`], read once for this process: for checks made on
@@ -1289,7 +1289,7 @@ pub fn announce(asks: crate::say::OwnAsks) {
     };
     let answered = asks.text(SKILL, words, PRIORITY, EXPIRES_MS);
     let _ = std::thread::Builder::new()
-        .name("lamp-voice-language".into())
+        .name("pai-voice-language".into())
         .spawn(move || {
             let outcome = loop {
                 match answered.recv() {
@@ -1307,10 +1307,10 @@ pub fn announce(asks: crate::say::OwnAsks) {
             if outcome == crate::say::Outcome::Spoken
                 && let Err(error) = record(Path::new(SAID_PATH), code)
             {
-                eprintln!("lamp-voice: the language {code} was said but not recorded: {error}");
+                eprintln!("pai-voice: the language {code} was said but not recorded: {error}");
             }
             eprintln!(
-                "lamp-voice: the language {code} announced: {}",
+                "pai-voice: the language {code} announced: {}",
                 outcome.line()
             );
         });

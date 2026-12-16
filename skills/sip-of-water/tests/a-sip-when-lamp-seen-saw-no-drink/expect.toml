@@ -1,4 +1,4 @@
-# As a-sip-after-30-minutes, with lamp-seen's humans/doing every 30 s (#6543):
+# As a-sip-after-30-minutes, with pai-seen's humans/doing every 30 s (#6543):
 # no drink seen, so drank_s_ago is the sitting's length and at 30 minutes it
 # turns to them and its light breathes once, as on the clock alone.
 clock = "10:00"

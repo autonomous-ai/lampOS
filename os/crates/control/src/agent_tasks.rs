@@ -1,8 +1,8 @@
 //! `agent.task`: a paired computer the owner granted `agent` gives the
 //! lamp's own agent a task (docs/control.md, "A task for the lamp's agent").
 //!
-//! lamp-control asks lamp-tasks over its sockets in `dir` (the product's
-//! `/run/lampos-tasks`): `status` and `targets` on the public `request.sock`,
+//! pai-control asks pai-tasks over its sockets in `dir` (the product's
+//! `/run/pai-tasks`): `status` and `targets` on the public `request.sock`,
 //! The product refuses computer requests on the app socket. A simulator
 //! can supply its own task stand-in. The task steps and end
 //! (`tasks/status`'s settled) come back as `task.progress` and `task.done`
@@ -16,20 +16,20 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// Each round trip to lamp-tasks: its own client's deadline is 1.5 s.
+/// Each round trip to pai-tasks: its own client's deadline is 1.5 s.
 const WAIT: Duration = Duration::from_secs(2);
 /// The most an answer may be.
 const ANSWER_MOST: u64 = 64 * 1024;
 /// The most bytes of a `task.done`'s `result`, the agent's last words
 /// (`pai_msgs::TASK_STEP_MOST_ANSWER_BYTES`, as a reply step's text).
 const RESULT_MOST: usize = pai_msgs::TASK_STEP_MOST_ANSWER_BYTES;
-/// The lamp's own target in lamp-tasks (`pai_tasks::runtime::LAMP_TARGET`).
-const LAMP_TARGET: &str = "lamp";
-/// lamp-tasks' sockets' folder in the product (`--tasks-dir`).
-pub const TASKS_DIR: &str = "/run/lampos-tasks";
+/// The lamp's own target in pai-tasks (`pai_tasks::runtime::PAI_TARGET`).
+const PAI_TARGET: &str = "lamp";
+/// pai-tasks' sockets' folder in the product (`--tasks-dir`).
+pub const TASKS_DIR: &str = "/run/pai-tasks";
 /// The engines a computer's task goes to: the lamp's own agent, whichever is
 /// its default (`targets`' `lamp`), told as it is. Both run through
-/// lamp-tasks' same route and direct session; only OpenClaw's steps are read
+/// pai-tasks' same route and direct session; only OpenClaw's steps are read
 /// yet, so a Hermes task has no `task.progress`.
 pub const ENGINES: [&str; 2] = ["openclaw", "hermes"];
 /// The most tasks whose owner is remembered: the oldest go first.
@@ -42,7 +42,7 @@ pub const NOT_AN_AGENT: &str =
 pub const TAKEN_BACK: &str =
     "This computer's agent grant was taken back before the task started, so it didn't start.";
 
-/// What lamp-control knows of the tasks it started: lamp-tasks' folder, and
+/// What pai-control knows of the tasks it started: pai-tasks' folder, and
 /// which computer started each task.
 #[derive(Clone)]
 pub struct AgentTasks {
@@ -62,7 +62,7 @@ pub struct Ticket {
     cut: u64,
 }
 
-/// A task as lamp-tasks names it: its store's id and its number there. A
+/// A task as pai-tasks names it: its store's id and its number there. A
 /// store made again (its file lost or reset) counts from 1 again, so the
 /// number alone could name another computer's task (Seventh's P3 on #9130).
 type Key = (String, u64);
@@ -75,7 +75,7 @@ struct Owners {
     /// Each task's last `reply` step's result: its agent's last words, said
     /// with its `task.done`.
     last_reply: HashMap<Key, String>,
-    /// lamp-tasks' store now, from the newest `status` or `tasks/status`:
+    /// pai-tasks' store now, from the newest `status` or `tasks/status`:
     /// another store's tasks are forgotten.
     store: Option<String>,
 }
@@ -141,9 +141,9 @@ impl AgentTasks {
         let prepared = ask(
             &app,
             &json!({"op": "prepare", "guard": guard(&status, format!("control-{nonce}-prepare")),
-                    "text": text, "target": LAMP_TARGET}),
+                    "text": text, "target": PAI_TARGET}),
         )
-        // No answer on the app's socket: lamp-tasks closed it, its computer
+        // No answer on the app's socket: pai-tasks closed it, its computer
         // route being off (or no app socket at all).
         .map_err(|_| Error::new(ErrorCode::Off, OFF))?;
         let prepared = refused_or(prepared)?;
@@ -161,14 +161,14 @@ impl AgentTasks {
         // checked and sent under `cuts`, so a revoke or a grant taken away
         // is either before it (nothing sent) or after it is sent.
         // Connected first, with its own deadline and outside `cuts`: a
-        // lamp-tasks slow to accept never holds a revoke (the Reviewer's P2
+        // pai-tasks slow to accept never holds a revoke (the Reviewer's P2
         // on #9130). Under `cuts`, only the check and one line written.
         let stream = connect(&app).map_err(|_| Error::new(ErrorCode::Off, OFF))?;
         let sent = {
             let cuts = self.cuts.lock().expect("cuts");
             if cuts.get(client).copied().unwrap_or(0) != ticket.cut {
                 eprintln!(
-                    "lamp-control: agent.task: task {task} prepared for {client} not confirmed: its agent grant was taken back"
+                    "pai-control: agent.task: task {task} prepared for {client} not confirmed: its agent grant was taken back"
                 );
                 return Err(Error::new(ErrorCode::NoGrant, TAKEN_BACK));
             }
@@ -181,15 +181,15 @@ impl AgentTasks {
         let store = status["store_id"].as_str().unwrap_or_default();
         self.owned(store, task, client);
         eprintln!(
-            "lamp-control: agent.task: task {task} started on the lamp's {engine} for {client} (its agent grant, no spoken yes)"
+            "pai-control: agent.task: task {task} started on the lamp's {engine} for {client} (its agent grant, no spoken yes)"
         );
         Ok(json!({"task": task, "engine": engine}))
     }
 
-    /// The agent's last words on `task`, which ended: lamp-tasks' newest
+    /// The agent's last words on `task`, which ended: pai-tasks' newest
     /// observation of it, `get_observation`'s `data.answer` (its route reads
     /// only a task this door confirmed), cut to [`RESULT_MOST`] bytes on a
-    /// whole character. None with no answer, or when lamp-tasks can't be
+    /// whole character. None with no answer, or when pai-tasks can't be
     /// asked. Untrusted text, the agent's own.
     fn final_answer(&self, store: &str, task: u64) -> Option<String> {
         let app = self.dir.join("app.sock");
@@ -238,7 +238,7 @@ impl AgentTasks {
         let mut owners = self.owners.lock().expect("owners");
         let mut out = Vec::new();
         match topic {
-            // A step names its store (lamp-tasks' `store_id`); one that
+            // A step names its store (pai-tasks' `store_id`); one that
             // does not is no task's here: another topic's newest store is
             // not this step's (the Reviewer's P2 on #9130).
             "tasks/step" => {
@@ -268,7 +268,7 @@ impl AgentTasks {
                 };
                 owners.store_is(store);
                 // The tasks of ours that ended now: the agent's last words
-                // are asked of lamp-tasks without the lock held (two round
+                // are asked of pai-tasks without the lock held (two round
                 // trips), only for one that finished.
                 let mut ended = Vec::new();
                 for settled in payload["settled"].as_array().into_iter().flatten() {
@@ -297,7 +297,7 @@ impl AgentTasks {
                     };
                     if owners.done.insert(key.clone()) {
                         let mut event = done(task, settled, at);
-                        // lamp-tasks' answer is the agent's last words; the
+                        // pai-tasks' answer is the agent's last words; the
                         // reply step seen on the bus (with no words since
                         // #9211, so none on a real brain) only if it gave none.
                         // Only a task that finished has a result.
@@ -317,7 +317,7 @@ impl AgentTasks {
 }
 
 /// `task.progress` from a `tasks/step` payload: the agent's words in
-/// `args` and `result`, as lamp-tasks cut them, each only when the step
+/// `args` and `result`, as pai-tasks cut them, each only when the step
 /// carries some. A step with no words (#9231 puts every step on the bus
 /// without them, `TaskStep::without_words`) is its number, kind, tool and
 /// `ok` alone.
@@ -335,7 +335,7 @@ fn progress(step: &Value, at: &str) -> Value {
     out
 }
 
-/// `task.done` from a settled task: lamp-tasks' `idle` is `finished`.
+/// `task.done` from a settled task: pai-tasks' `idle` is `finished`.
 fn done(task: u64, settled: &Value, at: &str) -> Value {
     let state = match settled["state"].as_str() {
         Some("idle") => "finished",
@@ -350,7 +350,7 @@ fn lamp_engine(targets: &Value) -> Option<String> {
     targets["targets"]
         .as_array()?
         .iter()
-        .find(|target| target["alias"] == LAMP_TARGET)
+        .find(|target| target["alias"] == PAI_TARGET)
         .and_then(|target| target["engine"].as_str())
         .map(str::to_owned)
 }
@@ -361,7 +361,7 @@ fn guard(status: &Value, request_id: String) -> Value {
     json!({"store_id": status["store_id"], "revision": status["revision"], "request_id": request_id})
 }
 
-/// lamp-tasks' answer, or its refusal in its own words.
+/// pai-tasks' answer, or its refusal in its own words.
 fn refused_or(answer: Value) -> Result<Value, Error> {
     if answer["ok"] == true {
         Ok(answer)
@@ -383,32 +383,32 @@ fn nonce() -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// One request line to lamp-tasks at `socket` and its one answer line.
+/// One request line to pai-tasks at `socket` and its one answer line.
 fn ask(socket: &Path, line: &Value) -> std::io::Result<Value> {
     send(socket, line).and_then(answer)
 }
 
-/// One request line written to lamp-tasks at `socket`: its stream, for
+/// One request line written to pai-tasks at `socket`: its stream, for
 /// [`answer`].
 fn send(socket: &Path, line: &Value) -> std::io::Result<UnixStream> {
     write_line(connect(socket)?, line)
 }
 
-/// A connection to lamp-tasks at `socket`, given up after [`WAIT`]: a Unix
+/// A connection to pai-tasks at `socket`, given up after [`WAIT`]: a Unix
 /// socket's connect blocks while its listener's backlog is full, and std's
 /// has no deadline of its own, so it runs on a short-lived thread.
 fn connect(socket: &Path) -> std::io::Result<UnixStream> {
     let (tx, rx) = std::sync::mpsc::channel();
     let socket = socket.to_owned();
     std::thread::Builder::new()
-        .name("lamp-tasks connect".into())
+        .name("pai-tasks connect".into())
         .spawn(move || {
             let _ = tx.send(UnixStream::connect(&socket));
         })?;
     let stream = rx.recv_timeout(WAIT).map_err(|_| {
         std::io::Error::new(
             std::io::ErrorKind::TimedOut,
-            "lamp-tasks did not accept in time",
+            "pai-tasks did not accept in time",
         )
     })??;
     stream.set_read_timeout(Some(WAIT))?;
@@ -487,7 +487,7 @@ mod tests {
             json!({"store_id": store, "run": 2, "tasks": [], "unread": [],
                 "settled": [{"task": 7, "engine": "openclaw", "state": "idle", "settled": true, "at_unix_ms": 5}]})
         };
-        // lamp-tasks' store is new: its task 7 is nobody's here.
+        // pai-tasks' store is new: its task 7 is nobody's here.
         assert!(
             tasks
                 .told("tasks/status", &settled("new"), "2026-11-30T12:00:10Z")
@@ -579,8 +579,8 @@ mod tests {
     }
 
     /// The Reviewer's P2 on #9130: a task asked, then the computer's agent
-    /// taken back while lamp-tasks is still preparing it: no confirm is
-    /// sent, and the task is refused. Against a stand-in lamp-tasks whose
+    /// taken back while pai-tasks is still preparing it: no confirm is
+    /// sent, and the task is refused. Against a stand-in pai-tasks whose
     /// `prepare` waits until the test lets it answer.
     #[test]
     fn a_task_whose_grant_is_taken_back_while_it_is_prepared_never_confirms() {
@@ -661,9 +661,9 @@ mod tests {
     }
 
     /// A real brain's steps come on the bus with no words (#9211), so the
-    /// agent's last words are asked of lamp-tasks when the task ends: its
+    /// agent's last words are asked of pai-tasks when the task ends: its
     /// newest observation's answer is the `task.done`'s `result`, cut to
-    /// 4096 bytes on a whole character; with no answer (or no lamp-tasks) the
+    /// 4096 bytes on a whole character; with no answer (or no pai-tasks) the
     /// event has no `result`, as before.
     #[test]
     fn a_finished_tasks_done_carries_the_agents_last_words_from_lamp_tasks() {
@@ -692,7 +692,7 @@ mod tests {
                     (Some("get_observation"), Some(8)) => {
                         json!({"ok": true, "store_id": "s", "data": {"state": "idle", "answer": " "}})
                     }
-                    // The Reviewer's repro: lamp-tasks now holds a replaced
+                    // The Reviewer's repro: pai-tasks now holds a replaced
                     // store, where task 12 is another computer's.
                     (Some("get_task"), Some(12)) => json!({"ok": true, "store_id": "new",
                         "observations": [{"id": 1, "state": "idle"}]}),
@@ -738,7 +738,7 @@ mod tests {
                 .told("tasks/status", &settled(7, "idle"), at)
                 .is_empty()
         );
-        // A blank answer, or one lamp-tasks refuses: no `result`.
+        // A blank answer, or one pai-tasks refuses: no `result`.
         let told = tasks.told("tasks/status", &settled(8, "idle"), at);
         assert_eq!(
             told[0].1,
@@ -749,7 +749,7 @@ mod tests {
             told[0].1,
             json!({"ev": "task.done", "at": at, "task": 9, "state": "finished"})
         );
-        // A delayed completion of the old store, read after lamp-tasks holds
+        // A delayed completion of the old store, read after pai-tasks holds
         // a replaced one (on the first read, or between the two): the answer
         // is another computer's, so none.
         for task in [12, 13] {
@@ -781,7 +781,7 @@ mod tests {
     }
 
     /// The Hermes path end to end at the door: a task starts on the lamp's
-    /// own Hermes (lamp-tasks names the engine `hermes`), and when it ends
+    /// own Hermes (pai-tasks names the engine `hermes`), and when it ends
     /// the agent's last words come from its newest observation's
     /// `data.answer`, as they do for OpenClaw. A later observation with no
     /// answer hides an earlier one's (newest only).

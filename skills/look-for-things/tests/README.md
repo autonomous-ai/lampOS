@@ -1,13 +1,13 @@
 # Look for things' tests
 
 **How they were made.** Not on a lamp. `never-on-its-own`'s `.jsonl` files
-are in `lamp-bus record`'s shape, written by hand (`voice/heard`,
+are in `pai-bus record`'s shape, written by hand (`voice/heard`,
 `voice/state`); the `look-*` cases are the model's calls of the tool, as
 `[[call_tool]]` in `expect.toml`.
 
-**Run** with `lamp-skills test skills/look-for-things`.
+**Run** with `pai-skills test skills/look-for-things`.
 
-| Case | What it holds | Result (lamp-skills, first/skill-look-for-keys) |
+| Case | What it holds | Result (pai-skills, first/skill-look-for-keys) |
 |---|---|---|
 | `look-desk` | `look_for` with no place (its default, the desk) | Pass: the look, the reading pose until someone speaks, the desk lit white two minutes, the note |
 | `look-left` | `look_for(place = "left")` | Pass: the same, then the pose turned toward -0.5 |

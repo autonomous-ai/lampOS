@@ -27,6 +27,7 @@ harness = false
 
 [dependencies]
 pai-robot-file = { path = "../robot-file" }
+rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 serde.workspace = true
 serde_json.workspace = true
 pai-bus = { path = "../bus" }

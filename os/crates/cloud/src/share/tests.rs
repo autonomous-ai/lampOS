@@ -972,7 +972,7 @@ fn a_kept_trigger_skill_that_would_speak_is_refused_in_a_plain_line() {
         assert_eq!(refused, Err(SPEAKS_ON_ITS_OWN_VI.into()), "{at} vi");
     }
     assert!(sent.try_recv().is_err(), "nothing was sent");
-    // The repair text stays the agent's, from `lamp-skills pack` itself.
+    // The repair text stays the agent's, from `pai-skills pack` itself.
     let why = pai_skills::package::pack(&speaks, &scratch("told-agent").join("out")).unwrap_err();
     assert!(
         why.contains(pai_voice::made_skill::TOLD_ONLY_SHAPE),

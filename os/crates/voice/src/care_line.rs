@@ -14,7 +14,7 @@
 /// The care line's old switch, no longer read: the care is always on.
 /// Kept only while `process.rs` still names it in the second worker's
 /// passed-on list (Builder 4's file).
-pub const ENVIRONMENT: &str = "LAMP_CARE_LINE";
+pub const ENVIRONMENT: &str = "PAI_CARE_LINE";
 
 /// Always true: the care is always on, with no switch. Kept as the reader
 /// `coordinator.rs` and `second_provider/worker.rs` call (Builder 4's
@@ -76,7 +76,7 @@ impl CareLines {
         text.and_then(Self::parse).unwrap_or_else(Self::shipped)
     }
 
-    /// The line for a lamp in `region` (as `/var/lib/lampos-cloud/region`
+    /// The line for a lamp in `region` (as `/var/lib/pai-cloud/region`
     /// says it; `None` when not known) speaking `language` (`en`, `vi`,
     /// …). A known region's own line, in the language or else in English,
     /// is never replaced by the default; only a region with no entry gets
@@ -168,22 +168,22 @@ pub const MOST_SAMPLES: usize = 20 * 24_000;
 
 /// Sets the region by hand, two letters (`US`, `VN`, `CN`, …): before
 /// anything else (the lamp's set time zone may not say where it is).
-pub const REGION_ENVIRONMENT: &str = "LAMP_CARE_REGION";
+pub const REGION_ENVIRONMENT: &str = "PAI_CARE_REGION";
 
 /// A copy of the lines to read in place of the shipped ones, kept by the
 /// safety reader: a line corrected without a release. Missing or broken:
 /// the shipped lines.
-pub const FILE_ENVIRONMENT: &str = "LAMP_CARE_LINES_FILE";
+pub const FILE_ENVIRONMENT: &str = "PAI_CARE_LINES_FILE";
 
 /// Where [`FILE_ENVIRONMENT`] points when unset.
-pub const FILE: &str = "/etc/lampOS/voice/care-lines.json";
+pub const FILE: &str = "/etc/pai/voice/care-lines.json";
 
 impl CareLines {
     /// The lines the lamp says: its installed copy ([`FILE_ENVIRONMENT`])
     /// if it is a good one, else the shipped ones.
     pub fn installed() -> Self {
         let path =
-            std::env::var_os(FILE_ENVIRONMENT).unwrap_or_else(|| std::ffi::OsString::from(FILE));
+            pai_env::var_os(FILE_ENVIRONMENT).unwrap_or_else(|| std::ffi::OsString::from(FILE));
         Self::or_shipped_whole(std::fs::read_to_string(path).ok().as_deref())
     }
 
@@ -268,7 +268,7 @@ pub fn country_of_zone(zone: &str) -> Option<&'static str> {
 pub const IMAGE_ZONE: &str = "America/New_York";
 
 /// Where the lamp is, for its line: the hand-set region
-/// ([`REGION_ENVIRONMENT`]), else lamp-cloud's placement when it says
+/// ([`REGION_ENVIRONMENT`]), else pai-cloud's placement when it says
 /// `CN`, else the country of the lamp's set time zone (`zone`). The
 /// images' own zone ([`IMAGE_ZONE`]) counts only for an owner who speaks
 /// English (`language`): a lamp never set up with a zone is not told 988 in
@@ -296,7 +296,7 @@ pub fn region_from(
 /// [`region_from`] as the lamp has it now, for an owner speaking `language`.
 pub fn region_now(language: &str) -> Option<String> {
     region_from(
-        std::env::var(REGION_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(REGION_ENVIRONMENT).ok().as_deref(),
         crate::second_provider::region_from_file().as_deref(),
         crate::local_time::zone_here().as_deref(),
         language,

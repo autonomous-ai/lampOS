@@ -1,5 +1,5 @@
 //! A remark about the lamp is not a call, on the second route in a busy room
-//! (#4175), off unless `LAMP_REMARK_ABOUT_IT=on`.
+//! (#4175), off unless `PAI_REMARK_ABOUT_IT=on`.
 //!
 //! On lamp-4ace on 28 October, in build 8327's busy_day check, two
 //! colleagues talked at a desk. "That lamp is cute, where did you get it?"

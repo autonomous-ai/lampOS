@@ -1,31 +1,31 @@
-// Every topic of the reference, by name, from JavaScript against the simulated lamp, and what the
+// Every topic of the reference, by name, from JavaScript against the simulated robot, and what the
 // reference names that no client may reach: ten's sdk/python/tests/test_catalog.py, here.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 
-import * as lamp from "../src/index.js";
+import * as pai from "../src/index.js";
 import { startSim } from "./sim.js";
 import { CATALOG, TOPICS, SERVICES, headings } from "./catalog.js";
 
 let sim, conn;
 before(async () => {
   sim = await startSim();
-  conn = await lamp.connect(sim.at);
+  conn = await pai.connect(sim.at);
 });
 after(async () => {
   conn?.close();
   await sim?.stop();
 });
 
-test("the catalog is the reference but what stays on the lamp", () => {
+test("the catalog is the reference but what stays on the robot", () => {
   const named = headings("topics.md", "###");
   const keptHome = [...named].filter((name) => !(name in TOPICS));
   assert.deepEqual(Object.keys(TOPICS).filter((name) => !named.has(name)), []);
-  assert.equal(keptHome.length, CATALOG.stays_on_the_lamp);
+  assert.equal(keptHome.length, CATALOG.stays_on_the_robot);
   assert.deepEqual(new Set(Object.keys(SERVICES)), headings("services.md", "##"));
 });
 
-test("the sim does not serve what stays on the lamp", () => {
+test("the sim does not serve what stays on the robot", () => {
   const keptHome = [...headings("topics.md", "###")].filter((name) => !(name in TOPICS));
   const served = new Set(conn.topics().map((t) => t.topic));
   assert.deepEqual(keptHome.filter((name) => served.has(name)), []);

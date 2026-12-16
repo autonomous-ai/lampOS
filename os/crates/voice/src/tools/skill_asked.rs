@@ -1,5 +1,5 @@
 //! A line that is only a plain ask for a light scene or a light show calls
-//! its skill (always on; it was `LAMP_SKILL_ASKED`). On lamp-52e6 on 9 Nov (build 10883, the
+//! its skill (always on; it was `PAI_SKILL_ASKED`). On lamp-52e6 on 9 Nov (build 10883, the
 //! product unit, played lines), "Lamp, movie light." and "Wait, movie light
 //! please." were answered in words with no call, so the light never
 //! changed, and "Lamp, show me a light show." and two more asks for a show
@@ -7,7 +7,7 @@
 //! `use_skill` with lines that name those very asks ("movie light", "do a
 //! light show"); "reading light" and "light my book" did call. The skills'
 //! lines were right: the chat model answered the ask in words, as it did
-//! the reminders before `LAMP_SCHEDULE_ASKED`. Now such a line's first chat round must call the skill (`tool_choice`): through
+//! the reminders before `PAI_SCHEDULE_ASKED`. Now such a line's first chat round must call the skill (`tool_choice`): through
 //! `use_skill`, its `skill` told only that one, when the skill is offered
 //! there, or the skill's own function. The choice (which scene, which show)
 //! is still the model's. A line with any other word, a round after a call,
@@ -31,7 +31,7 @@ use crate::second_provider::net::{Force, Forced, Message};
 
 /// The removed switch's name (always on since 11 Dec), kept as the label
 /// the second route's log line carries and the coordinator passes on.
-pub const ENVIRONMENT: &str = "LAMP_SKILL_ASKED";
+pub const ENVIRONMENT: &str = "PAI_SKILL_ASKED";
 
 /// Always on: the switch was removed (it was on in the product). Kept for
 /// the second route's caller.

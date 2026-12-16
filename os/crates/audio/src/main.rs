@@ -6,7 +6,7 @@ use std::{io, path::Path};
 
 fn main() {
     if let Err(error) = run() {
-        eprintln!("lamp-audio: {error}");
+        eprintln!("pai-audio: {error}");
         std::process::exit(1);
     }
 }
@@ -168,7 +168,7 @@ fn run() -> Result<()> {
         }
         _ => {
             return Err(usage(
-                "usage: lamp-audio replay-aec RUN NEW_OUT [--exploratory-prefix] [--linear-output] [--historical-processing on|off SOURCE_EVIDENCE.json] [--steady-reference | --as-given-reference] | notices DIR [--accept-test] | bench-aec [500..60000 blocks] | export-aec-fixture NEW_DIR [blocks] | bench-aec-fixture FIXTURE_DIR NEW_REPORT.json | process-wav IN.wav OUT.wav --ns on|off [--linear]",
+                "usage: pai-audio replay-aec RUN NEW_OUT [--exploratory-prefix] [--linear-output] [--historical-processing on|off SOURCE_EVIDENCE.json] [--steady-reference | --as-given-reference] | notices DIR [--accept-test] | bench-aec [500..60000 blocks] | export-aec-fixture NEW_DIR [blocks] | bench-aec-fixture FIXTURE_DIR NEW_REPORT.json | process-wav IN.wav OUT.wav --ns on|off [--linear]",
             ));
         }
     }

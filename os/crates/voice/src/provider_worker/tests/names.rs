@@ -1,4 +1,4 @@
-//! A name told is a name kept (`LAMP_NAMES=checked`, the first builder at
+//! A name told is a name kept (`PAI_NAMES=checked`, the first builder at
 //! 13:43 on 16 October), through the worker's own loop against the
 //! scripted service: once what the person said shows them giving their
 //! name, the model is told beside that request to keep it.
@@ -7,7 +7,7 @@ use super::*;
 fn options(checked: bool) -> Options {
     Options {
         tools: crate::tools::Settings {
-            who: Some("/run/lampos-eyes/who.sock".into()),
+            who: Some("/run/pai-eyes/who.sock".into()),
             names_checked: checked,
             ..Default::default()
         },

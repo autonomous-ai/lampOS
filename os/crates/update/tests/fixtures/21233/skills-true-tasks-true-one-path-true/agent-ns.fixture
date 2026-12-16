@@ -1,0 +1,195 @@
+#!/bin/sh
+# lampOS: the one agent namespace every engine's wrapper in /usr/local/bin makes (#6510; lampOS/docs/install.md,
+# "One agent namespace for every engine"). Written by lamp-update. Root here only: it shows the engine only its own
+# home (the one its wrapper names, an agents' home), its own program (read-only), its work folder, the skills (read-only) and
+# resolv.conf over empty read-only /run, /var/lib and /etc/lampOS, gives it its own /tmp, hides the camera, mic and
+# serial devices, then drops back to the caller's own ids in a nested user namespace,
+# where these mounts are locked. Any step failing ends it before the engine runs.
+# (#6306): it also shows lamp-control's socket /run/lampos-control/control.sock alone, read-only,
+# so a skill's run reaches the lamp with its one-run token; nothing else of lamp-control's folder is shown.
+# With LAMP_NS_NET=run (a skill's run, its own network namespace) it shows lamp-tasks' model.sock alone, read-only,
+# brings lo up and starts lamp-tasks net-relay on 127.0.0.1:7741 to it: the run's only other way out.
+# With LAMP_NS_EGRESS=make-<run> or skill-<run> too (a run granted net), it shows that run's egress socket alone,
+# read-only, opens port 53 in the run's own network, names 127.0.0.1 in resolv.conf and starts the relay with a web
+# proxy on 127.0.0.1:3128 and DNS on 127.0.0.1:53 through it: lamp-tasks lets out only the public web on 80 and 443.
+# It also shows the skills the owner's computer pushed, /var/lib/lampOS/skills-dev, read-only, when there.
+# A run granted net sees only its own skill's folder of those and the skills, named beside its egress socket,
+# and only its own run's folder of the work folder, over an empty tmpfs.
+# The skills switch on (#6128): it also shows lamp-skills' socket folder /run/lampos-skills, read-only, so the engine
+# reaches the lamp only through lamp-skills, as the voice does.
+read -r _ _ count < /proc/self/uid_map || exit 1
+[ "$count" != 4294967295 ] || { echo "agent-ns: only inside the namespace an engine's wrapper makes" >&2; exit 1; }
+[ -n "${LAMP_NS_UID-}" ] && [ -n "${LAMP_NS_GID-}" ] || exit 1
+E=${LAMP_NS_ENGINE-} X=${LAMP_NS_ENGINE_BIN-}
+H=${LAMP_NS_HOME-} W=/var/lib/lampos-tasks/harnesses/lamp-tasks K=/var/lib/lampOS/skills C=/run/lampos-skills L=/run/lampos-control/control.sock B=/run/lampos-tasks/model.sock P=/var/lib/lampOS/skills-dev S=/tmp/.lampos-ns
+D=$(pwd -P) || exit 1
+R=$(readlink -f /etc/resolv.conf) || R=
+case $R in /run/?*) [ -f "$R" ] || R= ;; *) R= ;; esac
+fail() { echo "agent-ns: $1" >&2; exit 1; }
+case $E in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail "LAMP_NS_ENGINE is not a plain engine name" ;; esac
+[ ${#E} -le 32 ] || fail "LAMP_NS_ENGINE is not a plain engine name"
+case $X in /*) ;; *) fail "LAMP_NS_ENGINE_BIN is not a full path" ;; esac
+[ -f "$X" ] || fail "no program at $X"
+case $E:$H in "$E":/var/lib/lampos-agents/"$E"|hermes:/var/lib/lampos-hermes) ;; *) fail "LAMP_NS_HOME is not one of the agents' homes" ;; esac
+[ -d "$H" ] && [ ! -L "$H" ] || fail "no home at $H"
+ro() { O=$(findmnt -no VFS-OPTIONS -M "$1") || fail "no mount at $1"; O=${O#r[ow]}; mount -o "remount,bind,ro$O" "$1" || fail "$1 not read-only"; }
+mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail "no /tmp"
+mount -t tmpfs -o size=64m,mode=1777,nosuid,nodev none /var/tmp || fail "no /var/tmp"
+if [ -d /dev/shm ]; then mount -t tmpfs -o size=64m,mode=1777,nosuid,nodev none /dev/shm || fail "no /dev/shm"; fi
+mkdir -m 0700 "$S" "$S/h" "$S/w" "$S/k" "$S/c" || fail "no staging"
+mount --bind "$H" "$S/h" || fail "no $H"
+Z=
+if [ "${LAMP_NS_NET-}" = run ] && [ -n "${LAMP_NS_EGRESS-}" ]; then
+  case $LAMP_NS_EGRESS in skill-?*|make-?*) ;; *) fail "LAMP_NS_EGRESS is not a run's folder" ;; esac
+  case $LAMP_NS_EGRESS in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail "LAMP_NS_EGRESS is not a run's folder" ;; esac
+  [ -n "$W" ] || fail "a run granted net has no work folder"
+  Z=$W/lamp/make-${LAMP_NS_EGRESS#*-}
+  [ -d "$Z" ] && [ ! -L "$Z" ] && [ ! -L "$W/lamp" ] || fail "a run granted net has no folder of its own"
+  O=/run/lampos-tasks/egress/$LAMP_NS_EGRESS.folder N=
+  [ -f "$O" ] && [ ! -L "$O" ] && [ ! -L "${O%/*}" ] && read -r N < "$O" || fail "a run granted net names no skill folder of its own"
+  case ${N##*/} in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789_-]*) fail "a run granted net names no plain skill folder" ;; esac
+  case $N in
+  "$K/${N##*/}") K=$N P= ;;
+  "$P/${N##*/}") P=$N K= ;;
+  *) fail "a run granted net names a folder that is not one of the lamp's skills" ;;
+  esac
+  [ -d "$N" ] && [ ! -L "$N" ] || fail "no skill folder at $N"
+  unset O N
+fi
+if [ -d "$W" ]; then mount --bind "${Z:-$W}" "$S/w" || fail "no $W"; else W=; fi
+if [ -d "$K" ]; then mount --bind "$K" "$S/k" || fail "no $K"; else K=; fi
+touch "$S/x" && mount --bind "$X" "$S/x" || fail "no $X"
+if [ -d "$C" ]; then mount --bind "$C" "$S/c" || fail "no $C"; else C=; fi
+if [ -n "$R" ]; then touch "$S/r" && mount --bind "$R" "$S/r" || fail "no $R"; fi
+if [ -S "$L" ]; then touch "$S/l" && mount --bind "$L" "$S/l" || fail "no $L"; else L=; fi
+if [ "${LAMP_NS_NET-}" = run ]; then [ -S "$B" ] && touch "$S/b" && mount --bind "$B" "$S/b" || fail "no $B"; fi
+V=
+if [ "${LAMP_NS_NET-}" = run ] && [ -n "${LAMP_NS_EGRESS-}" ]; then
+  case $LAMP_NS_EGRESS in make-?*|skill-?*) ;; *) fail "LAMP_NS_EGRESS is not a run's folder" ;; esac
+  case $LAMP_NS_EGRESS in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail "LAMP_NS_EGRESS is not a run's folder" ;; esac
+  [ ${#LAMP_NS_EGRESS} -le 80 ] || fail "LAMP_NS_EGRESS is not a run's folder"
+  V=/run/lampos-tasks/egress/$LAMP_NS_EGRESS.sock
+  [ -S "$V" ] && [ ! -L "$V" ] && touch "$S/v" && mount --bind "$V" "$S/v" || fail "no $V"
+fi
+if [ "${LAMP_NS_NET-}" = run ] && [ -d "$P" ]; then mkdir -m 0700 "$S/p" && mount --bind "$P" "$S/p" || fail "no $P"; else P=; fi
+# Stage only the installed robot pair. Keep the rest of /etc/lampOS hidden.
+robot_files=
+if [ -e /etc/lampOS/robot.toml ] || [ -e /etc/lampOS/ROBOT.md ]; then
+  [ ! -L /etc/lampOS ] || fail "linked robot folder"
+  robot_files="robot.toml ROBOT.md"
+  for file in $robot_files; do
+    [ -f "/etc/lampOS/$file" ] && [ ! -L "/etc/lampOS/$file" ] || fail "invalid $file"
+    touch "$S/$file" && mount --bind "/etc/lampOS/$file" "$S/$file" || fail "no $file"
+  done
+fi
+mount -t tmpfs -o size=1m,mode=0755,nosuid,nodev,noexec none /run || fail "/run not hidden"
+mount -t tmpfs -o size=1m,mode=0755,nosuid,nodev,noexec none /var/lib || fail "/var/lib not hidden"
+if [ -n "$robot_files" ]; then
+  mount -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"
+  for file in $robot_files; do
+    touch "/etc/lampOS/$file" && mount --move "$S/$file" "/etc/lampOS/$file" && ro "/etc/lampOS/$file" && rm -f "$S/$file" || fail "$file not shown"
+  done
+  unset file
+elif [ -d /etc/lampOS ]; then mount -t tmpfs -o size=4k,mode=0555,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"; fi
+unset robot_files
+mkdir -p "$H" && mount --move "$S/h" "$H" || fail "$H not shown"
+if [ -n "$W" ] && [ -n "$Z" ]; then mkdir -p "$W" && mount -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none "$W" && mkdir -p "$Z" && mount --move "$S/w" "$Z" || fail "$Z not shown"
+elif [ -n "$W" ]; then mkdir -p "$W" && mount --move "$S/w" "$W" || fail "$W not shown"; fi
+if [ -n "$K" ]; then mkdir -p "$K" && mount --move "$S/k" "$K" && ro "$K" || fail "$K not shown"; fi
+mkdir -p "${X%/*}" && { [ -e "$X" ] || touch "$X"; } && mount --move "$S/x" "$X" && ro "$X" || fail "$X not shown"
+if [ -n "$C" ]; then mkdir -p "$C" && mount --move "$S/c" "$C" && ro "$C" || fail "$C not shown"; fi
+if [ -n "$R" ]; then mkdir -p "${R%/*}" && touch "$R" && mount --move "$S/r" "$R" && ro "$R" || fail "$R not shown"; fi
+if [ -n "$L" ]; then mkdir -p "${L%/*}" && touch "$L" && mount --move "$S/l" "$L" && ro "$L" || fail "$L not shown"; fi
+if [ "${LAMP_NS_NET-}" = run ]; then mkdir -p "${B%/*}" && touch "$B" && mount --move "$S/b" "$B" && ro "$B" || fail "$B not shown"; fi
+if [ -n "$V" ]; then mkdir -p "${V%/*}" && touch "$V" && mount --move "$S/v" "$V" && ro "$V" || fail "$V not shown"; fi
+if [ -n "$P" ]; then mkdir -p "$P" && mount --move "$S/p" "$P" && ro "$P" || fail "$P not shown"; fi
+rm -f "$S/r" "$S/x" "$S/l" "$S/b" && { [ -z "$P" ] || rmdir "$S/p"; } && { [ -z "$V" ] || rm -f "$S/v"; } && rmdir "$S/h" "$S/w" "$S/k" "$S/c" "$S" || fail "staging left"
+mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail "/run not read-only"
+mount -o remount,bind,ro,nosuid,nodev,noexec /var/lib || fail "/var/lib not read-only"
+if [ -d /etc/lampOS ]; then mount -o remount,bind,ro,nosuid,nodev,noexec /etc/lampOS || fail "/etc/lampOS not read-only"; fi
+for d in /dev/video* /dev/media* /dev/v4l-subdev* /dev/snd/* /dev/ttyACM* /dev/ttyUSB* /dev/ttyS* /dev/ttyAMA* /dev/i2c-* /dev/spidev* /dev/gpiochip* /dev/hidraw* /dev/fb* /dev/dri/* /dev/vipcore; do
+  [ -c "$d" ] || continue
+  mount --bind /dev/null "$d" || fail "$d not hidden"
+done
+cd "$D" 2>/dev/null || { echo "agent-ns: $D is not visible to the engine; it starts in $H" >&2; cd "$H" 2>/dev/null; } || fail "neither $D nor $H is visible to the engine"
+U=$LAMP_NS_UID G=$LAMP_NS_GID HOME=$H
+case $E:${LAMP_NS_MAKE-} in
+"$E":) ;;
+*..*) fail "LAMP_NS_MAKE is not a make's home" ;;
+hermes:/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-*/home)
+  F=${LAMP_NS_MAKE%/home} Y=/tmp/.lampos-mk
+  [ -d "$LAMP_NS_MAKE" ] && [ -n "$W" ] && [ "${F%/*}" = "$W/lamp" ] || fail "no $LAMP_NS_MAKE"
+  mkdir -m 0700 "$Y" "$Y/f" "$Y/c" "$Y/t" "$Y/i" || fail "no make staging"
+  mount -n --bind "$F" "$Y/f" || fail "no $F"
+  mount -n --bind "$H/.hermes/hermes-agent" "$Y/c" || fail "no Hermes checkout"
+  mount -n --bind "$H/.hermes/tools" "$Y/t" || fail "no Hermes tools"
+  mount -n --bind "$H/.hermes/installs" "$Y/i" || fail "no Hermes installs"
+  k=
+  for p in "$H/.hermes/installs"/*/.install.lock; do
+    [ -f "$p" ] && [ ! -L "$p" ] && [ ! -L "${p%/.install.lock}" ] || continue
+    command exec 9<"$p" || fail "Hermes install lock not shown"
+    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L "$p" ] && [ "$(stat -c %d:%i "$p")" = "$s" ] && mount -n -c --bind /proc/self/fd/9 "$Y/i/${p#"$H/.hermes/installs/"}" || { exec 9<&-; fail "Hermes install lock not shown"; }
+    [ ! -L "$Y/i/${p#"$H/.hermes/installs/"}" ] && [ "$(stat -c %d:%i "$Y/i/${p#"$H/.hermes/installs/"}")" = "$s" ] || { exec 9<&-; umount -n "$Y/i/${p#"$H/.hermes/installs/"}"; fail "Hermes install lock not shown"; }
+    exec 9<&-
+    k=1
+  done
+  [ -n "$k" ] || fail "no Hermes install lock: the lasting Hermes has not run"
+  for p in "$H/.hermes/installs"/*/pm-runtime; do
+    [ -d "$p" ] || continue
+    [ ! -L "$p" ] && [ ! -L "${p%/pm-runtime}" ] && [ -f "$p/.prepare.lock" ] && [ ! -L "$p/.prepare.lock" ] && command exec 9<"$p/.prepare.lock" || fail "Hermes runtime lock not shown"
+    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L "$p/.prepare.lock" ] && [ "$(stat -c %d:%i "$p/.prepare.lock")" = "$s" ] && mount -n -c --bind /proc/self/fd/9 "$Y/i/${p#"$H/.hermes/installs/"}/.prepare.lock" || { exec 9<&-; fail "Hermes runtime lock not shown"; }
+    [ ! -L "$Y/i/${p#"$H/.hermes/installs/"}/.prepare.lock" ] && [ "$(stat -c %d:%i "$Y/i/${p#"$H/.hermes/installs/"}/.prepare.lock")" = "$s" ] || { exec 9<&-; umount -n "$Y/i/${p#"$H/.hermes/installs/"}/.prepare.lock"; fail "Hermes runtime lock not shown"; }
+    exec 9<&-
+  done
+  for p in "$H/.hermes/installs"/*/environments/*/.lease-managed "$H/.hermes/installs"/*/pm-runtime/generations/*/.lease-managed; do
+    [ -f "$p" ] || continue
+    g=${p%/.lease-managed} r=${p#"$H/.hermes/installs/"}
+    [ ! -L "$g" ] && [ ! -L "${g%/*}" ] && [ ! -L "$H/.hermes/installs/${r%%/*}" ] && { [ -d "$g/.leases" ] || mkdir "$g/.leases"; } && [ ! -L "$g/.leases" ] && command exec 9<"$g/.leases" || fail "Hermes leases not shown"
+    s=$(stat -L -c %d:%i /proc/self/fd/9) && [ ! -L "$g/.leases" ] && [ "$(stat -c %d:%i "$g/.leases")" = "$s" ] && mount -n -c --bind /proc/self/fd/9 "$Y/i/${g#"$H/.hermes/installs/"}/.leases" || { exec 9<&-; fail "Hermes leases not shown"; }
+    [ ! -L "$Y/i/${g#"$H/.hermes/installs/"}/.leases" ] && [ "$(stat -c %d:%i "$Y/i/${g#"$H/.hermes/installs/"}/.leases")" = "$s" ] || { exec 9<&-; umount -n "$Y/i/${g#"$H/.hermes/installs/"}/.leases"; fail "Hermes leases not shown"; }
+    exec 9<&-
+  done
+  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none "$H/.hermes" || fail "$H/.hermes not hidden"
+  mkdir "$H/.hermes/hermes-agent" && mount -n --move "$Y/c" "$H/.hermes/hermes-agent" && ro "$H/.hermes/hermes-agent" || fail "Hermes checkout not shown"
+  mkdir "$H/.hermes/tools" && mount -n --move "$Y/t" "$H/.hermes/tools" && ro "$H/.hermes/tools" || fail "Hermes tools not shown"
+  mkdir "$H/.hermes/installs" && mount -n --move "$Y/i" "$H/.hermes/installs" && ro "$H/.hermes/installs" || fail "Hermes installs not shown"
+  ro "$H/.hermes"; ro "$H"; ro "$W"
+  mount -n -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none "$W/lamp" || fail "$W/lamp not hidden"
+  mkdir "$F" && mount -n --move "$Y/f" "$F" || fail "$F not shown"
+  ro "$W/lamp"
+  rmdir "$Y/f" "$Y/c" "$Y/t" "$Y/i" "$Y" || fail "make staging left"
+  cd "$F" || fail "$F not visible"
+  HOME=$LAMP_NS_MAKE
+  unset F Y k p g r s
+  ;;
+*) fail "LAMP_NS_MAKE is not a make's home for $E" ;;
+esac
+unset LAMP_NS_MAKE
+unset LAMP_NS_HOME
+unset LAMP_NS_UID LAMP_NS_GID LAMP_NS_ENGINE LAMP_NS_ENGINE_BIN LAMP_NS_HOME
+export HOME
+if [ "${LAMP_NS_NET-}" = run ]; then
+  I=; for p in /usr/sbin/ip /sbin/ip; do if [ -x "$p" ]; then I=$p; break; fi; done
+  [ -n "$I" ] || fail "no ip: lo not up, the run has no way out"
+  "$I" link set lo up || fail "lo not up"
+  [ -z "$("$I" -o link show | cut -d: -f2 | tr -d ' ' | grep -vx lo | grep -v '@NONE$')" ] || fail "a link besides lo: the run is not held off the network"
+  if [ -n "$V" ]; then
+    echo 53 > /proc/sys/net/ipv4/ip_unprivileged_port_start || fail "port 53 not opened in the run's own network: a run granted net is refused"
+    Q=$(readlink -f /etc/resolv.conf) || Q=/etc/resolv.conf
+    [ -f "$Q" ] && printf 'nameserver 127.0.0.1\n' > /tmp/.lampos-dns && mount --bind /tmp/.lampos-dns "$Q" && mount -o remount,bind,ro,nosuid,nodev,noexec "$Q" && rm -f /tmp/.lampos-dns || fail "resolv.conf not named 127.0.0.1: a run granted net is refused"
+    M=$(/usr/bin/unshare --user --map-user="$U" --map-group="$G" /opt/lampOS/tasks/current/lamp-tasks net-relay --listen 127.0.0.1:7741 --to "$B" --egress "$V" &)
+    [ "$M" = ready ] || fail "no relay on 127.0.0.1:7741, 127.0.0.1:3128 and 127.0.0.1:53: a run granted net is refused"
+    HTTPS_PROXY=http://127.0.0.1:3128 HTTP_PROXY=http://127.0.0.1:3128 https_proxy=http://127.0.0.1:3128 http_proxy=http://127.0.0.1:3128
+    NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost NODE_USE_ENV_PROXY=1
+    export HTTPS_PROXY HTTP_PROXY https_proxy http_proxy NO_PROXY no_proxy NODE_USE_ENV_PROXY
+  else
+    M=$(/usr/bin/unshare --user --map-user="$U" --map-group="$G" /opt/lampOS/tasks/current/lamp-tasks net-relay --listen 127.0.0.1:7741 --to "$B" &)
+    [ "$M" = ready ] || fail "no model relay on 127.0.0.1:7741"
+  fi
+fi
+unset LAMP_NS_NET LAMP_NS_EGRESS V Q
+# The lamp's agent namespace (#6530): Harness's hooks find only the stand-in harness in /usr/local/lib/lampos/ns-bin,
+# which answers them with nothing and shows no Harness state, until Harness has a sandbox hook mode (openharness#4194).
+PATH=/usr/local/lib/lampos/ns-bin:${PATH:-/usr/local/bin:/usr/bin:/bin}
+export PATH
+exec /usr/bin/unshare --user --map-user="$U" --map-group="$G" "$X" "$@"

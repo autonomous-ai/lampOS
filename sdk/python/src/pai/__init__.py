@@ -1,4 +1,4 @@
-"""lamp: develop for your robot from your laptop.
+"""pai: develop for your robot from your laptop.
 
     import pai
 

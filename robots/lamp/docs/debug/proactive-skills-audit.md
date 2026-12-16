@@ -1,5 +1,7 @@
 # DEV — Proactive Skills Audit (2026-05-15)
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../../robot.toml) and [installation guide](../../../../os/docs/install.md).
+
 Audit of 10 proactive OpenClaw skills (sensing/cron-driven, not user-initiated). Source: 3 parallel reviews + manual verification against current code. Each finding has a file:line ref for verification.
 
 Skills covered:

@@ -43,7 +43,9 @@ for c in "$A_COMMIT" "$B_COMMIT"; do [[ $c =~ ^[0-9a-f]{40}$ ]] || { echo "REFUS
 (( A_SEQ < B_SEQ )) || { echo "REFUSED: A_SEQ must be below B_SEQ"; exit 64; }
 mins() { echo $(( 10#${1%%:*} * 60 + 10#${1##*:} )); }
 for t in "$HOLD_UNTIL" "$NOT_AFTER"; do [[ $t =~ ^[0-9]{2}:[0-9]{2}$ ]] || { echo "REFUSED: $t is not HH:MM"; exit 64; }; done
-(( $(mins "$HOLD_UNTIL") < 750 || $(mins "$HOLD_UNTIL") > 810 )) || { echo "REFUSED: HOLD_UNTIL $HOLD_UNTIL is in the 12:30-13:30 nap"; exit 64; }
+# NAP_FREE=1 (Leo 15 Dec 12:4x: Jade is in a closed room, the nap rule does not hold for it): no 12:30-13:30 check.
+NAP_FREE=${NAP_FREE:-}; [[ -z $NAP_FREE || ( $NAP_FREE == 1 && $LAMP == lamp-361f ) ]] || { echo "REFUSED: NAP_FREE=1 is for lamp-361f only"; exit 64; }
+[[ -n $NAP_FREE ]] || (( $(mins "$HOLD_UNTIL") < 750 || $(mins "$HOLD_UNTIL") > 810 )) || { echo "REFUSED: HOLD_UNTIL $HOLD_UNTIL is in the 12:30-13:30 nap"; exit 64; }
 # P2-1: the helpers it runs are the ones read (sha256 prefixes).
 for pin in "$RESTORE bf1a34f47053" "$FEED 6cfb4efe9f4f" "$LOCK a55b878c0665" "$UNREFUSE 0dfaf628bae0"; do
   set -- $pin; s=$(shasum -a 256 "$1" 2>/dev/null | cut -c1-12)
@@ -69,7 +71,7 @@ dry_set() { [[ -n ${DRY:-} ]] && case $1 in seq) DRY_SEQ=$2;; hold) DRY_HELD=$2;
 now_min() { [[ -n ${DRY:-} && -n ${DRY_NOW:-} ]] && { mins "$DRY_NOW"; return; }; mins "$(date +%H:%M)"; }
 in_time() {   # in_time CAP_MIN WHAT: refuse a step inside the nap or one that would end after NOT_AFTER
   local n; n=$(now_min)
-  if (( n + $1 > $(mins "$NOT_AFTER") )) || (( n < 810 && n + $1 > 750 )); then
+  if (( n + $1 > $(mins "$NOT_AFTER") )) || { [[ -z $NAP_FREE ]] && (( n < 810 && n + $1 > 750 )); }; then
     log "TIME: $2 needs $1 min from $(printf %02d:%02d $((n / 60)) $((n % 60))): past NOT_AFTER $NOT_AFTER or into the 12:30-13:30 nap"; return 1; fi; }
 DLINE="row-9784 (seventh) $LAMP: #10671 build arms, held by row-build-arms.sh between blocks (out $OUT)"
 turn_line() { [[ -n ${DRY:-} ]] && { echo "${DRY_NEXT:-}"; return; }; sed -n 1p "$TURNF" 2>/dev/null; }

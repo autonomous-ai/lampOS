@@ -1,4 +1,4 @@
-# As acts-after-50-minutes, with lamp-seen's humans/doing every 30 s (#6543)
+# As acts-after-50-minutes, with pai-seen's humans/doing every 30 s (#6543)
 # and no stretch seen: it acts once, at about 50 minutes, as on the clock alone.
 [[expect]]
 at = "50m"

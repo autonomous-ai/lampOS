@@ -8,7 +8,7 @@ drafted by the first builder from what the software reports today:
    qualification tests that could wear or damage a unit, and what stays
    untested. In the repository as `os/crates/station/production/matrix-v0.toml`.
 2. **The run record (fleet evidence):** one JSON record for every test
-   station run, passes included, made by the station tool `lamp-station`
+   station run, passes included, made by the station tool `pai-station`
    (`crates/station`), which also decides the run's verdict.
 
 **Every limit, duration, fixture, revision name and "mandatory" below, and in
@@ -24,7 +24,7 @@ writes one; it opens no device and sends nothing anywhere.
 ## The coverage matrix
 
 Carried over from the first draft on #1700 (19 Oct, 08:4x). It is built from
-what `lamp-selftest` checks ([selftest.md](selftest.md), "How each part is
+what `pai-selftest` checks ([selftest.md](selftest.md), "How each part is
 checked"), so a station and the lamp's own check can't disagree. The last
 column is the checks' ids in `os/crates/station/production/matrix-v0.toml`.
 
@@ -111,11 +111,11 @@ Only the air checks may be `not_fitted`, and only on `draft-a-no-air`.
 
 ### What the station gives
 
-- **The lamp's self-test report**, `/var/lib/lampOS/selftest/latest.json`,
+- **The lamp's self-test report**, `/var/lib/pai/selftest/latest.json`,
   copied off the lamp by the station after a factory run
-  (`lamp-selftest --occasion factory`, which the factory step runs with no
+  (`pai-selftest --occasion factory`, which the factory step runs with no
   `--dir`, so its report is in the tool's own folder;
-  `/var/lib/lamp-selftest` is the first-boot unit's, and holds first-boot
+  `/var/lib/pai-selftest` is the first-boot unit's, and holds first-boot
   reports): only that occasion asks for the touch by hand; the head's move,
   the ring's colours and the speaker are asked for at the factory and on
   demand, never at first boot, and the speaker is checked only after the
@@ -166,7 +166,7 @@ Times are UTC, written `2026-10-19T08:00:00Z`; any other offset is refused.
 ### Whose report it is
 
 A self-test report names the lamp that ran it: `lamp`, its host name as the
-kernel has it, the name `lamp-cloud`'s `info` answers as `hostname`
+kernel has it, the name `pai-cloud`'s `info` answers as `hostname`
 ([selftest.md](selftest.md), "What a run gives"). The station's `--device`
 is that name.
 
@@ -182,7 +182,7 @@ is that name.
 ### The command
 
 ```sh
-lamp-station --matrix os/crates/station/production/matrix-v1.toml --answers answers.json \
+pai-station --matrix os/crates/station/production/matrix-v1.toml --answers answers.json \
   --selftest latest.json --device lamp-4ace --revision draft-a --batch pilot-1 \
   --lampos-build dab3f1242486 --suite 1+dab3f1242486 --station station-01 \
   --operator op-7 --occasion routine --out records/
@@ -233,7 +233,7 @@ right to the place removes them.
 ### One lamp's records
 
 ```sh
-lamp-station records --records PLACE --device lamp-4ace [--matrix os/crates/station/production/matrix-v1.toml]
+pai-station records --records PLACE --device lamp-4ace [--matrix os/crates/station/production/matrix-v1.toml]
 ```
 
 lists the lamp's records in the place, oldest first (a run id begins with
@@ -252,7 +252,7 @@ not be read.
 ### Every lamp's records against one matrix
 
 ```sh
-lamp-station complete --records PLACE --matrix os/crates/station/production/matrix-v1.toml [--device lamp-4ace]...
+pai-station complete --records PLACE --matrix os/crates/station/production/matrix-v1.toml [--device lamp-4ace]...
 ```
 
 asks the pilot's question (#2795): is every lamp's record complete against

@@ -8,12 +8,12 @@ use std::{
 };
 
 pub use pai_msgs::kit::{FLAG, ON};
-pub const PENDING: &str = "/etc/systemd/system/lamp-control.service.d/developer.pending";
-pub const CONTROL: &str = "lamp-control.service";
-pub const BRIDGE: &str = "lamp-bridge.service";
-pub const READERS: [&str; 3] = [BRIDGE, "lamp-eyes.service", "lamp-tasks.service"];
-pub const RESTART: [&str; 2] = ["lamp-eyes.service", "lamp-tasks.service"];
-const OLD_TARGET: &str = "../lamp-control.service.d/developer.conf";
+pub const PENDING: &str = "/etc/systemd/system/pai-control.service.d/developer.pending";
+pub const CONTROL: &str = "pai-control.service";
+pub const BRIDGE: &str = "pai-bridge.service";
+pub const READERS: [&str; 3] = [BRIDGE, "pai-eyes.service", "pai-tasks.service"];
+pub const RESTART: [&str; 2] = ["pai-eyes.service", "pai-tasks.service"];
+const OLD_TARGET: &str = "../pai-control.service.d/developer.conf";
 
 /// One fail-closed check of the setting written by Connect SDK or the CLI.
 pub fn on() -> bool {

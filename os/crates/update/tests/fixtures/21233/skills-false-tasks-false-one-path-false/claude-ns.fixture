@@ -1,0 +1,100 @@
+#!/bin/sh
+# lampOS: claude-ns, Claude Code for lamp-tasks' direct runs (#9646 #9647), as Hermes's gateway's namespace. It reads
+# the forwarder token before /var/lib is hidden, shows /var/lib/lampos-claude and lamp-tasks' work folder, lamp-tasks'
+# skill-start socket folder /run/lampos-skill-start read-only and puts skill-start first on PATH; the rest as
+# Hermes's own, inside the namespace /usr/local/bin/claude makes (#5978; lampOS/docs/install.md,
+# "Hermes on the lamp"). Written by lamp-update. Root here only: it shows Hermes only its own folder, its work folder,
+# the skills (read-only) and resolv.conf over empty read-only /run, /var/lib and /etc/lampOS, gives it its own /tmp,
+# hides the camera, mic and serial devices, then drops back to the caller's own ids in a nested user namespace,
+# where these mounts are locked. Any step failing ends it before Hermes runs.
+read -r _ _ count < /proc/self/uid_map || exit 1
+[ "$count" != 4294967295 ] || { echo "claude-ns: only inside the namespace /usr/local/bin/claude makes" >&2; exit 1; }
+read -r _ LAMP_NS_UID _ < /proc/self/uid_map && read -r _ LAMP_NS_GID _ < /proc/self/gid_map || exit 1
+unset HERMES_YOLO_MODE LAMP_NS_HOME LAMP_NS_NET LAMP_NS_EGRESS LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET
+[ -n "${LAMP_NS_UID-}" ] && [ -n "${LAMP_NS_GID-}" ] || exit 1
+H=/var/lib/lampos-claude W=/var/lib/lampos-tasks/harnesses/lamp-tasks K=/var/lib/lampOS/skills S=/tmp/.lampos-ns
+Q=/run/lampos-skill-start
+N=
+D=$(pwd -P) || exit 1
+R=$(readlink -f /etc/resolv.conf) || R=
+case $R in /run/?*) [ -f "$R" ] || R= ;; *) R= ;; esac
+fail() { echo "claude-ns: $1" >&2; exit 1; }
+ro() { O=$(findmnt -no VFS-OPTIONS -M "$1") || fail "no mount at $1"; O=${O#r[ow]}; mount -o "remount,bind,ro$O" "$1" || fail "$1 not read-only"; }
+T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || fail "no forwarder token at /var/lib/lampos-cloud/hermes-token"
+ANTHROPIC_AUTH_TOKEN=$T
+export ANTHROPIC_AUTH_TOKEN
+unset T
+mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail "no /tmp"
+mount -t tmpfs -o size=64m,mode=1777,nosuid,nodev none /var/tmp || fail "no /var/tmp"
+if [ -d /dev/shm ]; then mount -t tmpfs -o size=64m,mode=1777,nosuid,nodev none /dev/shm || fail "no /dev/shm"; fi
+mkdir -m 0700 "$S" "$S/h" "$S/w" "$S/k" || fail "no staging"
+mount --bind "$H" "$S/h" || fail "no $H"
+if [ -d "$W" ]; then mount --bind "$W" "$S/w" || fail "no $W"; else W=; fi
+if [ -d "$K" ]; then mount --bind "$K" "$S/k" || fail "no $K"; else K=; fi
+if [ -d "$Q" ]; then mkdir -m 0700 "$S/q" && mount --bind "$Q" "$S/q" || fail "no $Q"; else Q=; fi
+if [ -n "$N" ] && [ -d "$N" ]; then mkdir -m 0700 "$S/n" && mount --bind "$N" "$S/n" || fail "no $N"; else N=; fi
+if [ -n "$R" ]; then touch "$S/r" && mount --bind "$R" "$S/r" || fail "no $R"; fi
+# Stage only the installed robot pair. Keep the rest of /etc/lampOS hidden.
+robot_files=
+if [ -e /etc/lampOS/robot.toml ] || [ -e /etc/lampOS/ROBOT.md ]; then
+  [ ! -L /etc/lampOS ] || fail "linked robot folder"
+  robot_files="robot.toml ROBOT.md"
+  for file in $robot_files; do
+    [ -f "/etc/lampOS/$file" ] && [ ! -L "/etc/lampOS/$file" ] || fail "invalid $file"
+    touch "$S/$file" && mount --bind "/etc/lampOS/$file" "$S/$file" || fail "no $file"
+  done
+fi
+mount -t tmpfs -o size=1m,mode=0755,nosuid,nodev,noexec none /run || fail "/run not hidden"
+mount -t tmpfs -o size=1m,mode=0755,nosuid,nodev,noexec none /var/lib || fail "/var/lib not hidden"
+if [ -n "$robot_files" ]; then
+  mount -t tmpfs -o size=4k,mode=0755,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"
+  for file in $robot_files; do
+    touch "/etc/lampOS/$file" && mount --move "$S/$file" "/etc/lampOS/$file" && ro "/etc/lampOS/$file" && rm -f "$S/$file" || fail "$file not shown"
+  done
+  unset file
+elif [ -d /etc/lampOS ]; then mount -t tmpfs -o size=4k,mode=0555,nosuid,nodev,noexec none /etc/lampOS || fail "/etc/lampOS not hidden"; fi
+unset robot_files
+mkdir -p "$H" && mount --move "$S/h" "$H" || fail "$H not shown"
+if [ -n "$W" ]; then mkdir -p "$W" && mount --move "$S/w" "$W" || fail "$W not shown"; fi
+if [ -n "$K" ]; then mkdir -p "$K" && mount --move "$S/k" "$K" && ro "$K" || fail "$K not shown"; fi
+if [ -n "$Q" ]; then mkdir -p "$Q" && mount --move "$S/q" "$Q" && ro "$Q" || fail "$Q not shown"; fi
+if [ -n "$N" ]; then mkdir -p "$N" && mount --move "$S/n" "$N" && ro "$N" || fail "$N not shown"; fi
+if [ -n "$R" ]; then mkdir -p "${R%/*}" && touch "$R" && mount --move "$S/r" "$R" && ro "$R" || fail "$R not shown"; fi
+rm -f "$S/r" && { [ -z "$Q" ] || rmdir "$S/q"; } && { [ -z "$N" ] || rmdir "$S/n"; } && rmdir "$S/h" "$S/w" "$S/k" "$S" || fail "staging left"
+# Nothing a turn writes is loaded by a later turn (#9671): the folder it starts in alone read-write, the agent's folder and
+# lamp-tasks' work folder read-only, its home a fresh tmpfs with its config written from this script, read-only.
+E=
+case ${D%/*}:${D##*/} in "$H/work":?*|"${W:-/-}":skill-?*|"${W:-/-}/lamp":make-*) E=$D ;; esac
+if [ -n "$E" ] && [ -d "$E" ]; then mount --bind "$E" "$E" || fail "$E not shown"; fi
+ro "$H"
+if [ -n "$W" ]; then ro "$W"; fi
+unset E
+mount -t tmpfs -o size=256m,mode=0700,nosuid,nodev none /var/lib/lampos-claude/home || fail "no fresh /var/lib/lampos-claude/home"
+if [ -f /etc/lampOS/ROBOT.md ] && [ -f /etc/lampOS/robot.toml ]; then
+  cat /etc/lampOS/ROBOT.md > /var/lib/lampos-claude/home/CLAUDE.md && printf '\n%s\n' 'Read /etc/lampOS/robot.toml for this robot’s parts and limits.' >> /var/lib/lampos-claude/home/CLAUDE.md || fail "no CLAUDE.md"
+  mount --bind /var/lib/lampos-claude/home/CLAUDE.md /var/lib/lampos-claude/home/CLAUDE.md && ro /var/lib/lampos-claude/home/CLAUDE.md || fail "CLAUDE.md not read-only"
+fi
+cat > /var/lib/lampos-claude/home/.claude.json <<'LAMPOS_TEXT_END' || fail "no /var/lib/lampos-claude/home/.claude.json"
+{"hasCompletedOnboarding":true}
+LAMPOS_TEXT_END
+mkdir -m 0755 /run/lampos-gateway-bin && ln -s /usr/local/lib/lampos/skill-start /run/lampos-gateway-bin/skill-start || fail "no skill-start for claude"
+mount -o remount,bind,ro,nosuid,nodev,noexec /run || fail "/run not read-only"
+mount -o remount,bind,ro,nosuid,nodev,noexec /var/lib || fail "/var/lib not read-only"
+if [ -d /etc/lampOS ]; then mount -o remount,bind,ro,nosuid,nodev,noexec /etc/lampOS || fail "/etc/lampOS not read-only"; fi
+for d in /dev/video* /dev/media* /dev/v4l-subdev* /dev/snd/* /dev/ttyACM* /dev/ttyUSB* /dev/ttyS* /dev/ttyAMA* /dev/i2c-* /dev/spidev* /dev/gpiochip* /dev/hidraw* /dev/fb* /dev/dri/* /dev/vipcore; do
+  [ -c "$d" ] || continue
+  mount --bind /dev/null "$d" || fail "$d not hidden"
+done
+cd "$D" 2>/dev/null || { echo "claude-ns: $D is not visible to Hermes; it starts in $H" >&2; cd "$H" 2>/dev/null; } || fail "neither $D nor $H is visible to Hermes"
+U=$LAMP_NS_UID G=$LAMP_NS_GID HOME=/var/lib/lampos-claude/home
+unset LAMP_NS_UID LAMP_NS_GID
+export HOME
+# The lamp's agent namespace (#6530): Harness's hooks find only the stand-in harness in /usr/local/lib/lampos/ns-bin,
+# which answers them with nothing and shows no Harness state, until Harness has a sandbox hook mode (openharness#4194).
+PATH=/usr/local/lib/lampos/ns-bin:${PATH:-/usr/local/bin:/usr/bin:/bin}
+export PATH
+PATH=/run/lampos-gateway-bin:$PATH
+export PATH
+export ANTHROPIC_BASE_URL=http://127.0.0.1:7741/v1/deepseek ANTHROPIC_MODEL=deepseek-flash ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-flash CLAUDE_CONFIG_DIR=/var/lib/lampos-claude/home DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 BASH_DEFAULT_TIMEOUT_MS=1800000 BASH_MAX_TIMEOUT_MS=1800000
+unset ANTHROPIC_API_KEY
+exec /usr/bin/unshare --user --map-user="$U" --map-group="$G" /var/lib/lampos-claude/npm/node_modules/@anthropic-ai/claude-code-linux-arm64/claude "$@"

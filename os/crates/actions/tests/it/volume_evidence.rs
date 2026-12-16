@@ -53,7 +53,7 @@ fi
         .subscribe_typed(ActionDone::TOPIC, "t", ActionDone::TYPE)
         .unwrap();
     let mut child = Process(
-        Command::new(env!("CARGO_BIN_EXE_lamp-actions"))
+        Command::new(env!("CARGO_BIN_EXE_pai-actions"))
             .args([
                 "--dir",
                 runtime.to_str().unwrap(),
@@ -71,9 +71,9 @@ fi
             .env("MIXER_LOG", root.path().join("log"))
             .env("SET_STARTED", root.path().join("set-started"))
             .env("SLOW_PROBE", "off")
-            .env("LAMP_OUTPUT_CAPS", "off")
-            .env("LAMP_REQUESTED_AUDIO", "off")
-            .env("LAMP_SCHEDULE_TOOLS", "off")
+            .env("PAI_OUTPUT_CAPS", "off")
+            .env("PAI_REQUESTED_AUDIO", "off")
+            .env("PAI_SCHEDULE_TOOLS", "off")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()

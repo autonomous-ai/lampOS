@@ -3,14 +3,14 @@
 //! After the person's yes, `confirm_agent_task` is answered at once and
 //! the model says it is handing the work over ("Sure, I'm giving that to
 //! …", said in the same breath, the tasks' lead-in). The work then
-//! waits in lamp-tasks, `queued`, until its agent takes it up. On a cold
+//! waits in pai-tasks, `queued`, until its agent takes it up. On a cold
 //! session that wait was 76 s on lamp-52e6 (24 Nov 04:3x, #8043's kit-8022:
 //! the Harness pane not running, the session reopened, `ENGINE_NOT_READY`
 //! once, the turn accepted in 29,099 ms), and the person heard nothing
 //! after the first line.
 //!
 //! So [`AFTER`] after the hand-over, the work records are read once
-//! (`{"op":"work_list","limit":10}` on lamp-tasks' request socket, as
+//! (`{"op":"work_list","limit":10}` on pai-tasks' request socket, as
 //! `agent_tasks` lists them). If the work is still waiting for its agent
 //! (`queued`, or `working` with `waiting` true: OpenClaw direct's turn
 //! queued on a cold gateway, which the watch reads `starting`, #8510), no
@@ -27,7 +27,7 @@
 //! told as the task news tells one (`task_news`, `failed_hand_over`): this
 //! line marks nothing told.
 //!
-//! Work queued behind earlier work still under way gets no line: lamp-tasks
+//! Work queued behind earlier work still under way gets no line: pai-tasks
 //! runs one at a time (`direct.rs`'s `QUEUED_ABOUT`, "waiting for the task
 //! before it to end"; the one
 //! session's queue behind the running turn),
@@ -45,15 +45,15 @@
 //! The line is asked as a client of the say socket
 //! ([`crate::say::ask_at`], at [`crate::say::socket_path`]), never through
 //! the voice's in-process own asks: the hand-over's tool call runs in the
-//! second route's worker (`lamp-voice worker second|provider`), a process
+//! second route's worker (`pai-voice worker second|provider`), a process
 //! of its own that holds none (#8510, lamp-ee17: `no line: no say
 //! service` on every hand-over while the asks were kept at the main
 //! process's start). The ask is the same line the own asks build, checked
-//! by the service as theirs is. Without the say service (`LAMP_SAY` off,
+//! by the service as theirs is. Without the say service (`PAI_SAY` off,
 //! nothing answering at the socket) nothing is read or said.
 //!
 //! Every look that ends with no line leaves one journal line saying why
-//! (`lamp-voice: tasks: work N after 20 s: no line: <reason>`), the
+//! (`pai-voice: tasks: work N after 20 s: no line: <reason>`), the
 //! hand-over without the say service one too, and a line the say service
 //! refused or did not say one with its answer.
 use crate::say::{Answer, Outcome};
@@ -74,7 +74,7 @@ pub const SKILL: &str = "voice-tasks";
 pub const EXPIRES_MS: u64 = 15_000;
 /// The bound on the one read of the work records.
 const READ_DEADLINE: Duration = Duration::from_millis(1_500);
-/// The most records read: lamp-tasks' `work_list` bound (`works::LIST_MOST`).
+/// The most records read: pai-tasks' `work_list` bound (`works::LIST_MOST`).
 const LISTED: u16 = 10;
 /// The most work ids kept in [`said`]: a line only ever goes to the work
 /// handed over last, so the newest few are enough (Jarvis's P3 on #8510).
@@ -107,7 +107,7 @@ fn keep_newest(said: &mut Vec<String>, id: &str) {
     said.drain(..over);
 }
 
-/// Work `id` was just handed over through lamp-tasks at `directory`: one
+/// Work `id` was just handed over through pai-tasks at `directory`: one
 /// line [`AFTER`] from now while it still waits ([`check_once`]), on a
 /// thread of its own, never the turn's, asked on the say socket
 /// ([`crate::say::socket_path`]). Nothing when no say service answers
@@ -115,7 +115,7 @@ fn keep_newest(said: &mut Vec<String>, id: &str) {
 pub fn watch(directory: &Path, id: &str, on_lamp: bool) {
     let say = crate::say::socket_path();
     if std::os::unix::net::UnixStream::connect(&say).is_err() {
-        eprintln!("lamp-voice: tasks: work {id}: no line: no say service");
+        eprintln!("pai-voice: tasks: work {id}: no line: no say service");
         return;
     }
     let socket = directory.join("request.sock");
@@ -147,7 +147,7 @@ fn line_for(
 
 /// Whether `work`'s record says it is not yet with its agent: `queued`, or
 /// `working` while `waiting` (#8510: OpenClaw direct's turn, enqueued at the
-/// hand-over, reads `working` in lamp-tasks while the gateway has not taken
+/// hand-over, reads `working` in pai-tasks while the gateway has not taken
 /// it, `starting` on the watch).
 pub(crate) fn still_waits(work: &Value) -> bool {
     work["state"] == json!("queued")
@@ -215,23 +215,23 @@ pub(crate) fn check_once(
     let line = match decide(answer.as_ref(), id, on_lamp, still_last()) {
         Ok(line) => line,
         Err(why) => {
-            eprintln!("lamp-voice: tasks: work {id} after {after} s: no line: {why}");
+            eprintln!("pai-voice: tasks: work {id} after {after} s: no line: {why}");
             return None;
         }
     };
     mark_said(id);
     eprintln!(
-        "lamp-voice: tasks: work {id} still waits for its agent after {after} s: said it is starting"
+        "pai-voice: tasks: work {id} still waits for its agent after {after} s: said it is starting"
     );
     let outcome = ask_line(say, line);
     match &outcome {
-        None => eprintln!("lamp-voice: tasks: work {id} after {after} s: no line: no say service"),
+        None => eprintln!("pai-voice: tasks: work {id} after {after} s: no line: no say service"),
         Some(Outcome::Refused(why)) => eprintln!(
-            "lamp-voice: tasks: work {id} after {after} s: no line: the say service refused: {why}"
+            "pai-voice: tasks: work {id} after {after} s: no line: the say service refused: {why}"
         ),
         Some(Outcome::Spoken) => {}
         Some(other) => {
-            eprintln!("lamp-voice: tasks: work {id} after {after} s: the line not said: {other:?}");
+            eprintln!("pai-voice: tasks: work {id} after {after} s: the line not said: {other:?}");
         }
     }
     Some((line, outcome))
@@ -427,7 +427,7 @@ mod tests {
         );
     }
 
-    /// Jarvis's P2 on #8510: lamp-tasks runs one at a time, so work handed
+    /// Jarvis's P2 on #8510: pai-tasks runs one at a time, so work handed
     /// over while earlier work still runs reads `queued` at 20 s on an agent
     /// that is busy, not waking. On the lamp (OpenClaw direct,
     /// `QUEUED_ABOUT`) and on the computer (the one session's queue behind
@@ -480,7 +480,7 @@ mod tests {
     }
 
     /// #8510, lamp-ee17: OpenClaw direct enqueues the turn at the
-    /// hand-over, so lamp-tasks reads it `working` while a cold gateway
+    /// hand-over, so pai-tasks reads it `working` while a cold gateway
     /// has not taken it (`waiting` true). 20 s on, that work gets the line,
     /// as `queued` work does; `working` without `waiting` is with its agent
     /// and gets none; the earlier-work rule holds for it as for `queued`.

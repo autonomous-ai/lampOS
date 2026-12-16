@@ -1,6 +1,6 @@
-//! lamp-world as the lamp runs it: its names on the bus, and the program
+//! pai-world as the lamp runs it: its names on the bus, and the program
 //! itself started with its switch on and stopped as systemd stops it
-//! (#9161, Reviewer-three: `lamp-world` as a publisher name was refused, so
+//! (#9161, Reviewer-three: `pai-world` as a publisher name was refused, so
 //! it could not start, and the tests of its parts never started it).
 use pai_bus::Bus;
 use pai_msgs::{Diagnostic, WorldState};
@@ -18,7 +18,7 @@ fn root(prefix: &str) -> tempfile::TempDir {
         .unwrap()
 }
 
-/// Every name lamp-world takes on the bus is one the bus takes. The bus's
+/// Every name pai-world takes on the bus is one the bus takes. The bus's
 /// own check (`[a-z][a-z0-9_]{0,31}`) is reached through a real publisher
 /// and subscriber, so the rule is never copied here.
 #[test]
@@ -44,7 +44,7 @@ fn the_old_publisher_name_is_refused_by_the_bus() {
     let root = root("wbo");
     let bus = Bus::new(root.path()).unwrap();
     let error = bus
-        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "lamp-world")
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "pai-world")
         .err()
         .unwrap();
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{error}");
@@ -86,7 +86,7 @@ fn it_starts_says_the_moment_and_stops_cleanly() {
         .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
         .unwrap();
     let mut world = Running(
-        Command::new(env!("CARGO_BIN_EXE_lamp-world"))
+        Command::new(env!("CARGO_BIN_EXE_pai-world"))
             .env_clear()
             .args(["--zone", "UTC", "--bus-root"])
             .arg(root.path())
@@ -103,10 +103,7 @@ fn it_starts_says_the_moment_and_stops_cleanly() {
             break message;
         }
         if let Some(status) = world.0.try_wait().unwrap() {
-            panic!(
-                "lamp-world ended at its start, {status}: {}",
-                world.stderr()
-            );
+            panic!("pai-world ended at its start, {status}: {}", world.stderr());
         }
         assert!(Instant::now() < deadline, "no world/state in 20 s");
     };

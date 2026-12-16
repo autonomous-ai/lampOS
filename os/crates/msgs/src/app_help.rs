@@ -3,7 +3,7 @@
 //!
 //! A format-2 manifest may carry `help`: one to three plain sentences on how
 //! the app is used, by language (`{"en": "...", "vi": "..."}`), English
-//! required, each at most [`MOST_BYTES`]. lamp-control tells the voice the
+//! required, each at most [`MOST_BYTES`]. pai-control tells the voice the
 //! help of every installed app (`apps/help`, the newest kept), started or
 //! not, so "how do I use the coach?" can be answered before it runs. The
 //! voice reads it from the bus only as a quoted note
@@ -173,16 +173,16 @@ impl AppsHelp {
 }
 
 impl AppHelps {
-    pub const TYPE: &str = "lamp_msgs/AppHelps";
+    pub const TYPE: &str = "pai_msgs/AppHelps";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/help";
     pub const MAX_APPS: usize = 32;
     /// The most bytes of the whole list as JSON, well within the bus's
-    /// 60,000 (`pai_bus::MOST_BYTES`): lamp-control leaves out the apps past
+    /// 60,000 (`pai_bus::MOST_BYTES`): pai-control leaves out the apps past
     /// it.
     pub const MOST_LIST_BYTES: usize = 48_000;
 
-    /// Said by lamp-control every 5 s; older than 30 s is a dead
+    /// Said by pai-control every 5 s; older than 30 s is a dead
     /// publisher's, and the voice reads none.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)

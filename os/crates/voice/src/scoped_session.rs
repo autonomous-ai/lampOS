@@ -1,6 +1,6 @@
 //! A spoken line goes only into a session opened for the person it was
 //! admitted for (#1675, the first builder at 17:00 on 19 October), off
-//! unless `LAMP_LIVE_SCOPED_SESSION=on`. The Live route only.
+//! unless `PAI_LIVE_SCOPED_SESSION=on`. The Live route only.
 //!
 //! Each Live session is one person's (`memory.md`, "A session for each
 //! person"), but whose it is follows the counted person, which waits 10 s

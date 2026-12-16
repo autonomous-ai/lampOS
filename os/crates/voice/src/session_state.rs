@@ -135,7 +135,7 @@ impl SessionState {
     fn service_writer(writer: io::Result<ServiceTrace>) -> Self {
         if writer.is_err() {
             eprintln!(
-                "lamp-voice serve: metadata unavailable at startup; recording health degraded"
+                "pai-voice serve: metadata unavailable at startup; recording health degraded"
             );
         }
         Self {

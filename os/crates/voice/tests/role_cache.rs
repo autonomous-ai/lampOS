@@ -26,7 +26,7 @@ fn reply(mut stream: UnixStream, answer: &Value) {
 }
 // Integration tests link the production library, whose role cache is shared
 // across threads. Each mode runs in a fresh process to isolate global switches.
-const MODE: &str = "LAMP_ROLE_CACHE_TEST_MODE";
+const MODE: &str = "PAI_ROLE_CACHE_TEST_MODE";
 
 #[test]
 fn role_cache_rejects_a_read_overtaken_by_forget() {
@@ -46,8 +46,8 @@ fn role_cache_rejects_a_read_overtaken_by_forget() {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("TMPDIR", &root)
-            .env("LAMP_MEMORY_DAYS", "on")
-            .env("LAMP_MEMORY_ROLE", "on")
+            .env("PAI_MEMORY_DAYS", "on")
+            .env("PAI_MEMORY_ROLE", "on")
             .env(MODE, mode)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -85,14 +85,14 @@ fn role_cache_child() {
         "control" => false,
         _ => panic!("expected control or forget child mode"),
     };
-    for flag in ["LAMP_MEMORY_DAYS", "LAMP_MEMORY_ROLE"] {
+    for flag in ["PAI_MEMORY_DAYS", "PAI_MEMORY_ROLE"] {
         assert_eq!(std::env::var(flag).as_deref(), Ok("on"), "{flag}");
     }
     // The public client has no override for these cleanup paths. Refuse a
     // host that could contain product consent data, including dangling links.
     assert!(
-        matches!(fs::symlink_metadata("/var/lib/lampOS"), Err(e) if e.kind() == std::io::ErrorKind::NotFound),
-        "refusing host with existing, linked, or unreadable /var/lib/lampOS"
+        matches!(fs::symlink_metadata("/var/lib/pai"), Err(e) if e.kind() == std::io::ErrorKind::NotFound),
+        "refusing host with existing, linked, or unreadable /var/lib/pai"
     );
     let root = std::env::temp_dir().join(format!("role-race-{}", std::process::id()));
     fs::create_dir(&root).unwrap();

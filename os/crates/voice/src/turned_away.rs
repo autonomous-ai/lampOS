@@ -1,5 +1,5 @@
 //! A line turned to another person ends the conversation for that line, on
-//! the second route in a busy room (#3882), off unless `LAMP_TURNED_AWAY=on`.
+//! the second route in a busy room (#3882), off unless `PAI_TURNED_AWAY=on`.
 //!
 //! On lamp-4ace on 27 October, on stable 7632, in the busy scenes, after a
 //! conversation with the lamp, two people talked to each other and the lamp

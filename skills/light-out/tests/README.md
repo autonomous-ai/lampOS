@@ -2,9 +2,9 @@
 
 **How they were made.** Not on a lamp: no lamp has published
 `room/presence` yet (#1677). Each case's `.jsonl` files were written by a
-script in the format `lamp-bus record` writes, as Stuffy air's longer cases
+script in the format `pai-bus record` writes, as Stuffy air's longer cases
 were: `room/presence` once a second, each message good for 3 s
-(`expires_ms`), as the eyes say it with `LAMP_PRESENCE=on`
+(`expires_ms`), as the eyes say it with `PAI_PRESENCE=on`
 (`crates/eyes/src/away.rs`: someone within 20 s of the last face or voice,
 else `nobody_s` from it, or from the start when there was none), and
 `voice/state` kept until replaced, `resting` unless the case says otherwise,
@@ -13,10 +13,10 @@ half a second off the presence messages so that no two share a time. Each
 skill keeps still from 23:00 to 06:00. Re-recording a case on a lamp,
 with its owner's yes, replaces the written one.
 
-**Run** with `lamp-skills test skills/light-out` (or `cargo test -p
-lamp-skills`, which runs every skill's cases).
+**Run** with `pai-skills test skills/light-out` (or `cargo test -p
+pai-skills`, which runs every skill's cases).
 
-| Case | What it holds | Result (lamp-skills, #1677) |
+| Case | What it holds | Result (pai-skills, #1677) |
 |---|---|---|
 | `goes-out-after-ten-minutes-and-comes-back-when-you-sit-down` | From 10:00, a face until 30 s, nobody from 50 s (counted from 30 s), someone back at 900 s | Pass: out over 30 s at 630 s, 600 s after the last face; given back at 900 s. Pins the ten minutes to the second |
 | `waits-for-the-lamp-to-finish-speaking` | From 10:00, nobody; `voice/state` speaking from 598.5 to 640.5 s; someone back at 720 s | Pass: nothing while it speaks, out at 641 s, the first presence after it rests (`wait = "1h"`); given back at 720 s |

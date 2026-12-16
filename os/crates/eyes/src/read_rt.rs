@@ -1,11 +1,11 @@
-//! Each camera read at real-time priority (`LAMP_EYES_CAMERA_READ_RT`,
+//! Each camera read at real-time priority (`PAI_EYES_CAMERA_READ_RT`,
 //! development, #9157).
 //!
 //! A read (`try_frame`: dequeue, copy, queue again) has
 //! `pai_camera::READ_BUDGET_US` (10 ms) from its ask, and one that runs past
 //! it fails the camera, which is closed and opened again after
 //! `reopen::RETRY`: about 5 s with no looks. The eyes run at `Nice=10`, and
-//! lamp-voice's threads at real-time round-robin priority 20 (its unit's
+//! pai-voice's threads at real-time round-robin priority 20 (its unit's
 //! `CPUSchedulingPolicy=rr`). On lamp-6baf on 9 Dec the reads that failed ran
 //! 19 to 156 ms, failing in whichever step they had reached (dequeue, copy
 //! or queue): the eyes' main thread held off its CPU or waiting in the
@@ -32,14 +32,14 @@
 //!
 //! The other way tried, the eyes' main thread kept on lamp-6baf's two fast
 //! cores (6 and 7) by CPU affinity, gave 19 stalls in the same 8 minutes:
-//! they are the cores lamp-name is kept on at Nice=5
-//! (`deploy/units/lamp-name.service`, `CPUAffinity=@FAST_CPUS@`). It is not
+//! they are the cores pai-name is kept on at Nice=5
+//! (`deploy/units/pai-name.service`, `CPUAffinity=@FAST_CPUS@`). It is not
 //! kept.
 
 use std::io;
 
 /// The switch: the real-time priority each read takes.
-pub const ENVIRONMENT: &str = "LAMP_EYES_CAMERA_READ_RT";
+pub const ENVIRONMENT: &str = "PAI_EYES_CAMERA_READ_RT";
 
 /// The highest priority the switch takes: under the kernel's interrupt
 /// threads (`SCHED_FIFO` 50), so a read never holds off an interrupt.
@@ -84,7 +84,7 @@ impl ReadRt {
     /// From [`ENVIRONMENT`], with the system's calls.
     pub fn from_environment() -> Self {
         Self::new(
-            priority_of(std::env::var(ENVIRONMENT).ok().as_deref()),
+            priority_of(pai_env::var(ENVIRONMENT).ok().as_deref()),
             Ops::SYSTEM,
         )
     }
@@ -122,7 +122,7 @@ impl ReadRt {
             Err(error) => {
                 self.priority = None;
                 eprintln!(
-                    "lamp-eyes: {ENVIRONMENT}={priority}: the reads stay at the thread's own policy: {error} (the unit's LimitRTPRIO)"
+                    "pai-eyes: {ENVIRONMENT}={priority}: the reads stay at the thread's own policy: {error} (the unit's LimitRTPRIO)"
                 );
                 None
             }
@@ -152,7 +152,7 @@ impl Drop for Raised {
 /// systemd starts them again.
 fn abort_still_raised(error: &io::Error) {
     eprintln!(
-        "lamp-eyes: {ENVIRONMENT}: back to the thread's own policy failed: {error}; aborting rather than run on at real-time priority"
+        "pai-eyes: {ENVIRONMENT}: back to the thread's own policy failed: {error}; aborting rather than run on at real-time priority"
     );
     std::process::abort();
 }

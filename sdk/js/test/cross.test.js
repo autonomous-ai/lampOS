@@ -1,20 +1,20 @@
-// The two libraries on one simulated lamp: what JavaScript publishes the Python library hears, and
+// The two libraries on one simulated robot: what JavaScript publishes the Python library hears, and
 // the other way round, and a service answers both the same.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 
-import * as lamp from "../src/index.js";
+import * as pai from "../src/index.js";
 import { startSim } from "./sim.js";
 
 let sim;
 before(async () => { sim = await startSim(); });
 after(async () => { await sim?.stop(); });
 
-/** Run a Python program with the kit's library, LAMP set to the sim; resolves with its stdout. */
+/** Run a Python program with the kit's library, ROBOT set to the sim; resolves with its stdout. */
 function python(program) {
-  const child = spawn(process.env.LAMP_PYTHON ?? "python3", ["-c", program], {
-    env: { ...process.env, LAMP: sim.at }, stdio: ["ignore", "pipe", "pipe"],
+  const child = spawn(process.env.PAI_PYTHON ?? "python3", ["-c", program], {
+    env: { ...process.env, ROBOT: sim.at }, stdio: ["ignore", "pipe", "pipe"],
   });
   let out = "", err = "";
   child.stdout.on("data", (chunk) => { out += chunk; });
@@ -26,12 +26,12 @@ function python(program) {
 }
 
 test("what JavaScript publishes, Python hears", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   const said = { from: "js", n: 1, words: ["déjà", "vu"] };
   const heard = python(`
-import json, lamp
-lamp.connect()
-with lamp.listen("cross/from_js", timeout=10) as messages:
+import json, pai
+pai.connect()
+with pai.listen("cross/from_js", timeout=10) as messages:
     print(json.dumps(next(iter(messages))))
 `);
   const again = setInterval(() => conn.publish("cross/from_js", said), 100);
@@ -44,12 +44,12 @@ with lamp.listen("cross/from_js", timeout=10) as messages:
 });
 
 test("what Python publishes, JavaScript hears", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   const speaker = python(`
-import time, lamp
-lamp.connect()
+import time, pai
+pai.connect()
 for _ in range(100):
-    lamp.publish("cross/from_py", {"from": "py", "n": 2})
+    pai.publish("cross/from_py", {"from": "py", "n": 2})
     time.sleep(0.1)
 `);
   speaker.done.catch(() => {});
@@ -65,13 +65,13 @@ for _ in range(100):
 });
 
 test("a kept value one library publishes is the other's latest", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   try {
     await python(`
-import lamp
-lamp.connect()
-lamp.publish("cross/state", {"mode": "reading"}, latest=True)
-lamp.flush()
+import pai
+pai.connect()
+pai.publish("cross/state", {"mode": "reading"}, latest=True)
+pai.flush()
 `).done;
     let got = null;
     for (let i = 0; i < 50 && got === null; i++) {
@@ -84,12 +84,12 @@ lamp.flush()
 });
 
 test("a service answers JavaScript as it answers Python", async () => {
-  const conn = await lamp.connect(sim.at);
+  const conn = await pai.connect(sim.at);
   try {
     const fromPy = JSON.parse(await python(`
-import json, lamp
-lamp.connect()
-print(json.dumps(lamp.call("voice/say", {"text": "Hello"})))
+import json, pai
+pai.connect()
+print(json.dumps(pai.call("voice/say", {"text": "Hello"})))
 `).done);
     assert.deepEqual(await conn.call("voice/say", { text: "Hello" }), fromPy);
   } finally {

@@ -1,5 +1,5 @@
 //! A face rename the lamp asked about, held for the person's yes and run by
-//! the voice itself (`LAMP_NAMES_RENAME_YES`, #5485), as [`super::HeldSave`]
+//! the voice itself (`PAI_NAMES_RENAME_YES`, #5485), as [`super::HeldSave`]
 //! is for the first save at setup.
 //!
 //! On lamp-29e7, 6 Nov, a known face asked six times to be called by a new
@@ -87,7 +87,7 @@ fn rename_asker(scope: Option<&crate::memory_scope::ScopeLease>) -> Option<(u64,
 }
 
 /// The carried person a line carried in full into their conversation going
-/// on is read and kept as (`LAMP_CONVERSATION_CARRIED_MEMORY`,
+/// on is read and kept as (`PAI_CONVERSATION_CARRIED_MEMORY`,
 /// `ScopeLease::read_carried`): their own face the one face in view through
 /// it, none seen saying it, no other voice shown, and no narrow after
 /// (`ScopeLease::kept_by_one_face`). Such a line may ask a face rename for
@@ -119,16 +119,16 @@ fn carried_line(scope: Option<&crate::memory_scope::ScopeLease>) -> bool {
 /// ([`carried_one_face`]): ids only, so a wrong rename can be traced.
 fn on_carried(scope: Option<&crate::memory_scope::ScopeLease>) -> &'static str {
     if scope.and_then(carried_one_face).is_some() {
-        ", on a carried line read as theirs, their one face in view and no other voice (LAMP_NAMES_RENAME_YES, LAMP_CONVERSATION_CARRIED_MEMORY)"
+        ", on a carried line read as theirs, their one face in view and no other voice (PAI_NAMES_RENAME_YES, PAI_CONVERSATION_CARRIED_MEMORY)"
     } else {
-        " (LAMP_NAMES_RENAME_YES)"
+        " (PAI_NAMES_RENAME_YES)"
     }
 }
 
 /// The journal line for a rename held for its yes ([`after_face_save`]).
 fn held_line(request: u64, scope: Option<&crate::memory_scope::ScopeLease>) -> String {
     format!(
-        "lamp-voice second: request {request}: held the face rename for the yes to its question{}",
+        "pai-voice second: request {request}: held the face rename for the yes to its question{}",
         on_carried(scope)
     )
 }
@@ -139,7 +139,7 @@ fn runs_line(request: u64, held: u64, scope: Option<&crate::memory_scope::ScopeL
         .and_then(carried_one_face)
         .map_or("", |_| on_carried(scope));
     format!(
-        "lamp-voice second: request {request}: their yes runs the face rename held in request {held}{carried}"
+        "pai-voice second: request {request}: their yes runs the face rename held in request {held}{carried}"
     )
 }
 
@@ -202,7 +202,7 @@ pub(super) fn verdict(turn: &YesTurn) -> Result<(), (&'static str, bool)> {
 /// Whether `person` said the line: their face the one seen saying it, or no
 /// face seen saying it and theirs alone in view with no other voice heard
 /// (the person's call, 6 Nov). That second way is a risk accepted while
-/// `LAMP_NAMES_RENAME_YES` is off (docs/eyes.md): a voice off camera could
+/// `PAI_NAMES_RENAME_YES` is off (docs/eyes.md): a voice off camera could
 /// pass for the face alone in view. The yes and the asked note both test it.
 fn spoke_it(person: &str, seen: Option<&Seen>, one_face: Option<&str>) -> Result<(), &'static str> {
     match seen {
@@ -270,18 +270,18 @@ pub(super) fn after_face_save(
         (Some(_), _, _) => {
             if let Some(was) = renames.held.take() {
                 eprintln!(
-                    "lamp-voice second: request {request}: dropped the held face rename (held in request {}): asked again with no one known",
+                    "pai-voice second: request {request}: dropped the held face rename (held in request {}): asked again with no one known",
                     was.request
                 );
             }
             eprintln!(
-                "lamp-voice second: request {request}: the face rename is not held: no one known whose yes would run it"
+                "pai-voice second: request {request}: the face rename is not held: no one known whose yes would run it"
             );
         }
         (None, _, _) => {
             if let Some(was) = renames.held.take() {
                 eprintln!(
-                    "lamp-voice second: request {request}: dropped the held face rename (held in request {}): a new save call",
+                    "pai-voice second: request {request}: dropped the held face rename (held in request {}): a new save call",
                     was.request
                 );
             }
@@ -307,7 +307,7 @@ pub(super) fn waits(shared: &Shared) -> bool {
 /// ([`keep_sight`]): [`crate::speaking_faces::SpeakingFaces::speakers_with_boot`].
 /// With short-line matching (`fix`), a line
 /// with no face read so is read
-/// again by the short-line rule (`LAMP_VOICE_SHORT_LINE_SPEAKER`'s,
+/// again by the short-line rule (`PAI_VOICE_SHORT_LINE_SPEAKER`'s,
 /// [`crate::speaking_faces::SpeakingFaces::short_line_speakers_with_boot`]):
 /// a one- or two-word yes spans under the three looks a line needs, so on
 /// lamp-52e6 the asker's yes was nobody's and the rename was dropped twice
@@ -346,13 +346,13 @@ pub(super) enum Taken {
     /// told so.
     Dropped(String, &'static str),
     /// Kept: its question was cut before its name was heard, so the model
-    /// is told to ask it again (`LAMP_NAME_LEARN_FIX`, #7331).
+    /// is told to ask it again (`PAI_NAME_LEARN_FIX`, #7331).
     AskAgain(String),
 }
 
 /// Whether the held rename's question, `held`'s answer, was cut before its
 /// name was heard: the thread holds it as the answer cut last, and what
-/// was played of it does not say `name` (`LAMP_SAID_AS_HEARD`). The lamp-74ff
+/// was played of it does not say `name` (`PAI_SAID_AS_HEARD`). The lamp-74ff
 /// trace on #7331: a line began over the question, none of it played, and
 /// the hold was dropped as "not a yes to the new name".
 fn question_cut(shared: &Shared, held: u64, name: &str) -> bool {
@@ -362,7 +362,7 @@ fn question_cut(shared: &Shared, held: u64, name: &str) -> bool {
 
 /// The held rename `request` runs, if any. Every later spoken turn takes the
 /// hold ([`verdict`]); a turn the lamp wrote leaves it as it is. With
-/// `LAMP_NAME_LEARN_FIX`, a turn that is no yes to it only because its
+/// `PAI_NAME_LEARN_FIX`, a turn that is no yes to it only because its
 /// question was cut before its name was heard ([`question_cut`]) keeps it,
 /// once, and the model is told to ask again; every other guard stands. The
 /// journal never has the words or the names.
@@ -397,7 +397,7 @@ pub(super) fn take(
         .unwrap_or_default()
         .to_owned();
     let said = said_window(shared);
-    // With `LAMP_NAME_LEARN_FIX`, a name heard as its letter is the same
+    // With `PAI_NAME_LEARN_FIX`, a name heard as its letter is the same
     // name for the yes (`known_faces::as_said`, #7331).
     let (yes_name, said) = if shared.name_learn_fix {
         crate::known_faces::as_said(&name, &said)
@@ -431,7 +431,7 @@ pub(super) fn take(
                 && question_cut(shared, held.request, &name) =>
         {
             eprintln!(
-                "lamp-voice second: request {request}: kept the held face rename (held in request {}): its question was cut before its name was heard, asked again (LAMP_NAME_LEARN_FIX)",
+                "pai-voice second: request {request}: kept the held face rename (held in request {}): its question was cut before its name was heard, asked again (PAI_NAME_LEARN_FIX)",
                 held.request
             );
             // Never over a rename held since the lock was let go.
@@ -447,7 +447,7 @@ pub(super) fn take(
         }
         Err((why, told)) => {
             eprintln!(
-                "lamp-voice second: request {request}: dropped the held face rename (held in request {}): {why}",
+                "pai-voice second: request {request}: dropped the held face rename (held in request {}): {why}",
                 held.request
             );
             if told {
@@ -486,7 +486,7 @@ pub(super) fn forgot(shared: &Shared, request: u64) {
     let asked = renames.asked.take().is_some();
     if held || asked {
         eprintln!(
-            "lamp-voice second: request {request}: a memory forget ended the asked face rename"
+            "pai-voice second: request {request}: a memory forget ended the asked face rename"
         );
     }
     renames.sight = None;
@@ -773,7 +773,7 @@ mod tests {
     /// #7419: on lamp-52e6 the asker's one- or two-word yes was read with
     /// no face speaking it (two looks, under the three a line needs) and
     /// not by the one-face count either, so the held rename was dropped and
-    /// ran only on the third try. With `LAMP_NAME_LEARN_FIX` their face
+    /// ran only on the third try. With `PAI_NAME_LEARN_FIX` their face
     /// still before it and read speaking in it says it, by the short-line
     /// rule, and the rename runs on the first yes; another face's yes, or
     /// nobody in view, still runs nothing.
@@ -885,7 +885,7 @@ mod tests {
     }
 
     /// A line carried in full into Tove's conversation going on and read as
-    /// theirs (`LAMP_CONVERSATION_CARRIED_MEMORY`, `ScopeLease::read_carried`):
+    /// theirs (`PAI_CONVERSATION_CARRIED_MEMORY`, `ScopeLease::read_carried`):
     /// their one face in view, no other voice shown.
     fn carried_read_as(name: &str, request: u64) -> crate::memory_scope::RequestScope {
         let person = crate::known_faces::memory_person(name);
@@ -934,7 +934,7 @@ mod tests {
         let line = runs_line(19_811, 19_810, Some(&lease));
         assert_eq!(
             line,
-            "lamp-voice second: request 19811: their yes runs the face rename held in request 19810, on a carried line read as theirs, their one face in view and no other voice (LAMP_NAMES_RENAME_YES, LAMP_CONVERSATION_CARRIED_MEMORY)"
+            "pai-voice second: request 19811: their yes runs the face rename held in request 19810, on a carried line read as theirs, their one face in view and no other voice (PAI_NAMES_RENAME_YES, PAI_CONVERSATION_CARRIED_MEMORY)"
         );
         assert!(
             !line.contains("Tove") && !line.contains("Marisol"),
@@ -958,7 +958,7 @@ mod tests {
 
     /// Still refused (the memory owner's bounds, 13 Nov, #6859): a keep-only
     /// carry or one whose keep waits for a yes (`saves_carried`), a gap-held
-    /// line, a carried line with `LAMP_CONVERSATION_CARRIED_MEMORY` off (not
+    /// line, a carried line with `PAI_CONVERSATION_CARRIED_MEMORY` off (not
     /// read as theirs), a carried line narrowed after (another voice), and
     /// another person's carried line. A forget on a carried line read as
     /// theirs stays refused (`forgets_need_mouth`).
@@ -1016,7 +1016,7 @@ mod tests {
         let carried = carried_read_as("Tove", 19_836);
         assert!(carried.lease().forgets_need_mouth());
         assert_eq!(forget_asker(Some(&carried.lease())), None);
-        // A room's line kept for the owner away (`LAMP_OWNER_AWAY_KEEP`,
+        // A room's line kept for the owner away (`PAI_OWNER_AWAY_KEEP`,
         // #9374): its keep only, never a rename's ask or yes.
         let away = scope_of(19_837, room());
         let lease = away.lease();

@@ -62,9 +62,9 @@
 //! voice's unit removes it after any stop, a kill included).
 //!
 //! What it costs in privacy: to read [`EYES_IMAGE`] the product's
-//! `lamp-voice.service` does not hide the eyes' image folder, as every
-//! other part's unit but the eyes' and lamp-seen's does
-//! (`InaccessiblePaths=-/run/lampos-eyes-image`, #10303). The voice runs as
+//! `pai-voice.service` does not hide the eyes' image folder, as every
+//! other part's unit but the eyes' and pai-seen's does
+//! (`InaccessiblePaths=-/run/pai-eyes-image`, #10303). The voice runs as
 //! root, so its whole unit, its workers included, can read every frame the
 //! eyes write while the camera is open; only this thread reads one, and it
 //! subscribes only while a look waits.
@@ -93,29 +93,29 @@ use zune_jpeg::{
 /// The voice's own still: in its runtime folder (`RuntimeDirectory=
 /// lampos-voice`, 0700, memory), where the provider worker reads a full
 /// look's still (`--eyes-look PATH --eyes-look-full`).
-pub const STILL_FILE: &str = "/run/lampos-voice/look.jpg";
+pub const STILL_FILE: &str = "/run/pai-voice/look.jpg";
 /// The one file a `camera/image` message may name for the voice to read:
 /// the eyes' (`pai_eyes::camera_image::PATH`, which a test holds this
 /// to), in a folder of its own since #10303. Every product unit that runs
 /// as a part hides that folder (`InaccessiblePaths=`, as `lampos` or
 /// `lampos-memory`) but the three that read the camera: the eyes', which
-/// write it, lamp-seen's and the voice's, which read it (lamp-update's
+/// write it, pai-seen's and the voice's, which read it (lamp-update's
 /// install test holds them, and a test here holds the voice's unit to not
 /// hiding it: under the hide the file is never there, and every look would
 /// go without its picture).
-pub const EYES_IMAGE: &str = "/run/lampos-eyes-image/camera.jpg";
+pub const EYES_IMAGE: &str = "/run/pai-eyes-image/camera.jpg";
 
 /// The folder that stands for `/run` on a simulated lamp, read in a
-/// `sim-paths` build only (lamp-sim names it, `pai_sim::eyes::RUN`): a
+/// `sim-paths` build only (pai-sim names it, `pai_sim::eyes::RUN`): a
 /// laptop has no `/run`, and the virtual lamp's container runs the voice as
-/// a user who can't make `/run/lampos-voice`. [`STILL_FILE`] and
+/// a user who can't make `/run/pai-voice`. [`STILL_FILE`] and
 /// [`EYES_IMAGE`] are then that folder's `lampos-voice/look.jpg` and
-/// `lampos-eyes-image/camera.jpg`, where lamp-sim's stand-in eyes write
-/// the `camera/image` frame. A product build never takes it (as lamp-tasks'
-/// `sim-paths` and `LAMP_SIM_OPENCLAW_TOKEN`): set there, the journal says
+/// `lampos-eyes-image/camera.jpg`, where pai-sim's stand-in eyes write
+/// the `camera/image` frame. A product build never takes it (as pai-tasks'
+/// `sim-paths` and `PAI_SIM_OPENCLAW_TOKEN`): set there, the journal says
 /// once at start that it is ignored, as a `sim-paths` build says a folder
 /// it refuses ([`say_sim_run`]).
-pub const SIM_RUN_ENVIRONMENT: &str = "LAMP_SIM_RUN_DIR";
+pub const SIM_RUN_ENVIRONMENT: &str = "PAI_SIM_RUN_DIR";
 
 /// Where this voice keeps its still: [`STILL_FILE`], or in a `sim-paths`
 /// build under the simulated lamp's `/run` ([`SIM_RUN_ENVIRONMENT`]).
@@ -140,7 +140,7 @@ fn resolved(path: &str) -> PathBuf {
 /// ([`sim_resolved`]).
 #[cfg(feature = "sim-paths")]
 fn resolved(path: &str) -> PathBuf {
-    sim_resolved(std::env::var_os(SIM_RUN_ENVIRONMENT).as_deref(), path)
+    sim_resolved(pai_env::var_os(SIM_RUN_ENVIRONMENT).as_deref(), path)
 }
 
 /// `path`, a product path under `/run`, with `root` in place of `/run`,
@@ -173,7 +173,7 @@ fn sim_refused_line(root: &std::ffi::OsStr) -> Option<String> {
         return None;
     }
     Some(format!(
-        "lamp-voice: {SIM_RUN_ENVIRONMENT} {:?} refused (an absolute folder, no .., \
+        "pai-voice: {SIM_RUN_ENVIRONMENT} {:?} refused (an absolute folder, no .., \
          its paths at most 200 bytes): the still is {}, the image {}",
         Path::new(root),
         still.unwrap_or_else(|| PathBuf::from(STILL_FILE)).display(),
@@ -189,7 +189,7 @@ fn sim_refused_line(root: &std::ffi::OsStr) -> Option<String> {
 #[cfg(any(test, not(feature = "sim-paths")))]
 fn sim_ignored_line() -> String {
     format!(
-        "lamp-voice: {SIM_RUN_ENVIRONMENT} is ignored: this build has no sim paths, \
+        "pai-voice: {SIM_RUN_ENVIRONMENT} is ignored: this build has no sim paths, \
          the still is {STILL_FILE}, the image {EYES_IMAGE}"
     )
 }
@@ -198,7 +198,7 @@ fn sim_ignored_line() -> String {
 /// does not take ([`sim_refused_line`]).
 #[cfg(feature = "sim-paths")]
 fn say_sim_run() {
-    if let Some(line) = std::env::var_os(SIM_RUN_ENVIRONMENT)
+    if let Some(line) = pai_env::var_os(SIM_RUN_ENVIRONMENT)
         .as_deref()
         .and_then(sim_refused_line)
     {
@@ -210,7 +210,7 @@ fn say_sim_run() {
 /// build that never reads it ([`sim_ignored_line`]).
 #[cfg(not(feature = "sim-paths"))]
 fn say_sim_run() {
-    if std::env::var_os(SIM_RUN_ENVIRONMENT).is_some() {
+    if pai_env::var_os(SIM_RUN_ENVIRONMENT).is_some() {
         eprintln!("{}", sim_ignored_line());
     }
 }
@@ -258,10 +258,10 @@ const QUALITIES: [u8; 4] = [85, 75, 65, 50];
 const MOST_SIDE: usize = 4_096;
 
 /// The frame with the id of the ask it was taken for, as a JPEG comment
-/// right after the start of the image: `lamp-look ID`, as the eyes marked
+/// right after the start of the image: `pai-look ID`, as the eyes marked
 /// the still they once made, so `sight::still_id` reads it.
 pub fn tagged(jpeg: &[u8], id: u64) -> Vec<u8> {
-    let text = format!("lamp-look {id}");
+    let text = format!("pai-look {id}");
     let length = (text.len() + 2) as u16;
     let mut out = Vec::with_capacity(jpeg.len() + text.len() + 4);
     out.extend_from_slice(&jpeg[..2.min(jpeg.len())]);
@@ -560,7 +560,7 @@ impl Keeper {
             self.generation += 1;
             if let Some(asked) = self.asked.take() {
                 eprintln!(
-                    "lamp-voice: the look asked as {} is dropped: the camera is not permitted",
+                    "pai-voice: the look asked as {} is dropped: the camera is not permitted",
                     asked.id
                 );
             }
@@ -656,7 +656,7 @@ impl Keeper {
                 self.asked = None;
                 self.kept_at = Some(Instant::now());
                 eprintln!(
-                    "lamp-voice: a look's picture from {}: {} by {}, {} bytes{}, the head waited for {} ms, captured {} ms after the ask and {} ms old when kept{}",
+                    "pai-voice: a look's picture from {}: {} by {}, {} bytes{}, the head waited for {} ms, captured {} ms after the ask and {} ms old when kept{}",
                     ImageRef::TOPIC,
                     taken.size.0,
                     taken.size.1,
@@ -677,7 +677,7 @@ impl Keeper {
             }
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: a look's picture from {} is not kept: {error}",
+                    "pai-voice: a look's picture from {} is not kept: {error}",
                     ImageRef::TOPIC
                 );
                 self.remove();
@@ -790,7 +790,7 @@ impl Keeper {
             && asked.wanted.given_up(now_us)
         {
             eprintln!(
-                "lamp-voice: no look's picture from {} for the ask {}: no frame in time ({}; {} passed over{})",
+                "pai-voice: no look's picture from {} for the ask {}: no frame in time ({}; {} passed over{})",
                 ImageRef::TOPIC,
                 asked.id,
                 match asked.wanted.waited_us() {
@@ -844,7 +844,7 @@ pub struct TopicLook {
 }
 
 impl TopicLook {
-    /// On the lamp's bus (`LAMP_BUS_ROOT`), keeping the still in
+    /// On the lamp's bus (`PAI_BUS_ROOT`), keeping the still in
     /// [`STILL_FILE`] from the eyes' [`EYES_IMAGE`] ([`still_file`] and
     /// [`eyes_image`]). None, said once, when the bus can't be used: a look
     /// then has no still and says the eye was shut. A still left by a voice
@@ -868,7 +868,7 @@ impl TopicLook {
         match bus().and_then(|bus| Self::start(bus, still.clone(), image)) {
             Ok(look) => {
                 eprintln!(
-                    "lamp-voice: a look's picture is the first {} frame after the head settles, kept in {}",
+                    "pai-voice: a look's picture is the first {} frame after the head settles, kept in {}",
                     ImageRef::TOPIC,
                     still.display()
                 );
@@ -876,7 +876,7 @@ impl TopicLook {
             }
             Err(error) => {
                 eprintln!(
-                    "lamp-voice: {} can't be read ({error}): a look has no picture",
+                    "pai-voice: {} can't be read ({error}): a look has no picture",
                     ImageRef::TOPIC
                 );
                 None
@@ -960,7 +960,7 @@ fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
                 Err(error) => {
                     if !std::mem::replace(&mut told, true) {
                         eprintln!(
-                            "lamp-voice: {} could not be subscribed to: {error}",
+                            "pai-voice: {} could not be subscribed to: {error}",
                             ImageRef::TOPIC
                         );
                     }
@@ -971,7 +971,7 @@ fn run(bus: &Bus, shared: &Shared, stop: &AtomicBool) {
             Some(Ok(message)) => message,
             Some(Err(error)) => {
                 if !std::mem::replace(&mut told, true) {
-                    eprintln!("lamp-voice: {} could not be read: {error}", ImageRef::TOPIC);
+                    eprintln!("pai-voice: {} could not be read: {error}", ImageRef::TOPIC);
                 }
                 std::thread::sleep(WAIT);
                 None

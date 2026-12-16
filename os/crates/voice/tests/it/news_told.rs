@@ -1,5 +1,5 @@
 //! News heard closes the harness it was of (#1390), end to end: the voice's
-//! task news reads a real `lamp-tasks serve --close-told` on its two
+//! task news reads a real `pai-tasks serve --close-told` on its two
 //! sockets, the news is told, and once its turn was heard whole the tasks
 //! part is told so and closes the harness it started. On lamp-4ace on
 //! 2026-10-18 the voice told task 147 and nothing closed: its news path

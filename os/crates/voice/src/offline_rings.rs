@@ -1,5 +1,5 @@
 //! A timer or reminder that comes due with no link rings on time
-//! (`LAMP_OFFLINE_RINGS`, #8632).
+//! (`PAI_OFFLINE_RINGS`, #8632).
 //!
 //! On lamp-06c1 on 25 Nov a 4-minute timer set before a cut came due with
 //! the link down and stayed silent for 409 s: its ring is a model turn, and
@@ -33,7 +33,7 @@
 //! Off (anything but exactly `on`), every path is as before.
 
 /// Exactly `on` turns it on; anything else, or unset, is off.
-pub const ENVIRONMENT: &str = "LAMP_OFFLINE_RINGS";
+pub const ENVIRONMENT: &str = "PAI_OFFLINE_RINGS";
 
 /// How long before the soonest ring is due the link is checked, once: the
 /// check waits up to `second_provider::link::PROBE_WITHIN` (4 s) and the
@@ -175,7 +175,7 @@ pub fn on_from(value: Option<&str>) -> bool {
 
 /// Whether the switch is on in this process's environment.
 pub fn on() -> bool {
-    on_from(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_from(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Whether a due timer or reminder is rung from its clip now: the switch

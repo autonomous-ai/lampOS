@@ -8,7 +8,7 @@ use std::{
 const WAIT: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::ZERO;
 const NAME: &str = "test/work";
-const STEM: &str = "lamp_msgs/Work";
+const STEM: &str = "pai_msgs/Work";
 struct Fixture(Bus);
 impl Fixture {
     fn new() -> Self {
@@ -56,6 +56,34 @@ fn start(s: &mut Server, c: &mut Client, call: &str) -> String {
         assert_eq!(submitted.join().unwrap(), id);
         id
     })
+}
+
+#[test]
+fn legacy_action_stems_share_the_native_status_and_result() {
+    for (server, client) in [
+        ("lamp_msgs/Say", "pai_msgs/Say"),
+        ("pai_msgs/TasksRun", "lamp_msgs/TasksRun"),
+    ] {
+        let f = Fixture::new();
+        let mut s = Server::bind_for_test(
+            &f.0,
+            NAME,
+            server,
+            "worker",
+            &[Writer::new("lamp-test.service", "root")],
+            Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("lamp-test.service".into()),
+            },
+        )
+        .unwrap();
+        let mut c = Client::new(&f.0, NAME, client, "tester").unwrap();
+        let id = start(&mut s, &mut c, "one");
+        assert_eq!(c.status().unwrap(), std::slice::from_ref(&id));
+        s.finish(&id, Outcome::Succeeded, &Value::Null).unwrap();
+        assert_eq!(c.result(WAIT).unwrap().unwrap().goal_id, id);
+    }
 }
 
 #[test]
@@ -249,11 +277,11 @@ fn undiscoverable_actions_are_rejected_before_opening_either_service() {
     let f = Fixture::new();
     let allowed = &[Writer::new("lamp-test.service", "root")];
     for (name, stem) in [
-        ("ping", "lamp_msgs/Ping"),
-        (NAME, "lamp_msgs/"),
+        ("ping", "pai_msgs/Ping"),
+        (NAME, "pai_msgs/"),
         (NAME, "other/Ping"),
-        (NAME, "lamp_msgs/nested/Ping"),
-        (NAME, "lamp_msgs/ABCDEFGHIJKLMNOPQRST"),
+        (NAME, "pai_msgs/nested/Ping"),
+        (NAME, "pai_msgs/ABCDEFGHIJKLMNOPQRST"),
     ] {
         for error in [
             Server::bind(&f.0, name, stem, "worker", allowed).err(),
@@ -269,15 +297,9 @@ fn undiscoverable_actions_are_rejected_before_opening_either_service() {
         }
         assert!(!f.0.root().join(name).exists());
     }
-    let _server = Server::bind(
-        &f.0,
-        "demo/nested/ping",
-        "lamp_msgs/Ping",
-        "worker",
-        allowed,
-    )
-    .unwrap();
-    let _client = Client::new(&f.0, "demo/nested/ping", "lamp_msgs/Ping", "tester").unwrap();
+    let _server =
+        Server::bind(&f.0, "demo/nested/ping", "pai_msgs/Ping", "worker", allowed).unwrap();
+    let _client = Client::new(&f.0, "demo/nested/ping", "pai_msgs/Ping", "tester").unwrap();
     assert!(
         f.0.declaration("demo/nested/ping/cancel/request")
             .unwrap()

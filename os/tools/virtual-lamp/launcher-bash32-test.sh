@@ -9,15 +9,16 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/home"
 cat > "$T/bin/docker" <<'S'
 #!/bin/sh
-case "$1" in info) exit 0;; run) printf 'RUN %s\n' "$*" >> /work/docker.log; case "$*" in *"--entrypoint test "*) exit "${STUB_HAS:-0}";; esac; exit 0;; *) exit 0;; esac
+case "$1" in info) exit 0;; image) [ "${STUB_HAS:-0}" = 1 ] || echo pai; exit 0;; run) printf 'RUN %s\n' "$*" >> /work/docker.log; case "$*" in *"--entrypoint test "*) exit "${STUB_HAS:-0}";; esac; exit 0;; *) exit 0;; esac
 S
 printf '#!/bin/sh\necho Darwin\n' > "$T/bin/uname"
 chmod +x "$T/bin/docker" "$T/bin/uname"
-run() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin ${TZ_IN:+-e TZ=$TZ_IN} ${SPK_IN:+-e LAMP_SIM_SPEAKER=$SPK_IN} ${HAS_IN:+-e STUB_HAS=$HAS_IN} bash:3.2 bash /lamp/virtual-lamp-docker.sh "$@"; }
+run() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin ${TZ_IN:+-e TZ=$TZ_IN} ${SPK_IN:+-e LAMP_SIM_SPEAKER=$SPK_IN} ${NEW_SPK_IN+-e PAI_SIM_SPEAKER=$NEW_SPK_IN} ${HAS_IN:+-e STUB_HAS=$HAS_IN} bash:3.2 bash /lamp/virtual-lamp-docker.sh "$@"; }
 fail() { echo "launcher-bash32-test: FAIL: $*" >&2; exit 1; }
 v=$(docker run --rm bash:3.2 bash -c 'echo $BASH_VERSION') || fail "no bash:3.2 image"
 case "$v" in 3.2*) ;; *) fail "not Bash 3.2: $v";; esac
 run >"$T/out1" 2>&1 || fail "normal launch died under Bash $v: $(tail -n 3 "$T/out1")"
+grep -q -- '--tmpfs /run/pai-tasks:rw,mode=0700' "$T/docker.log" && grep -q -- ':/var/lib/pai-openclaw/state' "$T/docker.log" && grep -q -- ':/var/lib/pai-tasks' "$T/docker.log" || fail "wrong pai image mounts"
 grep -q -- '--name lampos-virtual' "$T/docker.log" || fail "normal launch did not reach docker run: $(cat "$T/docker.log" 2>/dev/null)"
 grep -q -- '--tmpfs /lamp:rw,mode=0700,uid=1000,gid=1000' "$T/docker.log" || fail "no 0700 tmpfs for uid 1000 on a Mac: $(cat "$T/docker.log")"
 grep -q -- '--user' "$T/docker.log" && fail "a Mac launch must not pass --user: $(cat "$T/docker.log")"
@@ -53,14 +54,30 @@ grep -q -- '-e TZ=Europe/Paris' "$T/docker.log" || fail "a rejected TZ must fall
 rm -f "$T/bin/readlink"
 : > "$T/docker.log"
 HAS_IN=1 run >"$T/out7" 2>&1 || fail "a launch with an image without Phonon died: $(tail -n 3 "$T/out7")"
+grep -q -- '--tmpfs /run/lampos-tasks:rw,mode=0700' "$T/docker.log" && grep -q -- ':/var/lib/lampos-openclaw/state' "$T/docker.log" && grep -q -- ':/var/lib/lampos-tasks' "$T/docker.log" || fail "wrong lampos image mounts"
 grep -q 'has no Phonon' "$T/out7" && ! grep -q 'downloading the voice' "$T/out7" && grep -q -- '--name lampos-virtual' "$T/docker.log" || fail "an image without Phonon must be said, with no download line, and the lamp still started: $(cat "$T/out7")"
 HAS_IN=0 run >"$T/out8" 2>&1 || fail "a launch died: $(tail -n 3 "$T/out8")"
 grep -q 'has no Phonon' "$T/out8" && fail "no warning for an image that has Phonon: $(cat "$T/out8")"
 off() {  # $1: why this lamp starts no Phonon
   ! grep -q -- ':/phonon ' "$T/docker.log" && ! grep -q -- '--entrypoint test' "$T/docker.log" && ! grep -q 'downloading the voice' "$T/outo" || fail "$1 must leave Phonon out: $(cat "$T/docker.log" "$T/outo")"
 }
-: > "$T/docker.log"; SPK_IN=silent run >"$T/outo" 2>&1 || fail "launch died: $(tail -n 3 "$T/outo")"; off "a silent run"
-grep -q -- '-e LAMP_SIM_SPEAKER=silent' "$T/docker.log" || fail "silent must reach the container: $(cat "$T/docker.log")"
+silent() {
+  : > "$T/docker.log"
+  run >"$T/outo" 2>&1 || fail "launch died: $(tail -n 3 "$T/outo")"
+  off "a silent run"
+  for key in PAI_SIM_SPEAKER LAMP_SIM_SPEAKER; do
+    grep -q -- "-e $key=silent" "$T/docker.log" || fail "missing $key for silent image"
+  done
+}
+SPK_IN=silent silent
+NEW_SPK_IN=silent silent
+SPK_IN=host NEW_SPK_IN=silent silent
+for setting in host ""; do
+  : > "$T/docker.log"
+  SPK_IN=silent NEW_SPK_IN="$setting" run >"$T/outo" 2>&1 || fail "conflicting launch died"
+  grep -q -- ':/phonon ' "$T/docker.log" || fail "new setting must take precedence"
+  grep -q -- 'SIM_SPEAKER=silent' "$T/docker.log" && fail "legacy silence overrode new setting"
+done
 echo '[relay]' > "$T/home/.lampos-virtual/keys/voice-keys.toml"
 : > "$T/docker.log"; run >"$T/outo" 2>&1 || fail "launch died: $(tail -n 3 "$T/outo")"; off "a relay key (the real voice speaks)"
 echo "launcher-bash32-test: OK (Bash $v, normal launch and keys path)"

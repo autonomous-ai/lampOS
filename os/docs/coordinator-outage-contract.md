@@ -190,8 +190,8 @@ worker's real-time 60-second and 180-second tests; they were not rerun for this
 checkpoint. An earlier focused combined run passed 607 tests with the same four
 ignored. These counts describe different scopes and must not be added together.
 
-A source-only Linux ARM64 container passed the release `lamp-voice` build and
-strict all-target Clippy for `lamp-audio`, `lamp-gemini`, and `lamp-voice`. The five
+A source-only Linux ARM64 container passed the release `pai-voice` build and
+strict all-target Clippy for `pai-audio`, `pai-gemini`, and `pai-voice`. The five
 paired coordinator/provider tests passed under QEMU in release mode. The ELF
 uses the expected ARM64 interpreter and requires no GLIBC symbol newer than
 2.34. Binary SHA256:

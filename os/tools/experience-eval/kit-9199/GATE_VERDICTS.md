@@ -1,7 +1,7 @@
 # Gate admission-verdict scorer
 
 `gate_verdicts.py` reads an existing count-only lamp-voice journal. It implements
-[Fourth’s classification contract](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7300757204)
+[Fourth’s classification contract](https://github.com/autonomous-ai/physical-ai/issues/9154#issuecomment-7300757204)
 and performs no device access, audio capture, model calls or utterance
 reconstruction. The operator selects the gate group; the scorer does not infer
 that two people were present.

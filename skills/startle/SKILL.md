@@ -12,4 +12,4 @@ Only while the lamp rests, listens or thinks, never while it speaks; held
 still while someone works close; and once: the next sounds within 30 s get
 nothing. Its move is `[startle]` in `skill.toml`. Expression reads it when it
 starts and plays it as a reflex, since a startle that comes late is no
-startle; there is no other startle. See [Expression](../../os/docs/expression.md).
+startle; there is no other startle. See [Expression](../../docs/expression.md).

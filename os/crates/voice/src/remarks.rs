@@ -31,7 +31,7 @@ const LEADING: [&str; 17] = [
 /// Helping verbs a question of the lamp's begins with, followed by a person
 /// ("Shall I start it", "Would you like another"): not "Will do." or
 /// "Should be sunny tomorrow."
-const LAMP_ASKS_WITH: [&str; 13] = [
+const PAI_ASKS_WITH: [&str; 13] = [
     "shall", "should", "would", "will", "do", "does", "did", "can", "could", "is", "are", "may",
     "might",
 ];
@@ -42,7 +42,7 @@ const PEOPLE: [&str; 11] = [
 /// within four words ("Which one would you like", "What kind of music do
 /// you like"), "is" or "are" within two: not "What a lovely poem.", "How
 /// nice." or "How nice it is to see you."
-const LAMP_ASKS_WH: [&str; 8] = [
+const PAI_ASKS_WH: [&str; 8] = [
     "what", "which", "when", "where", "how", "who", "whom", "whose",
 ];
 
@@ -142,14 +142,12 @@ pub fn lamp_asked(said_last: &str) -> bool {
     let opening: Vec<String> = past_leading(last).take(5).collect();
     let asks_with = match opening.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["want", "me" | "to", ..] | ["how", "about", ..] => true,
-        [helper, person, ..] if LAMP_ASKS_WITH.contains(&helper) && PEOPLE.contains(&person) => {
-            true
-        }
+        [helper, person, ..] if PAI_ASKS_WITH.contains(&helper) && PEOPLE.contains(&person) => true,
         // "is" and "are" only right after it ("What time is it"), not "How
         // nice it is to see you".
-        [wh, ref after @ ..] if LAMP_ASKS_WH.contains(&wh) => {
+        [wh, ref after @ ..] if PAI_ASKS_WH.contains(&wh) => {
             after.iter().enumerate().any(|(at, word)| {
-                LAMP_ASKS_WITH.contains(word) && (at < 2 || !matches!(*word, "is" | "are"))
+                PAI_ASKS_WITH.contains(word) && (at < 2 || !matches!(*word, "is" | "are"))
             })
         }
         _ => false,

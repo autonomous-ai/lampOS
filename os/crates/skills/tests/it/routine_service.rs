@@ -153,15 +153,15 @@ rest = {{ op = "wake" }}
         let events = bus.subscribe(SkillEvent::TOPIC, "fixture_events").unwrap();
         let say = UnixListener::bind(root.path().join("say.sock")).unwrap();
         say.set_nonblocking(true).unwrap();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
-        // The tests' stand-in for lamp-voice's cgroup: their calls are the voice's.
-        command.env("LAMP_SKILLS_ANY_ASKER", "on");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+        // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
+        command.env("PAI_SKILLS_ANY_ASKER", "on");
         command
             .env_clear()
-            .env("LAMP_SKILL_ROUTINES", "on")
-            .env("LAMP_SKILLS_ASK", "skip")
+            .env("PAI_SKILL_ROUTINES", "on")
+            .env("PAI_SKILLS_ASK", "skip")
             // As the product unit passes it (#2157): by environment, not flag.
-            .env("LAMP_SKILLS_DAILY_FILE", private.join("daily.json"))
+            .env("PAI_SKILLS_DAILY_FILE", private.join("daily.json"))
             .arg("--trust-clock")
             .args(["--zone", "UTC", "--boot-id", CLOCK])
             .arg("--dir")
@@ -479,7 +479,7 @@ fn reloading_an_unrelated_disabled_skill_keeps_the_same_admitted_rest() {
     let journal = fixture.root.path().join("stderr");
     let loaded = fs::read_to_string(&journal)
         .unwrap()
-        .matches("lamp-skills: loaded ")
+        .matches("pai-skills: loaded ")
         .count();
     let other = fixture.root.path().join("skills/unrelated");
     fs::create_dir(&other).unwrap();
@@ -514,7 +514,7 @@ fn reloading_an_unrelated_disabled_skill_keeps_the_same_admitted_rest() {
     let mut last = rest.clone();
     while fs::read_to_string(&journal)
         .unwrap()
-        .matches("lamp-skills: loaded ")
+        .matches("pai-skills: loaded ")
         .count()
         == loaded
     {

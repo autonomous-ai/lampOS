@@ -1,0 +1,76 @@
+# lampOS NPU: the one owner of the lamp's NPU (/dev/vipcore), with `pose` as its first op, asked through
+# lamp-control by a client that holds the camera grant (lampOS/docs/npu.md, #7415). The product unit
+# (lampOS/docs/install.md): installed and enabled on every lamp, under the keeper (in lampos.target,
+# restarted on a crash and by an update), and on: LAMP_NPU=on here and in lamp-control.service (with it
+# unset `serve` idles and touches nothing: no socket, no file, no NPU, no network). The image carries no
+# model: one is fetched from the Store's host on first use or when a pose-using app is installed, and kept
+# only once the Store's signature and its SHA-256 are checked.
+[Unit]
+Description=lampOS NPU (lamp-npu)
+PartOf=lampos.target
+# Not before setup has finished (#806). The target's own condition holds back none of its parts.
+ConditionPathExists=/var/lib/lampos-setup/done
+After=local-fs.target network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# LAMP_NPU: #7415, poses on the lamp's NPU; on in the product by the first builder's DEFAULT-ON of 20 Nov; its why
+# and rules are its row in docs/switches.md.
+Environment=LAMP_NPU=on
+# As lampos, the user lamp-control and the eyes run as: its socket's folder below is lampos's with no
+# group or other access, so only the lamp's own parts reach it; an app reaches `pose` only through
+# lamp-control's grant check.
+User=lampos
+Group=lampos
+# /dev/vipcore is the `video` group's (0660, the image's 99-lamp-device.rules, #7972); only that device is
+# allowed below, so the group opens no camera here.
+SupplementaryGroups=video
+Slice=lampos-parts.slice
+# Poses are never worth a late word.
+Nice=10
+# The models' source: the Store's own host (#7415, Backend3's, 20 Nov), pinned; under it each op's folder by the
+# board's NPU, `pose/VIP9000NANODI_PID0X1000003B/{lamp-model.json,lamp-model.sig,<model>}` (docs/npu.md).
+# LAMP_EYES_NPU: #8964, the eyes' YuNet, face mesh and face print on the NPU, for lamp-eyes alone on --faces-socket
+# below; on, the same line here and in lamp-eyes.service (its why and rules are its row in docs/switches.md). Unset,
+# --faces-socket does nothing: no second socket, no fetch, no file. On, the models come from the same Store as
+# `pose`'s, its `faces/`, `mesh/` and `print/` folders, each fetched once, checked by the Store's signature and this
+# build's pinned SHA-256, and kept in /var/lib/lampos-npu/models/ (docs/npu.md, "faces").
+# `,asd`: Light-ASD's two encoders, from the Store's asd_visual/ and asd_audio/ folders (#9821, #9157).
+Environment=LAMP_EYES_NPU=on,mesh,print,asd
+# camera/image's folder: only the units that read the camera see it (#10152).
+ReadOnlyPaths=-/run/lampos-eyes-image
+ExecStart=/opt/lampOS/npu/current/lamp-npu serve --socket /run/lampos-npu/npu.sock --state /var/lib/lampos-npu --bus-root /run/lampos-bus --apps /opt/lampOS/apps --models-url https://cdn.autonomous.ai/production/skills-store/npu-models --models-host cdn.autonomous.ai --faces-socket /run/lampos-npu/faces.sock
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=lamp-npu
+NoNewPrivileges=yes
+# Its own state, private and writable: the models it fetched and checked (`pose`'s, and with LAMP_EYES_NPU the eyes'
+# `faces` and `mesh`). A reset wipes it.
+StateDirectory=lampos-npu
+StateDirectoryMode=0700
+RuntimeDirectory=lampos-npu
+RuntimeDirectoryMode=0700
+ProtectSystem=strict
+# It serves on the bus (#10823), so the bus root is writable to it, as in the other parts' units: the reader of
+# its requests binds a socket there and it makes its reply topic. Build 21180 never installed without this line:
+# the part exited at start with a read-only file system. Nothing else outside its own folders is written.
+ReadWritePaths=/run/lampos-bus
+# What the eyes keep as the same user (frames, faces, the known name, photos) and lamp-control's state are
+# not this part's. The eyes' runtime folder is made at boot by lampos.conf and kept across the eyes' stop, so this
+# hide always applies (#10243).
+InaccessiblePaths=-/run/lampos-eyes -%S/lampos-eyes -/run/lampos-eyes-kept -/run/lampos-photos -/var/lib/lampos-control
+ProtectHome=yes
+PrivateTmp=yes
+# The NPU and nothing else of /dev.
+DevicePolicy=closed
+DeviceAllow=/dev/vipcore rw
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=lampos.target

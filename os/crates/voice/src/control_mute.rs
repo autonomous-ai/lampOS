@@ -1,5 +1,5 @@
 //! A paired computer's mute (`docs/control.md`, "Turns and listening"):
-//! lamp-control's `listen.set false`, asked over the say socket as
+//! pai-control's `listen.set false`, asked over the say socket as
 //! `{"skill":"control","listen":false}` and held on that connection
 //! ([`crate::say`]).
 //!
@@ -149,7 +149,7 @@ impl ControlMutes {
             holding.taken = true;
             let _ = holding.told.send(Told::Taken);
             eprintln!(
-                "lamp-voice: a computer's mute starts (lamp-control's listen.set false); {count} held"
+                "pai-voice: a computer's mute starts (pai-control's listen.set false); {count} held"
             );
         }
         count > 0
@@ -165,7 +165,7 @@ impl ControlMutes {
         }
         if !lifted.is_empty() {
             eprintln!(
-                "lamp-voice: {} computer's mute(s) lift: {}; 0 held",
+                "pai-voice: {} computer's mute(s) lift: {}; 0 held",
                 lifted.len(),
                 Lift::Hand.why()
             );
@@ -207,7 +207,7 @@ impl ControlMutes {
         drop(held);
         if holding.taken {
             eprintln!(
-                "lamp-voice: a computer's mute lifts: {}; {left} held",
+                "pai-voice: a computer's mute lifts: {}; {left} held",
                 how.why()
             );
         }

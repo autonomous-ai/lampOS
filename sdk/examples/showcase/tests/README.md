@@ -28,7 +28,7 @@ fallback or event replay. Teardown joins the sensor thread with a two-second
 limit, closes the bridge, and fails if the thread remains alive or recorded an
 error. The timer's requested duration is not a guarantee of host scheduling.
 
-The native diagnostic [run 48064881916, Mac job 147472189341](https://github.com/autonomous-ai/lampOS/actions/runs/48064881916/job/147472189341)
+The native diagnostic [run 48064881916, Mac job 147472189341](https://github.com/autonomous-ai/physical-ai/actions/runs/48064881916/job/147472189341)
 retains five failing dance cases. Across 43 teardown snapshots, the 129 retained
 slow native waits have at most 161.123 ms overshoot and at most 1.058 ms between
 native return and restored Python execution. Those are retained slow samples,
@@ -70,7 +70,7 @@ An earlier independent native probe verified that a delayed one-shot with
 expiration count 20 is accepted once and closes its descriptor.
 
 Hosted qualification of the earlier head `0d2aa2c9f6` completed in developer-kit
-[run 48079370817](https://github.com/autonomous-ai/lampOS/actions/runs/48079370817):
+[run 48079370817](https://github.com/autonomous-ai/physical-ai/actions/runs/48079370817):
 the Mac reports retained 79 showcase cases across eight required modules and
 114 example cases across six required modules, without failures, errors or
 skips. The matching ARM64 run 48079370960 also passed. These receipts qualify

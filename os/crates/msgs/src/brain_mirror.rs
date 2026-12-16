@@ -1,7 +1,7 @@
 //! The brain's turns, replies and runs, mirrored on the bus (#10724 step 3):
 //! `brain/turn` (a turn handed to an engine), `brain/reply` (its end coming
 //! back) and `tasks/run` (each change of a run as it goes: phase, tool,
-//! tools done). Copies of hops that keep their own transport: `lamp-tasks`
+//! tools done). Copies of hops that keep their own transport: `pai-tasks`
 //! publishes them from a bounded queue off the turn's path. Numbers, ids and
 //! codes from fixed lists only: never the words handed over or answered, nor
 //! a tool's arguments or result (the Lead's ruling 2 on #10724).
@@ -18,8 +18,8 @@ pub const BRAIN_MOST_AGENT_BYTES: usize = 64;
 const MOST_UNIX_MS: u64 = 253_402_300_799_999;
 
 /// Which hop a mirror is of: a turn of the lamp's own engine handed over
-/// directly (`lamp-tasks`' `direct`: a spoken task, a skill's `do.task` run
-/// or a make), or one of lamp-tasks' Harness calls (the Lead's ruling on the
+/// directly (`pai-tasks`' `direct`: a spoken task, a skill's `do.task` run
+/// or a make), or one of pai-tasks' Harness calls (the Lead's ruling on the
 /// Harness path, c7728352461: the lamp's own hops only).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -101,7 +101,7 @@ pub struct BrainTurn {
 }
 
 impl BrainTurn {
-    pub const TYPE: &str = "lamp_msgs/BrainTurn";
+    pub const TYPE: &str = "pai_msgs/BrainTurn";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "brain/turn";
 
@@ -141,7 +141,7 @@ pub struct BrainReply {
 }
 
 impl BrainReply {
-    pub const TYPE: &str = "lamp_msgs/BrainReply";
+    pub const TYPE: &str = "pai_msgs/BrainReply";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "brain/reply";
 
@@ -181,7 +181,7 @@ pub struct TaskRun {
 }
 
 impl TaskRun {
-    pub const TYPE: &str = "lamp_msgs/TaskRun";
+    pub const TYPE: &str = "pai_msgs/TaskRun";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "tasks/run";
 
@@ -204,7 +204,7 @@ impl TaskRun {
     }
 }
 
-/// The brain mirrors' topics (`lamp-tasks serve`, #10724 step 3).
+/// The brain mirrors' topics (`pai-tasks serve`, #10724 step 3).
 pub fn brain_mirror_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (BrainTurn::TOPIC, BrainTurn::declaration()),

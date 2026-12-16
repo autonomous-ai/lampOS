@@ -7,7 +7,7 @@
 //! a plain name ([`engine_ok`]).
 //!
 //! **The wrapper** (root's, 0755; [`MARK`] in its first 512 bytes, which
-//! lamp-tasks' `LAMP_WRAPPER_MARK` (#6506) looks for):
+//! pai-tasks' `PAI_WRAPPER_MARK` (#6506) looks for):
 //! - finds the engine's own program on the caller's `PATH` (`lampos`'s,
 //!   as Harness starts it): the first `<engine>` there that is not this
 //!   wrapper and carries no [`MARK`] (so never another lamp-update wrapper
@@ -17,8 +17,8 @@
 //!   #6510 Part 1 step 2), reads the run's one-run token from
 //!   [`RUNS`]`/<run-id>` once, deletes the file, and passes the token on in
 //!   the environment only, as [`TOKEN_ENV`], never in argv, with
-//!   lamp-control's socket and the SDK's `PYTHONPATH`; the run also gets a
-//!   network namespace of its own (`--net`, `LAMP_NS_NET=run`), as Hermes's
+//!   pai-control's socket and the SDK's `PYTHONPATH`; the run also gets a
+//!   network namespace of its own (`--net`, `PAI_NS_NET=run`), as Hermes's
 //!   skill runs ([`hermes_install::RUN_LINES`], the same lines). No token
 //!   ends it before anything runs. In any other folder: no token and no
 //!   `--net`, whatever the caller's environment says;
@@ -49,7 +49,7 @@
 //! `unshare` into [`NS`]. [`NS`] then takes the agent's home from the
 //! wrapper, checked against the agents' homes ([`OWN_HOMES`],
 //! [`HOMES`]`/<engine>`), and shows it at its own path ([`ONE_PATH_NS_EDITS`]).
-//! A skill's run lamp-tasks starts with no Harness (#6685 PR 3) comes in by
+//! A skill's run pai-tasks starts with no Harness (#6685 PR 3) comes in by
 //! the run path's task entry ([`TASK_ENTRY`], `<engine> --lamp-task` in the
 //! run's folder), the same lines for every agent; how the agent takes the
 //! task's words is its data ([`Agent::task`], `agent_task`), and an agent
@@ -66,7 +66,7 @@ use std::{
 };
 
 /// The mark every lamp-update wrapper carries in its first [`MARK_WITHIN`]
-/// bytes (lamp-tasks' `LAMP_WRAPPER_MARK`, #6506).
+/// bytes (pai-tasks' `PAI_WRAPPER_MARK`, #6506).
 pub const MARK: &str = "Written by lamp-update.";
 /// How far into a wrapper [`MARK`] is looked for.
 pub const MARK_WITHIN: usize = 512;
@@ -74,16 +74,16 @@ pub const MARK_WITHIN: usize = 512;
 /// `lampos`'s login `PATH`, where Harness finds an engine by `command -v`.
 pub const WRAPPERS: &str = "/usr/local/bin";
 /// The one namespace script every engine's wrapper runs, root's, 0755.
-pub const NS: &str = "/usr/local/lib/lampos/agent-ns";
+pub const NS: &str = "/usr/local/lib/pai/agent-ns";
 /// The engines' homes, root's, 0755; each engine's `<engine>` in it is
 /// `lampos`'s, 0700 ([`home_of`]).
-pub const HOMES: &str = "/var/lib/lampos-agents";
-/// Where lamp-tasks leaves a run's one-run token, as `<run-id>`
+pub const HOMES: &str = "/var/lib/pai-agents";
+/// Where pai-tasks leaves a run's one-run token, as `<run-id>`
 /// ([`hermes_install::RUNS`]).
 pub const RUNS: &str = hermes_install::RUNS;
 /// The variable the engine gets the run's token in: the one a skill's run
 /// already reads (`pai_tasks::skill_task::TOKEN_ENV`).
-pub const TOKEN_ENV: &str = "LAMP_CONTROL_TOKEN";
+pub const TOKEN_ENV: &str = "PAI_CONTROL_TOKEN";
 /// The longest engine name.
 pub const ENGINE_MAX: usize = 32;
 
@@ -118,7 +118,7 @@ pub fn wrapper_path(engine: &str) -> Result<String, String> {
     Ok(format!("{WRAPPERS}/{engine}"))
 }
 
-/// The engine's `HOME` inside the namespace, `/var/lib/lampos-agents/<engine>`.
+/// The engine's `HOME` inside the namespace, `/var/lib/pai-agents/<engine>`.
 pub fn home_of(engine: &str) -> Result<String, String> {
     plain(engine)?;
     Ok(format!("{HOMES}/{engine}"))
@@ -133,17 +133,17 @@ pub fn home_of(engine: &str) -> Result<String, String> {
 const WRAPPER_TEMPLATE: &str = concat!(
     r#"#!/bin/sh
 # lampOS: @E@ on the lamp, in the one agent namespace (#6510). Written by lamp-update.
-# os/docs/install.md, "One agent namespace for every engine". It runs @E@'s own program, the first `@E@` on the
+# lampOS/docs/install.md, "One agent namespace for every engine". It runs @E@'s own program, the first `@E@` on the
 # caller's PATH that is not a lamp-update wrapper, as its caller (lampos, Harness's user), in a user, mount and PID
-# namespace (/usr/local/lib/lampos/agent-ns) with HOME /var/lib/lampos-agents/@E@: no lamp service's files or
+# namespace (/usr/local/lib/pai/agent-ns) with HOME /var/lib/pai-agents/@E@: no lamp service's files or
 # sockets, no camera, mic or serial device, no lamp process.
 E=@E@
 fail() { echo "$E: $1" >&2; exit 1; }
-unset LAMP_CONTROL_TOKEN LAMP_NS_NET
+unset PAI_CONTROL_TOKEN PAI_NS_NET
 "#,
     hermes_install::run_lines!(),
     r#"N=
-[ "${LAMP_NS_NET-}" != run ] || N=--net
+[ "${PAI_NS_NET-}" != run ] || N=--net
 I=$(readlink -f "$0") || fail "this wrapper is not found"
 X=
 o=$IFS
@@ -162,10 +162,10 @@ done
 IFS=$o
 set +f
 [ -n "$X" ] || fail "no $E on PATH besides lamp-update's wrappers"
-LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
-LAMP_NS_ENGINE=$E LAMP_NS_ENGINE_BIN=$X
-export LAMP_NS_UID LAMP_NS_GID LAMP_NS_ENGINE LAMP_NS_ENGINE_BIN
-exec /usr/bin/unshare --map-root-user $N --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/agent-ns "$@"
+PAI_NS_UID=$(id -u) && PAI_NS_GID=$(id -g) || exit 1
+PAI_NS_ENGINE=$E PAI_NS_ENGINE_BIN=$X
+export PAI_NS_UID PAI_NS_GID PAI_NS_ENGINE PAI_NS_ENGINE_BIN
+exec /usr/bin/unshare --map-root-user $N --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/pai/agent-ns "$@"
 "#
 );
 
@@ -181,7 +181,7 @@ pub fn wrapper_text(engine: &str) -> Result<String, String> {
 }
 
 /// The line after `#!/bin/sh` of every one run path wrapper
-/// ([`one_path_text`]), [`MARK`] in it, naming no agent: what lamp-tasks
+/// ([`one_path_text`]), [`MARK`] in it, naming no agent: what pai-tasks
 /// looks for (`pai_tasks::skill_task::ONE_PATH_MARK`) before a run goes
 /// to the lamp's default agent.
 pub const ONE_PATH_MARK: &str =
@@ -197,7 +197,7 @@ pub const OWN_HOMES: [(&str, &str); 1] = [("hermes", hermes_install::PLACE)];
 
 /// The agents whose one run path data takes a voice make's own home
 /// (#6643 with #6685), each as `(engine, glob, lines)`: [`NS`] runs the
-/// lines for a `LAMP_NS_MAKE` ([`hermes_install::MAKE_ENV`], set only by
+/// lines for a `PAI_NS_MAKE` ([`hermes_install::MAKE_ENV`], set only by
 /// the agent's own wrapper data) that matches the glob for that engine,
 /// and refuses any other non-empty one. Data, matched as `<engine>:<home>`
 /// like [`OWN_HOMES`]: Hermes's ([`hermes_install::MAKE_HOME_GLOB`],
@@ -231,7 +231,7 @@ pub struct Agent {
     /// ([`TASK_ENTRY`], #6685): how this agent takes a skill's run with no
     /// Harness, ending in `agent_start` with the agent's own arguments.
     /// Empty: no `agent_task`, and the agent takes no such run (its
-    /// wrapper ends it, and lamp-tasks refuses it before).
+    /// wrapper ends it, and pai-tasks refuses it before).
     pub task: String,
 }
 
@@ -266,9 +266,9 @@ fn lines_ok(lines: &str) -> bool {
 
 /// What comes before an agent's data in [`one_path_text`]: the same for
 /// every agent.
-const ONE_PATH_HEADER: &str = r#"# os/docs/install.md, "One agent namespace for every engine". It runs the agent below, as its caller (lampos,
-# Harness's user), in a user, mount and PID namespace (/usr/local/lib/lampos/agent-ns) with its own home: no lamp
-# service's files or sockets, no camera, mic or serial device, no lamp process. A skill's run, started by lamp-tasks
+const ONE_PATH_HEADER: &str = r#"# lampOS/docs/install.md, "One agent namespace for every engine". It runs the agent below, as its caller (lampos,
+# Harness's user), in a user, mount and PID namespace (/usr/local/lib/pai/agent-ns) with its own home: no lamp
+# service's files or sockets, no camera, mic or serial device, no lamp process. A skill's run, started by pai-tasks
 # in its own folder, gets its one-run token and a network namespace of its own. Only the agent's data differs from
 # one agent to another; the run path after it is the same for every agent.
 # The agent's data:
@@ -279,21 +279,21 @@ const ONE_PATH_HEADER: &str = r#"# os/docs/install.md, "One agent namespace for 
 pub const ONE_PATH_RUN_LINE: &str = "# The run path, the same for every agent:\n";
 
 /// The one run path's task entry ([`ONE_PATH_RUN`], #6685): a skill's run
-/// lamp-tasks starts itself, with no Harness, as `<engine> --lamp-task` in
+/// pai-tasks starts itself, with no Harness, as `<engine> --lamp-task` in
 /// the run's own folder. Taken only in a run (its token file already read),
 /// with that one argument, from an agent whose data has `agent_task`
 /// ([`Agent::task`]), and with the task file `task` in the run's folder (a
 /// file, never a link): `agent_task` turns that file into the agent's own
 /// arguments and starts it with `agent_start`, the same `unshare` as every
 /// other start. Anything else ends it before the agent runs. The same lines
-/// for every agent; lamp-tasks looks for them
+/// for every agent; pai-tasks looks for them
 /// (`pai_tasks::skill_task::TASK_ENTRY_LINES`) before it starts a run so.
 macro_rules! task_entry {
     () => {
-        r#"# A skill's run lamp-tasks starts with no Harness (#6685): `--lamp-task` alone, in the run's own folder. The agent's data
+        r#"# A skill's run pai-tasks starts with no Harness (#6685): `--lamp-task` alone, in the run's own folder. The agent's data
 # (agent_task) turns the folder's task file into the agent's own arguments and starts it with agent_start.
 if [ "${1-}" = --lamp-task ]; then
-  [ -n "$R" ] && [ $# -eq 1 ] || fail "--lamp-task is only for a skill's run, started by lamp-tasks in its own folder"
+  [ -n "$R" ] && [ $# -eq 1 ] || fail "--lamp-task is only for a skill's run, started by pai-tasks in its own folder"
   case $(command -V agent_task 2>/dev/null) in *function*) ;; *) fail "it takes no skill's task without Harness yet" ;; esac
   Q=$P/task
   [ -f "$Q" ] && [ ! -L "$Q" ] || fail "no task at $Q"
@@ -307,36 +307,36 @@ fi
 pub const TASK_ENTRY: &str = task_entry!();
 
 /// The one run path's way out for a skill's run granted the internet
-/// (#7200, lamp-tasks' `LAMP_TASK_NET`), after the run lines, the same for
-/// every agent: Harness passes the wrapper none of lamp-tasks' variables,
+/// (#7200, pai-tasks' `PAI_TASK_NET`), after the run lines, the same for
+/// every agent: Harness passes the wrapper none of pai-tasks' variables,
 /// so the run's egress socket and fresh home are found by its run id, as
-/// its token file is. The caller's `LAMP_NS_EGRESS` is dropped first. Only
-/// in a run whose egress socket lamp-tasks made,
+/// its token file is. The caller's `PAI_NS_EGRESS` is dropped first. Only
+/// in a run whose egress socket pai-tasks made,
 /// [`hermes_install::EGRESS_DIR`]`/skill-<run-id>.sock` (a socket, never a
 /// link: anything else there ends it), is the run given
-/// `LAMP_NS_EGRESS=skill-<run-id>`, which [`NS`] shows alone, read-only,
+/// `PAI_NS_EGRESS=skill-<run-id>`, which [`NS`] shows alone, read-only,
 /// with the proxy and DNS inside the run (`hermes_install`'s `TASKS_EDITS`),
-/// and its fresh home as `LAMP_NS_HOME`
-/// (`<lamp-tasks' work folder>/lamp/make-<run-id>/home`, a folder, never a
+/// and its fresh home as `PAI_NS_HOME`
+/// (`<pai-tasks' work folder>/lamp/make-<run-id>/home`, a folder, never a
 /// link: missing, it ends), which an agent whose data takes a make's home
 /// (Hermes's, [`MAKE_HOMES`]) makes its `HOME`, its lasting home hidden.
 /// [`ONE_PATH_EGRESS_GUARD`] then ends a run granted the internet whose
-/// agent took no such home. lamp-tasks makes both only for a run granted
+/// agent took no such home. pai-tasks makes both only for a run granted
 /// `net`, and only once it finds these lines
 /// (`pai_tasks::skill_task::ONE_PATH_EGRESS_LINES`).
 macro_rules! egress_lines {
     () => {
-        r#"# A skill's run granted the internet (#7200): lamp-tasks makes its egress socket /run/lampos-tasks/egress/skill-<run-id>.sock
-# and its fresh home /var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-<run-id>/home before it starts the run; Harness
-# passes none of lamp-tasks' variables, so both are found by the run's id. Anything else at the socket's place ends it.
-unset LAMP_NS_EGRESS
-V=/run/lampos-tasks/egress/skill-$R.sock
+        r#"# A skill's run granted the internet (#7200): pai-tasks makes its egress socket /run/pai-tasks/egress/skill-<run-id>.sock
+# and its fresh home /var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-<run-id>/home before it starts the run; Harness
+# passes none of pai-tasks' variables, so both are found by the run's id. Anything else at the socket's place ends it.
+unset PAI_NS_EGRESS
+V=/run/pai-tasks/egress/skill-$R.sock
 if [ -n "$R" ] && { [ -e "$V" ] || [ -L "$V" ]; }; then
-  [ -S "$V" ] && [ ! -L "$V" ] || fail "the way out of run $R is not lamp-tasks' socket"
-  D=/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-$R
+  [ -S "$V" ] && [ ! -L "$V" ] || fail "the way out of run $R is not pai-tasks' socket"
+  D=/var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-$R
   [ -d "$D/home" ] && [ ! -L "$D" ] && [ ! -L "$D/home" ] || fail "run $R is granted the internet but has no fresh home of its own"
-  LAMP_NS_EGRESS=skill-$R LAMP_NS_HOME=$D/home
-  export LAMP_NS_EGRESS LAMP_NS_HOME
+  PAI_NS_EGRESS=skill-$R PAI_NS_HOME=$D/home
+  export PAI_NS_EGRESS PAI_NS_HOME
   unset D
 fi
 unset V
@@ -346,27 +346,27 @@ unset V
 /// [`egress_lines`]'s text.
 pub const ONE_PATH_EGRESS_LINES: &str = egress_lines!();
 
-/// The one run path's keys for a skill's run (lamp-tasks'
-/// `LAMP_SKILL_SECRETS`), after the run lines and before anything else,
-/// the same for every agent: Harness passes the wrapper none of lamp-tasks'
+/// The one run path's keys for a skill's run (pai-tasks'
+/// `PAI_SKILL_SECRETS`), after the run lines and before anything else,
+/// the same for every agent: Harness passes the wrapper none of pai-tasks'
 /// variables, so the run's keys file is found by its run id, as its token
-/// file and way out are. lamp-tasks writes it in the run's own folder,
-/// `<lamp-tasks' work folder>/lamp/make-<run-id>/.run-env`
+/// file and way out are. pai-tasks writes it in the run's own folder,
+/// `<pai-tasks' work folder>/lamp/make-<run-id>/.run-env`
 /// (`pai_tasks::skill_keys::ENV_FILE`, 0400, `export NAME='value'` a line,
 /// each value one quoted shell word). Only in a run, and only when there:
 /// a file (never a link, in a folder that is no link) is read once, then
 /// deleted whatever came of the read, before the agent's data or
 /// namespace runs, so the keys are in the agent's environment alone, never
 /// an argument, a log line or a file the agent can read; one not read ends
-/// the run. lamp-tasks gives a run its keys on the one run path only once
+/// the run. pai-tasks gives a run its keys on the one run path only once
 /// it finds these lines (`pai_tasks::skill_task::ONE_PATH_KEY_LINES`), and
 /// removes the folder when the run ends, however it ends.
 macro_rules! key_lines {
     () => {
-        r#"# A skill's run given its keys (#7200): lamp-tasks writes them in the run's own folder, found by its id,
-# /var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-<run-id>/.run-env; read once and deleted here before anything runs,
+        r#"# A skill's run given its keys (#7200): pai-tasks writes them in the run's own folder, found by its id,
+# /var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-<run-id>/.run-env; read once and deleted here before anything runs,
 # so they are in the agent's environment alone, never an argument. Anything there not read ends it.
-K=/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp/make-$R/.run-env
+K=/var/lib/pai-tasks/harnesses/pai-tasks/lamp/make-$R/.run-env
 if [ -n "$R" ] && { [ -e "$K" ] || [ -L "$K" ]; }; then
   s=1
   [ -f "$K" ] && [ ! -L "$K" ] && [ ! -L "${K%/.run-env}" ] && . "$K" && s=0
@@ -381,17 +381,17 @@ unset K s
 pub const ONE_PATH_KEY_LINES: &str = key_lines!();
 /// The line after the agent's own lines in [`ONE_PATH_RUN`]: a run given
 /// its way out ([`ONE_PATH_EGRESS_LINES`]) whose agent took no make's home
-/// (`LAMP_NS_MAKE`, set only by its data) ends before anything runs, so a
+/// (`PAI_NS_MAKE`, set only by its data) ends before anything runs, so a
 /// run granted the internet never runs in an agent's lasting home (P1
 /// #6643).
-pub const ONE_PATH_EGRESS_GUARD: &str = "[ -z \"${LAMP_NS_EGRESS-}\" ] || [ -n \"${LAMP_NS_MAKE-}\" ] || fail \"a run granted the internet never runs in the agent's lasting home\"\n";
+pub const ONE_PATH_EGRESS_GUARD: &str = "[ -z \"${PAI_NS_EGRESS-}\" ] || [ -n \"${PAI_NS_MAKE-}\" ] || fail \"a run granted the internet never runs in the agent's lasting home\"\n";
 
 /// The run path of [`one_path_text`], after the agent's data: the same
 /// bytes for every agent, naming none. The caller's token and network
 /// switch are dropped; the run lines ([`hermes_install::ONE_RUN_LINES`])
 /// read a run's token file first, so a wrapper that fails later leaves
 /// none behind; then a run's keys file, read once and deleted
-/// ([`ONE_PATH_KEY_LINES`]); then a run's way out, when lamp-tasks made one
+/// ([`ONE_PATH_KEY_LINES`]); then a run's way out, when pai-tasks made one
 /// ([`ONE_PATH_EGRESS_LINES`]); then the agent's own lines (`agent_env`,
 /// and `agent_run_env` in a run) and [`ONE_PATH_EGRESS_GUARD`]; `--net`
 /// only in a run; the agent's program
@@ -399,20 +399,20 @@ pub const ONE_PATH_EGRESS_GUARD: &str = "[ -z \"${LAMP_NS_EGRESS-}\" ] || [ -n \
 /// the hook stand-in's journal line ([`super::HOOK_NOTE`]); and the one
 /// `unshare` into [`NS`], which is given the agent, its program and its
 /// home, in `agent_start`: called with the caller's arguments, or, for a
-/// skill's run lamp-tasks starts with no Harness, by the agent's
+/// skill's run pai-tasks starts with no Harness, by the agent's
 /// `agent_task` through [`TASK_ENTRY`].
 pub const ONE_PATH_RUN: &str = concat!(
     r#"fail() { echo "$E: $1" >&2; exit 1; }
-unset LAMP_CONTROL_TOKEN LAMP_NS_NET
+unset PAI_CONTROL_TOKEN PAI_NS_NET
 "#,
     hermes_install::one_run_lines!(),
     key_lines!(),
     egress_lines!(),
     r#"agent_env
 [ -z "$R" ] || agent_run_env
-[ -z "${LAMP_NS_EGRESS-}" ] || [ -n "${LAMP_NS_MAKE-}" ] || fail "a run granted the internet never runs in the agent's lasting home"
+[ -z "${PAI_NS_EGRESS-}" ] || [ -n "${PAI_NS_MAKE-}" ] || fail "a run granted the internet never runs in the agent's lasting home"
 N=
-[ "${LAMP_NS_NET-}" != run ] || N=--net
+[ "${PAI_NS_NET-}" != run ] || N=--net
 if [ -n "$X" ]; then
   r=$(readlink -f "$X") && [ -f "$r" ] && [ -x "$r" ] || fail "no program at $X"
   X=$r
@@ -436,11 +436,11 @@ else
   [ -n "$X" ] || fail "no $E on PATH besides lamp-update's wrappers"
 fi
 logger -t "$E" "Harness hooks aren't available inside the lamp's agent namespace yet (openharness#4194)" 2>/dev/null || :
-LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
-LAMP_NS_ENGINE=$E LAMP_NS_ENGINE_BIN=$X LAMP_NS_HOME=$H
-export LAMP_NS_UID LAMP_NS_GID LAMP_NS_ENGINE LAMP_NS_ENGINE_BIN LAMP_NS_HOME
+PAI_NS_UID=$(id -u) && PAI_NS_GID=$(id -g) || exit 1
+PAI_NS_ENGINE=$E PAI_NS_ENGINE_BIN=$X PAI_NS_HOME=$H
+export PAI_NS_UID PAI_NS_GID PAI_NS_ENGINE PAI_NS_ENGINE_BIN PAI_NS_HOME
 agent_start() {
-  exec /usr/bin/unshare --map-root-user $N --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/lampos/agent-ns "$@"
+  exec /usr/bin/unshare --map-root-user $N --mount --pid --kill-child --mount-proc --propagation private /usr/local/lib/pai/agent-ns "$@"
 }
 "#,
     task_entry!(),
@@ -449,7 +449,7 @@ agent_start() {
 );
 
 /// The line that begins an agent's `agent_task` in its data block
-/// ([`Agent::task`]), only when it has one: what lamp-tasks looks for
+/// ([`Agent::task`]), only when it has one: what pai-tasks looks for
 /// (`pai_tasks::skill_task::AGENT_TASK_LINE`) before it starts a skill's
 /// run with no Harness.
 pub const AGENT_TASK_LINE: &str = "agent_task() {\n";
@@ -522,10 +522,10 @@ fn hermes_header() -> &'static str {
 /// [`NS`]'s own header.
 const NS_HEADER: &str = "\
 #!/bin/sh
-# lampOS: the one agent namespace every engine's wrapper in /usr/local/bin makes (#6510; os/docs/install.md,
+# lampOS: the one agent namespace every engine's wrapper in /usr/local/bin makes (#6510; lampOS/docs/install.md,
 # \"One agent namespace for every engine\"). Written by lamp-update. Root here only: it shows the engine only its own
-# home /var/lib/lampos-agents/<engine>, its own program (read-only), its work folder, the skills (read-only) and
-# resolv.conf over empty read-only /run, /var/lib and /etc/lampOS, gives it its own /tmp, hides the camera, mic and
+# home /var/lib/pai-agents/<engine>, its own program (read-only), its work folder, the skills (read-only) and
+# resolv.conf over empty read-only /run, /var/lib and /etc/pai, gives it its own /tmp, hides the camera, mic and
 # serial devices, then drops back to the caller's own ids in a nested user namespace,
 # where these mounts are locked. Any step failing ends it before the engine runs.
 ";
@@ -541,15 +541,15 @@ pub const NS_EDITS: [(&str, &str); 8] = [
         "only inside the namespace an engine's wrapper makes",
     ),
     (
-        "H=/var/lib/lampos-hermes ",
-        "E=${LAMP_NS_ENGINE-} X=${LAMP_NS_ENGINE_BIN-}\nH=/var/lib/lampos-agents/$E ",
+        "H=/var/lib/pai-hermes ",
+        "E=${PAI_NS_ENGINE-} X=${PAI_NS_ENGINE_BIN-}\nH=/var/lib/pai-agents/$E ",
     ),
     (
         "fail() { echo \"hermes-ns: $1\" >&2; exit 1; }\n",
         "fail() { echo \"agent-ns: $1\" >&2; exit 1; }\n\
-         case $E in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail \"LAMP_NS_ENGINE is not a plain engine name\" ;; esac\n\
-         [ ${#E} -le 32 ] || fail \"LAMP_NS_ENGINE is not a plain engine name\"\n\
-         case $X in /*) ;; *) fail \"LAMP_NS_ENGINE_BIN is not a full path\" ;; esac\n\
+         case $E in ''|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) fail \"PAI_NS_ENGINE is not a plain engine name\" ;; esac\n\
+         [ ${#E} -le 32 ] || fail \"PAI_NS_ENGINE is not a plain engine name\"\n\
+         case $X in /*) ;; *) fail \"PAI_NS_ENGINE_BIN is not a full path\" ;; esac\n\
          [ -f \"$X\" ] || fail \"no program at $X\"\n",
     ),
     (
@@ -564,11 +564,11 @@ pub const NS_EDITS: [(&str, &str); 8] = [
     ),
     ("rm -f \"$S/r\"", "rm -f \"$S/r\" \"$S/x\""),
     (
-        "unset LAMP_NS_UID LAMP_NS_GID\n",
-        "unset LAMP_NS_UID LAMP_NS_GID LAMP_NS_ENGINE LAMP_NS_ENGINE_BIN\n",
+        "unset PAI_NS_UID PAI_NS_GID\n",
+        "unset PAI_NS_UID PAI_NS_GID PAI_NS_ENGINE PAI_NS_ENGINE_BIN\n",
     ),
     (
-        " /var/lib/lampos-hermes/.local/bin/hermes \"$@\"\n",
+        " /var/lib/pai-hermes/.local/bin/hermes \"$@\"\n",
         " \"$X\" \"$@\"\n",
     ),
 ];
@@ -585,8 +585,8 @@ pub const NS_EDITS: [(&str, &str); 8] = [
 pub fn ns_text(shown: Shown) -> String {
     let mut text = hermes_install::ns_text(shown.skills, shown.tasks);
     // A voice make's home (#6643) runs Hermes only, so its block is left
-    // out of every engine's namespace; a stray `LAMP_NS_HOME` is unset.
-    text = text.replacen(hermes_install::NS_HOME_LINE, "unset LAMP_NS_HOME\n", 1);
+    // out of every engine's namespace; a stray `PAI_NS_HOME` is unset.
+    text = text.replacen(hermes_install::NS_HOME_LINE, "unset PAI_NS_HOME\n", 1);
     text = text.replacen(hermes_header(), NS_HEADER, 1);
     for (from, to) in NS_EDITS {
         text = text.replacen(from, to, 1);
@@ -614,21 +614,21 @@ pub fn ns_text(shown: Shown) -> String {
 
 /// What [`ns_text`] changes with [`Shown::one_path`], after [`NS_EDITS`],
 /// each found exactly once (a test holds it): the agent's home taken from
-/// its wrapper (`LAMP_NS_HOME`, checked against the agents' homes,
+/// its wrapper (`PAI_NS_HOME`, checked against the agents' homes,
 /// [`one_path_home_check`]) instead of [`HOMES`]`/<engine>`, its variable
 /// unset with the rest, and the header saying so.
 pub const ONE_PATH_NS_EDITS: [(&str, &str); 3] = [
     (
-        "# home /var/lib/lampos-agents/<engine>, its own program (read-only),",
+        "# home /var/lib/pai-agents/<engine>, its own program (read-only),",
         "# home (the one its wrapper names, an agents' home), its own program (read-only),",
     ),
     (
-        "E=${LAMP_NS_ENGINE-} X=${LAMP_NS_ENGINE_BIN-}\nH=/var/lib/lampos-agents/$E ",
-        "E=${LAMP_NS_ENGINE-} X=${LAMP_NS_ENGINE_BIN-}\nH=${LAMP_NS_HOME-} ",
+        "E=${PAI_NS_ENGINE-} X=${PAI_NS_ENGINE_BIN-}\nH=/var/lib/pai-agents/$E ",
+        "E=${PAI_NS_ENGINE-} X=${PAI_NS_ENGINE_BIN-}\nH=${PAI_NS_HOME-} ",
     ),
     (
-        "unset LAMP_NS_UID LAMP_NS_GID LAMP_NS_ENGINE LAMP_NS_ENGINE_BIN\n",
-        "unset LAMP_NS_UID LAMP_NS_GID LAMP_NS_ENGINE LAMP_NS_ENGINE_BIN LAMP_NS_HOME\n",
+        "unset PAI_NS_UID PAI_NS_GID PAI_NS_ENGINE PAI_NS_ENGINE_BIN\n",
+        "unset PAI_NS_UID PAI_NS_GID PAI_NS_ENGINE PAI_NS_ENGINE_BIN PAI_NS_HOME\n",
     ),
 ];
 
@@ -640,10 +640,10 @@ const ONE_PATH_HOME_ANCHOR: &str = "[ -f \"$X\" ] || fail \"no program at $X\"\n
 /// between, with [`Shown::one_path`]: where Hermes's own script has its
 /// make lines ([`hermes_install::NS_HOME_LINE`]), its `HOME` set and its
 /// work folder shown.
-const MAKE_HOME_ANCHOR: &str = "U=$LAMP_NS_UID G=$LAMP_NS_GID HOME=$H\nunset LAMP_NS_HOME\n";
+const MAKE_HOME_ANCHOR: &str = "U=$PAI_NS_UID G=$PAI_NS_GID HOME=$H\nunset PAI_NS_HOME\n";
 
 /// [`MAKE_HOME_ANCHOR`] with a make's home between its lines: for a
-/// `LAMP_NS_MAKE` that is `<engine>:<glob>` of [`MAKE_HOMES`], that
+/// `PAI_NS_MAKE` that is `<engine>:<glob>` of [`MAKE_HOMES`], that
 /// agent's lines; empty, nothing; `..` in it or anything else, it ends
 /// before the agent runs.
 pub fn one_path_make_home() -> String {
@@ -653,7 +653,7 @@ pub fn one_path_make_home() -> String {
         .collect();
     let (set, unset) = MAKE_HOME_ANCHOR.split_once('\n').unwrap_or_default();
     format!(
-        "{set}\ncase $E:${{LAMP_NS_MAKE-}} in\n\"$E\":) ;;\n*..*) fail \"LAMP_NS_MAKE is not a make's home\" ;;\n{arms}*) fail \"LAMP_NS_MAKE is not a make's home for $E\" ;;\nesac\nunset LAMP_NS_MAKE\n{unset}"
+        "{set}\ncase $E:${{PAI_NS_MAKE-}} in\n\"$E\":) ;;\n*..*) fail \"PAI_NS_MAKE is not a make's home\" ;;\n{arms}*) fail \"PAI_NS_MAKE is not a make's home for $E\" ;;\nesac\nunset PAI_NS_MAKE\n{unset}"
     )
 }
 
@@ -668,7 +668,7 @@ pub fn one_path_home_check() -> String {
         .map(|(engine, home)| format!("{engine}:{home}"))
         .collect();
     format!(
-        "{ONE_PATH_HOME_ANCHOR}case $E:$H in \"$E\":{HOMES}/\"$E\"|{}) ;; *) fail \"LAMP_NS_HOME is not one of the agents' homes\" ;; esac\n\
+        "{ONE_PATH_HOME_ANCHOR}case $E:$H in \"$E\":{HOMES}/\"$E\"|{}) ;; *) fail \"PAI_NS_HOME is not one of the agents' homes\" ;; esac\n\
          [ -d \"$H\" ] && [ ! -L \"$H\" ] || fail \"no home at $H\"\n",
         own.join("|")
     )

@@ -1,8 +1,28 @@
+https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
+
 # PhysicalAI
 
-**The "Android" for physical AI agents.** Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a body they can control. Runs on the Lamp today, with Reachy Mini and Unitree Go2-W next. [Bring your own robot](robots/_template) · [Build a physical skill](sdk/guide/tutorials/skills/02-first-skill.md)
+**The "Android" for physical AI agents.** Give Hermes, Claude Code, Codex and other AI agents eyes, ears, a voice and a body they can control.
 
-https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
+<p><b>Works with these agents</b></p>
+<table>
+  <tr>
+    <td align="center"><a href="https://claude.com/claude-code"><img src="https://github.com/anthropics.png?size=96" alt="Anthropic's mark" height="48"><br><b>Claude Code</b></a></td>
+    <td align="center"><a href="https://github.com/openai/codex"><img src="https://github.com/openai.png?size=96" alt="OpenAI's mark" height="48"><br><b>Codex</b></a></td>
+    <td align="center"><a href="https://github.com/openclaw/openclaw"><img src="https://github.com/openclaw.png?size=96" alt="OpenClaw's mark" height="48"><br><b>OpenClaw</b></a></td>
+    <td align="center"><a href="https://nousresearch.com"><img src="https://github.com/NousResearch.png?size=96" alt="Nous Research's mark" height="48"><br><b>Hermes</b></a></td>
+  </tr>
+</table>
+
+<p><b>Works with these robots</b> · <a href="robots/_template">Bring your own robot</a></p>
+<table>
+  <tr>
+    <td align="center"><a href="robots/lamp"><img src="robots/lamp/images/lamp-white.webp" alt="Lamp, a white desk lamp on a jointed arm" height="160"><br><b>Lamp</b></a></td>
+    <td align="center"><a href="https://autonomous.ai/intern"><img src="sdk/media/intern.webp" alt="Intern, a black pyramid with a glowing tip" height="160"><br><b>Intern</b></a></td>
+    <td align="center"><a href="robots/reachy-mini"><img src="robots/reachy-mini/images/reachy-mini.webp" alt="Reachy Mini, a small white robot with two antennas" height="160"><br><b>Reachy Mini</b></a></td>
+    <td align="center"><a href="robots/unitree-go2w"><img src="robots/unitree-go2w/images/go2-w-tile.webp" alt="Unitree Go2-W, a four-legged robot on wheels" height="160"><br><b>Unitree Go2-W</b></a></td>
+  </tr>
+</table>
 
 ## Build for your robot
 
@@ -20,10 +40,10 @@ Another Python package also installs a module named `pai`, so use separate envir
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 . "$HOME/.local/bin/env" 2>/dev/null || true
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-sdk-0.1.113rc2/physical_ai_sdk-0.1.113rc2-py3-none-any.whl
+pip install physical-ai-sdk==0.1.113rc3
 ```
 
-For the public package, use `pip install physical-ai-sdk`. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
+This installs release candidate 3 from PyPI. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
 
 Other ways to get Python 3.10+: [Python setup](sdk/guide/python-setup.md).
 
@@ -183,17 +203,6 @@ It runs on the lamp, no laptop needed.
    `pai deploy heartbeat.py`. Read it with `pai logs heartbeat`; stop it with `pai stop heartbeat`.
 3. **No hardware:** `pai deploy` to `pai sim` the same way (programs only).
 
-## Concepts
+https://github.com/user-attachments/assets/08a8f109-a165-4604-be5f-39e5ec9e8d11
 
-[How a lamp program fits together](sdk/guide/concepts.md) covers the body, senses and brains. [Choose a topic, service or action](#how-your-robot-works).
-
-## Reference
-
-- [The Python library](sdk/python/README.md): every call.
-- [The `pai` command](sdk/guide/cli.md): every command.
-- [For coding agents](sdk/AGENTS.md): one page for an AI coding agent.
-- [Bridge topics and services](sdk/reference/) and [on-lamp topics, services and actions](os/docs/bus.md#services-and-actions).
-- [Any language](sdk/reference/wire.md): the bridge's wire, with a whole program in Node.
-
-- [Repository layout](os/README.md#repository-layout)
-- [Build and test](os/README.md#build-and-test)
+**More:** [Concepts](sdk/guide/concepts.md) · [The Python library](sdk/python/README.md) · [The `pai` command](sdk/guide/cli.md) · [For coding agents](sdk/AGENTS.md) · [Topics and services](sdk/reference/) · [On the robot](os/docs/bus.md#services-and-actions) · [Any language](sdk/reference/wire.md) · [Repository layout](os/README.md#repository-layout) · [Build and test](os/README.md#build-and-test)

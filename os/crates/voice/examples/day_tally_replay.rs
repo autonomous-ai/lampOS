@@ -1,6 +1,6 @@
 //! One UTC day's tally replayed from the voice's journal, off the lamp
 //! (#7664): what the day tally (`day_tally`) would have counted of that day's
-//! chat answers, from `journalctl -u lamp-voice -o short-iso` pulls saved
+//! chat answers, from `journalctl -u pai-voice -o short-iso` pulls saved
 //! on another machine, or from a lamp-side token TSV (`--tsv`). Read only;
 //! numbers and no words ([`pai_voice::day_tally::replay`]).
 //!

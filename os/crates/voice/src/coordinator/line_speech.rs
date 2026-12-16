@@ -105,7 +105,7 @@ impl LineSpeech {
             .collect::<Vec<_>>()
             .join(",");
         Some(format!(
-            "lamp-voice: request {turn}: its line's speech at the confirming moment: spans_ms_before={spans} speech_ms={speech_ms} dropped={} end_sent_early={end_sent_early} at_us={confirmed_us} (shadow, #9697)",
+            "pai-voice: request {turn}: its line's speech at the confirming moment: spans_ms_before={spans} speech_ms={speech_ms} dropped={} end_sent_early={end_sent_early} at_us={confirmed_us} (shadow, #9697)",
             self.dropped
         ))
     }
@@ -149,7 +149,7 @@ mod tests {
         let told = line.told(7, 9_600_000, false).unwrap();
         assert_eq!(
             told,
-            "lamp-voice: request 7: its line's speech at the confirming moment: spans_ms_before=8600-7800,7210-5600,5210-600 speech_ms=7020 dropped=0 end_sent_early=false at_us=9600000 (shadow, #9697)"
+            "pai-voice: request 7: its line's speech at the confirming moment: spans_ms_before=8600-7800,7210-5600,5210-600 speech_ms=7020 dropped=0 end_sent_early=false at_us=9600000 (shadow, #9697)"
         );
         let record = line.record(7, 9_600_000, false);
         assert_eq!(

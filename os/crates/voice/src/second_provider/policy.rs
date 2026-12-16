@@ -1,11 +1,11 @@
 //! The Policy holds the lamp's actions on the second route (#800, #1712,
-//! `LAMP_POLICY_HOLDS_ACTIONS=on`, with `LAMP_FOLLOWS_RUN`), as it holds
+//! `PAI_POLICY_HOLDS_ACTIONS=on`, with `PAI_FOLLOWS_RUN`), as it holds
 //! them on the Live route (`crate::policy_holds`): a call of a spoken turn
 //! that changes the lamp, or sets or takes away something on its schedule
 //! ([`crate::policy_holds::holds`]), waits for the Policy's attention
 //! decision about its turn, at most [`crate::policy_holds::WAIT`], and runs
 //! or is held by the same gate. The journal says each as the Live route
-//! says it, `lamp-voice second:` for `lamp-voice provider:`, so the
+//! says it, `pai-voice second:` for `pai-voice provider:`, so the
 //! battery's counters (`followups.sh`'s "; run after N ms") read both.
 //!
 //! The decision is its own turn's by number: the request this route gives
@@ -104,7 +104,7 @@ impl Desk {
             return Policed::Run;
         }
         eprintln!(
-            "lamp-voice second: request {request} asked for {name}; waiting for the Policy's decision"
+            "pai-voice second: request {request} asked for {name}; waiting for the Policy's decision"
         );
         let called = tokio::time::Instant::now();
         let turn = (self.facts)(request);
@@ -140,7 +140,7 @@ impl Desk {
                         crate::policy_holds::sets(&route, &name),
                     );
                     eprintln!(
-                        "lamp-voice second: request {request} asked for {name}; run after {} ms: {why}",
+                        "pai-voice second: request {request} asked for {name}; run after {} ms: {why}",
                         waited.as_millis()
                     );
                     return Policed::Run;
@@ -148,7 +148,7 @@ impl Desk {
                 crate::policy_holds::Gate::Hold => {
                     waiting.settled = true;
                     eprintln!(
-                        "lamp-voice second: request {request} asked for {name}; not done: the Policy judged the turn not for the lamp, and its name was not heard ({} ms)",
+                        "pai-voice second: request {request} asked for {name}; not done: the Policy judged the turn not for the lamp, and its name was not heard ({} ms)",
                         waited.as_millis()
                     );
                     return Policed::Held;
@@ -170,7 +170,7 @@ impl Drop for Waiting {
     fn drop(&mut self) {
         if !self.settled {
             eprintln!(
-                "lamp-voice second: request {} asked for {}; its turn ended while it waited for the Policy's decision; not run",
+                "pai-voice second: request {} asked for {}; its turn ended while it waited for the Policy's decision; not run",
                 self.request, self.name
             );
         }
@@ -232,7 +232,7 @@ mod tests {
         }
 
         /// The Policy decides about turn `request`, for real, as it
-        /// publishes one (`lamp-policy --act attention`).
+        /// publishes one (`pai-policy --act attention`).
         fn decide(&mut self, request: u64, choice: &str, follows_lamp: Option<f32>) {
             let answers = follows_lamp.map_or(json!({}), |yes| json!({ "follows_lamp": yes }));
             let decision = json!({"about": "attention", "choice": choice, "probability": 0.235,
@@ -356,7 +356,7 @@ mod tests {
     /// #1040 and #1465 on the second route: a `stay_quiet` said back to the
     /// lamp (`follows_lamp` 0.6 or more), in conversation and not after a
     /// line left unanswered, runs what the schedule sets; with
-    /// `LAMP_FOLLOWS_RUN` its light and its volume too, never `volume_mute`
+    /// `PAI_FOLLOWS_RUN` its light and its volume too, never `volume_mute`
     /// or `cancel_reminder`. Out of conversation, or after a line left
     /// unanswered, it is no reply to the lamp.
     #[tokio::test]

@@ -1,14 +1,14 @@
-//! Where a `sim-paths` build keeps what a lamp keeps in its own `/var/lib/lampOS/voice` (the speech cache, the day's
+//! Where a `sim-paths` build keeps what a lamp keeps in its own `/var/lib/pai/voice` (the speech cache, the day's
 //! tally): a simulated lamp on a developer's computer may not write there (a Mac: "Permission denied"). A product build
 //! never reads the variable.
 
 use std::path::{Path, PathBuf};
 
 /// The simulated lamp's folder for the voice's state, absolute.
-pub const ENVIRONMENT: &str = "LAMP_SIM_STATE_DIR";
+pub const ENVIRONMENT: &str = "PAI_SIM_STATE_DIR";
 
 /// The product's state folder, whose place [`ENVIRONMENT`] takes.
-const PRODUCT: &str = "/var/lib/lampOS/voice";
+const PRODUCT: &str = "/var/lib/pai/voice";
 
 /// `product`, a folder under [`PRODUCT`], or the same folder of the simulated lamp's state in a `sim-paths` build.
 pub fn folder(product: &str) -> PathBuf {
@@ -24,7 +24,7 @@ fn under(root: Option<&Path>, product: &str) -> PathBuf {
 
 #[cfg(feature = "sim-paths")]
 fn root() -> Option<PathBuf> {
-    std::env::var_os(ENVIRONMENT).map(PathBuf::from)
+    pai_env::var_os(ENVIRONMENT).map(PathBuf::from)
 }
 
 #[cfg(not(feature = "sim-paths"))]
@@ -43,7 +43,7 @@ mod tests {
 
     #[test]
     fn only_an_absolute_root_takes_a_state_folders_place() {
-        let tally = "/var/lib/lampOS/voice/day-tally";
+        let tally = "/var/lib/pai/voice/day-tally";
         assert_eq!(
             under(Some(Path::new("/sim/voice-state")), tally),
             Path::new("/sim/voice-state/day-tally")

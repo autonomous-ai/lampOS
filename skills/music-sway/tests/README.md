@@ -2,18 +2,18 @@
 
 **How they were made.** Not on a lamp: no lamp publishes `ears/classes` yet
 (#1923). Each case's `.jsonl` files were written by a script in the format
-`lamp-bus record` writes: `ears/classes` every 500 ms, each message good for
-1.5 s (`expires_ms`), as lamp-ears says it
+`pai-bus record` writes: `ears/classes` every 500 ms, each message good for
+1.5 s (`expires_ms`), as pai-ears says it
 (`crates/ears/src/classes.rs`), with a music score of 0.85 while music plays
 and 0.05 otherwise (a mute: `unavailable`, with no scores); and `voice/state`, kept until replaced (the three own-music cases say it on
-each change and once a second, as lamp-voice does). Each
+each change and once a second, as pai-voice does). Each
 `expect.toml` sets the local time of the case's first message (`clock`).
 Re-recording a case on a lamp, with its owner's yes, replaces the written one.
 
-**Run** with `lamp-skills test skills/music-sway` (or `cargo test -p
-lamp-skills`, which runs every skill's cases).
+**Run** with `pai-skills test skills/music-sway` (or `cargo test -p
+pai-skills`, which runs every skill's cases).
 
-| Case | What it holds | Result (lamp-skills, #1669) |
+| Case | What it holds | Result (pai-skills, #1669) |
 |---|---|---|
 | `sways-once-after-twenty-seconds-of-music` | From 10:00, music for five minutes, then quiet | Pass: one sway at 20 s, none again while the same music goes on |
 | `a-quiet-bar-does-not-end-the-music` | Music with three quiet seconds at 10 s | Pass: still one sway at 20 s (`gap = "5s"`) |

@@ -36,7 +36,7 @@ impl Drop for Directory {
 }
 
 fn run(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_lamp-voice-eval"))
+    Command::new(env!("CARGO_BIN_EXE_pai-voice-eval"))
         .arg("answer-gaps")
         .args(args)
         .output()

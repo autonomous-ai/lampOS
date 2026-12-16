@@ -1,4 +1,4 @@
-//! Listening gaps (#828, `LAMP_LISTEN_GAPS=on`, off unless set): at a
+//! Listening gaps (#828, `PAI_LISTEN_GAPS=on`, off unless set): at a
 //! sentence end in a reply that has already spoken a while, the lamp holds
 //! its next words until it has been quiet [`GAP_US`], so a person's "stop"
 //! has a window to be heard in.
@@ -40,7 +40,7 @@ thread_local! {
     static ON_FOR_TEST: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// This thread's `LAMP_LISTEN_GAPS`, for a test; `None` reads the
+/// This thread's `PAI_LISTEN_GAPS`, for a test; `None` reads the
 /// environment again.
 #[cfg(test)]
 pub(crate) fn set_for_test(on: Option<bool>) {

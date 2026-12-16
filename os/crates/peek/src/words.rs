@@ -1,20 +1,20 @@
 //! Monitor mode's flag and words socket (#9211, `pai_ipc::monitor`).
 //!
-//! The voice and lamp-tasks don't know lamp-peek's mode, and the bus is a
+//! The voice and pai-tasks don't know pai-peek's mode, and the bus is a
 //! folder any lamp part may subscribe in, so a turn's words never go on it
 //! (`voice/exchange`, `tasks/step` carry names, numbers and times only).
-//! In monitor mode lamp-peek makes its flag, `monitor`, beside its admin
-//! socket (`/run/lampos-peek/`), and listens on `words.sock` there; in any
+//! In monitor mode pai-peek makes its flag, `monitor`, beside its admin
+//! socket (`/run/pai-peek/`), and listens on `words.sock` there; in any
 //! other mode it removes the flag, and systemd removes the whole folder
-//! (`RuntimeDirectory=lampos-peek`) whenever lamp-peek stops, so the flag
-//! never outlives the mode, even when lamp-peek then fails to start.
+//! (`RuntimeDirectory=pai-peek`) whenever pai-peek stops, so the flag
+//! never outlives the mode, even when pai-peek then fails to start.
 //!
 //! Each connection hands over one line, `{"topic":…,"message":…}`: a turn's
 //! exchange or a task's step with its words. It is taken only from a
-//! connector the kernel names the voice or lamp-tasks
-//! (`pai_ipc::monitor::writer_may`), as the eyes take only lamp-control
+//! connector the kernel names the voice or pai-tasks
+//! (`pai_ipc::monitor::writer_may`), as the eyes take only pai-control
 //! for their frames; the writers, in turn, hand words only to a listener the
-//! kernel names lamp-peek. What comes goes to the timeline, which keeps
+//! kernel names pai-peek. What comes goes to the timeline, which keeps
 //! words in monitor mode only ([`crate::timeline::Timeline::take_words`]).
 use crate::watch::Seen;
 use pai_ipc::{
@@ -39,7 +39,7 @@ const READ_WITHIN: Duration = Duration::from_millis(200);
 /// Monitor mode, said on `peek/monitor` ([`pai_msgs::PeekMonitor`], #10152:
 /// once a flag file beside the words socket): while held, by a thread of its
 /// own every [`Mode::EVERY`], and once as off when dropped, so words stop with
-/// the mode at once. The voice and lamp-tasks read it before each hand-over
+/// the mode at once. The voice and pai-tasks read it before each hand-over
 /// (`pai_ipc::monitor::on`).
 pub struct Mode {
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -67,7 +67,7 @@ impl Mode {
             Ok(out) => out,
             Err(error) => {
                 eprintln!(
-                    "lamp-peek: {} is not said: {error}",
+                    "pai-peek: {} is not said: {error}",
                     pai_msgs::PeekMonitor::TOPIC
                 );
                 return Self { stop, thread: None };
@@ -82,7 +82,7 @@ impl Mode {
                     && !told
                 {
                     told = true;
-                    eprintln!("lamp-peek: {}: {error}", pai_msgs::PeekMonitor::TOPIC);
+                    eprintln!("pai-peek: {}: {error}", pai_msgs::PeekMonitor::TOPIC);
                 }
             };
             while on && !stopping.load(Ordering::Acquire) {
@@ -111,7 +111,7 @@ impl Drop for Mode {
 }
 
 /// Listens on the words socket in `folder` (a stale one is replaced),
-/// mode 0600: lamp-peek's user, and root.
+/// mode 0600: pai-peek's user, and root.
 pub fn bind(folder: &Path) -> io::Result<UnixListener> {
     let path = folder.join(WORDS_SOCKET_NAME);
     let _ = fs::remove_file(&path);
@@ -194,7 +194,7 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A connector the kernel names neither the voice nor lamp-tasks hands
+    /// A connector the kernel names neither the voice nor pai-tasks hands
     /// nothing over; one let in has its exchange's words on the timeline,
     /// with words on only.
     #[test]

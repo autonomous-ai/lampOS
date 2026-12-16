@@ -9,7 +9,7 @@
 //! or off" (lamp-4ace, 18 Oct 11:22).
 //!
 //! So what each session was given is kept here, the catalogs are looked at
-//! every [`LOOK_EVERY`] (lamp-actions' own `LOOK_AGAIN`), read again only
+//! every [`LOOK_EVERY`] (pai-actions' own `LOOK_AGAIN`), read again only
 //! when a file's time changed, and when what would be declared now differs
 //! from what the session was given, the provider renews the session
 //! between turns, on the person switch's path, and the next one is opened
@@ -25,7 +25,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-/// How often the catalogs are looked at: lamp-actions rewrites its own this
+/// How often the catalogs are looked at: pai-actions rewrites its own this
 /// often at most (`LOOK_AGAIN`).
 pub const LOOK_EVERY: Duration = Duration::from_secs(2);
 /// A session is renewed for a changed catalog at most this often.
@@ -277,7 +277,7 @@ impl Watch {
     /// Whether a renewal for `change` may be asked now: once in
     /// [`RENEW_AT_MOST_EVERY`], but sooner for what comes back
     /// ([`Self::ready_again`]) after a renewal that brought nothing back.
-    /// lamp-actions restarting in a quiet room renews for the light gone,
+    /// pai-actions restarting in a quiet room renews for the light gone,
     /// and its return seconds later must not wait out the bound with the
     /// lamp refusing meanwhile (Jarvis on #1588). Two returns in a row
     /// still wait, so a catalog that comes and goes renews at most twice
@@ -371,7 +371,7 @@ pub const NO_LIGHT: &str = "\n\nYour light\nYou cannot change your light right n
 /// voice takes an executive's: the things the character says it can do for
 /// people that it has no function for, the light, the voice's volume and,
 /// with the reminder tools switched on, timers and reminders. The light
-/// alone is [`NO_LIGHT`]. With `lamp-actions` down, a session given none of
+/// alone is [`NO_LIGHT`]. With `pai-actions` down, a session given none of
 /// them said "I've turned my voice down just a little bit" for "turn your
 /// light down a little", having no function at all (the first builder's
 /// lamp run on #1513, 18 Oct 16:27–16:32). None when it has them all.
@@ -481,7 +481,7 @@ fn listed(items: &[&str]) -> String {
 /// given, the executive's among them by kind, and, when it has none of
 /// the light's, that the ring is not up (#1472).
 pub fn setup_line(tools: &[Tool], settings: &Settings) -> String {
-    let mut line = format!("lamp-voice: session functions: {} declared", tools.len());
+    let mut line = format!("pai-voice: session functions: {} declared", tools.len());
     let Some(directory) = &settings.exec else {
         return line;
     };
@@ -547,7 +547,7 @@ fn skills_note(tools: &[Tool], settings: &Settings) -> String {
             if reach.is_some() {
                 " (past use_skill's bound)"
             } else {
-                " (past 32: LAMP_USE_SKILL=on reaches them)"
+                " (past 32: PAI_USE_SKILL=on reaches them)"
             }
         ));
     }
@@ -612,7 +612,7 @@ mod tests {
         json!({"name": name, "description": format!("Do {name}.")})
     }
 
-    /// The executive's catalog as lamp-actions writes it, at a time of its
+    /// The executive's catalog as pai-actions writes it, at a time of its
     /// own so a rewrite inside the same second is still seen.
     fn write(folder: &Folder, names: &[&str], seconds: u64) {
         let path = folder.0.join(CATALOG_FILE);
@@ -828,7 +828,7 @@ mod tests {
         assert!(watch.may_renew(&other, start + RENEW_AT_MOST_EVERY));
     }
 
-    /// Jarvis on #1588: lamp-actions restarting in a quiet room renews for
+    /// Jarvis on #1588: pai-actions restarting in a quiet room renews for
     /// the light gone; the light back seconds later may renew at once, not
     /// after the 30 s bound. Two returns in a row still wait for it.
     #[test]
@@ -888,7 +888,7 @@ mod tests {
         let settings = settings(&folder);
         assert_eq!(
             setup_line(&declared(&settings), &settings),
-            "lamp-voice: session functions: 1 declared; the executive's catalog is not there"
+            "pai-voice: session functions: 1 declared; the executive's catalog is not there"
         );
         write(
             &folder,
@@ -897,17 +897,17 @@ mod tests {
         );
         assert_eq!(
             setup_line(&declared(&settings), &settings),
-            "lamp-voice: session functions: 5 declared; the executive's 4 (light 1, volume 2, other 1)"
+            "pai-voice: session functions: 5 declared; the executive's 4 (light 1, volume 2, other 1)"
         );
         write(&folder, &SOUND, 1);
         assert_eq!(
             setup_line(&declared(&settings), &settings),
-            "lamp-voice: session functions: 4 declared; the executive's 3 (light 0, volume 3, other 0); no light functions: the ring is not up"
+            "pai-voice: session functions: 4 declared; the executive's 3 (light 0, volume 3, other 0); no light functions: the ring is not up"
         );
         let plain = Settings::default();
         assert_eq!(
             setup_line(&declared(&plain), &plain),
-            "lamp-voice: session functions: 0 declared"
+            "pai-voice: session functions: 0 declared"
         );
     }
 
@@ -1178,8 +1178,8 @@ mod tests {
     }
 
     /// El's peer read of #1588 (the first builder's 21:09 step: three
-    /// stop/starts of lamp-actions in 20 s). systemd removes
-    /// `/run/lampos-actions` when the unit stops (`RuntimeDirectory=`; a
+    /// stop/starts of pai-actions in 20 s). systemd removes
+    /// `/run/pai-actions` when the unit stops (`RuntimeDirectory=`; a
     /// restart keeps it, `RuntimeDirectoryPreserve=restart`), so each stop
     /// and start is no catalog at all, read as empty, and then the whole one 2
     /// s later, the light, the volume and the reminders together, at 0, 7

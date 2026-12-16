@@ -1,14 +1,14 @@
-//! The session person (`LAMP_SESSION_PERSON`, the memory owner's decisions
+//! The session person (`PAI_SESSION_PERSON`, the memory owner's decisions
 //! of 23 Nov on the session-user proposal): one person per conversation
 //! whose lines a passer-by's face does not take from them.
 //!
 //! It changes one thing only. While the session person P's own face is in
 //! view through a line (recognised, or a face the eyes follow as P: the
-//! eyes' held name, `LAMP_FACE_STICKY`), another face in view does not
+//! eyes' held name, `PAI_FACE_STICKY`), another face in view does not
 //! narrow P's line to the room: the line is read, kept and journalled as
 //! P's, with no forget, correction, rule or yes run on it unless their own
 //! mouth is seen saying it (`ScopeLease::read_by_one_face`, as
-//! `LAMP_PERSON_SCOPE_ONE_FACE_READS` does). The one exception: a face not
+//! `PAI_PERSON_SCOPE_ONE_FACE_READS` does). The one exception: a face not
 //! P's seen speaking the line ([`crate::speaking_faces::someone_elses`]).
 //! That line goes to the room, and later lines stay P's.
 //!
@@ -174,7 +174,7 @@ impl SessionPerson {
             } else {
                 if line.others_in_view {
                     told.push(
-                        "memory session: theirs: another face in view, none not theirs seen speaking it (LAMP_SESSION_PERSON)",
+                        "memory session: theirs: another face in view, none not theirs seen speaking it (PAI_SESSION_PERSON)",
                     );
                 }
                 Verdict::Theirs
@@ -182,7 +182,7 @@ impl SessionPerson {
         };
         let verdict = match (open.as_ref().map(|open| open.whose.clone()), line.person) {
             (Some(Whose::Person(of)), Some(person)) if *of == *person => theirs(line, &mut told),
-            // With `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's call Q2
+            // With `PAI_ONE_FACE_FORGETS_ON_YES` (the memory owner's call Q2
             // of 1 Dec on #8654), nobody not theirs seen saying it is enough:
             // the guest still in view and silent no longer holds it.
             (Some(Whose::Room), Some(person))
@@ -198,7 +198,7 @@ impl SessionPerson {
                 } else if !line.others_in_view {
                     "memory session: began for a known person, the guest gone"
                 } else {
-                    "memory session: began for a known person, nobody not theirs seen saying it (LAMP_ONE_FACE_FORGETS_ON_YES)"
+                    "memory session: began for a known person, nobody not theirs seen saying it (PAI_ONE_FACE_FORGETS_ON_YES)"
                 });
                 *open = Some(begin(Whose::Person(Arc::from(person))));
                 theirs(line, &mut told)
@@ -401,7 +401,7 @@ mod tests {
     #[test]
     fn a_guests_room_session_holds_p_until_p_is_seen_speaking_or_the_guest_goes() {
         // The switch off: as before (the memory owner's call Q2 of 1 Dec on
-        // #8654 changes it only with `LAMP_ONE_FACE_FORGETS_ON_YES`).
+        // #8654 changes it only with `PAI_ONE_FACE_FORGETS_ON_YES`).
         crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(false));
         let (session, _, now) = session();
         let guest = Line {
@@ -436,7 +436,7 @@ mod tests {
     }
 
     /// The memory owner's call Q2 of 1 Dec on #8654 (option (a)), with
-    /// `LAMP_ONE_FACE_FORGETS_ON_YES` on: in a guest's room session, P comes
+    /// `PAI_ONE_FACE_FORGETS_ON_YES` on: in a guest's room session, P comes
     /// in with the guest still in view and nobody seen speaking: P's line
     /// and P's session at once, never held for P's mouth. A face not P's
     /// seen speaking it is still the room's.
@@ -457,7 +457,7 @@ mod tests {
         assert_eq!(judged.verdict, Verdict::Theirs);
         assert_eq!(
             judged.told[0],
-            "memory session: began for a known person, nobody not theirs seen saying it (LAMP_ONE_FACE_FORGETS_ON_YES)"
+            "memory session: began for a known person, nobody not theirs seen saying it (PAI_ONE_FACE_FORGETS_ON_YES)"
         );
         assert!(session.looks_for(P, now, None));
         // The guest seen speaking in another room session: the room's.
@@ -555,7 +555,7 @@ mod tests {
     }
 
     /// The seat swap (the memory owner's choice "B with 5s", 23 Nov): with
-    /// `LAMP_SESSION_PERSON` the eyes follow a new id in P's place only
+    /// `PAI_SESSION_PERSON` the eyes follow a new id in P's place only
     /// within `who::FOLLOW_GAP` (5 s) of P's last sighting
     /// (`who::tests::with_the_session_person_a_new_id_follows_only_within_the_follow_gap`).
     /// A face they follow as P is P's here; past the gap they don't name it,

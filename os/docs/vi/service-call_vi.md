@@ -2,7 +2,7 @@
 
 Khi có `--bus-root`, mỗi yêu cầu tạo ra câu trả lời trên socket xóa dữ liệu
 riêng của bộ nhớ phát một sự kiện `memory/forget_calls` kiểu
-`lamp_msgs/ServiceCall` phiên bản 1. Sự kiện chỉ có ba số.
+`pai_msgs/ServiceCall` phiên bản 1. Sự kiện chỉ có ba số.
 
 - `started_us` là thời điểm đồng hồ đơn điệu tính bằng micro giây khi máy chủ
   nhận đủ dòng hoặc xác định dòng quá dài.

@@ -6,7 +6,7 @@ description: When the lamp feels glad at a smile or a kind touch, lively at a li
 # Feelings
 
 The lamp has one inner state, Mood, and Mood names what it felt
-(`mood/state`'s `felt`, [mood.md](../../os/docs/mood.md)). This skill shows that
+(`mood/state`'s `felt`, [mood.md](../../docs/mood.md)). This skill shows that
 feeling once, small, as a creature would, not as a performance:
 
 | Feeling | What makes it | Move | Light |
@@ -20,7 +20,7 @@ light they chose, then given back. With the light off, only the move is
 shown. At its dimmest there is no level under it: Glad and Lively still warm
 a white light, steady at that level, and when it is already warm, or for Low,
 only the move is shown. On the product the light is asked of the
-ring (`LAMP_LIGHT_REQUESTS=on`), which keeps it under the night's caps and
+ring (`PAI_LIGHT_REQUESTS=on`), which keeps it under the night's caps and
 never changes the person's own light.
 
 Glad shows at most once in 20 minutes, Lively and Low at most once in 30,

@@ -1,9 +1,9 @@
 # Music sway (#1669, the owner, 19 Oct 07:2x: "a small sway while music
 # plays ... rare and small, and never while the lamp is speaking or someone
 # is talking to it"; docs/creature.md, Joys). It reads ears/classes
-# (from lamp-ears, in the product
+# (from pai-ears, in the product
 # since #5748) and sways its head a little, once,
-# when music has played in the room for a while. Written to lamp-skills'
+# when music has played in the room for a while. Written to pai-skills'
 # schema (docs/skills.md).
 needs = ["ears", "body"]
 # A core skill (docs/skills.md, "Core and installable skills"), on in the

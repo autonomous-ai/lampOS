@@ -1,3 +1,5 @@
+> This record uses the names from the builds it describes. See [the installed names](../install.md) for current commands. The updater keeps its original names.
+
 > **PM override, 14 Dec 19:2x:** `LAMP_VOICE_WORLD_CONTEXT` is **ON**, not REMOVE, by the product owner's own word ("turn on world view for the old voice"). Final count: ON 42, REMOVE 134 (with `LAMP_FACE_KNOWN_UNSURE` ON as a privacy guard, below).
 
 # ON 42 · REMOVE 134 · 176 waiting switches

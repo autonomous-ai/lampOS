@@ -61,7 +61,7 @@ impl Rig {
             token,
             Arc::new(|| {
                 vec![UnitRow {
-                    id: "lamp-voice.service".into(),
+                    id: "pai-voice.service".into(),
                     active: "active".into(),
                     sub: "running".into(),
                     ..UnitRow::default()
@@ -595,7 +595,7 @@ fn ended(mut command: Command) -> (Option<i32>, String) {
         if started.elapsed() > WAIT {
             let _ = child.kill();
             let _ = child.wait();
-            panic!("lamp-peek started serving instead of ending");
+            panic!("pai-peek started serving instead of ending");
         }
         thread::sleep(Duration::from_millis(10));
     }
@@ -1149,7 +1149,7 @@ fn the_one_page_streams_each_section_and_never_a_word() {
     assert!(!page.contains(page::WORDS_SHOWN), "{page}");
 }
 
-/// The Tasks section (#7208): `tasks/status`, the kept value lamp-tasks
+/// The Tasks section (#7208): `tasks/status`, the kept value pai-tasks
 /// publishes, is read and streamed live; a value that does not read as a
 /// `TaskStatus` (a hostile state) is said to be unreadable, never shown.
 #[test]
@@ -1328,7 +1328,7 @@ fn the_units_are_read_once_however_many_ask_at_once() {
                 reads.fetch_add(1, Ordering::SeqCst);
                 thread::sleep(Duration::from_millis(300));
                 vec![UnitRow {
-                    id: "lamp-voice.service".into(),
+                    id: "pai-voice.service".into(),
                     ..UnitRow::default()
                 }]
             }
@@ -1343,7 +1343,7 @@ fn the_units_are_read_once_however_many_ask_at_once() {
     for asker in askers {
         let (status, body) = asker.join().unwrap();
         assert_eq!(status, 200);
-        assert!(body.contains("lamp-voice.service"), "{body}");
+        assert!(body.contains("pai-voice.service"), "{body}");
     }
     assert_eq!(reads.load(Ordering::SeqCst), 1);
 }
@@ -1420,21 +1420,21 @@ fn free_port() -> u16 {
 /// folder `root/state` as systemd's `StateDirectory=` gives it (#9211).
 fn monitor_binary(root: &Path, port: u16) -> std::process::Child {
     fs::create_dir_all(root.join("state")).unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-peek"));
     command
         .env_clear()
-        .env("LAMP_BUS_ROOT", root.join("bus"))
+        .env("PAI_BUS_ROOT", root.join("bus"))
         .env(history::STATE_DIRECTORY, root.join("state"))
-        .env("LAMP_PEEK", "monitor")
-        .env("LAMP_PEEK_LISTEN", format!("127.0.0.1:{port}"))
-        .env("LAMP_PEEK_ADMIN_SOCKET", root.join("admin.sock"))
-        .env("LAMP_PEEK_SESSIONS", root.join("sessions"))
+        .env("PAI_PEEK", "monitor")
+        .env("PAI_PEEK_LISTEN", format!("127.0.0.1:{port}"))
+        .env("PAI_PEEK_ADMIN_SOCKET", root.join("admin.sock"))
+        .env("PAI_PEEK_SESSIONS", root.join("sessions"))
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     let child = command.spawn().unwrap();
     let started = Instant::now();
     while TcpStream::connect(("127.0.0.1", port)).is_err() || !root.join("admin.sock").exists() {
-        assert!(started.elapsed() < WAIT, "lamp-peek did not start");
+        assert!(started.elapsed() < WAIT, "pai-peek did not start");
         thread::sleep(Duration::from_millis(10));
     }
     child
@@ -1541,12 +1541,12 @@ fn monitor_mode_keeps_a_turn_across_a_restart_and_no_other_mode_keeps_any() {
     peek.wait().unwrap();
     // A legacy developer drop-in must clear history and exit.
     assert!(kept.exists());
-    let mut on = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
+    let mut on = Command::new(env!("CARGO_BIN_EXE_pai-peek"));
     on.env_clear()
-        .env("LAMP_BUS_ROOT", root.join("bus"))
+        .env("PAI_BUS_ROOT", root.join("bus"))
         .env(history::STATE_DIRECTORY, root.join("state"))
-        .env("LAMP_PEEK", "on")
-        .env("LAMP_PEEK_LISTEN", format!("127.0.0.1:{port}"))
+        .env("PAI_PEEK", "on")
+        .env("PAI_PEEK_LISTEN", format!("127.0.0.1:{port}"))
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     let (code, said) = ended(on);
@@ -1555,9 +1555,9 @@ fn monitor_mode_keeps_a_turn_across_a_restart_and_no_other_mode_keeps_any() {
     assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
     // Off, as after the owner's Off at the lamp's next start: removed.
     fs::write(&kept, "{}\n").unwrap();
-    let mut off = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
+    let mut off = Command::new(env!("CARGO_BIN_EXE_pai-peek"));
     off.env_clear()
-        .env("LAMP_BUS_ROOT", root.join("bus"))
+        .env("PAI_BUS_ROOT", root.join("bus"))
         .env(history::STATE_DIRECTORY, root.join("state"));
     let (code, said) = ended(off);
     assert_eq!(code, Some(0), "{said}");
@@ -1612,7 +1612,7 @@ fn monitor_mode_history_pages_the_kept_turns() {
     assert!(!text.contains("turn card"), "{text}");
 }
 
-/// A code from the admin socket, as lamp-cloud asks for one.
+/// A code from the admin socket, as pai-cloud asks for one.
 fn admin_code(root: &Path) -> String {
     let mut stream = std::os::unix::net::UnixStream::connect(root.join("admin.sock")).unwrap();
     let mut code = String::new();
@@ -1656,18 +1656,18 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
         // (#9211; `peek/monitor` since #10152).
         say_monitor(&root, true);
         assert!(monitor_said(&root), "{switch:?}");
-        let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_pai-peek"));
         command
             .env_clear()
-            .env("LAMP_BUS_ROOT", root.join("bus"))
-            .env("LAMP_PEEK_LISTEN", format!("127.0.0.1:{port}"))
-            .env("LAMP_PEEK_ADMIN_SOCKET", root.join("admin.sock"));
+            .env("PAI_BUS_ROOT", root.join("bus"))
+            .env("PAI_PEEK_LISTEN", format!("127.0.0.1:{port}"))
+            .env("PAI_PEEK_ADMIN_SOCKET", root.join("admin.sock"));
         if let Some(switch) = switch {
-            command.env("LAMP_PEEK", switch);
+            command.env("PAI_PEEK", switch);
         }
         let (code, said) = ended(command);
         assert_eq!(code, Some(0), "{switch:?}: {said}");
-        assert!(said.contains("off (LAMP_PEEK is not monitor)"), "{said}");
+        assert!(said.contains("off (PAI_PEEK is not monitor)"), "{said}");
         assert!(
             TcpStream::connect(("127.0.0.1", port)).is_err(),
             "{switch:?}"
@@ -1679,12 +1679,12 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
     fs::remove_dir_all(root).unwrap();
 }
 
-/// The bus at `root/bus` says lamp-peek is in monitor mode now.
+/// The bus at `root/bus` says pai-peek is in monitor mode now.
 fn monitor_said(root: &Path) -> bool {
     pai_ipc::monitor::on_in(&pai_bus::Bus::new(root.join("bus")).unwrap())
 }
 
-/// Says lamp-peek's monitor mode on the bus at `root/bus`, as another would.
+/// Says pai-peek's monitor mode on the bus at `root/bus`, as another would.
 fn say_monitor(root: &Path, on: bool) {
     pai_bus::Bus::new(root.join("bus"))
         .unwrap()
@@ -1728,7 +1728,7 @@ fn monitor_mode_says_it_and_says_it_off_when_stopped() {
         .unwrap();
     assert!(stopped.success());
     peek.wait().unwrap();
-    assert!(!monitor_said(&root), "the mode outlived lamp-peek");
+    assert!(!monitor_said(&root), "the mode outlived pai-peek");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -1885,7 +1885,7 @@ fn monitor_mode_a_stop_ends_every_open_stream_and_the_binary_within_2_s() {
         ended.iter().all(Option::is_some),
         "an open stream outlived the stop by 2 s: {ended:?}"
     );
-    let (status, _) = exited.expect("lamp-peek did not exit within 2 s of SIGTERM");
+    let (status, _) = exited.expect("pai-peek did not exit within 2 s of SIGTERM");
     assert!(status.success(), "{status}");
 }
 
@@ -2463,7 +2463,7 @@ fn monitor_rig(name: &str) -> (Rig, String) {
 /// its code; request 7 handed as task 4, which takes 59 calls and ends in
 /// an error; requests 10 and 11 handed as tasks 6 and 7, which settle
 /// failed and needing input. Then the stream until `wanted` shows (wait on
-/// [`LAST`]). The JSON is `lamp_msgs`' (#7267, 647edf7f56).
+/// [`LAST`]). The JSON is `pai_msgs`' (#7267, 647edf7f56).
 fn agent_turns(rig: &Rig, headers: &str, host: &str, wanted: &str) -> String {
     let mut heard = rig.publisher(Speech::TOPICS[0], &Speech::declaration(), "voice");
     let mut said = rig.publisher(Speech::TOPICS[1], &Speech::declaration(), "voice");
@@ -2966,7 +2966,7 @@ fn skill_run_news(stage: pai_msgs::SkillTaskStage) -> pai_msgs::SkillTask {
 /// #7873 (b), lamp-52e6 on 19 Nov: the turn that ran a made skill now
 /// (`make_skill`) showed only `LOCAL · make_skill` while its `do.task` ran
 /// on OpenClaw. The run begun within the turn's minute carries the turn's
-/// path: AGENT, the engine, the task as lamp-tasks' journal names it, and
+/// path: AGENT, the engine, the task as pai-tasks' journal names it, and
 /// how it is going. A turn that ran no skill, or a run after its minute,
 /// is not joined.
 #[test]

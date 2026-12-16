@@ -1,17 +1,17 @@
 //! Whether a line is said in the voice of the conversation the lamp is in
 //! (#829, `docs/same-voice.md`, "In the voice").
 //!
-//! With `LAMP_SPOKEN_TO=on`, a line said within 45 s of the lamp's last
+//! With `PAI_SPOKEN_TO=on`, a line said within 45 s of the lamp's last
 //! words is taken for the conversation going on, whoever says it. On
 //! lamp-4ace on 16 October at 06:07, right after the lamp answered Daniel's
 //! "Hey Lamp, how much is one hundred dollars in euros?", Samantha said
 //! "Anyway, if we drop the trip we save almost half." to him. It rode on
 //! his conversation, and only the model's own silence left it unanswered.
-//! With a model (`LAMP_SAME_VOICE_MODEL`), a line whose voice is plainly not
+//! With a model (`PAI_SAME_VOICE_MODEL`), a line whose voice is plainly not
 //! the conversation's is no part of it.
 //!
-//! - **Its own process:** `lamp-same-voice serve MODEL`, installed beside
-//!   `lamp-voice` and started by the provider worker ([`Prints`]). It makes
+//! - **Its own process:** `pai-same-voice serve MODEL`, installed beside
+//!   `pai-voice` and started by the provider worker ([`Prints`]). It makes
 //!   a print of each line (CAM++, `crates/same-voice`). A child that is
 //!   missing, still loading, busy or gone gives no print, and a line with
 //!   no print is judged as without the model. One that ends is started
@@ -61,7 +61,7 @@ pub fn to_stderr() -> Journal {
 }
 
 /// Where the coordinator reads the model's absolute path.
-pub const ENVIRONMENT: &str = "LAMP_SAME_VOICE_MODEL";
+pub const ENVIRONMENT: &str = "PAI_SAME_VOICE_MODEL";
 /// `services` exactly, beside [`ENVIRONMENT`]: the prints are made only for
 /// the linked services' judging (`crate::services::judging_voices`: a
 /// send's voice, a read in full), on the second route only, and only while
@@ -70,15 +70,15 @@ pub const ENVIRONMENT: &str = "LAMP_SAME_VOICE_MODEL";
 /// closed: no print is made for anything, as without a model, so a send is
 /// refused for a voice not heard and a read is brief (the reader's P3 on
 /// #5293: it had been every use, the widest).
-pub const FOR_ENVIRONMENT: &str = "LAMP_SAME_VOICE_FOR";
+pub const FOR_ENVIRONMENT: &str = "PAI_SAME_VOICE_FOR";
 /// The provider worker's flag for [`FOR_ENVIRONMENT`]`=services`, right
 /// after [`FLAG`]'s path.
 pub const FOR_SERVICES_FLAG: &str = "--same-voice-for-services";
 /// The provider worker's flag for it, with the path, right after
 /// `--spoken-to`.
 pub const FLAG: &str = "--same-voice-model";
-/// The child's executable, installed beside `lamp-voice`.
-pub const EXECUTABLE: &str = "lamp-same-voice";
+/// The child's executable, installed beside `pai-voice`.
+pub const EXECUTABLE: &str = "pai-same-voice";
 /// Samples a second.
 pub const RATE: usize = 16_000;
 /// A line shorter than this is not judged: 1.5 s. Under it, the same voice
@@ -123,7 +123,7 @@ pub const PRE_ROLL_SAMPLES: usize = crate::activity::PRE_ROLL_BLOCKS * pai_audio
 pub const DIFFERENT_BELOW: f32 = 0.30;
 /// Two lines' prints at or over this are one person's: a line that cut
 /// the one before it short is asked with that one's words as one line
-/// (`LAMP_JOIN_CUT_WORDS`, `second_provider::JOIN_CUT_WORDS_ENVIRONMENT`).
+/// (`PAI_JOIN_CUT_WORDS`, `second_provider::JOIN_CUT_WORDS_ENVIRONMENT`).
 /// A question of its own, so a bar of its own: joining two people's words
 /// answers neither, where letting the first person's go is today's way.
 /// Over every pair of two voices on 18 October's labelled set (highest
@@ -131,9 +131,9 @@ pub const DIFFERENT_BELOW: f32 = 0.30;
 /// had a median of 0.62, so fewer than half of one person's pairs reach it
 /// there; two 6 s lines of one voice with the lamp quiet scored a median
 /// 0.95 (`docs/same-voice.md`). The same proof moves a line into one
-/// person's memory (`LAMP_MEMORY_FOLLOWS_FACE`, #2176).
+/// person's memory (`PAI_MEMORY_FOLLOWS_FACE`, #2176).
 pub const SAME_FROM: f32 = 0.70;
-/// The linked services' bar (`LAMP_SAME_VOICE_FOR=services`): a read said
+/// The linked services' bar (`PAI_SAME_VOICE_FOR=services`): a read said
 /// in full (`services::read_in_full`) passes at or over this, and so does a
 /// send only in a line begun in the echo tail of the lamp's words with any of
 /// them (`services::Turn::in_echo_tail`); any other send is held to no voice
@@ -176,9 +176,9 @@ const KEPT: usize = 4;
 /// The provider worker's arguments for the model in the environment: an
 /// absolute path only.
 pub fn arguments_from_environment() -> Vec<String> {
-    let model = std::env::var_os(ENVIRONMENT);
+    let model = pai_env::var_os(ENVIRONMENT);
     // Lossy, so a value not UTF-8 is one not known, never as unset.
-    let uses = std::env::var_os(FOR_ENVIRONMENT).map(|uses| uses.to_string_lossy().into_owned());
+    let uses = pai_env::var_os(FOR_ENVIRONMENT).map(|uses| uses.to_string_lossy().into_owned());
     arguments_for(
         model.as_deref().map(Path::new),
         uses.as_deref(),
@@ -236,7 +236,7 @@ fn prints_for(value: Option<&str>, journal: &Journal) -> PrintsFor {
         Some(other) => {
             SAID.call_once(|| {
                 journal(&format!(
-                    "lamp-voice: {FOR_ENVIRONMENT} is services or unset, not {other:?}: no print is made for anything, as without the model; a send is refused and a read is brief"
+                    "pai-voice: {FOR_ENVIRONMENT} is services or unset, not {other:?}: no print is made for anything, as without the model; a send is refused and a read is brief"
                 ));
             });
             PrintsFor::Nothing
@@ -306,7 +306,7 @@ impl Printer for Box<dyn Printer> {
     }
 }
 
-/// The child `lamp-same-voice serve MODEL`, on a thread of its own: one
+/// The child `pai-same-voice serve MODEL`, on a thread of its own: one
 /// line asked for at a time, and none while one is being printed.
 pub struct Prints {
     asked: mpsc::SyncSender<(u64, Vec<i16>)>,
@@ -342,7 +342,7 @@ impl Prints {
                 let _ = finished.send(());
             });
         if let Err(error) = &started {
-            eprintln!("lamp-voice provider: the same voice is not judged: {error}");
+            eprintln!("pai-voice provider: the same voice is not judged: {error}");
         }
         Self {
             asked,
@@ -399,7 +399,7 @@ fn keep(
         };
         if unready >= MOST_UNREADY {
             eprintln!(
-                "lamp-voice provider: the same-voice check is off: the child ended {unready} times before it was ready, the last: {why}"
+                "pai-voice provider: the same-voice check is off: the child ended {unready} times before it was ready, the last: {why}"
             );
             // Each line asked for from now on is told so, and nothing more
             // is started.
@@ -414,7 +414,7 @@ fn keep(
             return;
         }
         eprintln!(
-            "lamp-voice provider: the same-voice child ended: {why}; it is started again in {} ms",
+            "pai-voice provider: the same-voice child ended: {why}; it is started again in {} ms",
             timing.restart_after.as_millis()
         );
         // Meanwhile no print can be made: each line asked for is told so.
@@ -502,7 +502,7 @@ fn child(
     match next(timing.ready_within) {
         Ok(line) => match ready(&line) {
             Some(loaded_ms) => eprintln!(
-                "lamp-voice provider: the same-voice child is ready, its model loaded in {loaded_ms} ms"
+                "pai-voice provider: the same-voice child is ready, its model loaded in {loaded_ms} ms"
             ),
             None => return Ended::Failed(format!("not ready: {}", line.trim_end()), false),
         },
@@ -527,7 +527,7 @@ fn child(
         // Gemini's first output on the A733, which had never been timed).
         if answer.is_ok() {
             journal(&format!(
-                "lamp-voice provider: request {request}: its voice print came {} ms after it was asked ({:.2} s of sound)",
+                "pai-voice provider: request {request}: its voice print came {} ms after it was asked ({:.2} s of sound)",
                 asked.elapsed().as_millis(),
                 samples.len() as f32 / RATE as f32
             ));
@@ -670,7 +670,7 @@ impl<P: Printer> Voices<P> {
     /// A line is asked for its print only while `open` says yes, as its
     /// first samples are all heard or it ends: one heard while it says no
     /// is dropped, unprinted, and the child is asked nothing
-    /// (`LAMP_SAME_VOICE_FOR=services`: only while a service is linked,
+    /// (`PAI_SAME_VOICE_FOR=services`: only while a service is linked,
     /// `crate::services::Linked`, the reader's P3 on #5293).
     pub fn asking_only_while(mut self, open: impl Fn() -> bool + Send + 'static) -> Self {
         self.asks_while = Some(Box::new(open));
@@ -731,7 +731,7 @@ impl<P: Printer> Voices<P> {
     /// calls it at the verdict.
     pub fn judged_without(&self, request: u64, why: &str) {
         (self.journal)(&format!(
-            "lamp-voice provider: request {request}: judged without the voice check: {why}"
+            "pai-voice provider: request {request}: judged without the voice check: {why}"
         ));
     }
 
@@ -793,7 +793,7 @@ impl<P: Printer> Voices<P> {
             // The line is then judged without the check: said, not
             // silently (the reviewer on #1435).
             (self.journal)(&format!(
-                "lamp-voice provider: request {}: no voice print: the same-voice child was busy (loading its model or printing another line)",
+                "pai-voice provider: request {}: no voice print: the same-voice child was busy (loading its model or printing another line)",
                 clip.request
             ));
             self.unprinted(clip.request);
@@ -829,7 +829,7 @@ impl<P: Printer> Voices<P> {
                     self.prints.push_back((request, print));
                 }
                 Err(why) => {
-                    eprintln!("lamp-voice provider: request {request}: no voice print: {why}");
+                    eprintln!("pai-voice provider: request {request}: no voice print: {why}");
                     self.unprinted(request);
                 }
             }
@@ -962,12 +962,12 @@ impl<P: Printer> Voices<P> {
         match likeness {
             Some(likeness) if likeness < DIFFERENT_BELOW && self.for_services => {
                 (self.journal)(&format!(
-                    "lamp-voice provider: request {request}: another voice than the conversation's, known after its answer (cosine {likeness:.2}): not kept as its voice, for the services only"
+                    "pai-voice provider: request {request}: another voice than the conversation's, known after its answer (cosine {likeness:.2}): not kept as its voice, for the services only"
                 ));
             }
             Some(likeness) if likeness < DIFFERENT_BELOW => {
                 eprintln!(
-                    "lamp-voice provider: request {request}: another voice than the conversation's, known after its answer (cosine {likeness:.2}): the conversation is over"
+                    "pai-voice provider: request {request}: another voice than the conversation's, known after its answer (cosine {likeness:.2}): the conversation is over"
                 );
                 self.late_other = Some(request);
             }
@@ -978,7 +978,7 @@ impl<P: Printer> Voices<P> {
                 // eyes tie to its caller.
                 if self.conversation.is_empty() && self.caller_seen == Some(request) {
                     (self.journal)(&format!(
-                        "lamp-voice provider: request {request}: seen spoken by the caller alone: its print is the conversation's voice"
+                        "pai-voice provider: request {request}: seen spoken by the caller alone: its print is the conversation's voice"
                     ));
                     self.asker = Some(print.clone());
                     self.keep(print);
@@ -1419,7 +1419,7 @@ mod tests {
         assert_eq!(
             *kept.lock().unwrap(),
             [
-                "lamp-voice provider: request 7: no voice print: the same-voice child was busy (loading its model or printing another line)"
+                "pai-voice provider: request 7: no voice print: the same-voice child was busy (loading its model or printing another line)"
             ]
         );
         // The worker's line at a verdict without a print.
@@ -1428,7 +1428,7 @@ mod tests {
         assert_eq!(
             *kept.lock().unwrap(),
             [
-                "lamp-voice provider: request 8: judged without the voice check: no voice of the conversation is known"
+                "pai-voice provider: request 8: judged without the voice check: no voice of the conversation is known"
             ]
         );
         // A real child that answers one print: its time, once.
@@ -1445,7 +1445,7 @@ exec sleep 30"#,
         let timed: Vec<String> = kept.lock().unwrap().clone();
         assert_eq!(timed.len(), 1, "{timed:?}");
         assert!(
-            timed[0].starts_with("lamp-voice provider: request 1: its voice print came ")
+            timed[0].starts_with("pai-voice provider: request 1: its voice print came ")
                 && timed[0].ends_with(" ms after it was asked (0.01 s of sound)"),
             "{timed:?}"
         );
@@ -1888,8 +1888,8 @@ exec sleep 30"#,
     #[test]
     fn the_model_path_is_absolute_and_its_flag_follows_the_spoken_to_one() {
         assert_eq!(
-            arguments(Some(Path::new("/opt/lampOS/same-voice/campplus.onnx"))),
-            [FLAG, "/opt/lampOS/same-voice/campplus.onnx"]
+            arguments(Some(Path::new("/opt/pai/same-voice/campplus.onnx"))),
+            [FLAG, "/opt/pai/same-voice/campplus.onnx"]
         );
         assert!(arguments(Some(Path::new("campplus.onnx"))).is_empty());
         assert!(arguments(None).is_empty());
@@ -1902,7 +1902,7 @@ exec sleep 30"#,
         assert!(take(&[FLAG.to_owned()]).is_err());
     }
 
-    /// `LAMP_SAME_VOICE_FOR`: `services` exactly keeps the prints for the
+    /// `PAI_SAME_VOICE_FOR`: `services` exactly keeps the prints for the
     /// services, its flag right after the model's path; unset is every use,
     /// as before; any other value, empty too, makes no print for anything,
     /// said once a process (the reader's P3 on #5293: it had been every use).
@@ -1922,7 +1922,7 @@ exec sleep 30"#,
         }
         let said = said.lock().unwrap();
         assert_eq!(said.len(), 1, "said once: {said:?}");
-        assert!(said[0].contains("LAMP_SAME_VOICE_FOR is services or unset, not \"Services\""));
+        assert!(said[0].contains("PAI_SAME_VOICE_FOR is services or unset, not \"Services\""));
         assert!(said[0].contains("no print is made for anything"));
         drop(said);
         let model = Some(Path::new("/m.onnx"));

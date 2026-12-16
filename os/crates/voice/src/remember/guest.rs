@@ -1,4 +1,4 @@
-//! A guest's words in the room's memory (`LAMP_MEMORY_GUEST_MARKED`,
+//! A guest's words in the room's memory (`PAI_MEMORY_GUEST_MARKED`,
 //! #8639, the memory owner's calls of 27 Nov 2026, 17:42 and 17:58).
 //!
 //! A *guest line* is a heard line admitted with the camera allowed for a
@@ -34,7 +34,7 @@
 //! Off, nothing is marked and every word is as before.
 
 /// Only the exact value `on`; off unless set.
-pub const ENVIRONMENT: &str = "LAMP_MEMORY_GUEST_MARKED";
+pub const ENVIRONMENT: &str = "PAI_MEMORY_GUEST_MARKED";
 
 /// How many recent guest lines are held for the checks given only a
 /// request id ([`line`]): bookkeeping, read as the line's exchange is
@@ -54,7 +54,7 @@ pub fn on() -> bool {
     if let Some(on) = ON_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    on_for(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_for(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn on_for(value: Option<&str>) -> bool {
@@ -98,7 +98,7 @@ pub fn only_enrolled(person: &str) -> bool {
 
 /// The names the eyes know, as last read (`known_faces::names_kept`), or
 /// this thread's test names ([`set_names_for_test`]): [`only_enrolled`]'s,
-/// and `LAMP_MEMORY_UNPLACED_SOLE_OWNER`'s ([`super::sole_owner`]).
+/// and `PAI_MEMORY_UNPLACED_SOLE_OWNER`'s ([`super::sole_owner`]).
 pub(crate) fn enrolled() -> Vec<String> {
     #[cfg(test)]
     if let Some(names) = NAMES_FOR_TEST.with(|names| names.borrow().clone()) {
@@ -167,7 +167,7 @@ pub fn line(request: u64) -> bool {
 /// the switch on: no name, nothing but the mark.
 pub fn journal(guest: bool) -> &'static str {
     if guest && on() {
-        ", a guest: marked for the room's memory (LAMP_MEMORY_GUEST_MARKED)"
+        ", a guest: marked for the room's memory (PAI_MEMORY_GUEST_MARKED)"
     } else {
         ""
     }
@@ -182,7 +182,7 @@ pub const SAID_BY_RULE: &str = " Items with said_by were said by a guest, someon
 
 /// W2: recall's `guest` parameter. W2's other half, "For what a guest
 /// said, give guest true." in recall's description, is left out: under the
-/// product's switches (`LAMP_MEMORY_REPLACES`)
+/// product's switches (`PAI_MEMORY_REPLACES`)
 /// recall's description is 1,020 of a function's 1,024 bytes
 /// (`Tool::validate`, `tools::admitted`), and with it 1,060, so recall would
 /// be dropped. The parameter's own words say what it is for.

@@ -13,7 +13,7 @@ The PM: the voice team's lead and the project's PM. Its Harness pane is `lampos-
 
 - `pm/*` (and the older `first/*`): one branch for each task while it is made.
 
-Never `lamp-voice`, and never another builder's branch.
+Never `main`, and never another builder's branch.
 
 ## What it owns
 

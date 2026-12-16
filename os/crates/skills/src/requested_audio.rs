@@ -27,7 +27,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const ENVIRONMENT: &str = "LAMP_REQUESTED_AUDIO";
+pub const ENVIRONMENT: &str = "PAI_REQUESTED_AUDIO";
 pub const MOST_DEFINITIONS: usize = 16;
 pub const MOST_OFFERS: usize = 16;
 pub const SCAN_FRESH_US: u64 = 3_000_000;
@@ -39,7 +39,7 @@ pub fn enabled(value: Option<&str>) -> bool {
 }
 
 pub fn from_environment() -> bool {
-    enabled(std::env::var(ENVIRONMENT).ok().as_deref())
+    enabled(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Fixed checked asset, never selected by model arguments.

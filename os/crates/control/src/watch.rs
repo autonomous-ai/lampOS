@@ -265,7 +265,7 @@ pub struct Watch {
     held_pixels: Vec<HeldPixels>,
     mood: Value,
     /// The speaker's volume (`speaker/volume`): `{level, muted}`, none until
-    /// lamp-actions says it.
+    /// pai-actions says it.
     volume: Option<Value>,
     /// The body's last `body/limits` and `body/joint_states`, for `get`
     /// `body`, and when each was heard: none once not heard for
@@ -369,7 +369,7 @@ impl Watch {
     /// What [`Watch::take`] reads from a state topic's message, for the bus
     /// thread to pass over one that says nothing new: `voice/privacy` comes
     /// a hundred times a second (its lease, `.every(10 ms)`), and each one
-    /// parsed and handed to the runtime was lamp-control's idle CPU on
+    /// parsed and handed to the runtime was pai-control's idle CPU on
     /// lamp-75c9 (2% of a core). None for a topic whose every message is
     /// news (an event, or the faces, whose leaving is timed).
     pub fn kept_of(topic: &str, payload: &Value) -> Option<Value> {
@@ -377,7 +377,7 @@ impl Watch {
             "voice/privacy" => Some(json!(
                 payload["permitted"] == false || payload["physical_muted"] == true
             )),
-            "lamp/pause" => Some(json!(payload["paused"] == true)),
+            "robot/pause" => Some(json!(payload["paused"] == true)),
             // Two readings of one message, `[asleep, muted after a fault]`:
             // a change in either is news.
             "voice/mute" => Some(json!([
@@ -477,8 +477,8 @@ impl Watch {
                 out.push(event);
                 out
             }
-            // A hand on the head, as lamp-controls says it: each contact
-            // (`lamp_msgs/TouchEvent`) says `touch` when it begins, `stroke`
+            // A hand on the head, as pai-controls says it: each contact
+            // (`pai_msgs/TouchEvent`) says `touch` when it begins, `stroke`
             // while it slides and `tap` once it is let go quickly. Only a
             // tap is told here (11091: nothing but a button's `controls/
             // gesture` ever was, so no head tap reached a program); a pet
@@ -494,7 +494,7 @@ impl Watch {
                     Vec::new()
                 }
             }
-            // A hand petting the head (`lamp_msgs/HeadPet`): said when it is
+            // A hand petting the head (`pai_msgs/HeadPet`): said when it is
             // told apart, again while it lasts and once more as it ends;
             // the first of a contact is the event.
             "controls/pet" => {
@@ -511,7 +511,7 @@ impl Watch {
                 self.pet_told = told;
                 vec![Out::Event(EventKind::Touch, json!({"kind": "pet"}))]
             }
-            // Every change is said by lamp-actions, the speaker's only
+            // Every change is said by pai-actions, the speaker's only
             // writer: told when it differs from the one before, so the first
             // heard (the one kept on the bus) is state, not news.
             "speaker/volume" => {
@@ -576,7 +576,7 @@ impl Watch {
                 }
                 out
             }
-            "lamp/pause" => self.flag(
+            "robot/pause" => self.flag(
                 Self::kept_of(topic, payload) == Some(json!(true)),
                 |watch| &mut watch.paused,
                 LeaseWhy::Paused,
@@ -762,7 +762,7 @@ impl Watch {
     }
 
     /// Whether the person's volume mute is on (`speaker/volume`): false until
-    /// lamp-actions says it, so a speaker stream asks the lamp, not a guess.
+    /// pai-actions says it, so a speaker stream asks the lamp, not a guess.
     pub fn muted(&self) -> bool {
         self.volume
             .as_ref()
@@ -1191,7 +1191,7 @@ mod tests {
                 json!({"permitted": false, "stamp": {"sequence": 3}}),
             ),
             (
-                "lamp/pause",
+                "robot/pause",
                 json!({"paused": false, "at": 1}),
                 json!({"paused": false, "at": 2}),
                 json!({"paused": true}),
@@ -1468,7 +1468,7 @@ mod tests {
                 json!({"permitted": true}),
             ),
             (
-                "lamp/pause",
+                "robot/pause",
                 json!({"paused": true}),
                 json!({"paused": false}),
             ),
@@ -1550,11 +1550,11 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(
-            watch.take("lamp/pause", &json!({"paused": true}), S)[0],
+            watch.take("robot/pause", &json!({"paused": true}), S)[0],
             Out::Lose(None, LeaseWhy::Paused)
         );
         assert_eq!(
-            kinds(&watch.take("lamp/pause", &json!({"paused": false}), S)),
+            kinds(&watch.take("robot/pause", &json!({"paused": false}), S)),
             [EventKind::LampChanged]
         );
         assert_eq!(
@@ -1600,9 +1600,9 @@ mod tests {
         );
     }
 
-    /// What lamp-controls says on `controls/touch` for a head contact, as
+    /// What pai-controls says on `controls/touch` for a head contact, as
     /// lamp-75c9 (11091) published it while a person tapped and stroked
-    /// (Ten's touch check, 10 Nov 2026): the whole `lamp_msgs/TouchEvent`.
+    /// (Ten's touch check, 10 Nov 2026): the whole `pai_msgs/TouchEvent`.
     fn head_touch(gesture: &str, contact: u64, released: Option<u64>) -> Value {
         json!({"active_mask": 0, "active_names": [], "began_us": 417374608818u64,
             "contact_id": contact, "distance": 0.0, "enabled": true, "gesture": gesture,
@@ -2072,7 +2072,7 @@ mod tests {
         );
     }
 
-    /// `get` `body` once lamp-body stops or restarts: limits not said for
+    /// `get` `body` once pai-body stops or restarts: limits not said for
     /// 15 s are not known, and a position not heard for 15 s is none, never
     /// the old one (the first builder's P2 on #4580).
     #[test]

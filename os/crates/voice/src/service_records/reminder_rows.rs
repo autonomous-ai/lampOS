@@ -1,4 +1,4 @@
-//! Reminder rows (`LAMP_SERVICE_RECORDS_REMINDERS`, the linked-service
+//! Reminder rows (`PAI_SERVICE_RECORDS_REMINDERS`, the linked-service
 //! memory plan, slice 6): a reminder a person set by voice, its ring and its
 //! cancel are kept in that person's Days memory as linked records, through
 //! the linked outbox ([`super::linked`]).
@@ -14,7 +14,7 @@
 //! - **What.** Key `r-<id>-set`, `r-<id>-fired` or `r-<id>-dismissed`;
 //!   service `schedule`, action `reminder_set`, `reminder_fired` or
 //!   `reminder_dismissed`, status `done`; `source_kind` `reminder`,
-//!   `source_ref` `{service:"lamp-schedule", id:"<id>"}`. The summary is the
+//!   `source_ref` `{service:"pai-schedule", id:"<id>"}`. The summary is the
 //!   reminder's own text as it was set, the field the Schedule already
 //!   holds, one line of at most 160 bytes.
 //! - **When.** Set: a `set_reminder` or `repeat_reminder` the Schedule
@@ -31,8 +31,8 @@
 //! - **Forgets.** A forget of the person's everything, or about a thing
 //!   whose text it matches, lets the reminder go here too, before it is
 //!   sent ([`forgot`], [`forgot_about`], called by the linked outbox's own).
-//! - **Off.** Unless `LAMP_SERVICE_RECORDS_REMINDERS=on` beside
-//!   `LAMP_SERVICE_RECORDS=on`, on the second route: nothing is kept or
+//! - **Off.** Unless `PAI_SERVICE_RECORDS_REMINDERS=on` beside
+//!   `PAI_SERVICE_RECORDS=on`, on the second route: nothing is kept or
 //!   followed, and the coordinator gives no ids.
 use super::{
     Status,
@@ -43,13 +43,13 @@ use serde_json::{Value, json};
 
 /// Only the exact value `on`, beside [`super::ENVIRONMENT`], on the second
 /// route.
-pub const ENVIRONMENT: &str = "LAMP_SERVICE_RECORDS_REMINDERS";
+pub const ENVIRONMENT: &str = "PAI_SERVICE_RECORDS_REMINDERS";
 /// The most reminders followed at once.
 pub const FOLLOWED_MOST: usize = 32;
 /// The record's service.
 pub const SERVICE: &str = "schedule";
 /// The service the pointer names.
-pub const SOURCE_SERVICE: &str = "lamp-schedule";
+pub const SOURCE_SERVICE: &str = "pai-schedule";
 /// The tools that set a reminder (not a timer).
 const SETS: [&str; 2] = ["set_reminder", "repeat_reminder"];
 /// The tool that cancels one.
@@ -117,7 +117,7 @@ mod kept {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 }
@@ -233,7 +233,7 @@ pub fn after_call(
             .filter(|person| pai_msgs::known::is_person_id(person));
         let Some(person) = creator else {
             eprintln!(
-                "lamp-voice: reminder {id} set with no known person as its creator: no linked record (LAMP_SERVICE_RECORDS_REMINDERS)"
+                "pai-voice: reminder {id} set with no known person as its creator: no linked record (PAI_SERVICE_RECORDS_REMINDERS)"
             );
             return Kept::NoCreator;
         };
@@ -414,7 +414,7 @@ mod tests {
             assert_eq!(change.deed_ms, 1_000, "every row the set's deed time");
             assert_eq!(
                 change.source_ref,
-                json!({"service":"lamp-schedule","id":"7"})
+                json!({"service":"pai-schedule","id":"7"})
             );
         }
         let line = waiting[0].line();

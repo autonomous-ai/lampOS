@@ -1,7 +1,7 @@
-//! Monitor mode (`LAMP_PEEK=monitor`, #5883's first piece): the same page
+//! Monitor mode (`PAI_PEEK=monitor`, #5883's first piece): the same page
 //! for the developer who owns the lamp, from a computer or phone on the
 //! same Wi-Fi, without a static token. The way in is a one-time code that
-//! lamp-cloud asks for on the admin socket (root and the lamp's user only),
+//! pai-cloud asks for on the admin socket (root and the lamp's user only),
 //! good once and for five minutes, given in the link's fragment and posted
 //! once to `/in`, which answers with a session cookie kept in memory only:
 //! a restart ends every session. Only a peer on the local network is
@@ -28,10 +28,10 @@ pub const MOST_SESSIONS: usize = 4;
 const MOST_CODES: usize = 8;
 /// The cookie that carries a session.
 pub const SESSION_COOKIE: &str = "peek_session";
-/// Where lamp-cloud asks for a code.
-pub const ADMIN_SOCKET: &str = "LAMP_PEEK_ADMIN_SOCKET";
-pub const DEFAULT_ADMIN_SOCKET: &str = "/run/lampos-peek/admin.sock";
-/// Where monitor mode answers unless `LAMP_PEEK_LISTEN` says otherwise:
+/// Where pai-cloud asks for a code.
+pub const ADMIN_SOCKET: &str = "PAI_PEEK_ADMIN_SOCKET";
+pub const DEFAULT_ADMIN_SOCKET: &str = "/run/pai-peek/admin.sock";
+/// Where monitor mode answers unless `PAI_PEEK_LISTEN` says otherwise:
 /// `http://lamp-xxxx.local/`.
 pub const DEFAULT_LISTEN: &str = "0.0.0.0:80";
 
@@ -326,7 +326,7 @@ pub fn admin(listener: &UnixListener, monitor: &Monitor) {
             Ok(code) => {
                 let _ = writeln!(stream, "{code}");
             }
-            Err(error) => eprintln!("lamp-peek: no code made: {error}"),
+            Err(error) => eprintln!("pai-peek: no code made: {error}"),
         }
     }
 }
@@ -506,7 +506,7 @@ mod tests {
     /// socket, or the subnet half of the gate never answers on a lamp.
     #[test]
     fn the_product_unit_allows_netlink_for_the_interface_list() {
-        let unit = include_str!("../../../deploy/product/lamp-peek.service");
+        let unit = include_str!("../../../deploy/product/pai-peek.service");
         let families: Vec<&str> = unit
             .lines()
             .filter_map(|line| line.strip_prefix("RestrictAddressFamilies="))

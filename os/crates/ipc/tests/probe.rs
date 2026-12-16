@@ -11,7 +11,7 @@ struct TestChild(Option<Child>);
 impl TestChild {
     fn spawn(args: &[&std::ffi::OsStr]) -> Self {
         Self(Some(
-            Command::new(env!("CARGO_BIN_EXE_lamp-ipc-probe"))
+            Command::new(env!("CARGO_BIN_EXE_pai-ipc-probe"))
                 .args(args)
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())

@@ -17,7 +17,7 @@ pub mod wifi;
 pub mod wifi_change;
 pub mod wifi_counts;
 
-/// The bus name `lamp-setup` subscribes under for touch.
+/// The bus name `pai-setup` subscribes under for touch.
 pub const SUBSCRIBER: &str = "setup";
 
 /// Every name this crate subscribes to the bus under. A new subscriber is
@@ -75,7 +75,7 @@ pub enum Watched {
 pub struct ShutdownWatch<'a> {
     /// Subscribed to [`pai_msgs::ShutdownRequest::TOPIC`].
     pub requests: &'a mut Subscriber,
-    /// Starts `lamp-setup shutdown`: `Some` with `LAMP_SHUTDOWN` on; `None`
+    /// Starts `pai-setup shutdown`: `Some` with `PAI_SHUTDOWN` on; `None`
     /// off, when a valid request is only logged.
     pub start: Option<&'a mut dyn FnMut() -> io::Result<()>>,
     /// Whether the runner `start` handed the shutdown to is still at work
@@ -95,7 +95,7 @@ pub type Shutdown<'a> = Option<ShutdownWatch<'a>>;
 
 /// The reset pinhole's short press (`docs/setup.md`, "Setting the Wi-Fi
 /// again"): `Some` with [`pai_msgs::SETUP_PRESS_SWITCH`] on, what opens
-/// setup's hotspot (handed to `lamp-setup recover`); `None` off, when a valid
+/// setup's hotspot (handed to `pai-setup recover`); `None` off, when a valid
 /// press is only logged.
 pub type SetupPress<'a> = Option<&'a mut dyn FnMut() -> io::Result<()>>;
 

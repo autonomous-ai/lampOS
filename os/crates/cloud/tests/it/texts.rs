@@ -1,4 +1,4 @@
-//! A text from the Autonomous app through `lamp-cloud`'s real bus wiring
+//! A text from the Autonomous app through `pai-cloud`'s real bus wiring
 //! (#1673, `docs/messages.md`): `chat.send` is acked with a run and put on
 //! `chat/in`, and what a voice sends back on `chat/out` comes out as V1's
 //! `chat.event` data. A voice of the test's own stands in for the lamp's.
@@ -190,7 +190,7 @@ fn lines_until(lamp: &mut Real, enough: usize) -> Vec<pai_cloud::unasked::Piece>
 /// #2562: guard mode's named text off the bus goes named only while the
 /// broker is there to take it and the eyes' `tellable`, read as it goes,
 /// still has the yes of each one named. A yes taken back while the text
-/// waited on the bus, before lamp-cloud first read it, sends it unnamed even
+/// waited on the bus, before pai-cloud first read it, sends it unnamed even
 /// connected; one that comes while the broker is away is held, and goes
 /// later unnamed. The journal says each once.
 #[test]
@@ -225,7 +225,7 @@ fn a_named_text_goes_named_only_while_its_yes_stands_as_it_goes() {
     let due = lines_until(&mut lamp, 1);
     assert_eq!(due.len(), 1, "{due:?}");
     assert_eq!(said(&due[0].data["event"]), (named.into(), named.into()));
-    // Published with the yes; taken back before lamp-cloud reads it off
+    // Published with the yes; taken back before pai-cloud reads it off
     // the bus; then read, connected: unnamed, summary and detail both.
     texts.publish_json(pai_ipc::monotonic_us(), &out).unwrap();
     std::fs::write(&tellable, "Lan\n").unwrap();
@@ -259,7 +259,7 @@ fn a_named_text_goes_named_only_while_its_yes_stands_as_it_goes() {
         said(&heard.due[0].data["event"]),
         (unnamed.into(), unnamed.into())
     );
-    // No known file for lamp-cloud: never named.
+    // No known file for pai-cloud: never named.
     lamp.texts = Texts::on(true);
     lamp.unasked(pai_cloud::chat::now_ms(), true);
     texts.publish_json(pai_ipc::monotonic_us(), &out).unwrap();
@@ -271,7 +271,7 @@ fn a_named_text_goes_named_only_while_its_yes_stands_as_it_goes() {
     );
 }
 
-/// A skill's line on `messages/out`, as `lamp-skills` publishes it, comes
+/// A skill's line on `messages/out`, as `pai-skills` publishes it, comes
 /// off the bus as a `task_news` event with no run and the text whole;
 /// without texts taken, none is.
 #[test]
@@ -324,9 +324,9 @@ fn a_skills_line_on_messages_out_comes_off_the_bus_as_task_news() {
     }
 }
 
-/// A line another publisher puts on `messages/out` (a `lamp-bus` publish
+/// A line another publisher puts on `messages/out` (a `pai-bus` publish
 /// from a shell, a test tool) is not sent, and the journal names the
-/// publisher once, never the text; `lamp-skills`' line after it is.
+/// publisher once, never the text; `pai-skills`' line after it is.
 #[test]
 fn a_line_from_another_publisher_on_messages_out_is_not_sent() {
     let (mut lamp, bus_root) = lamp("unasked-elsewhere", true);
@@ -375,16 +375,16 @@ fn a_line_from_another_publisher_on_messages_out_is_not_sent() {
     assert_eq!(due[0].data["event"]["detail"]["message"], "From the skill.");
 }
 
-/// A lamp carrying skills' lines only (`LAMP_SKILL_MESSAGES=on`,
-/// `LAMP_MESSAGES` unset, #1685).
+/// A lamp carrying skills' lines only (`PAI_SKILL_MESSAGES=on`,
+/// `PAI_MESSAGES` unset, #1685).
 fn lamp_skill_lines_only(name: &str) -> (Real, PathBuf) {
     let (mut lamp, bus_root) = lamp(name, false);
     lamp.texts = Texts::on(false).carrying_skill_lines(true);
     (lamp, bus_root)
 }
 
-/// #1685: with skills' lines carried and texts not taken, `lamp-skills`'
-/// line on `messages/out` comes off the bus as with `LAMP_MESSAGES=on`, a
+/// #1685: with skills' lines carried and texts not taken, `pai-skills`'
+/// line on `messages/out` comes off the bus as with `PAI_MESSAGES=on`, a
 /// `task_news` event with no run, and another publisher's is still not
 /// sent, the journal naming it once.
 #[test]
@@ -481,6 +481,6 @@ fn with_only_skills_lines_carried_no_text_goes_in_and_no_voice_news_comes_out() 
             .unwrap()
             .iter()
             .all(|listener| !listener.socket.starts_with("cloud")),
-        "lamp-cloud never listens on chat/out"
+        "pai-cloud never listens on chat/out"
     );
 }

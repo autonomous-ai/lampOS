@@ -1,12 +1,12 @@
 # Peek on the owner's local network
 
-`lamp-peek` (`crates/peek`, #2141) is a page for builders and testers to see
+`pai-peek` (`crates/peek`, #2141) is a page for builders and testers to see
 what an office lamp sees and is doing. It came out of `where_you_sit` failing
 twice on lamp-52e6 on 20 Oct 2026. The cause was a person sitting to the side,
 and only a Mac's camera pointed at the lamp showed it.
 
 The page stays closed until the owner enables monitor mode in the app.
-Only `LAMP_PEEK=monitor` opens it. Legacy developer settings leave it closed.
+Only `PAI_PEEK=monitor` opens it. Legacy developer settings leave it closed.
 
 ## The one page
 
@@ -26,7 +26,7 @@ from the address but which section is shown.
 It looks like V1's Flow Monitor (#7208): V1's dark tokens
 (`system/web/src/index.css`, `.lm-root`) copied as CSS variables, a left nav
 with an icon per section and the shown one highlighted, and a top bar with
-the lamp's host name, lamp-peek's build (its release folder), `read only`,
+the lamp's host name, pai-peek's build (its release folder), `read only`,
 and a live dot that turns grey within 3 s of the stream stopping. A quiet
 lamp sends no section that hasn't changed, so the stream sends an empty
 `alive` event every 2 s when nothing else went, and the dot stays green
@@ -45,7 +45,7 @@ lamp's own) and what took the turn, the path badge from the voice's
 decision (#7267, [below](#what-the-lamp-decided-and-what-its-agent-did-7267)):
 **LOCAL · weather** green (with the tools it called), **AGENT · OpenClaw ·
 task 2 · started** blue, **AGENT · OpenClaw · task 1795056147468-853891-0 ·
-started** blue for a turn that ran a skill whose `do.task` lamp-tasks began
+started** blue for a turn that ran a skill whose `do.task` pai-tasks began
 ([below](#a-skills-task-and-its-answer-at-its-gate-7873)), **HELD BACK** grey, an error's code red, or,
 where no `voice/decision` came for the turn's request, **no decision came
 for request N** grey (`page::NO_DECISION`, #9211, once `PATH ?`; nothing is
@@ -103,7 +103,7 @@ or failed by its agent's reply or error, working while listed, STALE after
 5 min with no word), when it was first seen, ⏱ once it ended, a **FROM**
 line saying it is not a voice turn, and its agent's steps (or that none are
 on the bus: `tasks/step` is OpenClaw's only, while this page's monitor mode
-is on or with `LAMP_TASKS_STEPS=on`, #9211). A
+is on or with `PAI_TASKS_STEPS=on`, #9211). A
 hand-over that names the task later takes it to its turn's card, and the
 task's own card goes unless it was kept already. One only seen settled gets
 none: `settled` lists any task of the last two minutes. What the lamp did
@@ -115,10 +115,10 @@ history as kind **task**.
 | Overview | The voice's state; the light shown (`on, blue at 3`, `off`); someone here or not; the camera's state, faces in view and who is followed; the lamp's health level and its worst item; the newest turn's first audio and the median of the last ten; any unit running another build than its release; the Harness tasks working, per engine, and how many were just handed over (`1 working (OpenClaw 1, Hermes 0)`, `none working, 1 just handed over`, `none working`) | the kept values below, `light/state`, the turns, `/status`'s rows, `tasks/status` |
 | Timeline | The newest 500 turns, newest first (in monitor mode, older kept ones on `/history`, [below](#kept-turns-7-days-across-a-restart-9211)), step by step as V1's Flow Monitor: **heard**, **understood** (answered or held back, with the record's `admission_basis` and final words' time), **decided** (the path: the tools, or the engine and task handed to), **exchanged** (the second route's exchange with its model: the line sent, each tool with its arguments and result, the reply, and the stages' times, #9211), **did** (the light asked for, when it changes, and each skill's stage), **said** (with the record's first audio and how it ended); in the card's events, each step of the task's agent (its number and tool; in monitor mode its arguments and result), its reply or error, at most 50 a task, each with its UTC time. A task's steps show on one card only (#9211: on lamp-52e6 task 108's reply showed on both its prepared and its started card): the newest that started it, else the newest whose task it is; another card naming it says "STEPS on request N's card", linked (`page::steps_card`). Each step's time from the end of speech, the slowest wait marked, and the clock time in UTC. In monitor mode only, the words heard and said and the agent's words, and once, on top of the page, "Words anyone says to the lamp show here while this is on." | the bus ([below](#the-timeline-from-the-bus-5883-second-piece)): `voice/decision`, `voice/exchange`, `tasks/step`, `tasks/status` too, joined with the turns' records; in monitor mode the exchange's and the steps' words from the [words socket](#words-in-monitor-mode-the-mode-and-the-words-socket-9211) |
 | Turns | In monitor mode (#9211), the kept turns by UTC day, newest first, and by kind (voice turns, begun by the lamp, tasks), each count opening `/history` on that day and kind, and every kept turn (`page::kept_turns`), from the counts the history's writer keeps (no file is read for it). Otherwise, the newest 20 turns, newest first, as V1's Flow: what took the turn (`local_speech`, or the lamp's own: `skill_says`, `lamp_tells_news`...; `lamp_speaks_first` in records from before #2825), then from the end of speech the final words, the first token and the first audio, each with its own time in brackets and the slowest marked; then how it ended (`played`, `no audio`, `failed`, or why it was cut) and what held it, if anything did | monitor mode: `history::History`'s counts ([below](#kept-turns-7-days-across-a-restart-9211)); otherwise the voice's own session records ([below](#turns-from-the-voices-records)) where peek can read them, else the bus's turns, as the Timeline's cards |
-| Tasks | A card for each Harness task the lamp handed over: its number, its engine (OpenClaw, Hermes, Claude, Codex, OpenCode, Devin, Devin Cloud, else the bus name escaped), its state as a badge (working blue; starting, installing, needs input amber; idle green; failed red; stopped, offline, unknown, missing grey), "started N min ago" (`working_s`), "last active N ago" (`last_active_unix_ms`), its progress line's changes and new signs as chips (tests pass, fixed, pull request ...). A task not read yet is "just handed over". Under **Ended**, greyed, each that settled: done (idle), needs input, stopped or failed, with the UTC time and how long ago. No status on the bus says "No word from lamp-tasks"; an empty one "Nothing is being worked on."; one that does not read, that it can't be read. Never a task's words, prompt, folder or answer: `tasks/status` carries none, and nothing else about tasks is read. Each task's card ends with links to its turns in the Timeline (#9211): "turns: request 32, request 37", oldest first, each to its card's own id (`Entry::id`), the cards whose decision on `voice/decision` names the task (prepared, started, the lamp's turn telling its result; `page::tasks_in`, `Entry::names_task`); none when no turn shown names it. Under the links, its agent's steps (the prompt, each call with its tool, arguments and result, the reply, an error), each with its UTC time, rendered as on the turn card that shows them (`page::agent_lines`, the same step lines, words only in monitor mode). Under **Skill tasks**, each skill's `do.task` run and each skill's answer at its gate ([below](#a-skills-task-and-its-answer-at-its-gate-7873)) | `tasks/status`, the kept value `lamp-tasks serve --progress` publishes, read each push like the others (no subscriber); `skills/tasks`, through the timeline |
+| Tasks | A card for each Harness task the lamp handed over: its number, its engine (OpenClaw, Hermes, Claude, Codex, OpenCode, Devin, Devin Cloud, else the bus name escaped), its state as a badge (working blue; starting, installing, needs input amber; idle green; failed red; stopped, offline, unknown, missing grey), "started N min ago" (`working_s`), "last active N ago" (`last_active_unix_ms`), its progress line's changes and new signs as chips (tests pass, fixed, pull request ...). A task not read yet is "just handed over". Under **Ended**, greyed, each that settled: done (idle), needs input, stopped or failed, with the UTC time and how long ago. No status on the bus says "No word from pai-tasks"; an empty one "Nothing is being worked on."; one that does not read, that it can't be read. Never a task's words, prompt, folder or answer: `tasks/status` carries none, and nothing else about tasks is read. Each task's card ends with links to its turns in the Timeline (#9211): "turns: request 32, request 37", oldest first, each to its card's own id (`Entry::id`), the cards whose decision on `voice/decision` names the task (prepared, started, the lamp's turn telling its result; `page::tasks_in`, `Entry::names_task`); none when no turn shown names it. Under the links, its agent's steps (the prompt, each call with its tool, arguments and result, the reply, an error), each with its UTC time, rendered as on the turn card that shows them (`page::agent_lines`, the same step lines, words only in monitor mode). Under **Skill tasks**, each skill's `do.task` run and each skill's answer at its gate ([below](#a-skills-task-and-its-answer-at-its-gate-7873)) | `tasks/status`, the kept value `pai-tasks serve --progress` publishes, read each push like the others (no subscriber); `skills/tasks`, through the timeline |
 | Camera | The frame `/cam.svg` draws, faces as boxes | as `/cam` |
 | Body | Each joint where it is against where it was last asked to be (`commanded`), how far off (marked past 0.05 rad) and its effort; the body's own word: its level and sentence, its state (`ready`, `paused`, `stopping`), `standing` from 0 folded to 1 standing, the warmest joint, "met resistance" in the last minute and since it started; its last stop and why, as it said it | `body/joint_states`; the body's diagnostic, sent by the body about the body (`watch::body_of`) |
-| Health | Each part's item as `lamp-health show` gives it: its level, its message as it says it (cut to 160 characters, escaped), and how long ago; the parts never heard from; each unit's build | `lamp/health`; `/status`'s rows |
+| Health | Each part's item as `pai-health show` gives it: its level, its message as it says it (cut to 160 characters, escaped), and how long ago; the parts never heard from; each unit's build | `robot/health`; `/status`'s rows |
 
 ### The timeline from the bus (#5883, second piece)
 
@@ -172,14 +172,14 @@ topic nobody publishes (an older lamp) leaves its part of the card empty.
 
 ### A skill's task and its answer at its gate (#7873)
 
-A skill's `do.task` run is no task in lamp-tasks' store, so `tasks/status`
+A skill's `do.task` run is no task in pai-tasks' store, so `tasks/status`
 never lists it: on lamp-52e6 (19 Nov) Tasks said "Nothing is being worked
 on" while mail-check's run went on OpenClaw. `skills/tasks`
 ([msgs.md](msgs.md) `SkillTask`) says it, kept in memory as the newest 30
 (`timeline::SkillRun`, `timeline::TASKS_KEPT`):
 
-- **Its run**, from `lamp-tasks` (with `serve --progress`): `started`, with
-  the run's id as lamp-tasks' journal names it and the engine it began on,
+- **Its run**, from `pai-tasks` (with `serve --progress`): `started`, with
+  the run's id as pai-tasks' journal names it and the engine it began on,
   then `ran` or `failed`. Tasks shows it under **Skill tasks**: `task
   <ms>-<pid>-<n>`, the engine, working (blue), done (green) or failed (red),
   the skill's name and when it began; while one works, Tasks no longer says
@@ -193,7 +193,7 @@ on" while mail-check's run went on OpenClaw. `skills/tasks`
   reads **AGENT · <engine> · task <ms>-<pid>-<n> · started** (then `ran` or
   `failed`) instead of `LOCAL · make_skill`. No number joins them, so they
   are joined by time.
-- **Its answer at its gate**, from `lamp-skills`: `held` with the gate's
+- **Its answer at its gate**, from `pai-skills`: `held` with the gate's
   own reason each time it changes (`not alone`, `a voice heard`, `private`,
   `quiet hours` ...), then `told` or `dropped`, for a told answer of a run
   and for a read's lines alike. Its card says "held for its gate: <why>",
@@ -202,7 +202,7 @@ on" while mail-check's run went on OpenClaw. `skills/tasks`
 
 Names, the run's id, the engine and the gate's fixed reasons only: never a
 word of the task's, the agent's or the answer's. Empty after a restart of
-lamp-peek; a turn read back from monitor mode's kept turns keeps the run it
+pai-peek; a turn read back from monitor mode's kept turns keeps the run it
 began.
 
 ### What the lamp decided, and what its agent did (#7267)
@@ -253,7 +253,7 @@ began.
   monitor mode the words read "words hidden". A turn held back has none.
   The Gemini Live route has none: its heard and said words are the card's
   IN and OUT, as before. Drawn by `page::exchange_lines`.
-- The topics are read as `lamp_msgs`' own `VoiceDecision`, `TaskStep` and
+- The topics are read as `pai_msgs`' own `VoiceDecision`, `TaskStep` and
   `VoiceExchange` (#7267's PR 1, #9211, `crates/msgs`).
 
 These come in the same stream push as every section: no new poll.
@@ -262,7 +262,7 @@ These come in the same stream push as every section: no new poll.
 id, the snapshot strip and the memory badge. None of them is on the bus.
 
 **Words, in monitor mode only.** `main.rs` makes the timeline with words
-only for `LAMP_PEEK=monitor`. Then it keeps the finished words heard and
+only for `PAI_PEEK=monitor`. Then it keeps the finished words heard and
 said, each cut to 300 characters (`timeline::WORD_CHARS`), and the page
 shows them escaped. They are everyone's words in
 the room, not only the owner's (the first builder on #5883, 10 Nov), as
@@ -272,21 +272,21 @@ for 7 days; a held turn's never are (below).
 
 ### Kept turns: 7 days across a restart (#9211)
 
-V1's Flow Monitor kept 7 days of turns; before #9211 lamp-peek kept 30, in
+V1's Flow Monitor kept 7 days of turns; before #9211 pai-peek kept 30, in
 memory, and lost them on a restart. Now, **in monitor mode only**, each turn
 is kept on the lamp (`crates/peek/src/history.rs`), under the first
 builder's conditions on #9211 (09:35, 1 Dec):
 
-- **Where:** one append-only file, `/var/lib/lampos-peek/turns.jsonl`, in
-  the unit's `StateDirectory=lampos-peek` (0700; lamp-peek finds it by
-  systemd's `STATE_DIRECTORY`, and without it keeps nothing). lamp-peek
+- **Where:** one append-only file, `/var/lib/pai-peek/turns.jsonl`, in
+  the unit's `StateDirectory=pai-peek` (0700; pai-peek finds it by
+  systemd's `STATE_DIRECTORY`, and without it keeps nothing). pai-peek
   makes the file itself with mode 0600 (`OpenOptions::mode`), and each
   rewrite's `turns.jsonl.new` new with 0600 (one left behind is removed
-  first), so it is owned by lamp-peek's user, `lampos`, and readable by
-  `lampos` and root only. `lampos` is shared with the lamp's other parts:
+  first), so it is owned by pai-peek's user, `pai`, and readable by
+  `pai` and root only. `pai` is shared with the lamp's other parts:
   the file is not private from them, only from other users.
-- **Never off the lamp:** nothing in the repository but lamp-peek reads it
-  (`git grep` for `turns.jsonl` and `lampos-peek`, 1 Dec: only lamp-peek,
+- **Never off the lamp:** nothing in the repository but pai-peek reads it
+  (`git grep` for `turns.jsonl` and `lampos-peek`, 1 Dec: only pai-peek,
   its units, root's change helper, which removes it, and the reset plan,
   which wipes it). Records, reports, uploads and the app never name it, and
   an agent's run has `/var/lib` hidden (`tasks::gateway::HIDDEN`). Only
@@ -312,7 +312,7 @@ builder's conditions on #9211 (09:35, 1 Dec):
   (`Entry::finished`, the page's DONE), or with no sign of life for over
   5 min (`page::STALE_MS`, the page's STALE or NEVER SAID). Each is written
   once. On a stop, those over since the last look are written before the
-  binary exits. A turn still going when lamp-peek stops is not kept.
+  binary exits. A turn still going when pai-peek stops is not kept.
 - **How long:** 7 days by its first step (`history::KEEP_MS`) and at most
   32 MB (`history::MOST_BYTES`), whichever comes first, enforced at start
   (before anything is read back, `History::load`), every hour whether or
@@ -357,22 +357,22 @@ builder's conditions on #9211 (09:35, 1 Dec):
 removals, each of `turns.jsonl` and a `turns.jsonl.new` left over:
 
 1. **At the owner's Off, at once:** root's change helper removes the
-   drop-in, stops lamp-peek, and only once the stop succeeded removes the
+   drop-in, stops pai-peek, and only once the stop succeeded removes the
    kept turns (`change::close_before_answer`, `monitor_kept` in setup's
-   configuration, setup.md): never before, since lamp-peek's stop writes
+   configuration, setup.md): never before, since pai-peek's stop writes
    the turns over since its last look. A removal that fails is answered
    (`change::MONITOR_KEPT_STAYS`), never claimed; a stop that fails leaves
-   them to the next start. `lamp-setup-change@.service` may write
-   `/var/lib/lampos-peek` for it.
+   them to the next start. `pai-setup-change@.service` may write
+   `/var/lib/pai-peek` for it.
 2. **Before any start but monitor mode's, by the unit itself:** both units'
-   `ExecStartPre=-/bin/sh -c 'test "$$LAMP_PEEK" = monitor || /bin/rm -f
-   ...'` removes them unless the drop-in's `LAMP_PEEK=monitor` is there, so
-   a start after the Off removes them even if lamp-peek then fails to
+   `ExecStartPre=-/bin/sh -c 'test "$${PAI_PEEK-$$LAMP_PEEK}" = monitor || /bin/rm -f
+   ...'` removes them unless the drop-in's `PAI_PEEK=monitor` is there, so
+   a start after the Off removes them even if pai-peek then fails to
    start. The `-`: a failed removal never blocks the start.
-3. **lamp-peek's own start** outside monitor mode
+3. **pai-peek's own start** outside monitor mode
    removes them before anything else (`history::forget`) and writes none.
 
-The reset plan wipes `/var/lib/lampos-peek` (setup.md).
+The reset plan wipes `/var/lib/pai-peek` (setup.md).
 
 ### Turns from the voice's records
 
@@ -404,9 +404,9 @@ turn 0.26 ms, a read with nothing new 0.08 ms, and making the section of 20
 turns 0.03 ms. Not yet timed on a lamp.
 
 The rows carry a read status (#2789, piece 1). On a product lamp the
-records are never readable: lamp-voice keeps `/var/lib/lampOS/voice` and
+records are never readable: pai-voice keeps `/var/lib/pai/voice` and
 its `sessions` folder `root:root 0700` by design, and peek runs as
-`User=lampos` (#7208, seen on lamp-52e6 13309). No permission is added for
+`User=pai` (#7208, seen on lamp-52e6 13309). No permission is added for
 peek. So when the sessions root, the newest session's metadata folder, or
 an event file refuses access, or the sessions are missing, and no row was
 read before, the bus's turns are the Timeline's cards, and Turns says so
@@ -444,7 +444,7 @@ check remain separate parts of #2789.
 ### Session-reader access
 
 #2789's service-event permission contract pairs Voice's explicit
-`LAMP_SESSION_READ_GROUP` with the same per-root `session_read_group` in
+`PAI_SESSION_READ_GROUP` with the same per-root `session_read_group` in
 Records. Unset remains private. A dedicated local group can read only new
 service-session event files (0640) through their invocation and metadata
 directories (0750); health stays 0600. Records also accepts private historical
@@ -518,7 +518,7 @@ the new session and refuses extra-readable files, links or special nodes;
 it never repairs their permissions. Its refusal cannot undo exposure from
 an already unsafe external setup.
 
-This does not give the reader membership in `lampos` or authorize a product
+This does not give the reader membership in `pai` or authorize a product
 default. The dedicated account still needs a separate bus contract that
 excludes raw speech and private state before delivery. Peek currently filters
 raw `voice/heard` and `voice/said` payloads after receiving them, so a
@@ -580,8 +580,8 @@ stay in whole minutes, so the section does not change every second.
 |---|---|---|
 | `/cam` | The camera's frame (320 × 256, the detector's picture) with each face as a box, asked for again four times a second (`/cam.svg`). Each box shows its passing id (`f3`), `facing` or `turned away`, and `speaking`. The face the lamp follows is marked `(followed)`, with its point. The caption says `someone here` or `nobody for N s`. | `humans/faces/tracked`, `expression/body`'s gaze, `room/presence`: kept values, read when asked |
 | `/bus` | The kept values of `voice/state`, `humans/faces/tracked` (a count), `room/presence`, `expression/body` (who it follows) and `body/joint_states` (positions). Then the events' counts, and the newest 60 events, filtered by `?topic=`. | Kept values when asked; `voice/heard`, `voice/said`, `voice/turn` and `diagnostics` by a subscriber |
-| `/history` | Monitor mode only: the kept turns, newest first, 50 a page (`?page=N`), as the Timeline's cards ([above](#kept-turns-7-days-across-a-restart-9211)) | `/var/lib/lampos-peek/turns.jsonl` |
-| `/status` | Each `lamp-*` unit and `lampos.target`: its state, the build its main process runs against the build its unit starts (a row in red when they differ), and systemd's last error line about it. Then the voice's end-of-speech worker's newest state. Read at most every 30 s, and the page says how long ago. | `systemctl show`, `/proc/<pid>/exe`, `journalctl -p err`; the newest session's `endpoint_worker` records |
+| `/history` | Monitor mode only: the kept turns, newest first, 50 a page (`?page=N`), as the Timeline's cards ([above](#kept-turns-7-days-across-a-restart-9211)) | `/var/lib/pai-peek/turns.jsonl` |
+| `/status` | Each `pai-*` unit and `pai.target`: its state, the build its main process runs against the build its unit starts (a row in red when they differ), and systemd's last error line about it. Then the voice's end-of-speech worker's newest state. Read at most every 30 s, and the page says how long ago. | `systemctl show`, `/proc/<pid>/exe`, `journalctl -p err`; the newest session's `endpoint_worker` records |
 
 ### What it never shows
 
@@ -622,32 +622,32 @@ stay in whole minutes, so the section does not change every second.
 - No setting, no button, no update. V1's `/monitor` lost a lamp's install to
   two clicks.
 - Its unit makes the whole system read-only to it (`ProtectSystem=strict`),
-  except the bus root and its own folders, `/run/lampos-peek` and
-  `/var/lib/lampos-peek`. Its one file of its own is monitor mode's kept
+  except the bus root and its own folders, `/run/pai-peek` and
+  `/var/lib/pai-peek`. Its one file of its own is monitor mode's kept
   turns ([above](#kept-turns-7-days-across-a-restart-9211)).
 
-## Monitor mode: `LAMP_PEEK=monitor` (#5883, first piece)
+## Monitor mode: `PAI_PEEK=monitor` (#5883, first piece)
 
 A developer who owns the lamp opens the same page from a computer or phone
 on the same Wi-Fi, by a one-time link from the app. The product installs
-`deploy/product/lamp-peek.service` (outside `lampos.target`, as `lampos`)
-with no `LAMP_PEEK`, so nothing listens; lamp-cloud's `monitor.set` (cloud.md, "The dev monitor") has root's helper write
+`deploy/product/pai-peek.service` (outside `pai.target`, as `pai`)
+with no `PAI_PEEK`, so nothing listens; pai-cloud's `monitor.set` (cloud.md, "The dev monitor") has root's helper write
 the drop-in below and restart it, or stop it and remove the drop-in, and
 `monitor.link` asks the admin socket for the code. Its second piece, the
 [timeline](#the-timeline-from-the-bus-5883-second-piece), shows the words
 heard and said in this mode only, and keeps its turns 7 days across a
 restart ([above](#kept-turns-7-days-across-a-restart-9211)); camera frames
-are outside this page. With `LAMP_PEEK` unset or anything except
+are outside this page. With `PAI_PEEK` unset or anything except
 `monitor` exactly, the binary ends at once, nothing listens and no admin
 socket is made.
 
 ```ini
-# /etc/systemd/system/lamp-peek.service.d/monitor.conf
+# /etc/systemd/system/pai-peek.service.d/monitor.conf
 [Service]
-Environment=LAMP_PEEK=monitor
+Environment=PAI_PEEK=monitor
 ```
 
-- **Where:** `0.0.0.0:80` unless `LAMP_PEEK_LISTEN` says otherwise, so the
+- **Where:** `0.0.0.0:80` unless `PAI_PEEK_LISTEN` says otherwise, so the
   page is `http://lamp-xxxx.local/`. The static token is not read: no
   `/token` form or `Authorization` header opens it.
 - **Local network only.** A request from a peer outside 10/8, 172.16/12,
@@ -659,16 +659,16 @@ Environment=LAMP_PEEK=monitor
   socket, so the unit's `RestrictAddressFamilies=` allows `AF_NETLINK` beside
   `AF_INET AF_INET6 AF_UNIX`; without it the list is unreadable, no prefix is
   found and a same-subnet peer outside those ranges is refused (#7456). Each
-  refusal writes one journal line, `lamp-peek: monitor peer <peer> refused,
+  refusal writes one journal line, `pai-peek: monitor peer <peer> refused,
   local <address>, prefix /<n>` (or `no prefix (no interface holds the local
   address)`, or `no prefix (interface list unreadable: <error>)`), and
   nothing more. `Host` must be the
   lamp's host name, its `.local` name (`/proc/sys/kernel/hostname`), or the
   address the request came to, with or without a port; any other name gets
   403 (DNS rebinding). Both checks come before anything else, on every path.
-- **The way in, a one-time code.** lamp-cloud asks on the admin socket,
-  `/run/lampos-peek/admin.sock` (`LAMP_PEEK_ADMIN_SOCKET`; the unit's
-  `RuntimeDirectory=lampos-peek`, mode 0700, socket 0600: the lamp's user
+- **The way in, a one-time code.** pai-cloud asks on the admin socket,
+  `/run/pai-peek/admin.sock` (`PAI_PEEK_ADMIN_SOCKET`; the unit's
+  `RuntimeDirectory=pai-peek`, mode 0700, socket 0600: the lamp's user
   and root only). Each connection gets one code, 32 random bytes as 64 hex
   digits, followed by a newline. A code is good **once**, for **5 minutes**
   (`monitor::CODE_LASTS`); at most 8 wait at once, the oldest going first.
@@ -699,37 +699,37 @@ Environment=LAMP_PEEK=monitor
 
 ### Words in monitor mode: the mode and the words socket (#9211)
 
-The voice and lamp-tasks don't know lamp-peek's mode, and the bus is a
+The voice and pai-tasks don't know pai-peek's mode, and the bus is a
 folder any lamp part may subscribe in. So a turn's exchange with the model
 (`voice/exchange`) and a task's steps (`tasks/step`) go on the bus with
-names, numbers and times only, and their words go to lamp-peek alone
+names, numbers and times only, and their words go to pai-peek alone
 (`crates/peek/src/words.rs`, `pai_ipc::monitor`), as the eyes' frames go
-to lamp-control alone (`crates/eyes/src/tap.rs`).
+to pai-control alone (`crates/eyes/src/tap.rs`).
 
 - **The mode**, `peek/monitor` (`pai_msgs::PeekMonitor { on }`, latest,
   every 5 s, good for 15 s; a flag file beside the socket until #10152):
   said on by a thread of its own (`words::Mode`) once the words socket
-  listens, every 5 s while lamp-peek runs, and off when it stops; said off
-  at start in any other mode. Unsaid for 15 s, it is off, so a lamp-peek
+  listens, every 5 s while pai-peek runs, and off when it stops; said off
+  at start in any other mode. Unsaid for 15 s, it is off, so a pai-peek
   that died stops the words by then (and its socket goes with its unit).
-  The voice and lamp-tasks read its kept latest (`pai_ipc::monitor::on`,
+  The voice and pai-tasks read its kept latest (`pai_ipc::monitor::on`,
   never kept) before each hand-over: off, nothing connects, and the mode
   ended mid-turn stops the next. Only the mode is on the bus, never a
   word.
-- **The words socket**, `/run/lampos-peek/words.sock`, 0600: one line a
+- **The words socket**, `/run/pai-peek/words.sock`, 0600: one line a
   connection, `{"topic":…,"message":…}`, the exchange or the step whole,
   at most 128 KiB, read within 200 ms. A writer hands words over only to a
-  listener the kernel names `lamp-peek.service` as `lampos`
-  (`SO_PEERCRED` and the pid's cgroup). Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`). lamp-peek
+  listener the kernel names `pai-peek.service` as `pai`
+  (`SO_PEERCRED` and the pid's cgroup). Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung pai-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`pai_ipc::monitor::Handover`). pai-peek
   takes a line only from a connector the kernel names
-  `lamp-voice.service` as root or `lamp-tasks.service` as `lampos`; any
+  `pai-voice.service` as root or `pai-tasks.service` as `pai`; any
   other is closed before a byte is read.
-- **Who gets words:** only lamp-peek. Any part may say `peek/monitor`, as
+- **Who gets words:** only pai-peek. Any part may say `peek/monitor`, as
   any part could once write in the folder, but a mode it says or a socket
   it puts there gets no words: the writers hand them only to
-  `lamp-peek.service`. No app, skill, add-on or
-  lamp-control reads them: they are on no bus topic, and `voice/exchange`
-  is in `lamp-skills`' `NEVER_READ` beside `tasks/step`.
+  `pai-peek.service`. No app, skill, add-on or
+  pai-control reads them: they are on no bus topic, and `voice/exchange`
+  is in `pai-skills`' `NEVER_READ` beside `tasks/step`.
 - **Only the lamp's own turns:** the voice keeps a turn's words only for a
   turn it answered; a line held back, or declined before any call, gives
   no exchange at all, so its words go nowhere even in monitor mode.
@@ -854,7 +854,7 @@ own, and asks for it over HTTP:
 - `the_units_are_read_once_however_many_ask_at_once`: four asking at once
   while the rows have run out make one read.
 - Monitor mode (#5883):
-  - `monitor_mode_is_off_by_default_and_nothing_listens`: `LAMP_PEEK`
+  - `monitor_mode_is_off_by_default_and_nothing_listens`: `PAI_PEEK`
     unset, `off`, `on`, `MONITOR` or `monitor ` ends the binary at 0; nothing
     answers on the port and no admin socket is made; monitor mode said on
     and left there is said off, and no words socket is made (#9211).
@@ -864,7 +864,7 @@ own, and asks for it over HTTP:
   - `words::tests` (#9211):
     `the_mode_is_said_while_held_and_off_once_dropped`;
     `only_a_writer_let_in_reaches_the_timeline` (a connector not named the
-    voice or lamp-tasks hands nothing over; without words on, nothing is
+    voice or pai-tasks hands nothing over; without words on, nothing is
     kept). `pai_ipc::monitor::tests`:
     `the_mode_is_read_from_the_bus_each_time`,
     `a_listener_that_is_not_lamp_peek_is_handed_no_words`,

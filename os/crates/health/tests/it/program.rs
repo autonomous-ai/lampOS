@@ -1,6 +1,6 @@
-//! The built program, started as a unit would start it: `lamp-health
+//! The built program, started as a unit would start it: `pai-health
 //! serve` on a bus of the test's own, reading a board made of files, with
-//! the test playing the lamp's parts; and `lamp-health` run against it as
+//! the test playing the lamp's parts; and `pai-health` run against it as
 //! a person would run it, for what it prints and the status it ends with.
 use crate::tree;
 
@@ -19,7 +19,7 @@ use std::{
 };
 use tree::Tree;
 
-const PROGRAM: &str = env!("CARGO_BIN_EXE_lamp-health");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_pai-health");
 /// How long a test waits for something that is to happen. The machine
 /// these run on is often busy.
 const WAIT: Duration = Duration::from_secs(30);
@@ -43,14 +43,14 @@ fn printed_every_line(bytes: &[u8], wanted: &[&str]) -> bool {
 
 #[test]
 fn journal_completion_waits_for_the_whole_terminal_record() {
-    let wanted = ["lamp-health: started", "lamp-health: health warn -> error"];
-    let partial = b"lamp-health: started\nlamp-health: health warn -> error";
+    let wanted = ["pai-health: started", "pai-health: health warn -> error"];
+    let partial = b"pai-health: started\npai-health: health warn -> error";
     assert!(!printed_every_line(partial, &wanted));
     let mut complete = partial.to_vec();
     complete.extend_from_slice(b": voice: the link to the service is down\n");
     assert!(printed_every_line(&complete, &wanted));
     assert!(!printed_every_line(
-        b"lamp-health: health warn -> error\n",
+        b"pai-health: health warn -> error\n",
         &wanted
     ));
 }
@@ -151,7 +151,7 @@ impl Places {
             .arg(&places.disk)
             .args(more)
             // Whatever the test was started with, the option decides.
-            .env_remove("LAMP_BUS_ROOT")
+            .env_remove("PAI_BUS_ROOT")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -172,13 +172,13 @@ impl Places {
         running
     }
 
-    /// `lamp-health` with `arguments`, on this bus.
+    /// `pai-health` with `arguments`, on this bus.
     fn show(&self, arguments: &[&str]) -> Output {
         Command::new(PROGRAM)
             .args(arguments)
             .arg("--bus-root")
             .arg(&self.root)
-            .env_remove("LAMP_BUS_ROOT")
+            .env_remove("PAI_BUS_ROOT")
             .output()
             .unwrap()
     }
@@ -411,11 +411,11 @@ fn show_says_how_the_lamp_is_and_ends_with_its_level() {
     // An already-error board never changes level. Otherwise the final
     // voice error follows the warning, even when that warning is the disk's.
     let last = if board == Level::Error {
-        "lamp-health: health error"
+        "pai-health: health error"
     } else {
-        "lamp-health: health warn -> error"
+        "pai-health: health warn -> error"
     };
-    let output = running.end(&["lamp-health: started bus_root=", last]);
+    let output = running.end(&["pai-health: started bus_root=", last]);
     assert!(output.stdout.is_empty());
     let journal = printed(&output.stderr);
     let from = places.tree.places();
@@ -423,7 +423,7 @@ fn show_says_how_the_lamp_is_and_ends_with_its_level() {
     assert_eq!(
         lines[0],
         format!(
-            "lamp-health: started bus_root={} expect=none stale_ms=600000 proc={} sys={} run={} disk={}",
+            "pai-health: started bus_root={} expect=none stale_ms=600000 proc={} sys={} run={} disk={}",
             places.root.display(),
             from.proc.display(),
             from.sys.display(),
@@ -435,15 +435,15 @@ fn show_says_how_the_lamp_is_and_ends_with_its_level() {
         assert_eq!(
             lines[1..],
             [
-                "lamp-health: health ok",
-                "lamp-health: health ok -> warn: body: yaw is hot",
-                "lamp-health: health warn -> error: voice: the link to the service is down",
+                "pai-health: health ok",
+                "pai-health: health ok -> warn: body: yaw is hot",
+                "pai-health: health warn -> error: voice: the link to the service is down",
             ],
             "{journal}"
         );
     }
     assert!(
-        lines.iter().all(|line| line.starts_with("lamp-health: ")),
+        lines.iter().all(|line| line.starts_with("pai-health: ")),
         "{journal}"
     );
 }
@@ -459,11 +459,11 @@ fn with_nobody_serving_show_says_so_and_ends_with_3() {
         (out.as_str(), ended),
         ("{\"health\":null,\"board\":null}\n", Some(3))
     );
-    // The bus is found by `LAMP_BUS_ROOT` when no option names it, and a
+    // The bus is found by `PAI_BUS_ROOT` when no option names it, and a
     // bus that is not there at all is the same as an empty one.
     let elsewhere = places.root.join("not-made");
     let output = Command::new(PROGRAM)
-        .env("LAMP_BUS_ROOT", &elsewhere)
+        .env("PAI_BUS_ROOT", &elsewhere)
         .output()
         .unwrap();
     assert_eq!(
@@ -486,7 +486,7 @@ fn with_nobody_serving_show_says_so_and_ends_with_3() {
     assert_eq!(shown(&output), (nobody.clone(), Some(3)));
     let said = printed(&output.stderr);
     assert!(
-        said.starts_with("lamp-health: lamp/health holds something else: "),
+        said.starts_with("pai-health: robot/health holds something else: "),
         "{said}"
     );
     // A health whose level is not its parts' worst is not believed.
@@ -503,7 +503,7 @@ fn with_nobody_serving_show_says_so_and_ends_with_3() {
         ("{\"health\":null,\"board\":null}\n".to_owned(), Some(3))
     );
     assert!(
-        printed(&output.stderr).starts_with("lamp-health: lamp/health holds what cannot be: "),
+        printed(&output.stderr).starts_with("pai-health: robot/health holds what cannot be: "),
         "{}",
         printed(&output.stderr)
     );
@@ -592,12 +592,12 @@ fn a_part_that_is_expected_and_silent_or_has_gone_quiet_ends_show_with_3() {
 
     let journal = printed(
         &running
-            .end(&["lamp-health: started bus_root=", "lamp-health: health "])
+            .end(&["pai-health: started bus_root=", "pai-health: health "])
             .stderr,
     );
     let lines: Vec<&str> = journal.lines().collect();
     assert!(
-        lines[0].starts_with("lamp-health: started bus_root=")
+        lines[0].starts_with("pai-health: started bus_root=")
             && lines[0].contains(" expect=eyes,voice stale_ms=1500 proc="),
         "{journal}"
     );
@@ -608,7 +608,7 @@ fn a_part_that_is_expected_and_silent_or_has_gone_quiet_ends_show_with_3() {
     if board == Level::Ok {
         assert_eq!(
             lines[1],
-            "lamp-health: health stale: eyes: has never reported"
+            "pai-health: health stale: eyes: has never reported"
         );
     }
 }
@@ -674,7 +674,7 @@ fn between_two_healths_five_seconds_apart_the_program_is_not_taken_for_gone() {
         .expect("the board's numbers again");
     let journal = printed(
         &running
-            .end(&["lamp-health: started bus_root=", "lamp-health: health "])
+            .end(&["pai-health: started bus_root=", "pai-health: health "])
             .stderr,
     );
     assert!(
@@ -689,11 +689,11 @@ fn wrong_arguments_print_the_usage_and_end_with_2_for_serve_and_64_for_show() {
     let run = |arguments: &[&str]| {
         Command::new(PROGRAM)
             .args(arguments)
-            .env_remove("LAMP_BUS_ROOT")
+            .env_remove("PAI_BUS_ROOT")
             .output()
             .unwrap()
     };
-    let usage = "\nusage: lamp-health serve [--bus-root ABSOLUTE_DIR] [--expect NAME]... [--stale-ms N] [--judge-zone BEGINNING]... [--proc DIR] [--sys DIR] [--run DIR] [--disk PATH] [--clock timesync|kernel] [--online on|off] [--reach-probe on|off] [--needs NAME=PATH]...\n       lamp-health [show] [--bus-root ABSOLUTE_DIR] [--json]\n       lamp-health --help\n";
+    let usage = "\nusage: pai-health serve [--bus-root ABSOLUTE_DIR] [--expect NAME]... [--stale-ms N] [--judge-zone BEGINNING]... [--proc DIR] [--sys DIR] [--run DIR] [--disk PATH] [--clock timesync|kernel] [--online on|off] [--reach-probe on|off] [--needs NAME=PATH]...\n       pai-health [show] [--bus-root ABSOLUTE_DIR] [--json]\n       pai-health --help\n";
     for (arguments, ends) in [
         (&["serve", "--bus-root", "relative"][..], 2),
         (&["serve", "--stale-ms", "99"], 2),
@@ -716,13 +716,13 @@ fn wrong_arguments_print_the_usage_and_end_with_2_for_serve_and_64_for_show() {
         let output = run(arguments);
         assert_eq!(output.status.code(), Some(ends), "{arguments:?}");
         let said = printed(&output.stderr);
-        assert!(said.starts_with("lamp-health: "), "{said}");
+        assert!(said.starts_with("pai-health: "), "{said}");
         assert!(said.ends_with(usage), "{arguments:?}: {said}");
         assert!(output.stdout.is_empty());
     }
     let unknown = printed(&run(&["serve", "--loud", "yes"]).stderr);
     assert!(
-        unknown.starts_with("lamp-health: unknown option --loud\nusage: "),
+        unknown.starts_with("pai-health: unknown option --loud\nusage: "),
         "{unknown}"
     );
 
@@ -755,7 +755,7 @@ fn wrong_arguments_print_the_usage_and_end_with_2_for_serve_and_64_for_show() {
     let with_root = |arguments: &[&str]| {
         Command::new(PROGRAM)
             .args(arguments)
-            .env("LAMP_BUS_ROOT", "relative/bus")
+            .env("PAI_BUS_ROOT", "relative/bus")
             .output()
             .unwrap()
     };
@@ -763,7 +763,7 @@ fn wrong_arguments_print_the_usage_and_end_with_2_for_serve_and_64_for_show() {
     assert_eq!(output.status.code(), Some(64));
     assert!(
         printed(&output.stderr)
-            .starts_with("lamp-health: bus root relative/bus is not an absolute path\nusage: "),
+            .starts_with("pai-health: bus root relative/bus is not an absolute path\nusage: "),
         "{}",
         printed(&output.stderr)
     );
@@ -772,7 +772,7 @@ fn wrong_arguments_print_the_usage_and_end_with_2_for_serve_and_64_for_show() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         printed(&output.stderr),
-        "lamp-health: bus root relative/bus is not an absolute path\n"
+        "pai-health: bus root relative/bus is not an absolute path\n"
     );
 }
 
@@ -794,10 +794,10 @@ fn a_bus_that_cannot_be_subscribed_to_ends_serve_before_it_listens() {
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines.len(), 2, "{said}");
     assert!(
-        lines[0].starts_with("lamp-health: started bus_root="),
+        lines[0].starts_with("pai-health: started bus_root="),
         "{said}"
     );
-    assert!(lines[1].starts_with("lamp-health: "), "{said}");
+    assert!(lines[1].starts_with("pai-health: "), "{said}");
     assert!(output.stdout.is_empty());
     // And `show`, asked of the same place, says that nobody is there.
     let output = Command::new(PROGRAM)

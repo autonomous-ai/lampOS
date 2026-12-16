@@ -17,12 +17,12 @@ use std::{
     },
 };
 
-const USAGE: &str = "lamp-controls serve [--config FILE] [--pins FILE] [--touch] [--enable] [--bus-root PATH] [--clock-id ID] [--record FILE] [--seconds N] [--privacy-from FILE] [--touch-from FILE]\n\
-lamp-controls replay --input FILE --config FILE --clock-id ID [--touch --pins FILE] [--enable] [--output FILE] [--until-us N]\n\
-lamp-controls probe --pins FILE\n\
-lamp-controls discover-head --seconds N [--rest-seconds R] [--lines-from FILE]\n\
-lamp-controls calibrate-touch --pins FILE --output FILE [--settle-seconds N] [--quiet-seconds N] [--swipe-seconds N] [--touch-percent P] [--release-percent P] [--record FILE | --replay FILE]\n\
-lamp-controls clock [--clock-id ID]\n\n\
+const USAGE: &str = "pai-controls serve [--config FILE] [--pins FILE] [--touch] [--enable] [--bus-root PATH] [--clock-id ID] [--record FILE] [--seconds N] [--privacy-from FILE] [--touch-from FILE]\n\
+pai-controls replay --input FILE --config FILE --clock-id ID [--touch --pins FILE] [--enable] [--output FILE] [--until-us N]\n\
+pai-controls probe --pins FILE\n\
+pai-controls discover-head --seconds N [--rest-seconds R] [--lines-from FILE]\n\
+pai-controls calibrate-touch --pins FILE --output FILE [--settle-seconds N] [--quiet-seconds N] [--swipe-seconds N] [--touch-percent P] [--release-percent P] [--record FILE | --replay FILE]\n\
+pai-controls clock [--clock-id ID]\n\n\
 Shadow is the default. A config file cannot enable the process without --enable.\n\
 Without --pins, serve reads nothing and reports Missing. With it, the board's GPIO lines named in FILE are read.\n\
 probe reads each line of FILE once with a pull-down and once with a pull-up, and serves nothing.\n\
@@ -35,14 +35,14 @@ readings; --replay works from kept readings instead of the chip.\n\
 --touch selects the new independent head/strip path and its pins schema. It configures the selected I2C chip even in shadow.\n\
 The base strip (MPR121) is off: serve keeps a pins file's base section unread and starts no strip worker; the head pads, button and reset are served as before.\n\
 Without --touch, no new reader, touch topic or gesture interpretation is selected.\n\
-Only LAMP_PRIVACY_CONTROLS=on selects an explicit privacy section in --pins; absent/off never opens chip 1.\n\
+Only PAI_PRIVACY_CONTROLS=on selects an explicit privacy section in --pins; absent/off never opens chip 1.\n\
 --privacy-from FILE is for tests on a lamp only: the privacy section's slide is read from FILE instead (open, closed,\n\
 gap for no reading, fault for an unreadable switch), and the journal says so. No product unit passes it.\n\
 --touch-from FILE is for tests on a lamp only, with --touch: the head pads and the primary button are read from FILE\n\
 instead of their lines (the touched pads' and button's names, or none), at their own poll; the journal says so. No product unit passes it.\n\
 --lines-from FILE is for tests only, with discover-head: the candidates' levels are read from FILE instead of chip 0\n\
 (the high lines' numbers, e.g. 97 98, or none), at each sample; stderr says so. No product unit passes it.\n\
-LAMP_PRIVACY_CONTROLS=no-slide is the route on a lamp with no slide: it refuses a privacy section, opens no chip 1,\n\
+PAI_PRIVACY_CONTROLS=no-slide is the route on a lamp with no slide: it refuses a privacy section, opens no chip 1,\n\
 and serve's controls/state says no_privacy_slide at the route's cadence. Replay under it is as off.\n\
 Replay never opens a bus or hardware. Times are CLOCK_MONOTONIC microseconds.\n\
 Record/output files must not already exist. Acquisition records are capped at 32 MiB.\n\
@@ -298,7 +298,7 @@ fn config(args: &Args) -> Result<Config, Box<dyn std::error::Error>> {
         // A newer build's fields are read past and named (#1680).
         let (config, unread) = pai_controls::forward::read::<Config>(path, &bytes)?;
         if let Some(line) = unread {
-            eprintln!("lamp-controls: {line}");
+            eprintln!("pai-controls: {line}");
         }
         config
     } else {
@@ -326,7 +326,7 @@ fn pins(
     let (wiring, unread) =
         pai_controls::forward::read::<pai_controls::pins::PinsConfig>(path, &bytes)?;
     if let Some(line) = unread {
-        eprintln!("lamp-controls: {line}");
+        eprintln!("pai-controls: {line}");
     }
     if wiring.privacy.is_some() && !privacy_selected() {
         return Err(unselected_privacy().into());
@@ -338,11 +338,11 @@ fn pins(
 /// file was refused. Without the switch it still is, so a profile installed
 /// without it fails loudly instead of running with no hand input.
 const UNSELECTED_PRIVACY: &str =
-    "the pins file has a privacy section, which needs LAMP_PRIVACY_CONTROLS=on";
+    "the pins file has a privacy section, which needs PAI_PRIVACY_CONTROLS=on";
 
 /// A privacy section says a slide is wired: that lamp runs the route with
 /// `on`, never `no-slide`, which would leave its slide unread.
-const SLIDE_WIRED: &str = "LAMP_PRIVACY_CONTROLS=no-slide, but the pins file has a privacy section: a slide is wired, which is LAMP_PRIVACY_CONTROLS=on";
+const SLIDE_WIRED: &str = "PAI_PRIVACY_CONTROLS=no-slide, but the pins file has a privacy section: a slide is wired, which is PAI_PRIVACY_CONTROLS=on";
 
 /// Why a pins file's privacy section is refused while `on` is not selected.
 fn unselected_privacy() -> &'static str {
@@ -534,16 +534,16 @@ impl PrivacyRoute {
 fn say_privacy(privacy: &PrivacyRoute) {
     match privacy {
         PrivacyRoute::Slide(pins) => eprintln!(
-            "lamp-controls: privacy route on: {} line {}, {} is muted",
+            "pai-controls: privacy route on: {} line {}, {} is muted",
             pins.chip,
             pins.line,
             pins.muted_level()
         ),
         PrivacyRoute::NoSlide => eprintln!(
-            "lamp-controls: privacy route on, no slide: the voice grants from its mute alone"
+            "pai-controls: privacy route on, no slide: the voice grants from its mute alone"
         ),
         PrivacyRoute::None if privacy_selected() => eprintln!(
-            "lamp-controls: {}=on but the pins file has no privacy section: no privacy source",
+            "pai-controls: {}=on but the pins file has no privacy section: no privacy source",
             pai_controls::privacy::ENV
         ),
         PrivacyRoute::None => {}
@@ -551,11 +551,11 @@ fn say_privacy(privacy: &PrivacyRoute) {
 }
 
 fn privacy_selected() -> bool {
-    pai_controls::privacy::selected(std::env::var_os(pai_controls::privacy::ENV).as_deref())
+    pai_controls::privacy::selected(pai_env::var_os(pai_controls::privacy::ENV).as_deref())
 }
 
 fn no_slide_selected() -> bool {
-    pai_controls::privacy::no_slide(std::env::var_os(pai_controls::privacy::ENV).as_deref())
+    pai_controls::privacy::no_slide(pai_env::var_os(pai_controls::privacy::ENV).as_deref())
 }
 
 /// `--privacy-from` stands in for a slide only: the route must be on with a
@@ -584,7 +584,7 @@ fn privacy_source(
         // A test on a lamp (#2602): the slide's reading from a file.
         Some(path) => {
             eprintln!(
-                "lamp-controls: privacy from a test input: {}, not the slide (--privacy-from, a test flag no product unit passes)",
+                "pai-controls: privacy from a test input: {}, not the slide (--privacy-from, a test flag no product unit passes)",
                 path.display()
             );
             Box::new(pai_controls::privacy::FileReader::new(
@@ -760,7 +760,7 @@ fn touch_from_reader(
         }
     };
     eprintln!(
-        "lamp-controls: head pads from a test input: {}, not their lines, the primary button too (--touch-from, a test flag no product unit passes)",
+        "pai-controls: head pads from a test input: {}, not their lines, the primary button too (--touch-from, a test flag no product unit passes)",
         path.display()
     );
     let lines = pai_controls::pins::FileLines::new(path, from_file, others);
@@ -802,7 +802,7 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         let (wiring, config, set_aside) = touch_pins::serving(wiring, config);
         if set_aside {
             eprintln!(
-                "lamp-controls: the base strip is off: V2 doesn't use it; its pins section is kept, unread",
+                "pai-controls: the base strip is off: V2 doesn't use it; its pins section is kept, unread",
             );
         }
         (wiring, config)
@@ -902,11 +902,11 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
     // A pet on the head (#3997), only with head pads to read.
     if !wiring.head_pads.is_empty() {
         let hold = pai_controls::touch::HEAD_PET_HOLD;
-        eprintln!("lamp-controls: head pets on (controls/pet), a kept hand's sleep: {hold:?}");
+        eprintln!("pai-controls: head pets on (controls/pet), a kept hand's sleep: {hold:?}");
         service.head_pet(&bus, hold)?;
     }
     if let Some(lines) = head_lines {
-        eprintln!("lamp-controls: head pads: {}", lines.said());
+        eprintln!("pai-controls: head pads: {}", lines.said());
         service.head_probed(lines);
     }
     check_privacy_from(args.privacy_from.as_deref(), &privacy)?;
@@ -962,7 +962,7 @@ fn calibrate_touch(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     // The new file is written from what this build reads: a newer build's
     // fields are not in it, and its line says so (the reviewer on #2076).
     if let Some(line) = &unread {
-        eprintln!("lamp-controls: {line}");
+        eprintln!("pai-controls: {line}");
     }
     let dropped = if unread.is_some() {
         "; the fields this build does not read, named above, are not in it"
@@ -990,7 +990,7 @@ fn calibrate_touch(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
             serde_json::from_slice::<touch_calibrate::Session>(&bytes)?
         }
         None => touch_calibrate::run(base, args.plan, |step| {
-            eprintln!("lamp-controls: calibrate-touch: {step}");
+            eprintln!("pai-controls: calibrate-touch: {step}");
         })?,
     };
     if let Some(path) = &args.record {
@@ -1001,7 +1001,7 @@ fn calibrate_touch(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
             .open(path)?
             .write_all(&serde_json::to_vec(&session)?)?;
         eprintln!(
-            "lamp-controls: calibrate-touch: kept the readings in {}",
+            "pai-controls: calibrate-touch: kept the readings in {}",
             path.display()
         );
     }
@@ -1030,7 +1030,7 @@ fn calibrate_touch(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         .open(output)?
         .write_all(&bytes)?;
     eprintln!(
-        "lamp-controls: calibrate-touch: wrote {}{dropped}",
+        "pai-controls: calibrate-touch: wrote {}{dropped}",
         output.display()
     );
     Ok(())
@@ -1048,12 +1048,12 @@ fn main() -> ExitCode {
         Ok(Some(args)) => match run(args) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("lamp-controls: {error}");
+                eprintln!("pai-controls: {error}");
                 ExitCode::FAILURE
             }
         },
         Err(error) => {
-            eprintln!("lamp-controls: {error}\n{USAGE}");
+            eprintln!("pai-controls: {error}\n{USAGE}");
             ExitCode::FAILURE
         }
     }
@@ -1117,7 +1117,7 @@ impl HandLog {
             })
             .collect();
         for line in self.lines(at_us, now.join(", "), gestures) {
-            eprintln!("lamp-controls: hand: {line}");
+            eprintln!("pai-controls: hand: {line}");
         }
     }
 
@@ -1161,7 +1161,7 @@ impl HandLog {
             })
             .collect();
         for line in self.lines(at_us, now.into(), asked) {
-            eprintln!("lamp-controls: hand: {line}");
+            eprintln!("pai-controls: hand: {line}");
         }
     }
 

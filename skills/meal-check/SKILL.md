@@ -35,7 +35,7 @@ It looks at nothing but where your face is: it takes no picture and keeps
 nothing about you, only, in memory, when it last asked; off is one line with its name. It does not listen
 for what you said about eating.
 
-An installable skill: its owner puts it on the lamp (`lamp-skills install`)
+An installable skill: its owner puts it on the lamp (`pai-skills install`)
 and takes it off. Not in the product yet.
 
 If asked about it, the lamp says something like: "If you've been at your

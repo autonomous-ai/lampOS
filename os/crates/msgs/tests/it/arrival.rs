@@ -60,7 +60,7 @@ fn an_arrival_is_counts_and_times_only_and_ignores_fields_added_later() {
 #[test]
 fn the_topic_is_an_event_apart_from_the_first_topics() {
     let declared = VoiceArrival::declaration();
-    assert_eq!(declared.type_name, "lamp_msgs/VoiceArrival");
+    assert_eq!(declared.type_name, "pai_msgs/VoiceArrival");
     assert_eq!((declared.kind, declared.period()), (Kind::Event, None));
     assert_eq!(
         arrival_topics(),

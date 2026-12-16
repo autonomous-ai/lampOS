@@ -1,5 +1,7 @@
 # Physical Controls — GPIO Button, TTP223 and MPR121
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 Lamp supports mechanical buttons, TTP223 touchpads and an optional MPR121 capacitive touch controller. Outside Harness-mode MPR121 control, they share the same action library (`hal/drivers/button_actions.py`) so any gesture mapped to "single click" behaves identically whether it came from the mechanical button or the capacitive touchpad.
 
 ## Input devices
@@ -20,7 +22,7 @@ Lamp supports mechanical buttons, TTP223 touchpads and an optional MPR121 capaci
 | TTP223 | not wired | Four candidate header pins on gpiochip0 — pin 27 / PB5 / line 37 (T1), pin 29 / PD0 / line 96 (T2), pin 31 / PD1 / line 97 (T3), pin 33 / PD2 / line 98 (T4) — of which only two carry pads, varying per unit. `robots/lamp/ttp223.json` lists all four with `"detect": true`; HAL finds the wired pair at startup. **Pull-up, active-LOW** (pads rest HIGH; a touch is the falling edge). |
 
 Mechanical button wiring belongs to the device: `robots/lamp/gpio_button.json`
-and [`robots/intern-v2/gpio_button.json`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/intern-v2/gpio_button.json) each declare a `boards` map keyed by
+and [`robots/intern-v2/gpio_button.json`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/intern-v2/gpio_button.json) each declare a `boards` map keyed by
 `raspberry_pi_4`, `raspberry_pi_5`, and `orangepi_sun60`. Entries accept the
 original flat `chip`, `line`, `debounce_ns` shape or a `buttons` list. Lamp's
 OrangePi entry is:
@@ -800,5 +802,5 @@ While Harness mode stays ON, the MPR121 mode watcher maintains a dim lime breath
 With Live off, the stop/listen tap also cancels an active automatic realtime reply
 wait, not only TTS. Late reply output and main fallback are discarded; provider
 reconnection happens in the background so it does not hold the mic loop. See
-[automatic reply cancellation](../../../docs/realtime-voice.md#stop-playback-releases-automatic-reply-capture)
+[automatic reply cancellation](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/realtime-voice.md#stop-playback-releases-automatic-reply-capture)
 for latency boundaries and diagnostic logs.

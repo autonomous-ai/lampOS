@@ -5,7 +5,7 @@ Chế độ `quick` chỉ dùng giọng tổng hợp, không tốn tín dụng d
 không đọc bản ghi kiểm thử, không thay mô hình trên đèn và không cài lên robot.
 
 Từ `os/`, làm theo [các lệnh chuẩn bị](../train-call.md) để biên dịch
-`lamp-name` ở chế độ release, tạo môi trường Python 3.12 và tải hai mô hình
+`pai-name` ở chế độ release, tạo môi trường Python 3.12 và tải hai mô hình
 openWakeWord cùng giọng Piper và tệp cấu hình. Tác vụ kiểm tra SHA-256 trước
 khi dùng. Chạy thử như sau.
 
@@ -29,7 +29,7 @@ Tách riêng 113 giọng có mã chia 8 dư 7 trước khi tạo âm thanh. Dùn
 còn lại để huấn luyện mạng tích chập theo thời gian với đầu vào 16 × 96 trong
 1.800 bước. Thay đổi tốc độ, âm lượng, nhiễu và thời điểm bắt đầu.
 
-`lamp-name check` chạy mô hình đã xuất với ngưỡng 0,9 và bước 10 ms.
+`pai-name check` chạy mô hình đã xuất với ngưỡng 0,9 và bước 10 ms.
 Trình kiểm tra chỉ ghi sự kiện khi điểm hạ xuống. Mỗi tệp có thêm 2,11 giây
 im lặng để kết thúc lần nhận cuối. Không tính thời gian này vào mẫu số.
 Nếu thiếu kết quả hoặc điểm vượt ngưỡng mà không có sự kiện, tác vụ báo lỗi.

@@ -23,7 +23,7 @@ Start in [`crates/`](crates/) for Rust code or [`deploy/`](deploy/) for service
 units and settings. Build and test tools live in [`tools/`](tools/) and test
 data in [`fixtures/`](fixtures/). The [documentation](docs/) includes the
 [installation guide](docs/install.md) and architecture notes.
-The OS uses `os/sdk/` internally for compatibility. New projects start with
+The [script helper](crates/tasks/script-helper/README.md) supports skills the robot writes. New projects start with
 the developer kit in [`sdk/`](../sdk/README.md) at the repository root.
 
 Each robot has two files in `robots/<id>/`.

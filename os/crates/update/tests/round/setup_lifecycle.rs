@@ -5,7 +5,7 @@ use super::*;
 const SETUP: &str = "lamp-setup.service";
 const MARKER: &str = "var/lib/lampos-setup/done";
 const PROPERTIES: &str = "Id=lamp-setup.service\nNames=lamp-setup.service\nLoadState=loaded\nFragmentPath=/etc/systemd/system/lamp-setup.service\nDropInPaths=\n";
-const PRODUCT: &str = include_str!("../../../../deploy/product/lamp-setup.service");
+const PRODUCT: &str = include_str!("../fixtures/21233/product/lamp-setup.service.fixture");
 
 fn setup(lamp: &mut Lamp, completed: bool) {
     lamp.systemd.setup_properties = Some(PROPERTIES.into());

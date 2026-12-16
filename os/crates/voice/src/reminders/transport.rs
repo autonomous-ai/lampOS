@@ -29,7 +29,7 @@ use std::{
 pub const MAX_PACKET_BYTES: usize = 4096;
 const POLL_PACKETS: usize = 4;
 const SOCKET_BUFFER_BYTES: usize = 32 * 1024;
-const CLAIM_PACKET: &[u8] = b"\0lamp-schedule-consumer-claim-v1";
+const CLAIM_PACKET: &[u8] = b"\0pai-schedule-consumer-claim-v1";
 
 fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
@@ -328,7 +328,7 @@ impl WorkerTransport {
     }
 }
 
-/// The voice's own runtime folder (`RuntimeDirectory=lampos-voice`, root's,
+/// The voice's own runtime folder (`RuntimeDirectory=pai-voice`, root's,
 /// 0700): systemd names it in `RUNTIME_DIRECTORY`. Only the service can write
 /// there, so no other user can take the claim's name first or put a link in
 /// its place, as in the world-writable `/run/lock`.
@@ -337,7 +337,7 @@ fn claim_root() -> PathBuf {
     runtime_root(std::env::var_os("RUNTIME_DIRECTORY"))
 }
 /// The first folder `RUNTIME_DIRECTORY` names, when it is absolute; else the
-/// voice's (`/run/lampos-voice`).
+/// voice's (`/run/pai-voice`).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn runtime_root(set: Option<std::ffi::OsString>) -> PathBuf {
     set.and_then(|set| {
@@ -345,17 +345,14 @@ fn runtime_root(set: Option<std::ffi::OsString>) -> PathBuf {
             .next()
             .filter(|first| first.is_absolute())
     })
-    .unwrap_or_else(|| PathBuf::from("/run/lampos-voice"))
+    .unwrap_or_else(|| PathBuf::from("/run/pai-voice"))
 }
 #[cfg(not(target_os = "linux"))]
 fn claim_root() -> PathBuf {
     PathBuf::from("/private/tmp")
 }
 fn claim_path() -> PathBuf {
-    claim_root().join(format!(
-        "lampos-schedule-consumer-{}.lock",
-        geteuid().as_raw()
-    ))
+    claim_root().join(format!("pai-schedule-consumer-{}.lock", geteuid().as_raw()))
 }
 /// Whether `folder` is this process's alone: a folder (never a link), owned
 /// by its user, writable by no group or other. A claim in a folder another
@@ -746,14 +743,14 @@ mod tests {
     /// the world-writable `/run/lock`.
     #[test]
     fn the_claim_is_in_the_services_own_runtime_folder() {
-        assert_eq!(runtime_root(None), PathBuf::from("/run/lampos-voice"));
+        assert_eq!(runtime_root(None), PathBuf::from("/run/pai-voice"));
         assert_eq!(
-            runtime_root(Some("/run/lampos-voice:/run/other".into())),
-            PathBuf::from("/run/lampos-voice")
+            runtime_root(Some("/run/pai-voice:/run/other".into())),
+            PathBuf::from("/run/pai-voice")
         );
         assert_eq!(
             runtime_root(Some("relative".into())),
-            PathBuf::from("/run/lampos-voice")
+            PathBuf::from("/run/pai-voice")
         );
         #[cfg(target_os = "linux")]
         assert!(claim_path().starts_with(claim_root()) && !claim_path().starts_with("/run/lock"));
@@ -964,8 +961,8 @@ mod tests {
             .arg("--exact")
             .arg("reminders::transport::tests::child_fixture")
             .arg("--nocapture")
-            .env("LAMP_SCHEDULE_TRANSPORT_TEST_MODE", mode)
-            .env("LAMP_SCHEDULE_TRANSPORT_TEST_CLAIM", scratch.claim());
+            .env("PAI_SCHEDULE_TRANSPORT_TEST_MODE", mode)
+            .env("PAI_SCHEDULE_TRANSPORT_TEST_CLAIM", scratch.claim());
         Transport::spawn_command(command).unwrap()
     }
     fn ready(transport: &mut Transport) {
@@ -1038,10 +1035,10 @@ mod tests {
     }
     #[test]
     fn child_fixture() {
-        let Ok(mode) = std::env::var("LAMP_SCHEDULE_TRANSPORT_TEST_MODE") else {
+        let Ok(mode) = pai_env::var("PAI_SCHEDULE_TRANSPORT_TEST_MODE") else {
             return;
         };
-        let path = PathBuf::from(std::env::var_os("LAMP_SCHEDULE_TRANSPORT_TEST_CLAIM").unwrap());
+        let path = PathBuf::from(pai_env::var_os("PAI_SCHEDULE_TRANSPORT_TEST_CLAIM").unwrap());
         let mut worker = WorkerTransport::from_stdin_at(&path).unwrap();
         if mode == "retain" {
             let inner_path = path.with_file_name("retained-inner");
@@ -1107,8 +1104,8 @@ mod tests {
                 "reminders::transport::tests::claim_retention_boundary_fixture",
                 "--nocapture",
             ])
-            .env("LAMP_SCHEDULE_RETENTION_TEST_MODE", mode)
-            .env("LAMP_SCHEDULE_RETENTION_TEST_CLAIM", path);
+            .env("PAI_SCHEDULE_RETENTION_TEST_MODE", mode)
+            .env("PAI_SCHEDULE_RETENTION_TEST_CLAIM", path);
         command
     }
 
@@ -1201,10 +1198,10 @@ mod tests {
     }
     #[test]
     fn claim_retention_boundary_fixture() {
-        let Ok(mode) = std::env::var("LAMP_SCHEDULE_RETENTION_TEST_MODE") else {
+        let Ok(mode) = pai_env::var("PAI_SCHEDULE_RETENTION_TEST_MODE") else {
             return;
         };
-        let path = PathBuf::from(std::env::var_os("LAMP_SCHEDULE_RETENTION_TEST_CLAIM").unwrap());
+        let path = PathBuf::from(pai_env::var_os("PAI_SCHEDULE_RETENTION_TEST_CLAIM").unwrap());
         let deadline = Instant::now() + Duration::from_secs(10);
         match mode.as_str() {
             "term-child" | "exit-child" => {

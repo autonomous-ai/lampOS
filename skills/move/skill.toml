@@ -6,7 +6,7 @@
 # lamp was, so it never stays turned; the body judges each as it begins,
 # with its own reach, speeds and holds. A body that has stopped, gone
 # quiet, is let go asking for a hand or does not stand this run refuses the
-# call aloud (lamp-skills' CANNOT_MOVE, `body_down`); a hand on the lamp is
+# call aloud (pai-skills' CANNOT_MOVE, `body_down`); a hand on the lamp is
 # not read there, and the body drops the move under it.
 needs = ["voice", "body"]
 # Comes with the lamp (docs/skills.md, "Core and installable skills").
@@ -33,7 +33,7 @@ say = "Say one short line that you are moving as asked, and stop. For left or ri
 
 # A turn of the base, held about two seconds, then back: 120 counts, twice
 # Watch you leave's glance (watch-left, 60) and within the body's default
-# yaw reach of 150 (`lamp_body::moves::YAW_REACH_DEFAULT`). The sign is
+# yaw reach of 150 (`pai_body::moves::YAW_REACH_DEFAULT`). The sign is
 # Watch you leave's: negative is the lamp's left on a lamp whose `--gaze`
 # yaw is positive; the lamp row checks it.
 [[do]]

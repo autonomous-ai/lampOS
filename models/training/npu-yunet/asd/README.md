@@ -2,7 +2,7 @@
 
 The conversion's record for `lamp-npu`'s `asd_visual` and `asd_audio` ops (docs/npu.md): what
 `../convert_asd.sh` wrote for the two models this build pins, so a test can check the pins and fixed
-points against it (`crates/npu/tests/faces.rs`, `the_pinned_asd_models_are_the_converted_files`).
+points against it (`os/crates/npu/tests/faces.rs`, `the_pinned_asd_models_are_the_converted_files`).
 
 - `SHA256SUMS` and `SIZES`: the two `.nb` files, as converted (ACUITY 6.30.22, int16 dynamic fixed
   point, target VIP9000NANODI_PID0X1000003B).

@@ -1,7 +1,7 @@
 //! The brain's hops mirrored on the bus (#10724 step 3): each turn handed to
 //! an engine (`brain/turn`), its end coming back (`brain/reply`) and each
 //! change of its run (`tasks/run`), for the four direct engines
-//! ([`crate::direct`]) and lamp-tasks' own Harness calls
+//! ([`crate::direct`]) and pai-tasks' own Harness calls
 //! ([`crate::harness::Cli`]). Copies only: every hop keeps its transport.
 //!
 //! Never on the turn's path: a hop only tries a bounded queue
@@ -259,7 +259,7 @@ pub fn run(engine: EngineKind, agent: &str, kind: TurnKind, progress: &Progress)
     }));
 }
 
-/// One of lamp-tasks' Harness calls, once it answered: `new`, `reply` and
+/// One of pai-tasks' Harness calls, once it answered: `new`, `reply` and
 /// `close` go to the agent (`brain/turn`), `show` and `wait` read a result
 /// back (`brain/reply`); others (`ps`, `machines`, `login` …) are not
 /// mirrored (`watch`'s events are, one by one: [`harness_watch`]).

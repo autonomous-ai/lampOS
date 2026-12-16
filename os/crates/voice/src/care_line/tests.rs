@@ -241,7 +241,7 @@ fn the_lamps_own_line_heard_back_is_not_caught() {
     ));
 }
 
-/// Where the lamp is: the hand-set region first, then lamp-cloud's CN,
+/// Where the lamp is: the hand-set region first, then pai-cloud's CN,
 /// then the country of its set time zone; none of those, the default
 /// (both P1s on #7752: a US or VN lamp's placement is only ever empty).
 #[test]
@@ -267,7 +267,7 @@ fn the_region_comes_from_the_set_time_zone_unless_set_or_in_china() {
     assert_eq!(
         region_from(None, Some("CN\n"), Some("America/Chicago"), "en").as_deref(),
         Some("CN"),
-        "lamp-cloud's placement says China"
+        "pai-cloud's placement says China"
     );
     assert_eq!(
         region_from(Some("vn"), Some("CN"), Some("America/Chicago"), "en").as_deref(),

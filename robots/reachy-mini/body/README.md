@@ -3,7 +3,7 @@
 The Reachy Mini profile sets `[body].program` to
 `/opt/lampOS/robots/reachy-mini/body/main.py`. Run it in the robot's Python
 3.11+ environment instead of the serial body process. Install
-`os/sdk/python`, NumPy, SciPy and `reachy-mini==1.16.0`. Put the
+NumPy, SciPy and `reachy-mini==1.16.0`. Put the
 `lamp-bus` binary on the service PATH. The service needs the local Pollen
 daemon, the lampos user's bus access and the runtime directory
 `/run/lampos-body`. Use a simple service with restart on failure and no
@@ -19,7 +19,7 @@ uses local motion only, with media disabled.
 | `/run/lampos-body/mood.sock` | Read named skill and SDK requests such as `{"gesture":"nod"}`. Report began, over or dropped on `body/gesture`. |
 
 Four local `lamp-bus tap` subscribers keep working during motion. No developer
-bridge is needed. The SDK checks the name shape. Only named gestures are
+bridge is needed. The body checks the name shape. Only named gestures are
 accepted. Pre-cache [Pollen's recordings](https://huggingface.co/datasets/pollen-robotics/reachy-mini-emotions-library)
 in the service user's Hugging Face cache. Without the cache, ordinary poses
 still work. Busy, unknown and over-speed requests are dropped. The v1
@@ -34,7 +34,7 @@ Use a Python 3.11+ virtual environment. Tests use a fake motion client and a
 temporary bus. The integration test skips if `lamp-bus` is missing.
 
 ```sh
-python -m pip install ./os/sdk/python numpy scipy
+python -m pip install numpy scipy
 (cd os && cargo build --locked -p pai-bus --bin lamp-bus)
 export PATH="$PWD/os/target/debug:$PATH"
 python -m unittest discover -s robots/reachy-mini/body -v

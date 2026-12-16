@@ -41,7 +41,8 @@ done
 jobs=$(/usr/bin/systemctl list-jobs --plain --full --no-legend) || incomplete
 printf '%s\n' "$jobs" | /usr/bin/awk -v prefix="$prefix" 'index($2,prefix)==1 { exit 1 }' || incomplete
 for unit in "$@"; do
-  case "$unit" in lamp-?*) ;; *) incomplete;; esac
+  # Both current units and the pinned legacy comparison arms are queried.
+  case "$unit" in pai-?*|lamp-?*) ;; *) incomplete;; esac
   case "$unit" in *[!a-z-]*) incomplete;; esac
   job=$(/usr/bin/systemctl show "$unit" -p Job --value) || incomplete
   case "$job" in ''|0) ;; *) incomplete;; esac

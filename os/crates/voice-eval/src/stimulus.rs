@@ -29,7 +29,7 @@ pub struct StimulusCatalog {
     pub catalog: Catalog,
     pub desk_file_sha256: String,
     pub extension_file_sha256: String,
-    /// Hash of the merged catalog serialization, as `lamp-sound-fixtures` reports it.
+    /// Hash of the merged catalog serialization, as `pai-sound-fixtures` reports it.
     pub merged_sha256: String,
     pub extension_utterances: BTreeSet<String>,
     pub extension_scenes: BTreeSet<String>,
@@ -224,7 +224,7 @@ impl SceneTiming {
     }
 }
 
-/// Verified scene assets from one or more existing `lamp-sound-fixtures` render
+/// Verified scene assets from one or more existing `pai-sound-fixtures` render
 /// manifests. Each manifest scene must equal the current catalog definition.
 pub struct AssetIndex {
     cache: Cache,

@@ -1,5 +1,7 @@
 # Motion Playback
 
+> This page preserves v1 names and paths. For the current lamp, see the [lamp profile](../robot.toml) and [installation guide](../../../os/docs/install.md).
+
 How servo recordings in `hal/recordings/` become motion. Source:
 `hal/drivers/motors/animation_service.py`, with the timing rule itself in
 `hal/drivers/motors/recording_timing.py`.
@@ -51,7 +53,7 @@ and is inert without either:
 | the ceiling | `SAFETY.md` `motion.max_cog_offset_mm` | 22 mm |
 | the geometry | `ROBOT.md` `urdf_ref` → a URDF in the device folder | `urdf/lamp.urdf` |
 
-Presence-driven like every other bound in [`robots/contract/SAFETY-SPEC.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/SAFETY-SPEC.md): a
+Presence-driven like every other bound in [`robots/contract/SAFETY-SPEC.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/SAFETY-SPEC.md): a
 body that declares neither is unrestricted, and one that declares a ceiling but
 no usable `urdf_ref` logs that it cannot score a pose and passes through rather
 than failing closed. Reachy Mini declares neither today and is unaffected.
@@ -128,7 +130,7 @@ Recording frames sent while goals are blocked are dropped, not queued. The thres
 (`contact.load`/`hold_s`/`pause_s`, `load`, `hold_s`, `retry_s`, `torque_limit`) are device-owned in
 `robots/lamp/servo_overload.json`;
 the full behaviour is in the fail-safe section of
-[`docs/safety.md`](../../../docs/safety.md).
+[`docs/safety.md`](https://github.com/autonomous-ai/physical-ai/blob/b9ab0c33880948893484a12a09043ee6b3a6d13d/docs/safety.md).
 
 ## Aim hold
 

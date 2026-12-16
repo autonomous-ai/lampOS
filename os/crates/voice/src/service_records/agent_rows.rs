@@ -1,10 +1,10 @@
-//! Agent rows (`LAMP_SERVICE_RECORDS_AGENT`, the linked-service memory
+//! Agent rows (`PAI_SERVICE_RECORDS_AGENT`, the linked-service memory
 //! plan, slice 5): the calls a skill's run made on the lamp's agent, read
 //! or write, kept in the Days memory of the person the voice can name for
 //! that run, one linked record a call, through the linked outbox
 //! ([`super::linked`]).
 //!
-//! - **Where the calls come from.** `lamp-services --run-calls` keeps a
+//! - **Where the calls come from.** `pai-services --run-calls` keeps a
 //!   run's last 64 calls without content (slice 4); the voice pulls them
 //!   with `run_calls_since` (its own call on its tools socket, never
 //!   offered to its model) every [`PULL_EVERY`], bounded by
@@ -13,7 +13,7 @@
 //!   content either, so a run's earlier reads are still there when it is
 //!   named.
 //! - **Whose: the run is mapped to the person of its held write.** A run's
-//!   write is held by `lamp-services` and read back by the voice to the
+//!   write is held by `pai-services` and read back by the voice to the
 //!   services' owner (`services::wait_for_run_yes`); that read-back, a
 //!   known person's (`p-` id), names the run: the held write of the same
 //!   skill and catalog code in the calls, held before the read-back and
@@ -24,10 +24,10 @@
 //!   said in one journal line, its run id only ([`unknown`]).
 //! - **What.** Key `a-<run>-<n>` (`n` the call's number in the ring),
 //!   service its catalog code, action the call's own word, `source_kind`
-//!   `agent`, `source_ref` `{service:"lamp-services", id:"<run>:<n>",
+//!   `agent`, `source_ref` `{service:"pai-services", id:"<run>:<n>",
 //!   session:"<run>"}` (the run stays in the agent: a pointer only). The
 //!   summary is built from those fields alone ("Your mail-count skill:
-//!   gmail send_mail"), never the call's content, which `lamp-services`
+//!   gmail send_mail"), never the call's content, which `pai-services`
 //!   never kept. A read is `done`, a refused call `refused`, a skill's
 //!   fixed write sent `done`.
 //! - **A held write gives one row**, its key the held call's: `prepared`
@@ -39,14 +39,14 @@
 //!   the call wins over a late write in the memory too.
 //! - **Bounded, in memory only.** At most [`READ_BACKS_MOST`] read-backs
 //!   wait to be matched, each for [`MATCH_FOR_MS`]; at most [`RUNS_MOST`]
-//!   runs are named (lamp-control's own bound on runs at once), each for
+//!   runs are named (pai-control's own bound on runs at once), each for
 //!   [`RUN_FOR_MS`] (its longest token); the oldest go first.
 //! - **Forgets.** A forget of the person's everything, or about a thing
 //!   whose summary it matches, lets their read-backs, runs and calls go
 //!   here too, before it is sent ([`forgot`], [`forgot_about`], called by
 //!   the linked outbox's own).
-//! - **Off.** Unless `LAMP_SERVICE_RECORDS_AGENT=on` beside
-//!   `LAMP_SERVICE_RECORDS=on`, on the second route: nothing is kept, and
+//! - **Off.** Unless `PAI_SERVICE_RECORDS_AGENT=on` beside
+//!   `PAI_SERVICE_RECORDS=on`, on the second route: nothing is kept, and
 //!   `run_calls_since` is never asked.
 use super::{
     Got, Status,
@@ -57,7 +57,7 @@ use std::collections::VecDeque;
 
 /// Only the exact value `on`, beside [`super::ENVIRONMENT`], on the second
 /// route.
-pub const ENVIRONMENT: &str = "LAMP_SERVICE_RECORDS_AGENT";
+pub const ENVIRONMENT: &str = "PAI_SERVICE_RECORDS_AGENT";
 /// The most read-backs waiting for their run.
 pub const READ_BACKS_MOST: usize = 8;
 /// How long a read-back waits for its held call: its two minutes, and a
@@ -66,22 +66,22 @@ pub const MATCH_FOR_MS: u64 = 3 * 60_000;
 /// How long before a read-back its held call may be: the hold's two
 /// minutes.
 pub const HELD_BEFORE_MS: u64 = 2 * 60_000;
-/// The most runs named at once (lamp-control's `runs::MOST_RUNS`).
+/// The most runs named at once (pai-control's `runs::MOST_RUNS`).
 pub const RUNS_MOST: usize = 8;
-/// How long a run stays named: lamp-control's longest token
+/// How long a run stays named: pai-control's longest token
 /// (`runs::LONGEST_MS`).
 pub const RUN_FOR_MS: u64 = 30 * 60_000;
 /// The most calls kept from the pulls (the ring's own 64).
 pub const CALLS_KEPT: usize = 64;
 /// The service a row's pointer names.
-pub const SOURCE_SERVICE: &str = "lamp-services";
+pub const SOURCE_SERVICE: &str = "pai-services";
 /// How often the calls are pulled, while something waits.
 #[cfg(not(test))]
 const PULL_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 /// The longest one pull waits.
 #[cfg(not(test))]
 const PULL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(1);
-/// The most pulls in a row while `lamp-services` says more wait.
+/// The most pulls in a row while `pai-services` says more wait.
 #[cfg(not(test))]
 const PULLS_IN_A_ROW: usize = 4;
 
@@ -102,7 +102,7 @@ pub struct Call {
 
 impl Call {
     /// From one of `run_calls_since`'s `calls`: none for a call naming no
-    /// catalog code, or not as `lamp-services` gives it.
+    /// catalog code, or not as `pai-services` gives it.
     pub fn of(call: &Value) -> Option<Self> {
         let text = |key: &str| call[key].as_str().map(str::to_owned);
         let call = Self {
@@ -194,7 +194,7 @@ mod kept {
 
     pub fn on() -> bool {
         static ON: LazyLock<bool> =
-            LazyLock::new(|| std::env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
+            LazyLock::new(|| pai_env::var(super::ENVIRONMENT).as_deref() == Ok("on"));
         *ON
     }
 }
@@ -256,7 +256,7 @@ pub fn read_back(
     }
     if !pai_msgs::known::is_person_id(person) {
         eprintln!(
-            "lamp-voice: a skill run's write read back to no known person: its run is not named (LAMP_SERVICE_RECORDS_AGENT)"
+            "pai-voice: a skill run's write read back to no known person: its run is not named (PAI_SERVICE_RECORDS_AGENT)"
         );
         return ReadBackKept::NoPerson;
     }
@@ -326,7 +326,7 @@ pub fn pulled(answer: &Value, now_ms: u64) {
         return;
     }
     let changes = kept::kept(|kept| {
-        // Pulled before, unless `lamp-services` started again.
+        // Pulled before, unless `pai-services` started again.
         let before = if answer["restarted"] == true {
             0
         } else {
@@ -470,7 +470,7 @@ impl Kept {
         }
         self.unknown += 1;
         eprintln!(
-            "lamp-voice: a skill run's call ({}) let go: no known person's read-back named run {}; unknown={} (LAMP_SERVICE_RECORDS_AGENT)",
+            "pai-voice: a skill run's call ({}) let go: no known person's read-back named run {}; unknown={} (PAI_SERVICE_RECORDS_AGENT)",
             call.key(),
             call.run,
             self.unknown
@@ -516,7 +516,7 @@ impl Kept {
                     self.runs.pop_front();
                 }
                 eprintln!(
-                    "lamp-voice: skill run {run} named by its write's read-back (LAMP_SERVICE_RECORDS_AGENT)"
+                    "pai-voice: skill run {run} named by its write's read-back (PAI_SERVICE_RECORDS_AGENT)"
                 );
                 self.runs.push_back(Named {
                     run,
@@ -626,7 +626,7 @@ fn start_puller() {
             });
         if spawned.is_err() {
             eprintln!(
-                "lamp-voice: the agent rows puller did not start; agent rows are not saved (LAMP_SERVICE_RECORDS_AGENT)"
+                "pai-voice: the agent rows puller did not start; agent rows are not saved (PAI_SERVICE_RECORDS_AGENT)"
             );
         }
     });
@@ -929,7 +929,7 @@ mod tests {
         );
     }
 
-    /// A call not as `lamp-services` gives it, or naming no catalog code,
+    /// A call not as `pai-services` gives it, or naming no catalog code,
     /// is passed over.
     #[test]
     fn a_call_not_as_given_is_passed_over() {

@@ -1,8 +1,8 @@
 name: lampOS on ARM64
 
-# Builds and tests lampOS natively on Linux ARM64 on READ ASK, trains into
-# lamp-voice and every push to lamp-voice, on Ubuntu 22.04 (glibc 2.35), so the binaries also run on the
-# lamps' Debian 12 (glibc 2.36). Not in a container: tests that take a
+# Build on READ ASK, trains and pushes that touch release inputs.
+# Ubuntu 22.04 ARM64 (glibc 2.35) keeps the binaries compatible with the
+# lamps' Debian 12 (glibc 2.36). Outside a container: tests that take a
 # permission away must not run as root. The binaries are kept
 # as an artifact for a week, with their SHA-256, so the first builder can put
 # a builder's work on a lamp without building it again. See
@@ -84,17 +84,63 @@ name: lampOS on ARM64
 on:
   push:
     branches: ['lamp-voice', 'main']
-    paths: ['os/**', 'skills/**', 'sdk/**', 'models/**', 'team/builders/**', '!os/docs/**/*.md', '.github/workflows/lampos-arm64.yml', '.github/scripts/lampos-pr-crates.py', '.github/scripts/lampos-pr-crates-test.py', '.github/scripts/lampos-source-times.py', '.github/scripts/lampos-route*.py', '.github/scripts/lampos-publish*.py', '.github/scripts/lampos-reuse*.py', '.github/scripts/lampos-stable-notes*.py', '.github/tools/lampos-promote/**']
+    # Push publication follows release inputs. Kit workflows still test sdk/**.
+    # The bridge embeds Mirror and Python. Rust also reads SDK fixtures and skills.
+    paths:
+      - 'os/**'
+      - '!os/docs/**/*.md'
+      - '!os/README.md'
+      # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
+      - '!os/tools/virtual-lamp/Dockerfile'
+      - '!os/tools/virtual-lamp/robot/**'
+      - '!os/tools/virtual-lamp/smoke.sh'
+      - '!os/tools/fleet-health/okr.js'
+      - 'skills/**'
+      - 'models/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/python/pyproject.toml'
+      - 'sdk/python/src/pai/**'
+      - 'sdk/python/vendor/websockets/**'
+      - 'sdk/python/tests/jpeg/**'
+      - 'sdk/examples/relaxing-music/**'
+      - 'sdk/examples/*/skill.toml'
+      - 'sdk/guide/tutorials/skills/*/**'
+      - '.github/workflows/lampos-arm64.yml'
+      - '.github/scripts/lampos-pr-crates.py'
+      - '.github/scripts/lampos-pr-crates-test.py'
+      - '.github/scripts/lampos-source-times.py'
+      - '.github/scripts/lampos-route*.py'
+      - '.github/scripts/lampos-publish*.py'
+      - '.github/scripts/lampos-reuse*.py'
+      - '.github/scripts/lampos-stable-notes*.py'
+      - '.github/tools/lampos-promote/**'
   # Docs Markdown skips builds. Embedded docs still require a reader
   # (READ_DOCS) and force full coverage in a mixed change. Skills still build.
   pull_request:
     branches: ['lamp-voice', 'main', 'first/voice-cascade-gemini']
     paths:
       - 'os/**'
-      - 'skills/**'
-      - 'sdk/**'
-      - 'models/**'
       - '!os/docs/**/*.md'
+      - '!os/README.md'
+      # The virtual image has separate checks. Keep the simulator's embedded stand-ins.
+      - '!os/tools/virtual-lamp/Dockerfile'
+      - '!os/tools/virtual-lamp/robot/**'
+      - '!os/tools/virtual-lamp/smoke.sh'
+      - '!os/tools/fleet-health/okr.js'
+      - 'skills/**'
+      - 'models/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/apps/mirror/dist/**'
+      - 'sdk/python/pyproject.toml'
+      - 'sdk/python/src/pai/**'
+      - 'sdk/python/vendor/websockets/**'
+      - 'sdk/python/tests/jpeg/**'
+      - 'sdk/examples/relaxing-music/**'
+      - 'sdk/examples/*/skill.toml'
+      - 'sdk/guide/tutorials/skills/*/**'
       - '!team/builders/**'
       - '.github/workflows/lampos-arm64.yml'
       - '.github/scripts/lampos-pr-crates.py'
@@ -123,6 +169,10 @@ on:
         type: choice
         options: ['3', '1']
         default: '3'
+      rename_gate_pass:
+        description: 'Level 17+ promotion only. URL of the approved rename PASS comment on #10966'
+        type: string
+        default: ''
       promote_sequence:
         description: 'Promote an already published lamp-voice sequence to the stable feed; no product rebuild or signing (leave empty for a build)'
         type: string
@@ -526,7 +576,9 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: artifact provenance regression (offline, disposable Cargo workspace)
-        run: python3 -B -I .github/scripts/lampos-publish-artifact-test.py
+        run: |
+          python3 -B -I .github/scripts/lampos-publish-artifact-test.py
+          python3 -B -I .github/scripts/lampos-publish-proof-test.py
       - name: stable promotion tests (offline, disposable test key)
         run: cargo test --locked --manifest-path .github/tools/lampos-promote/Cargo.toml
       # As the build job: a train's pull request restores only lamp-voice's cache (#6556).
@@ -578,9 +630,6 @@ jobs:
       - name: lamp-tasks static, no ELF interpreter (its byte copy is the skill-start launcher, #7133)
         working-directory: os
         run: bash deploy/build-lamp-tasks-static.sh target/release
-      - name: every built lamp-* binary is classified for the lamp-os package
-        working-directory: os
-        run: bash tools/package-binaries-test.sh && bash tools/package-binaries.sh deploy/package-binaries.json target/release
       - name: build the two selected artifact examples without filename collisions
         working-directory: os
         # Both controls and expression have replay_cost. Export expression's
@@ -606,6 +655,11 @@ jobs:
           --build-log os/arm64-schedule-example.jsonl
           --build-log os/arm64-expression-example.jsonl
           --out os/arm64-out
+      # A restored target/release can also contain retired executables.
+      # The fresh export covers every binary in the current Cargo inventory.
+      - name: classify every exported product binary for the lamp-os package
+        working-directory: os
+        run: bash tools/package-binaries-test.sh && bash tools/package-binaries.sh deploy/package-binaries.json arm64-out
       # Exercise the exact release export before a train can lend it to a push.
       # Shared startup code can live anywhere in the workspace.
       - name: unit start smoke (product services under systemd)
@@ -626,6 +680,8 @@ jobs:
       # checks against the commit it publishes (#6556). Not in SHA256SUMS: not a binary.
       - name: record the tested tree
         run: git rev-parse 'HEAD^{tree}' > os/arm64-out/TREE
+      - name: check the tested tree, Cargo export and package classification before reuse
+        run: python3 -IB .github/scripts/lampos-publish-proof.py os/arm64-out
       - uses: actions/upload-artifact@v4
         # A bad route from the Studio crawled at 9 KB/s once: fail in minutes, not at the job's 90.
         timeout-minutes: 10
@@ -977,6 +1033,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PROMOTE_SEQUENCE: ${{ inputs.promote_sequence }}
           PROMOTE_FULL: ${{ inputs.full }}
+          RENAME_GATE_PASS: ${{ inputs.rename_gate_pass }}
+          LAMPOS_RENAME_GATE_PASS: ${{ vars.LAMPOS_RENAME_GATE_PASS }}
           LAMPOS_STABLE_PROMOTION: ${{ vars.LAMPOS_STABLE_PROMOTION }}
           LAMPOS_UPDATE_PUBLIC_KEY: ${{ vars.LAMPOS_UPDATE_PUBLIC_KEY }}
         run: |

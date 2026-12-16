@@ -23,7 +23,7 @@
 //! not ignored: with either, every clip and profile is replayed twice, once
 //! as the profile is (`"dials": "before"`) and once with them
 //! (`"dials": "after"`). With `--pause-join on` a turn begun within the
-//! grace after a turn a confident verdict ended (`LAMP_ENDPOINT_PAUSE_JOIN`,
+//! grace after a turn a confident verdict ended (`PAI_ENDPOINT_PAUSE_JOIN`,
 //! #4449, by `pai_voice::pause_join::paused_end` and `within`, set off
 //! when the detector starts the turn) is decided as the coordinator decides
 //! it while an answer waits: by 1 s after it was set off

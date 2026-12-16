@@ -862,14 +862,14 @@ pub struct Jev {
 
 impl Jev {
     /// Lets go of the connection kept for the next asking, so that the next
-    /// makes its own (`lamp-policy-replay --probe-connections`, #1522).
+    /// makes its own (`pai-policy-replay --probe-connections`, #1522).
     pub fn forget(&mut self) {
         self.kept = None;
     }
 
     /// Keeps a connection that has answered for `keep` in place of
     /// [`KEEPING`]'s, to find out whether the other end keeps it that long
-    /// (`lamp-policy-replay --probe-connections`, #1522).
+    /// (`pai-policy-replay --probe-connections`, #1522).
     pub fn keep_answered_for(&mut self, keep: Duration) {
         self.keeping.answered = keep;
     }
@@ -1041,7 +1041,7 @@ impl Decider for Jev {
         let mut request = format!(
             "POST {} HTTP/1.1\r\nHost: {}\r\nAuthorization: {}\r\n\
              Content-Type: application/json\r\nAccept: application/json\r\n\
-             Accept-Encoding: identity\r\nUser-Agent: lamp-policy\r\n\
+             Accept-Encoding: identity\r\nUser-Agent: pai-policy\r\n\
              Content-Length: {}\r\nConnection: keep-alive\r\n\r\n",
             self.endpoint.path,
             self.endpoint.authority(),

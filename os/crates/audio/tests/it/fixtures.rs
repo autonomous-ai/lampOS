@@ -403,7 +403,7 @@ fn generated_and_preloaded_benchmarks_match_quality_and_report_publication_is_ex
 fn cli_rejects_extra_arguments_and_existing_report_before_processing() {
     let directory = TestDirectory::new();
     let fixture = directory.0.join("cli-fixture");
-    let output = Command::new(env!("CARGO_BIN_EXE_lamp-audio"))
+    let output = Command::new(env!("CARGO_BIN_EXE_pai-audio"))
         .args([
             "export-aec-fixture",
             fixture.to_str().unwrap(),
@@ -414,7 +414,7 @@ fn cli_rejects_extra_arguments_and_existing_report_before_processing() {
         .unwrap();
     assert!(!output.status.success());
     assert!(!fixture.exists());
-    let output = Command::new(env!("CARGO_BIN_EXE_lamp-audio"))
+    let output = Command::new(env!("CARGO_BIN_EXE_pai-audio"))
         .args(["export-aec-fixture", fixture.to_str().unwrap(), "500"])
         .output()
         .unwrap();
@@ -423,7 +423,7 @@ fn cli_rejects_extra_arguments_and_existing_report_before_processing() {
     assert_eq!(load_fixture(&fixture).unwrap().manifest(), Some(&printed));
     let report = directory.0.join("report.json");
     fs::write(&report, b"existing result").unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_lamp-audio"))
+    let output = Command::new(env!("CARGO_BIN_EXE_pai-audio"))
         .args([
             "bench-aec-fixture",
             "nonexistent-fixture",

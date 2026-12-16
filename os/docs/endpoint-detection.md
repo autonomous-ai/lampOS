@@ -30,7 +30,7 @@ anything else is the 600 ms window).
   come when the window closed, two because the worker was still busy
   with the pause before. The lamp behaved as it does without it.
 - **Why: the model is too slow where it ran.** The worker's own check
-  (`lamp-turn-end --check-model`), on the lamp: 383 ms a verdict on the
+  (`pai-turn-end --check-model`), on the lamp: 383 ms a verdict on the
   two fast cores (Cortex-A76, cpu6 and cpu7), 1,292 ms on the six slow
   ones (Cortex-A55). The worker is not pinned, runs at nice 10, and over
   the two tests used about 2.5 s of processor time for each request.
@@ -43,7 +43,7 @@ So it is off again. For it to make the lamp quicker, a verdict has to
 take well under 100 ms on this board: a smaller or quantised model, a
 faster runtime, or asking earlier than the pause.
 
-The same day the second builder built the fast model: `lamp-turn-end
+The same day the second builder built the fast model: `pai-turn-end
 --fast`, the pinned model made 8-bit in memory and run by ONNX Runtime on
 two threads on the fast cores. On the Linux ARM64 VM a verdict takes 30 ms
 against 87 ms, with 3 of 1,167 held-out verdicts on the other side of 0.5;
@@ -56,8 +56,8 @@ too.
 ## Summary
 
 - **Separate inference process.** The pinned Smart Turn v3.2 model runs only in
-  `lamp-turn-end`. The interaction core links `lamp-turn-end-wire`, which
-  has no model runtime. `lamp-voice` gains no third-party crate.
+  `pai-turn-end`. The interaction core links `pai-turn-end-wire`, which
+  has no model runtime. `pai-voice` gains no third-party crate.
 - **Unchanged behaviour without a usable model.** A missing executable or
   model, loading, a crash, a hang, a malformed answer or a busy worker leaves
   every pause on the existing 1,200 ms silence window. A test shows that the
@@ -81,8 +81,8 @@ too.
 
 | Crate | Linked by | Content |
 | --- | --- | --- |
-| `lamp-turn-end-wire` | `lamp-voice` (core) | Request and verdict types, the `Classifier` trait, the bounded frame format, the worker's serving loop, and the core-side supervisor `ProcessClassifier`. Depends only on `lamp-ipc`. |
-| `lamp-turn-end` | the endpoint worker | Whisper features, pinned model loading with tract, the fast model (8-bit, ONNX Runtime loaded at run time with `--fast`), the installation self-check, `bench` and `agree`, and the `lamp-turn-end` binary. |
+| `pai-turn-end-wire` | `pai-voice` (core) | Request and verdict types, the `Classifier` trait, the bounded frame format, the worker's serving loop, and the core-side supervisor `ProcessClassifier`. Depends only on `pai-ipc`. |
+| `pai-turn-end` | the endpoint worker | Whisper features, pinned model loading with tract, the fast model (8-bit, ONNX Runtime loaded at run time with `--fast`), the installation self-check, `bench` and `agree`, and the `pai-turn-end` binary. |
 
 ### Process boundary
 
@@ -235,8 +235,8 @@ Each `Activity::End` records an `EndpointDecision`:
 
 - `--endpoint smart-turn` requires `--turn-taking v1-baseline`. `silence` stays
   the default; without the flag no worker is started.
-- The worker and model are found beside the `lamp-voice` executable
-  (`lamp-turn-end`, `smart-turn-v3.2-gpu.onnx`).
+- The worker and model are found beside the `pai-voice` executable
+  (`pai-turn-end`, `smart-turn-v3.2-gpu.onnx`).
 - The client starts at the beginning of `spawn_rig`, so loading overlaps the
   other workers' startup.
 - Two values from the night's A/B on lamp-4ace (22 Oct), set as the policy
@@ -292,7 +292,7 @@ Each `Activity::End` records an `EndpointDecision`:
     privacy decision, or teardown success criterion. Lamp measurements are
     still required before choosing a different bound.
 
-## A thinking pause joined (`LAMP_ENDPOINT_PAUSE_JOIN`, #4449)
+## A thinking pause joined (`PAI_ENDPOINT_PAUSE_JOIN`, #4449)
 
 At a thinking pause Smart Turn often scores 0.92 to 0.99, so the 400 ms
 commit ends a line the person has not finished ("I need a gift for my
@@ -300,8 +300,8 @@ sister." scores 0.98) and its first half is answered before they go on.
 On the desk-kit-2 replay (below) 8 of the 16 pause and long lines came
 whole.
 
-`LAMP_ENDPOINT_PAUSE_JOIN=on`, off by default, the second route only and
-only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
+`PAI_ENDPOINT_PAUSE_JOIN=on`, off by default, the second route only and
+only with `PAI_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
 
 - **The grace.** A line ended by a confident verdict (`model_complete`)
   keeps its answer back until `GRACE` (1.5 s) after its speech ended (the
@@ -318,7 +318,7 @@ only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
   reach the worker), the line’s answer still unheard, enters ordinary
   admission immediately. An admitted follow-up (`pause_join_taken`)
   cuts the first line short before any of its answer was heard, so
-  `LAMP_JOIN_CUT_WORDS` asks the two as one line when one person said both
+  `PAI_JOIN_CUT_WORDS` asks the two as one line when one person said both
   (its own same-person guards; nothing new is joined by this switch),
   drops the first chat, and takes its unplayed answer out of the thread.
   The first piece's answer never plays and its calls never run.
@@ -357,7 +357,7 @@ only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
   with the switch off too, on both routes ([not-speech.md](not-speech.md)). The name later in a
   line, or not set off ("Lamp is broken"), is held as before. The rule
   still judges the words: a repeat of the line before's end stays no call
-  with `LAMP_NAME_REPEAT_NOT_A_CALL`. `NAME_FIRST_MORE` and the name's
+  with `PAI_NAME_REPEAT_NOT_A_CALL`. `NAME_FIRST_MORE` and the name's
   carry are unchanged.
 
 **Replay.** `turn_end_replay --pause-join on` (the product profile, the
@@ -392,7 +392,7 @@ the round's first event):
 
 These are the journals' times put against the grace, not a played A/B.
 No timer line was in them. A chat begun on early words
-(`LAMP_SECOND_PREPARED`, off in the product) could call a tool sooner;
+(`PAI_SECOND_PREPARED`, off in the product) could call a tool sooner;
 its call would then wait up to about 0.9 s.
 
 Not yet done: a played check on a lamp, the pause lines and short
@@ -545,7 +545,7 @@ are measured in [endpoint-pilot.md](endpoint-pilot.md#measured-bounds).
 cargo build --locked --release -p pai-voice -p pai-turn-end
 curl -fsSL --max-filesize 33000000 -o target/release/smart-turn-v3.2-gpu.onnx \
   https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-gpu.onnx
-target/release/lamp-turn-end --check-model target/release/smart-turn-v3.2-gpu.onnx
+target/release/pai-turn-end --check-model target/release/smart-turn-v3.2-gpu.onnx
 ```
 
 - `--check-model` loads the file under the worker's own bounds and verifies
@@ -558,26 +558,26 @@ target/release/lamp-turn-end --check-model target/release/smart-turn-v3.2-gpu.on
   bytes, and the core then keeps the silence window.
 
 Model tests are ignored by default. With the model under `.cache/endpoint/` or
-`LAMP_SMART_TURN_MODEL` set:
+`PAI_SMART_TURN_MODEL` set:
 
 ```sh
 cargo test --locked --release -p pai-turn-end -- --include-ignored
-LAMP_ENDPOINT_WORKER=target/release/lamp-turn-end \
+PAI_ENDPOINT_WORKER=target/release/pai-turn-end \
   cargo test --locked -p pai-voice --lib endpoint_session -- --include-ignored
 ```
 
-`LAMP_ENDPOINT_IDLE_SECS` sets the quiet period of the two idle tests.
+`PAI_ENDPOINT_IDLE_SECS` sets the quiet period of the two idle tests.
 
 The fast model (`--fast`) also needs the pinned ONNX Runtime library beside
 the worker: `libonnxruntime.so.1.30.0` from Microsoft's
 `onnxruntime-linux-aarch64-1.30.0.tgz` (25,135,496 bytes, SHA-256
 `64e903a4…a4b`; on macOS `libonnxruntime.1.30.0.dylib` from the
 `osx-arm64` archive, for development). Its tests (`tests/it/fast.rs`) read it
-from `.cache/endpoint/` or `LAMP_ONNX_RUNTIME`:
+from `.cache/endpoint/` or `PAI_ONNX_RUNTIME`:
 
 ```sh
 cargo test --locked --release -p pai-turn-end --test it fast:: -- --include-ignored
-target/release/lamp-turn-end --check-model target/release/smart-turn-v3.2-gpu.onnx --fast
+target/release/pai-turn-end --check-model target/release/smart-turn-v3.2-gpu.onnx --fast
 ```
 
 ## Limitations

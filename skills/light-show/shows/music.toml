@@ -1,7 +1,7 @@
 # Music: rich colours that breathe slowly beside a song, a new one every
 # 6 s, 48 s in all. The lamp cannot hear the beat: it does not pretend to
 # keep time. The breaths move with the ring's light requests
-# (LAMP_LIGHT_REQUESTS=on); through the actions part each is steady.
+# (PAI_LIGHT_REQUESTS=on); through the actions part each is steady.
 [[light]]
 colour = "purple"
 level = 4

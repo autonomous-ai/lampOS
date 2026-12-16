@@ -888,7 +888,7 @@ pub mod nm {
                 .proxy(device, DEVICE)?
                 .get_property("Interface")
                 .map_err(redact)?;
-            let profile_name = format!("lampOS-{}-{}", id.generation, id.attempt_id);
+            let profile_name = format!("pai-{}-{}", id.generation, id.attempt_id);
             let mut connection = HashMap::new();
             connection.insert("id", Value::from(profile_name.as_str()));
             connection.insert("type", Value::from("802-11-wireless"));
