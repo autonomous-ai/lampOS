@@ -23,7 +23,8 @@ const USAGE: &str = "\
 lamp-update check|once|serve --channel-url URL [--channel NAME] [--key-file PATH] [--lamp NAME]
                              [--apply on|off] [--every-s N] [--quiet-wait-s N] [--watch-s N]
                              [--keep-free-mb N] [--root DIR] [--bus-root DIR]
-lamp-update migration-check --channel-url URL --release-sha256 HEX
+lamp-update migration-check|migrate --channel-url URL --release-sha256 HEX
+lamp-update migrate-back --release-sha256 HEX
 lamp-update install --channel-url URL [--channel NAME] [--key-file PATH] [--setup on|off] [--robot PATH]
 lamp-update harness-off
 lamp-update harness-on
@@ -210,7 +211,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         "check" | "once" | "serve" => return on_the_lamp(command, &options),
-        "migration-check" => migration_check(&options),
+        "migration-check" | "migrate" | "migrate-back" => migration(command, &options),
         "install" => install(&options),
         "region" => region(&options),
         "body-port" => body_port(&options),
@@ -1101,17 +1102,29 @@ fn restart_switched(config: &Config, outcome: &Outcome, say: &mut dyn FnMut(&str
     false
 }
 
-fn migration_check(options: &BTreeMap<String, String>) -> Result<(), String> {
-    known(options, &["channel-url", "release-sha256"])?;
+fn migration(command: &str, options: &BTreeMap<String, String>) -> Result<(), String> {
+    use pai_update::migration::job;
     let pin = wanted(options, "release-sha256")?;
-    let url = wanted(options, "channel-url")?;
+    let url = if command == "migrate-back" {
+        known(options, &["release-sha256"])?;
+        "file:///" // Offline recovery uses only the recorded signed envelope.
+    } else {
+        known(options, &["channel-url", "release-sha256"])?;
+        wanted(options, "channel-url")?
+    };
     let (config, _, _) = config(
-        "migration-check",
+        command,
         &BTreeMap::from([("channel-url".into(), url.into())]),
     )?;
+    let mut manager = Systemctl::default();
+    if command == "migrate-back" {
+        return job::restore(&config, pin, &mut manager);
+    }
     let mut channel = Web::new().map_err(|_| "cannot set up TLS")?;
-    let sequence =
-        pai_update::migration::job::check(&config, pin, &mut channel, &mut Systemctl::default())?;
+    if command == "migrate" {
+        return job::migrate(&config, pin, &mut channel, &mut manager);
+    }
+    let sequence = job::check(&config, pin, &mut channel, &mut manager)?;
     println!("gate admission checked for build {sequence}, product unchanged");
     Ok(())
 }
@@ -1224,6 +1237,12 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
     if command == "serve" {
         onto_current(&config, &mut reexec_tried);
     }
+    if config.apply
+        && command == "serve"
+        && let Err(why) = pai_update::migration::job::recover_if_abandoned(&config)
+    {
+        eprintln!("lamp-update: {why}");
+    }
     // A refusal at manifest admission is too late. Startup, background
     // watchers and even the disabled-agent paths maintain product files.
     // Stay outside that entire lifetime while the old layout is in use.
@@ -1250,7 +1269,17 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             return ExitCode::from(status(&outcome));
         }
         eprintln!("lamp-update: {outcome}");
-        std::thread::sleep(every);
+        // A namespace restart midway through the job must observe the
+        // durable decision promptly without polling the release channel.
+        let until = std::time::Instant::now() + every;
+        while std::time::Instant::now() < until && pai_update::migration::updater_only(&config.root)
+        {
+            std::thread::sleep(
+                until
+                    .saturating_duration_since(std::time::Instant::now())
+                    .min(Duration::from_secs(2)),
+            );
+        }
         onto_current(&config, &mut reexec_tried);
     }
     if config.apply {

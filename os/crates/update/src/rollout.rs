@@ -276,6 +276,7 @@ pub(crate) fn authorize(
 pub(crate) enum Purpose {
     Ordinary,
     GateCheck,
+    GateSwitch,
 }
 
 pub(crate) fn authorize_for(
@@ -334,8 +335,11 @@ pub(crate) fn authorize_for(
         records::unix_ms() / 1000,
         prior,
     )?;
-    if purpose == Purpose::GateCheck {
-        return admission.gate();
+    if purpose != Purpose::Ordinary {
+        admission.gate()?;
+        if purpose == Purpose::GateCheck {
+            return Ok(());
+        }
     }
     if prior != Some(&admission.receipt) {
         let saved = Saved {

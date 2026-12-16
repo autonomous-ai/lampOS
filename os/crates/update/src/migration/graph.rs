@@ -401,6 +401,12 @@ impl<'a> Graph<'a> {
         self.fence.finish(false, manager)
     }
 
+    /// Only for a job with a recorded, independently rechecked original
+    /// inventory. Installing the barrier itself may have been interrupted.
+    pub(super) fn cancel_partial_fence(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+        self.fence.cancel_before_copy(manager)
+    }
+
     /// Run from the independent migration job holding the update lock.
     /// Reload alone leaves the running updater in its old mount namespace.
     pub fn finish(&self, forward: bool, manager: &mut dyn Systemd) -> Result<(), String> {

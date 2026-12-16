@@ -1,5 +1,8 @@
 //! Privileged first switch, independent of the updater service's mount namespace.
 //! The preflight and the switch must make the same checks under the same lock.
+mod mounts;
+mod payload;
+mod switch;
 use super::{admission, catalog};
 use crate::{
     fetch::Channel,
@@ -10,6 +13,8 @@ use crate::{
     world::Systemd,
 };
 use std::{fs, io, path::Path};
+pub(super) use switch::ACTIVE;
+pub use switch::{migrate, recover_if_abandoned, restore};
 
 fn absent(path: &Path) -> bool {
     fs::symlink_metadata(path).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
@@ -83,12 +88,35 @@ pub fn check(
 ) -> Result<u64, String> {
     let records = Records::new(config.on(&config.records));
     let _lock = records.lock().map_err(|_| "update lock unavailable")?;
-    let state = ready(&config.root, &records)?;
+    let (_, build, _) = review(config, pin, channel, manager, &records)?;
+    Ok(build.sequence)
+}
+
+fn review(
+    config: &Config,
+    pin: &str,
+    channel: &mut dyn Channel,
+    manager: &mut dyn Systemd,
+    records: &Records,
+) -> Result<(State, manifest::Manifest, Vec<u8>), String> {
+    let state = ready(&config.root, records)?;
     own::recovery_ready(&config.root, manager)?;
     let bytes = release(config, pin, channel)?;
     let (build, _) =
         manifest::open(&bytes, &config.key).map_err(|_| "invalid release signature or manifest")?;
-    confirmed_bridge(&records, &state, build.sequence)?;
+    confirmed_bridge(records, &state, build.sequence)?;
+    verify_running(config, &build)?;
+    rollout::authorize_for(
+        config,
+        records.folder(),
+        channel,
+        &bytes,
+        rollout::Purpose::GateCheck,
+    )?;
+    Ok((state, build, bytes))
+}
+
+fn verify_running(config: &Config, build: &manifest::Manifest) -> Result<(), String> {
     let running = fixed_copy::own_bytes()?;
     let digest = manifest::sha256_hex(&running);
     let current = config.on(own::CURRENT);
@@ -98,15 +126,8 @@ pub fn check(
     {
         return Err("run the confirmed updater through update/current".into());
     }
-    catalog::verify_release(&build, &running)?;
-    rollout::authorize_for(
-        config,
-        records.folder(),
-        channel,
-        &bytes,
-        rollout::Purpose::GateCheck,
-    )?;
-    Ok(build.sequence)
+    catalog::verify_release(build, &running)?;
+    Ok(())
 }
 
 #[cfg(test)]

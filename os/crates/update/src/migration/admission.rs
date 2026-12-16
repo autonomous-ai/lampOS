@@ -12,6 +12,9 @@ fn entry(path: &Path) -> Result<Option<fs::Metadata>, &'static str> {
 }
 
 pub(crate) fn settled(root: &Path) -> Result<(), &'static str> {
+    if entry(&root.join("var/lib/lampos-update").join(super::job::ACTIVE))?.is_some() {
+        return Err("migration job in progress");
+    }
     if entry(&root.join("etc/systemd/system/.lampos-rename-fence"))?.is_some() {
         return Err("product migration still fenced");
     }

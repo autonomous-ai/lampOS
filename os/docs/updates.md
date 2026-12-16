@@ -4655,6 +4655,26 @@ and requires a completed setup, independent recovery, the exact confirmed
 updater and a live gate grant naming this lamp. A stable grant cannot
 substitute. The command neither switches the product nor saves approval.
 
+The gate operator starts the independent job as root outside
+`lamp-update.service` using the same executable and arguments with
+`migrate` in place of `migration-check`. A check is never an approval.
+The job takes the lock again and checks the signed grant before staging,
+before stopping writers and before committing. It verifies signed program
+bytes in private staging. It records the original settings and service
+inventory, stops both sets of writers, copies the stores under the barrier,
+checks each person's data, installs the settings and switches the service
+graph. The updater must restart with the expected mount permissions.
+The job starts `pai.target` and retries health checks for up to two minutes,
+including the selected gateways.
+
+An active `migration-active.json` blocks ordinary maintenance. On failure
+the job attempts to restore the original product. If interrupted, the next
+updater service start requests independent offline recovery when the lock
+is free. To reverse a kept gate switch, use the same executable with
+`migrate-back --release-sha256 HEX`. It verifies the recorded signed
+envelope offline. A changed live store prevents withdrawal. Keep both
+copies and the barrier in that case. Never remove the receipt to retry.
+
 While the old product target is installed, the new updater can confirm
 itself and take a later signed updater. For older switch records without a
 sequence, the signed release must match the running updater and current

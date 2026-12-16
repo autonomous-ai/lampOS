@@ -256,6 +256,25 @@ thiết lập xong, có cơ chế khôi phục độc lập, đúng trình cập
 nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. Giấy phép phát hành
 ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
 
+Người vận hành máy kiểm thử chạy tác vụ độc lập với quyền root bên ngoài
+`lamp-update.service`, dùng cùng tệp thực thi và tham số nhưng thay
+`migration-check` bằng `migrate`. Tác vụ lấy lại khóa và kiểm tra giấy phép
+có chữ ký trước khi chuẩn bị, trước khi dừng các tiến trình ghi và trước
+khi xác nhận. Tác vụ kiểm tra mã chương trình trong vùng riêng, lưu cấu
+hình và danh sách dịch vụ ban đầu, dừng cả hai nhóm tiến trình ghi, sao
+chép các kho khi đang chặn ghi, kiểm tra dữ liệu từng người rồi cài cấu
+hình và chuyển nhóm dịch vụ. Trình cập nhật phải khởi động lại với đúng
+quyền gắn kết. Tác vụ khởi động `pai.target` và thử kiểm tra sức khỏe
+trong tối đa hai phút, kể cả các cổng tác nhân đã chọn.
+
+Khi còn `migration-active.json`, hệ thống tạm dừng bảo trì thông thường.
+Nếu lỗi, tác vụ cố khôi phục sản phẩm cũ. Khi bị gián đoạn, lần khởi động
+dịch vụ cập nhật kế tiếp yêu cầu khôi phục ngoại tuyến nếu khóa đang rảnh.
+Để hoàn tác sau khi đã giữ bản thử, dùng cùng tệp thực thi với
+`migrate-back --release-sha256 HEX`. Lệnh kiểm tra lại bản ghi đã ký
+ngoại tuyến. Nếu dữ liệu đang dùng đã thay đổi, giữ cả hai bản và hàng
+rào chặn ghi. Không xóa biên nhận để thử lại.
+
 Khi máy còn dùng target cũ, trình cập nhật mới có thể tự xác nhận và nhận
 trình cập nhật mới hơn có chữ ký. Khi hồ sơ cũ thiếu số thứ tự, bản phát
 hành có chữ ký phải khớp với trình cập nhật đang chạy và liên kết hiện tại.
