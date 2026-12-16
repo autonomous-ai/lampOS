@@ -4,8 +4,8 @@ A static, local dashboard for the owner's eight experience outcomes. Fleet and
 individual lamp views use the same rows. No build step, external packages,
 credentials, deployment, lamp access or data upload is involved.
 
-Approved rows and targets: [#8793](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7253832078)
-and [#7570](https://github.com/autonomous-ai/lampOS/issues/7570#issuecomment-7254130351).
+Approved rows and targets: [#8793](https://github.com/autonomous-ai/physical-ai/issues/8793#issuecomment-7253832078)
+and [#7570](https://github.com/autonomous-ai/physical-ai/issues/7570#issuecomment-7254130351).
 See [Tiếng Việt](README_vi.md).
 
 | Outcome | Target | Measurement |
@@ -28,7 +28,7 @@ features, privacy or safety. Catalog entries carry source pins and must be
 reviewed when features change; no automatic source watcher is installed here.
 
 The default-off six-step setup has 16 additional draft cases, reviewed against
-[#9013 at `2c1447d3a`](https://github.com/autonomous-ai/lampOS/commit/2c1447d3ad368692498674722544259eb8d69233).
+[#9013 at `2c1447d3a`](https://github.com/autonomous-ai/physical-ai/commit/2c1447d3ad368692498674722544259eb8d69233).
 They cover optional names, complete prompts, actual skill effects, face
 verification, recovery, privacy and timing. These append to existing contracts;
 the eight rows, targets and the existing 1,730 KR IDs are unchanged. Software receipts and
@@ -37,7 +37,7 @@ retain separate evaluation cohorts; presence and recognition still need
 independent reference observations.
 
 The 29 November source audit at
-[`fb20984dbd`](https://github.com/autonomous-ai/lampOS/commit/fb20984dbdf39c09da929e8504a102028ddff125)
+[`fb20984dbd`](https://github.com/autonomous-ai/physical-ai/commit/fb20984dbdf39c09da929e8504a102028ddff125)
 is the baseline for the current registry. After retiring `action.ask_agent`,
 `app_operation.skills.write` and both visit-sharing actions, 417 registered
 features remain alongside the separate 64-item hardware inventory.
@@ -265,7 +265,7 @@ the SHA-256 of the exact `source.json` bytes, including its final newline.
   and day-1/day-7 age band. Rounded boundary values and unknown outcomes cannot
   establish success. Other ages have no approved target in this version.
 - Empty-room episodes merge consecutive rising markers at most 60 seconds apart
-  within covered windows. The [confirmed source rules](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7259068867)
+  within covered windows. The [confirmed source rules](https://github.com/autonomous-ai/physical-ai/issues/8971#issuecomment-7259068867)
   require at least nine hours in total across confirmed empty, lit windows,
   normalized to a 12-hour rate. Each counted hour needs complete eyes/camera
   coverage; dark, unknown-light and interrupted hours are excluded explicitly.
@@ -275,7 +275,7 @@ the SHA-256 of the exact `source.json` bytes, including its final newline.
   that lamp installed the release. A zero on an unknown working-day calendar is
   “Measured,” not a missed-day verdict; a known nonworking day is “Not a working
   day” when no promotion occurred. A successful weekend promotion still meets
-  the row. The [source calendar](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7255983035)
+  the row. The [source calendar](https://github.com/autonomous-ai/physical-ai/issues/8793#issuecomment-7255983035)
   uses Monday–Friday in GMT+7, promotions 07:00–21:00, and owner-supplied holiday
   exceptions. Promotion checks from another local calendar day cannot pass today's row.
 

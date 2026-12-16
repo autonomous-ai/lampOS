@@ -23,7 +23,7 @@ Never `lamp-voice`, and never another builder's branch.
 
 - Crates: `crates/body`, `crates/keeper`
 - Deploy folders: [deploy/lamp-52e6/](../../os/deploy/lamp-52e6/README.md)
-- Log: [os/docs/work-log-fifth.md](https://github.com/autonomous-ai/lampOS/blob/lamp-fifth/os/docs/work-log-fifth.md) on `lamp-fifth`
+- Log: [os/docs/work-log-fifth.md](https://github.com/autonomous-ai/physical-ai/blob/lamp-fifth/os/docs/work-log-fifth.md) on `lamp-fifth`
 - Tasks: the `builder:fifth` issues, in the order of the Queue issue
   (#1722, continued from #705); before that, 22 to 27 in work-split.md
 

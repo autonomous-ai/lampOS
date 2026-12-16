@@ -1,8 +1,8 @@
 # Lamp hardware test (bench and qualification)
 
 The hardware side's bench scripts for production testing
-([#1700](https://github.com/autonomous-ai/lampOS/issues/1700)), ported to V2
-lamps one at a time ([#1764](https://github.com/autonomous-ai/lampOS/issues/1764),
+([#1700](https://github.com/autonomous-ai/physical-ai/issues/1700)), ported to V2
+lamps one at a time ([#1764](https://github.com/autonomous-ai/physical-ai/issues/1764),
 item 3). How the hardware side works, and the stress tests these serve, are in
 [os/docs/hardware-process.md](../../../../os/docs/hardware-process.md).
 Every limit here is a proposal until the hardware lead approves it.
@@ -76,8 +76,8 @@ lamp-lock.sh <lamp> run <builder> <session> routine -- \
 ## `tools/factory-voice.py`: the factory steps, each step spoken
 
 `steps.sh` (4c, 4c4) with every step told to the person at the lamp on the
-lamp's own speaker, as it is needed ([#3576](https://github.com/autonomous-ai/lampOS/issues/3576)).
-On [#3530](https://github.com/autonomous-ai/lampOS/issues/3530) the self-test's
+lamp's own speaker, as it is needed ([#3576](https://github.com/autonomous-ai/physical-ai/issues/3576)).
+On [#3530](https://github.com/autonomous-ai/physical-ai/issues/3530) the self-test's
 20 s touch window closed four times before its console prompt reached the lamp.
 `steps.sh` runs unchanged under a pseudo-terminal: its questions, its output,
 Ctrl-C and its exit status are its own.

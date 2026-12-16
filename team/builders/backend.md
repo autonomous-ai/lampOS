@@ -36,15 +36,15 @@ The cloud side of what a lamp says and what it costs.
 - **Provider keys and their failover,** and the alert when a provider's
   balance runs low.
 - **The lamp's device record:** the build and `generation` a lamp reports
-  ([#1396](https://github.com/autonomous-ai/lampOS/issues/1396)), its health,
+  ([#1396](https://github.com/autonomous-ai/physical-ai/issues/1396)), its health,
   crash and support reports
-  ([#1683](https://github.com/autonomous-ai/lampOS/issues/1683)), and deleting
+  ([#1683](https://github.com/autonomous-ai/physical-ai/issues/1683)), and deleting
   a lamp's history when asked
-  ([#7935](https://github.com/autonomous-ai/lampOS/issues/7935)).
+  ([#7935](https://github.com/autonomous-ai/physical-ai/issues/7935)).
 - **Fleet reads for the team:** which builds the lamps in use report, before
   and after each promote. It counts lamps in use by build only.
 - **Its open task:** a photo or file sent from the app reaching the spoken
-  turn ([#7659](https://github.com/autonomous-ai/lampOS/issues/7659), parked for later).
+  turn ([#7659](https://github.com/autonomous-ai/physical-ai/issues/7659), parked for later).
 - **Watching the issues for the three backend builders:** it reads new
   comments and hands each one to `backend2` or `backend3` when it is theirs.
 - In this repository: the section "What the backend reads" in

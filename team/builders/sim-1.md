@@ -26,7 +26,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Crates: none of its own beyond what Owns names
 - Deploy folders: none
 - Log: `os/docs/work-log-sim-1.md` on `lamp-sim-1`
-- Tasks: the `builder:sim-1` issues, in the order of the Queue issue [#7814](https://github.com/autonomous-ai/lampOS/issues/7814)
+- Tasks: the `builder:sim-1` issues, in the order of the Queue issue [#7814](https://github.com/autonomous-ai/physical-ai/issues/7814)
 
 ## It may
 

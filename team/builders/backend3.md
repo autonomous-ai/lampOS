@@ -36,15 +36,15 @@ The cloud side of the Skills Store and the apps a lamp can install.
   on the lamp.
 - **Review gates:** it reviews submissions until a named reviewer is in
   place (asked of V2 on
-  [#8363](https://github.com/autonomous-ai/lampOS/issues/8363)), refuses
+  [#8363](https://github.com/autonomous-ai/physical-ai/issues/8363)), refuses
   native code, and applies the evaluation rules a tools app must
   pass before it is listed
-  ([#8406](https://github.com/autonomous-ai/lampOS/issues/8406)).
+  ([#8406](https://github.com/autonomous-ai/physical-ai/issues/8406)).
 - **Store media:** a skill's icon and image, added when the app side asks.
 - **App building on the cloud side** of the SDK app service
-  ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415)), and the
+  ([#7415](https://github.com/autonomous-ai/physical-ai/issues/7415)), and the
   permission check for the lamp driving other devices
-  ([#7470](https://github.com/autonomous-ai/lampOS/issues/7470)).
+  ([#7470](https://github.com/autonomous-ai/physical-ai/issues/7470)).
 - **Lamp log checks:** reading what a lamp did around a report, and filing
   what it finds on the current Queue issue for the first builder.
 - Outside this repository: the backend side of the `builder:backend3` issues,

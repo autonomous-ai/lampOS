@@ -21,7 +21,7 @@ corrects it where it must be.
 
 Sixth has already run voice tests on lamp-52e6, including the second route's
 Finalize latency, startup/reconnect behaviour and interruptions. The record
-is in [Sixth's log](https://github.com/autonomous-ai/lampOS/blob/lamp-sixth/os/docs/work-log-sixth.md)
+is in [Sixth's log](https://github.com/autonomous-ai/physical-ai/blob/lamp-sixth/os/docs/work-log-sixth.md)
 and, for example, [the second-voice run](../../os/docs/verification/754-lamp-52e6-20261015/).
 This supersedes the original "no lamp" description; it does not transfer
 ownership from Fifth.
@@ -58,10 +58,10 @@ Never `lamp-voice`, and never another builder's branch.
 
 - Crates: none yet
 - Deploy folders: none
-- Log: [os/docs/work-log-sixth.md](https://github.com/autonomous-ai/lampOS/blob/lamp-sixth/os/docs/work-log-sixth.md) on `lamp-sixth`
+- Log: [os/docs/work-log-sixth.md](https://github.com/autonomous-ai/physical-ai/blob/lamp-sixth/os/docs/work-log-sixth.md) on `lamp-sixth`
 - Tasks: the `builder:sixth` issues, in the order of the Queue issue
-  ([#1722](https://github.com/autonomous-ai/lampOS/issues/1722), continued from #705); none yet.
-  First: [#754](https://github.com/autonomous-ai/lampOS/issues/754), the
+  ([#1722](https://github.com/autonomous-ai/physical-ai/issues/1722), continued from #705); none yet.
+  First: [#754](https://github.com/autonomous-ai/physical-ai/issues/754), the
   second voice (moved from the third on 2026-10-15 at its person's request).
 
 ## It may

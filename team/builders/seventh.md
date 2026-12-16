@@ -45,12 +45,12 @@ Never `lamp-voice`, and never another builder's branch.
 
 - Crates: none yet
 - Deploy folders: none
-- Log: [os/docs/work-log-seventh.md](https://github.com/autonomous-ai/lampOS/blob/lamp-seventh/os/docs/work-log-seventh.md) on `lamp-seventh`
+- Log: [os/docs/work-log-seventh.md](https://github.com/autonomous-ai/physical-ai/blob/lamp-seventh/os/docs/work-log-seventh.md) on `lamp-seventh`
 - Tasks: the `builder:seventh` issues, in the order of the Queue issue
-  ([#1722](https://github.com/autonomous-ai/lampOS/issues/1722), continued from #705). First:
-  [#733](https://github.com/autonomous-ai/lampOS/issues/733), who gets the
+  ([#1722](https://github.com/autonomous-ai/physical-ai/issues/1722), continued from #705). First:
+  [#733](https://github.com/autonomous-ai/physical-ai/issues/733), who gets the
   work (given by the first builder on 2026-10-15; was the second's). Then
-  [#764](https://github.com/autonomous-ai/lampOS/issues/764), each person's
+  [#764](https://github.com/autonomous-ai/physical-ai/issues/764), each person's
   memory kept apart.
 
 ## It may

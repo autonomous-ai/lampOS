@@ -60,7 +60,7 @@ The first builder gives it these first, as the `builder:migrate` issues:
 - Deploy folders: none
 - Log: `os/docs/work-log-migrate.md` on `lamp-migrate`
 - Tasks: the `builder:migrate` issues, in the order of the current Queue
-  issue ([#7814](https://github.com/autonomous-ai/lampOS/issues/7814)).
+  issue ([#7814](https://github.com/autonomous-ai/physical-ai/issues/7814)).
 
 ## It may
 

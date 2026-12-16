@@ -13,15 +13,15 @@ is not a place in a line.
 
 ## Goals
 
-Two goals, set with the owner on 9 Dec 2026 ([Goals.md](https://github.com/autonomous-ai/lampOS/blob/okr/Goals.md)), on #9695's fixed questions
-([#9695](https://github.com/autonomous-ai/lampOS/issues/9695)):
+Two goals, set with the owner on 9 Dec 2026 ([Goals.md](https://github.com/autonomous-ai/physical-ai/blob/okr/Goals.md)), on #9695's fixed questions
+([#9695](https://github.com/autonomous-ai/physical-ai/issues/9695)):
 
 - **Replies good:** at least 95% of 100 fixed questions answered right, short
   and in Lamp's character, as both reviewers judge, on lamp-dbda, by Thu 10 Dec.
 - **Preferred over a leading voice assistant:** people choose the lamp's reply
   in at least 50% of 200 blind pairs, by Thu 10 Dec.
 
-Its progress goes on the goals queue ([#9674](https://github.com/autonomous-ai/lampOS/issues/9674)) by 07:00 (GMT+7) each day.
+Its progress goes on the goals queue ([#9674](https://github.com/autonomous-ai/physical-ai/issues/9674)) by 07:00 (GMT+7) each day.
 
 ## Branches it may push
 
@@ -34,9 +34,9 @@ Never `lamp-voice`, and never another builder's branch.
 
 - Crates: `crates/controls`, `crates/surround`, `crates/msgs` (the message types; another part may add a module of its own there, as the ears and controls do), `crates/expression` (with the first builder, who wires it on the lamp and added the glance at a sudden sound), and the new crates of its tasks (reminders and timers; a task out through Harness)
 - Deploy folders: none
-- Log: [os/docs/work-log-third.md](https://github.com/autonomous-ai/lampOS/blob/lamp-third/os/docs/work-log-third.md) on `lamp-third`
+- Log: [os/docs/work-log-third.md](https://github.com/autonomous-ai/physical-ai/blob/lamp-third/os/docs/work-log-third.md) on `lamp-third`
 - Tasks: the `builder:third` issues, in the order of the Queue issue
-  ([#9075](https://github.com/autonomous-ai/lampOS/issues/9075), continued from #1722)
+  ([#9075](https://github.com/autonomous-ai/physical-ai/issues/9075), continued from #1722)
 
 Its earlier work: Expression (4, 18), the button and touch pad (7), starting, setting up and updating a lamp (12).
 

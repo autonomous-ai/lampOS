@@ -21,7 +21,7 @@ async function test(name,run) {await run();checks++;console.log(`PASS ${name}`);
 function runRow(id=11,current=false,attempts=1) {
   return {id,workflow_id:384179159,run_number:id,run_attempt:attempts,head_sha:HEAD,event:'workflow_dispatch',head_branch:'lamp-voice',
     status:'completed',conclusion:'success',created_at:'2026-11-28T01:00:00Z',updated_at:current?'2026-11-30T02:15:00Z':'2026-11-28T02:00:00Z',
-    repository:{full_name:'autonomous-ai/lampOS'},head_repository:{full_name:'autonomous-ai/lampOS'},actor:{login:SENTINEL}};
+    repository:{full_name:'autonomous-ai/physical-ai'},head_repository:{full_name:'autonomous-ai/physical-ai'},actor:{login:SENTINEL}};
 }
 function receipt(attempt=1,outcome='promoted') {
   return {outcome,sequence:100,commit:HEAD,source_run:1001,source_attempt:1,promotion_run:11,promotion_attempt:attempt,

@@ -17,7 +17,7 @@ an agent. Reserve the robot and use its lock for live checks.
   Each run gets a fresh tmpfs at `home/` for HOME and CODEX_HOME, with pinned
   config and, on a two-file robot, AGENTS.md. Each spoken task gets a temporary
   folder under `work/`. Keep personal logins and API keys out of these paths.
-- [R4](https://github.com/autonomous-ai/lampOS/issues/10751#issuecomment-7733524869)
+- [R4](https://github.com/autonomous-ai/physical-ai/issues/10751#issuecomment-7733524869)
   measured Codex 0.177.4 at 401 MiB installed and 145 MiB peak RSS on one
   short loopback task. The updater currently pins **0.174.0** with Node
   24.22.2. Use the release pins. Check again with Pollen active.

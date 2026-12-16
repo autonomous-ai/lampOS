@@ -26,9 +26,9 @@ Never `lamp-voice`, and never another builder's branch.
 
 - Crates: none yet
 - Deploy folders: `deploy/lamp-fc4b/`
-- Log: [os/docs/work-log-heron.md](https://github.com/autonomous-ai/lampOS/blob/lamp-heron/os/docs/work-log-heron.md) on `lamp-heron`
+- Log: [os/docs/work-log-heron.md](https://github.com/autonomous-ai/physical-ai/blob/lamp-heron/os/docs/work-log-heron.md) on `lamp-heron`
 - Tasks: the `builder:heron` issues, in the order of the Queue issue
-  ([#4710](https://github.com/autonomous-ai/lampOS/issues/4710), continued
+  ([#4710](https://github.com/autonomous-ai/physical-ai/issues/4710), continued
   from #3997). None yet.
 
 ## It may

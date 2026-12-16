@@ -31,7 +31,7 @@ Never `lamp-voice`, and never another builder's branch.
 - Deploy folders: none
 - Log: `os/docs/work-log-eighth.md` on `lamp-eighth`
 - Tasks: the `builder:eighth` issues, in the order of the Queue issue
-  [#7814](https://github.com/autonomous-ai/lampOS/issues/7814). Open now: #8493.
+  [#7814](https://github.com/autonomous-ai/physical-ai/issues/7814). Open now: #8493.
 
 ## It may
 

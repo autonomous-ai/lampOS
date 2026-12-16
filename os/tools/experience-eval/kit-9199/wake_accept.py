@@ -304,7 +304,7 @@ def execute(args):
                   'models': models, 'bars': BARS, 'acceptance': gate(models['candidate']['metrics']),
                   'live_same_pose_far': {'status': 'NOT_EVALUATED', 'minimum': 9, 'denominator': 10},
                   'volume45_capture_replay': {'status': 'NOT_RETAINED',
-                       'evidence': 'https://github.com/autonomous-ai/lampOS/issues/8907#issuecomment-7303998846'}}
+                       'evidence': 'https://github.com/autonomous-ai/physical-ai/issues/8907#issuecomment-7303998846'}}
         write_json(output / 'report.json', report)
         table = render(report)
         (output / 'table.md').write_text(table)

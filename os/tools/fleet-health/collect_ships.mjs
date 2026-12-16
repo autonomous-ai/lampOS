@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
-const REPO='repos/autonomous-ai/lampOS';
+const REPO='repos/autonomous-ai/physical-ai';
 const WORKFLOW=384179159;
 const ZONE='Asia/Ho_Chi_Minh';
 const JOB='lampOS — promote a tested release to the stable feed';
@@ -66,7 +66,7 @@ export function parseReceipt(log,run,attempt,step) {
 
 function runRow(value) {
   requireThat(value.workflow_id===WORKFLOW&&value.event==='workflow_dispatch'&&value.head_branch==='lamp-voice');
-  requireThat(value.repository?.full_name==='autonomous-ai/lampOS'&&value.head_repository?.full_name==='autonomous-ai/lampOS');
+  requireThat(value.repository?.full_name==='autonomous-ai/physical-ai'&&value.head_repository?.full_name==='autonomous-ai/physical-ai');
   requireThat(value.status==='completed'&&CONCLUSIONS.has(value.conclusion),'unsettled');
   const created=stamp(value.created_at),updated=stamp(value.updated_at);
   requireThat(created<=updated);

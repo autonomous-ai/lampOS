@@ -155,9 +155,9 @@ the common references:
 
 | Topic | Reference |
 |-------|-----------|
-| Device contract | [`robots/contract/ROBOT-SPEC.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/ROBOT-SPEC.md) |
-| Capability vocabulary | [`robots/contract/capabilities.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/capabilities.md) |
-| Compatibility rules | [`robots/contract/COMPATIBILITY.md`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/contract/COMPATIBILITY.md) |
+| Device contract | [`robots/contract/ROBOT-SPEC.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/ROBOT-SPEC.md) |
+| Capability vocabulary | [`robots/contract/capabilities.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/capabilities.md) |
+| Compatibility rules | [`robots/contract/COMPATIBILITY.md`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/contract/COMPATIBILITY.md) |
 | Safety engine | [`docs/safety.md`](../../docs/safety.md) |
 | OS server / HAL API | [`docs/os-server.md`](../../docs/os-server.md) |
 | Setup flow | [`docs/setup-flow.md`](../../docs/setup-flow.md) |

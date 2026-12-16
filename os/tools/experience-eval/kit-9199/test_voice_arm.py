@@ -14,7 +14,7 @@ import voice_arm as arm
 
 
 def candidate(world=False):
-    return {'schema': 'voice-arm/1', 'repo': 'autonomous-ai/lampOS', 'pr': 9199,
+    return {'schema': 'voice-arm/1', 'repo': 'autonomous-ai/physical-ai', 'pr': 9199,
             'artifact_id': 123, 'commit': 'a'*40,
             'base': {'sequence': 17100, 'commit': 'b'*40},
             'sha256': {'lamp-voice': 'c'*64}, 'switches': dict(arm.SWITCH_SETS[bool(world)])}

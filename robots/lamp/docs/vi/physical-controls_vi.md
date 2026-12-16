@@ -20,7 +20,7 @@ Lamp hỗ trợ các nút cơ học, touchpad TTP223 và bộ điều khiển c�
 | TTP223 | không wire | Bốn pin header ứng viên trên gpiochip0 — pin 27 / PB5 / line 37 (T1), pin 29 / PD0 / line 96 (T2), pin 31 / PD1 / line 97 (T3), pin 33 / PD2 / line 98 (T4) — chỉ hai pin có pad, khác nhau theo từng máy. `robots/lamp/ttp223.json` liệt kê cả bốn với `"detect": true`; HAL tự tìm cặp đang nối khi khởi động. **Pull-up, active-LOW** (pad nghỉ ở mức HIGH; chạm là edge xuống). |
 
 Wiring nút cơ thuộc về từng device: `robots/lamp/gpio_button.json` và
-[`robots/intern-v2/gpio_button.json`](https://github.com/autonomous-ai/lampOS/blob/v1-final/robots/intern-v2/gpio_button.json) đều khai báo map `boards` với các key
+[`robots/intern-v2/gpio_button.json`](https://github.com/autonomous-ai/physical-ai/blob/v1-final/robots/intern-v2/gpio_button.json) đều khai báo map `boards` với các key
 `raspberry_pi_4`, `raspberry_pi_5`, `orangepi_sun60`. Entry hỗ trợ dạng phẳng
 cũ `chip`, `line`, `debounce_ns` hoặc list `buttons`. Entry OrangePi của Lamp:
 

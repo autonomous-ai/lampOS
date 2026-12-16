@@ -29,10 +29,10 @@ Never `lamp-voice`, and never another builder's branch.
   - What its Crates and Deploy lines below name.
 - Crates: none of its own; it built and carries `lamp-update`'s install command (#811), and new updater work goes to Migrate (Fifth as backup, #8583)
 - Deploy folders: none (`os/deploy/product/` holds every feature's switch lines, so it is no one builder's area)
-- Log: [os/docs/work-log-nine.md](https://github.com/autonomous-ai/lampOS/blob/lamp-nine/os/docs/work-log-nine.md) on `lamp-nine`
+- Log: [os/docs/work-log-nine.md](https://github.com/autonomous-ai/physical-ai/blob/lamp-nine/os/docs/work-log-nine.md) on `lamp-nine`
 - Tasks: the `builder:nine` issues, in the order of the Queue issue
-  ([#7814](https://github.com/autonomous-ai/lampOS/issues/7814)). First:
-  [#811](https://github.com/autonomous-ai/lampOS/issues/811), one install
+  ([#7814](https://github.com/autonomous-ai/physical-ai/issues/7814)). First:
+  [#811](https://github.com/autonomous-ai/physical-ai/issues/811), one install
   for a new lamp, for shipping on 27 November (taken onto `lamp-voice` by
   the first builder on 2026-10-15).
 

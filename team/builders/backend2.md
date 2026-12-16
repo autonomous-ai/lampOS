@@ -33,11 +33,11 @@ reach each other between turns.
   behaviour.
 - **Commands and events over the link:** what the app and the cloud send a
   lamp, and what a lamp reports back. That includes the lamp driving other
-  devices ([#7470](https://github.com/autonomous-ai/lampOS/issues/7470)):
+  devices ([#7470](https://github.com/autonomous-ai/physical-ai/issues/7470)):
   the commands, reads and events. `backend3` holds the permission check
   beside it.
 - **The link's side of the China work**
-  ([#6256](https://github.com/autonomous-ai/lampOS/issues/6256), Phase 0 closed
+  ([#6256](https://github.com/autonomous-ai/physical-ai/issues/6256), Phase 0 closed
   on 25 Nov): the fallback way in, and the link's reconnect numbers.
 - Outside this repository: the backend side of the `builder:backend2` issues,
   in the backend's own private repositories, under their own rules and gates.
