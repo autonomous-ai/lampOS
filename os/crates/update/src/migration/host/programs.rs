@@ -197,21 +197,6 @@ fn transfer(from: &File, name: &str, to: &File, target: &str) -> io::Result<()> 
     from.sync_all()
 }
 
-fn populate(work: &File, part: &Part<'_>, payload: &File) -> io::Result<()> {
-    let parent = destination(work, &part.name, true)?;
-    let hash = part.files[0].sha256.as_str();
-    let folder = destination(&parent, hash, true)?;
-    for file in &part.files {
-        let mut out = output(&folder, &file.name)?;
-        checked(payload, file, Some(&mut out))?;
-        out.set_permissions(Permissions::from_mode(0o755))?;
-        out.sync_all()?;
-    }
-    folder.sync_all()?;
-    at::symlinkat(hash, &parent, unit::CURRENT)?;
-    parent.sync_all()
-}
-
 fn inspect(parent: &File, part: &Part<'_>) -> io::Result<()> {
     let hash = part.files[0].sha256.as_str();
     if at::readlinkat(parent, unit::CURRENT, Vec::new())?.as_bytes() != hash.as_bytes() {
@@ -224,63 +209,260 @@ fn inspect(parent: &File, part: &Part<'_>) -> io::Result<()> {
     for file in &part.files {
         checked(&folder, file, None)?;
     }
-    // A helper omitted by the signed manifest must not be discoverable.
-    for entry in at::Dir::read_from(&folder)? {
+    Ok(())
+}
+
+const SEAL: &str = "identity";
+const PENDING: &str = "pending";
+const MAX_INDEX: u64 = 128 * 1024;
+const FOREIGN: &str = "unexpected entry in program staging";
+type Ids = BTreeMap<String, (u64, u64)>;
+
+fn only(dir: &File, allowed: impl Fn(&[u8]) -> bool) -> io::Result<()> {
+    for entry in at::Dir::read_from(dir)? {
         let entry = entry?;
         let name = entry.file_name().to_bytes();
-        if name != b"." && name != b".." && !part.files.iter().any(|f| name == f.name.as_bytes()) {
-            return Err(invalid("unexpected file beside signed program"));
+        if name != b"." && name != b".." && !allowed(name) {
+            return Err(invalid(FOREIGN));
         }
     }
     Ok(())
 }
 
-const SEAL: &str = "identity";
-
-// Bind each part name to the directory we created, independent of which
-// side of the rename it occupies. A matching link or hash alone is not
-// proof that a local directory belongs to this job.
-fn identity(build: &Manifest, parts: &[Part<'_>], dirs: &[File]) -> io::Result<String> {
-    let mut entries = BTreeMap::new();
-    for (part, dir) in parts.iter().zip(dirs) {
-        let m = dir.metadata()?;
-        entries.insert(&part.name, (m.dev(), m.ino()));
+fn leaf(dir: &File, name: &str, mode: u32, max: u64) -> io::Result<File> {
+    let stat = at::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        return Err(invalid(FOREIGN));
     }
-    Ok(manifest::sha256_hex(&serde_json::to_vec(&(
-        build, entries,
-    ))?))
+    let file = File::from(at::openat(
+        dir,
+        name,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
+    let m = file.metadata()?;
+    if !m.is_file()
+        || m.nlink() != 1
+        || m.uid() != rustix::process::geteuid().as_raw()
+        || (m.mode() & 0o7777 != 0o600 && m.mode() & 0o7777 != mode)
+        || m.len() > max
+    {
+        return Err(invalid(FOREIGN));
+    }
+    Ok(file)
 }
 
-fn prepare(
-    base: &File,
-    build: &Manifest,
+fn record(ids: &mut Ids, name: String, file: &File) -> io::Result<()> {
+    let m = file.metadata()?;
+    ids.insert(name, (m.dev(), m.ino()));
+    Ok(())
+}
+
+// All names come from the signed plan. Collect device and inode even for
+// empty files so a torn copy can be distinguished from a local replacement.
+fn inventory(
+    work: &File,
     parts: &[Part<'_>],
-    payload: &File,
-    slot: &str,
-) -> io::Result<()> {
+    live: Option<&File>,
+    sealed: bool,
+) -> io::Result<Ids> {
+    only(work, |name| {
+        name == SEAL.as_bytes()
+            || (!sealed && name == PENDING.as_bytes())
+            || parts.iter().any(|p| p.name.as_bytes() == name)
+    })?;
+    let mut ids = Ids::new();
+    record(&mut ids, ".".into(), work)?;
     for part in parts {
-        if present(base, &part.name)? {
-            return Err(invalid("product program already present"));
+        let parent = if present(work, &part.name)? {
+            work
+        } else if let Some(dir) = live {
+            dir
+        } else {
+            continue;
+        };
+        let dir = destination(parent, &part.name, false)?;
+        record(&mut ids, part.name.clone(), &dir)?;
+        let hash = part.files[0].sha256.as_str();
+        only(&dir, |n| {
+            n == unit::CURRENT.as_bytes() || n == hash.as_bytes()
+        })?;
+        if present(&dir, unit::CURRENT)? {
+            if at::readlinkat(&dir, unit::CURRENT, Vec::new())?.as_bytes() != hash.as_bytes() {
+                return Err(invalid(FOREIGN));
+            }
+            let st = at::statat(&dir, unit::CURRENT, AtFlags::SYMLINK_NOFOLLOW)?;
+            if st.st_nlink != 1 || st.st_uid != rustix::process::geteuid().as_raw() {
+                return Err(invalid(FOREIGN));
+            }
+            ids.insert(
+                format!("{}/current", part.name),
+                (dir.metadata()?.dev(), st.st_ino),
+            );
+        }
+        if !present(&dir, hash)? {
+            continue;
+        }
+        let folder = destination(&dir, hash, false)?;
+        record(&mut ids, format!("{}/{hash}", part.name), &folder)?;
+        only(&folder, |n| {
+            part.files.iter().any(|f| f.name.as_bytes() == n)
+        })?;
+        for file in &part.files {
+            if present(&folder, &file.name)? {
+                let f = leaf(
+                    &folder,
+                    &file.name,
+                    if sealed { 0o755 } else { 0o600 },
+                    if sealed { manifest::MOST_FILE_BYTES } else { 0 },
+                )?;
+                record(&mut ids, format!("{}/{hash}/{}", part.name, file.name), &f)?;
+            }
         }
     }
-    // A cut while copying can only strand an unpublished, private scratch
-    // directory. No partial tree is ever reused or recursively deleted.
-    let mut nonce = [0; 16];
-    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut nonce)
-        .map_err(|_| invalid("no staging nonce"))?;
-    let name = format!(".copy-{}", manifest::hex(&nonce));
-    at::mkdirat(base, name.as_str(), Mode::RWXU)?;
-    let work = destination(base, &name, false)?;
-    let mut dirs = Vec::new();
-    for part in parts {
-        populate(&work, part, payload)?;
-        dirs.push(destination(&work, &part.name, false)?);
+    Ok(ids)
+}
+
+fn check_seal(work: &File, claim: &str, actual: &Ids, partial: bool) -> io::Result<()> {
+    let seal = leaf(work, SEAL, 0o600, MAX_INDEX)?;
+    let (owner, saved): (String, Ids) = serde_json::from_reader(seal.take(MAX_INDEX + 1))?;
+    if owner != claim
+        || (!partial && saved.len() != actual.len())
+        || actual.iter().any(|(name, id)| saved.get(name) != Some(id))
+    {
+        return Err(invalid("product program inventory changed"));
     }
-    let mut seal = output(&work, SEAL)?;
-    seal.write_all(identity(build, parts, &dirs)?.as_bytes())?;
+    Ok(())
+}
+
+fn remove(dir: &File, name: &str, flags: AtFlags) -> io::Result<()> {
+    if present(dir, name)? {
+        at::unlinkat(dir, name, flags)?;
+    }
+    Ok(())
+}
+
+// Called only with no public candidates, under the updater lock. Check the
+// entire tree before any deletion. Keep the seal until all its children
+// are durably gone so another cut during removal can resume from a subset.
+fn cleanup(base: &File, parts: &[Part<'_>], pending: &str, claim: &str) -> io::Result<()> {
+    if !present(base, claim)? {
+        return if present(base, pending)? {
+            Err(invalid(FOREIGN))
+        } else {
+            Ok(())
+        };
+    }
+    leaf(base, claim, 0o600, 0)?;
+    if present(base, pending)? {
+        let work = destination(base, pending, false)?;
+        if work.metadata()?.mode() & 0o7777 != 0o700 {
+            return Err(invalid(FOREIGN));
+        }
+        let sealed = present(&work, SEAL)?;
+        let ids = inventory(&work, parts, None, sealed)?;
+        if sealed {
+            check_seal(&work, claim, &ids, true)?;
+        } else if present(&work, PENDING)? {
+            leaf(&work, PENDING, 0o600, MAX_INDEX)?;
+        }
+        for part in parts {
+            if !present(&work, &part.name)? {
+                continue;
+            }
+            let dir = destination(&work, &part.name, false)?;
+            let hash = part.files[0].sha256.as_str();
+            remove(&dir, unit::CURRENT, AtFlags::empty())?;
+            if present(&dir, hash)? {
+                let folder = destination(&dir, hash, false)?;
+                for file in &part.files {
+                    remove(&folder, &file.name, AtFlags::empty())?;
+                }
+                folder.sync_all()?;
+                remove(&dir, hash, AtFlags::REMOVEDIR)?;
+            }
+            dir.sync_all()?;
+            remove(&work, &part.name, AtFlags::REMOVEDIR)?;
+        }
+        work.sync_all()?;
+        remove(&work, if sealed { SEAL } else { PENDING }, AtFlags::empty())?;
+        work.sync_all()?;
+        remove(base, pending, AtFlags::REMOVEDIR)?;
+        base.sync_all()?;
+    }
+    remove(base, claim, AtFlags::empty())?;
+    base.sync_all()
+}
+
+// Reserve exactly one private slot for this signed build. Record all empty
+// inodes before writing a single byte of any payload, including on ENOSPC.
+fn reserve(base: &File, parts: &[Part<'_>], pending: &str, claim: &str) -> io::Result<File> {
+    output(base, claim)?.sync_all()?;
+    base.sync_all()?;
+    at::mkdirat(base, pending, Mode::RWXU)?;
+    base.sync_all()?;
+    let work = destination(base, pending, false)?;
+    for part in parts {
+        let parent = destination(&work, &part.name, true)?;
+        let hash = part.files[0].sha256.as_str();
+        let folder = destination(&parent, hash, true)?;
+        for file in &part.files {
+            output(&folder, &file.name)?;
+        }
+        folder.sync_all()?;
+        at::symlinkat(hash, &parent, unit::CURRENT)?;
+        parent.sync_all()?;
+    }
+    let ids = inventory(&work, parts, None, false)?;
+    let bytes = serde_json::to_vec(&(claim, ids))?;
+    if bytes.len() as u64 > MAX_INDEX {
+        return Err(invalid("program inventory too large"));
+    }
+    let mut seal = output(&work, PENDING)?;
+    seal.write_all(&bytes)?;
     seal.sync_all()?;
-    work.sync_all()?;
-    transfer(base, &name, base, slot)
+    transfer(&work, PENDING, &work, SEAL)?;
+    Ok(work)
+}
+
+fn fill(
+    base: &File,
+    parts: &[Part<'_>],
+    pending: &str,
+    claim: &str,
+    copy: impl FnOnce(&File) -> io::Result<()>,
+) -> io::Result<()> {
+    if let Err(error) = reserve(base, parts, pending, claim).and_then(|work| copy(&work)) {
+        cleanup(base, parts, pending, claim)?;
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn intent(build: &Manifest) -> io::Result<String> {
+    Ok(format!(
+        ".intent-{}",
+        manifest::sha256_hex(&serde_json::to_vec(build)?)
+    ))
+}
+
+fn populate(work: &File, parts: &[Part<'_>], payload: &File) -> io::Result<()> {
+    for part in parts {
+        let dir = destination(work, &part.name, false)?;
+        let folder = destination(&dir, &part.files[0].sha256, false)?;
+        for file in &part.files {
+            let mut out = File::from(at::openat(
+                &folder,
+                file.name.as_str(),
+                OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            )?);
+            checked(payload, file, Some(&mut out))?;
+            out.set_permissions(Permissions::from_mode(0o755))?;
+            out.sync_all()?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -302,25 +484,43 @@ fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> 
     }
     let base = destination(&opt, "pai", create)?;
     let slot = format!(".programs-{}", build.sequence);
+    let claim = intent(build)?;
+    let pending = format!(".copy-{}", build.sequence);
     if !present(&base, &slot)? {
-        match step {
-            Step::Stage(files) => prepare(&base, build, parts, &anchor(files)?, &slot)?,
-            Step::Verify => return Err(invalid("missing program inventory")),
-            Step::Restore => {
-                for part in parts {
-                    if present(&base, &part.name)? {
-                        return Err(invalid("program without an inventory"));
-                    }
-                }
-                return Ok(());
+        if matches!(step, Step::Verify) {
+            return Err(invalid("missing program inventory"));
+        }
+        for part in parts {
+            if present(&base, &part.name)? {
+                return Err(invalid("program without an inventory"));
             }
         }
+        cleanup(&base, parts, &pending, &claim)?;
+        let Step::Stage(files) = step else {
+            return Ok(());
+        };
+        let payload = anchor(files)?;
+        fill(&base, parts, &pending, &claim, |work| {
+            populate(work, parts, &payload)
+        })?;
+        if let Err(error) = transfer(&base, &pending, &base, &slot) {
+            // A rename can have succeeded even if its following sync failed.
+            if !present(&base, &slot)? {
+                cleanup(&base, parts, &pending, &claim)?;
+            }
+            return Err(error);
+        }
     }
+    if present(&base, &pending)? {
+        return Err(invalid(FOREIGN));
+    }
+    leaf(&base, &claim, 0o600, 0)?;
     let work = destination(&base, &slot, false)?;
     if work.metadata()?.mode() & 0o7777 != 0o700 {
         return Err(invalid("unsafe program inventory"));
     }
-    let mut dirs = Vec::new();
+    let ids = inventory(&work, parts, Some(&base), true)?;
+    check_seal(&work, &claim, &ids, false)?;
     let mut moves = Vec::new();
     for part in parts {
         let staged = present(&work, &part.name)?;
@@ -332,30 +532,12 @@ fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> 
         if !matches!(step, Step::Restore) {
             inspect(&dir, part)?;
         }
-        dirs.push(dir);
         if matches!(
             (step, staged),
             (Step::Stage(_), true) | (Step::Restore, false)
         ) {
             moves.push(part.name.as_str());
         }
-    }
-    let seal = File::from(at::openat(
-        &work,
-        SEAL,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?);
-    let meta = seal.metadata()?;
-    let mut bytes = Vec::new();
-    if !meta.is_file()
-        || meta.nlink() != 1
-        || meta.uid() != rustix::process::geteuid().as_raw()
-        || meta.mode() & 0o7777 != 0o600
-        || seal.take(65).read_to_end(&mut bytes)? != 64
-        || bytes != identity(build, parts, &dirs)?.as_bytes()
-    {
-        return Err(invalid("product program inventory changed"));
     }
     let (from, to) = match step {
         Step::Verify => return Ok(()),
@@ -364,6 +546,10 @@ fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> 
     };
     for name in moves {
         transfer(from, name, to, name)?;
+    }
+    if matches!(step, Step::Restore) {
+        transfer(&base, &slot, &base, &pending)?;
+        cleanup(&base, parts, &pending, &claim)?;
     }
     Ok(())
 }
@@ -378,8 +564,8 @@ pub fn verify(root: &Path, build: &Manifest) -> Result<(), String> {
     replay(root, build, &plan(build)?, Step::Verify).map_err(|e| format!("verify programs: {e}"))
 }
 
-/// Withdraw under the lock after stopping the new writers. Keep the
-/// candidate in private staging for inspection or a verified retry.
+/// Withdraw under the lock after stopping the new writers. A subsequent
+/// attempt must copy every byte again from the authenticated release.
 pub fn restore(root: &Path, build: &Manifest) -> Result<(), String> {
     replay(root, build, &plan(build)?, Step::Restore).map_err(|e| format!("withdraw programs: {e}"))
 }
@@ -529,7 +715,7 @@ mod tests {
         restore(&root, &build).unwrap();
         for part in plan(&build).unwrap() {
             assert!(!base.join(&part.name).exists());
-            assert!(work.join(part.name).is_dir());
+            assert!(!work.exists());
         }
         assert_eq!(
             fs::read_link(old.join("current")).unwrap(),
@@ -572,9 +758,106 @@ mod tests {
         fs::write(voice.join("current/pai-turn-end"), b"bad").unwrap();
         assert!(verify(&root, &build).is_err());
         restore(&root, &build).unwrap();
-        assert!(stage(&root, &build, &files).is_err());
         assert!(!voice.exists());
         assert!(!root.join("opt/pai/body").exists());
+        stage(&root, &build, &files).unwrap();
+        verify(&root, &build).unwrap();
+        assert_eq!(
+            fs::read(voice.join("current/pai-turn-end")).unwrap(),
+            b"pai-turn-end"
+        );
+    }
+
+    #[test]
+    fn a_full_disk_during_copy_cleans_the_partial_file_before_retry() {
+        let (_tmp, root, files, build) = fixture();
+        let base = root.join("opt/pai");
+        fs::create_dir_all(&base).unwrap();
+        let claim = intent(&build).unwrap();
+        let parts = plan(&build).unwrap();
+        let error = fill(&anchor(&base).unwrap(), &parts, ".copy-17", &claim, |_| {
+            fs::write(base.join(".copy-17/voice/current/pai-turn-end"), b"partial")?;
+            Err(io::ErrorKind::StorageFull.into())
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+        assert_eq!(fs::read_dir(&base).unwrap().count(), 0);
+        stage(&root, &build, &files).unwrap();
+        verify(&root, &build).unwrap();
+    }
+
+    #[test]
+    fn cuts_before_the_seal_during_copy_and_during_cleanup_recover() {
+        let (_tmp, root, files, build) = fixture();
+        let base = root.join("opt/pai");
+        fs::create_dir_all(&base).unwrap();
+        let anchor = anchor(&base).unwrap();
+        let claim = intent(&build).unwrap();
+        let parts = plan(&build).unwrap();
+        let pending = base.join(".copy-17");
+        for cut in ["intent", "index", "copy", "cleanup"] {
+            if cut == "intent" {
+                output(&anchor, &claim).unwrap();
+            } else {
+                reserve(&anchor, &parts, ".copy-17", &claim).unwrap();
+                match cut {
+                    "index" => {
+                        fs::rename(pending.join(SEAL), pending.join(PENDING)).unwrap();
+                        fs::write(pending.join(PENDING), b"partial index").unwrap();
+                    }
+                    "copy" => {
+                        fs::write(pending.join("voice/current/pai-turn-end"), b"partial").unwrap()
+                    }
+                    "cleanup" => {
+                        fs::remove_file(pending.join("voice/current/pai-turn-end")).unwrap()
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            restore(&root, &build).unwrap();
+            restore(&root, &build).unwrap();
+            assert_eq!(fs::read_dir(&base).unwrap().count(), 0, "{cut}");
+        }
+        stage(&root, &build, &files).unwrap();
+        verify(&root, &build).unwrap();
+    }
+
+    #[test]
+    fn cleanup_refuses_unowned_scratch_redirects_and_substitutions() {
+        let (_tmp, root, files, build) = fixture();
+        let base = root.join("opt/pai");
+        let pending = base.join(".copy-17");
+        fs::create_dir_all(&pending).unwrap();
+        assert!(restore(&root, &build).is_err());
+        assert!(stage(&root, &build, &files).is_err());
+        fs::remove_dir(&pending).unwrap();
+        let parts = plan(&build).unwrap();
+        reserve(
+            &anchor(&base).unwrap(),
+            &parts,
+            ".copy-17",
+            &intent(&build).unwrap(),
+        )
+        .unwrap();
+        let other = pending.join("unrelated");
+        fs::write(&other, b"keep").unwrap();
+        assert!(restore(&root, &build).is_err());
+        assert_eq!(fs::read(&other).unwrap(), b"keep");
+        fs::remove_file(other).unwrap();
+        let path = pending.join("voice/current/pai-turn-end");
+        fs::rename(&path, root.join("saved")).unwrap();
+        symlink(files.join("pai-turn-end"), &path).unwrap();
+        assert!(restore(&root, &build).is_err());
+        assert_eq!(
+            fs::read(files.join("pai-turn-end")).unwrap(),
+            b"pai-turn-end"
+        );
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, b"keep").unwrap();
+        fs::set_permissions(&path, Permissions::from_mode(0o755)).unwrap();
+        assert!(restore(&root, &build).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"keep");
+        assert!(pending.join("body/current").is_symlink());
     }
 
     #[test]
@@ -589,11 +872,12 @@ mod tests {
         assert!(verify(&root, &build).is_err());
         fs::remove_file(unsigned).unwrap();
         let target = fs::read_link(&current).unwrap();
-        fs::remove_file(&current).unwrap();
+        fs::rename(&current, root.join("kept-link")).unwrap();
         symlink(current.parent().unwrap().join(&target), &current).unwrap();
         assert!(verify(&root, &build).is_err());
         fs::remove_file(&current).unwrap();
-        symlink(&target, &current).unwrap();
+        fs::rename(root.join("kept-link"), &current).unwrap();
+        verify(&root, &build).unwrap();
         let worker = current.join("pai-turn-end");
         fs::set_permissions(&worker, Permissions::from_mode(0o644)).unwrap();
         assert!(verify(&root, &build).is_err());

@@ -58,3 +58,12 @@ Khi khôi phục, tác vụ giữ cùng khóa và dùng bản ghi ban đầu đ�
 trình mới, phục hồi cấu hình và tập lệnh cũ, rồi kiểm tra danh sách đơn vị và
 liên kết kích hoạt ban đầu. Nếu tệp đã thay đổi, quá trình tự động dừng để
 kiểm tra. Không sửa biên nhận hoặc tự gỡ chặn.
+
+Trước khi sao chép chương trình, tác vụ dành một thư mục riêng cho bản dựng
+đã ký và ghi lại mã thiết bị cùng inode của từng tệp rỗng. Khi khôi phục,
+tác vụ kiểm tra các mục còn lại trước khi xóa và có thể tiếp tục nếu lại
+mất điện. Lần thử sau sao chép lại chương trình và đối chiếu với bản kê.
+Với cấu hình và trình khởi chạy, tác vụ chỉ xóa tệp tạm ở đường dẫn đã
+dành sẵn nếu chủ sở hữu, quyền và các byte đầu đều khớp. Thư mục cấu hình
+chỉ bị xóa khi rỗng và chưa tồn tại trước lúc chuyển. Nếu có mục lạ hoặc
+tệp chương trình bị thay thế, cần kiểm tra trước khi tiếp tục.

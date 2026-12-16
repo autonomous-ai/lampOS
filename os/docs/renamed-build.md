@@ -55,3 +55,12 @@ Recovery uses the saved baseline under the same lock. It withdraws the staged
 programs, restores the old settings and wrappers, then checks the original
 unit inventory and activation links. A changed file stops automatic recovery
 for inspection. Do not edit a receipt or clear a barrier by hand.
+
+Before copying programs, the job reserves a private directory for the signed
+build and records the device and inode of each empty file. Rollback checks
+the remaining entries before removing them. It can resume after another cut.
+A retry copies the programs again and checks them against the manifest.
+For settings and launchers the job removes a temporary file only at a
+reserved path with the expected owner, permissions and byte prefix. It
+removes a settings directory only if it was absent before the switch and
+is empty. Unknown entries or replaced program files require inspection.
