@@ -112,3 +112,80 @@ def camera(bridge: FakeBridge) -> None:
             bridge.emit("camera/jpeg", {"timestamp": stamp, "frame_id": "camera", "data": CARD, "format": "jpeg"})
 
     threading.Thread(target=send, name="simulated camera", daemon=True).start()
+
+
+AIR = {"pm1_0": 3.6, "pm2_5": 5.2, "pm4_0": 5.8, "pm10": 6.4, "humidity": 46.0,
+       "temperature": 24.5, "co2_ppm": 612, "feel": "fresh"}
+STUFFY = dict(AIR, humidity=54.0, temperature=26.0, co2_ppm=1520, feel="stuffy")
+CHANGES = {"people": ("0", "1"), "touch": ("pet",), "hear": ("clap",), "air": ("fresh", "stuffy")}
+
+
+def room(bridge: FakeBridge) -> None:
+    """Install after seed_catalog. Only pai sim offers these changes, never a robot bridge."""
+    bridge.emit("air/state", AIR, keep=True)
+    bridge.emit("ears/level", QUIET, keep=True)
+    contact = 0
+
+    def readings() -> None:
+        # As on the lamp, repeat presence every second and air every five seconds.
+        ticks = 0
+        while not bridge._closed.wait(1):
+            ticks += 1
+            with bridge.lock:
+                presence = bridge.kept.get("room/presence")
+                if presence is not None:
+                    if presence is empty:
+                        empty["nobody_s"] = 21 + int(time.monotonic() - left)
+                    bridge.emit("room/presence", presence)
+                if ticks % 5 == 0:
+                    bridge.emit("air/state", bridge.kept["air/state"])
+
+    empty = {}
+    left = 0.0
+
+    def change(request: dict) -> dict:
+        nonlocal contact, left, empty
+        kind, value = request.get("sense"), request.get("value")
+        if value not in CHANGES.get(kind, ()):
+            raise ValueError("unknown simulator sense or value")
+        with bridge.lock:
+            if kind == "people":
+                # Skip the lamp's 20-second grace period so a lesson can show a departure now.
+                left = time.monotonic()
+                empty = {"someone": False, "nobody_s": 21}
+                here = {"someone": True, "nobody_s": 0, "by": "face"}
+                bridge.emit("room/presence", here if value == "1" else empty, keep=True)
+            elif kind == "air":
+                bridge.emit("air/state", STUFFY if value == "stuffy" else AIR, keep=True)
+            elif kind == "hear":
+                previous = bridge.kept["ears/level"]
+                bridge.emit("ears/level", dict(QUIET, level_db=-18.0))
+                bridge.emit("ears/sudden", {"peak_db": -18.0, "floor_db": -60.0, "loud_ms": 80,
+                                            "short": True, "ago_ms": 300})
+                bridge.emit("ears/level", previous)
+            else:
+                contact += 1
+                _pet(bridge, contact)
+        return {"sense": kind, "value": value}
+
+    bridge.add_service("sim/sense", change)
+    if not bridge.fast:
+        threading.Thread(target=readings, name="simulated room", daemon=True).start()
+
+
+def _pet(bridge: FakeBridge, contact: int) -> None:
+    """A head contact and the end of the same pet, with three changes of pad."""
+    now = time.monotonic_ns() // 1000
+    began = now - 400_000
+    common = {"session_id": "sim", "reader_session_id": "sim", "enabled": True,
+              "contact_id": contact, "began_us": began}
+
+    def stamp(at: int, sequence: int) -> dict:
+        return {"clock_id": "sim", "sequence": sequence, "at_us": at}
+
+    touched = began + 30_000
+    bridge.emit("controls/touch", dict(common, stamp=stamp(touched, 2 * contact - 1), observed_us=touched,
+                name="head", source="head", gesture="touch", when_speaking="stop", when_quiet="notice",
+                active_mask=1, active_names=["head"], distance=0.0, speed=0.0))
+    bridge.emit("controls/pet", dict(common, stamp=stamp(now, 2 * contact), observed_us=now,
+                petted_us=now - 40_000, swaps=3, swaps_per_second=7.5, resting=True, ended=True))

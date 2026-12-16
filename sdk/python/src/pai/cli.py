@@ -241,8 +241,9 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, saved selection, then a single local simulator)")
     forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
     sim = command("sim", _sim, "no robot yet: the simulated robot on this computer, until Ctrl-C; export ROBOT as it says")
-    sim.add_argument("what", nargs="?", choices=["status", "stop"],
-                     help="status: yours that run, and where; stop: end the one --background started, else the one in a terminal (--port says which)")
+    sim.add_argument("what", nargs="?", choices=["status", "stop", "people", "touch", "hear", "air"],
+                     help="status or stop a simulator, or change its room: people 0|1, touch pet, hear clap, air fresh|stuffy")
+    sim.add_argument("value", nargs="?", help="value for the simulated sense")
     sim.add_argument("--port", type=int, default=None,
                      help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
     sim.add_argument("--background", action="store_true",
@@ -1039,6 +1040,10 @@ def _sim(args: argparse.Namespace) -> int:
     a robot's time unless --fast. Mirror shows its words and can read them aloud. It prints the line that
     points pai and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
     it before any robot; the owner, 3 Dec: "pai fake sounds weird")."""
+    if args.what not in (None, "status", "stop"):
+        return _change_room(args)
+    if args.value is not None:
+        raise _Usage("only people, touch, hear and air take a value")
     if args.what or args.background:
         return _sim_background(args)
     from . import sim_background, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
@@ -1066,13 +1071,11 @@ def _sim(args: argparse.Namespace) -> int:
     testing.SimApps(bridge)  # pai deploy runs a program here, as on a robot
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
     sim_services.SimServices(bridge)  # last: every other service in the reference
+    sim_senses.room(bridge)
     if not args.fast:
-        testing.presence_said(bridge)  # fresh every second, as a robot's is
         sim_senses.camera(bridge)
         sim_senses.ears_and_light(bridge)
-    # A robot's ears, there from the start: a program listening for claps hears the first one
-    # published (pai pub ears/sudden); on a topic the publish made, it was gone before the listener.
-    bridge.add_topic("ears/sudden", "pai_msgs/SuddenSound", kind="event")
+    # seed_catalog already declares ears/sudden. A second channel would send two claps.
     bridge.add_topic("room/stood_up", "pai_msgs/StoodUp", kind="event")  # See you's first leave, too
     # What pai mirror opens: Mirror, the kit's own unless --mirror, so it shows the robot in 3D (the
     # product owner, 3 Dec: "how do i see the 3d sim lamp?"); else a page saying why not.
@@ -1104,6 +1107,38 @@ def _sim(args: argparse.Namespace) -> int:
         return OK
     finally:
         bridge.close()
+
+
+def _change_room(args: argparse.Namespace) -> int:
+    from . import sim_background, sim_senses
+
+    values = sim_senses.CHANGES[args.what]
+    if args.value not in values:
+        raise _Usage(f"try pai sim {args.what} {' or '.join(values)}")
+    if args.background or args.fast or args.drop or args.mirror or args.target:
+        raise _Usage("use --port to select a running simulator")
+    # Never use the configured robot for a simulator command.
+    try:
+        addresses = {row["robot"] for row in sim_background.running(args.port)}
+    except (sim_background.SimFailed, OSError) as error:
+        return _fail(FAILED, str(error), args.json)
+    if not addresses:
+        return _fail(FAILED, "no matching pai sim running; start one with pai sim --background", args.json)
+    if len(addresses) != 1:
+        raise _Usage("several simulators are running; choose one with --port from pai sim status")
+    address = addresses.pop()
+    match = re.fullmatch(r"127\.0\.0\.1:([0-9]{1,5})", address)
+    if not match or not 0 < int(match[1]) <= 65535:
+        raise _Usage("invalid local simulator address")
+    with client.connect(address) as here:
+        if here.server_info.get("name") != client.SIMULATED_BRIDGE or "sim/sense" not in here.services():
+            raise _Usage("this bridge does not support simulator senses; restart pai sim with the updated kit")
+        result = here.call("sim/sense", {"sense": args.what, "value": args.value})
+    if args.json:
+        _print_json(result)
+    else:
+        print(f"{args.what} {args.value}")
+    return OK
 
 
 def _sim_background(args: argparse.Namespace) -> int:
