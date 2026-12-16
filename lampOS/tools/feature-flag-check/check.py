@@ -5,8 +5,13 @@ import subprocess
 import sys
 from pathlib import PurePosixPath
 
-REGISTER = "lampOS/docs/switches.md"
-ROOTS = ("lampOS/crates", "lampOS/deploy/product", "lampOS/deploy/units")
+def workspace(ref):
+    # Base and head may straddle the workspace move.
+    dirs = subprocess.check_output(["git", "ls-tree", "-d", "--name-only", ref], text=True)
+    return "os" if "os" in dirs.splitlines() else "lampOS"
+
+
+
 KEY = r"LAMP_[A-Z0-9_]+"
 # Injected getters often take a constant declared in another module. Count
 # literal keys at their definition, independent of what the getter is called.
@@ -19,8 +24,10 @@ VALUE = re.compile(r"_(?:PORT|PATH|DIR|FILE|URL|SOCKET|SIZE|BYTES|MS|THREADS|MIN
 
 def sources(ref):
     """Read matching tracked blobs in one batch, including in shallow CI clones."""
+    root = workspace(ref)
+    roots = [f"{root}/{part}" for part in ("crates", "deploy/product", "deploy/units")]
     result = subprocess.run(
-        ["git", "grep", "-lIzE", KEY, ref, "--", *ROOTS], stdout=subprocess.PIPE,
+        ["git", "grep", "-lIzE", KEY, ref, "--", *roots], stdout=subprocess.PIPE,
     )
     if result.returncode not in (0, 1):  # 1 means an empty set
         result.check_returncode()
@@ -91,7 +98,7 @@ def inventory(ref):
 
 
 def settings(ref):
-    page = subprocess.check_output(["git", "show", f"{ref}:{REGISTER}"], text=True)
+    page = subprocess.check_output(["git", "show", f"{ref}:{workspace(ref)}/docs/switches.md"], text=True)
     for row in page.splitlines():
         cells = [s.strip().strip("`") for s in row.strip().strip("|").split("|")]
         if len(cells) == 9 and cells[-1] == "setting":
