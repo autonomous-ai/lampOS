@@ -4696,9 +4696,25 @@ The gate operator starts the independent job as root outside
 The job takes the lock again and checks the signed grant before staging,
 before stopping writers and before committing. It verifies signed program
 bytes in private staging. It records the original settings and service
-inventory, stops both sets of writers, copies the stores under the barrier,
+inventory, stops both sets of writers, moves the stores under the barrier,
 checks each person's data, installs the settings and switches the service
 graph. The updater must restart with the expected mount permissions.
+
+The first switch requires all 22 model and notice files in the signed
+catalog (244,495,855 bytes). Before stopping services, the job reserves
+space for a local copy and checks each file under `/opt/lampOS` against
+its signed size and SHA-256 as it copies. The only source link it accepts
+is Voice's `current`, pointing to a reviewed version on 21233 or 21434.
+It opens that directory directly. Three files go beside the candidate
+Voice executable in its digest directory. The other 19 keep their paths
+under the corresponding part in `/opt/pai`. The files use mode 0644.
+
+Each part and its models share one publication and one inode inventory.
+The job checks the staged files before publication and verifies the
+installed files again before activation. It records model digests with
+installed settings. Missing or changed sources stop staging. Undo checks
+identities before withdrawing the candidate and leaves the old models and
+Voice link in place. This step does not fetch models from the network.
 
 The job checks the size and digest of the signed product skill bundle.
 While writers remain stopped, it compares each file in the moved store

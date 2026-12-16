@@ -16,6 +16,11 @@ pub(super) fn fetch(
     reserve: u64,
 ) -> Result<TempDir, String> {
     let files = build.files.iter().filter(|f| f.name != own::BINARY);
+    let reserve = build
+        .models
+        .iter()
+        .try_fold(reserve, |n, m| n.checked_add(m.bytes))
+        .ok_or("model length overflow")?;
     let needed = files
         .clone()
         .try_fold(reserve, |n, f| n.checked_add(f.size)?.checked_add(f.size))

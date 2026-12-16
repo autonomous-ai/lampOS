@@ -176,6 +176,11 @@ impl Job {
             commit: build.commit.clone(),
         });
         self.baseline.install(root, build, &mut next)?;
+        // These are ordinary installed files, not model-store links.
+        for model in &build.models {
+            next.settings
+                .insert(model.path.clone(), model.sha256.clone());
+        }
         host::programs::verify(root, build)?;
         approved(config, channel, records, self.release.as_bytes())?;
         let (steps, backs) = super::skills::plan(root, &bundle, &mut next)?;

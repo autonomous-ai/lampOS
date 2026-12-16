@@ -306,10 +306,26 @@ Người vận hành máy kiểm thử chạy tác vụ độc lập với quy�
 `migration-check` bằng `migrate`. Tác vụ lấy lại khóa và kiểm tra giấy phép
 có chữ ký trước khi chuẩn bị, trước khi dừng các tiến trình ghi và trước
 khi xác nhận. Tác vụ kiểm tra mã chương trình trong vùng riêng, lưu cấu
-hình và danh sách dịch vụ ban đầu, dừng cả hai nhóm tiến trình ghi, sao
-chép các kho khi đang chặn ghi, kiểm tra dữ liệu từng người rồi cài cấu
+hình và danh sách dịch vụ ban đầu, dừng cả hai nhóm tiến trình ghi, di
+chuyển các kho khi đang chặn ghi, kiểm tra dữ liệu từng người rồi cài cấu
 hình và chuyển nhóm dịch vụ. Trình cập nhật phải khởi động lại với đúng
 quyền gắn kết.
+
+Lần chuyển đầu tiên cần đủ 22 tệp mô hình và thông báo trong danh mục
+đã ký (244.495.855 byte). Trước khi dừng dịch vụ, tác vụ kiểm tra chỗ trống
+cho bản sao cục bộ và đối chiếu kích thước cùng SHA-256 đã ký trong khi
+sao chép từng tệp từ `/opt/lampOS`. Liên kết nguồn duy nhất được chấp nhận
+là `current` của Voice trỏ đến phiên bản đã duyệt trên 21233 hoặc 21434.
+Tác vụ mở trực tiếp thư mục đó. Ba tệp nằm cạnh chương trình Voice mới
+trong thư mục mang tên mã băm. 19 tệp còn lại giữ đường dẫn tương ứng
+dưới `/opt/pai`. Quyền của các tệp là 0644.
+
+Mỗi phần được đưa vào sử dụng cùng các mô hình của nó và dùng chung một
+danh mục inode. Tác vụ kiểm tra các tệp trước khi đặt vào vị trí chính thức
+và kiểm tra lại trước khi khởi động. Mã băm mô hình được ghi cùng các thiết
+lập đã cài. Nếu thiếu tệp hoặc nguồn đã đổi, tác vụ dừng chuẩn bị. Khi
+hoàn tác, tác vụ kiểm tra định danh trước khi thu hồi bản mới, giữ nguyên
+mô hình cũ và liên kết Voice. Bước này không tải mô hình qua mạng.
 
 Tác vụ kiểm tra kích thước và mã băm của gói kỹ năng sản phẩm đã ký.
 Khi vẫn chặn ghi, tác vụ đối chiếu từng tệp trong kho đã di chuyển

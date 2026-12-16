@@ -17,9 +17,12 @@ use std::{
     path::{Component, Path},
 };
 
+mod assets;
+
 struct Part<'a> {
     name: String,
-    files: Vec<&'a manifest::File>,
+    hash: String,
+    tree: assets::Tree<'a>,
 }
 
 fn plan(build: &Manifest) -> Result<Vec<Part<'_>>, String> {
@@ -75,8 +78,28 @@ fn plan(build: &Manifest) -> Result<Vec<Part<'_>>, String> {
         }
         result.push(Part {
             name: name.to_owned(),
-            files,
+            hash: files[0].sha256.clone(),
+            tree: assets::Tree::new(files),
         });
+    }
+    for model in &build.models {
+        if !manifest::is_model_path(&model.path)
+            || model.sha256.len() != 64
+            || !manifest::is_lower_hex(&model.sha256)
+            || !(1..=manifest::MOST_FILE_BYTES).contains(&model.bytes)
+        {
+            return Err("invalid signed model".into());
+        }
+        let (owner, path) = model
+            .path
+            .strip_prefix(manifest::MODELS_ROOT)
+            .and_then(|p| p.split_once('/'))
+            .ok_or("invalid model path")?;
+        let part = result
+            .iter_mut()
+            .find(|p| p.name == owner)
+            .ok_or("model without a signed program")?;
+        part.tree.add(model, path, &part.hash)?;
     }
     Ok(result)
 }
@@ -145,7 +168,12 @@ fn destination_at(
 
 // Copy and hash the same bounded stream. Re-open independently for the
 // installed proof, including mode and hard-link checks on the destination.
-fn checked(dir: &File, file: &manifest::File, mut out: Option<&mut File>) -> io::Result<()> {
+fn checked(
+    dir: &File,
+    file: &manifest::File,
+    mut out: Option<&mut File>,
+    required_mode: Option<u32>,
+) -> io::Result<()> {
     let name = file.name.as_str();
     let stat = at::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW)?;
     if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
@@ -160,10 +188,11 @@ fn checked(dir: &File, file: &manifest::File, mut out: Option<&mut File>) -> io:
     let meta = input.metadata()?;
     if !meta.is_file()
         || meta.len() != file.size
-        || (out.is_none()
-            && (meta.nlink() != 1
+        || required_mode.is_some_and(|mode| {
+            meta.nlink() != 1
                 || meta.uid() != rustix::process::geteuid().as_raw()
-                || meta.mode() & 0o7777 != 0o755))
+                || meta.mode() & 0o7777 != mode
+        })
     {
         return Err(invalid("unexpected program metadata"));
     }
@@ -212,18 +241,11 @@ fn transfer(from: &File, name: &str, to: &File, target: &str) -> io::Result<()> 
 }
 
 fn inspect(parent: &File, part: &Part<'_>) -> io::Result<()> {
-    let hash = part.files[0].sha256.as_str();
+    let hash = part.hash.as_str();
     if at::readlinkat(parent, unit::CURRENT, Vec::new())?.as_bytes() != hash.as_bytes() {
         return Err(invalid("current does not name the signed program"));
     }
-    let folder = destination(parent, hash, false)?;
-    if parent.metadata()?.mode() & 0o7777 != 0o755 || folder.metadata()?.mode() & 0o7777 != 0o755 {
-        return Err(invalid("unexpected installed directory permissions"));
-    }
-    for file in &part.files {
-        checked(&folder, file, None)?;
-    }
-    Ok(())
+    part.tree.inspect(parent)
 }
 
 const SEAL: &str = "identity";
@@ -296,11 +318,9 @@ fn inventory(
             continue;
         };
         let dir = destination(parent, &part.name, false)?;
-        record(&mut ids, part.name.clone(), &dir)?;
-        let hash = part.files[0].sha256.as_str();
-        only(&dir, |n| {
-            n == unit::CURRENT.as_bytes() || n == hash.as_bytes()
-        })?;
+        part.tree
+            .inventory(&dir, &part.name, &mut ids, sealed, true)?;
+        let hash = part.hash.as_str();
         if present(&dir, unit::CURRENT)? {
             if at::readlinkat(&dir, unit::CURRENT, Vec::new())?.as_bytes() != hash.as_bytes() {
                 return Err(invalid(FOREIGN));
@@ -313,25 +333,6 @@ fn inventory(
                 format!("{}/current", part.name),
                 (dir.metadata()?.dev(), st.st_ino),
             );
-        }
-        if !present(&dir, hash)? {
-            continue;
-        }
-        let folder = destination(&dir, hash, false)?;
-        record(&mut ids, format!("{}/{hash}", part.name), &folder)?;
-        only(&folder, |n| {
-            part.files.iter().any(|f| f.name.as_bytes() == n)
-        })?;
-        for file in &part.files {
-            if present(&folder, &file.name)? {
-                let f = leaf(
-                    &folder,
-                    &file.name,
-                    if sealed { 0o755 } else { 0o600 },
-                    if sealed { manifest::MOST_FILE_BYTES } else { 0 },
-                )?;
-                record(&mut ids, format!("{}/{hash}/{}", part.name, file.name), &f)?;
-            }
         }
     }
     Ok(ids)
@@ -385,17 +386,8 @@ fn cleanup(base: &File, parts: &[Part<'_>], pending: &str, claim: &str) -> io::R
                 continue;
             }
             let dir = destination(&work, &part.name, false)?;
-            let hash = part.files[0].sha256.as_str();
             remove(&dir, unit::CURRENT, AtFlags::empty())?;
-            if present(&dir, hash)? {
-                let folder = destination(&dir, hash, false)?;
-                for file in &part.files {
-                    remove(&folder, &file.name, AtFlags::empty())?;
-                }
-                folder.sync_all()?;
-                remove(&dir, hash, AtFlags::REMOVEDIR)?;
-            }
-            dir.sync_all()?;
+            part.tree.cleanup(&dir)?;
             remove(&work, &part.name, AtFlags::REMOVEDIR)?;
         }
         work.sync_all()?;
@@ -418,12 +410,8 @@ fn reserve(base: &File, parts: &[Part<'_>], pending: &str, claim: &str) -> io::R
     let work = destination(base, pending, false)?;
     for part in parts {
         let parent = destination(&work, &part.name, true)?;
-        let hash = part.files[0].sha256.as_str();
-        let folder = destination(&parent, hash, true)?;
-        for file in &part.files {
-            output(&folder, &file.name)?;
-        }
-        folder.sync_all()?;
+        let hash = part.hash.as_str();
+        part.tree.reserve(&parent)?;
         at::symlinkat(hash, &parent, unit::CURRENT)?;
         parent.sync_all()?;
     }
@@ -458,25 +446,6 @@ fn intent(build: &Manifest) -> io::Result<String> {
         ".intent-{}",
         manifest::sha256_hex(&serde_json::to_vec(build)?)
     ))
-}
-
-fn populate(work: &File, parts: &[Part<'_>], payload: &File) -> io::Result<()> {
-    for part in parts {
-        let dir = destination(work, &part.name, false)?;
-        let folder = destination(&dir, &part.files[0].sha256, false)?;
-        for file in &part.files {
-            let mut out = File::from(at::openat(
-                &folder,
-                file.name.as_str(),
-                OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-                Mode::empty(),
-            )?);
-            checked(payload, file, Some(&mut out))?;
-            out.set_permissions(Permissions::from_mode(0o755))?;
-            out.sync_all()?;
-        }
-    }
-    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -515,7 +484,11 @@ fn replay(root: &Path, build: &Manifest, parts: &[Part<'_>], step: Step<'_>) -> 
         };
         let payload = anchor(files)?;
         fill(&base, parts, &pending, &claim, |work| {
-            populate(work, parts, &payload)
+            for part in parts {
+                part.tree
+                    .populate(&destination(work, &part.name, false)?, &payload, &opt)?;
+            }
+            Ok(())
         })?;
         if let Err(error) = transfer(&base, &pending, &base, &slot) {
             // A rename can have succeeded even if its following sync failed.
