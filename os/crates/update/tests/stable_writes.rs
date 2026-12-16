@@ -239,7 +239,7 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
 #[test]
 fn the_staged_python_tree_keeps_its_paths_and_bytes() {
     let root = tempfile::tempdir().unwrap();
-    let dir = root.path().join("usr/local/lib/pai/sdk-python");
+    let dir = root.path().join("usr/local/lib/lampos/sdk-python");
     fs::create_dir_all(dir.parent().unwrap()).unwrap();
     sdk_tree::write(root.path()).unwrap();
     assert!(sdk_tree::present(root.path()));
