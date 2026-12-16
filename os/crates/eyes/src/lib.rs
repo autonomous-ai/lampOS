@@ -32,6 +32,7 @@ pub mod answered;
 pub mod asd;
 pub mod away;
 pub mod blendshapes;
+pub mod bodies;
 pub mod bus_out;
 pub mod camera_helper;
 pub mod camera_image;

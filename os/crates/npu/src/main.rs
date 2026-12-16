@@ -236,12 +236,27 @@ fn serve_command(args: &[String]) -> Result<(), String> {
             );
             None
         }
-        Some(settings) => Some(start_faces(
-            &settings,
-            faces_backend,
-            faces_store,
-            conditions.clone(),
-        )?),
+        Some(settings) => {
+            // The eyes' body (`humans/bodies/tracked`): their input run by
+            // this service's `pose`, its model, rules and heat budget.
+            let posing = service.clone();
+            let pose: faces::Pose = Arc::new(move |rgb, now, conditions| {
+                posing.pose_rgb(
+                    faces::POSE_CLIENT,
+                    rgb,
+                    (faces::POSE_SIDE, faces::POSE_SIDE),
+                    now,
+                    conditions,
+                )
+            });
+            Some(start_faces(
+                &settings,
+                faces_backend,
+                faces_store,
+                conditions.clone(),
+                Some(pose),
+            )?)
+        }
     };
     pai_npu::services::start(bus, service.clone(), faces.clone(), conditions.clone())
         .map_err(|e| format!("NPU bus services: {e}"))?;
@@ -293,6 +308,7 @@ fn start_faces(
     backend: Vip,
     from_store: Option<faces::FromStore>,
     conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync>,
+    pose: Option<faces::Pose>,
 ) -> Result<Arc<faces::Faces>, String> {
     let faces = faces::Faces::from_settings(
         faces::Config::default(),
@@ -336,7 +352,7 @@ fn start_faces(
     let serving = faces.clone();
     std::thread::spawn(move || {
         let _ = serving.preload(Instant::now());
-        faces::serve(listener, serving, conditions, may);
+        faces::serve_posing(listener, serving, conditions, may, faces::WAIT, pose);
     });
     Ok(faces)
 }

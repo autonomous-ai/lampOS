@@ -57,6 +57,17 @@
 //! own pinned file and heat budget (`Config::print_each`); the same peer
 //! check, privacy rule, framing and thread as `faces`.
 //!
+//! With the service's `pose` given ([`serve_posing`]), the same socket also
+//! answers [`POSE_OP`], the eyes' body: [`pose_ask_line`], then the
+//! [`POSE_BYTES`] of a look's picture fitted into MoveNet's 192 by 192 (red,
+//! green, blue interleaved); the answer is the service's `pose` answer on
+//! the line, with no bytes after it. Run by the service (`Service::pose_rgb`:
+//! its Store model, privacy rule and heat budget, apps' `all` share among
+//! them, as the client [`POSE_CLIENT`]), on a thread of its own: its line is
+//! checked here, then it waits for that thread ([`POSE_QUEUE`], `busy` past
+//! it), never on the socket's thread, so a look is never read or run behind
+//! a body.
+//!
 //! Only `pai-eyes.service` run as `lampos` may ask, as the kernel names
 //! the connector (`SO_PEERCRED` and its cgroup); any other is closed
 //! unanswered and counted. Its own heat budget (`Config::each`), apart from
@@ -179,6 +190,23 @@ pub const ASD_AUDIO_POS: i32 = 8;
 pub const ASD_FEATURES: usize = 128;
 pub const ASD_ANSWER_SHAPE: [usize; 2] = [ASD_FRAMES, ASD_FEATURES];
 
+/// The body's op (`humans/bodies/tracked`, the eyes' `bodies`): MoveNet,
+/// `pose`'s own model, run by the service's `pose` path on the eyes' input
+/// (`Service::pose_rgb`), not by a slot of this socket: the same Store model,
+/// rules and heat budget as an app's, as the client [`POSE_CLIENT`], on the
+/// body's own thread ([`serve_posing`]).
+pub const POSE_OP: &str = "pose";
+/// MoveNet Lightning's input: 192 by 192, red, green and blue interleaved,
+/// as `pai_eyes::bodies::input` fits a frame into it.
+pub const POSE_SIDE: usize = 192;
+pub const POSE_BYTES: usize = 3 * POSE_SIDE * POSE_SIDE;
+pub const POSE_LAYOUT: &str = "rgb_interleaved";
+/// The `pose` client the eyes' body runs are admitted as.
+pub const POSE_CLIENT: &str = "eyes";
+/// The service's `pose` of one input, as the socket runs it.
+pub type Pose =
+    Arc<dyn Fn(&[u8], Instant, &dyn Fn() -> Conditions) -> Result<Value, Refused> + Send + Sync>;
+
 /// How each model's outputs are read, as its Store manifest's `head` says
 /// (`model::heads_for`): YuNet's twelve raw tensors, decoded by the eyes;
 /// Face Mesh V2's 1434 landmark numbers.
@@ -282,6 +310,10 @@ pub fn asd_visual_ask_line() -> Value {
 }
 
 /// The ask's line for one second's MFCCs, [`ASD_AUDIO_BYTES`].
+pub fn pose_ask_line() -> Value {
+    json!({"op": POSE_OP, "width": POSE_SIDE, "height": POSE_SIDE, "layout": POSE_LAYOUT, "bytes": POSE_BYTES})
+}
+
 pub fn asd_audio_ask_line() -> Value {
     json!({"op": ASD_AUDIO_OP, "mfcc": ASD_MFCC, "frames": ASD_MFCC_FRAMES, "layout": ASD_AUDIO_LAYOUT, "bytes": ASD_AUDIO_BYTES})
 }
@@ -769,6 +801,12 @@ pub struct Counts {
     /// Light-ASD's asks answered `unavailable` because its thread has
     /// stopped.
     pub asd_stopped: AtomicU64,
+    /// The eyes' body asks answered `unavailable` because its thread has
+    /// stopped.
+    pub pose_stopped: AtomicU64,
+    /// The eyes' body asks dropped unrun, having waited [`POSE_STALE`] for
+    /// the body's thread.
+    pub pose_stale: AtomicU64,
     pub peers_refused: AtomicU64,
 }
 
@@ -1410,6 +1448,17 @@ pub const ASD_BUSY_RETRY: Duration = Duration::from_millis(50);
 /// How many of Light-ASD's asks wait for its thread; one more is `busy`
 /// (a second's worth: two faces' visual asks and the audio one).
 pub const ASD_QUEUE: usize = 3;
+/// How many of the eyes' body asks wait for the body's thread while one
+/// runs; one more is `busy`. The eyes ask one at a time, so a second waits
+/// only behind one they gave up on (a first load, an app's run).
+pub const POSE_QUEUE: usize = 1;
+/// How long a body ask told `busy` is told to wait.
+pub const POSE_BUSY_RETRY: Duration = Duration::from_millis(100);
+/// A body ask that waited this long for the body's thread is dropped there,
+/// unread and unrun: the eyes give up on a run at 300 ms
+/// (`pai_eyes::bodies::WAIT`), and one run for nobody would still spend
+/// their rate and apps' share of the NPU.
+pub const POSE_STALE: Duration = Duration::from_millis(300);
 
 fn private() -> Refused {
     Refused::new("private", "the lamp is private", None)
@@ -1538,6 +1587,24 @@ pub fn serve_within(
     may: May,
     wait: Duration,
 ) {
+    serve_posing(listener, faces, conditions, may, wait, None);
+}
+
+/// [`serve_within`], and with `pose`, [`POSE_OP`] too: the eyes' body
+/// input, its line checked on this socket's thread, then handed to a thread
+/// of its own (`faces-pose`, at most [`POSE_QUEUE`] waiting, `busy` past
+/// that) that reads its bytes and runs it by the service's `pose`; one that
+/// waited [`POSE_STALE`] for it is dropped unrun. A body's
+/// run can wait on the service (a first load of MoveNet, an app's run, a
+/// model swap): a look's ask is never read or run behind it.
+pub fn serve_posing(
+    listener: UnixListener,
+    faces: Arc<Faces>,
+    conditions: Arc<dyn Fn() -> Conditions + Send + Sync>,
+    may: May,
+    wait: Duration,
+    pose: Option<Pose>,
+) {
     let asd = faces.serves_asd().then(|| {
         let (send, receive) = std::sync::mpsc::sync_channel::<Pending>(ASD_QUEUE);
         let (worker, worker_conditions) = (faces.clone(), conditions.clone());
@@ -1554,6 +1621,37 @@ pub fn serve_within(
             .expect("Light-ASD's thread");
         send
     });
+    let posing = pose.map(|pose| {
+        let (send, receive) = std::sync::mpsc::sync_channel::<Pending>(POSE_QUEUE);
+        let (worker, worker_conditions) = (faces.clone(), conditions.clone());
+        std::thread::Builder::new()
+            .name("faces-pose".to_owned())
+            .spawn(move || {
+                for pending in receive {
+                    // One the eyes have given up on is never run.
+                    if pending.began.elapsed() >= POSE_STALE {
+                        let stale = worker.counts.pose_stale.fetch_add(1, Ordering::Relaxed) + 1;
+                        // The first, then each hundredth.
+                        if stale == 1 || stale.is_multiple_of(100) {
+                            eprintln!(
+                                "[pai-npu] faces: {stale} body ask(s) dropped unrun, each waited {} ms for the body's thread",
+                                POSE_STALE.as_millis()
+                            );
+                        }
+                        continue;
+                    }
+                    // Its bytes' wait starts now, after the ask before it.
+                    let until = Instant::now() + pending.wait;
+                    if let Some(answered) =
+                        pose_run(&pending, &pose, worker_conditions.as_ref(), until)
+                    {
+                        answer(&pending.stream, &worker, answered);
+                    }
+                }
+            })
+            .expect("the body's thread");
+        send
+    });
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         if !may(&stream) {
@@ -1568,7 +1666,14 @@ pub fn serve_within(
             let _ = stream.shutdown(std::net::Shutdown::Both);
             continue;
         }
-        one(stream, &faces, conditions.as_ref(), wait, asd.as_ref());
+        one(
+            stream,
+            &faces,
+            conditions.as_ref(),
+            wait,
+            asd.as_ref(),
+            posing.as_ref(),
+        );
     }
 }
 
@@ -1591,18 +1696,21 @@ impl Read for Within<'_> {
 }
 
 /// One ask on `stream`: its line read here; a look's frame read, run and
-/// answered here, and Light-ASD's handed to its thread (`busy` if
-/// [`ASD_QUEUE`] already wait).
+/// answered here, Light-ASD's handed to its thread (`busy` if
+/// [`ASD_QUEUE`] already wait) and a body's to its own (`busy` if
+/// [`POSE_QUEUE`] already wait).
 fn one(
     stream: UnixStream,
     faces: &Faces,
     conditions: &dyn Fn() -> Conditions,
     wait: Duration,
     asd: Option<&SyncSender<Pending>>,
+    pose: Option<&SyncSender<Pending>>,
 ) {
     let _ = stream.set_write_timeout(Some(wait));
     // A look's whole ask, its line and its frame, has `wait` from now.
-    let until = Instant::now() + wait;
+    let began = Instant::now();
+    let until = began + wait;
     let (line, leftover) = {
         let mut reader = BufReader::new(Within {
             stream: &stream,
@@ -1636,7 +1744,12 @@ fn one(
         asked,
         leftover,
         wait,
+        began,
     };
+    if pending.asked["op"].as_str() == Some(POSE_OP) {
+        pose_handed(pending, faces, pose);
+        return;
+    }
     match (asd, pending.asked["op"].as_str()) {
         (Some(asd), Some(ASD_VISUAL_OP | ASD_AUDIO_OP)) => {
             match asd.try_send(pending) {
@@ -1677,6 +1790,94 @@ fn one(
     }
 }
 
+/// The eyes' body ask, its line read: refused from the line alone (another
+/// shape, no `pose` served here), or handed to the body's thread, `busy` if
+/// [`POSE_QUEUE`] already wait. Never read or run on this thread.
+fn pose_handed(pending: Pending, faces: &Faces, pose: Option<&SyncSender<Pending>>) {
+    let asked = &pending.asked;
+    if asked["width"].as_u64() != Some(POSE_SIDE as u64)
+        || asked["height"].as_u64() != Some(POSE_SIDE as u64)
+        || asked["layout"].as_str() != Some(POSE_LAYOUT)
+        || asked["bytes"].as_u64() != Some(POSE_BYTES as u64)
+    {
+        answer(
+            &pending.stream,
+            faces,
+            Err(Refused::new(
+                "bad_request",
+                format!("pose: {POSE_SIDE}x{POSE_SIDE} {POSE_LAYOUT}, {POSE_BYTES} bytes"),
+                None,
+            )),
+        );
+        return;
+    }
+    let Some(pose) = pose else {
+        answer(
+            &pending.stream,
+            faces,
+            Err(Refused::new("unavailable", "pose is not served here", None)),
+        );
+        return;
+    };
+    match pose.try_send(pending) {
+        Ok(()) => {}
+        Err(TrySendError::Full(pending)) => answer(
+            &pending.stream,
+            faces,
+            Err(Refused::new(
+                "busy",
+                format!("{POSE_QUEUE} body ask(s) already wait"),
+                Some(POSE_BUSY_RETRY),
+            )),
+        ),
+        // Its thread has stopped (it panicked): nothing runs a body again
+        // until pai-npu restarts.
+        Err(TrySendError::Disconnected(pending)) => {
+            let stopped = faces.counts.pose_stopped.fetch_add(1, Ordering::Relaxed) + 1;
+            // The first, then each hundredth.
+            if stopped == 1 || stopped.is_multiple_of(100) {
+                eprintln!(
+                    "[pai-npu] faces: the body's thread has stopped: {stopped} of its ask(s) answered unavailable"
+                );
+            }
+            answer(
+                &pending.stream,
+                faces,
+                Err(Refused::new(
+                    "unavailable",
+                    "the body's thread has stopped",
+                    None,
+                )),
+            );
+        }
+    }
+}
+
+/// On the body's thread: its bytes read by `until`, run by the service's
+/// `pose`; `None` when its bytes did not come (nothing is answered, as for
+/// a frame cut short).
+fn pose_run(
+    pending: &Pending,
+    pose: &Pose,
+    conditions: &dyn Fn() -> Conditions,
+    until: Instant,
+) -> Option<Result<Answer, Refused>> {
+    let mut frame = vec![0u8; POSE_BYTES];
+    let mut reader = std::io::Cursor::new(pending.leftover.clone()).chain(Within {
+        stream: &pending.stream,
+        until,
+    });
+    reader.read_exact(&mut frame).ok()?;
+    Some(pose(&frame, Instant::now(), conditions).map(|mut value| {
+        value["op"] = json!(POSE_OP);
+        value["bytes"] = json!(0);
+        Answer {
+            line: value,
+            bytes: Vec::new(),
+        }
+    }))
+}
+
 /// An ask whose line is read: its frame still to read, then run and
 /// answered.
 struct Pending {
@@ -1684,10 +1885,12 @@ struct Pending {
     asked: Value,
     /// The frame's bytes already read with the line.
     leftover: Vec<u8>,
-    /// How long a Light-ASD asker has for the rest of its frame, from when
-    /// its thread takes it (after the asks before it); a look's frame has
-    /// what is left of its line's.
+    /// How long a Light-ASD or body asker has for the rest of its bytes,
+    /// from when its thread takes it (after the asks before it); a look's
+    /// frame has what is left of its line's.
     wait: Duration,
+    /// When its connection was taken.
+    began: Instant,
 }
 
 impl Pending {
