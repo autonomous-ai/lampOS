@@ -2807,8 +2807,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             };
             let mut pixels = pai_eyes::look_decode::LookPixels::new(&frame[..used]);
             // The body in view: this look's own picture (no second decode),
-            // at most one each 100 ms while someone is at the lamp (or a sure
-            // body was seen within 20 s), handed to its thread, never a wait.
+            // at most one each 100 ms while someone is at the lamp (a sure
+            // body holds that, `away::Away::body_run`), handed to its thread,
+            // never a wait.
             if let (Some(bodies), Ok(picture)) = (bodies.as_mut(), &decoded) {
                 let now_us = pai_ipc::monotonic_us();
                 let at_us = if frame_us > 0 { frame_us } else { now_us };

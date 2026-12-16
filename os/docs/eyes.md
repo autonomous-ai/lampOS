@@ -3769,7 +3769,19 @@ is at least 0.10 of the picture tall by its own height, before the
 picture's edge cuts it (`away::face_counts`): a far face it is
 unsure of, as the empty desk's evenings found them, is nobody; a voice is
 any line on `voice/heard`, which the eyes
-subscribe to as `eyes_presence`, timed by when the voice heard it. With no
+subscribe to as `eyes_presence`, timed by when the voice heard it. A sure
+body in view (both shoulders, `bodies::sure`) on `humans/bodies/tracked`,
+the eyes' own runs read back off the bus as `eyes_presence`, holds someone
+a face or a voice showed, as a face would: head down writing, or turned
+away. It never begins anyone: it counts only while `someone` holds, and for
+at most 10 minutes after the last face or voice (`away::Away::body_run`,
+`away::BODY_HOLDS_AT_MOST_US`); `by` stays that face or voice ("The body
+in view", below). A run that finds no sure body is the body looked for and
+nobody found: after 3 such runs at least 1 s apart since the newest
+evidence (`away::LOOKED_RUNS`), `someone` ends 5 s after that evidence
+instead of 20, the room seen empty; `nobody_s` still counts from the
+evidence ([presence.md](presence.md), "A room seen empty ends the pause").
+With no
 look for 5 s nothing is said, so a closed camera never reads as nobody, and
 the count begins again when looks come back. While someone is there it also
 says `by`, what last showed it (`face` or `voice`), and writes one journal
@@ -3922,13 +3934,17 @@ frame's capture stamp and the model's id, on `humans/bodies/tracked`
 face is out of view: standing at the desk, a back turned) and the gestures
 (a raised hand) (`crates/eyes/src/bodies.rs`).
 
-- **Only while someone may be at the lamp:** the eyes' own `room/presence`
-  says `someone` (a face or a voice within 20 s), the camera open; or a
-  sure body was said from a frame within 20 s (`bodies::HOLD`) and a face
-  or voice came within 10 minutes (`bodies::MOST_HELD`), so a person who
-  turned their back and is silent is still followed (`bodies::open`). A
-  body is sure with both shoulders at least 0.3 sure and 0.15 of the frame
-  apart (`bodies::sure`): on the presence kit's recorded looks with no face
+- **Only while someone is at the lamp:** the eyes' own `room/presence`
+  says `someone`, the camera open. A sure body holds `someone` as a face
+  would, for at most 10 minutes after the last face or voice, so a person
+  who turned their back or bent over a page and is silent is still
+  followed, and runs that find nobody end `someone`'s pause 5 s after the
+  last evidence; that is decided once, in `away.rs` (`Away::body_run`), from
+  the body said on this topic, and the runs read it (`bodies::Worker::offer`).
+  Until 16 Dec the body's own gate held the runs the same way (a sure body
+  within 20 s and a face or voice within 10 minutes) and nothing read the
+  body into `room/presence`. A body is sure with both shoulders at least
+  0.3 sure and 0.15 of the frame apart (`bodies::sure`): on the presence kit's recorded looks with no face
   (`offline/body-rules.txt`), none of 2,022 with nobody there (lamp-6baf's
   desk 832, AMI's seats 1,190) and 36 of 64 with someone at lamp-6baf.
   Replayed on those looks (`offline/tools/body_gate.py`), the hold runs the
@@ -3944,9 +3960,20 @@ face is out of view: standing at the desk, a back turned) and the gestures
   bar was chosen on those same looks; many of AMI's looks have no MoveNet
   points at all; lamp-6baf's 70 looks with someone and no face never test
   the hold, all being within 20 s of a face; a poster or a screen showing a
-  person is untested. Nothing reads the body into `room/presence` yet, so
-  the hold changes only when the body is run and said, nothing the lamp
-  does.
+  person is untested; the presence kit's monitor is one, and its runs on
+  an empty chair or a black screen found no sure body (below).
+- **Into `room/presence`** (16 Dec, the presence goal): on the presence
+  kit's lamp run of #10739's first build (`bodies-1215-1837`, 2,579 runs
+  over the monitor material), a sure body was found on 482 of 503 runs
+  with someone head down writing and on none of the 368 with nobody at the
+  desk (an empty chair, a black screen after a cut), and it is never run
+  with nobody there. Replayed through `away.rs` on that run's own looks and
+  bodies (`examples/presence_replay.rs`), `someone_now` is right in 1,089
+  of 1,122 seconds against 1,073 by faces alone, head down 174 of 182
+  against 158, with the same 19 false present ([presence.md](presence.md),
+  "How it is measured"). Nothing is added to a look: the body was already
+  run and said; the eyes read it back off the bus once each turn of the
+  loop.
 - **On each look's own picture, no second decode:** the 320 by 240 the
   look already decoded for its faces (the detector's planes,
   `bodies::from_picture`), at most one each 100 ms (`Bodies::EVERY`), so at
