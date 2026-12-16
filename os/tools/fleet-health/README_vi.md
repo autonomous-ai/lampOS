@@ -5,8 +5,8 @@ bộ đội đèn và từng đèn dùng cùng tám dòng. Không cần bước 
 thông tin đăng nhập, triển khai, truy cập đèn hay tải dữ liệu lên mạng.
 
 Các dòng và mục tiêu được duyệt tại
-[#8793](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7253832078)
-và [#7570](https://github.com/autonomous-ai/lampOS/issues/7570#issuecomment-7254130351).
+[#8793](https://github.com/autonomous-ai/physical-ai/issues/8793#issuecomment-7253832078)
+và [#7570](https://github.com/autonomous-ai/physical-ai/issues/7570#issuecomment-7254130351).
 Xem [bản tiếng Anh](README.md).
 
 | Kết quả | Mục tiêu | Cách đo |
@@ -29,7 +29,7 @@ quyền riêng tư hay an toàn. Mỗi hợp đồng có mốc mã nguồn; cầ
 năng thay đổi. Công cụ này chưa cài bộ tự động theo dõi mã nguồn.
 
 Luồng thiết lập sáu bước, mặc định tắt, có thêm 16 ca đánh giá dạng nháp, rà soát
-theo [#9013 tại `2c1447d3a`](https://github.com/autonomous-ai/lampOS/commit/2c1447d3ad368692498674722544259eb8d69233).
+theo [#9013 tại `2c1447d3a`](https://github.com/autonomous-ai/physical-ai/commit/2c1447d3ad368692498674722544259eb8d69233).
 Các ca gồm tên tùy chọn, lời hướng dẫn phát trọn vẹn, tác dụng thực tế của kỹ
 năng, xác minh khuôn mặt, khôi phục, quyền riêng tư và thời gian. Chúng bổ sung
 vào hợp đồng hiện có; tám dòng, mục tiêu và 1.730 mã KR đã có không đổi. Biên nhận
@@ -38,7 +38,7 @@ và cấu hình thử nghiệm cũ giữ nhóm đánh giá riêng; hiện diện
 cần quan sát tham chiếu độc lập.
 
 Rà soát mã nguồn ngày 29 tháng 11 tại
-[`fb20984dbd`](https://github.com/autonomous-ai/lampOS/commit/fb20984dbdf39c09da929e8504a102028ddff125)
+[`fb20984dbd`](https://github.com/autonomous-ai/physical-ai/commit/fb20984dbdf39c09da929e8504a102028ddff125)
 là mốc đối chiếu cho danh mục hiện tại. Sau khi bỏ `action.ask_agent`,
 `app_operation.skills.write` và hai thao tác chia sẻ thông tin ghé thăm, còn
 417 tính năng đăng ký, bên cạnh danh mục riêng gồm 64 mục phần cứng.
@@ -267,7 +267,7 @@ ký tự xuống dòng cuối.
   ký ngày 1/ngày 7. Giá trị làm tròn ngay ngưỡng và kết quả không rõ phải để
   unknown. Tuổi hồ sơ khác chưa có mục tiêu được duyệt.
 - Gộp dấu mốc chuyển sang có người liên tiếp cách nhau không quá 60 giây
-  trong phạm vi đã quan sát. [Quy tắc nguồn đã xác nhận](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7259068867)
+  trong phạm vi đã quan sát. [Quy tắc nguồn đã xác nhận](https://github.com/autonomous-ai/physical-ai/issues/8971#issuecomment-7259068867)
   yêu cầu tổng ít nhất chín giờ qua các cửa sổ phòng trống, đủ sáng đã xác
   nhận, rồi chuẩn hóa thành tỷ lệ 12 giờ. Mỗi giờ cần eyes/camera hoạt động
   đầy đủ; giờ tối, ánh sáng chưa rõ và giờ gián đoạn bị loại rõ ràng.
@@ -277,7 +277,7 @@ ký tự xuống dòng cuối.
   đó đã cài bản phát hành. Nếu chưa biết lịch ngày làm việc, số 0 chỉ là
   “Measured”; ngày được xác nhận không làm việc và không có promotion là
   “Not a working day”. Promotion thành công cuối tuần vẫn đạt dòng này.
-  [Lịch nguồn](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7255983035)
+  [Lịch nguồn](https://github.com/autonomous-ai/physical-ai/issues/8793#issuecomment-7255983035)
   dùng thứ Hai–thứ Sáu theo GMT+7, promote trong 07:00–21:00, và ngoại lệ ngày
   lễ do chủ sản phẩm quyết định. Bản kiểm tra từ ngày khác trong múi giờ nguồn
   không đạt dòng hôm nay.

@@ -1,6 +1,6 @@
 # Small programs
 
-Seven programs, one idea each.
+The seven starter programs live in `sdk/examples/`. See also the [showcase](showcase/README.md) and the [music renderer](relaxing-music/README.md).
 
 ## Run one
 

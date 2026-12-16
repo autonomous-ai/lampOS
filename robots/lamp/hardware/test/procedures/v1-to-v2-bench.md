@@ -44,7 +44,7 @@ From a lampOS checkout at the commit of a green `lampOS on ARM64` run of
 `lamp-voice` (`B` its run id, `N` its run number, `SHA` its commit):
 
 ```sh
-gh run download B -R autonomous-ai/lampOS -n lampos-arm64-SHA -D ~/lampos-channel
+gh run download B -R autonomous-ai/physical-ai -n lampos-arm64-SHA -D ~/lampos-channel
 cargo build --release -p pai-update            # in os/
 ```
 
@@ -99,7 +99,7 @@ While release `models-2026-10-16` is a draft, `install` says each model
 "could not be had". On the builder's machine:
 
 ```sh
-gh release download models-2026-10-16 -R autonomous-ai/lampOS -D ~/models -p '*.onnx' -p '*.tgz'
+gh release download models-2026-10-16 -R autonomous-ai/physical-ai -D ~/models -p '*.onnx' -p '*.tgz'
 ```
 
 Check each against `deploy/product/models.json` (SHA-256 and size; the ONNX

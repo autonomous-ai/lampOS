@@ -4,6 +4,8 @@ on:
   pull_request:
     branches: [lamp-voice, main]
     paths:
+      - 'README.md'
+      - '**/README.md'
       - 'skills/**'
       - 'sdk/**'
       - 'models/**'
@@ -34,3 +36,4 @@ jobs:
         run: |
           npm test
           npm run check
+          node check.mjs --readmes

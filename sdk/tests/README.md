@@ -107,7 +107,7 @@ output only; an embedding caller owns its logging configuration.
 ## Host checks and CI
 
 The dedicated `.github/workflows/lampos-dev.yml` runs Python 3.10 on Ubuntu and
-Python 3.12 on Ubuntu/macOS. It exports `lampOS` outside the parent checkout,
+Python 3.12 on Ubuntu/macOS. It exports the kit and workspace outside the parent checkout,
 builds and installs wheels without editable/source-path imports, runs package
 and conformance tests plus the hackathon starter tests in `sdk/examples/tests`
 and exact beginner tutorial programs in `sdk/guide/tutorials/tests`,

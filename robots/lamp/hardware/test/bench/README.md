@@ -22,7 +22,7 @@ Mac-side scripts for the 200-lamp factory round (#1700). They find the kit in
 - `rst-park.sh ID IP` — the lead's "reset and turn it off" for a lamp whose record is not PASS:
   SEN63C recorded, a RESET_OFF note, reset, power off (`rstoff-park.sh`, `park/`); no ship verdict
 - every reset goes through `reset-lamp.sh ID IP MODE` (`remote/reset.sh` on the lamp): the right host, the record
-  (`pass`, `ship` or `any`), the path unit and every lampOS part stopped first, and the reset unit's launch checked;
+  (`pass`, `ship` or `any`), the path unit and every PhysicalAI service stopped first, and the reset unit's launch checked;
   if one fails, nothing is reset. `finish.sh`, `env50off.sh`, `skipoff.sh` and `rec-off.sh` reset through `rst.sh`
   (the SEN63C gate)
 - `camhot.sh ID` — over the lamp's hotspot (opidev1): camera on USB, video node, one frame to `cam/`

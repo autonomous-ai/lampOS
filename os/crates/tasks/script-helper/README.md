@@ -1,25 +1,13 @@
-# lampos: program a lampOS lamp from your computer
+# Python helper for robot skills
 
-The Python client for the lamp's v1 control protocol
-([docs/control.md](https://github.com/autonomous-ai/physical-ai/blob/main/os/docs/control.md),
-messages in
-[control.schema.json](https://github.com/autonomous-ai/physical-ai/blob/main/os/docs/control.schema.json)).
-It runs on your computer, never on a lamp. Its command is `lamp`; the guide's kit has its own, `lm`.
+The tasks service gives its code-writing agent this reference. The updater
+installs the `lampos` package from `os/crates/tasks/script-helper/` and its
+[runtime dependencies](runtime/README.md) on the robot for generated skills.
+The package speaks the [paired control protocol](../../../docs/control.md).
+Its `lamp` command is for testing that protocol from a computer.
 
-**New here?** [docs/develop.md](https://github.com/autonomous-ai/physical-ai/blob/main/os/docs/develop.md) is the 10-minute quick-start: the fake lamp, a first program, pairing, lamp-mcp and skills.
-
-**On a customer lamp today (stable 11450, promoted 10 Nov, lamp-voice `135bc417d4`):** lamp-control is on every lamp,
-and answers once the owner turns on developer access in the app. Five gaps,
-and what to do ([more](../README.md#on-a-customer-lamp-today)):
-- **Play and a look at a face:** `play` is refused, "not routed yet: waits for client packages", and so is `look` at `face` or `name`, "not in this release". Send a recorded move as `move`; look at `ahead` or an angle.
-- **A motion's end:** `wait=True` on `gesture`, `move` and `express` returns when the lamp takes the motion, not when it ends (the next build ends it at the body's `done`).
-- **Limp and pose:** the body's limp and hold-a-pose can't be reached from a computer.
-- **No mDNS:** `lamp find` finds nothing. Pair with `--host lamp-xxxx.local` (the lamp's host name) or its IP address; the address is kept for later connects.
-- **Event times are UTC:** `at` ends in `Z`. Convert to local time yourself:
-  `datetime.fromisoformat(event["at"].replace("Z", "+00:00")).astimezone()`. Key a "today" by your own
-  clock (`datetime.date.today()`), not by `at`'s date: UTC's day turns over at 08:00 in Shenzhen.
-
-In 11450: skill push (from 11091), `joints` for `roll`, `shoulder` and `elbow` (the lamp must be standing), a head tap and pet as `touch` events, `body.state`, and a new motion that replaces the one playing instead of being refused `busy`. A `look` on a resting lamp ends `finished` or `clamped` with where the head stopped.
+For new programs use the [PhysicalAI SDK](../../../../sdk/README.md) and its
+`pai` command. The examples below use the internal helper.
 
 ## Changes
 
@@ -30,7 +18,7 @@ In 11450: skill push (from 11091), `joints` for `roll`, `shoulder` and `elbow` (
 
 ## Install
 
-This helper is installed from the repository. For new programs use the [developer kit](../../../../sdk/README.md).
+Install the helper from the repository for local protocol tests.
 
 **Python 3.10 or newer** (`requires-python = ">=3.10"`). A Mac's own
 `python3` is often 3.9.6, and pip refuses the SDK there ("requires a
@@ -49,11 +37,11 @@ pip install './os/crates/tasks/script-helper[check]'    # [check] for `lamp skil
 
 Without a clone: `pip install "git+https://github.com/autonomous-ai/physical-ai@main#subdirectory=os/crates/tasks/script-helper"`.
 `pip install lampos` from PyPI fails: install from the checkout or that line.
-`[find]` finds no lamp yet: none announces itself on stable 11450.
+Discovery with `[find]` requires the robot to advertise its service.
 
 ## Try it with the fake lamp (no lamp needed)
 
-To see and hear a lamp, use the [virtual lamp](../README.md#try-it-without-a-lamp-the-virtual-lamp).
+To see and hear a lamp, use the [virtual lamp](../../sim/README.md#without-a-build-or-docker).
 
 `lamp fake` starts a fake lamp on this computer with every grant, pairs this
 computer with it at once, and every 10 seconds says a person arrived, the
@@ -422,7 +410,7 @@ skills off.
 
 ## Publish your app
 
-**Outside developers:** read [Can I ship today?](../../../dev/ship.md) first. The
+**Outside developers:** read [Can I ship today?](../../../../sdk/guide/ship.md) first. The
 upload below is on, but it needs an Autonomous account and there is no
 developer sign-up to point to.
 
@@ -433,8 +421,8 @@ Store this way: `lamp login`, `lamp app check`, `lamp app pack`,
 `lamp app submit`, `lamp app status`, `lamp app request-public`. An app
 (format 2, [docs/apps.md](../../../docs/apps.md)) goes to the Skills Store; a
 skill (format 1) goes on through the lamp (`lamp skill push`). The kit's
-`lm app check|pack|submit` and `lm login|logout` do the same, with the same
-rules and messages and the same kept sign-in ([dev/cli.md](../../../dev/cli.md#app--send-an-app-to-the-store)).
+`pai app check|pack|submit` and `pai login|logout` do the same, with the same
+rules and messages and the same kept sign-in ([SDK command guide](../../../../sdk/guide/cli.md#app--send-an-app-to-the-store)).
 
 **Where it goes:** production, with nothing to set. The CLI signs in at
 `https://apiv2.autonomous.ai/api/v1/customers` and uploads to
@@ -530,7 +518,7 @@ do; its `code` is the Store's `error_code`:
 | `lampos_package_invalid` | the Store's check refused the package; its reason leads the message (`lamp app check` prints the same): fix what it names and submit again |
 | `skill_version_exists` | that version is in the Store with other bytes: raise `version` in `app.json` |
 | `skill_name_exists` | another account owns that name: choose another `name` in `app.json` |
-| `skill_name_reserved` | the name is a lampOS built-in's: choose another `name` |
+| `skill_name_reserved` | the name is a built-in skill’s: choose another `name` |
 | `developer_app_only` | the upload takes apps (format 2) only: a skill is sent from a lamp (`lamp skill push`) |
 | `listing_invalid` | the title or description is too long, or holds markup or a control character: fix it |
 | `skill_media_invalid` | the icon or cover is not a PNG of the right size (1024x1024, 1600x900): fix it |
@@ -658,7 +646,7 @@ And two that come by themselves, with no subscription:
 
 `lampos.model()` is the lamp's kinematic model, the package's copy of
 [lamp.model.json](../../../docs/lamp.model.json), written from the rigged CAD
-(`robots/lamp/hardware/cad/glb/lamp.glb`) by the JS SDK's `tools/lamp-model.js`.
+(`robots/lamp/hardware/cad/glb/lamp.glb`) by the [simulator’s model tool](../../../tools/sim-control/tools/lamp-model.js).
 It needs no lamp. It gives:
 
 - `chain`: the joints from the base out, under the `joints` op's names.
@@ -847,7 +835,7 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 
 | command | options |
 |---|---|
-| `lamp --version` | the SDK's version (the kit's command is `lm --version`) |
+| `lamp --version` | the SDK's version (the kit's command is `pai --version`) |
 | `lamp find` | none: lamps on this network by mDNS (needs `[find]`). Finds none today: no lamp announces itself (stable 11450) |
 | `lamp pair CODE --pin PIN [--host HOST] [--port 7731] [--name NAME]` | `CODE`: the 8-digit code. `--pin`: the 64-hex pin the app shows (required). `--host`: the address, `lamp-xxxx.local` or an IP; give it, as no lamp announces itself by mDNS yet (stable 11450). `--port`: 7731. `--name`: this computer's name in the app |
 | `lamp hello [LAMP_ID]` | a paired lamp's id, or the only one: connects and shows its grants |

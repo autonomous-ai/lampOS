@@ -311,6 +311,34 @@ def files():
             yield name, data.decode("utf8", "surrogateescape")
 
 
+# Match repository spellings, not Unix devices, deployed locations, bus
+# topics, release tags or the lamp-voice service. lamp-bridge is a kit crate.
+README_OLD = re.compile(
+    r"autonomous-ai/(?:lampOS|autonomous-os)\b"
+    r"|(?<![\w.-])(?:lampOS[/]|os/(?:dev|sdk)(?![\w-])|dev/(?!tests/conformance/))"
+    r"|(?:origin/|/(?:tree|blob)/|--(?:base|branch)[ =]|branch[ =]+|into )`?lamp-voice\b"
+    r"|(?<![\w-])(?:lm|lampctl|lampos-kit)(?![\w-])"
+    r"|\b(?:LAMP=|import lamp\b|from lamp import\b)"
+    r"|(?:-p\s+|--package[ =])lamp-(?!bridge\b)[\w-]+"
+    r"|^#\s+lampOS\b|^lampOS (?:is|provides|supports)\b"
+)
+DEVICE_PATH = re.compile(
+    r"(?:/(?:opt|etc|var/lib|usr/local/lib|home/lamp/\.local/state)/lampOS[/]|var/lib/lampOS[/]skills/store-key\.pub|(?<![\w./-])/dev/)"
+)
+
+
+def readme_errors():
+    # The timing reports preserve the exact commands measured at the time.
+    for name in git("ls-files", "-z", "README.md", "*/README.md").decode().split("\0"):
+        if not name or name.startswith(("os/docs/verification/", "os/docs/vi/verification/",
+                                        "os/tools/guide-parity/runs/")):
+            continue
+        for number, line in enumerate(Path(name).read_text().splitlines(), 1):
+            match = README_OLD.search(DEVICE_PATH.sub("/", line))
+            if match:
+                yield f"{name}:{number}: obsolete README reference {match[0]}"
+
+
 def main():
     apply = sys.argv[1:] == ["--apply"]
     if sys.argv[1:] and not apply:
@@ -382,9 +410,12 @@ def main():
         subprocess.run([sys.executable, "sdk/root_readme.py"], check=True)
         git("add", "--", SELF, "README.md", *sorted(set(changed)))
         print(f"Updated {len(set(changed))} files for the six-folder layout")
-    elif changed:
-        sys.exit("Found stale paths")
     else:
+        errors = list(readme_errors())
+        for error in errors:
+            print(error)
+        if changed or errors:
+            sys.exit("Found stale paths")
         print("Six-folder layout OK")
 
 

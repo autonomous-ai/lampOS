@@ -2363,8 +2363,8 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "## How these pages are made",
         "",
         "Both pages are made by `gen.py` from the lamp's own sources, read fresh each run: the declarations in "
-        "`crates/msgs` (evaluated by a small Rust program built against `pai-msgs`), the message types and their doc "
-        "comments, `docs/msgs.md`, the publisher and reader tables in `docs/bus.md`, and the bridge's "
+        "`os/crates/msgs` (evaluated by a small Rust program built against `pai-msgs`), the message types and their doc "
+        "comments, `os/docs/msgs.md`, the publisher and reader tables in `os/docs/bus.md`, and the bridge's "
         "`sdk/bridge/src/services.rs`. A source that changed shape stops the run with why. Each service's request, "
         "response and example are curated by hand in `gen.py`'s `SERVICES` table, and checked against the bridge's "
         "list of services, not read from a schema. The Python on both pages is the kit's library (`import pai`); "
@@ -2372,7 +2372,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "and its fake bridge. **What is checked where.** `gen.py` reads every example on the topics page, real or "
         "made up, back as its own Rust type each time it makes the pages, and `gen.py --check` says whether a page "
         "is still what the sources say; CI doesn't run `gen.py`. CI runs `sdk/bridge/tests/reference_examples.rs`, "
-        "made with the pages, with `cargo test -p lamp-bridge`: the same read-back for every example but those of "
+        "made with the pages, with `cargo test -p lamp-bridge` from `os/`: the same read-back for every example but those of "
         "what stays on the lamp (`STAYS_HOME`: `lamp/did` and its history, #7757, and a person's body sounds, #7685, "
         "which only `gen.py` checks), so a "
         "type the examples no longer fit fails CI, and a page left behind its sources does not. A few made-up "
@@ -2380,7 +2380,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "(a colour's name, a light's level) are written in `gen.py` (`EXAMPLES_OF_TYPES`), and a doc's words the "
         "code no longer bears out are mended there (`MEANING_FIXES`), each checked to be needed still.",
         "",
-        "Run these from `os/`. Write the pages:",
+        "From the repository root, generate the reference pages.",
         "",
         "```sh",
         "python3.12 sdk/reference/gen.py",

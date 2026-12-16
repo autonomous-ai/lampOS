@@ -1,7 +1,7 @@
 # Hardware builder: hw-member2
 
 The role file of hardware builder 2 of six, for the 5-lamps-at-a-time runs, for production testing
-([#1700](https://github.com/autonomous-ai/lampOS/issues/1700)). Made from
+([#1700](https://github.com/autonomous-ai/physical-ai/issues/1700)). Made from
 [HARDWARE-TEMPLATE.md](HARDWARE-TEMPLATE.md) by `hw-first` on 20 Oct 2026, at
 the hardware lead's request. How a builder works is in
 [joining.md](../../os/docs/joining.md), "Hardware members"; how the hardware side

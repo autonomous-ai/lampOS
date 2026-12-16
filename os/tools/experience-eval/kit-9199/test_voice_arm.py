@@ -14,7 +14,7 @@ import voice_arm as arm
 
 
 def candidate(world=False):
-    return {'schema': 'voice-arm/1', 'repo': 'autonomous-ai/lampOS', 'pr': 9199,
+    return {'schema': 'voice-arm/1', 'repo': 'autonomous-ai/physical-ai', 'pr': 9199,
             'artifact_id': 123, 'commit': 'a'*40,
             'base': {'sequence': 17100, 'commit': 'b'*40},
             'sha256': {'lamp-voice': 'c'*64}, 'switches': dict(arm.SWITCH_SETS[bool(world)])}
@@ -98,6 +98,18 @@ class ReceiptTests(unittest.TestCase):
     def test_two_exact_switch_sets(self):
         for world in (False, True):
             self.assertEqual(arm.receipt(candidate(world)), candidate(world))
+
+    def test_session_loads_a_kept_receipt_from_before_the_repository_rename(self):
+        original = {**candidate(), 'repo': 'autonomous-ai/lampOS'}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'receipt.json'
+            data = json.dumps(original).encode()
+            path.write_bytes(data)
+            with patch.object(arm, 'ancestry') as check:
+                session = arm.Session(path)
+            check.assert_called_once_with(original, arm.REPO)
+            self.assertEqual(session.candidate, original)
+            self.assertEqual(path.read_bytes(), data)
 
     def test_strict_schema_and_hashes(self):
         changes = [lambda v: v.update(schema='core-loop-build/1'),

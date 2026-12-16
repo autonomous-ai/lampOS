@@ -4,7 +4,7 @@ Teach the lamp a new move by talking to it. The lamp on its desk fills the windo
 a game keeps its hotbar), and the plus opens a chat in which the lamp tries what it is told right there and keeps what
 you like.
 
-It is a site of its own, kept in this folder at the owner's ask (1 December 2026). Nothing here is built into a lamp,
+The standalone site lives in `sdk/apps/lamp-school/`. Nothing here is built into a lamp,
 installed on one or run by one.
 
 **This is stage 1** (the owner, 1 December 2026: the site where people teach a new move, released first, "stage by
@@ -13,14 +13,14 @@ lamp is a later stage: see "Not done".
 
 ## A move, a gesture, a skill
 
-- A **gesture** is a move the lamp comes with: yes, no, curious. The body has 21 (`crates/body/src/clips/data.rs`).
+- A **gesture** is a move the lamp comes with: yes, no, curious. The body has 21 (`os/crates/body/src/clips/data.rs`).
 - A **move** is one somebody made: Big sneeze. Lamp School makes these.
-- A **skill** is something else: rules, with a trigger, steps and permissions (`docs/skill-format.md`). A skill may use
+- A **skill** is something else: rules, with a trigger, steps and permissions (`os/docs/skill-format.md`). A skill may use
   a move. Lamp School makes no skills.
 
 ## Run it
 
-    cd lamp-school
+    cd sdk/apps/lamp-school
     pnpm install
     pnpm dev            # the page on http://127.0.0.1:5273, its backend on 8810
 
@@ -64,7 +64,7 @@ Everything about the body is the lamp's own software's, read from this repositor
 (`src/lamp/body.ts`):
 
 - **Five joints**, in a move's own order: the head's pitch and roll, the base's yaw, the shoulder and the elbow
-  (`crates/body/src/moves.rs`). On the page a pose is each joint's degrees from the pose a standing lamp is in; at the
+  (`os/crates/body/src/moves.rs`). On the page a pose is each joint's degrees from the pose a standing lamp is in; at the
   lamp it is whole encoder counts, 4,096 to a turn.
 - **A move** is 1.5 to 10 s long, begins and ends with the lamp standing, and is at most 251 poses. The page makes 25
   poses a second, 40 ms apart.
@@ -80,7 +80,7 @@ Everything about the body is the lamp's own software's, read from this repositor
   A move is made at `WIDE`, so nobody is held to less than the lamp can do, and fitted to a lamp's own reach when it
   is given to one: made smaller by one factor, its shape and its timing kept (`fitted` in `src/lamp/motion.ts`).
 - **Tipping over.** The body's centre of gravity may not sit more than 22 mm off the base's axis
-  (`crates/body/src/cog.rs`, ported). A draft that would is refused, the lamp is told which pose, and it tries again
+  (`os/crates/body/src/cog.rs`, ported). A draft that would is refused, the lamp is told which pose, and it tries again
   by itself. This is the real bound on a big pose.
 
 **Checked against the lamp's own software** (1 December 2026, `lamp-sim` on a Mac, its real `lamp-control` and
@@ -143,7 +143,7 @@ of the lamp's gestures, the ring's light at its times and small sounds at theirs
     {"name": "big_sneeze", "step_ms": 40, "frames": [[0, 0, 0, 0, 0], ... , [0, 0, 0, 0, 0]]}
 
 The lamp's 21 gestures are the body's own clips as they are (`src/lamp/clips.json`, written from
-`crates/body/src/clips/data.rs` by `scripts/import-clips.mjs`).
+`os/crates/body/src/clips/data.rs` by `scripts/import-clips.mjs`).
 
 ## Which AI answers (the chat's head)
 
@@ -151,7 +151,7 @@ The lamp's 21 gestures are the body's own clips as they are (`src/lamp/clips.jso
   on the computer the backend runs on. Not signed in, the chat's foot says how. Seconds to the first try, measured on
   1 December 2026 on the earlier body, one phrase each: Haiku 6.0, Sonnet 7.4, Opus 9.2, Fable 11.5.
 - **DeepSeek, free**, through the lamp project's own relay (the one a lamp's voice asks DeepSeek through:
-  `docs/second-voice.md`). The turn is the same Claude Code, pointed by its environment at the backend's own door
+  `os/docs/second-voice.md`). The turn is the same Claude Code, pointed by its environment at the backend's own door
   (`server/llm.ts`), which adds the relay key. The key never reaches the page, nor Claude Code, whose process is
   started with none of the backend's own settings, and a turn's end ends the requests it had under way. It is named in
   the menu only where a key is set. **Not tried:** there was no relay key for Lamp School, so no turn has gone through
@@ -168,9 +168,9 @@ alone as `pnpm model`) puts it there and checks its SHA-256, from the first of t
 file you name (`LAMP_SCHOOL_GLB`), this computer's cache (`~/.cache/lamp-school`), the checkout itself, and last
 GitHub, at a fixed commit. One computer fetches it once.
 
-Its bones are turned as the SDK's twin turns them (`docs/lamp.model.json`: each joint's bone, axis and sign), a
+Its bones are turned as the SDK's twin turns them (`os/docs/lamp.model.json`: each joint's bone, axis and sign), a
 standing lamp being the pose the model was drawn in. Two things the page had to settle, neither measured on a lamp:
-the model file's yaw turns the lamp to its left for a rising yaw where `docs/control.md` says right, and the page
+the model file's yaw turns the lamp to its left for a rising yaw where `os/docs/control.md` says right, and the page
 draws right; and the model's head is drawn at a folded lamp's pitch, so the page lifts it by what a standing lamp
 holds it higher. The page is built against the model as it was on 24 August 2026; the newer one (18 November 2026,
 two meshes renamed) has not been tried here.
