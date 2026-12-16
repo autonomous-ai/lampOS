@@ -18,6 +18,14 @@ grep -qx 'VERSION_CODENAME=bookworm' "$root/etc/os-release"
 chroot "$root" /lib/systemd/systemd --version | grep '^systemd 252 '
 test ! -e "$root/var/lib/lampos-setup/done"
 cmp key.pub "$root/etc/lampOS/update/key.pub"
+check_clean() {
+    for file in var/lib/lampos-tasks/.harness/{auth,connections} \
+                var/lib/lampos-setup/done etc/lampOS/body/lamp.env; do
+        test ! -e "$root/$file"
+        test ! -L "$root/$file"
+    done
+}
+check_clean
 python3 - "$root" <<'PY'
 import json, sys
 from pathlib import Path
@@ -72,6 +80,14 @@ rmdir /.pivot-old
 cd /
 exec /opt/lampOS/update/current/lamp-update agents-preinstall
 INNER
+check_clean
+for unit in lamp-setup.service lampos-setup-done.path lamp-update.service; do
+    test -L "$root/etc/systemd/system/multi-user.target.wants/$unit"
+done
+for file in etc/lampOS/setup/{serve,reset-plan}.json opt/lampOS/setup/current/lamp-setup \
+            etc/systemd/system/lamp-openclaw-gateway.service; do
+    chroot "$root" test -f "/$file"
+done
 chroot "$root" sha256sum /opt/lampOS/update/current/lamp-update | grep "^$updater "
 for name in harness hermes openclaw; do
     chroot "$root" test -x "/usr/local/bin/$name"
