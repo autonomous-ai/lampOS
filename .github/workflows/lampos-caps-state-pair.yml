@@ -98,7 +98,7 @@ jobs:
         run: |
           set -euo pipefail
           set +e
-          cargo test --locked --release -p lamp-actions --test release_pair \
+          cargo test --locked --release -p pai-actions --test release_pair \
             -- --ignored --nocapture --test-threads=1 \
             2>&1 | tee /tmp/pair-output/actions-tests.log
           statuses=("${PIPESTATUS[@]}")

@@ -131,7 +131,7 @@ jobs:
           test "$(id -u)" -ne 0
           test ! -e target
           rustc --version --verbose > "$PAIR_EVIDENCE/rustc-version"
-          cargo test --locked -p lamp-records --test release_pair_systemd --no-run \
+          cargo test --locked -p pai-records --test release_pair_systemd --no-run \
             --message-format=json-render-diagnostics \
             > "$PAIR_EVIDENCE/build.jsonl" 2> "$PAIR_EVIDENCE/build.stderr"
           bash ../.github/scripts/lampos-records-pair.sh select \

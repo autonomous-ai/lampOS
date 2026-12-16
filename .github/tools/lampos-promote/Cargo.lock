@@ -248,84 +248,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "lamp-bus"
-version = "0.1.0"
-dependencies = [
- "libc",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "lamp-checked-replace"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "rustix",
-]
-
-[[package]]
-name = "lamp-local-time"
-version = "0.1.0"
-dependencies = [
- "jiff",
-]
-
-[[package]]
-name = "lamp-msgs"
-version = "0.1.0"
-dependencies = [
- "lamp-bus",
- "lamp-turn-owner",
- "rustix",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "lamp-robot-file"
-version = "0.1.0"
-dependencies = [
- "rustix",
- "serde",
- "toml",
-]
-
-[[package]]
-name = "lamp-turn-owner"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "lamp-update"
-version = "0.1.0"
-dependencies = [
- "base64",
- "httparse",
- "lamp-bus",
- "lamp-checked-replace",
- "lamp-local-time",
- "lamp-msgs",
- "lamp-robot-file",
- "ring",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "webpki-roots",
-]
-
-[[package]]
 name = "lampos-promote"
 version = "0.1.0"
 dependencies = [
  "base64",
- "lamp-update",
+ "pai-update",
  "ring",
  "serde",
  "serde_json",
@@ -361,6 +288,79 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "pai-bus"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "pai-checked-replace"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "rustix",
+]
+
+[[package]]
+name = "pai-local-time"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+]
+
+[[package]]
+name = "pai-msgs"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-turn-owner",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "pai-robot-file"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "toml",
+]
+
+[[package]]
+name = "pai-turn-owner"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "pai-update"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "httparse",
+ "pai-bus",
+ "pai-checked-replace",
+ "pai-local-time",
+ "pai-msgs",
+ "pai-robot-file",
+ "ring",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "webpki-roots",
+]
 
 [[package]]
 name = "portable-atomic"

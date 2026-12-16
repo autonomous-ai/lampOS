@@ -112,7 +112,7 @@ jobs:
           restore-keys: lampos-sim-registry-
       - name: build the virtual lamp and its real parts (release)
         working-directory: os
-        run: cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills
+        run: cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -162,18 +162,18 @@ jobs:
           restore-keys: lampos-sim-macos-registry-
       - name: build lamp-sim and the parts it starts
         working-directory: os
-        run: cargo build --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-bridge
+        run: cargo build --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p lamp-bridge
       - name: clippy for lamp-sim under macOS's cfg
         working-directory: os
-        run: cargo clippy --locked -p lamp-sim --all-targets -- -D warnings
+        run: cargo clippy --locked -p pai-sim --all-targets -- -D warnings
       # lamp-body on macOS, while ten makes its runtime portable (#6931 and after; ten's ask on #6931): clippy
       # under macOS's cfg and its tests, so a change to crates/body that breaks the Mac shows here first.
       - name: clippy for lamp-body under macOS's cfg
         working-directory: os
-        run: cargo clippy --locked -p lamp-body --all-targets -- -D warnings
+        run: cargo clippy --locked -p pai-body --all-targets -- -D warnings
       - name: lamp-body's tests
         working-directory: os
-        run: cargo test --locked -p lamp-body
+        run: cargo test --locked -p pai-body
       # lamp-bridge, the developer kit's door, is in the Mac bundle (lampos-sim-bundle.yml).
       - name: clippy for lamp-bridge under macOS's cfg
         working-directory: os
@@ -186,24 +186,24 @@ jobs:
       # ALSA null-device tests are cfg(linux); the debug timing test in its `it` target is left to the Linux runs.
       - name: clippy for lamp-audio under macOS's cfg
         working-directory: os
-        run: cargo clippy --locked -p lamp-audio --all-targets -- -D warnings
+        run: cargo clippy --locked -p pai-audio --all-targets -- -D warnings
       - name: lamp-audio's lib tests
         working-directory: os
-        run: cargo test --locked -p lamp-audio --lib
+        run: cargo test --locked -p pai-audio --lib
       # lamp-voice under macOS's cfg (step 3, C2: the capture and speaker workers, with `bus:` devices, build off
       # Linux; the ALSA arms are cfg(linux)): clippy, and the lib tests of the two modules C2 made portable.
       - name: clippy for lamp-voice under macOS's cfg
         working-directory: os
-        run: cargo clippy --locked -p lamp-voice --all-targets -- -D warnings
+        run: cargo clippy --locked -p pai-voice --all-targets -- -D warnings
       - name: lamp-voice's bus speaker and worker tests
         working-directory: os
         run: |
-          cargo test --locked -p lamp-voice --lib bus_speaker::
-          cargo test --locked -p lamp-voice --lib bus_capture::
-          cargo test --locked -p lamp-voice --lib audio_workers::
-          cargo test --locked -p lamp-voice --lib peer_stop::
-          cargo test --locked -p lamp-voice --lib process::ring_startup_tests::
-          cargo test --locked -p lamp-voice --lib transport::tests::a_receive_from_a_peer_that_has_gone
+          cargo test --locked -p pai-voice --lib bus_speaker::
+          cargo test --locked -p pai-voice --lib bus_capture::
+          cargo test --locked -p pai-voice --lib audio_workers::
+          cargo test --locked -p pai-voice --lib peer_stop::
+          cargo test --locked -p pai-voice --lib process::ring_startup_tests::
+          cargo test --locked -p pai-voice --lib transport::tests::a_receive_from_a_peer_that_has_gone
       # The chunk test is ignored on a Mac (its worker ended early once on this runner, reason unknown). This
       # step runs it anyway, and never blocks: a failure prints why the worker ended (the test's join), so a
       # runner fault can be told from a fault in the speaker loop. Read it, then decide; C5b follow-up.
@@ -211,11 +211,11 @@ jobs:
         continue-on-error: true
         working-directory: os
         run: |
-          cargo test --locked -p lamp-voice --lib speaker_chunk_tests:: -- --ignored --nocapture
+          cargo test --locked -p pai-voice --lib speaker_chunk_tests:: -- --ignored --nocapture
       - name: lamp-sim's tests
         working-directory: os
         run: |
-          cargo test --locked -p lamp-sim
+          cargo test --locked -p pai-sim
       # lamp-voice on a Mac (step 3, C5a): `directed-fixture` is the one voice entry a Mac has, and off Linux it takes
       # NO host sound: the microphone must be `silent` (zeros, no bus, no card) and the speaker `bus:speaker1`; any
       # other microphone or speaker is refused by name before a worker, a folder or a signal handler exists. This
@@ -224,7 +224,7 @@ jobs:
       - name: lamp-voice's directed-fixture takes no host sound on a Mac
         working-directory: os
         run: |
-          cargo build --locked -p lamp-voice
+          cargo build --locked -p pai-voice
           root=$(mktemp -d /tmp/lcs.XXXXXX)
           trap 'rm -rf "$root"' EXIT
           zeros=0000000000000000000000000000000000000000000000000000000000000000
@@ -260,7 +260,7 @@ jobs:
         continue-on-error: true # until a runner's stall can't end the privacy reading (#7657, 18 Nov)
         working-directory: os
         run: |
-          cargo build --locked -p lamp-voice -p lamp-controls
+          cargo build --locked -p pai-voice -p pai-controls
           # Under $HOME/.lampsim, as the whole-lamp step puts its folder: lamp-body refuses a lock folder under /tmp
           # on macOS (mode 1777, writable by others), and the runner's home is short enough for a socket's path.
           mkdir -p -m 700 "$HOME/.lampsim"
