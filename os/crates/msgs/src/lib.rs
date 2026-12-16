@@ -1268,6 +1268,15 @@ impl HandsWanted {
     pub const TYPE: &str = "pai_msgs/HandsWanted";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "humans/hands/wanted";
+    /// The one unit the eyes take it from: pai-control's service, run as
+    /// `lampos` (`deploy/product/pai-control.service`), as the kernel names
+    /// each message's sender (`pai_bus::Bus::subscribe_from`; bus.md,
+    /// "Writers checked"). Any other process in the bus's group, which could
+    /// otherwise make the eyes look for hands with nobody near, is refused.
+    /// pai-control says a standing "wanted" again every 10 s, so eyes that
+    /// start after it, which never read the kept file, learn it within that.
+    pub const WRITERS: &'static [pai_bus::Writer] =
+        &[pai_bus::Writer::new("pai-control.service", "pai")];
 
     /// The newest says it: a latecomer reads whether one is wanted now.
     pub fn declaration() -> Declaration {
@@ -1283,8 +1292,10 @@ pub enum HumanGestureKind {
     RaisedHand,
     /// Not said yet: for the thumbs-up's own rules to come.
     ThumbsUp,
-    /// Not said yet: for the point's own rules to come.
-    Point,
+    /// The index finger held up, the other fingers curled: a finger
+    /// raised, not a point at something. Not said yet: for its own rules
+    /// to come.
+    IndexUp,
     /// Not said yet: for the wave to come, from the body's points.
     Wave,
 }
@@ -1303,7 +1314,7 @@ pub enum HumanGestureFrom {
 /// share of the picture's width; `confidence`, 0 to 1; `from`, what showed it (a hand's landmarks). One
 /// message when the gesture is first held long enough, never repeated
 /// while it is held. Never the picture, the keypoints or who it is
-/// (pai-eyes, docs/eyes.md, "Gestures"). `thumbs_up`, `point`, `wave` and
+/// (pai-eyes, docs/eyes.md, "Gestures"). `thumbs_up`, `index_up`, `wave` and
 /// `body` are for what comes later (their own rules; the wave from the
 /// body's points) and not said yet.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -3859,7 +3870,7 @@ mod tests {
         );
         for (kind, word) in [
             (HumanGestureKind::Wave, "\"wave\""),
-            (HumanGestureKind::Point, "\"point\""),
+            (HumanGestureKind::IndexUp, "\"index_up\""),
             (HumanGestureKind::RaisedHand, "\"raised_hand\""),
         ] {
             assert_eq!(serde_json::to_string(&kind).unwrap(), word);

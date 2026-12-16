@@ -84,6 +84,6 @@ clean() {
 
 case $STEP in
   push) push ;; run) run ;; pull) pull ;; clean) clean ;;
-  all) push; run; echo "wait for the three logs' 'done', then: $0 $* pull, then clean" ;;
+  all) push; run; echo "wait for the two logs' 'done', then: $0 $* pull, then clean" ;;
   *) echo "unknown step $STEP" >&2; exit 2 ;;
 esac

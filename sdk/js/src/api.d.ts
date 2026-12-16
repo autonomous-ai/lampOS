@@ -742,7 +742,7 @@ export type HumanGesture = { kind: HumanGestureKind; x: number; y: number; size:
 export type HumanGestureFrom = "hand" | "body";
 
 /** A person's gesture's kind on `humans/gestures` (a hand on the lamp's touch strip is `Gesture`, not this). */
-export type HumanGestureKind = "raised_hand" | "thumbs_up" | "point" | "wave";
+export type HumanGestureKind = "raised_hand" | "thumbs_up" | "index_up" | "wave";
 
 /** How the person has sat over the current window: the time it stands for, the share of its samples read as bad, and the region that was most often bad. */
 export type HumanPosture = { window_s: number; bad_share: number; region: PostureRegion };

@@ -40,6 +40,8 @@ pub const REPORT_EVERY: Duration = Duration::from_secs(60);
 pub const PALM_SCORES_ARE_LOGITS: bool = true;
 /// The bus's source name.
 const SOURCE: &str = "eyes";
+/// The eyes' subscriber name on `humans/hands/wanted`.
+const WANTED_SUBSCRIBER: &str = "eyes_hands";
 
 /// What the bus gives and takes for the hands.
 struct HandsBus {
@@ -65,7 +67,7 @@ struct Counts {
 
 pub struct HandsLook {
     socket: PathBuf,
-    /// Each ask's whole wait ([`npu::WAIT`], 150 ms).
+    /// A look's whole wait for all its asks ([`npu::WAIT`], 150 ms).
     wait: Duration,
     palm_breaker: Breaker,
     hand_breaker: Breaker,
@@ -252,12 +254,29 @@ impl HandsLook {
     }
 
     fn bus(bus: &Bus) -> std::io::Result<HandsBus> {
+        Self::bus_with(bus, |bus| {
+            bus.subscribe_from(
+                HandsWanted::TOPIC,
+                WANTED_SUBSCRIBER,
+                HandsWanted::TYPE,
+                HandsWanted::WRITERS,
+            )
+        })
+    }
+
+    /// [`Self::bus`] with `humans/hands/wanted` subscribed by `wanted`: from
+    /// pai-control's service alone ([`HandsWanted::WRITERS`], "Writers
+    /// checked" in bus.md), so no other process in the bus's group can make
+    /// the eyes look for hands with nobody near; a test names the senders.
+    fn bus_with(
+        bus: &Bus,
+        wanted: impl FnOnce(&Bus) -> std::io::Result<Subscriber>,
+    ) -> std::io::Result<HandsBus> {
         let gestures =
             bus.publisher_declared(HumanGesture::TOPIC, &HumanGesture::declaration(), SOURCE)?;
         let tracked =
             bus.publisher_declared(HandTrack::TOPIC, &HandTrack::declaration(), SOURCE)?;
-        let wanted = bus
-            .subscribe_typed(HandsWanted::TOPIC, "eyes_hands", HandsWanted::TYPE)
+        let wanted = wanted(bus)
             .map_err(|error| eprintln!("pai-eyes: whether a hand is wanted is not read: {error}"))
             .ok();
         Ok(HandsBus {
@@ -283,8 +302,8 @@ impl HandsLook {
         }
     }
 
-    /// For tests: the path on a socket of their own, without the bus, each
-    /// ask waited for `wait`.
+    /// For tests: the path on a socket of their own, without the bus, a
+    /// look's asks waited for `wait` in all.
     pub fn on_socket(socket: PathBuf, wait: Duration) -> Self {
         Self {
             wait,
@@ -369,6 +388,11 @@ impl HandsLook {
     ) -> Option<HandTrack> {
         self.counts.searched += 1;
         let began = Instant::now();
+        // One deadline for every ask of this look (up to two palm squares and
+        // two hands): the look waits for the NPU at most `self.wait` in all,
+        // never an ask's whole wait for each. An ask with no time left is not
+        // sent, counted "out of time", and leaves its breaker as it was.
+        let deadline = began + self.wait;
         let mut asks = Duration::ZERO;
         let rgb = Rgb {
             rgb: &frame.rgb,
@@ -405,7 +429,12 @@ impl HandsLook {
                 continue;
             };
             let asked = Instant::now();
-            let answer = ask_palms(&self.socket, &input, square, &self.anchors, self.wait);
+            let left = deadline.saturating_duration_since(asked);
+            if left.is_zero() {
+                self.count_out_of_time("palm");
+                break;
+            }
+            let answer = ask_palms(&self.socket, &input, square, &self.anchors, left);
             asks += asked.elapsed();
             if let Some(line) = self
                 .palm_breaker
@@ -446,7 +475,12 @@ impl HandsLook {
                 continue;
             };
             let asked = Instant::now();
-            let answer = ask_hand(&self.socket, &input, crop, self.wait);
+            let left = deadline.saturating_duration_since(asked);
+            if left.is_zero() {
+                self.count_out_of_time("hand");
+                break;
+            }
+            let answer = ask_hand(&self.socket, &input, crop, left);
             asks += asked.elapsed();
             if let Some(line) = self
                 .hand_breaker
@@ -501,6 +535,15 @@ impl HandsLook {
         self.counts.cpu_us.push(cpu.as_micros() as u64);
         self.counts.asks_us.push(asks.as_micros() as u64);
         best.map(|(_, track)| track)
+    }
+
+    /// An ask not sent: the look's deadline had passed.
+    fn count_out_of_time(&mut self, op: &str) {
+        *self
+            .counts
+            .failed
+            .entry(format!("{op} out of time"))
+            .or_default() += 1;
     }
 
     fn count_failure(&mut self, op: &str, failure: &Failure) {
