@@ -323,16 +323,40 @@ def product():
             and all(state in ("active", "inactive", "failed", "unknown", "activating",
                               "deactivating", "reloading", "maintenance") for state in states),
             "missing target evidence")
-    return dict(legacy=states[0], candidate=states[1],
-                pending=os.path.lexists(entry.RECORDS / ACTIVE))
+    sample = dict(legacy=states[0], candidate=states[1],
+                  pending=os.path.lexists(entry.RECORDS / ACTIVE))
+    if states == ["active", "active"]:
+        # The switched graph publishes lampos.target as a relative alias.
+        # Keep both raw answers. A joint show can collapse the two names.
+        ids = []
+        for name in ("lampos.target", "pai.target"):
+            shown = subprocess.run(["systemctl", "show", "--property=Id,ActiveState", "--", name],
+                                   capture_output=True, text=True, timeout=15)
+            fields = shown.stdout.splitlines()
+            require(shown.returncode == 0 and len(fields) == 2
+                    and fields.count("ActiveState=active") == 1,
+                    "unsettled target identity")
+            fields.remove("ActiveState=active")
+            identity = fields[0]
+            require(identity in ("Id=lampos.target", "Id=pai.target"), "unknown target identity")
+            ids.append(identity[3:])
+        sample["ids"] = ids
+        link = Path("/etc/systemd/system/lampos.target")
+        sample["alias"] = link.is_symlink() and os.readlink(link) == "pai.target"
+    return sample
 
 
 def customer_agents(root):
     for name in ("hermes", "openclaw"):
         wrapper = root / "usr/local/bin" / name
         unit = root / "etc/systemd/system" / f"lamp-{name}-gateway.service"
+        store = root / "var/lib" / f"lampos-{name}"
         require(wrapper.is_file() and not wrapper.is_symlink() and os.access(wrapper, os.X_OK)
-                and unit.is_file() and not unit.is_symlink(), "missing stock agent")
+                and store.is_dir() and not store.is_symlink(), "missing stock agent")
+        # Stock 21233 has both agents but installs the Hermes gateway only
+        # when enabled. Never treat a dangling override as an absent unit.
+        if name == "openclaw" or os.path.lexists(unit):
+            require(unit.is_file() and not unit.is_symlink(), "invalid stock gateway")
     return True
 
 

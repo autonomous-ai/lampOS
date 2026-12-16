@@ -67,8 +67,10 @@ Sau khi cả hai lượt S1 đạt, chỉ dùng máy ảo ARM64 cách ly, có th
 với bộ thử đã ký. Không gây lỗi trên đèn. Trong `os/tools`, chạy
 `python3 guest_cuts.py plan` để liệt kê 268 trường hợp. 36 lượt đầu ngắt điện
 tại từng mốc nhật ký của bản 21233 với cả Hermes và OpenClaw. Kiểm tra
-tệp chạy và dịch vụ gateway của cả hai trước khi chuyển, ghi
-`both_agents=true` trong sự kiện boundary. Không yêu cầu bật gateway.
+tệp chạy, thư mục kho thật của cả hai và tệp dịch vụ gateway OpenClaw.
+Bản 21233 có thể thiếu gateway Hermes. Nếu có, tệp dịch vụ này cũng phải
+là tệp thường. Giá trị `both_agents=true` trong sự kiện boundary chỉ xác
+nhận dữ liệu thử đã có. Kiểm tra riêng trạng thái sẵn sàng của gateway.
 Mỗi bản gốc có
 12 lần ghi khi chuyển và 24 lần ghi khi quay lại, mỗi lần xét bốn loại lỗi.
 `python3 guest_cuts.py unsupported` liệt kê riêng 36 trường hợp không còn
@@ -120,6 +122,11 @@ Gắn SEED chỉ đọc tại `/media/seed`, chạy `check.sh` bằng root mỗi
    Giữ ảnh đĩa đã khôi phục trước khi thử lại.
 4. `retry` dùng chính đĩa vừa kiểm tra và cùng bản đã ký. Trình cập nhật phải
    chấp nhận và chuyển thành công. Mọi khác biệt đã ghi vẫn cần xem xét.
+
+Khi cả hai tên target đều báo đang chạy, bộ quan sát lưu cả hai kết quả
+và hỏi riêng ID chính tắc của từng tên. Chỉ khi kiểm tra bản mới, hệ thống mới cho
+phép cả hai tên cùng báo đang chạy. Cả hai ID phải là `pai.target` và liên kết
+`lampos.target` phải trỏ trực tiếp tới `pai.target`.
 
 Mỗi bản gốc có thêm một lượt `cleanup-kept-power` ngay sau 36 mốc ngắt
 điện. Dừng khi đã ghi `migration-kept.json` và vẫn còn thư mục

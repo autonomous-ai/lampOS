@@ -138,11 +138,34 @@ class Cuts(unittest.TestCase):
                     file.parent.mkdir(parents=True, exist_ok=True)
                     file.touch()
                 wrapper.chmod(0o755)
+                store = root / "var/lib" / f"lampos-{name}"
+                store.mkdir(parents=True, mode=0o700)
                 if name == "openclaw":
                     with self.assertRaises(ValueError):
                         c.customer_agents(root)
             self.assertTrue(c.customer_agents(root))
             unit.unlink()
+            self.assertTrue(c.customer_agents(root))
+            unit.symlink_to("missing")
+            with self.assertRaises(ValueError):
+                c.customer_agents(root)
+            unit.unlink()
+            for name in ("hermes", "openclaw"):
+                wrapper = root / "usr/local/bin" / name
+                store = root / "var/lib" / f"lampos-{name}"
+                wrapper.chmod(0o644)
+                with self.assertRaises(ValueError):
+                    c.customer_agents(root)
+                wrapper.chmod(0o755)
+                store.rmdir()
+                with self.assertRaises(ValueError):
+                    c.customer_agents(root)
+                store.symlink_to(root, target_is_directory=True)
+                with self.assertRaises(ValueError):
+                    c.customer_agents(root)
+                store.unlink()
+                store.mkdir(mode=0o700)
+            unit.with_name("lamp-openclaw-gateway.service").unlink()
             with self.assertRaises(ValueError):
                 c.customer_agents(root)
 
@@ -234,6 +257,31 @@ class Cuts(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         matrix.check_product(c.product(), "legacy")
+
+    def test_kept_alias_requires_both_canonical_ids_and_the_expected_link(self):
+        def response(text):
+            return subprocess.CompletedProcess([], 0, text)
+        active = response("active\nactive\n")
+        new = response("Id=pai.target\nActiveState=active\n")
+        old = response("ActiveState=active\nId=lampos.target\n")
+        for first, second, link, ok in (
+                (new, new, "pai.target", True), (old, new, "pai.target", False),
+                (new, old, "pai.target", False), (old, old, "pai.target", False),
+                (new, new, "other.target", False)):
+            with patch.object(c.subprocess, "run", side_effect=[active, first, second]), \
+                    patch.object(Path, "is_symlink", return_value=True), \
+                    patch.object(c.os, "readlink", return_value=link):
+                sample = c.product()
+            if ok:
+                matrix.check_product(sample, "candidate")
+            else:
+                with self.assertRaises(ValueError):
+                    matrix.check_product(sample, "candidate")
+            with self.assertRaises(ValueError):
+                matrix.check_product(sample, "legacy")
+        with patch.object(c.subprocess, "run", side_effect=[active, new, response("Id=pai.target")]):
+            with self.assertRaises(ValueError):
+                c.product()
 
     def test_unfinished_recovery_records_dark_guest(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \

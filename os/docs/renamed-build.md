@@ -65,8 +65,10 @@ After both S1 passes, use only disposable, isolated ARM64 VMs with the signed
 bench media above. Never run these faults on a lamp. In `os/tools` run
 `python3 guest_cuts.py plan` for 268 cases. Run the 36 power cuts on 21233
 first, one per journal boundary. Require executable Hermes and OpenClaw
-wrappers and both gateway unit files before switching. The boundary event
-must include `both_agents=true`. Neither gateway has to be running.
+wrappers, both real store directories and the OpenClaw gateway unit.
+Stock 21233 can omit the Hermes gateway. If present, it must also be a
+regular file. The boundary event must include `both_agents=true`. This
+proves fixture presence only. Gateway readiness is checked separately.
 Each baseline has 12 forward
 and 24 undo publications crossed with four faults. Across both baselines
 `python3 guest_cuts.py unsupported` lists 36 excluded cells with no remaining
@@ -122,6 +124,11 @@ For manual ISO preparation, use
 4. `retry` boots the audited working disk with the same signed release.
    The installed updater must admit and complete the switch again. A
    successful retry never clears an inventory difference.
+
+When both target names report active, the observer records both answers
+and queries each canonical ID separately. Only a candidate result can pass
+with both names active. Both IDs must be `pai.target` and the installed
+`lampos.target` symlink must point directly to `pai.target`.
 
 Each baseline adds `cleanup-kept-power` immediately after its 36 power
 boundaries. Stop with `migration-kept.json` published and the
