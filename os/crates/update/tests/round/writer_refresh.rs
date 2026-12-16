@@ -502,7 +502,9 @@ fn a_lamp_with_no_hermes_gets_the_builds_sdk_too() {
 #[test]
 fn a_writer_refreshed_brings_the_builds_sdk_with_it() {
     let mut lamp = lamp();
+    // A standalone image has neither a product target nor its slice.
     fs::remove_file(lamp.root.join("etc/systemd/system/pai.target")).unwrap();
+    fs::remove_file(lamp.root.join("etc/systemd/system/lampos.slice")).unwrap();
     assert!(!pai_update::sdk_tree::present(&lamp.root));
     lamp.round();
     assert_eq!(lamp.read(BACK), "lamp-update 1");
