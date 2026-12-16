@@ -1,0 +1,532 @@
+"""Offline journal, fault and adapter tests. Never run an injector on the test host."""
+import errno
+import json
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import guest_cuts as c
+import guest_faults as faults
+import guest_matrix as matrix
+import guest_held as held
+
+PIN = c.entry.sha(b"release")
+OLD = dict(sequence=21233, commit="b" * 40)
+NEW = dict(sequence=21609, commit="f" * 40)
+NONCE = "a" * 32
+CASE = "21233-forward-programs-power"
+DISK = "e" * 64
+
+
+class Cuts(unittest.TestCase):
+    def test_cross_product_and_distinct_recovery_orders(self):
+        rows = dict(c.cases())
+        excluded = dict(c.cases(unsupported=True))
+        self.assertEqual((len(rows), len(excluded)), (284, 36))
+        self.assertFalse(rows.keys() & excluded.keys())
+        for base in c.BASELINES:
+            self.assertIn(f"{base}-incomplete-old-state-full", rows)
+            for route, (_, steps) in c.ROUTES.items():
+                for step in steps:
+                    for fault in (("full",) if route == "incomplete" else c.FAULTS):
+                        target = excluded if step in ("kept", "outcome") and fault != "power" else rows
+                        self.assertIn(f"{base}-{route}-{step}-{fault}", target)
+        self.assertEqual(c.RESTORE[-3:], ("reversed", "retired", "outcome"))
+        self.assertEqual(c.ROUTES["back"][1][1:4], c.COPY_BACK)
+
+    def test_customer_power_first(self):
+        rows = list(c.cases())
+        power = [row for row in rows if row[1][0] == 21233 and row[1][-1] == "power"]
+        self.assertEqual(len(power), 39)
+        self.assertEqual(rows[:39], power)
+        self.assertEqual([r[1][2] for r in power[:12]], list(c.FORWARD))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("openclaw", "hermes"):
+                wrapper = root / "usr/local/bin" / name
+                unit = root / "etc/systemd/system" / f"lamp-{name}-gateway.service"
+                for file in (unit, wrapper):
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.touch()
+                wrapper.chmod(0o755)
+                if name == "openclaw":
+                    with self.assertRaises(ValueError):
+                        c.customer_agents(root)
+            self.assertTrue(c.customer_agents(root))
+            unit.unlink()
+            with self.assertRaises(ValueError):
+                c.customer_agents(root)
+
+    def test_exhaustion_needs_receipt_and_same_disk_reboot(self):
+        def run(args, **kwargs):
+            _, stage, case, pin, nonce, _ = args
+            cut = stage == "cut"
+            host = dict(event="host", stage=stage, disk=DISK, offline=True, fresh=True, power_cut=False)
+            if bad == "disk" and not cut:
+                host["disk"] = PIN
+            row = dict(event="held" if cut else "recover", baseline=21233, sequence=21609, status=1,
+                       reported=True, stopped=True, preserved=True, forgotten=True, automatic_retry=False,
+                       parts=dict(voice=True, light=True, expression=True, body=True),
+                       product=dict(legacy="active", candidate="inactive", pending=False),
+                       reminder=bad != "reminder", receipt_under_pressure=bad != "late",
+                       enospc=fault if bad != "fault" else "unknown", rebooted=True,
+                       proof=DISK if bad == "proof" and not cut else PIN,
+                       boot=NONCE if cut or bad == "boot" else "b"*32)
+            records = ([dict(event="boundary", sequence=21609)] if cut else []) + [row, host]
+            data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(case, pin, nonce)))
+                           + "\n" for item in records)
+            return subprocess.CompletedProcess(args, 0, data.encode())
+
+        for fault in c.EXHAUSTION:
+            case = "21233-held-copyback-" + fault
+            for bad in ("late", "disk", "proof", "boot", "reminder", "fault", None):
+                with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
+                    path = Path(tmp) / "case"
+                    if bad:
+                        with self.assertRaises(ValueError):
+                            matrix.run_row(case, PIN, path, "driver", set())
+                    else:
+                        result = matrix.run_row(case, PIN, path, "driver", set())
+                        self.assertTrue(result["held"])
+                        self.assertFalse(result["retry"])
+                        self.assertTrue((path / "recover.json").is_file())
+
+    def test_mid_copy_requires_started_and_unfinished_staging(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(held.os, "waitpid", return_value=(1, 0)), \
+                patch.object(held.os, "WIFSTOPPED", return_value=True), patch.object(c, "changes", return_value=[]), \
+                patch.object(held.guest, "read", return_value=dict(phase="CopyBack", items=[1, 2, 3])), \
+                patch.object(held.subprocess, "Popen") as proc:
+            for late in (False, True):
+                work = Path(tmp) / str(late)
+                def publish(sig):
+                    if sig == held.signal.SIGCONT:
+                        work.mkdir()
+                        for i in range(3 if late else 2):
+                            (work / str(i)).touch()
+                proc.send_signal.side_effect = publish
+                if late:
+                    with self.assertRaisesRegex(ValueError, "missed"):
+                        held.stop_copy(proc, 8, work)
+                else:
+                    held.stop_copy(proc, 8, work)
+
+    def test_held_receipt_must_match_and_reserve_be_released(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
+                patch.object(held, "HELD", Path(tmp) / "held"), patch.object(held, "RESERVE", Path(tmp) / "reserve"):
+            self.assertFalse(held.receipt_written(PIN, OLD))
+            held.HELD.write_text(json.dumps(dict(release="release", old=dict(installed=OLD),
+                failure="copy failed", automatic_retry=False, held_units=[held.UNIT])))
+            self.assertTrue(held.receipt_written(PIN, OLD))
+            self.assertFalse(held.receipt_written(PIN, NEW))
+            held.RESERVE.mkdir()
+            self.assertFalse(held.receipt_written(PIN, OLD))
+
+    def test_schedule_after_switch(self):
+        with patch.object(held, "schedule_call", side_effect=[
+                dict(store_id=NONCE, revision=1), dict(store_id=NONCE, revision=2)]) as call:
+            held.add_reminder(NONCE)
+            item = call.call_args.args[0]
+            self.assertEqual(item["guard"]["revision"], 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp).resolve() / "schedule.sqlite3"
+            row = dict(request_id=NONCE, text=item["text"])
+            with held.closing(held.sqlite3.connect(db)) as con:
+                con.execute("create table state(singleton integer, snapshot blob)")
+                con.execute("insert into state values(1, ?)", (json.dumps(dict(items=[row])).encode(),))
+                con.commit()
+            self.assertEqual(len(held.reminder_proof(NONCE, db, tmp)), 64)
+            with self.assertRaises(ValueError):
+                held.reminder_proof("other", db, tmp)
+
+    def test_reverse_publications(self):
+        def classify(phase, **extra):
+            data = dict(version=1, phase=phase, sequence=21609, **extra)
+            return c.classify(c.DATA, data, PIN, OLD, NEW, True)
+        for phase in ("CopyBack", "Replacing", "Pruning"):
+            self.assertEqual(classify(phase), phase.lower())
+        self.assertEqual(classify("Reversed", items=[{}]), "reversed")
+        people = dict(scopes={}, days=None, mirror=None, faces=None)
+        self.assertEqual(classify("Reversed", items=[], secret=[0]*32, people=people), "retired")
+        with self.assertRaises(ValueError):
+            classify("Reversed", items=[], secret=[1]*32, people=people)
+
+    def test_one_product(self):
+        for states in ("active inactive", "inactive active", "active active", "inactive inactive",
+                       "active activating", "active"):
+            response = subprocess.CompletedProcess([], 0, "\n".join(states.split()))
+            with patch.object(c.subprocess, "run", return_value=response):
+                if states == "active inactive":
+                    matrix.check_product(c.product(), "legacy")
+                else:
+                    with self.assertRaises(ValueError):
+                        matrix.check_product(c.product(), "legacy")
+
+    def test_unfinished_recovery_records_dark_guest(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
+                patch.object(matrix.time, "sleep"), patch.object(c, "product", return_value={
+                    "pending": True, "legacy": "inactive", "candidate": "inactive"}):
+            result = matrix.recovered(PIN, 21233, "old-state")
+            self.assertFalse(result["ok"])
+            self.assertTrue(result["product"]["pending"])
+
+    def test_incomplete_undo_requires_pending_legacy_before_reboot(self):
+        case = "21233-incomplete-old-state-full"
+
+        def run(args, **kwargs):
+            _, stage, name, pin, nonce, _ = args
+            self.assertEqual(stage, "cut")
+            fields = matrix.key(name, pin, nonce)
+            records = [dict(event="boundary", sequence=21609),
+                       dict(event="injected", sequence=21609, status=1, product=sample),
+                       dict(event="host", stage=stage, disk=DISK, offline=True,
+                            fresh=True, power_cut=False)]
+            data = "".join("PAI-CUT " + json.dumps(dict(item, **fields)) + "\n" for item in records)
+            return subprocess.CompletedProcess(args, 0, data.encode())
+
+        for legacy, pending, reason in [("active", False, "incomplete undo"),
+                                        ("inactive", True, "one active")]:
+            sample = dict(legacy=legacy, candidate="inactive", pending=pending)
+            with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
+                path = Path(tmp) / "case"
+                with self.assertRaisesRegex(ValueError, reason):
+                    matrix.run_row(case, PIN, path, "driver", set())
+                self.assertEqual(json.loads((path / "cut.json").read_text())[1]["product"], sample)
+
+    def test_held_no_retry_and_required_evidence(self):
+        cases = [name for name, (_, route, _, _) in c.cases() if route == "held"]
+        self.assertEqual(len(cases), 12)
+        for case in cases:
+            fault = dict(c.cases())[case][-1]
+            expected = ("cut", "recover") if fault in c.EXHAUSTION else ("cut",)
+            self.assertEqual(matrix.stages(case), expected)
+            with self.assertRaises(ValueError):
+                matrix.seed(Path("unused"), "retry", case, PIN, NONCE)
+
+        def run(args, **kwargs):
+            _, stage, name, pin, nonce, _ = args
+            self.assertEqual(stage, "cut")
+            row = dict(event="held", sequence=21609, status=1, reported=True,
+                       parts=dict(voice=True, light=True, expression=True, body=True),
+                       stopped=True, preserved=True, forgotten=True, automatic_retry=False,
+                       product=dict(legacy="active", candidate="inactive", pending=False))
+            if bad in row["parts"]:
+                del row["parts"][bad]
+            elif bad:
+                row[bad] = not row[bad]
+            records = [dict(event="boundary", sequence=21609), row,
+                       dict(event="host", stage=stage, disk=DISK, offline=True,
+                            fresh=True, power_cut=False)]
+            data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(name, pin, nonce)))
+                           + "\n" for item in records)
+            return subprocess.CompletedProcess(args, 0, data.encode())
+
+        for bad in ("reported", "stopped", "preserved", "forgotten", "automatic_retry",
+                    "voice", "light", "expression", "body", None):
+            with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
+                path = Path(tmp) / "case"
+                if bad:
+                    with self.assertRaisesRegex(ValueError, "missing live part" if bad in ("voice", "light", "expression", "body") else "missing held"):
+                        matrix.run_row(cases[0], PIN, path, "driver", set())
+                else:
+                    result = matrix.run_row(cases[0], PIN, path, "driver", set())
+                    self.assertTrue(result["held"])
+                    self.assertFalse(result["retry"])
+
+    def test_live_parts_require_advancing_ring_and_all_services(self):
+        for missing in ("voice", "light", "expression", "body", "time", "publisher", "pid", None):
+            def state(args, **kwargs):
+                running = args[2] != f"lamp-{missing}.service"
+                pid = 4 if missing == "pid" and called[0] >= 3 else 3
+                called[0] += 1
+                text = f"ActiveState=active\nSubState=running\nMainPID={pid}" if running else (
+                    "ActiveState=inactive\nSubState=dead\nMainPID=0")
+                return subprocess.CompletedProcess(args, 0, text)
+
+            called = [0]
+            samples = [("ring", 1, 10), ("other" if missing == "publisher" else "ring",
+                                         1 if missing == "light" else 2, 10 if missing == "time" else 11)]
+            with patch.object(held, "light_sample", side_effect=samples), \
+                    patch.object(held.time, "monotonic", side_effect=[0, 1, 4]), \
+                    patch.object(held.time, "sleep"), patch.object(held.subprocess, "run", state):
+                parts = held.live_parts()
+                self.assertEqual(all(parts.values()), missing is None)
+                if missing in ("time", "publisher"):
+                    self.assertFalse(parts["light"])
+
+    def test_enabled_but_idle_voice(self):
+        for enabled, active, pid, ok in ((b"enabled", b"inactive", b"0", True),
+                                         (b"disabled", b"inactive", b"0", False),
+                                         (b"enabled", b"active", b"0", False),
+                                         (b"enabled", b"inactive", b"5", False)):
+            with patch.object(faults, "command", side_effect=[
+                    enabled, b"ActiveState=" + active + b"\nMainPID=" + pid]):
+                if ok:
+                    held.idle_voice()
+                else:
+                    with self.assertRaises(ValueError):
+                        held.idle_voice()
+
+    def test_kept_cleanup_no_restore_or_retry(self):
+        case = "21233-cleanup-kept-power"
+        self.assertEqual(matrix.stages(case), ("cut", "recover"))
+        def run(args, **kwargs):
+            _, stage, name, pin, nonce, _ = args
+            cut = stage == "cut"
+            row = dict(event="boundary" if cut else "recover", baseline=21233, sequence=21609,
+                       both_agents=True, reserved=bad != "reserve", cleaned=bad != "cleanup",
+                       proof=PIN if cut or bad != "write" else DISK,
+                       boot=NONCE if cut or bad == "boot" else "b"*32,
+                       product=dict(legacy="inactive", candidate="active", pending=bad == "pending"))
+            host = dict(event="host", stage=stage, fresh=True, power_cut=cut, disk=DISK, offline=True)
+            data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(name, pin, nonce)))
+                           + "\n" for item in (row, host))
+            return subprocess.CompletedProcess(args, 0, data.encode())
+
+        for bad in ("reserve", "cleanup", "write", "boot", "pending", None):
+            with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
+                path = Path(tmp) / "case"
+                if bad:
+                    with self.assertRaises(ValueError):
+                        matrix.run_row(case, PIN, path, "driver", set())
+                else:
+                    result = matrix.run_row(case, PIN, path, "driver", set())
+                    self.assertTrue(result["kept"])
+                    self.assertFalse(result["retry"])
+
+    def test_cleanup_observer_rejects_undo(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)), \
+                patch.object(held, "RESERVE", Path(tmp) / "reserve"), \
+                patch.object(held, "kept_proof", return_value={}), patch.object(c.entry, "restore") as undo:
+            (Path(tmp) / c.KEPT).touch()
+            with self.assertRaises(ValueError):
+                held.before_cleanup(PIN, NONCE, 1)
+            self.assertTrue(held.after_cleanup(PIN, NONCE)["cleaned"])
+            for name in (c.ACTIVE, c.UNDONE, held.HELD.name):
+                marker = Path(tmp) / name
+                marker.touch()
+                with self.assertRaises(ValueError):
+                    held.after_cleanup(PIN, NONCE)
+                marker.unlink()
+            undo.assert_not_called()
+
+    def test_light_colour_and_level(self):
+        header = dict(topic="light/state", source="ring", kind="latest", enc="json",
+                      seq=1, boot="publisher", at_unix_ms=1000, at_us=33,
+                      type="lamp_msgs/Light", expires_ms=3000)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(held.time, "time_ns", return_value=2000000000):
+            path = Path(tmp) / "latest"
+            with patch.object(held, "Path", return_value=path):
+                for colour, level in (("bogus", 1), ("warm", 0), ("red", 6), ("red", True)):
+                    with self.subTest(colour=colour, level=level):
+                        state = dict(on=True, colour=colour, level=level)
+                        path.write_text(json.dumps(header) + "\n" + json.dumps(state))
+                        with self.assertRaisesRegex(ValueError, "invalid ring sample"):
+                            held.light_sample()
+                path.write_text(json.dumps(header) + "\n" + json.dumps(dict(on=False, colour="blue", level=5)))
+                self.assertEqual(held.light_sample(), ("publisher", 1, 33))
+
+    def test_light_sample_off_is_valid_but_stale_is_not(self):
+        header = dict(topic="light/state", source="ring", kind="latest", enc="json",
+                      seq=1, boot="publisher", at_unix_ms=1000, at_us=33,
+                      type="lamp_msgs/Light", expires_ms=3000)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "latest"
+            path.write_text(json.dumps(header) + "\n" + json.dumps(dict(on=False, colour="warm", level=1)))
+            with patch.object(held, "Path", return_value=path), \
+                    patch.object(held.time, "time_ns", side_effect=[2000000000, 4001000000]):
+                self.assertEqual(held.light_sample(), ("publisher", 1, 33))
+                with self.assertRaises(ValueError):
+                    held.light_sample()
+
+    def test_fenced_read_skips_preflight_and_refuses_late_stop(self):
+        for late in (True, False):
+            with patch.object(held.ctypes, "CDLL") as libc, patch.object(held, "Path") as path, \
+                    patch.object(held.select, "select", return_value=([9], [], [])), \
+                    patch.object(held.os, "read", return_value=struct.pack("=iIII", 7, 32, 0, 0)) as read, \
+                    patch.object(held.os, "close"), patch.object(held.os, "waitpid", return_value=(1, 0)), \
+                    patch.object(held.os, "WIFSTOPPED", return_value=True), \
+                    patch.object(c, "changes", return_value=[c.DATA] if late else []), \
+                    patch.object(held.guest, "read", return_value={"phase": "Committed"}), \
+                    patch.object(held.subprocess, "run", return_value=subprocess.CompletedProcess([], 3, b"inactive")), \
+                    patch.object(held.subprocess, "Popen") as proc:
+                libc.return_value.inotify_init1.return_value = 9
+                libc.return_value.inotify_add_watch.return_value = 7
+                path.return_value.is_file.side_effect = [False, True, True]
+                proc.poll.return_value = None
+                if late:
+                    with self.assertRaisesRegex(ValueError, "past reverse"):
+                        held.stop_fenced(proc, 8)
+                else:
+                    held.stop_fenced(proc, 8)
+                self.assertEqual(read.call_count, 2)
+
+    def test_held_fixture_and_byte_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            with held.closing(held.sqlite3.connect(root / held.DB)) as db:
+                db.execute("create table people(person text primary key)")
+            held.fixture(root, "synthetic", True)
+            self.assertTrue(held.present(root, "synthetic", tmp))
+            before = held.snapshot(root)
+            held.fixture(root, "synthetic", False)
+            self.assertFalse(held.present(root, "synthetic", tmp))
+            self.assertNotEqual(before, held.snapshot(root))
+            with self.assertRaises(ValueError):
+                held.fixture(root, "synthetic", False)
+
+    def test_held_requires_health_and_stopped_writers(self):
+        receipt = dict(failure="failure", automatic_retry=False, held_units=[held.UNIT])
+        stopped = subprocess.CompletedProcess([], 3, b"inactive")
+        active = subprocess.CompletedProcess([], 0, b"active")
+        for bad in (None, "receipt", "health", "old", "new"):
+            report = dict(receipt, status="held", automatic_retry=bad == "health")
+            health = subprocess.CompletedProcess([], 1, json.dumps(report).encode())
+            replies = [health, active if bad == "old" else stopped, active if bad == "new" else stopped]
+            with patch.object(held.guest, "read", return_value=dict(receipt, failure="" if bad == "receipt" else "x")), \
+                    patch.object(held.os.path, "lexists", return_value=False), \
+                    patch.object(held.subprocess, "run", side_effect=replies):
+                if bad:
+                    with self.assertRaises(ValueError):
+                        held.reported()
+                else:
+                    held.reported()
+
+    def test_verified_seals_pin_and_prior(self):
+        def classify(name, obj, back=False):
+            return c.classify(name, obj, PIN, OLD, NEW, back)
+        data = dict(version=1, phase="Verified", sequence=21609, graph=None)
+        self.assertEqual(classify(c.DATA, data), "verified")
+        with self.assertRaises(ValueError):
+            classify(c.DATA, dict(data, accounts=PIN))
+        data["graph"] = PIN
+        self.assertEqual(classify(c.DATA, data), "pinned")
+        self.assertEqual(classify(c.DATA, dict(data, accounts=PIN)), "accounts")
+        for bad in (dict(data, sequence=17), dict(data, graph="x")):
+            with self.assertRaises(ValueError):
+                classify(c.DATA, bad)
+        job = dict(phase="Switch", release="release", old=dict(installed=OLD))
+        self.assertEqual(classify(c.ACTIVE, job), "switch")
+        self.assertEqual(classify(c.ACTIVE, job, True), "republished")
+        self.assertEqual(classify(c.KEPT, job), "kept")
+        self.assertEqual(classify(c.UNDONE, job), "outcome")
+        self.assertEqual(classify(c.STATE, dict(installed=NEW, previous=OLD)), "new-state")
+        with self.assertRaises(ValueError):
+            classify(c.ACTIVE, dict(job, release="another"))
+        with self.assertRaises(ValueError):
+            classify(c.STATE, dict(installed=NEW, previous=NEW))
+
+    def test_event_loss_or_coalescing_cannot_be_credited(self):
+        def record(name):
+            return struct.pack("=iIII", 1, 128, 1, len(name) + 1) + name.encode() + b"\0"
+        self.assertEqual(c.moved(record("unrelated") + record(c.DATA)), [c.DATA])
+        with self.assertRaises(ValueError):
+            c.moved(struct.pack("=iIII", -1, 0x4000, 0, 0))
+        with patch.object(c, "changes", side_effect=[[c.DATA], [c.DATA]]), \
+                patch.object(c.select, "select", return_value=([1], [], [])), \
+                patch.object(c.os, "waitpid", return_value=(1, 0)), patch.object(c.os, "WIFSTOPPED", return_value=True), \
+                patch.object(c.subprocess, "Popen") as proc:
+            proc.poll.return_value = None
+            with self.assertRaisesRegex(ValueError, "coalesced"):
+                c.stop_at(proc, 1, ["verified"], (PIN, OLD, NEW), False)
+
+    def test_no_fault_without_guest_and_no_unobserved_start(self):
+        for fault in ("full", "start", "damaged"):
+            with patch.object(c.entry, "synthetic", return_value="other"):
+                with self.assertRaises(ValueError):
+                    faults.inject(fault, "forward", "graph", 21609)
+        with tempfile.TemporaryDirectory() as root, patch.object(faults, "Path", return_value=Path(root)), \
+                patch.object(faults, "command", return_value=b"Result=success"):
+            with faults.failed_start(False) as verify:
+                with self.assertRaises(ValueError):
+                    verify()
+            self.assertEqual(list(Path(root).iterdir()), [])
+
+    def test_enospc_must_be_observed(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(c.entry, "RECORDS", Path(root).resolve()), \
+                patch.object(faults, "Path", return_value=Path(root)), patch.object(faults.os, "statvfs") as fs, \
+                patch.object(faults.os, "posix_fallocate", create=True) as allocate:
+            fs.return_value.f_bfree = 2
+            fs.return_value.f_frsize = 4096
+            with self.assertRaises(ValueError):
+                with faults.full():
+                    self.fail("allocation succeeded")
+            allocate.side_effect = [None, None, OSError(errno.ENOSPC, "full")]
+            with faults.full() as verify:
+                verify()
+
+    def test_seed_has_no_unvalidated_shell_argument(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for stage in matrix.STAGES:
+                path = Path(tmp) / stage
+                matrix.seed(path, stage, CASE, PIN, NONCE)
+                subprocess.run(["sh", "-n", path / "check.sh"], check=True)
+                self.assertTrue((path / "guest_retry.py").is_file())
+            with self.assertRaises(ValueError):
+                matrix.seed(Path(tmp) / "bad", "cut", CASE, PIN, "$(false)")
+
+    def test_replay_wrong_disk_or_missing_power_proof_refused(self):
+        fields = matrix.key(CASE, PIN, NONCE)
+        with self.assertRaises(ValueError):
+            matrix.events(b"PAI-CUT {}", fields, ["boundary"])
+        with self.assertRaises(ValueError):
+            matrix.events(b"", fields, ["boundary"])
+        for changed in ("agents", "disk", "snapshot", "power", "dark", "both", "drift", "none"):
+            def run(args, **kwargs):
+                _, stage, case, pin, nonce, _ = args
+                host = dict(event="host", stage=stage, disk=DISK, offline=True,
+                            fresh=True, power_cut=changed != "power", snapshot=PIN, before_boot=PIN)
+                if changed == "disk" and stage == "recover":
+                    host["disk"] = "d" * 64
+                if changed == "snapshot" and stage == "retry":
+                    host["before_boot"] = DISK
+                row = dict(event="boundary" if stage == "cut" else stage,
+                           sequence=21609, both_agents=changed != "agents", baseline=21233, entries=22, integrity=True,
+                           tables=34, ok=stage != "audit" or changed != "drift")
+                row["product"] = dict(
+                    legacy="inactive" if stage == "retry" or changed == "dark" else "active",
+                    candidate="active" if stage == "retry" or changed == "both" else "inactive",
+                    pending=False)
+                data = "".join("PAI-CUT " + json.dumps(dict(item, **matrix.key(case, pin, nonce)))
+                               + "\n" for item in (row, host))
+                return subprocess.CompletedProcess(args, 0, data.encode())
+
+            with tempfile.TemporaryDirectory() as tmp, patch.object(matrix.subprocess, "run", run):
+                path = Path(tmp) / "case"
+                if changed in ("none", "drift"):
+                    result = matrix.run_row(CASE, PIN, path, "driver", set())
+                    self.assertEqual(result["ok"], changed == "none")
+                    self.assertTrue(result["retry"])
+                else:
+                    with self.assertRaises(ValueError):
+                        matrix.run_row(CASE, PIN, path, "driver", set())
+
+
+def linux_publication_probe():
+    # A real Linux inotify and stop/resume test, with a disposable local writer.
+    with tempfile.TemporaryDirectory() as tmp, patch.object(c.entry, "RECORDS", Path(tmp)):
+        command = [sys.executable, "-c", """
+import json, os, sys, time
+from pathlib import Path
+root = Path(sys.argv[1])
+for phase in ['Programs', 'Graph']:
+    stage = root / 'stage'
+    stage.write_text(json.dumps(dict(phase=phase, old=dict(installed=json.loads(sys.argv[2])), release='release')))
+    os.replace(stage, root / 'migration-active.json')
+    time.sleep(0.5)
+""", tmp, json.dumps(OLD)]
+        with c.child(command) as (proc, fd):
+            c.stop_at(proc, fd, ["programs", "graph"], (PIN, OLD, NEW), False)
+            proc.send_signal(c.signal.SIGCONT)
+            assert proc.wait(timeout=5) == 0
+
+
+if sys.platform == "linux":
+    Cuts.test_linux_publication = staticmethod(linux_publication_probe)
+
+
+if __name__ == "__main__":
+    unittest.main()

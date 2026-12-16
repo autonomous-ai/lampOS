@@ -4762,7 +4762,9 @@ synthetic marker and mount the same signed build. Run
 Use 21233 or 21434 and a lowercase case ID with letters, digits or hyphens.
 Keep stdout separate from diagnostics on stderr. Accept one matching JSON
 receipt with `ok` true only after a zero exit. A missing reversal or a changed
-state blocks retry. Keep the host evidence alongside the receipt.
+state blocks retry. If a data journal exists, require the final
+`Reversed` write with the private copy receipts cleared. The first
+`Reversed` write precedes cleanup. Keep the host evidence alongside the receipt.
 
 - S1 compares matched reboot health, agents and mount permissions.
 - S2 seeds people first and compares per-person digests, counts and face links in both trees.
