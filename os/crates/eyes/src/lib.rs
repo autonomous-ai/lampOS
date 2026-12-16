@@ -9,7 +9,8 @@
 //! `PAI_BUS=on`, [`bus_out`] publishes
 //! the faces in view on the lamp's bus: boxes and whether each is turned to
 //! the lamp, never a picture. [`who`] says whose face it is, for the people
-//! who asked the lamp to remember them, and nobody else. With
+//! who asked the lamp to remember them, and nobody else; [`who_callers`]
+//! says which part may ask it what, as the kernel names the caller. With
 //! `--full-look`, [`full_look`] keeps the camera's stream at that larger
 //! size (`camera/image`'s frame, take a look's picture); the eyes make no
 //! still of their own (#10152). [`permit`] says
@@ -59,6 +60,7 @@ pub mod sight;
 pub mod sitting;
 pub mod speaking;
 pub mod who;
+pub mod who_callers;
 
 /// The camera's one capture rate, whoever reads its frames (#10152): the
 /// eyes, Light-ASD and `camera/image` alike. Every other program on the lamp
