@@ -170,10 +170,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11137 and the FAQ rename change 46 of 84 bundled skill files.
         // #10682 changes only the FAQ when line in that installed bundle.
         // #11243 removes 13 files of five disabled trials. All 71 retained files match.
+        // #11244 removes 12 more files and changes only faq/knowledge.md.
         // Pin both bundles so another edit, even in a comment, still fails.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "31f42f023580ca71f00b902cd98189b9e589eabfef07bb32b623cd0bd974566c",
+            "8ff1dc8b9d2b61ef8c19d12bd9edd575973d5d12d986f3ac8efc4ae03f71e22a",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

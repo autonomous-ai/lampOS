@@ -61,7 +61,9 @@ The CDN migration drops the retired switch name from its drop-in (#10932).
 The skill schema title says PhysicalAI (#10971). The skills bundle includes
 the question “what can you do?” in the `faq` skill’s `when:` line (#10682).
 The installer and bundle omit five disabled trials (#11243). The 71 files
-retained from the previous 84-file bundle are byte-identical. The published
+retained from the previous 84-file bundle are byte-identical. Removing
+the five skills without a trigger (#11244) leaves 59 files. Only
+`faq/knowledge.md` changes to describe the remaining nudges. The published
 skills service keeps its historical comment to avoid a unit rewrite.
 The test checks the original and installed bundles against separate SHA-256
 digests.
