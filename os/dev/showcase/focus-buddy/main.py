@@ -139,9 +139,9 @@ def main():
 
 try:
     main()
-    print("the connection to the lamp was lost: ending, to be started again", flush=True)
+    print("the connection to the robot was lost: ending, to be started again", flush=True)
 except pai.NotConnected as e:                            # lost while it asked for something
-    print("the connection to the lamp was lost: ending, to be started again:", e, flush=True)
+    print("the connection to the robot was lost: ending, to be started again:", e, flush=True)
 except KeyboardInterrupt:                                 # Ctrl-C: a quiet end
     sys.exit(0)
 sys.exit(3)                                               # the lamp starts a deployed program that ended so

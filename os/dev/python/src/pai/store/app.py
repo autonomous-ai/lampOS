@@ -211,7 +211,7 @@ def _language_ok(key: str) -> bool:
 
 
 def _help_errors(help_: object) -> list[str]:
-    """`help` as the lamp and the Store take it (`lamp_msgs::app_help::help_ok`, the Store's own words): English is
+    """`help` as the robot and the Store take it (`lamp_msgs::app_help::help_ok`, the Store's own words): English is
     required when help is given, at most 8 languages, each 1 to 300 bytes on at most 3 lines, and no quote, markup or
     link. Empty is no help."""
     if not isinstance(help_, dict):
@@ -268,7 +268,7 @@ def manifest_errors(manifest: object) -> list[str]:
         say(f"version {manifest['version']!r} is not MAJOR.MINOR.PATCH")
     build = manifest["min_build"]
     if not isinstance(build, int) or isinstance(build, bool) or build < 1:
-        say("min_build is the lamp build's sequence, 1 or more")
+        say("min_build is the robot build's sequence, 1 or more")
     runtime = manifest["runtime"]
     if not isinstance(runtime, dict) or set(runtime) != {"name", "entry"}:
         say("runtime is {name, entry}")
@@ -295,7 +295,7 @@ def manifest_errors(manifest: object) -> list[str]:
     ops: set[str] = set()
     for op in manifest.get("npu", []) if isinstance(manifest.get("npu", []), list) else [None]:
         if op not in NPU_OPS:
-            say(f"npu op {op!r} is not one of the lamp's: {', '.join(NPU_OPS)}")
+            say(f"npu op {op!r} is not one of the robot's: {', '.join(NPU_OPS)}")
         elif op in ops:
             say(f"npu op {op!r} twice")
         elif NPU_OPS[op] not in held:
@@ -391,10 +391,10 @@ def _content(manifest: dict[str, Any], files: dict[str, bytes], report: Report) 
             try:
                 compile(data, path, "exec", dont_inherit=True)  # parsed, never run
             except (SyntaxError, ValueError, RecursionError) as error:
-                # A warning: the Store does not parse code, and this computer's Python is not the lamp's.
+                # A warning: the Store does not parse code, and this computer's Python is not the robot's.
                 line = getattr(error, "lineno", None)
                 where = f" line {line}:" if line else ""
-                report.warnings.append(f"{path}:{where} this computer's Python cannot read it, so the lamp may not start it: {getattr(error, 'msg', error)}")
+                report.warnings.append(f"{path}:{where} this computer's Python cannot read it, so the robot may not start it: {getattr(error, 'msg', error)}")
     under = {p for p in files if p.startswith("assets/")}
     named = set(map(str, manifest.get("assets", []) or []))
     if under != named:
@@ -418,7 +418,7 @@ def _content(manifest: dict[str, Any], files: dict[str, bytes], report: Report) 
         if "skill.toml" not in inside:
             report.errors.append(f"skills/{name}: no skill.toml: not a skill's folder")
             continue
-        # The companion skill as the SDK's `lamp skill check` checks a folder: written out, as the lamp places it.
+        # The companion skill as the SDK's `lamp skill check` checks a folder: written out, as the robot places it.
         with tempfile.TemporaryDirectory() as scratch:
             folder = Path(scratch) / name
             for path, data in inside.items():
@@ -535,7 +535,7 @@ def read_tar(data: bytes, report: Report) -> tuple[dict[str, Any] | None, dict[s
         return None, files
     if isinstance(manifest, dict):
         if manifest.get("format") == 1:
-            report.errors.append(f"{MANIFEST}: format 1 is a skill: a skill goes on through the lamp (`pai skill push`), not the Store's app upload")
+            report.errors.append(f"{MANIFEST}: format 1 is a skill: a skill goes on through the robot (`pai skill push`), not the Store's app upload")
             return None, files
         if folder != manifest.get("name"):
             report.errors.append(f"{MANIFEST} names {manifest.get('name')!r}, and the package's folder is {folder or ''!r}")

@@ -113,7 +113,7 @@ def test_the_packaged_format_schema_is_the_repositorys():
     docs = REPO / "docs" / "skill-format.schema.json"
     if not docs.is_file():
         pytest.skip("not in the repository")
-    packaged = Path(__file__).resolve().parents[1] / "src" / "lamp" / "store" / "skill-format.schema.json"
+    packaged = Path(__file__).resolve().parents[1] / "src" / "pai" / "store" / "skill-format.schema.json"
     assert packaged.read_bytes() == docs.read_bytes()
 
 

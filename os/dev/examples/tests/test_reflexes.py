@@ -274,7 +274,7 @@ def test_face_slow_service_does_not_queue_or_retry(load, monkeypatch):
         result = fake.call(service, request, **options)
         fake.now += .4
         return result
-    monkeypatch.setattr(module.lamp, "call", slow)
+    monkeypatch.setattr(module.pai, "call", slow)
     module.main()
     assert [at for at, _ in moves(fake)] == [.3, 1.2]
 

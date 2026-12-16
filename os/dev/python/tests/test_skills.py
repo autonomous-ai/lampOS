@@ -498,7 +498,7 @@ def test_lm_skill_usage_is_exit_2_before_anything_connects(capsys, monkeypatch, 
         (["skill", "check", str(no_guide)], "a skill's folder holds skill.toml and SKILL.md at its top: no-guide has no SKILL.md"),
         (["skill", "push", str(linked)], "a skill is plain files: elsewhere.py is a link"),
         (["skill", "rm", "Pep_Talk"], "a skill's name is 1 to 64 of a-z, 0-9 and -, not 'Pep_Talk'"),
-        (["skill", "rm", "pep-talk"], "which robot? Give --robot lamp-xxxx.local, or set ROBOT"),  # all else was right
+        (["skill", "rm", "pep-talk"], "which robot? Use --robot NAME, set ROBOT or run pai use NAME"),  # all else was right
     ):
         code, out, err = run_cli(capsys, *argv)
         assert (code, out) == (2, ""), argv

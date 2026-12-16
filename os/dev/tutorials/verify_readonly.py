@@ -27,7 +27,7 @@ def run(host):
     rows = []
     with contextlib.ExitStack() as guard:
         guard.enter_context(patch.dict(os.environ, {"ROBOT": host}))
-        guard.enter_context(patch.object(logging.getLogger("lamp"), "disabled", True))
+        guard.enter_context(patch.object(logging.getLogger("pai"), "disabled", True))
         for name in ("call", "publish", "move", "think_fast", "think_slow"):
             guard.enter_context(patch.object(pai, name, deny))
             guard.enter_context(patch.object(pai.Lamp, name, deny))

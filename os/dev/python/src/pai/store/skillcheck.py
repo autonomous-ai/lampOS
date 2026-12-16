@@ -5,7 +5,7 @@ It checks what can be checked off the lamp: the folder's files, SKILL.md's
 front matter, skill.toml's shape against the package's copy of
 docs/skill-format.schema.json, and the bounds of its moves and sounds. The
 rules between keys (a trigger or a tool, permissions that cover every read
-and call) are the lamp's own load check, which this doesn't repeat; a
+and call) are the robot's own load check, which this doesn't repeat; a
 folder that passes here can still be refused there.
 """
 
@@ -32,9 +32,9 @@ else:  # pragma: no cover - Python 3.10
 
 NAME = re.compile(r"^[a-z0-9-]{1,64}$")
 # A script is refused, found by its suffix, its executable bit or a `#!` line, except in `scripts/` of a skill
-# whose `do.task` hands one to the lamp's agent (format 2; docs/skills.md, "A skill's task").
+# whose `do.task` hands one to the robot's agent (format 2; docs/skills.md, "A skill's task").
 SCRIPTS = {".py", ".sh", ".js", ".mjs", ".ts", ".rb", ".pl", ".lua", ".exe", ".bin"}
-# The files the lamp reads, never through a link (`O_NOFOLLOW`, lamp-skills).
+# The files the robot reads, never through a link (`O_NOFOLLOW`, lamp-skills).
 READ_ON_THE_LAMP = ("SKILL.md", "skill.toml", "moves", "sounds", "lights", "shows")
 # A `do.task`, as lamp-skills holds it (crates/skills task.rs: `MOST_TASK_BYTES`, `run_ok`, `grants_of`;
 # lamp_voice::skill_task_yes::GRANTS and NEVER).
@@ -80,11 +80,11 @@ def format_schema() -> dict[str, Any]:
 
 
 def _read(folder: Path, name: str, report: Report) -> str | None:
-    """A file the lamp reads, as its text, or None with the reason kept: a
+    """A file the robot reads, as its text, or None with the reason kept: a
     file that can't be read is the folder's error, never a raise."""
     path = folder / name
     if path.is_symlink():
-        report.errors.append(f"{name}: a link; the lamp never reads through one")
+        report.errors.append(f"{name}: a link; the robot never reads through one")
         return None
     if not path.exists():
         report.errors.append(f"{name}: missing")
@@ -98,7 +98,7 @@ def _read(folder: Path, name: str, report: Report) -> str | None:
         report.errors.append(f"{name}: can't be read: {error.strerror or error}")
         return None
     if data.startswith(b"\xef\xbb\xbf"):
-        report.errors.append(f"{name}: starts with a byte-order mark; the lamp reads plain UTF-8")
+        report.errors.append(f"{name}: starts with a byte-order mark; the robot reads plain UTF-8")
         return None
     try:
         return data.decode("utf-8")
@@ -167,9 +167,9 @@ def _skill_toml(folder: Path, report: Report, shape_required: bool = True) -> di
         if shape_required:
             report.errors.append("skill.toml: its shape needs jsonschema: pip install 'physical-ai[check]'")
         else:
-            # A push without the check extra: the lamp checks the shape itself,
+            # A push without the check extra: the robot checks the shape itself,
             # so this computer is never stricter than the lamp.
-            report.warnings.append("skill.toml: its shape not checked here (pip install 'physical-ai[check]'); the lamp checks it")
+            report.warnings.append("skill.toml: its shape not checked here (pip install 'physical-ai[check]'); the robot checks it")
         return rules
     validator = Draft202012Validator(format_schema())
     for error in sorted(validator.iter_errors(rules), key=lambda e: list(map(str, e.absolute_path))):
@@ -206,7 +206,7 @@ def _is_script(path: Path) -> bool:
 
 
 def _walk(folder: Path, report: Report, task_scripts: bool = False) -> None:
-    """Every entry, links not followed: a link the lamp would read is an
+    """Every entry, links not followed: a link the robot would read is an
     error, any other a warning; a script is refused, but under `scripts/`
     of a skill with a `do.task`."""
     for root, dirs, files in os.walk(folder, followlinks=False):
@@ -215,11 +215,11 @@ def _walk(folder: Path, report: Report, task_scripts: bool = False) -> None:
             where = path.relative_to(folder)
             if path.is_symlink():
                 read = where.parts[0] in READ_ON_THE_LAMP
-                line = f"{where}: a link; the lamp never reads through one"
+                line = f"{where}: a link; the robot never reads through one"
                 if read and str(where) not in ("SKILL.md", "skill.toml"):  # those two say it themselves
                     report.errors.append(line)
                 elif not read:
-                    report.warnings.append(f"{where}: a link; the lamp won't follow it, and the Store won't pack it")
+                    report.warnings.append(f"{where}: a link; the robot won't follow it, and the Store won't pack it")
             elif name in files and _is_script(path):
                 if task_scripts and where.parts[0] == TASK_SCRIPTS and len(where.parts) > 1:
                     continue
@@ -287,7 +287,7 @@ def _move(path: Path, where: Path, report: Report) -> None:
 
 
 def _referenced_moves(rules: object) -> set[str]:
-    """The moves a skill's own rules play (`do.body.move`): the lamp loads
+    """The moves a skill's own rules play (`do.body.move`): the robot loads
     these with the skill and refuses the skill if one fails."""
     found: set[str] = set()
 
@@ -322,7 +322,7 @@ def _files(folder: Path, report: Report, referenced: frozenset[str] | set[str] =
         scratch = Report(folder)
         _move(path, where, scratch)
         for error in scratch.errors:
-            report.warnings.append(f"{error} (a recorded move for `play`: the lamp leaves it out and installs the skill all the same)")
+            report.warnings.append(f"{error} (a recorded move for `play`: the robot leaves it out and installs the skill all the same)")
     for path in sorted((folder / "sounds").glob("*")):
         where = path.relative_to(folder)
         if path.is_symlink():
@@ -338,7 +338,7 @@ def _files(folder: Path, report: Report, referenced: frozenset[str] | set[str] =
                 shape = (sound.getsampwidth(), sound.getnchannels(), sound.getframerate())
                 seconds = sound.getnframes() / max(sound.getframerate(), 1)
         except (wave.Error, EOFError, OSError) as error:
-            report.errors.append(f"{where}: not a WAV the lamp reads: {error}")
+            report.errors.append(f"{where}: not a WAV the robot reads: {error}")
             continue
         if shape != (2, 1, SOUND_RATE):
             report.errors.append(f"{where}: must be 16-bit mono PCM at 24 kHz")
@@ -518,7 +518,7 @@ def _task_run(folder: Path, run: str, report: Report) -> None:
 def check(folder: str | Path, *, shape_required: bool = True) -> Report:
     """Check one skill folder; never raises for what's in it. With
     `shape_required=False` (a push), a missing `jsonschema` is a warning,
-    not an error: the lamp checks skill.toml's shape again."""
+    not an error: the robot checks skill.toml's shape again."""
     folder = Path(folder).resolve()
     report = Report(folder)
     if not folder.is_dir():

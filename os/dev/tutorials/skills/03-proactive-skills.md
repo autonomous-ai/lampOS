@@ -44,7 +44,7 @@ topic = "voice/state"
 field = "state"
 equals = "resting"
 
-[ask]                       # the robot may hold back what it starts itself
+[ask]                       # the lamp may hold back what it starts itself
 policy = "unprompted"
 
 [[do]]

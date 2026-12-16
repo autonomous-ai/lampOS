@@ -91,6 +91,7 @@ voice/camera_permit voice/link voice/mute voice/permission voice/playout voice/p
 voice/sound voice/state voice/timing voice/turn voice/turn_accounting voice/turn_record voice/turn_time
 """.split())
 PRIVATE_TOPICS = frozenset("""
+body/gaze_command body/mood_command memory/forget_calls skills/holds skills/tools
 addon/proposal apps/call apps/called apps/context apps/remember apps/said apps/trigger attachments/arrived
 attention/addressed camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
 humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/hands/tracked

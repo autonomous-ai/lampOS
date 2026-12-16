@@ -1,8 +1,8 @@
 """The build's one step past pyproject.toml: Mirror's built pages go into the wheel as pai/mirror.
 
 pai sim serves them, so `pai mirror` shows the simulated lamp in 3D with no repository clone. They come
-from ../mirror/dist, built by Mirror's own tools, and are kept out of src/lamp: the lamp's bridge
-builds src/lamp into every lamp, and serves Mirror on its own.
+from ../mirror/dist, built by Mirror's own tools, and are kept out of src/pai: the lamp's bridge
+builds src/pai into every lamp, and serves Mirror on its own.
 """
 
 import shutil
@@ -30,7 +30,7 @@ class build_py_with_mirror(build_py):
     def run(self) -> None:
         super().run()
         if not (MIRROR / "index.html").is_file():
-            raise SystemExit(f"no Mirror build in {MIRROR}: build the wheel from a lampOS checkout")
+            raise SystemExit(f"no Mirror build in {MIRROR}: build the wheel from a PhysicalAI checkout")
         # Copied over what is there, so two builds of one checkout at once both finish; then what an
         # older Mirror build left is removed.
         target = Path(self.build_lib) / "pai" / "mirror"

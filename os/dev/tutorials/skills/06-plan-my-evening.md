@@ -40,7 +40,7 @@ version = "1.0.0"
 tool = "evening_plan"
 needs = ["voice", "light"]
 asks = ["plan my evening", "plan my night"]   # the words that run it; its name, "evening plan", too
-grants = []                                   # what the script may reach on the robot: nothing
+grants = []                                   # what the script may reach on the lamp: nothing
 
 [permissions]
 speak = true
@@ -59,7 +59,7 @@ task = { task = "Plan my evening in three short steps", run = "scripts/main.py" 
 `evening-plan/scripts/main.py`:
 
 ```python
-"""What the robot's agent plans from: the time, the hours left, and three ideas."""
+"""What the lamp's agent plans from: the time, the hours left, and three ideas."""
 import datetime
 import random
 

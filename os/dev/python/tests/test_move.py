@@ -15,7 +15,7 @@ import pai
 from pai.testing import LIMITS, LIMITS_APP_REACH, LIMITS_WITH_REACH, STANDING, FakeBody
 from conftest import STALL
 
-# Each pose and the counts lamp-school's toCounts (lamp-school/src/pai/body.ts) gives for it, worked
+# Each pose and the counts lamp-school's toCounts (lamp-school/src/lamp/body.ts) gives for it, worked
 # out by Node from its own expression, Math.round((deg * WAY[i]) / (360 / 4096)) with WAY
 # [-1, 1, 1, 1, 1]: the same pose is the same counts on Mirror and here.
 LAMP_SCHOOL = [

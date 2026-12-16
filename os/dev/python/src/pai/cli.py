@@ -67,7 +67,7 @@ _REFUSAL_WITHIN = 0.5
 # A robot's own name, as its label says and avahi announces it (lampOS docs/setup.md).
 _LAMP_NAME = re.compile(r"lamp-[0-9a-z]{4}")
 _NO_NAME = (
-    "Lamps answer to their own name, lamp-xxxx.local, printed on the robot's label. "
+    "Use the name on your robot's label or run pai robots. "
     "Try: pai doctor --robot lamp-xxxx.local"
 )
 # `pai call` prints a text whole up to this long; a longer one (an image's base64) is said by its length.
@@ -531,7 +531,7 @@ def _hello(args: argparse.Namespace) -> int:
         if not found:
             mac = "; on a Mac, allow your terminal in System Settings > Privacy & Security > Local Network" if sys.platform == "darwin" else ""
             return _fail(UNREACHABLE, "no robot found. Turn on Connect SDK in the robot's app and put this computer on the "
-                         f"lamp's Wi-Fi (a VPN can hide it){mac}. Or name it: pai hello lamp-xxxx (from its label). "
+                         f"robot's Wi-Fi (a VPN can hide it){mac}. Or name it: pai hello lamp-xxxx (from its label). "
                          f"No robot: pai sim", args.json)
         if len(found) > 1:
             listed = ", ".join(each if each == at else f"{each} ({at})" for each, at in found)
@@ -562,7 +562,7 @@ def _hello(args: argparse.Namespace) -> int:
 
 def _find(args: argparse.Namespace) -> int:
     """Your robot by its name: where it is, and whether its bridge's port answers. The names given
-    (lamp-1a2b, or lamp-1a2b.local), else --robot or $ROBOT, else the lamp-xxxx.local names the
+    (lamp-1a2b, or lamp-1a2b.local), else --robot or $ROBOT, else the robot names the
     system's mDNS cache holds, where it has one to read (avahi's). A robot announces no service to
     browse for yet: it answers to its name."""
     named = args.names or [each for each in [_destination(args)] if each]
@@ -607,7 +607,7 @@ def _find(args: argparse.Namespace) -> int:
 
 # A name lookup this slow is said, with the address to use instead.
 _SLOW_LOOKUP = 1.0
-_UNRESOLVED_FIX = "check the name on the robot's label, lamp- and four letters or digits; or use its IP address, from your router's list of devices"
+_UNRESOLVED_FIX = "check the name on the robot's label; or use its IP address, from your router's list of devices"
 # How long doctor and mirror take to find the robot's port: its name's lookups and every address.
 _TRY_SECONDS = 3.0
 
@@ -628,7 +628,7 @@ def _linux_mdns(host: str) -> str:
 
 
 def _cached_lamps() -> list[str]:
-    """The lamp-xxxx.local names the system's mDNS cache holds now, read without asking the
+    """The robot names the system's mDNS cache holds now, read without asking the
     network: avahi's (avahi-browse), on Linux; none where there is no cache to read."""
     browse = shutil.which("avahi-browse")
     if browse is None:
@@ -640,7 +640,14 @@ def _cached_lamps() -> list[str]:
         )
     except (OSError, subprocess.SubprocessError):
         return []
-    named = {match.group(0) for match in re.finditer(r"\blamp-[0-9a-z]{4}\b", ran.stdout.lower())}
+    named = set()
+    for line in ran.stdout.lower().splitlines():
+        fields = line.split(";")
+        if len(fields) < 6 or fields[5] != "local":
+            continue
+        name, service = fields[3:5]
+        if _LAMP_NAME.fullmatch(name) or (service == "_autonomous._tcp" and robots.local(name) == name + ".local"):
+            named.add(name)
     return sorted(f"{name}.local" for name in named)
 
 
@@ -984,7 +991,7 @@ def _tunnel_fix(address: str | None, port: int = client.DEFAULT_PORT) -> str:
     same port at both ends (a bridge on 9876 is 127.0.0.1:9876 here: Tests' HOLD on #9566)."""
     return (
         "this shell runs under tmux or SSH, which macOS's Local Network can't be allowed for: in another "
-        f"terminal run ssh -N -L {port}:127.0.0.1:{port} <user>@{address or '<lamp address>'}, then here "
+        f"terminal run ssh -N -L {port}:127.0.0.1:{port} <user>@{address or '<robot address>'}, then here "
         f"export ROBOT=127.0.0.1:{port} (or run pai forward from a terminal Local Network allows)"
     )
 
@@ -1498,7 +1505,7 @@ def _move(args: argparse.Namespace) -> int:
     with _connect(args) as lamp:
         profile = robots.kind(lamp.server_info)
         if profile not in ("lamp", "unknown") or "body/mood" not in lamp.services():
-            raise _Usage("this robot does not offer the robot five-joint move; check pai ls --services")
+            raise _Usage("this robot does not offer the lamp's five-joint move; check pai ls --services")
         # A frame past what a move may take a joint, where the robot says, is refused (ValueError:
         # exit 2) and nothing sent; one past a joint's least or most goes only as far as it reaches.
         notes = lamp._reach_notes(request["move"]["frames"])

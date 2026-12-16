@@ -77,7 +77,7 @@ def test_doctor_says_how_to_fix_a_name_that_doesnt_resolve(capsys, monkeypatch):
     code, out, _ = run_cli(capsys, "doctor", "--robot", "lamp-0000.local")
     assert code == 3
     assert "FAIL  lamp-0000.local doesn't resolve ([Errno 8] nodename nor servname provided, or not known)" in out
-    assert "      fix: check the name on the robot's label, lamp- and four letters or digits; or use its IP address" in out
+    assert "      fix: check the name on the robot's label; or use its IP address" in out
 
 
 def test_doctor_on_a_mac_says_to_allow_local_network(capsys, at, monkeypatch):
@@ -605,7 +605,7 @@ def test_find_with_no_name_says_where_the_name_is(capsys, monkeypatch):
     monkeypatch.setattr(cli, "_cached_lamps", lambda: [])
     code, out, err = run_cli(capsys, "find")
     assert (code, out) == (1, "")
-    assert err == "pai: Lamps answer to their own name, lamp-xxxx.local, printed on the robot's label. Try: pai doctor --robot lamp-xxxx.local\n"
+    assert err == "pai: Use the name on your robot's label or run pai robots. Try: pai doctor --robot lamp-xxxx.local\n"
 
 
 def test_find_on_a_mac_shows_the_systems_own_error_and_the_local_network_fix(capsys, monkeypatch):

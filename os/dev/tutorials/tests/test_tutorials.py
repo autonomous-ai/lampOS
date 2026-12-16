@@ -261,7 +261,7 @@ def test_readonly_runner(bridge):
     assert not bridge.calls and not bridge.published
 
 
-@pytest.mark.parametrize("receiver", ["lamp", "connection"])
+@pytest.mark.parametrize("receiver", ["pai", "connection"])
 @pytest.mark.parametrize("operation", ["call", "publish", "move", "think_fast", "think_slow"])
 def test_readonly_guard_refuses_accidental_mutating_page(bridge, monkeypatch, tmp_path, receiver, operation):
     module = readonly_module()
