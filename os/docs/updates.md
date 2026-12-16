@@ -246,8 +246,11 @@ to the CDN feed", below; on in the product by the carried
 `deploy/product/models.json` (a GitHub release URL) at the CDN's
 sequence-free copy `lampos/models/<release>/<name>` first, then at GitHub; a
 round takes the manifest's URL, which the mirror points at
-`lampos/stable/<sequence>/models/...`, and falls back to that model's GitHub
-release. The URL the manifest or `models.json` names is always asked as
+`lampos/stable/<sequence>/models/...`, then tries the sequence-free CDN
+copy with full waits before falling back to the original GitHub repository.
+A direct sequence-free CDN URL is fetched only from there. Both
+`autonomous-ai/lampOS` and `autonomous-ai/physical-ai` release URLs map to
+the same CDN copy when the release tag and file are plain names. The URL the manifest or `models.json` names is always asked as
 before, with a whole fetch's waits and asks again: for a lamp in China the
 CDN is the only way. Only the sequence-free copy put in front of a GitHub
 URL is asked once, given 5 s (`MIRROR_QUICK`) to connect and begin
@@ -421,6 +424,26 @@ as in `cdn_feed::tests`: on 52e6 by kit-8054, an hour of the CDN blocked
 gave one round on GitHub, and with it unblocked the next round read the
 CDN again; on lamp-06c1, three promotes taken from the CDN with no
 fallback line (#7814).
+
+### Checking an update without GitHub access on the lamp
+
+Before changing the source repository, keep the current signed releases and
+their URLs valid. The publisher, promotion tool and mirror must agree on the
+repository and validate each source release and asset. For each pinned model,
+including notices, serve identical bytes at both
+`/lampos/models/<tag>/<file>` and
+`/lampos/stable/<sequence>/models/<tag>/<file>` on `cdn.autonomous.ai`.
+For an archive serve the original archive. Verify its size and digest and
+the extracted member's size and digest. Keep old objects for older installs.
+Mirror binaries, units and product skills under the versioned `files/` prefix.
+Verify every copy before publishing the signed CDN envelope last. Confirm
+a fresh install, an ordinary round and recovery with GitHub unavailable.
+Keep GitHub fallback until that path is proven. This covers the updater,
+not independent downloads by other software.
+
+Run `cargo test -p lamp-update --lib -- --ignored a_release_file_` with
+network access to exercise the lamp's HTTPS client on a direct GitHub release
+and a historical repository address that redirects to its new owner.
 
 ### The build and its identity
 

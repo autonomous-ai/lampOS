@@ -1041,6 +1041,21 @@ mod tests {
         );
     }
 
+    /// Public checksum list through the old repository address. GitHub
+    /// redirects to jqlang/jq, then to the release asset. No executable.
+    #[test]
+    #[ignore = "requires GitHub release downloads"]
+    fn a_release_file_through_the_old_repository_address() {
+        let mut web = Web::new().unwrap();
+        let mut out = Vec::new();
+        let url = "https://github.com/stedolan/jq/releases/download/jq-1.7.1/sha256sum.txt";
+        assert_eq!(web.fetch(url, 4096, &mut out), Ok(2129));
+        assert_eq!(
+            crate::manifest::sha256_hex(&out),
+            "f1f692fe9f923a4f5c6741729fb5931212ebccfff976225feb7a2ccec8635da4"
+        );
+    }
+
     /// Tests on #1112: once a caller has a lookup's answer, the lookup is no
     /// longer counted, so the next one (a redirect's) starts at once.
     #[test]
