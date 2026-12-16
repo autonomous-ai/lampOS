@@ -1,15 +1,12 @@
 https://github.com/user-attachments/assets/c3d3083c-ef1f-4012-be53-89b2b9959f87
 
-# PhysicalAI: The "Android" for physical AI agents
+# PhysicalAI: Where Agents Meet Robots
 
-**PhysicalAI is an open-source OS that joins AI agents and robots.** Agents have a mind but no body. Robots have a body but no mind. PhysicalAI gives each what the other has.
-
-- **You have an agent.** Give Claude Code, Codex, OpenClaw or Hermes a body: eyes, ears, a voice, and joints it can move.
-- **You have a robot.** Give it a mind: it sees, hears, talks and gets things done, powered by the agent you choose.
+PhysicalAI is an open-source OS that joins AI agents and robots. Agents have a mind but no body. Robots have a body but no mind. With PhysicalAI, Claude Code, Codex, OpenClaw or Hermes gets eyes, ears, a voice and joints it can move, and any robot gets a mind that sees, hears, talks and gets things done.
 
 People are starting to call this agentic robotics. PhysicalAI makes it simple, and every part is open for you to change.
 
-<p><b>Works with these agents</b></p>
+<p><b>Works with these agents</b> · <a href="agents/_template">Bring your own agent</a></p>
 <p>
   <a href="https://claude.com/claude-code"><img src="sdk/media/cards/agent-claude-code.webp" alt="Claude Code" width="24%"></a>
   <a href="https://github.com/openai/codex"><img src="sdk/media/cards/agent-codex.webp" alt="Codex" width="24%"></a>
@@ -25,15 +22,17 @@ People are starting to call this agentic robotics. PhysicalAI makes it simple, a
   <a href="robots/unitree-go2w"><img src="sdk/media/cards/robot-go2-w.webp" alt="Unitree Go2-W, a four-legged robot on wheels" width="24%"></a>
 </p>
 
+<a id="1-set-up"></a>
+
 ## Install
 
 ```sh
 pip install physical-ai-sdk
 ```
 
-Python 3.10 or newer, in a fresh virtual environment. [Step by step](#1-set-up).
+Python 3.10 or newer. Use a fresh virtual environment: another package also installs a module named `pai`. [More ways to install](sdk/guide/python-setup.md).
 
-## Try your first program
+## Try it
 
 No robot needed. Start the simulated one that comes with the kit:
 
@@ -41,91 +40,75 @@ No robot needed. Start the simulated one that comes with the kit:
 pai sim
 ```
 
-In a second terminal:
+In a second terminal, make it speak and nod:
+
+```sh
+export ROBOT=localhost
+pai say "Hello, world"
+pai hello
+```
+
+Run `pai mirror` to watch it in your browser.
+
+<details>
+<summary><b>The same in Python</b></summary>
 
 ```python
-$ python
->>> import pai
->>> robot = pai.connect("localhost")
->>> robot.say("Hello, world")
-{'outcome': 'spoken'}
->>> robot.gesture("nod")
-{'name': 'nod', 'state': 'over'}
+import pai
+
+robot = pai.connect("localhost")
+robot.say("Hello, world")
+robot.gesture("nod")
 ```
 
-Run `pai mirror` to watch it nod in your browser. On a real robot, connect by its name instead: `pai.connect("lamp-1a2b.local")`.
+</details>
 
-## Give your agent a body
-
-One line gives Claude Code the same robot as tools:
+<details>
+<summary><b>The same in JavaScript</b></summary>
 
 ```sh
-claude mcp add robot -- "$(command -v pai)" mcp --robot localhost --allow-actions
+npm install @autonomous-ai/physical-ai@0.1.113-rc.3
 ```
 
-Then ask it: *"Say hello and nod."* Codex, Cursor and other agents take the same server: see [`pai mcp`](sdk/guide/cli.md#mcp--your-robot-as-tools-for-an-agent-0158).
+```js
+import * as pai from "@autonomous-ai/physical-ai";
 
-## Build for your robot
+const robot = await pai.connect("localhost");
+await robot.call("voice/say", { text: "Hello, world" });
+await robot.call("body/mood", { gesture: "nod" });
+robot.close();
+```
 
-Use `pai` to discover your robot, read its sensors and call its services.
-The desk lamp is the worked example. You can also follow along with the simulator.
+</details>
 
-<a id="1-set-up"></a>
-
-## Set up (5 minutes)
-
-**Install the kit** in a new Python 3.10+ virtual environment.
-Another Python package also installs a module named `pai`, so use separate environments.
+Your robot has two minds: a quick one that answers in about a second, and an agent for longer work.
 
 ```sh
-command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
-. "$HOME/.local/bin/env" 2>/dev/null || true
-uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-pip install physical-ai-sdk==0.1.113rc3
+pai fast "Say good morning in five words"
+pai slow "Plan my evening"
 ```
 
-This installs release candidate 3 from PyPI. To test an unreleased checkout, use `pip install ./sdk/python` from the repository root.
+The simulator gives stand-in answers. A real robot answers with its own chat model and its agent.
 
-Other ways to get Python 3.10+: [Python setup](sdk/guide/python-setup.md).
+## Connect your robot
 
-**Connect a robot.** Put the computer and robot on the same network and enable the SDK bridge.
-On the desk lamp, open the lamp in its app and choose **</> → Connect SDK**.
-Run `pai robots` to see names, kinds and addresses. Older bridges may show `unknown`.
+Put your computer and the robot on the same network and turn on the SDK bridge. On the desk lamp, open the lamp in its app and choose **</> → Connect SDK**.
 
-Use your robot’s address in place of the example below. Both the CLI and Python read `ROBOT`.
-
-<!-- checked: read-only -->
 ```sh
-export ROBOT=lamp-1a2b.local
-pai find
+pai robots                     # robots nearby: name, kind, address
+export ROBOT=lamp-1a2b.local   # yours
+pai doctor                     # checks the way to it, and says how to fix what fails
 ```
 
-It prints:
+Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network, then reopen it.
 
-```text
-lamp-1a2b.local  192.168.1.42
-```
+For camera, microphone and Physical Skills without hardware, use the [full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker). Every command is in [the `pai` guide](sdk/guide/cli.md).
 
-For one command, use `pai --robot NAME doctor`. To save a CLI default, run `pai use NAME`.
-The explicit target wins over `ROBOT`, which wins over the saved choice. Clear it with `pai use --clear`.
-Use `pai ls --services` and `pai ls --topics` to see what your robot offers.
+## Key concepts
 
-Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
-then reopen it.
+**Programs** are the apps that run on the robot. Each has one job: `pai-eyes` sees, `pai-voice` listens and speaks, `pai-body` moves, `pai-skills` runs skills. Your own programs run beside them.
 
-**No hardware?** Run `pai sim` in a second terminal with the same environment active.
-Copy the printed `export ROBOT=…` line into the first terminal, then run `pai doctor`.
-Keep the simulator running. Open `pai mirror` to see the simulated lamp in 3D.
-`pai robots` lists network devices. A local simulator uses the address it prints.
-`pai find` omits the port when it is the default, 8765.
-
-**Choose a simulator for the lesson.** The Python kit’s `pai sim` runs locally and uses
-sample data. You can publish events from another terminal. For browser camera and microphone
-input, room controls such as **They leave**, or running Physical Skills, use the
-[full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker) on Apple silicon
-or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
-
-## How your robot works
+**Programs talk in three ways:** topics, services and actions.
 
 ```text
   TOPICS    One program shares news with anyone listening. Nobody waits.
@@ -152,7 +135,9 @@ or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
 | A **service** | Ask one program for a short answer | Yes, up to a time limit |
 | An **action** | Start longer work such as speaking or running a task | Only for acceptance. Progress and the result follow separately |
 
-### How you build for it
+[More about topics, services and actions](os/docs/bus.md#services-and-actions).
+
+## How you build for it
 
 ```text
   YOUR LAPTOP                                 YOUR ROBOT
@@ -165,7 +150,6 @@ or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
                └─────────────── pai deploy ─────────────────┘
                      your program then runs on the robot, no laptop needed
 ```
-[More about topics, services and actions](os/docs/bus.md#services-and-actions).
 
 - Use Python or talk to the bridge directly over [WebSocket with JSON](sdk/reference/wire.md).
 - Play moves and gestures, or borrow the light ring and give it back.
@@ -175,6 +159,8 @@ or x86-64 Linux. Use its printed `export ROBOT=…` line in each terminal.
 The motion lesson uses the lamp’s five joints. On a robot without an arm or a matching
 `body/mood` service, skip the move. On a robot without a ring, skip light commands.
 A missing service returns an error, and publishing a topic alone does not confirm a physical change.
+
+The lessons below use the desk lamp as the worked example. You can follow every one on the simulator.
 
 ## Part 1: CLI
 
