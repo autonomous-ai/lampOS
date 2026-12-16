@@ -44,6 +44,7 @@ pub mod image;
 pub mod install;
 pub mod judge;
 pub mod manifest;
+pub mod migration;
 pub mod models;
 pub mod openclaw_install;
 pub mod own;
