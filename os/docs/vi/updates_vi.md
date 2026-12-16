@@ -341,8 +341,11 @@ Phải so sánh độc lập trước và sau khi chuyển.
 - S6 chạy ngoại tuyến `python3 /media/seed/guest_migration.py S6-back --release-sha256 "$PIN"`
   sau khi chuyển. Kiểm tra dữ liệu sau khi khởi động lại. Dùng bản sao riêng
   cho ngắt tiến trình và ghi mới. Nếu bị từ chối thì chưa đạt.
-- S7 thử riêng từ 8474, 9980, 17946 và 20631. Ghi lại mọi lần bị từ chối.
-  Chỉ hỗ trợ 21233 và 21434 thì chưa đạt S7.
+- S7 ghi lại quá trình tự nâng cấp và khởi động lại. Chạy **từng** lượt từ cả
+  21233 đã cài hai tác nhân và 21434. Kiểm tra riêng bốn bản cũ hơn.
+  Chính trình cập nhật phải từ chối khi thiếu giấy phép, hết hạn, sai bản
+  hoặc máy ngoài danh sách. Ghi mã thoát và thông báo. Lỗi công cụ thử
+  không đủ làm bằng chứng. Chạy lại sau khi thành công và đối chiếu trạng thái.
 
 Các ví dụ dưới đây chỉ dùng để chẩn đoán bản cũ. Không dùng thay cho
 lệnh sản phẩm khi gặp lỗi hoặc làm bằng chứng cho S1–S7.

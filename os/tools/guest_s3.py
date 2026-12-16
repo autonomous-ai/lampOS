@@ -139,7 +139,7 @@ def verify(state, prior, hashes, model, root=Path("/")):
 
 
 def guest(first, second):
-    release = inputs(first)
+    release, host = inputs(first)
     next_build = successor(release)
     require(digest(OUT / ENV) == second, "release pin mismatch")
     committed(release, first)
@@ -152,7 +152,6 @@ def guest(first, second):
             "wrong S1 programs")
     prior = read(RECORDS / "state.json")["installed"]
     require(prior == {k: release[k] for k in ("sequence", "commit")}, "not the S1 clone")
-    host = Path("/etc/hostname").read_text().strip()
     authorization = json.loads(base64.b64decode(read(OUT / GRANT)["authorization"]))
     require(authorization["gate_ids"] == [sha(b"lampos-rollout/1\0" + host.encode())],
             "synthetic gate identity mismatch")

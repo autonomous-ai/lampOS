@@ -71,13 +71,19 @@ def inputs(pin):
     host = synthetic()
     manifest = candidate(BUILD, pin)
     key = public_key(Path("/etc/lampOS/update/key.pub"))
+    require(read(BUILD / ENV)["key"] == sha(key)[:16], "wrong bench key id")
+    return manifest, host
+
+
+def check_scope(manifest, host, pin):
+    # Always give production admission the first say, including negative drills.
+    # Never follow a surprising acceptance with a switch for a wider audience.
     grant = read(BUILD / GRANT)
-    require(grant["key"] == read(BUILD / ENV)["key"] == sha(key)[:16], "wrong bench key id")
+    require(grant["key"] == read(BUILD / ENV)["key"], "wrong grant signer")
     auth = json.loads(base64.b64decode(grant["authorization"], validate=True))
     require(auth["audience"] == "gate" and auth["gate_ids"] == [sha(b"lampos-rollout/1\0" + host.encode())]
             and auth["sequence"] == manifest["sequence"] and auth["github_envelope_sha256"] == pin
             and auth["cdn_envelope_sha256"] == pin, "wrong synthetic gate or release")
-    return manifest
 
 
 def outcome(name, pin):
@@ -116,15 +122,14 @@ def restore(pin):
 def migrate(leg, pin):
     # These local checks catch staging mistakes. Only the installed updater
     # verifies signatures, lease, confirmed self and eligibility under its lock.
-    manifest = inputs(pin)
+    manifest, host = inputs(pin)
     state = RECORDS / "state.json"
     before = digest(state)
     prior = read(state)["installed"]
-    if leg == "S7":
-        require(prior["sequence"] in (8474, 9980, 17946, 20631), "S7 needs an original old baseline")
     args = ["--channel-url", CHANNEL, "--release-sha256", pin]
     subprocess.run([str(UPDATER), "migration-check", *args], check=True)
     require(digest(state) == before, "installed state changed during admission")
+    check_scope(manifest, host, pin)
     subprocess.run([str(UPDATER), "migrate", *args], check=True)
     require(committed(manifest, pin) == prior, "unexpected migration baseline")
     print(json.dumps(dict(leg=leg, baseline=prior["sequence"], sequence=manifest["sequence"],

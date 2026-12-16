@@ -4717,8 +4717,11 @@ not pass a leg. Preserve independent before and after checks.
 - S6 runs `python3 /media/seed/guest_migration.py S6-back --release-sha256 "$PIN"`
   offline on the switched guest. Check restored data after reboot. Use separate
   clones for interruption and later writes. A refusal leaves recovery open.
-- S7 starts separately from 8474, 9980, 17946 and 20631. Record any refusal.
-  Support for 21233 and 21434 alone cannot pass S7.
+- S7 records the stock climb and restart. Run **every** leg from both 21233
+  with both agents installed and 21434. Keep the four older baseline checks
+  separate. Missing, expired, mismatched and unlisted grants must fail in
+  the updater itself. Capture its exit and diagnostic. A runner error proves
+  nothing. Repeat after success and compare the unchanged installed state.
 
 The examples below are historical diagnostics only. Never substitute them
 for a failed production entry or count them as S1–S7 evidence.

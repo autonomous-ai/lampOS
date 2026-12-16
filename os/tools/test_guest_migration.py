@@ -74,8 +74,8 @@ class Bench(unittest.TestCase):
             self.write("migration-reversed.json", job)
 
     def test_each_leg_uses_installed_commands_in_order(self):
-        for leg in m.LEGS:
-            self.old["sequence"] = 8474 if leg == "S7" else 21233
+        for leg, baseline in [(leg, seq) for leg in m.LEGS for seq in (21233, 21434)]:
+            self.old["sequence"] = baseline
             self.write("state.json", dict(installed=self.old))
             self.run_command.reset_mock()
             m.migrate(leg, self.pin)
@@ -84,12 +84,16 @@ class Bench(unittest.TestCase):
                  "--channel-url", "file:///opt/pai-bench/build/", "--release-sha256", self.pin]
                 for command in ("migration-check", "migrate")])
 
-    def test_wrong_inputs_never_start(self):
+    def test_wrong_grant_never_switches_even_if_check_succeeds(self):
         for field, value in (("audience", "stable"), ("gate_ids", []), ("sequence", 21525),
                              ("cdn_envelope_sha256", "a"*64)):
             self.write(m.GRANT, dict(key=self.key, authorization=encoded({**self.grant, field: value})))
             with self.assertRaises(ValueError):
                 m.migrate("S1", self.pin)
+            self.assertEqual(self.run_command.call_args.args[0][1], "migration-check")
+        self.assertEqual(self.run_command.call_count, 4)
+
+    def test_wrong_pin_never_starts(self):
         with self.assertRaises(ValueError):
             m.migrate("S1", "a"*64)
         self.run_command.assert_not_called()
@@ -106,10 +110,13 @@ class Bench(unittest.TestCase):
                 m.migrate("S1", m.digest(self.root / m.ENV))
         self.run_command.assert_not_called()
 
-    def test_blocked_baseline(self):
-        with self.assertRaisesRegex(ValueError, "S7"):
+    def test_missing_grant_reaches_production_check(self):
+        (self.root / m.GRANT).unlink()
+        self.run_command.side_effect = subprocess.CalledProcessError(1, "migration-check")
+        with self.assertRaises(subprocess.CalledProcessError):
             m.migrate("S7", self.pin)
-        self.run_command.assert_not_called()
+        self.run_command.assert_called_once()
+        self.assertEqual(self.run_command.call_args.args[0][1], "migration-check")
 
     def test_failed_check_stops_and_no_fallback_after_failed_switch(self):
         for n in (1, 2):
