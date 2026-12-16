@@ -1,6 +1,6 @@
 # KR4: side talk left alone, 7 December 2026
 
-This is the measurement plan for [#9660](https://github.com/autonomous-ai/lampOS/issues/9660).
+This is the measurement plan for [#9660](https://github.com/autonomous-ai/physical-ai/issues/9660).
 It freezes scripts before tuning. It is not a lamp result or an approval to play,
 record, install or change anything on a lamp.
 
@@ -57,7 +57,7 @@ The 18263 release manifest records:
 | `lampos-manifest.json` SHA-256 (asset 845471697, signed envelope) | `7f1b2b2558ac86f107e509526d69fad193c49506b8ad313a632c0cfce110d522` |
 | `manifest.json` SHA-256 (asset 845471741, payload) | `444adc5d44e6aae646487e58eb416539fdb3b051c80dff4a4ef54de4657e8807` |
 
-Source: [release 18263](https://github.com/autonomous-ai/lampOS/releases/tag/lampos-lamp-voice-18263).
+Source: [release 18263](https://github.com/autonomous-ai/physical-ai/releases/tag/lampos-lamp-voice-18263).
 Both assets are preserved in the local kit under `release-provenance/`.
 Decoding the envelope's base64 `manifest` gives the exact `manifest.json` bytes.
 Hashes and payload equality were checked; this is not a signature-verification
@@ -72,7 +72,7 @@ The earlier stable 18217 pin, promoted on 7 December, remains:
 | lamp-name SHA-256 | `44c61f039bb68dc6725f1a10ef9e4fb6b4669293c8fb4da4610f2aeec09a28b7` |
 | Downloaded manifest SHA-256 | `0ebb7d3a6245e0516874b1e3e41307092cc9656f898ef2dd85b8cb6706362070` |
 
-Source: [stable release 18217](https://github.com/autonomous-ai/lampOS/releases/tag/lampos-lamp-voice-18217).
+Source: [stable release 18217](https://github.com/autonomous-ai/physical-ai/releases/tag/lampos-lamp-voice-18217).
 A release manifest proves the release contents, not what ran on a lamp. A run
 also needs an installed/running receipt with lamp identity, boot and service
 invocation, executable hashes, settings and start/end continuity. Preserve
@@ -112,7 +112,7 @@ admission into proof of an audible answer.
 
 Use the existing strict `gate_verdicts.py --journal RUN.journal --cases
 RUN-cases.local.json --format json` entry point from the local experience-eval
-kit for admission-path attribution. Its [contract and pinned hashes](https://github.com/autonomous-ai/lampOS/issues/9660#issuecomment-7481606752)
+kit for admission-path attribution. Its [contract and pinned hashes](https://github.com/autonomous-ai/physical-ai/issues/9660#issuecomment-7481606752)
 require exact boot/PID/route/request and final-verdict joins, plus an independently
 observed audible result. Keep its unresolved classifications. That diagnostic
 explains an answer; it cannot establish audibility or prove that an unused

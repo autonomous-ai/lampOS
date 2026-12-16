@@ -2183,7 +2183,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     declared, `start_agent_task`'s description ends "Making a skill is make_skill's, never this." (`agent_tasks::MAKE_TOLD`, added in `tools::core_tools`), only
     when the two still fit each route's own bound for a description: Live's 1,024 (`pai_gemini::MOST_DESCRIPTION_BYTES`) on a Live session, the second route's (`second_provider::MOST_DESCRIPTION_BYTES`, #8756) on its chat requests; one that would not is
     left as it was. The second route's is 16,384 bytes, from one probe through the relay
-    (lamp-52e6, build 16345, 26 Nov 20:35, 56 tools a request, DeepSeek through the relay with thinking off, `probe.sh` 049beb521f7c, [#8756](https://github.com/autonomous-ai/lampOS/issues/8756#issuecomment-7193573590)): every size was taken (HTTP 200) at 1,024, 2,048, 4,096, 8,192 and 16,384 bytes; the first byte came 192, 177, 204, 223 and 224 ms after the ask, the whole answer 1,361, 919, 1,267, 1,178 and 1,210 ms: flat, no growth with size. 16,384 is the largest measured; nothing above it was tried. Without `make_skill` it is never said. A make whose
+    (lamp-52e6, build 16345, 26 Nov 20:35, 56 tools a request, DeepSeek through the relay with thinking off, `probe.sh` 049beb521f7c, [#8756](https://github.com/autonomous-ai/physical-ai/issues/8756#issuecomment-7193573590)): every size was taken (HTTP 200) at 1,024, 2,048, 4,096, 8,192 and 16,384 bytes; the first byte came 192, 177, 204, 223 and 224 ms after the ask, the whole answer 1,361, 919, 1,267, 1,178 and 1,210 ms: flat, no growth with size. 16,384 is the largest measured; nothing above it was tried. Without `make_skill` it is never said. A make whose
     first word is the lamp's name heard as another word is forced to
     `make_skill` on a line that names the lamp, past that word. See
     [skills.md](skills.md), "A make is never a task" and "Past the lamp's
@@ -3020,7 +3020,7 @@ harness-install`. The journal says `tasks: Harness's own updates not held:
 this lamp follows the lamp-voice feed, …`, and the health line after each
 start is kept. The feed is the `--channel-url` of `systemctl show
 lamp-update.service --property=ExecStart --value`, exactly
-`https://github.com/autonomous-ai/lampOS/releases/download/lampos-lamp-voice/`.
+`https://github.com/autonomous-ai/physical-ai/releases/download/lampos-lamp-voice/`.
 The stable feed, any other, and a line not read (systemctl failed) keep the
 hold exactly as below. One predicate decides it for both lamp-tasks and
 lamp-update (`pai_msgs::harness_hold`, `crates/msgs/src/harness_hold.rs`).
@@ -7059,7 +7059,7 @@ session's readiness. Not yet on a lamp: the whole path (no Hermes lamp row).
 
 With no switch (from the ROW #9646/#9647 kit-9646: A/AT/AQ/B on
 lamp-b028 + lamp-9adf build 19145 (11-12 Dec), AR on lamp-52e6 build 19938
-(13 Dec), [AR's ROW](https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895)),
+(13 Dec), [AR's ROW](https://github.com/autonomous-ai/physical-ai/pull/9947#issuecomment-7664944895)),
 a spoken task for the lamp's own Codex (#9646) or Claude Code (#9647),
 the lamp's default agent, takes the direct path above with no gateway: each
 turn is one process of the agent's CLI (`pai_agent_gateway::process`),
@@ -8496,7 +8496,7 @@ one prepare.
 
 On in the product since 20 Nov (`lamp-voice.service`), by the product
 owner's rule of 18 Nov that everything is on by default
-(https://github.com/autonomous-ai/lampOS/issues/6811#issuecomment-6977525471); off in code
+(https://github.com/autonomous-ai/physical-ai/issues/6811#issuecomment-6977525471); off in code
 unless `LAMP_SERVICE_RECORDS_TASKS=on`. Beside `LAMP_SERVICE_RECORDS`, on
 the second route only, work handed over
 on the lamp owner's heard yes is kept in their Days memory as one linked

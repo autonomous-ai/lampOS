@@ -281,7 +281,7 @@ segmentation (#4783), which build on the same store.
    identification need their own assigned work and acceptance evidence.
 
 The owner approved building the new design on 31 October. The first builder
-[accepted Bench-P1 on the Queue](https://github.com/autonomous-ai/lampOS/issues/4710#issuecomment-6541830902):
+[accepted Bench-P1 on the Queue](https://github.com/autonomous-ai/physical-ai/issues/4710#issuecomment-6541830902):
 new crates and docs only, product memory, voice and deployment unchanged,
 no product links, and fictional people only. The current `AGENTS.md` release
 exclusion therefore remains in force: this is an experiment until its scores,

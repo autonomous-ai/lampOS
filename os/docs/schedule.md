@@ -1370,7 +1370,7 @@ store requires listing again before selecting an old remembered ID.
 
 First reported on lamp-4ace that "in two minutes" fired about 73 seconds
 after its request because the model used a rounded `set_reminder` clock time
-([PR #747](https://github.com/autonomous-ai/lampOS/pull/747#issuecomment-6179199142)).
+([PR #747](https://github.com/autonomous-ai/physical-ai/pull/747#issuecomment-6179199142)).
 The follow-up changes the two enabled descriptions and tests the catalog
 published by Actions. The schemas, service timing, gates and deadlines stay
 the same. It adds no network or storage operation; the healthy local tool-call
@@ -1853,7 +1853,7 @@ offer or acknowledge delivery. Room classification changes nothing for a due
 reminder: Unknown, Busy and Quiet all permit the requested reminder at the
 next local silence with normal readiness. A change of room classification
 while the provider prepares or speaks it does not defer it. This follows
-[First's answer on #709](https://github.com/autonomous-ai/lampOS/issues/709#issuecomment-6176285386):
+[First's answer on #709](https://github.com/autonomous-ai/physical-ai/issues/709#issuecomment-6176285386):
 a timer set after restart must not wait for RoomTold's five-minute quiet
 classification. Actual input, privacy, output ownership and owed follow-ups
 still take precedence; a Busy classification does not mean someone currently

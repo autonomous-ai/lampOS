@@ -4,8 +4,8 @@
 
 The lamp's programming protocol, v1: what a developer's code, an agent or a
 skill may ask of the lamp, and what the lamp tells it. Designed by Nine on
-#3504 ([12:24](https://github.com/autonomous-ai/lampOS/issues/3504#issuecomment-6434496168),
-after the control map at [11:37](https://github.com/autonomous-ai/lampOS/issues/3504#issuecomment-6433873729)),
+#3504 ([12:24](https://github.com/autonomous-ai/physical-ai/issues/3504#issuecomment-6434496168),
+after the control map at [11:37](https://github.com/autonomous-ai/physical-ai/issues/3504#issuecomment-6433873729)),
 written up here by blue as its contract. The messages are
 [control.schema.json](control.schema.json), JSON Schema 2020-12, which the
 SDKs generate from.

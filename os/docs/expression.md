@@ -935,7 +935,7 @@ and run the resulting `recent_playout_cost` binary without a source checkout.
 ## Verification and lamp checklist
 
 Host gate results and source identity are recorded in
-[Third's log](https://github.com/autonomous-ai/lampOS/blob/lamp-third/os/docs/work-log-third.md). Tests use injected clocks for behavior,
+[Third's log](https://github.com/autonomous-ai/physical-ai/blob/lamp-third/os/docs/work-log-third.md). Tests use injected clocks for behavior,
 real temporary Unix sockets for transport, and separate processes for CLI
 and ownership checks. A replay establishes planned timing only.
 
@@ -994,7 +994,7 @@ JSON serialization to a sink. Catalogue parsing, I/O, hardware and physical
 timing are outside that boundary. The reported warm median is the upper
 middle sorted sample (`warm_runs / 2`); the first iteration is not a measure
 of process startup. Task 18's measured results and final gate
-belong in [Third's log](https://github.com/autonomous-ai/lampOS/blob/lamp-third/os/docs/work-log-third.md).
+belong in [Third's log](https://github.com/autonomous-ai/physical-ai/blob/lamp-third/os/docs/work-log-third.md).
 
 **Task 18 host results, 2026-10-14.** On that same development Mac, with
 Rust/Cargo 1.96.0, formatting, strict all-target Clippy for all 14 touched or

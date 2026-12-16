@@ -1,12 +1,12 @@
 # First-time setup observation kit (#8638)
 
-This is the observation sheet for the [five-person setup study](https://github.com/autonomous-ai/lampOS/issues/8638).
+This is the observation sheet for the [five-person setup study](https://github.com/autonomous-ai/physical-ai/issues/8638).
 The target is **a first good answer in under 10 minutes, with nobody stuck**.
 Run five independent first-time setups, fix the worst two observed stalls,
 then run five more with new first-time people. Report both rounds separately;
 ten attempts do not establish a population success rate.
 
-The [lead arranges the spare lamp, holder, consenting people and window](https://github.com/autonomous-ai/lampOS/issues/7570#issuecomment-7335817632).
+The [lead arranges the spare lamp, holder, consenting people and window](https://github.com/autonomous-ai/physical-ai/issues/7570#issuecomment-7335817632).
 Third owns this sheet, analysis and follow-up fixes. **Get this docs PR read
 before round one.** Record the reviewed commit below. This document supplies
 no reset, installation, capture or switch-on authorization and changes no

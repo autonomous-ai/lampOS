@@ -1,6 +1,6 @@
 # The self-test
 
-`lamp-selftest` ([#812](https://github.com/autonomous-ai/lampOS/issues/812))
+`lamp-selftest` ([#812](https://github.com/autonomous-ai/physical-ai/issues/812))
 checks whether each part of the lamp works, in two minutes, at the factory,
 at the first boot after setup (#806), every six hours after on a product
 lamp, and when asked. For each part it says

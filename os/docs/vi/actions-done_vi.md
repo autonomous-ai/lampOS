@@ -1,13 +1,13 @@
 # Biên nhận lời gọi trực tiếp: actions/done
 
-[#9145](https://github.com/autonomous-ai/lampOS/issues/9145) bổ sung quan sát
+[#9145](https://github.com/autonomous-ai/physical-ai/issues/9145) bổ sung quan sát
 tùy chọn tại sáu socket lệnh. Cách thực thi, kiểm tra quyền và trả lời không
 đổi. `done` nghĩa là máy chủ đã nhận/trả lời thành công theo giao thức hiện có;
 không chứng minh động cơ đã chuyển động, lời nói đã nghe được, công việc ủy
 quyền đã hoàn tất hay kết quả đúng. [English](../actions-done.md).
 
 First builder phụ trách cầu nối dashboard và mũi tên Executive → Actions
-[ngoài thay đổi này](https://github.com/autonomous-ai/lampOS/issues/9145#issuecomment-7282279040).
+[ngoài thay đổi này](https://github.com/autonomous-ai/physical-ai/issues/9145#issuecomment-7282279040).
 
 ## Socket và công tắc
 

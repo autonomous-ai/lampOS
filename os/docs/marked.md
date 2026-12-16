@@ -1,7 +1,7 @@
 # Marking a bad moment for review
 
 `crates/voice/src/marked.rs`. Issue
-[#803](https://github.com/autonomous-ai/lampOS/issues/803). Played tests use
+[#803](https://github.com/autonomous-ai/physical-ai/issues/803). Played tests use
 synthetic voices; real people talking to the lamp find what they miss. A
 person who finds a moment wrong says so, and that moment is kept for the
 first builder to read, with no form to fill in.

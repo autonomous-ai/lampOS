@@ -8,7 +8,7 @@ todo, build, test, merge."
 
 **Since 2026-10-14, 16:41: the tasks are GitHub issues.** Each open task is
 an issue labelled with its builder (`builder:<name>`); the order is the
-pinned [Queue issue #705](https://github.com/autonomous-ai/lampOS/issues/705);
+pinned [Queue issue #705](https://github.com/autonomous-ai/physical-ai/issues/705);
 how a builder starts, claims, asks and hands back is
 [joining.md](joining.md), and each builder has a role file in
 [builders/](../../builders/). This file keeps "Rules for all", "What the lamp

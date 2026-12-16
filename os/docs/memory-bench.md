@@ -245,7 +245,7 @@ included, and retries do not add to it. `topic_fallbacks` counts the batches
 consolidated by session only after two rejections. Probe work counts in
 neither. Such a run's score is null, its ledger is kept, it adds to no
 three-run mean, and the card shows both counts with the reason. The adapter
-reports them from [#4783](https://github.com/autonomous-ai/lampOS/pull/4783).
+reports them from [#4783](https://github.com/autonomous-ai/physical-ai/pull/4783).
 Ruled the same day, closing a hole in that rule: a Tiers run (every
 `tiers` setup and its ablations) whose adapter leaves out either count is
 invalid for the score in the same way, with the reason "not reported". Any

@@ -18,7 +18,7 @@ removes dated flow JSONL older than seven days at startup, without a total
 byte budget. Keep writer-owned rotation and finite retention; add a byte
 budget across completed service invocations and report failures.
 
-For the process-exit repair in [task 30](https://github.com/autonomous-ai/lampOS/issues/707),
+For the process-exit repair in [task 30](https://github.com/autonomous-ai/physical-ai/issues/707),
 V1's same writer-owned rotation and dated-flow cleanup were inspected again;
 they contain no equivalent cross-process session guard to port. The relevant
 Linux 5.15 sources are [`fs/proc/base.c`](https://github.com/torvalds/linux/blob/v5.15/fs/proc/base.c)
@@ -755,7 +755,7 @@ errors, interrupted removals and recovery, receipt bounds, real bus delivery,
 and live reporter reloads through enable/disable and changed retention policy.
 No lamp records were available to this builder. Initial development failures
 and the exact container commands are retained in
-[Fourth's work log](https://github.com/autonomous-ai/lampOS/blob/lamp-fourth/os/docs/work-log-fourth.md).
+[Fourth's work log](https://github.com/autonomous-ai/physical-ai/blob/lamp-fourth/os/docs/work-log-fourth.md).
 
 ## Switched on, lamp-4ace (first builder, 2026-10-14, 14:03)
 

@@ -1,7 +1,7 @@
 # Development capture for the reply wording ROW
 
 #9711 needs an A/B on lamp-dbda using development requests. The cleared
-[#9715 kit at 3d387dd859](https://github.com/autonomous-ai/lampOS/pull/9715#issuecomment-7486741369)
+[#9715 kit at 3d387dd859](https://github.com/autonomous-ai/physical-ai/pull/9715#issuecomment-7486741369)
 accepts only the held-out 100-item reply slots and build 18263. This extension
 adds `--profile reply-development` in a separate kit. The cleared artifact and
 its baseline gates remain unchanged. No product code or device is changed here.

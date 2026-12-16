@@ -1108,7 +1108,7 @@ before it. That is the producer's contract, confirmed and now tested; a
 consumer must accept that exact loss without having seen the start.
 
 Host results are in
-[Agent 1's status](https://github.com/autonomous-ai/lampOS/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/agent-1.md).
+[Agent 1's status](https://github.com/autonomous-ai/physical-ai/blob/8647c45149ddf732292903ab9e720438c9a486c5/lampOS/coordination/agent-1.md).
 
 ## Service evidence reported by the integrator
 

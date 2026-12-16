@@ -1,6 +1,6 @@
 # Direct-call receipts: actions/done
 
-[#9145](https://github.com/autonomous-ai/lampOS/issues/9145) adds optional
+[#9145](https://github.com/autonomous-ai/physical-ai/issues/9145) adds optional
 observations of six direct socket boundaries. The command, its authorization
 and its reply keep their existing meaning. `done` means that the server
 accepted/answered the call successfully; it does not establish physical motion,
@@ -8,7 +8,7 @@ audible speech, completion of a delegated task or correctness of its result.
 [Tiếng Việt](vi/actions-done_vi.md).
 
 The first builder owns the dashboard bridge and its Executive → Actions view,
-[separately from this source change](https://github.com/autonomous-ai/lampOS/issues/9145#issuecomment-7282279040).
+[separately from this source change](https://github.com/autonomous-ai/physical-ai/issues/9145#issuecomment-7282279040).
 
 ## Boundaries and switch
 

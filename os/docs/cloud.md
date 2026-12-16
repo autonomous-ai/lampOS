@@ -948,7 +948,7 @@ not set there, its carried `/etc/lampOS/update.env`
 (`LAMP_CODEX_ON_LAMP`, `LAMP_CLAUDE_ON_LAMP`, `tap` in both in the product since
 ROW #9671 #9947 kit-9646 on lamp-52e6 build 19938, 13 Dec, PASS,
 `~/lamp-rows/agent-builder/kit-9646/row-AR-1213d-kai.log`:
-https://github.com/autonomous-ai/lampOS/pull/9947#issuecomment-7664944895) and
+https://github.com/autonomous-ai/physical-ai/pull/9947#issuecomment-7664944895) and
 OpenClaw is on (under Harness, always since #10300; `docs/install.md`,
 "Codex and Claude Code on the lamp").
 Otherwise one Harness says installed stays as Harness says it, and one
@@ -2135,9 +2135,9 @@ If something on a lamp breaks in a home, the company should know and fix it
 in an update. The owner's verdict (`v1-verdicts.md`): "Health and crash
 reports reaching the company: **System**, opt-in at setup: only health and
 crashes, never sound, pictures or words." Agreed on #1683
-([the design](https://github.com/autonomous-ai/lampOS/issues/1683#issuecomment-6259598135)
+([the design](https://github.com/autonomous-ai/physical-ai/issues/1683#issuecomment-6259598135)
 and the first builder's yes; the backend agreed the record on #1683, with
-[two changes](https://github.com/autonomous-ai/lampOS/issues/1683#issuecomment-6259804444):
+[two changes](https://github.com/autonomous-ai/physical-ai/issues/1683#issuecomment-6259804444):
 a sub-topic and `id`). This is the lamp side
 (`crates/cloud/src/reports.rs`); the app's screen and the backend's store
 are built by their own builders. **On by default since 25 Nov 2026** (the

@@ -1,7 +1,7 @@
 # Wednesday 9 December: five minutes in pairs
 
 For #9660, within each person's approved 20-minute session. The lead assigns
-paired times, lamps and operators on [#7570](https://github.com/autonomous-ai/lampOS/issues/7570#issuecomment-7483546010).
+paired times, lamps and operators on [#7570](https://github.com/autonomous-ai/physical-ai/issues/7570#issuecomment-7483546010).
 Use the approved human-recording setup, not the 65-case TTS runner. No install,
 switch change or camera recording.
 
