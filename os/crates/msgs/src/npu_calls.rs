@@ -4,7 +4,9 @@
 //! attachment (`docs/bus.md`, "Attachments"), never a socket of pai-npu's
 //! own and never a picture inside a message. Each names the one unit that
 //! may ask it, and every caller takes answers only from pai-npu's own unit
-//! ([`NPU_SERVER`]), as the kernel names each sender.
+//! ([`NPU_SERVER`]), as the kernel names each sender. Each call's `STEM`
+//! names its two types, `<STEM>Request` and `<STEM>Reply`, as the bus's
+//! services make them.
 use pai_bus::Writer;
 
 /// pai-npu's unit, run as `pai`: the only one whose answers a caller
@@ -18,7 +20,7 @@ pub struct NpuInfer;
 
 impl NpuInfer {
     pub const NAME: &'static str = "npu/infer";
-    pub const TYPE: &'static str = "pai_msgs/NpuInfer";
+    pub const STEM: &'static str = "pai_msgs/NpuInfer";
     pub const CALLERS: &'static [Writer] = &[Writer::new("pai-control.service", "pai")];
 }
 
@@ -30,7 +32,7 @@ pub struct NpuFaces;
 
 impl NpuFaces {
     pub const NAME: &'static str = "npu/faces";
-    pub const TYPE: &'static str = "pai_msgs/NpuFaces";
+    pub const STEM: &'static str = "pai_msgs/NpuFaces";
     pub const CALLERS: &'static [Writer] = &[Writer::new("pai-eyes.service", "pai")];
 }
 
@@ -42,6 +44,6 @@ pub struct NpuAsd;
 
 impl NpuAsd {
     pub const NAME: &'static str = "npu/asd";
-    pub const TYPE: &'static str = "pai_msgs/NpuAsd";
+    pub const STEM: &'static str = "pai_msgs/NpuAsd";
     pub const CALLERS: &'static [Writer] = &[Writer::new("pai-eyes.service", "pai")];
 }

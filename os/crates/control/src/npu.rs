@@ -37,7 +37,7 @@ impl Npu {
             calls: Calls::new_private_from(
                 bus,
                 NpuInfer::NAME,
-                NpuInfer::TYPE,
+                NpuInfer::STEM,
                 "control",
                 NPU_SERVER,
             ),
@@ -190,17 +190,18 @@ pub(crate) mod tests {
     pub(crate) const NPU: &[Writer] = &[Writer::new("pai-npu.service", "root")];
     const CONTROL: &[Writer] = &[Writer::new("pai-control.service", "root")];
 
+    /// The stand-in's thread: what it was asked, each body with its JPEG.
+    pub(crate) type StandIn = std::thread::JoinHandle<Vec<(Value, Vec<u8>)>>;
+
     /// A bus with a stand-in pai-npu answering `npu/infer` with each of
     /// `answers` in turn, and the asks it took with their attachments.
-    pub(crate) fn stand_in(
-        answers: Vec<Value>,
-    ) -> (Dir, Npu, std::thread::JoinHandle<Vec<(Value, Vec<u8>)>>) {
+    pub(crate) fn stand_in(answers: Vec<Value>) -> (Dir, Npu, StandIn) {
         let dir = Dir::new();
         let bus = Bus::new(&dir.0).unwrap();
         let mut server = Server::bind_private_for_test(
             &bus,
             NpuInfer::NAME,
-            NpuInfer::TYPE,
+            NpuInfer::STEM,
             "npu",
             CONTROL,
             Caller {
@@ -230,7 +231,7 @@ pub(crate) mod tests {
         let calls = Calls::new_private_from_naming(
             &bus,
             NpuInfer::NAME,
-            NpuInfer::TYPE,
+            NpuInfer::STEM,
             "control",
             NPU,
             Arc::new(|| {

@@ -197,7 +197,7 @@ impl Endpoint {
         let (name, stem, private, callers, most) = match &self {
             Self::Infer(_) => (
                 NpuInfer::NAME,
-                NpuInfer::TYPE,
+                NpuInfer::STEM,
                 true,
                 NpuInfer::CALLERS,
                 MOST_JPEG_BYTES,
