@@ -2241,9 +2241,27 @@ goes.
   text's yes, `tellable_check`; the app's photo faces, the faces it knows
   and their removal; cloud.md), and by hand `pai-cloud face-remove` and
   `pai-vision-eval` (a session's `eyes/eval_who`, vision-eval.md), and the
-  kit's bridge for its `eyes/who` service (`sdk/bridge/src/services.rs`).
-  The voice and the simulator still ask the socket, and the kit's
-  `robot/socket` still reaches it; it goes when they have moved.
+  kit's bridge for its `eyes/who` service (`sdk/bridge/src/services.rs`),
+  and the voice (`pai_voice::eyes_bus`, on its own bus root: every ask of
+  its face tools, its photo watch, its owner check and required-face
+  frames on `eyes/who`, who is known by waits on `eyes/known`). The kit's
+  `robot/socket` still reaches the socket until it goes.
+  - **What the voice gave up with the socket.** A forget sent on someone's
+    authority is checked before its call and after the eyes' answer, which
+    is dropped if the authority fell meanwhile; the socket also checked
+    between its connect and its write. A remembering on the speaker's own
+    evidence stops waiting the moment its lease or proof falls, but the
+    eyes are not told (a call has no connection to close). The socket's
+    peer check before a required-face frame (`pai-eyes.service` as
+    `pai`) is gone: the bus checks only that a private service is one
+    uid's, so any program running as `pai` could serve `eyes/who` while
+    the eyes are stopped. The eyes answer those frames `disabled` today.
+  - **The laptop simulator** (`pai-sim --faces=who`) still serves the
+    socket, which the voice no longer asks: a private bus service needs the
+    kernel to name each caller, which only Linux does
+    (`SCM_CREDENTIALS`), so on a Mac no call to the eyes can be answered.
+    Until the bus has a way for a developer's machine, `--faces=who`
+    remembers no face for the voice.
 
 ### Held through a miss
 

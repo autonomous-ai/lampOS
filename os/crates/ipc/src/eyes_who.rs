@@ -274,6 +274,58 @@ pub fn fake_eyes_by(
     fake_service_by(root, (WHO_SERVICE, WHO_TYPE), unit, calls, answer)
 }
 
+/// For tests of the parts that wait for who is known: eyes on the bus at
+/// `root` serving `eyes/known` for as long as the process runs, each call
+/// as from `unit` run as root, answering a first wait (`null`) at once and
+/// every other one a heartbeat on (`SUBSCRIBE_HEARTBEAT`), always with
+/// `known` and the next count.
+#[cfg(any(test, feature = "test-seam"))]
+pub fn fake_known_eyes(root: &Path, unit: &str, known: Value) {
+    use pai_bus::service::{Caller, Server, Writer};
+    let bus = Bus::new(root).expect("a test's bus");
+    let listed: &'static str = Box::leak(unit.to_owned().into_boxed_str());
+    let mut eyes = Server::bind_private_for_test(
+        &bus,
+        KNOWN_SERVICE,
+        KNOWN_TYPE,
+        "eyes",
+        &[Writer::new(listed, "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some(unit.to_owned()),
+        },
+    )
+    .expect("a test's eyes");
+    std::thread::spawn(move || {
+        let mut held: Vec<(pai_bus::service::Request, Instant)> = Vec::new();
+        let mut rev = 0u64;
+        loop {
+            if let Ok(Some(call)) = eyes.recv(Duration::from_millis(20)) {
+                let first = call.body[pai_msgs::known::KNOWN_WAIT].is_null();
+                held.push((
+                    call,
+                    if first {
+                        Instant::now()
+                    } else {
+                        Instant::now() + pai_msgs::known::SUBSCRIBE_HEARTBEAT
+                    },
+                ));
+            }
+            let now = Instant::now();
+            let (due, waiting): (Vec<_>, Vec<_>) = held.drain(..).partition(|(_, at)| *at <= now);
+            held = waiting;
+            for (call, _) in due {
+                rev += 1;
+                let mut answer = known.clone();
+                answer["rev"] = Value::from(rev);
+                let _ = eyes.reply(call, Ok(answer));
+            }
+            eyes.forget_kept();
+        }
+    });
+}
+
 /// [`fake_eyes_by`] on `eyes/photo`, as the eyes take a photo in parts.
 #[cfg(any(test, feature = "test-seam"))]
 pub fn fake_photo_eyes_by(

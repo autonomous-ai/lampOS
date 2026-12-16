@@ -446,7 +446,7 @@ fn inspection_socket_refuses_unqualified_host_peer_before_transmitting() {
             "private query transmitted to unknown peer"
         );
     });
-    let mut socket = Socket {
+    let mut socket = LineSocket {
         path,
         eyes_uid: Some(rustix::process::geteuid().as_raw()),
         verifier: None,
@@ -1308,29 +1308,18 @@ fn scrub_waits_for_validated_producer_append_then_removes_identity() {
 
 #[test]
 fn authenticated_inspection_slow_peer_uses_existing_half_second_bound() {
-    let f = Fixture::new();
-    let path = f.root.join("slow-inspection.sock");
-    let listener = UnixListener::bind(&path).unwrap();
-    let (release, wait) = std::sync::mpsc::sync_channel(1);
-    let server = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        let mut line = String::new();
-        BufReader::new(&stream).read_line(&mut line).unwrap();
+    // The eyes on the bus (#10152), holding the inspection unanswered.
+    let root = pai_ipc::eyes_who::test_root();
+    let (noticed, seen) = std::sync::mpsc::sync_channel(1);
+    let server = pai_ipc::eyes_who::fake_eyes_by(&root, "pai-voice.service", 1, move |asked| {
         assert!(matches!(
-            wire::decode_request(line.trim().as_bytes()),
+            wire::decode_request(&serde_json::to_vec(asked).unwrap()),
             Ok(Request::InspectTarget { .. })
         ));
-        wait.recv_timeout(Duration::from_secs(2)).unwrap();
+        noticed.send(()).unwrap();
+        None
     });
-    let mut socket = Socket {
-        path,
-        eyes_uid: Some(rustix::process::geteuid().as_raw()),
-        verifier: Some(|peer, uid| peer.is_some_and(|p| Some(p.uid) == uid)),
-        runtime: tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap(),
-    };
+    let mut socket = Socket { root: root.clone() };
     let query = wire::encode_request(&Request::InspectTarget {
         query: boot(22),
         target: [7; 32],
@@ -1342,13 +1331,14 @@ fn authenticated_inspection_slow_peer_uses_existing_half_second_bound() {
         Err(TransportFault::Timeout)
     );
     let elapsed = started.elapsed();
-    release.send(()).unwrap();
+    seen.recv_timeout(Duration::from_secs(1)).unwrap();
     server.join().unwrap();
     eprintln!(
         "authenticated slow-peer transport deadline_ms=500 elapsed_us={}",
         elapsed.as_micros()
     );
     assert!(elapsed >= Duration::from_millis(450) && elapsed < Duration::from_secs(1));
+    let _ = std::fs::remove_dir_all(root);
 }
 
 #[test]

@@ -411,12 +411,12 @@ pub fn arguments_from_environment() -> Vec<String> {
         pai_env::var(SCHEDULE_TOOLS_ENVIRONMENT).ok().as_deref(),
         pai_env::var(SCHEDULE_SPEAK_ENVIRONMENT).ok().as_deref(),
     ));
-    if let Some(socket) = pai_env::var(crate::known_faces::ENVIRONMENT)
-        .ok()
-        .filter(|path| Path::new(path).is_absolute())
+    // The eyes on the voice's bus (#10152): their address, the bus root.
+    if let Some(root) =
+        crate::eyes_bus::from_environment().and_then(|root| root.to_str().map(str::to_owned))
     {
         flags.push(crate::known_faces::FLAG.to_owned());
-        flags.push(socket);
+        flags.push(root);
         flags.extend(crate::known_faces::names_arguments(
             pai_env::var(crate::known_faces::NAMES_ENVIRONMENT)
                 .ok()
@@ -607,16 +607,23 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
         settings.schedule_speak = true;
         flags = rest;
     }
+    // An older voice's worker flag for the eyes' socket: taken once and
+    // ignored (#10152).
+    if let [flag, _, rest @ ..] = flags
+        && flag == crate::known_faces::OLD_FLAG
+    {
+        flags = rest;
+    }
     if let [flag, rest @ ..] = flags
         && flag == crate::known_faces::FLAG
     {
-        let [socket, rest @ ..] = rest else {
-            return Err(std::io::Error::other("--who-socket needs a path"));
+        let [root, rest @ ..] = rest else {
+            return Err(std::io::Error::other("--who-bus needs the bus root"));
         };
-        if !Path::new(socket).is_absolute() {
-            return Err(std::io::Error::other("--who-socket must be absolute"));
+        if !Path::new(root).is_absolute() {
+            return Err(std::io::Error::other("--who-bus must be absolute"));
         }
-        settings.who = Some(PathBuf::from(socket));
+        settings.who = Some(PathBuf::from(root));
         flags = rest;
         if let [flag, rest @ ..] = flags
             && flag == crate::known_faces::NAMES_FLAG
@@ -3799,9 +3806,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tools-faces-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("eyes.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
+        // The eyes on a bus of their own (#10152): what reached them is kept.
+        let (socket, asked) = crate::eyes_bus::test_eyes(|_| Some(json!({"error": "busy"})));
+        let reached_none = || asked.lock().unwrap().is_empty();
         let route = Route::Faces(socket.clone(), Default::default(), None);
         for name in [crate::known_faces::REMEMBER, crate::known_faces::FORGET] {
             let call = ToolCall {
@@ -3813,7 +3820,7 @@ mod tests {
             assert_eq!(whom, "the eyes");
             assert_eq!(told["error"], FACES_IN_PERSON, "{name}");
             assert!(!answered);
-            assert!(listener.accept().is_err(), "{name} reached the eyes");
+            assert!(reached_none(), "{name} reached the eyes");
         }
         // Heard, on a room's line: Sam's own face must have been seen saying
         // it (the first builder on #2602, El's P2 on #3018); then it goes to
@@ -3847,7 +3854,7 @@ mod tests {
         let (_, (told, _)) = run_call(&route, &call, request, true);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
         assert!(
-            listener.accept().is_err(),
+            reached_none(),
             "a forget not said by that face reached the eyes"
         );
         seen(request + 1, "f1");
@@ -3855,26 +3862,16 @@ mod tests {
         // first line is still another face's (El on #3038).
         let (_, (told, _)) = run_call(&route, &call, request, true);
         assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
-        assert!(
-            listener.accept().is_err(),
-            "a call read a later request's line"
-        );
-        let asking = std::thread::spawn(move || run_call(&route, &call, request + 1, true));
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        let reached = loop {
-            if let Ok((stream, _)) = listener.accept() {
-                break Some(stream);
-            }
-            if std::time::Instant::now() > deadline {
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        assert!(reached.is_some(), "a heard forget never reached the eyes");
-        drop(reached);
-        let (_, (told, _)) = asking.join().unwrap();
+        assert!(reached_none(), "a call read a later request's line");
+        let (_, (told, _)) = run_call(&route, &call, request + 1, true);
+        {
+            let asked = asked.lock().unwrap();
+            assert_eq!(asked.len(), 1, "a heard forget never reached the eyes");
+            assert_eq!(asked[0]["forget"], "Sam");
+        }
         assert_ne!(told["error"], FACES_IN_PERSON);
         std::fs::remove_dir_all(&dir).unwrap();
+        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #11006: a recall its turn waits over with "Let me check."
@@ -3955,25 +3952,16 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tools-face-saved-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let socket = dir.join("eyes.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let mut line = String::new();
-                BufReader::new(&stream).read_line(&mut line).unwrap();
-                let answer = if line.contains("\"forget\"") {
-                    if line.contains("Sam") {
-                        "{\"forgot\":true}\n"
-                    } else {
-                        "{\"forgot\":false}\n"
-                    }
-                } else if line.contains("Sam") {
-                    "{\"remembered\":\"Sam\"}\n"
-                } else {
-                    "{\"error\":\"busy\"}\n"
-                };
-                stream.write_all(answer.as_bytes()).unwrap();
-            }
+        // The eyes on a bus of their own (#10152).
+        let (socket, _) = crate::eyes_bus::test_eyes(|line| {
+            let line = line.to_string();
+            Some(if line.contains("\"forget\"") {
+                json!({"forgot": line.contains("Sam")})
+            } else if line.contains("Sam") {
+                json!({"remembered": "Sam"})
+            } else {
+                json!({"error": "busy"})
+            })
         });
         let file = dir.join("onboarding.json");
         let route = Route::Faces(socket.clone(), Default::default(), Some(file.clone()));
@@ -4211,7 +4199,7 @@ mod tests {
             make_skill: false,
             schedule_tools: true,
             schedule_speak: true,
-            who: Some("/run/pai-eyes/who.sock".into()),
+            who: Some("/run/pai-bus".into()),
             // The checked `remember_my_face`, with `replace` (#1057).
             names_checked: true,
             remember_speaker: true,
@@ -4502,10 +4490,7 @@ mod tests {
             "workstation".into(),
         ]);
         flags.extend(schedule_arguments(Some("on"), Some("on")));
-        flags.extend([
-            crate::known_faces::FLAG.into(),
-            "/run/pai-eyes/who.sock".into(),
-        ]);
+        flags.extend([crate::known_faces::FLAG.into(), "/run/pai-bus".into()]);
         flags.extend(["--session".into(), "7".into()]);
         let (settings, rest) = take(&flags).unwrap();
         let place = crate::agent_tasks::Place {
@@ -4552,7 +4537,7 @@ mod tests {
                 make_skill: false,
                 schedule_tools: true,
                 schedule_speak: true,
-                who: Some("/run/pai-eyes/who.sock".into()),
+                who: Some("/run/pai-bus".into()),
                 names_checked: false,
                 remember_speaker: false,
                 photo_faces: false,
@@ -4613,7 +4598,7 @@ mod tests {
             assert!(declared(&settings).iter().all(|tool| tool.name != name));
         }
         assert_eq!(route(&settings, "volume_up"), Route::Executive(dir.clone()));
-        let eyes = PathBuf::from("/run/pai-eyes/who.sock");
+        let eyes = PathBuf::from("/run/pai-bus");
         for name in [crate::known_faces::REMEMBER, crate::known_faces::FORGET] {
             assert_eq!(
                 route(&settings, name),
@@ -7074,7 +7059,7 @@ mod tests {
     fn the_chat_route_keeps_every_action_past_lives_bound() {
         let (_dir, mut settings) = many_skills("chat-own-bound");
         settings.reports_stop = true;
-        settings.who = Some("/run/pai-eyes/who.sock".into());
+        settings.who = Some("/run/pai-bus".into());
         let names =
             |tools: Vec<Tool>| -> Vec<String> { tools.into_iter().map(|tool| tool.name).collect() };
         let live = names(core_tools(&settings));

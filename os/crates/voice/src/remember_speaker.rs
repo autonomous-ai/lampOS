@@ -119,8 +119,6 @@ mod tests {
     use pai_gemini::ToolCall;
     use serde_json::{Value, json};
     use std::{
-        io::{BufRead, BufReader, Read, Write},
-        os::unix::net::UnixListener,
         path::Path,
         sync::{Mutex, mpsc},
         time::{Duration, Instant},
@@ -218,37 +216,8 @@ mod tests {
         chosen: known_faces::FaceSwitches,
         reply: Value,
     ) -> (Value, Vec<Value>) {
-        let home = crate::process::SessionDirectory::create().unwrap();
-        let socket = home.path.join("eyes.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let (done, finished) = mpsc::channel();
-        let peer = std::thread::spawn(move || {
-            let mut requests = Vec::new();
-            loop {
-                match listener.accept() {
-                    Ok((mut stream, _)) => {
-                        // macOS inherits the listener's nonblocking mode.
-                        // The existing socket read timeout needs blocking I/O.
-                        stream.set_nonblocking(false).unwrap();
-                        stream
-                            .set_read_timeout(Some(Duration::from_secs(2)))
-                            .unwrap();
-                        let mut line = String::new();
-                        BufReader::new(stream.try_clone().unwrap())
-                            .read_line(&mut line)
-                            .unwrap();
-                        requests.push(serde_json::from_str(&line).unwrap());
-                        writeln!(stream, "{reply}").unwrap();
-                    }
-                    Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock),
-                }
-                match finished.recv_timeout(Duration::from_millis(1)) {
-                    Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => return requests,
-                    Err(mpsc::RecvTimeoutError::Timeout) => {}
-                }
-            }
-        });
+        // The eyes on a bus of their own (#10152), answering `reply`.
+        let (socket, asked) = crate::eyes_bus::test_eyes(move |_| Some(reply.clone()));
         let owner = owner();
         let answer = known_faces::run_scoped(
             &socket,
@@ -260,8 +229,9 @@ mod tests {
             Some(&owner.lease()),
         )
         .0;
-        done.send(()).unwrap();
-        (answer, peer.join().unwrap())
+        let requests = asked.lock().unwrap().clone();
+        let _ = std::fs::remove_dir_all(&socket);
+        (answer, requests)
     }
 
     #[test]
@@ -1041,8 +1011,8 @@ mod tests {
     #[test]
     fn remember_speaker_flag_is_passed_to_tool_routing() {
         let flags: Vec<_> = [
-            "--who-socket",
-            "/tmp/eyes.sock",
+            "--who-bus",
+            "/tmp/bus",
             "--names-checked",
             FLAG,
             "--session",
@@ -1068,19 +1038,8 @@ mod tests {
     #[test]
     fn remember_speaker_wire_uses_internal_evidence_and_old_eyes_never_get_a_retry() {
         let _serial = TESTS.lock().unwrap();
-        let home = crate::process::SessionDirectory::create().unwrap();
-        let socket = home.path.join("eyes.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let peer = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(stream.try_clone().unwrap())
-                .read_line(&mut line)
-                .unwrap();
-            writeln!(stream, "{{\"error\":\"not_understood\"}}").unwrap();
-            listener.set_nonblocking(true).unwrap();
-            (serde_json::from_str::<Value>(&line).unwrap(), listener)
-        });
+        let (socket, asked) =
+            crate::eyes_bus::test_eyes(|_| Some(json!({"error": "not_understood"})));
         let proof = proof("My name is Kesh, remember my face");
         let expected = json!({"remember_speaker": {
             "name": "Kesh", "face": "eyes/f1", "began_us": proof.began_us,
@@ -1100,21 +1059,13 @@ mod tests {
         assert!(answered);
         assert!(answer.get("error").is_some());
         assert_ne!(answer["ok"], true);
-        let (actual, listener) = peer.join().unwrap();
-        assert_eq!(actual, expected);
-        assert_eq!(
-            listener.accept().unwrap_err().kind(),
-            std::io::ErrorKind::WouldBlock
-        );
+        assert_eq!(asked.lock().unwrap().as_slice(), [expected], "no retry");
     }
 
     #[test]
     fn remember_speaker_requires_its_own_current_proof_names_and_lease_before_connect() {
         let _serial = TESTS.lock().unwrap();
-        let home = crate::process::SessionDirectory::create().unwrap();
-        let socket = home.path.join("eyes.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
+        let (socket, asked) = crate::eyes_bus::test_eyes(|_| Some(json!({"remembered": "Kesh"})));
         let owner = owner();
         let lease = owner.lease();
         let call = call(json!({"name": "Kesh"}));
@@ -1164,19 +1115,13 @@ mod tests {
         );
         owner.revoke();
         refused(Some(&good), Some(&lease));
-        assert_eq!(
-            listener.accept().unwrap_err().kind(),
-            std::io::ErrorKind::WouldBlock
-        );
+        assert!(asked.lock().unwrap().is_empty(), "the eyes were asked");
     }
 
     #[test]
     fn remember_speaker_never_borrows_an_earlier_name_or_replacement_confirmation() {
         let _serial = TESTS.lock().unwrap();
-        let home = crate::process::SessionDirectory::create().unwrap();
-        let socket = home.path.join("eyes.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        listener.set_nonblocking(true).unwrap();
+        let (socket, asked) = crate::eyes_bus::test_eyes(|_| Some(json!({"remembered": "Kesh"})));
         let owner = owner();
         let line = seen(proof("Yes, remember my face"));
         let refused_name = run(
@@ -1206,29 +1151,16 @@ mod tests {
                 .unwrap()
                 .starts_with("I cannot safely replace")
         );
-        assert_eq!(
-            listener.accept().unwrap_err().kind(),
-            std::io::ErrorKind::WouldBlock
-        );
+        assert!(asked.lock().unwrap().is_empty(), "the eyes were asked");
     }
 
     fn closes_when(cancel: impl FnOnce(&memory_scope::RequestScope, &Proof)) {
-        let home = crate::process::SessionDirectory::create().unwrap();
-        let socket = home.path.join("eyes.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
+        // The eyes on a bus of their own (#10152), holding the ask.
         let (sent, received) = mpsc::channel();
-        let peer = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(2)))
-                .unwrap();
-            let mut line = String::new();
-            BufReader::new(stream.try_clone().unwrap())
-                .read_line(&mut line)
-                .unwrap();
-            sent.send(()).unwrap();
-            let mut byte = [0];
-            stream.read(&mut byte).unwrap()
+        let sent = Mutex::new(sent);
+        let (socket, asked) = crate::eyes_bus::test_eyes(move |_| {
+            let _ = sent.lock().unwrap().send(());
+            None
         });
         let owner = owner();
         let proof = proof("My name is Kesh");
@@ -1250,15 +1182,13 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(1));
         assert!(!answered);
         assert!(answer.get("error").is_some());
-        assert_eq!(
-            peer.join().unwrap(),
-            0,
-            "Eyes must observe the request socket closing"
-        );
+        // The ask reached the eyes once; a call has no connection for them
+        // to see close, so they are not told (`eyes_bus::ask_guarded`).
+        assert_eq!(asked.lock().unwrap().len(), 1);
     }
 
     #[test]
-    fn remember_speaker_stop_and_forget_close_the_live_socket() {
+    fn remember_speaker_stop_and_forget_end_the_ask_in_flight() {
         let _serial = TESTS.lock().unwrap();
         closes_when(|owner, _| owner.revoke());
         closes_when(|_, _| forget());
@@ -1343,18 +1273,7 @@ mod tests {
     #[test]
     fn remember_speaker_off_keeps_the_legacy_wire() {
         let _serial = TESTS.lock().unwrap();
-        let home = crate::process::SessionDirectory::create().unwrap();
-        let socket = home.path.join("eyes.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let peer = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut line = String::new();
-            BufReader::new(stream.try_clone().unwrap())
-                .read_line(&mut line)
-                .unwrap();
-            writeln!(stream, "{{\"remembered\":\"Kesh\"}}").unwrap();
-            line
-        });
+        let (socket, asked) = crate::eyes_bus::test_eyes(|_| Some(json!({"remembered": "Kesh"})));
         let answer = known_faces::run_scoped(
             &socket,
             &call(json!({"name":"Kesh"})),
@@ -1365,6 +1284,9 @@ mod tests {
             None,
         );
         assert_eq!(answer, (json!({"ok":true,"remembered":"Kesh"}), true));
-        assert_eq!(peer.join().unwrap(), "{\"remember\":\"Kesh\"}\n");
+        assert_eq!(
+            asked.lock().unwrap().as_slice(),
+            [json!({"remember": "Kesh"})]
+        );
     }
 }

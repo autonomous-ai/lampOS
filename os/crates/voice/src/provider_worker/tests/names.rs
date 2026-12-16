@@ -7,7 +7,7 @@ use super::*;
 fn options(checked: bool) -> Options {
     Options {
         tools: crate::tools::Settings {
-            who: Some("/run/pai-eyes/who.sock".into()),
+            who: Some("/run/pai-bus".into()),
             names_checked: checked,
             ..Default::default()
         },

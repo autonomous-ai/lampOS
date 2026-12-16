@@ -2967,8 +2967,8 @@ pub fn run_serve(config: &Path, output: &Path, options: SessionOptions) -> Resul
     // Who the eyes know, asked from the start on this process's one thread
     // (`eyes_known`, #10152), so a skill's note or a nightly read finds the
     // eyes' last answer, never a first ask.
-    if let Some(socket) = pai_env::var_os(crate::known_faces::ENVIRONMENT) {
-        crate::eyes_known::watch(Path::new(&socket));
+    if let Some(eyes) = crate::eyes_bus::from_environment() {
+        crate::eyes_known::watch(&eyes);
     }
     // Which route is the voice: refused here, before anything starts (the
     // signal handler, the hand controls, the session folder, any worker),
@@ -6438,12 +6438,12 @@ fn conversation_with_gate_inner(
     let mut turn_time_out = crate::turn_time_out::TurnTimeOut::from_environment();
     leases.keep(rig, owner, &mut stalls)?;
     // A face added from a photo, asked about once at the lamp
-    // (`PAI_PHOTO_FACES=on`, #1968): the eyes' socket, and when they were
-    // last asked whether one is here.
+    // (`PAI_PHOTO_FACES=on`, #1968): the eyes on the bus, and when they
+    // were last asked whether one is here.
     let photo_faces = (lifetime.continuous() && crate::photo_faces::on())
-        .then(|| pai_env::var_os(crate::known_faces::ENVIRONMENT))
+        .then(crate::eyes_bus::from_environment)
         .flatten()
-        .map(|socket| crate::photo_faces::Watch::start(PathBuf::from(socket)));
+        .map(crate::photo_faces::Watch::start);
     // Whether someone is at the lamp, when the eyes keep a presence file
     // for it: for a reminder or news that waits for a person, and who a
     // skill's note is told is there. The hello on an arrival is Welcome
