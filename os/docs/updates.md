@@ -4798,6 +4798,12 @@ the switch. A missing or invalid report cannot establish a baseline or
 prove recovery. The age of a selftest is the time since the last run. An OK
 selftest stays valid in a fresh report even after five seconds.
 
+The fixed updater keeps `lampos-parts.slice` and its parent `lampos.slice`
+active. Each health sample checks the old cgroup v2 subtree. Only the updater
+PID verified during the mount check may remain, in its own service group.
+An active but empty voice slice is harmless. Other processes, unreadable
+membership or a live legacy product service or trigger block acceptance.
+
 Before stopping the product, the job allocates 48 MiB and 256 spare inodes
 under the private updater records directory on the same volume as the
 systemd units and stores. A separate 8 KiB file can be released to restart

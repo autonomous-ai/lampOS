@@ -417,6 +417,13 @@ chuyển đổi. Báo cáo thiếu hoặc không hợp lệ không thể dùng l
 chứng minh đã phục hồi. Tuổi của selftest là thời gian từ lần chạy gần
 nhất. Kết quả OK trong báo cáo mới vẫn hợp lệ sau năm giây.
 
+Trình cập nhật cố định giữ `lampos-parts.slice` và nhóm cha `lampos.slice`
+hoạt động. Mỗi lần kiểm tra sức khỏe, tác vụ đọc cây cgroup v2 cũ. Chỉ PID
+của trình cập nhật đã xác minh khi kiểm tra điểm gắn kết được phép còn lại,
+trong nhóm dịch vụ riêng. Nhóm giọng nói đang hoạt động nhưng rỗng vẫn hợp
+lệ. Tiến trình khác, dữ liệu nhóm không đọc được hoặc dịch vụ hay bộ kích
+hoạt của sản phẩm cũ còn chạy đều chặn việc chấp nhận bản mới.
+
 Trước khi dừng sản phẩm, tác vụ dành 48 MiB và 256 inode trong thư mục
 biên nhận riêng của trình cập nhật, trên cùng hệ thống tệp với các unit
 systemd và kho dữ liệu. Một tệp riêng 8 KiB có thể được giải phóng để khởi

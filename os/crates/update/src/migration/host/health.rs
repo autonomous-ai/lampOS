@@ -32,7 +32,11 @@ fn legacy(list: &str) -> bool {
     list.lines()
         .filter_map(|line| line.split_whitespace().next())
         .any(|id| {
-            if id == "lampos-parts.slice" {
+            // Check these containers separately, including descendants.
+            if matches!(
+                id,
+                "lampos.slice" | "lampos-parts.slice" | "lampos-voice.slice"
+            ) {
                 return false;
             }
             let template = id
@@ -49,6 +53,57 @@ fn legacy(list: &str) -> bool {
                         | "lamp-skill-start-dir.service"
                 )
         })
+}
+
+// The fixed updater still runs in lampos-parts.slice. Its parent stays
+// active too. A stopped writer can leave an active empty sibling slice.
+// cgroup v2 populated accounts for all descendants of a sibling.
+fn empty_group(events: &str) -> bool {
+    let mut rows = events
+        .lines()
+        .filter(|row| row.split_ascii_whitespace().next() == Some("populated"));
+    rows.next() == Some("populated 0") && rows.next().is_none()
+}
+
+fn updater_only(base: &Path, updater: u32) -> std::io::Result<bool> {
+    if updater <= 1 {
+        return Ok(false);
+    }
+    let mut group = base.to_owned();
+    for next in [
+        Some("lampos-parts.slice"),
+        Some("lamp-update.service"),
+        None,
+    ] {
+        if !fs::symlink_metadata(&group)?.is_dir() {
+            return Ok(false);
+        }
+        let members = fs::read_to_string(group.join("cgroup.procs"))?;
+        if next.is_some() {
+            if !members.is_empty() {
+                return Ok(false);
+            }
+        } else if members.trim() != updater.to_string() {
+            return Ok(false);
+        }
+        for entry in fs::read_dir(&group)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_symlink() {
+                return Ok(false);
+            }
+            if kind.is_dir()
+                && next.is_none_or(|name| entry.file_name() != name)
+                && !empty_group(&fs::read_to_string(entry.path().join("cgroup.events"))?)
+            {
+                return Ok(false);
+            }
+        }
+        if let Some(name) = next {
+            group.push(name);
+        }
+    }
+    Ok(true)
 }
 
 fn lamp() -> Result<(), String> {
@@ -509,6 +564,7 @@ pub fn verify(
     running: &BTreeSet<String>,
     before: &Before,
     cut: u64,
+    updater: u32,
 ) -> Result<(), String> {
     lamp()?;
     let list = query(&[
@@ -522,10 +578,17 @@ pub fn verify(
     {
         return Err("pai.target absent from live graph".into());
     }
-    if legacy(&list) {
-        return Err("legacy product unit still present in live graph".into());
-    }
     let mut issues = Vec::new();
+    if legacy(&list) {
+        issues.push("legacy product unit still present in live graph".to_owned());
+    }
+    if !matches!(
+        updater_only(Path::new("/sys/fs/cgroup/lampos.slice"), updater),
+        Ok(true)
+    ) {
+        issues
+            .push("cannot prove only the verified updater remains in the legacy slice".to_owned());
+    }
     let units = observed(&baseline.variants);
     if !units.contains_key("pai.target") {
         return Err("missing product target".into());
@@ -675,6 +738,49 @@ mod tests {
         assert!(legacy("lampos.target loaded active active"));
         assert!(legacy("lampos-setup-done.path loaded active waiting"));
         assert!(!legacy("lampos-parts.slice loaded active active"));
+    }
+
+    #[test]
+    fn active_legacy_containers_require_the_verified_updater_alone() {
+        let list = "lampos.slice loaded active active\nlampos-parts.slice loaded active active\nlampos-voice.slice loaded active active\nlamp-update.service loaded active running";
+        assert!(!legacy(list));
+        assert!(legacy(&format!(
+            "{list}\nlamp-voice.service loaded active running"
+        )));
+        let tmp = tempfile::tempdir().unwrap();
+        let base = tmp.path();
+        let parts = base.join("lampos-parts.slice");
+        let service = parts.join("lamp-update.service");
+        let voice = base.join("lampos-voice.slice");
+        fs::create_dir_all(&service).unwrap();
+        fs::create_dir(&voice).unwrap();
+        for dir in [base, &parts] {
+            fs::write(dir.join("cgroup.procs"), "").unwrap();
+        }
+        fs::write(service.join("cgroup.procs"), "42\n").unwrap();
+        let check = || matches!(updater_only(base, 42), Ok(true));
+        assert!(!check());
+        let events = voice.join("cgroup.events");
+        for invalid in ["", "populated 1", "populated 0\npopulated 1", "frozen 0"] {
+            fs::write(&events, invalid).unwrap();
+            assert!(!check());
+        }
+        fs::write(&events, "populated 0\nfrozen 0\n").unwrap();
+        assert!(check());
+        assert!(!updater_only(base, 41).unwrap());
+        for dir in [base, &parts, &service] {
+            let file = dir.join("cgroup.procs");
+            let original = fs::read(&file).unwrap();
+            fs::write(&file, "42\n43\n").unwrap();
+            assert!(!check());
+            fs::write(&file, original).unwrap();
+            let extra = dir.join("leftover");
+            fs::create_dir(&extra).unwrap();
+            fs::write(extra.join("cgroup.events"), "populated 1\n").unwrap();
+            assert!(!check());
+            fs::write(extra.join("cgroup.events"), "populated 0\n").unwrap();
+            assert!(check());
+        }
     }
 
     #[test]
