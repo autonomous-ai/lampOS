@@ -1982,7 +1982,7 @@ Example values (made up from the type, not from a lamp):
 
 How the near face seems, never through the bridge: a mood is read on the lamp and never leaves it (#1671), so no client is told of this topic. It is for the lamp's own parts (Mood).
 
-How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus`, `blendshapes` or `expression` (the expression model on the NPU beside Blendshape V2), the reader that said it; without it, `fer_plus` (the one reader before it). `mood` (optional): `happy`, `sad`, `stressed`, `tired` or `none`, said by the product's readers; `kind` keeps happy as `positive` and sad or stressed as `negative`, tired and none `unsure`. Stays on the lamp (`STAYS_ON_THE_LAMP`). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Mood reads its kind, whichever reader said it, so a lamp trying it runs one reader (mood.md) (#1671, eyes.md)
+How the near face seems: `kind` `positive`, `negative` or `unsure`, and a `confidence` from 0 to 1. `from`: `fer_plus`, `blendshapes` or `expression` (the expression model on the NPU beside Blendshape V2), the reader that said it; without it, `fer_plus` (the one reader before it). `mood` (optional): `happy`, `sad`, `stressed`, `tired`, `focused` or `none`, said by the product's readers, with the expression read the mood the sitting's last seconds of reads name together (the eyes' `friend`, `none` until three reads); `kind` stays the read's own, happy `positive` and sad or stressed `negative`, tired, focused and none `unsure`. Stays on the lamp (`STAYS_ON_THE_LAMP`). With both readers on, a consumer that wants one takes the stream, not `latest`, and splits by `from`. No name, print or picture. Mood reads its kind, whichever reader said it, so a lamp trying it runs one reader (mood.md) (#1671, eyes.md)
 
 - **Published by:** Eyes, with `--seems` or `--seems-blendshapes` (#1671)
 - **Listened to by:** not said in docs/bus.md
@@ -1994,7 +1994,7 @@ Fields of `HumanSeems` (`crates/msgs/src/seems.rs`):
 | `kind` | one of `positive`, `negative`, `unsure` | — | — |
 | `confidence` | number | 0 to 1 | How sure the read is, 0 to 1: FER+'s and Blendshape V2's, the model's share for the kind (for `unsure`, the larger of the positive and negative shares); the expression read's, its named group's sha… |
 | `from` | one of `fer_plus`, `blendshapes`, `expression` (may be absent) | — | — |
-| `mood` | one of `happy`, `sad`, `stressed`, `tired`, `none` (may be absent) | — | The mood this read names (#1671), said by the product's readers; absent from FER+'s and from an older eyes'. |
+| `mood` | one of `happy`, `sad`, `stressed`, `tired`, `focused`, `none` (may be absent) | — | The mood (#1671), said by the product's readers; absent from FER+'s and from an older eyes'. |
 
 Example values (made up from the type, not from a lamp):
 
