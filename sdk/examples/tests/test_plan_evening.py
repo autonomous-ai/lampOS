@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from conftest import calls, moves, published, states
+from program_lamp import calls, moves, published, states
 
 
 def one_after_another(fake):

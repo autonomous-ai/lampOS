@@ -210,5 +210,5 @@ reach the lamp; `--json` gives JSON Lines.
 - [The Python library](python/README.md): the calls, what raises, moves and light in full.
 - [Concepts](guide/concepts.md): what each answer proves, with pictures.
 - [The `pai` command](guide/cli.md): every command.
-- [Tutorials](guide/tutorials/README.md), and whole programs to copy: [showcase/](examples/showcase/README.md), [examples/](examples/README.md).
+- [Tutorials](guide/tutorials/README.md), and whole programs to copy: [examples by level](examples/README.md).
 - Not Python: [the bridge's wire](reference/wire.md).

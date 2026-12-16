@@ -112,21 +112,21 @@ Each step does in Python what its Part 1 twin did. [Other languages](reference/w
 
 ## Part 4: Build full programs
 
-Complete programs, simple to advanced, in [showcase/](examples/showcase/) and [examples/](examples/).
+[Browse all 13 Python examples by level](examples/README.md), or try the programs below.
 Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai sim`,
 [play the room yourself](guide/concepts.md#real-lamp-and-simulated-lamp-pai-sim).
 
-1. [Hello nod](examples/showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
+1. [Hello nod](examples/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](examples/new_gesture.py): a gesture of your own.
-3. [Clap twice for light](examples/showcase/clap-light/README.md): two claps switch the light, in your colour.
-4. [See you](examples/showcase/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
+3. [Clap twice for light](examples/clap-light/README.md): two claps switch the light, in your colour.
+4. [See you](examples/see-you/README.md) (think fast): you leave after a long sitting; it turns your way with one warm line.
 5. [Light that listens](examples/sound_light.py): the room's loudness gently brightens the light.
 6. [Stretch reminder](examples/sitting_nudge.py): one nudge after a long sitting.
 7. [Look this way](examples/turn_to_face.py): it turns toward your face.
 8. [Replay a minute](examples/record_replay.py): record a minute of topics, play it back.
-9. [A little dance](examples/showcase/little-dance/README.md): music plays, it sways in time, then listens.
-10. [Plan my evening](examples/showcase/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
-11. [Focus buddy](examples/showcase/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
+9. [A little dance](examples/little-dance/README.md): music plays, it sways in time, then listens.
+10. [Plan my evening](examples/plan-evening/README.md) (think slow): its agent plans your evening; you watch it think, then hear it.
+11. [Focus buddy](examples/focus-buddy/README.md) (runs on the lamp all day): a quiet pomodoro of stretch, break and pride.
 
 **Looking for an idea?** [20 things to build](guide/ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
 

@@ -1,6 +1,6 @@
-# Offline showcase tests
+# Offline tests for the six program folders
 
-CI runs the showcase pytest suites against a loopback fake lamp. Its level and
+CI runs the program tests against a loopback fake lamp. Its level and
 music-classification streams use separate elapsed-time deadlines, so a slow send
 does not turn a 500 ms classification period into every fifth delayed tick.
 Missed deadlines are discarded, without catch-up bursts. Real-time program
@@ -81,4 +81,4 @@ still needs its own hosted gates.
 The kit job installs its pinned bridge Rust toolchain in a fresh job-local
 `RUSTUP_HOME`, which later bridge checks inherit. It does not update or reuse
 the runner image's partially installed toolchains. This setup gate is separate
-from the showcase assertions.
+from the example assertions.

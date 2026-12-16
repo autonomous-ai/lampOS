@@ -101,7 +101,7 @@ def test_sender_trace_is_bounded_and_has_no_payloads(monkeypatch):
 
 
 def test_wait_failure_retains_sender_diagnostics():
-    from conftest import Program
+    from program_lamp import Program
     program = object.__new__(Program)
     program.lines = ["synthetic output"]
     program.lamp = SimpleNamespace(send_diagnostics=lambda: {"ears/classes": {"sent_last_8s": 12}})

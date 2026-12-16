@@ -89,7 +89,7 @@ def matches_recording(program: Program, recorded: str, current: str) -> bool:
         if program.id == "p4-focus-buddy":
             # Its recorded docstring includes the checkout layout at recording time.
             recorded_workspace = "lampOS"
-            earlier = earlier.replace("lm deploy sdk/examples/showcase/", f"lm deploy {recorded_workspace}/dev/showcase/")
+            earlier = earlier.replace("lm deploy sdk/examples/", f"lm deploy {recorded_workspace}/dev/showcase/")
             earlier = earlier.replace("the connection to the robot was lost", "the connection to the lamp was lost")
     return hashlib.sha256(earlier.encode()).hexdigest()[:16] == recorded
 

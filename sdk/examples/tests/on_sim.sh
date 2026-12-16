@@ -1,5 +1,5 @@
 #!/bin/bash
-# Each showcase program, unchanged, against pai sim, the kit's simulated lamp.
+# Each example with a main.py, unchanged, against pai sim, the kit's simulated lamp.
 # usage: run pai sim in one terminal; in another, export ROBOT as it says, then tests/on_sim.sh
 # (from anywhere, with the kit installed).
 # pai sim makes no claps (pai pub ears/sudden sends one) and has no music score or room/activity:
