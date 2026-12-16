@@ -6787,7 +6787,37 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
     assert_eq!(skills.gestures, 1, "{skills:?}");
     assert_eq!(skills.tipping, Tipping::default());
     let goals = |steps: &[Step]| -> Vec<_> { steps.iter().map(|s| (s.0, s.2, s.3)).collect() };
-    assert_eq!(goals(&skills_steps), goals(&kept_steps));
+    // A move kept from a file (`--moves`) is a move as well, so it is led the same: its steps are the skill's, goal for goal.
+    let kept_move: &'static Clip = Box::leak(Box::new(Clip {
+        name: "nod-kept",
+        step_ms: nod.step_ms,
+        // A copy of its own: a move is known by where its frames are, and the built-in nod's must stay not one (the registry is
+        // shared by every test of the process).
+        frames: Box::leak(nod.frames.to_vec().into_boxed_slice()),
+    }));
+    crate::moves::kept_for_test(kept_move);
+    let (_, _, move_steps) = gesture_run(kept_move, Duration::from_secs(8), 12, |_| {});
+    assert_eq!(
+        skills_steps.iter().map(|s| (s.2, s.3)).collect::<Vec<_>>(),
+        move_steps.iter().map(|s| (s.2, s.3)).collect::<Vec<_>>(),
+        "a skill's move and the same move from a file are led alike"
+    );
+    // The built-in nod is not a move and is not led: the move's arm goals are its goals plus the lead, at most its cap more (and it did lead).
+    assert_eq!(goals(&skills_steps).len(), goals(&kept_steps).len());
+    let mut led = false;
+    for (a, b) in skills_steps.iter().zip(&kept_steps) {
+        led |= a.3 != b.3;
+        // The simulated servo's time moves a few microseconds with the arm's goals, so only the head's goals are held equal.
+        assert_eq!(a.2, b.2);
+        for (index, cap) in crate::lead::CAP.iter().enumerate() {
+            assert!(
+                f32::from(a.3[index]) >= f32::from(b.3[index])
+                    && f32::from(a.3[index]) - f32::from(b.3[index]) <= *cap,
+                "{a:?} {b:?}"
+            );
+        }
+    }
+    assert!(led, "the move was never led");
     assert_eq!(kept.gestures, 1);
     assert!(skills_steps.iter().any(|s| s.1 == Some("nod-again")));
     // Past the line: refused whole, named, and nothing of it played.
@@ -23895,6 +23925,71 @@ fn v2_run(
             asked |= due;
             Asked {
                 gesture: clip.filter(|_| due),
+/// A clip that raises the shoulder 40 and the elbow 80 counts over 1.5 s, holds 1 s and lowers them over 1.5 s.
+static ARM_RISE: crate::clips::Clip = crate::clips::Clip {
+    name: "arm-rise",
+    step_ms: 500,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 20, 40],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 20, 40],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// One step of `arm_rise_run`: (time, gesture, stand, arm goals, glimpse stalls of the elbow).
+type RiseStep = (Duration, Option<&'static str>, f32, [u16; 2], u16, [f32; 2]);
+
+/// `ARM_RISE` asked of a standing lamp at 10 s: every step's (time, gesture, stand, arm goals, glimpse stalls of the elbow).
+#[allow(clippy::type_complexity)]
+fn arm_rise_run(prepare: impl FnOnce(&mut Lamp)) -> Vec<RiseStep> {
+    arm_run(ARM_RISE, prepare)
+}
+
+/// `clip` asked of a standing lamp at 10 s, as `arm_rise_run` does.
+#[allow(clippy::type_complexity)]
+fn arm_run(clip: crate::clips::Clip, prepare: impl FnOnce(&mut Lamp)) -> Vec<RiseStep> {
+    arm_scene(clip, standing(100, 60), |_| false, prepare).1
+}
+
+/// `arm_run` on any `stand`, and `asleep(time)` asks the lamp to stand no more (a fold) from the first time it says so: the report and every step.
+#[allow(clippy::type_complexity)]
+fn arm_scene(
+    clip: crate::clips::Clip,
+    stand: Standing,
+    mut asleep: impl FnMut(Duration) -> bool + 'static,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (BodyReport, Vec<RiseStep>) {
+    // A move is a leaked clip kept by `moves`: the one asked here is made one.
+    let rise: &'static crate::clips::Clip = Box::leak(Box::new(clip));
+    crate::moves::kept_for_test(rise);
+    let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    prepare(&mut lamp);
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asked = false;
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(stand),
+        None,
+        || Some((Mood::Resting, 0)),
+        move || {
+            let due = !asked && time.get() >= Duration::from_secs(10);
+            asked |= due;
+            Asked {
+                gesture: due.then_some(rise),
+                stand_share: asleep(time.get()).then_some(0.0),
                 ..Asked::default()
             }
         },
@@ -24076,6 +24171,294 @@ fn a_usual_pitch_stand_with_the_reachs_lower_floor_moves_its_arm_as_before() {
         [HOME[0] - 300, HOME[1], HOME[2], 2_050 + 431, 2_047 + 1],
         100,
         6,
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.stand,
+                glimpse.arm_goals,
+                glimpse.stalls[4],
+                glimpse.arm_led,
+            ))
+        },
+    );
+    (report, seen)
+}
+
+/// The lead (`crate::lead`): a rising clip's shoulder and elbow goals go past the clip by the sag, at most 25 and 40 counts, and
+/// are back on the stand's own goals once the clip is over.
+#[test]
+fn a_rising_arm_clip_is_led_by_the_sag_and_the_lead_eases_out_when_it_ends() {
+    let seen = arm_rise_run(|_| {});
+    let (shoulder, elbow) = (2_650u16, 2_600u16);
+    let played: Vec<_> = seen.iter().filter(|s| s.1 == Some("arm-rise")).collect();
+    assert!(!played.is_empty(), "the clip never played");
+    let most = |index: usize, rest: u16| {
+        played
+            .iter()
+            .map(|s| s.3[index].saturating_sub(rest))
+            .max()
+            .unwrap()
+    };
+    assert_eq!(most(0, shoulder), 40 + 25, "shoulder");
+    assert_eq!(most(1, elbow), 80 + 40, "elbow");
+    // Over: the first step after the clip, still standing and with the arm back, is on the stand's goals; later ones stay there.
+    let over = seen
+        .iter()
+        .skip_while(|s| s.1 != Some("arm-rise"))
+        .skip_while(|s| s.1 == Some("arm-rise"))
+        .find(|s| s.2 >= 1.0 && s.3[1] <= elbow + 2)
+        .expect("the arm never came back");
+    assert!(over.3[0] <= shoulder + 2, "{over:?}");
+    // Eased: no step moves an arm goal by more than the clip's own step plus the lead's.
+    let largest = seen
+        .windows(2)
+        .filter(|w| w[0].2 >= 1.0 && w[1].2 >= 1.0)
+        .map(|w| w[0].3[1].abs_diff(w[1].3[1]))
+        .max()
+        .unwrap();
+    assert!(largest <= ARM_GOAL_STEP, "{largest}");
+}
+
+/// One missed reading while the clip holds its peak: the lead is held, not dropped (40 counts in one 20 ms step would be a jerk).
+#[test]
+fn a_missed_reading_holds_the_lead_and_does_not_drop_it() {
+    let ms = Duration::from_millis;
+    let baseline = arm_rise_run(|_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-rise"))
+        .expect("the clip never played")
+        .0;
+    // 1.2 s into the clip: the rise is over (peak from 1.0 s), the lead is at its cap, the clip holds.
+    let (from, until) = (first + ms(1_200), first + ms(1_240));
+    let seen = arm_rise_run(|lamp| {
+        lamp.silent_from = Some(from);
+        lamp.silent_until = Some(until);
+    });
+    let at =
+        |run: &[RiseStep], time: Duration| run.iter().find(|s| s.0 >= time).map(|s| s.3).unwrap();
+    for offset in [0u64, 20, 40, 60, 100, 200, 300] {
+        let time = from + ms(offset);
+        let (without, with) = (at(&baseline, time), at(&seen, time));
+        assert!(
+            with[1] + 3 >= without[1] && with[0] + 3 >= without[0],
+            "{offset} ms after the miss: {with:?} against {without:?} without it"
+        );
+    }
+    // And it is a miss that was read as one: the clip's own steps plus the lead's rate are all that moves a goal.
+    let step = |run: &[RiseStep]| {
+        run.windows(2)
+            .filter(|w| w[0].2 >= 1.0 && w[1].2 >= 1.0)
+            .map(|w| w[0].3[1].abs_diff(w[1].3[1]))
+            .max()
+            .unwrap()
+    };
+    assert!(
+        step(&seen) <= step(&baseline) + 1,
+        "{} against {}",
+        step(&seen),
+        step(&baseline)
+    );
+}
+
+/// A gentle hand on the elbow (under the lead's own hand load) while the clip rises: the stall rule's hold, 1.5 s later, is kept, no lead is
+/// added after it begins, and no goal steps more than a step.
+#[test]
+fn a_gentle_hand_on_the_elbow_has_the_lead_gone_when_its_hold_begins() {
+    let ms = Duration::from_millis;
+    // 0.2 s into the clip, as the same run without a hand has it: where the elbow's goal is, and when.
+    let baseline = arm_rise_run(|_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-rise"))
+        .expect("the clip never played")
+        .0;
+    let (from, until) = (first + ms(200), first + ms(3_500));
+    let at = baseline
+        .iter()
+        .find(|s| s.0 >= from)
+        .map(|s| f32::from(s.3[1]))
+        .unwrap();
+    let seen = arm_rise_run(|lamp| {
+        lamp.hand = Some((from, until, 2, at + 20.0));
+        lamp.strains = vec![(from, until, 2, 200)];
+    });
+    let begun = seen
+        .iter()
+        .position(|s| s.4 >= 1)
+        .expect("the hand was never taken as a hold");
+    let held = seen[begun].3[1];
+    // The hold is made of the pose without the lead: it stays for as long as the hand does, not one step.
+    assert!(
+        seen[begun..]
+            .iter()
+            .take_while(|s| s.0 < until)
+            .all(|s| s.3[1] <= held),
+        "{:?}",
+        &seen[begun..begun + 8]
+    );
+    assert_eq!(
+        seen[begun].1,
+        Some("arm-rise"),
+        "the hold must begin while the clip plays"
+    );
+    assert!(
+        seen.windows(2)
+            .all(|w| w[0].3[1].abs_diff(w[1].3[1]) <= ARM_GOAL_STEP)
+    );
+}
+
+/// A hand pushing the elbow hard while the clip rises: the lead is gone on the next step, not after the stall rule's 1.5 s, so the lamp
+/// does not push on into the hand; and the hold the stall rule makes later is on the pose without the lead, so it stays.
+#[test]
+fn a_hard_hand_on_the_elbow_takes_the_lead_off_on_the_next_step_and_its_hold_stays() {
+    let ms = Duration::from_millis;
+    let elbow = 2_600u16;
+    let baseline = arm_rise_run(|_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-rise"))
+        .expect("the clip never played")
+        .0;
+    // With the lead the goal reaches the clip's 80 plus the lead's 40 by 1.4 s.
+    let peak = |run: &[RiseStep], from: Duration| {
+        run.iter()
+            .filter(|s| s.0 >= from && s.0 <= from + ms(300))
+            .map(|s| s.3[1])
+            .max()
+            .unwrap()
+    };
+    let led = peak(&baseline, first + ms(1_200));
+    assert!(led >= elbow + 80 + 30, "the lead never came: {led}");
+    let (from, until) = (first + ms(200), first + ms(3_500));
+    let at = baseline
+        .iter()
+        .find(|s| s.0 >= from)
+        .map(|s| f32::from(s.3[1]))
+        .unwrap();
+    let seen = arm_rise_run(|lamp| {
+        lamp.hand = Some((from, until, 2, at + 20.0));
+        lamp.strains = vec![(from, until, 2, 600)];
+    });
+    // Within 1.4 s of the clip's start (long before the stall rule's 1.5 s) the goal is the clip's own, no lead on it.
+    let gone = peak(&seen, first + ms(1_000));
+    assert!(
+        gone <= elbow + 80 + 3,
+        "the lead went on into the hand: {gone}"
+    );
+    // The hold the stall rule makes after that is kept: no goal rises past it while the hand stays.
+    let begun = seen
+        .iter()
+        .position(|s| s.4 >= 1)
+        .expect("the hand was never taken as a hold");
+    let held = seen[begun].3[1];
+    let kept = seen[begun..]
+        .iter()
+        .take_while(|s| s.0 < until)
+        .all(|s| s.3[1] <= held + 3);
+    assert!(kept, "the hold was dropped: {:?}", &seen[begun..begun + 20]);
+}
+
+/// A clip that raises the shoulder 40 and the elbow 80 counts over 1 s and holds there for 8 s: the lead stays at its cap.
+static ARM_PLATEAU: crate::clips::Clip = crate::clips::Clip {
+    name: "arm-plateau",
+    step_ms: 500,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 20, 40],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 40, 80],
+        [0, 0, 0, 20, 40],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// A gentle hand (a load under the lead's own hand load) arrives on the elbow with the lead at its cap: the stall rule makes its hold
+/// 1.5 s later, of the pose without the lead, so the hold is kept for as long as the hand stays, not dropped the next step.
+#[test]
+fn a_hold_made_under_a_gentle_hand_is_of_the_pose_without_the_lead_and_stays() {
+    let ms = Duration::from_millis;
+    let elbow = 2_600u16;
+    let baseline = arm_run(ARM_PLATEAU, |_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-plateau"))
+        .expect("the clip never played")
+        .0;
+    let (from, until) = (first + ms(1_500), first + ms(5_500));
+    let at = baseline
+        .iter()
+        .find(|s| s.0 >= from)
+        .map(|s| f32::from(s.3[1]))
+        .unwrap();
+    assert!(
+        at >= f32::from(elbow) + 80.0 + 30.0,
+        "the lead was not at its cap: {at}"
+    );
+    let seen = arm_run(ARM_PLATEAU, |lamp| {
+        lamp.hand = Some((from, until, 2, at + 20.0));
+        lamp.strains = vec![(from, until, 2, 200)];
+    });
+    let begun = seen
+        .iter()
+        .position(|s| s.4 >= 1)
+        .expect("the hand was never taken as a hold");
+    let held = seen[begun].3[1];
+    assert!(
+        seen[begun..]
+            .iter()
+            .take_while(|s| s.0 < until)
+            .all(|s| s.3[1] <= held + 3),
+        "{:?}",
+        &seen[begun..begun + 8]
+    );
+}
+
+/// A clip that raises the arm the other way round (counts down from the pose), over 1 s, and holds 8 s: for a lamp whose "up" is the smaller count.
+static ARM_PLATEAU_DOWN: crate::clips::Clip = crate::clips::Clip {
+    name: "arm-plateau-down",
+    step_ms: 500,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, -20, -40],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -40, -80],
+        [0, 0, 0, -20, -40],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// The most the lead added to the shoulder and the elbow, as the steps saw it (the larger magnitude, with its sign).
+fn most_led(seen: &[RiseStep]) -> [f32; 2] {
+    [0, 1].map(|index| {
+        seen.iter().map(|s| s.5[index]).fold(0.0f32, |most, led| {
+            if led.abs() > most.abs() { led } else { most }
+        })
+    })
+}
+
+/// "Up" is the smaller count on a lamp whose stand is below its fold: the lead goes that way (negative as written), at the same caps.
+#[test]
+fn a_lamp_whose_up_is_the_smaller_count_is_led_down_the_counts() {
+    let down = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 1_450, 1_400],
+        100,
+        4,
         60,
         [950, 950],
     )
@@ -24335,6 +24718,116 @@ fn held_by_a_program_it_is_not_let_go() {
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.rest_releases, 0);
     assert_eq!(lamp.servos.map(|servo| servo.torque), [1; 5]);
+    let (_, seen) = arm_scene(ARM_PLATEAU_DOWN, down, |_| false, |_| {});
+    let played: Vec<_> = seen
+        .iter()
+        .filter(|s| s.1 == Some("arm-plateau-down"))
+        .collect();
+    assert!(!played.is_empty(), "the clip never played");
+    assert_eq!(
+        most_led(&seen),
+        [-crate::lead::CAP[0], -crate::lead::CAP[1]]
+    );
+    // The goal went past the clip's own 40 and 80 counts, down.
+    let (shoulder, elbow) = (1_450u16, 1_400u16);
+    assert_eq!(
+        played.iter().map(|s| s.3[1]).min().unwrap(),
+        elbow - 80 - 40
+    );
+    assert_eq!(
+        played.iter().map(|s| s.3[0]).min().unwrap(),
+        shoulder - 40 - 25
+    );
+}
+
+/// A fold (put to sleep) with the lead at its cap: the lead is gone on the very next step, not eased out.
+#[test]
+fn a_fold_takes_the_lead_off_at_once_whatever_it_had_reached() {
+    let ms = Duration::from_millis;
+    let baseline = arm_run(ARM_PLATEAU, |_| {});
+    let first = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-plateau"))
+        .expect("the clip never played")
+        .0;
+    assert!(
+        baseline
+            .iter()
+            .any(|s| s.0 >= first + ms(2_500) && s.5[1] >= crate::lead::CAP[1]),
+        "the lead never reached its cap"
+    );
+    let sleep_at = first + ms(2_500);
+    let (_, seen) = arm_scene(
+        ARM_PLATEAU,
+        standing(100, 60),
+        move |now| now >= sleep_at,
+        |_| {},
+    );
+    let begun = seen
+        .iter()
+        .position(|s| s.0 >= sleep_at)
+        .expect("never slept");
+    let before = seen[begun - 1].5[1];
+    assert!(
+        before >= crate::lead::CAP[1],
+        "no lead to take off: {before}"
+    );
+    assert!(
+        seen[begun + 1..begun + 6].iter().all(|s| s.5 == [0.0; 2]),
+        "{:?}",
+        &seen[begun..begun + 6]
+    );
+}
+
+/// A clip that raises the shoulder 10 counts "up" (down the counts) and holds for 4 s, on a lamp whose up is the smaller count and
+/// whose stand is 0.5 mm inside V1's 22 mm back-lean line.
+static ARM_NEAR_THE_LINE: crate::clips::Clip = crate::clips::Clip {
+    name: "arm-near-the-line",
+    step_ms: 500,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, -10, 0],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// The anti-tip rule judges the goal as it is written, led: a clip that stays inside V1's 22 mm back-lean line by itself, but not once the
+/// lead's 25 counts are on its shoulder, has its steps cut short.
+#[test]
+fn the_anti_tip_rule_judges_the_led_goal_and_cuts_it() {
+    let back =
+        |shoulder: f32| crate::cog::lean_back_mm([2_015.0, shoulder, 1_800.0, 2_044.0, 1_900.0]);
+    // The premises: the clip alone is inside the line, led it would not be.
+    let (unled, led) = (
+        back(1_700.0 - 10.0),
+        back(1_700.0 - 10.0 - crate::lead::CAP[0]),
+    );
+    assert!(unled < 22.0 && led > 22.0, "{unled} {led}");
+    let stand = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 1_700, 1_800],
+        100,
+        4,
+        60,
+        [950, 950],
+    )
+    .unwrap();
+    let (report, seen) = arm_scene(ARM_NEAR_THE_LINE, stand, |_| false, |_| {});
+    assert_eq!(
+        most_led(&seen)[0],
+        -crate::lead::CAP[0],
+        "{:?}",
+        most_led(&seen)
+    );
+    assert!(report.tipping.cuts >= 1, "{:?}", report.tipping);
+    assert_eq!(report.tipping.refused, 0, "{:?}", report.tipping);
 }
 
 /// Standing at rest with someone there (a settle is played only under presence), asked each clip at its time: what was

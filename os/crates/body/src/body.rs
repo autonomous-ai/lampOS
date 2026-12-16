@@ -190,6 +190,11 @@ const STALL_LOAD: u16 = 100;
 /// 100 to 150 while it stands. 100 is twice that wander, and far under a
 /// hand stopping the arm, which reads hundreds (the arm's own bound is 950).
 const ARM_STALL_MARGIN: u16 = 100;
+/// A standing shoulder or elbow reading this load or more is under a hand, not a move: our test lamp's elbow peaked at 300 to 316 in
+/// 12 runs, with or without the lead (15 and 16 Dec), so 450 is 134 above the highest; a hand stopping the arm reads hundreds more
+/// (its own bound is 950). The lead ends on the step after one such reading, long before the stall rule's 1.5 s (`STALL_STEPS`)
+/// would say it.
+const LEAD_HAND_LOAD: u16 = 450;
 /// The most a free-standing arm joint may carry for that load to be learned:
 /// lamp-52e6's shoulder stands at 100 to 150, lamp-4ace's at 112. A joint
 /// reading more when it settles is already held by something (a hand, an
@@ -1752,6 +1757,9 @@ pub struct Glimpse {
     /// A read was missed since the last step: no evidence either way.
     pub unplug_gap: bool,
     pub arm_goals: [u16; 2],
+    /// What the arm's lead added to the shoulder's and the elbow's goals on this step, signed as written (counts; `crate::lead`).
+    #[serde(skip)]
+    pub arm_led: [f32; 2],
     pub arm_positions: [u16; 2],
     pub arm_loads: [u16; 2],
     pub arm_temperatures: [u8; 2],
@@ -7390,6 +7398,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // offsets it has the five joints at; and steps left of the allowance a
     // gesture is given.
     let mut playing: Option<(&'static Clip, Duration)> = None;
+    // The arm's lead while a move plays (`crate::lead`).
+    let mut arm_lead = crate::lead::Lead::default();
+    // The shoulder's and the elbow's load on the last good read: a hand on the arm is seen by the lead on the next step.
+    let mut arm_load = [0u16; 2];
+    // What the lead added to the arm goals written last (signed as written): a stall's hold is made of the pose without it.
+    let mut arm_led: [f32; 2];
     let mut pending: Option<(&'static Clip, Duration)> = None;
     // Who asked for the gesture playing and the one waiting (weighed
     // against each other only under `Limits::arbitration`), each priority with the name its asker gave (the
@@ -9115,6 +9129,58 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 *goal = (f32::from(*goal) + offset).round().clamp(0.0, 4_095.0) as u16;
             }
         }
+        // The lead (`crate::lead`): a clip asked for, over a standing arm nothing holds, leads the shoulder and the elbow by the sag a
+        // rise leaves, so it arrives; gone at once for a hand, a stop, a let-go, a fold or a rise, held for one missed reading (a
+        // drop of 40 counts in a 20 ms step would be a jerk of our own making), and eased out once the clip ends. "Up" is from the
+        // folded count toward the stand count, as `STAND_EASE` reads it, not always the larger one. Laid over the goals here, before
+        // the anti-tip rule and the reach map judge them, so both see the goal as it is written.
+        {
+            let by_a_hand = in_hand_now || arm_load.iter().any(|load| *load >= LEAD_HAND_LOAD);
+            let cut = by_a_hand
+                || !(standing.is_some()
+                    && !slumped
+                    && !arm_rests
+                    && stand >= 1.0
+                    && stand_velocity == 0.0
+                    && stalls[3..].iter().all(|stall| stall.hold.is_none()));
+            match standing.as_ref() {
+                Some(up) if !cut => {
+                    let way = [0, 1]
+                        .map(|index| crate::lead::direction(up.pose[3 + index], up.folded[index]));
+                    // Never past the clip's own reach, nor within `lead::EDGE` counts of the joint's own stored limit (our test lamp, 15 Dec:
+                    // with no such margin a fast rise ended with the goal on the servo's stop and the rise read as a jerk).
+                    let room = [0, 1].map(|index| {
+                        let (bottom, top) = bus.ranges[ARM[index].index()];
+                        crate::lead::room(
+                            way[index],
+                            gesture_now[3 + index],
+                            gesture_low[3 + index],
+                            gesture_high[3 + index],
+                            f32::from(arm_goals[index]),
+                            f32::from(bottom),
+                            f32::from(top),
+                        )
+                    });
+                    arm_lead.set_direction(way);
+                    let led = if blind {
+                        arm_lead.hold(room, step)
+                    } else {
+                        let asked = playing.is_some_and(|(clip, _)| crate::moves::is_move(clip))
+                            && easing_out.is_none();
+                        let offsets = [0, 1].map(|index| gesture_now[3 + index] * way[index]);
+                        arm_lead.step(asked, offsets, room, step)
+                    };
+                    arm_led = arm_lead.added();
+                    for ((goal, lead), way) in arm_goals.iter_mut().zip(led).zip(way) {
+                        *goal = (f32::from(*goal) + lead * way).round().clamp(0.0, 4_095.0) as u16;
+                    }
+                }
+                _ => {
+                    arm_lead.clear();
+                    arm_led = [0.0; 2];
+                }
+            }
+        }
         // Speaking or reading, standing up and doing nothing else with its
         // arm, it leans forward, and back once it is not. While a hand
         // holds the arm and the lamp still wants to lean, the lean stays
@@ -10042,6 +10108,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let samples = match read {
             Ok(samples) => {
                 misses = 0;
+                arm_load = ARM.map(|joint| samples[joint.index()].load);
                 samples
             }
             Err(detail) => {
@@ -10242,6 +10309,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             stand_ask: report.stand_ask,
             stand,
             arm_goals: arm_written,
+            arm_led,
             arm_positions: ARM.map(|joint| samples[joint.index()].position),
             arm_loads: ARM.map(|joint| samples[joint.index()].load),
             arm_temperatures: ARM.map(|joint| samples[joint.index()].temperature),
@@ -10379,7 +10447,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     } else if stall.carries.is_none() && is.load <= ARM_CARRIES_MOST {
                         stall.carries = Some(is.load);
                     }
-                    if stall.step(arm_written[index], is, arm_written[index], None) {
+                    // What is wanted of it is the pose without the lead (`crate::lead`): a hold made on the led goal would be dropped the
+                    // next step, when the lead is gone for the hand, by the lead's own counts (more than `WAKE_COUNTS`).
+                    let unled = (f32::from(arm_written[index]) - arm_led[index])
+                        .round()
+                        .clamp(0.0, 4_095.0) as u16;
+                    if stall.step(arm_written[index], is, unled, None) {
                         if !stall.again {
                             report.stalls[3 + index] = report.stalls[3 + index].saturating_add(1);
                         }

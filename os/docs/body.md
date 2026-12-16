@@ -3187,6 +3187,26 @@ write before reading its peer. It checks the line cutoff, the 4 KiB read
 budget, and that every remaining queued byte is drained before EOF, without
 waiting for space in an unread socket.
 
+## The arm's lead (goal 7, our test lamp, 15 Dec)
+
+A standing shoulder or elbow follows its goal with a play: after a rise it sits short of the goal (up to 35 counts of elbow, 20 of
+shoulder, loaded 0.15 to 0.20) and holds there while the goal goes on, after a fall it sits at the goal (recordings of `scene-final2`
+three times; the head and the base have a small symmetric play of 17 to 24 counts that no lead can cancel). While a
+**move** (a skill's or a computer's, not a built-in gesture or an idle shift) plays over an arm that stands at full height, `lead.rs`
+adds to the shoulder and elbow goals the sag, only while the joint's offset last went up: at most 25 and 40 counts, moved at most 100
+counts a second, eased in on a rise, eased out on a fall and once the move ends, and no hunting between rise and fall on a reversal
+under 8 counts. It is laid on the goals where the clip's offsets are, before the anti-tip rule and the reach map judge them, so both see
+the goal as written; it is never past the clip's own reach, never on the stand goal (the stand ease of #7289 stays as it is: it protects
+the motor), and it is gone at once for a hand, a stop, a let-go, a fold or a rise. A hand is seen on the next step: the signal that ends a gesture for a hand (the head or the base held), or a shoulder or elbow reading `LEAD_HAND_LOAD` (450) or more (our test lamp's elbow peaked at 300 to 316 in 12 runs, with and without the lead, so 450 is 134 above the highest; a hand stopping the arm reads hundreds more); the stall rule's 1.5 s would be too late. A hold the stall rule then makes is made of the pose without the lead. One missed reading does not drop it: the
+lead is held where it is for that step (`Lead::hold`; it still eases down if the clip's reach closes), because 40 counts gone in one 20 ms
+step would be a jerk of the body's own making.
+
+"Up" is the direction from the folded count toward the stand count, as the stand ease reads it (`stand goal > folded`), not always the
+larger count: `lead::direction` gives +1 or -1 for each joint, the clip's offsets are read and the lead is added in that direction, and
+the room left is measured to the stored limit on that side. `Lead::added()` is what the lead added to each arm goal, signed as written; a stall's hold is made of the pose without it. The amounts (25 and 40 counts, 100 a second, 30 inside a stored limit) are measured on our test lamp at its load only: a lamp
+with a different sag is led by the same amounts until it is measured. A move taking over a move in the same step keeps the lead's state
+and its rate: it never jumps. A built-in gesture that replaces a move eases the lead out within 0.4 s (the sag returns under it).
+
 ## Not tipping over (V1's anti-tip rule)
 
 The body keeps V1's anti-tip rule (#641, #642 in the first lamp software;

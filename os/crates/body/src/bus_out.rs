@@ -1237,6 +1237,7 @@ mod tests {
             stand: 1.0,
             // Shoulder, elbow.
             arm_goals: [2_657, 2_602],
+            arm_led: [0.0; 2],
             arm_positions: [2_650, 2_602],
             arm_loads: [310, 250],
             arm_temperatures: [44, 43],
