@@ -79,7 +79,7 @@ jobs:
       - name: Build a wheel
         run: |
           cd "$KIT_ROOT"
-          # jsonschema: the kit's [check] extra, which lm app check's skill.toml tests need.
+          # jsonschema: the kit's [check] extra, which pai app check's skill.toml tests need.
           python -m pip install build pytest jsonschema
           python -m build --wheel dev/python --outdir "$RUNNER_TEMP/kit-dist"
           python -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
@@ -90,20 +90,20 @@ jobs:
           cat > kit-import-check.py <<'PY'
           import importlib.metadata as md
           from pathlib import Path
-          import lamp
-          assert all(callable(getattr(lamp, name)) for name in ('connect', 'topics', 'services', 'listen', 'subscribe', 'latest', 'publish', 'call', 'think_fast', 'think_slow', 'close'))
-          assert Path(lamp.__file__).with_name('py.typed').is_file()
-          owners = md.packages_distributions()['lamp']
-          assert len(owners) == 1 and owners[0] != 'lampos'
+          import pai
+          assert all(callable(getattr(pai, name)) for name in ('connect', 'topics', 'services', 'listen', 'subscribe', 'latest', 'publish', 'call', 'think_fast', 'think_slow', 'close'))
+          assert Path(pai.__file__).with_name('py.typed').is_file()
+          owners = md.packages_distributions()['pai']
+          assert len(owners) == 1 and owners[0] == 'physical-ai'
           new = md.distribution(owners[0])
-          assert new.read_text('top_level.txt').split() == ['lamp']
+          assert new.read_text('top_level.txt').split() == ['pai']
           assert {e.name: e.value for e in new.entry_points if e.group == 'console_scripts'} == {
-              'pai': 'lamp.cli:main', 'lm': 'lamp.cli:main', 'lampctl': 'lamp.cli:main'}
+              'pai': 'pai.cli:main'}
           files = {Path(new.locate_file(f)).resolve() for f in new.files}
-          assert Path(lamp.__file__).resolve() in files
-          assert 'site-packages' in lamp.__file__
+          assert Path(pai.__file__).resolve() in files
+          assert 'site-packages' in pai.__file__
           assert not any(str(f).startswith(('lampos/', 'lampkit/')) for f in new.files)
-          print('installed lamp module and pai/lm/lampctl; no SDK namespace or lamp CLI installed')
+          print('installed pai module and pai; no SDK namespace or extra CLI installed')
           PY
           python -I kit-import-check.py
       - name: Library tests and runnable guide examples, using the installed wheel
@@ -236,14 +236,14 @@ jobs:
           echo "KIT_ROOT=$RUNNER_TEMP/kit-source/os" >> "$GITHUB_ENV"
           python -m venv "$RUNNER_TEMP/kit-venv"
           echo "LAMP_PYTHON=$RUNNER_TEMP/kit-venv/bin/python" >> "$GITHUB_ENV"
-      # The simulated lamp the tests run against is the kit's own lm sim, from its wheel.
-      - name: Install the kit's wheel for lm sim
+      # The simulated lamp the tests run against is the kit's own pai sim, from its wheel.
+      - name: Install the kit's wheel for pai sim
         run: |
           cd "$KIT_ROOT"
           "$LAMP_PYTHON" -m pip install build
           "$LAMP_PYTHON" -m build --wheel dev/python --outdir "$RUNNER_TEMP/kit-dist"
           "$LAMP_PYTHON" -m pip install "$RUNNER_TEMP"/kit-dist/*.whl
-      - name: Every topic and service by name against lm sim, and the two libraries together
+      - name: Every topic and service by name against pai sim, and the two libraries together
         run: |
           cd "$KIT_ROOT/dev/js"
           node --test --test-timeout=60000 test/*.test.js

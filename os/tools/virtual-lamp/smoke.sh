@@ -40,20 +40,20 @@ echo "smoke: the plain page address answers without a key ($code); a foreign Hos
 published=$(docker port "$NAME" | tr '\n' ' ')
 case "$published" in *0.0.0.0*|*'[::]'*) fail "a port is published beyond 127.0.0.1: $published";; esac
 echo "smoke: published on loopback only: $published"
-# The developer kit's `lm` on the host, from this checkout, with no pairing: the bridge in the container on the lamp's real bus and sockets.
-lm() { LAMP="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -m lamp "$@"; }
-for _ in $(seq 1 60); do lm ls --topics >/dev/null 2>&1 && break; sleep 1; done
-topics=$(lm ls --topics 2>&1) || fail "lm ls: $topics"
+# The developer kit's `pai` on the host, from this checkout, with no pairing: the bridge in the container on the lamp's real bus and sockets.
+pai() { ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -m pai "$@"; }
+for _ in $(seq 1 60); do pai ls --topics >/dev/null 2>&1 && break; sleep 1; done
+topics=$(pai ls --topics 2>&1) || fail "pai ls: $topics"
 count=$(printf '%s\n' "$topics" | grep -c .)
-[ "$count" -ge 10 ] || fail "lm ls lists only $count topics"
-lm echo light/state --once --timeout 20 >/dev/null || fail "lm echo light/state: no message"
-lm echo expression/state --once --timeout 20 >/dev/null || fail "lm echo expression/state: lamp-expression says nothing"
-same=$(lm call lamp/socket '{"path":"/run/lampos-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "lm call lamp/socket on a lamp's own path: $same"
-if out=$(lm fast 'Give me one short desk-break tip.' 2>&1); then fail "think fast answered on a virtual lamp that holds a (dummy) key: $out"; fi
-if out=$(lm slow --timeout 20 "Check tomorrow's weather." 2>&1); then fail "think slow answered on a virtual lamp that holds a (dummy) key: $out"; fi
-if out=$(lm call apps/deploy '{"name":"x","files":{"main.py":""}}' 2>&1); then fail "a program could be deployed to a virtual lamp that holds a key: $out"; fi
+[ "$count" -ge 10 ] || fail "pai ls lists only $count topics"
+pai echo light/state --once --timeout 20 >/dev/null || fail "pai echo light/state: no message"
+pai echo expression/state --once --timeout 20 >/dev/null || fail "pai echo expression/state: lamp-expression says nothing"
+same=$(pai call lamp/socket '{"path":"/run/lampos-eyes/who.sock","line":{"who":true}}' 2>&1) && case "$same" in *null*) ;; *) false;; esac || fail "pai call lamp/socket on a lamp's own path: $same"
+if out=$(pai fast 'Give me one short desk-break tip.' 2>&1); then fail "think fast answered on a virtual lamp that holds a (dummy) key: $out"; fi
+if out=$(pai slow --timeout 20 "Check tomorrow's weather." 2>&1); then fail "think slow answered on a virtual lamp that holds a (dummy) key: $out"; fi
+if out=$(pai call apps/deploy '{"name":"x","files":{"main.py":""}}' 2>&1); then fail "a program could be deployed to a virtual lamp that holds a key: $out"; fi
 case "$out" in *'relay key'*) ;; *) fail "the deploy refusal does not say why: $out";; esac
-echo "smoke: lm works with no pairing: $count topics, light/state, a /run socket; deploying a program is refused, saying why (this lamp has a dummy key)"
+echo "smoke: pai works with no pairing: $count topics, light/state, a /run socket; deploying a program is refused, saying why (this lamp has a dummy key)"
 # A program of the user's own pairs as with a REAL lamp: `pair` prints the one command, the host's `lamp pair` takes it. (Retries: lamp-control answers a moment after the page.)
 line=""
 for _ in $(seq 1 30); do line=$(docker exec "$NAME" node /opt/lampos/lampOS/tools/virtual-lamp/pair.mjs --name smoke 2>/dev/null) && [ -n "$line" ] && break; sleep 1; done
@@ -67,36 +67,36 @@ echo "smoke: paired the way a real lamp is: the printed command, run on the host
 LAMPOS_HOME="$FOLDER/sdk" node --input-type=module -e "
 import { Lamp } from '$HERE/sdk/js/src/index.js';
 const lamp = await Lamp.connect();
-console.log('smoke: connected, grants:', [...(lamp.grants ?? [])].join(',') || '(listed by hello)');
-await lamp.gesture('nod', { wait: true });
+console.log('smoke: connected, grants:', [...(pai.grants ?? [])].join(',') || '(listed by hello)');
+await pai.gesture('nod', { wait: true });
 console.log('smoke: gesture nod played');
-await lamp.withLease(['body'], () => lamp.movePoses([{ pitch: 6, yaw: 8 }, { pitch: 4, roll: 8 }], { wait: true }));
+await pai.withLease(['body'], () => pai.movePoses([{ pitch: 6, yaw: 8 }, { pitch: 4, roll: 8 }], { wait: true }));
 console.log('smoke: movePoses played');
-await lamp.close?.();
+await pai.close?.();
 process.exit(0);
 " || fail "the host SDK could not drive the lamp"
 # With NO key the same lamp takes a program of yours (a second container, the kit's door only).
 docker rm -f "$NAME" >/dev/null 2>&1
 docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e LAMP_SIM_SPEAKER=silent -p "127.0.0.1:$KIT:8765" "$IMAGE" >/dev/null || fail "docker run (no key)"
-for _ in $(seq 1 90); do lm ls --topics >/dev/null 2>&1 && break; sleep 1; done
-out=$(lm call apps/deploy '{"name":"hi","files":{"main.py":"aW1wb3J0IGxhbXAKcHJpbnQoImhpIikK"}}' 2>&1) || fail "apps/deploy on a keyless lamp: $out"
+for _ in $(seq 1 90); do pai ls --topics >/dev/null 2>&1 && break; sleep 1; done
+out=$(pai call apps/deploy '{"name":"hi","files":{"main.py":"aW1wb3J0IGxhbXAKcHJpbnQoImhpIikK"}}' 2>&1) || fail "apps/deploy on a keyless lamp: $out"
 sleep 3
-out=$(lm call apps/logs '{"name":"hi"}' 2>&1) && case "$out" in *hi*) ;; *) false;; esac || fail "the deployed program did not run: $out"
+out=$(pai call apps/logs '{"name":"hi"}' 2>&1) && case "$out" in *hi*) ;; *) false;; esac || fail "the deployed program did not run: $out"
 echo "smoke: with no key a program was deployed and ran"
 # And think fast answers with the stand-in's one line, from the CLI page's command and the Python page's call (tutorials 06 and 08).
-out=$(lm fast 'Give me one short desk-break tip.' 2>&1) && [ "$out" = "Time for a short walk." ] || fail "lm fast on a keyless lamp: $out"
-out=$(LAMP="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -c 'import lamp
-with lamp.connect(timeout=5):
-    print(lamp.think_fast("Reply with the single word Hello.", system="Answer in plain text.", timeout=10))' 2>&1) && [ "$out" = "Time for a short walk." ] || fail "think_fast on a keyless lamp: $out"
+out=$(pai fast 'Give me one short desk-break tip.' 2>&1) && [ "$out" = "Time for a short walk." ] || fail "pai fast on a keyless lamp: $out"
+out=$(ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -c 'import pai
+with pai.connect(timeout=5):
+    print(pai.think_fast("Reply with the single word Hello.", system="Answer in plain text.", timeout=10))' 2>&1) && [ "$out" = "Time for a short walk." ] || fail "think_fast on a keyless lamp: $out"
 docker logs "$NAME" 2>&1 | grep -q 'think fast is a stand-in here' || fail "the start did not say think fast is a stand-in"
 echo "smoke: with no key think fast answers the stand-in's line, and the start says so"
 plan="Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes with the lamp dimmed warm, and go to bed early." # think-standin.mjs's ANSWER
 # Think slow too: the bridge's own states from the stand-in's task, its one plan (tutorial 07's command and tutorial 09's call), and the target.
-out=$(lm slow --timeout 30 "Check tomorrow's weather." 2>&1) && [ "$(printf '%s\n' "$out" | tr '\n' ' ')" = "queued starting working $plan " ] || fail "lm slow on a keyless lamp: $out"
-out=$(LAMP="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -c 'import lamp
-with lamp.connect(timeout=5):
-    print(lamp.think_slow("Reply with one sentence about a short desk break.", timeout=30))' 2>/dev/null) && [ "$out" = "$plan" ] || fail "think_slow on a keyless lamp: $out"
-out=$(lm call tasks/call '{"op":"targets"}' --json 2>&1) && case "$out" in *stand-in*) ;; *) false;; esac || fail "tasks/call targets on a keyless lamp: $out"
+out=$(pai slow --timeout 30 "Check tomorrow's weather." 2>&1) && [ "$(printf '%s\n' "$out" | tr '\n' ' ')" = "queued starting working $plan " ] || fail "pai slow on a keyless lamp: $out"
+out=$(ROBOT="127.0.0.1:$KIT" PYTHONPATH="$HERE/dev/python/src:$HERE/dev/python/vendor" python3 -c 'import pai
+with pai.connect(timeout=5):
+    print(pai.think_slow("Reply with one sentence about a short desk break.", timeout=30))' 2>/dev/null) && [ "$out" = "$plan" ] || fail "think_slow on a keyless lamp: $out"
+out=$(pai call tasks/call '{"op":"targets"}' --json 2>&1) && case "$out" in *stand-in*) ;; *) false;; esac || fail "tasks/call targets on a keyless lamp: $out"
 docker logs "$NAME" 2>&1 | grep -q 'think slow is a stand-in here' || fail "the start did not say think slow is a stand-in"
 echo "smoke: with no key think slow answers the stand-in's plan, its states first, and the start says so"
 # The keys path as a user that is not 1000 (the image's home belongs to 1000): it must reach lamp-sim, not die in the entrypoint (Reviewer-four's P2).

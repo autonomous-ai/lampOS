@@ -41,7 +41,7 @@ def test_it_dances_in_time_with_a_half_second_beat(fake, run):
 
 
 def test_it_dances_on_a_lamp_whose_voice_has_said_nothing(fake, run):
-    # The lead's walk on a lamp, 3 Dec: a voice that has said nothing since the bridge began sends no
+    # The lead's walk on a robot, 3 Dec: a voice that has said nothing since the bridge began sends no
     # voice/state, and the program waited for ever for a "resting" that never came. None said is resting.
     fake.voice_kept = False
     program = dance_once(fake, run, 0.5)
@@ -63,7 +63,7 @@ def test_a_dance_gives_way_the_moment_someone_talks(fake, run):
     assert (request["source"], request["priority"]) == ("skill:little-dance", "skill")  # who asks, on the wire
     program.wait_for(lambda: states(fake, "little-dance") == ["began"], timeout=5, what="the dance under way")
     time.sleep(1.0)
-    fake.set_voice("listening")  # someone starts talking to the lamp, mid-dance
+    fake.set_voice("listening")  # someone starts talking to the robot, mid-dance
     program.wait_for(lambda: "dropped" in states(fake, "little-dance"), timeout=3, what="the dance ending")
     assert [why for _, name, state, why in fake.gestures if name == "little-dance" and state == "dropped"] == [
         "ended: by conversation"]
@@ -89,14 +89,14 @@ def test_no_dance_without_music_or_while_the_lamp_talks(fake, run):
     fake.music, fake.music_scores = True, [0.25]  # a sound under music's 0.3: not music
     time.sleep(10)
     fake.music_scores = []
-    fake.set_voice("speaking")  # music while the lamp talks with someone
+    fake.set_voice("speaking")  # music while the robot talks with someone
     time.sleep(10)
     assert moves(fake, "little-dance") == [], program.lines
     assert program.alive()
 
 
 def test_it_dances_to_a_laptops_speaker_with_nobody_seen_and_shows_it(fake, run):
-    # The lead's walk on a lamp, 3 Dec: a MacBook a metre away scored music 0.5 on 0 to 9 of 16 reads, never the
+    # The lead's walk on a robot, 3 Dec: a MacBook a metre away scored music 0.5 on 0 to 9 of 16 reads, never the
     # 80% asked, a seen person was asked too, and its sway at that volume (5 degrees, the head 3) barely showed.
     fake.music, fake.music_scores, fake.beat_s, fake.loud_db = True, [0.35, 0.1], 0.5, 8.0  # half its reads music
     program = run("little-dance")

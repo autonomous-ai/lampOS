@@ -1,4 +1,4 @@
-"""Finite recordings and real-client motion requests; no lamp or motors involved."""
+"""Finite recordings and real-client motion requests; no robot or motors involved."""
 import json
 import os
 import subprocess
@@ -7,7 +7,7 @@ from pathlib import Path
 import threading
 import time
 
-import lamp
+import pai
 import pytest
 
 # GitHub's hosted macOS runner holds a thread up for as long as 2 s: added to upper bounds on
@@ -34,7 +34,7 @@ def test_move_uses_encoder_counts_and_waits_for_body(bridge, load, capsys):
 @pytest.mark.parametrize("reply", [{"error": "no such socket"}, {"sent": False}])
 def test_move_does_not_call_failed_send_completion(bridge, load, reply):
     bridge.add_service("body/mood", lambda request: reply)
-    with pytest.raises(lamp.ServiceError, match="didn.t take"):
+    with pytest.raises(pai.ServiceError, match="didn.t take"):
         load("new_gesture").main()
 
 
@@ -43,7 +43,7 @@ def test_move_reports_body_refusal(bridge, load):
         bridge.emit("body/gesture", {"name": request["move"]["name"], "state": "dropped", "why": "held"})
         return {"sent": True}
     bridge.add_service("body/mood", mood)
-    with pytest.raises(lamp.ServiceError, match="held"):
+    with pytest.raises(pai.ServiceError, match="held"):
         load("new_gesture").main()
 
 
@@ -54,7 +54,7 @@ def test_gesture_cli_refusal_is_one_line_without_traceback(bridge, load, reason)
         return {"sent": True}
     bridge.add_service("body/mood", mood)
     script = load("new_gesture").__file__
-    ran = subprocess.run([sys.executable, script], env=dict(os.environ, LAMP=f"127.0.0.1:{bridge.port}"),
+    ran = subprocess.run([sys.executable, script], env=dict(os.environ, ROBOT=f"127.0.0.1:{bridge.port}"),
                          capture_output=True, text=True, timeout=8)
     assert ran.returncode == 1
     assert ran.stderr == f"the body dropped kit-curious: {reason}\n"
@@ -66,7 +66,7 @@ def test_record_multiple_topics_and_replay_separate_names(bridge, load, tmp_path
     demo = load("record_replay")
     monkeypatch.setattr(demo, "SECONDS", 0.2)
     path = tmp_path / "minute.json"
-    with lamp.connect() as connection:
+    with pai.connect() as connection:
         demo.record(connection, path, ["room/presence", "body/joint_states"])
         data = json.loads(path.read_text())
         assert data["seconds"] == 0.2
@@ -81,7 +81,7 @@ def test_record_multiple_topics_and_replay_separate_names(bridge, load, tmp_path
 def test_record_never_overwrites(bridge, load, tmp_path):
     path = tmp_path / "existing.json"
     path.write_text("private old recording")
-    with lamp.connect() as connection, pytest.raises(FileExistsError):
+    with pai.connect() as connection, pytest.raises(FileExistsError):
         load("record_replay").record(connection, path, ["room/presence"])
     assert path.read_text() == "private old recording"
 
@@ -96,7 +96,7 @@ def test_bad_replay_is_fully_validated_before_any_publish(load, tmp_path, monkey
     path = tmp_path / "bad.json"
     path.write_text(json.dumps({"seconds": 60, "messages": messages}))
     sent = []
-    monkeypatch.setattr(lamp, "publish", lambda *args: sent.append(args))
+    monkeypatch.setattr(pai, "publish", lambda *args: sent.append(args))
     with pytest.raises((ValueError, TypeError)):
         load("record_replay").replay(path)
     assert sent == []
@@ -114,7 +114,7 @@ def test_replay_uses_one_clock_and_finishes_silent_tail(load, tmp_path, monkeypa
     now, sent = [10.0], []
     monkeypatch.setattr(demo.time, "monotonic", lambda: now[0])
     monkeypatch.setattr(demo.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
-    monkeypatch.setattr(lamp, "publish", lambda topic, data: sent.append((now[0], topic, data)))
+    monkeypatch.setattr(pai, "publish", lambda topic, data: sent.append((now[0], topic, data)))
     path = tmp_path / "valid.json"
     path.write_text(json.dumps({"seconds": 60, "messages": [[1, "light/command", {"on": True}], [2, "x", 3]]}))
     demo.replay(path)
@@ -131,7 +131,7 @@ def test_record_disconnect_leaves_unreplayable_empty_file(bridge, load, tmp_path
         bridge.drop_clients()
     thread = threading.Thread(target=drop)
     thread.start()
-    with lamp.connect() as connection, pytest.raises(RuntimeError, match="incomplete"):
+    with pai.connect() as connection, pytest.raises(RuntimeError, match="incomplete"):
         demo.record(connection, path, ["room/presence"])
     thread.join(3)
     assert not thread.is_alive()
@@ -149,7 +149,7 @@ def test_record_rejects_limit_and_invalid_json_payload(bridge, load, tmp_path, m
         bridge.add_topic("bad/value", kept={"value": float("nan")})
         topic = "bad/value"
     path = tmp_path / "failed.json"
-    with lamp.connect() as connection, pytest.raises(RuntimeError, match="incomplete"):
+    with pai.connect() as connection, pytest.raises(RuntimeError, match="incomplete"):
         demo.record(connection, path, [topic])
     assert path.read_text() == ""
 
@@ -158,7 +158,7 @@ def test_replay_rejects_overflow_number_in_payload_before_any_output(load, tmp_p
     path = tmp_path / "overflow.json"
     path.write_text('{"seconds":60,"messages":[[0,"x",1],[1,"x",1e9999]]}')
     sent = []
-    monkeypatch.setattr(lamp, "publish", lambda *args: sent.append(args))
+    monkeypatch.setattr(pai, "publish", lambda *args: sent.append(args))
     with pytest.raises(ValueError):
         load("record_replay").replay(path)
     assert not sent
@@ -176,7 +176,7 @@ def test_replay_validates_all_prefixed_native_names_before_any_publish(load, tmp
     path = tmp_path / "invalid-destination.json"
     path.write_text(json.dumps({"seconds": 60, "messages": [[0, "valid/topic", {}], [0, topic, {}]]}))
     sent = []
-    monkeypatch.setattr(lamp, "publish", lambda *args: sent.append(args))
+    monkeypatch.setattr(pai, "publish", lambda *args: sent.append(args))
     with pytest.raises(ValueError):
         demo.replay(path)
     assert sent == []
@@ -186,7 +186,7 @@ def test_replay_validates_all_prefixed_native_names_before_any_publish(load, tmp
 def test_record_identifies_unreplayable_source_before_file_or_subscription(load, tmp_path, monkeypatch, topic):
     path = tmp_path / "not-created.json"
     subscribed = []
-    monkeypatch.setattr(lamp, "subscribe", lambda *args: subscribed.append(args))
+    monkeypatch.setattr(pai, "subscribe", lambda *args: subscribed.append(args))
     with pytest.raises(ValueError, match="Unreplayable"):
         load("record_replay").record(None, path, ["valid/topic", topic])
     assert not path.exists() and not subscribed
@@ -215,7 +215,7 @@ def test_previous_move_completion_cannot_hide_this_runs_drop(bridge, load):
     bridge.add_service("body/mood", mood)
     demo = load("new_gesture")
     demo.main()
-    with pytest.raises(lamp.ServiceError, match="held"):
+    with pytest.raises(pai.ServiceError, match="held"):
         demo.main()
     assert names == ["kit-curious", "kit-curious"]
     assert not bridge.violations
@@ -270,7 +270,7 @@ def test_folded_start_can_complete_after_six_seconds(bridge, load):
 
 def test_shared_wait_rejects_known_feedback_loss(bridge, load, monkeypatch):
     """An overflowing real inbox must not certify the surviving completion."""
-    from lamp.client import Lamp, _Inbox, _SendMarks
+    from pai.client import Lamp, _Inbox, _SendMarks
 
     ready, boundary, inboxes = threading.Event(), threading.Event(), []
     attach, take, written = Lamp._attach, _Inbox.take, _SendMarks.written
@@ -306,7 +306,7 @@ def test_shared_wait_rejects_known_feedback_loss(bridge, load, monkeypatch):
 
     bridge.add_service("body/mood", mood)
     try:
-        with pytest.raises(lamp.LampError, match="(?i)lost|overflow"):
+        with pytest.raises(pai.LampError, match="(?i)lost|overflow"):
             load("new_gesture").main()
     finally:
         ready.set()
@@ -316,7 +316,7 @@ def test_shared_wait_rejects_known_feedback_loss(bridge, load, monkeypatch):
 
 def test_shared_wait_preserves_refusal_while_writer_is_paused(bridge, load, monkeypatch, capsys):
     """A real refusal during send cannot be erased and replaced by a later completion."""
-    from lamp import client
+    from pai import client
 
     boundary = threading.Event()
     # Support the old client too, so this same schedule proves the b95 failure.
@@ -343,7 +343,7 @@ def test_shared_wait_preserves_refusal_while_writer_is_paused(bridge, load, monk
         emit("dropped")
         return {"sent": True}
     bridge.add_service("body/mood", refused)
-    connect = lamp.connect
+    connect = pai.connect
     def paused_connect(address=None):
         connection = connect(address)
         send = connection._ws.send
@@ -355,7 +355,7 @@ def test_shared_wait_preserves_refusal_while_writer_is_paused(bridge, load, monk
             return result
         monkeypatch.setattr(connection._ws, "send", paused_send)
         return connection
-    monkeypatch.setattr(lamp, "connect", paused_connect)
+    monkeypatch.setattr(pai, "connect", paused_connect)
 
     def later_pair():
         if boundary.wait(3):
@@ -364,7 +364,7 @@ def test_shared_wait_preserves_refusal_while_writer_is_paused(bridge, load, monk
     worker = threading.Thread(target=later_pair)
     worker.start()
     try:
-        with pytest.raises(lamp.ServiceError, match="busy, conversation"):
+        with pytest.raises(pai.ServiceError, match="busy, conversation"):
             demo.main()
     finally:
         worker.join(4)
@@ -376,7 +376,7 @@ def test_shared_wait_preserves_refusal_while_writer_is_paused(bridge, load, monk
 @pytest.mark.parametrize("mode", ["clean", "refused", "overflow"])
 def test_shared_wait_rechecks_loss_at_dequeue(bridge, load, monkeypatch, capsys, mode):
     """Overflow after the top-of-loop check cannot turn a refusal into success."""
-    from lamp.client import Lamp, _NumberedInbox, _SendMarks
+    from pai.client import Lamp, _NumberedInbox, _SendMarks
 
     boundary, entered, release = threading.Event(), threading.Event(), threading.Event()
     inboxes, takes, requests = [], [], []
@@ -444,7 +444,7 @@ def test_shared_wait_rechecks_loss_at_dequeue(bridge, load, monkeypatch, capsys,
         else:
             # Require failure after a successful dispatch and observed refusal/loss,
             # without coupling the safety oracle to the client's diagnostic wording.
-            with pytest.raises(lamp.ServiceError):
+            with pytest.raises(pai.ServiceError):
                 demo.main()
             assert "'state': 'over'" not in capsys.readouterr().out
     finally:

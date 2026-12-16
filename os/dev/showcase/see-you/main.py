@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-import lamp
+import pai
 
 
 def look_their_way(yaw):
@@ -13,34 +13,34 @@ def look_their_way(yaw):
     it gives way the moment someone talks to the lamp."""
     look = [[0, 0, 0, 0, 0], [0, 0, yaw, 0, 0], [6, 0, yaw, 0, 0], [0, 0, yaw, 0, 0], [0, 0, 0, 0, 0]]
     try:
-        lamp.move(look, step_ms=800, name="see-you", source="skill:see-you", priority="skill")
-    except lamp.LampError as e:                      # dropped, and why (someone talking, the lamp asleep)
+        pai.move(look, step_ms=800, name="see-you", source="skill:see-you", priority="skill")
+    except pai.LampError as e:                      # dropped, and why (someone talking, the lamp asleep)
         print("no look:", e)
 
 
 said_at = -1e9
 try:
-    lamp.connect()
-    departures = [{"sitting_s": 50 * 60, "side": "left"}] if "--now" in sys.argv else lamp.listen("room/stood_up")
+    pai.connect()
+    departures = [{"sitting_s": 50 * 60, "side": "left"}] if "--now" in sys.argv else pai.listen("room/stood_up")
     for left in departures:                          # someone at the desk stood up and left
         minutes = left.get("sitting_s", 0) // 60
         if minutes < 30 or time.monotonic() - said_at < 2 * 3600:
             continue                                 # a short sitting, or a goodbye said lately
-        air = (lamp.latest("air/state") or {}).get("feel", "fine")
+        air = (pai.latest("air/state") or {}).get("feel", "fine")
         try:
-            line = lamp.think_fast(
+            line = pai.think_fast(
                 f"It is {time.strftime('%H:%M')}. Someone is leaving their desk after {minutes} minutes there, and "
                 f"the air feels {air}. Say one warm goodbye that fits, under ten words. Mention the air only if stuffy.",
                 system="You are a small desk lamp. You speak rarely, warmly and briefly. No emoji, no quotes.", timeout=5)
             line = (line.strip().splitlines() or [""])[0].strip().strip('"')[:150]
-        except lamp.LampError:                       # no think fast on this lamp, or too slow
+        except pai.LampError:                       # no think fast on this lamp, or too slow
             line = ""
         line = line or "See you later."              # and when it wrote nothing: a plain goodbye
         looking = threading.Thread(target=look_their_way, args=({"left": -12, "right": 12}.get(left.get("side"), 0),))
         looking.start()                              # it turns their way as it says goodbye, word for word, as
         try:                                         # they go: begun within 8 s or not at all (no quiet: it waits 15 s)
-            said = lamp.call("voice/say", {"text": line, "exact": True, "expires_in_ms": 8000})
-        except lamp.LampError as e:                  # the voice didn't answer, or isn't there
+            said = pai.call("voice/say", {"text": line, "exact": True, "expires_in_ms": 8000})
+        except pai.LampError as e:                  # the voice didn't answer, or isn't there
             said = {"outcome": "not said", "why": str(e)}
         print(line, said)                            # {"outcome": "spoken"}, or why not
         looking.join()

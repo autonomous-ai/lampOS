@@ -1,10 +1,10 @@
 #!/bin/sh
 # From nothing to a moving lamp in one command, on a Mac or Linux:
-#   curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/os/dev/start.sh | sh
+#   curl -LsSf https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/dev/start.sh | sh
 # With several lamps around, name yours (from its label):
 #   curl -LsSf .../start.sh | sh -s -- lamp-1a2b
 # It installs uv if there is none (which brings its own Python: no system Python, no sudo), then the
-# lamp kit (lm), then runs `lm hello`: the lamp you name nods once (with no name, nothing moves). The lamp
+# lamp kit (pai), then runs `pai hello`: the lamp you name nods once (with no name, nothing moves). The lamp
 # needs Connect SDK on in its app. Run as a file from a clone (sh os/dev/start.sh), it installs
 # the clone's kit, not the last release. LAMPOS_KIT names another wheel to install.
 # Writing JavaScript? Add --js (sh -s -- --js): it says whether Node is new enough. Node is never
@@ -13,14 +13,14 @@ set -eu
 
 # All in a function, so a download cut off part way runs nothing.
 main() {
-    # --js is this script's own flag, not lm hello's.
+    # --js is this script's own flag, not pai hello's.
     js=
     for arg; do
         shift
         if [ "$arg" = --js ]; then js=1; else set -- "$@" "$arg"; fi
     done
-    version=0.1.106
-    kit=${LAMPOS_KIT:-https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-$version/lampos_kit-$version-py3-none-any.whl}
+    version=0.1.113rc1
+    kit=${LAMPOS_KIT:-https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-$version/physical_ai-$version-py3-none-any.whl}
     given_path=$PATH
     PATH="$HOME/.local/bin:$PATH"
     # Piped from curl, $0 is the shell's name, whatever folder it runs in: the release.
@@ -29,7 +29,7 @@ main() {
         start.sh | */start.sh)
             if [ -z "${LAMPOS_KIT:-}" ] && [ -f "$0" ]; then
                 source=$(cd "$(dirname "$0")" && pwd)/python
-                if grep -qx 'name = "lampos-kit"' "$source/pyproject.toml" 2>/dev/null; then
+                if grep -qx 'name = "physical-ai"' "$source/pyproject.toml" 2>/dev/null; then
                     kit=$source
                     checkout=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$source/pyproject.toml")
                 fi
@@ -58,7 +58,7 @@ main() {
     if [ -n "$checkout" ]; then
         echo "kit $checkout from this checkout"
         # Built again every time: uv would keep the last build of an unchanged version number.
-        uv tool install --quiet --force --reinstall-package lampos-kit --python 3.12 "$kit"
+        uv tool install --quiet --force --reinstall-package physical-ai --python 3.12 "$kit"
     else
         uv tool install --quiet --force --python 3.12 "$kit"
     fi
@@ -66,15 +66,15 @@ main() {
     bin=$(cd "$bin" && pwd) # said without XDG's "share/../bin"
     status=0
     out=$(mktemp -d)
-    { "$bin/lm" hello "$@" 2>"$out/errors" || echo "$?" >"$out/status"; } | tee "$out/hello"
+    { "$bin/pai" hello "$@" 2>"$out/errors" || echo "$?" >"$out/status"; } | tee "$out/hello"
     [ ! -f "$out/status" ] || status=$(cat "$out/status")
-    lamp=$(sed -n 's/^ *export LAMP=//p' "$out/hello")
-    if [ "$status" = 3 ]; then # lm's "can't connect": the install itself worked, so no error line
+    lamp=$(sed -n 's/^ *export ROBOT=//p' "$out/hello")
+    if [ "$status" = 3 ]; then # pai's "can't connect": the install itself worked, so no error line
         printf 'the kit is installed, and no lamp answered (fine if you have none).\n'
-        printf '  No lamp? In a second terminal run:\n    curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/os/tools/native-sim.sh | bash\n  It prints a line like\n'
-        printf '    export LAMP=127.0.0.1:8765\n'
+        printf '  No lamp? In a second terminal run:\n    curl -fsSL https://raw.githubusercontent.com/autonomous-ai/physical-ai/main/os/tools/native-sim.sh | bash\n  It prints a line like\n'
+        printf '    export ROBOT=127.0.0.1:8765\n'
         printf '  which you paste in this terminal too.\n'
-        printf '  Have one? Turn on Connect SDK in its app, then: lm doctor %s\n' "${1:-lamp-xxxx}"
+        printf '  Have one? Turn on Connect SDK in its app, then: pai doctor %s\n' "${1:-lamp-xxxx}"
     else
         cat "$out/errors" >&2
     fi
@@ -82,7 +82,7 @@ main() {
     # The JavaScript library needs Node 22: one line when there is none, or when --js asks.
     node=$(node --version 2>/dev/null) || node=
     major=${node#v}
-    guide=https://github.com/autonomous-ai/lampOS/blob/lamp-voice/os/dev/js/README.md#set-up
+    guide=https://github.com/autonomous-ai/physical-ai/blob/main/os/dev/js/README.md#set-up
     [ -z "$checkout" ] || guide="${source%/python}/js/README.md"
     if [ "${major%%.*}" -ge 22 ] 2>/dev/null; then
         [ -z "$js" ] || echo "JavaScript: Node $node is here. Set up the library: $guide"
@@ -91,11 +91,11 @@ main() {
         # One line, so that nvm is loaded into the terminal it is pasted in and node is found there.
         echo '  To get it in this terminal: curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . ~/.nvm/nvm.sh && nvm install 22'
     fi
-    sdk=https://github.com/autonomous-ai/lampOS/blob/lamp-voice/os/sdk/python/README.md#install
+    sdk=https://github.com/autonomous-ai/physical-ai/blob/main/os/sdk/python/README.md#install
     [ -z "$checkout" ] || sdk="${source%/dev/python}/sdk/python/README.md"
     echo "An app that runs on the lamp (lamp app push)? It needs the SDK too: $sdk"
     # A script can't set the terminal's environment: the one line to paste, said last.
-    # lm's folder, and uv's (the README's line for Python runs uv), where the terminal has neither.
+    # pai's folder, and uv's (the README's line for Python runs uv), where the terminal has neither.
     add=""
     for dir in "$bin" "$(cd "$(dirname "$(command -v uv)")" && pwd)"; do
         case ":$given_path:$add" in
@@ -106,11 +106,11 @@ main() {
     path=""
     [ -z "$add" ] || path=" PATH=\"$add\$PATH\""
     if [ -n "$path$lamp" ]; then
-        printf 'paste this first, so lm works in this terminal:\n'
-        printf '  export%s%s\n' "$path" "${lamp:+ LAMP=$lamp}"
+        printf 'paste this first, so pai works in this terminal:\n'
+        printf '  export%s%s\n' "$path" "${lamp:+ ROBOT=$lamp}"
     fi
-    # The kit's own Python, where `import lamp` works (the start page's Parts 3 and 4).
-    printf 'for Python (import lamp), this too:\n  . "%s/lampos-kit/bin/activate"\n' "$(uv tool dir)"
+    # The kit's own Python, where `import pai` works (the start page's Parts 3 and 4).
+    printf 'for Python (import pai), this too:\n  . "%s/physical-ai/bin/activate"\n' "$(uv tool dir)"
     return "$status"
 }
 

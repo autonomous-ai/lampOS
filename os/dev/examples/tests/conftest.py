@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import sys
 
-import lamp
+import pai
 import pytest
 
 EXAMPLES = Path(__file__).resolve().parents[1]
@@ -29,8 +29,8 @@ def bridge(monkeypatch):
     server.add_topic("body/gesture", kind="event")
     server.add_topic("room/presence", kept={"someone": False, "nobody_s": 30}, kind="latest")
     server.add_topic("body/joint_states", kept={"name": ["base_yaw"], "position": [0.0]}, kind="latest")
-    real_connect = lamp.connect
-    monkeypatch.setattr(lamp, "connect", lambda address=None: real_connect("127.0.0.1", server.port))
+    real_connect = pai.connect
+    monkeypatch.setattr(pai, "connect", lambda address=None: real_connect("127.0.0.1", server.port))
     yield server
-    lamp.close()
+    pai.close()
     server.close()

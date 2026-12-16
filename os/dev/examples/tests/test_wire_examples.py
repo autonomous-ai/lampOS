@@ -2,7 +2,7 @@
 import threading
 import time
 
-import lamp
+import pai
 import pytest
 
 PRESENT = {"someone": True, "nobody_s": 0, "by": "face"}
@@ -26,7 +26,7 @@ def finish(bridge, thread, errors):
     bridge.drop_clients()
     thread.join(7)
     assert not thread.is_alive()
-    assert all(isinstance(error, lamp.NotConnected) for error in errors), errors
+    assert all(isinstance(error, pai.NotConnected) for error in errors), errors
     assert not bridge.violations
 
 
@@ -78,12 +78,12 @@ def test_face_dispatch_latency_first_and_repeated(bridge, load, capsys):
 def test_nudge_revalidates_after_delayed_body_reply(bridge, load, monkeypatch, during):
     entered, release, finished = threading.Event(), threading.Event(), threading.Event()
     listeners = []
-    real_listen = lamp.listen
+    real_listen = pai.listen
     def listen(*args, **kwargs):
         listener = real_listen(*args, **kwargs)
         listeners.append(listener)
         return listener
-    monkeypatch.setattr(lamp, "listen", listen)
+    monkeypatch.setattr(pai, "listen", listen)
     def mood(request):
         entered.set()
         assert release.wait(3)
@@ -106,7 +106,7 @@ def test_nudge_revalidates_after_delayed_body_reply(bridge, load, monkeypatch, d
         else:
             current = PRESENT if during == "stays" else AWAY if during == "departs" else {}
             bridge.emit("room/presence", current)
-            bridge.wait_for(lambda: lamp.latest("room/presence") == current)
+            bridge.wait_for(lambda: pai.latest("room/presence") == current)
         release.set()
         thread.join(3)
         assert not thread.is_alive()

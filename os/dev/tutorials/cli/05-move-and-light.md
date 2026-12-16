@@ -5,10 +5,15 @@
 The body plays named gestures and your own moves.
 The ring shows the person's saved light. Programs can borrow it for a while.
 
-With the lamp standing fully, turn a little and back:
+This lesson uses the lamp profile. Check `pai ls --services` first. Without a compatible arm,
+skip the motion step. If the robot has no `body/mood`, `pai move` reports that the lamp
+five-joint move is unavailable. Without a ring, skip the light steps. If `light/state`
+never appears, the read times out. Use `pai sim` to try both parts.
+
+With the robot standing fully, turn a little and back:
 
 ```sh
-lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+pai move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
 ```
 
 It prints:
@@ -24,7 +29,7 @@ Each frame is five joints' degrees from standing:
 
               elbow ●─────────● head    head pitch  + looks up (about 13°), − down (about 1°)
                    ╱                    head roll   fixed
-                  ╱                     base yaw    + turns to the lamp's right, − its left (about 22°)
+                  ╱                     base yaw    + turns to the robot's right, − its left (about 22°)
        shoulder  ●                      shoulder    + lifts the lower arm, − lowers it
               ═══╧═══ base              elbow       + lifts the upper arm, − lowers it
 ```
@@ -35,7 +40,7 @@ Reuse a move's name: new frames replace it. The body keeps only 64 names.
 Change the saved light colour. It is the person's own setting, so note it first:
 
 ```sh
-lm echo light/state --once --timeout 2 --json
+pai echo light/state --once --timeout 2 --json
 ```
 
 It prints:
@@ -45,7 +50,7 @@ It prints:
 ```
 
 ```sh
-lm call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
+pai call actions/call '{"name":"light_colour","args":{"colour":"blue"}}' --json
 ```
 
 It prints:
@@ -60,7 +65,7 @@ This also turns the light on. Put back what you noted: its colour (in place of `
 then `light_off` only if it was off.
 
 ```sh
-lm call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
+pai call actions/call '{"name":"light_colour","args":{"colour":"warm"}}' --json
 ```
 
 It prints:
@@ -70,7 +75,7 @@ It prints:
 ```
 
 ```sh
-lm call actions/call '{"name":"light_off","args":{}}' --json
+pai call actions/call '{"name":"light_off","args":{}}' --json
 ```
 
 It prints:
@@ -79,6 +84,6 @@ It prints:
 {"ok": true, "result": {"result": "My light is off. The faint glow that is left shows I am still listening."}}
 ```
 
-To borrow the ring, use Python's `lamp.light`: it gives the ring back by itself.
+To borrow the ring, use Python's `pai.light`: it gives the ring back by itself.
 
 Next → [Think fast](06-think-fast.md)

@@ -1,4 +1,4 @@
-//! What this bridge is, for `lm doctor` and the developer agents (RD-12):
+//! What this bridge is, for `pai doctor` and the developer agents (RD-12):
 //! its version, the commit it was built from, and the lamp library built into
 //! it, as its `pyproject.toml` names it. The same fields go in
 //! `serverInfo`'s `metadata` (an extra a Foxglove client passes by) and come
@@ -10,7 +10,7 @@
 //!   (`build.rs`);
 //! - `library` and `library_version`: the built-in library's distribution
 //!   and its version, as `dev/python/pyproject.toml` names them at build
-//!   time, both only when the library is built in. `lm doctor` names the
+//!   time, both only when the library is built in. `pai doctor` names the
 //!   library's release line that matches the lamp from them.
 use crate::apps::AppsConfig;
 use serde_json::{Map, Value};
@@ -26,7 +26,23 @@ pub const COMMIT: &str = built::COMMIT;
 
 /// The fields, for the library `apps` runs deployed programs with.
 pub fn fields(apps: &AppsConfig) -> Map<String, Value> {
+    // A profile ID is a hardware kind, not the device's network name.
+    // Read the installed profile once, never its instructions into the reply.
+    static KIND: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let kind = KIND.get_or_init(|| {
+        lamp_robot_file::RobotFile::installed()
+            .ok()
+            .flatten()
+            .map(|robot| robot.id)
+    });
+    fields_for(apps, kind.as_deref())
+}
+
+fn fields_for(apps: &AppsConfig, kind: Option<&str>) -> Map<String, Value> {
     let mut fields = Map::new();
+    if let Some(kind) = kind {
+        fields.insert("robot_kind".into(), kind.into());
+    }
     fields.insert("bridge_version".into(), VERSION.into());
     fields.insert("bridge_commit".into(), COMMIT.into());
     if !apps.library.is_empty()
@@ -39,7 +55,7 @@ pub fn fields(apps: &AppsConfig) -> Map<String, Value> {
 }
 
 /// The distribution `pyproject` names and its version, `[project]`'s `name`
-/// and `version`: `("lampos-kit", "0.1.32")`. Each is one string, in double
+/// and `version`: `("physical-ai", "0.1.32")`. Each is one string, in double
 /// or single quotes, a comment after it allowed; what else the file says is
 /// passed over.
 pub fn distribution(pyproject: &[u8]) -> Option<(String, String)> {
@@ -89,14 +105,14 @@ mod tests {
     #[test]
     fn the_fields_name_the_bridge_and_the_library_built_in() {
         let mut apps = AppsConfig {
-            library: vec![("lamp/__init__.py".into(), Vec::new())],
-            pyproject: Some(b"[project]\nname = \"lampos-kit\"\nversion = \"0.2.0\"\n".to_vec()),
+            library: vec![("pai/__init__.py".into(), Vec::new())],
+            pyproject: Some(b"[project]\nname = \"physical-ai\"\nversion = \"0.2.0\"\n".to_vec()),
             ..AppsConfig::default()
         };
         let fields = fields(&apps);
         assert_eq!(fields["bridge_version"], env!("CARGO_PKG_VERSION"));
         assert!(!COMMIT.is_empty() && fields["bridge_commit"] == COMMIT);
-        assert_eq!(fields["library"], "lampos-kit");
+        assert_eq!(fields["library"], "physical-ai");
         assert_eq!(fields["library_version"], "0.2.0");
         assert!(
             fields.values().all(Value::is_string),
@@ -104,22 +120,25 @@ mod tests {
         );
         // No library built in, none named.
         apps.library.clear();
-        let fields = super::fields(&apps);
+        let fields = super::fields_for(&apps, None);
         assert!(!fields.contains_key("library") && !fields.contains_key("library_version"));
         assert_eq!(fields.len(), 2);
+        let named = super::fields_for(&apps, Some("reachy-mini"));
+        assert_eq!(named["robot_kind"], "reachy-mini");
+        assert_eq!(named.len(), 3);
     }
 
     #[test]
     fn the_distribution_is_the_projects_name_and_version_whatever_else_the_file_says() {
         let pyproject = b"[build-system]\nrequires = [\"setuptools>=77\"]\nname = \"not this\"\n\n\
-                          [project]\n# a comment = with an equals sign\nname = \"lampos-kit\"\n\
+                          [project]\n# a comment = with an equals sign\nname = \"physical-ai\"\n\
                           version = '0.1.32'  # the next n, here and in _version.py\n\n\
                           [project.optional-dependencies]\nversion = \"not this either\"\n";
         assert_eq!(
             distribution(pyproject),
-            Some(("lampos-kit".into(), "0.1.32".into()))
+            Some(("physical-ai".into(), "0.1.32".into()))
         );
-        assert_eq!(distribution(b"[project]\nname = \"lampos-kit\"\n"), None);
+        assert_eq!(distribution(b"[project]\nname = \"physical-ai\"\n"), None);
         assert_eq!(distribution(b"[project]\nversion = \"0.1.0\"\n"), None);
         // The library's own, where this build has it.
         if let Some(pyproject) = AppsConfig::default().pyproject {

@@ -1,6 +1,6 @@
-"""lm app and the SDK's `lamp app` say the same of the same app: the check's lines, the pack's bytes,
+"""pai app and the SDK's `lamp app` say the same of the same app: the check's lines, the pack's bytes,
 and the bounds both hold to. The SDK (os/sdk/python/src) runs in a Python of its own, from this
-checkout, so a change to its rules that the kit's copy (lamp.store) does not take fails here."""
+checkout, so a change to its rules that the kit's copy (pai.store) does not take fails here."""
 
 from __future__ import annotations
 
@@ -13,18 +13,18 @@ from pathlib import Path
 import pytest
 from test_store import make_app, wav
 
-from lamp.store import app as kit_app
-from lamp.store import client as kit_client
-from lamp.store import moves as kit_moves
+from pai.store import app as kit_app
+from pai.store import client as kit_client
+from pai.store import moves as kit_moves
 
 REPO = Path(__file__).resolve().parents[3]
 SDK = REPO / "sdk" / "python" / "src"
 
 pytestmark = pytest.mark.skipif(not (SDK / "lampos" / "app.py").is_file(), reason="the SDK is not beside this copy")
 
-# The SDK's words for its own commands, where the kit names lm's.
-_SDK_WORDS = (("`lm app ", "`lamp app "), ("`lm skill push`", "`lamp skill push`"), ("`lm login`", "`lamp login`"),
-              ("'lampos-kit[check]'", "'lampos[check]'"))
+# The SDK's words for its own commands, where the kit names pai's.
+_SDK_WORDS = (("`pai app ", "`lamp app "), ("`pai skill push`", "`lamp skill push`"), ("`pai login`", "`lamp login`"),
+              ("'physical-ai[check]'", "'lampos[check]'"))
 
 _RUN_SDK = """
 import json, sys

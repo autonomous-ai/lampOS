@@ -1,6 +1,6 @@
-"""``lm sim --background``, ``status`` and ``stop``: the simulated lamp in a session of its own, so
+"""``pai sim --background``, ``status`` and ``stop``: the simulated robot in a session of its own, so
 it outlives the terminal (or SSH session) that started it; and a note of each one running in a
-terminal, so ``lm sim status`` names those and ``lm sim stop`` ends them too.
+terminal, so ``pai sim status`` names those and ``pai sim stop`` ends them too.
 
 One in the background per user. A running one holds a lock on a file it was given, so "running" means
 that process and no other: a pid left over from before a restart is never signalled."""
@@ -33,13 +33,13 @@ class SimFailed(Exception):
 def folder() -> Path:
     """Where its lock, address and log are: yours alone."""
     state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "lampos-kit"
+    return Path(state) / "physical-ai"
 
 
 def _lock() -> int | None:
     """The lock taken, as an open file; None while a background lamp holds it."""
     if fcntl is None:
-        raise SimFailed("--background needs macOS or Linux: run lm sim in a second terminal")
+        raise SimFailed("--background needs macOS or Linux: run pai sim in a second terminal")
     folder().mkdir(mode=0o700, parents=True, exist_ok=True)
     held = os.open(folder() / "sim.lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
@@ -59,13 +59,13 @@ def _said() -> dict | None:
 
 
 def start(options: Sequence[str]) -> tuple[dict, bool]:
-    """``lm sim`` with ``options``, detached: where it is (``lamp``, ``pid``, ``log``), and
+    """``pai sim`` with ``options``, detached: where it is (``lamp``, ``pid``, ``log``), and
     whether this call started it (False: one was running already, left as it was)."""
     held = _lock()
     if held is None:
         said = _said()
         if said is None:
-            raise SimFailed("a background lm sim is starting: try again in a moment")
+            raise SimFailed("a background pai sim is starting: try again in a moment")
         return said, False
     log = folder() / "sim.log"
     try:
@@ -73,7 +73,7 @@ def start(options: Sequence[str]) -> tuple[dict, bool]:
         with open(log, "w", encoding="utf-8") as out:
             os.chmod(log, 0o600)
             child = subprocess.Popen(
-                [sys.executable, "-m", "lamp", "--json", "sim", *options],
+                [sys.executable, "-m", "pai", "--json", "sim", *options],
                 stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                 env={**os.environ, "PYTHONUNBUFFERED": "1", "LAMP_SIM_BACKGROUND": "1"},
                 start_new_session=True,  # no hang-up from the terminal reaches it
@@ -82,8 +82,8 @@ def start(options: Sequence[str]) -> tuple[dict, bool]:
         until = time.monotonic() + START_SECONDS
         while True:
             for line in log.read_text(errors="replace").splitlines():
-                if line.startswith('{"lamp"'):
-                    said = {"lamp": json.loads(line)["lamp"], "pid": child.pid, "log": str(log)}
+                if line.startswith('{"robot"'):
+                    said = {"robot": json.loads(line)["robot"], "pid": child.pid, "log": str(log)}
                     (folder() / "sim.json").write_text(json.dumps(said))
                     return said, True
             if child.poll() is not None or time.monotonic() > until:
@@ -99,15 +99,15 @@ def start(options: Sequence[str]) -> tuple[dict, bool]:
 
 @contextlib.contextmanager
 def foreground(lamp: str) -> Iterator[None]:
-    """Notes a simulated lamp running in this terminal, for as long as it does: a file of its own,
-    locked by this process. Nothing is noted where it cannot be, and the lamp runs all the same."""
+    """Notes a simulated robot running in this terminal, for as long as it does: a file of its own,
+    locked by this process. Nothing is noted where it cannot be, and the robot runs all the same."""
     note, held = folder() / "foreground" / f"{os.getpid()}.json", None
     if fcntl is not None:
         with contextlib.suppress(OSError):
             note.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             held = os.open(note, os.O_RDWR | os.O_CREAT, 0o600)
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            os.write(held, json.dumps({"lamp": lamp, "pid": os.getpid()}).encode())
+            os.write(held, json.dumps({"robot": lamp, "pid": os.getpid()}).encode())
     try:
         yield
     finally:
@@ -139,13 +139,13 @@ def _in_terminals() -> list[tuple[Path, dict]]:
             continue
         with contextlib.suppress(OSError, ValueError):
             said = json.loads(note.read_text())
-            if isinstance(said.get("pid"), int) and isinstance(said.get("lamp"), str):
+            if isinstance(said.get("pid"), int) and isinstance(said.get("robot"), str):
                 found.append((note, said))
     return found
 
 
 def running(port: int | None = None) -> list[dict]:
-    """Your simulated lamps now: ``lamp``, and ``where`` it runs (``background`` or ``terminal``)."""
+    """Your simulated robots now: ``lamp``, and ``where`` it runs (``background`` or ``terminal``)."""
     found = []
     held = _lock()
     if held is not None:
@@ -153,10 +153,10 @@ def running(port: int | None = None) -> list[dict]:
     else:
         said = _said()
         if said is None:
-            raise SimFailed("a background lm sim is starting: try again in a moment")
-        found.append({"lamp": str(said.get("lamp")), "where": "background"})
-    found += [{"lamp": said["lamp"], "where": "terminal"} for _, said in _in_terminals()]
-    return [each for each in found if port is None or each["lamp"].endswith(f":{port}")]
+            raise SimFailed("a background pai sim is starting: try again in a moment")
+        found.append({"robot": str(said.get("robot")), "where": "background"})
+    found += [{"robot": said["robot"], "where": "terminal"} for _, said in _in_terminals()]
+    return [each for each in found if port is None or each["robot"].endswith(f":{port}")]
 
 
 def stop(port: int | None = None) -> str | None:
@@ -168,16 +168,16 @@ def stop(port: int | None = None) -> str | None:
     else:
         said = _said()
         if said is None or not isinstance(said.get("pid"), int):
-            raise SimFailed(f"a background lm sim runs, but {folder() / 'sim.json'} does not say which process")
-        if port is None or said.get("lamp", "").endswith(f":{port}"):
+            raise SimFailed(f"a background pai sim runs, but {folder() / 'sim.json'} does not say which process")
+        if port is None or said.get("robot", "").endswith(f":{port}"):
             return _stop_background(said)
     running = [(note, said) for note, said in _in_terminals()
-               if port is None or said["lamp"].endswith(f":{port}")]
+               if port is None or said["robot"].endswith(f":{port}")]
     if not running:
         return None
     if len(running) > 1:
-        where = ", ".join(said["lamp"] for _, said in running)
-        raise SimFailed(f"{len(running)} simulated lamps run in terminals ({where}): lm sim stop --port N ends one")
+        where = ", ".join(said["robot"] for _, said in running)
+        raise SimFailed(f"{len(running)} simulated robots run in terminals ({where}): pai sim stop --port N ends one")
     note, said = running[0]
     for end in (signal.SIGTERM, signal.SIGKILL):
         with contextlib.suppress(ProcessLookupError):
@@ -186,7 +186,7 @@ def stop(port: int | None = None) -> str | None:
         while time.monotonic() < until:
             if not _running(note):
                 note.unlink(missing_ok=True)
-                return said["lamp"]
+                return said["robot"]
             time.sleep(0.05)
     raise SimFailed(f"process {said['pid']} did not end")
 
@@ -203,6 +203,6 @@ def _stop_background(said: dict) -> str:
             if held is not None:
                 (folder() / "sim.json").unlink(missing_ok=True)
                 os.close(held)
-                return str(said.get("lamp"))
+                return str(said.get("robot"))
             time.sleep(0.05)
     raise SimFailed(f"process {said['pid']} did not end")

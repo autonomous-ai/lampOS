@@ -1,8 +1,8 @@
-"""coverage.py against the simulated lamp: everything listed, and what is missing said."""
+"""coverage.py against the simulated robot: everything listed, and what is missing said."""
 
-import lamp
-from lamp import sim_services, testing
-from lamp._catalog import catalog
+import pai
+from pai import sim_services, testing
+from pai._catalog import catalog
 
 import coverage
 
@@ -35,7 +35,7 @@ def test_the_simulated_lamp_lists_every_name(capsys):
 def test_what_carries_a_persons_words_or_face_is_never_listened_to():
     bridge = simulated()
     try:
-        with lamp.connect(f"127.0.0.1:{bridge.port}") as client:
+        with pai.connect(f"127.0.0.1:{bridge.port}") as client:
             asked = []
             real = client.subscribe
             client.subscribe = lambda name, *a, **k: asked.append(name) or real(name, *a, **k)
@@ -50,7 +50,7 @@ def test_what_carries_a_persons_words_or_face_is_never_listened_to():
 def test_what_a_lamp_lacks_is_named():
     bridge = testing.lamp_bridge(fast=True)
     try:
-        with lamp.connect(f"127.0.0.1:{bridge.port}") as client:
+        with pai.connect(f"127.0.0.1:{bridge.port}") as client:
             found = coverage.look(client, 0.5)
     finally:
         bridge.close()
@@ -63,7 +63,7 @@ def test_a_name_only_a_subscriber_made_is_not_said_to_be_another_type():
     bridge = testing.lamp_bridge(fast=True)
     bridge.add_topic("mood/state", "json", kind="unknown")
     try:
-        with lamp.connect(f"127.0.0.1:{bridge.port}") as client:
+        with pai.connect(f"127.0.0.1:{bridge.port}") as client:
             found = coverage.look(client, 0.2)
     finally:
         bridge.close()

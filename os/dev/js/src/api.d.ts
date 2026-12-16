@@ -1,4 +1,4 @@
-// The types of lampos-kit's `api`: each topic's message as the lamp's Rust types have it, each
+// The types of physical-ai's `api`: each topic's message as the lamp's Rust types have it, each
 // service's request and (loosely: an example may be an excerpt) its answer.
 // Made by dev/reference/gen.py from the same sources as the reference; do not edit by hand.
 
@@ -51,6 +51,8 @@ export declare const topics: {
   readonly board_heat: Topic<"board/heat", BoardHeat>;
   /** The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked */
   readonly board_state: Topic<"board/state", BoardState>;
+  /** body/gaze_command */
+  readonly body_gaze_command: Topic<"body/gaze_command", unknown>;
   /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`… */
   readonly body_gesture: Topic<"body/gesture", BodyGesture>;
   /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step lamp-body passes on t… */
@@ -59,6 +61,8 @@ export declare const topics: {
   readonly body_joint_states: Topic<"body/joint_states", JointState>;
   /** What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg… */
   readonly body_limits: Topic<"body/limits", BodyLimits>;
+  /** body/mood_command */
+  readonly body_mood_command: Topic<"body/mood_command", unknown>;
   /** The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
   readonly body_stand_asked: Topic<"body/stand_asked", StandAsked>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
@@ -153,7 +157,7 @@ export declare const topics: {
   readonly lamp_shutdown_request: Topic<"lamp/shutdown_request", ShutdownRequest>;
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). */
   readonly light_command: Topic<"light/command", Light>;
-  /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `lamp.light()` included, which shows here only. */
+  /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
   readonly light_drawn: Topic<"light/drawn", Light>;
   /** A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr`… */
   readonly light_mark: Topic<"light/mark", RingMark>;
@@ -165,12 +169,14 @@ export declare const topics: {
   readonly light_reached: Topic<"light/reached", LightReached>;
   /** A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; t… */
   readonly light_request: Topic<"light/request", LightRequest>;
-  /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `lamp.light()` doesn't show here, only in `light/drawn`. */
+  /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. */
   readonly light_state: Topic<"light/state", Light>;
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`). */
   readonly light_test: Topic<"light/test", unknown>;
   /** One bounded operational summary. */
   readonly logs: Topic<"logs", Log>;
+  /** One completed request on the restricted forget socket. */
+  readonly memory_forget_calls: Topic<"memory/forget_calls", ServiceCall>;
   /** Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). */
   readonly memory_forgot: Topic<"memory/forgot", MemoryForgot>;
   /** What the people at the lamp asked it about speaking first, as typed facts for the policy (#813, memory.md): `person` (the memory's id `p-<hex>` of the known person, or `everyone`), `quiet` (asked n… */
@@ -231,8 +237,12 @@ export declare const topics: {
   readonly skills_ask: Topic<"skills/ask", SkillAsk>;
   /** One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`… */
   readonly skills_events: Topic<"skills/events", SkillEvent>;
+  /** `lamp-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no ho… */
+  readonly skills_holds: Topic<"skills/holds", unknown>;
   /** A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`. */
   readonly skills_tasks: Topic<"skills/tasks", SkillTask>;
+  /** Where `lamp-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file. */
+  readonly skills_tools: Topic<"skills/tools", SkillTools>;
   /** A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. */
   readonly speaker_audio: Topic<"speaker/audio", { audio: Audio; pcm_b64: string }>;
   /** The mixer's owning Actions process reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume grants n… */
@@ -615,6 +625,7 @@ export type EyesNear = { size: number };
 /** One face in the camera's view. */
 export type Face = { id: string; xmin: number; ymin: number; xmax: number; ymax: number; confidence: number; yaw?: number | null; facing?: boolean | null; pitch?: number | null; looking?: boolean | null; speaking?: Speaking | null; follows?: string | null };
 
+/** The faces in view now (`humans/faces/tracked`). */
 export type Faces = { faces: Array<Face> };
 
 /** One call of a turn that failed, as a case: what it was to, how it failed, the fixed code, how long it waited and which request it was. */
@@ -667,6 +678,7 @@ export type HarnessInstall = { install: string; revision: number; at_unix_ms: nu
 /** A hand petting the head, the pads taking turns alone (#3997, Part of #4133): its own type on its own topic, `controls/pet`, so no reader of `controls/touch` or `controls/touch_state` sees a new mea… */
 export type HeadPet = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; contact_id: number; began_us: number; petted_us: number; observed_us: number; swaps: number; swaps_per_second: number; resting: boolean; ended: boolean };
 
+/** How the whole lamp is (`lamp/health`): every part's newest report put together in one snapshot. */
 export type Health = { level: Level; message: string; items: Array<HealthItem>; missing: Array<string>; quiet_ms?: number };
 
 /** One part's place in the lamp's health. */
@@ -704,11 +716,13 @@ export type InstalledApps = { apps: Array<InstalledApp> };
 /** One joint's bounds and poses, as `BodyLimits` carries it, in the servo's own counts (4,096 a turn). */
 export type JointLimits = { name: string; min: number; max: number; home?: number | null; folded?: number | null; stand?: number | null };
 
+/** The measured state of every joint (`body/joint_states`) alongside the most recent position requested for each joint. */
 export type JointState = { name: Array<string>; position: Array<number>; velocity: Array<number>; effort: Array<number>; commanded: Array<number> };
 
 /** One fact beside a part's health: a `key` and its `value`, both text. */
 export type KeyValue = { key: string; value: string };
 
+/** How well a part is: one of `ok`, `warn`, `error` or `stale`. */
 export type Level = "ok" | "warn" | "error" | "stale";
 
 /** The lamp's own light: what is asked for (`light/command`) and what is shown (`light/state`). */
@@ -896,6 +910,10 @@ export type SeenBy = "face" | "voice";
 /** One whole run (`lamp/selftest`). */
 export type SelfTest = { occasion: Occasion; started: number; took: number; verdict: Verdict; parts: Array<PartResult>; build?: string | null; lamp?: string | null };
 
+export type ServiceCall = { started_us: number; duration_us: number; result: ServiceResult };
+
+export type ServiceResult = "Success" | "Refused" | "StorageFault" | "WriteFailed";
+
 /** "Turn the lamp off", on `ShutdownRequest::TOPIC`. */
 export type ShutdownRequest = { stamp: ClockStamp; source: ShutdownSource; reason: string };
 
@@ -921,6 +939,9 @@ export type SkillTask = { skill: string; stage: SkillTaskStage; run?: string | n
 
 /** A stage of a skill's `do.task` run, or of a skill's answer at its gate (`skills/tasks`, #7873). */
 export type SkillTaskStage = "started" | "ran" | "failed" | "held" | "told" | "dropped";
+
+/** Where `lamp-skills` keeps its tool catalog for the voice (`skills/tools`, #10709): the path of its `tools.json`, never the file, which may be larger than the bus's 60,000-byte cap (the voice reads… */
+export type SkillTools = { file: string };
 
 /** The microphone privacy slide, as the voice last read it. */
 export type SlideState = "open" | "closed" | "unknown";

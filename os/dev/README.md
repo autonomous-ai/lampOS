@@ -1,39 +1,36 @@
-# Build for your lamp
+# Build for your robot
 
-Make your lamp sense, move, light up, talk and think, with or without code.
+Use `pai` to discover your robot, read its sensors and call its services.
+The desk lamp is the worked example. You can also follow along with the simulator.
 
 <a id="1-set-up"></a>
 
 ## Set up (5 minutes)
 
-**One command** (Mac or Linux): turn on **Connect SDK** (step 2), then run this with your lamp's
-name from its label in place of `lamp-1a2b`. Your lamp nods; paste the lines it prints.
-
-```sh
-curl -LsSf https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/os/dev/start.sh | sh -s -- lamp-1a2b
-```
-
-A lamp put to sleep won't nod: tap its head first.
-
-**Or step by step.**
-
-**1. Install.** [uv](https://docs.astral.sh/uv/) fetches the Python it needs: no Python or brew first.
+**Install the kit** in a new Python 3.10+ virtual environment.
+Another Python package also installs a module named `pai`, so use separate environments.
 
 ```sh
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 . "$HOME/.local/bin/env" 2>/dev/null || true
 uv venv --seed --python 3.12 .venv && . .venv/bin/activate
-uv pip install https://github.com/autonomous-ai/lampOS/releases/download/lampos-kit-0.1.106/lampos_kit-0.1.106-py3-none-any.whl
+pip install https://github.com/autonomous-ai/physical-ai/releases/download/physical-ai-0.1.113rc1/physical_ai-0.1.113rc1-py3-none-any.whl
 ```
+
+For the public package, use `pip install physical-ai`. To test an unreleased checkout, use `pip install ./os/dev/python` from the repository root.
 
 Other ways to get Python 3.10+: [Python setup](python-setup.md).
 
-**2. Have a lamp?** In the app, open your lamp → `</>` → **Connect SDK**, then find it by the name on its label:
+**Connect a robot.** Put the computer and robot on the same network and enable the SDK bridge.
+On the desk lamp, open the lamp in its app and choose **</> → Connect SDK**.
+Run `pai robots` to see names, kinds and addresses. Older bridges may show `unknown`.
+
+Use your robot’s address in place of the example below. Both the CLI and Python read `ROBOT`.
 
 <!-- checked: read-only -->
 ```sh
-export LAMP=lamp-1a2b.local
-lm find lamp-1a2b
+export ROBOT=lamp-1a2b.local
+pai find
 ```
 
 It prints:
@@ -42,41 +39,36 @@ It prints:
 lamp-1a2b.local  192.168.1.42
 ```
 
+For one command, use `pai --robot NAME doctor`. To save a CLI default, run `pai use NAME`.
+The explicit target wins over `ROBOT`, which wins over the saved choice. Clear it with `pai use --clear`.
+Use `pai ls --services` and `pai ls --topics` to see what your robot offers.
+
 Not found on a Mac? Allow your terminal in System Settings > Privacy & Security > Local Network,
 then reopen it.
 
-**3. No lamp?** In a second terminal, run:
+**No hardware?** Run `pai sim` in a second terminal with the same environment active.
+Copy the printed `export ROBOT=…` line into the first terminal, then run `pai doctor`.
+Keep the simulator running. Open `pai mirror` to see the simulated lamp in 3D.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/autonomous-ai/lampOS/lamp-voice/os/tools/native-sim.sh | bash
-```
+## How your robot works
 
-It starts a simulated lamp on your computer. Then paste the `export LAMP=…` line it prints into your
-first terminal. `lm mirror` shows it in 3D. Port taken? End with `| bash -s -- --kit=PORT`.
-
-Or own one from our website, [autonomous.ai/lamp](https://www.autonomous.ai/lamp), and go back to step 2.
-
-In extra, follow steps [here](https://www.autonomous.ai/api-keys/lamp-hackathon) to get a relay api key, set it in the .env then your simulated lamp is now alive like a real one once it's restarted.
-
-```text
-LAMP_RELAY_KEY=your-key
-```
-
-## How your lamp works
-
-[See the diagrams for topics, services and actions, and how to build for your lamp](../docs/bus.md#services-and-actions).
+[See the diagrams for topics, services and actions, and how to build for your robot](../docs/bus.md#services-and-actions).
 
 - Use Python or talk to the bridge directly over [WebSocket with JSON](reference/wire.md).
 - Play moves and gestures, or borrow the light ring and give it back.
-- Ask the lamp’s chat model for a quick reply in character.
-- Give longer tasks to the lamp’s agent (OpenClaw or Hermes). By voice, you can also use Claude Code, Codex or OpenCode.
+- Ask the robot’s chat model for a quick reply in character.
+- Give longer tasks to the robot’s agent (OpenClaw or Hermes). By voice, you can also use Claude Code, Codex or OpenCode.
+
+The motion lesson uses the lamp’s five joints. On a robot without an arm or a matching
+`body/mood` service, skip the move. On a robot without a ring, skip light commands.
+A missing service returns an error, and publishing a topic alone does not confirm a physical change.
 
 ## Part 1: CLI
 
-No code: the `lm` command, about 5 minutes a step.
+No code: the `pai` command, about 5 minutes a step.
 
-1. [At a glance](tutorials/cli/01-at-a-glance.md): find your lamp, see what it has.
-2. [Topics](tutorials/cli/02-topics.md): read what the lamp senses, live.
+1. [At a glance](tutorials/cli/01-at-a-glance.md): find your robot, see what it has.
+2. [Topics](tutorials/cli/02-topics.md): read what the robot senses, live.
 3. [Services](tutorials/cli/03-services.md): make it speak and nod.
 4. [Your topic](tutorials/cli/04-your-topic.md): publish your own messages.
 5. [Move and light](tutorials/cli/05-move-and-light.md): a move of your own, the ring's light.
@@ -89,14 +81,14 @@ No code: the `lm` command, about 5 minutes a step.
 Most agents' skills are digital. Your lamp's Physical Skills move, light up and speak in the room:
 two small files, no code. Runs on either lamp.
 
-1. [Physical Skills on your lamp](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
+1. [Physical Skills on your robot](tutorials/skills/01-on-your-lamp.md): list them, run one, remove one.
 2. [Your first Physical Skill](tutorials/skills/02-first-skill.md): a pep talk with a nod and a warm light, when you ask.
 3. [Proactive Skills](tutorials/skills/03-proactive-skills.md): they start themselves when the lamp notices something, like you arriving.
 4. [Celebrate](tutorials/skills/04-celebrate.md): say "I did it!" and it cheers, with a happy move and a bright light.
 5. [Goodnight](tutorials/skills/05-goodnight.md) (proactive): you leave late at night; it dims and rests.
 6. [Plan my evening](tutorials/skills/06-plan-my-evening.md) (think slow): its agent plans your evening while the light breathes.
 
-## Part 3: Code your lamp
+## Part 3: Code your robot
 
 Each step does in Python what its Part 1 twin did. [Other languages](reference/wire.md) talk to the bridge directly.
 
@@ -113,8 +105,8 @@ Each step does in Python what its Part 1 twin did. [Other languages](reference/w
 ## Part 4: Build full programs
 
 Complete programs, simple to advanced, in [showcase/](showcase/) and [examples/](examples/).
-Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
-[play the room yourself](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+Stand the lamp at 100% in the app first. 5, 7 and 9 use lamp hardware; on `pai sim`,
+[play the room yourself](concepts.md#real-lamp-and-simulated-lamp-pai-sim).
 
 1. [Hello nod](showcase/hello-nod/README.md): back at your desk, a small nod and a warm glow.
 2. [A curious look](examples/new_gesture.py): a gesture of your own.
@@ -130,14 +122,14 @@ Stand the lamp at 100% in the app first. 5, 7 and 9 need a lamp; on `lm sim`,
 
 **Looking for an idea?** [20 things to build](ideas.md), from a no-code Magic 8-ball to two lamps that call each other.
 
-## Deploy on your lamp
+## Deploy on your robot
 
 It runs on the lamp, no laptop needed.
 
-1. **A Physical Skill:** `lm skill push pep-talk` ([Part 2](#part-2-physical-skills)).
+1. **A Physical Skill:** `pai skill push pep-talk` ([Part 2](#part-2-physical-skills)).
 2. **A program:** save [heartbeat.py](cli.md#deploy--put-a-program-on-the-lamp), then
-   `lm deploy heartbeat.py`. Read it with `lm logs heartbeat`; stop it with `lm stop heartbeat`.
-3. **No lamp:** `lm deploy` to `lm sim` the same way (programs only).
+   `pai deploy heartbeat.py`. Read it with `pai logs heartbeat`; stop it with `pai stop heartbeat`.
+3. **No hardware:** `pai deploy` to `pai sim` the same way (programs only).
 
 ## Concepts
 
@@ -146,7 +138,7 @@ It runs on the lamp, no laptop needed.
 ## Reference
 
 - [The Python library](python/README.md): every call.
-- [The `lm` command](cli.md): every command.
+- [The `pai` command](cli.md): every command.
 - [For coding agents](AGENTS.md): one page for an AI coding agent.
 - [Bridge topics and services](reference/) and [on-lamp topics, services and actions](../docs/bus.md#services-and-actions).
 - [Any language](reference/wire.md): the bridge's wire, with a whole program in Node.

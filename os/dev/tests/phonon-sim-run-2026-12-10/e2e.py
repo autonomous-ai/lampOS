@@ -42,9 +42,9 @@ def ask(text):
         while len(d) < v * 2: d += c.recv(v * 2 - len(d))
         first = first or time.time() - s; n += v
     return first, n / 24000, time.time() - s
-for label, text in (("short", "Hello from a lamp with no key."), ("long", "Hello there, I am the lamp, and I can talk with you with no key at all, and no cloud.")):
+for label, text in (("short", "Hello from a robot with no key."), ("long", "Hello there, I am the robot, and I can talk with you with no key at all, and no cloud.")):
     for rep in (1, 2, 3):
         r = ask(text)
         out(f"2 direct {label} line try {rep}: first sound {r[0]*1000:.0f} ms, {r[1]:.2f} s of speech in {r[2]:.2f} s (real-time factor {r[2]/r[1]:.2f})")
-out(f"2 phonon RSS now {rss(ph.pid,'VmRSS')} kB, peak (VmHWM) {rss(ph.pid,'VmHWM')} kB; the lamp's MemoryMax=600M is 614400 kB")
+out(f"2 phonon RSS now {rss(ph.pid,'VmRSS')} kB, peak (VmHWM) {rss(ph.pid,'VmHWM')} kB; the robot's MemoryMax=600M is 614400 kB")
 ph.terminate(); time.sleep(1)

@@ -1,4 +1,4 @@
-"""Run each CLI lesson on a loopback bridge; no lamp, browser or real model.
+"""Run each CLI lesson on a loopback bridge; no robot, browser or real model.
 
 Fixed output is compared literally. Presence, rate and discovery examples are checked
 by shape: their real values vary. Synthetic actions replies check the CLI contract;
@@ -12,10 +12,10 @@ import shlex
 import threading
 from pathlib import Path
 
-import lamp
+import pai
 import pytest
-from lamp import cli
-from lamp.testing import LIMITS_WITH_REACH, STANDING, FakeAgent, FakeBody, lamp_bridge
+from pai import cli
+from pai.testing import LIMITS_WITH_REACH, STANDING, FakeAgent, FakeBody, lamp_bridge
 from conftest import STALL
 
 PAGES = Path(__file__).resolve().parents[2] / "tutorials" / "cli"
@@ -49,9 +49,9 @@ def commands(page):
 
 @pytest.fixture
 def tutorial_bridge(monkeypatch):
-    bridge = lamp_bridge(metadata={"library": "lampos-kit", "library_version": lamp.__version__}, rescan=0.05)
+    bridge = lamp_bridge(metadata={"library": "physical-ai", "library_version": pai.__version__}, rescan=0.05)
     FakeBody(bridge, limits=LIMITS_WITH_REACH)
-    FakeAgent(bridge)  # lm sim's agent: its states, three progress steps, then its answer
+    FakeAgent(bridge)  # pai sim's agent: its states, three progress steps, then its answer
     bridge.kept["room/presence"] = {"someone": False, "nobody_s": 4410}
     bridge.add_topic("light/state", "lamp_msgs/Light", kept={"on": False, "colour": "warm", "level": 1}, kind="latest")
     bridge.add_topic("demo/team_event", "json", kind="event")
@@ -60,10 +60,10 @@ def tutorial_bridge(monkeypatch):
     def fast(request):
         if not request.get("prompt"):
             return {"error": "invalid_request"}  # doctor's probe asks no model question
-        return {"text": "Time for a short walk."}  # the simulated lamp's answer (crates/sim kit_stand_ins.rs)
+        return {"text": "Time for a short walk."}  # the simulated robot's answer (crates/sim kit_stand_ins.rs)
 
     # Lesson 5: the colour asked, the person's own put back, then off; as e82d answered (3 Dec), and
-    # off in the executive's own words (crates/actions light.rs OFF), as lm sim says it.
+    # off in the executive's own words (crates/actions light.rs OFF), as pai sim says it.
     said = {
         ("light_colour", "blue"): "My light is blue now.",
         ("light_colour", "warm"): "My light is warm white now.",
@@ -85,7 +85,7 @@ def tutorial_bridge(monkeypatch):
 
     worker = threading.Thread(target=joints, daemon=True)
     worker.start()
-    monkeypatch.setenv("LAMP", f"127.0.0.1:{bridge.port}")
+    monkeypatch.setenv("ROBOT", f"127.0.0.1:{bridge.port}")
     # Exercise find's rendering without mDNS or LAN access. Other calls reach loopback.
     resolve, connect = cli.socket.getaddrinfo, cli.socket.create_connection
 
@@ -115,7 +115,7 @@ def tutorial_bridge(monkeypatch):
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_cli_lesson(name, tutorial_bridge, capsys):
+def test_cli_lesson(name, tutorial_bridge, capsys, monkeypatch):
     bridge, opened = tutorial_bridge
     page = PAGES / name
     text = page.read_text()
@@ -126,11 +126,12 @@ def test_cli_lesson(name, tutorial_bridge, capsys):
     assert steps
     checker = doctest.OutputChecker()
     for argv, expected in steps:
-        assert argv[0] == "lm"
+        assert argv[0] == "pai"
+        monkeypatch.setenv("ROBOT", "lamp-1a2b.local" if argv[1] == "find" else f"127.0.0.1:{bridge.port}")
         # Subscribe before publishing the event; test that a listener actually sees it.
         if argv[1:3] == ["pub", "demo/team_event"]:
             with (
-                lamp.connect(f"127.0.0.1:{bridge.port}") as listener,
+                pai.connect(f"127.0.0.1:{bridge.port}") as listener,
                 listener.listen("demo/team_event", timeout=2) as events,
             ):
                 code = cli.main(argv[1:])
@@ -142,13 +143,13 @@ def test_cli_lesson(name, tutorial_bridge, capsys):
         assert code == 0, f"{argv}: {out}\n{err}"
         assert not err, f"{argv}: {err}"
         out = out.replace(f"127.0.0.1:{bridge.port}", f"{ADDRESS}:8765")
-        out = re.sub(r"^step \d+: .*\n", "", out, flags=re.M)  # a lamp, real or simulated, sends no steps
+        out = re.sub(r"^step \d+: .*\n", "", out, flags=re.M)  # a robot, real or simulated, sends no steps
         if argv[1] == "doctor":
-            assert "all good: lm ls lists what the lamp has" in out
+            assert "all good: pai ls lists what the robot has" in out
         elif argv[1] == "ls":
             assert all(part in out for part in ("topics:", "services:", "room/presence", "body/joint_states", "voice/say", "body/mood"))
         elif argv[1] == "hz":
             assert re.search(r"average rate: \d+\.\d{2} a second \(window: \d+\)", out)
-        else:  # lm slow too: the page shows the whole run, states and answer
+        else:  # pai slow too: the page shows the whole run, states and answer
             assert checker.check_output(expected, out, 0), f"{argv}\nexpected: {expected!r}\nactual: {out!r}"
     assert len(opened) == sum(argv[1] == "mirror" and "--no-open" not in argv for argv, _ in steps)

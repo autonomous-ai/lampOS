@@ -62,11 +62,11 @@ EXAMPLES = HERE / "examples.json"
 # The test that reads every example back as its Rust type in CI, made with
 # the pages (a path from this folder).
 TEST = "../bridge/tests/reference_examples.rs"
-# The same names for programs: what the library knows of each (`lamp.catalog`),
-# and `lamp.api`'s one entry a name. What stays on the lamp is in neither: the
+# The same names for programs: what the library knows of each (`pai.catalog`),
+# and `pai.api`'s one entry a name. What stays on the lamp is in neither: the
 # library is built into every lamp's bridge, and no client is told of those.
-CATALOG = "../python/src/lamp/catalog.json"
-API = "../python/src/lamp/api.py"
+CATALOG = "../python/src/pai/catalog.json"
+API = "../python/src/pai/api.py"
 # The same for JavaScript (dev/js): the catalog as it is, `api.js`'s entries and
 # `api.d.ts`, each topic's message typed from the Rust model the pages read.
 JS_CATALOG = "../js/src/catalog.json"
@@ -1394,6 +1394,8 @@ class Page:
 # values their own code checks (a light's level, a colour's name). Each is
 # read back as its type with the rest, so one gone wrong stops the run.
 EXAMPLES_OF_TYPES: dict[str, object] = {
+    # ServiceResult serializes through u8 (service_call.rs).
+    "ServiceResult": 0,
     # A colour by its name and a level the ring has (arbitration.rs).
     "LightRequest": {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
@@ -1479,9 +1481,9 @@ _UNPLUG_WARNING_MORE = ("That is a request, a cancel or a first declaration of t
 
 TOPIC_NOTES: dict[str, str] = {
     "light/state": "The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a "
-                   "program's `lamp.light()` doesn't show here, only in `light/drawn`.",
+                   "program's `pai.light()` doesn't show here, only in `light/drawn`.",
     "light/drawn": "What the ring shows now: its base setting (`light/state`) with what is drawn over it, a "
-                   "program's `lamp.light()` included, which shows here only.",
+                   "program's `pai.light()` included, which shows here only.",
     "ears/body": "The bridge excludes this reserved topic (#7685).",
     "lamp/did": "Never through the bridge: what the lamp did, and why, stays on the lamp (#7757), so no client "
                 "is told of this topic. It is for the lamp's own parts.",
@@ -1533,7 +1535,7 @@ UNPLUG_TOPICS: dict[str, dict] = {
         "who": ("the voice's ring writer", "the unplug skill")},
 }
 
-# About how many topics a lamp lists (`lm ls`): 131 on the rc1 run, 3 Dec. It
+# About how many topics a lamp lists (`pai ls`): 131 on the rc1 run, 3 Dec. It
 # changes with what runs on the lamp (a program's own topics, a part that is
 # off), so it is said as "about".
 LAMP_LISTS_ABOUT = 130
@@ -1614,16 +1616,16 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         f"example payloads were read from a lamp on {captured}, redacted (see [README.md](README.md)). "
         "Do not edit by hand: run `python3.12 dev/reference/gen.py`.",
         "",
-        "From a laptop, with the kit's Python library (`import lamp`):",
+        "From a laptop, with the kit's Python library (`import pai`):",
         "",
         "```python",
-        "import lamp",
+        "import pai",
         "",
-        'with lamp.connect("lamp-xxxx.local"):                    # your lamp\'s name or address',
-        '    print(lamp.latest("room/presence"))                  # a latest topic\'s kept value, or None',
-        '    for state in lamp.listen("voice/state", seconds=3):  # its kept value, then each new one, for 3 s',
+        'with pai.connect("lamp-xxxx.local"):                    # your lamp\'s name or address',
+        '    print(pai.latest("room/presence"))                  # a latest topic\'s kept value, or None',
+        '    for state in pai.listen("voice/state", seconds=3):  # its kept value, then each new one, for 3 s',
         "        print(state)",
-        '    lamp.publish("my/topic", {"x": 1})                   # a topic of your own',
+        '    pai.publish("my/topic", {"x": 1})                   # a topic of your own',
         "```",
         "",
         "**Kind.** A `latest` topic keeps its newest value: a new listener gets it at once, then each new one. "
@@ -1639,7 +1641,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#"
         + anchor("apps/deploy") + ")).",
         "",
-        "**Made by programs**, not by the lamp: `lm ls` on a lamp can also list topics a program made, such as "
+        "**Made by programs**, not by the lamp: `pai ls` on a lamp can also list topics a program made, such as "
         "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
         "They belong to that program and are not in this reference.",
         "",
@@ -1923,7 +1925,7 @@ SERVICES = {
             ("files", "object", "Relative paths to standard base64 strings, at most 5 MiB decoded in all. Paths are nonempty, at most 512 UTF-8 bytes, with plain components, never `..`, NUL or backslash; `.lamp-app.json` is reserved."),
             ("restart", "string", "`on-failure` unless given: started again only after a failure, an exit 0 being the program done. `always`: after any exit, for a program that should keep running."),
         ],
-        "response": "The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `LAMP` set, so `lamp.connect()` needs no address, and `LAMP_APP`, its name; the lamp library and its `websockets` are on its path.",
+        "response": "The app as `apps/list` gives it, after waiting up to five seconds for it to start or fail: `{name, state, pid, started, restarts, last_exit}`; look at its `state`, `pid` and `last_exit`. It runs as `python3` in its folder, with `ROBOT` set, so `pai.connect()` needs no address, and `LAMP_APP`, its name; the lamp library and its `websockets` are on its path.",
         "example": ({"name": "hello", "entry": "main.py", "files": {"main.py": "aW1wb3J0IGxhbXAKbGFtcC5jb25uZWN0KCkK"}},
                     {"name": "hello", "state": "running", "pid": 4242, "started": 1796227200.5, "restarts": 0, "last_exit": None}),
     },
@@ -2053,10 +2055,10 @@ def render_services(services: dict, catalog: dict) -> str:
         "the programs behind it, not read from a schema. Generated by `gen.py`; do not edit by hand.",
         "",
         "```python",
-        "import lamp",
+        "import pai",
         "",
-        'with lamp.connect("lamp-xxxx.local"):                    # your lamp\'s name or address',
-        '    print(lamp.call("voice/say", {"text": "Hello"}))     # {\'outcome\': \'spoken\'}',
+        'with pai.connect("lamp-xxxx.local"):                    # your lamp\'s name or address',
+        '    print(pai.call("voice/say", {"text": "Hello"}))     # {\'outcome\': \'spoken\'}',
         "```",
         "",
         "**Two kinds of no.** What the lamp's program answers is the response, its own `error` or refusal included "
@@ -2095,12 +2097,12 @@ def render_services(services: dict, catalog: dict) -> str:
             lines += ["", "Request: `{}` (nothing)."]
         lines += ["", "Response: " + fmt(spec["response"])]
         request, response = spec["example"]
-        lines += ["", "```python", f"lamp.call({json.dumps(name)}, {python_literal(request)})"]
+        lines += ["", "```python", f"pai.call({json.dumps(name)}, {python_literal(request)})"]
         shown = "# Response excerpt (additional fields omitted): " if spec.get("excerpt") else "# -> "
         lines.append(f"{shown}{python_literal(response)}" if response is not None else f"# raises: {fill['memory_closed']}" if name == "memory/call" else "# raises: not yet")
         if "also" in spec:
             again, answer = spec["also"]
-            lines += [f"lamp.call({json.dumps(name)}, {python_literal(again)})", f"# -> {python_literal(answer)}"]
+            lines += [f"pai.call({json.dumps(name)}, {python_literal(again)})", f"# -> {python_literal(answer)}"]
         lines.append("```")
         catalog[name] = {
             "summary": plain(first_sentence(fmt(spec["does"]))),
@@ -2119,12 +2121,12 @@ def api_name(name: str) -> str:
 
 def render_api(catalog: dict) -> str:
     lines = [
-        '"""Every topic and service by name, for an editor to complete: `lamp.api`.',
+        '"""Every topic and service by name, for an editor to complete: `pai.api`.',
         "",
-        "    import lamp, lamp.api",
-        '    with lamp.connect("lamp-xxxx.local"):',
-        "        print(lamp.api.topics.room_presence.latest())",
-        '        print(lamp.api.services.voice_say.call({"text": "Hello"}))',
+        "    import pai, pai.api",
+        '    with pai.connect("lamp-xxxx.local"):',
+        "        print(pai.api.topics.room_presence.latest())",
+        '        print(pai.api.services.voice_say.call({"text": "Hello"}))',
         "",
         "Made by `dev/reference/gen.py` from the same sources as the reference; do not edit by hand.",
         '"""',
@@ -2133,7 +2135,7 @@ def render_api(catalog: dict) -> str:
     ]
     for kind, made in (("topics", "Topic"), ("services", "Service")):
         names = sorted(catalog[kind])
-        need(len({api_name(n) for n in names}) == len(names), f"two {kind} have one name in lamp.api")
+        need(len({api_name(n) for n in names}) == len(names), f"two {kind} have one name in pai.api")
         lines += ["", "", f"class {kind}:"]
         for name in names:
             said = catalog[kind][name]["summary"].replace("\\", "").replace('"', "'") or name
@@ -2271,7 +2273,7 @@ class TsTypes:
 
     def render(self, catalog: dict) -> str:
         lines = [
-            "// The types of lampos-kit's `api`: each topic's message as the lamp's Rust types have it, each",
+            "// The types of physical-ai's `api`: each topic's message as the lamp's Rust types have it, each",
             "// service's request and (loosely: an example may be an excerpt) its answer.",
             "// Made by dev/reference/gen.py from the same sources as the reference; do not edit by hand.",
             "",
@@ -2318,7 +2320,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "# The lamp developer reference",
         "",
         f"- [topics.md](topics.md): every topic the lamp's sources name ({count}; a lamp lists about "
-        f"{LAMP_LISTS_ABOUT}, `lm ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
+        f"{LAMP_LISTS_ABOUT}, `pai ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
         "by body, senses, people and the room, voice, light, "
         "brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and "
         "who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so "
@@ -2350,7 +2352,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "comments, `docs/msgs.md`, the publisher and reader tables in `docs/bus.md`, and the bridge's "
         "`dev/bridge/src/services.rs`. A source that changed shape stops the run with why. Each service's request, "
         "response and example are curated by hand in `gen.py`'s `SERVICES` table, and checked against the bridge's "
-        "list of services, not read from a schema. The Python on both pages is the kit's library (`import lamp`); "
+        "list of services, not read from a schema. The Python on both pages is the kit's library (`import pai`); "
         "the first program on each page was run as written against library 0.1.0 (first/kit-python `836d95399a`) "
         "and its fake bridge. **What is checked where.** `gen.py` reads every example on the topics page, real or "
         "made up, back as its own Rust type each time it makes the pages, and `gen.py --check` says whether a page "

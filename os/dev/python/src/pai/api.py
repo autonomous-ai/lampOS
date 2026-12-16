@@ -1,9 +1,9 @@
-"""Every topic and service by name, for an editor to complete: `lamp.api`.
+"""Every topic and service by name, for an editor to complete: `pai.api`.
 
-    import lamp, lamp.api
-    with lamp.connect("lamp-xxxx.local"):
-        print(lamp.api.topics.room_presence.latest())
-        print(lamp.api.services.voice_say.call({"text": "Hello"}))
+    import pai, pai.api
+    with pai.connect("lamp-xxxx.local"):
+        print(pai.api.topics.room_presence.latest())
+        print(pai.api.services.voice_say.call({"text": "Hello"}))
 
 Made by `dev/reference/gen.py` from the same sources as the reference; do not edit by hand.
 """
@@ -58,6 +58,8 @@ class topics:
     """How hot the board is for the work that can wait (#7879, health.md): `level` (`ok`, `warm` or `hot`, with hysteresis), `zone` (the hotter processor zone), its temperature `c` and `trip_c`, where tha…"""
     board_state = Topic("board/state")
     """The computer's numbers: each temperature by sensor (°C), load per processor, memory in use and disk free as fractions, uptime, and the Wi-Fi signal and whether the clock is set if they could be asked"""
+    body_gaze_command = Topic("body/gaze_command")
+    """body/gaze_command"""
     body_gesture = Topic("body/gesture")
     """What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`…"""
     body_hand = Topic("body/hand")
@@ -66,6 +68,8 @@ class topics:
     """Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres."""
     body_limits = Topic("body/limits")
     """What the body may do, joint by joint, in its servos' counts (4,096 a turn): each joint's `name` (as `JointState`'s), `min` and `max`, `home` (where it was found at start, the frame a computer's deg…"""
+    body_mood_command = Topic("body/mood_command")
+    """body/mood_command"""
     body_stand_asked = Topic("body/stand_asked")
     """The stand a person asked for by voice (#4135): `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up."""
     body_unplug_cancel = Topic("body/unplug_cancel")
@@ -161,7 +165,7 @@ class topics:
     light_command = Topic("light/command")
     """`Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`)."""
     light_drawn = Topic("light/drawn")
-    """What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `lamp.light()` included, which shows here only."""
+    """What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only."""
     light_mark = Topic("light/mark")
     """A computer seeing or hearing through the lamp (lamp-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micr`…"""
     light_mark_drawn = Topic("light/mark_drawn")
@@ -173,11 +177,13 @@ class topics:
     light_request = Topic("light/request")
     """A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; t…"""
     light_state = Topic("light/state")
-    """The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `lamp.light()` doesn't show here, only in `light/drawn`."""
+    """The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`."""
     light_test = Topic("light/test")
     """`Light::TOPICS` names the first two; `light/test` is the self-test's (`lamp_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`lamp_actions::light::DRAWN`)."""
     logs = Topic("logs")
     """One bounded operational summary."""
+    memory_forget_calls = Topic("memory/forget_calls")
+    """One completed request on the restricted forget socket."""
     memory_forgot = Topic("memory/forgot")
     """Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md)."""
     memory_rules = Topic("memory/rules")
@@ -238,8 +244,12 @@ class topics:
     """A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`…"""
     skills_events = Topic("skills/events")
     """One stage of a run of a physical skill (skills.md): the skill's name, the `SkillStage` (`triggered`, `asked`, `answered`, `done`), why in words, and, with `answered` only, whether the Policy `allow`…"""
+    skills_holds = Topic("skills/holds")
+    """`lamp-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{'version', 'boot', 'written_us', 'holds', 'limits'}`, or `'unknown': true` with no ho…"""
     skills_tasks = Topic("skills/tasks")
     """A skill's `do.task` run and its answer at its gate (#7873): the skill's name and a `SkillTaskStage`."""
+    skills_tools = Topic("skills/tools")
+    """Where `lamp-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file."""
     speaker_audio = Topic("speaker/audio")
     """A computer's sound for the lamp's speaker (`speaker.stream`, control.md 'The speaker'): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms."""
     speaker_state = Topic("speaker/state")

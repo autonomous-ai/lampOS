@@ -2,10 +2,10 @@
 
 ## Background
 
-A Proactive Skill is a Physical Skill that starts itself when the lamp notices something.
+A Proactive Skill is a Physical Skill that starts itself when the robot notices something.
 This one watches `room/presence`: back at your desk after five minutes away, you get a nod and a warm glow.
 
-**A real lamp:** just leave. Simulated: press **They leave**, wait 5 minutes, **Someone comes**.
+**A real robot:** just leave. Simulated: press **They leave**, wait 5 minutes, **Someone comes**.
 
 Make a folder named `back-at-desk` with these two files.
 
@@ -14,7 +14,7 @@ Make a folder named `back-at-desk` with these two files.
 ```markdown
 ---
 name: back-at-desk
-description: When someone comes back to the desk after five minutes or more away, the lamp gives a small nod and a warm glow. It starts itself; nobody calls it.
+description: When someone comes back to the desk after five minutes or more away, the robot gives a small nod and a warm glow. It starts itself; nobody calls it.
 ---
 
 # Back at your desk
@@ -44,7 +44,7 @@ topic = "voice/state"
 field = "state"
 equals = "resting"
 
-[ask]                       # the lamp may hold back what it starts itself
+[ask]                       # the robot may hold back what it starts itself
 policy = "unprompted"
 
 [[do]]
@@ -60,10 +60,10 @@ It starts only if each part passes, in turn:
   room/presence ──▶ [[trigger]]   someone appears after 5 minutes or more away,
                       │           at most once in 30 minutes (cooldown)
                       ▼
-                    [[while]]     voice/state is resting: nobody is talking with the lamp
+                    [[while]]     voice/state is resting: nobody is talking with the robot
                       │
                       ▼
-                    [ask]         the lamp may still hold back what it starts itself
+                    [ask]         the robot may still hold back what it starts itself
                       │
                       ▼
                     [[do]]        a nod and a warm glow, all at once
@@ -72,7 +72,7 @@ It starts only if each part passes, in turn:
 Check and push it:
 
 ```sh
-lm skill check back-at-desk
+pai skill check back-at-desk
 ```
 
 It prints:
@@ -82,20 +82,20 @@ back-at-desk 1.0.0: ready to push. It may use: reads room/presence, voice/state;
 ```
 
 ```sh
-lm skill push back-at-desk
+pai skill push back-at-desk
 ```
 
 It prints:
 
 ```text
 pushed back-at-desk 1.0.0 (on)
-  it moves the lamp's body; changes the light
+  it moves the robot's body; changes the light
 ```
 
 Watch presence, then leave your desk for five minutes and come back:
 
 ```sh
-lm echo room/presence
+pai echo room/presence
 ```
 
 Back again within 30 minutes, nothing happens: that's the `cooldown`.

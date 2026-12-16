@@ -1,5 +1,5 @@
-"""`lm app check`, `pack`, `submit`, `lm login` and `logout`, and the library's status and
-request-public (lamp.store), against a fake Store on this computer that answers as Backend3's spec
+"""`pai app check`, `pack`, `submit`, `pai login` and `logout`, and the library's status and
+request-public (pai.store), against a fake Store on this computer that answers as Backend3's spec
 says (#7415, 20 Nov): the SDK's tests (os/sdk/python/tests/test_app_store.py) for the kit."""
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ from pathlib import Path
 
 import pytest
 
-from lamp.cli import main
-from lamp.store import app as apps
-from lamp.store import client as stores
-from lamp.store._tar import MANIFEST, _entry
+from pai.cli import main
+from pai.store import app as apps
+from pai.store import client as stores
+from pai.store._tar import MANIFEST, _entry
 
 OTP = "123456"
 TOKEN = "tok-dev-1"
@@ -232,7 +232,7 @@ def test_a_folders_refusals_name_app_json_which_is_the_file_the_developer_wrote(
         ({"grants": ["speak"]}, "phrases and triggers need the hear grant"),
         ({"grants": ["speak", "hear", "gmail"]}, "grant 'gmail' is not one of the door's"),
         ({"version": "1.0"}, "is not MAJOR.MINOR.PATCH"),
-        ({"min_build": 0}, "min_build is the lamp build's sequence"),
+        ({"min_build": 0}, "min_build is the robot build's sequence"),
         ({"triggers": ["go"]}, "fewer than 8 letters"),
         ({"settings": [{"key": "on", "type": "toggle", "label": "On", "default": 1}]}, "the default of a toggle is true or false"),
         ({"colour": "x"}, "unknown field 'colour'"),
@@ -267,7 +267,7 @@ def test_a_skill_package_is_told_to_go_through_the_lamp(tmp_path):
     data = _entry(MANIFEST, json.dumps(manifest).encode()) + _entry("hello/SKILL.md", b"---\nname: hello\n---\n") + bytes(1024)
     out = tmp_path / "hello.tar"
     out.write_bytes(data)
-    assert any("lm skill push" in e for e in apps.check(out).errors)
+    assert any("pai skill push" in e for e in apps.check(out).errors)
 
 
 def test_cli_check_and_pack(tmp_path, capsys):
@@ -329,7 +329,7 @@ def test_submit_uploads_and_status_follows_the_review(fake, tmp_path, capsys):
     assert "1\tgym-coach 1.0.0\tpending\tunlisted" in out
     assert fake.apps["1"]["fields"] == ["category", "cover", "file", "icon", "title"]
     assert "submitted: a reviewer reads it next" in out
-    # Status and request-public are the library's here (lm app has check, pack and submit).
+    # Status and request-public are the library's here (pai app has check, pack and submit).
     store = stores.Store.signed_in(where=fake.where)
     assert "gym-coach 1.0.0\tpending" in stores.describe(store.app("1"))
     fake.apps["1"].update(review_status="rejected", review_note="It says it counts reps; it never does.")
@@ -361,7 +361,7 @@ REFUSALS = {
     "skill_version_exists": "raise `version` in app.json",
     "skill_name_exists": "change `name` in app.json",
     "skill_name_reserved": "a lampOS built-in's: change `name` in app.json",
-    "developer_app_only": "`lm skill push`",
+    "developer_app_only": "`pai skill push`",
     "listing_invalid": "the title or description is too long, or holds markup or a control character",
     "skill_media_invalid": "icon 1024x1024, cover 1600x900",
     "developer_upload_in_progress": "already sending an upload: wait for it, then try again",
@@ -382,14 +382,14 @@ def test_each_refusal_says_what_to_do(fake, tmp_path, capsys, code):
 
 def test_no_sign_in_sends_nothing(fake, tmp_path, capsys):
     assert main(["app", "submit", str(make_app(tmp_path)), *fake.args()]) == 1
-    assert "run `lm login`" in capsys.readouterr().err
+    assert "run `pai login`" in capsys.readouterr().err
     assert fake.requests == []
 
 
 def test_a_token_the_store_refuses_says_sign_in_again(fake, tmp_path, capsys):
     assert main(["login", "--token", "stale", *fake.args()]) == 0
     assert main(["app", "submit", str(make_app(tmp_path)), *fake.args()]) == 1
-    assert "run `lm login` again" in capsys.readouterr().err
+    assert "run `pai login` again" in capsys.readouterr().err
 
 
 def test_a_bad_package_is_refused_before_any_upload(fake, tmp_path, capsys):
@@ -480,12 +480,12 @@ def no_more_input(prompt):
 
 
 def test_login_with_no_one_to_type_the_code_says_how_to_finish(fake, tmp_path, capsys, monkeypatch):
-    # A new developer's run (8 Dec): `lm login --email ...` with no stdin ended in a traceback.
+    # A new developer's run (8 Dec): `pai login --email ...` with no stdin ended in a traceback.
     monkeypatch.setattr("builtins.input", no_more_input)
     assert main(["login", "--email", "dev@example.com", *fake.args()]) == 2
     err = capsys.readouterr().err
     assert "Traceback" not in err
-    assert "lm login --email dev@example.com --code" in err
+    assert "pai login --email dev@example.com --code" in err
     assert not (tmp_path / "home" / "store.json").exists()
 
 

@@ -14,11 +14,11 @@ class Timeout(LampError, TimeoutError):
 
 
 class UnknownTopic(LampError, LookupError):
-    """No topic of that name on the lamp (lamp.topics() lists them)."""
+    """No topic of that name on the lamp (pai.topics() lists them)."""
 
 
 class UnknownService(LampError, LookupError):
-    """No service of that name on the lamp (lamp.services() lists them)."""
+    """No service of that name on the lamp (pai.services() lists them)."""
 
 
 class ServiceError(LampError):
@@ -30,7 +30,7 @@ class LampWarning(UserWarning):
     happens: an older lamp that will say a think slow answer aloud though it wasn't asked to."""
 
 
-# A traceback names them as they are used: lamp.UnknownTopic, not lamp.errors.UnknownTopic.
+# A traceback names them as they are used: pai.UnknownTopic, not pai.errors.UnknownTopic.
 for _error in (LampError, NotConnected, Timeout, UnknownTopic, UnknownService, ServiceError, LampWarning):
     _error.__module__ = "lamp"
 del _error

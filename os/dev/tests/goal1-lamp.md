@@ -1,7 +1,7 @@
-# Goal 1 on a real lamp: every topic and service, from Python and `lm` (#9674)
+# Goal 1 on a real lamp: every topic and service, from Python and `pai` (#9674)
 
 Goal: all of the reference's topics and services are reachable by name from
-Python and the CLI. The tests in `dev/python/tests/` prove it against `lm sim`;
+Python and the CLI. The tests in `dev/python/tests/` prove it against `pai sim`;
 this is the same measure on the team's own test lamp.
 
 ## Needs
@@ -18,8 +18,8 @@ this is the same measure on the team's own test lamp.
 | Step | Command | Measured |
 |---|---|---|
 | 1 | `python coverage.py lamp-1a2b.local --seconds 30` | per group: topics listed, topics that spoke, fields as documented; services listed |
-| 2 | `lm ls --lamp lamp-1a2b.local` | the CLI lists the same topics and services as step 1 |
-| 3 | `lm echo body/joint_states --once --lamp lamp-1a2b.local` | the CLI reads a live topic; `lm info body/joint_states` names its fields |
+| 2 | `pai ls --robot lamp-1a2b.local` | the CLI lists the same topics and services as step 1 |
+| 3 | `pai echo body/joint_states --once --robot lamp-1a2b.local` | the CLI reads a live topic; `pai info body/joint_states` names its fields |
 | 4 | `python conformance.py lamp-1a2b.local --limited-live --report run.json` | the calls it makes (see [README.md](README.md)): which services answer |
 
 Not measured by these steps: services that change the lamp (apps, skills push and
@@ -41,7 +41,7 @@ Where each figure comes from: the run's output is committed in
 [goal1-lamp-run-2026-12-09/](goal1-lamp-run-2026-12-09/) (no lamp name, address or key in it):
 `coverage-python.txt` (the Python run, as printed), `lister-js.json` (the JavaScript run: per
 group listed and spoke, the topics heard, the topics not listed, the services),
-`lm-ls.txt` (`lm ls`) and `listened-silent.txt` (the 36 topics listened to that said
+`pai-ls.txt` (`pai ls`) and `listened-silent.txt` (the 36 topics listened to that said
 nothing, worked out from the JavaScript run and the catalog).
 
 Listed / spoke in 30 s / spoke with the documented fields (Python and JavaScript
@@ -60,11 +60,11 @@ gave the same numbers: `coverage-python.txt` and `lister-js.json`, group by grou
 | All | 142 | 112 | 49 | 49 |
 
 - **Services:** 24 of 24 listed (`coverage-python.txt`, last lines; `lister-js.json`, `services`).
-- **`lm ls`** (`lm-ls.txt`)**:** 120 topics and 24 services: the 112 above and 8 the reference does not
+- **`pai ls`** (`pai-ls.txt`)**:** 120 topics and 24 services: the 112 above and 8 the reference does not
   have (`demo/replay/room/presence`, `demo/ros2_check`, `demo/team`, `demo/team_event`,
   `focus/state`, `room/lamp_people`, and two `tutorial/hello/run_*` topics left by
-  earlier runs). `lm echo body/joint_states --once` printed a joint state with the
-  documented five fields and `lm info` named them.
+  earlier runs). `pai echo body/joint_states --once` printed a joint state with the
+  documented five fields and `pai info` named them.
 - **Types:** no listed topic had another type than the reference's. On 7 Dec 32 were typed `json`.
   Now the bridge names the type for all but the 14 below (`coverage-python.txt`).
 - **Not listened to:** 27 listed topics (sound, pictures, people's words and faces;

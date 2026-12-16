@@ -1,6 +1,6 @@
-"""A fake lamp for the showcase programs: the kit's own fake bridge (lamp.testing.FakeBridge, the one lm sim
-serves, from the lampos-kit installed) with the topics and services a lamp's bridge serves, in the shapes a
-V2 lamp sends, a product lamp's body/limits (lamp.testing.LIMITS: a real lamp's, its head lifting 13 degrees
+"""A fake lamp for the showcase programs: the kit's own fake bridge (pai.testing.FakeBridge, the one pai sim
+serves, from the physical-ai installed) with the topics and services a robot's bridge serves, in the shapes a
+V2 lamp sends, a product lamp's body/limits (pai.testing.LIMITS: a real robot's, its head lifting 13 degrees
 and dipping 1), and a body that holds a request to the rules body.md gives:
 
 - a sent move: reach, speed, 1.5 to 10 s, the first and last frame standing ("Moves from files");
@@ -10,13 +10,13 @@ and dipping 1), and a body that holds a request to the rules body.md gives:
 - an unprompted move (`skill` or `idle`) ends the moment a conversation begins ("ended: by conversation"),
   while the conversation's own play on ("Who may ask over whom").
 
-It says began / over / dropped on body/gesture. An exact say leaves voice/state resting, as a lamp does.
-Each takes a lamp's time, as lm sim's parts do: the body's own gestures lamp.testing.GESTURE_SECONDS, a move
+It says began / over / dropped on body/gesture. An exact say leaves voice/state resting, as a robot does.
+Each takes a robot's time, as pai sim's parts do: the body's own gestures pai.testing.GESTURE_SECONDS, a move
 its frames, a say SAY_SECONDS and SAY_SECONDS_A_CHARACTER a character; none with ``fast``.
 The ears say the room's level every 100 ms (ears/level), its quiet as -55 dBFS; a test can have the next tenths
-be loud ones (a clap's one, talk's many, the lamp's own voice). A test drives the room (presence, activity,
+be loud ones (a clap's one, talk's many, the robot's own voice). A test drives the room (presence, activity,
 sound, music, air) and reads what a program did:
-``lamp.calls`` (service, request), ``lamp.published`` (topic, payload), ``lamp.gestures``."""
+``pai.calls`` (service, request), ``pai.published`` (topic, payload), ``pai.gestures``."""
 
 from __future__ import annotations
 
@@ -27,14 +27,14 @@ import time
 from collections import deque
 from typing import Any
 
-from lamp.testing import GESTURE_SECONDS, LIMITS, SAY_SECONDS, SAY_SECONDS_A_CHARACTER, FakeBridge
+from pai.testing import GESTURE_SECONDS, LIMITS, SAY_SECONDS, SAY_SECONDS_A_CHARACTER, FakeBridge
 from tick_wait import wait_for_tick
 
 STORE = "0123456789abcdef0123456789abcdef"
 # A sent move's reach in counts (pitch, roll, yaw, shoulder, elbow) and top speeds in counts a second.
 REACH = (200, 200, 250, 350, 350)
 SPEEDS = (900, 1300, 1000, 800, 800)
-CLIPS = GESTURE_SECONDS  # the body's own gestures, as long as lm sim plays them: nod 3.1 s, ...
+CLIPS = GESTURE_SECONDS  # the body's own gestures, as long as pai sim plays them: nod 3.1 s, ...
 PRIORITIES = ("person", "safety", "conversation", "skill", "idle")
 MOOD_FIELDS = {"gesture", "mood", "level", "move", "source", "priority"}
 TALKING = ("listening", "thinking", "speaking")
@@ -46,7 +46,7 @@ class FakeLamp(FakeBridge):
                  slow_delay: float = 2.0) -> None:
         self._emissions: deque[tuple[float, str, float]] = deque(maxlen=512)
         self._tick_timings: deque[tuple[float, str, float]] = deque(maxlen=512)
-        super().__init__(fast=fast)  # fast: gestures, moves and says at once, not in a lamp's time
+        super().__init__(fast=fast)  # fast: gestures, moves and says at once, not in a robot's time
         self.think_fast_text = think_fast_text
         self.slow_answer = slow_answer
         self.slow_delay = slow_delay
@@ -56,7 +56,7 @@ class FakeLamp(FakeBridge):
         self.activity = "away"
         self.sitting_since = None
         self.voice = "resting"
-        self.voice_kept = True  # False: no voice/state kept, as a lamp whose voice has said nothing since its bridge began
+        self.voice_kept = True  # False: no voice/state kept, as a robot whose voice has said nothing since its bridge began
         self.light = {"on": True, "colour": "orange", "level": 2}
         self.music, self.beat_s, self.loud_db, self.floor_db = False, 0.5, 20.0, -55.0
         self.music_scores: list[float] = []  # music's ears/classes scores in turn (a laptop's speaker), else about 0.9
@@ -102,7 +102,7 @@ class FakeLamp(FakeBridge):
 
     @property
     def address(self) -> str:
-        """Where a program reaches this lamp, as LAMP takes it: host:port."""
+        """Where a program reaches this robot, as ROBOT takes it: host:port."""
         host, port = self._server.socket.getsockname()[:2]
         return f"{host}:{port}"
 
@@ -137,7 +137,7 @@ class FakeLamp(FakeBridge):
 
     def clap_level(self, over_db: float = 18.0, *, tenths: int = 1, own_voice: bool = False) -> None:
         """A clap as ears/level hears it: the next tenth (or two) `over_db` over the quiet, then the quiet again;
-        with `own_voice`, as the lamp's own voice is marked."""
+        with `own_voice`, as the robot's own voice is marked."""
         self.tenths.extend([(over_db, own_voice)] * tenths)
 
     def loud_clap(self) -> None:
@@ -147,8 +147,8 @@ class FakeLamp(FakeBridge):
         threading.Timer(0.3, self.clap).start()
 
     def talk(self, seconds: float, *, own_voice: bool = False) -> None:
-        """Talk beside the lamp as ears/level hears it: syllables 8 to 24 dB over the quiet, tenth after tenth,
-        never back to the quiet between them (or the lamp's own voice, so marked)."""
+        """Talk beside the robot as ears/level hears it: syllables 8 to 24 dB over the quiet, tenth after tenth,
+        never back to the quiet between them (or the robot's own voice, so marked)."""
         syllables = (17, 22, 12, 19, 24, 9, 16, 21, 14, 8, 18, 23)
         self.tenths.extend((syllables[i % len(syllables)], own_voice) for i in range(round(seconds * 10)))
 
@@ -162,7 +162,7 @@ class FakeLamp(FakeBridge):
             self._gesture(playing["name"], "dropped", "ended: by conversation")
         self.emit("voice/state", {"state": state}, keep=True)
 
-    # What the lamp says of itself.
+    # What the robot says of itself.
 
     def _keep_all(self) -> None:
         with self._room:
@@ -229,7 +229,7 @@ class FakeLamp(FakeBridge):
                 continue
             t = now - start
             own = False
-            if self.tenths:  # a tenth a test set: a clap, talk, the lamp's own voice
+            if self.tenths:  # a tenth a test set: a clap, talk, the robot's own voice
                 over, own = self.tenths.popleft()
                 level = self.floor_db + over + random.uniform(-1, 1)
             elif self.music:  # a beat: a rise of loud_db at each beat, falling off over it
@@ -342,7 +342,7 @@ class FakeLamp(FakeBridge):
         self.says.append(text)
         self.said_at.append(time.monotonic())
         self.emit("voice/said", {"text": text, "final": True})
-        time.sleep(0 if self.fast else SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(text))  # as lm sim says it
+        time.sleep(0 if self.fast else SAY_SECONDS + SAY_SECONDS_A_CHARACTER * len(text))  # as pai sim says it
         return {"outcome": "spoken"}
 
     def _think_fast(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -352,7 +352,7 @@ class FakeLamp(FakeBridge):
         return {"text": self.think_fast_text}
 
     def _think_slow(self, request: dict[str, Any]) -> dict[str, Any]:
-        # The bridge's think/slow as lm sim's agent takes it: {task, say?}, say true or false (#9418).
+        # The bridge's think/slow as pai sim's agent takes it: {task, say?}, say true or false (#9418).
         if not isinstance(request, dict) or not isinstance(request.get("task"), str) or not set(request) <= {"task", "say"}:
             raise RuntimeError("expected {task: string, say?: bool}")
         if not isinstance(request.get("say", False), bool):

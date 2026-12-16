@@ -1,13 +1,13 @@
-"""The rest of the bridge's services on the simulated lamp (lm sim), beside those lamp.testing's
+"""The rest of the bridge's services on the simulated robot (pai sim), beside those pai.testing's
 other parts serve: with them, every service in os/dev/reference/services.md answers.
 
 Each answers in the shape of its reference example, and refuses what the bridge itself refuses, in
-the bridge's words (dev/bridge/src/services.rs, skills.rs). It is not the lamp: no timer is set,
+the bridge's words (dev/bridge/src/services.rs, skills.rs). It is not the robot: no timer is set,
 no face is read, no skill runs, and what it cannot stand in for it says (``NOT_SIMULATED``).
 A service the bridge already has keeps its own handler.
 
-    from lamp.testing import FakeRing, lamp_bridge
-    from lamp.sim_services import SimServices
+    from pai.testing import FakeRing, lamp_bridge
+    from pai.sim_services import SimServices
 
     bridge = lamp_bridge()
     FakeRing(bridge)      # actions/call and actions/tools
@@ -103,7 +103,7 @@ def _refusing(why: str) -> Callable[[Any], Any]:
 
 
 def _gaze(bridge: FakeBridge, request: Any) -> dict[str, Any]:
-    """body/gaze as crates/body's gaze.rs reads it ({"face": {x, y, size, turned} or null}). A lamp
+    """body/gaze as crates/body's gaze.rs reads it ({"face": {x, y, size, turned} or null}). A robot
     answers {"sent": true} to anything and drops what it cannot read; this refuses that instead."""
     face = request.get("face") if isinstance(request, dict) else None
     fields = ("x", "y", "size", "turned")
@@ -111,7 +111,7 @@ def _gaze(bridge: FakeBridge, request: Any) -> dict[str, Any]:
         face is None or isinstance(face, dict) and set(face) == set(fields)
         and all(type(face[field]) in (int, float) for field in fields)
     )):
-        raise ValueError('a lamp would take this and do nothing: body/gaze takes {"face": {x, y, size, turned}} '
+        raise ValueError('a robot would take this and do nothing: body/gaze takes {"face": {x, y, size, turned}} '
                          'numbers, or {"face": null}')
     body = getattr(bridge, "body", None)
     if body is not None:

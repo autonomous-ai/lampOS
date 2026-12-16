@@ -2,7 +2,7 @@
 //! into the binary: this writes one list of each file's path and its bytes
 //! (`include_bytes!`) for each. Mirror's from `dev/mirror/dist/` (built by
 //! Mirror's own tools), which `src/http.rs` serves; the library's from
-//! `dev/python/src/lamp/` and its `websockets` from
+//! `dev/python/src/pai/` and its `websockets` from
 //! `dev/python/vendor/websockets/`, which `src/apps.rs` unpacks, and its
 //! `dev/python/pyproject.toml`, whose distribution and version
 //! `src/version.rs` tells. Without them the lists are empty: the bridge
@@ -45,10 +45,10 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets it"));
     write_if_changed(&out.join("viewer_files.rs"), &code);
 
-    // The lamp library, as `lamp/…` and `websockets/…` under one folder.
+    // The lamp library, as `pai/…` and `websockets/…` under one folder.
     let python = crate_dir.join("../python");
     let mut library = Vec::new();
-    for (from, under) in [("src/lamp", "lamp/"), ("vendor/websockets", "websockets/")] {
+    for (from, under) in [("src/pai", "pai/"), ("vendor/websockets", "websockets/")] {
         let folder = python.join(from);
         if folder.is_dir() {
             println!("cargo:rerun-if-changed=../python/{from}");

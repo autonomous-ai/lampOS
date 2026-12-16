@@ -1,4 +1,4 @@
-"""lm sim writes what the lamp does, and refuses a body/mood or body/gaze the body would drop."""
+"""pai sim writes what the robot does, and refuses a body/mood or body/gaze the body would drop."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import time
 
 import pytest
 
-import lamp
-from lamp import cli, sim_senses, sim_services, sim_shows, testing
+import pai
+from pai import cli, sim_senses, sim_services, sim_shows, testing
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def sim():
     testing.FakeRing(bridge)
     sim_services.SimServices(bridge)
     try:
-        with lamp.Lamp(f"ws://127.0.0.1:{bridge.port}") as conn:
+        with pai.Lamp(f"ws://127.0.0.1:{bridge.port}") as conn:
             yield bridge, conn
     finally:
         bridge.close()
@@ -77,7 +77,7 @@ def test_a_move_says_how_far_it_goes(sim):
     ("body/gaze", {"face": {"x": "left", "y": 0, "size": 0.2, "turned": 0}}),
 ])
 def test_what_a_lamp_would_ignore_is_refused(sim, service, request_):
-    with pytest.raises(lamp.ServiceError, match="a lamp would take this and do nothing"):
+    with pytest.raises(pai.ServiceError, match="a robot would take this and do nothing"):
         sim[1].call(service, request_)
 
 
@@ -105,7 +105,7 @@ def test_a_mood_moves_the_joints_and_a_face_only_while_listening(sim_in_time):
 
     standing = joints_after(0.3)
     conn.call("body/gaze", face)
-    assert joints_after(0.5)[0] == standing[0]  # resting: a lamp doesn't look
+    assert joints_after(0.5)[0] == standing[0]  # resting: a robot doesn't look
     conn.call("body/mood", {"mood": "listening", "level": 3})
     conn.call("body/gaze", face)
     looking = joints_after(0.8)
@@ -125,7 +125,7 @@ def sim_in_time():
     body = testing.FakeBody(bridge)
     sim_services.SimServices(bridge)
     try:
-        with lamp.Lamp(f"ws://127.0.0.1:{bridge.port}") as conn:
+        with pai.Lamp(f"ws://127.0.0.1:{bridge.port}") as conn:
             yield bridge, conn, body
     finally:
         bridge.close()
@@ -159,20 +159,20 @@ def test_lm_mirror_over_ssh_gives_the_tunnel_line(sim, monkeypatch, capsys):
     bridge, _ = sim
     monkeypatch.setenv("SSH_CONNECTION", "192.0.2.7 50000 192.0.2.10 22")
     monkeypatch.setattr(getpass, "getuser", lambda: "you")
-    assert cli.main(["mirror", "--no-open", "--lamp", f"127.0.0.1:{bridge.port}"]) == 0
+    assert cli.main(["mirror", "--no-open", "--robot", f"127.0.0.1:{bridge.port}"]) == 0
     said = capsys.readouterr()
     assert f"ssh -L {bridge.port}:127.0.0.1:{bridge.port} you@192.0.2.10" in said.err
     both = io.StringIO()  # one terminal: the tunnel line comes before the address
     with contextlib.redirect_stdout(both), contextlib.redirect_stderr(both):
-        assert cli.main(["mirror", "--no-open", "--lamp", f"127.0.0.1:{bridge.port}"]) == 0
+        assert cli.main(["mirror", "--no-open", "--robot", f"127.0.0.1:{bridge.port}"]) == 0
     assert both.getvalue().index("ssh -L") < both.getvalue().index(f"\nhttp://127.0.0.1:{bridge.port}/")
     monkeypatch.delenv("SSH_CONNECTION")
-    assert cli.main(["mirror", "--no-open", "--lamp", f"127.0.0.1:{bridge.port}"]) == 0
+    assert cli.main(["mirror", "--no-open", "--robot", f"127.0.0.1:{bridge.port}"]) == 0
     assert "ssh -L" not in capsys.readouterr().err
 
 
 def test_a_movement_sent_as_a_mood_is_pointed_to_gesture(sim):
-    with pytest.raises(lamp.ServiceError, match='did you mean "gesture"\\? It is one of nod, '):
+    with pytest.raises(pai.ServiceError, match='did you mean "gesture"\\? It is one of nod, '):
         sim[1].call("body/mood", {"mood": "happy"})
 
 

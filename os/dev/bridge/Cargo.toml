@@ -17,6 +17,7 @@ name = "lamp-bridge"
 path = "src/main.rs"
 
 [dependencies]
+lamp-robot-file = { path = "../../crates/robot-file" }
 lamp-bus = { path = "../../crates/bus" }
 # `Audio::ENCODING` and `ImageRef` (`camera/image`), one definition.
 lamp-msgs = { path = "../../crates/msgs" }

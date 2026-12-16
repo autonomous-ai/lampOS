@@ -1,26 +1,25 @@
-"""lm: your lamp from a terminal, in short commands on the `lamp` library (`lampctl` is the
-same command by a longer name).
+"""pai: control a robot from a terminal with the Python `pai` library.
 
-    lm hello lamp-1a2b                            your lamp nods; with no name, only says what is here
-    lm find lamp-1a2b                             your lamp, by the name on its label
-    lm doctor                                     check the way to your lamp; say how to fix it
-    lm mirror                                     open Mirror in your browser
-    lm sim                                        no lamp yet: the simulated lamp here; export LAMP as it says
-    lm forward lamp-1a2b.local                    your lamp on this computer, for Python that can't reach it; export LAMP
-    lm ls [--topics | --services]                 every topic (with its type) and service
-    lm echo room/presence [--once]                each message as it comes (Ctrl-C ends it)
-    lm hz body/joint_states                       how often a topic says something
-    lm pub my/hello '{"n": 1}'                    put a message on the lamp's bus
-    lm call voice/say '{"text": "Hi"}'            call a service, and print its answer
-    lm fast "A warm one-line hello"               think fast: the voice's chat model, as the lamp
-    lm slow "Check tomorrow's weather"            think slow: the lamp's agent, step by step
-    lm move '[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]'
+    pai hello lamp-1a2b                            your robot nods; with no name, only says what is here
+    pai find lamp-1a2b                             your robot, by the name on its label
+    pai doctor                                     check the way to your robot; say how to fix it
+    pai mirror                                     open Mirror in your browser
+    pai sim                                        no robot yet: the simulated robot here; export ROBOT as it says
+    pai forward lamp-1a2b.local                    your robot on this computer, for Python that can't reach it; export ROBOT
+    pai ls [--topics | --services]                 every topic (with its type) and service
+    pai echo room/presence [--once]                each message as it comes (Ctrl-C ends it)
+    pai hz body/joint_states                       how often a topic says something
+    pai pub my/hello '{"n": 1}'                    put a message on the robot's bus
+    pai call voice/say '{"text": "Hi"}'            call a service, and print its answer
+    pai fast "A warm one-line hello"               think fast: the voice's chat model, as the robot
+    pai slow "Check tomorrow's weather"            think slow: the robot's agent, step by step
+    pai move '[[0,0,0,0,0],[3,0,15,0,0],[0,0,0,0,0],[3,0,-15,0,0],[0,0,0,0,0]]'
                                                   a move in degrees from standing: a look right, then left
-    lm deploy nudge.py                            run a program on the lamp (a file, or a folder)
-    lm apps | logs nudge -f | start | stop | rm nudge   the programs on the lamp
-    lm app check my-app | pack my-app | submit my-app   an app for the Store (lm login first to submit)
+    pai deploy nudge.py                            run a program on the robot (a file, or a folder)
+    pai apps | logs nudge -f | start | stop | rm nudge   the programs on the robot
+    pai app check my-app | pack my-app | submit my-app   an app for the Store (pai login first to submit)
 
-Which lamp: --lamp host[:port], or the LAMP environment variable. Plain lines by default; --json
+Which robot: --robot host[:port], or the ROBOT environment variable. Plain lines by default; --json
 for scripts, failures too. Exit codes: 0 ok, 1 the call failed, 2 usage, 3 can't connect, 130 stopped
 by Ctrl-C before it finished (a stream, echo, hz or logs -f, ends that way with 0).
 """
@@ -53,25 +52,25 @@ from pathlib import Path
 from typing import Any, NoReturn
 from urllib.parse import urlsplit
 
-from . import client
+from . import client, robots
 from ._version import DISTRIBUTION, __version__, install_line
 from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout
 
 OK, FAILED, USAGE, UNREACHABLE = 0, 1, 2, 3
 INTERRUPTED = 130  # Ctrl-C, as a shell says it: 128 + SIGINT
-# How long `lm echo --once` waits for its message unless --timeout says otherwise.
+# How long `pai echo --once` waits for its message unless --timeout says otherwise.
 _ONCE_WITHIN = 5.0
-# How long `lm pub` waits for its message to go out whole, and then listens for the bridge to say
+# How long `pai pub` waits for its message to go out whole, and then listens for the bridge to say
 # it refused it.
 _OUT_WITHIN = 5.0
 _REFUSAL_WITHIN = 0.5
-# A lamp's own name, as its label says and avahi announces it (lampOS docs/setup.md).
+# A robot's own name, as its label says and avahi announces it (lampOS docs/setup.md).
 _LAMP_NAME = re.compile(r"lamp-[0-9a-z]{4}")
 _NO_NAME = (
-    "Lamps answer to their own name, lamp-xxxx.local, printed on the lamp's label. "
-    "Try: lm doctor --lamp lamp-xxxx.local"
+    "Lamps answer to their own name, lamp-xxxx.local, printed on the robot's label. "
+    "Try: pai doctor --robot lamp-xxxx.local"
 )
-# `lm call` prints a text whole up to this long; a longer one (an image's base64) is said by its length.
+# `pai call` prints a text whole up to this long; a longer one (an image's base64) is said by its length.
 _WHOLE_TEXT = 4000
 # A list that fits in a line this long prints on it; a longer one an item a line.
 _LINE = 100
@@ -84,13 +83,13 @@ class _Usage(Exception):
 def main(argv: Sequence[str] | None = None) -> int:
     given = list(sys.argv[1:] if argv is None else argv)
     if "--version" in given and "--json" in given:  # JSON Lines throughout: --version too
-        _print_json({"lm": __version__, "distribution": DISTRIBUTION})
+        _print_json({"pai": __version__, "distribution": DISTRIBUTION})
         return OK
     # argparse says what's wrong and exits 2 itself; with --json anywhere, as JSON too.
     args = _parser(json_errors="--json" in given, moving="move" in given).parse_args(given)
     as_json = bool(getattr(args, "json", False))
     try:
-        _the_lamp_given(args)
+        _explicit_target(args)
         return args.run(args)
     except _Usage as error:
         return _fail(USAGE, str(error), as_json)
@@ -98,43 +97,47 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _fail(USAGE, str(error), as_json)
     except NotConnected as error:
         return _fail(UNREACHABLE, str(error), as_json)
-    except LampError as error:  # a call failed, timed out, or named nothing on the lamp
+    except LampError as error:  # a call failed, timed out, or named nothing on the robot
         return _fail(FAILED, _in_lm_words(str(error)), as_json)
     except KeyboardInterrupt:
         if _streams(args):  # Ctrl-C is how echo, hz and logs -f end
             return OK
         # Anything else stopped before it finished: never said as done (exit 130, as a shell's).
         if args.command in ("deploy", "start", "stop", "rm"):
-            next_step = f"run {_name()} apps before retrying; {_name()} logs NAME shows errors and {_name()} stop NAME stops it"
+            next_step = f"run pai apps before retrying; pai logs NAME shows errors and pai stop NAME stops it"
         elif args.command == "slow":
-            next_step = f"check {_name()} echo tasks/status --once before submitting another task"
+            next_step = f"check pai echo tasks/status --once before submitting another task"
         elif args.command == "echo":
             wanted = "a message arrived" if args.count is None else f"all {args.count} messages arrived"
             return _fail(INTERRUPTED, f"interrupted before {wanted}; run the command again to wait", as_json)
         else:
-            next_step = "check the lamp's state before trying again"
-        return _fail(INTERRUPTED, "interrupted before it finished: what was already sent may still be done on the lamp; "
+            next_step = "check the robot's state before trying again"
+        return _fail(INTERRUPTED, "interrupted before it finished: what was already sent may still be done on the robot; "
                      + next_step, as_json)
-    except BrokenPipeError:  # `lm echo ... | head`: the reader has gone
+    except BrokenPipeError:  # `pai echo ... | head`: the reader has gone
         sys.stdout = open(os.devnull, "w")  # noqa: SIM115 - nothing more is written to it
         return OK
 
 
-def _the_lamp_given(args: argparse.Namespace) -> None:
-    """The lamp a command names plainly (lm doctor lamp-340d), as --lamp: one lamp, said once."""
-    plain = getattr(args, "plain_lamp", None)
+def _explicit_target(args: argparse.Namespace) -> None:
+    """The robot a command names plainly (pai doctor lamp-340d), as --robot: one robot, said once."""
+    plain = getattr(args, "plain_robot", None) or getattr(args, "to", None)
+    if args.command == "find" and args.names and args.target and args.names != [args.target]:
+        raise _Usage("give one robot option or a list of names, not both")
+    if args.command in ("robots", "use") and args.target:
+        raise _Usage("list robots or select a name without a target option")
     if plain is None:
         return
-    if args.lamp is not None and args.lamp != plain:
-        raise _Usage(f"two lamps: {plain} and --lamp {args.lamp}; name one")
-    args.lamp = plain
+    if args.target is not None and args.target != plain:
+        raise _Usage(f"two robots: {plain} and --robot {args.target}; name one")
+    args.target = plain
 
 
-def _lamp_argument(sub: argparse.ArgumentParser) -> None:
-    """The lamp as a command's plain argument, for a command that takes no other (doctor, mirror, ls,
-    apps, skill ls), as find and forward take it: lm doctor lamp-340d is lm doctor --lamp lamp-340d."""
-    sub.add_argument("plain_lamp", nargs="?", default=None, metavar="lamp",
-                     help="your lamp's name or address (default: --lamp, or LAMP)")
+def _robot_argument(sub: argparse.ArgumentParser) -> None:
+    """The robot as a command's plain argument, for a command that takes no other (doctor, mirror, ls,
+    apps, skill ls), as find and forward take it: pai doctor lamp-340d is pai doctor --robot lamp-340d."""
+    sub.add_argument("plain_robot", nargs="?", default=None, metavar="robot",
+                     help="your robot's name or address (default: --robot, ROBOT, then saved selection)")
 
 
 def _streams(args: argparse.Namespace) -> bool:
@@ -146,35 +149,26 @@ def _streams(args: argparse.Namespace) -> bool:
     return args.command in ("hz", "mcp") or (args.command == "logs" and (args.follow or args.seconds is not None))
 
 
-# A command someone guesses that lm has none of, and the line that does it.
+# A command someone guesses that pai has none of, and the line that does it.
 _INSTEAD = {
-    "light": """lm pub light/command '{"on": true, "colour": "orange", "level": 2}' (lm info light/command: its fields)""",
-    "mood": """lm call body/mood '{"gesture": "nod"}' (lm info body/mood: its fields)""",
-    "gesture": """lm call body/mood '{"gesture": "nod"}' (lm info body/mood: its fields)""",
+    "light": """pai pub light/command '{"on": true, "colour": "orange", "level": 2}' (pai info light/command: its fields)""",
+    "mood": """pai call body/mood '{"gesture": "nod"}' (pai info body/mood: its fields)""",
+    "gesture": """pai call body/mood '{"gesture": "nod"}' (pai info body/mood: its fields)""",
 }
-
-
-def _examples(text: str) -> str:
-    """Use the invoked command in our examples, without rewriting caller input."""
-    return re.sub(r"\blm\b", _name(), text)
 
 
 def _parser(json_errors: bool = False, moving: bool = False) -> argparse.ArgumentParser:
     class Parser(argparse.ArgumentParser):
-        """argparse's, saying a command line it can't run as lm says any failure: one line on
+        """argparse's, saying a command line it can't run as pai says any failure: one line on
         stderr, and with --json anywhere, {"error", "exit"} on stdout."""
-
-        def format_help(self) -> str:
-            # Include the examples in subcommand help, even when wrapped.
-            return _examples(super().format_help())
 
         def error(self, message: str) -> NoReturn:
             for guessed, line in _INSTEAD.items():
                 if message.startswith(f"argument command: invalid choice: '{guessed}'"):
-                    message = f"no command {guessed!r}; use {_examples(line)}"
+                    message = f"no command {guessed!r}; use {line}"
             if json_errors:
                 _print_json({"error": message, "exit": USAGE})
-            if message == "the following arguments are required: command":  # a bare lm: what there is
+            if message == "the following arguments are required: command":  # a bare pai: what there is
                 self.print_help(sys.stderr)
                 self.exit(USAGE, f"\n{self.prog}: name a command from the list; {self.prog} hello is the first\n")
             self.print_usage(sys.stderr)
@@ -182,21 +176,35 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
                 message += "; the frames are one quoted JSON list, such as '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]'"
             self.exit(USAGE, f"{self.prog}: error: {message}\n")
 
+    # The parser and its subparsers share the same explicit target.
+    targets: set[str] = set()
+
+    class Target(argparse.Action):
+        def __call__(self, parser, namespace, values, option_string=None):
+            if not values.strip():
+                parser.error("empty robot name")
+            targets.add(values.strip())
+            if len(targets) > 1:
+                parser.error("conflicting robot targets; name one")
+            setattr(namespace, self.dest, values.strip())
+
     common = Parser(add_help=False)
     # On the subcommands too, so they go anywhere; SUPPRESS keeps a value given before them.
-    common.add_argument("--lamp", default=argparse.SUPPRESS, help="host[:port] of the lamp (default: $LAMP)")
+    common.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=argparse.SUPPRESS,
+                        help="robot name or host[:port] (default: $ROBOT, then saved selection)")
     common.add_argument(
         "--json", action="store_true", default=argparse.SUPPRESS,
         help="JSON Lines, for scripts: one document a line, a failure {\"error\", \"exit\"} too",
     )
     parser = Parser(
-        prog=_name(),
-        description="Your lamp from a terminal: topics, services, think, move, Mirror.",
-        epilog="Which lamp: --lamp host[:port] with any command, or LAMP; a command that takes nothing else (find, "
-        "forward, doctor, mirror, ls, apps, skill ls) takes it plainly too: lm doctor lamp-340d. Exit codes: 0 ok, "
+        prog="pai",
+        description="Your robot from a terminal: topics, services, think, move, Mirror.",
+        epilog="Which robot: --robot NAME, ROBOT or pai use NAME; a command that takes nothing else (find, "
+        "forward, doctor, mirror, ls, apps, skill ls) takes it plainly too: pai doctor lamp-340d. Exit codes: 0 ok, "
         "1 the call failed, 2 usage, 3 can't connect, 130 stopped by Ctrl-C.",
     )
-    parser.add_argument("--lamp", default=None, help="host[:port] of the lamp (default: $LAMP)")
+    parser.add_argument("--robot", dest="target", action=Target, metavar="ROBOT", default=None,
+                        help="robot name or host[:port] (default: $ROBOT, then saved selection)")
     parser.add_argument("--json", action="store_true", default=False, help="JSON, for scripts")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__} ({DISTRIBUTION})")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
@@ -206,49 +214,54 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         sub.set_defaults(run=run)
         return sub
 
-    hello = command("hello", _hello, "your lamp, named, nods once; with no name it only says which it finds: the first thing to run")
-    _lamp_argument(hello)
-    find = command("find", _find, "your lamp by its name: where it is, and whether its bridge answers")
-    find.add_argument("names", nargs="*", help="the lamp's name from its label, lamp-xxxx (default: --lamp, $LAMP, or the system's mDNS cache)")
+    command("robots", _robots, "list nearby robots with their kind and address")
+    use = command("use", _use, "remember a verified robot for future commands")
+    choice = use.add_mutually_exclusive_group(required=True)
+    choice.add_argument("robot", nargs="?", metavar="NAME")
+    choice.add_argument("--clear", action="store_true", help="forget the saved robot")
+    hello = command("hello", _hello, "connect to a named robot and nod if supported; without a target only list nearby robots")
+    _robot_argument(hello)
+    find = command("find", _find, "your robot by its name: where it is, and whether its bridge answers")
+    find.add_argument("names", nargs="*", help="robot names or addresses (default: --robot, $ROBOT, then the saved selection)")
     find.add_argument(
         "--seconds", type=_seconds, default=3.0,
-        help="the time for each lamp, its name's lookups and every address all told (default 3)",
+        help="the time for each robot, its name's lookups and every address all told (default 3)",
     )
-    doctor = command("doctor", _doctor, "check the way to your lamp, and say how to fix what fails")
-    _lamp_argument(doctor)
+    doctor = command("doctor", _doctor, "check the way to your robot, and say how to fix what fails")
+    _robot_argument(doctor)
     doctor.add_argument(
         "--features", action="store_true",
-        help="also what this lamp's bridge says it does, and what a page leans on that it doesn't",
+        help="also what this robot's bridge says it does, and what a page leans on that it doesn't",
     )
     forward = command(
         "forward", _forward,
-        "your lamp on this computer, 127.0.0.1, until Ctrl-C: for Python a Mac keeps from the network "
-        "(under tmux, SSH or an agent); export LAMP as it says",
+        "your robot on this computer, 127.0.0.1, until Ctrl-C: for Python a Mac keeps from the network "
+        "(under tmux, SSH or an agent); export ROBOT as it says",
     )
-    forward.add_argument("to", nargs="?", default=None, metavar="lamp", help="your lamp's name or address (default: --lamp, or LAMP)")
+    forward.add_argument("to", nargs="?", default=None, metavar="robot", help="your robot's name or address (default: --robot, ROBOT, then saved selection)")
     forward.add_argument("--port", type=int, default=0, help="its port here (default: a free one)")
-    sim = command("sim", _sim, "no lamp yet: the simulated lamp on this computer, until Ctrl-C; export LAMP as it says")
+    sim = command("sim", _sim, "no robot yet: the simulated robot on this computer, until Ctrl-C; export ROBOT as it says")
     sim.add_argument("what", nargs="?", choices=["status", "stop"],
                      help="status: yours that run, and where; stop: end the one --background started, else the one in a terminal (--port says which)")
     sim.add_argument("--port", type=int, default=None,
                      help=f"its port (default: {client.DEFAULT_PORT}, or a free one if that is taken; 0: a free one)")
     sim.add_argument("--background", action="store_true",
-                     help="start it and return: it outlives this terminal, until lm sim stop (macOS, Linux)")
-    sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a lamp's time)")
+                     help="start it and return: it outlives this terminal, until pai sim stop (macOS, Linux)")
+    sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a robot's time)")
     sim.add_argument("--drop", action="store_true",
-                     help="drop every gesture and move, as a held lamp does: test your except lamp.ServiceError")
-    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for lm mirror (default: the kit's own)")
-    mcp = command("mcp", _mcp, "your lamp as MCP tools for an agent on this computer (stdio): looking only, unless allowed")
-    _lamp_argument(mcp)
+                     help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")
+    sim.add_argument("--mirror", metavar="DIR", help="serve this Mirror build for pai mirror (default: the kit's own)")
+    mcp = command("mcp", _mcp, "your robot as MCP tools for an agent on this computer (stdio): looking only, unless allowed")
+    _robot_argument(mcp)
     mcp.add_argument("--allow-actions", action="store_true", help="also the tools that move, speak, light, deploy, remove or write")
     mcp.add_argument("--allow-private", action="store_true", help="also heard and said words, pictures, faces and reminders")
     mcp.add_argument("--try", dest="try_words", nargs="*", metavar="TOOL [JSON]",
                      help="no agent: call one tool yourself and read its answer (no tool: list them)")
-    mirror = command("mirror", _mirror, "open Mirror, the lamp's own page, in your browser")
-    _lamp_argument(mirror)
+    mirror = command("mirror", _mirror, "open Mirror, the robot's own page, in your browser")
+    _robot_argument(mirror)
     mirror.add_argument("--no-open", action="store_true", help="print its address only (with --json, too)")
     ls = command("ls", _ls, "every topic, with its type, and every service")
-    _lamp_argument(ls)
+    _robot_argument(ls)
     only = ls.add_mutually_exclusive_group()
     only.add_argument("--topics", action="store_true", help="the topics alone")
     only.add_argument("--services", action="store_true", help="the services alone")
@@ -270,7 +283,7 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     hz.add_argument("--timeout", type=_seconds, default=None, help="wait this long for the topic to appear (default: until it does)")
     pub = command(
         "pub", _pub,
-        "put one message on the lamp's bus; a listener that subscribes after it misses it, unless --latest",
+        "put one message on the robot's bus; a listener that subscribes after it misses it, unless --latest",
     )
     pub.add_argument("topic")
     pub.add_argument("message", help="the message, as JSON")
@@ -290,25 +303,25 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
         "--no-wait", action="store_true",
         help="a gesture or move on body/mood: don't wait for the body's word on whether it played",
     )
-    say = command("say", _say, "have the lamp say a sentence: lm say 'Time for a walk'")
+    say = command("say", _say, "have the robot say a sentence: pai say 'Time for a walk'")
     say.add_argument("text", nargs="+", help="the words, said as written (voice/say)")
     say.add_argument(
         "--timeout", type=_seconds, default=35.0,
         help="seconds to wait (default 35, past the 30 s after which the voice gives up a line)",
     )
-    fast = command("fast", _fast, "think fast: a line from the voice's chat model, as the lamp, in about a second")
+    fast = command("fast", _fast, "think fast: a line from the voice's chat model, as the robot, in about a second")
     fast.add_argument("prompt")
-    fast.add_argument("--system", default=None, help="your own instructions, after the lamp's character")
-    fast.add_argument("--no-persona", action="store_true", help="a plain model call, not as the lamp (for JSON, labels)")
-    fast.add_argument("--say", action="store_true", help="the lamp says the answer too, word for word, once it is printed (default: it doesn't)")
+    fast.add_argument("--system", default=None, help="your own instructions, after the robot's character")
+    fast.add_argument("--no-persona", action="store_true", help="a plain model call, not as the robot (for JSON, labels)")
+    fast.add_argument("--say", action="store_true", help="the robot says the answer too, word for word, once it is printed (default: it doesn't)")
     fast.add_argument("--timeout", type=_seconds, default=30.0, help="seconds to wait (default 30)")
-    slow = command("slow", _slow, "think slow: a task for the lamp's agent, each step, then its answer")
+    slow = command("slow", _slow, "think slow: a task for the robot's agent, each step, then its answer")
     slow.add_argument("task")
     slow.add_argument("--timeout", type=_seconds, default=600.0, help="seconds to wait (default 600)")
     slow.add_argument(
         "--say", action="store_true",
-        help="the lamp says the finished answer, as its task news does: at a quiet moment, someone there "
-        "(default: it doesn't; a lamp from before the 3 Dec evening build says it anyway, and lm slow says so first)",
+        help="the robot says the finished answer, as its task news does: at a quiet moment, someone there "
+        "(default: it doesn't; a robot from before the 3 Dec evening build says it anyway, and pai slow says so first)",
     )
     move = command("move", _move, "play a move: frames of degrees from standing, and say whether it played")
     move.add_argument(
@@ -327,9 +340,9 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     move.add_argument("--no-wait", action="store_true", help="don't wait for the body's word on whether it played")
     move.add_argument("--priority", choices=client.PRIORITIES, default=None, help="how much it matters to the body, lowest first: a skill gives way to talk")
     move.add_argument("--source", default=None, help="who asks, such as skill:my-dance (1 to 64 bytes)")
-    deploy = command("deploy", _deploy, "run a program on the lamp: a file, or a folder with main.py")
+    deploy = command("deploy", _deploy, "run a program on the robot: a file, or a folder with main.py")
     deploy.add_argument("path", help="the program: a .py file, or a folder")
-    deploy.add_argument("--name", default=None, help="its name on the lamp (default: the file's or folder's)")
+    deploy.add_argument("--name", default=None, help="its name on the robot (default: the file's or folder's)")
     deploy.add_argument("--entry", default=None, help="the file to run (default: the file itself, or main.py)")
     deploy.add_argument(
         "--always", action="store_true",
@@ -338,26 +351,26 @@ def _parser(json_errors: bool = False, moving: bool = False) -> argparse.Argumen
     )
     deploy.add_argument(
         "--timeout", type=_seconds, default=60.0,
-        help="seconds each of the lamp's two answers may take, once the files have gone out (default 60)",
+        help="seconds each of the robot's two answers may take, once the files have gone out (default 60)",
     )
-    _lamp_argument(command("apps", _apps, "the programs on the lamp, and how each is"))
+    _robot_argument(command("apps", _apps, "the programs on the robot, and how each is"))
     logs = command("logs", _logs, "a program's output: its last 200 lines, then, with -f, each new one")
     logs.add_argument("name")
     logs.add_argument("-f", "--follow", action="store_true", help="go on with each new line until Ctrl-C")
     logs.add_argument("--seconds", type=_seconds, default=None, help="go on with each new line for this long")
     for verb, run, text in (
-        ("start", _start, "start a program on the lamp"),
-        ("stop", _stop, "stop a program on the lamp; it stays there"),
-        ("rm", _rm, "stop a program and remove it from the lamp"),
+        ("start", _start, "start a program on the robot"),
+        ("stop", _stop, "stop a program on the robot; it stays there"),
+        ("rm", _rm, "stop a program and remove it from the robot"),
     ):
         command(verb, run, text).add_argument("name")
-    from . import info_cli  # lm info <name>, from catalog.json
+    from . import info_cli  # pai info <name>, from catalog.json
 
     info_cli.add(command)
-    from . import skill_cli  # lm skill check|push|ls|rm, in a module of its own
+    from . import skill_cli  # pai skill check|push|ls|rm, in a module of its own
 
     skill_cli.add(command, common)
-    from . import app_cli  # lm app check|pack|submit, lm login|logout: the Store, in a module of its own
+    from . import app_cli  # pai app check|pack|submit, pai login|logout: the Store, in a module of its own
 
     app_cli.add(command, common)
     return parser
@@ -423,7 +436,7 @@ def _neighbours(own: str | None) -> list[str]:
 
 
 def _is_bridge(address: str, port: int) -> bool:
-    """Whether a lamp's bridge answers there: something takes the connection and says it is one."""
+    """Whether a robot's bridge answers there: something takes the connection and says it is one."""
     try:
         socket.create_connection((address, port), timeout=_KNOCK_SECONDS).close()
         with client.connect(_hostport(address, port), timeout=3) as lamp:
@@ -433,7 +446,7 @@ def _is_bridge(address: str, port: int) -> bool:
 
 
 def _lamp_name(address: str, port: int = 5353) -> str:
-    """The lamp's own name, lamp-xxxx.local, as it answers mDNS when asked at its address who that
+    """The robot's own name, lamp-xxxx.local, as it answers mDNS when asked at its address who that
     address is (a system's own reverse lookup does not say it on every network); else the address."""
     reverse = ipaddress.ip_address(address).reverse_pointer.split(".")
     asked = b"".join(bytes([len(label)]) + label.encode() for label in reverse) + b"\0"
@@ -446,12 +459,14 @@ def _lamp_name(address: str, port: int = 5353) -> str:
             answer = probe.recv(1500)
         except OSError:
             return address
-    named = re.search(rb"\x09(lamp-[0-9a-z]{4})\x05local\0", answer)
-    return f"{named.group(1).decode()}.local" if named else address
+    for match in re.finditer(rb"([\x01-\x3f])([a-zA-Z0-9][a-zA-Z0-9-]{0,62})\x05local\0", answer):
+        if match[1][0] == len(match[2]) and not match[2].endswith(b"-"):
+            return match[2].decode() + ".local"
+    return address
 
 
 def _lamps_here(port: int = client.DEFAULT_PORT) -> list[tuple[str, str]]:
-    """The lamps on this network with Connect SDK on, as (name or address, address)."""
+    """The robots on this network with Connect SDK on, as (name or address, address)."""
     addresses = _neighbours(_own_address())
     if not addresses:
         return []
@@ -460,51 +475,100 @@ def _lamps_here(port: int = client.DEFAULT_PORT) -> list[tuple[str, str]]:
     return [(_lamp_name(address), address) for address in answered]
 
 
+def _robots(args: argparse.Namespace) -> int:
+    found = []
+    seen = set()
+    for name, address in _lamps_here():
+        if address in seen:
+            continue
+        seen.add(address)
+        try:
+            kind = robots.identify(address)
+        except (LampError, OSError):
+            continue  # A bridge that went away is not a selectable target.
+        found.append({"name": name, "kind": kind, "address": address})
+    if args.json:
+        _print_json(found)
+    elif not found:
+        print("No robots found. Check the network and enable the SDK bridge.")
+    else:
+        for row in found:
+            print(f"{row['name']}  {row['kind']}  {row['address']}")
+    return OK
+
+
+def _use(args: argparse.Namespace) -> int:
+    if args.clear:
+        robots.save(None)
+        target = kind = None
+    else:
+        target, kind = robots.choose(args.robot)
+    override = robots.environment()
+    if args.json:
+        _print_json({"robot": target, "kind": kind, "overridden": bool(override)})
+    else:
+        print(f"Selected {target} ({kind})" if target else "Cleared the saved robot")
+        if override:
+            _note("ROBOT still overrides the saved selection in this shell")
+    return OK
+
+
+def _destination(args: argparse.Namespace) -> str:
+    value = args.target or robots.environment() or robots.selected()
+    return robots.local(value)
+
+
 def _hello(args: argparse.Namespace) -> int:
-    """The first run: the lamp named (an argument, --lamp, LAMP) nods once. With no name, the network
-    is looked along and nothing moves: which lamp is yours is for you to say, even when there is one."""
-    target = (args.lamp or os.environ.get("LAMP", "")).strip()
+    """The first run: the robot named (an argument, --robot, ROBOT) nods once. With no name, the network
+    is looked along and nothing moves: which robot is yours is for you to say, even when there is one."""
+    target = args.target or robots.environment()
     if target:
-        name = address = _local(target)
+        name = address = robots.local(target)
     else:
         if not args.json:
-            print("looking for your lamp on this network...", flush=True)
+            print("looking for your robot on this network...", flush=True)
         found = _lamps_here()
         if not found:
             mac = "; on a Mac, allow your terminal in System Settings > Privacy & Security > Local Network" if sys.platform == "darwin" else ""
-            return _fail(UNREACHABLE, "no lamp found. Turn on Connect SDK in the lamp's app and put this computer on the "
-                         f"lamp's Wi-Fi (a VPN can hide it){mac}. Or name it: {_name()} hello lamp-xxxx (from its label). "
-                         f"No lamp: {_name()} sim", args.json)
+            return _fail(UNREACHABLE, "no robot found. Turn on Connect SDK in the robot's app and put this computer on the "
+                         f"lamp's Wi-Fi (a VPN can hide it){mac}. Or name it: pai hello lamp-xxxx (from its label). "
+                         f"No robot: pai sim", args.json)
         if len(found) > 1:
             listed = ", ".join(each if each == at else f"{each} ({at})" for each, at in found)
-            return _fail(USAGE, f"{len(found)} lamps here, so none was moved: {listed}. Say which is yours, by the "
-                         f"name on its label: {_name()} hello lamp-xxxx", args.json)
+            return _fail(USAGE, f"{len(found)} robots here, so none was moved: {listed}. Say which is yours, by the "
+                         f"name on its label: pai hello lamp-xxxx", args.json)
         name, address = found[0]
         shown = name if name == address else f"{name} ({address})"
-        return _fail(USAGE, f"one lamp here, {shown}, and it was not moved. Is it yours (see the name on its "
-                     f"label)? {_name()} hello {name}. Not yours, or you have none: {_name()} sim", args.json)
+        return _fail(USAGE, f"one robot here, {shown}, and it was not moved. Is it yours (see the name on its "
+                     f"label)? pai hello {name}. Not yours, or you have none: pai sim", args.json)
     with client.connect(address, timeout=5) as lamp:
         if not args.json:
             print(f"found {name}" + ("" if name == address else f" ({address})"), flush=True)
+        if "body/mood" not in lamp.services():
+            if args.json:
+                _print_json({"robot": name, "address": address, "moved": False})
+            else:
+                print("Connected. This robot offers no body/mood service, so it did not move.")
+            return OK
         asleep = lamp._asleep()
         lamp.gesture("nod", timeout=15)
     if args.json:
-        _print_json({"lamp": name, "address": address, "moved": True})
+        _print_json({"robot": name, "address": address, "moved": True})
         return OK
     print("it nodded." + (f" (It says it is asleep: {asleep}.)" if asleep else ""))
-    print(f"next:\n  export LAMP={name}\n  lm ls\n  lm call voice/say '{{\"text\": \"Hi\"}}'")
+    print(f"next:\n  export ROBOT={name}\n  pai ls\n  pai call voice/say '{{\"text\": \"Hi\"}}'")
     return OK
 
 
 def _find(args: argparse.Namespace) -> int:
-    """Your lamp by its name: where it is, and whether its bridge's port answers. The names given
-    (lamp-1a2b, or lamp-1a2b.local), else --lamp or $LAMP, else the lamp-xxxx.local names the
-    system's mDNS cache holds, where it has one to read (avahi's). A lamp announces no service to
+    """Your robot by its name: where it is, and whether its bridge's port answers. The names given
+    (lamp-1a2b, or lamp-1a2b.local), else --robot or $ROBOT, else the lamp-xxxx.local names the
+    system's mDNS cache holds, where it has one to read (avahi's). A robot announces no service to
     browse for yet: it answers to its name."""
-    named = args.names or [each for each in [(args.lamp or os.environ.get("LAMP", "")).strip()] if each]
-    names = list(dict.fromkeys(_local(each) for each in named)) or _cached_lamps()
+    named = args.names or [each for each in [_destination(args)] if each]
+    names = list(dict.fromkeys(robots.local(each) for each in named)) or _cached_lamps()
     if not names:
-        return _fail(FAILED, _examples(_NO_NAME), args.json)
+        return _fail(FAILED, _NO_NAME, args.json)
     found: list[dict[str, Any]] = []
     failed: list[tuple[str, str]] = []
     for name in names:
@@ -526,7 +590,7 @@ def _find(args: argparse.Namespace) -> int:
             failed.append((f"{named_as}{where} {said}", fix))
             continue
         found.append({"name": host, "address": reached.address, "port": port})
-    if args.json:  # JSON Lines: the lamps found, then each failure as its own document
+    if args.json:  # JSON Lines: the robots found, then each failure as its own document
         if found:
             _print_json(found)
         for said, fix in failed:
@@ -537,14 +601,14 @@ def _find(args: argparse.Namespace) -> int:
             at = each["address"] if each["port"] == client.DEFAULT_PORT else _hostport(each["address"], each["port"])
             print(at if each["name"] == each["address"] else f"{each['name']:<{width}}  {at}")
     for said, fix in failed:
-        print(f"{_name()}: {said}\n      fix: {fix}", file=sys.stderr)
+        print(f"pai: {said}\n      fix: {fix}", file=sys.stderr)
     return OK if found else UNREACHABLE
 
 
 # A name lookup this slow is said, with the address to use instead.
 _SLOW_LOOKUP = 1.0
-_UNRESOLVED_FIX = "check the name on the lamp's label, lamp- and four letters or digits; or use its IP address, from your router's list of devices"
-# How long doctor and mirror take to find the lamp's port: its name's lookups and every address.
+_UNRESOLVED_FIX = "check the name on the robot's label, lamp- and four letters or digits; or use its IP address, from your router's list of devices"
+# How long doctor and mirror take to find the robot's port: its name's lookups and every address.
 _TRY_SECONDS = 3.0
 
 
@@ -555,13 +619,8 @@ def _looked_too_long(slow: client._LookupTookAll, port: int, within: float) -> t
     return (
         f"{slow.host} is {' or '.join(slow.found)}, but looking it up took {slow.looked:.1f} s, all of the "
         f"{within:g} s given, so it wasn't tried",
-        f"use its address, which needs no lookup: --lamp {at}, or export LAMP={at}",
+        f"use its address, which needs no lookup: --robot {at}, or export ROBOT={at}",
     )
-
-
-def _local(name: str) -> str:
-    """A lamp's name as its label gives it, lamp-1a2b, as mDNS answers to it: lamp-1a2b.local."""
-    return f"{name}.local" if _LAMP_NAME.fullmatch(name.strip().lower()) else name.strip()
 
 
 def _linux_mdns(host: str) -> str:
@@ -586,8 +645,8 @@ def _cached_lamps() -> list[str]:
 
 
 def _doctor(args: argparse.Namespace) -> int:
-    """Each check on the way to the lamp, and a one-line fix for each that fails;
-    then notes on the lamp itself (asleep), which fail nothing."""
+    """Each check on the way to the robot, and a one-line fix for each that fails;
+    then notes on the robot itself (asleep), which fail nothing."""
     from importlib.metadata import PackageNotFoundError, version
 
     checks: list[dict[str, Any]] = []
@@ -614,9 +673,9 @@ def _doctor(args: argparse.Namespace) -> int:
         "in this venv: pip install 'websockets>=15,<17' (Python 3.10 or newer)",
     ):
         code = FAILED
-    target = (args.lamp or os.environ.get("LAMP", "")).strip()
-    if not check(bool(target), f"the lamp: {target}" if target else "no lamp given",
-                 "your lamp's name is on its label: --lamp lamp-xxxx.local, or export LAMP=lamp-xxxx.local"):
+    target = _destination(args)
+    if not check(bool(target), f"the robot: {target}" if target else "no robot given",
+                 "your robot's name is on its label: --robot lamp-xxxx.local, or export ROBOT=lamp-xxxx.local"):
         return done(USAGE)
     try:
         parts = urlsplit(client._url(target, client.DEFAULT_PORT))
@@ -636,7 +695,7 @@ def _doctor(args: argparse.Namespace) -> int:
     if reached.looked >= _SLOW_LOOKUP:  # every command by name pays it: the address is quicker
         at = address if port == client.DEFAULT_PORT else _hostport(address, port)
         check(True, f"{host} is {said_all}, but looking it up took {reached.looked:.1f} s",
-              f"export LAMP={at}, and open Mirror at {_page(address, port)}", note=True)
+              f"export ROBOT={at}, and open Mirror at {_page(address, port)}", note=True)
     else:
         check(True, f"{host} is {said_all}" if reached.tried != [host] else f"the address is {host}")
     if reached.error is not None:
@@ -655,20 +714,20 @@ def _doctor(args: argparse.Namespace) -> int:
             thinking = _think_fast(lamp)
             features = lamp.features()
     except LampError as error:
-        check(False, f"the bridge doesn't answer: {error}", "port 8765 must be the lamp's bridge: lm mirror opens its page")
+        check(False, f"the bridge doesn't answer: {error}", "port 8765 must be the robot's bridge: pai mirror opens its page")
         return done(UNREACHABLE)
     check(True, f"the bridge answers: {name}, {protocol}, {len(topics)} topics, {len(services)} services")
     said, fix = thinking
     check(True, said, fix, note=not said.startswith("think fast is on"))
     if theirs is not None:
         upgrade = install_line(theirs)  # its release's wheel on GitHub, the one install line
-        if _version_key(__version__) < _version_key(theirs):
-            check(False, f"{DISTRIBUTION} {__version__} here is older than your lamp's {theirs}", upgrade)
+        if client._older(__version__, theirs):
+            check(False, f"{DISTRIBUTION} {__version__} here is older than your robot's {theirs}", upgrade)
             code = FAILED
-        elif _version_key(__version__) > _version_key(theirs):
-            check(True, f"{DISTRIBUTION} {__version__} here is newer than your lamp's {theirs}: lm deploy takes it along", note=True)
+        elif client._older(theirs, __version__):
+            check(True, f"{DISTRIBUTION} {__version__} here is newer than your robot's {theirs}: pai deploy takes it along", note=True)
         else:
-            check(True, f"{DISTRIBUTION} {__version__} here, as on your lamp")
+            check(True, f"{DISTRIBUTION} {__version__} here, as on your robot")
     if asleep:
         check(True, f"{asleep}: it drops gestures and moves until it wakes", 'say "Hey Lamp" to wake it', note=True)
     for said, fix in stance:
@@ -677,12 +736,12 @@ def _doctor(args: argparse.Namespace) -> int:
         _features(features, check)
     if isinstance(hand, dict) and hand.get("pushed") is True:  # body/hand, as the body feels it
         check(True, "the body thinks a hand holds it: moves will be dropped until it lets go",
-              "let go of the lamp; if nobody holds it, move it gently back to standing", note=True)
+              "let go of the robot; if nobody holds it, move it gently back to standing", note=True)
     return done(code)
 
 
 def _features(features: frozenset[str] | None, check: Callable[..., bool]) -> None:
-    """What the lamp's bridge says it does (serverInfo's metadata ``features``), each said, and
+    """What the robot's bridge says it does (serverInfo's metadata ``features``), each said, and
     plainly what a page of the kit leans on that it doesn't: notes, which fail nothing."""
     if features is None:
         check(True, "an older bridge: features unknown", "what a page says of deploy restarts and kept topics may not hold here", note=True)
@@ -692,18 +751,16 @@ def _features(features: frozenset[str] | None, check: Callable[..., bool]) -> No
         check(True, f"feature {name}" + (f": {does}" if does else ""))
     for name, (_, without) in client.FEATURES.items():
         if name not in features:
-            check(True, f"no {name}: {without}", "a newer bridge, from an update of the lamp, does it", note=True)
+            check(True, f"no {name}: {without}", "a newer bridge, from an update of the robot, does it", note=True)
 
 
 def _forward(args: argparse.Namespace) -> int:
-    """Your lamp's bridge on this computer, 127.0.0.1, until Ctrl-C: each connection here is
-    carried to the lamp's port as it is, bytes both ways (the standard library only). For Python
+    """Your robot's bridge on this computer, 127.0.0.1, until Ctrl-C: each connection here is
+    carried to the robot's port as it is, bytes both ways (the standard library only). For Python
     a Mac keeps from the network: Local Network allows apps one by one, and Python under tmux,
-    SSH or an agent isn't one; run this from an allowed terminal, and the others reach the lamp
+    SSH or an agent isn't one; run this from an allowed terminal, and the others reach the robot
     at the address it says."""
-    target = (args.to or args.lamp or os.environ.get("LAMP", "")).strip()
-    if not target:
-        raise _Usage(f"which lamp? {_name()} forward lamp-xxxx.local")
+    target = _target(args)
     try:
         parts = urlsplit(client._url(target, client.DEFAULT_PORT))
     except ValueError as error:
@@ -725,16 +782,16 @@ def _forward(args: argparse.Namespace) -> int:
     at = f"127.0.0.1:{here.getsockname()[1]}"
     try:
         if args.json:
-            _print_json({"lamp": at, "to": _hostport(*lamp_at)})
+            _print_json({"robot": at, "to": _hostport(*lamp_at)})
         else:
-            print(f"export LAMP={at}", flush=True)
+            print(f"export ROBOT={at}", flush=True)
             _note(f"forwarding {at} to {host} ({_hostport(*lamp_at)}); Ctrl-C ends it")
         while True:
             try:
                 near, _ = here.accept()
             except socket.timeout:
                 continue
-            threading.Thread(target=_carry, args=(near, lamp_at), name="lm forward", daemon=True).start()
+            threading.Thread(target=_carry, args=(near, lamp_at), name="pai forward", daemon=True).start()
     except KeyboardInterrupt:  # how it ends
         return OK
     finally:
@@ -742,7 +799,7 @@ def _forward(args: argparse.Namespace) -> int:
 
 
 def _carry(near: socket.socket, lamp_at: tuple[str, int]) -> None:
-    """One connection here, carried to the lamp and back until either side ends it."""
+    """One connection here, carried to the robot and back until either side ends it."""
     try:
         far = socket.create_connection(lamp_at, timeout=_TRY_SECONDS)
     except OSError:
@@ -773,34 +830,30 @@ def _carry(near: socket.socket, lamp_at: tuple[str, int]) -> None:
 
 
 def _think_fast(lamp: client.Lamp) -> tuple[str, str]:
-    """Whether think fast runs on the lamp, by its socket (the RC1 developer's run: "no such
+    """Whether think fast runs on the robot, by its socket (the RC1 developer's run: "no such
     socket" was found only by asking it a question). A request without a prompt asks nothing of
     the model: lamp-tasks' think socket refuses it ("invalid_request"), and the bridge says "no
     such socket" when that isn't there."""
     if "think/fast" not in lamp.services():
-        return "think fast: this lamp's bridge has none", ""
+        return "think fast: this robot's bridge has none", ""
     try:
         lamp.call("think/fast", {}, timeout=3)
     except ServiceError as error:
         if "no such socket" in str(error):
-            return ("think fast is off: the lamp's think socket isn't there, so lm fast and lamp.think_fast fail",
-                    "think slow still answers: lm slow, lamp.think_slow")
+            return ("think fast is off: the robot's think socket isn't there, so pai fast and pai.think_fast fail",
+                    "think slow still answers: pai slow, pai.think_slow")
         return f"think fast: not known ({error})", ""
     except LampError as error:
         return f"think fast: not known ({error})", ""
-    return "think fast is on: lm fast, lamp.think_fast", ""
+    return "think fast is on: pai fast, pai.think_fast", ""
 
 
 def _lamps_library(lamp: client.Lamp, address: str, port: int) -> str | None:
-    """The library the lamp's bridge carries, by its version: as its serverInfo says it
+    """The library the robot's bridge carries, by its version: as its serverInfo says it
     (metadata's ``library_version``, with ``library`` its distribution, as the bridge's
     version.rs gives them and GET /version too; an earlier draft's ``lamp_library`` after), or as
     the wheel it serves at /pip/ is named; None from a bridge that says none of these."""
     return client.lamps_library(lamp.server_info.get("metadata") or {}, _hostport(address, port))
-
-
-def _version_key(version: str) -> tuple[int, ...]:
-    return tuple(int(part) if part.isdigit() else -1 for part in version.split("."))
 
 
 class _Reached:
@@ -817,14 +870,14 @@ class _Reached:
 def _reach(host: str, port: int, within: float) -> _Reached:
     """Try ``host``'s port at each address it resolves to, in turn, as connecting does, until one
     takes a connection, every connection within one deadline, ``within`` seconds. A .local
-    name's IPv4 addresses are asked for first, alone (a lamp answers mDNS's A question and not
+    name's IPv4 addresses are asked for first, alone (a robot answers mDNS's A question and not
     AAAA, and a system asking both waits 5 s for the second); only when every one of them fails,
     or there are none, and time is left, is the name asked for all its addresses, IPv6 too, and
     those not tried yet are. A name lookup itself can't be cut short; none starts once the time
     is spent. OSError when the name resolves to nothing at all, as its lookup said it, though
     that took all the time (on a Mac an unanswered name takes about 5 s); client._LookupTookAll
     when a lookup found addresses only once the time was spent, so none was tried: never a
-    silence of the lamp's where nothing was asked of it (the second reader's P2 on #9468 at
+    silence of the robot's where nothing was asked of it (the second reader's P2 on #9468 at
     0f3be47d99). ``tried`` holds only addresses tried."""
     deadline = time.monotonic() + within
     reached = _Reached()
@@ -858,7 +911,7 @@ def _reach(host: str, port: int, within: float) -> _Reached:
 
     def failed() -> _Reached:
         if not failures:
-            if untried:  # the lookup took the time, not the lamp: nothing was asked of it
+            if untried:  # the lookup took the time, not the robot: nothing was asked of it
                 raise client._LookupTookAll(host, untried, reached.looked)
             raise OSError(f"{host} has no address")  # as getaddrinfo itself would say
         reached.address, reached.error = failures[0]  # the first tried, as connecting would say
@@ -888,8 +941,8 @@ def _reach(host: str, port: int, within: float) -> _Reached:
 
 # The one way to turn the kit on: the app's Connect SDK (the owner, 3 Dec, 05:3x; #9438 takes it).
 _KIT_OFF_FIX = (
-    "check the address and turn on Connect SDK in the lamp's app; "
-    "for lm sim or lm forward, keep it running and copy its export LAMP line"
+    "check the address and turn on Connect SDK in the robot's app; "
+    "for pai sim or pai forward, keep it running and copy its export ROBOT line"
 )
 # macOS's Local Network privacy, said as the start page says it (the Mac 3 tester: "open a new
 # terminal" here, "a new tab isn't enough" there).
@@ -906,14 +959,14 @@ def _port_trouble(
     if isinstance(error, ConnectionRefusedError):
         return "refuses connections: nothing listens there", _KIT_OFF_FIX
     if isinstance(error, TimeoutError):
-        return f"doesn't answer within {within:g} s", "check that the lamp is on, and on the same network as this computer"
+        return f"doesn't answer within {within:g} s", "check that the robot is on, and on the same network as this computer"
     if error.errno == errno.EHOSTUNREACH and _on_macos():
         if _under_tmux_or_ssh():
             return "is out of reach: No route to host", _tunnel_fix(address, port)
         return "is out of reach: No route to host", _LOCAL_NETWORK_FIX
     if error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH):
-        return f"is out of reach: {error.strerror}", "this computer and the lamp are on different networks: join the lamp's Wi-Fi"
-    return f"can't be reached: {error}", "check that the lamp is on, and on the same network as this computer"
+        return f"is out of reach: {error.strerror}", "this computer and the robot are on different networks: join the robot's Wi-Fi"
+    return f"can't be reached: {error}", "check that the robot is on, and on the same network as this computer"
 
 
 def _on_macos() -> bool:
@@ -927,12 +980,12 @@ def _under_tmux_or_ssh() -> bool:
 
 
 def _tunnel_fix(address: str | None, port: int = client.DEFAULT_PORT) -> str:
-    """The way round Local Network for a shell under tmux or SSH: the lamp's port through SSH, the
+    """The way round Local Network for a shell under tmux or SSH: the robot's port through SSH, the
     same port at both ends (a bridge on 9876 is 127.0.0.1:9876 here: Tests' HOLD on #9566)."""
     return (
         "this shell runs under tmux or SSH, which macOS's Local Network can't be allowed for: in another "
         f"terminal run ssh -N -L {port}:127.0.0.1:{port} <user>@{address or '<lamp address>'}, then here "
-        f"export LAMP=127.0.0.1:{port} (or run lm forward from a terminal Local Network allows)"
+        f"export ROBOT=127.0.0.1:{port} (or run pai forward from a terminal Local Network allows)"
     )
 
 
@@ -941,7 +994,7 @@ def _hostport(address: str, port: int) -> str:
 
 
 def _page(address: str, port: int) -> str:
-    """The lamp's page by an address: an IPv6 one's zone (fe80::1%en0) written %25 in the URL, as
+    """The robot's page by an address: an IPv6 one's zone (fe80::1%en0) written %25 in the URL, as
     RFC 6874 has it, never a bare % no browser takes (the second reader's P3 on #9468)."""
     return f"http://{_hostport(address.replace('%', '%25'), port)}/"
 
@@ -955,84 +1008,85 @@ def _report(checks: list[dict[str, Any]], as_json: bool) -> None:
         if "fix" in each:
             print(f"      fix: {each['fix']}")
     failed = sum(not each["ok"] for each in checks)
-    print("all good: lm ls lists what the lamp has" if not failed else f"{failed} to fix")
+    print("all good: pai ls lists what the robot has" if not failed else f"{failed} to fix")
 
 
 _SIM_PAGE = """<!doctype html><meta charset="utf-8"><title>Simulated lamp</title>
 <body style="font: 16px/1.5 system-ui; max-width: 34em; margin: 3em auto; padding: 0 1em">
-<h1>The simulated lamp</h1>
-<p>It is running. This install has no Mirror, the 3D view: install the kit's wheel from GitHub, or run <code>lm sim --mirror DIR</code>.</p>
-<p>Watch a topic in your terminal: <code>lm echo room/presence</code>. List them all: <code>lm ls</code>.</p>
+<h1>The simulated robot</h1>
+<p>It is running. This install has no Mirror, the 3D view: install the kit's wheel from GitHub, or run <code>pai sim --mirror DIR</code>.</p>
+<p>Watch a topic in your terminal: <code>pai echo room/presence</code>. List them all: <code>pai ls</code>.</p>
 """
 
 
 def _sim(args: argparse.Namespace) -> int:
-    """The simulated lamp, lamp.testing's, on this computer until Ctrl-C: the bridge with a lamp's
+    """The simulated robot, pai.testing's, on this computer until Ctrl-C: the bridge with a robot's
     topics and services, the body (gestures and moves, said on body/gesture; body/limits; the
     lamp's clock), the ring's word on each light and what it draws, the agent (think slow) and
-    the apps (lm deploy's programs, run here as the bridge runs them, ended with it), each taking
-    a lamp's time unless --fast. Nothing moves or speaks. It prints the line that
-    points lm and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
-    it before any lamp; the owner, 3 Dec: "lm fake sounds weird")."""
+    the apps (pai deploy's programs, run here as the bridge runs them, ended with it), each taking
+    a robot's time unless --fast. Nothing moves or speaks. It prints the line that
+    points pai and programs at it (the Mac 3 teams' run: a game and a focus buddy built against
+    it before any robot; the owner, 3 Dec: "pai fake sounds weird")."""
     if args.what or args.background:
         return _sim_background(args)
     from . import sim_background, sim_senses, sim_services, sim_shows, testing  # websockets' server: only here
 
-    # It may run for days: nothing kept. A fixed port, so LAMP stays true from one start to the next.
+    # It may run for days: nothing kept. A fixed port, so ROBOT stays true from one start to the next.
     port = client.DEFAULT_PORT if args.port is None else args.port
     taken = False
     try:
         bridge = testing.lamp_bridge(port=port, record=False, fast=args.fast)
     except OSError as error:
         if args.port is not None:
-            return _fail(FAILED, f"no simulated lamp on port {args.port}: {error}; "
-                         f"run {_name()} sim without --port to choose a free port, then copy its export LAMP line", args.json)
+            return _fail(FAILED, f"no simulated robot on port {args.port}: {error}; "
+                         f"run pai sim without --port to choose a free port, then copy its export ROBOT line", args.json)
         bridge = testing.lamp_bridge(port=0, record=False, fast=args.fast)
         taken = True
     if args.mirror and not (Path(args.mirror) / "index.html").is_file():
         raise _Usage(f"no Mirror build in {args.mirror}: it has no index.html")
-    if args.drop:  # as a hand holding the lamp: the body's why, and its reason (#9484)
+    if args.drop:  # as a hand holding the robot: the body's why, and its reason (#9484)
         testing.FakeBody(bridge, drop=True, why="dropped: held by a hand", reason="a hand holds it")
     else:
         testing.FakeBody(bridge)
     testing.FakeRing(bridge)
     testing.FakeAgent(bridge)
-    testing.SimApps(bridge)  # lm deploy runs a program here, as on a lamp
+    bridge.metadata["robot_kind"] = "lamp"
+    testing.SimApps(bridge)  # pai deploy runs a program here, as on a robot
     testing.seed_catalog(bridge)  # last: every other topic of the reference, with its example
     sim_services.SimServices(bridge)  # last: every other service in the reference
     if not args.fast:
-        testing.presence_said(bridge)  # fresh every second, as a lamp's is
+        testing.presence_said(bridge)  # fresh every second, as a robot's is
         sim_senses.camera(bridge)
         sim_senses.ears_and_light(bridge)
-    # A lamp's ears, there from the start: a program listening for claps hears the first one
-    # published (lm pub ears/sudden); on a topic the publish made, it was gone before the listener.
+    # A robot's ears, there from the start: a program listening for claps hears the first one
+    # published (pai pub ears/sudden); on a topic the publish made, it was gone before the listener.
     bridge.add_topic("ears/sudden", "lamp_msgs/SuddenSound", kind="event")
     bridge.add_topic("room/stood_up", "lamp_msgs/StoodUp", kind="event")  # See you's first leave, too
-    # What lm mirror opens: Mirror, the kit's own unless --mirror, so it shows the lamp in 3D (the
+    # What pai mirror opens: Mirror, the kit's own unless --mirror, so it shows the robot in 3D (the
     # product owner, 3 Dec: "how do i see the 3d sim lamp?"); else a page saying why not.
     bridge.pages, bridge.front_page = (Path(args.mirror) if args.mirror else testing.mirror_pages()), _SIM_PAGE
     at = f"127.0.0.1:{bridge.port}"
     with contextlib.suppress(ValueError):  # not the main thread: whoever runs it ends it
-        signal.signal(signal.SIGTERM, signal.default_int_handler)  # lm sim stop ends it as Ctrl-C does
+        signal.signal(signal.SIGTERM, signal.default_int_handler)  # pai sim stop ends it as Ctrl-C does
     try:
         if args.json:
-            _print_json({"lamp": at})
+            _print_json({"robot": at})
         else:
-            print(f"export LAMP={at}", flush=True)
-            print(f"{_name()}: the simulated lamp at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
-                  "body/limits), the ring's word on lights, think fast and slow, lm deploy's programs, "
-                  + ("at once" if args.fast else "in a lamp's time")
+            print(f"export ROBOT={at}", flush=True)
+            print(f"pai: the simulated robot at {at}: its topics, voice/say, a body (body/mood, body/gesture, "
+                  "body/limits), the ring's word on lights, think fast and slow, pai deploy's programs, "
+                  + ("at once" if args.fast else "in a robot's time")
                   + ("; its body drops every gesture and move" if args.drop else "")
-                  + "; nothing moves or speaks: what it would do is written here, and lm mirror shows it in 3D. "
+                  + "; nothing moves or speaks: what it would do is written here, and pai mirror shows it in 3D. "
                   "Ctrl-C ends it",
                   file=sys.stderr, flush=True)
             if taken:
                 print(_port_taken(bridge.port), file=sys.stderr, flush=True)
         sim_shows.show(bridge, sys.stderr)  # after the lines above: they stay first
-        # Noted for lm sim stop; the background one is held by its own lock, so not noted twice.
+        # Noted for pai sim stop; the background one is held by its own lock, so not noted twice.
         note = contextlib.nullcontext() if os.environ.get("LAMP_SIM_BACKGROUND") else sim_background.foreground(at)
         with note:
-            while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated lamp's threads (macOS),
+            while True:  # in slices: Ctrl-C's SIGINT may come to any of the simulated robot's threads (macOS),
                 time.sleep(0.25)  # and Python acts on it only when the main thread runs
     except KeyboardInterrupt:  # how it ends
         return OK
@@ -1049,16 +1103,16 @@ def _sim_background(args: argparse.Namespace) -> int:
             if args.json:
                 _print_json({"running": running})
             elif not running:
-                print("no lm sim is running")
+                print("no pai sim is running")
             for each in [] if args.json else running:
-                print(f"the simulated lamp at {each['lamp']}, in {'the background' if each['where'] == 'background' else 'a terminal'}")
+                print(f"the simulated robot at {each['robot']}, in {'the background' if each['where'] == 'background' else 'a terminal'}")
             return OK
         if args.what == "stop":
             ended = sim_background.stop(args.port)
             if args.json:
                 _print_json({"stopped": ended})
             else:
-                print(f"stopped the simulated lamp at {ended}" if ended else "no lm sim is running")
+                print(f"stopped the simulated robot at {ended}" if ended else "no pai sim is running")
             return OK
         options = [] if args.port is None else ["--port", str(args.port)]
         options += ["--fast"] * args.fast + ["--drop"] * args.drop
@@ -1066,24 +1120,24 @@ def _sim_background(args: argparse.Namespace) -> int:
             options += ["--mirror", str(Path(args.mirror).resolve())]
         said, started = sim_background.start(options)
     except sim_background.SimFailed as error:
-        said = "can't say what runs" if args.what == "status" else "no background simulated lamp"
+        said = "can't say what runs" if args.what == "status" else "no background simulated robot"
         return _fail(FAILED, f"{said}: {error}", args.json)
     if args.json:
         _print_json(said)
     else:
-        print(f"export LAMP={said['lamp']}", flush=True)
+        print(f"export ROBOT={said['robot']}", flush=True)
         how = "runs in the background" if started else "was running already (its options are as it was started)"
-        print(f"{_name()}: the simulated lamp {how}: lm sim stop ends it; its lines are in {said['log']}",
+        print(f"pai: the simulated robot {how}: pai sim stop ends it; its lines are in {said['log']}",
               file=sys.stderr)
-        now = int(said["lamp"].rsplit(":", 1)[1])
+        now = int(said["robot"].rsplit(":", 1)[1])
         if started and args.port is None and now != client.DEFAULT_PORT:
             print(_port_taken(now), file=sys.stderr)
     return OK
 
 
 def _port_taken(now: int) -> str:
-    return (f"{_name()}: port {client.DEFAULT_PORT} is in use (another {_name()} sim, or another program), so this "
-            f"simulated lamp is on port {now}: use the export LAMP line above")
+    return (f"pai: port {client.DEFAULT_PORT} is in use (another pai sim, or another program), so this "
+            f"simulated robot is on port {now}: use the export ROBOT line above")
 
 
 def _mcp(args: argparse.Namespace) -> int:
@@ -1101,7 +1155,7 @@ def _mcp(args: argparse.Namespace) -> int:
 def _mirror(args: argparse.Namespace) -> int:
     parts = urlsplit(client._url(_target(args), client.DEFAULT_PORT))
     host, port = parts.hostname or "", parts.port or client.DEFAULT_PORT
-    # Only a name that doesn't resolve fails it (exit 3): a lamp Python here can't reach, the
+    # Only a name that doesn't resolve fails it (exit 3): a robot Python here can't reach, the
     # browser may (the Mac 3 tester: macOS's Local Network allows each app on its own), so its page
     # is given by address all the same, with why Python couldn't, and the fix.
     note: tuple[str, str] | None = None
@@ -1114,9 +1168,9 @@ def _mirror(args: argparse.Namespace) -> int:
     except client._LookupTookAll as slow:
         address, note = slow.found[0], _looked_too_long(slow, port, _TRY_SECONDS)
     except OSError as error:
-        raise NotConnected(f"can't find the lamp {host}: it doesn't resolve ({error}); {_UNRESOLVED_FIX}") from None
+        raise NotConnected(f"can't find the robot {host}: it doesn't resolve ({error}); {_UNRESOLVED_FIX}") from None
     # By the address that took the connection: a browser may find no .local name (Chrome says
-    # NXDOMAIN) where lm does.
+    # NXDOMAIN) where pai does.
     page = _page(address, port) if host.lower().endswith(".local") else f"http://{parts.netloc}/"
     if not (args.no_open or args.json):  # a script, or a terminal with no browser (over SSH): the address
         webbrowser.open(page)
@@ -1128,7 +1182,7 @@ def _mirror(args: argparse.Namespace) -> int:
     else:
         print(page, flush=True)
     if note is not None:
-        print(f"{_name()}: {note[0]}\n      fix: {note[1]}", file=sys.stderr)
+        print(f"pai: {note[0]}\n      fix: {note[1]}", file=sys.stderr)
     return OK
 
 
@@ -1148,7 +1202,7 @@ def _tunnel(host: str, port: int) -> str | None:
     except ValueError:
         to = "<this-host>"
     named = "" if to == came[2] else " (<this-host>: the name you ssh to)"
-    return (f"{_name()}: over SSH, run this on your own computer, then open http://127.0.0.1:{port}/ there:\n"
+    return (f"pai: over SSH, run this on your own computer, then open http://127.0.0.1:{port}/ there:\n"
             f"      ssh -L {port}:127.0.0.1:{port} {getpass.getuser()}@{to}{named}")
 
 
@@ -1216,7 +1270,7 @@ def _hz(args: argparse.Namespace) -> int:
     started = time.monotonic()
 
     def hz(lamp: client.Lamp) -> int:
-        # The topic may come later (lm hz first, then the program that says it): --timeout, never
+        # The topic may come later (pai hz first, then the program that says it): --timeout, never
         # past --seconds.
         left = None if args.seconds is None else max(0.01, started + args.seconds - time.monotonic())
         within = min((each for each in (args.timeout, left) if each is not None), default=None)
@@ -1280,7 +1334,7 @@ def _pub(args: argparse.Namespace) -> int:
 
 
 def _call(args: argparse.Namespace) -> int:
-    fields = f"; its fields: {_name()} info {args.service}"
+    fields = f"; its fields: pai info {args.service}"
     try:
         request = _json_arg(args.request, "the request")
     except _Usage as error:
@@ -1295,13 +1349,13 @@ def _call(args: argparse.Namespace) -> int:
                 _print_json({"namespace": args.service.strip("/"), "services": inside})
             else:
                 print("\n".join(inside))
-                print(f"{args.service.strip('/')} is a group of services, not one: call one by its whole name, as lm call {inside[0]}")
+                print(f"{args.service.strip('/')} is a group of services, not one: call one by its whole name, as pai call {inside[0]}")
             return OK
         if name is None:
             answer = lamp.call(args.service, request, timeout=_call_timeout(args))
             _print_answer(answer, args)
             unsaid = _unsaid(answer) if args.service == "voice/say" else None
-            if unsaid is not None:  # the lamp answered, and didn't say it: not done (the RC2 auditor)
+            if unsaid is not None:  # the robot answered, and didn't say it: not done (the RC2 auditor)
                 return _fail(FAILED, unsaid, args.json)
             return OK
         # A gesture or a move: the answer says only that the body has it, which is printed at
@@ -1336,7 +1390,7 @@ def _unsaid(answer: Any) -> str | None:
     if outcome == "spoken":
         return None
     why = answer.get("why") if isinstance(answer, dict) else None
-    return f"the lamp didn't say it: {outcome or 'no outcome'}" + (f" ({why})" if why else "")
+    return f"the robot didn't say it: {outcome or 'no outcome'}" + (f" ({why})" if why else "")
 
 
 def _call_timeout(args: argparse.Namespace) -> float:
@@ -1365,8 +1419,8 @@ def _await_body(
     lamp: client.Lamp, request: dict[str, Any], name: str, args: argparse.Namespace, on_sent: Callable[[Any], Any] | None = None
 ) -> dict[str, Any]:
     """Ask the body for a gesture or a move, and wait for its word: the over event, or ServiceError
-    for a drop, saying why. A lamp asleep drops what it's asked: said first, as it may take a while."""
-    if args.timeout is None:  # lm call's default, for a gesture or a move
+    for a drop, saying why. A robot asleep drops what it's asked: said first, as it may take a while."""
+    if args.timeout is None:  # pai call's default, for a gesture or a move
         args.timeout = 30.0
     asleep = lamp._asleep()
     if asleep:
@@ -1382,7 +1436,7 @@ def _fast(args: argparse.Namespace) -> int:
             _print_json({"text": text}) if args.json else print(text)
             return OK
         if not args.json:
-            print(text, flush=True)  # first, then the lamp says it
+            print(text, flush=True)  # first, then the robot says it
         said = lamp.say(text) if text.strip() else {"outcome": "not said", "why": "the answer is empty"}
     if args.json:
         _print_json({"text": text, "said": said})
@@ -1414,8 +1468,8 @@ def _slow(args: argparse.Namespace) -> int:
     shown = warnings.showwarning
 
     def note(message: Any, category: type[Warning], *rest: Any, **more: Any) -> None:
-        # The library's word before the task starts (a lamp that will say an answer it wasn't asked
-        # to say: Tests' HOLD on #9566), said first, here as lm says things.
+        # The library's word before the task starts (a robot that will say an answer it wasn't asked
+        # to say: Tests' HOLD on #9566), said first, here as pai says things.
         if not issubclass(category, LampWarning):
             shown(message, category, *rest, **more)
         elif args.json:
@@ -1442,7 +1496,10 @@ def _move(args: argparse.Namespace) -> int:
     except (TypeError, ValueError) as error:
         raise _Usage(f"{error}") from None
     with _connect(args) as lamp:
-        # A frame past what a move may take a joint, where the lamp says, is refused (ValueError:
+        profile = robots.kind(lamp.server_info)
+        if profile not in ("lamp", "unknown") or "body/mood" not in lamp.services():
+            raise _Usage("this robot does not offer the robot five-joint move; check pai ls --services")
+        # A frame past what a move may take a joint, where the robot says, is refused (ValueError:
         # exit 2) and nothing sent; one past a joint's least or most goes only as far as it reaches.
         notes = lamp._reach_notes(request["move"]["frames"])
         for note in notes:
@@ -1474,9 +1531,9 @@ def _deploy(args: argparse.Namespace) -> int:
         print(f"deployed {name}: {len(files)} file{'s' if len(files) != 1 else ''}, {_size(size)}, runs {entry}", flush=True)
         library = done.get("library") or {}
         if library.get("shipped"):
-            print(f"shipped {DISTRIBUTION} {library['shipped']} with the program; the lamp has {library['lamp']}", flush=True)
+            print(f"shipped {DISTRIBUTION} {library['shipped']} with the program; the robot has {library['lamp']}", flush=True)
         elif library.get("why"):
-            print(f"runs with the lamp's {DISTRIBUTION} {library['lamp']}, older than this {__version__}: {library['why']}", flush=True)
+            print(f"runs with the robot's {DISTRIBUTION} {library['lamp']}, older than this {__version__}: {library['why']}", flush=True)
     # Its files are there; whether it runs is the bridge's answer to start it, said as it is.
     trouble = _not_running(done.get("started"), name)
     if trouble is not None:
@@ -1484,9 +1541,9 @@ def _deploy(args: argparse.Namespace) -> int:
     if args.json:
         return OK
     if _finished(done.get("started")):
-        print(f"started {name}, and it has finished already (exit 0); lm logs {name} shows what it said")
+        print(f"started {name}, and it has finished already (exit 0); pai logs {name} shows what it said")
     else:
-        print(f"started {name}; lm logs {name} -f shows what it says")
+        print(f"started {name}; pai logs {name} -f shows what it says")
     return OK
 
 
@@ -1505,10 +1562,10 @@ def _not_running(status: Any, name: str) -> str | None:
     state, pid, last = status.get("state"), status.get("pid"), status.get("last_exit")
     if (state == "running" and pid is not None) or _finished(status):
         return None
-    see = f"see lm logs {name}; lm stop {name} stops it while you fix and redeploy"
+    see = f"see pai logs {name}; pai stop {name} stops it while you fix and redeploy"
     then = {"restarting": "the bridge will start it again", "stopped": "it is stopped"}.get(_cell(state), f"it is {_cell(state)}")
     if isinstance(last, dict) and last.get("error"):
-        return f"the lamp couldn't start {name}: {last['error']}; {then}; {see}"
+        return f"the robot couldn't start {name}: {last['error']}; {then}; {see}"
     if isinstance(last, dict):
         return f"{name} exited as it started ({_last_exit(last, _now())}); {then}; {see}"
     return f"{name} isn't running: it is {_cell(state) or 'in no state said'}, with no process yet; {see}"
@@ -1521,9 +1578,9 @@ def _apps(args: argparse.Namespace) -> int:
         _print_json(found) if args.json else print(_readable(found))
         return OK
     if not found:
-        print("no programs on this lamp: lm deploy puts one there")
+        print("no programs on this robot: pai deploy puts one there")
         return OK
-    now = _now()  # the lamp's times are seconds since 1970 by its clock: close to this one
+    now = _now()  # the robot's times are seconds since 1970 by its clock: close to this one
     columns = ("name", "state", "pid", "restarts", "last exit")
     rows = [
         [
@@ -1542,12 +1599,12 @@ def _apps(args: argparse.Namespace) -> int:
     for each in found:
         if isinstance(each, dict) and each.get("state") == "restarting":
             name = _printable(each.get("name", "NAME"))
-            _note(f"{name} is restarting: run lm logs {name} to see why; "
-                  f"lm stop {name} stops restarts while you fix and redeploy")
+            _note(f"{name} is restarting: run pai logs {name} to see why; "
+                  f"pai stop {name} stops restarts while you fix and redeploy")
     return OK
 
 
-# Linux's signals (the lamp's), by number: a laptop's own may number them otherwise.
+# Linux's signals (the robot's), by number: a laptop's own may number them otherwise.
 _SIGNALS = {1: "SIGHUP", 2: "SIGINT", 3: "SIGQUIT", 4: "SIGILL", 6: "SIGABRT", 7: "SIGBUS", 8: "SIGFPE",
             9: "SIGKILL", 11: "SIGSEGV", 13: "SIGPIPE", 14: "SIGALRM", 15: "SIGTERM"}
 
@@ -1580,7 +1637,7 @@ def _now() -> float:
 
 def _ago(seconds: float) -> str:
     """A span as a person says it: 14 s, 3 min, 2 h, 3 days."""
-    whole = max(0, int(seconds))  # a lamp's clock a little ahead of this one's is no time at all
+    whole = max(0, int(seconds))  # a robot's clock a little ahead of this one's is no time at all
     if whole < 90:
         return f"{whole} s"
     if whole < 90 * 60:
@@ -1633,7 +1690,7 @@ def _line_identity(line: Any) -> tuple[Any, ...]:
 
 
 def _log_line(line: Any) -> str:
-    """A program's line as lm prints it: its own stdout plain; the rest marked, [stderr] and the
+    """A program's line as pai prints it: its own stdout plain; the rest marked, [stderr] and the
     bridge's own lines (started, exited, restarting) as [bridge]."""
     if isinstance(line, dict) and "line" in line:
         stream = line.get("stream")
@@ -1661,7 +1718,7 @@ def _app_verb(args: argparse.Namespace, method: str, done: str) -> int:
     trouble = _not_running(answer, args.name) if method == "start_app" else None
     if method == "stop_app" and isinstance(answer, dict) and answer.get("state") not in (None, "stopped", "finished"):
         trouble = (f"{args.name} isn't stopped yet: it is {_cell(answer['state'])}; "
-                   f"run {_name()} apps to check again, and {_name()} logs {args.name} to see why")
+                   f"run pai apps to check again, and pai logs {args.name} to see why")
     if trouble is not None:  # asked to run it is not running: said as the bridge answered
         return _fail(FAILED, trouble, args.json)
     if not args.json:
@@ -1704,12 +1761,12 @@ def _printable(value: Any) -> str:
 
 
 def _in_lm_words(text: str) -> str:
-    """The library's hints, as lm's commands give them."""
-    text = text.replace("lamp.topics() lists them", f"{_name()} ls --topics lists them").replace(
-        "lamp.services() lists them", f"{_name()} ls --services lists them"
+    """The library's hints, as pai's commands give them."""
+    text = text.replace("pai.topics() lists them", f"pai ls --topics lists them").replace(
+        "pai.services() lists them", f"pai ls --services lists them"
     )
     if text.startswith("apps/") and "no app " in text and " is deployed" in text:
-        text += f"; run {_name()} apps for deployed names, or {_name()} deploy PATH to install it"
+        text += f"; run pai apps for deployed names, or pai deploy PATH to install it"
     return text
 
 
@@ -1721,7 +1778,7 @@ def _cell(value: Any) -> str:
     return "" if value is None else value if isinstance(value, str) else json.dumps(value)
 
 
-# Waits between tries to reach the lamp again once a stream's connection was lost, the last
+# Waits between tries to reach the robot again once a stream's connection was lost, the last
 # repeated: the bridge restarting takes a few seconds.
 _BACKOFF = (0.5, 1.0, 2.0, 4.0, 8.0, 10.0)
 
@@ -1729,8 +1786,8 @@ _BACKOFF = (0.5, 1.0, 2.0, 4.0, 8.0, 10.0)
 def _streaming(
     args: argparse.Namespace, run: Callable[[client.Lamp], int], *, until: float | None = None, idle: float | None = None
 ) -> int:
-    """``run`` a stream (echo, hz, logs -f) on a connection to the lamp, and on a new one each time
-    the last is lost, as when its bridge restarts: the lamp is tried again after 0.5 s, then
+    """``run`` a stream (echo, hz, logs -f) on a connection to the robot, and on a new one each time
+    the last is lost, as when its bridge restarts: the robot is tried again after 0.5 s, then
     longer, to 10 s, saying so, and "reconnected" once it answers. Never past the command's own
     bounds: ``until`` (time.monotonic(), its --seconds, or --once's one wait) and ``idle`` (its
     --timeout, from the loss); past them it fails as the loss did (exit 3). Ctrl-C ends it. The
@@ -1771,10 +1828,9 @@ def _once(args: argparse.Namespace, run: Callable[[client.Lamp], int]) -> int:
 
 
 def _target(args: argparse.Namespace) -> str:
-    target = (args.lamp or os.environ.get("LAMP", "")).strip()
+    target = _destination(args)
     if not target:
-        raise _Usage("which lamp? Give --lamp lamp-xxxx.local, or set LAMP; "
-                     f"without a lamp, run {_name()} sim and copy its export LAMP line")
+        raise _Usage("which robot? Use --robot NAME, set ROBOT or run pai use NAME")
     return target
 
 
@@ -1806,8 +1862,8 @@ def _print_json(value: Any) -> None:
 
 def _readable(value: Any, indent: str = "", *, whole: bool = False) -> str:
     """A message as plain lines: `key: value`, nested keys indented. Cut short, for a topic's
-    messages (lm echo: a camera frame is its length), unless ``whole``, for a service's answer
-    (lm call): then a list that won't fit a line is an item a line, and only a very long text
+    messages (pai echo: a camera frame is its length), unless ``whole``, for a service's answer
+    (pai call): then a list that won't fit a line is an item a line, and only a very long text
     (base64) is cut."""
     return "\n".join(_lines(value, indent, whole))
 
@@ -1850,14 +1906,9 @@ def _scalar(value: Any, whole: bool = False) -> str:
     return text
 
 
-def _name() -> str:
-    name = os.path.basename(sys.argv[0]) if sys.argv and sys.argv[0] else ""
-    return name if name in ("pai", "lm", "lampctl") else "lm"
-
-
 def _note(sentence: str) -> None:
     """A word on the side, on stderr: the command goes on."""
-    print(f"{_name()}: {sentence}", file=sys.stderr, flush=True)
+    print(f"pai: {sentence}", file=sys.stderr, flush=True)
 
 
 def _fail(code: int, sentence: str, as_json: bool = False) -> int:
@@ -1865,7 +1916,7 @@ def _fail(code: int, sentence: str, as_json: bool = False) -> int:
     so a script reads it as it reads the rest."""
     if as_json:
         _print_json({"error": sentence, "exit": code})
-    print(f"{_name()}: {sentence}", file=sys.stderr)
+    print(f"pai: {sentence}", file=sys.stderr)
     return code
 
 

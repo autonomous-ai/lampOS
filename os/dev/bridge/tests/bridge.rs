@@ -196,7 +196,7 @@ struct Client {
 
 impl Client {
     async fn connect(lamp: &Lamp) -> Self {
-        Self::connect_to(lamp.address).await
+        Self::connect_to(pai.address).await
     }
 
     /// A client of the bridge at `address`, once it listens.
@@ -711,7 +711,7 @@ async fn a_topic_on_the_bus_before_stays_when_its_client_goes() {
 }
 
 /// A topic a program made and declared `latest` is its state: its channel
-/// and kept value stay once its last publisher goes (a tester's `lm pub
+/// and kept value stay once its last publisher goes (a tester's `pai pub
 /// --latest` value was gone 12 s after). One declared `event` still goes,
 /// as an undeclared one does.
 #[tokio::test]
@@ -835,7 +835,7 @@ async fn a_programs_latest_topic_is_told_as_latest_and_every_listener_gets_its_v
 async fn only_a_topic_clients_made_is_declared_as_they_ask() {
     let lamp = Lamp::start(|_, _| {}).await;
     // A lamp program listens on a topic nobody has declared yet.
-    let _listening = lamp.bus.subscribe("test/cmd", "fixture").unwrap();
+    let _listening = pai.bus.subscribe("test/cmd", "fixture").unwrap();
     let mut client = Client::connect(&lamp).await;
     client.send(advertise(1, "test/cmd", Some("latest"))).await;
     client.publish(1, json!({"go": true})).await;
@@ -843,13 +843,13 @@ async fn only_a_topic_clients_made_is_declared_as_they_ask() {
     client.publish(2, json!({"n": 1})).await;
     client.channel_of_kind("test/cmd", "unknown").await;
     client.channel_of_kind("kit/again", "unknown").await;
-    assert_eq!(lamp.bus.declaration("test/cmd").unwrap(), None);
+    assert_eq!(pai.bus.declaration("test/cmd").unwrap(), None);
     // Asked for as `latest` later, by another program.
     let mut later = Client::connect(&lamp).await;
     later.send(advertise(1, "kit/again", Some("latest"))).await;
     later.publish(1, json!({"n": 2})).await;
     later.channel_of_kind("kit/again", "latest").await;
-    let declared = lamp.bus.declaration("kit/again").unwrap().unwrap();
+    let declared = pai.bus.declaration("kit/again").unwrap().unwrap();
     assert_eq!(
         (declared.type_name.as_str(), declared.kind),
         ("kit/Json", Kind::Latest)
@@ -896,7 +896,7 @@ async fn no_client_publishes_on_what_stays_on_the_lamp() {
             status(&mut client).await,
             format!("{topic} stays on the lamp: no client publishes on it")
         );
-        assert_eq!(lamp.bus.declaration(topic).unwrap(), None);
+        assert_eq!(pai.bus.declaration(topic).unwrap(), None);
     }
 }
 
@@ -910,7 +910,7 @@ async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
     assert!(lamp_msgs::declaration_of(topic).is_some());
     let lamp = Lamp::start(|_, _| {}).await;
     assert!(
-        lamp.bus
+        pai.bus
             .topics()
             .unwrap()
             .iter()
@@ -920,7 +920,7 @@ async fn a_lamp_topic_not_yet_on_the_bus_is_never_declared_for_a_client() {
     client.send(advertise(1, topic, Some("latest"))).await;
     client.publish(1, json!({"name": []})).await;
     client.channel_of_kind(topic, "unknown").await;
-    assert_eq!(lamp.bus.declaration(topic).unwrap(), None);
+    assert_eq!(pai.bus.declaration(topic).unwrap(), None);
 }
 
 #[tokio::test]
@@ -932,7 +932,7 @@ async fn body_targets_have_the_product_type_and_age_even_on_first_advertisement(
         (1, GAZE_TOPIC, json!({"face":null})),
         (2, MOOD_TOPIC, json!({"mood":"reading","level":0})),
     ] {
-        let mut heard = lamp.bus.subscribe(topic, "fixture").unwrap();
+        let mut heard = pai.bus.subscribe(topic, "fixture").unwrap();
         client.send(advertise(id, topic, None)).await;
         client.publish(id, payload.clone()).await;
         let msg = tokio::task::spawn_blocking(move || heard.recv(WAIT).unwrap().unwrap())
@@ -959,7 +959,7 @@ async fn a_client_publish_goes_on_the_bus_as_the_bridge() {
         );
     })
     .await;
-    let mut heard = lamp.bus.subscribe("test/cmd", "fixture").unwrap();
+    let mut heard = pai.bus.subscribe("test/cmd", "fixture").unwrap();
     let mut client = Client::connect(&lamp).await;
     client
         .send(json!({"op": "advertise", "channels": [
@@ -991,7 +991,7 @@ async fn a_client_publish_goes_on_the_bus_as_the_bridge() {
     assert_eq!(message.json().unwrap(), json!({"x": 1}));
     let until = Instant::now() + WAIT;
     let kept = loop {
-        if let Some(kept) = lamp.bus.latest("test/kept").unwrap() {
+        if let Some(kept) = pai.bus.latest("test/kept").unwrap() {
             break kept;
         }
         assert!(Instant::now() < until, "nothing kept");
@@ -1046,7 +1046,7 @@ fn fake_stream(
 #[tokio::test]
 async fn the_services_reach_the_lamps_sockets() {
     let lamp = Lamp::start(|_, _| {}).await;
-    let sockets = Sockets::under(&lamp.run);
+    let sockets = Sockets::under(&pai.run);
     let said = fake_stream(&sockets.say, |line| {
         if line.contains("refuse me") {
             "{\"outcome\":\"refused\",\"why\":\"priority is 0 to 9\"}\n".into()
@@ -1185,7 +1185,7 @@ async fn the_services_reach_the_lamps_sockets() {
 async fn the_bridge_fails_a_call_it_cannot_carry() {
     let lamp = Lamp::start(|_, _| {}).await;
     // A socket that takes the line and never answers.
-    let silent = lamp.run.join("lampos-schedule/call.sock");
+    let silent = pai.run.join("lampos-schedule/call.sock");
     std::fs::create_dir_all(silent.parent().unwrap()).unwrap();
     let listener = UnixListener::bind(&silent).unwrap();
     thread::spawn(move || {
@@ -1281,13 +1281,13 @@ fn jpeg_of(image: &Value) -> Vec<u8> {
 #[tokio::test]
 async fn the_camera_channel_carries_the_eyes_newest_frame_as_the_camera_made_it_as_base64_jpeg() {
     let lamp = Lamp::start(|_, _| {}).await;
-    let _ring = Ring::start(&lamp.bus);
-    let folder = Sockets::under(&lamp.run).camera_image;
+    let _ring = Ring::start(&pai.bus);
+    let folder = Sockets::under(&pai.run).camera_image;
     std::fs::create_dir_all(&folder).unwrap();
     let file = folder.join(lamp_bridge::camera_topic::FILE);
     let frame = camera_frame(1_280, 960);
     std::fs::write(&file, &frame).unwrap();
-    let mut eyes = image_publisher(&lamp.bus, "eyes");
+    let mut eyes = image_publisher(&pai.bus, "eyes");
     let stamp = say_image(&mut eyes, &file, (1_280, 960));
     let mut client = Client::connect(&lamp).await;
     client.subscribe(7, "camera/jpeg").await;
@@ -1397,19 +1397,19 @@ async fn lamp_socket_reaches_only_the_kits_sockets() {
     ];
     let told: Vec<_> = helpers
         .iter()
-        .map(|helper| fake_stream(&lamp.run.join(helper), |_| "{\"ok\":true}\n".into()))
+        .map(|helper| fake_stream(&pai.run.join(helper), |_| "{\"ok\":true}\n".into()))
         .collect();
-    let schedule = fake_stream(&lamp.run.join("lampos-schedule/call.sock"), |_| {
+    let schedule = fake_stream(&pai.run.join("lampos-schedule/call.sock"), |_| {
         "{\"ok\":true}\n".into()
     });
     let mut client = Client::connect(&lamp).await;
     let climbing = format!(
         "{}/lampos-schedule/../lampos-setup-keys/keys.sock",
-        lamp.run.display()
+        pai.run.display()
     );
     for path in helpers
         .iter()
-        .map(|helper| lamp.run.join(helper).display().to_string())
+        .map(|helper| pai.run.join(helper).display().to_string())
         .chain([climbing])
     {
         let refused = client
@@ -1434,7 +1434,7 @@ async fn lamp_socket_reaches_only_the_kits_sockets() {
         client
             .call(
                 "lamp/socket",
-                json!({"path": lamp.run.join("lampos-schedule/call.sock"), "line": {"op": "status"}})
+                json!({"path": pai.run.join("lampos-schedule/call.sock"), "line": {"op": "status"}})
             )
             .await,
         Ok(json!({"lines": [{"ok": true}]}))
@@ -1451,7 +1451,7 @@ async fn lamp_socket_reaches_only_the_kits_sockets() {
 async fn a_client_that_never_reads_has_its_replies_held_to_its_budget() {
     const CALLS: usize = 40;
     let lamp = Lamp::start(|_, _| {}).await;
-    let big = lamp.run.join("lampos-schedule/call.sock");
+    let big = pai.run.join("lampos-schedule/call.sock");
     let _asked = fake_stream(&big, |_| format!("{}\n", "a".repeat(1024 * 1024 - 1)));
     let mut client = Client::connect(&lamp).await;
     for _ in 0..CALLS {
@@ -1503,14 +1503,14 @@ async fn the_camera_sends_only_the_eyes_own_frame_and_no_client_names_one() {
         std::os::unix::fs::symlink(&real, run.join("lampos-eyes-image")).unwrap();
     })
     .await;
-    let _ring = Ring::start(&lamp.bus);
-    let folder = lamp.root.join("eyes-image");
+    let _ring = Ring::start(&pai.bus);
+    let folder = pai.root.join("eyes-image");
     let file = folder.join("camera.jpg");
     let frame = camera_frame(640, 480);
-    let outside = lamp.root.join("camera.jpg");
+    let outside = pai.root.join("camera.jpg");
     std::fs::write(&outside, &frame).unwrap();
-    let mut eyes = image_publisher(&lamp.bus, "eyes");
-    let mut fixture = image_publisher(&lamp.bus, "fixture");
+    let mut eyes = image_publisher(&pai.bus, "eyes");
+    let mut fixture = image_publisher(&pai.bus, "fixture");
     let mut client = Client::connect(&lamp).await;
     client.subscribe(7, "camera/jpeg").await;
     // No message: nothing, though the file is there.
@@ -1583,7 +1583,7 @@ async fn a_client_publishes_on_at_most_128_channels() {
 /// A WebSocket handshake from a page of `origin` (none: a native client):
 /// the status the bridge answers it with, 101 when it upgrades.
 async fn handshake(lamp: &Lamp, origin: Option<&str>) -> u16 {
-    let mut request = format!("ws://{}/", lamp.address)
+    let mut request = format!("ws://{}/", pai.address)
         .into_client_request()
         .unwrap();
     request.headers_mut().insert(
@@ -1595,7 +1595,7 @@ async fn handshake(lamp: &Lamp, origin: Option<&str>) -> u16 {
             .headers_mut()
             .insert("Origin", origin.parse().unwrap());
     }
-    let stream = TcpStream::connect(lamp.address).await.unwrap();
+    let stream = TcpStream::connect(pai.address).await.unwrap();
     match tokio_tungstenite::client_async(request, stream).await {
         Ok((_, response)) => response.status().as_u16(),
         Err(tokio_tungstenite::tungstenite::Error::Http(response)) => response.status().as_u16(),
@@ -1606,7 +1606,7 @@ async fn handshake(lamp: &Lamp, origin: Option<&str>) -> u16 {
 #[tokio::test]
 async fn browser_connections_come_only_from_the_bridges_own_pages_and_local_tools() {
     let lamp = Lamp::start(|_, _| {}).await;
-    let port = lamp.address.port();
+    let port = pai.address.port();
     assert_eq!(handshake(&lamp, None).await, 101, "a native client");
     let mut own = vec![
         format!("http://127.0.0.1:{port}"),
@@ -1632,7 +1632,7 @@ async fn browser_connections_come_only_from_the_bridges_own_pages_and_local_tool
         assert_eq!(handshake(&lamp, Some(&origin)).await, 403, "{origin}");
     }
     // Refused before the upgrade, saying why; and no CORS header on a page.
-    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    let mut stream = TcpStream::connect(pai.address).await.unwrap();
     stream
         .write_all(
             b"GET / HTTP/1.1\r\nHost: lamp\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
@@ -1652,7 +1652,7 @@ async fn browser_connections_come_only_from_the_bridges_own_pages_and_local_tool
         answer.contains("only from its own pages and local tools"),
         "{answer}"
     );
-    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    let mut stream = TcpStream::connect(pai.address).await.unwrap();
     stream
         .write_all(b"GET / HTTP/1.1\r\nHost: lamp\r\nOrigin: https://evil.example\r\n\r\n")
         .await
@@ -1675,7 +1675,7 @@ async fn browser_connections_come_only_from_the_bridges_own_pages_and_local_tool
 #[tokio::test]
 async fn a_plain_get_on_the_same_port_is_mirrors_page() {
     let lamp = Lamp::start(|_, _| {}).await;
-    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    let mut stream = TcpStream::connect(pai.address).await.unwrap();
     stream
         .write_all(b"GET / HTTP/1.1\r\nHost: lamp\r\n\r\n")
         .await
@@ -1691,7 +1691,7 @@ async fn a_plain_get_on_the_same_port_is_mirrors_page() {
         answer.contains("Content-Type: text/html; charset=utf-8\r\n"),
         "{answer}"
     );
-    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    let mut stream = TcpStream::connect(pai.address).await.unwrap();
     stream
         .write_all(b"GET /no-such-file.js HTTP/1.1\r\n\r\n")
         .await
@@ -1707,7 +1707,7 @@ async fn a_plain_get_on_the_same_port_is_mirrors_page() {
 
 /// The whole answer to a request of `head` on the port, read to its close.
 async fn http(lamp: &Lamp, head: &str) -> (String, Vec<u8>) {
-    let mut stream = TcpStream::connect(lamp.address).await.unwrap();
+    let mut stream = TcpStream::connect(pai.address).await.unwrap();
     stream.write_all(head.as_bytes()).await.unwrap();
     let mut answer = Vec::new();
     tokio::time::timeout(WAIT, stream.read_to_end(&mut answer))
@@ -1727,9 +1727,9 @@ async fn the_bridge_says_what_it_is_in_server_info_and_on_get_version() {
     let lamp = Lamp::start_configured(
         |_, _| {},
         |config| {
-            config.apps.library = vec![("lamp/__init__.py".into(), Vec::new())];
+            config.apps.library = vec![("pai/__init__.py".into(), Vec::new())];
             config.apps.pyproject =
-                Some(b"[project]\nname = \"lampos-kit\"\nversion = \"0.1.0\"\n".to_vec());
+                Some(b"[project]\nname = \"physical-ai\"\nversion = \"0.1.0\"\n".to_vec());
         },
     )
     .await;
@@ -1737,7 +1737,7 @@ async fn the_bridge_says_what_it_is_in_server_info_and_on_get_version() {
     let fields = json!({
         "bridge_version": version,
         "bridge_commit": commit,
-        "library": "lampos-kit",
+        "library": "physical-ai",
         "library_version": "0.1.0",
     });
     // In serverInfo's metadata, beside the bus's root, every value a string.
@@ -1791,7 +1791,7 @@ async fn think_slows_events_reach_a_client_on_the_bridges_own_channel() {
 async fn a_reply_over_a_mebibyte_fails_and_one_of_exactly_that_comes_whole() {
     const MOST: usize = 1024 * 1024;
     let lamp = Lamp::start(|_, _| {}).await;
-    let big = lamp.run.join("lampos-schedule/call.sock");
+    let big = pai.run.join("lampos-schedule/call.sock");
     let _asked = fake_stream(&big, |line| {
         if line.contains("exactly") {
             // One line, its line end the last of the 1,048,576 bytes.
@@ -1823,12 +1823,12 @@ async fn a_reply_over_a_mebibyte_fails_and_one_of_exactly_that_comes_whole() {
 #[tokio::test]
 async fn a_body_that_stopped_reading_fails_the_call_in_time_and_others_still_answer() {
     let lamp = Lamp::start(|_, _| {}).await;
-    let sockets = Sockets::under(&lamp.run);
+    let sockets = Sockets::under(&pai.run);
     std::fs::create_dir_all(sockets.mood.parent().unwrap()).unwrap();
     // Bound and never read, its queue full even to a fresh sender.
     let _mood = UnixDatagram::bind(&sockets.mood).unwrap();
     let _senders = fill_queue(&sockets.mood);
-    let echo = lamp.run.join("lampos-eyes/who.sock");
+    let echo = pai.run.join("lampos-eyes/who.sock");
     let _echoed = fake_stream(&echo, |line| format!("{line}\n"));
     let mut client = Client::connect(&lamp).await;
     let asked = Instant::now();
@@ -1951,7 +1951,7 @@ async fn only_a_topic_that_keeps_its_value_gives_one_on_subscribe() {
 }
 
 /// A lamp library of the standard library alone, for the tests: `connect()`
-/// reads `LAMP`, `publish()` advertises a channel and sends on it, as the
+/// reads `ROBOT`, `publish()` advertises a channel and sends on it, as the
 /// real library does (`dev/python`).
 const FAKE_LAMP: &str = r#"
 import base64, json, os, socket, struct
@@ -1987,11 +1987,11 @@ class Lamp:
         self._send(2, struct.pack("<BI", 1, self.channels[topic]) + json.dumps(value).encode())
 
 def connect(address=None):
-    return Lamp(address or os.environ["LAMP"])
+    return Lamp(address or os.environ["ROBOT"])
 "#;
 
 fn fake_library() -> Vec<(String, Vec<u8>)> {
-    vec![("lamp/__init__.py".into(), FAKE_LAMP.as_bytes().to_vec())]
+    vec![("pai/__init__.py".into(), FAKE_LAMP.as_bytes().to_vec())]
 }
 
 /// `apps/deploy`'s request for `files`, each as base64.
@@ -2088,13 +2088,13 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
 #[tokio::test]
 async fn a_deployed_program_runs_publishes_and_logs() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
-    let mut heard = lamp.bus.subscribe("kit/hello", "fixture").unwrap();
+    let mut heard = pai.bus.subscribe("kit/hello", "fixture").unwrap();
     let mut client = Client::connect(&lamp).await;
     let main = r#"
 import time
-import lamp
+import pai
 from helper import greeting
-me = lamp.connect()
+me = pai.connect()
 n = 0
 while True:
     me.publish("kit/hello", {"n": n})
@@ -2134,10 +2134,10 @@ while True:
     );
     assert!(line["ts"].as_f64().unwrap() > 1.7e9);
     // Its files where they go, in a folder of its own.
-    let folder = lamp.root.join("apps/hello");
+    let folder = pai.root.join("apps/hello");
     assert!(folder.join("main.py").is_file() && folder.join("helper.py").is_file());
     use std::os::unix::fs::PermissionsExt;
-    let mode = std::fs::metadata(lamp.root.join("apps"))
+    let mode = std::fs::metadata(pai.root.join("apps"))
         .unwrap()
         .permissions()
         .mode();
@@ -2203,14 +2203,14 @@ async fn a_program_in_namespaces_of_its_own_sees_only_its_own_processes() {
         },
     )
     .await;
-    let mut heard = lamp.bus.subscribe("kit/seen", "fixture").unwrap();
+    let mut heard = pai.bus.subscribe("kit/seen", "fixture").unwrap();
     let mut client = Client::connect(&lamp).await;
     // The test's own process, which a plain app could read through /proc.
     let outside = std::process::id();
     let main = format!(
         r#"
 import os, signal, time
-import lamp
+import pai
 # This fixture accepts TERM even when util-linux 2.37's unshare passes on
 # SIG_IGN. Keep the stop deadline and namespace assertions exercised there.
 signal.signal(signal.SIGTERM, signal.SIG_DFL)
@@ -2221,7 +2221,7 @@ try:
 except OSError:
     reached = False
 print("pids", pids, "reached", reached, flush=True)
-me = lamp.connect()
+me = pai.connect()
 while True:
     me.publish("kit/seen", {{"pids": pids, "me": os.getpid(), "reached": reached}})
     time.sleep(0.1)
@@ -2324,7 +2324,7 @@ fn runs(folder: &Path) -> usize {
 async fn a_program_that_ends_well_is_finished_and_runs_again_only_when_asked() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
     let mut client = Client::connect(&lamp).await;
-    let folder = lamp.root.join("apps/once");
+    let folder = pai.root.join("apps/once");
     client
         .call(
             "apps/deploy",
@@ -2501,7 +2501,7 @@ async fn a_removed_program_is_stopped_and_gone() {
         .unwrap();
     assert_eq!(removed, json!({"name": "forever", "removed": true}));
     assert!(
-        !lamp.root.join("apps/forever").exists(),
+        !pai.root.join("apps/forever").exists(),
         "its folder is gone"
     );
     assert_eq!(app_state(&mut client, "forever").await, None);
@@ -2608,7 +2608,7 @@ async fn a_deploy_of_5_mib_the_most_goes_in_one_message() {
         .await
         .unwrap();
     assert_eq!(deployed["name"], "big", "{deployed}");
-    let folder = lamp.root.join("apps/big");
+    let folder = pai.root.join("apps/big");
     assert_eq!(
         std::fs::read_to_string(folder.join("main.py")).unwrap(),
         main
@@ -2644,9 +2644,9 @@ async fn a_deployed_program_with_the_real_lamp_library_publishes() {
         return;
     }
     let lamp = Lamp::start_with(|_, _| {}, None).await;
-    let mut heard = lamp.bus.subscribe("kit/real", "fixture").unwrap();
+    let mut heard = pai.bus.subscribe("kit/real", "fixture").unwrap();
     let mut client = Client::connect(&lamp).await;
-    let main = "import time\nimport lamp\nlamp.connect()\nn = 0\nwhile True:\n    lamp.publish('kit/real', {'n': n})\n    n += 1\n    time.sleep(0.1)\n";
+    let main = "import time\nimport pai\npai.connect()\nn = 0\nwhile True:\n    pai.publish('kit/real', {'n': n})\n    n += 1\n    time.sleep(0.1)\n";
     client
         .call(
             "apps/deploy",
@@ -2670,7 +2670,7 @@ async fn a_deployed_program_with_the_real_lamp_library_publishes() {
 async fn a_stop_or_removal_ends_the_programs_whole_process_group() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
     let mut client = Client::connect(&lamp).await;
-    let folder = lamp.root.join("apps/family");
+    let folder = pai.root.join("apps/family");
     let deployed = client
         .call(
             "apps/deploy",
@@ -2723,7 +2723,7 @@ async fn a_stop_or_removal_ends_the_programs_whole_process_group() {
 #[tokio::test]
 async fn a_redeploy_finishes_though_its_caller_leaves() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
-    let folder = lamp.root.join("apps/redo");
+    let folder = pai.root.join("apps/redo");
     let mut first = Client::connect(&lamp).await;
     first
         .call(
@@ -2769,7 +2769,7 @@ async fn a_redeploy_finishes_though_its_caller_leaves() {
 #[tokio::test]
 async fn apps_calls_are_bounded_across_clients_that_come_and_go() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
-    let folder = lamp.root.join("apps/slow");
+    let folder = pai.root.join("apps/slow");
     let mut first = Client::connect(&lamp).await;
     first
         .call(
@@ -2853,7 +2853,7 @@ async fn nothing_of_an_app_starts_after_the_bridge_has_stopped() {
         },
     )
     .await;
-    let folder = lamp.root.join("apps/late");
+    let folder = pai.root.join("apps/late");
     let mut client = Client::connect(&lamp).await;
     client
         .call(
@@ -2900,7 +2900,7 @@ async fn nothing_of_an_app_starts_after_the_bridge_has_stopped() {
 async fn a_program_that_exits_takes_what_it_started_with_it() {
     let lamp = Lamp::start_with(|_, _| {}, Some(fake_library())).await;
     let mut client = Client::connect(&lamp).await;
-    let folder = lamp.root.join("apps/leaver");
+    let folder = pai.root.join("apps/leaver");
     // Exit 0, deployed to be started again after any exit.
     let mut request = deploy_request("leaver", "main.py", &[("main.py", &family("exits"))]);
     request["restart"] = json!("always");
@@ -3022,13 +3022,13 @@ async fn a_deploy_cut_short_is_finished_when_the_bridge_starts() {
         app_state(&mut client, "cut").await.is_some(),
         "the app is deployed"
     );
-    let ran = lamp.root.join("apps/cut/ran");
+    let ran = pai.root.join("apps/cut/ran");
     until("the new version runs", || {
         std::fs::read_to_string(&ran).is_ok_and(|word| word == "new")
     })
     .await;
     for aside in [".replaced-cut", ".deploying-cut"] {
-        assert!(!lamp.root.join("apps").join(aside).exists(), "{aside}");
+        assert!(!pai.root.join("apps").join(aside).exists(), "{aside}");
     }
     client
         .call("apps/remove", json!({"name": "cut"}))
@@ -3079,13 +3079,13 @@ async fn a_group_that_outlives_sigkill_keeps_its_app_stopping_and_nothing_replac
             .is_err_and(|why| why.starts_with("nothing was replaced")),
         "{redeploy:?}"
     );
-    let main = lamp.root.join("apps/held/main.py");
+    let main = pai.root.join("apps/held/main.py");
     assert_eq!(
         std::fs::read_to_string(&main).unwrap(),
         forever,
         "the old version stays"
     );
-    assert!(!lamp.root.join("apps/.deploying-held").exists());
+    assert!(!pai.root.join("apps/.deploying-held").exists());
     let remove = client.call("apps/remove", json!({"name": "held"})).await;
     assert!(
         remove
@@ -3097,7 +3097,7 @@ async fn a_group_that_outlives_sigkill_keeps_its_app_stopping_and_nothing_replac
     let state = app_state(&mut client, "held").await.unwrap();
     assert!(stopping(&state), "{state}");
     assert!(
-        lamp.root.join("apps/.run/held.pid").is_file(),
+        pai.root.join("apps/.run/held.pid").is_file(),
         "its pidfile is kept"
     );
     // Once its group has ended, the app goes on: started, as the start asked.
@@ -3150,7 +3150,7 @@ async fn a_deploy_never_writes_over_a_version_kept_beside_the_app() {
         .await
         .unwrap();
     // A whole version a cut deploy left beside the app, its note unreadable.
-    let aside = lamp.root.join("apps/.deploying-kept");
+    let aside = pai.root.join("apps/.deploying-kept");
     std::fs::create_dir_all(&aside).unwrap();
     std::fs::write(aside.join("main.py"), "print('kept')\n").unwrap();
     let note = aside.join(".lamp-app.json");
@@ -3173,7 +3173,7 @@ async fn a_deploy_never_writes_over_a_version_kept_beside_the_app() {
         "never written over"
     );
     assert_eq!(
-        std::fs::read_to_string(lamp.root.join("apps/kept/main.py")).unwrap(),
+        std::fs::read_to_string(pai.root.join("apps/kept/main.py")).unwrap(),
         forever,
         "the app as it was"
     );
@@ -3254,7 +3254,7 @@ async fn a_leftover_that_outlives_sigkill_keeps_a_stopped_app_stopping() {
     );
     let remove = client.call("apps/remove", json!({"name": "quiet"})).await;
     assert!(remove.is_err(), "{remove:?}");
-    assert!(lamp.root.join("apps/quiet").is_dir());
+    assert!(pai.root.join("apps/quiet").is_dir());
     // The leftover itself died at SIGTERM: reaped here, and its group no
     // longer stuck, the app is stopped, and stays so.
     leftover.wait().unwrap();
@@ -3270,7 +3270,7 @@ async fn a_leftover_that_outlives_sigkill_keeps_a_stopped_app_stopping() {
         assert!(Instant::now() < until, "still {state}");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert!(!lamp.root.join("apps/.run/quiet.pid").exists());
+    assert!(!pai.root.join("apps/.run/quiet.pid").exists());
 }
 
 /// A port nobody listens on now.
@@ -3618,7 +3618,7 @@ async fn slow_admission_is_separate_from_final_words_and_survives_caller_disconn
     for say in [None, Some(false), Some(true)] {
         const STORE: &str = "55555555555555555555555555555555";
         let lamp = Lamp::start(|_, _| {}).await;
-        let sockets = Sockets::under(&lamp.run);
+        let sockets = Sockets::under(&pai.run);
         let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let seen = finished.clone();
         std::fs::create_dir_all(&sockets.tasks).unwrap();
@@ -3736,7 +3736,7 @@ async fn an_uncertain_confirm_is_sent_again_unchanged_and_its_job_followed() {
         ("99999999999999999999999999999999", u32::MAX),
     ] {
         let lamp = Lamp::start(|_, _| {}).await;
-        let sockets = Sockets::under(&lamp.run);
+        let sockets = Sockets::under(&pai.run);
         let _read = fake_stream(&sockets.tasks.join("request.sock"), move |line| {
             let request: Value = serde_json::from_str(line).unwrap();
             let mut answer = match request["op"].as_str().unwrap() {

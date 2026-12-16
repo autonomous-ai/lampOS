@@ -2,10 +2,10 @@
 
 ## Background
 
-A Proactive Skill: leave your desk late at night, and the lamp dims its light and lies down to rest.
+A Proactive Skill: leave your desk late at night, and the robot dims its light and lies down to rest.
 The trigger's `during` sets its hours: 22:30 to 03:00.
 
-**A real lamp:** leave at night. Simulated lamp: at night, press **They leave** on its page.
+**A real robot:** leave at night. Simulated lamp: at night, press **They leave** on its page.
 
 Make a folder named `goodnight` with these two files.
 
@@ -14,7 +14,7 @@ Make a folder named `goodnight` with these two files.
 ```markdown
 ---
 name: goodnight
-description: Late in the evening, when the person leaves the desk, the lamp dims its light and lies down to rest until morning. It starts itself; nobody calls it.
+description: Late in the evening, when the person leaves the desk, the robot dims its light and lies down to rest until morning. It starts itself; nobody calls it.
 ---
 
 # Goodnight
@@ -52,7 +52,7 @@ rest = { op = "rest", during = { from = "22:30", to = "06:30" } }
 Check and push it:
 
 ```sh
-lm skill check goodnight
+pai skill check goodnight
 ```
 
 It prints:
@@ -62,14 +62,14 @@ goodnight 1.0.0: ready to push. It may use: reads room/presence, voice/state; li
 ```
 
 ```sh
-lm skill push goodnight
+pai skill push goodnight
 ```
 
 It prints:
 
 ```text
 pushed goodnight 1.0.0 (on)
-  it moves the lamp's body; changes the light
+  it moves the robot's body; changes the light
 ```
 
 To try it, leave your desk after 22:30.

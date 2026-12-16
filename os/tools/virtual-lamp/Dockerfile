@@ -167,7 +167,7 @@ COPY os/deploy/product/settings/expression.json /etc/lampOS/expression/expressio
 RUN install -d -m 0755 /etc/systemd/system/lamp-control.service.d /run/lampos-tasks \
  && printf '[Service]\nEnvironment=LAMP_CONTROL=on\n' > /etc/systemd/system/lamp-control.service.d/developer.conf \
  && chmod 0644 /etc/systemd/system/lamp-control.service.d/developer.conf \
- && for part in say body actions skills schedule memory eyes eyes-image; do ln -s "/tmp/lampos-kit/lampos-$part" "/run/lampos-$part"; done
+ && for part in say body actions skills schedule memory eyes eyes-image; do ln -s "/tmp/physical-ai/lampos-$part" "/run/lampos-$part"; done
 RUN chmod 0755 /usr/local/bin/lamp-container
 USER lamp
 # HOME is the lamp's folder root and the keys store's (`lamp-sim keys set relay` writes ~/.config/lampos/voice-keys.toml: mount a folder of yours there).

@@ -1,4 +1,4 @@
-"""Fixtures: a fake bridge with some of a lamp's topics and services, and a connection to it."""
+"""Fixtures: a fake bridge with some of a robot's topics and services, and a connection to it."""
 
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-import lamp
+import pai
 
-# The fakes, from lamp.testing, where programs take them too; kept here by these names for what
+# The fakes, from pai.testing, where programs take them too; kept here by these names for what
 # loads this file by its path (os/dev/tutorials/tests: lamp_bridge, JOINTS, FakeBody, FakeAgent).
-from lamp.testing import (  # noqa: F401
+from pai.testing import (  # noqa: F401
     ANSWER,
     EVENTS,
     JOINTS,
@@ -31,7 +31,7 @@ from lamp.testing import (  # noqa: F401
     FakeRing,
     expression,
 )
-from lamp.testing import lamp_bridge as _lamp_bridge
+from pai.testing import lamp_bridge as _lamp_bridge
 
 
 # GitHub's hosted macOS runner holds a thread up for as long as 2 s (1.903 s seen, 7 Dec; four
@@ -41,7 +41,7 @@ STALL = 2.0 if sys.platform == "darwin" else 0.0
 
 
 def lamp_bridge(**options: Any) -> FakeBridge:
-    """lamp.testing's, quick (fast=True) unless asked otherwise: the tests' own, and the
+    """pai.testing's, quick (fast=True) unless asked otherwise: the tests' own, and the
     tutorials', which load this file by its path."""
     return _lamp_bridge(**{"fast": True, **options})
 
@@ -169,18 +169,18 @@ class FakeApps:
 def no_default_lamp(monkeypatch):
     """Each test begins as a fresh program does: no default connection, no moves sent, no light
     asked for, and no file of its own (whatever ran pytest), so its moves are named "move"."""
-    lamp._default = None
-    monkeypatch.setattr(lamp.client, "_move_names", set())
+    pai._default = None
+    monkeypatch.setattr(pai.client, "_move_names", set())
     # This process's run as a fresh program has it, its nonce known to the tests, its lights
-    # counted from 1 (lamp.client._Process: kept for each process, found by its pid).
-    monkeypatch.setitem(lamp.client._processes, os.getpid(), lamp.client._Process(os.getpid(), "a1b2c3"))
+    # counted from 1 (pai.client._Process: kept for each process, found by its pid).
+    monkeypatch.setitem(pai.client._processes, os.getpid(), pai.client._Process(os.getpid(), "a1b2c3"))
     monkeypatch.setattr(sys, "argv", ["", *sys.argv[1:]])
-    monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the lamp
+    monkeypatch.delenv("LAMP_APP", raising=False)  # not a program deployed on the robot
     for each in ("TMUX", "SSH_CONNECTION", "SSH_TTY"):  # a shell of its own, never under tmux or SSH
         monkeypatch.delenv(each, raising=False)
     yield
-    lamp.close()
-    lamp._default = None
+    pai.close()
+    pai._default = None
 
 
 @pytest.fixture
@@ -194,5 +194,5 @@ def bridge():
 @pytest.fixture
 def conn(bridge):
     """A connection to the fake bridge; the first one open, so the module's default too."""
-    with lamp.connect("127.0.0.1", bridge.port, timeout=3) as conn:
+    with pai.connect("127.0.0.1", bridge.port, timeout=3) as conn:
         yield conn

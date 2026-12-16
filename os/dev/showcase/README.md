@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 · Simple · a reflex | [Hello nod](hello-nod/README.md) | Back at your desk: nod, warm glow. |
 | 2 · Simple+ · sound and light | [Clap twice for light](clap-light/README.md) | Two claps switch the light. |
-| 3 · Intermediate · `lamp.move` | [A little dance](little-dance/README.md) | It sways to music. |
+| 3 · Intermediate · `pai.move` | [A little dance](little-dance/README.md) | It sways to music. |
 | 4 · Intermediate · think fast | [See you](see-you/README.md) | It says goodbye as you leave. |
 | 5 · Advanced · think slow | [Plan my evening](plan-evening/README.md) | Its agent plans your evening. |
 | 6 · Advanced · deploy | [Focus buddy](focus-buddy/README.md) | A quiet pomodoro on the lamp. |

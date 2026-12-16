@@ -1,12 +1,12 @@
 """Print where the lamp's five joints are, in radians, for ten seconds.
 
-    python joint_states.py lamp-xxxx.local      (or set LAMP=lamp-xxxx.local)
+    python joint_states.py lamp-xxxx.local      (or set ROBOT=lamp-xxxx.local)
 """
 
 import sys
 import time
 
-import lamp
+import pai
 
 
 def show(joints: dict) -> None:  # lamp_msgs/JointState: name, position, velocity, effort, commanded
@@ -14,10 +14,10 @@ def show(joints: dict) -> None:  # lamp_msgs/JointState: name, position, velocit
 
 
 def main(address: str | None = None, seconds: float = 10) -> None:
-    with lamp.connect(address):
-        lamp.subscribe("body/joint_states", show)
+    with pai.connect(address):
+        pai.subscribe("body/joint_states", show)
         time.sleep(seconds)
 
 
 if __name__ == "__main__":
-    lamp.run(lambda: main(sys.argv[1] if len(sys.argv) > 1 else None))  # Ctrl-C ends it quietly
+    pai.run(lambda: main(sys.argv[1] if len(sys.argv) > 1 else None))  # Ctrl-C ends it quietly

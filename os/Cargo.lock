@@ -2324,6 +2324,7 @@ dependencies = [
  "jpeg-encoder",
  "lamp-bus",
  "lamp-msgs",
+ "lamp-robot-file",
  "libc",
  "rustix",
  "serde",

@@ -8,7 +8,7 @@ An **event** topic keeps nothing: listen before it happens.
 Read one presence report:
 
 ```sh
-lm echo room/presence --once --timeout 2 --json
+pai echo room/presence --once --timeout 2 --json
 ```
 
 It prints:
@@ -17,14 +17,14 @@ It prints:
 {"someone": false, "nobody_s": 4410}
 ```
 
-A simulated lamp may print `"someone": true, "by": "face"`: it sees a face in its camera.
+A simulated robot may print `"someone": true, "by": "face"`: it sees a face in its camera.
 
-To watch every report, run `lm echo room/presence`. Ctrl-C stops it.
+To watch every report, run `pai echo room/presence`. Ctrl-C stops it.
 
 Measure how often the joints report, each second for 3 seconds:
 
 ```sh
-lm hz body/joint_states --seconds 3
+pai hz body/joint_states --seconds 3
 ```
 
 It prints:

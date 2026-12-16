@@ -8,7 +8,7 @@ Clap twice, quickly, within an arm's length: the light goes off. Clap twice agai
 
 ## Features it uses
 
-`lamp.subscribe` (`ears/level`, `ears/sudden`), `lamp.latest` (`light/state`), `lamp.publish` (`light/command`).
+`pai.subscribe` (`ears/level`, `ears/sudden`), `pai.latest` (`light/state`), `pai.publish` (`light/command`).
 
 ## Run it
 
@@ -31,7 +31,7 @@ import os
 import queue
 import time
 
-import lamp
+import pai
 
 RISE_DB = float(os.environ.get("CLAP_RISE_DB", 13))  # a clap's tenth: this many dB or more over the room's quiet
 QUIET_DB = 6                         # quiet: under 6 dB over it
@@ -57,11 +57,11 @@ def sudden(m):
 
 first = last = -9.0                  # when the first clap of a pair came; when the last clap came
 try:
-    lamp.connect()
-    lamp.subscribe("ears/sudden", sudden)
+    pai.connect()
+    pai.subscribe("ears/sudden", sudden)
     try:
-        lamp.subscribe("ears/level", level, timeout=3)
-    except lamp.UnknownTopic:        # a lamp, or lm sim, without the room's level: ears/sudden alone
+        pai.subscribe("ears/level", level, timeout=3)
+    except pai.UnknownTopic:        # a lamp, or pai sim, without the room's level: ears/sudden alone
         print("this lamp has no ears/level: it hears loud claps and knocks only")
     while True:
         at = claps.get()
@@ -69,8 +69,8 @@ try:
             continue
         last = at
         if 0.2 <= at - first <= 1.2:  # the second clap of a pair
-            light = lamp.latest("light/state")       # your light, as it is now
-            lamp.publish("light/command", {"on": not light["on"], "colour": light["colour"], "level": light["level"]})
+            light = pai.latest("light/state")       # your light, as it is now
+            pai.publish("light/command", {"on": not light["on"], "colour": light["colour"], "level": light["level"]})
             print("light", "off" if light["on"] else "on")
             first = -9.0
         else:

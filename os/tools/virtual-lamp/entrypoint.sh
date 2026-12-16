@@ -132,7 +132,7 @@ if [ "$phonon" = yes ]; then
     echo "lamp-container: this image has no lamp-phonon: the stand-in voice speaks as before" >&2
   fi
 fi
-node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/lamp.glb \
+node "$SIM/try.js" --lamp-sim /usr/local/bin/lamp-sim --bin-dir /usr/local/bin --glb /opt/lampos/robots/lamp/hardware/cad/glb/pai.glb \
   --no-open --port "$DOOR" --twin-port "$PAGE" --publish-on "$IP" "${voice[@]}" ${nice[@]+"${nice[@]}"} ${agent[@]+"${agent[@]}"} ${body[@]+"${body[@]}"} ${camera[@]+"${camera[@]}"} "$@" \
   > >(tee "$PRIV/try.log" | sed -u "s#http://$IP:#http://127.0.0.1:#g") 2>&1 &
 TRY=$!
@@ -167,7 +167,7 @@ if [ -x /usr/local/bin/lamp-schedule ]; then
   SCHEDPID=$!
 fi
 # Expression as lamp-expression.service runs it: it plans what the lamp shows while it listens, thinks and speaks, moves a little on its own while idle, sleeps by
-# the system zone's night (all of that only while the voice runs, which needs a relay key), and says expression/state (the clock `lamp.light()` asks by). Left out: the unit's LAMP_UNPLUG (set on four parts
+# the system zone's night (all of that only while the voice runs, which needs a relay key), and says expression/state (the clock `pai.light()` asks by). Left out: the unit's LAMP_UNPLUG (set on four parts
 # together). With no voice nothing draws its light cues (expression/light): the ring here takes light requests and the person's light only.
 EXPRPID=""
 if [ "${LAMP_EXPRESSION_BODY:-}" = on ]; then
@@ -338,7 +338,7 @@ if [ -n "${LAMP_SIM_MEMORY_SOCKET:-}" ]; then
   LAMP_MEMORY_TIERS=shadow LAMP_MEMORY_ABOUT_ME_MORE=on LAMP_MEMORY_ABOUT_ME_THREADS=on /usr/local/bin/lamp-memory --dir "$MEM" --socket "$LAMP_SIM_MEMORY_SOCKET" --keep-days 30 --zone system --memory-days --bus-root "$dir/bus" >> "$PRIV/memory.log" 2>&1 &
   MEMPID=$!
 fi
-# The developer kit's door (dev/bridge: `lm` and `import lamp`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer
+# The developer kit's door (dev/bridge: `pai` and `import pai`, port 8765), against this lamp's own bus and sockets. A real lamp has it behind the developer
 # switch; this one is your own computer's, so it is ON, and LAMP_KIT=off (the launcher's --no-kit) leaves it out. It asks no pairing, so it listens on this
 # container's loopback only, behind the same relay as the door (the host side of the published port, which the launcher puts on 127.0.0.1).
 if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
@@ -346,7 +346,7 @@ if [ "${LAMP_KIT:-on}" = on ] && [ -x /usr/local/bin/lamp-bridge ]; then
   # The bridge, and a program written for a lamp, look for each part's socket under /run: links to where this container's parts put theirs.
   KIT="$dir/kit-run"
   mkdir -p -m 700 "$KIT" "$KIT/lampos-say" "$KIT/lampos-body" "$KIT/lampos-schedule" "$KIT/lampos-memory" "$KIT/lampos-eyes"
-  ln -sfn "$KIT" /tmp/lampos-kit      # where the image's /run/lampos-* links lead
+  ln -sfn "$KIT" /tmp/physical-ai      # where the image's /run/lampos-* links lead
   ln -sfn "$dir/say.sock" "$KIT/lampos-say/say.sock"
   ln -sfn "$dir/mood.sock" "$KIT/lampos-body/mood.sock"
   ln -sfn "$dir/gaze.sock" "$KIT/lampos-body/gaze.sock"

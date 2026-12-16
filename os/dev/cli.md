@@ -1,32 +1,39 @@
-# The `lm` command
+# The `pai` command
 
-Every command, with what it prints. Install `lm` from the [start page](README.md#1-set-up) and
-set `LAMP`; `--lamp host[:port]` names another lamp for one command, and a command that takes
-nothing else (`find`, `forward`, `doctor`, `mirror`, `ls`, `apps`, `skill ls`, `mcp`) takes the lamp plainly too:
-`lm doctor lamp-1a2b`. The captures below are from
-`lm sim`: on your lamp, addresses, counts and wording differ.
+[Install physical-ai](README.md#1-set-up), then run `pai robots`. Each row gives the network
+name, robot kind and address. A bridge without profile metadata shows `unknown`.
+If discovery is unavailable, use the address directly.
 
 ```sh
-export LAMP=lamp-1a2b.local
-lm --help
+pai robots
+pai use lamp-1a2b
+pai find
+pai ls --services
 ```
 
-If a connection fails, check `LAMP` and run `lm doctor` with the same address. For `lm sim`,
-keep its terminal open and copy its current `export LAMP=…` line: restarting it can change the port.
+Replace the example name with your robot’s. `pai use` checks the bridge before saving a
+CLI default. It refuses ambiguous names. Use an IP address to disambiguate. Run
+`pai use --clear` to clear the default. One command can override the choice with
+`pai --robot NAME doctor`. A shell can override it with `export ROBOT=lamp-1a2b.local`.
+Python reads `ROBOT` when `pai.connect()` has no address. A CLI option takes precedence
+over the environment. The saved name is only used by the CLI.
+
+The remaining examples use the lamp profile in `pai sim`. Keep the simulator running
+and copy its `export ROBOT=…` line before following along.
 
 ## `--version` · Check your installed kit
 
-Prints the kit's version here, without a lamp. `lm doctor` compares it with the lamp's.
+Prints the kit's version here, without a lamp. `pai doctor` compares it with the robot's.
 [Versions](CHANGELOG.md): which version has what.
 
 ```sh
-lm --version
+pai --version
 ```
 
 It prints:
 
 ```text
-lm 0.1.43 (lampos-kit)
+pai 0.1.113rc1 (physical-ai)
 ```
 
 ## `hello` · The first thing to run (0.1.53)
@@ -34,21 +41,21 @@ lm 0.1.43 (lampos-kit)
 Your lamp, by the name on its label, nods once. It needs **Connect SDK** on in its app.
 
 ```sh
-lm hello lamp-1a2b
+pai hello lamp-1a2b
 ```
 
-With no name (and no `LAMP`), `lm hello` only looks along the network this computer is on (its own
+With no name (and no `ROBOT`), `pai hello` only looks along the network this computer is on (its own
 subnet, a /22 at most) for a lamp's bridge on port 8765, says what it finds, and moves nothing. (Kit
 0.1.89 and older nodded the one lamp they found.)
 `start.sh` beside this page installs the kit and runs it, one command from nothing.
 
-## `find` · Find your lamp
+## `find` · Find your robot
 
-Looks up the name on the lamp's label and checks that its bridge answers. With no name, it uses
-`LAMP`. `--seconds` is the time it gives each lamp (default 3). It doesn't scan the network.
+Looks up the name on the robot's label and checks that its bridge answers. With no name, it uses
+`ROBOT`. `--seconds` is the time it gives each lamp (default 3). It doesn't scan the network.
 
 ```sh
-lm find lamp-1a2b
+pai find lamp-1a2b
 ```
 
 It prints:
@@ -59,25 +66,25 @@ lamp-1a2b.local  192.168.1.42
 
 ## `doctor` · Check the connection path
 
-Checks Python, the lamp's address, its port and its bridge, and says how to fix what fails;
-`lm doctor lamp-1a2b` checks that lamp.
+Checks Python, the robot's address, its port and its bridge, and says how to fix what fails;
+`pai doctor lamp-1a2b` checks that lamp.
 All `ok` means the way to the lamp works, not that every sensor or motor does.
 `--features` also lists what the bridge can do.
 
 ```sh
-lm doctor
+pai doctor
 ```
 
 It prints:
 
 ```text
-ok    python 3.12.16, websockets 16.1.1, lampos-kit 0.1.43
+ok    python 3.12.16, websockets 16.1.1, physical-ai 0.1.43
 ok    the lamp: 127.0.0.1:64522
 ok    the address is 127.0.0.1
 ok    127.0.0.1:64522 takes connections
 ok    the bridge answers: simulated lamp-bridge, foxglove.websocket.v1, 15 topics, 12 services
-ok    think fast is on: lm fast, lamp.think_fast
-all good: lm ls lists what the lamp has
+ok    think fast is on: pai fast, pai.think_fast
+all good: pai ls lists what the robot has
 ```
 
 ## `ls` · See what is available
@@ -85,7 +92,7 @@ all good: lm ls lists what the lamp has
 Lists every topic with its type, then every service. `--topics` or `--services` shows one list.
 
 ```sh
-lm ls
+pai ls
 ```
 
 It prints:
@@ -102,7 +109,7 @@ Says its type, its fields and an example, from the reference that comes with the
 needed. `--json` prints the whole entry.
 
 ```sh
-lm info light/state
+pai info light/state
 ```
 
 An unknown name exits 1 and names the closest ones.
@@ -114,7 +121,7 @@ or `--timeout`. `--count N` ends after N messages. `--seconds` ends it after tha
 an event topic only what comes next.
 
 ```sh
-lm echo light/state --once
+pai echo light/state --once
 ```
 
 It prints:
@@ -132,7 +139,7 @@ Counts the messages that reach this computer, a line a second, until Ctrl-C or `
 `--window` sets how many messages the rate is taken over.
 
 ```sh
-lm hz body/joint_states --seconds 3
+pai hz body/joint_states --seconds 3
 ```
 
 It prints:
@@ -152,7 +159,7 @@ Both `pub` and `call` check JSON before connecting. Quote the whole value, use d
 quotes inside it, and use finite numbers or `null`; `NaN` and `Infinity` are not JSON.
 
 ```sh
-lm pub demo/hello '{"n":1}' --latest
+pai pub demo/hello '{"n":1}' --latest
 ```
 
 It prints:
@@ -168,7 +175,7 @@ Sends one JSON request and prints the answer. For a gesture or move on `body/moo
 wait. `--timeout` (default 30 s) ends your wait, not the request.
 
 ```sh
-lm call body/mood '{"gesture":"nod"}'
+pai call body/mood '{"gesture":"nod"}'
 ```
 
 It prints:
@@ -179,27 +186,27 @@ played nod
 ```
 
 Stand the lamp fully first: a folded lamp answers `sent: true` to `body/gaze` and doesn't move.
-A group's name, such as `lm call skills`, lists the services in it and how to call one.
+A group's name, such as `pai call skills`, lists the services in it and how to call one.
 
 ## `say` · Have the lamp say a sentence
 
-From a clone for now: the released kit has no `lm say` yet.
+From a clone for now: the released kit has no `pai say` yet.
 
 ```sh
-lm say 'Time for a short walk.'
+pai say 'Time for a short walk.'
 ```
 
-The words are said as written (`voice/say`). It prints the lamp's answer, and fails when the lamp
+The words are said as written (`voice/say`). It prints the robot's answer, and fails when the lamp
 didn't say them (muted, dropped or refused), saying why.
 
 ## `fast` · Ask the voice model
 
-Think fast: one line from the lamp's chat model, as the lamp, in about a second. `--system` adds
+Think fast: one line from the robot's chat model, as the lamp, in about a second. `--system` adds
 your own instructions; `--no-persona` makes it a plain model call. It only prints the answer;
 `--say` has the lamp say it too, once it is printed.
 
 ```sh
-lm fast 'Give me one short desk-break tip.'
+pai fast 'Give me one short desk-break tip.'
 ```
 
 It prints:
@@ -210,13 +217,13 @@ This is a stand-in answer: no model runs on the simulated lamp.
 
 ## `slow` · Follow an agent task
 
-Think slow: hands a task to the lamp's agent and prints its states, its steps where the lamp sends
-them (`lm sim` does, a lamp as shipped doesn't), then its answer.
+Think slow: hands a task to the robot's agent and prints its states, its steps where the lamp sends
+them (`pai sim` does, a lamp as shipped doesn't), then its answer.
 A state that lasts repeats every 10 seconds with the time so far. Ctrl-C or `--timeout`
 (default 600 s) ends your wait, not the task: don't send it again.
 
 ```sh
-lm slow "Check tomorrow's weather."
+pai slow "Check tomorrow's weather."
 ```
 
 It prints:
@@ -238,7 +245,7 @@ task starts (with `--json`, a `{"note": ...}` line).
 
 ## `move` · Play your own poses
 
-Plays frames of degrees from standing: head pitch (up), head roll, base yaw (the lamp's right),
+Plays frames of degrees from standing: head pitch (up), head roll, base yaw (the robot's right),
 shoulder, elbow. A move starts and ends at zero and lasts 1.5 to 10 seconds; `--step-ms` is the
 time between frames. It waits for the body, then prints `played` and the name, or fails with why
 the body dropped it. `--no-wait` only sends it.
@@ -247,7 +254,7 @@ the body dropped it. `--no-wait` only sends it.
 `head_roll`, `head_pitch` (radians): read them by name, not by a frame's place.
 
 ```sh
-lm move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
+pai move '[[0,0,0,0,0],[0,0,15,0,0],[0,0,0,0,0]]' --step-ms 1000 --name team-turn
 ```
 
 It prints:
@@ -263,13 +270,13 @@ played team-turn
 - **A folded lamp** takes 5 to 7 seconds to stand and may drop its first move. Stand it fully
   first, and don't send a dropped move again by itself.
 
-## `mirror` · Open the lamp's page
+## `mirror` · Open the robot's page
 
-Prints the address of Mirror, the lamp's live page, and opens it in your browser. `--no-open`
+Prints the address of Mirror, the robot's live page, and opens it in your browser. `--no-open`
 only prints it. On a Mac, the browser needs Local Network access too.
 
 ```sh
-lm mirror
+pai mirror
 ```
 
 It prints:
@@ -284,17 +291,17 @@ For a Mac terminal that Local Network keeps from the lamp (under tmux, SSH or an
 terminal that does reach it, run:
 
 ```sh
-lm forward lamp-1a2b.local
+pai forward lamp-1a2b.local
 ```
 
-Keep it running, and paste the `export LAMP=127.0.0.1:…` line it prints into the other
+Keep it running, and paste the `export ROBOT=127.0.0.1:…` line it prints into the other
 terminal. Use that address for Mirror too. `--port` fixes the port; Ctrl-C ends it.
 
 ## Under tmux or SSH on a Mac: an SSH tunnel
 
 macOS's Local Network can't be allowed for a tmux server, nor for what SSH starts, so there
-`lm doctor` says `No route to host`. With no terminal that reaches the lamp for `lm forward`,
-carry the lamp's port through SSH instead. In another terminal, with the lamp's address:
+`pai doctor` says `No route to host`. With no terminal that reaches the lamp for `pai forward`,
+carry the robot's port through SSH instead. In another terminal, with the robot's address:
 
 ```sh
 ssh -N -L 8765:127.0.0.1:8765 <user>@<lamp address>
@@ -303,47 +310,47 @@ ssh -N -L 8765:127.0.0.1:8765 <user>@<lamp address>
 Keep it running, and in the first:
 
 ```sh
-export LAMP=127.0.0.1:8765
+export ROBOT=127.0.0.1:8765
 ```
 
-A lamp on another port keeps it at both ends: for `192.0.2.10:9876`, `lm doctor` gives
-`ssh -N -L 9876:127.0.0.1:9876` and `export LAMP=127.0.0.1:9876`.
+A lamp on another port keeps it at both ends: for `192.0.2.10:9876`, `pai doctor` gives
+`ssh -N -L 9876:127.0.0.1:9876` and `export ROBOT=127.0.0.1:9876`.
 
 ## `sim` · A simulated lamp, with no lamp
 
-Runs a simulated lamp on this computer until Ctrl-C and prints the line that points `lm` and
+Runs a simulated lamp on this computer until Ctrl-C and prints the line that points `pai` and
 your programs at it. A test stand-in: the [simulated lamp](README.md#1-set-up) is closer. Run:
 
 ```sh
-lm sim --port 51234
+pai sim --port 51234
 ```
 
 It prints:
 
 ```text
-export LAMP=127.0.0.1:51234
+export ROBOT=127.0.0.1:51234
 ```
 
 In a second terminal, paste that line, then try it. The last line is a clap, for a program
 listening for one:
 
 ```sh
-export LAMP=127.0.0.1:51234
-lm doctor
-lm pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
+export ROBOT=127.0.0.1:51234
+pai doctor
+pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
-It has the lamp's topics and services with made-up answers, and `lm deploy` works on it; nothing
-moves or speaks. Its body holds a move to the lamp's reach, as a lamp does: one past it is
-dropped, in the body's words (`lm move` says why). So is a gesture the body doesn't have.
+It has the robot's topics and services with made-up answers, and `pai deploy` works on it; nothing
+moves or speaks. Its body holds a move to the robot's reach, as a lamp does: one past it is
+dropped, in the body's words (`pai move` says why). So is a gesture the body doesn't have.
 `--drop` makes the body drop every gesture and move, as a hand on the lamp does: use it to test
-your program's `except lamp.ServiceError`. The light's seven functions on `actions/call`
-answer as a lamp's do. `lm deploy` runs a program as the lamp runs it, isolated
+your program's `except pai.ServiceError`. The light's seven functions on `actions/call`
+answer as a lamp's do. `pai deploy` runs a program as the lamp runs it, isolated
 (`python -I -S`), with only the lamp library on its path: a package from this computer, such as
 `pip` or `numpy`, fails to import there as on a lamp, whose Python 3.11 has none. It still runs
 on this computer's Python. It is on port 8765, or a free one if that is taken; `--port` names
-another. `lm mirror` shows it in 3D; `--mirror DIR`
-serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-lm-sim).
+another. `pai mirror` shows it in 3D; `--mirror DIR`
+serves another Mirror build. More in [Concepts](concepts.md#real-lamp-and-simulated-lamp-pai-sim).
 
 From kit 0.1.62 it writes what the lamp would do, as it does it (with `--background`, into its
 log):
@@ -368,47 +375,47 @@ read; the simulated lamp refuses such a request and says why (kit 0.1.62).
 
 To keep it running with no terminal of its own (kit 0.1.61, macOS and Linux):
 
-From a clone for now: the released kit has no `lm sim --background` yet.
+From a clone for now: the released kit has no `pai sim --background` yet.
 
 ```sh
-lm sim --background
-lm sim stop
+pai sim --background
+pai sim stop
 ```
 
-The first prints the same `export LAMP=` line and returns; the lamp stays up after the terminal
+The first prints the same `export ROBOT=` line and returns; the lamp stays up after the terminal
 or SSH session ends. One runs in the background at a time: a second `--background` says where it
-is. `lm sim stop` ends it and the programs deployed on it. With none in the background it ends one
-running in a terminal (kit 0.1.69); with several, `lm sim stop --port N` says which.
-`lm sim status` names yours that run, and where (kit 0.1.85). In a script,
-`eval "$(lm sim --background)"` sets `LAMP` to it, whatever its port.
+is. `pai sim stop` ends it and the programs deployed on it. With none in the background it ends one
+running in a terminal (kit 0.1.69); with several, `pai sim stop --port N` says which.
+`pai sim status` names yours that run, and where (kit 0.1.85). In a script,
+`eval "$(pai sim --background)"` sets `ROBOT` to it, whatever its port.
 
 ## `mcp` · Your lamp as tools for an agent (0.1.58)
 
 An MCP server on stdio: an agent on your computer, such as Claude Code, starts it and uses your
-lamp. It needs kit 0.1.58 or later (`lm --version`). In Claude Code:
+lamp. It needs kit 0.1.58 or later (`pai --version`). In Claude Code:
 
 ```sh
-claude mcp add lamp -- lm mcp --lamp lamp-1a2b.local
+claude mcp add lamp -- pai mcp --robot lamp-1a2b.local
 ```
 
 Claude Desktop (`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`) and other clients take the
-same as JSON. Give `lm`'s whole path (`command -v lm` says it): an app does not see your terminal's
+same as JSON. Give `pai`'s whole path (`command -v pai` says it): an app does not see your terminal's
 PATH. Add `"--allow-actions"` to `args` for what the table below says it adds.
 
 ```json
 {
   "mcpServers": {
-    "lamp": { "command": "/home/you/.local/bin/lm", "args": ["mcp", "--lamp", "lamp-1a2b.local"] }
+    "lamp": { "command": "/home/you/.local/bin/pai", "args": ["mcp", "--robot", "lamp-1a2b.local"] }
   }
 }
 ```
 
-No agent to try it with? Call a tool yourself, on a lamp or `lm sim`, with `LAMP` set (kit
+No agent to try it with? Call a tool yourself, on a lamp or `pai sim`, with `ROBOT` set (kit
 0.1.80). With no tool named it lists them:
 
 ```sh
-lm mcp --try --allow-actions
-lm mcp --try voice_say '{"text": "Hello"}' --allow-actions    # "outcome": "spoken"
+pai mcp --try --allow-actions
+pai mcp --try voice_say '{"text": "Hello"}' --allow-actions    # "outcome": "spoken"
 ```
 
 With no flag the agent can only look: `lamp_topics`, `lamp_describe`, `lamp_read`,
@@ -426,9 +433,9 @@ more:
 size, with `--allow-private` too: the agent gets `camera/jpeg`'s picture itself only when its call
 says `"picture": true` (4 at most). Without `--allow-private`, `actions_call` runs the light,
 volume, `set_timer` and `set_reminder` functions only. The flags keep an agent from acting or reading by accident. They are not a
-lock: the lamp's door asks no password, and a program you let the agent deploy can read all of it.
+lock: the robot's door asks no password, and a program you let the agent deploy can read all of it.
 
-`lm mcp --help` lists the flags. Ctrl-C or the agent closing its input ends it.
+`pai mcp --help` lists the flags. Ctrl-C or the agent closing its input ends it.
 
 ## `deploy` · Put a program on the lamp
 
@@ -441,7 +448,7 @@ An app's folder (`app.json` and `src/`) is not a program: it goes with [`lamp ap
 ```python
 import time
 
-import lamp
+import pai
 
 
 def main():
@@ -450,29 +457,29 @@ def main():
         time.sleep(1)
 
 
-lamp.run(main)  # Ctrl-C ends it quietly; lm stop ends it on the lamp
+pai.run(main)  # Ctrl-C ends it quietly; pai stop ends it on the lamp
 ```
 
-If it crashes, `lm logs NAME` shows the error and `lm stop NAME` stops the restarts; fix the file
-and deploy it again. If you interrupt a deploy, start, stop or removal, check `lm apps` before
+If it crashes, `pai logs NAME` shows the error and `pai stop NAME` stops the restarts; fix the file
+and deploy it again. If you interrupt a deploy, start, stop or removal, check `pai apps` before
 retrying: Ctrl-C stops your wait, and the lamp may still finish the request.
 
 ```sh
-lm deploy heartbeat.py
+pai deploy heartbeat.py
 ```
 
 It prints:
 
 ```text
 deployed heartbeat: 1 file, 188 bytes, runs heartbeat.py
-started heartbeat; lm logs heartbeat -f shows what it says
+started heartbeat; pai logs heartbeat -f shows what it says
 ```
 
 A program that fails starts again, after 1 second, then 2, 4, up to 30. One that ends with
-exit 0 is finished, until `lm start` or the next deploy; `--always` starts it again after any
-exit. In a deployed program, `lamp.deployed()` gives its name. A lamp whose library is older than
-yours gets yours with the program, about 1 MB, and `lm deploy` says so in one line: `shipped
-lampos-kit 0.1.46 with the program; the lamp has 0.1.23`.
+exit 0 is finished, until `pai start` or the next deploy; `--always` starts it again after any
+exit. In a deployed program, `pai.deployed()` gives its name. A lamp whose library is older than
+yours gets yours with the program, about 1 MB, and `pai deploy` says so in one line: `shipped
+physical-ai 0.1.46 with the program; the robot has 0.1.23`.
 
 ## `apps` · List deployed programs
 
@@ -480,7 +487,7 @@ Each program's name, state, pid, restarts and last exit. A state is `starting`, 
 `restarting`, `stopping`, `finished` or `stopped`.
 
 ```sh
-lm apps
+pai apps
 ```
 
 It prints:
@@ -497,7 +504,7 @@ Ctrl-C; `--seconds` goes on for that long.
 Long lines come in chunks of at most 16 KiB; only the latest 200 lines or chunks are kept.
 
 ```sh
-lm logs heartbeat
+pai logs heartbeat
 ```
 
 It prints:
@@ -511,10 +518,10 @@ Heartbeat
 ## `stop` · Stop an app
 
 Stops the program; it stays on the lamp.
-If the reply still says `stopping` or `running`, it exits 1: check `lm apps` and `lm logs NAME`.
+If the reply still says `stopping` or `running`, it exits 1: check `pai apps` and `pai logs NAME`.
 
 ```sh
-lm stop heartbeat
+pai stop heartbeat
 ```
 
 It prints:
@@ -528,7 +535,7 @@ stopped heartbeat
 Starts a stopped or finished program again.
 
 ```sh
-lm start heartbeat
+pai start heartbeat
 ```
 
 It prints:
@@ -542,7 +549,7 @@ started heartbeat
 Stops the program and removes it from the lamp.
 
 ```sh
-lm rm heartbeat
+pai rm heartbeat
 ```
 
 It prints:
@@ -554,17 +561,17 @@ removed heartbeat
 ## `skill` · Put a Physical Skill on the lamp
 
 For a Physical Skill: a folder with `SKILL.md` and `skill.toml`, at most 512 files and 1 MiB.
-It needs a real or simulated lamp; `lm sim` runs no Physical Skills. [Part 2](tutorials/skills/01-on-your-lamp.md)
+It needs a real or simulated lamp; `pai sim` runs no Physical Skills. [Part 2](tutorials/skills/01-on-your-lamp.md)
 walks six.
 
 - `check` asks the lamp whether the skill is ready; nothing goes on the lamp.
 - `push` puts it on the lamp. It stays when the kit goes off.
-- `ls` and `rm` list and remove the skills you pushed, never the lamp's own.
+- `ls` and `rm` list and remove the skills you pushed, never the robot's own.
 
 Not ready or refused, `check` and `push` say why and exit 1.
 
 ```sh
-lm skill check pep-talk
+pai skill check pep-talk
 ```
 
 It prints:
@@ -574,18 +581,18 @@ pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model
 ```
 
 ```sh
-lm skill push pep-talk
+pai skill push pep-talk
 ```
 
 It prints:
 
 ```text
 pushed pep-talk 1.0.0 (on)
-  it moves the lamp's body; changes the light; speaks and plays sounds
+  it moves the robot's body; changes the light; speaks and plays sounds
 ```
 
 ```sh
-lm skill ls
+pai skill ls
 ```
 
 It prints:
@@ -593,11 +600,11 @@ It prints:
 ```text
 name      version  on   function  pushed
 pep-talk  1.0.0    yes  pep_talk  9 s ago
-these are the skills pushed from a laptop: the lamp's own aren't listed here
+these are the skills pushed from a laptop: the robot's own aren't listed here
 ```
 
 ```sh
-lm skill rm pep-talk
+pai skill rm pep-talk
 ```
 
 It prints:
@@ -623,14 +630,14 @@ computer; `login` and `submit` talk to the Store. None of them needs a lamp.
 - `login` signs in with your Autonomous account through an emailed code, never a password.
   `logout` forgets the sign-in.
 
-`lm login` keeps its sign-in where the SDK keeps it: `~/.config/lampos/store.json`, or under
+`pai login` keeps its sign-in where the SDK keeps it: `~/.config/lampos/store.json`, or under
 `LAMPOS_HOME`, with mode 0600. A sign-in from either tool works for both. `LAMP_STORE_TOKEN`
 overrides the kept sign-in. `--staging`, or `--store URL` and `--account URL`, choose another Store
 than production's. The SDK's `lamp app status` follows the review. Checking a `skill.toml` needs
-`jsonschema`: `pip install 'lampos-kit[check]'`.
+`jsonschema`: `pip install 'physical-ai[check]'`.
 
 ```sh
-lm app check gym-coach
+pai app check gym-coach
 ```
 
 It prints:
@@ -641,7 +648,7 @@ gym-coach: ok, an app (format 2)
 ```
 
 ```sh
-lm app pack gym-coach
+pai app pack gym-coach
 ```
 
 It prints:
@@ -651,8 +658,8 @@ gym-coach-1.0.0.tar: gym-coach 1.0.0, 11776 bytes, sha256 7fdeda59…abfb8f (uns
 ```
 
 ```sh
-lm login
-lm app submit gym-coach --title "Gym coach" --icon icon.png --cover cover.png
+pai login
+pai app submit gym-coach --title "Gym coach" --icon icon.png --cover cover.png
 ```
 
 The check's lines come first, then the Store's answer:
@@ -664,7 +671,7 @@ submitted: a reviewer reads it next; `lamp app status` (the SDK's) follows the r
 
 ## Output and exit status
 
-`--json` prints JSON Lines: one document a line, a failure too. A waited `lm call body/mood`
+`--json` prints JSON Lines: one document a line, a failure too. A waited `pai call body/mood`
 prints two: the answer, then the body's word on whether it played.
 
 | Exit | Meaning |

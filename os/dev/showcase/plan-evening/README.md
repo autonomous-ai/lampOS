@@ -8,7 +8,7 @@ While its agent works, it glows warm and sways at the start, then every 20 s. Th
 
 ## Features it uses
 
-`lamp.think_slow` (with `on_step`), `lamp.light`, `lamp.move`, `lamp.say`.
+`pai.think_slow` (with `on_step`), `pai.light`, `pai.move`, `pai.say`.
 
 ## Run it
 
@@ -37,7 +37,7 @@ import sys
 import threading
 import time
 
-import lamp
+import pai
 
 TASK = " ".join(sys.argv[1:]) or (
     "Plan a relaxed evening for me at home tonight, given the time now: three things, in two short sentences.")
@@ -49,9 +49,9 @@ MOST_BYTES = 900                                     # the most the voice says a
 def move(frames, step_ms):
     """One of this program's moves, waited for until the body says it's over; False if it dropped it."""
     try:
-        lamp.move(frames, step_ms=step_ms, name="plan-evening", source="skill:plan-evening", priority="skill", timeout=20)
+        pai.move(frames, step_ms=step_ms, name="plan-evening", source="skill:plan-evening", priority="skill", timeout=20)
         return True
-    except lamp.LampError as e:                      # dropped, and why (someone talking, the lamp asleep)
+    except pai.LampError as e:                      # dropped, and why (someone talking, the lamp asleep)
         print("  the body:", e)
         return False
 
@@ -92,16 +92,16 @@ def think():
     """The agent's answer (or None), the lamp glowing and swaying while it works. The glow is held until
     released: the library asks for it again on a thread of its own, so a move waited for never lets it lapse."""
     try:
-        glow = lamp.light("warm", 3, wait=False)
-    except lamp.LampError:                           # a lamp (or the sim) without the clock a light is timed on
+        glow = pai.light("warm", 3, wait=False)
+    except pai.LampError:                           # a lamp (or the sim) without the clock a light is timed on
         glow = None
     done = threading.Event()
     thinking = threading.Thread(target=show_thinking, args=(done,), daemon=True)
     thinking.start()
     print("thinking:", TASK)
     try:
-        return lamp.think_slow(TASK, on_step=on_step, timeout=300)
-    except lamp.LampError as e:                      # no agent on this lamp, or it failed: nothing to say
+        return pai.think_slow(TASK, on_step=on_step, timeout=300)
+    except pai.LampError as e:                      # no agent on this lamp, or it failed: nothing to say
         print("the lamp's agent could not:", e)
         return None
     finally:
@@ -112,14 +112,14 @@ def think():
 
 
 def main():
-    lamp.connect()
+    pai.connect()
     answer = think()
     if not answer or not bounded(answer):
         return 1
     print("answer:", answer)
     try:
-        said = lamp.say(bounded(answer), retries=1, timeout=120)   # the agent's words, said as they are, never run
-    except lamp.LampError as e:                      # the voice didn't answer in time, or isn't there
+        said = pai.say(bounded(answer), retries=1, timeout=120)   # the agent's words, said as they are, never run
+    except pai.LampError as e:                      # the voice didn't answer in time, or isn't there
         said = {"outcome": "not said", "why": str(e)}
     print(said)
     if said.get("outcome") != "spoken":
@@ -131,7 +131,7 @@ try:
     code = main()
 except KeyboardInterrupt:                            # Ctrl-C: a quiet end
     code = 130
-lamp.close()                                         # what was published goes out first: the light given back
+pai.close()                                         # what was published goes out first: the light given back
 sys.exit(code)
 ```
 
@@ -144,4 +144,4 @@ sys.exit(code)
 ## Try changing
 
 - A morning briefing: "Today's weather and my first meeting, in two sentences."
-- Brighter steps: `lamp.light("warm", 4, seconds=1)` in `on_step`.
+- Brighter steps: `pai.light("warm", 4, seconds=1)` in `on_step`.

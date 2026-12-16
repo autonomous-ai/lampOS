@@ -7,7 +7,7 @@ import types
 import unittest
 from unittest.mock import patch
 
-import lamp
+import pai
 
 
 EXAMPLES = Path(__file__).resolve().parents[1]
@@ -41,9 +41,9 @@ class Listener:
 class SpeechTests(unittest.TestCase):
     def setUp(self):
         self.clock = types.SimpleNamespace(now=0)
-        self.lamp = lamp
+        self.lamp = pai
         for name in ("connect", "call", "listen"):
-            patcher = patch.object(lamp, name, autospec=True)
+            patcher = patch.object(pai, name, autospec=True)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.lamp.connect.side_effect = lambda address: contextlib.nullcontext()

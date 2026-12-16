@@ -1,17 +1,17 @@
-"""lm app and lm login: an app for the Store, from a folder (the library's lamp.store).
+"""pai app and pai login: an app for the Store, from a folder (the library's lamp.store).
 
-    lm app check my-app              check an app's folder or packed tar as the Store's reader does
-    lm app pack my-app               pack it as the Store's unsigned tar, NAME-VERSION.tar
-    lm login                         sign in to the Store with your Autonomous account's emailed code
-    lm app submit my-app             check, then upload it for review (it stays unlisted)
-    lm logout                        forget the Store sign-in kept here
+    pai app check my-app              check an app's folder or packed tar as the Store's reader does
+    pai app pack my-app               pack it as the Store's unsigned tar, NAME-VERSION.tar
+    pai login                         sign in to the Store with your Autonomous account's emailed code
+    pai app submit my-app             check, then upload it for review (it stays unlisted)
+    pai logout                        forget the Store sign-in kept here
 
 The rules and the words are the SDK's `lamp app check|pack|submit` and `lamp login|logout`, and the
-sign-in is kept where the SDK keeps it, so one sign-in serves both. Nothing here talks to a lamp:
+sign-in is kept where the SDK keeps it, so one sign-in serves both. Nothing here talks to a robot:
 check and pack stay on this computer; submit and login talk to the Store. The Store commands take
 --staging, or --store URL and --account URL. Plain lines by default; --json gives one document a line.
 
-lm's own helpers are imported in each function, never at the top: lm imports this module.
+pai's own helpers are imported in each function, never at the top: pai imports this module.
 """
 
 from __future__ import annotations
@@ -26,8 +26,8 @@ Run = Callable[[argparse.Namespace], int]
 
 
 def add(command: Callable[[str, Run, str], argparse.ArgumentParser], common: argparse.ArgumentParser) -> None:
-    """Add `lm app`, `lm login` and `lm logout` to lm: ``command`` is lm's own maker of a command,
-    and ``common`` gives each verb --lamp and --json, as every command has them."""
+    """Add `pai app`, `pai login` and `pai logout` to pai: ``command`` is pai's own maker of a command,
+    and ``common`` gives each verb --robot and --json, as every command has them."""
     login = _store_options(command("login", _login, "sign in to the Store with your Autonomous account's emailed code"))
     login.add_argument("--email", help="the account's email (asked if left out)")
     login.add_argument("--code", help="the emailed code, when you already have one (asked if left out)")
@@ -66,7 +66,7 @@ def _store_options(sub: argparse.ArgumentParser) -> argparse.ArgumentParser:
 def _which(args: argparse.Namespace) -> int:
     from .cli import _Usage
 
-    raise _Usage("lm app check PATH, lm app pack FOLDER, or lm app submit PATH")
+    raise _Usage("pai app check PATH, pai app pack FOLDER, or pai app submit PATH")
 
 
 def _where(args: argparse.Namespace) -> Any:
@@ -131,7 +131,7 @@ def _package_for_upload(path: str, as_json: bool) -> tuple[bytes, str] | None:
     else:
         _report_lines(report)
     if not report.ok:
-        print(f"{cli._name()}: {report.folder.name}: refused by the check, so nothing was sent", file=sys.stderr)
+        print(f"pai: {report.folder.name}: refused by the check, so nothing was sent", file=sys.stderr)
         return None
     if Path(path).is_dir():
         package = pack(path)
@@ -185,7 +185,7 @@ def _login(args: argparse.Namespace) -> int:
             print(f"a sign-in code is on its way to {email}", file=sys.stderr if args.json else sys.stdout)
         code = args.code or _typed(
             "The code from the email: ",
-            f"no code was typed. When it arrives, finish with the same options and: lm login --email {email} --code CODE",
+            f"no code was typed. When it arrives, finish with the same options and: pai login --email {email} --code CODE",
         )
         token = store.sign_in(email, code)
         path = save_token(token, where, email)

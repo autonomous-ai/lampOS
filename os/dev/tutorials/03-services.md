@@ -7,7 +7,7 @@ A service answers a request.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). A real lamp: stand it fully (100% in the app), space clear.
+Finish [Topics](02-topics.md). A real robot: stand it fully (100% in the app), space clear.
 A simulated one is ready.
 
 ## Say one word, request one nod
@@ -15,18 +15,18 @@ A simulated one is ready.
 Save as `03-services.py`; run `python 03-services.py`.
 
 ```python
-import lamp
+import pai
 
-with lamp.connect(timeout=5):
-    available = lamp.services()
+with pai.connect(timeout=5):
+    available = pai.services()
     for name in ("voice/say", "body/mood"):
         if name not in available:
             raise RuntimeError("Missing service: " + name)
-    spoken = lamp.call("voice/say", {"text": "Hello", "expires_in_ms": 5000}, timeout=10)
+    spoken = pai.call("voice/say", {"text": "Hello", "expires_in_ms": 5000}, timeout=10)
     print("Speech outcome:", spoken.get("outcome", "missing"))
     if spoken.get("outcome") != "spoken":
         raise RuntimeError("Speech did not complete; no automatic retry")
-    nod = lamp.call("body/mood", {"gesture": "nod"}, timeout=5)
+    nod = pai.call("body/mood", {"gesture": "nod"}, timeout=5)
     print("Nod sent:", nod.get("sent") is True)
     if nod.get("sent") is not True:
         raise RuntimeError("Nod request was not delivered")
@@ -41,7 +41,7 @@ Nod sent: True
 
 A mute stops it before the nod.
 
-- **Wait for the nod to end:** call `lamp.gesture("nod", timeout=20)` instead of `body/mood`.
-- **Light for a while:** `lamp.light("warm", 2, seconds=2)` borrows the ring, then gives it back.
+- **Wait for the nod to end:** call `pai.gesture("nod", timeout=20)` instead of `body/mood`.
+- **Light for a while:** `pai.light("warm", 2, seconds=2)` borrows the ring, then gives it back.
 
 Next → [Publish](04-publish.md)

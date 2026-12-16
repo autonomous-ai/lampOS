@@ -2,11 +2,11 @@
 
 ## Background
 
-Mirror shows the lamp live in your browser: body, camera, microphone, topics and services.
-It uses the same bridge as `lm` and Python.
+Mirror shows the robot live in your browser: body, camera, microphone, topics and services.
+It uses the same bridge as `pai` and Python.
 
 ```sh
-lm mirror
+pai mirror
 ```
 
 It prints:
@@ -15,10 +15,10 @@ It prints:
 http://192.168.1.42:8765/
 ```
 
-On the simulated lamp, it shows that one. To print the address without opening a browser:
+On the simulated robot, it shows that one. To print the address without opening a browser:
 
 ```sh
-lm mirror --no-open
+pai mirror --no-open
 ```
 
 It prints:
@@ -28,9 +28,9 @@ http://192.168.1.42:8765/
 ```
 
 Find `demo/team` from lesson 4. Publish a new value and watch it change.
-Don't turn the lamp by hand to test the body view.
+Don't turn the robot by hand to test the body view.
 On a Mac, the browser needs Local Network permission too.
 
 All flags: [the command reference](../../cli.md). Message fields: [topics and services](../../reference/README.md).
 
-Next → [Part 2: Physical Skills](../skills/01-on-your-lamp.md); no lamp? [Part 3: Code your lamp](../01-connect.md)
+Next → [Part 2: Physical Skills](../skills/01-on-your-lamp.md); no robot? [Part 3: Code your robot](../01-connect.md)

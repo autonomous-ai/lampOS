@@ -1,12 +1,12 @@
 """Think slow: the lamp's agent (OpenClaw or Hermes) works on a task, step by step, for seconds
 to minutes; then the lamp says its answer.
 
-    python think_slow.py lamp-xxxx.local      (or set LAMP=lamp-xxxx.local)
+    python think_slow.py lamp-xxxx.local      (or set ROBOT=lamp-xxxx.local)
 """
 
 import sys
 
-import lamp
+import pai
 
 
 def show(step: dict) -> None:  # the agent's progress words (untrusted), or a redacted tool step
@@ -16,12 +16,12 @@ def show(step: dict) -> None:  # the agent's progress words (untrusted), or a re
 
 
 def main(address: str | None = None) -> None:
-    with lamp.connect(address):
-        answer = lamp.think_slow("Check tomorrow's weather where I am.", on_step=show)
+    with pai.connect(address):
+        answer = pai.think_slow("Check tomorrow's weather where I am.", on_step=show)
         print(answer, flush=True)
         if answer:  # word for word, and again after 2 s if the voice couldn't make it in time
-            print(lamp.say(answer), flush=True)
+            print(pai.say(answer), flush=True)
 
 
 if __name__ == "__main__":
-    lamp.run(lambda: main(sys.argv[1] if len(sys.argv) > 1 else None))  # Ctrl-C ends it quietly
+    pai.run(lambda: main(sys.argv[1] if len(sys.argv) > 1 else None))  # Ctrl-C ends it quietly

@@ -1,9 +1,9 @@
-"""0.1.49, from tonight's dry runs on lm sim and the holds on #9566 (3 Dec): the simulated lamp's body
-holds a move to the lamp's reach; a program deployed on it has the lamp library alone; lm skill says it
+"""0.1.49, from tonight's dry runs on pai sim and the holds on #9566 (3 Dec): the simulated robot's body
+holds a move to the robot's reach; a program deployed on it has the robot library alone; pai skill says it
 runs no Physical Skills; its pages have one Content-Type; its actions/call answers the light's seven
 functions; a forked process takes light claims of its own and refuses its parent's connection without a
-fork callback; a silent think slow on an older bridge says first that the lamp will say the answer; and
-the SSH tunnel hint keeps the lamp's own port."""
+fork callback; a silent think slow on an older bridge says first that the robot will say the answer; and
+the SSH tunnel hint keeps the robot's own port."""
 
 from __future__ import annotations
 
@@ -23,14 +23,14 @@ from typing import Any
 
 import pytest
 
-import lamp
-from lamp import cli, skills
-from lamp.testing import ANSWER, LIGHT_OFF_SAID, NO_ANSWER, FakeAgent, FakeBody, FakeRing, SimApps, lamp_bridge
+import pai
+from pai import cli, skills
+from pai.testing import ANSWER, LIGHT_OFF_SAID, NO_ANSWER, FakeAgent, FakeBody, FakeRing, SimApps, lamp_bridge
 
 TASK = "Check tomorrow's weather"
 
 
-def lm(capsys, *argv: str) -> tuple[int, str, str]:
+def run_cli(capsys, *argv: str) -> tuple[int, str, str]:
     code = cli.main(list(argv))
     out, err = capsys.readouterr()
     return code, out, err
@@ -43,48 +43,48 @@ def until(ready, timeout: float = 10.0) -> None:
         time.sleep(0.02)
 
 
-# 1. The body holds a move to the lamp's reach.
+# 1. The body holds a move to the robot's reach.
 
 
 def test_the_simulated_body_refuses_a_move_past_the_lamps_reach_in_its_words(bridge, capsys):
-    # The dry run's repro (3 Dec): a yaw of 30 degrees, 341 counts, past the 250 a lamp's body takes, played
-    # on lm sim. Dropped now as the body drops it (crates/body check_reach, lamp-body's Heard::Refused): at
+    # The dry run's repro (3 Dec): a yaw of 30 degrees, 341 counts, past the 250 a robot's body takes, played
+    # on pai sim. Dropped now as the body drops it (crates/body check_reach, lamp-body's Heard::Refused): at
     # once, no began, why in its words; a move within the reach plays.
     body = FakeBody(bridge)
     at = f"127.0.0.1:{bridge.port}"
     heard: list[dict[str, Any]] = []
-    with lamp.connect(at) as conn:
+    with pai.connect(at) as conn:
         body.known_to(conn)
         conn.subscribe("body/gesture", heard.append)
-        with pytest.raises(lamp.ServiceError) as far:
-            lamp.move([[0] * 5, [0, 0, 30, 0, 0], [0] * 5], step_ms=1000, name="far")
+        with pytest.raises(pai.ServiceError) as far:
+            pai.move([[0] * 5, [0, 0, 30, 0, 0], [0] * 5], step_ms=1000, name="far")
         assert str(far.value) == (
             'the body dropped far: a move this body cannot play: move "far": frame 1 asks base_yaw for 30.0° right, '
-            "farther than 250 counts, which is 22.0° right, this lamp's yaw reach"
+            "farther than 250 counts, which is 22.0° right, this robot's yaw reach"
         )
         for frames, said in (
-            ([[0] * 5, [0, 0, 0, 31, 0], [0] * 5], "frame 1 asks shoulder for +31.0°, farther than 350 counts, which is +30.8°, this lamp's reach"),
-            ([[0] * 5, [5, 0, 0, 0, 0], [18, 0, 0, 0, 0], [0] * 5], "frame 2 asks head_pitch for 18.0° up, farther than 200 counts, which is 17.6° up, this lamp's reach"),
+            ([[0] * 5, [0, 0, 0, 31, 0], [0] * 5], "frame 1 asks shoulder for +31.0°, farther than 350 counts, which is +30.8°, this robot's reach"),
+            ([[0] * 5, [5, 0, 0, 0, 0], [18, 0, 0, 0, 0], [0] * 5], "frame 2 asks head_pitch for 18.0° up, farther than 200 counts, which is 17.6° up, this robot's reach"),
         ):
-            with pytest.raises(lamp.ServiceError, match=re.escape(said)):
-                lamp.move(frames, step_ms=1000, name="far")
-        assert lamp.move([[0] * 5, [0, 0, 20, 0, 0], [0] * 5], step_ms=1000, name="near") == {"name": "near", "state": "over"}
+            with pytest.raises(pai.ServiceError, match=re.escape(said)):
+                pai.move(frames, step_ms=1000, name="far")
+        assert pai.move([[0] * 5, [0, 0, 20, 0, 0], [0] * 5], step_ms=1000, name="near") == {"name": "near", "state": "over"}
         until(lambda: any(each.get("name") == "near" and each.get("state") == "over" for each in heard))
     far_said = [each for each in heard if each.get("name") == "far"]
     assert [each["state"] for each in far_said] == ["dropped"] * 3  # as it is read: never began
     assert far_said[0]["why"].startswith('dropped: a move this body cannot play: move "far": frame 1 takes joint 2')
     assert re.fullmatch(r"[0-9a-f]{16}", far_said[0]["mark"])
-    code, _, err = lm(capsys, "move", "[[0,0,0,0,0],[0,0,30,0,0],[0,0,0,0,0]]", "--step-ms", "1000", "--name", "far", "--lamp", at)
+    code, _, err = run_cli(capsys, "move", "[[0,0,0,0,0],[0,0,30,0,0],[0,0,0,0,0]]", "--step-ms", "1000", "--name", "far", "--robot", at)
     assert code == 1 and "the body dropped far: a move this body cannot play" in err and "farther than 250 counts, which is 22.0° right" in err
 
 
-# 2. A program deployed on the simulated lamp has the lamp library alone.
+# 2. A program deployed on the simulated robot has the robot library alone.
 
 
 def test_a_program_on_the_simulated_lamp_has_only_the_lamp_library():
-    # The dry run (3 Dec): `import pip` worked on lm sim and fails on a lamp, whose Python 3.11 has none of
-    # this computer's packages. Run as the bridge runs it, python -I -S with the lamp library alone on its
-    # path; exit() there as a lamp's Python has it.
+    # The dry run (3 Dec): `import pip` worked on pai sim and fails on a robot, whose Python 3.11 has none of
+    # this computer's packages. Run as the bridge runs it, python -I -S with the robot library alone on its
+    # path; exit() there as a robot's Python has it.
     program = (
         "import sys\n"
         "for name in ('pytest', 'pip'):\n"
@@ -93,15 +93,15 @@ def test_a_program_on_the_simulated_lamp_has_only_the_lamp_library():
         "        print(name, 'imported')\n"
         "    except ImportError:\n"
         "        print(name, 'missing')\n"
-        "import lamp, websockets\n"
-        "print('lamp', lamp.__version__, '.python' in lamp.__file__, '.python' in websockets.__file__)\n"
+        "import pai, websockets\n"
+        "print('lamp', pai.__version__, '.python' in pai.__file__, '.python' in websockets.__file__)\n"
         "print('site', sys.flags.no_site, sys.flags.isolated, any('site-packages' in each for each in sys.path))\n"
         "exit(0)\n"
     )
     bridge = lamp_bridge(fast=True)
     SimApps(bridge)
     try:
-        with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
+        with pai.connect(f"127.0.0.1:{bridge.port}") as conn:
             files = {"main.py": base64.b64encode(program.encode()).decode()}
             conn.call("apps/deploy", {"name": "probe", "entry": "main.py", "files": files})
 
@@ -113,21 +113,21 @@ def test_a_program_on_the_simulated_lamp_has_only_the_lamp_library():
     finally:
         bridge.close()
     assert "pytest missing" in said and "pip missing" in said, said
-    assert f"lamp {lamp.__version__} True True" in said and "site 1 1 False" in said, said
-    assert Path(lamp.__file__).is_file()  # the library's own files untouched: only the link went
+    assert f"lamp {pai.__version__} True True" in said and "site 1 1 False" in said, said
+    assert Path(pai.__file__).is_file()  # the library's own files untouched: only the link went
 
 
-# 3. lm skill on the simulated lamp.
+# 3. pai skill on the simulated robot.
 
 
 def test_lm_skill_on_the_simulated_lamp_says_it_runs_no_physical_skills(bridge, capsys):
-    # The dry run (3 Dec): lm skill ls on lm sim said "no service 'skills/list'... did you mean 'apps/list'?".
+    # The dry run (3 Dec): pai skill ls on pai sim said "no service 'skills/list'... did you mean 'apps/list'?".
     at = f"127.0.0.1:{bridge.port}"
     for argv in (("skill", "ls"), ("skill", "rm", "pep-talk")):
-        code, _, err = lm(capsys, *argv, "--lamp", at)
+        code, _, err = run_cli(capsys, *argv, "--robot", at)
         assert code == 1 and skills.NOT_ON_THE_SIMULATED_LAMP in err and "did you mean" not in err, err
-    with lamp.connect(at) as conn:
-        with pytest.raises(lamp.ServiceError, match="the simulated lamp doesn't run Physical Skills: push them to a lamp"):
+    with pai.connect(at) as conn:
+        with pytest.raises(pai.ServiceError, match="the simulated robot doesn't run Physical Skills: push them to a robot"):
             skills.list_skills(lamp=conn)
 
 
@@ -135,9 +135,9 @@ def test_lm_skill_on_the_simulated_lamp_says_it_runs_no_physical_skills(bridge, 
 
 
 def test_the_simulated_lamps_pages_are_sent_with_one_content_type():
-    # The dry run (3 Dec): curl -si showed lm sim's page with two, text/plain and text/html.
+    # The dry run (3 Dec): curl -si showed pai sim's page with two, text/plain and text/html.
     bridge = lamp_bridge(fast=True, pip_page="<p>wheels</p>")
-    bridge.front_page = "<p>the simulated lamp</p>"
+    bridge.front_page = "<p>the simulated robot</p>"
     try:
         for path in ("/", "/pip/"):
             page = http.client.HTTPConnection("127.0.0.1", bridge.port, timeout=5)
@@ -156,11 +156,11 @@ def test_the_simulated_lamps_pages_are_sent_with_one_content_type():
 
 
 def test_the_simulated_lamps_light_answers_its_seven_functions_as_a_lamp_does(bridge):
-    # The dry run (3 Dec): the guide's Part 1 step 5 calls light_off, and lm sim said "I can't do that.".
+    # The dry run (3 Dec): the guide's Part 1 step 5 calls light_off, and pai sim said "I can't do that.".
     # Each as the executive answers it (crates/actions light.rs), on the person's own light.
     FakeRing(bridge)
     bridge.kept["light/state"] = {"on": False, "colour": "warm", "level": 1}  # off, as the guide's lamp was
-    with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
+    with pai.connect(f"127.0.0.1:{bridge.port}") as conn:
 
         def act(name: str, **args: Any) -> str:
             answer = conn.call("actions/call", {"name": name, "args": args})
@@ -244,14 +244,14 @@ def test_two_children_forked_from_one_program_take_light_claims_of_their_own(bri
     url = f"ws://127.0.0.1:{bridge.port}"
 
     def child() -> str:
-        with lamp.Lamp(url) as own:  # its own connection: the parent's light of the same source is the parent's
+        with pai.Lamp(url) as own:  # its own connection: the parent's light of the same source is the parent's
             glow = own.light("warm", 3, source="skill:shared", wait=False)
             own.flush(timeout=2)
             glow.release()
             own.flush(timeout=2)
             return glow._claim["source"]
 
-    with lamp.Lamp(url) as conn:
+    with pai.Lamp(url) as conn:
         held = conn.light("warm", 3, source="skill:shared", wait=False)  # the parent's, held as it forks
         conn.flush(timeout=2)
         first, second = in_a_child(child), in_a_child(child)
@@ -280,7 +280,7 @@ def test_a_child_forked_during_a_call_goes_on_at_once_and_refuses_its_parents_co
 
     bridge.add_service("audit/pending", pending)
     url = f"ws://127.0.0.1:{bridge.port}"
-    conn = lamp.Lamp(url)
+    conn = pai.Lamp(url)
     came: list[Any] = []
     caller = threading.Thread(target=lambda: came.append(conn.call("audit/pending", {}, timeout=15)))
     caller.start()
@@ -290,7 +290,7 @@ def test_a_child_forked_during_a_call_goes_on_at_once_and_refuses_its_parents_co
         started = time.monotonic()
         try:
             conn.call("voice/say", {"text": "from the child"}, timeout=2)
-        except lamp.NotConnected as error:
+        except pai.NotConnected as error:
             said["use"] = str(error)
         said["refused_within"] = time.monotonic() - started
         said["closed"] = conn.closed
@@ -301,7 +301,7 @@ def test_a_child_forked_during_a_call_goes_on_at_once_and_refuses_its_parents_co
             said["fd_open"] = True
         except OSError:
             said["fd_open"] = False
-        with lamp.Lamp(url) as own:
+        with pai.Lamp(url) as own:
             said["own"] = own.call("voice/say", {"text": "from the child", "exact": True}, timeout=5)
         return said
 
@@ -316,7 +316,7 @@ def test_a_child_forked_during_a_call_goes_on_at_once_and_refuses_its_parents_co
     assert "ok" in result, result
     said = result["ok"]
     assert said["use"].startswith(f"this connection to {url} is the process's that made it (pid {os.getpid()}), not this one's (pid "), said
-    assert said["use"].endswith("forked from it: connect again in this process, with lamp.connect() or lamp.Lamp(url)"), said
+    assert said["use"].endswith("forked from it: connect again in this process, with pai.connect() or pai.Lamp(url)"), said
     assert said["refused_within"] < 1 and said["closed"] is True and said["fd_open"] is False, said
     assert said["own"] == {"outcome": "spoken"}
     assert came == [{"ok": True}] and not conn.closed  # the parent's call came back, its connection whole
@@ -327,18 +327,18 @@ def test_a_child_forked_during_a_call_goes_on_at_once_and_refuses_its_parents_co
 @forking
 def test_a_forked_child_connects_on_its_own_and_its_parents_default_stays_the_parents(bridge):
     at = f"127.0.0.1:{bridge.port}"
-    parent = lamp.connect(at)
+    parent = pai.connect(at)
 
     def child() -> dict[str, Any]:
         said: dict[str, Any] = {}
         try:
-            lamp.say("from the child")
-        except lamp.NotConnected as error:
+            pai.say("from the child")
+        except pai.NotConnected as error:
             said["default"] = str(error)
-        own = lamp.connect(at)  # its own, and its default
-        said["own_is_default"] = lamp._default is own and own is not parent
-        said["say"] = lamp.say("from the child")
-        lamp.close()
+        own = pai.connect(at)  # its own, and its default
+        said["own_is_default"] = pai._default is own and own is not parent
+        said["say"] = pai.say("from the child")
+        pai.close()
         return said
 
     result = in_a_child(child)
@@ -346,7 +346,7 @@ def test_a_forked_child_connects_on_its_own_and_its_parents_default_stays_the_pa
     said = result["ok"]
     assert said["default"].startswith("this connection to ws://127.0.0.1:") and f"is the process's that made it (pid {os.getpid()})" in said["default"], said
     assert said["own_is_default"] is True and said["say"] == {"outcome": "spoken"}
-    assert lamp._default is parent and lamp.say("the parent's") == {"outcome": "spoken"}
+    assert pai._default is parent and pai.say("the parent's") == {"outcome": "spoken"}
 
 
 # 7. A silent think slow on an older bridge.
@@ -373,26 +373,26 @@ def older_bridge(bridge, agent: FakeAgent, seen: list[list[Any]]) -> list[tuple[
 
 def test_a_silent_think_slow_on_an_older_bridge_warns_first_then_hands_one_task_over(bridge):
     # Tests' HOLD on #9566: say omitted and say=False sent {task}, which an older bridge takes, and its lamp
-    # says the answer, told to nobody until lm's note after it. Both send say false now; refused, the task
+    # says the answer, told to nobody until pai's note after it. Both send say false now; refused, the task
     # goes again as {task} (the product owner's call for now), a LampWarning said first, before it starts.
     agent = FakeAgent(bridge)
     seen: list[list[Any]] = []
     asked = older_bridge(bridge, agent, seen)
-    with lamp.connect(f"127.0.0.1:{bridge.port}"):
+    with pai.connect(f"127.0.0.1:{bridge.port}"):
         for silent in ({}, {"say": False}):
             with warnings.catch_warnings(record=True) as warned:
                 warnings.simplefilter("ignore")
-                warnings.simplefilter("always", lamp.LampWarning)
+                warnings.simplefilter("always", pai.LampWarning)
                 seen[:] = [warned]
-                assert lamp.think_slow(TASK, timeout=10, **silent) == ANSWER
-            assert [each.category for each in warned] == [lamp.LampWarning], warned
-            assert str(warned[0].message) == lamp.client._SAYS_IT_ANYWAY and "it will say this one too" in str(warned[0].message)
+                assert pai.think_slow(TASK, timeout=10, **silent) == ANSWER
+            assert [each.category for each in warned] == [pai.LampWarning], warned
+            assert str(warned[0].message) == pai.client._SAYS_IT_ANYWAY and "it will say this one too" in str(warned[0].message)
             assert Path(warned[0].filename).name == "test_lm_0149.py"  # said at the program's own line
         with warnings.catch_warnings(record=True) as warned:
             warnings.simplefilter("ignore")
-            warnings.simplefilter("always", lamp.LampWarning)
+            warnings.simplefilter("always", pai.LampWarning)
             seen[:] = [warned]
-            assert lamp.think_slow(TASK, timeout=10, say=True) == ANSWER  # asked to say it: nothing to warn of
+            assert pai.think_slow(TASK, timeout=10, say=True) == ANSWER  # asked to say it: nothing to warn of
         assert warned == []
     assert asked == [
         ({"task": TASK, "say": False}, 0), ({"task": TASK}, 1),  # the warning came before the task was asked again
@@ -406,13 +406,13 @@ def test_lm_slow_on_an_older_bridge_says_the_note_first(bridge, capsys):
     agent = FakeAgent(bridge)
     older_bridge(bridge, agent, [])
     at = f"127.0.0.1:{bridge.port}"
-    code, out, _ = lm(capsys, "slow", TASK, "--lamp", at)
+    code, out, _ = run_cli(capsys, "slow", TASK, "--robot", at)
     lines = out.splitlines()
-    assert code == 0 and lines[0] == f"note: {lamp.client._SAYS_IT_ANYWAY}" and lines[1] == "queued" and lines[-1] == ANSWER, lines
-    code, out, _ = lm(capsys, "slow", TASK, "--json", "--lamp", at)
+    assert code == 0 and lines[0] == f"note: {pai.client._SAYS_IT_ANYWAY}" and lines[1] == "queued" and lines[-1] == ANSWER, lines
+    code, out, _ = run_cli(capsys, "slow", TASK, "--json", "--robot", at)
     lines = [json.loads(line) for line in out.splitlines()]
-    assert code == 0 and lines[0] == {"note": lamp.client._SAYS_IT_ANYWAY} and lines[-1] == {"answer": ANSWER}
-    code, out, _ = lm(capsys, "slow", TASK, "--say", "--lamp", at)
+    assert code == 0 and lines[0] == {"note": pai.client._SAYS_IT_ANYWAY} and lines[-1] == {"answer": ANSWER}
+    code, out, _ = run_cli(capsys, "slow", TASK, "--say", "--robot", at)
     assert code == 0 and "note" not in out and out.splitlines()[-1] == ANSWER
     assert len(agent.requests) == 3
 
@@ -421,7 +421,7 @@ def test_think_slow_asks_again_only_on_the_older_parsers_own_refusal(bridge):
     # Uncertain admission, a newer bridge's refusal, Tasks away, no answer: never sent again, nor warned of.
     FakeAgent(bridge)
     asked: list[Any] = []
-    with lamp.connect(f"127.0.0.1:{bridge.port}") as conn:
+    with pai.connect(f"127.0.0.1:{bridge.port}") as conn:
         for refusal in (
             "confirmation outcome unknown for 0123456789abcdef0123456789abcdef:42; listen for its events before resubmitting",
             "expected {task: string, say?: bool}",
@@ -437,30 +437,30 @@ def test_think_slow_asks_again_only_on_the_older_parsers_own_refusal(bridge):
             new = bridge.add_service("think/slow", refuse)
             until(lambda: conn._service_of.get("think/slow") == new)  # the connection has the new one
             with warnings.catch_warnings():
-                warnings.simplefilter("error", lamp.LampWarning)
-                with pytest.raises(lamp.ServiceError, match=re.escape(refusal)):
+                warnings.simplefilter("error", pai.LampWarning)
+                with pytest.raises(pai.ServiceError, match=re.escape(refusal)):
                     conn.think_slow(TASK, timeout=5)
         bridge.remove_service("think/slow")
         new = bridge.add_service("think/slow", lambda request: asked.append(request) or NO_ANSWER)
         until(lambda: conn._service_of.get("think/slow") == new)
-        with pytest.raises(lamp.Timeout):
+        with pytest.raises(pai.Timeout):
             conn.think_slow(TASK, timeout=1)
     assert asked == [{"task": TASK, "say": False}] * 6
 
 
-# 8. The SSH tunnel hint keeps the lamp's own port.
+# 8. The SSH tunnel hint keeps the robot's own port.
 
 
 def test_the_tunnel_hint_keeps_the_lamps_own_port(capsys, monkeypatch):
-    # Tests' HOLD on #9566: lm doctor 192.0.2.10:9876 under tmux or SSH said 8765 at both ends.
+    # Tests' HOLD on #9566: pai doctor 192.0.2.10:9876 under tmux or SSH said 8765 at both ends.
     def no_route(*args: Any, **kwargs: Any) -> Any:
         raise OSError(errno.EHOSTUNREACH, "No route to host")
 
     monkeypatch.setattr(cli.socket, "create_connection", no_route)
     monkeypatch.setattr(cli, "_on_macos", lambda: True)
     monkeypatch.setenv("TMUX", "set")
-    code, out, _ = lm(capsys, "doctor", "192.0.2.10:9876")
+    code, out, _ = run_cli(capsys, "doctor", "192.0.2.10:9876")
     assert code == 3 and "FAIL  192.0.2.10:9876 is out of reach: No route to host" in out, out
-    assert ("terminal run ssh -N -L 9876:127.0.0.1:9876 <user>@192.0.2.10, then here export LAMP=127.0.0.1:9876 "
-            "(or run lm forward from a terminal Local Network allows)") in out, out
+    assert ("terminal run ssh -N -L 9876:127.0.0.1:9876 <user>@192.0.2.10, then here export ROBOT=127.0.0.1:9876 "
+            "(or run pai forward from a terminal Local Network allows)") in out, out
     assert "8765" not in out

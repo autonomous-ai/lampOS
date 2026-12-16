@@ -2,16 +2,18 @@
 
 ## Background
 
-`lm` talks to your lamp from the terminal.
+`pai` talks to your robot from the terminal.
 Topics carry messages. Services answer requests.
 
-In each new terminal, set `LAMP` again (and activate `.venv` if you installed step by step), as in
+In each new terminal, set `ROBOT` again (and activate `.venv` if you installed step by step), as in
 [Set up](../../README.md#1-set-up).
 
-Find your lamp. Use the name on its label in place of `lamp-1a2b`. Skip this with no lamp.
+Use the name returned by `pai robots` or the address your simulator prints.
+Here `ROBOT` is already set. A lamp named `lamp-1a2b.local` is the example.
+Your address will differ.
 
 ```sh
-lm find lamp-1a2b
+pai find
 ```
 
 It prints:
@@ -20,16 +22,16 @@ It prints:
 lamp-1a2b.local  192.168.1.42
 ```
 
-Check the connection. It ends with `all good: lm ls lists what the lamp has`.
+Check the connection. It ends with `all good: pai ls lists what the robot has`.
 
 ```sh
-lm doctor
+pai doctor
 ```
 
-List the lamp's topics and services:
+List the robot's topics and services:
 
 ```sh
-lm ls
+pai ls
 ```
 
 Next → [Read topics](02-topics.md)

@@ -7,7 +7,7 @@ Read one of each.
 
 ## Before you start
 
-Finish [Topics](02-topics.md). A simulated lamp uses your browser's: turn both on, on its page.
+Finish [Topics](02-topics.md). A simulated robot uses your browser's: turn both on, on its page.
 With either off, the program ends with `Timeout`.
 
 ## Read one frame and one block
@@ -16,13 +16,13 @@ Save as `07-camera-and-mic.py`; run `python 07-camera-and-mic.py`.
 
 ```python
 import base64
-import lamp
+import pai
 
-with lamp.connect(timeout=5):
-    names = {item["topic"] for item in lamp.topics()}
+with pai.connect(timeout=5):
+    names = {item["topic"] for item in pai.topics()}
     if "camera/jpeg" not in names:
         raise RuntimeError("camera/jpeg is not advertised")
-    with lamp.listen("camera/jpeg", timeout=3, queue_size=1) as frames:
+    with pai.listen("camera/jpeg", timeout=3, queue_size=1) as frames:
         frame = next(frames)
     if frame.get("format") != "jpeg":
         raise RuntimeError("Expected JPEG")
@@ -32,7 +32,7 @@ with lamp.connect(timeout=5):
     if not candidates:
         raise RuntimeError("No microphone topic advertised")
     topic = candidates[0]
-    with lamp.listen(topic, timeout=3, queue_size=4) as blocks:
+    with pai.listen(topic, timeout=3, queue_size=4) as blocks:
         block = next(blocks)
     header = block["audio"]
     if header["sample_format"] != "S16LE":

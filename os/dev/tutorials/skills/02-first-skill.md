@@ -2,12 +2,12 @@
 
 ## Background
 
-Say "Hey Lamp, give me a pep talk": the lamp nods, warms its light and cheers you on.
+Say "Hey Lamp, give me a pep talk": the robot nods, warms its light and cheers you on.
 A Physical Skill is a folder of two files. `SKILL.md` says what it is and when to use it.
 `skill.toml` says how it starts and what it does.
 
-**A real lamp:** push, then ask. Simulated: push, then
-`lm call skills/call '{"name":"pep_talk"}'`.
+**A real robot:** push, then ask. Simulated: push, then
+`pai call skills/call '{"name":"pep_talk"}'`.
 
 Make a folder named `pep-talk` with these two files.
 
@@ -16,7 +16,7 @@ Make a folder named `pep-talk` with these two files.
 ```markdown
 ---
 name: pep-talk
-description: Call when the person asks for a pep talk, some encouragement or a boost before something hard ("give me a pep talk", "cheer me on", "I need a boost"). The lamp nods and warms its light, and you give the pep talk yourself, in your own words, in this same turn. Only when asked.
+description: Call when the person asks for a pep talk, some encouragement or a boost before something hard ("give me a pep talk", "cheer me on", "I need a boost"). The robot nods and warms its light, and you give the pep talk yourself, in your own words, in this same turn. Only when asked.
 when: When the person asks for a pep talk, encouragement or a boost. Only when asked, never on your own.
 ---
 
@@ -48,7 +48,7 @@ say = "Give the person a short pep talk in your own words: two or three warm sen
 From the folder that holds `pep-talk`, check and push it:
 
 ```sh
-lm skill check pep-talk
+pai skill check pep-talk
 ```
 
 It prints:
@@ -58,14 +58,14 @@ pep-talk 1.0.0: ready to push. It may use: speak, light, body. The voice's model
 ```
 
 ```sh
-lm skill push pep-talk
+pai skill push pep-talk
 ```
 
 It prints:
 
 ```text
 pushed pep-talk 1.0.0 (on)
-  it moves the lamp's body; changes the light; speaks and plays sounds
+  it moves the robot's body; changes the light; speaks and plays sounds
 ```
 
 Say **"Hey Lamp, give me a pep talk."** To change it, edit a file and push again.
@@ -82,7 +82,7 @@ A step can do one of these:
 | sound | `sound = "chime"`, from `sounds/chime.wav` | `speak` |
 | remind | `remind = { in = "25m", words = "Time to stretch." }` | `actions = ["set_timer"]` |
 | rest | `rest = { op = "rest", during = { from = "23:00", to = "06:30" } }` | `body` |
-| a script | `run = "scripts/main.py"`, run on the lamp | top-level `grants` |
+| a script | `run = "scripts/main.py"`, run on the robot | top-level `grants` |
 | a task for the agent | `task = { task = "…", run = "scripts/main.py" }` | top-level `grants` |
 
 Every rule: [the skill format](../../../docs/skill-format.md).

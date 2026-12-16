@@ -1,5 +1,5 @@
 """The Store's errors, as the SDK's (lampos.errors.LampError and lampos.store.StoreError) say them:
-`code: why`, so `lm app` fails in the SDK's words."""
+`code: why`, so `pai app` fails in the SDK's words."""
 
 from __future__ import annotations
 
@@ -31,5 +31,5 @@ class StoreError(AppError):
 
 
 for _error in (AppError, StoreError):
-    _error.__module__ = "lamp.store"
+    _error.__module__ = "pai.store"
 del _error

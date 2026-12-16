@@ -159,7 +159,7 @@ pub(crate) struct Shared {
     pub session: String,
     /// The deployed apps.
     pub apps: apps::Apps,
-    /// `127.0.0.1:<port>`: where a deployed app finds the bridge (`LAMP`).
+    /// `127.0.0.1:<port>`: where a deployed app finds the bridge (`ROBOT`).
     lamp: String,
     connections: AtomicUsize,
 }
@@ -335,7 +335,7 @@ async fn rescan_once(shared: &Arc<Shared>) {
     let bus = shared.config.bus.clone();
     // The topics clients made that nobody publishes now: left out, unless
     // one is declared `latest`, a program's state, whose channel and kept
-    // value stay (a tester's `lm pub --latest` value was gone 12 s after
+    // value stay (a tester's `pai pub --latest` value was gone 12 s after
     // its publisher left), or something besides this bridge publishes one.
     let unpublished = shared
         .client_topics()

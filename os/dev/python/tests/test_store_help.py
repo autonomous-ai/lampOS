@@ -1,4 +1,4 @@
-"""`help` in app.json: the checker takes it as the lamp and the Store do (lamp_msgs::app_help::help_ok), and refuses the
+"""`help` in app.json: the checker takes it as the robot and the Store do (lamp_msgs::app_help::help_ok), and refuses the
 Store's refusals in the Store's words. The SDK's tests (#9478, os/sdk/python/tests/test_app_help.py) for the kit, but
 its refusal with no words, which is the SDK's LampError."""
 
@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import pathlib
 
-from lamp.store.app import check, manifest_errors, pack
+from pai.store.app import check, manifest_errors, pack
 
 
 def folder(tmp_path: pathlib.Path, help_=None) -> pathlib.Path:

@@ -33,7 +33,7 @@ speech or nod failure. The ordinary full-run behavior is unchanged.
 
 ## Coverage
 
-`python coverage.py lamp-xxxx.local` (or the address `lm sim` prints) says, by
+`python coverage.py lamp-xxxx.local` (or the address `pai sim` prints) says, by
 group, how many of the reference's topics that lamp lists, which spoke in 5 s and
 whether their fields are the documented ones, and which services it lacks. It only
 lists and listens: nothing is published or called, no message is printed or kept,
@@ -126,7 +126,7 @@ with a virtual clock and bounded emit delays, without constructing a bridge or
 starting threads. The dance program's sample thresholds and test deadlines are
 unchanged.
 The workflow also checks that the package owns only the `lamp` namespace
-and installs only the kit’s `lm`/`lampctl` commands, never the old SDK’s `lamp` command. The old SDK and its workflow are not changed or
+and installs only the kit’s `pai`/`pai` commands, never the old SDK’s `lamp` command. The old SDK and its workflow are not changed or
 used. The 3.12 jobs also build, lint and test `dev/bridge` and exercise it on
 loopback. Existing workspace ARM64 and Linux Clippy remain required.
 

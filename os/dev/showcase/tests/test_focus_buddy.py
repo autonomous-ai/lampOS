@@ -1,10 +1,10 @@
 """focus-buddy on the fake lamp, with its minutes made seconds: settle, focus, stretch, break, pride; its
 moves asked as a skill's and its lights a level from the person's; rounds asked from the laptop taken in
-order, checked and never piled up; an end with exit code 3, said, when the connection to the lamp is lost."""
+order, checked and never piled up; an end with exit code 3, said, when the connection to the robot is lost."""
 
 import time
 
-import lamp
+import pai
 
 from conftest import moves, published, requests, states
 
@@ -52,7 +52,7 @@ def test_no_stretch_while_the_lamp_talks(fake, run):
     fake.arrive("face")
     program.wait_for(lambda: "focus" in phases(fake), timeout=10, what="focus")
     fake.set_voice("speaking")
-    time.sleep(12)  # the round is over, but someone is talking with the lamp
+    time.sleep(12)  # the round is over, but someone is talking with the robot
     assert moves(fake, "focus-buddy") == []
     fake.set_voice("resting")
     program.wait_for(lambda: moves(fake, "focus-buddy"), timeout=5, what="the stretch once the talk ends")
@@ -61,7 +61,7 @@ def test_no_stretch_while_the_lamp_talks(fake, run):
 def test_its_stretch_gives_way_when_someone_starts_talking(fake, run):
     program = run("focus-buddy", constants=SHORT)
     time.sleep(3)
-    with lamp.connect(fake.address) as laptop:
+    with pai.connect(fake.address) as laptop:
         laptop.publish("focus/start", {"minutes": 0.1})
     program.wait_for(lambda: states(fake, "focus-buddy") == ["began"], timeout=15, what="the stretch under way")
     fake.set_voice("listening")
@@ -74,7 +74,7 @@ def test_its_stretch_gives_way_when_someone_starts_talking(fake, run):
 def test_a_round_asked_from_the_laptop(fake, run):
     program = run("focus-buddy", constants=SHORT)
     time.sleep(3)
-    with lamp.connect(fake.address) as laptop:  # as a developer's lm pub focus/start '{"minutes": 0.1}' does
+    with pai.connect(fake.address) as laptop:  # as a developer's pai pub focus/start '{"minutes": 0.1}' does
         laptop.publish("focus/start", {"minutes": 0.1})
         program.wait_for(lambda: "focus" in phases(fake), timeout=5, what="a round started")
         program.wait_for(lambda: moves(fake, "focus-buddy"), timeout=12, what="its stretch, nobody needed")
@@ -84,7 +84,7 @@ def test_rounds_asked_are_taken_in_order_the_newest_last(fake, run):
     # The reviewer's case: 10 then 25 began 25 and then 10.
     program = run("focus-buddy", constants=SHORT)
     time.sleep(3)
-    with lamp.connect(fake.address) as laptop:
+    with pai.connect(fake.address) as laptop:
         laptop.publish("focus/start", {"minutes": 10})
         laptop.publish("focus/start", {"minutes": 25})
         program.wait_for(lambda: rounds(fake), timeout=5, what="a round begun")
@@ -95,7 +95,7 @@ def test_rounds_asked_are_taken_in_order_the_newest_last(fake, run):
 def test_a_wrong_round_is_said_and_let_go(fake, run):
     program = run("focus-buddy", constants=SHORT)
     time.sleep(3)
-    with lamp.connect(fake.address) as laptop:
+    with pai.connect(fake.address) as laptop:
         for wrong in ({"minutes": "oops"}, {"minutes": -1}, {"minutes": 0}, {"minutes": True}, {"minutes": 1e9},
                       {"minutes": None}, {"seconds": 30}, ["minutes", 5], "25"):
             laptop.publish("focus/start", wrong)
@@ -109,7 +109,7 @@ def test_a_wrong_round_is_said_and_let_go(fake, run):
 def test_a_thousand_rounds_asked_keep_only_the_newest(fake, run):
     program = run("focus-buddy", constants=SHORT)
     time.sleep(3)
-    with lamp.connect(fake.address) as laptop:
+    with pai.connect(fake.address) as laptop:
         for n in range(1000):
             laptop.publish("focus/start", {"minutes": 1 + n % 50})
         laptop.publish("focus/start", {"minutes": 0.2})
@@ -125,7 +125,7 @@ def test_a_lost_connection_ends_it_saying_so_with_exit_code_3(fake, run):
     program.wait_for(lambda: phases(fake) == ["away"], timeout=10, what="its start")
     fake.drop_clients()
     assert program.ends(10) == 3, program.lines
-    assert program.said("the connection to the lamp was lost: ending, to be started again")
+    assert program.said("the connection to the robot was lost: ending, to be started again")
 
 
 def test_ctrl_c_ends_it_quietly(fake, run):

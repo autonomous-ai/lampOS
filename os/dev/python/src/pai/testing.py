@@ -1,24 +1,24 @@
-"""The simulated lamp, on this computer, for programs, tests and lm sim: no lamp needed.
+"""The simulated robot, on this computer, for programs, tests and pai sim: no robot needed.
 
 FakeBridge is the server side of Foxglove's WebSocket protocol v1 with JSON payloads, as
-os/dev's DESIGN gives the lamp's bridge, in-process on a local port. It is written from the
+os/dev's DESIGN gives the robot's bridge, in-process on a local port. It is written from the
 spec (https://github.com/foxglove/ws-protocol/blob/main/docs/spec.md), apart from the client's own
 framing, so the two check each other: whatever a client does against the spec is kept in
 ``violations`` (and answered with an error status, as a server would). lamp_bridge() gives one
-with some of a lamp's topics (room/presence, body/joint_states, air/state ...) and services
+with some of a robot's topics (room/presence, body/joint_states, air/state ...) and services
 (voice/say, body/mood, think/fast); FakeBody plays gestures and moves on it and says so on
-body/gesture, with the lamp's body/limits and clock; FakeRing says the ring's word on each light.
-It takes a lamp's time, as two Mac 3 teams found a real lamp did (3 Dec): a gesture its clip's 3 to
+body/gesture, with the robot's body/limits and clock; FakeRing says the ring's word on each light.
+It takes a robot's time, as two Mac 3 teams found a real robot did (3 Dec): a gesture its clip's 3 to
 6.5 s, a move its frames' time, a folded lamp 6.6 s more to stand first; a say about 0.06 s a
 character and 1 s; think slow its progress over a few seconds. ``fast=True`` (on the bridge, which
 its parts follow) is the quick one, for unit tests.
 
-    from lamp.testing import FakeBody, FakeRing, lamp_bridge
+    from pai.testing import FakeBody, FakeRing, lamp_bridge
 
     bridge = lamp_bridge()
     FakeBody(bridge)
     FakeRing(bridge)
-    lamp.connect(f"127.0.0.1:{bridge.port}")   # or lm sim, and export LAMP as it says
+    pai.connect(f"127.0.0.1:{bridge.port}")   # or pai sim, and export ROBOT as it says
 
 Moved from the library's tests (tests/fake_bridge.py and tests/conftest.py), which import it
 from here, so what a program runs against is what the library is tested against.
@@ -62,7 +62,7 @@ _ORIGIN = re.compile(r"(https?|wss?)://(\[[^\]/?#@ ]+\]|[^:/?#@ \[\]]+)(?::([0-9
 
 def page_allowed(origin: str | None, local: tuple[Any, ...]) -> bool:
     """Whether a WebSocket whose ``Origin`` is ``origin`` (None: no such header, as from every
-    library and lm) may open, for a connection that reached this computer at ``local``: lamp-bridge's
+    library and pai) may open, for a connection that reached this computer at ``local``: lamp-bridge's
     rule (dev/bridge/src/origin.rs). A browser's page is taken from this computer (localhost, any
     port) or from this bridge's own address or name at its port; any other site is not."""
     if origin is None:
@@ -95,7 +95,7 @@ NO_ANSWER = object()  # a service handler's return for a call it never answers
 
 
 class _NotAWebSocket(logging.Filter):
-    """A plain TCP probe (lm doctor's, lm mirror's, a browser's spare connection: opened, then
+    """A plain TCP probe (pai doctor's, pai mirror's, a browser's spare connection: opened, then
     closed with nothing said) is no WebSocket: websockets said its handshake failed, with a
     traceback, in the fake's terminal (the first Mac 3 team's run, 3 Dec). Not said: it is no
     fault. A request that was sent and is broken is still said."""
@@ -113,13 +113,13 @@ class _NotAWebSocket(logging.Filter):
         return True
 
 
-_SERVER_LOG = logging.getLogger("lamp.testing.bridge")
+_SERVER_LOG = logging.getLogger("pai.testing.bridge")
 _SERVER_LOG.addFilter(_NotAWebSocket())
 
 
 def _html(connection: ServerConnection, page: str) -> Response:
     """A page, sent with one Content-Type: respond() gives it text/plain, and setting the header
-    adds a second (websockets' Headers keeps each value set), which lm sim's page was sent with
+    adds a second (websockets' Headers keeps each value set), which pai sim's page was sent with
     (curl -si, 3 Dec)."""
     response = connection.respond(200, page)
     del response.headers["Content-Type"]
@@ -180,13 +180,13 @@ class FakeBridge:
         self.kept: dict[str, Any] = {}  # topic -> its kept value, sent first on subscribe
         self.services: dict[int, dict[str, Any]] = {}
         self.clients: list[Client] = []
-        # What the clients did, for a test to read: kept only while ``record`` (lm sim runs
+        # What the clients did, for a test to read: kept only while ``record`` (pai sim runs
         # without, as it may run for days: Builder #4's P2 on #9506, every payload kept for ever).
         self.record = record
-        self.fast = fast  # quick, for unit tests; else a lamp's time, which its parts follow
+        self.fast = fast  # quick, for unit tests; else a robot's time, which its parts follow
         self.ops: list[dict[str, Any]] = []  # every JSON message the clients sent, in order
         self.published: list[tuple[str, Any]] = []  # (topic, payload) the clients published
-        self.on_publish: list[Any] = []  # each called with (topic, payload) as a client publishes, as a part of the lamp hears it
+        self.on_publish: list[Any] = []  # each called with (topic, payload) as a client publishes, as a part of the robot hears it
         self.on_close: list[Callable[[], None]] = []  # each called as the bridge closes, before its clients go
         self.calls: list[tuple[str, Any]] = []  # (service, request) the clients called
         self.violations: list[str] = []
@@ -213,7 +213,7 @@ class FakeBridge:
         self._thread.start()
         threading.Thread(target=self._rescanning, name="fake bridge rescan", daemon=True).start()
 
-    # The lamp's side: what a test makes happen.
+    # The robot's side: what a test makes happen.
 
     def add_topic(self, topic: str, schema_name: str = "json", *, kept: Any = None, kind: str | None = None) -> int:
         """A topic appears on the bus (the bridge's rescan found it): advertised to every client,
@@ -605,7 +605,7 @@ def _advertised(service: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-# The lamp's parts on a FakeBridge, as the lamp says them.
+# The robot's parts on a FakeBridge, as the robot says them.
 
 PRESENCE = {"someone": True, "nobody_s": 0, "by": "face"}
 JOINTS = {  # as lamp-body names them on the bus, in its servos' order
@@ -615,7 +615,7 @@ JOINTS = {  # as lamp-body names them on the bus, in its servos' order
     "effort": [],
     "commanded": [],
 }
-# A standing lamp's body/limits and joints, as a real lamp said them (2 Dec, 22:40): the base turns
+# A standing lamp's body/limits and joints, as a real robot said them (2 Dec, 22:40): the base turns
 # 480 counts each way from home, the head's pitch 150 up and 15 down, its roll 1; the arm's degrees
 # count from its stand. joint_states' positions are radians from each encoder's middle (2048).
 LIMITS = {
@@ -658,7 +658,7 @@ LIMITS_APP_REACH = {
     ],
     "app_reach": True,
 }
-# The stand the lamp behind tools/guide-parity's recordings ends in (8 Dec): within 1.4 degrees of
+# The stand the robot behind tools/guide-parity's recordings ends in (8 Dec): within 1.4 degrees of
 # each of its 28 programs' end poses.
 STANDING = {
     "name": ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"],
@@ -668,7 +668,7 @@ STANDING = {
 
 
 def lamp_bridge(**options: Any) -> FakeBridge:
-    """A fake bridge with some of a lamp's topics (two keeping a value) and services."""
+    """A fake bridge with some of a robot's topics (two keeping a value) and services."""
     bridge = FakeBridge(**options)
     bridge.add_topic("room/presence", "lamp_msgs/RoomPresence", kept=PRESENCE, kind="latest")
     bridge.add_topic("body/joint_states", "lamp_msgs/JointState", kind="latest")
@@ -683,7 +683,7 @@ def lamp_bridge(**options: Any) -> FakeBridge:
 
 
 def mirror_pages() -> Path | None:
-    """Mirror's built pages for lm sim: the wheel's lamp/mirror, else a lampOS checkout's
+    """Mirror's built pages for pai sim: the wheel's pai/mirror, else a lampOS checkout's
     dev/mirror/dist; None when neither is here."""
     here = Path(__file__).resolve().parent
     for pages in (here / "mirror", here.parents[2] / "mirror" / "dist"):
@@ -695,7 +695,7 @@ def mirror_pages() -> Path | None:
 def presence_said(bridge: FakeBridge, every: float = 1.0) -> None:
     """room/presence said again every second, as the eyes say it (at least every 1 s): the kept
     value, a program's own publish included, so listen("room/presence", timeout=3), the guide's
-    freshness check, holds on the simulated lamp too."""
+    freshness check, holds on the simulated robot too."""
 
     def say() -> None:
         while not bridge._closed.wait(every):
@@ -707,7 +707,7 @@ def presence_said(bridge: FakeBridge, every: float = 1.0) -> None:
     threading.Thread(target=say, name="simulated presence", daemon=True).start()
 
 
-# A say on a lamp, answered once said: about 1 s and 0.06 s a character (Mac 3, 3 Dec: 13.7 s for
+# A say on a robot, answered once said: about 1 s and 0.06 s a character (Mac 3, 3 Dec: 13.7 s for
 # a two-sentence plan, 4.6 s for a short line).
 SAY_SECONDS, SAY_SECONDS_A_CHARACTER = 1.0, 0.06
 
@@ -721,7 +721,7 @@ SAY_WORDS = "note or text is 1 to 900 bytes, with no control characters"
 def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
     """voice/say as the voice answers it. A request without exactly one of its fields, or with
     empty, long or control-character text, is refused in the voice's words. Otherwise it is said
-    in a lamp's time, or at once on a fast bridge."""
+    in a robot's time, or at once on a fast bridge."""
     given = [field for field in SAY_FIELDS if request.get(field) is not None]
     if len(given) != 1:
         return {"outcome": "refused", "why": SAY_ONE_OF}
@@ -739,7 +739,7 @@ def _say(bridge: FakeBridge, request: dict[str, Any]) -> dict[str, Any]:
 def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
     """think/fast as lamp-tasks' think socket answers it, the bridge passing the request on as it
     came: one without a prompt that says something, or with a field it hasn't, is refused before
-    any model is asked ({"error": "invalid_request"}), as lm doctor's probe, {}, is."""
+    any model is asked ({"error": "invalid_request"}), as pai doctor's probe, {}, is."""
     prompt, system, persona = request.get("prompt"), request.get("system"), request.get("persona", True)
     if (
         not isinstance(prompt, str)
@@ -749,7 +749,7 @@ def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
         or set(request) - {"prompt", "system", "persona"}
     ):
         return {"error": "invalid_request"}
-    return {"text": "This is a stand-in answer: no model runs on the simulated lamp."}
+    return {"text": "This is a stand-in answer: no model runs on the simulated robot."}
 
 
 def expression(asleep: bool) -> dict[str, Any]:
@@ -765,7 +765,7 @@ def expression(asleep: bool) -> dict[str, Any]:
 # folded lamp stands first, 6.6 s more (Mac 3, 3 Dec: stretching 13.1 s, its 6.5 s and the stand).
 GESTURE_SECONDS = {"nod": 3.1, "headshake": 5.1, "greeting": 5.0, "laugh": 4.4, "shy": 6.0, "stretching": 6.5}
 STAND_UP_SECONDS = 6.6
-# body/joint_states as the body says them, 12.5 a second (a lamp: 13), each list in this joints'
+# body/joint_states as the body says them, 12.5 a second (a robot: 13), each list in this joints'
 # order; at rest, the efforts the reference's lamp sent. Each gesture moves the joints roughly as
 # its clip does: the most it takes each from standing (counts, these joints' order), swung this
 # many times over the gesture (a half: out and back). A move's frames go exactly, in its order of
@@ -801,9 +801,9 @@ def _mark(request: Any) -> str:
     return f"{mark:016x}"
 
 
-# A lamp answers body/mood and body/gaze {"sent": true} whatever they hold, and its body then drops
-# what it cannot read. The simulated lamp refuses that instead, so a mistake shows (devx round 3).
-_IGNORED = "a lamp would take this and do nothing: "
+# A robot answers body/mood and body/gaze {"sent": true} whatever they hold, and its body then drops
+# what it cannot read. The simulated robot refuses that instead, so a mistake shows (devx round 3).
+_IGNORED = "a robot would take this and do nothing: "
 _MOODS = ("resting", "listening", "thinking", "speaking", "reading")
 _MOOD_FORMS = {  # each form's fields, as lamp-body reads its datagram (bin/lamp-body.rs, moves.rs)
     "gesture": ("gesture", "source", "priority", "replace", "lively"),
@@ -848,17 +848,17 @@ class FakeBody:
     """The body behind the bridge's body/mood (lampOS crates/body; DESIGN: "returns {"sent":true}
     (the result shows on body/gesture)"): a gesture ({"gesture": "nod"}) or a move ({"move":
     {"name", ...}}) is answered {"sent": true}, and the body's word on it follows on body/gesture,
-    an event: began, then over; or dropped, as a lamp asleep drops it seconds later, with "why"
+    an event: began, then over; or dropped, as a robot asleep drops it seconds later, with "why"
     only under the body's arbitration, and, from #9484's body on, "reason", last, whatever its
     switches (lamp_msgs/BodyGesture). The body's own gestures come there too. Its limits, its
-    joints and whether the lamp sleeps are kept values, as a lamp keeps them: body/limits,
+    joints and whether the robot sleeps are kept values, as a robot keeps them: body/limits,
     body/joint_states, expression/state and expression/sleep_claim (night-sleep on). Each takes a
     lamp's time (GESTURE_SECONDS, a move's frames, a folded lamp's stand first) unless the bridge,
     or ``fast``, is fast. Its body/limits, as a product lamp's today, name no gestures and no reach
     unless ``limits`` does (LIMITS_WITH_REACH, LIMITS_APP_REACH). A move with a frame past a
     joint's reach (body/limits' where it says one, else the product's, PRODUCT_REACH) is dropped as
-    it is read, as a lamp's body drops it: no began, and why in the body's words (a dry run, 3 Dec:
-    lm sim played a yaw of 341 counts that a lamp refuses past 250). So is a gesture it hasn't:
+    it is read, as a robot's body drops it: no began, and why in the body's words (a dry run, 3 Dec:
+    pai sim played a yaw of 341 counts that a robot refuses past 250). So is a gesture it hasn't:
     body/limits' names, else the product's six (GESTURES)."""
 
     def __init__(
@@ -902,8 +902,8 @@ class FakeBody:
         bridge.add_topic("expression/sleep_claim", "lamp_msgs/ExpressionSleepClaim", kept={"skill": "night-sleep", "on": True}, kind="latest")
         bridge.remove_service("body/mood")
         self.mood_id = bridge.add_service("body/mood", self._mood)
-        if not self.fast:  # the lamp's clock goes on, said every 200 ms, as Expression says it
-            threading.Thread(target=self._clock, name="simulated lamp clock", daemon=True).start()
+        if not self.fast:  # the robot's clock goes on, said every 200 ms, as Expression says it
+            threading.Thread(target=self._clock, name="simulated robot clock", daemon=True).start()
             bridge.kept["body/joint_states"] = self._joint_state(time.monotonic())  # whole, from the first
             threading.Thread(target=self._joints, name="simulated joints", daemon=True).start()
 
@@ -942,7 +942,7 @@ class FakeBody:
         return mood if now < until else "resting"
 
     def looks(self, face: dict[str, Any] | None) -> bool:
-        """A face seen (body/gaze), or none: whether the lamp turns to it, as it does only while it
+        """A face seen (body/gaze), or none: whether the robot turns to it, as it does only while it
         listens or speaks."""
         now = time.monotonic()
         if face is None or self.mood_now(now) not in ("listening", "speaking") or self.folded:
@@ -1021,7 +1021,7 @@ class FakeBody:
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
         # The body's gestures: body/limits' names (#9484), else the product's six. A Mac 3 run (3 Dec):
-        # lm sim played "moonwalk". A name the body hasn't is dropped as it is read, with the
+        # pai sim played "moonwalk". A name the body hasn't is dropped as it is read, with the
         # body's reason (first/kit-drop-why at 9582b16a8f).
         if request.get("gesture") is not None and name not in known:
             said = {"name": name, "state": "dropped", "reason": "not a gesture this body has"}
@@ -1079,7 +1079,7 @@ class FakeBody:
                     return None
                 side = reach[joint][0] if offset < 0 else reach[joint][1]
                 if abs(offset) > side:
-                    whose = ", this lamp's yaw reach (--reach)" if joint == 2 else ", this lamp's reach"
+                    whose = ", this robot's yaw reach (--reach)" if joint == 2 else ", this robot's reach"
                     return f"move {json.dumps(move.get('name'))}: frame {at} takes joint {joint} {offset} counts, farther than {side}{whose}"
         return None
 
@@ -1118,14 +1118,14 @@ class FakeBody:
         self.told.set()
 
 
-# The person's own light, the ring's base setting (light/state): the one a lamp begins with
+# The person's own light, the ring's base setting (light/state): the one a robot begins with
 # before anyone has asked for a light (crates/voice ring_light.rs `first`);
-# what the ring shows said every RING_TICK s (1.2 a second on a lamp), light/reached again every
+# what the ring shows said every RING_TICK s (1.2 a second on a robot), light/reached again every
 # RING_REPEAT of them (about 4 s).
 BASE_LIGHT = {"on": True, "colour": "warm", "level": 1}
 RING_TICK, RING_REPEAT = 0.8, 5
-# The executive's functions the simulated lamp serves, its light's seven, as actions/tools says
-# them on a lamp with a light (crates/actions lib.rs): their names, and what the voice's model is
+# The executive's functions the simulated robot serves, its light's seven, as actions/tools says
+# them on a robot with a light (crates/actions lib.rs): their names, and what the voice's model is
 # told of each.
 LIGHT_TOOLS = [
     {"name": "light_on", "description": "Switch your own light on, when someone asks for light and names no colour."},
@@ -1264,7 +1264,7 @@ class FakeRing:
     (lamp_msgs LightReached, #1146), said again about every 4 s while it does, or
     light/outranked {source, by} when it holds it under another (LightOutranked, #940).
     ``says``: "reached" (the ring's own word, as it holds them), "outranked" (always, by ``by``)
-    or None, as while the lamp talks. Fast (the bridge's, or ``fast``): its word in 50 ms, and
+    or None, as while the robot talks. Fast (the bridge's, or ``fast``): its word in 50 ms, and
     not again."""
 
     PRIORITIES = ("idle", "skill", "conversation", "safety", "person")
@@ -1288,7 +1288,7 @@ class FakeRing:
             threading.Thread(target=self._showing, name="simulated ring", daemon=True).start()
 
     def _action(self, request: Any) -> dict[str, Any]:
-        """actions/call as the lamp's executive answers it (crates/actions lib.rs and light.rs):
+        """actions/call as the robot's executive answers it (crates/actions lib.rs and light.rs):
         the light's seven functions (light_on, light_off, light_colour, light_brighter,
         light_dimmer, light_warmer, light_cooler) on the person's own light (light/state), each
         answered in the executive's words, "already" so when nothing changes (never while a
@@ -1325,11 +1325,11 @@ class FakeRing:
         return source, light
 
     def _set_own(self, light: Any) -> None:
-        """light/command, the person's own light set (the app's Light row, lm pub): light/state
+        """light/command, the person's own light set (the app's Light row, pai pub): light/state
         says it, and the ring draws it unless a program's light covers it."""
         if not (isinstance(light, dict) and isinstance(light.get("on"), bool) and light.get("colour") in COLOURS
                 and type(light.get("level")) is int and 1 <= light["level"] <= 5):
-            return  # not a Light: the lamp's ring takes none of it
+            return  # not a Light: the robot's ring takes none of it
         wanted = {"on": light["on"], "colour": light["colour"], "level": light["level"]}
         with self._lock:
             covered = self._shown(self._now()) is not None
@@ -1366,7 +1366,7 @@ class FakeRing:
         threading.Timer(0.05 if self.fast else 0.35, self.bridge.emit, said).start()
 
     def _showing(self) -> None:
-        """What it shows, said about every 0.8 s as the lamp does (1.2 a second), and light/reached
+        """What it shows, said about every 0.8 s as the robot does (1.2 a second), and light/reached
         again about every 4 s while a light of a program shows."""
         tick = 0
         while not self.bridge._closed.wait(RING_TICK):
@@ -1378,16 +1378,16 @@ class FakeRing:
                 self.bridge.emit("light/reached", {"source": shown[0], "light": shown[1]})
 
 
-# think/slow's answers, as the lamp's agent gives them on the bridge.
+# think/slow's answers, as the robot's agent gives them on the bridge.
 
 STORE = "0123456789abcdef0123456789abcdef"
-ANSWER = (  # as long as a lamp's plan, so what a program does with it (say it, wait) takes as long
+ANSWER = (  # as long as a robot's plan, so what a program does with it (say it, wait) takes as long
     "Here is a stand-in plan, as no agent runs here. Tomorrow looks sunny, 24 C. This evening, first take a short walk "
     "while it is still light. Then cook something simple and eat it away from your desk. Last, read for twenty minutes "
     "with the lamp dimmed warm, and go to bed early."
 )
 EVENTS = "think/slow/events"
-# What the lamp's agent says as it works, the bridge's progress lines (os/dev/bridge slow.rs),
+# What the robot's agent says as it works, the bridge's progress lines (os/dev/bridge slow.rs),
 # about one a second.
 PROGRESS = ("Reading the request", "Looking it up", "Writing the answer")
 AGENT_PACE = 1.0
@@ -1396,7 +1396,7 @@ AGENT_PACE = 1.0
 class FakeAgent:
     """think/slow as the bridge gives it (Builder #4's #9433, os/dev/bridge/src/slow.rs at
     0cd5ab1110; the shape accepted on #9419): the request is {"task"}, or {"task", "say": true or
-    false} (#9418's contract, 3 Dec: whether the lamp says the finished answer; each kept in
+    false} (#9418's contract, 3 Dec: whether the robot says the finished answer; each kept in
     ``says``), the answer
     {"task_id": "42", "store": <32-hex>} once lamp-tasks confirmed it, and then the task's events
     on the bridge-made think/slow/events, which keeps none: each
@@ -1419,7 +1419,7 @@ class FakeAgent:
         fast: bool | None = None,
     ) -> None:
         self.bridge = bridge
-        # Fast: at once, its steps tasks/step's (call, reply). Else as the lamp's agent: queued,
+        # Fast: at once, its steps tasks/step's (call, reply). Else as the robot's agent: queued,
         # starting, a progress line about every second (kind progress, about), then its end.
         self.fast = bridge.fast if fast is None else fast
         self.end = end  # the final state: finished, failed, stopped, needs_input or unknown
@@ -1430,7 +1430,7 @@ class FakeAgent:
         self.other_store_first = other_store_first  # a store made again has its own task 42 too
         self.uncertain = uncertain  # lamp-tasks' confirmation outcome is unknown
         self.requests: list[Any] = []
-        self.says: list[bool] = []  # each task's say: whether the lamp is to say its answer
+        self.says: list[bool] = []  # each task's say: whether the robot is to say its answer
         bridge.add_topic(EVENTS, "json", kind="event")  # advertised at the bridge's start
         bridge.add_service("think/slow", self._start)
 
@@ -1450,7 +1450,7 @@ class FakeAgent:
         return {"task_id": "42", "store": STORE}
 
     def _as_the_agent(self, emit: Callable[[dict[str, Any]], None]) -> None:
-        """The task as a lamp's agent goes, over a few seconds: queued, starting, a progress line
+        """The task as a robot's agent goes, over a few seconds: queued, starting, a progress line
         about every second as the bridge says them (kind progress, its changes counted from 0, the
         agent's own words in about), then its end."""
         emit(self._event("queued"))
@@ -1522,7 +1522,7 @@ class FakeAgent:
             emit(self._event(self.end))
 
 
-# Programs deployed onto the simulated lamp, run as lamp-bridge runs them (dev/bridge/src/apps.rs).
+# Programs deployed onto the simulated robot, run as lamp-bridge runs them (dev/bridge/src/apps.rs).
 
 # An app's name, as the bridge takes it; the most its files may be, decoded; its kept lines; how a
 # failed one waits to start again (1 s, doubling to 30 s, back to 1 s after a run of 30 s); how long
@@ -1534,10 +1534,10 @@ APP_KEPT_LINES = 200
 APP_LINE_BYTES = 16 * 1024
 APP_FIRST_WAIT, APP_MOST_WAIT, APP_RAN_WELL, APP_END_WITHIN, APP_GONE_WITHIN = 1.0, 30.0, 30.0, 2.0, 1.0
 APP_DRAIN_WITHIN = 0.5
-# How an app is run: its entry as __main__, its folder and the lamp library first on its path,
+# How an app is run: its entry as __main__, its folder and the robot library first on its path,
 # as the bridge's own BOOT does. python -I -S: neither PYTHON* nor the folder, nor this computer's
-# site-packages (pip, numpy: a lamp's Python, 3.11, has none of them, only the library the bridge
-# unpacks beside its apps); site's exit(), quit() and help(), which a lamp's Python has, put back.
+# site-packages (pip, numpy: a robot's Python, 3.11, has none of them, only the library the bridge
+# unpacks beside its apps); site's exit(), quit() and help(), which a robot's Python has, put back.
 _APP_BOOT = (
     "import runpy, site, sys\nsite.setquit(); site.setcopyright(); site.sethelper()\n"
     "app, lib, entry = sys.argv[1:4]\nsys.argv = [entry]\n"
@@ -1546,7 +1546,7 @@ _APP_BOOT = (
 
 
 class SimApps:
-    """The bridge's apps/* services on the simulated lamp, the programs run for real on this
+    """The bridge's apps/* services on the simulated robot, the programs run for real on this
     computer: apps/deploy {name, entry, files: {path: base64}, restart} keeps a program in a folder
     of its own (a-z, 0-9 and - for its name, plain relative paths, 5 MiB at most, its entry among
     its files; restart "on-failure", unless given, or "always") and starts it, a redeploy
@@ -1554,12 +1554,12 @@ class SimApps:
     {name, state, pid, started, restarts, last_exit}; apps/logs with its last 200 lines;
     apps/remove with {name, removed}. Each runs as `python -I -S -u` in its folder, with only the
     lamp library (lamp and its websockets, as the bridge unpacks them) on its path, never this
-    computer's packages (a dry run, 3 Dec: `import pip` worked here and fails on a lamp), with
-    LAMP=127.0.0.1:<the simulated lamp's port> and LAMP_APP=<name>, in a process group of its own:
+    computer's packages (a dry run, 3 Dec: `import pip` worked here and fails on a robot), with
+    ROBOT=127.0.0.1:<the simulated robot's port> and LAMP_APP=<name>, in a process group of its own:
     its lines, and the bridge's about it (deployed, started, exited, restarting, finished), go
     out on apps/<name>/log as {stream, line, ts}. One that fails is started again after 1 s,
     doubling to 30 s; one that exits 0 is finished, unless deployed with restart "always".
-    However it ends (a stop, a removal, a redeploy, the simulated lamp's end, or its own exit),
+    However it ends (a stop, a removal, a redeploy, the simulated robot's end, or its own exit),
     all of its group ends with it, as the bridge's end_group: SIGTERM, then SIGKILL 2 s later to
     what is left, and only once none of the group is left is it stopped or finished, or started
     again. Some of a group outliving SIGKILL keeps it stopping, and a stop, start, redeploy or
@@ -1696,9 +1696,9 @@ class SimApps:
         return {key: app[key] for key in ("name", "state", "pid", "started", "restarts", "last_exit")}
 
     def _open(self) -> None:
-        """Under the change lock: a deploy or start is refused once the simulated lamp is ending."""
+        """Under the change lock: a deploy or start is refused once the simulated robot is ending."""
         if self._closing:
-            raise RuntimeError("the simulated lamp is stopping")
+            raise RuntimeError("the simulated robot is stopping")
 
     def _settled(self, app: dict[str, Any]) -> None:
         """Wait, at most as long as ending a group takes, while its watcher ends all of its group
@@ -1718,9 +1718,9 @@ class SimApps:
         self.bridge.emit(f"apps/{app['name']}/log", said)
 
     def _library(self) -> Path:
-        """The lamp library alone, in a folder beside the apps, as the bridge unpacks it there
+        """The robot library alone, in a folder beside the apps, as the bridge unpacks it there
         (<apps>/.python, which no app's name can be): lamp and the websockets it runs on, linked
-        from where this lamp runs; installed into site-packages, that folder held every package."""
+        from where this robot runs; installed into site-packages, that folder held every package."""
         folder = self.root / ".python"
         if not folder.is_dir():
             import websockets
@@ -1734,11 +1734,11 @@ class SimApps:
         return folder
 
     def _start_now(self, app: dict[str, Any]) -> None:
-        """Run it, under the lock: its own process group, LAMP the simulated lamp's."""
+        """Run it, under the lock: its own process group, ROBOT the simulated robot's."""
         library = str(self._library())
         folder = self.root / app["name"]
         env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
-        env.update(LAMP=f"127.0.0.1:{self.bridge.port}", LAMP_APP=app["name"])
+        env.update(ROBOT=f"127.0.0.1:{self.bridge.port}", LAMP_APP=app["name"])
         try:
             process = subprocess.Popen(
                 [sys.executable, "-I", "-S", "-u", "-c", _APP_BOOT, str(folder), library, app["entry"]],
@@ -1848,7 +1848,7 @@ class SimApps:
             app.update(state="stopped", pid=None, stuck=None)
 
     def close(self) -> None:
-        """The simulated lamp ends: every program with it, all of each one's group, at once, and
+        """The simulated robot ends: every program with it, all of each one's group, at once, and
         their folders. No deploy or start is taken from then on."""
         with self._changing:
             with self._lock:
@@ -1921,15 +1921,15 @@ def _plain_path(path: str) -> bool:
     return bool(path) and not path.startswith("/") and all(part not in ("", ".", "..") for part in parts) and "\\" not in path
 
 
-# Where the reference's made-up example would say something is wrong with the lamp (lm doctor
-# warned of a hand holding it and of a 1% stand), the simulated lamp is at rest instead.
+# Where the reference's made-up example would say something is wrong with the robot (pai doctor
+# warned of a hand holding it and of a 1% stand), the simulated robot is at rest instead.
 _AT_REST = {"body/hand": {"pushed": False, "since_us": 0}, "body/stand_asked": {"share": 100}}
 
 
 def seed_catalog(bridge: FakeBridge) -> None:
     """Every topic of the reference the bridge has not got yet, so a program finds each of them
-    by name with no lamp: a latest topic keeps the reference's example (made up from its type
-    unless the reference says a lamp sent it), an event topic passes on what is published.
+    by name with no robot: a latest topic keeps the reference's example (made up from its type
+    unless the reference says a robot sent it), an event topic passes on what is published.
     Add the behaving parts first; theirs win."""
     from ._catalog import catalog
 

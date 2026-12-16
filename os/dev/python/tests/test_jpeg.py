@@ -1,6 +1,6 @@
-"""lamp.thumbnail(): a camera frame's grey thumbnail in pure Python (the lamp has no Pillow), from
+"""pai.thumbnail(): a camera frame's grey thumbnail in pure Python (the robot has no Pillow), from
 its blocks' DC coefficients, against Pillow's own averages of synthetic pictures (gradients and
-shapes, no camera frame) in the shape the lamp's camera sends: baseline 320 x 240, 4:2:0, 8-bit
+shapes, no camera frame) in the shape the robot's camera sends: baseline 320 x 240, 4:2:0, 8-bit
 tables, component ids 0, 1, 2 (read from a frame's markers on 3 Dec); and its variants. Then
 pictures made here, whose every block is known, and malformed ones (the Reviewer's P3 on #9479):
 each is decoded, or refused with a ValueError saying why, and nothing else, never hanging."""
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-import lamp
+import pai
 from conftest import STALL
 
 HERE = Path(__file__).resolve().parent / "jpeg"
@@ -31,7 +31,7 @@ def picture(name: str) -> bytes:
 
 @pytest.mark.parametrize("name", ["camera-320x240-420", "camera-ids0-320x240-420", "restarts-320x240-420", "grey-320x240", "full-chroma-320x240-444"])
 def test_a_320x240_frame_gives_its_40x30_block_averages(name):
-    rows = lamp.thumbnail(picture(name))
+    rows = pai.thumbnail(picture(name))
     want = EXPECTED[name.replace("-ids0", "")]["blocks"]
     assert len(rows) == 30 and all(len(row) == 40 for row in rows)
     worst = max(abs(got - had) for row, had_row in zip(rows, want) for got, had in zip(row, had_row))
@@ -39,39 +39,39 @@ def test_a_320x240_frame_gives_its_40x30_block_averages(name):
 
 
 def test_another_size_is_averaged_to_the_size_asked_for():
-    rows = lamp.thumbnail(picture("odd-300x200-420"))  # 38 x 25 blocks, to 40 x 30
+    rows = pai.thumbnail(picture("odd-300x200-420"))  # 38 x 25 blocks, to 40 x 30
     want = EXPECTED["odd-300x200-420"]["thumbnail_40x30"]
     assert len(rows) == 30 and all(len(row) == 40 for row in rows)
     gaps = sorted(abs(got - had) for row, had_row in zip(rows, want) for got, had in zip(row, had_row))
     # From 8 x 8 blocks, not pixels: as close as Pillow's in smooth parts, coarser at sharp edges.
     assert gaps[len(gaps) // 2] <= 3 and gaps[len(gaps) * 3 // 4] <= 10
-    small = lamp.thumbnail(picture("camera-320x240-420"), w=8, h=6)
+    small = pai.thumbnail(picture("camera-320x240-420"), w=8, h=6)
     assert len(small) == 6 and all(len(row) == 8 and all(0 <= v <= 255 for v in row) for row in small)
 
 
 def test_a_frame_as_the_bus_carries_it_base64_text_works_too():
     data = picture("camera-ids0-320x240-420")
-    assert lamp.thumbnail(base64.b64encode(data).decode()) == lamp.thumbnail(data)
+    assert pai.thumbnail(base64.b64encode(data).decode()) == pai.thumbnail(data)
 
 
 def test_what_isnt_a_baseline_jpeg_is_a_value_error():
     with pytest.raises(ValueError, match="only a baseline JPEG"):
-        lamp.thumbnail(picture("progressive-320x240"))
+        pai.thumbnail(picture("progressive-320x240"))
     with pytest.raises(ValueError, match="not a JPEG"):
-        lamp.thumbnail(b"GIF89a....")
+        pai.thumbnail(b"GIF89a....")
     with pytest.raises(ValueError):
-        lamp.thumbnail(picture("camera-320x240-420")[:2000])  # cut short
+        pai.thumbnail(picture("camera-320x240-420")[:2000])  # cut short
     with pytest.raises(ValueError, match="whole number above 0"):
-        lamp.thumbnail(picture("camera-320x240-420"), w=0)
+        pai.thumbnail(picture("camera-320x240-420"), w=0)
 
 
 def test_a_frame_takes_well_under_a_second():
     data = picture("camera-ids0-320x240-420")
     started = time.perf_counter()
     for _ in range(5):
-        lamp.thumbnail(data)
+        pai.thumbnail(data)
     each = (time.perf_counter() - started) / 5
-    assert each < 0.5 + STALL, f"{each * 1000:.0f} ms a frame"  # about 35 ms on the lamp (the team, 3 Dec)
+    assert each < 0.5 + STALL, f"{each * 1000:.0f} ms a frame"  # about 35 ms on the robot (the team, 3 Dec)
 
 
 # Pictures made here, whose every block is known: in a baseline JPEG whose AC coefficients are all
@@ -184,26 +184,26 @@ def adobe(transform: int) -> bytes:
     pytest.param(made(320, 240, ramp, app=adobe(1)), id="adobes-ycbcr"),
 ])
 def test_a_picture_made_here_comes_back_block_for_block(data):
-    assert lamp.thumbnail(data) == blocks(320, 240, ramp)
+    assert pai.thumbnail(data) == blocks(320, 240, ramp)
 
 
 def test_a_picture_of_any_size_has_the_size_asked_for():
     for width, height in ((1, 1), (7, 3), (17, 9), (8, 300), (300, 8)):
-        rows = lamp.thumbnail(made(width, height, lambda x, y: 200), w=5, h=4)
+        rows = pai.thumbnail(made(width, height, lambda x, y: 200), w=5, h=4)
         assert rows == [[200] * 5] * 4, (width, height)
     edge = made(12, 8, lambda x, y: 0 if x == 0 else 255)  # 8 black pixels, then 4 white: 2:1
-    assert lamp.thumbnail(edge, w=1, h=1) == [[85]]
+    assert pai.thumbnail(edge, w=1, h=1) == [[85]]
 
 
 def test_the_most_pixels_are_decoded_and_one_more_is_refused():
     data = made(4096, 4096, lambda x, y: 90, comps=((1, 1, 1),))
     started = time.perf_counter()
-    assert lamp.thumbnail(data) == [[90] * 40] * 30
+    assert pai.thumbnail(data) == [[90] * 40] * 30
     assert time.perf_counter() - started < 5 + STALL
     frame = data.index(b"\xff\xc0")
     taller = data[:frame + 5] + (4096 + 1).to_bytes(2, "big") + data[frame + 7:]  # a row more
     with pytest.raises(ValueError, match=re.escape("a JPEG of 4096 x 4097 pixels: more than this decodes, 16 megapixels")):
-        lamp.thumbnail(taller)
+        pai.thumbnail(taller)
 
 
 def test_a_header_asking_much_is_refused_before_anything_is_made_for_it():
@@ -215,7 +215,7 @@ def test_a_header_asking_much_is_refused_before_anything_is_made_for_it():
         tracemalloc.start()
         try:
             with pytest.raises(ValueError, match=said):
-                lamp.thumbnail(asked)
+                pai.thumbnail(asked)
             peak = tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()
@@ -319,28 +319,28 @@ REFUSED = [
 @pytest.mark.parametrize("data, said", [pytest.param(data, said, id=name) for name, data, said in REFUSED])
 def test_what_it_cant_decode_honestly_is_a_value_error_saying_why(data, said):
     with pytest.raises(ValueError, match=said):
-        lamp.thumbnail(data)
+        pai.thumbnail(data)
 
 
 def test_a_camera_frame_as_it_comes_is_taken_whole():
     # The RC1 developer's run (3 Dec): thumbnail(frame), the camera/jpeg message itself, raised
-    # "TypeError: 'str' object cannot be interpreted as an integer". The message as the lamp sends
+    # "TypeError: 'str' object cannot be interpreted as an integer". The message as the robot sends
     # it: base64 data, format, frame_id and timestamp.
     data = picture("camera-ids0-320x240-420")
     frame = {"data": base64.b64encode(data).decode(), "format": "jpeg", "frame_id": "camera",
              "timestamp": {"sec": 1_796_224_300, "nsec": 125_000_000}}
-    assert lamp.thumbnail(frame) == lamp.thumbnail(frame["data"]) == lamp.thumbnail(data)
-    assert lamp.thumbnail(frame, w=8, h=6) == lamp.thumbnail(data, w=8, h=6)
+    assert pai.thumbnail(frame) == pai.thumbnail(frame["data"]) == pai.thumbnail(data)
+    assert pai.thumbnail(frame, w=8, h=6) == pai.thumbnail(data, w=8, h=6)
 
 
 def test_what_is_no_jpeg_nor_a_frame_is_a_type_error():
     said = "a JPEG is a camera/jpeg message, its data's base64 text, or bytes; not "
     with pytest.raises(TypeError, match=re.escape(said + "dict")):
-        lamp.thumbnail({"format": "jpeg"})  # a message without its data
+        pai.thumbnail({"format": "jpeg"})  # a message without its data
     with pytest.raises(TypeError, match=re.escape(said + "int")):
-        lamp.thumbnail(10**10)  # once a 10 GB block of zeros
+        pai.thumbnail(10**10)  # once a 10 GB block of zeros
     with pytest.raises(TypeError, match=re.escape(said + "list")):
-        lamp.thumbnail([255, 216])
+        pai.thumbnail([255, 216])
 
 
 def mutants(data: bytes, rng: random.Random, count: int) -> list[tuple[str, bytes]]:
@@ -381,7 +381,7 @@ def test_a_malformed_jpeg_is_decoded_or_a_value_error_and_nothing_else(name, dat
     for change, mutant in mutants(data, rng, 600):
         started = time.perf_counter()
         try:
-            rows = lamp.thumbnail(mutant, w=4, h=3)
+            rows = pai.thumbnail(mutant, w=4, h=3)
         except ValueError:
             refused += 1
         except Exception as error:  # noqa: BLE001 - what the test is for
@@ -409,7 +409,7 @@ def test_an_ac_run_past_the_blocks_end_is_refused():
     out += segment(0xDA, bytes([1, 1, 0, 0, 63, 0]))
     out += entropy(DC[0] + (ac[0xF1] + "1") * 4 + ac[0x00]) + b"\xff\xd9"
     with pytest.raises(ValueError, match="an AC run past the block's end"):
-        lamp.thumbnail(bytes(out))
+        pai.thumbnail(bytes(out))
     start = bytes(out).index(bytes([0xFF, 0xDA]))  # the same with three runs: within the block, a picture
     head = bytes(out)[: start + 2 + 8]  # up to the scan's data: its marker and 8 bytes of header
-    assert lamp.thumbnail(head + entropy(DC[0] + (ac[0xF1] + "1") * 3 + ac[0x00]) + b"\xff\xd9", w=1, h=1) == [[128]]
+    assert pai.thumbnail(head + entropy(DC[0] + (ac[0xF1] + "1") * 3 + ac[0x00]) + b"\xff\xd9", w=1, h=1) == [[128]]

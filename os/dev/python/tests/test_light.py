@@ -1,4 +1,4 @@
-"""lamp.light(): the ring's light asked for on light/request with a claim on the lamp's own clock
+"""pai.light(): the ring's light asked for on light/request with a claim on the robot's own clock
 (read from expression/state), renewed while held, and given back by release() or its with block."""
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import lamp
-from lamp.testing import FakeBody, FakeRing, lamp_bridge
+import pai
+from pai.testing import FakeBody, FakeRing, lamp_bridge
 from conftest import STALL
 
 
@@ -37,9 +37,9 @@ def control_light_clock(monkeypatch, conn, preparation, reading):
     caller = threading.get_ident()
     tick = [0.0]
     clocked = {inspect.unwrap(method).__code__ for method in (
-        lamp.client.Glow.__init__, lamp.client.Glow._ask,
-        lamp.client.Glow.held.fget, lamp.client.Glow.release,
-        lamp.client.Lamp._lamp_now,
+        pai.client.Glow.__init__, pai.client.Glow._ask,
+        pai.client.Glow.held.fget, pai.client.Glow.release,
+        pai.client.Lamp._lamp_now,
     )}
 
     def monotonic():
@@ -47,7 +47,7 @@ def control_light_clock(monkeypatch, conn, preparation, reading):
             return tick[0]
         return time.monotonic()
 
-    monkeypatch.setattr(lamp.client, "time", SimpleNamespace(
+    monkeypatch.setattr(pai.client, "time", SimpleNamespace(
         monotonic=monotonic, sleep=time.sleep,
     ))
     held_elsewhere, kept = conn._held_elsewhere, conn._kept
@@ -71,11 +71,11 @@ def test_light_clock_control_preserves_caller_transport_deadlines(monkeypatch, c
         control_light_clock(clock_patch, conn, 0.125, 0.0625)
         # A pending call must see an already expired real deadline, even while
         # light arithmetic uses a clock starting at zero. Never block this test.
-        pending = lamp.client._Call("fixture", 1)
+        pending = pai.client._Call("fixture", 1)
         clock_patch.setattr(pending._done, "wait", lambda *_: pytest.fail("expired call waited"))
         assert not pending.wait_until(time.monotonic() - 1)
         before = time.monotonic()
-        observed = lamp.client.time.monotonic()
+        observed = pai.client.time.monotonic()
         assert before <= observed <= time.monotonic()
 
 
@@ -111,8 +111,8 @@ def test_a_light_is_asked_for_with_a_claim_on_the_lamps_clock(bridge, conn, monk
 def test_a_light_held_long_is_asked_again_and_given_back_at_its_blocks_end(bridge, conn, monkeypatch):
     # A claim holds 30 s at most: one held until released is asked again while held, each time
     # for a little while, so it lapses soon after a program ends.
-    monkeypatch.setattr(lamp.client, "_LIGHT_HOLD", 0.3)
-    monkeypatch.setattr(lamp.client, "_LIGHT_RENEW", 0.1)
+    monkeypatch.setattr(pai.client, "_LIGHT_HOLD", 0.3)
+    monkeypatch.setattr(pai.client, "_LIGHT_RENEW", 0.1)
     FakeBody(bridge).known_to(conn)
     with conn.light("warm", 3, source="skill:moth", priority="conversation") as glow:
         until(lambda: len(asked(bridge)) >= 3)
@@ -124,8 +124,8 @@ def test_a_light_held_long_is_asked_again_and_given_back_at_its_blocks_end(bridg
     assert (last["source"], last["priority"]) == (glow._claim["source"], "conversation") == ("skill:moth#a1b2c3-1", "conversation")
     time.sleep(0.3)
     assert len(asked(bridge)) == count  # released: asked for no more
-    lamp.connect("127.0.0.1", bridge.port)
-    lamp.light("white", 1, seconds=0.2).release()  # the module's, on its default lamp
+    pai.connect("127.0.0.1", bridge.port)
+    pai.light("white", 1, seconds=0.2).release()  # the module's, on its default lamp
 
 
 def test_a_light_the_lamp_cant_show_is_refused_before_anything_is_sent(bridge, conn):
@@ -144,11 +144,11 @@ def test_a_light_the_lamp_cant_show_is_refused_before_anything_is_sent(bridge, c
     with pytest.raises(ValueError, match="seconds is a number above 0"):
         conn.light("warm", 3, seconds=0)
     assert asked(bridge) == []
-    assert len(lamp.COLOURS) == 10
+    assert len(pai.COLOURS) == 10
 
 
 def test_a_lamp_with_no_clock_says_so(bridge, conn):
-    with pytest.raises(lamp.ServiceError, match="says no clock"):
+    with pytest.raises(pai.ServiceError, match="says no clock"):
         conn.light("warm", 3)  # this fake lamp has no expression/state
 
 
@@ -192,7 +192,7 @@ class Ring:
 
 @pytest.fixture
 def ticking(bridge):
-    """The lamp's clock going on, as expression/state's stamp does on a lamp (every 200 ms there,
+    """The robot's clock going on, as expression/state's stamp does on a robot (every 200 ms there,
     every 5 ms here), so a claim lapses on it."""
     stop, began = threading.Event(), time.monotonic()
 
@@ -212,7 +212,7 @@ def ticking(bridge):
 
 def ringed(conn) -> callable:
     """What the ring shows now, of every light/request this connection has sent, each taken just
-    after the latest time on the lamp's clock that this program had read when it went: after its
+    after the latest time on the robot's clock that this program had read when it went: after its
     own (a give-back's until_us), as the ring takes what was asked before it."""
     sent: list[tuple[int, dict]] = []
     latest = [0]
@@ -256,8 +256,8 @@ def test_a_light_released_under_another_shows_the_one_under_it_again(bridge, con
 
 def test_lights_held_at_once_keep_their_places_at_each_renewal(bridge, conn, ticking, monkeypatch):
     # Scenario 2: two lights held at once took turns on the ring, one at each renewal.
-    monkeypatch.setattr(lamp.client, "_LIGHT_HOLD", 0.4)
-    monkeypatch.setattr(lamp.client, "_LIGHT_RENEW", 0.05)
+    monkeypatch.setattr(pai.client, "_LIGHT_HOLD", 0.4)
+    monkeypatch.setattr(pai.client, "_LIGHT_RENEW", 0.05)
     FakeBody(bridge).known_to(conn)
     shown = ringed(conn)
     first, second = conn.light("warm", 3), conn.light("red", 5)
@@ -291,8 +291,8 @@ def test_a_release_after_a_light_is_over_takes_nothing(bridge, conn, ticking):
 def test_a_light_of_a_source_another_holds_replaces_it(bridge, conn, ticking, monkeypatch):
     # One light an owner: a newer light given the same source replaces the older, which is given
     # back once the newer is asked and asks no more, so the two never take turns.
-    monkeypatch.setattr(lamp.client, "_LIGHT_HOLD", 0.4)
-    monkeypatch.setattr(lamp.client, "_LIGHT_RENEW", 0.05)
+    monkeypatch.setattr(pai.client, "_LIGHT_HOLD", 0.4)
+    monkeypatch.setattr(pai.client, "_LIGHT_RENEW", 0.05)
     FakeBody(bridge).known_to(conn)
     shown = ringed(conn)
     older = conn.light("warm", 3, source="skill:moth")
@@ -310,10 +310,10 @@ def test_a_light_of_a_source_another_holds_replaces_it(bridge, conn, ticking, mo
 def test_a_light_held_past_the_lamps_close_lapses_quietly(bridge, conn, monkeypatch, caplog):
     # The reader's P3 on #9479: a light held when its program closed the connection said "couldn't
     # be asked for again" at its next renewal. The program knows; the light lapses by itself.
-    monkeypatch.setattr(lamp.client, "_LIGHT_RENEW", 0.05)
+    monkeypatch.setattr(pai.client, "_LIGHT_RENEW", 0.05)
     FakeBody(bridge).known_to(conn)
     glow = conn.light("warm", 3)
-    with caplog.at_level(logging.WARNING, logger="lamp"):
+    with caplog.at_level(logging.WARNING, logger="pai"):
         conn.close()
         time.sleep(0.2)
     assert [record.getMessage() for record in caplog.records if "light" in record.getMessage()] == []
@@ -323,7 +323,7 @@ def test_a_light_held_past_the_lamps_close_lapses_quietly(bridge, conn, monkeypa
 def test_a_light_says_whether_the_ring_showed_it(bridge, conn, monkeypatch):
     # Confirmed by default (the RC1 developer's run, 3 Dec): the ring's own word on the light,
     # light/reached once shown, light/outranked when held under another, by its source.
-    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.3 + STALL)
+    monkeypatch.setattr(pai.client, "_LIGHT_SEEN", 0.3 + STALL)
     FakeBody(bridge).known_to(conn)
     ring = FakeRing(bridge)
     until(lambda: {"light/reached", "light/outranked"} <= {each["topic"] for each in conn.topics()})
@@ -332,7 +332,7 @@ def test_a_light_says_whether_the_ring_showed_it(bridge, conn, monkeypatch):
     ring.says = "outranked"
     with conn.light("cyan", 4, seconds=2) as glow:
         assert (glow.shown, glow.outranked_by) == (False, "skill:dance")
-    ring.says = None  # said neither, as while the lamp talks: not known, after a little while
+    ring.says = None  # said neither, as while the robot talks: not known, after a little while
     started = time.monotonic()
     with conn.light("cyan", 4) as glow:
         assert glow.shown is None and 0.25 + STALL < time.monotonic() - started < 1.0 + 2 * STALL
@@ -344,7 +344,7 @@ def test_a_light_says_whether_the_ring_showed_it(bridge, conn, monkeypatch):
 
 
 def test_a_lamp_without_the_rings_word_is_not_waited_on(bridge, conn):
-    FakeBody(bridge).known_to(conn)  # no light/reached nor light/outranked: a lamp before #1146
+    FakeBody(bridge).known_to(conn)  # no light/reached nor light/outranked: a robot before #1146
     started = time.monotonic()
     glow = conn.light("warm", 2, seconds=1)
     assert glow.shown is None and time.monotonic() - started < 0.3 + STALL
@@ -354,10 +354,10 @@ def test_a_lamp_without_the_rings_word_is_not_waited_on(bridge, conn):
 
 def replaced_while_its_receipt_is_in_flight(bridge, conn, monkeypatch, *, old_source: str, old: tuple = ("warm", 3)):
     """Reviewer-three's probe on #9493 at 95e769fbcb: a light asked without waiting, its receipt
-    from the ring on its way, then red 5 at skill:probe, which the ring says nothing of; the lamp's
+    from the ring on its way, then red 5 at skill:probe, which the ring says nothing of; the robot's
     clock read just after the new listener subscribed, slowed so that the old receipt is in its
     inbox before the new request goes out."""
-    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    monkeypatch.setattr(pai.client, "_LIGHT_SEEN", 0.4)
     FakeBody(bridge).known_to(conn)
     ring = FakeRing(bridge)
     until(lambda: "light/reached" in conn._channel_of)
@@ -390,7 +390,7 @@ def test_another_sources_earlier_receipt_is_no_word_on_this_light(bridge, conn, 
 
 
 def test_a_fresh_light_is_confirmed_by_its_own_receipt_and_none_is_unknown(bridge, conn, monkeypatch):
-    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    monkeypatch.setattr(pai.client, "_LIGHT_SEEN", 0.4)
     FakeBody(bridge).known_to(conn)
     ring = FakeRing(bridge)
     until(lambda: "light/reached" in conn._channel_of)
@@ -403,7 +403,7 @@ def test_each_light_is_known_by_its_own_word_whatever_its_owner_asked_before(bri
     # Each light is its own claim on the ring, so the ring's word names it alone: the same light
     # asked again under one owner, or light/outranked after an earlier light of it, is this
     # light's. (Before 0.1.36 the owner was the ring's source too, and such a word wasn't known.)
-    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    monkeypatch.setattr(pai.client, "_LIGHT_SEEN", 0.4)
     FakeBody(bridge).known_to(conn)
     ring = FakeRing(bridge)
     until(lambda: "light/reached" in conn._channel_of)
@@ -438,7 +438,7 @@ def test_a_late_receipt_of_the_same_light_two_lights_ago_is_not_this_ones(bridge
     # Builder #4's and Reviewer-three's P2s on #9506 at 27b9bbe718: red 5, blue 2, then red 5 again
     # under one owner (warm, red, warm), and only the first's receipt, late, after the third went
     # out: the third said shown=True, with no receipt of its own.
-    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    monkeypatch.setattr(pai.client, "_LIGHT_SEEN", 0.4)
     FakeBody(bridge).known_to(conn)
     FakeRing(bridge, says=None)  # the ring says nothing of these: only the late receipt comes
     until(lambda: "light/reached" in conn._channel_of)
@@ -452,12 +452,12 @@ def test_a_late_receipt_of_the_same_light_two_lights_ago_is_not_this_ones(bridge
 
 
 def test_a_late_receipt_of_another_connections_light_is_not_this_ones(bridge, conn, monkeypatch):
-    # The ring is the lamp's, whichever connection asked: red 5 on one, given back, then blue 2
+    # The ring is the robot's, whichever connection asked: red 5 on one, given back, then blue 2
     # and red 5 on another under the same owner, the first red's receipt late.
-    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
+    monkeypatch.setattr(pai.client, "_LIGHT_SEEN", 0.4)
     FakeBody(bridge).known_to(conn)
     FakeRing(bridge, says=None)
-    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    other = pai.Lamp(f"ws://127.0.0.1:{bridge.port}")
     try:
         until(lambda: "light/reached" in conn._channel_of and "light/reached" in other._channel_of)
         late_receipt_of_the_first(bridge, at=3)  # red, blue, red
@@ -473,8 +473,8 @@ def test_a_late_receipt_never_confirms_a_light_however_often_its_owner_came_back
     # source (here 2), a source asked under again twice looked known again: red, two others,
     # blue, red, and only the first red's late receipt said the last shown=True. Each light is
     # its own claim now, with nothing to remember or lose.
-    monkeypatch.setattr(lamp.client, "_LIGHT_SEEN", 0.4)
-    monkeypatch.setattr(lamp.client, "_ASKED_LIGHTS", 2, raising=False)
+    monkeypatch.setattr(pai.client, "_LIGHT_SEEN", 0.4)
+    monkeypatch.setattr(pai.client, "_ASKED_LIGHTS", 2, raising=False)
     FakeBody(bridge).known_to(conn)
     FakeRing(bridge, says=None)
     until(lambda: "light/reached" in conn._channel_of)
@@ -491,8 +491,8 @@ def test_two_connections_never_both_take_one_source(bridge, conn, monkeypatch):
     # and the taking of it, were two steps; two connections at once both passed the check (a
     # barrier just after it), and both held skill:shared.
     FakeBody(bridge).known_to(conn)
-    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
-    checked = lamp.client.Lamp._held_elsewhere
+    other = pai.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    checked = pai.client.Lamp._held_elsewhere
     together = threading.Barrier(2, timeout=1.0)
 
     def check_then_meet(self, source, here):
@@ -502,7 +502,7 @@ def test_two_connections_never_both_take_one_source(bridge, conn, monkeypatch):
         except threading.BrokenBarrierError:
             pass
 
-    monkeypatch.setattr(lamp.client.Lamp, "_held_elsewhere", check_then_meet)
+    monkeypatch.setattr(pai.client.Lamp, "_held_elsewhere", check_then_meet)
     held: list = []
     refused: list = []
 
@@ -530,9 +530,9 @@ def test_a_late_give_back_takes_only_its_own_light(bridge, conn, monkeypatch):
     # for it (here 0.2 s), another connection took the owner and asked for blue, and the old
     # give-back, arriving after, withdrew blue's claim: both named one source. Each light is its
     # own claim now: a give-back, however late, names only its own.
-    monkeypatch.setattr(lamp.client, "_GIVE_BACK_WAIT", 0.2, raising=False)
+    monkeypatch.setattr(pai.client, "_GIVE_BACK_WAIT", 0.2, raising=False)
     FakeBody(bridge).known_to(conn)
-    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    other = pai.Lamp(f"ws://127.0.0.1:{bridge.port}")
     gate, held_up = threading.Event(), threading.Event()
     try:
         red = conn.light("red", 5, seconds=10, source="skill:handed", wait=False)
@@ -567,12 +567,12 @@ def test_a_late_give_back_takes_only_its_own_light(bridge, conn, monkeypatch):
 
 def test_a_light_that_couldnt_be_asked_lets_its_source_go(bridge, conn):
     # Taken before it is asked, so a failure to ask gives the source back, for the program's other
-    # connections too: here a lamp that says no clock.
+    # connections too: here a robot that says no clock.
     FakeBody(bridge).known_to(conn)
     clockless = lamp_bridge(fast=True)
-    other = lamp.Lamp(f"ws://127.0.0.1:{clockless.port}")
+    other = pai.Lamp(f"ws://127.0.0.1:{clockless.port}")
     try:
-        with pytest.raises(lamp.ServiceError, match="no clock"):
+        with pytest.raises(pai.ServiceError, match="no clock"):
             other.light("red", 5, source="skill:given-back", wait=False)
         glow = conn.light("red", 5, source="skill:given-back", wait=False)
         assert glow.held
@@ -623,7 +623,7 @@ def test_one_light_source_per_program(bridge, conn):
     # An independent pre-read's P2: warm on one connection and red on another under the same source,
     # then the first's release took the red light away while the second still said held.
     FakeBody(bridge).known_to(conn)
-    other = lamp.Lamp(f"ws://127.0.0.1:{bridge.port}")
+    other = pai.Lamp(f"ws://127.0.0.1:{bridge.port}")
     try:
         warm = conn.light("warm", 3, source="skill:shared", wait=False)
         with pytest.raises(ValueError, match=re.escape("another connection of this program holds a light of source 'skill:shared': one source per program")):
@@ -661,8 +661,8 @@ def test_two_programs_never_share_a_claim_on_the_ring(bridge):
     # an owner given names the claim: two runs of one program don't share one either.
     FakeBody(bridge)
     program = (
-        "import sys, lamp\n"
-        "conn = lamp.Lamp(sys.argv[1])\n"
+        "import sys, pai\n"
+        "conn = pai.Lamp(sys.argv[1])\n"
         "glow = conn.light(sys.argv[2], 3, seconds=20, source=sys.argv[3] or None, wait=False)\n"
         "conn.flush()\n"
         "print(glow._claim['source'], flush=True)\n"
@@ -671,7 +671,7 @@ def test_two_programs_never_share_a_claim_on_the_ring(bridge):
         "conn.flush()\n"
         "conn.close()\n"
     )
-    env = {**os.environ, "PYTHONPATH": str(Path(lamp.__file__).resolve().parents[1])}
+    env = {**os.environ, "PYTHONPATH": str(Path(pai.__file__).resolve().parents[1])}
     for owners in (("skill:independent-red", "skill:independent-blue"), ("", "")):  # given, and not
         bridge.published.clear()
         runs: list = []
@@ -705,7 +705,7 @@ def test_a_claims_name_keeps_within_the_bodys_source_bounds(monkeypatch):
     # a character's edge to leave room for the run and the number.
     owner = "skill:" + "é" * 29  # 64 bytes
     for number in (1, 12, 123456789):
-        name = lamp.client._claim_name(owner, number, "3fa9c1")
+        name = pai.client._claim_name(owner, number, "3fa9c1")
         assert len(name.encode()) <= 64 and name.endswith(f"#3fa9c1-{number}")
         assert name.startswith("skill:é") and not any(char.isprintable() is False for char in name)
-    assert lamp.client._claim_name("skill:red", 2, "3fa9c1") == "skill:red#3fa9c1-2"
+    assert pai.client._claim_name("skill:red", 2, "3fa9c1") == "skill:red#3fa9c1-2"

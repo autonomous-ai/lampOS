@@ -1,4 +1,4 @@
-"""The SDK's `lamp skill check FOLDER`, off the lamp, for `lm app check`: a skill folder against the public skill format,
+"""The SDK's `lamp skill check FOLDER`, off the lamp, for `pai app check`: a skill folder against the public skill format,
 1 or 2 (docs/skill-format.md), before it goes to a lamp or the Store.
 
 It checks what can be checked off the lamp: the folder's files, SKILL.md's
@@ -165,11 +165,11 @@ def _skill_toml(folder: Path, report: Report, shape_required: bool = True) -> di
         from jsonschema import Draft202012Validator
     except ImportError:
         if shape_required:
-            report.errors.append("skill.toml: its shape needs jsonschema: pip install 'lampos-kit[check]'")
+            report.errors.append("skill.toml: its shape needs jsonschema: pip install 'physical-ai[check]'")
         else:
             # A push without the check extra: the lamp checks the shape itself,
             # so this computer is never stricter than the lamp.
-            report.warnings.append("skill.toml: its shape not checked here (pip install 'lampos-kit[check]'); the lamp checks it")
+            report.warnings.append("skill.toml: its shape not checked here (pip install 'physical-ai[check]'); the lamp checks it")
         return rules
     validator = Draft202012Validator(format_schema())
     for error in sorted(validator.iter_errors(rules), key=lambda e: list(map(str, e.absolute_path))):

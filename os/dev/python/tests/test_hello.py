@@ -1,4 +1,4 @@
-"""lm hello, the first thing to run: the lamp named nods once; with no name it says what it finds on
+"""pai hello, the first thing to run: the robot named nods once; with no name it says what it finds on
 this network and moves nothing."""
 
 from __future__ import annotations
@@ -11,10 +11,10 @@ from contextlib import closing
 import pytest
 from conftest import FakeBody, lamp_bridge
 
-from lamp import cli
+from pai import cli
 
 
-def lm(capsys, *argv: str) -> tuple[int, str, str]:
+def run_cli(capsys, *argv: str) -> tuple[int, str, str]:
     code = cli.main(list(argv))
     out, err = capsys.readouterr()
     return code, out, err
@@ -22,7 +22,7 @@ def lm(capsys, *argv: str) -> tuple[int, str, str]:
 
 @pytest.fixture(autouse=True)
 def no_lamp_set(monkeypatch):
-    monkeypatch.delenv("LAMP", raising=False)
+    monkeypatch.delenv("ROBOT", raising=False)
 
 
 @pytest.fixture
@@ -40,56 +40,56 @@ def nods(bridge) -> list:
 def test_the_one_lamp_here_is_named_and_not_moved(capsys, monkeypatch, body):
     bridge, _, at = body
     monkeypatch.setattr(cli, "_lamps_here", lambda: [("lamp-1a2b.local", at)])
-    code, out, err = lm(capsys, "hello")
+    code, out, err = run_cli(capsys, "hello")
     assert code == 2
-    assert f"one lamp here, lamp-1a2b.local ({at}), and it was not moved" in err
-    assert "lm hello lamp-1a2b.local" in err and "lm sim" in err
-    assert "export LAMP" not in out + err  # start.sh pastes that line: never for an unnamed lamp
+    assert f"one robot here, lamp-1a2b.local ({at}), and it was not moved" in err
+    assert "pai hello lamp-1a2b.local" in err and "pai sim" in err
+    assert "export ROBOT" not in out + err  # start.sh pastes that line: never for an unnamed lamp
     assert nods(bridge) == []
-    code, out, _ = lm(capsys, "hello", "--json")
+    code, out, _ = run_cli(capsys, "hello", "--json")
     assert code == 2 and json.loads(out)["exit"] == 2 and nods(bridge) == []
 
 
 def test_a_lamp_named_nods_once(capsys, monkeypatch, body):
     bridge, _, at = body
     monkeypatch.setattr(cli, "_lamps_here", lambda: pytest.fail("looked along the network"))
-    code, out, _ = lm(capsys, "hello", at)
+    code, out, _ = run_cli(capsys, "hello", at)
     assert code == 0
     assert out.splitlines()[:2] == [f"found {at}", "it nodded."]
-    assert f"export LAMP={at}" in out
+    assert f"export ROBOT={at}" in out
     assert len(nods(bridge)) == 1 and nods(bridge)[0]["gesture"] == "nod"
 
 
 def test_a_lamp_named_is_not_looked_for(capsys, monkeypatch, body):
     bridge, _, at = body
     monkeypatch.setattr(cli, "_lamps_here", lambda: pytest.fail("looked along the network"))
-    code, out, _ = lm(capsys, "hello", at, "--json")
-    assert code == 0 and json.loads(out) == {"lamp": at, "address": at, "moved": True}
-    monkeypatch.setenv("LAMP", at)
-    assert lm(capsys, "hello")[0] == 0
+    code, out, _ = run_cli(capsys, "hello", at, "--json")
+    assert code == 0 and json.loads(out) == {"robot": at, "address": at, "moved": True}
+    monkeypatch.setenv("ROBOT", at)
+    assert run_cli(capsys, "hello")[0] == 0
     assert len(nods(bridge)) == 2
 
 
 def test_several_lamps_and_none_moves(capsys, monkeypatch, body):
     bridge, _, at = body
     monkeypatch.setattr(cli, "_lamps_here", lambda: [("lamp-1a2b.local", at), ("lamp-3c4d.local", at)])
-    code, _, err = lm(capsys, "hello")
+    code, _, err = run_cli(capsys, "hello")
     assert code == 2
-    assert "2 lamps here, so none was moved: lamp-1a2b.local" in err and "lm hello lamp-xxxx" in err
+    assert "2 robots here, so none was moved: lamp-1a2b.local" in err and "pai hello lamp-xxxx" in err
     assert nods(bridge) == []
 
 
 def test_no_lamp_says_what_to_turn_on(capsys, monkeypatch):
     monkeypatch.setattr(cli, "_lamps_here", lambda: [])
-    code, _, err = lm(capsys, "hello")
+    code, _, err = run_cli(capsys, "hello")
     assert code == 3
-    assert "Connect SDK" in err and "lm hello lamp-xxxx" in err and "lm sim" in err
+    assert "Connect SDK" in err and "pai hello lamp-xxxx" in err and "pai sim" in err
 
 
 def test_a_nod_the_body_drops_is_not_said_as_done(capsys, monkeypatch):
     with closing(lamp_bridge()) as bridge:
         FakeBody(bridge, drop=True)
-        code, out, err = lm(capsys, "hello", f"127.0.0.1:{bridge.port}")
+        code, out, err = run_cli(capsys, "hello", f"127.0.0.1:{bridge.port}")
     assert code == 1 and "it nodded" not in out and err
 
 
@@ -98,7 +98,7 @@ def test_the_neighbours_are_this_computers_own_network_by_its_prefix(monkeypatch
     monkeypatch.setattr(cli, "_own_prefix", lambda own: prefix.get(own, 24))
     near = cli._neighbours("192.0.2.42")
     assert len(near) == 253 and "192.0.2.1" in near and "192.0.2.42" not in near
-    # A /23: a lamp in the other half is a neighbour too.
+    # A /23: a robot in the other half is a neighbour too.
     both = cli._neighbours("198.51.101.8")
     assert len(both) == 509 and "198.51.100.7" in both
     # A very wide one: a /22 around this computer, no more.
@@ -148,7 +148,7 @@ def test_looking_keeps_the_addresses_where_a_bridge_answers(monkeypatch):
     assert sorted(asked) == [(f"192.0.2.{last}", 8765) for last in (6, 7, 8)]
 
 
-@pytest.mark.parametrize("says, taken", [(b"\x09lamp-1a2b\x05local\0", "lamp-1a2b.local"), (b"\x07printer\x05local\0", None)])
+@pytest.mark.parametrize("says, taken", [(b"\x09lamp-1a2b\x05local\0", "lamp-1a2b.local"), (b"\x07deskbot\x05local\0", "deskbot.local")])
 def test_a_lamps_name_is_what_it_answers_over_mdns(says, taken):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as lamp:
         lamp.bind(("127.0.0.1", 0))

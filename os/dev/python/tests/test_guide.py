@@ -1,14 +1,14 @@
 """The start page (os/dev/README.md) and the library's page (os/dev/python/README.md), run
-as a newcomer runs them, against a fake bridge that acts like a lamp: every `$ lm ...` line in the
+as a newcomer runs them, against a fake bridge that acts like a robot: every `$ pai ...` line in the
 start page's console blocks, its one install line, and the library page's first program (its
 first Python block: presence, a nod, a light and a hello).
 
 A console block's marker says how it is checked: `<!-- checked: fake -->` blocks speak, move or
 publish, so they run on the fake bridge only, and print exactly what the guide shows;
-`<!-- checked: read-only -->` blocks only read, so they also run on a real lamp, whose values are
+`<!-- checked: read-only -->` blocks only read, so they also run on a real robot, whose values are
 its own:
 
-    python tests/test_guide.py 127.0.0.1:18765    # the read-only commands' output from a lamp
+    python tests/test_guide.py 127.0.0.1:18765    # the read-only commands' output from a robot
 """
 
 from __future__ import annotations
@@ -25,15 +25,15 @@ from typing import Any
 
 import pytest
 
-import lamp
-from lamp.testing import STANDING, FakeAgent, FakeBody, FakeBridge, FakeRing, lamp_bridge
-from lamp import _version, cli
+import pai
+from pai.testing import STANDING, FakeAgent, FakeBody, FakeBridge, FakeRing, lamp_bridge
+from pai import _version, cli
 from conftest import STALL
 
 GUIDE = Path(__file__).resolve().parents[2] / "README.md"  # the start page
 LIBRARY = Path(__file__).resolve().parents[1] / "README.md"  # the library's page, with the first program
 NAME = re.compile(r"lamp-[0-9a-z]{4}\.local")  # the guide's lamp, whatever its example name
-SEEN = {"name": "lamp-1a2b.local", "address": "192.168.1.42"}  # the guide's lamp, as lm find finds it
+SEEN = {"name": "lamp-1a2b.local", "address": "192.168.1.42"}  # the guide's lamp, as pai find finds it
 
 
 def first_program() -> str:
@@ -84,7 +84,7 @@ def guide_bridge() -> tuple[FakeBridge, threading.Event]:
     FakeAgent(bridge)
     stop = threading.Event()
 
-    def alive() -> None:  # presence once a second and the joints twelve times on a lamp; faster here
+    def alive() -> None:  # presence once a second and the joints twelve times on a robot; faster here
         nobody, tick = 4410, 0
         while not stop.wait(0.05):
             tick += 1
@@ -118,7 +118,7 @@ def found_here(monkeypatch: Any) -> None:
 
 
 def test_the_one_install_line_is_the_releases_wheel_from_github():
-    # The owner (3 Dec): no install from the lamp's /pip/, nor a branch's archive (some 600 MB a
+    # The owner (3 Dec): no install from the robot's /pip/, nor a branch's archive (some 600 MB a
     # laptop): the published wheel on GitHub, the one line. A source build's version can
     # advance before its wheel is published; never point a new developer at a missing release.
     # Advance this pin with the guide only after that release's install has been verified.
@@ -129,7 +129,7 @@ def test_the_one_install_line_is_the_releases_wheel_from_github():
         for line in block.splitlines()
         if line.startswith(("pip install", "uv pip install"))
     ]
-    assert lines == [_version.install_line("0.1.106")]
+    assert lines == [_version.install_line()]
 
 
 def test_every_output_block_says_it_is_what_the_command_prints():
@@ -148,7 +148,7 @@ def test_every_output_block_says_it_is_what_the_command_prints():
 
 
 def test_the_repository_front_page_is_this_start_page():
-    # The owner, 3 Dec: whoever finds the repository lands in the guide, under the lamp's video.
+    # The owner, 3 Dec: whoever finds the repository lands in the guide, under the robot's video.
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("root_readme", GUIDE.parent / "root_readme.py")
@@ -164,7 +164,7 @@ def test_the_repository_front_page_is_this_start_page():
 
 
 def test_every_console_block_says_how_it_is_checked():
-    # The start page keeps one, lm doctor, which only reads; the rest went with Part 1's pages.
+    # The start page keeps one, pai doctor, which only reads; the rest went with Part 1's pages.
     steps = console_steps(GUIDE)
     assert steps and all(check in ("fake", "read-only") for check, _, _ in steps)
     assert console_steps(LIBRARY) == []  # the library's page is Python only
@@ -172,7 +172,7 @@ def test_every_console_block_says_how_it_is_checked():
 
 def test_every_command_in_the_guide_runs_and_prints_what_it_shows(capsys, monkeypatch):
     bridge, stop = guide_bridge()
-    monkeypatch.setenv("LAMP", f"127.0.0.1:{bridge.port}")  # the guide's `export LAMP=...`
+    monkeypatch.setenv("ROBOT", SEEN["name"])  # the guide's `export ROBOT=...`
     found_here(monkeypatch)
     monkeypatch.setattr(cli.webbrowser, "open", lambda page: True)
     checker = doctest.OutputChecker()
@@ -181,10 +181,10 @@ def test_every_command_in_the_guide_runs_and_prints_what_it_shows(capsys, monkey
             argv = shlex.split(command)
             if argv[0] == "export":
                 continue
-            assert argv[0] == "lm", command
+            assert argv[0] == "pai", command
             code = cli.main(argv[1:])
             out, err = capsys.readouterr()
-            out = out.replace(f"127.0.0.1:{bridge.port}", f"{SEEN['address']}:{lamp.DEFAULT_PORT}")  # the lamp by its address
+            out = out.replace(f"127.0.0.1:{bridge.port}", f"{SEEN['address']}:{pai.DEFAULT_PORT}")  # the robot by its address
             assert code == 0, f"$ {command}\n{err}"
             if check == "fake":
                 assert checker.check_output(want, out, doctest.ELLIPSIS), f"$ {command}\n--- the guide shows\n{want}--- it printed\n{out}"
@@ -196,13 +196,13 @@ def test_every_command_in_the_guide_runs_and_prints_what_it_shows(capsys, monkey
 
 def run_first_program(bridge: FakeBridge, monkeypatch: Any) -> float:
     """The guide's first program, as `python hello.py` runs it, its lamp the fake bridge; how long."""
-    real = lamp.client.connect
+    real = pai.client.connect
 
-    def connect(name: str, port: int = lamp.DEFAULT_PORT, *, timeout: float = 5.0) -> lamp.Lamp:
+    def connect(name: str, port: int = pai.DEFAULT_PORT, *, timeout: float = 5.0) -> pai.Lamp:
         return real("127.0.0.1", bridge.port, timeout=timeout) if NAME.fullmatch(name) else real(name, port, timeout=timeout)
 
-    monkeypatch.setattr(lamp.client, "connect", connect)
-    monkeypatch.setenv("LAMP", "lamp-1a2b.local")  # as the guide's step 2 exports it: the program names no lamp
+    monkeypatch.setattr(pai.client, "connect", connect)
+    monkeypatch.setenv("ROBOT", "lamp-1a2b.local")  # as the guide's step 2 exports it: the program names no robot
     started = time.monotonic()
     exec(compile(first_program(), str(LIBRARY), "exec"), {"__name__": "__main__"})
     return time.monotonic() - started
@@ -234,7 +234,7 @@ def test_the_guides_first_program_reads_presence_nods_lights_and_says_hello(caps
 
 
 def test_the_first_program_goes_on_while_the_lamp_says_nothing_of_presence(capsys, monkeypatch):
-    # Builder #3's control (#9427), for the program as it is now: a lamp whose eyes say nothing
+    # Builder #3's control (#9427), for the program as it is now: a robot whose eyes say nothing
     # yet. It reads no presence and goes on, never waiting for ever.
     bridge, stop = guide_bridge()
     stop.set()  # the joints and presence silent
@@ -248,11 +248,11 @@ def test_the_first_program_goes_on_while_the_lamp_says_nothing_of_presence(capsy
 
 
 def test_the_first_program_never_says_hello_after_a_lost_connection(capsys, monkeypatch):
-    # Tests' point (#9427): the connection drops while it waits on the lamp; it ends, saying why.
+    # Tests' point (#9427): the connection drops while it waits on the robot; it ends, saying why.
     bridge, stop = guide_bridge()
     bridge.remove_service("body/mood")
 
-    def mood(request):  # the lamp goes as the body is asked for the nod
+    def mood(request):  # the robot goes as the body is asked for the nod
         threading.Timer(0.05, bridge.drop_clients).start()
         return {"sent": True}
 
@@ -270,7 +270,7 @@ def test_the_first_program_never_says_hello_after_a_lost_connection(capsys, monk
 def test_the_ideas_page_is_linked_once_and_names_only_what_the_lamp_has():
     # The 4 Dec hackathon's 20 ideas (os/dev/ideas.md): one line on the start page leads
     # there; each idea's page or program to start from is in the kit, and each topic or service an
-    # idea names is one the reference lists, so no team starts from a name the lamp hasn't.
+    # idea names is one the reference lists, so no team starts from a name the robot hasn't.
     ideas = GUIDE.parent / "ideas.md"
     assert GUIDE.read_text().count("](ideas.md)") == 1
     text = ideas.read_text()
@@ -283,10 +283,10 @@ def test_the_ideas_page_is_linked_once_and_names_only_what_the_lamp_has():
     assert named and named <= listed, sorted(named - listed)
 
 
-if __name__ == "__main__":  # the read-only commands' output from a real lamp; nothing that acts
-    os.environ["LAMP"] = sys.argv[1]
+if __name__ == "__main__":  # the read-only commands' output from a real robot; nothing that acts
+    os.environ["ROBOT"] = sys.argv[1]
     for check, command, _ in console_steps(GUIDE):
         argv = shlex.split(command)
-        if check == "read-only" and argv[0] == "lm":
+        if check == "read-only" and argv[0] == "pai":
             print(f"$ {command}", flush=True)
             cli.main(argv[1:])

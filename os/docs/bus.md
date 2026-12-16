@@ -612,15 +612,15 @@ start a job. Here’s how each exchange works.
 ### How you build for it
 
 ```text
-  YOUR LAPTOP                                 YOUR LAMP
+  YOUR LAPTOP                                 YOUR ROBOT
  ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
  │  your program  (Python)    │              │           ┌─▶ lamp-eyes    │
- │  lm            (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
+ │  pai           (terminal)  │◀────────────▶│  bridge ──┼─▶ lamp-voice   │
  │  Mirror        (browser)   │              │           └─▶ lamp-body …  │
  └────────────────────────────┘              └────────────────────────────┘
                │                                            ▲
-               └──────────────── lm deploy ─────────────────┘
-                     your program then runs on the lamp, no laptop needed
+               └─────────────── pai deploy ─────────────────┘
+                     your program then runs on the robot, no laptop needed
 ```
 
 The bridge gives your laptop access to the lamp's [topics and services](../dev/reference/).

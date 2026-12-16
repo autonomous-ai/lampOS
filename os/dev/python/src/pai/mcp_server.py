@@ -1,19 +1,19 @@
-"""``lm mcp``: one lamp as MCP tools, on stdio, over the kit's door.
+"""``pai mcp``: one robot as MCP tools, on stdio, over the kit's door.
 
 An agent on your computer (Claude Code, say) starts it and gets one tool per service in
 ``catalog.json``, and three to look at topics. Nothing beyond the kit: the stdio side of MCP is
-newline-delimited JSON-RPC, written out here, so the wheel the lamp serves needs nothing more.
+newline-delimited JSON-RPC, written out here, so the wheel the robot serves needs nothing more.
 
 Two things are off unless asked for:
 
 * ``--allow-actions``: whatever moves, speaks, lights, deploys, removes, spends a model call or
   writes. Without it those tools are not listed, and a call of one is refused.
 * ``--allow-private``: what holds the words heard and said, pictures, faces or what is known of
-  the people at the lamp, which an agent would send on to its model. Even then a picture or
+  the people at the robot, which an agent would send on to its model. Even then a picture or
   sound inside a message is given as its size; camera/jpeg's picture only when a call asks for it.
 
 This keeps an agent from doing either by accident. It is not a lock: the kit's door itself asks
-no password, and a program of yours deployed to the lamp can read all of it.
+no password, and a program of yours deployed to the robot can read all of it.
 """
 
 from __future__ import annotations
@@ -45,22 +45,22 @@ READ_SERVICES = frozenset({"actions/tools", "apps/list", "apps/logs", "skills/ch
 # What each of the others does, said at the head of its description. A service named in neither
 # counts as an action.
 ACTION_SERVICES = {
-    "actions/call": "Changes the lamp (light, volume, timers)",
-    "apps/deploy": "Deploys and runs a program on the lamp",
+    "actions/call": "Changes the robot (light, volume, timers)",
+    "apps/deploy": "Deploys and runs a program on the robot",
     "apps/remove": "Removes a program",
     "apps/start": "Runs a program",
     "apps/stop": "Stops a program",
-    "body/gaze": "Moves the lamp",
-    "body/mood": "Moves the lamp",
-    "eyes/who": "Reads or changes the faces the lamp knows",
-    "lamp/socket": "Writes to one of the lamp's sockets",
+    "body/gaze": "Moves the robot",
+    "body/mood": "Moves the robot",
+    "eyes/who": "Reads or changes the faces the robot knows",
+    "lamp/socket": "Writes to one of the robot's sockets",
     "schedule/call": "Reads or changes timers and reminders",
     "skills/call": "Runs a skill, which may move, light or speak",
-    "skills/push": "Deploys a skill to the lamp",
+    "skills/push": "Deploys a skill to the robot",
     "skills/remove": "Removes a skill",
-    "tasks/call": "Reads or changes work handed to the lamp's agent",
+    "tasks/call": "Reads or changes work handed to the robot's agent",
     "think/fast": "Spends a model call",
-    "think/slow": "Starts the lamp's agent on a job",
+    "think/slow": "Starts the robot's agent on a job",
     "voice/say": "Speaks aloud in the room",
 }
 # Their answers hold people's words, faces or what programs logged of them.
@@ -100,7 +100,7 @@ skills/ask skills/tasks speaker/audio speaker1/play tasks/status tasks/step thin
 voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
 """.split())
 
-# Publishing on these grants or takes away what the lamp may see and hear.
+# Publishing on these grants or takes away what the robot may see and hear.
 PERMISSION_TOPICS = ("privacy/", "voice/permission", "voice/camera_permit")
 # camera/jpeg is the one topic whose picture lamp_read gives, and so many of them at most.
 PICTURE_TOPIC = "camera/jpeg"
@@ -207,7 +207,7 @@ class Server:
         self._lamp: client.Lamp | None = None
         self._lock = threading.Lock()
 
-    # -- the lamp ------------------------------------------------------------------------
+    # -- the robot ------------------------------------------------------------------------
 
     def lamp(self) -> client.Lamp:
         """The one connection, made at the first call that needs it and again after one is lost."""
@@ -234,7 +234,7 @@ class Server:
         return " and ".join(need) or None
 
     def tools(self) -> list[dict[str, Any]]:
-        """tools/list, from the packaged catalog alone: no lamp is asked."""
+        """tools/list, from the packaged catalog alone: no robot is asked."""
         read = {"readOnlyHint": True, "openWorldHint": False}
         private = "" if self.private else f" Topics with people's words, pictures or faces need {PRIVATE_FLAG}."
         picture = {
@@ -247,7 +247,7 @@ class Server:
         found = [
             {
                 "name": "lamp_topics",
-                "description": "The lamp's topics (its live facts), each with what it is." + private,
+                "description": "The robot's topics (its live facts), each with what it is." + private,
                 "inputSchema": _object({"filter": {"type": "string", "description": "Only names holding this."}}),
                 "annotations": read,
             },
@@ -277,7 +277,7 @@ class Server:
             found.append(
                 {
                     "name": "lamp_publish",
-                    "description": "Changes the lamp. Publish one message on a topic, as a program on the lamp does.",
+                    "description": "Changes the robot. Publish one message on a topic, as a program on the robot does.",
                     "inputSchema": _object(
                         {"topic": {"type": "string"}, "message": {"description": "Any JSON, as lamp_describe shows."}},
                         ("topic", "message"),
@@ -288,7 +288,7 @@ class Server:
         for service, entry in sorted(_services().items()):
             if self._why_not(service):
                 continue
-            does = ACTION_SERVICES.get(service, "Changes the lamp") if service not in READ_SERVICES else ""
+            does = ACTION_SERVICES.get(service, "Changes the robot") if service not in READ_SERVICES else ""
             found.append(
                 {
                     "name": tool_name(service),
@@ -330,12 +330,12 @@ class Server:
         if not isinstance(filter, str):
             raise Refused("filter is a string")
         known = {name: entry["summary"] for name, entry in catalog()["topics"].items()}
-        try:  # a program's own topics are on the lamp and not in the catalog
+        try:  # a program's own topics are on the robot and not in the catalog
             for each in self.lamp().topics():
                 known.setdefault(each["topic"], f"({each['type']}, not in this kit's reference)")
             note = None
         except LampError as error:
-            note = f"the reference's topics only, the lamp wasn't reached: {error}"
+            note = f"the reference's topics only, the robot wasn't reached: {error}"
         shown = [
             {"topic": name, "summary": summary, **({"needs": PRIVATE_FLAG} if is_private_topic(name) and not self.private else {})}
             for name, summary in sorted(known.items())
@@ -360,7 +360,7 @@ class Server:
         if is_private_topic(topic) and not self.private:
             raise Refused(
                 f"{topic} may hold people's words, pictures or faces, which you would pass to your model; "
-                f"the person starts lm mcp with {PRIVATE_FLAG} to allow it"
+                f"the person starts pai mcp with {PRIVATE_FLAG} to allow it"
             )
         if type(picture) is not bool:
             raise Refused("picture is true or false")
@@ -384,17 +384,17 @@ class Server:
         except ValueError as error:
             raise Refused(str(error)) from None
         if lamp.closed:
-            raise NotConnected("the connection to the lamp ended while reading")
+            raise NotConnected("the connection to the robot ended while reading")
         answer = {"topic": topic, "messages": messages}
         return WithPictures(answer, pictures) if pictures else answer
 
     def _publish(self, topic: str, message: Any) -> Any:
         if not self.actions:
-            raise Refused(f"publishing changes the lamp; the person starts lm mcp with {ACTIONS_FLAG} to allow it")
+            raise Refused(f"publishing changes the robot; the person starts pai mcp with {ACTIONS_FLAG} to allow it")
         if not isinstance(topic, str):
             raise Refused("topic is a string")
         if topic.startswith(PERMISSION_TOPICS) and not self.private:
-            raise Refused(f"{topic} is about what the lamp may see and hear; the person starts lm mcp with {PRIVATE_FLAG} to allow it")
+            raise Refused(f"{topic} is about what the robot may see and hear; the person starts pai mcp with {PRIVATE_FLAG} to allow it")
         try:
             self.lamp().publish(topic, message)
         except ValueError as error:
@@ -404,7 +404,7 @@ class Server:
     def _service(self, service: str, args: dict[str, Any]) -> Any:
         need = self._why_not(service)
         if need:
-            raise Refused(f"{service} is off: the person starts lm mcp with {need} to allow it")
+            raise Refused(f"{service} is off: the person starts pai mcp with {need} to allow it")
         schema = _input_schema(_services()[service])
         if not schema["additionalProperties"]:
             self._take(args, tuple(schema["properties"]))
@@ -413,7 +413,7 @@ class Server:
             if not (isinstance(function, str) and (function.startswith(PLAIN_FUNCTIONS) or function in PLAIN_FUNCTION_NAMES)):
                 raise Refused(
                     f"{function} may read back people's reminders or words; "
-                    f"the person starts lm mcp with {PRIVATE_FLAG} to allow it"
+                    f"the person starts pai mcp with {PRIVATE_FLAG} to allow it"
                 )
         try:
             lamp = self.lamp()
@@ -448,7 +448,7 @@ class Server:
         except Refused as error:
             said, failed = str(error), True
         except NotConnected as error:
-            said, failed = f"the lamp wasn't reached: {error}. It needs Connect SDK on; lm doctor says more.", True
+            said, failed = f"the robot wasn't reached: {error}. It needs Connect SDK on; pai doctor says more.", True
         except LampError as error:
             said, failed = str(error), True
         if len(said) > MOST_RESULT:
@@ -474,7 +474,7 @@ class Server:
                 {
                     "protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[-1],
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "lm-mcp", "version": __version__},
+                    "serverInfo": {"name": "pai-mcp", "version": __version__},
                     "instructions": self.instructions(),
                 },
             )
@@ -518,10 +518,10 @@ def serve(server: Server, reading: BinaryIO, writing: BinaryIO) -> None:
         try:
             send(server.handle(message))
         except Exception as error:  # a bug answers its request and the server goes on
-            print(f"lm mcp: {type(error).__name__}: {error}", file=sys.stderr)
+            print(f"pai mcp: {type(error).__name__}: {error}", file=sys.stderr)
             send(_error(message.get("id"), -32603, f"{type(error).__name__}: {error}"))
 
-    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="lm-mcp") as pool:
+    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="pai-mcp") as pool:
         for line in iter(reading.readline, b""):
             if not line.strip():
                 continue
@@ -540,7 +540,7 @@ def serve(server: Server, reading: BinaryIO, writing: BinaryIO) -> None:
 
 
 def try_once(target: str, words: list[str], *, actions: bool, private: bool, as_json: bool = False) -> int:
-    """`lm mcp --try`: one tool as an agent would call it, its answer laid out for a person; with
+    """`pai mcp --try`: one tool as an agent would call it, its answer laid out for a person; with
     no tool named, the ones these flags offer. 1 when the tool says it failed."""
     server = Server(target, actions=actions, private=private)
     if not words:
@@ -558,7 +558,7 @@ def try_once(target: str, words: list[str], *, actions: bool, private: bool, as_
     try:
         result = server.result(words[0], args)
     except NoSuchTool:
-        raise ValueError(f"no tool {words[0]}; lm mcp --try lists them") from None
+        raise ValueError(f"no tool {words[0]}; pai mcp --try lists them") from None
     finally:
         server.close()
     failed = result["isError"]
@@ -570,7 +570,7 @@ def try_once(target: str, words: list[str], *, actions: bool, private: bool, as_
         said = json.dumps(json.loads(said), ensure_ascii=False, indent=2)
     except ValueError:
         pass  # a failure's words, or an answer cut short
-    print(f"lm: {words[0]}: {said}" if failed else said, file=sys.stderr if failed else sys.stdout)
+    print(f"pai: {words[0]}: {said}" if failed else said, file=sys.stderr if failed else sys.stdout)
     if len(result["content"]) > 1:
         print(f"({len(result['content']) - 1} picture(s) an agent would get)", file=sys.stderr)
     return int(failed)

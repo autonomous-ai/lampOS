@@ -1,14 +1,14 @@
 # Opt-in room-level demo: changes the lasting light; restores it if still ours.
 # Listen: ears/level. Read: light/state. Publish: light/command; no direction.
-# Run: python sound_light.py HOST (or set LAMP); Ctrl-C stops/restores.
+# Run: python sound_light.py HOST (or set ROBOT); Ctrl-C stops/restores.
 import math
 import sys
 from time import monotonic
-import lamp
+import pai
 
 
 def light_state():
-    state = lamp.latest("light/state", timeout=.2)
+    state = pai.latest("light/state", timeout=.2)
     if (not isinstance(state, dict) or type(state.get("on")) is not bool
             or type(state.get("level")) is not int or not 1 <= state["level"] <= 5
             or state.get("colour") not in ("yellow", "red", "green", "blue", "cyan",
@@ -18,11 +18,11 @@ def light_state():
 
 
 def main(address=None):
-    with lamp.connect(address) as connection:
+    with pai.connect(address) as connection:
         original, last = light_state(), None
         smooth, previous, changed, level = None, monotonic(), float("-inf"), 1
         try:
-            with lamp.listen("ears/level", queue_size=1, timeout=1) as sounds:
+            with pai.listen("ears/level", queue_size=1, timeout=1) as sounds:
                 next(sounds, None)  # Ignore a possibly old kept level.
                 for sound in sounds:
                     now = monotonic()
@@ -44,12 +44,12 @@ def main(address=None):
                     if light_state() != (last if last is not None else original):
                         break  # Another writer changed the person's setting.
                     command = {"on": True, "colour": original["colour"], "level": desired}
-                    lamp.publish("light/command", command)
+                    pai.publish("light/command", command)
                     last, level, changed = command, desired, monotonic()
         finally:
             if last is not None and not connection.closed and light_state() == last:
-                lamp.publish("light/command", original)  # Best effort; no atomic ownership token.
+                pai.publish("light/command", original)  # Best effort; no atomic ownership token.
 
 
 if __name__ == "__main__":  # Ctrl-C ends it quietly (exit 130), after the finally above
-    lamp.run(lambda: main(sys.argv[1] if len(sys.argv) > 1 else None))
+    pai.run(lambda: main(sys.argv[1] if len(sys.argv) > 1 else None))

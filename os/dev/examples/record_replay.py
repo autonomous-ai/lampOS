@@ -1,8 +1,8 @@
 # Record 60 seconds of JSON payloads; replay once into demo/replay/<original-topic>.
 # Uses the named topics and publish; times are laptop receipt times, not bus history.
-# Run: LAMP=lamp-xxxx.local python record_replay.py record|replay minute.json
+# Run: ROBOT=lamp-xxxx.local python record_replay.py record|replay minute.json
 import contextlib, json, re, sys, threading, time
-import lamp
+import pai
 SECONDS, MAX_BYTES = 60, 1_048_576
 def destination(topic):
     name = "demo/replay/" + topic
@@ -30,7 +30,7 @@ def record(connection, path, topics):
             else:
                 rows.append(row)
     with open(path, "x", encoding="utf-8") as file, contextlib.ExitStack() as stack:
-        streams = [stack.enter_context(lamp.subscribe(t, lambda d, t=t: receive(t, d))) for t in topics]
+        streams = [stack.enter_context(pai.subscribe(t, lambda d, t=t: receive(t, d))) for t in topics]
         while time.monotonic() - started < SECONDS and not connection.closed:
             if stop.wait(min(0.1, SECONDS - (time.monotonic() - started))): break
         with lock:
@@ -56,11 +56,11 @@ def replay(path):
     started = time.monotonic()
     for at, topic, data in rows:
         time.sleep(max(0, started + at - time.monotonic()))
-        lamp.publish(destination(topic), data)
+        pai.publish(destination(topic), data)
     time.sleep(max(0, started + SECONDS - time.monotonic()))
 if __name__ == "__main__":
     mode, path, *topics = sys.argv[1:]
-    with lamp.connect() as connection:
+    with pai.connect() as connection:
         if mode == "record": record(connection, path, topics or ["room/presence", "body/joint_states"])
         elif mode == "replay": replay(path)
         else: raise SystemExit("Choose record or replay")

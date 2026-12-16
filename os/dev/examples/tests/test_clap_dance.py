@@ -1,7 +1,7 @@
 """Clap to dance against the kit's simulated body: one clap, a sway and a laugh."""
 import threading
 
-from lamp.testing import FakeBody
+from pai.testing import FakeBody
 
 
 def test_a_clap_makes_it_sway_then_laugh(load, bridge):
