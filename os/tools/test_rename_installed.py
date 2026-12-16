@@ -13,6 +13,23 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_release_pair_protocol(self):
+        for path, protocol in (
+            ("memory/tests/release_pair.rs", "LAMP_PAIR_CURRENT_MEMORY"),
+            ("voice/tests/release_pair/fixture.rs", "LAMP_COMPAT_OUTPUT LAMP_BUS_ROOT lamp-voice"),
+            ("cloud/tests/release_pair/support.rs", "/var/lib/lampOS /var/lib/lampos-skills-state"),
+            ("records/tests/support/release_pair/artifacts.rs", "LAMP_PAIR_6408_VOICE lamp-voice"),
+        ):
+            self.assertEqual(replay.rewrite("os/crates/" + path, protocol), protocol)
+        for name in ("controls", "settings", "surround"):
+            path = f"os/crates/{name}/tests/release_pair/fixture.rs"
+            old = f'LAMP_COMPAT_OUTPUT env!("CARGO_BIN_EXE_lamp-{name}")'
+            expected = old.replace("EXE_lamp-", "EXE_pai-")
+            self.assertEqual(replay.rewrite(path, old), expected)
+            self.assertEqual(replay.rewrite(path, expected), expected)
+        self.assertEqual(replay.rewrite("os/crates/voice/tests/live.rs", "LAMP_BUS_ROOT lamp-voice"),
+                         "PAI_BUS_ROOT pai-voice")
+
     def test_mixed_product_and_recovery(self):
         old = ("User=lampos-memory\nGroup=lampos\nSlice=lampos-parts.slice\n"
                "After=lamp-update.service lamp-body.service\n"

@@ -23,6 +23,7 @@ TREES = (
     "os/docs/vi/verification/",
     "os/crates/update/tests/fixtures/",  # stable, pr2948-before, units-19-oct, old plans
     "os/crates/agent-gateway/tests/fixtures/",
+    "os/crates/voice/tests/replay/",  # journal and eyes traces from recorded sessions
     "os/fixtures/memory-bench/recorded-runs/",
     "os/tools/guide-parity/real/",
     "os/tools/guide-parity/runs/",
