@@ -261,6 +261,9 @@ impl Effects for Fake {
         self.calls.borrow_mut().push("apps".into());
         Ok(self.apps)
     }
+    fn retire_rename(&mut self) -> io::Result<()> {
+        Ok(())
+    }
     fn forget_agents(&mut self) -> io::Result<usize> {
         self.calls.borrow_mut().push("agents".into());
         self.token_at_forget = self.token.as_ref().map(|token| token.exists());
@@ -1147,10 +1150,14 @@ fn the_example_plan_wipes_every_store_of_the_person() {
 fn current_reset_plans_wipe_people_and_both_temporaries_without_widening_the_directory() {
     let home = Path::new("/var/lib/pai-eyes");
     let files = ["people.json", "people.json.new", "people.json.repair.new"];
-    for source in [
-        include_str!("../../fixtures/reset-plan-product.json"),
-        include_str!("../../fixtures/reset-plan-example.json"),
-        include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
+    // 06c1 is an on-device receipt from before the rename.
+    for (source, home) in [
+        (include_str!("../../fixtures/reset-plan-product.json"), home),
+        (include_str!("../../fixtures/reset-plan-example.json"), home),
+        (
+            include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
+            Path::new("/var/lib/lampos-eyes"),
+        ),
     ] {
         let plan: Plan = serde_json::from_str(source).unwrap();
         plan.check().unwrap();
@@ -1193,7 +1200,7 @@ fn a_product_reset_removes_the_photo_faces_staging_copy() {
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     plan.check().unwrap();
     let root = Root::new();
-    let directory = root.0.join("var/lib/lampos-eyes");
+    let directory = root.0.join("var/lib/pai-eyes");
     fs::create_dir_all(&directory).unwrap();
     let files = ["people.json.from-photos", "people.json.from-photos.new"];
     for file in files {
@@ -1224,7 +1231,7 @@ fn a_product_reset_leaves_no_ring_clips() {
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     plan.check().unwrap();
     let root = Root::new();
-    let voice = root.0.join("var/lib/lampOS/voice");
+    let voice = root.0.join("var/lib/pai/voice");
     let clips = voice.join("schedule-delivery/ring-clips");
     fs::create_dir_all(&clips).unwrap();
     let store = "0123456789abcdef0123456789abcdef";
@@ -1738,7 +1745,7 @@ fn a_product_reset_leaves_no_voice_marks() {
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     plan.check().unwrap();
     let root = Root::new();
-    let voice = root.0.join("var/lib/lampOS/voice");
+    let voice = root.0.join("var/lib/pai/voice");
     let marked = voice.join("marked");
     fs::create_dir_all(&marked).unwrap();
     fs::write(marked.join("1.json"), b"synthetic: that was weird").unwrap();
@@ -1768,7 +1775,7 @@ fn a_product_reset_leaves_the_persons_folder_empty_and_present() {
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     plan.check().unwrap();
     let root = Root::new();
-    let person = root.0.join("etc/lampOS/person");
+    let person = root.0.join("etc/pai/person");
     fs::create_dir_all(&person).unwrap();
     fs::set_permissions(&person, fs::Permissions::from_mode(0o750)).unwrap();
     for (file, words) in [
@@ -1841,6 +1848,42 @@ fn reset_wipes_all_onboarding_state_and_keeps_the_core_skill() {
     }
 }
 
+#[test]
+fn renamed_reset_wipes_populated_stores_but_keeps_update_discovery() {
+    let plan: Plan =
+        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
+    plan.check().unwrap();
+    assert_eq!(plan.journal, Path::new(reset::PRODUCT_JOURNAL));
+    let root = Root::new();
+    let stores = [
+        "var/lib/pai-memory/alice/one",
+        "var/lib/pai-memory/bob/two",
+        "var/lib/pai-eyes/people.json",
+        "var/lib/pai-schedule/store/schedule.sqlite3",
+        "var/lib/pai/voice/mute/record.json",
+        "etc/pai/voice/credential",
+    ];
+    let kept = [
+        "etc/lampOS/update/key.pub",
+        "var/lib/lampos-update/state.json",
+        "etc/pai/body/lamp.env",
+    ];
+    for name in stores.iter().chain(&kept) {
+        let path = root.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"fixture").unwrap();
+    }
+    for path in &plan.wipe {
+        reset::wipe(&root.0.join(path.strip_prefix("/").unwrap())).unwrap();
+    }
+    for name in stores {
+        assert!(!root.0.join(name).exists(), "{name}");
+    }
+    for name in kept {
+        assert_eq!(fs::read(root.0.join(name)).unwrap(), b"fixture");
+    }
+}
+
 /// A lamp put on by `lamp-update install` has no keeper (install.md, "Setup
 /// at first boot, without the keeper"): its plan stops the lamp with
 /// systemd, and is the example's in everything else, so the two never drift.
@@ -1870,7 +1913,7 @@ fn the_product_reset_wipes_daily_claims_and_caps_but_keeps_service_directories()
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     plan.check().unwrap();
     let root = Root::new();
-    let stores = ["lampos-skills-state", "lampos-output-caps"];
+    let stores = ["pai-skills-state", "pai-output-caps"];
     for store in stores {
         let path = root.path(store);
         fs::create_dir(&path).unwrap();
@@ -1883,9 +1926,9 @@ fn the_product_reset_wipes_daily_claims_and_caps_but_keeps_service_directories()
             fs::write(file, b"previous owner's state").unwrap();
         }
     }
-    fs::write(root.path("lampos-skills-state/daily.json"), b"{}").unwrap();
+    fs::write(root.path("pai-skills-state/daily.json"), b"{}").unwrap();
     fs::write(
-        root.path("lampos-output-caps/schedule.sqlite3"),
+        root.path("pai-output-caps/schedule.sqlite3"),
         b"snapshot",
     )
     .unwrap();
@@ -2284,6 +2327,12 @@ fn ahead(plan: &Plan, more: serde_json::Value) -> serde_json::Value {
 
 /// Run `command --plan … --enable` on `plan`, as the lamp does.
 fn act_on(root: &Root, command: &str, plan: &serde_json::Value) -> std::process::Output {
+    // Existing command fixtures model a device that never migrated.
+    updater(root, "exit 0");
+    run_reset(root, command, plan)
+}
+
+fn run_reset(root: &Root, command: &str, plan: &serde_json::Value) -> std::process::Output {
     let file = root.path("plan.json");
     fs::write(&file, serde_json::to_vec(plan).unwrap()).unwrap();
     // The program's code steps under the test's root, never the host's
@@ -5164,10 +5213,14 @@ fn the_cuts_check_joins_a_running_gateway_and_runs_alone_with_none() {
 #[test]
 fn the_privacy_look_is_wiped_by_the_reset() {
     let look = Path::new(pai_msgs::privacy_light::PATH);
-    for source in [
-        include_str!("../../fixtures/reset-plan-product.json"),
-        include_str!("../../fixtures/reset-plan-example.json"),
-        include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
+    // 06c1 is an on-device receipt from before the rename.
+    for (source, look) in [
+        (include_str!("../../fixtures/reset-plan-product.json"), look),
+        (include_str!("../../fixtures/reset-plan-example.json"), look),
+        (
+            include_str!("../../../../deploy/lamp-06c1/reset-plan.json"),
+            Path::new("/var/lib/lampOS/light/privacy.json"),
+        ),
     ] {
         let plan: Plan = serde_json::from_str(source).unwrap();
         plan.check().unwrap();
@@ -5198,7 +5251,7 @@ fn reset_clears_the_independent_kit_flag_debt_and_temporary_files() {
         let plan: Plan = serde_json::from_str(source).unwrap();
         plan.check().unwrap();
         let root = Root::new();
-        let kit = root.0.join("etc/lampOS/kit");
+        let kit = root.0.join("etc/pai/kit");
         fs::create_dir_all(&kit).unwrap();
         for name in ["on", "pending", ".on.lamp-update", ".pending.lamp-update"] {
             fs::write(kit.join(name), "kit state").unwrap();
@@ -5211,4 +5264,139 @@ fn reset_clears_the_independent_kit_flag_debt_and_temporary_files() {
             assert!(!kit.join(name).exists());
         }
     }
+}
+
+fn updater(root: &Root, script: &str) {
+    let file = root.path("opt/lampOS/update/current/lamp-update");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, format!("#!/bin/sh\nset -eu\n[ \"$#\" = 1 ] && [ \"$1\" = retire-rename ] || exit 64\n{script}\n")).unwrap();
+    fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+// Only the synthetic updater can retire the previous generation. The actual
+// reset program runs with the product wipe list rooted in this fixture.
+fn retirement_fixture(root: &Root) -> Plan {
+    let mut plan: Plan =
+        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
+    for path in plan
+        .wipe
+        .iter_mut()
+        .chain([&mut plan.marker, &mut plan.journal])
+    {
+        *path = root.0.join(path.strip_prefix("/").unwrap());
+    }
+    plan.stop = vec![
+        "/usr/bin/touch".into(),
+        root.path("stopped").display().to_string(),
+    ];
+    plan.reboot = vec!["/bin/sh".into(), "-c".into(), "exit 0".into()];
+    plan.detach.clear();
+    for file in LIVE
+        .iter()
+        .chain(RETAINED.iter())
+        .chain(["var/lib/pai-setup/done", "etc/lampOS/update/key.pub"].iter())
+    {
+        let path = root.path(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"fixture").unwrap();
+    }
+    plan
+}
+
+const LIVE: &[&str] = &[
+    "var/lib/pai-memory/a/item",
+    "var/lib/pai-memory/b/item",
+    "var/lib/pai-eyes/people.json",
+    "var/lib/pai-schedule/store/schedule.sqlite3",
+    "etc/pai/voice/credential",
+    "var/lib/pai/voice/mute/record.json",
+];
+const RETAINED: &[&str] = &[
+    "var/lib/lampos-memory/a/item",
+    "var/lib/lampos-memory/b/item",
+    "retained/withdrawn",
+    "retained/staged",
+    "retained/recovery-key",
+];
+
+const RETIRE: &str = r#"
+cd "${PAI_SETUP_RESET_ROOT:?}"
+test -f stopped
+test -f var/lib/pai-setup/reset.json
+test ! -e var/lib/pai-setup/done
+test -f var/lib/pai-memory/a/item
+test -f etc/pai/voice/credential
+test ! -f fenced || exit 75
+rm -f var/lib/lampos-memory/a/item var/lib/lampos-memory/b/item
+test ! -f interrupted || exit 1
+rm -f retained/withdrawn retained/staged retained/recovery-key
+touch confirmed
+"#;
+
+#[test]
+fn rename_retirement_precedes_live_wipe_and_survives_a_cut() {
+    for cut in [false, true] {
+        let root = Root::new();
+        let plan = retirement_fixture(&root);
+        let value = serde_json::to_value(&plan).unwrap();
+        updater(&root, RETIRE);
+        if cut {
+            fs::write(root.path("interrupted"), b"").unwrap();
+        }
+        let out = run_reset(&root, "reset-now", &value);
+        if cut {
+            assert!(!out.status.success());
+            assert!(plan.journal.exists() && !plan.marker.exists());
+            assert!(!root.path(RETAINED[0]).exists());
+            assert!(root.path("retained/withdrawn").exists());
+            assert!(LIVE.iter().all(|p| root.path(p).exists()));
+            fs::remove_file(root.path("interrupted")).unwrap();
+            let retry = run_reset(&root, "resume-reset", &value);
+            assert!(retry.status.success(), "{retry:?}");
+        } else {
+            assert!(out.status.success(), "{out:?}");
+        }
+        assert!(root.path("confirmed").exists());
+        assert!(!plan.journal.exists() && !plan.marker.exists());
+        assert!(
+            LIVE.iter()
+                .chain(RETAINED.iter())
+                .all(|p| !root.path(p).exists())
+        );
+        assert!(root.path("etc/lampOS/update/key.pub").exists());
+    }
+}
+
+#[test]
+fn rename_retirement_blocks_resume_while_fenced_or_updater_missing() {
+    let root = Root::new();
+    let plan = retirement_fixture(&root);
+    let value = serde_json::to_value(&plan).unwrap();
+    // Power failed before the marker was removed.
+    fs::write(&plan.journal, b"{}").unwrap();
+    fs::write(root.path("stopped"), b"").unwrap();
+    for fenced in [false, true] {
+        if fenced {
+            updater(&root, RETIRE);
+            fs::write(root.path("fenced"), b"").unwrap();
+        }
+        let out = run_reset(&root, "resume-reset", &value);
+        assert!(!out.status.success());
+        assert!(plan.journal.exists() && !plan.marker.exists());
+        assert!(
+            LIVE.iter()
+                .chain(RETAINED.iter())
+                .all(|p| root.path(p).exists())
+        );
+        assert!(!root.path("confirmed").exists());
+    }
+    fs::remove_file(root.path("fenced")).unwrap();
+    let out = run_reset(&root, "resume-reset", &value);
+    assert!(out.status.success(), "{out:?}");
+    assert!(root.path("confirmed").exists() && !plan.journal.exists());
+    assert!(
+        LIVE.iter()
+            .chain(RETAINED.iter())
+            .all(|p| !root.path(p).exists())
+    );
 }

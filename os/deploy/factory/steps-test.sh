@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests for steps.sh with no lamp: stand-ins for lamp-body-measure, lamp-body,
-# lamp-body-mood, lamp-controls, lamp-selftest, systemctl and setpriv, and a folder standing for /.
+# Tests for steps.sh with no lamp: stand-ins for pai-body-measure, pai-body,
+# pai-body-mood, pai-controls, pai-selftest, systemctl and setpriv, and a folder standing for /.
 # Run: os/deploy/factory/steps-test.sh
 set -uo pipefail
 
@@ -14,7 +14,7 @@ check() {
   if eval "$2"; then echo "ok: $1"; else echo "FAIL: $1"; failures=$((failures + 1)); fi
 }
 
-# The stand-ins. FAKE_BODY_STATE: what systemctl is-active says of lamp-body. FAKE_MEASURE_FAIL:
+# The stand-ins. FAKE_BODY_STATE: what systemctl is-active says of pai-body. FAKE_MEASURE_FAIL:
 # the read is refused. FAKE_NO_STAND: the arm never reaches its stand.
 # FAKE_SELFTEST_EXIT: the self-test's exit. FAKE_HELD: the lamp is held,
 # torque on, until a body run with --let-go-at-stop lets it go.
@@ -22,35 +22,35 @@ mkdir -p "$T/bin"
 cat >"$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 echo "systemctl $*" >>"$FAKE_LOG"
-[[ $1 == is-active && ($2 == lamp-voice || $2 == lamp-ears) ]] && { echo "${FAKE_VOICE_STATE:-inactive}"; [[ ${FAKE_VOICE_STATE:-inactive} == active ]]; exit; }
-[[ $1 == is-active && $2 == lamp-expression ]] && { echo "${FAKE_EXPRESSION_STATE:-inactive}"; [[ ${FAKE_EXPRESSION_STATE:-inactive} == active ]]; exit; }
-# "start lamp-body": active from then on, its mood socket opened unless
+[[ $1 == is-active && ($2 == pai-voice || $2 == pai-ears) ]] && { echo "${FAKE_VOICE_STATE:-inactive}"; [[ ${FAKE_VOICE_STATE:-inactive} == active ]]; exit; }
+[[ $1 == is-active && $2 == pai-expression ]] && { echo "${FAKE_EXPRESSION_STATE:-inactive}"; [[ ${FAKE_EXPRESSION_STATE:-inactive} == active ]]; exit; }
+# "start pai-body": active from then on, its mood socket opened unless
 # FAKE_BODY_NO_SOCKET.
-if [[ $1 == start && $2 == lamp-body ]]; then
+if [[ $1 == start && $2 == pai-body ]]; then
   touch "$FAKE_LOG.body-started"
   [[ -n ${FAKE_BODY_NO_SOCKET:-} ]] && exit 0
-  mkdir -p "$ETC_ROOT/run/lampos-body"
-  python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM).bind(sys.argv[1])' "$ETC_ROOT/run/lampos-body/mood.sock"
+  mkdir -p "$ETC_ROOT/run/pai-body"
+  python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM).bind(sys.argv[1])' "$ETC_ROOT/run/pai-body/mood.sock"
   exit
 fi
 [[ $1 == is-active && -e $FAKE_LOG.body-started ]] && { echo active; exit 0; }
 [[ $1 == is-active ]] && { echo "${FAKE_BODY_STATE:-inactive}"; [[ ${FAKE_BODY_STATE:-inactive} == active ]]; exit; }
 # The target's parts (FAKE_PARTS), and their stop refused with FAKE_PARTS_STOP_FAIL.
-[[ $1 == show && $3 == ConsistsOf ]] && { echo "${FAKE_PARTS-lamp-voice.service lamp-memory.service}"; exit 0; }
-[[ $1 == stop && $2 == lampos.target && -n ${FAKE_PARTS_STOP_FAIL:-} ]] && exit 1
+[[ $1 == show && $3 == ConsistsOf ]] && { echo "${FAKE_PARTS-pai-voice.service pai-memory.service}"; exit 0; }
+[[ $1 == stop && $2 == pai.target && -n ${FAKE_PARTS_STOP_FAIL:-} ]] && exit 1
 exit 0
 EOF
 cat >"$T/bin/measure" <<'EOF'
 #!/usr/bin/env bash
 echo "measure $*" >>"$FAKE_LOG"
 [[ -n ${FAKE_MEASURE_FAIL:-} ]] && { echo "joint 2 could not be read" >&2; exit 1; }
-[[ -n ${FAKE_HELD:-} && ! -e $FAKE_LOG.let-go ]] && { echo "lamp-body-measure: joint 1 has torque on: read the lamp at rest with torque off on all five" >&2; exit 1; }
+[[ -n ${FAKE_HELD:-} && ! -e $FAKE_LOG.let-go ]] && { echo "pai-body-measure: joint 1 has torque on: read the lamp at rest with torque off on all five" >&2; exit 1; }
 text='BODY_POSES="--home 1774,2054,2033 --folded-arm 2049,2047 --stand 1772,2054,2033,2657,2602 --pitch-window 1740,2030 --torque on"'
 comment="# home, folded-arm: found at rest. stand: lamp-4ace's with this lamp's roll and yaw. pitch-window: the default, checked."
 echo "$text"
 while [[ $# -gt 0 ]]; do [[ $1 == --write ]] && printf '%s\n%s\n' "$comment" "$text" >"$2"; shift; done
 EOF
-# The body: the lines lamp-body says, at its full stand at 100% (unless
+# The body: the lines pai-body says, at its full stand at 100% (unless
 # FAKE_NO_STAND), then held until SIGTERM eases it back, taking
 # FAKE_FOLD_SECONDS to fold.
 cat >"$T/bin/body" <<'EOF'
@@ -61,11 +61,11 @@ let_go=no
 [[ " $* " == *" --let-go-at-stop on "* ]] && let_go=yes
 share=0
 while [[ $# -gt 0 ]]; do [[ $1 == --stand-share ]] && share=$2; shift; done
-echo "lamp-body: it may stand"
+echo "pai-body: it may stand"
 if [[ $share == 100 && -z ${FAKE_NO_STAND:-} ]]; then
-  echo "lamp-body: step 781 Resting goals [1769, 2054, 2034] positions [1769, 2054, 2034] loads [0, 0, 0] stand 1.00 arm goals [2657, 2549] positions [2637, 2541] loads [92, 44] warmth [39, 38]"
+  echo "pai-body: step 781 Resting goals [1769, 2054, 2034] positions [1769, 2054, 2034] loads [0, 0, 0] stand 1.00 arm goals [2657, 2549] positions [2637, 2541] loads [92, 44] warmth [39, 38]"
 else
-  echo "lamp-body: step 781 Resting goals [1772, 2054, 2033] positions [1772, 2054, 2033] loads [0, 0, 0] stand 0.30 arm goals [2180, 2167] positions [2138, 2120] loads [180, 200] warmth [39, 38]"
+  echo "pai-body: step 781 Resting goals [1772, 2054, 2033] positions [1772, 2054, 2033] loads [0, 0, 0] stand 0.30 arm goals [2180, 2167] positions [2138, 2120] loads [180, 200] warmth [39, 38]"
 fi
 trap 'echo "body eased back" >>"$FAKE_LOG"; sleep "${FAKE_FOLD_SECONDS:-0}"; echo "body folded" >>"$FAKE_LOG"; [[ $let_go == yes ]] && touch "$FAKE_LOG.let-go"; exit 0' TERM
 while :; do sleep 0.1; done
@@ -130,30 +130,30 @@ head -c 32 /dev/zero | base64 >"$KEYFILE"
 # measured, no key, and setup's marker. unset_lamp: the same without the marker,
 # as the factory gets it.
 lamp() {
-  rm -rf "$T/root" && mkdir -p "$T/root/etc/lampOS/controls" "$T/root/etc/lampOS/setup" "$T/root/tmp" "$T/root/var/lib/lampos-setup"
-  : >"$T/root/var/lib/lampos-setup/done"
-  echo '{}' >"$T/root/etc/lampOS/setup/reset-plan.json"
+  rm -rf "$T/root" && mkdir -p "$T/root/etc/pai/controls" "$T/root/etc/pai/setup" "$T/root/tmp" "$T/root/var/lib/pai-setup"
+  : >"$T/root/var/lib/pai-setup/done"
+  echo '{}' >"$T/root/etc/pai/setup/reset-plan.json"
   printf '{"chip":"/dev/gpiochip0","head_pads":[{"name":"head-1","line":37}]}\n' \
-    >"$T/root/etc/lampOS/controls/controls-pins.json"
+    >"$T/root/etc/pai/controls/controls-pins.json"
   : >"$T/log"
   rm -f "$T/log.let-go" "$T/log.body-started"
 }
 run() {
   ETC_ROOT=$T/root MEASURE_BIN=$T/bin/measure BODY_BIN=$T/bin/body MOOD_BIN=$T/bin/mood STAND_WAIT=0 HEAD_STAND_WAIT=0 QUIET_WAIT=0 \
     CONTROLS_BIN=$T/bin/controls SELFTEST_BIN=$T/bin/selftest KEEPER_BIN=${KEEPER:-$T/bin/keeper} SYSTEMCTL=$T/bin/systemctl \
-    SYSTEMD_RUN=$T/bin/systemd-run SETUP_BIN=/opt/lampOS/setup/current/lamp-setup \
+    SYSTEMD_RUN=$T/bin/systemd-run SETUP_BIN=/opt/pai/setup/current/pai-setup \
     FAKE_LOG=$T/log bash "$STEPS" --unit-id lamp-test "$@" </dev/null >"$T/out" 2>&1
 }
-ENV=etc/lampOS/body/lamp.env
+ENV=etc/pai/body/lamp.env
 
 # Dry, all four: the body only read at rest, into /tmp; nothing in /etc.
 lamp; run --update-key "$KEYFILE"; status=$?
 check "a dry run passes all four" '[[ $status == 0 ]] && grep -q "all four steps done (dry)" "$T/out"'
 check "a dry run writes no lamp.env" '[[ ! -e $T/root/$ENV ]]'
 check "a dry run places no key" '[[ ! -e $T/root/etc/lampOS/update/key.pub ]]'
-check "a dry run reads the body at rest only, into /tmp" 'grep -q "^measure --device /dev/ttyACM0 --unit-id lamp-test --lock-directory /run/lampos-locks/motor --write $T/root/tmp/" "$T/log" && ! grep -q "^body" "$T/log"'
+check "a dry run reads the body at rest only, into /tmp" 'grep -q "^measure --device /dev/ttyACM0 --unit-id lamp-test --lock-directory /run/pai-locks/motor --write $T/root/tmp/" "$T/log" && ! grep -q "^body" "$T/log"'
 check "a dry run never runs the self-test" '! grep -q "^selftest" "$T/log"'
-check "GPIO pads, dry: says how it would find them and reads nothing" 'grep -q "would stop lamp-controls, run .*discover-head --seconds 40 --rest-seconds 10" "$T/out" && ! grep -q "^controls" "$T/log" && ! grep -q "systemctl stop" "$T/log"'
+check "GPIO pads, dry: says how it would find them and reads nothing" 'grep -q "would stop pai-controls, run .*discover-head --seconds 40 --rest-seconds 10" "$T/out" && ! grep -q "^controls" "$T/log" && ! grep -q "systemctl stop" "$T/log"'
 
 # Without a person to say yes, a written run moves nothing and writes nothing.
 lamp; run --write --update-key "$KEYFILE"; status=$?
@@ -164,25 +164,25 @@ check "a written run without a yes stops before the arm moves" '[[ $status == 1 
 lamp; ASK_ANSWER=y run --write --update-key "$KEYFILE"; status=$?
 check "a written run passes all four" '[[ $status == 0 ]] && grep -q "all four steps done (write)" "$T/out"'
 check "the arm stands at 30% then 100%" '[[ $(grep -c "^body --device" "$T/log") == 2 ]] && grep "^body --device" "$T/log" | head -1 | grep -q -- "--stand-share 30" && grep "^body --device" "$T/log" | tail -1 | grep -q -- "--stand-share 100"'
-check "on a private socket, with nothing else that moves on its own, and let go at the stop" 'grep "^body --device" "$T/log" | grep -q -- "--mood-socket $T/root/tmp/factory-stand" && [[ $(grep "^body --device" "$T/log" | grep -c -- "--force-limit 600 --rest-glance off --look-at-name off --let-go-at-stop on --wake on --stand-share .* --idle off") == 2 ]] && ! grep "^body" "$T/log" | grep -q "/run/lampos-body"'
+check "on a private socket, with nothing else that moves on its own, and let go at the stop" 'grep "^body --device" "$T/log" | grep -q -- "--mood-socket $T/root/tmp/factory-stand" && [[ $(grep "^body --device" "$T/log" | grep -c -- "--force-limit 600 --rest-glance off --look-at-name off --let-go-at-stop on --wake on --stand-share .* --idle off") == 2 ]] && ! grep "^body" "$T/log" | grep -q "/run/pai-body"'
 check "the stands wake a sagged head home first (lamp-a63e, #2396)" '[[ $(grep "^body --device" "$T/log" | grep -c -- "--wake on --stand-share") == 2 ]] && ! grep "^body --device" "$T/log" | grep -q -- "--wake off"'
 check "each stand is told listening on its own socket, and eased back" '[[ $(grep -c "^mood --socket $T/root/tmp/factory-stand.*/mood.sock --mood listening --level 128$" "$T/log") == 2 && $(grep -c "^body eased back" "$T/log") == 2 ]]'
 check "lamp.env holds this arm's stand" 'grep -q -- "--stand 1772,2054,2033,2637,2541 " "$T/root/$ENV" && grep -q "this arm.s, stood at 100%" "$T/root/$ENV"'
 check "a written run places the key" 'cmp -s "$KEYFILE" "$T/root/etc/lampOS/update/key.pub"'
 check "a written run runs the self-test after its yes" 'grep -q "^selftest --occasion factory" "$T/log"'
-# Step 1 left lamp-body stopped: a whole run starts it before step 4 and
+# Step 1 left pai-body stopped: a whole run starts it before step 4 and
 # stands it, so head_move is checked (#2818).
-check "a whole run starts lamp-body after step 1 and stands it for the self-test" '[[ $(grep "^measure\|systemctl start lamp-body\|^mood --socket $T/root/run/lampos-body\|^selftest" "$T/log" | sed "s/ --.*//" | uniq | tr "\n" "|") == "measure|systemctl start lamp-body|mood|selftest|" ]]'
+check "a whole run starts pai-body after step 1 and stands it for the self-test" '[[ $(grep "^measure\|systemctl start pai-body\|^mood --socket $T/root/run/pai-body\|^selftest" "$T/log" | sed "s/ --.*//" | uniq | tr "\n" "|") == "measure|systemctl start pai-body|mood|selftest|" ]]'
 lamp; ASK_ANSWER=y FAKE_BODY_NO_SOCKET=1 BODY_START_WAIT=1 run --write --update-key "$KEYFILE"; status=$?
-check "a lamp-body that does not come up fails step 4 and says why" '[[ $status == 1 ]] && grep -q "lamp-body did not come up with .*mood.sock within 1 s: fix it" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out" && ! grep -q "^selftest" "$T/log"'
-unset_lamp() { lamp; rm -f "$T/root/var/lib/lampos-setup/done"; }
+check "a pai-body that does not come up fails step 4 and says why" '[[ $status == 1 ]] && grep -q "pai-body did not come up with .*mood.sock within 1 s: fix it" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out" && ! grep -q "^selftest" "$T/log"'
+unset_lamp() { lamp; rm -f "$T/root/var/lib/pai-setup/done"; }
 # A lamp not set up (the V2 image's, lamp-52e6 on 2026-10-26): its parts wait
 # for setup's marker, so step 4 refuses before it starts anything; steps 1 to 3
 # pass, and a dry run says what a written one would do.
 unset_lamp; run --update-key "$KEYFILE"; status=$?
 check "unset, dry: all four pass, and step 4 says it waits for setup" '[[ $status == 0 ]] && grep -q "the lamp is not set up: a written step 4 refuses until it is" "$T/out" && ! grep -q "^selftest" "$T/log"'
 unset_lamp; ASK_ANSWER=y run --write --update-key "$KEYFILE"; status=$?
-check "unset, written: steps 1 to 3 done, step 4 refuses and says to set the lamp up" '[[ $status == 1 ]] && grep -q "step 3 done" "$T/out" && grep -q "the lamp is not set up, so its parts are not running and the self-test would check nothing: set it up from the app, run this again with --from 4" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out" && ! grep -q "^selftest" "$T/log" && ! grep -q "systemctl start lamp-body" "$T/log"'
+check "unset, written: steps 1 to 3 done, step 4 refuses and says to set the lamp up" '[[ $status == 1 ]] && grep -q "step 3 done" "$T/out" && grep -q "the lamp is not set up, so its parts are not running and the self-test would check nothing: set it up from the app, run this again with --from 4" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out" && ! grep -q "^selftest" "$T/log" && ! grep -q "systemctl start pai-body" "$T/log"'
 unset_lamp; ASK_ANSWER=y run --write --update-key "$KEYFILE" --to 3; status=$?
 check "unset, written --to 3: steps 1 to 3 done" '[[ $status == 0 ]] && grep -q "steps 1 to 3 done (write)" "$T/out"'
 lamp; ASK_ANSWER=y FAKE_SELFTEST_EXIT=3 run --write --update-key "$KEYFILE"; status=$?
@@ -201,28 +201,28 @@ check "--from 4 runs only step 4" '! grep -q "^measure" "$T/log" && grep -q "ste
 # The self-test's head_move needs the lamp standing (#2232): the running body
 # is told listening on its own socket before the self-test, after the yes.
 lamp; FAKE_BODY_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
-check "step 4 stands the running body up before the self-test" '[[ $status == 0 ]] && [[ $(grep -c "^mood --socket $T/root/run/lampos-body/mood.sock --mood listening --level 128$" "$T/log") == 5 ]] && [[ $(grep "^mood\|^selftest" "$T/log" | tail -1) == "selftest --occasion factory" ]] && grep -q "folds by itself" "$T/out"'
+check "step 4 stands the running body up before the self-test" '[[ $status == 0 ]] && [[ $(grep -c "^mood --socket $T/root/run/pai-body/mood.sock --mood listening --level 128$" "$T/log") == 5 ]] && [[ $(grep "^mood\|^selftest" "$T/log" | tail -1) == "selftest --occasion factory" ]] && grep -q "folds by itself" "$T/out"'
 lamp; FAKE_BODY_STATE=active FAKE_EXPRESSION_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
-check "step 4 stops lamp-expression before the stand and starts it after the self-test" '[[ $status == 0 ]] && [[ $(grep "lamp-expression\|^mood\|^selftest" "$T/log" | grep -v is-active | sed "s/ --.*//" | uniq | tr "\n" "|") == "systemctl stop lamp-expression|mood|selftest|systemctl start lamp-expression|" ]]'
+check "step 4 stops pai-expression before the stand and starts it after the self-test" '[[ $status == 0 ]] && [[ $(grep "pai-expression\|^mood\|^selftest" "$T/log" | grep -v is-active | sed "s/ --.*//" | uniq | tr "\n" "|") == "systemctl stop pai-expression|mood|selftest|systemctl start pai-expression|" ]]'
 lamp; FAKE_BODY_STATE=active FAKE_EXPRESSION_STATE=active FAKE_SELFTEST_EXIT=1 ASK_ANSWER=y run --write --from 4; status=$?
-check "a failed self-test still starts lamp-expression again" '[[ $status == 1 ]] && [[ $(grep -c "systemctl start lamp-expression" "$T/log") == 1 ]]'
+check "a failed self-test still starts pai-expression again" '[[ $status == 1 ]] && [[ $(grep -c "systemctl start pai-expression" "$T/log") == 1 ]]'
 lamp; FAKE_BODY_STATE=inactive ASK_ANSWER=y run --write --from 4; status=$?
-check "--from 4 with lamp-body down: it is started and stood, so head_move is checked (#2818)" '[[ $status == 0 ]] && grep -q "lamp-body is inactive: starting it" "$T/out" && [[ $(grep "systemctl start lamp-body\|^mood --socket $T/root/run/lampos-body\|^selftest" "$T/log" | sed "s/ --.*//" | uniq | tr "\n" "|") == "systemctl start lamp-body|mood|selftest|" ]]'
+check "--from 4 with pai-body down: it is started and stood, so head_move is checked (#2818)" '[[ $status == 0 ]] && grep -q "pai-body is inactive: starting it" "$T/out" && [[ $(grep "systemctl start pai-body\|^mood --socket $T/root/run/pai-body\|^selftest" "$T/log" | sed "s/ --.*//" | uniq | tr "\n" "|") == "systemctl start pai-body|mood|selftest|" ]]'
 # Reviewer-three's P2 on 547d568f0: a passed step 4 leaves the lamp set up as
 # the bench left it, so it asks for the reset and runs it as the button does,
 # and says to remove the lamp from the factory account and pack.
 lamp; FAKE_BODY_STATE=active FAKE_VOICE_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
-check "a passed self-test runs the reset, an earlier pause cleared before the stand" '[[ $status == 0 ]] && [[ $(grep "^keeper\|^mood\|^selftest\|^systemd-run" "$T/log" | sed "s/ --.*//" | uniq | tr "\n" "|") == "keeper resume|mood|selftest|systemd-run|" ]] && grep -q "^systemd-run --no-block --collect --unit=lamp-setup-wipe --property=Type=oneshot /opt/lampOS/setup/current/lamp-setup reset-now --plan $T/root/etc/lampOS/setup/reset-plan.json --enable$" "$T/log" && grep -q "Then remove it from the factory account in the app, and pack it." "$T/out" && ! grep -q "^keeper pause" "$T/log"'
+check "a passed self-test runs the reset, an earlier pause cleared before the stand" '[[ $status == 0 ]] && [[ $(grep "^keeper\|^mood\|^selftest\|^systemd-run" "$T/log" | sed "s/ --.*//" | uniq | tr "\n" "|") == "keeper resume|mood|selftest|systemd-run|" ]] && grep -q "^systemd-run --no-block --collect --unit=pai-setup-wipe --property=Type=oneshot /opt/pai/setup/current/pai-setup reset-now --plan $T/root/etc/pai/setup/reset-plan.json --enable$" "$T/log" && grep -q "Then remove it from the factory account in the app, and pack it." "$T/out" && ! grep -q "^keeper pause" "$T/log"'
 # lamp-29e7 on 26 Oct: the reset's own stop returns before the parts have
 # stopped, and Voice's onboarding written on its stop outlived the wipe. A
 # passed step 4 stops the path unit, then the target and each part by name,
 # and only then starts the reset.
 lamp; FAKE_BODY_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
-check "the lamp is stopped, each part named, before the reset starts (lamp-29e7)" '[[ $status == 0 ]] && [[ $(grep "^systemctl stop lampos\|^systemd-run" "$T/log" | sed "s/ --.*//" | tr "\n" "|") == "systemctl stop lampos-setup-done.path|systemctl stop lampos.target lamp-voice.service lamp-memory.service|systemd-run|" ]] && grep -q "every part finished: lamp-voice.service lamp-memory.service" "$T/out"'
+check "the lamp is stopped, each part named, before the reset starts (lamp-29e7)" '[[ $status == 0 ]] && [[ $(grep "^systemctl stop pai\|^systemd-run" "$T/log" | sed "s/ --.*//" | tr "\n" "|") == "systemctl stop pai-setup-done.path|systemctl stop pai.target pai-voice.service pai-memory.service|systemd-run|" ]] && grep -q "every part finished: pai-voice.service pai-memory.service" "$T/out"'
 lamp; FAKE_BODY_STATE=active FAKE_PARTS_STOP_FAIL=1 ASK_ANSWER=y run --write --from 4; status=$?
 check "a lamp that cannot be stopped is not reset, and step 4 fails" '[[ $status == 1 ]] && ! grep -q "^systemd-run" "$T/log" && grep -q "the lamp could not be stopped before the reset" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out"'
 lamp; FAKE_BODY_STATE=active FAKE_PARTS= ASK_ANSWER=y run --write --from 4; status=$?
-check "a target with no parts listed: the target is stopped, then the reset" '[[ $status == 0 ]] && grep -q "^systemctl stop lampos.target$" "$T/log" && grep -q "^systemd-run" "$T/log"'
+check "a target with no parts listed: the target is stopped, then the reset" '[[ $status == 0 ]] && grep -q "^systemctl stop pai.target$" "$T/log" && grep -q "^systemd-run" "$T/log"'
 lamp; KEEPER=$T/bin/no-keeper FAKE_BODY_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
 check "the product image has no keeper (lamp-52e6): a passed self-test still resets" '[[ $status == 0 ]] && grep -q "^systemd-run .* reset-now " "$T/log" && ! grep -q "^keeper" "$T/log"'
 lamp; FAKE_BODY_STATE=active ASK_ANSWER=y ASK_RESET_ANSWER=n run --write --from 4; status=$?
@@ -231,7 +231,7 @@ lamp; KEEPER=$T/bin/no-keeper FAKE_BODY_STATE=active ASK_ANSWER=y ASK_RESET_ANSW
 check "the reset refused with no keeper: not ready to pack, nothing paused" '[[ $status == 1 ]] && ! grep -q "^keeper" "$T/log" && grep -q "NOT READY TO PACK" "$T/out"'
 lamp; FAKE_BODY_STATE=active FAKE_RESET_FAIL=1 ASK_ANSWER=y run --write --from 4; status=$?
 check "a reset that cannot start fails step 4 and says to hold the button" '[[ $status == 1 ]] && grep -q "could not start the reset: hold the button 5 s" "$T/out"'
-lamp; rm -f "$T/root/etc/lampOS/setup/reset-plan.json"; FAKE_BODY_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
+lamp; rm -f "$T/root/etc/pai/setup/reset-plan.json"; FAKE_BODY_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
 check "no reset plan: step 4 fails and says to hold the button" '[[ $status == 1 ]] && grep -q "there is no reset plan at" "$T/out" && ! grep -q "^systemd-run" "$T/log"'
 lamp; FAKE_BODY_STATE=active FAKE_SELFTEST_EXIT=1 ASK_ANSWER=y run --write --from 4; status=$?
 check "a failed self-test does not pause or reset the lamp" '[[ $status == 1 ]] && ! grep -q "^keeper pause\|^systemd-run" "$T/log"'
@@ -239,7 +239,7 @@ lamp; FAKE_BODY_STATE=active FAKE_KEEPER_FAIL=1 ASK_ANSWER=y ASK_RESET_ANSWER=n 
 check "a pause the keeper cannot say fails step 4 and says the arm is not left at rest" '[[ $status == 1 ]] && grep -q "could not pause the lamp with .*the arm is not left at rest" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out"'
 for body_state in active inactive; do
   lamp; FAKE_BODY_STATE=$body_state FAKE_EXPRESSION_STATE=active FAKE_KEEPER_RESUME_FAIL=1 FAKE_SELFTEST_EXIT=3 ASK_ANSWER=y run --write --from 4; status=$?
-  check "a refused resume stops step 4 before body, expression, mood or self-test ($body_state)" '[[ $status == 1 ]] && grep -q "^keeper resume$" "$T/log" && grep -q "could not resume the lamp with .*before the head check" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out" && ! grep -q "systemctl start lamp-body\|systemctl stop lamp-expression\|^mood\|^selftest\|^keeper pause" "$T/log"'
+  check "a refused resume stops step 4 before body, expression, mood or self-test ($body_state)" '[[ $status == 1 ]] && grep -q "^keeper resume$" "$T/log" && grep -q "could not resume the lamp with .*before the head check" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out" && ! grep -q "systemctl start pai-body\|systemctl stop pai-expression\|^mood\|^selftest\|^keeper pause" "$T/log"'
 done
 lamp; FAKE_BODY_STATE=active ASK_ANSWER=n run --write --from 4; status=$?
 check "step 4 without a yes stands nothing" '[[ $status == 1 ]] && ! grep -q "^mood\|^selftest" "$T/log"'
@@ -251,26 +251,26 @@ lamp; : >"$T/log"; ASK_ANSWER=y run --write --from 2 --to 3 --update-key "$KEYFI
 check "--from 2 --to 3 runs only steps 2 and 3" '[[ $status == 0 ]] && grep -q "steps 2 to 3 done (write)" "$T/out" && ! grep -q "^measure\|^selftest" "$T/log" && grep -q "^controls discover-head" "$T/log"'
 # A listening voice that loses the privacy switch keeps the restart guard's
 # mute (#2818): those of the voice and ears that run are stopped before
-# lamp-controls is, and started again only once Controls is back (after its
+# pai-controls is, and started again only once Controls is back (after its
 # restart on the new pins) and before the self-test; none running, none.
 line() { grep -n "$1" "$T/log" | "${2:-head}" -1 | cut -d: -f1; }
 # An empty line number would compare as 0, so a missing match fails here
 # instead of passing an ordering check.
 before() { [[ -n $1 && -n $2 ]] && (( $1 < $2 )); }
 lamp; FAKE_VOICE_STATE=active ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
-check "the voice and ears are stopped before Controls is, started after Controls is back, before the self-test" '[[ $status == 0 ]] && before "$(line "^systemctl stop lamp-voice lamp-ears$")" "$(line "^systemctl stop lamp-controls$")" && before "$(line "lamp-controls$" tail)" "$(line "^systemctl start lamp-voice lamp-ears$")" && before "$(line "^systemctl start lamp-voice")" "$(line "^selftest")" && [[ $(grep -c "^systemctl \(start\|stop\) lamp-voice" "$T/log") == 2 ]] && ! grep -q "^systemctl restart lamp-voice" "$T/log"'
+check "the voice and ears are stopped before Controls is, started after Controls is back, before the self-test" '[[ $status == 0 ]] && before "$(line "^systemctl stop pai-voice pai-ears$")" "$(line "^systemctl stop pai-controls$")" && before "$(line "pai-controls$" tail)" "$(line "^systemctl start pai-voice pai-ears$")" && before "$(line "^systemctl start pai-voice")" "$(line "^selftest")" && [[ $(grep -c "^systemctl \(start\|stop\) pai-voice" "$T/log") == 2 ]] && ! grep -q "^systemctl restart pai-voice" "$T/log"'
 lamp; ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
 # The voice as the first unit named: the reset's stop names it among the
 # target's parts.
 check "a voice and ears not running are neither stopped nor started" '[[ $status == 0 ]] && ! grep -q "^systemctl \(stop\|start\|restart\) lamp-\(voice\|ears\)" "$T/log"'
 lamp; FAKE_VOICE_STATE=active FAKE_DISCOVERY_EXIT=1 ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
-check "a failed touch step still starts the voice and ears again, after Controls" '[[ $status == 1 ]] && before "$(line "^systemctl start lamp-controls$" tail)" "$(line "^systemctl start lamp-voice lamp-ears$")"'
+check "a failed touch step still starts the voice and ears again, after Controls" '[[ $status == 1 ]] && before "$(line "^systemctl start pai-controls$" tail)" "$(line "^systemctl start pai-voice pai-ears$")"'
 lamp; run --from 3 --to 2; status=$?
 check "--to before --from is refused" '[[ $status == 2 ]]'
 
 # A step that fails stops the rest and says which.
 lamp; FAKE_BODY_STATE=activating run --write --update-key "$KEYFILE"; status=$?
-check "a body restarting by itself (activating) stops step 1 before anything" '[[ $status == 1 ]] && grep -q "lamp-body is activating: stop it first" "$T/out" && ! grep -q "^measure\|^body" "$T/log"'
+check "a body restarting by itself (activating) stops step 1 before anything" '[[ $status == 1 ]] && grep -q "pai-body is activating: stop it first" "$T/out" && ! grep -q "^measure\|^body" "$T/log"'
 lamp; FAKE_BODY_STATE=active run --write --update-key "$KEYFILE"; status=$?
 check "a running body stops step 1 and the rest" '[[ $status == 1 ]] && grep -q "step 1 (the body.s poses) failed" "$T/out" && ! grep -q "^measure" "$T/log" && [[ ! -e $T/root/etc/lampOS/update/key.pub ]]'
 lamp; FAKE_MEASURE_FAIL=1 run --update-key "$KEYFILE"; status=$?
@@ -284,7 +284,7 @@ lamp; FAKE_HELD=1 run --to 1; status=$?
 check "a held lamp, dry: says a written run lets it go first, and moves nothing" '[[ $status == 1 ]] && grep -q "a written run lets it go first" "$T/out" && ! grep -q "^body" "$T/log"'
 lamp; FAKE_HELD=1 ASK_ANSWER=n run --write --to 1; status=$?
 check "a held lamp with no yes is not let go" '[[ $status == 1 ]] && ! grep -q "^body" "$T/log"'
-lamp; mkdir -p "$T/root/etc/lampOS/body"; echo old >"$T/root/$ENV"; ASK_ANSWER=y run --write --update-key "$KEYFILE"; status=$?
+lamp; mkdir -p "$T/root/etc/pai/body"; echo old >"$T/root/$ENV"; ASK_ANSWER=y run --write --update-key "$KEYFILE"; status=$?
 check "lamp.env already there is never measured over" '[[ $status == 1 ]] && grep -q "already there" "$T/out" && [[ $(cat "$T/root/$ENV") == old ]] && ! grep -q "^measure" "$T/log"'
 
 # The key: a different one is never replaced; a bad one is refused.
@@ -300,13 +300,13 @@ check "no key given and none in place fails step 3" '[[ $status == 1 ]] && grep 
 # enables Store or starts a service. Existing key material is not replaced.
 STOREKEY=$T/store-key.pub
 head -c 32 /dev/urandom | base64 >"$STOREKEY"
-STOREPUB=$T/root/etc/lampOS/skills/store-key.pub
+STOREPUB=$T/root/etc/pai/skills/store-key.pub
 lamp; run --from 3 --to 3 --update-key "$KEYFILE" --store-key "$STOREKEY"; status=$?
 check "Store key dry run writes neither public key" '[[ $status == 0 && ! -e $STOREPUB && ! -e $T/root/etc/lampOS/update/key.pub ]]'
 lamp; run --write --from 3 --to 3 --update-key "$KEYFILE"; status=$?
 check "Store key is optional and never borrowed from update" '[[ $status == 0 && ! -e $STOREPUB ]] && grep -q "Store stays off" "$T/out"'
 run --write --from 3 --to 3 --store-key "$STOREKEY"; status=$?
-check "Store key goes to its own path and changes no switch or service" '[[ $status == 0 ]] && cmp -s "$STOREKEY" "$STOREPUB" && cmp -s "$KEYFILE" "$T/root/etc/lampOS/update/key.pub" && [[ ! -e $T/root/etc/lampOS/skills/store.env && ! -s $T/log ]]'
+check "Store key goes to its own path and changes no switch or service" '[[ $status == 0 ]] && cmp -s "$STOREKEY" "$STOREPUB" && cmp -s "$KEYFILE" "$T/root/etc/lampOS/update/key.pub" && [[ ! -e $T/root/etc/pai/skills/store.env && ! -s $T/log ]]'
 check "Store public key is readable, never writable by group or others" '[[ $(ls -l "$STOREPUB" | cut -c1-10) == -rw-r--r-- ]]'
 run --write --from 3 --to 3 --store-key "$STOREKEY"; status=$?
 check "the same Store key is kept on repeat" '[[ $status == 0 ]] && cmp -s "$STOREKEY" "$STOREPUB"'
@@ -331,35 +331,35 @@ check "Store key destination links are not followed" '[[ $status == 1 && -L $STO
 # Even with an MPR121 in the pins file, only the head pads are discovered.
 mpr121() {
   printf '{"chip":"/dev/gpiochip0","base":{"bus":0,"address":90,"pads":[0,1]}}\n' \
-    >"$T/root/etc/lampOS/controls/controls-pins.json"
+    >"$T/root/etc/pai/controls/controls-pins.json"
 }
 lamp; mpr121; ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
-check "the strip off: no calibration, the head pads are found instead" '[[ $status == 0 ]] && grep -q "the base strip is off" "$T/out" && ! grep -q "^controls calibrate-touch" "$T/log" && grep -q "^controls discover-head" "$T/log" && [[ $(jq -c "[.head_pads[].line]" "$T/root/etc/lampOS/controls/controls-pins.json") == "[97,98]" ]]'
+check "the strip off: no calibration, the head pads are found instead" '[[ $status == 0 ]] && grep -q "the base strip is off" "$T/out" && ! grep -q "^controls calibrate-touch" "$T/log" && grep -q "^controls discover-head" "$T/log" && [[ $(jq -c "[.head_pads[].line]" "$T/root/etc/pai/controls/controls-pins.json") == "[97,98]" ]]'
 
 # GPIO head pads, written (the first builder on #1362, 12:54): the pair and
 # polarity this unit showed go into its pins file, the rest of it kept.
-PINSF=etc/lampOS/controls/controls-pins.json
+PINSF=etc/pai/controls/controls-pins.json
 lamp; ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
-check "the head pads found are written with their polarity and baseline, the rest kept" '[[ $status == 0 ]] && [[ $(jq -c .head_pads "$T/root/$PINSF") == "[{\"name\":\"head-1\",\"line\":97,\"active_low\":false,\"pull\":\"down\"},{\"name\":\"head-2\",\"line\":98,\"active_low\":false,\"pull\":\"down\"}]" ]] && [[ $(jq -c .head_rest "$T/root/$PINSF") == "[{\"name\":\"head-1\",\"rest\":\"low\",\"reads\":\"level\"},{\"name\":\"head-2\",\"rest\":\"low\",\"reads\":\"pulses\"}]" ]] && [[ $(jq -r .chip "$T/root/$PINSF") == /dev/gpiochip0 ]] && ls "$T/root/etc/lampOS/controls/" | grep -q "controls-pins.json.before-factory-"'
+check "the head pads found are written with their polarity and baseline, the rest kept" '[[ $status == 0 ]] && [[ $(jq -c .head_pads "$T/root/$PINSF") == "[{\"name\":\"head-1\",\"line\":97,\"active_low\":false,\"pull\":\"down\"},{\"name\":\"head-2\",\"line\":98,\"active_low\":false,\"pull\":\"down\"}]" ]] && [[ $(jq -c .head_rest "$T/root/$PINSF") == "[{\"name\":\"head-1\",\"rest\":\"low\",\"reads\":\"level\"},{\"name\":\"head-2\",\"rest\":\"low\",\"reads\":\"pulses\"}]" ]] && [[ $(jq -r .chip "$T/root/$PINSF") == /dev/gpiochip0 ]] && ls "$T/root/etc/pai/controls/" | grep -q "controls-pins.json.before-factory-"'
 check "each pad is named as it was found (thirteen-P4)" 'grep -q "a head pad on line 97: rests low, level under a hand" "$T/out" && grep -q "a head pad on line 98: rests low, pulses under a hand" "$T/out"'
-check "lamp-controls is stopped for the read, started again, then restarted on the new pins" '[[ $(grep "lamp-controls" "$T/log" | tr "\n" "|") == "systemctl stop lamp-controls|systemctl start lamp-controls|systemctl restart lamp-controls|" ]] && grep -q "^controls discover-head --seconds 40 --rest-seconds 10$" "$T/log"'
+check "pai-controls is stopped for the read, started again, then restarted on the new pins" '[[ $(grep "pai-controls" "$T/log" | tr "\n" "|") == "systemctl stop pai-controls|systemctl start pai-controls|systemctl restart pai-controls|" ]] && grep -q "^controls discover-head --seconds 40 --rest-seconds 10$" "$T/log"'
 # HEAD_LINES_FROM (#2818): the head lines from a test input, passed through.
 # Its pads never reach the live pins (#2915's P2): they go to a side file.
 lamp; before=$(cat "$T/root/$PINSF")
 HEAD_LINES_FROM=$T/lines ASK_ANSWER=y run --write --from 2 --to 2 --update-key "$KEYFILE"; status=$?
 check "HEAD_LINES_FROM passes discover-head --lines-from" '[[ $status == 0 ]] && grep -q "^controls discover-head --seconds 40 --rest-seconds 10 --lines-from $T/lines$" "$T/log"'
-check "HEAD_LINES_FROM leaves the live pins byte-identical and writes the found lines beside them" '[[ $(cat "$T/root/$PINSF") == "$before" ]] && [[ $(jq -c "[.head_pads[].line]" "$T/root/$PINSF.test-input") == "[97,98]" ]] && grep -q "test input: live pins not written, found lines in $T/root/$PINSF.test-input" "$T/out" && ! ls "$T/root/etc/lampOS/controls/" | grep -q "before-factory-" && ! grep -q "restart lamp-controls" "$T/log"'
+check "HEAD_LINES_FROM leaves the live pins byte-identical and writes the found lines beside them" '[[ $(cat "$T/root/$PINSF") == "$before" ]] && [[ $(jq -c "[.head_pads[].line]" "$T/root/$PINSF.test-input") == "[97,98]" ]] && grep -q "test input: live pins not written, found lines in $T/root/$PINSF.test-input" "$T/out" && ! ls "$T/root/etc/pai/controls/" | grep -q "before-factory-" && ! grep -q "restart pai-controls" "$T/log"'
 pulled() { printf '{"line":%s,"high_with_pull_down":%s,"high_with_pull_up":%s,"idle_high":%s,"completed_pulses":%s,"longest_pulse_us":1,"active_low_candidate":%s}' "$@"; }
 lamp; before=$(cat "$T/root/$PINSF")
 FAKE_DISCOVERY="{\"lines\":[$(pulled 37 true true true 2 true),$(pulled 96 true true true 1 null),$(pulled 97 false false false 0 null),$(pulled 98 false true null 0 null)],\"hardware_mapping_installed\":false}" \
   ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
-check "one pad touched twice is not a pair: nothing written, controls started again" '[[ $status == 1 ]] && grep -q "head pads found on \[37\] lines, not two or more" "$T/out" && [[ $(cat "$T/root/$PINSF") == "$before" ]] && grep -q "systemctl start lamp-controls" "$T/log" && ! grep -q "systemctl restart" "$T/log"'
+check "one pad touched twice is not a pair: nothing written, controls started again" '[[ $status == 1 ]] && grep -q "head pads found on \[37\] lines, not two or more" "$T/out" && [[ $(cat "$T/root/$PINSF") == "$before" ]] && grep -q "systemctl start pai-controls" "$T/log" && ! grep -q "systemctl restart" "$T/log"'
 # A pad whose line changed with hands away (lamp-cb94's 97, #1764) is
 # refused; a report from an older discover-head writes no baseline.
 lamp; before=$(cat "$T/root/$PINSF")
 FAKE_DISCOVERY="{\"lines\":[$(pulled 97 false false false 2 false | sed 's/}$/,"rest_changes":3,"reads":"level"}/'),$(pulled 98 false false false 2 false | sed 's/}$/,"rest_changes":0,"reads":"pulses"}/')],\"hardware_mapping_installed\":false}" \
   ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
-check "a pad whose rest changed with hands away: nothing written, controls started again" '[[ $status == 1 ]] && grep -q "head pad lines \[97\] changed with hands away" "$T/out" && [[ $(cat "$T/root/$PINSF") == "$before" ]] && grep -q "systemctl start lamp-controls" "$T/log" && ! grep -q "systemctl restart" "$T/log"'
+check "a pad whose rest changed with hands away: nothing written, controls started again" '[[ $status == 1 ]] && grep -q "head pad lines \[97\] changed with hands away" "$T/out" && [[ $(cat "$T/root/$PINSF") == "$before" ]] && grep -q "systemctl start pai-controls" "$T/log" && ! grep -q "systemctl restart" "$T/log"'
 lamp; before=$(cat "$T/root/$PINSF")
 FAKE_DISCOVERY="{\"lines\":[$(pulled 97 false false false 2 false | sed 's/}$/,"rest_changes":0,"reads":null}/'),$(pulled 98 false false false 2 false | sed 's/}$/,"rest_changes":0,"reads":"pulses"}/')],\"hardware_mapping_installed\":false}" \
   ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
@@ -373,7 +373,7 @@ check "an older report without the rest: the pads are written, no baseline" '[[ 
 lamp
 FAKE_DISCOVERY="{\"lines\":[$(pulled 37 false false false 3 false | sed 's/}$/,"rest_changes":0,"reads":"level"}/'),$(pulled 96 false false false 2 false | sed 's/}$/,"rest_changes":0,"reads":"level"}/'),$(pulled 97 false false false 2 false | sed 's/}$/,"rest_changes":0,"reads":"pulses"}/'),$(pulled 98 false true null 0 null)],\"hardware_mapping_installed\":false}" \
   ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
-check "three pads found: all three written, each with its baseline" '[[ $status == 0 ]] && [[ $(jq -c "[.head_pads[] | [.name, .line]]" "$T/root/$PINSF") == "[[\"head-1\",37],[\"head-2\",96],[\"head-3\",97]]" ]] && [[ $(jq -c "[.head_rest[] | [.name, .reads]]" "$T/root/$PINSF") == "[[\"head-1\",\"level\"],[\"head-2\",\"level\"],[\"head-3\",\"pulses\"]]" ]] && grep -q "systemctl restart lamp-controls" "$T/log"'
+check "three pads found: all three written, each with its baseline" '[[ $status == 0 ]] && [[ $(jq -c "[.head_pads[] | [.name, .line]]" "$T/root/$PINSF") == "[[\"head-1\",37],[\"head-2\",96],[\"head-3\",97]]" ]] && [[ $(jq -c "[.head_rest[] | [.name, .reads]]" "$T/root/$PINSF") == "[[\"head-1\",\"level\"],[\"head-2\",\"level\"],[\"head-3\",\"pulses\"]]" ]] && grep -q "systemctl restart pai-controls" "$T/log"'
 # All four lines with a pad on each: all four written.
 lamp
 FAKE_DISCOVERY="{\"lines\":[$(pulled 37 false false false 2 false | sed 's/}$/,"rest_changes":0,"reads":"level"}/'),$(pulled 96 false false false 2 false | sed 's/}$/,"rest_changes":0,"reads":"level"}/'),$(pulled 97 false false false 2 false | sed 's/}$/,"rest_changes":0,"reads":"level"}/'),$(pulled 98 false false false 2 false | sed 's/}$/,"rest_changes":0,"reads":"level"}/')],\"hardware_mapping_installed\":false}" \
@@ -382,7 +382,7 @@ check "four pads found: all four written" '[[ $status == 0 ]] && [[ $(jq -c "[.h
 lamp; JQ=/nonexistent/jq ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
 check "no jq: the head pads step says so, before stopping anything" '[[ $status == 1 ]] && grep -q "/nonexistent/jq is not installed" "$T/out" && ! grep -q "systemctl stop" "$T/log"'
 lamp; FAKE_DISCOVERY_EXIT=1 ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
-check "a read that fails writes nothing and starts controls again" '[[ $status == 1 ]] && grep -q "discover-head could not read" "$T/out" && [[ $(jq -c .head_pads "$T/root/$PINSF") == *"\"line\":37"* ]] && grep -q "systemctl start lamp-controls" "$T/log"'
+check "a read that fails writes nothing and starts controls again" '[[ $status == 1 ]] && grep -q "discover-head could not read" "$T/out" && [[ $(jq -c .head_pads "$T/root/$PINSF") == *"\"line\":37"* ]] && grep -q "systemctl start pai-controls" "$T/log"'
 lamp; set -m
 ETC_ROOT=$T/root MEASURE_BIN=$T/bin/measure BODY_BIN=$T/bin/body MOOD_BIN=$T/bin/mood STAND_WAIT=0 \
   CONTROLS_BIN=$T/bin/controls SELFTEST_BIN=$T/bin/selftest SYSTEMCTL=$T/bin/systemctl FAKE_DISCOVERY_SLEEP=30 \
@@ -391,7 +391,7 @@ script=$!
 set +m
 for _ in $(seq 100); do grep -q "^controls discover-head" "$T/log" && break; sleep 0.1; done
 kill -INT -- -"$script"; wait "$script"; status=$?
-check "Ctrl-C while the pads are read starts lamp-controls again" '[[ $status == 130 ]] && grep -q "systemctl start lamp-controls" "$T/log" && [[ $(jq -c .head_pads "$T/root/$PINSF") == *"\"line\":37"* ]]'
+check "Ctrl-C while the pads are read starts pai-controls again" '[[ $status == 130 ]] && grep -q "systemctl start pai-controls" "$T/log" && [[ $(jq -c .head_pads "$T/root/$PINSF") == *"\"line\":37"* ]]'
 
 # Ctrl-C mid-stand (the reviewer on #1744): the terminal's SIGINT reaches the
 # script's whole process group; the body, a background job, ignores it, so
@@ -449,16 +449,16 @@ check "a body still running past STOP_WAIT is killed, and the person told" '[[ $
 # it, not even a rest read (the reviewer-lead on #2597).
 lamp; ASK_ANSWER=y STAND_WAIT=1 STOP_WAIT=1 FAKE_FOLD_SECONDS=5 run --write --update-key "$KEYFILE"; status=$?
 check "a body that does not fold in time stops the steps, with no rest read after it" '[[ $status == 1 ]] && grep -q "the arm did not fold in time: stopped here, the arm held" "$T/out" && [[ $(grep -c "^body --device" "$T/log") == 1 ]] && [[ $(sed -n "/^body --device/,\$p" "$T/log" | grep -c "^measure") == 0 ]] && [[ ! -e $T/root/$ENV ]]'
-# Ctrl-C while the body is left alone: lamp-expression is started again.
+# Ctrl-C while the body is left alone: pai-expression is started again.
 lamp; set -m
 ETC_ROOT=$T/root MEASURE_BIN=$T/bin/measure BODY_BIN=$T/bin/body MOOD_BIN=$T/bin/mood QUIET_WAIT=30 HEAD_STAND_WAIT=0 \
   CONTROLS_BIN=$T/bin/controls SELFTEST_BIN=$T/bin/selftest SYSTEMCTL=$T/bin/systemctl FAKE_BODY_STATE=active FAKE_EXPRESSION_STATE=active \
   FAKE_LOG=$T/log ASK_ANSWER=y bash "$STEPS" --unit-id lamp-test --write --from 4 </dev/null >"$T/out" 2>&1 &
 script=$!
 set +m
-for _ in $(seq 100); do grep -q "systemctl stop lamp-expression" "$T/log" && break; sleep 0.1; done
+for _ in $(seq 100); do grep -q "systemctl stop pai-expression" "$T/log" && break; sleep 0.1; done
 kill -INT -- -"$script"; wait "$script"; status=$?
-check "Ctrl-C while the body is left alone starts lamp-expression again" '[[ $status == 130 ]] && grep -q "systemctl start lamp-expression" "$T/log" && ! grep -q "^selftest" "$T/log"'
+check "Ctrl-C while the body is left alone starts pai-expression again" '[[ $status == 130 ]] && grep -q "systemctl start pai-expression" "$T/log" && ! grep -q "^selftest" "$T/log"'
 
 check "no stand-in body outlives its stand" '! pgrep -f "$T/bin/body" >/dev/null'
 echo "$failures failed"

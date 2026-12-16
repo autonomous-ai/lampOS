@@ -15,7 +15,8 @@ ROOT = HERE.parents[2]
 MAP = HERE.with_suffix(".json")
 PRODUCT = "os/deploy/product/"
 UPDATE = "os/crates/update/"
-GENERATORS = {UPDATE + "src/" + stem + ".rs" for stem in (
+TAP_AGENTS = {UPDATE + "src/" + name + "_install.rs" for name in ("codex", "claude")}
+GENERATORS = TAP_AGENTS | {UPDATE + "src/tap_install/tests.rs"} | {UPDATE + "src/" + stem + ".rs" for stem in (
     "tap_install", "hermes_gateway", "openclaw_install")}
 UNIT_SUFFIXES = (".service", ".timer", ".socket", ".path", ".target", ".slice", ".conf")
 FROZEN = ("robots/lamp/rootfs/etc/systemd/system/sysinit.target.wants/led-boot.service",
@@ -98,6 +99,14 @@ class Replay:
         return text
 
     def rewrite(self, path, text):
+        if path in TAP_AGENTS:
+            # Keep the exact pre-namespace wrapper accepted on upgrade.
+            before, marker, tail = text.partition('pub const OLD_WRAPPER_TEXT: &str = r#"')
+            if marker:
+                old, end, after = tail.partition('"#;')
+                if not end:
+                    raise ValueError(f"{path}: incomplete legacy wrapper")
+                return self.rewrite(path, before) + marker + old + end + self.rewrite(path, after)
         if path.startswith(UPDATE) and path not in GENERATORS:
             # Keep old-layout behavior in the updater. Its compile-time inputs
             # must still point to actual files in the new source checkout.
@@ -178,6 +187,28 @@ class Replay:
             text = text.replace("LAMP_UPDATE_NOW", "PAI_UPDATE_NOW")
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
 
+        # Keep the compatibility side of these exact pairs on a second pass.
+        if path in {"os/crates/tasks/src/gateway.rs", "os/crates/tasks/src/skill_run.rs"}:
+            for key in ("CONTROL_SOCKET", "CONTROL_TOKEN"):
+                text = text.replace(f"PAI_{key}=$PAI_{key}", f"LAMP_{key}=$PAI_{key}")
+        if path in (PRODUCT + "pai-app@.service", PRODUCT + "pai-app-net@.service"):
+            text = text.replace("BindReadOnlyPaths=/run/pai-apps:/run/pai-apps",
+                                "BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps")
+            app = "APP_SOCKET=/run/pai-apps/apps.sock"
+            text = text.replace(f"PAI_{app} PAI_{app}", f"PAI_{app} LAMP_{app}")
+
+        if path == "os/crates/tasks/src/hermes_config.rs":
+            # The old token must be removed from copied .env files too.
+            text = text.replace('const PREVIOUS_TOKEN_ENV: &str = "PAI_HERMES_TOKEN";',
+                                'const PREVIOUS_TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";')
+        if path in TAP_AGENTS or path == UPDATE + "src/tap_install/tests.rs":
+            # These switches belong to the unchanged lamp-update service.
+            text = re.sub(r"PAI_(CODEX|CLAUDE)_ON_LAMP", r"LAMP_\1_ON_LAMP", text)
+            text = text.replace('"lampos-skill-start"', '"pai-skill-start"')
+            text = text.replace('"var/lib/lampos-openclaw/', '"var/lib/pai-openclaw/')
+        if path == "os/crates/tasks/src/direct/tests.rs":
+            text = text.replace('"usr/local/lib/lampos"', '"usr/local/lib/pai"')
+
         def replace(m):
             # A persisted exit is keyed by the unit at the time of the crash.
             if (path == "os/crates/cloud/src/reports.rs" and m[0].endswith(".service")
@@ -201,6 +232,12 @@ def selected(path):
                                     UPDATE + "src/harness_install"))
     if is_record(path) or path.startswith(FROZEN) or Path(path).name.startswith("lamp-update"):
         return False
+    # Only live service defaults. Historical releases and signed metadata
+    # also contain JSON and must retain their original spelling.
+    if path in ("os/crates/tasks/src/skill_make_guide.md", "os/crates/records/records.example.json",
+                PRODUCT + "settings/records.json", PRODUCT + "settings/second.json",
+                PRODUCT + "settings/voice-provider.json"):
+        return True
     if path.startswith("robots/"):
         return path.endswith(UNIT_SUFFIXES + ("/lamp-journal-keep", "/lamp-ramlog-postrotate"))
     if path.startswith(("os/crates/", "sdk/bridge/", "sdk/product/")):

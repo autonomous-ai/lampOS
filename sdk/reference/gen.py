@@ -1826,7 +1826,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
 SERVICES = {
     "voice/say": {
         "socket": "say",
-        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.",
+        "does": "Say something. `text` is said exactly as written, straight to speech with no model, once nobody is talking with the lamp; the call answers when it is over. Common request forms are below; [the voice's say parser](../../os/crates/voice/src/say.rs) defines the other forms and their restrictions. The bridge waits for an outcome for the requested expiry (capped at one hour) plus five minutes, rather than the ordinary 30 s reply limit.",
         "request": [
             ("text", "string", "The words: nonblank, at most 900 UTF-8 bytes, with no control characters."),
             ("exact", "boolean", "`true` unless given: the words as written. `false` gives them to the voice's model, which says them in its own voice after a quiet (15 s after the last turn at normal priority)."),

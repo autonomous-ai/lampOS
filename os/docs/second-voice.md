@@ -1230,7 +1230,7 @@ order is kept. A written turn is the same from the chat on.
     switch. A timer or reminder refused because the line gave no length or
     time (`PAI_TIMER_ASKS_HOW_LONG`, #8182) is such a refused call: the
     model's round asks "For how long?" and nothing says "Timer set."
-    ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-lamp_timer_asks_how_long)).
+    ([schedule.md](schedule.md#a-length-or-time-not-heard-is-asked-pai_timer_asks_how_long)).
 
   **Tried and dropped: the model's words with the call.** The switch first
   also asked the model to say its few words in the same reply as the call.

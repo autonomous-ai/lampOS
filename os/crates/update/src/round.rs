@@ -565,6 +565,11 @@ pub fn round_with_result(
         *result = Some(run.record(&outcome));
         return outcome;
     }
+    if let Err(why) = crate::migration::admission::settled(&config.root) {
+        let outcome = Outcome::Refused(why.into());
+        *result = Some(run.record(&outcome));
+        return outcome;
+    }
     let developer = crate::developer::Paths::under(&config.root);
     if developer.installed() && developer.pending.exists() {
         let mut act = |args: &[&str]| match args {
@@ -1063,10 +1068,10 @@ impl Run<'_, '_> {
         // A reset of the lamp may be under way, or the lamp has only just
         // booted: no switch yet, and not refused either (crate::reset_hold,
         // #6266).
-        if crate::reset_hold::stale_beside_marker(self.config) {
+        if let Some(journal) = crate::reset_hold::stale_beside_marker(self.config) {
             self.say(&format!(
                 "{} is beside the setup marker and is not new: a failed unlink or a restore left it, not a reset, so it holds nothing",
-                crate::reset_hold::JOURNAL
+                journal
             ));
         }
         if let Some(why) = crate::reset_hold::hold(self.config, self.forced()) {
@@ -1096,23 +1101,29 @@ impl Run<'_, '_> {
         if let Err(outcome) = self.skills_still_load(&manifest, &changes, placing.as_ref()) {
             return outcome;
         }
-        if manifest.rollout_bps.is_some()
-            && let Err(why) = crate::rollout::authorize(
-                self.config,
-                self.records.folder(),
-                self.world.channel,
-                &self.envelope,
-            )
-        {
-            return Outcome::Refused(why.into());
-        }
         self.phase("switching");
         if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
+            if manifest.rollout_bps.is_some()
+                && let Err(why) = crate::rollout::authorize(
+                    self.config,
+                    self.records.folder(),
+                    self.world.channel,
+                    &self.envelope,
+                )
+            {
+                return Outcome::Refused(why.into());
+            }
             // Only the product skills change: lamp-skills reloads its
             // folder by itself, so nothing is restarted.
             return self.place_alone(&mut state, build, placing);
         }
-        self.switch(&mut state, build, changes, placing)
+        self.switch(
+            &mut state,
+            build,
+            changes,
+            placing,
+            manifest.rollout_bps.is_some(),
+        )
     }
 
     /// Each core skill's file put back over what the lamp did to it, said
@@ -1216,6 +1227,13 @@ impl Run<'_, '_> {
                 "the build is of channel {}, and this lamp follows {}",
                 manifest.channel, self.config.channel
             )));
+        }
+        if self.config.apply {
+            crate::migration::admission::ordinary(
+                &self.config.on(&self.config.units),
+                crate::rollout::renamed(&manifest),
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
         }
         self.verified = Some(manifest.sequence);
         self.seen = Some(manifest.clone());
@@ -3095,6 +3113,7 @@ impl Run<'_, '_> {
         build: Build,
         changes: Vec<Change>,
         placing: Option<Placing>,
+        staged: bool,
     ) -> Outcome {
         // A walk begun while this round fetched or waited holds it too, at
         // any look of the wait, before anything is written (crate::walk).
@@ -3130,6 +3149,17 @@ impl Run<'_, '_> {
         };
         if let Err(why) = waited {
             return Outcome::NotQuiet(why);
+        }
+        // A pause or expiry during the quiet wait overrides earlier admission.
+        if staged
+            && let Err(why) = crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                &self.envelope,
+            )
+        {
+            return Outcome::Refused(why.into());
         }
         // A reset that began while the round fetched or waited holds it too,
         // before anything is written (crate::reset_hold, #6266).
@@ -5396,6 +5426,37 @@ mod tests {
             first_update: false,
             auto_update: false,
             writer_from: None,
+        }
+    }
+
+    #[test]
+    fn reset_holds_follow_both_journals_without_crossing_markers() {
+        for (current, other) in [("pai-setup", "lampos-setup"), ("lampos-setup", "pai-setup")] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            let config = config(&root);
+            let dir = root.join("var/lib").join(current);
+            let backup = root.join("var/lib").join(other);
+            fs::create_dir_all(&dir).unwrap();
+            fs::create_dir_all(&backup).unwrap();
+            fs::write(backup.join("done"), b"").unwrap();
+            let journal = fs::File::create(dir.join("reset.json")).unwrap();
+            assert!(
+                crate::reset_hold::hold(&config, true)
+                    .unwrap()
+                    .contains(current)
+            );
+            journal
+                .set_modified(std::time::SystemTime::UNIX_EPOCH)
+                .unwrap();
+            assert!(crate::reset_hold::hold(&config, true).is_some());
+            fs::write(dir.join("done"), b"").unwrap();
+            assert!(crate::reset_hold::hold(&config, true).is_none());
+            assert!(
+                crate::reset_hold::stale_beside_marker(&config)
+                    .unwrap()
+                    .contains(current)
+            );
         }
     }
 

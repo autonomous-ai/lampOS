@@ -1124,7 +1124,10 @@ mod tests {
         old["agents"]["defaults"]["sandbox"] = json!({"mode": "all", "scope": "agent"});
         let value = merged(&old.to_string(), true);
         assert_eq!(value["gateway"], old["gateway"]);
-        assert_eq!(value["models"], old["models"]);
+        // Only the local token reference changes in the installed model.
+        let mut expected_models = old["models"].clone();
+        expected_models["providers"][PROVIDER]["apiKey"] = json!(format!("${{{TOKEN_ENV}}}"));
+        assert_eq!(value["models"], expected_models);
         assert_eq!(
             value["agents"]["defaults"]["model"],
             old["agents"]["defaults"]["model"]

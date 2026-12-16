@@ -4,7 +4,7 @@
     check.py [--base REF] [--repo DIR]
 
 Scans the files git tracks under os/crates and os/deploy (a crate's tests/, benches/ and examples/ and its
-tests.rs files left out) for every /run/lampos-* path, and checks each against paths.tsv beside this script:
+tests.rs files left out) for every /run/pai-* path, and checks each against paths.tsv beside this script:
 path<TAB>kind<TAB>why, where kind is
 
 - move:  a path between two programs, to go onto the bus;
@@ -20,6 +20,10 @@ cites the PM's ruling as `ruled c<comment id>`, where rulings.tsv beside this sc
 path and that kind (a kept file moved to another place, as the PM ruled for camera.jpg), and, by the same ruling, a
 move entry that becomes keep (a service the PM ruled stays a direct ask and answer, c7688637392). It prints the goal's number: moved / (move + moved), with keep beside.
 Exit 0 when it passes, 1 when it doesn't, 2 on an error.
+
+The installed names were renamed (#10966, the PM's c7765367041): /run/lampos-x and /run/pai-x are one entry,
+read in either spelling in the code, in this list and in the base's, and counted once. The updater keeps its old
+names for now, so the old spelling is still read: nothing leaves the check by being spelled the old way.
 """
 import argparse
 import pathlib
@@ -31,9 +35,15 @@ HERE = pathlib.Path(__file__).resolve().parent
 LIST = HERE / "paths.tsv"
 WORKSPACE = HERE.parents[1].name
 RULINGS = HERE / "rulings.tsv"
-PATH = re.compile(r"/run/lampos[a-z0-9._/-]*")
+OLD, NEW = "/run/lampos", "/run/pai"   # one family in two spellings (#10966)
+PATH = re.compile(r"/run/(?:lampos|pai)(?![a-z0-9])[a-z0-9._/-]*")
 KINDS = ("move", "moved", "keep", "own")
 RULED = re.compile(r"\bruled (c[0-9]{6,})\b")
+
+
+def canonical(path):
+    """A path under its new name: either spelling is the one entry."""
+    return NEW + path[len(OLD):] if path.startswith(OLD) else path
 
 
 def rulings(text):
@@ -45,7 +55,7 @@ def rulings(text):
         fields = line.split("\t")
         if len(fields) != 4 or not re.fullmatch(r"c[0-9]{6,}", fields[0]) or fields[2] not in ("keep", "own"):
             raise ValueError(f"rulings.tsv line {number}: want comment<TAB>path<TAB>keep|own<TAB>what: {line!r}")
-        found.add((fields[0], fields[1], fields[2]))
+        found.add((fields[0], canonical(fields[1]), fields[2]))
     return found
 SCANNED = (".rs", ".service", ".socket", ".path", ".timer", ".conf", ".toml", ".sh", ".py", ".json")
 
@@ -55,7 +65,7 @@ def skipped(name):
 
 
 def named(repo):
-    """Every /run/lampos-* path the sources and units name, with the files that name it."""
+    """Every /run/pai-* path the sources and units name, in either spelling, with the files that name it."""
     out = subprocess.run(["git", "-C", repo, "ls-files", "os/crates", "os/deploy"],
                          capture_output=True, text=True, check=True).stdout.split()
     found = {}
@@ -67,8 +77,8 @@ def named(repo):
         except (UnicodeDecodeError, FileNotFoundError):
             continue
         for hit in PATH.finditer(text):
-            path = re.sub(r"[./-]+$", "", hit.group(0))
-            if path not in ("/run/lampos", "/run/lampos-"):
+            path = canonical(re.sub(r"[./-]+$", "", hit.group(0)))
+            if path != NEW:
                 found.setdefault(path, set()).add(name)
     return found
 
@@ -82,9 +92,10 @@ def parse(text):
         fields = line.split("\t")
         if len(fields) != 3 or fields[1] not in KINDS or not fields[2].strip():
             raise ValueError(f"paths.tsv line {number}: want path<TAB>kind<TAB>why, kind one of {KINDS}: {line!r}")
-        if fields[0] in entries:
+        path = canonical(fields[0])
+        if path in entries:
             raise ValueError(f"paths.tsv line {number}: {fields[0]} listed twice")
-        entries[fields[0]] = (fields[1], fields[2])
+        entries[path] = (fields[1], fields[2])
     return entries
 
 

@@ -2119,8 +2119,9 @@ impl UpdateStatus {
 /// The owner's Auto update turned off (#8769): setup's change helper writes
 /// it (`update.auto` off from the app) and removes it (on); lamp-update reads
 /// it each round, and pai-cloud says it to the app. Absent, on a new lamp
-/// and after a reset, Auto update is on.
-pub const AUTO_UPDATE_OFF: &str = "/etc/pai/setup/auto-update-off";
+/// and after a reset, Auto update is on. Keep this single updater-owned
+/// path across upgrades and rollback so either setup can re-enable updates.
+pub const AUTO_UPDATE_OFF: &str = "/etc/lampOS/setup/auto-update-off";
 
 /// While Loudness boost is on, setup's change helper keeps
 /// [`speaker_boost::DROPIN`] on the

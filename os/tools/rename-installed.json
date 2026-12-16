@@ -180,6 +180,7 @@
   },
   "keep_path": [
     "/opt/lampOS/update",
+    "/etc/lampOS/setup/auto-update-off",
     "/etc/lampOS/update",
     "/etc/lampOS/update.env",
     "/usr/local/lib/lampos/lamp-update-back",

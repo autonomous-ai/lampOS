@@ -43,7 +43,7 @@ RESET = "crates/setup/fixtures/reset-plan-product.json"
 PRODUCT = "deploy/product/"
 
 
-def signed_files(m):
+def signed_files(m, baseline=()):
     # publish.rs escapes @ templates. install.rs embeds settings by basename
     # except tmpfiles, the Store verification file and setup's reset plan.
     for row in m["units"]:
@@ -51,8 +51,15 @@ def signed_files(m):
         yield f"deploy/{row['lamp']}/{unit}", row["sha256"]
     for row in m["settings"]:
         dest = row["path"]
-        if dest == "/etc/tmpfiles.d/lampos.conf":
-            name = "lampos.conf"
+        if dest in ("/etc/tmpfiles.d/lampos.conf", "/etc/tmpfiles.d/pai.conf"):
+            # install.rs can embed pai.conf while retaining the old destination.
+            # Resolve only against the signed commit, never the PR's files.
+            name = Path(dest).name
+            if name == "lampos.conf" and PRODUCT + name not in baseline and PRODUCT + "pai.conf" in baseline:
+                name = "pai.conf"
+        elif dest == "/var/lib/pai/skills/store-key.pub":
+            # install.rs keeps STORE_KEY_SOURCE unchanged across both layouts.
+            name = "settings/var/lib/lampOS/skills/store-key.pub"
         else:
             name = "settings/" + (dest[1:] if dest.startswith("/var/") else Path(dest).name)
         yield PRODUCT + name, row["sha256"]
@@ -102,7 +109,7 @@ def hashes(ids):
 
 
 def report(m, before, after, digests):
-    signed = dict(signed_files(m))
+    signed = dict(signed_files(m, before))
     for path, expected in signed.items():
         if path not in before or digests[before[path]] != expected:
             raise ValueError("Stable source does not match signed manifest: " + path)
@@ -159,7 +166,10 @@ def compare(repo, pr, sha):
         # Let Git prefetch only the trusted baseline blobs in a single request.
         empty = run("git", "mktree", data=b"").decode().strip()
         root = source_root(m["commit"])
-        paths = [p for p, _ in signed_files(m)]
+        paths = [p for p, _ in signed_files(m, before)]
+        for path in paths:
+            if path not in before:
+                raise ValueError("Missing signed source: " + path)
         run("git", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--numstat",
             empty, f"{m['commit']}:{root}", "--", *paths)
         result = report(m, before, after, hashes(before[p] for p in paths))

@@ -12,6 +12,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[path = "retire.rs"]
+pub mod retire;
+
 const JOURNAL: &str = "rename-data.json";
 const MAX_RECORD: u64 = 4 * 1024 * 1024;
 const BASE: &str = "var/lib";
@@ -45,6 +48,7 @@ struct Journal {
     version: u8,
     sequence: u64,
     phase: Phase,
+    graph: Option<String>,
     secret: [u8; 32],
     people: people::Proof,
     items: Vec<Item>,
@@ -78,7 +82,7 @@ fn rooted(root: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn publish(from: &Path, to: &Path) -> Result<(), String> {
+pub(super) fn publish(from: &Path, to: &Path) -> Result<(), String> {
     let parent = |p: &Path| -> Result<File, String> {
         unix::open(
             p.parent().ok_or("missing parent")?,
@@ -112,6 +116,24 @@ fn people_at(root: &Path, old: bool, secret: &[u8; 32]) -> Result<people::Proof,
 
 fn journal_path(root: &Path) -> PathBuf {
     root.join("var/lib/lampos-update").join(JOURNAL)
+}
+
+// Do not re-scan live stores here. Once released, writers may change them.
+pub(super) fn settled(root: &Path) -> Result<(), &'static str> {
+    let bytes = match regular_file::read(&journal_path(root), MAX_RECORD) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Ok(bytes) => bytes,
+        Err(_) => return Err("cannot read product migration receipt"),
+    };
+    let journal: Journal =
+        serde_json::from_slice(&bytes).map_err(|_| "invalid product migration receipt")?;
+    if journal.version != 1
+        || journal.sequence == 0
+        || !matches!(journal.phase, Phase::Committed | Phase::Reversed)
+    {
+        return Err("unfinished product migration");
+    }
+    Ok(())
 }
 
 impl Journal {
@@ -263,6 +285,7 @@ fn stage(
         version: 1,
         sequence,
         phase: Phase::Copying,
+        graph: None,
         secret,
         people: people_at(root, true, &secret)?,
         items,
@@ -317,6 +340,32 @@ pub(super) fn before_copy(root: &Path, sequence: u64) -> Result<(), String> {
         }
         Err(_) => Err("cannot check migration receipt".into()),
     }
+}
+
+pub(super) fn pin_graph(root: &Path, sequence: u64, hash: String) -> Result<(), String> {
+    let mut journal = Journal::load(root, sequence)?;
+    if journal.phase != Phase::Verified || journal.graph.is_some() {
+        return Err("cannot pin unit index".into());
+    }
+    journal.graph = Some(hash);
+    journal.save(root)
+}
+
+pub(super) fn check_direction(
+    root: &Path,
+    sequence: u64,
+    forward: bool,
+) -> Result<Option<String>, String> {
+    let journal = Journal::load(root, sequence)?;
+    let phase = journal.phase;
+    let allowed = if forward {
+        matches!(phase, Phase::Verified | Phase::Committed)
+    } else {
+        phase != Phase::Committed
+    };
+    allowed
+        .then_some(journal.graph)
+        .ok_or_else(|| "unit switch conflicts with data decision".into())
 }
 
 /// Only a durable final decision allows resuming interrupted barrier cleanup.
@@ -381,7 +430,7 @@ mod tests {
     use super::*;
     use std::os::unix::fs::MetadataExt;
 
-    fn image() -> (tempfile::TempDir, PathBuf) {
+    pub(super) fn image() -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         for name in [

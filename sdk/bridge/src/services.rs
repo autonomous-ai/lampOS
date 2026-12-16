@@ -665,20 +665,14 @@ mod tests {
             sockets.skills.join("tools.json"),
             Path::new("/run/pai-skills/tools.json")
         );
-        assert_eq!(
-            sockets.schedule,
-            Path::new("/run/pai-schedule/call.sock")
-        );
+        assert_eq!(sockets.schedule, Path::new("/run/pai-schedule/call.sock"));
         assert_eq!(sockets.memory, Path::new("/run/pai-memory/memory.sock"));
         assert_eq!(sockets.who, Path::new("/run/pai-eyes/who.sock"));
         assert_eq!(
             sockets.tasks.join("request.sock"),
             Path::new("/run/pai-tasks/request.sock")
         );
-        assert_eq!(
-            sockets.think_fast,
-            Path::new("/run/pai-tasks/think.sock")
-        );
+        assert_eq!(sockets.think_fast, Path::new("/run/pai-tasks/think.sock"));
         assert_eq!(sockets.camera_image, Path::new("/run/pai-eyes-image"));
         assert_eq!(
             sockets.skills_manage,

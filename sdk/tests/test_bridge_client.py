@@ -67,28 +67,28 @@ class Producer:
 
 @pytest.fixture
 def host_bridge(monkeypatch):
-    binary = Path(os.environ.get("LAMP_BRIDGE_BIN", "/nonexistent/lamp-bridge"))
-    assert binary.is_file() and os.access(binary, os.X_OK), "Set LAMP_BRIDGE_BIN to the built Rust bridge"
-    package = importlib.import_module("lamp")
+    binary = Path(os.environ.get("PAI_BRIDGE_BIN", "/nonexistent/pai-bridge"))
+    assert binary.is_file() and os.access(binary, os.X_OK), "Set PAI_BRIDGE_BIN to the built Rust bridge"
+    package = importlib.import_module("pai")
     with tempfile.TemporaryDirectory(prefix="kit-", dir="/tmp") as directory:
         root = Path(directory)
         run = root / "run"
-        speech = Producer(run / "lampos-say/say.sock", {"outcome": "spoken"})
-        fast = Producer(run / "lampos-tasks/think.sock", {"text": "OK"})
-        tasks = Producer(run / "lampos-tasks/request.sock", {"store_id": "fake", "summary": {}})
-        # --run remaps service adapters, but lamp/socket forwards absolute paths unchanged.
-        monkeypatch.setitem(conformance.REQUESTS, "lamp/socket", {
-            **conformance.REQUESTS["lamp/socket"], "path": str(tasks.path)})
+        speech = Producer(run / "pai-say/say.sock", {"outcome": "spoken"})
+        fast = Producer(run / "pai-tasks/think.sock", {"text": "OK"})
+        tasks = Producer(run / "pai-tasks/request.sock", {"store_id": "fake", "summary": {}})
+        # --run remaps service adapters, but robot/socket forwards absolute paths unchanged.
+        monkeypatch.setitem(conformance.REQUESTS, "robot/socket", {
+            **conformance.REQUESTS["robot/socket"], "path": str(tasks.path)})
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
-        env = {k: v for k, v in os.environ.items() if not k.startswith("LAMP_")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("PAI_", "LAMP_"))}
         # The integrated bridge resumes deployed apps at startup; never use the host store.
-        env["LAMP_BRIDGE_APPS"] = str(root / "apps")
+        env["PAI_BRIDGE_APPS"] = str(root / "apps")
         log = (root / "bridge.log").open("w+")
         process = subprocess.Popen([str(binary), "--bind", "127.0.0.1", "--port", str(port),
                                     "--bus-root", str(root / "bus"), "--run", str(run),
-                                    "--think-fast", str(run / "lampos-tasks/think.sock")],
+                                    "--think-fast", str(run / "pai-tasks/think.sock")],
                                    env=env, stdout=log, stderr=log)
         client = None
         try:
@@ -109,12 +109,12 @@ def host_bridge(monkeypatch):
             client = package.connect("127.0.0.1", port=port, timeout=3)
             if "apps/list" in client.services():
                 log.seek(0)
-                assert f"lamp-bridge: apps in {root / 'apps'}" in log.read(), "app storage must belong to fixture"
+                assert f"pai-bridge: apps in {root / 'apps'}" in log.read(), "app storage must belong to fixture"
                 assert client.call("apps/list", {}, timeout=3) == []
             call = client.call
 
             def private_call(service, request, **kwargs):
-                if service == "lamp/socket":
+                if service == "robot/socket":
                     # Refuse before forwarding, even if a later edit restores a host path.
                     assert request["path"] == str(tasks.path), "socket target must belong to fixture"
                 return call(service, request, **kwargs)
@@ -151,9 +151,9 @@ def test_http_advertisement_and_fresh_publish_readback(host_bridge):
 
 
 def test_the_real_bridge_serves_the_catalogs_services(host_bridge):
-    """The library's catalog (lamp/catalog.json, gen.py) and the bridge name the same services."""
+    """The library's catalog (pai/catalog.json, gen.py) and the bridge name the same services."""
     client = host_bridge[0]
-    catalog = importlib.import_module("lamp._catalog").catalog()
+    catalog = importlib.import_module("pai._catalog").catalog()
     assert set(client.services()) == set(catalog["services"])
     assert set(conformance.REQUIRED_SERVICES) <= set(catalog["services"])
 
@@ -177,29 +177,29 @@ def test_real_missing_producers_cannot_pass_full_conformance(host_bridge):
     assert rows["publish/readback"]["status"] == "PASS"
     assert rows["service/voice/say"]["status"] == "PASS"
     assert rows["service/tasks/call"]["status"] == "PASS"
-    assert rows["service/lamp/socket"]["status"] == "PASS"
-    # tasks/call, slow-task preflight, and lamp/socket each read the private status.
+    assert rows["service/robot/socket"]["status"] == "PASS"
+    # tasks/call, slow-task preflight, and robot/socket each read the private status.
     assert tasks.requests == [{"op": "status"}] * 3
     for service in ("memory/call", "think/fast", "think/slow"):
         assert rows["service/" + service]["status"] == "FAIL"
     assert "PRIVATE_PRODUCER_ERROR" not in "\n".join(lines) + json.dumps(result)
 
 
-@pytest.mark.parametrize("path", ["/run/lampos-tasks/request.sock", "/tmp/unrelated.sock"])
+@pytest.mark.parametrize("path", ["/run/pai-tasks/request.sock", "/tmp/unrelated.sock"])
 def test_fixture_refuses_non_fixture_socket_before_forwarding(host_bridge, path):
     client, _, _, tasks, _ = host_bridge
     with pytest.raises(AssertionError, match="socket target must belong to fixture"):
-        client.call("lamp/socket", {**conformance.REQUESTS["lamp/socket"], "path": path})
+        client.call("robot/socket", {**conformance.REQUESTS["robot/socket"], "path": path})
     assert tasks.requests == []
 
 
 @pytest.mark.parametrize("service,relative,reply,status,expected_request", [
-    ("actions/call", "lampos-actions/call.sock",
+    ("actions/call", "pai-actions/call.sock",
      {"ok": True, "level": {"volume": 25, "raw": 20, "max_volume": 80}}, "PASS",
      {"op": "call", "name": "volume_level", "args": {}}),
-    ("actions/call", "lampos-actions/call.sock", {"ok": True, "level": "not-a-level"}, "FAIL",
+    ("actions/call", "pai-actions/call.sock", {"ok": True, "level": "not-a-level"}, "FAIL",
      {"op": "call", "name": "volume_level", "args": {}}),
-    ("actions/call", "lampos-actions/call.sock", {"ok": True}, "FAIL",
+    ("actions/call", "pai-actions/call.sock", {"ok": True}, "FAIL",
      {"op": "call", "name": "volume_level", "args": {}}),
 ])
 def test_real_client_runner_validates_native_reply_fields(host_bridge, service, relative, reply, status, expected_request):
@@ -222,9 +222,9 @@ def test_real_client_runner_validates_native_reply_fields(host_bridge, service, 
 @pytest.mark.parametrize("reply", [{"ok": True, "people": []}, {"ok": True, "people": "not-an-array"}, {"ok": True}])
 def test_native_memory_is_closed_without_contacting_producer(host_bridge, reply):
     client, _, _, tasks, _ = host_bridge
-    producer = Producer(tasks.path.parent.parent / "lampos-memory/memory.sock", reply)
+    producer = Producer(tasks.path.parent.parent / "pai-memory/memory.sock", reply)
     try:
-        with pytest.raises(importlib.import_module("lamp").ServiceError, match="memory isn't open to the kit yet"):
+        with pytest.raises(importlib.import_module("pai").ServiceError, match="memory isn't open to the kit yet"):
             client.call("memory/call", {"op": "status"}, timeout=3)
         assert producer.requests == []
     finally:

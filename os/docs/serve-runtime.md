@@ -172,7 +172,7 @@ the lamp. Then, on purpose: twelve busy loops for forty seconds on its
 eight cores ended the service four times in those forty seconds. With the
 unit given round-robin real-time scheduling at a modest priority
 (`CPUSchedulingPolicy=rr`, `CPUSchedulingPriority=20`, which its workers
-inherit; see [`deploy/lamp-4ace/lamp-voice.service`](../deploy/lamp-4ace/lamp-voice.service)),
+inherit; see [`deploy/lamp-4ace/pai-voice.service`](../deploy/lamp-4ace/pai-voice.service)),
 the same forty seconds ended it not once, and the body and the eyes ran
 through it. The processor reached 92 to 95 degrees C in twenty seconds of
 that load either way, which is its own limit on what else this lamp can be

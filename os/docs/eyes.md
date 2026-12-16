@@ -1243,7 +1243,7 @@ this room" until someone asks to be recognised.
   picture is kept, and no print leaves the lamp. With `PAI_ACTIVITY=on`
   the sitter's prints (up to six, for telling the sitter from others) are
   held in memory for the sitting only, never in this file
-  ([below](#what-the-person-at-the-desk-is-doing-lamp_activityon-1678)). **Read one release
+  ([below](#what-the-person-at-the-desk-is-doing-pai_activityon-1678)). **Read one release
   forward** (#1505, harm 3): a field a later build added, on the file or on
   a person, is read past, and the next save writes this build's fields.
   What this build cannot read is **set aside, never dropped or guessed

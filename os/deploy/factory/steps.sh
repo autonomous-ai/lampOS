@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # The factory's per-lamp steps for one lamp (#1682), in install.md's order:
-#   1. the body's poses: lamp-body-measure at rest, then (with --write) the
+#   1. the body's poses: pai-body-measure at rest, then (with --write) the
 #      arm stood at 30% and 100% to take where this arm stops, into
-#      /etc/lampOS/body/lamp.env
+#      /etc/pai/body/lamp.env
 #   2. the touch pads: on GPIO head pads, which lines this unit's pads are on
-#      and which way they read (lamp-controls discover-head, a person holding
+#      and which way they read (pai-controls discover-head, a person holding
 #      each pad), into the pins file.
 #   3. the update key's public half: /etc/lampOS/update/key.pub; optionally
-#      the separate Store key: /etc/lampOS/skills/store-key.pub (never enables Store)
+#      the separate Store key: /etc/pai/skills/store-key.pub (never enables Store)
 #   4. the self-test, on a lamp set up from the app (it refuses on one that is
 #      not; the 5 s reset after it makes the lamp unset again for packing):
-#      lamp-selftest --occasion factory, the lamp first stood
-#      up by its running lamp-body ("listening" on its mood socket) so
+#      pai-selftest --occasion factory, the lamp first stood
+#      up by its running pai-body ("listening" on its mood socket) so
 #      that head_move is checked whether or not the voice is up (#2232),
-#      with lamp-expression stopped for the run and started again after;
-#      then, passed, the lamp is paused (lamp-keeper pause, keeper.md) so it
+#      with pai-expression stopped for the run and started again after;
+#      then, passed, the lamp is paused (pai-keeper pause, keeper.md) so it
 #      folds and stays at rest, taking no turn, until it is next started
 # Run on the lamp, as root. Every step is dry unless --write: it reads and
 # says what it would write, and nothing is written to /etc. A step that
@@ -24,8 +24,8 @@
 # asks first and is refused without a console.
 #
 #   steps.sh --unit-id ID [--write] [--update-key FILE] [--store-key FILE] [--from N] [--to N]
-#            [--device /dev/ttyACM0] [--lock-directory /run/lampos-locks/motor]
-#            [--body-user lampos] [--pins /etc/lampOS/controls/controls-pins.json]
+#            [--device /dev/ttyACM0] [--lock-directory /run/pai-locks/motor]
+#            [--body-user pai] [--pins /etc/pai/controls/controls-pins.json]
 #
 # Ctrl-C (or SIGTERM) during a stand eases the arm back, as a stand's own end
 # does, waits for the body to fold and end, and stops the steps.
@@ -35,25 +35,25 @@
 # KEEPER_BIN, SYSTEMCTL, JQ, SETPRIV and ETC_ROOT (a folder standing for /) replace them;
 # STAND_WAIT is the seconds a stand is given (34), HEAD_STAND_WAIT the
 # seconds the running body is given to stand before the self-test (9),
-# BODY_START_WAIT the seconds lamp-body, started for step 4 when it is not
+# BODY_START_WAIT the seconds pai-body, started for step 4 when it is not
 # running, is given to open its mood socket (30),
-# QUIET_WAIT the seconds waited after lamp-expression stops (61), STOP_WAIT
+# QUIET_WAIT the seconds waited after pai-expression stops (61), STOP_WAIT
 # the seconds a stopped body is given to fold and end (12), and
 # AS_BODY_USER=1 runs the body as --body-user under ETC_ROOT too.
 # HEAD_LINES_FROM=FILE, for a test on a lamp with no person (#2818), passes
 # discover-head --lines-from FILE: the head lines read from FILE (the high
 # lines' numbers, or none), which a script writes to touch them. Its found
 # pads never reach the live pins file, here or under ETC_ROOT: they are put
-# in $PINS.test-input beside it, and lamp-controls is not restarted.
+# in $PINS.test-input beside it, and pai-controls is not restarted.
 set -uo pipefail
 
 # The header: the comment lines from line 2 to the first that is not one.
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1' "$0" | sed 's/^# \{0,1\}//'; }
 
 ROOT=${ETC_ROOT:-}
-MEASURE_BIN=${MEASURE_BIN:-/opt/lampOS/body/current/lamp-body-measure}
-BODY_BIN=${BODY_BIN:-/opt/lampOS/body/current/lamp-body}
-MOOD_BIN=${MOOD_BIN:-/opt/lampOS/body/current/lamp-body-mood}
+MEASURE_BIN=${MEASURE_BIN:-/opt/pai/body/current/pai-body-measure}
+BODY_BIN=${BODY_BIN:-/opt/pai/body/current/pai-body}
+MOOD_BIN=${MOOD_BIN:-/opt/pai/body/current/pai-body-mood}
 STAND_WAIT=${STAND_WAIT:-34}
 HEAD_STAND_WAIT=${HEAD_STAND_WAIT:-9}
 BODY_START_WAIT=${BODY_START_WAIT:-30}
@@ -62,18 +62,18 @@ QUIET_WAIT=${QUIET_WAIT:-61}
 # that is waited before it is called stuck.
 STOP_WAIT=${STOP_WAIT:-12}
 SETPRIV=${SETPRIV:-setpriv}
-CONTROLS_BIN=${CONTROLS_BIN:-/opt/lampOS/controls/current/lamp-controls}
-SELFTEST_BIN=${SELFTEST_BIN:-/opt/lampOS/selftest/current/lamp-selftest}
+CONTROLS_BIN=${CONTROLS_BIN:-/opt/pai/controls/current/pai-controls}
+SELFTEST_BIN=${SELFTEST_BIN:-/opt/pai/selftest/current/pai-selftest}
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
-KEEPER_BIN=${KEEPER_BIN:-/usr/local/bin/lamp-keeper}
+KEEPER_BIN=${KEEPER_BIN:-/usr/local/bin/pai-keeper}
 # The reset a passed step 4 runs, as the button's (setup.md, "The reset"):
 # setup's own reset-now on the lamp's plan, in a unit of its own.
-SETUP_BIN=${SETUP_BIN:-/opt/lampOS/setup/current/lamp-setup}
+SETUP_BIN=${SETUP_BIN:-/opt/pai/setup/current/pai-setup}
 SYSTEMD_RUN=${SYSTEMD_RUN:-/usr/bin/systemd-run}
 JQ=${JQ:-jq}
 UNIT_ID='' WRITE=0 KEY='' STORE_KEY='' FROM=1 TO=4
-DEVICE=/dev/ttyACM0 LOCKS=/run/lampos-locks/motor BODY_USER=lampos
-PINS=$ROOT/etc/lampOS/controls/controls-pins.json
+DEVICE=/dev/ttyACM0 LOCKS=/run/pai-locks/motor BODY_USER=pai
+PINS=$ROOT/etc/pai/controls/controls-pins.json
 while [[ $# -gt 0 ]]; do
   case $1 in
     --unit-id) UNIT_ID=${2:-}; shift 2 ;;
@@ -101,9 +101,9 @@ if [[ -z ${AS_BODY_USER:-} ]]; then
   AS_BODY_USER=$([[ -z $ROOT && $(id -u) == 0 ]] && echo 1 || echo 0)
 fi
 
-LAMP_ENV=$ROOT/etc/lampOS/body/lamp.env
+PAI_ENV=$ROOT/etc/pai/body/lamp.env
 KEY_PUB=$ROOT/etc/lampOS/update/key.pub
-STORE_KEY_PUB=$ROOT/etc/lampOS/skills/store-key.pub
+STORE_KEY_PUB=$ROOT/etc/pai/skills/store-key.pub
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 MODE=$([[ $WRITE == 1 ]] && echo write || echo dry)
 
@@ -169,23 +169,23 @@ not_folded() {
   exit 1
 }
 trap 'ease_back; echo "factory: stopped; the arm $EASED and no step after it was run" >&2; exit 130' INT TERM
-# lamp-controls is stopped while the touch step reads its lines; it is
+# pai-controls is stopped while the touch step reads its lines; it is
 # started again however the step or the script ends.
 CONTROLS_STOPPED=0
 controls_back() {
   [[ $CONTROLS_STOPPED == 1 ]] || return 0
   CONTROLS_STOPPED=0
-  "$SYSTEMCTL" start lamp-controls || fail "could not start lamp-controls again"
+  "$SYSTEMCTL" start pai-controls || fail "could not start pai-controls again"
 }
-# lamp-expression is stopped while the self-test moves the head (#2232); it is
+# pai-expression is stopped while the self-test moves the head (#2232); it is
 # started again however the step or the script ends.
 EXPRESSION_STOPPED=0
 expression_back() {
   [[ $EXPRESSION_STOPPED == 1 ]] || return 0
   EXPRESSION_STOPPED=0
-  "$SYSTEMCTL" start lamp-expression || fail "could not start lamp-expression again"
+  "$SYSTEMCTL" start pai-expression || fail "could not start pai-expression again"
 }
-# lamp-voice reads the privacy switch from lamp-controls, and lamp-ears may
+# pai-voice reads the privacy switch from pai-controls, and pai-ears may
 # listen only on the voice's lease (privacy-switch.md): with Controls stopped
 # under a listening voice, the conversation ends on an unreadable switch and
 # keeps the restart guard's mute (controls.md), so the voice, and the ears
@@ -201,13 +201,13 @@ listeners_down() {
   [[ $LISTENERS_READ == 1 ]] && return 0
   LISTENERS_READ=1
   local unit
-  for unit in lamp-voice lamp-ears; do
+  for unit in pai-voice pai-ears; do
     [[ $("$SYSTEMCTL" is-active "$unit" 2>/dev/null) == active ]] && LISTENERS+=" $unit"
   done
   [[ -n $LISTENERS ]] || return 0
   # shellcheck disable=SC2086 # the unit names, one word each
-  "$SYSTEMCTL" stop $LISTENERS || { fail "could not stop$LISTENERS before lamp-controls"; return 1; }
-  say "stopped$LISTENERS while lamp-controls is stopped, so the voice ends cleanly, not on a lost privacy switch"
+  "$SYSTEMCTL" stop $LISTENERS || { fail "could not stop$LISTENERS before pai-controls"; return 1; }
+  say "stopped$LISTENERS while pai-controls is stopped, so the voice ends cleanly, not on a lost privacy switch"
 }
 listeners_back() {
   LISTENERS_READ=0
@@ -215,8 +215,8 @@ listeners_back() {
   local units=$LISTENERS
   LISTENERS=''
   # shellcheck disable=SC2086 # the unit names, one word each
-  "$SYSTEMCTL" start $units || { fail "could not start$units again after lamp-controls"; return 1; }
-  say "started$units again, lamp-controls back"
+  "$SYSTEMCTL" start $units || { fail "could not start$units again after pai-controls"; return 1; }
+  say "started$units again, pai-controls back"
 }
 trap 'ease_back; controls_back; expression_back; listeners_back' EXIT
 # A wait the traps can cut short: bash runs a trap only once a foreground
@@ -227,7 +227,7 @@ pause() {
 }
 
 # One run of the body by hand, as the watched run on lamp-cb94 (#1717):
-# lamp-body on a private mood socket the voice does not know, nothing else
+# pai-body on a private mood socket the voice does not know, nothing else
 # that moves on its own. With a SHARE, one stand: one "listening", then
 # SIGTERM eases it back and folds it. Without one, it only starts and is
 # stopped. Either way --let-go-at-stop (#1776) lets the lamp go once it is
@@ -275,7 +275,7 @@ body_once() {
 }
 stand_once() { body_once "$1" "$2"; }
 
-# The rest read: lamp-body-inspect's plan, no register writes, no motion.
+# The rest read: pai-body-inspect's plan, no register writes, no motion.
 # Its lines are printed; its words kept in READ_SAID.
 READ_SAID=''
 rest_read() {
@@ -298,13 +298,13 @@ step_body() {
   # restarts by itself, and would start the moment this step writes it
   # (lamp-c0a4, 19 Oct: "activating", auto-restart).
   local body_state
-  body_state=$("$SYSTEMCTL" is-active lamp-body 2>/dev/null)
+  body_state=$("$SYSTEMCTL" is-active pai-body 2>/dev/null)
   if [[ $body_state != inactive && $body_state != failed && $body_state != unknown ]]; then
-    fail "lamp-body is $body_state: stop it first (systemctl stop lamp-body); the read needs the servo port to itself, and a unit that restarts by itself would start as soon as lamp.env is written"
+    fail "pai-body is $body_state: stop it first (systemctl stop pai-body); the read needs the servo port to itself, and a unit that restarts by itself would start as soon as lamp.env is written"
     return 1
   fi
-  if [[ $WRITE == 1 && -e $LAMP_ENV ]]; then
-    fail "$LAMP_ENV is already there: never measured over; move it aside to measure again"
+  if [[ $WRITE == 1 && -e $PAI_ENV ]]; then
+    fail "$PAI_ENV is already there: never measured over; move it aside to measure again"
     return 1
   fi
   local read_file=${ROOT:-}/tmp/factory-lamp-env-$STAMP
@@ -312,7 +312,7 @@ step_body() {
     # Any run of the body leaves the lamp held, torque on, until the power
     # goes (body.md); only a run with --let-go-at-stop lets it go.
     if [[ $READ_SAID != *"has torque on"* ]]; then
-      fail "lamp-body-measure refused or could not read the body (its reason is above)"
+      fail "pai-body-measure refused or could not read the body (its reason is above)"
       return 1
     fi
     if [[ $WRITE != 1 ]]; then
@@ -327,7 +327,7 @@ step_body() {
     # The folded counts must come from a read the person confirmed was
     # folded, never from this run's own read of where the arm is now.
     body_once "" "" || { fail "the body would not run to let the lamp go (its lines are above)"; return 1; }
-    rest_read "$read_file" || { fail "lamp-body-measure still refused after the lamp was let go (its reason is above)"; return 1; }
+    rest_read "$read_file" || { fail "pai-body-measure still refused after the lamp was let go (its reason is above)"; return 1; }
   fi
   if [[ $WRITE != 1 ]]; then
     say "would stand the arm at 30% and 100%, with a person's hand on it, to take where it stops into --stand (dry)"
@@ -349,14 +349,14 @@ step_body() {
   # --stand PITCH,ROLL,YAW,SHOULDER,ELBOW: this arm's own last two.
   standing=$(sed -n 's/.*--stand \([0-9]*,[0-9]*,[0-9]*\),[0-9]*,[0-9]*.*/\1/p' <<<"$poses")
   [[ -n $standing ]] || { fail "the read gave no --stand"; return 1; }
-  install -d -m 0755 "$(dirname "$LAMP_ENV")" || return 1
+  install -d -m 0755 "$(dirname "$PAI_ENV")" || return 1
   sed -e "s/--stand [0-9]*,[0-9]*,[0-9]*,[0-9]*,[0-9]*/--stand $standing,$shoulder,$elbow/" \
     -e "s/^# home, folded-arm: found at rest. stand: lamp-4ace's with this lamp's roll and yaw./# home, folded-arm: found at rest. stand: this arm's, stood at 100% by the factory's steps, with this lamp's roll and yaw./" \
-    "$read_file" >"$LAMP_ENV.new" && mv -n "$LAMP_ENV.new" "$LAMP_ENV" && [[ ! -e $LAMP_ENV.new ]] \
-    || { fail "could not write $LAMP_ENV"; return 1; }
-  chmod 0644 "$LAMP_ENV"
-  say "wrote $LAMP_ENV"
-  cat "$LAMP_ENV"
+    "$read_file" >"$PAI_ENV.new" && mv -n "$PAI_ENV.new" "$PAI_ENV" && [[ ! -e $PAI_ENV.new ]] \
+    || { fail "could not write $PAI_ENV"; return 1; }
+  chmod 0644 "$PAI_ENV"
+  say "wrote $PAI_ENV"
+  cat "$PAI_ENV"
 }
 
 # GPIO head pads differ by unit: each lamp's are on any of lines 37, 96, 97
@@ -372,10 +372,10 @@ step_body() {
 # for 77 s, lamp-c0a4's pulsed under a hand. So the read begins with 10 s of
 # hands away, a pad whose line changed then is refused, and each pad's own
 # baseline is written beside it (head_rest: its rest, and whether a touch
-# holds its level or pulses), which lamp-controls reads it by (#711).
+# holds its level or pulses), which pai-controls reads it by (#711).
 step_head_pads() {
   if [[ $WRITE != 1 ]]; then
-    say "would stop lamp-controls, run $CONTROLS_BIN discover-head --seconds 40 --rest-seconds 10 with a person's hands away for 11 s, then holding each head pad about 2 s, write the pads' lines, polarity and rest into $PINS and start lamp-controls again (dry)"
+    say "would stop pai-controls, run $CONTROLS_BIN discover-head --seconds 40 --rest-seconds 10 with a person's hands away for 11 s, then holding each head pad about 2 s, write the pads' lines, polarity and rest into $PINS and start pai-controls again (dry)"
     return 0
   fi
   command -v "$JQ" >/dev/null || { fail "$JQ is not installed: the head pads step reads discover-head's report with it"; return 1; }
@@ -383,7 +383,7 @@ step_head_pads() {
   local report=$ROOT/var/tmp/factory-head-pads-$STAMP.json out=$PINS.factory-$STAMP pads
   mkdir -p "$(dirname "$report")"
   listeners_down || return 1
-  "$SYSTEMCTL" stop lamp-controls || { fail "could not stop lamp-controls"; return 1; }
+  "$SYSTEMCTL" stop pai-controls || { fail "could not stop pai-controls"; return 1; }
   CONTROLS_STOPPED=1
   "$CONTROLS_BIN" discover-head --seconds 40 --rest-seconds 10 ${HEAD_LINES_FROM:+--lines-from "$HEAD_LINES_FROM"} >"$report"
   local status=$?
@@ -417,7 +417,7 @@ step_head_pads() {
     return 1
   fi
   # The baseline only from a discover-head that measured it (rest and reads),
-  # so an older lamp-controls is never given a key it refuses.
+  # so an older pai-controls is never given a key it refuses.
   "$JQ" --argjson pads "$pads" \
     '.head_pads = [$pads | to_entries[] | {name: "head-\(.key + 1)"} + (.value | {line, active_low, pull})]
      | if all($pads[]; .reads != null and .rest_changes != null)
@@ -438,7 +438,7 @@ step_head_pads() {
   # pins file is never missing or half written.
   cp -p "$PINS" "$PINS.before-factory-$STAMP" && mv -f "$out" "$PINS" || { fail "could not put the head pads in place"; return 1; }
   say "head pads in $PINS; the profile's kept as $PINS.before-factory-$STAMP"
-  "$SYSTEMCTL" restart lamp-controls || { fail "lamp-controls did not restart with the head pads"; return 1; }
+  "$SYSTEMCTL" restart pai-controls || { fail "pai-controls did not restart with the head pads"; return 1; }
 }
 
 step_touch() {
@@ -500,19 +500,19 @@ step_key() {
 
 # head_move is checked only on a lamp at rest and standing, and never stands
 # one up itself (selftest.md); with the voice down nothing else does, so it
-# stayed not_checked (#2232). The running lamp-body, the one the self-test
+# stayed not_checked (#2232). The running pai-body, the one the self-test
 # reads, is told "listening" on its own mood socket, as the voice tells it:
 # it stands (--stand-seconds 6), rests again 1.5 s after the last one
 # (MOOD_STALE), standing, and folds by itself --awake-seconds (90) after it,
 # however this script ends. Said a few times: a voice that is up tells it
 # "resting" every 40 ms, and the body keeps the newest in each step.
-# lamp-expression asks the body on expression/body all the time (its resting
+# pai-expression asks the body on expression/body all the time (its resting
 # breath), and the body keeps only the newest request, so head_move stays
 # not_checked while it runs, and needs a minute with nobody else asking
 # (lamp-52e6 on #2238: "asked to move 0 s ago by someone else"). So it is
 # stopped, the minute waited, and then the lamp stood: the stand comes after
 # the minute, so that the lamp has not folded again (--awake-seconds 90).
-BODY_MOOD=$ROOT/run/lampos-body/mood.sock
+BODY_MOOD=$ROOT/run/pai-body/mood.sock
 HEAD_STOOD=0
 stand_for_head() {
   local body_state tenths=0
@@ -522,32 +522,32 @@ stand_for_head() {
     fail "could not resume the lamp with $KEEPER_BIN before the head check"
     return 1
   fi
-  body_state=$("$SYSTEMCTL" is-active lamp-body 2>/dev/null)
-  # Step 1 needs lamp-body stopped and nothing after it starts it again, so a
+  body_state=$("$SYSTEMCTL" is-active pai-body 2>/dev/null)
+  # Step 1 needs pai-body stopped and nothing after it starts it again, so a
   # body not running is started here, whatever step the run began at, and
   # given BODY_START_WAIT at most for its mood socket, as addon-say.sh waits
   # for the voice's (#2818); a self-test without it leaves head_move unchecked.
   if [[ $body_state != active ]]; then
-    say "lamp-body is $body_state: starting it; waiting up to ${BODY_START_WAIT} s for its mood socket"
-    "$SYSTEMCTL" start lamp-body || { fail "could not start lamp-body: fix it (journalctl -u lamp-body says why) before the self-test, which checks head_move only on a running body"; return 1; }
-    until [[ $("$SYSTEMCTL" is-active lamp-body 2>/dev/null) == active && -S $BODY_MOOD ]]; do
+    say "pai-body is $body_state: starting it; waiting up to ${BODY_START_WAIT} s for its mood socket"
+    "$SYSTEMCTL" start pai-body || { fail "could not start pai-body: fix it (journalctl -u pai-body says why) before the self-test, which checks head_move only on a running body"; return 1; }
+    until [[ $("$SYSTEMCTL" is-active pai-body 2>/dev/null) == active && -S $BODY_MOOD ]]; do
       ((tenths < BODY_START_WAIT * 10)) \
-        || { fail "lamp-body did not come up with $BODY_MOOD within ${BODY_START_WAIT} s: fix it (journalctl -u lamp-body says why) before the self-test, which checks head_move only on a running body"; return 1; }
+        || { fail "pai-body did not come up with $BODY_MOOD within ${BODY_START_WAIT} s: fix it (journalctl -u pai-body says why) before the self-test, which checks head_move only on a running body"; return 1; }
       pause 0.1
       tenths=$((tenths + 1))
     done
   fi
-  if [[ $("$SYSTEMCTL" is-active lamp-expression 2>/dev/null) == active ]]; then
-    "$SYSTEMCTL" stop lamp-expression || { fail "could not stop lamp-expression"; return 1; }
+  if [[ $("$SYSTEMCTL" is-active pai-expression 2>/dev/null) == active ]]; then
+    "$SYSTEMCTL" stop pai-expression || { fail "could not stop pai-expression"; return 1; }
     EXPRESSION_STOPPED=1
-    say "lamp-expression stopped for the head's small move; waiting ${QUIET_WAIT} s for the body to be left alone"
+    say "pai-expression stopped for the head's small move; waiting ${QUIET_WAIT} s for the body to be left alone"
     pause "$QUIET_WAIT"
   fi
   say "standing the lamp up for the head's small move"
   local _
   for _ in 1 2 3 4 5; do
     as_body "$MOOD_BIN" --socket "$BODY_MOOD" --mood listening --level 128 \
-      || { fail "could not tell lamp-body to stand on $BODY_MOOD"; return 1; }
+      || { fail "could not tell pai-body to stand on $BODY_MOOD"; return 1; }
     pause 0.2
   done
   pause "$HEAD_STAND_WAIT"
@@ -555,9 +555,9 @@ stand_for_head() {
 }
 
 # The self-test reads each part from its running owner (selftest.md): the
-# microphones and the ring from lamp-voice, the room's from lamp-ears, the
-# camera from lamp-eyes, the pads from lamp-controls, the servos from
-# lamp-body, the air from lamp-air. On a product lamp every one of them waits
+# microphones and the ring from pai-voice, the room's from pai-ears, the
+# camera from pai-eyes, the pads from pai-controls, the servos from
+# pai-body, the air from pai-air. On a product lamp every one of them waits
 # for setup's marker, so on a lamp not set up the body never starts (lamp-52e6
 # with the V2 image on 2026-10-26: step 4 timed out on its mood socket, the
 # unit skipped for that condition) and every part would be not_checked, exit
@@ -565,8 +565,8 @@ stand_for_head() {
 # lamp set up from the app (--from 4), and the 5 s reset makes it unset again
 # before it is packed; the reset keeps what steps 1 to 3 wrote (lamp.env, the
 # pins file, /etc/lampOS/update) and the self-test's own record.
-SETUP_DONE=$ROOT/var/lib/lampos-setup/done
-RESET_PLAN=$ROOT/etc/lampOS/setup/reset-plan.json
+SETUP_DONE=$ROOT/var/lib/pai-setup/done
+RESET_PLAN=$ROOT/etc/pai/setup/reset-plan.json
 step_selftest() {
   if [[ ! -e $SETUP_DONE ]]; then
     if [[ $WRITE != 1 ]]; then
@@ -585,7 +585,7 @@ step_selftest() {
   "$SELFTEST_BIN" --occasion factory
   local status=$?
   expression_back
-  [[ $HEAD_STOOD == 1 ]] && say "the lamp folds by itself within 90 s of standing (lamp-body's --awake-seconds)"
+  [[ $HEAD_STOOD == 1 ]] && say "the lamp folds by itself within 90 s of standing (pai-body's --awake-seconds)"
   # Exit 3, a part not checked, counts as the unit's success (selftest.md).
   [[ $status == 0 || $status == 3 ]] || { fail "the self-test found a part that failed (exit $status)"; return 1; }
   # Passed, the lamp is still set up as the bench left it: the factory's
@@ -599,7 +599,7 @@ step_selftest() {
   if ASK_ANSWER=${ASK_RESET_ANSWER:-${ASK_ANSWER:-}} ask "the reset, now: the lamp forgets the bench's Wi-Fi, the factory account and any face or name it was given, keeps what steps 1 to 3 wrote, and reboots into setup, unset."; then
     [[ -e $RESET_PLAN ]] || { fail "the self-test passed, but there is no reset plan at $RESET_PLAN: hold the button 5 s (the reset), then remove the lamp from the factory account in the app, then pack"; return 1; }
     # The lamp is stopped first, and each part waited on. The reset's own
-    # `systemctl stop lampos.target` returns once the target's job is done,
+    # `systemctl stop pai.target` returns once the target's job is done,
     # before its parts have stopped (systemd 252: 0.04 s, the part's write on
     # stop 3.1 s later), so a part that writes as it stops wrote back into
     # what the reset had just emptied: on lamp-29e7 on 26 Oct, Voice's
@@ -608,15 +608,15 @@ step_selftest() {
     # path unit goes first: with setup's marker still there, it starts the
     # target again.
     local listed parts
-    listed=$("$SYSTEMCTL" show -p ConsistsOf --value lampos.target) \
-      || { fail "the self-test passed, but the lamp's parts could not be read to stop them before the reset (systemctl show -p ConsistsOf lampos.target): run this again with --from 4; do not pack it"; return 1; }
+    listed=$("$SYSTEMCTL" show -p ConsistsOf --value pai.target) \
+      || { fail "the self-test passed, but the lamp's parts could not be read to stop them before the reset (systemctl show -p ConsistsOf pai.target): run this again with --from 4; do not pack it"; return 1; }
     read -ra parts <<<"$listed"
     # ${parts[@]+...}: an empty list under set -u (bash 3.2 reads it as unset).
-    "$SYSTEMCTL" stop lampos-setup-done.path && "$SYSTEMCTL" stop lampos.target ${parts[@]+"${parts[@]}"} \
+    "$SYSTEMCTL" stop pai-setup-done.path && "$SYSTEMCTL" stop pai.target ${parts[@]+"${parts[@]}"} \
       || { fail "the self-test passed, but the lamp could not be stopped before the reset (journalctl says why): run this again with --from 4; do not pack it"; return 1; }
     say "the lamp is stopped, every part finished: ${parts[*]-none listed}"
     say "resetting: the lamp reboots into setup now. Then remove it from the factory account in the app, and pack it."
-    "$SYSTEMD_RUN" --no-block --collect --unit=lamp-setup-wipe --property=Type=oneshot \
+    "$SYSTEMD_RUN" --no-block --collect --unit=pai-setup-wipe --property=Type=oneshot \
       "$SETUP_BIN" reset-now --plan "$RESET_PLAN" --enable \
       || { fail "could not start the reset: hold the button 5 s (the reset), then remove the lamp from the factory account in the app, then pack"; return 1; }
     return 0

@@ -606,10 +606,8 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
 
 /// What the voice's environment gets when pai-memory runs beside the lamp: the product's switches and the socket.
 pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
-    let mut set: Vec<(String, String)> = vec![(
-        "PAI_MEMORY_SOCKET".to_owned(),
-        socket.display().to_string(),
-    )];
+    let mut set: Vec<(String, String)> =
+        vec![("PAI_MEMORY_SOCKET".to_owned(), socket.display().to_string())];
     set.extend(
         MEMORY_SWITCHES
             .iter()
@@ -1729,12 +1727,7 @@ mod tests {
     fn the_flag_is_off_unless_exact_and_needs_the_microphone_and_the_binary() {
         assert!(!wanted(&args(&["pai-sim", "run", "/d", "--microphone"])));
         assert!(wanted(&args(&["pai-sim", "run", "/d", "--real-voice"])));
-        assert!(!wanted(&args(&[
-            "pai-sim",
-            "run",
-            "/d",
-            "--real-voice=on"
-        ])));
+        assert!(!wanted(&args(&["pai-sim", "run", "/d", "--real-voice=on"])));
         let bin = folder("bin");
         if !cfg!(target_os = "linux") {
             // Off Linux it is refused before anything else is looked at.
@@ -2636,7 +2629,7 @@ mod tests {
         let product = product_second_path();
         assert_eq!(
             product,
-            ["/etc", "lampOS", "voice", "second.json"].join("/"),
+            ["/etc", "pai", "voice", "second.json"].join("/"),
             "the name the test looks for is pai-voice's"
         );
         // The name is the one pai-voice has as its `PRODUCT_PATH`.
@@ -2729,7 +2722,7 @@ mod tests {
         let dir = folder("product-home");
         // A key folder under the product's own folder (where pai-voice would place the product's second.json).
         let home = KeyHome {
-            path: PathBuf::from(["/etc", "lampOS", "voice", "mine"].join("/")),
+            path: PathBuf::from(["/etc", "pai", "voice", "mine"].join("/")),
             in_memory: false,
         };
         let why = prep_second(&dir, &home, &OWN).err().unwrap().to_string();
@@ -2859,7 +2852,7 @@ mod tests {
     fn a_key_folder_that_is_a_link_into_the_products_folder_is_the_products() {
         use std::os::unix::fs::symlink;
         let base = folder("link");
-        let product_folder = base.join("etc").join("lampOS");
+        let product_folder = base.join("etc").join("pai");
         let product = product_folder.join("voice").join("second.json");
         fs::create_dir_all(product.parent().unwrap()).unwrap();
         // A plain path outside is fine.
@@ -3143,7 +3136,7 @@ mod tests {
 
     #[test]
     fn the_fault_line_is_the_last_voice_line_that_is_not_a_json_report() {
-        let text = "pai-voice: first\nlamp-voice: reference ReferenceBacklog: x\n{\"kind\":\"report\"}\nlamp-sim: other\n";
+        let text = "pai-voice: first\npai-voice: reference ReferenceBacklog: x\n{\"kind\":\"report\"}\npai-sim: other\n";
         assert_eq!(
             fault_line(text).as_deref(),
             Some("pai-voice: reference ReferenceBacklog: x")
@@ -3794,10 +3787,7 @@ mod tests {
         );
         let set = say_environment(Path::new("/lamp/dir"));
         assert!(set.contains(&("PAI_SAY".to_owned(), "on".to_owned())));
-        assert!(set.contains(&(
-            "PAI_SAY_SOCKET".to_owned(),
-            "/lamp/dir/say.sock".to_owned()
-        )));
+        assert!(set.contains(&("PAI_SAY_SOCKET".to_owned(), "/lamp/dir/say.sock".to_owned())));
     }
 
     #[test]
@@ -3825,10 +3815,7 @@ mod tests {
             "PAI_SKILLS_DIR".to_owned(),
             "/lamp/dir/skills-tools".to_owned()
         )));
-        assert!(set.contains(&(
-            "PAI_ACTIONS_DIR".to_owned(),
-            "/lamp/dir/actions".to_owned()
-        )));
+        assert!(set.contains(&("PAI_ACTIONS_DIR".to_owned(), "/lamp/dir/actions".to_owned())));
     }
 
     #[test]

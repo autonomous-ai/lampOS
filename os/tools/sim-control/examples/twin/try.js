@@ -22,7 +22,7 @@
 // (server.js's) to check every arm and head goal against a reach map: the page only, the lamp's own limits unchanged. No lamp-sim, no stimuli; every
 // row says if the lamp or the run cannot do it.
 //
-// --lamp-sim PATH  the lamp-sim binary (default: `lamp-sim` on the PATH; lamp-body and lamp-control beside it)
+// --lamp-sim PATH  the lamp-sim binary (default: `pai-sim` on the PATH; lamp-body and lamp-control beside it)
 // The lamp lives in a private folder of its own (~/.lampsim-try-PID, 0700) that Ctrl-C removes, and listens on
 // 127.0.0.1 only: only this program reaches it. The page is on this computer only and needs no key, unless you add --lan (a phone on your
 // network): then it is the one thing on the network, and it answers only with the token in its URL (printed once). The camera and the microphone are OFF unless you give --camera /
@@ -69,7 +69,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.slice(2).
     options.flags.push('--try');
     running = await start(options, (line) => console.log(line));
     // lamp-sim starts with one person in front of the lamp; the room starts empty here, so "someone arrives" is an arrival.
-    await new Promise((resolve) => execFile(options['lamp-sim'] ?? 'lamp-sim', ['people', '0', dir], () => resolve()));
+    await new Promise((resolve) => execFile(options['lamp-sim'] ?? 'pai-sim', ['people', '0', dir], () => resolve()));
     const on = [camera && 'CAMERA', microphone && 'MICROPHONE'].filter(Boolean).join(' and ');
     console.log(running.network
       ? `\n  Open this on any device on your network:\n\n    ${running.network}\n\n  (the token in it is the key; Ctrl-C stops everything)`
@@ -80,7 +80,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.slice(2).
     // and never written to a file or a log. In a container this terminal is `docker logs`, so the launcher (tools/virtual-lamp-docker.sh) prints it instead.
     if (!process.env.LAMPOS_CONTAINER) {
       try {
-        const given = await mintPairing(options['lamp-sim'] ?? 'lamp-sim', dir, options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : []);
+        const given = await mintPairing(options['lamp-sim'] ?? 'pai-sim', dir, options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : []);
         console.log(`  To pair a program of your own (the same command as for a real lamp; this code lives 5 minutes, \`tools/virtual-lamp.sh pair\` makes another):\n\n    ${pairingLine({ ...given, port: options.port })}\n`);
       } catch (error) { console.log(`  (no pairing code now: ${error.message}; \`tools/virtual-lamp.sh pair\` tries again)`); }
     }

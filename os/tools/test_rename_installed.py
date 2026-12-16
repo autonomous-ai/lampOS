@@ -13,6 +13,72 @@ replay = tool["Replay"](data)
 
 
 class Rewrite(unittest.TestCase):
+    def test_helper_aliases_survive_replay(self):
+        for unit in ("pai-app@", "pai-app-net@"):
+            path = f"os/deploy/product/{unit}.service"
+            source = (tool["ROOT"] / path).read_text()
+            self.assertIn("BindReadOnlyPaths=/run/pai-apps:/run/lampos-apps", source)
+            self.assertIn(" LAMP_APP_SOCKET=/run/pai-apps/apps.sock", source)
+            self.assertEqual(replay.rewrite(path, source), source)
+        for launcher in ("gateway", "skill_run"):
+            path = f"os/crates/tasks/src/{launcher}.rs"
+            source = (tool["ROOT"] / path).read_text()
+            for key in ("CONTROL_TOKEN", "CONTROL_SOCKET"):
+                self.assertIn(f"LAMP_{key}=$PAI_{key}", source)
+            self.assertEqual(replay.rewrite(path, source), source)
+
+    def test_agent_generators_keep_old_bytes_and_updater_switches(self):
+        for agent in ("codex", "claude"):
+            path = f"os/crates/update/src/{agent}_install.rs"
+            switch = f"LAMP_{agent.upper()}_ON_LAMP"
+            legacy = 'pub const OLD_WRAPPER_TEXT: &str = r#"lamp-tasks LAMP_HERMES_TOKEN"#;'
+            live = f"/usr/local/lib/lampos/{agent}-ns LAMP_CONTROL_TOKEN"
+            source = f"{switch} {legacy} {live}"
+            expected = f"{switch} {legacy} /usr/local/lib/pai/{agent}-ns PAI_CONTROL_TOKEN"
+            self.assertEqual(replay.rewrite(path, source), expected)
+            self.assertEqual(replay.rewrite(path, expected), expected)
+
+    def test_task_guide_and_previous_forwarder_key(self):
+        guide = "os/crates/tasks/src/skill_make_guide.md"
+        self.assertTrue(tool["selected"](guide))
+        self.assertEqual(replay.rewrite(guide, "/opt/lampOS/skills/current/lamp-skills pack"),
+                         "/opt/pai/skills/current/pai-skills pack")
+        path = "os/crates/tasks/src/hermes_config.rs"
+        old = 'const PREVIOUS_TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";'
+        self.assertEqual(replay.rewrite(path, old + '\n"LAMP_HERMES_TOKEN"'),
+                         old + '\n"PAI_HERMES_TOKEN"')
+
+    def test_service_json_inputs(self):
+        for path, field in (
+            ("os/crates/records/records.example.json", None),
+            ("os/deploy/product/settings/records.json", None),
+            ("os/deploy/product/settings/second.json", "llm_credential_file"),
+            ("os/deploy/product/settings/voice-provider.json", "credential_file"),
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(tool["selected"](path))
+                old = subprocess.check_output(["git", "show", "64f4a6417b:" + path],
+                                              cwd=tool["ROOT"], text=True)
+                expected = json.loads(old)
+                if field:
+                    expected[field] = "/etc/pai/voice/credential"
+                else:
+                    expected["bus_root"] = "/run/pai-bus"
+                    expected["roots"][0].update(path="/var/lib/pai/voice/sessions",
+                                                unit="pai-voice.service")
+                result = replay.rewrite(path, old)
+                self.assertEqual(json.loads(result), expected)
+                self.assertEqual(replay.rewrite(path, result), result)
+                if (tool["ROOT"] / "os/deploy/product/pai-voice.service").exists():
+                    live = json.loads((tool["ROOT"] / path).read_text())
+                    if field:
+                        self.assertEqual(live[field], expected[field])
+                    else:
+                        self.assertEqual(live["bus_root"], expected["bus_root"])
+                        for key in ("unit", "path"):
+                            self.assertEqual(live["roots"][0][key], expected["roots"][0][key])
+        self.assertFalse(tool["selected"]("os/deploy/product/models.json"))
+
     def test_bridge_relative_socket_paths(self):
         old = 'run.join("lampos-tasks/think.sock") "lampos-eyes-image" "lampos-update"'
         new = 'run.join("pai-tasks/think.sock") "pai-eyes-image" "lampos-update"'
@@ -72,13 +138,13 @@ class Rewrite(unittest.TestCase):
         old = ("User=lampos-memory\nGroup=lampos\nSlice=lampos-parts.slice\n"
                "After=lamp-update.service lamp-body.service\n"
                "ExecStart=/opt/lampOS/body/current/lamp-body /etc/lampOS/body\n"
-               "ReadOnlyPaths=/etc/lampOS/update.env /etc/lampOS/update/key.pub "
+               "ReadOnlyPaths=/etc/lampOS/setup/auto-update-off /etc/lampOS/update.env /etc/lampOS/update/key.pub "
                "/opt/lampOS/update/current/lamp-update /usr/local/lib/lampos/lamp-update-back "
                "/var/lib/lampos-update /var/lib/lampOS/consent /run/lampos-body\n")
         expected = ("User=pai-memory\nGroup=pai\nSlice=pai-parts.slice\n"
                     "After=lamp-update.service pai-body.service\n"
                     "ExecStart=/opt/pai/body/current/pai-body /etc/pai/body\n"
-                    "ReadOnlyPaths=/etc/lampOS/update.env /etc/lampOS/update/key.pub "
+                    "ReadOnlyPaths=/etc/lampOS/setup/auto-update-off /etc/lampOS/update.env /etc/lampOS/update/key.pub "
                     "/opt/lampOS/update/current/lamp-update /usr/local/lib/lampos/lamp-update-back "
                     "/var/lib/lampos-update /var/lib/pai/consent /run/pai-body\n")
         self.assertEqual(replay.rewrite("lamp-body.service", old), expected)

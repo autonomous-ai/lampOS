@@ -37,7 +37,7 @@ pub const RUN: &str = "run";
 /// What the voice is told of the lamp's `/run`: `look_topic::SIM_RUN_ENVIRONMENT`, read by a `sim-paths` build only.
 pub const RUN_ENVIRONMENT: &str = "PAI_SIM_RUN_DIR";
 /// Where the voice keeps a look's still, within `/run` (`look_topic::STILL_FILE` on a lamp, in its `RuntimeDirectory=`).
-pub const VOICE_STILL: &str = "lampos-voice/look.jpg";
+pub const VOICE_STILL: &str = "pai-voice/look.jpg";
 /// A picture older than this is not what the camera sees now: the voice's own bound for a frame (`look_topic::FRESH`).
 const FRESH: Duration = Duration::from_secs(1);
 /// How often a new picture is looked for: the real eyes say every frame at the camera's one rate, 25 a second.
@@ -46,7 +46,7 @@ const EVERY: Duration = Duration::from_millis(40);
 /// kit's own copy of it was written before.
 const CARD_EVERY: Duration = Duration::from_millis(500);
 
-/// A path under `/run` (`lampos-voice/look.jpg`, or a product path that begins with `/run/`) under the lamp's own `/run`
+/// A path under `/run` (`pai-voice/look.jpg`, or a product path that begins with `/run/`) under the lamp's own `/run`
 /// ([`RUN`]) in its place.
 fn under_run(dir: &Path, path: &str) -> PathBuf {
     dir.join(RUN)
@@ -60,7 +60,7 @@ pub fn image_file(dir: &Path) -> PathBuf {
 
 /// The eyes' folder for that file on this lamp (`DIR/run/pai-eyes-image`, made by [`run_folder`]): pai-control's
 /// `--camera-image-folder`, which takes a frame only when its message names this folder's `camera.jpg`, and where the
-/// developer kit's `RUN/lampos-eyes-image` leads.
+/// developer kit's `RUN/pai-eyes-image` leads.
 pub fn image_folder(dir: &Path) -> PathBuf {
     let file = image_file(dir);
     file.parent()
@@ -544,20 +544,17 @@ mod tests {
             pai_voice::look_topic::EYES_SOURCE
         );
         let (root, dir) = scratch("run");
-        assert_eq!(
-            image_file(&dir),
-            dir.join("run/lampos-eyes-image/camera.jpg")
-        );
-        assert_eq!(voice_still(&dir), dir.join("run/lampos-voice/look.jpg"));
-        std::fs::create_dir_all(dir.join("run/lampos-voice")).unwrap();
-        std::fs::write(dir.join("run/lampos-voice/look.jpg"), b"old").unwrap();
+        assert_eq!(image_file(&dir), dir.join("run/pai-eyes-image/camera.jpg"));
+        assert_eq!(voice_still(&dir), dir.join("run/pai-voice/look.jpg"));
+        std::fs::create_dir_all(dir.join("run/pai-voice")).unwrap();
+        std::fs::write(dir.join("run/pai-voice/look.jpg"), b"old").unwrap();
         let run = run_folder(&dir).unwrap();
         assert_eq!(run, dir.join(RUN));
         assert!(
             !voice_still(&dir).exists(),
             "an earlier run's still is gone"
         );
-        for folder in ["run", "run/lampos-voice", "run/lampos-eyes-image"] {
+        for folder in ["run", "run/pai-voice", "run/pai-eyes-image"] {
             let mode = std::fs::metadata(dir.join(folder))
                 .unwrap()
                 .permissions()
@@ -601,8 +598,8 @@ mod tests {
         }
         let sentinels = [
             dir.join("run/sentinel"),
-            dir.join("run/lampos-voice/sentinel.jpg"),
-            dir.join("run/lampos-eyes-image/sentinel.jpg"),
+            dir.join("run/pai-voice/sentinel.jpg"),
+            dir.join("run/pai-eyes-image/sentinel.jpg"),
             dir.join("run/other/sentinel"),
         ];
         for sentinel in &sentinels {
@@ -622,7 +619,7 @@ mod tests {
                 sentinel.display()
             );
         }
-        for folder in ["run", "run/lampos-voice", "run/lampos-eyes-image"] {
+        for folder in ["run", "run/pai-voice", "run/pai-eyes-image"] {
             let mode = std::fs::metadata(dir.join(folder))
                 .unwrap()
                 .permissions()
@@ -633,8 +630,8 @@ mod tests {
         let elsewhere = root.join("elsewhere");
         std::fs::create_dir_all(&elsewhere).unwrap();
         std::fs::write(elsewhere.join("look.jpg"), b"not the lamp's").unwrap();
-        std::fs::remove_dir_all(dir.join("run/lampos-voice")).unwrap();
-        std::os::unix::fs::symlink(&elsewhere, dir.join("run/lampos-voice")).unwrap();
+        std::fs::remove_dir_all(dir.join("run/pai-voice")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, dir.join("run/pai-voice")).unwrap();
         assert!(run_folder(&dir).is_err(), "a link is refused");
         assert!(elsewhere.join("look.jpg").exists());
         // A file in the lamp's `/run`'s place: refused, and left as it is.

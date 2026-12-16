@@ -3481,7 +3481,7 @@ pub(crate) const FENCED_SCRIPT: &str = "#!/bin/sh\nS=/tmp/.lampos-ns\nQ=/run/pai
 pub(crate) fn put_fenced(root: &Path, engine: EngineKind, wrapper: &str, script: &str) {
     let name = engine.argument();
     let bin = root.join("usr/local/bin");
-    let lib = root.join("usr/local/lib/lampos");
+    let lib = root.join("usr/local/lib/pai");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::create_dir_all(&lib).unwrap();
     std::fs::write(bin.join(name), wrapper).unwrap();

@@ -29,12 +29,12 @@ fn logrotate_runs_the_lamps_copy_back_in_place_of_the_bases() {
         [
             "[Service]",
             "ExecStartPost=",
-            "ExecStartPost=/bin/bash /usr/local/libexec/lamp-ramlog-postrotate",
+            "ExecStartPost=/bin/bash /usr/local/libexec/pai-ramlog-postrotate",
         ]
     );
     assert!(
         rootfs()
-            .join("usr/local/libexec/lamp-ramlog-postrotate")
+            .join("usr/local/libexec/pai-ramlog-postrotate")
             .is_file()
     );
 }
@@ -86,10 +86,10 @@ fn the_copy_back_leaves_the_journal_alone() {
         )
         .unwrap();
         let out = Command::new("bash")
-            .arg(rootfs().join("usr/local/libexec/lamp-ramlog-postrotate"))
-            .env("LAMP_RAMLOG_DEFAULTS", &defaults)
-            .env("LAMP_RAMLOG_HDD", &hdd)
-            .env("LAMP_RAMLOG_RAM", &ram)
+            .arg(rootfs().join("usr/local/libexec/pai-ramlog-postrotate"))
+            .env("PAI_RAMLOG_DEFAULTS", &defaults)
+            .env("PAI_RAMLOG_HDD", &hdd)
+            .env("PAI_RAMLOG_RAM", &ram)
             .output()
             .unwrap();
         assert!(
@@ -262,11 +262,11 @@ fn ramlogs_stop_keeps_the_journal_before_its_own_stop() {
         lines,
         [
             "[Unit]",
-            "Wants=lamp-journal-setup.timer",
+            "Wants=pai-journal-setup.timer",
             "[Service]",
-            "ExecStartPost=-/bin/bash /usr/local/libexec/lamp-journal-keep link",
+            "ExecStartPost=-/bin/bash /usr/local/libexec/pai-journal-keep link",
             "ExecStop=",
-            "ExecStop=-/bin/bash /usr/local/libexec/lamp-journal-keep keep",
+            "ExecStop=-/bin/bash /usr/local/libexec/pai-journal-keep keep",
             "ExecStop=/usr/lib/orangepi/orangepi-ramlog stop",
         ]
     );
@@ -282,12 +282,12 @@ fn journal_keep(
     run: &std::path::Path,
 ) {
     let out = Command::new("bash")
-        .arg(rootfs().join("usr/local/libexec/lamp-journal-keep"))
+        .arg(rootfs().join("usr/local/libexec/pai-journal-keep"))
         .arg(step)
-        .env("LAMP_JOURNAL_STATE", state)
-        .env("LAMP_JOURNAL_FROM", from)
-        .env("LAMP_JOURNAL_KEEP", keep)
-        .env("LAMP_JOURNAL_RUN", run)
+        .env("PAI_JOURNAL_STATE", state)
+        .env("PAI_JOURNAL_FROM", from)
+        .env("PAI_JOURNAL_KEEP", keep)
+        .env("PAI_JOURNAL_RUN", run)
         .output()
         .unwrap();
     assert!(
@@ -340,7 +340,7 @@ fn the_last_two_boots_are_kept_at_shutdown_only() {
     let root = tempfile::tempdir().unwrap();
     let (from, keep, run) = (
         root.path().join("var/log/journal/0123456789abcdef"),
-        root.path().join("var/lib/lamp-journal"),
+        root.path().join("var/lib/pai-journal"),
         root.path().join("run/log/journal"),
     );
     let mb = 1_000_000;
@@ -397,7 +397,7 @@ fn the_last_two_boots_are_kept_at_shutdown_only() {
     assert!(kept(&keep, "last")[0].starts_with("system@c-"));
     // At boot: a link for each kept file, none with "@", an old link gone.
     fs::create_dir_all(&run).unwrap();
-    fs::write(run.join("lamp-kept-last-gone.journal"), "").unwrap();
+    fs::write(run.join("pai-kept-last-gone.journal"), "").unwrap();
     journal_keep("link", "", &from, &keep, &run);
     let mut links: Vec<(String, PathBuf)> = fs::read_dir(&run)
         .unwrap()
@@ -414,11 +414,11 @@ fn the_last_two_boots_are_kept_at_shutdown_only() {
         links,
         [
             (
-                "lamp-kept-last-system.c-0000000000000000-0000000000000000.journal".to_owned(),
+                "pai-kept-last-system.c-0000000000000000-0000000000000000.journal".to_owned(),
                 keep.join("last/system@c-0000000000000000-0000000000000000.journal")
             ),
             (
-                "lamp-kept-previous-system.b-0000000000000002-0000000000000000.journal".to_owned(),
+                "pai-kept-previous-system.b-0000000000000002-0000000000000000.journal".to_owned(),
                 keep.join("previous/system@b-0000000000000002-0000000000000000.journal")
             ),
         ]
@@ -437,7 +437,7 @@ fn a_failed_move_keeps_the_kept_boots_and_says_so() {
     let root = tempfile::tempdir().unwrap();
     let (from, keep, run, bin) = (
         root.path().join("var/log/journal/0123456789abcdef"),
-        root.path().join("var/lib/lamp-journal"),
+        root.path().join("var/lib/pai-journal"),
         root.path().join("run/log/journal"),
         root.path().join("bin"),
     );
@@ -456,16 +456,16 @@ fn a_failed_move_keeps_the_kept_boots_and_says_so() {
     fs::set_permissions(&mv, fs::Permissions::from_mode(0o755)).unwrap();
     a_boot(&from, "c", &[1000]);
     let out = Command::new("bash")
-        .arg(rootfs().join("usr/local/libexec/lamp-journal-keep"))
+        .arg(rootfs().join("usr/local/libexec/pai-journal-keep"))
         .arg("keep")
         .env(
             "PATH",
             format!("{}:{}", bin.display(), std::env::var("PATH").unwrap()),
         )
-        .env("LAMP_JOURNAL_STATE", "stopping")
-        .env("LAMP_JOURNAL_FROM", &from)
-        .env("LAMP_JOURNAL_KEEP", &keep)
-        .env("LAMP_JOURNAL_RUN", &run)
+        .env("PAI_JOURNAL_STATE", "stopping")
+        .env("PAI_JOURNAL_FROM", &from)
+        .env("PAI_JOURNAL_KEEP", &keep)
+        .env("PAI_JOURNAL_RUN", &run)
         .output()
         .unwrap();
     assert!(out.status.success());
@@ -536,7 +536,7 @@ fn boots_keep_at(
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
     }
     let out = Command::new("bash")
-        .arg(rootfs().join("usr/local/libexec/lamp-journal-keep"))
+        .arg(rootfs().join("usr/local/libexec/pai-journal-keep"))
         .arg(step)
         .env(
             "PATH",
@@ -546,12 +546,12 @@ fn boots_keep_at(
                 std::env::var("PATH").unwrap()
             ),
         )
-        .env("LAMP_JOURNAL_STATE", "stopping")
-        .env("LAMP_JOURNAL_FROM", from)
-        .env("LAMP_JOURNAL_KEEP", keep)
-        .env("LAMP_JOURNAL_RUN", run)
-        .env("LAMP_JOURNAL_BOOT_ID", boot)
-        .env("LAMP_JOURNAL_SETUP_DONE", keep.join("no-setup-done"))
+        .env("PAI_JOURNAL_STATE", "stopping")
+        .env("PAI_JOURNAL_FROM", from)
+        .env("PAI_JOURNAL_KEEP", keep)
+        .env("PAI_JOURNAL_RUN", run)
+        .env("PAI_JOURNAL_BOOT_ID", boot)
+        .env("PAI_JOURNAL_SETUP_DONE", keep.join("no-setup-done"))
         .output()
         .unwrap();
     assert!(
@@ -580,7 +580,7 @@ fn closed_ago(folder: &std::path::Path, ago_s: u64) {
 }
 
 /// #5358, the PM's privacy ruling: the owner's forget everything leaves
-/// `.forgotten-boot` with this boot's id (lamp-voice's `setup_journal`), and
+/// `.forgotten-boot` with this boot's id (pai-voice's `setup_journal`), and
 /// that boot's shutdown keeps nothing of it; a mark from an earlier boot is
 /// spent and the next shutdown keeps as before.
 #[test]
@@ -592,7 +592,7 @@ fn a_boot_the_owner_forgot_is_not_kept_at_its_shutdown() {
     let root = tempfile::tempdir().unwrap();
     let (from, keep, run, boot) = (
         root.path().join("var/log/journal/0123456789abcdef"),
-        root.path().join("var/lib/lamp-journal"),
+        root.path().join("var/lib/pai-journal"),
         root.path().join("run/log/journal"),
         root.path().join("boot_id"),
     );
@@ -623,7 +623,7 @@ fn the_kept_boots_are_kept_72_hours_at_most() {
     let root = tempfile::tempdir().unwrap();
     let (from, keep, run, boot) = (
         root.path().join("var/log/journal/0123456789abcdef"),
-        root.path().join("var/lib/lamp-journal"),
+        root.path().join("var/lib/pai-journal"),
         root.path().join("run/log/journal"),
         root.path().join("boot_id"),
     );

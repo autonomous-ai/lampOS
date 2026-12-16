@@ -1980,7 +1980,7 @@ The product owner's rule through the lead (26 Nov): the owner's **Auto
 update** switch, on by default. With `LAMP_UPDATE_AUTO` on (unset: on on a
 product lamp, `auto::PRODUCT_DEFAULT`, as `PAI_FIRST_UPDATE` is, since
 lamp-update's own unit is never carried by a round; `off` turns it off),
-each round reads the owner's mark, `/etc/pai/setup/auto-update-off`
+each round reads the owner's mark, `/etc/lampOS/setup/auto-update-off`
 (`pai_msgs::AUTO_UPDATE_OFF`), before its switch:
 
 - **No mark (on, the default, and after a reset):** the round waits for no
@@ -4500,6 +4500,20 @@ for this transaction only. This library does not activate a migration.
 
 ### Preparing and reversing private state
 
+During factory reset, detached setup runs `lamp-update retire-rename`
+after stopping writers and removing the setup marker, before its normal
+wipe. Under the update lock the command checks the matching reset journal,
+removes retained originals after commit and retires staged and withdrawn
+copies. After reversal the originals are live and belong to the normal
+wipe. The migration receipt, including its private verification key, goes
+last. An incomplete reset must keep its journal and retry before enrolment.
+
+The unit switch stages the reviewed files, old-name aliases and previously
+enabled links under a private directory on the systemd volume. It publishes
+the index before changing any live unit. Recovery checks file identities and
+digests before each rename. A damaged index or a direction that conflicts
+with the private data decision keeps both sets of services stopped.
+
 The migration job places a persistent condition on both names of each supplied
 product unit. It stops triggers before services and requires complete evidence
 of inactivity before copying. An interrupted stop can be cancelled before the
@@ -4534,6 +4548,23 @@ A missing or expired grant, a pause, a changed identity or an older revision
 leaves the product waiting. Admission is checked again before switching.
 
 ### Two product layouts
+
+The installer writes the setup page and reset plan under `/etc/pai/setup`.
+Both use `/var/lib/pai-setup/done`. Reset stops `pai.target` before wiping
+the renamed stores. During cutover the updater checks both setup journals.
+Each journal is paired only with the completion marker in its own directory.
+
+A fresh install uses the filenames embedded with its unit texts. The image creates
+`pai` and `pai-memory`, installs `pai.conf` and keeps both original updater
+slices. The manifest reader checks settings, reset plans and models against
+the release’s product names. Only the installed layout is writable by the
+settings writer. The update channel, keys, records and updater paths stay put.
+
+An unfinished data receipt or a migration barrier stops the ordinary round
+before writer refresh. A first rename cannot count as an empty update.
+Ordinary renamed releases require a regular `pai.target` and, if present,
+the exact old alias. A staged switch checks the grant again after waiting
+for quiet, before writing settings or switching parts.
 
 The part reader accepts the original `/opt/lampOS/<part>/…/lamp-*` and the
 renamed `/opt/pai/<part>/…/pai-*` paths. An updater program stays under
