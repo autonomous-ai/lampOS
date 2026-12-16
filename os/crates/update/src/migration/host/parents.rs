@@ -1,0 +1,155 @@
+//! Private-store leaves are published by the transaction. Only the fixed
+//! empty product parents below can be missing on a stock legacy installation.
+use super::helpers::path;
+use crate::records;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeSet,
+    fs, io,
+    os::unix::fs::{DirBuilderExt, PermissionsExt},
+    path::Path,
+};
+
+// Systemd drop-in directories belong to the fence, /opt/pai to programs,
+// and /var/lib/private already exists when a DynamicUser store is present.
+const DIRS: &[(&str, u32)] = &[
+    ("/var/lib/pai", 0o755),
+    ("/var/lib/pai-setup", 0o700),
+    ("/etc/pai", 0o755),
+    ("/etc/pai/body", 0o755),
+    ("/etc/pai/policy", 0o755),
+    ("/etc/pai/setup", 0o755),
+    ("/etc/pai/skills", 0o755),
+];
+// Program staging creates this parent. It can be retired only after the
+// authenticated program inventory has been withdrawn.
+const PROGRAMS: &str = "/opt/pai";
+const BAD: &str = "invalid private store parent";
+
+#[derive(Default, Serialize, Deserialize)]
+pub(in crate::migration) struct Parents(BTreeSet<String>);
+
+fn missing(root: &Path, dir: &str) -> Result<bool, String> {
+    // Check the last component too, including ownership and write bits.
+    let child = path(root, &format!("{dir}/check"), false)?;
+    match fs::symlink_metadata(child.parent().ok_or(BAD)?) {
+        Ok(m) if m.is_dir() => Ok(false),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(true),
+        _ => Err(BAD.into()),
+    }
+}
+
+impl Parents {
+    pub(in crate::migration) fn capture(root: &Path) -> Result<Self, String> {
+        let mut absent = BTreeSet::new();
+        for &(dir, _) in DIRS {
+            if missing(root, dir)? {
+                absent.insert(dir.into());
+            }
+        }
+        if missing(root, PROGRAMS)? {
+            absent.insert(PROGRAMS.into());
+        }
+        Ok(Self(absent))
+    }
+
+    pub(in crate::migration) fn create(&self, root: &Path) -> Result<(), String> {
+        for &(dir, mode) in DIRS {
+            if missing(root, dir)? != self.0.contains(dir) {
+                return Err(BAD.into());
+            }
+            if self.0.contains(dir) {
+                let folder = path(root, dir, false)?;
+                fs::DirBuilder::new()
+                    .mode(mode)
+                    .create(&folder)
+                    .and_then(|()| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)))
+                    .and_then(|()| records::sync_parent(&folder))
+                    .map_err(|_| format!("cannot create {dir}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(in crate::migration) fn undo(&self, root: &Path) -> Result<(), String> {
+        // Only compiled paths, never a path supplied by the receipt.
+        for dir in DIRS.iter().rev().map(|&(dir, _)| dir).chain([PROGRAMS]) {
+            if self.0.contains(dir) && !missing(root, dir)? {
+                let folder = path(root, dir, false)?;
+                match fs::remove_dir(&folder) {
+                    Ok(()) => records::sync_parent(&folder).map_err(|_| BAD)?,
+                    Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => (),
+                    Err(_) => return Err(BAD.into()),
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::migration::transaction;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn stock_setup_and_skills_publish_without_guest_parents_and_retry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        for name in [
+            "var/lib/lampos-setup",
+            "var/lib/lampos-update",
+            "var/lib/lampOS/skills",
+            "etc/lampOS/body",
+        ] {
+            fs::create_dir_all(root.join(name)).unwrap();
+        }
+        fs::write(root.join("var/lib/lampos-setup/done"), b"done").unwrap();
+        fs::write(root.join("etc/lampOS/body/lamp.env"), b"poses").unwrap();
+        assert_eq!(
+            transaction::prepare(&root, 17, 0).unwrap_err(),
+            "invalid migration parent"
+        );
+        for _ in 0..2 {
+            let parents = Parents::capture(&root).unwrap();
+            parents.create(&root).unwrap();
+            transaction::prepare(&root, 17, 0).unwrap();
+            assert_eq!(
+                fs::read(root.join("var/lib/pai-setup/done")).unwrap(),
+                b"done"
+            );
+            assert!(root.join("var/lib/pai/skills").is_dir());
+            assert_eq!(
+                fs::read(root.join("etc/pai/body/lamp.env")).unwrap(),
+                b"poses"
+            );
+            transaction::put_back(&root, 17).unwrap();
+            transaction::retire::withdrawn(&root, 17).unwrap();
+            parents.undo(&root).unwrap();
+            parents.undo(&root).unwrap();
+            for &(dir, _) in DIRS {
+                assert!(missing(&root, dir).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn parent_recovery_preserves_existing_and_nonempty_directories_and_refuses_links() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("etc/pai")).unwrap();
+        fs::create_dir_all(root.join("var/lib")).unwrap();
+        let parents = Parents::capture(&root).unwrap();
+        fs::create_dir(root.join("var/lib/pai")).unwrap();
+        parents.undo(&root).unwrap();
+        assert!(!root.join("var/lib/pai").exists());
+        parents.create(&root).unwrap();
+        fs::write(root.join("etc/pai/body/local"), b"keep").unwrap();
+        parents.undo(&root).unwrap();
+        assert!(root.join("etc/pai/body/local").exists());
+        symlink(root.join("etc/pai/body"), root.join("etc/pai/setup")).unwrap();
+        assert!(parents.undo(&root).is_err());
+        assert!(Parents::capture(&root).is_err());
+    }
+}

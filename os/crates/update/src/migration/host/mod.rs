@@ -3,6 +3,8 @@
 mod generated;
 pub mod health;
 mod helpers;
+mod parents;
+pub(super) use parents::Parents;
 pub mod programs;
 mod settings;
 
