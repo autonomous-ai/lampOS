@@ -357,22 +357,22 @@ class Readme(unittest.TestCase):
 
     def test_the_front_pages_diagrams_section_is_not_counted(self):
         # The product owner, 16 Dec 2026: the front page carries the full diagrams in that section.
-        before = "# lampOS\n## How your lamp works\nx\n## Reference\ny\n"
-        after = "# lampOS\n## How your lamp works\nx\nz\n### How you build for it\nz\n## Reference\ny\n"
+        before = "# lampOS\n## How your robot works\nx\n## Reference\ny\n"
+        after = "# lampOS\n## How your robot works\nx\nz\n### How you build for it\nz\n## Reference\ny\n"
         self.files["README.md"] = (before, after, "+z\n+### How you build for it\n+z")
         self.assertEqual(G.readme_flags(OLD, HEAD), [])
 
     def test_the_front_page_outside_that_section_is_counted(self):
-        before = "# lampOS\n## How your lamp works\nx\n## Reference\ny\n"
-        for after in ("# lampOS\nz\n## How your lamp works\nx\n## Reference\ny\n",   # above the section
-                      "# lampOS\n## How your lamp works\nx\n## Reference\ny\nz\n"):  # below it
+        before = "# lampOS\n## How your robot works\nx\n## Reference\ny\n"
+        for after in ("# lampOS\nz\n## How your robot works\nx\n## Reference\ny\n",   # above the section
+                      "# lampOS\n## How your robot works\nx\n## Reference\ny\nz\n"):  # below it
             self.files["README.md"] = (before, after, "+z")
             self.assertEqual(G.readme_flags(OLD, HEAD), ["README.md longer (3 -> 4 lines)"], after)
 
     def test_the_guides_section_of_that_name_is_counted(self):
         # The exception is the front page's alone: the guide's start page is counted whole.
-        before = "# Guide\n## How your lamp works\nx\n## Reference\ny\n"
-        after = "# Guide\n## How your lamp works\nx\nz\n## Reference\ny\n"
+        before = "# Guide\n## How your robot works\nx\n## Reference\ny\n"
+        after = "# Guide\n## How your robot works\nx\nz\n## Reference\ny\n"
         self.files["sdk/README.md"] = (before, after, "+z")
         self.assertEqual(G.readme_flags(OLD, HEAD), ["sdk/README.md longer (5 -> 6 lines)"])
 

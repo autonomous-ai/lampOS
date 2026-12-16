@@ -16,7 +16,7 @@ A pull request passes when:
   one, so their newest verdict is where they stand;
 - it breaks no README rule (the owner, 10 Dec): README.md and sdk/README.md not longer, the
   guide's "## Part 1" sections not longer, and no line adding ROS to any of them.
-  README.md's "## How your lamp works" section, from that heading to the next "## " line, is left out of its
+  README.md's "## How your robot works" section, from that heading to the next "## " line, is left out of its
   length (the product owner, 16 Dec 2026: the front page carries the full diagrams there); sdk/README.md
   is still counted whole.
 
@@ -53,7 +53,7 @@ BASE_BRANCH = "main" if os.environ.get("LAMPOS_BASE_BRANCH") == "main" else "lam
 REPO = os.environ.get("GITHUB_REPOSITORY", "autonomous-ai/lampOS")
 CONTEXT = "lampOS review gate"
 README_FILES = ("README.md", "sdk/README.md")  # not os/README.md (the PM, 10 Dec 20:53)
-DIAGRAMS = "## How your lamp works"  # README.md's section left out of its length (the product owner, 16 Dec 2026)
+DIAGRAMS = "## How your robot works"  # README.md's section left out of its length (the product owner, 16 Dec 2026)
 PART_ONE = ("sdk/README.md", "sdk/guide/tutorials/README.md")
 ROS = re.compile(r"\bROS\b")
 VERDICT = re.compile(r"^(?:\s*Pipeline:\s*)?\**\s*(READ-OK|HOLD)\b[^\n]*?\b([0-9a-f]{10,40})\b", re.M)
