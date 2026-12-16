@@ -473,7 +473,7 @@ pub fn forget_may_run(heard: bool, asks: bool) -> bool {
 
 /// `LAMP_FORGET_ASKED=off`: every forget runs, as before.
 pub fn forget_unguarded() -> bool {
-    std::env::var(FORGET_ASKED_ENVIRONMENT).as_deref() == Ok("off")
+    pai_env::var(FORGET_ASKED_ENVIRONMENT).as_deref() == Ok("off")
 }
 
 /// The words that ask to forget, folded ([`asks_to_forget`]).
@@ -683,7 +683,7 @@ pub const WHOLE_ENVIRONMENT: &str = "LAMP_KEEP_CLAIM_WHOLE";
 
 /// Whether [`WHOLE_ENVIRONMENT`] is on in this process's environment.
 pub fn whole_on() -> bool {
-    std::env::var(WHOLE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(WHOLE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// What a sentence may open with that says something was kept, replaced or
@@ -3492,7 +3492,7 @@ pub const EVENTS_ENVIRONMENT: &str = "LAMP_MEMORY_EVENTS";
 
 /// [`EVENTS_ENVIRONMENT`], with the Days memory.
 pub fn events_on() -> bool {
-    days_from_environment() && std::env::var(EVENTS_ENVIRONMENT).ok().as_deref() == Some("on")
+    days_from_environment() && pai_env::var(EVENTS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Only the exact value `on`, with the Days client: journalling stopped by a
@@ -3810,7 +3810,7 @@ pub const OBSERVE_ENVIRONMENT: &str = "LAMP_MEMORY_OBSERVE";
 
 /// [`OBSERVE_ENVIRONMENT`], with the Days memory.
 pub fn observe_on() -> bool {
-    days_from_environment() && std::env::var(OBSERVE_ENVIRONMENT).ok().as_deref() == Some("on")
+    days_from_environment() && pai_env::var(OBSERVE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// What asks the model for the observation pass: the memory's frozen job
@@ -3862,7 +3862,7 @@ pub const OBSERVE_FOLDS_ENVIRONMENT: &str = "LAMP_MEMORY_OBSERVE_FOLDS";
 
 /// [`OBSERVE_FOLDS_ENVIRONMENT`], with the observation pass on.
 pub fn observe_folds_on() -> bool {
-    observe_on() && std::env::var(OBSERVE_FOLDS_ENVIRONMENT).ok().as_deref() == Some("on")
+    observe_on() && pai_env::var(OBSERVE_FOLDS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The most folds of one conversation sent to the observation pass; the
@@ -8003,7 +8003,7 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     }
     let days = *DAYS_MODE.get_or_init(days_from_environment);
     // A told line's, as recall reads it back, with either memory.
-    dates::switch_told(std::env::var(dates::TOLD_ENVIRONMENT).ok().as_deref() == Some("on"));
+    dates::switch_told(pai_env::var(dates::TOLD_ENVIRONMENT).ok().as_deref() == Some("on"));
     // Rules live only in the Days memory: with the legacy one they stay off.
     crate::rules::switch(days && crate::rules::from_environment());
     // Forgetting that reaches everything lives only in the Days memory.
@@ -8011,34 +8011,34 @@ pub fn start(socket: PathBuf, known: Option<PathBuf>) {
     // So does recall's second version (#2176).
     switch_recall_v2(days);
     // And the Tiers-ideas fields (3 Nov plan).
-    switch_strength(days && std::env::var(STRENGTH_ENVIRONMENT).ok().as_deref() == Some("on"));
-    switch_semantic(days && std::env::var(SEMANTIC_ENVIRONMENT).ok().as_deref() == Some("on"));
+    switch_strength(days && pai_env::var(STRENGTH_ENVIRONMENT).ok().as_deref() == Some("on"));
+    switch_semantic(days && pai_env::var(SEMANTIC_ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_recall_fused(days);
     switch_day_lines_no_word(
-        days && std::env::var(DAY_LINES_NO_WORD_ENVIRONMENT).ok().as_deref() == Some("on"),
+        days && pai_env::var(DAY_LINES_NO_WORD_ENVIRONMENT).ok().as_deref() == Some("on"),
     );
-    switch_profile(days && std::env::var(PROFILE_ENVIRONMENT).ok().as_deref() == Some("on"));
+    switch_profile(days && pai_env::var(PROFILE_ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_note_rich(
-        days && std::env::var(NOTE_RICH_ENVIRONMENT).ok().as_deref() == Some("on"),
-        rich_note_bytes(std::env::var(NOTE_BYTES_ENVIRONMENT).ok().as_deref()),
+        days && pai_env::var(NOTE_RICH_ENVIRONMENT).ok().as_deref() == Some("on"),
+        rich_note_bytes(pai_env::var(NOTE_BYTES_ENVIRONMENT).ok().as_deref()),
     );
     switch_note_habits(days);
     switch_note_nightly_summary(
-        days && std::env::var(NOTE_NIGHTLY_SUMMARY_ENVIRONMENT)
+        days && pai_env::var(NOTE_NIGHTLY_SUMMARY_ENVIRONMENT)
             .ok()
             .as_deref()
             == Some("on"),
     );
     switch_note_about_most(
-        std::env::var(NOTE_ABOUT_MOST_ENVIRONMENT)
+        pai_env::var(NOTE_ABOUT_MOST_ENVIRONMENT)
             .ok()
             .and_then(|most| most.parse().ok())
             .filter(|_| days),
     );
     // A person's role (the memory owner's design, 6 Nov) lives only in Days.
-    role::switch(days && std::env::var(role::ENVIRONMENT).ok().as_deref() == Some("on"));
+    role::switch(days && pai_env::var(role::ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_forget_about(days);
-    switch_replaces(days && std::env::var(REPLACES_ENVIRONMENT).ok().as_deref() == Some("on"));
+    switch_replaces(days && pai_env::var(REPLACES_ENVIRONMENT).ok().as_deref() == Some("on"));
     switch_forget_just_kept(days);
     switch_forget_asks(days);
     switch_link_used(days);
@@ -9689,7 +9689,7 @@ fn theirs_too(socket: &Path, room: String, person: Option<&str>, deadline: Durat
 }
 
 pub fn days_from_environment() -> bool {
-    std::env::var(DAYS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(DAYS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 static DAYS_MODE: OnceLock<bool> = OnceLock::new();
@@ -10805,7 +10805,7 @@ pub fn hits_within() -> Duration {
         return within;
     }
     *HITS_WITHIN_SET
-        .get_or_init(|| hits_within_from(std::env::var(HITS_WITHIN_MS_ENVIRONMENT).ok().as_deref()))
+        .get_or_init(|| hits_within_from(pai_env::var(HITS_WITHIN_MS_ENVIRONMENT).ok().as_deref()))
 }
 
 /// [`HITS_WITHIN_MS_ENVIRONMENT`]'s value as a bound.
@@ -10849,7 +10849,7 @@ pub fn hits_meaning_on() -> bool {
         return true;
     }
     *HITS_MEANING_SWITCH
-        .get_or_init(|| std::env::var(HITS_MEANING_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(HITS_MEANING_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`hits_meaning_on`] on or off for the calling test's thread alone.
@@ -10862,7 +10862,7 @@ pub(crate) fn set_hits_meaning_for_test(on: bool) {
 /// [`HITS_MEANING_MS_ENVIRONMENT`], read once, else [`HITS_MEANING_WITHIN`].
 pub fn hits_meaning_within() -> Duration {
     *HITS_MEANING_WITHIN_SET.get_or_init(|| {
-        hits_meaning_within_from(std::env::var(HITS_MEANING_MS_ENVIRONMENT).ok().as_deref())
+        hits_meaning_within_from(pai_env::var(HITS_MEANING_MS_ENVIRONMENT).ok().as_deref())
     })
 }
 
@@ -11104,7 +11104,7 @@ const NOISE: &[&str] = &[
 
 /// Whether the switch is on in this process's environment.
 pub fn hits_on() -> bool {
-    hits_switch(std::env::var(HITS_ENVIRONMENT).ok().as_deref())
+    hits_switch(pai_env::var(HITS_ENVIRONMENT).ok().as_deref())
 }
 
 /// Whether a value of [`HITS_ENVIRONMENT`] turns the hits on: `on` only.
@@ -11364,7 +11364,7 @@ pub fn hits_places_20_on() -> bool {
         return true;
     }
     *HITS_PLACES_20_SWITCH
-        .get_or_init(|| std::env::var(HITS_PLACES_20_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(HITS_PLACES_20_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`hits_places_20_on`] on or off for the calling test's thread alone.
@@ -11434,7 +11434,7 @@ pub fn hits_journal_on() -> bool {
         return true;
     }
     *HITS_JOURNAL_SWITCH
-        .get_or_init(|| std::env::var(HITS_JOURNAL_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(HITS_JOURNAL_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`hits_journal_on`] on or off for the calling test's thread alone.
@@ -11490,7 +11490,7 @@ pub fn hits_told_on() -> bool {
         return true;
     }
     *HITS_TOLD_SWITCH
-        .get_or_init(|| std::env::var(HITS_TOLD_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(HITS_TOLD_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`hits_told_on`] on or off for the calling test's thread alone.
@@ -11553,7 +11553,7 @@ pub fn noticed_in_rank_on() -> bool {
         return true;
     }
     *NOTICED_IN_RANK_SWITCH
-        .get_or_init(|| std::env::var(NOTICED_IN_RANK_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(NOTICED_IN_RANK_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`noticed_in_rank_on`] on or off for the calling test's thread alone.
@@ -11682,7 +11682,7 @@ pub fn lookup_focus_on() -> bool {
         return true;
     }
     *LOOKUP_FOCUS_SWITCH
-        .get_or_init(|| std::env::var(LOOKUP_FOCUS_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(LOOKUP_FOCUS_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`lookup_focus_on`] on or off for the calling test's thread alone.
@@ -11714,7 +11714,7 @@ pub fn overall_span_on() -> bool {
         return true;
     }
     *OVERALL_SPAN_SWITCH
-        .get_or_init(|| std::env::var(OVERALL_SPAN_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(OVERALL_SPAN_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`overall_span_on`] on or off for the calling test's thread alone.
@@ -12323,7 +12323,7 @@ pub fn about_me_told_on() -> bool {
         return true;
     }
     *ABOUT_ME_TOLD_SWITCH
-        .get_or_init(|| std::env::var(ABOUT_ME_TOLD_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(ABOUT_ME_TOLD_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`about_me_told_on`] on or off for the calling test's thread alone.
@@ -12353,7 +12353,7 @@ pub fn about_me_narrow_on() -> bool {
         return true;
     }
     *ABOUT_ME_NARROW_SWITCH
-        .get_or_init(|| std::env::var(ABOUT_ME_NARROW_ENVIRONMENT).ok().as_deref() == Some("on"))
+        .get_or_init(|| pai_env::var(ABOUT_ME_NARROW_ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// [`about_me_narrow_on`] on or off for the calling test's thread alone.
@@ -15303,7 +15303,7 @@ impl DaysClient {
         let current = Arc::new(Mutex::new(Current::default()));
         let writing = Arc::clone(&current);
         let context = Arc::new(Mutex::new(DaysContext {
-            renew_before_bound: std::env::var(RENEW_BEFORE_BOUND_ENVIRONMENT)
+            renew_before_bound: pai_env::var(RENEW_BEFORE_BOUND_ENVIRONMENT)
                 .ok()
                 .as_deref()
                 == Some("on"),
@@ -15346,10 +15346,10 @@ impl DaysClient {
             jobs,
             lost: Arc::new(AtomicU64::new(0)),
             threads: AtomicBool::new(
-                std::env::var(THREADS_ENVIRONMENT).ok().as_deref() == Some("on"),
+                pai_env::var(THREADS_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
             events: AtomicBool::new(
-                std::env::var(EVENTS_ENVIRONMENT).ok().as_deref() == Some("on"),
+                pai_env::var(EVENTS_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
             forget_all: AtomicBool::new(forget_all_on()),
             recall_v2: AtomicBool::new(recall_v2_on()),
@@ -15363,19 +15363,19 @@ impl DaysClient {
             habits: AtomicBool::new(note_habits_on()),
             role: AtomicBool::new(role::on()),
             remember_once: AtomicBool::new(
-                std::env::var(REMEMBER_ONCE_ENVIRONMENT).ok().as_deref() == Some("on"),
+                pai_env::var(REMEMBER_ONCE_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
             forget_about: AtomicBool::new(forget_about_on()),
             forget_just_kept: AtomicBool::new(forget_just_kept_on()),
             replaces: AtomicBool::new(replaces_on()),
             room_not_asker: AtomicBool::new(
-                std::env::var(ROOM_NOT_ASKER_ENVIRONMENT).ok().as_deref() == Some("on"),
+                pai_env::var(ROOM_NOT_ASKER_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
             forgot_everything: Mutex::new(HashMap::new()),
             known: Mutex::new(None),
             room_sounds: crate::onboarding::ROOM_SOUNDS_PATH.into(),
             resumes: AtomicBool::new(
-                std::env::var(JOURNAL_RESUMES_ENVIRONMENT).ok().as_deref() == Some("on"),
+                pai_env::var(JOURNAL_RESUMES_ENVIRONMENT).ok().as_deref() == Some("on"),
             ),
             fresh_tried: Arc::new(Mutex::new(None)),
             kept_since_note: Arc::new(AtomicBool::new(false)),
@@ -15384,7 +15384,7 @@ impl DaysClient {
             hand_ons,
             waiter: ExchangeWaiter {
                 on: AtomicBool::new(
-                    std::env::var(EXCHANGE_WAIT_ENVIRONMENT).ok().as_deref() == Some("on"),
+                    pai_env::var(EXCHANGE_WAIT_ENVIRONMENT).ok().as_deref() == Some("on"),
                 ),
                 ..ExchangeWaiter::default()
             },
@@ -21768,7 +21768,7 @@ fn log_lookup(line: &Value, answer: Option<&Value>, took: Duration) {
         line,
         answer,
         took,
-        &std::env::var(LOOKUP_SALT_ENVIRONMENT).unwrap_or_default(),
+        &pai_env::var(LOOKUP_SALT_ENVIRONMENT).unwrap_or_default(),
     ) {
         eprintln!("lamp-voice provider: {logged}");
     }
@@ -22789,7 +22789,7 @@ mod tests {
         given: Option<u64>,
         answer: Option<(&str, Value)>,
     ) -> Option<ForgetTwice> {
-        if std::env::var(FORGET_TWICE_CHILD).ok().as_deref() != Some(name) {
+        if pai_env::var(FORGET_TWICE_CHILD).ok().as_deref() != Some(name) {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", name, "--nocapture"])
                 .env(FORGET_TWICE_CHILD, name)
@@ -23085,7 +23085,7 @@ mod tests {
     fn forget_everything_through_the_tools_takes_the_face_only_when_marked() {
         const NAME: &str =
             "remember::tests::forget_everything_through_the_tools_takes_the_face_only_when_marked";
-        if std::env::var(FACE_TOOLS_CHILD).ok().as_deref() != Some("1") {
+        if pai_env::var(FACE_TOOLS_CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])
                 .env(FACE_TOOLS_CHILD, "1")
@@ -33204,7 +33204,7 @@ mod tests {
     /// With the switch off a fold is never queued for the writer (#9399).
     #[test]
     fn with_the_folds_switch_off_nothing_is_queued() {
-        assert_eq!(std::env::var(OBSERVE_FOLDS_ENVIRONMENT).ok(), None);
+        assert_eq!(pai_env::var(OBSERVE_FOLDS_ENVIRONMENT).ok(), None);
         assert!(!observe_folds_on());
         assert!(!folded(Some("p-a"), vec![1, 2, 3]));
     }
@@ -33498,7 +33498,7 @@ mod tests {
     #[test]
     fn a_queue_full_loss_of_someone_with_no_conversation_drops_their_talk() {
         const NAME: &str = "a_queue_full_loss_of_someone_with_no_conversation_drops_their_talk";
-        if std::env::var(LOSS_SUMMARY_CHILD).ok().as_deref() != Some("1") {
+        if pai_env::var(LOSS_SUMMARY_CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -34898,10 +34898,10 @@ mod tests {
 
     #[test]
     fn days_environment_child() {
-        if std::env::var("LAMP_MEMORY_TEST_CHILD").ok().as_deref() != Some("1") {
+        if pai_env::var("LAMP_MEMORY_TEST_CHILD").ok().as_deref() != Some("1") {
             return;
         }
-        let on = std::env::var(DAYS_ENVIRONMENT).ok().as_deref() == Some("on");
+        let on = pai_env::var(DAYS_ENVIRONMENT).ok().as_deref() == Some("on");
         let socket =
             std::env::temp_dir().join(format!("lamp-days-mode-{}.sock", std::process::id()));
         let listener = UnixListener::bind(&socket).unwrap();
@@ -46069,7 +46069,7 @@ mod tests {
     /// and `LAMP_MEMORY_JOURNAL_RESUMES` as `resumes`: the client and its
     /// switches are the process's globals. True in the child.
     fn in_resumes_child(name: &str, resumes: &str) -> bool {
-        if std::env::var(RESUMES_CHILD).ok().as_deref() == Some("1") {
+        if pai_env::var(RESUMES_CHILD).ok().as_deref() == Some("1") {
             return true;
         }
         let output = std::process::Command::new(std::env::current_exe().unwrap())
@@ -51070,7 +51070,7 @@ mod tests {
     /// `LAMP_MEMORY_NUMBERS_RECALL_FIT` on.
     #[test]
     fn a_recall_past_the_answers_room_keeps_its_entries_and_the_notes_that_fit() {
-        if std::env::var(TALK_FIT_CHILD).ok().as_deref() != Some("1") {
+        if pai_env::var(TALK_FIT_CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -51162,7 +51162,7 @@ mod tests {
     #[test]
     fn a_full_span_recalls_notes_count_its_partial_note() {
         use std::sync::atomic::Ordering;
-        if std::env::var(TALK_PARTIAL_CHILD).ok().as_deref() != Some("1") {
+        if pai_env::var(TALK_PARTIAL_CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -51266,7 +51266,7 @@ mod tests {
     /// `LAMP_MEMORY_NUMBERS_RECALL_FIT` on.
     #[test]
     fn a_recall_under_the_answers_room_is_told_its_notes_byte_for_byte() {
-        if std::env::var(TALK_UNDER_CHILD).ok().as_deref() != Some("1") {
+        if pai_env::var(TALK_UNDER_CHILD).ok().as_deref() != Some("1") {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",

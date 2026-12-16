@@ -1918,21 +1918,21 @@ impl Onboarding {
         definition: Arc<skill::Definition>,
     ) -> Option<Self> {
         let file = switched_on(
-            std::env::var(ENVIRONMENT).ok().as_deref(),
-            std::env::var(FILE_ENVIRONMENT).ok().as_deref(),
+            pai_env::var(ENVIRONMENT).ok().as_deref(),
+            pai_env::var(FILE_ENVIRONMENT).ok().as_deref(),
         )?;
         let mut walk = Self::with_definition(file, client, definition);
         walk.eyes = pai_bus::Bus::from_environment().ok();
-        walk.make_on = std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
+        walk.make_on = pai_env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
         if walk_v2::on() {
             walk.set_walk_v2();
             walk.start_gate = WalkStartGate::probe();
         }
         walk.face_kept =
-            std::env::var(crate::known_faces::ENVIRONMENT).is_ok_and(|socket| !socket.is_empty());
+            pai_env::var(crate::known_faces::ENVIRONMENT).is_ok_and(|socket| !socket.is_empty());
         // The head pads' touches, from `--touch` Controls, only with the
         // voice's bus on.
-        if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on") {
+        if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on") {
             walk.touches = walk.eyes.as_ref().and_then(|bus| {
                 bus.subscribe_typed(
                     pai_msgs::TouchEvent::TOPIC,
@@ -1943,11 +1943,11 @@ impl Onboarding {
             });
         }
         walk.no_slide = no_slide(
-            std::env::var(crate::privacy_bus::ENVIRONMENT)
+            pai_env::var(crate::privacy_bus::ENVIRONMENT)
                 .ok()
                 .as_deref(),
         );
-        if std::env::var(FIRST_UPDATE_ENVIRONMENT).as_deref() == Ok("on") {
+        if pai_env::var(FIRST_UPDATE_ENVIRONMENT).as_deref() == Ok("on") {
             walk.first_update = Some(FirstUpdateHold::at(PathBuf::from(
                 pai_msgs::FIRST_UPDATE_FILE,
             )));
@@ -7998,8 +7998,8 @@ pub fn face_save_let_go(file: &Path) {
 /// switched on (as `tools` passes it to its runner).
 pub(crate) fn file_from_environment() -> Option<PathBuf> {
     switched_on(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var(FILE_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var(FILE_ENVIRONMENT).ok().as_deref(),
     )
 }
 

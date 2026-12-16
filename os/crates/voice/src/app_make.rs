@@ -828,7 +828,7 @@ pub fn start_from_environment(asks: Option<crate::say::OwnAsks>) {
         );
         return;
     };
-    let path = std::env::var_os(SOCKET_ENVIRONMENT)
+    let path = pai_env::var_os(SOCKET_ENVIRONMENT)
         .map_or_else(|| PathBuf::from(DEFAULT_SOCKET), PathBuf::from);
     let groups = fs::read_to_string("/etc/group").unwrap_or_default();
     let group = match group_named(&groups) {

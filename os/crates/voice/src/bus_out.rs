@@ -52,8 +52,8 @@ pub const ROOT_FLAG: &str = "--bus-root";
 /// bus's root, if the voice publishes at all.
 pub fn worker_arguments_from_environment() -> Vec<String> {
     worker_arguments(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var("LAMP_BUS_ROOT").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_BUS_ROOT").ok().as_deref(),
     )
 }
 
@@ -320,7 +320,7 @@ impl MicOut {
     /// `mic2`), if both switches say `on` and the bus can be used. A bus
     /// that cannot is said once and the voice goes on without.
     pub fn from_environment(microphone: &str) -> Option<Self> {
-        let on = |name| std::env::var(name).ok().as_deref() == Some("on");
+        let on = |name| pai_env::var(name).ok().as_deref() == Some("on");
         if !(on(ENVIRONMENT) && on(AUDIO_ENVIRONMENT)) {
             return None;
         }
@@ -434,10 +434,10 @@ impl NameIn {
 
     /// The same as subscriber `name`.
     pub fn from_environment_as(topic: &str, name: &str) -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
-        let root = std::env::var_os(pai_bus::ROOT_VARIABLE)
+        let root = pai_env::var_os(pai_bus::ROOT_VARIABLE)
             .filter(|root| !root.is_empty())
             .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.into());
         match Self::on_topic_as(Path::new(&root), topic, name) {
@@ -1107,7 +1107,7 @@ impl WaitHealth {
     /// With `LAMP_BUS=on` and a bus that can be used; else nothing, as
     /// [`BusOut::from_environment`].
     pub fn from_environment() -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         Bus::from_environment().and_then(|bus| Self::on(&bus)).ok()
@@ -1264,7 +1264,7 @@ impl BusOut {
     /// The publishers, if the environment says `on` and the bus can be
     /// used. A bus that cannot is said once and the voice goes on without.
     pub fn from_environment() -> Option<Self> {
-        if std::env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
+        if pai_env::var(ENVIRONMENT).ok().as_deref() != Some("on") {
             return None;
         }
         match Bus::from_environment().and_then(|bus| {
@@ -1272,10 +1272,7 @@ impl BusOut {
             crate::said_scope::keep(bus.clone());
             Self::on(&bus)?.with_link(&bus)?.with_onboarding(
                 &bus,
-                std::env::var(crate::onboarding::ENVIRONMENT)
-                    .ok()
-                    .as_deref()
-                    == Some("on"),
+                pai_env::var(crate::onboarding::ENVIRONMENT).ok().as_deref() == Some("on"),
             )
         }) {
             Ok(out) => Some(out),

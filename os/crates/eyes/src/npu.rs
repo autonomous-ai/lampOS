@@ -1183,11 +1183,11 @@ impl Npu {
     /// From the switch: `None` when off, so the look is exactly as before.
     pub fn from_environment() -> Option<Self> {
         let switch =
-            Switch::parse(std::env::var(ENVIRONMENT).ok().as_deref()).unwrap_or_else(|why| {
+            Switch::parse(pai_env::var(ENVIRONMENT).ok().as_deref()).unwrap_or_else(|why| {
                 eprintln!("lamp-eyes: {why}");
                 Switch::OFF
             });
-        let skip_small = std::env::var(MESH_SMALL_SKIP_ENVIRONMENT).ok().as_deref() == Some("on");
+        let skip_small = pai_env::var(MESH_SMALL_SKIP_ENVIRONMENT).ok().as_deref() == Some("on");
         if let Some(note) = small_skip_note(switch, skip_small) {
             eprintln!("lamp-eyes: {note}");
         }

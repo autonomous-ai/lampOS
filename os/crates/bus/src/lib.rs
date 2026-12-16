@@ -104,7 +104,7 @@ pub use wire::{EXPIRY_GRACE_MS, Header, JSON, Kind, MOST_BYTES, Message, NONE, N
 pub use writers::{Namer, REFUSED_SAID, Writer, refused_line};
 
 use std::{
-    env, io,
+    io,
     os::unix::net::UnixDatagram,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -185,7 +185,7 @@ impl Bus {
 
     /// The bus under `LAMP_BUS_ROOT`, or under `/run/lampos-bus`.
     pub fn from_environment() -> io::Result<Self> {
-        match env::var_os(ROOT_VARIABLE) {
+        match pai_env::var_os(ROOT_VARIABLE) {
             Some(root) if !root.is_empty() => Self::new(root),
             _ => Self::new(DEFAULT_ROOT),
         }

@@ -84,7 +84,7 @@ impl ReadRt {
     /// From [`ENVIRONMENT`], with the system's calls.
     pub fn from_environment() -> Self {
         Self::new(
-            priority_of(std::env::var(ENVIRONMENT).ok().as_deref()),
+            priority_of(pai_env::var(ENVIRONMENT).ok().as_deref()),
             Ops::SYSTEM,
         )
     }

@@ -559,11 +559,11 @@ pub fn reply_of(text: &str) -> Option<Value> {
 /// the second route's relay, the night's thread is started; otherwise
 /// nothing, and why is said once when the switch is set.
 pub fn start_from_environment() {
-    if !switched_on(std::env::var(ENVIRONMENT).ok().as_deref()) {
+    if !switched_on(pai_env::var(ENVIRONMENT).ok().as_deref()) {
         return;
     }
     let said = |why: &str| eprintln!("lamp-voice: tiers night off: {why}");
-    let Some(socket) = std::env::var_os(crate::remember::ENVIRONMENT)
+    let Some(socket) = pai_env::var_os(crate::remember::ENVIRONMENT)
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
     else {

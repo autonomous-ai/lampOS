@@ -181,7 +181,7 @@ async fn run(options: Options) -> io::Result<()> {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
-    let sockets = options.sockets(|variable| env::var(variable).ok());
+    let sockets = options.sockets(|variable| pai_env::var(variable).ok());
     let listener = TcpListener::bind(options.address)
         .await
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", options.address)))?;
@@ -194,10 +194,10 @@ async fn run(options: Options) -> io::Result<()> {
         options.run.display()
     );
     let mut config = Config::new(bus, sockets);
-    config.apps.root = options.apps(|variable| env::var(variable).ok());
+    config.apps.root = options.apps(|variable| pai_env::var(variable).ok());
     config.apps.namespaces = options.app_namespaces;
     config.skills =
-        lamp_bridge::skills::SkillsConfig::from_environment(|variable| env::var(variable).ok());
+        lamp_bridge::skills::SkillsConfig::from_environment(|variable| pai_env::var(variable).ok());
     // The kit's switch, read at every look of the camera: the lamp's own
     // unless a simulator names its own (the product's unit never does).
     let kit_flag = options

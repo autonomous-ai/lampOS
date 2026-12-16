@@ -217,12 +217,12 @@ const FORGET_US: u64 = 3_000_000;
 
 /// Whether the environment asks for it.
 pub fn from_environment() -> Option<Mouths> {
-    (std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")).then(|| Mouths {
-        steady: std::env::var(STEADY_ENVIRONMENT).ok().as_deref() == Some("on"),
-        heard: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on"),
-        span: std::env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
-            && std::env::var(SPAN_ENVIRONMENT).ok().as_deref() == Some("on"),
-        carry: std::env::var(CARRY_ENVIRONMENT).ok().as_deref() == Some("on"),
+    (pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")).then(|| Mouths {
+        steady: pai_env::var(STEADY_ENVIRONMENT).ok().as_deref() == Some("on"),
+        heard: pai_env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on"),
+        span: pai_env::var(HEARD_ENVIRONMENT).ok().as_deref() == Some("on")
+            && pai_env::var(SPAN_ENVIRONMENT).ok().as_deref() == Some("on"),
+        carry: pai_env::var(CARRY_ENVIRONMENT).ok().as_deref() == Some("on"),
         span_needs_asd: crate::asd::on(),
         ..Mouths::default()
     })

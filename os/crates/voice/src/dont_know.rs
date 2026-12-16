@@ -74,7 +74,7 @@ pub const WITHIN_MS_ENVIRONMENT: &str = "LAMP_MEMORY_DONT_KNOW_WITHIN_MS";
 /// [`DONT_KNOW_RECALL_WITHIN`].
 pub fn recall_within() -> std::time::Duration {
     recall_within_from(
-        std::env::var(WITHIN_MS_ENVIRONMENT).ok().as_deref(),
+        pai_env::var(WITHIN_MS_ENVIRONMENT).ok().as_deref(),
         crate::remember::hits_within,
     )
 }
@@ -344,7 +344,7 @@ mod tests {
         }
         assert_eq!(DONT_KNOW_RECALL_WITHIN, Duration::from_millis(300));
         // Read from this process's environment (unset in the tests).
-        if std::env::var_os(WITHIN_MS_ENVIRONMENT).is_none() {
+        if pai_env::var_os(WITHIN_MS_ENVIRONMENT).is_none() {
             assert_eq!(recall_within(), DONT_KNOW_RECALL_WITHIN);
         }
     }

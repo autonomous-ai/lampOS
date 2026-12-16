@@ -2533,7 +2533,7 @@ mod tests {
     /// replaces A's live wait, and B stays kept.
     #[test]
     fn a_tasks_yes_is_admitted_in_the_worker_alone_never_over_a_live_wait() {
-        if let Some(dir) = std::env::var_os(ADMIT_CHILD) {
+        if let Some(dir) = pai_env::var_os(ADMIT_CHILD) {
             admitting_worker(Path::new(&dir));
             return;
         }

@@ -54,7 +54,7 @@ pub const READ_LOOKS_ENVIRONMENT: &str = "LAMP_SPEAKING_READ_LOOKS";
 
 /// Whether [`READ_LOOKS_ENVIRONMENT`] is `on`, and nothing else.
 pub fn read_looks_from_environment() -> bool {
-    std::env::var(READ_LOOKS_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(READ_LOOKS_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// How a line's looks are read for who spoke it: [`SHORT_LINE_ENVIRONMENT`]
@@ -87,7 +87,7 @@ pub const EYES_ENVIRONMENT: &str = "LAMP_EYES_SPEAKING";
 
 /// Whether [`EYES_ENVIRONMENT`] is `on`, and nothing else.
 pub fn eyes_from_environment() -> bool {
-    std::env::var(EYES_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(EYES_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Whether the person `person` was seen saying a line: some face read
@@ -100,7 +100,7 @@ pub fn seen_saying(speakers: &[String], person: &str, known: Option<(String, Str
 }
 
 pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// Who the eyes saw saying one heard line, read at its end

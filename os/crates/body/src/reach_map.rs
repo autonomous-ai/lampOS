@@ -611,8 +611,8 @@ pub const REACH_MAP_VIRTUAL: &str = "LAMP_BODY_REACH_MAP_VIRTUAL";
 /// and naming this lamp (its host name, the body's `--unit-id %H`); on the virtual lamp, [`REACH_MAP_VIRTUAL`]'s unit and its own
 /// user's file. The body's stand check it cannot make; the body's own gate covers it.
 pub fn door_map_guards() -> bool {
-    let path = std::env::var(REACH_MAP_FILE).unwrap_or_else(|_| REACH_MAP_PATH.to_owned());
-    let (unit, owner) = match std::env::var(REACH_MAP_VIRTUAL)
+    let path = pai_env::var(REACH_MAP_FILE).unwrap_or_else(|_| REACH_MAP_PATH.to_owned());
+    let (unit, owner) = match pai_env::var(REACH_MAP_VIRTUAL)
         .ok()
         .filter(|unit| !unit.is_empty())
     {

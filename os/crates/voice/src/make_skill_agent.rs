@@ -572,7 +572,7 @@ pub(crate) fn rules_of(system: &str, brief: &str) -> String {
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    on_with(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_with(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Whether `value` turns the switch on: `on`, and nothing else.
@@ -657,7 +657,7 @@ pub fn waiting_due(request: u64) -> bool {
 
 /// Whether the guide's switch is on ([`GUIDE_ENVIRONMENT`]).
 pub fn guide_on() -> bool {
-    on_with(std::env::var(GUIDE_ENVIRONMENT).ok().as_deref())
+    on_with(pai_env::var(GUIDE_ENVIRONMENT).ok().as_deref())
 }
 
 /// The one run path is always on: its switch was removed (it was on in the
@@ -694,7 +694,7 @@ pub fn check_switches_with(var: impl Fn(&str) -> Option<String>) -> Value {
 
 /// [`check_switches_with`] this process's environment.
 pub fn check_switches() -> Value {
-    check_switches_with(|name| std::env::var(name).ok())
+    check_switches_with(|name| pai_env::var(name).ok())
 }
 
 /// The tasks part's folder, as the second route's worker was given it
@@ -712,7 +712,7 @@ pub fn set_tasks_dir(directory: PathBuf) {
 /// is tried (tests, a lamp with no tasks part).
 pub fn try_tasks_dir() -> Option<PathBuf> {
     TASKS.get().cloned().or_else(|| {
-        std::env::var(agent_tasks::ENVIRONMENT)
+        pai_env::var(agent_tasks::ENVIRONMENT)
             .ok()
             .map(PathBuf::from)
             .filter(|dir| dir.is_absolute())
@@ -927,7 +927,7 @@ impl Agent {
     /// as `--tasks-dir`; none otherwise. The guide as [`Agent::for_voice`]
     /// has it. No waiting line: the app shows the ask as making.
     pub fn for_app() -> Option<Self> {
-        let var = |name: &str| std::env::var(name).ok();
+        let var = |name: &str| pai_env::var(name).ok();
         Self::for_app_with(
             var(ENVIRONMENT).as_deref(),
             var(GUIDE_ENVIRONMENT).as_deref(),

@@ -131,7 +131,7 @@ pub fn day_from(value: Option<&str>) -> Duration {
 impl Place {
     /// The product's, as the environment says: none when off.
     pub fn from_environment(device_id: &str) -> Option<Self> {
-        let var = |name: &str| std::env::var(name).ok();
+        let var = |name: &str| pai_env::var(name).ok();
         crate::settings::gates(
             var("LAMP_CLOUD").as_deref(),
             var(crate::settings::ENVIRONMENT).as_deref(),

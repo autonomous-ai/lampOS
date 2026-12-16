@@ -84,8 +84,8 @@ pub fn store_gates(cloud: Option<&str>, store: Option<&str>) -> bool {
 /// is offered them.
 pub fn store_on_from_environment(folder: &Path) -> bool {
     store_gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(STORE_ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_CLOUD").ok().as_deref(),
+        pai_env::var(STORE_ENVIRONMENT).ok().as_deref(),
     ) && pai_skills::package::store_keys(folder, Path::new(pai_skills::package::STORE_KEY)).is_ok()
 }
 
@@ -96,7 +96,7 @@ pub fn gates(cloud: Option<&str>) -> bool {
 
 /// [`gates`] as the environment says.
 pub fn on_from_environment() -> bool {
-    gates(std::env::var("LAMP_CLOUD").ok().as_deref())
+    gates(pai_env::var("LAMP_CLOUD").ok().as_deref())
 }
 
 /// Where the skills are read.
@@ -151,8 +151,8 @@ impl Places {
             folder,
             off: "/var/lib/lampos-skills-state/off".into(),
             manage: pai_skills::package::MANAGE_SOCKET.into(),
-            addons: std::env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
-            seen_more: std::env::var(SEEN_MORE_ENVIRONMENT).is_ok_and(|value| value == "on"),
+            addons: pai_env::var(pai_skills::ADDONS_ENVIRONMENT).is_ok_and(|value| value == "on"),
+            seen_more: pai_env::var(SEEN_MORE_ENVIRONMENT).is_ok_and(|value| value == "on"),
             desk_noticing: pai_skills::DESK_NOTICING_YES.into(),
             link: Some(crate::services::ADMIN_SOCKET.into()),
             parts: Default::default(),

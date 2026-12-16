@@ -69,7 +69,7 @@ pub const CUT_KEEPS_NAME_ENVIRONMENT: &str = "LAMP_CUT_KEEPS_NAME";
 /// Whether the voice's environment says `LAMP_CUT_KEEPS_NAME=on`, read once.
 pub fn cut_keeps_name() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| keeps_name(std::env::var(CUT_KEEPS_NAME_ENVIRONMENT).ok().as_deref()))
+    *ON.get_or_init(|| keeps_name(pai_env::var(CUT_KEEPS_NAME_ENVIRONMENT).ok().as_deref()))
 }
 
 fn keeps_name(value: Option<&str>) -> bool {
@@ -84,7 +84,7 @@ worker_global! {
 
 /// The provider worker's argument for the switch in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 pub(crate) fn arguments(value: Option<&str>) -> Vec<String> {
@@ -231,7 +231,7 @@ pub const PASSING_FLAG: &str = "--name-in-passing-ignored";
 
 /// The provider worker's argument for that switch in the environment.
 pub fn passing_arguments_from_environment() -> Vec<String> {
-    passing_arguments(std::env::var(PASSING_ENVIRONMENT).ok().as_deref())
+    passing_arguments(pai_env::var(PASSING_ENVIRONMENT).ok().as_deref())
 }
 
 pub(crate) fn passing_arguments(value: Option<&str>) -> Vec<String> {
@@ -283,7 +283,7 @@ pub const BY_DAY_FLAG: &str = "--spoken-to-by-day";
 
 /// The provider worker's argument for that switch in the environment.
 pub fn spoken_to_arguments_from_environment() -> Vec<String> {
-    spoken_to_arguments(std::env::var(SPOKEN_TO_ENVIRONMENT).ok().as_deref())
+    spoken_to_arguments(pai_env::var(SPOKEN_TO_ENVIRONMENT).ok().as_deref())
 }
 
 pub(crate) fn spoken_to_arguments(value: Option<&str>) -> Vec<String> {

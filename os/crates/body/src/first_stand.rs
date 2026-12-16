@@ -183,7 +183,7 @@ pub fn takes_touch_alone(busy: bool, spoken_switch: Option<&str>, language: Opti
 /// absolute path or the file can't be read.
 pub fn language_text() -> Option<String> {
     use std::io::Read;
-    let path = PathBuf::from(std::env::var_os(LANGUAGE_FILE)?);
+    let path = PathBuf::from(pai_env::var_os(LANGUAGE_FILE)?);
     if !path.is_absolute() {
         return None;
     }
@@ -771,7 +771,7 @@ mod run {
         // than English, always.
         let touch_alone = takes_touch_alone(
             busy_now(bus),
-            std::env::var(SPOKEN_SWITCH).ok().as_deref(),
+            pai_env::var(SPOKEN_SWITCH).ok().as_deref(),
             language_text().as_deref(),
         );
         let mut spoken_yes = SpokenYes::new(touch_alone || heard.is_none());

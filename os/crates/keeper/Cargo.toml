@@ -22,6 +22,7 @@ default = ["prepare"]
 prepare = ["dep:pai-update"]
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
 pai-update = { path = "../update", optional = true }

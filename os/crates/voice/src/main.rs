@@ -158,7 +158,7 @@ fn run() -> Result<()> {
             let (rounds, held_ms) = stt_check_options(rest)?;
             // Apply the unit’s key terms.
             let config = pai_voice::second_config::load_from_path(Path::new(config))?
-                .with_environment(|name| std::env::var_os(name))?;
+                .with_environment(|name| pai_env::var_os(name))?;
             let mut reader = hound::WavReader::open(wav)?;
             let spec = reader.spec();
             if spec.sample_rate != 16_000 || spec.channels != 1 || spec.bits_per_sample != 16 {
@@ -300,7 +300,7 @@ fn run() -> Result<()> {
                 // (`claude`, `codex`) adds one paired computer whose agent runs ENGINE.
                 let (mut settings,_)=pai_voice::tools::take(&pai_voice::tools::arguments_from_environment())?;
                 let place=settings.tasks.take().unwrap_or(place);
-                let engine=std::env::var(pai_voice::tool_turns::COMPUTER_ENVIRONMENT).ok();
+                let engine=pai_env::var(pai_voice::tool_turns::COMPUTER_ENVIRONMENT).ok();
                 let place=pai_voice::agent_tasks::Place{who:engine.is_some(),..place};
                 settings=pai_voice::tools::Settings{decline:true,memory:None,who:None,mark:None,onboarding:None,tasks:Some(place.clone()),..settings};
                 // The tasks' functions as with the lamp's own target, each in its place, so the bound is the lamp's.
@@ -399,7 +399,7 @@ fn run() -> Result<()> {
             let own=pai_voice::tools::declared(&pai_voice::tools::Settings{decline:true,exec:None,memory:None,clock:false,..Default::default()});
             let colour=pai_gemini::Tool{name:"light_colour".into(),description:"Set the colour of your own light when you are asked to.".into(),parameters:Some(serde_json::json!({"type":"object","properties":{"colour":{"type":"string","enum":["white","warm","red","green","blue","purple"]}},"required":["colour"]})),silent:false};
             // LAMP_PROBE_PLAIN set: the voice's own function is declared as an ordinary one, to compare.
-            let own:Vec<pai_gemini::Tool>=own.into_iter().map(|mut tool|{tool.silent=std::env::var_os("LAMP_PROBE_PLAIN").is_none();tool}).collect();
+            let own:Vec<pai_gemini::Tool>=own.into_iter().map(|mut tool|{tool.silent=pai_env::var_os("LAMP_PROBE_PLAIN").is_none();tool}).collect();
             let config=ProviderConfig::load(Path::new(path))?.into_session()?.tools(own.into_iter().chain([colour]).collect())?;
             tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
                 use pai_gemini::Event;

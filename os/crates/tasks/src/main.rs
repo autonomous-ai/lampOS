@@ -316,7 +316,7 @@ fn main() {
             .spawn(move || {
                 // Test seam (debug builds only): a writer that is slow to run.
                 #[cfg(debug_assertions)]
-                if let Some(ms) = std::env::var("LAMP_TASKS_TEST_SLOW_EXIT_REPORT_MS")
+                if let Some(ms) = pai_env::var("LAMP_TASKS_TEST_SLOW_EXIT_REPORT_MS")
                     .ok()
                     .and_then(|ms| ms.parse().ok())
                 {

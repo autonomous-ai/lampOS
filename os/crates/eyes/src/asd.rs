@@ -116,7 +116,7 @@ use crate::npu::asd::{EMBEDDING, FRAMES, MFCC, MFCC_FRAMES, SIDE};
 
 /// Whether [`ENVIRONMENT`] is `on`.
 pub fn on() -> bool {
-    on_for(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_for(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// The switch read from its value: on for `on` exactly; unset, empty or
@@ -128,7 +128,7 @@ pub fn on_for(value: Option<&str>) -> bool {
 
 /// The head's path: [`HEAD_ENVIRONMENT`] if set, else [`HEAD_FILE`].
 pub fn head_path() -> PathBuf {
-    std::env::var_os(HEAD_ENVIRONMENT)
+    pai_env::var_os(HEAD_ENVIRONMENT)
         .filter(|path| !path.is_empty())
         .map_or_else(|| PathBuf::from(HEAD_FILE), PathBuf::from)
 }

@@ -82,7 +82,7 @@ pub const ENVIRONMENT: &str = "LAMP_SKILL_NAMED";
 
 /// Whether the switch is on.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// What a skill made on the lamp is known by among the functions matched

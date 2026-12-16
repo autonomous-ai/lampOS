@@ -486,7 +486,7 @@ impl Place {
     /// switch; none without it, or without the account's base or the
     /// lamp's key, since the code may not go on the broker.
     pub fn product(account: &crate::account::Account, key: &str) -> Option<Self> {
-        if !switched_on(std::env::var(ENVIRONMENT).ok().as_deref()) {
+        if !switched_on(pai_env::var(ENVIRONMENT).ok().as_deref()) {
             return None;
         }
         let Some(https) = Https::of(account, key) else {

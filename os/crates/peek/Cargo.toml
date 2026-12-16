@@ -11,6 +11,7 @@ name = "lamp-peek"
 path = "src/main.rs"
 
 [dependencies]
+pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 # The words socket's gate in monitor mode (#9211): who the kernel names.
 pai-ipc = { path = "../ipc" }

@@ -24,7 +24,7 @@ pub const UNDOES_ENVIRONMENT: &str = "LAMP_MEMORY_DOUBT_UNDOES";
 
 /// Whether [`UNDOES_ENVIRONMENT`] is `on`.
 pub fn undoes_on() -> bool {
-    std::env::var(UNDOES_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(UNDOES_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// A doubt takes back only a keep at most this old: rounds of one answer
@@ -72,7 +72,7 @@ pub const UNSURE_ENVIRONMENT: &str = "LAMP_MEMORY_UNSURE_NOT_KEPT";
 
 /// Whether [`UNSURE_ENVIRONMENT`] is `on`.
 pub fn unsure_not_kept_on() -> bool {
-    std::env::var(UNSURE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(UNSURE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The one true line the person hears of a keep not kept for doubt, with

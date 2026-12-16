@@ -20,7 +20,7 @@ pub fn enabled(value: Option<&str>) -> bool {
 }
 
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

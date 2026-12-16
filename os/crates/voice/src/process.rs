@@ -577,7 +577,7 @@ impl Worker {
             (parent, boot),
             extra,
             on_wait,
-            |name| std::env::var_os(name),
+            |name| pai_env::var_os(name),
         )
     }
 

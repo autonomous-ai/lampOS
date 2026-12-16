@@ -42,7 +42,7 @@ static ON: OnceLock<bool> = OnceLock::new();
 
 /// Whether the caller's own early lines may follow their face once known.
 pub fn on() -> bool {
-    *ON.get_or_init(|| std::env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
+    *ON.get_or_init(|| pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on"))
 }
 
 /// Set it once for this process; the first setting stands. For a caller

@@ -46,7 +46,7 @@ pub const KEEP_PATH: &str = "/var/lib/lampOS/voice/update-cue";
 
 /// Whether the switch is on in this process's environment.
 pub fn enabled() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// lamp-update says its status at each phase and every minute; four looks

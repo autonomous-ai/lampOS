@@ -24,7 +24,7 @@ fn under(root: Option<&Path>, product: &str) -> PathBuf {
 
 #[cfg(feature = "sim-paths")]
 fn root() -> Option<PathBuf> {
-    std::env::var_os(ENVIRONMENT).map(PathBuf::from)
+    pai_env::var_os(ENVIRONMENT).map(PathBuf::from)
 }
 
 #[cfg(not(feature = "sim-paths"))]

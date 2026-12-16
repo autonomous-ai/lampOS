@@ -171,7 +171,7 @@ pub const SHUTDOWN_ENVIRONMENT: &str = "LAMP_SHUTDOWN";
 impl Shutdown {
     /// Asked on setup's change helper's socket, with `LAMP_SHUTDOWN=on`.
     pub fn from_environment() -> Option<Self> {
-        let value = std::env::var(SHUTDOWN_ENVIRONMENT).ok();
+        let value = pai_env::var(SHUTDOWN_ENVIRONMENT).ok();
         crate::reports::switched_on(value.as_deref()).then(|| Self {
             socket: crate::settings::SOCKET.into(),
             accepted: None,
@@ -767,7 +767,7 @@ impl Lamp for Real {
     /// default), `{"skill":"app","listen":true}` (#9036): answered at once,
     /// `lifted` once asked.
     fn clear_mute(&mut self) -> Result<(), String> {
-        let socket = std::env::var_os("LAMP_SAY_SOCKET")
+        let socket = pai_env::var_os("LAMP_SAY_SOCKET")
             .unwrap_or_else(|| crate::settings::SAY_SOCKET.into());
         let mut stream =
             UnixStream::connect(&socket).map_err(|_| "the voice is not running".to_owned())?;
@@ -947,7 +947,7 @@ impl Lamp for Real {
         let mut places = self.skills.clone()?;
         // Markers apply even before the first health message. The legacy
         // setting only controls the app's additional health-based check.
-        let health = std::env::var(pai_skills::NEEDS_ENVIRONMENT)
+        let health = pai_env::var(pai_skills::NEEDS_ENVIRONMENT)
             .is_ok_and(|value| value == "on")
             .then(|| self.latest(pai_msgs::Health::TOPIC))
             .flatten()

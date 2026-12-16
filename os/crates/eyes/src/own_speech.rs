@@ -283,7 +283,7 @@ impl Gate {
 
 /// The model's path: [`MODEL_ENVIRONMENT`] if set, else [`MODEL_FILE`].
 pub fn model_path() -> PathBuf {
-    model_path_from(std::env::var_os(MODEL_ENVIRONMENT))
+    model_path_from(pai_env::var_os(MODEL_ENVIRONMENT))
 }
 
 /// [`model_path`] from the variable's value.

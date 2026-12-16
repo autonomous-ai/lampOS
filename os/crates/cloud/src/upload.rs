@@ -191,7 +191,7 @@ pub fn journaled(why: &str) -> &str {
 
 /// Whether the switch is on.
 pub fn on_from_environment() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// The `upload_id` of a kind `skills.upload.<upload_id>`: 16 lowercase hex.
@@ -292,7 +292,7 @@ impl Uploads {
             settle_within: SETTLE_WITHIN,
             retry_within: RETRY_WITHIN,
             state: None,
-            to_agent: std::env::var(AGENT_ENVIRONMENT).is_ok_and(|value| value == "on"),
+            to_agent: pai_env::var(AGENT_ENVIRONMENT).is_ok_and(|value| value == "on"),
             busy: AtomicBool::new(false),
             done: Mutex::new(Vec::new()),
             pending: Mutex::new(Vec::new()),

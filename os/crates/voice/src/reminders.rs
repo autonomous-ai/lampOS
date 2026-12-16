@@ -919,7 +919,7 @@ pub(crate) struct Reminders {
 }
 impl Reminders {
     pub fn from_environment() -> io::Result<Option<Self>> {
-        let value = std::env::var(SPEAK_VARIABLE);
+        let value = pai_env::var(SPEAK_VARIABLE);
         if !speaking(value.as_deref()) {
             return Ok(None);
         }
@@ -1235,19 +1235,19 @@ impl Reminders {
 /// (`crate::ring_clips`, #8708): it is the one process that reads their
 /// words, and its packets to the voice still carry none.
 pub fn run_consumer() -> io::Result<()> {
-    if !speaking(std::env::var(SPEAK_VARIABLE).as_deref()) {
+    if !speaking(pai_env::var(SPEAK_VARIABLE).as_deref()) {
         return Err(io::Error::other("Schedule speech is disabled"));
     }
     scheduling::background()?;
-    let ledger = std::env::var_os(LEDGER_VARIABLE)
+    let ledger = pai_env::var_os(LEDGER_VARIABLE)
         .map(PathBuf::from)
         .ok_or_else(|| {
             io::Error::other("Schedule speech needs an explicit persistent delivery directory")
         })?;
-    let socket = std::env::var_os("LAMP_SCHEDULE_SOCKET")
+    let socket = pai_env::var_os("LAMP_SCHEDULE_SOCKET")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/lampos-schedule/call.sock"));
-    let root = std::env::var_os(pai_bus::ROOT_VARIABLE)
+    let root = pai_env::var_os(pai_bus::ROOT_VARIABLE)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(pai_bus::DEFAULT_ROOT));
     consumer::run(&ledger, &socket, &root)

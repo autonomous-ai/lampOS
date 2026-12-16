@@ -36,7 +36,7 @@ pub const SKILL: &str = "stuffy-air";
 
 /// Whether [`ENVIRONMENT`] is `on` in this process's environment.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// Stuffy for this long before it is worth a word.
@@ -180,7 +180,7 @@ pub fn note(minutes: u64, ppm: Option<u16>) -> String {
 
 /// The provider worker's argument for the switch in the environment.
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {

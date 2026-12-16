@@ -34,7 +34,7 @@ impl SpeakerEcho {
     /// bus can be used.
     pub(super) fn from_environment() -> Option<Self> {
         Self::from_switch(
-            std::env::var(ENVIRONMENT).ok().as_deref(),
+            pai_env::var(ENVIRONMENT).ok().as_deref(),
             Bus::from_environment,
         )
     }

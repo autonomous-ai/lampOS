@@ -34,7 +34,7 @@ pub const ABOUT_ENVIRONMENT: &str = "LAMP_LOOK_ASKED_ABOUT";
 
 /// Whether [`ABOUT_ENVIRONMENT`] is on in this process.
 pub fn about_on() -> bool {
-    switch(std::env::var(ABOUT_ENVIRONMENT).ok().as_deref())
+    switch(pai_env::var(ABOUT_ENVIRONMENT).ok().as_deref())
 }
 
 /// The switch for the look's description reading a question about this or
@@ -45,7 +45,7 @@ pub const ODD_WORDS_ENVIRONMENT: &str = "LAMP_LOOK_ODD_WORDS";
 
 /// Whether [`ODD_WORDS_ENVIRONMENT`] is on in this process.
 pub fn odd_words_on() -> bool {
-    switch(std::env::var(ODD_WORDS_ENVIRONMENT).ok().as_deref())
+    switch(pai_env::var(ODD_WORDS_ENVIRONMENT).ok().as_deref())
 }
 
 /// The switch for the look's can't-tell note ([`CANT_TELL_NOTE`]) after the
@@ -54,7 +54,7 @@ pub const CANT_TELL_ENVIRONMENT: &str = "LAMP_LOOK_SAYS_CANT_TELL";
 
 /// Whether [`CANT_TELL_ENVIRONMENT`] is on in this process.
 pub fn cant_tell_on() -> bool {
-    switch(std::env::var(CANT_TELL_ENVIRONMENT).ok().as_deref())
+    switch(pai_env::var(CANT_TELL_ENVIRONMENT).ok().as_deref())
 }
 
 /// Said after any look turn of the route's own (a look call's or one the

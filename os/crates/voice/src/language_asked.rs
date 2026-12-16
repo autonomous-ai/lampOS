@@ -205,7 +205,7 @@ pub fn answer(name: &str, args: &Value, heard: bool, onboarding: bool, socket: &
         reply
     };
     let (told, line) = if name == VOICE_NAME {
-        let now = crate::chosen_voice::voice(|key| std::env::var_os(key)).unwrap_or_else(|| {
+        let now = crate::chosen_voice::voice(|key| pai_env::var_os(key)).unwrap_or_else(|| {
             crate::language::at_start()
                 .map_or(pai_msgs::chosen_voice::ELEVENLABS_VOICES[0].0, |language| {
                     language.voice()

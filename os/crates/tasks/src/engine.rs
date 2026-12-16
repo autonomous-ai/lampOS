@@ -9108,7 +9108,7 @@ mod tests {
     #[test]
     #[ignore = "writes a state fixture: run by hand with LAMP_TASKS_STATE_FIXTURE set"]
     fn write_a_state_fixture() {
-        let path = std::env::var_os("LAMP_TASKS_STATE_FIXTURE").expect("LAMP_TASKS_STATE_FIXTURE");
+        let path = pai_env::var_os("LAMP_TASKS_STATE_FIXTURE").expect("LAMP_TASKS_STATE_FIXTURE");
         let (mut engine, memory) = opened();
         let told_id = told(&mut engine, "idle", 100);
         let running_id = accepted(&mut engine, 200);

@@ -1009,7 +1009,7 @@ mod tests {
     /// as a lamp would play its next say, until the child ends (it
     /// subscribes in its own time). The child's output. As the child: `None`.
     fn as_parent(name: &str, mode: &str) -> Option<String> {
-        if std::env::var(WORKER).is_ok() {
+        if pai_env::var(WORKER).is_ok() {
             return None;
         }
         let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -1068,7 +1068,7 @@ mod tests {
         ISOLATED_WORKER.set(()).unwrap();
         assert!(on());
         set_private(private);
-        let root = std::path::PathBuf::from(std::env::var(WORKER_BUS).unwrap());
+        let root = std::path::PathBuf::from(pai_env::var(WORKER_BUS).unwrap());
         start_telling(&root);
         let begun = std::time::Instant::now();
         while SAID_HEARD.load(Ordering::SeqCst) == 0 {

@@ -37,7 +37,7 @@ pub const CHECKED_FLAG: &str = "--sounds-checked";
 
 /// Whether the environment lets a short utterance through in a quiet room.
 pub fn short_sounds_from_environment() -> bool {
-    short_sounds(std::env::var(SHORT_ENVIRONMENT).ok().as_deref())
+    short_sounds(pai_env::var(SHORT_ENVIRONMENT).ok().as_deref())
 }
 
 fn short_sounds(value: Option<&str>) -> bool {
@@ -46,7 +46,7 @@ fn short_sounds(value: Option<&str>) -> bool {
 
 /// The provider worker's argument for [`CHECKED`].
 pub fn arguments_from_environment() -> Vec<String> {
-    arguments(std::env::var(SHORT_ENVIRONMENT).ok().as_deref())
+    arguments(pai_env::var(SHORT_ENVIRONMENT).ok().as_deref())
 }
 
 fn arguments(value: Option<&str>) -> Vec<String> {
@@ -732,7 +732,7 @@ pub const UNCLEAR_FLAG: &str = "--ask-unclear";
 pub fn unclear_arguments_from_environment() -> Vec<String> {
     unclear_arguments_in(
         crate::language::from_environment(),
-        crate::second_provider::unless_simple(std::env::var(UNCLEAR_ENVIRONMENT).ok()).as_deref(),
+        crate::second_provider::unless_simple(pai_env::var(UNCLEAR_ENVIRONMENT).ok()).as_deref(),
     )
 }
 

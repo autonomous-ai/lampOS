@@ -327,10 +327,10 @@ pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
             };
             // A virtual lamp on a developer's desk (lamp-sim's `--tasks`): its own gateway on loopback and its token
             // file. The product's unit sets neither.
-            if let Some(url) = desk_gateway(std::env::var(DESK_GATEWAY_URL).ok().as_deref()) {
+            if let Some(url) = desk_gateway(pai_env::var(DESK_GATEWAY_URL).ok().as_deref()) {
                 cfg.url = url;
             }
-            if let Ok(path) = std::env::var(DESK_GATEWAY_TOKEN) {
+            if let Ok(path) = pai_env::var(DESK_GATEWAY_TOKEN) {
                 cfg.token_path = path.into();
             }
             Some(Box::new(pai_agent_gateway::openclaw::Session::new(cfg)))

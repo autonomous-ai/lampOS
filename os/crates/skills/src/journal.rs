@@ -43,7 +43,7 @@ pub const READINGS: [&str; 14] = [
 /// Whether [`LABELS`] is on: read once, at the first line.
 pub fn labels() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var(LABELS).is_ok_and(|value| value == "on"))
+    *ON.get_or_init(|| pai_env::var(LABELS).is_ok_and(|value| value == "on"))
 }
 
 fn hidden() -> &'static Mutex<BTreeSet<String>> {

@@ -66,7 +66,7 @@ pub const TAP_ONLY: [&str; 2] = ["codex", "claude"];
 
 /// [`NOW_ENVIRONMENT`] `on` exactly.
 pub fn now_from_environment() -> bool {
-    std::env::var(NOW_ENVIRONMENT).is_ok_and(|value| value == "on")
+    pai_env::var(NOW_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// `update.status`: `{"running": {"sequence", "commit"} | null, "now":

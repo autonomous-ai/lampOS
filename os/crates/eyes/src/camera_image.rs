@@ -92,7 +92,7 @@ impl CameraImage {
     /// The stream, whenever the eyes' bus is on ([`Self::when`]).
     pub fn from_environment() -> Option<Self> {
         Self::when(
-            std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref(),
+            pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref(),
             Bus::from_environment,
             Path::new(PATH),
         )

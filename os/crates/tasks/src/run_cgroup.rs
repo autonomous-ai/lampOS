@@ -141,7 +141,7 @@ static SET_UP: OnceLock<RunCgroups> = OnceLock::new();
 /// Made once at `lamp-tasks serve`'s start (see the module), said in one
 /// journal line either way. Called again, it keeps the first.
 pub fn set_up() {
-    let found = if cgroup_off(std::env::var(OFF_SWITCH).ok().as_deref()) {
+    let found = if cgroup_off(pai_env::var(OFF_SWITCH).ok().as_deref()) {
         RunCgroups::Off
     } else if cfg!(target_os = "linux") {
         match std::fs::read_to_string("/proc/self/cgroup") {

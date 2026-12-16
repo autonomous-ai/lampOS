@@ -339,7 +339,7 @@ fn var_os(name: &str) -> Option<OsString> {
             .find(|(key, _)| *key == name)
             .map(|(_, value)| value);
     }
-    std::env::var_os(name)
+    pai_env::var_os(name)
 }
 
 impl Routes {

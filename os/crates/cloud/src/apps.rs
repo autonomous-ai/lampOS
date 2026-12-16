@@ -255,7 +255,7 @@ impl Apps {
 
     /// The product's, with the switch on.
     pub fn from_environment() -> Option<Self> {
-        (std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on"))
+        (pai_env::var(ENVIRONMENT).is_ok_and(|value| value == "on"))
             .then(|| Self::new(Box::new(Real::product())))
     }
 

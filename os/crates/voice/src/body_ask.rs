@@ -118,7 +118,7 @@ impl BodyAsk {
 
 /// Start the reader when the bus is on. The voice can continue without it.
 pub fn start_from_environment(asks: OwnAsks) {
-    if std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
+    if pai_env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() != Some("on") {
         eprintln!("lamp-voice: the body's ask is not said: the bus is off");
         return;
     }

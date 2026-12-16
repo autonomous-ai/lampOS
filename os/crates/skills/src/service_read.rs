@@ -66,7 +66,7 @@ pub const ENVIRONMENT: &str = "LAMP_SKILL_READS";
 
 /// Whether a skill's reads are on in this process.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// The file in `--state-dir` that keeps the skills told their service

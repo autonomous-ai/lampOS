@@ -679,7 +679,7 @@ pub const PLAY_ANSWER_WAIT: Duration = Duration::from_secs(2);
 impl SayService {
     pub fn product() -> Self {
         Self {
-            socket: std::env::var_os("LAMP_SAY_SOCKET")
+            socket: pai_env::var_os("LAMP_SAY_SOCKET")
                 .map_or_else(|| "/run/lampos-say/say.sock".into(), PathBuf::from),
         }
     }

@@ -90,8 +90,8 @@ pub fn selected_root(switch: Option<&str>, root: Option<&str>) -> io::Result<Opt
 
 pub fn from_environment() -> io::Result<Option<(PathBuf, Route)>> {
     selected(
-        std::env::var(ENVIRONMENT).ok().as_deref(),
-        std::env::var("LAMP_BUS_ROOT").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_BUS_ROOT").ok().as_deref(),
     )
 }
 

@@ -15,7 +15,7 @@ const MAX_GROUP_BYTES: u64 = 1024 * 1024;
 /// Read the explicit setting only in continuous startup, before workers. No
 /// lookup occurs for a finite run or an unset setting. Errors degrade metadata.
 pub(crate) fn startup(continuous: bool, output: &Path) -> Option<io::Result<Reader>> {
-    requested(continuous, output, || std::env::var_os(ENVIRONMENT), group)
+    requested(continuous, output, || pai_env::var_os(ENVIRONMENT), group)
 }
 fn requested(
     continuous: bool,

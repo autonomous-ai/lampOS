@@ -1,6 +1,6 @@
 //! Session duration is independent of turn, provider and hardware authority.
 use std::{
-    env, io,
+    io,
     time::{Duration, Instant},
 };
 
@@ -44,7 +44,7 @@ pub(crate) fn start_offline() -> bool {
     if let Some(on) = START_OFFLINE_FOR_TEST.with(std::cell::Cell::get) {
         return on;
     }
-    env::var(START_OFFLINE_ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(START_OFFLINE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 #[cfg(test)]

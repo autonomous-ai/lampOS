@@ -725,7 +725,7 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     second["llm_credential_file"] = serde_json::json!(credential);
     let second_path = write("second.json", &second.to_string())?;
     let config = crate::second_config::load_from_path(&second_path)?
-        .with_environment(|name| std::env::var_os(name))?;
+        .with_environment(|name| pai_env::var_os(name))?;
     let (base, key) = super::tools::deepseek_route(&config, None)?;
     let model = &config.hosted.deepseek_model;
 
@@ -746,7 +746,7 @@ pub async fn run(provider_config: &Path, second_config: &Path, runs: u32) -> io:
     let (mut settings, _) = crate::tools::take(&flags)?;
     settings.exec = Some(catalogs);
     settings.skills = None;
-    let mut search = match std::env::var(super::super::worker::SEARCH_ENVIRONMENT).as_deref() {
+    let mut search = match pai_env::var(super::super::worker::SEARCH_ENVIRONMENT).as_deref() {
         Ok("deepseek") => super::super::net::search::Search::deepseek("probe")
             .map_err(io::Error::other)?
             .declarations(),

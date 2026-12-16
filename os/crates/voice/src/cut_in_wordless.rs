@@ -34,7 +34,7 @@ pub const LINE: &str = "Um, excuse me, did anyone say something?";
 
 /// Whether the switch is on in this process's environment: `on` only.
 pub fn on() -> bool {
-    on_for(crate::second_provider::unless_simple(std::env::var(ENVIRONMENT).ok()).as_deref())
+    on_for(crate::second_provider::unless_simple(pai_env::var(ENVIRONMENT).ok()).as_deref())
 }
 
 fn on_for(value: Option<&str>) -> bool {

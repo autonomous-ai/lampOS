@@ -60,7 +60,7 @@ pub const NO_ASK: &str = "the lamp can't ask about it aloud now";
 
 /// Whether the switch is on in this process's environment.
 pub fn from_environment() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// A bare `SKILL.md` as a written skill: a trigger-less skill started only

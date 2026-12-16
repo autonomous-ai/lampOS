@@ -106,8 +106,8 @@ pub fn gates(cloud: Option<&str>, services: Option<&str>) -> bool {
 /// [`gates`] as the environment says.
 pub fn on_from_environment() -> bool {
     gates(
-        std::env::var("LAMP_CLOUD").ok().as_deref(),
-        std::env::var(ENVIRONMENT).ok().as_deref(),
+        pai_env::var("LAMP_CLOUD").ok().as_deref(),
+        pai_env::var(ENVIRONMENT).ok().as_deref(),
     )
 }
 

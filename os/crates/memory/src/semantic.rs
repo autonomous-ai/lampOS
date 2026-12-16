@@ -1029,7 +1029,7 @@ mod tests {
     /// `LAMP_MEMORY_SEMANTIC_TEST_TOKENIZER_SHA256`); skipped without one.
     #[test]
     fn the_real_model_finds_by_meaning_when_present() {
-        let get = |key: &str| std::env::var(key).ok();
+        let get = |key: &str| pai_env::var(key).ok();
         let (Some(model), Some(model_sha), Some(tokenizer_sha)) = (
             get("LAMP_MEMORY_SEMANTIC_TEST_MODEL"),
             get("LAMP_MEMORY_SEMANTIC_TEST_MODEL_SHA256"),
@@ -1680,7 +1680,7 @@ mod tests {
     /// journalled. The test runs itself again to read its own journal.
     #[test]
     fn hits_meaning_past_its_bound_tells_the_keywords_and_says_so() {
-        if std::env::var("LAMP_TEST_HITS_MEANING_CHILD").is_err() {
+        if pai_env::var("LAMP_TEST_HITS_MEANING_CHILD").is_err() {
             let ran = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", SLOW_TEST, "--nocapture", "--test-threads=1"])
                 .env("LAMP_TEST_HITS_MEANING_CHILD", "1")

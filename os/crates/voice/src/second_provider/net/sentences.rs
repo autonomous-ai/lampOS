@@ -503,7 +503,7 @@ mod tests {
     #[ignore = "needs LAMP_FIRST_AT_MARK_REPLAY, recorded token timing"]
     fn first_piece_at_mark_replay() {
         let data =
-            std::fs::read_to_string(std::env::var("LAMP_FIRST_AT_MARK_REPLAY").unwrap()).unwrap();
+            std::fs::read_to_string(pai_env::var("LAMP_FIRST_AT_MARK_REPLAY").unwrap()).unwrap();
         for line in data.lines() {
             let row: serde_json::Value = serde_json::from_str(line).unwrap();
             let pieces: Vec<String> = serde_json::from_value(row["pieces"].clone()).unwrap();

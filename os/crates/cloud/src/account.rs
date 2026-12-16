@@ -239,7 +239,7 @@ mod tests {
     #[ignore = "writes a fixture"]
     fn write_a_rotated_fixture() {
         let target =
-            std::env::var_os("LAMP_CLOUD_ROTATED_FIXTURE").expect("LAMP_CLOUD_ROTATED_FIXTURE");
+            pai_env::var_os("LAMP_CLOUD_ROTATED_FIXTURE").expect("LAMP_CLOUD_ROTATED_FIXTURE");
         keep(Path::new(&target), &rotated_sample()).unwrap();
     }
 

@@ -59,7 +59,7 @@ pub const ENVIRONMENT: &str = "LAMP_CONVERSATION_SUMMARY";
 
 /// Whether [`ENVIRONMENT`] is `on`.
 pub fn on() -> bool {
-    std::env::var(ENVIRONMENT).ok().as_deref() == Some("on")
+    pai_env::var(ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
 /// A scope's newest exchanges that stay word for word beside the note.

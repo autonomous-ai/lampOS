@@ -46,7 +46,7 @@ pub const EVENT: &str = "devices.event";
 
 /// Whether the environment turns the devices on.
 pub fn on_from_environment() -> bool {
-    on_from(std::env::var(ENVIRONMENT).ok().as_deref())
+    on_from(pai_env::var(ENVIRONMENT).ok().as_deref())
 }
 
 /// Exactly `on`, nothing else.
