@@ -87,7 +87,7 @@ Names below omit `robot_`. An unsupported call returns an MCP error containing *
 |`express`|Dispatch glad, lively or low using the shipped feelings skill’s moves and relative light. The reply reports dispatch. An off light stays off.|
 |`play`|Play a recorded move from one of the last 16 skill packages with moves pushed in this session. The installed SHA-256 must still match. Specify `skill` when lookup is ambiguous. The bridge cannot fetch files from earlier sessions.|
 |`light`, `ring`|Ask at skill priority for a named colour, pattern or 32 RGB pixels. A null `shown` means display was unconfirmed.|
-|`stop`|Release this session’s light and report an explicit error for the missing caller-scoped speech and motion stop.|
+|`stop`|Release this session’s light and report success. Speech and motion continue.|
 |`say`, `sound`, `volume`|Exact or rephrased speech and the built-in hum use `voice/say`. The bridge waits for a terminal outcome even with `wait=false`. Change volume by level, step or mute.|
 |`camera_snapshot`|One marked JPEG via `camera/jpeg`.|
 |`skills`, `skill_push`, `skill_remove`|Manage kit skills only. Pass a direct child folder of the configured root.|

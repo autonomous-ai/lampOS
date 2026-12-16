@@ -281,8 +281,7 @@ export class Robot {
       throw new RangeError(`seconds is a number above 0, or null until released; not ${String(seconds)}`);
     }
     if (source !== null) checkSource(source);
-    this._lights = (this._lights ?? 0) + 1;
-    const claimed = claimName(source ?? "skill:pai-js", `#${process.pid.toString(16)}-${this._lights}`);
+    const claimed = claimName(source ?? "skill:pai-js", `#${process.pid.toString(16)}-${++lightSequence}`);
     const glow = new Glow(this, { source: claimed, priority: "skill" }, { on: true, colour, level }, seconds);
     await glow._ask();
     return glow;
@@ -540,6 +539,8 @@ export class Robot {
 }
 
 const COLOURS = ["yellow", "red", "green", "blue", "cyan", "purple", "orange", "pink", "white", "warm"];
+// Connections in this process can share the same robot and source prefix.
+let lightSequence = 0;
 const LIGHT_HOLD = 10;
 const LIGHT_RENEW = 4;
 
@@ -570,6 +571,7 @@ export class Glow {
     if (left !== null && left <= 0) return this._over();
     const hold = left === null ? LIGHT_HOLD : Math.min(left, LIGHT_HOLD);
     const stamp = await this._clock();
+    if (this._done) return; // release() may have run while the clock was pending.
     const claim = { ...this._claim, clock_id: stamp.clock_id, until_us: stamp.at_us + Math.round(hold * 1e6) };
     this._robot.publish("light/request", { claim, light: this._light });
     if (this._timer === null && (left === null || left > hold)) {
