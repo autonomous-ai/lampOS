@@ -1524,15 +1524,15 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// the apps' socket folder, whose old socket a reset must not leave) and each
 /// `RuntimeDirectory=` its unit
 /// keeps (`RuntimeDirectoryPreserve=yes`: the voice's, with the thread's
-/// set-aside words and the room, the records', pai-seen's, with the
-/// eyes' visits file, pai-controls', with only the touch strip's device
-/// claim, and the eyes', made at boot by the tmpfiles too and kept across
+/// set-aside words and the room, the records', pai-controls', with only
+/// the touch strip's device claim, and the eyes', made at boot by the
+/// tmpfiles too and kept across
 /// their stop so pai-seen's and pai-npu's hides hold, #10243: its frames,
 /// full look, known name and sockets, which the eyes' unit empties at each
 /// start and stop). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
-pub const VOLATILE: [&str; 11] = [
+pub const VOLATILE: [&str; 10] = [
     // Wipe the real tmpfiles directory. The product name is a symlink.
     pai_update::UPDATE_BUS_ROOT,
     "/run/pai-apps",
@@ -1541,7 +1541,6 @@ pub const VOLATILE: [&str; 11] = [
     "/run/pai-eyes-kept",
     "/run/pai-eyes-image",
     "/run/pai-eyes",
-    "/run/pai-seen",
     "/run/pai-voice",
     "/run/pai-records",
     "/run/pai-controls",

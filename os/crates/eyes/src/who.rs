@@ -536,7 +536,7 @@ pub struct Person {
     pub name: String,
     pub prints: Vec<Vec<f32>>,
     pub added_unix_s: u64,
-    /// How familiar they are (#1670, `--visits`): one number that rises by
+    /// How familiar they are (#1670, while visits are counted): one number that rises by
     /// one each day they are seen and halves every fourteen without them,
     /// as of the file's `scored_at_unix_s`. No dates or days are kept, and
     /// it goes with their prints when they are forgotten. An optional field
@@ -1701,7 +1701,8 @@ impl People {
         Ok(())
     }
 
-    /// A remembered person seen at the lamp now (#1670, `--visits`): once in
+    /// A remembered person seen at the lamp now (#1670, while visits are
+    /// counted, `crate::visits`): once in
     /// [`COUNTED_EVERY_S`] at most, they are counted, in memory only. Nothing
     /// is written: the count reaches the file at the next UTC day boundary
     /// ([`Self::score`]). Whether they were counted. An unknown name is

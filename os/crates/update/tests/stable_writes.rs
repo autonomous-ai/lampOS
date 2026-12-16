@@ -348,6 +348,16 @@ const OLD_NAMES: &str = concat!(
     "if [ -n \"$K\" ]; then mkdir /var/lib/lampOS && ln -s ../pai/skills /var/lib/lampOS/skills || fail \"old name of $K not shown\"; fi\n",
 );
 
+// `text` with each `(old, new)` made, each `old` found exactly once.
+fn once(name: &str, text: &str, edits: &[(&str, &str)]) -> String {
+    let mut text = text.to_owned();
+    for (old, new) in edits {
+        assert_eq!(text.matches(old).count(), 1, "{name}: {old:?}");
+        text = text.replacen(old, new, 1);
+    }
+    text
+}
+
 fn difference(name: &str, actual: &[u8]) -> Option<String> {
     let stripped;
     let actual = match std::str::from_utf8(actual) {
@@ -536,13 +546,65 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
         }
-        "product/pai-eyes.service" => text
-            .replacen(
-                "Environment=PAI_EYES_VISITS=\n",
-                "# Leave both keys unset here. An empty new key would override a legacy file.\n",
-                1,
-            )
-            .replacen("$PAI_EYES_VISITS", "--visits environment", 1),
+        // The eyes' visits follow the owner's opt-in on seen/opt_in, deliberately
+        // (docs/seen.md, "The opt-in on the bus"): pai-eyes no longer loads
+        // pai-seen's visits file or passes `--visits`, and pai-seen no longer
+        // keeps the file, nor the runtime folder that held only it. Each exact
+        // edit is found once.
+        "product/pai-eyes.service" => once(
+            name,
+            text,
+            &[
+                (
+                    "# pai-seen reads the camera from camera/image (#10152). Its unit keeps\n\
+                     # eyes-visits.env (`pai-seen visits`), which sets PAI_EYES_VISITS=--visits on:\n\
+                     # humans/familiar, the level of the one at the lamp with no name, face or picture (PAI_BUS=on above; the first\n\
+                     # builder's yes on #6543). \"-\": no file, no visits.\n\
+                     Environment=PAI_EYES_VISITS=\n\
+                     EnvironmentFile=-/run/pai-seen/eyes-visits.env\n",
+                    "# Visits (humans/familiar, the level of the one at the lamp with no name, face or picture) are counted only while\n\
+                     # pai-seen says on seen/opt_in that the owner's opt-in stands, taken from pai-seen.service alone (#10152; eyes.md).\n",
+                ),
+                (
+                    " --photo-dir /run/pai-photos $PAI_EYES_VISITS\n",
+                    " --photo-dir /run/pai-photos\n",
+                ),
+            ],
+        ),
+        "product/pai-seen.service" => once(
+            name,
+            text,
+            &[
+                (
+                    "# After the voice (its say socket says the opt-in back), and before the eyes, so the visits file\n\
+                     # below is there when the eyes start and read it.\n",
+                    "# After the voice (its say socket says the opt-in back), and before the eyes, so seen/opt_in, whose yes the\n\
+                     # eyes count visits by, is said as they start.\n",
+                ),
+                (
+                    "# The eyes' visits file (eyes-visits.env, read by pai-eyes.service), kept at every start.\n\
+                     ExecStartPre=/opt/pai/seen/current/pai-seen visits --folder /run/pai-seen\n",
+                    "",
+                ),
+                (
+                    "# besides the eyes that does.\n",
+                    "# besides the eyes that does. Whether the opt-in stands is said on seen/opt_in (docs/seen.md), which the eyes\n\
+                     # take from this unit alone; it replaced the eyes' visits file this unit kept, so it has no runtime folder.\n",
+                ),
+                (
+                    "# Its own state, private and writable (the said-back record), and the eyes' visits file, kept\n\
+                     # across its own stop and restart.\n\
+                     StateDirectory=pai-seen\n\
+                     StateDirectoryMode=0700\n\
+                     RuntimeDirectory=pai-seen\n\
+                     RuntimeDirectoryMode=0700\n\
+                     RuntimeDirectoryPreserve=yes\n",
+                    "# Its own state, private and writable (the said-back record).\n\
+                     StateDirectory=pai-seen\n\
+                     StateDirectoryMode=0700\n",
+                ),
+            ],
+        ),
         _ => text.clone(),
     };
     // #10797 deliberately turns the eyes' gaze on in the product: pai-eyes and

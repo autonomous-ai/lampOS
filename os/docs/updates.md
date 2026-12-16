@@ -112,6 +112,14 @@ account, with a comment saying why, and gets an empty `account` credential
 applies just those three edits (`CHANGED`). Returning to 21233 restores its
 unit, which again needs the account.
 
+The product units `pai-eyes.service` and `pai-seen.service` drop the eyes'
+visits file, deliberately: the eyes' visits follow `seen/opt_in` (seen.md,
+"The opt-in on the bus"). pai-eyes loses the file's comment,
+`Environment=PAI_EYES_VISITS=`, the `EnvironmentFile=` line and
+`$PAI_EYES_VISITS`; pai-seen loses its `ExecStartPre=` and its runtime folder,
+with their comments. The test applies just those edits to the historical
+units, each found once.
+
 For a future intentional change, review the exact difference and
 its effect on updates and recovery. Keep the historical fixtures unchanged.
 A passing comparison alone does not prove a downgrade on a lamp.
