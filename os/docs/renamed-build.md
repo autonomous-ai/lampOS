@@ -76,3 +76,11 @@ For settings and launchers the job removes a temporary file only at a
 reserved path with the expected owner, permissions and byte prefix. It
 removes a settings directory only if it was absent before the switch and
 is empty. Unknown entries or replaced program files require inspection.
+
+Before copying or reversing the switch, the job installs the barrier,
+stops activation sources and lists loaded services. It stops running and
+transitioning instances of the reviewed templates under both sets of names,
+including apps and accepted skill requests. It checks each instance's
+identity, state and both process IDs, then lists services again. Unknown
+active product instances, missing evidence or a late writer leave the
+barrier in place. Errors omit instance names.

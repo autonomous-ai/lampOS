@@ -79,3 +79,12 @@ Với cấu hình và trình khởi chạy, tác vụ chỉ xóa tệp tạm ở
 dành sẵn nếu chủ sở hữu, quyền và các byte đầu đều khớp. Thư mục cấu hình
 chỉ bị xóa khi rỗng và chưa tồn tại trước lúc chuyển. Nếu có mục lạ hoặc
 tệp chương trình bị thay thế, cần kiểm tra trước khi tiếp tục.
+
+Trước khi sao chép hoặc chuyển ngược, tác vụ đặt rào chắn, dừng các nguồn
+kích hoạt rồi liệt kê dịch vụ đã nạp. Với cả tên cũ và tên mới, tác vụ
+dừng các phiên bản dịch vụ đang chạy hoặc đang chuyển trạng thái thuộc
+các mẫu đã duyệt, kể cả ứng dụng và yêu cầu quản lý kỹ năng đã tiếp nhận.
+Tác vụ kiểm tra tên, trạng thái và cả hai mã tiến trình của từng phiên bản
+rồi liệt kê lại dịch vụ. Rào chắn vẫn giữ nguyên nếu có dịch vụ theo mẫu
+lạ đang chạy, thiếu bằng chứng hoặc có tiến trình ghi xuất hiện muộn.
+Thông báo lỗi không ghi tên từng phiên bản.
