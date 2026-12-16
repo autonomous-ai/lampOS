@@ -53,7 +53,7 @@
 //!   neither timed nor said until it has begun for the kept yes, and not
 //!   while the opt-in is off ([`SaidBack::said_more`]).
 use crate::opt_in::{Said, Store};
-use lamp_msgs::consent::Kept;
+use pai_msgs::consent::Kept;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -310,7 +310,7 @@ fn default_yes(kept: &Kept) -> bool {
 
 /// A no kept by the voice (a spoken stop), whose answer already said it.
 fn said_by_the_voice(kept: &Kept) -> bool {
-    kept.no && kept.by.as_deref() == Some(lamp_msgs::consent::BY_VOICE)
+    kept.no && kept.by.as_deref() == Some(pai_msgs::consent::BY_VOICE)
 }
 
 /// The voice's say service on its socket (`LAMP_SAY_SOCKET`,
@@ -774,7 +774,7 @@ mod tests {
     fn the_default_says_no_on_line_and_a_spoken_stop_no_second_off() {
         let by_default = Kept {
             yes: true,
-            by: Some(lamp_msgs::consent::BY_DEFAULT.into()),
+            by: Some(pai_msgs::consent::BY_DEFAULT.into()),
             by_default: true,
             ..Kept::default()
         };
@@ -798,7 +798,7 @@ mod tests {
         assert!(!back.said_more(false, &by_default, &store));
         // A spoken stop after it, and after an on line said before the
         // switch: the voice's answer is the one line.
-        let voice_no = no(lamp_msgs::consent::BY_VOICE);
+        let voice_no = no(pai_msgs::consent::BY_VOICE);
         assert_eq!(
             back.step(false, &voice_no, &store, &mut voice, 1),
             Step::Idle
@@ -815,7 +815,7 @@ mod tests {
         say(
             &mut back,
             false,
-            &no(lamp_msgs::consent::BY_APP),
+            &no(pai_msgs::consent::BY_APP),
             &store,
             &mut voice,
             3,

@@ -5,7 +5,7 @@
 //! highest score it reached. A fall or a gap ends the hearing.
 //! Its first sign is said as soon as the score reaches the bar ([`Hearings::rising`],
 //! `name/rising`, #782): a person looks up at their name as it is said.
-use lamp_msgs::{NameHeard, StopHeard};
+use pai_msgs::{NameHeard, StopHeard};
 use std::time::{Duration, Instant};
 
 /// End an open run if scores stop arriving for the source gap interval.

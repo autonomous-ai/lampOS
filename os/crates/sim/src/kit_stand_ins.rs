@@ -349,7 +349,7 @@ mod tests {
         let card = test_card().unwrap();
         assert!(card.starts_with(&[0xff, 0xd8]) && card.ends_with(&[0xff, 0xd9]));
         assert!(card.len() < 64 * 1024);
-        assert_eq!(lamp_eyes::camera_image::jpeg_size(&card), Some((320, 240)));
+        assert_eq!(pai_eyes::camera_image::jpeg_size(&card), Some((320, 240)));
         // The frame header's marker, as lamp-control reads it (`camera_topic::sequential`): SOF0 or SOF1.
         let mut at = 2usize;
         let marker = loop {

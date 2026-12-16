@@ -5,7 +5,7 @@ use crate::{
     protocol::Guard,
     skill_task::{self, SkillJob, SkillPort},
 };
-use lamp_bus::{
+use pai_bus::{
     action::{self, Outcome},
     service::{self, Writer},
 };

@@ -28,7 +28,7 @@ pub const PRODUCT_DEFAULT: bool = true;
 
 /// The mark of Auto update turned off, written by setup's change helper
 /// (root's, 0644). Absent, as on a new lamp and after a reset, it is on.
-pub const OFF: &str = lamp_msgs::AUTO_UPDATE_OFF;
+pub const OFF: &str = pai_msgs::AUTO_UPDATE_OFF;
 
 /// Why a round with Auto update off did not switch.
 pub const OFF_WAITS: &str = "Auto update is off: the new build waits for the owner's Update now";

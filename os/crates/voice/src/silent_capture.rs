@@ -5,7 +5,7 @@
 //! fixture run still has to start its workers and reach `listening_ready`. This device gives
 //! the capture loop zeros at the real-time pace of 16 kHz mono and reads nothing: no card, no
 //! bus, no host microphone, so there is nothing for a person to be heard through.
-use lamp_audio::{
+use pai_audio::{
     capture::{CaptureConfig, CaptureFormat},
     device::{CaptureDevice, CaptureStatus, ConfigureError, DeviceFault, DeviceState, errno},
 };
@@ -43,10 +43,7 @@ impl SilentCapture {
 impl CaptureDevice for SilentCapture {
     fn open(name: &str) -> Result<Self, DeviceFault> {
         if !is_silent_device(name) {
-            return Err(DeviceFault::new(
-                lamp_audio::device::OPEN_CALL,
-                errno::NOENT,
-            ));
+            return Err(DeviceFault::new(pai_audio::device::OPEN_CALL, errno::NOENT));
         }
         Ok(Self {
             began: Instant::now(),

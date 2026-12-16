@@ -1,5 +1,5 @@
 //! The eyes' own speech detector's gate against quieter talk, offline:
-//! `cargo run -q -p lamp-eyes --release --example own_speech_sweep MODEL
+//! `cargo run -q -p pai-eyes --release --example own_speech_sweep MODEL
 //! [--levels 0,10,20,30] [--bars -50,-60] [--show] WAV HELD [WAV HELD ...]`, the
 //! model the pinned Silero VAD (`models/speech/SOURCE.md`), each WAV 16-bit
 //! mono 16 kHz PCM and HELD its held windows (lines `FROM TO`, as
@@ -26,7 +26,7 @@
 //! written.
 use std::{cell::RefCell, path::Path, rc::Rc};
 
-use lamp_eyes::own_speech::{Feed, GATE_DBFS, Spans, Vad, WINDOW, WINDOW_US, window_dbfs};
+use pai_eyes::own_speech::{Feed, GATE_DBFS, Spans, Vad, WINDOW, WINDOW_US, window_dbfs};
 
 #[path = "shared/wav.rs"]
 mod wav;

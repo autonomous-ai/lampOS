@@ -1,6 +1,6 @@
 //! A deterministic, temporary inner state. Time and observations are supplied
 //! by the caller; this module performs no I/O and owns no output permission.
-use lamp_msgs::{
+use pai_msgs::{
     AttentionTarget, ClockStamp, FamiliarLevel, Familiarity, Felt, FeltKind, MOOD_BREATH_US,
     MoodBreath, MoodState, SeemsKind, mood_pace, plain_breath_phase,
 };
@@ -79,7 +79,7 @@ impl FaceTarget {
     fn check(&self) -> Result<(), Reject> {
         // Bound the copy made for the shared output validation before cloning
         // any caller-supplied identity.
-        if self.publisher_boot.len() != 16 || self.id.len() > lamp_msgs::MOOD_MAX_FACE_ID_BYTES {
+        if self.publisher_boot.len() != 16 || self.id.len() > pai_msgs::MOOD_MAX_FACE_ID_BYTES {
             return Err(Reject::InvalidFace);
         }
         self.attention().check().map_err(|_| Reject::InvalidFace)

@@ -1,7 +1,7 @@
 //! Optional receipts for direct calls. Reply paths only try a bounded queue;
 //! discovery, serialization and bus I/O belong to one independent worker.
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{ActionCaller, ActionDone, ActionOutcome, ActionReason, ActionServer};
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{ActionCaller, ActionDone, ActionOutcome, ActionReason, ActionServer};
 use std::{
     io,
     os::unix::net::UnixStream,

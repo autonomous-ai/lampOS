@@ -1,6 +1,6 @@
 //! Voice's short capture lease. Controls observations never grant permission.
 use crate::{ClockStamp, Invalid};
-use lamp_bus::{Declaration, Kind, Message};
+use pai_bus::{Declaration, Kind, Message};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -106,12 +106,12 @@ impl MicrophonePrivacy {
             || header.source != "voice"
             || header.type_name.as_deref() != Some(Self::TYPE)
             || header.kind != Kind::Latest
-            || header.enc != lamp_bus::JSON
+            || header.enc != pai_bus::JSON
             || header.seq == 0
             || header.expires_ms != Some(50)
             || message.expired
             || header.expired_at(now_unix_ms)
-            || header.at_unix_ms > now_unix_ms.saturating_add(lamp_bus::EXPIRY_GRACE_MS)
+            || header.at_unix_ms > now_unix_ms.saturating_add(pai_bus::EXPIRY_GRACE_MS)
         {
             return Err(Invalid("invalid microphone privacy envelope".into()));
         }
@@ -142,7 +142,7 @@ impl MicrophonePrivacy {
 ///
 /// It is the camera's gate, so its writer is checked: the eyes take it only
 /// from [`CameraPermit::WRITERS`], as the kernel names each message's sender
-/// (`lamp_bus::Bus::subscribe_from`), and never from the kept file.
+/// (`pai_bus::Bus::subscribe_from`), and never from the kept file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CameraPermit {
     /// Yes, the camera may be open now; no, it must close now.
@@ -165,8 +165,8 @@ impl CameraPermit {
     /// check had it (#10556). Root in another unit, a part run as `lampos`,
     /// a login shell and the voice's name in a login user's own units are
     /// refused.
-    pub const WRITERS: &'static [lamp_bus::Writer] =
-        &[lamp_bus::Writer::new("lamp-voice.service", "root")];
+    pub const WRITERS: &'static [pai_bus::Writer] =
+        &[pai_bus::Writer::new("lamp-voice.service", "root")];
 
     /// Kept, said twice a second while it holds, and good for 1.5 s: the
     /// eyes read only its datagrams, never the kept file, which any group

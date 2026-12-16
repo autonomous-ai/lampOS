@@ -1,5 +1,5 @@
 use super::*;
-use lamp_msgs::Voice;
+use pai_msgs::Voice;
 
 struct HarnessCgroup<'a> {
     records: &'a Path,

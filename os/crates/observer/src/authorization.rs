@@ -96,7 +96,7 @@ pub fn probe(request: bool, output: Option<&Path>) -> Result<Value> {
     report["schema_version"] = json!(1);
     report["scope"] = json!("microphone_authorization_only_no_audio_captured");
     report["valid"] = json!(false); // Authorization is never a valid acoustic recording.
-    report["completed_host_monotonic_ns"] = json!(lamp_ipc::monotonic_ns());
+    report["completed_host_monotonic_ns"] = json!(pai_ipc::monotonic_ns());
     if let Some(attempt) = attempt {
         report["attempt_id"] = json!(attempt.id);
         attempt.finish(&report)?;
@@ -148,7 +148,7 @@ mod native {
             "bundle_identifier": bundle.bundleIdentifier().map(|id| id.to_string()),
             "bundle_path": bundle.bundlePath().to_string(),
             "executable": std::env::current_exe()?.display().to_string(),
-            "queried_host_monotonic_ns": lamp_ipc::monotonic_ns(),
+            "queried_host_monotonic_ns": pai_ipc::monotonic_ns(),
             "note": "This reports the calling process's AVFoundation audio authorization. It does not prove audibility or identify TCC's responsible parent application."
         }))
     }

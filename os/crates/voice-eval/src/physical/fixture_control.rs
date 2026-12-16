@@ -5,7 +5,7 @@
 //! never advances time. Counters describe completed work, not pipe emptiness or
 //! process exit; even a terminal acknowledgement requires the caller's existing
 //! trace, EOF, `try_wait` and owned-process cleanup paths.
-use lamp_turn_owner::MonoTime;
+use pai_turn_owner::MonoTime;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;

@@ -3,9 +3,9 @@
 //! idle layer) are two processes, held to one breath here, in a crate that
 //! links both. With Mood's breath they take the same phase; without it both
 //! breathe the plain 5.2 s on the boot clock, as they always did.
-use lamp_expression::{Breath, RING_BREATH_US};
-use lamp_msgs::{BodyOffsets, MOOD_BREATH_US};
-use lamp_voice::ring_face::resting_breath;
+use pai_expression::{Breath, RING_BREATH_US};
+use pai_msgs::{BodyOffsets, MOOD_BREATH_US};
+use pai_voice::ring_face::resting_breath;
 
 /// The head's breath at its plain period, the ring's.
 fn head() -> Breath {

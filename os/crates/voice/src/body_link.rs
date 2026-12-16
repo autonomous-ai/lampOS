@@ -411,7 +411,7 @@ pub struct Cue {
     turn: Option<u64>,
     opening: String,
     decided: bool,
-    /// The character's energy level (`lamp_body::energy`), 0 or 1 for
+    /// The character's energy level (`pai_body::energy`), 0 or 1 for
     /// today: no fill is ever drawn.
     pub level: u8,
     /// The fills' draws (splitmix64).
@@ -487,7 +487,7 @@ impl Cue {
 
     /// As [`Cue::heard`], and whether the gesture is a fill: above level 1,
     /// an answer whose opening gives none gets a small one at the level's
-    /// share (`lamp_body::energy::GESTURE`), never sooner than its gap after
+    /// share (`pai_body::energy::GESTURE`), never sooner than its gap after
     /// the last fill and never the last fill again. Level 1 is [`Cue::heard`].
     pub fn heard_lively(
         &mut self,
@@ -503,7 +503,7 @@ impl Cue {
         if !(undecided && self.decided) {
             return None;
         }
-        let rate = lamp_body::energy::gesture(self.level);
+        let rate = pai_body::energy::gesture(self.level);
         if rate.fill <= 0.0 {
             return None;
         }
@@ -534,7 +534,7 @@ impl Cue {
 
 /// Where the eyes hear the camera's grant, when the service is to let a
 /// camera look: the product sets `voice/camera_permit`
-/// ([`lamp_msgs::CameraPermit::TOPIC`]). Unset or empty: nothing is said,
+/// ([`pai_msgs::CameraPermit::TOPIC`]). Unset or empty: nothing is said,
 /// the eyes stay shut and the lamp takes no look ([`eyes_named`]). Until
 /// #10152 it was the eyes' permit socket's path; a unit from before that
 /// still names it, and the grant goes on the topic all the same (said once).
@@ -554,11 +554,11 @@ pub fn eyes_named() -> bool {
 fn say_old_eyes_setting() {
     static SAID: std::sync::Once = std::sync::Once::new();
     let named = std::env::var_os(EYES_ENVIRONMENT).unwrap_or_default();
-    if named != lamp_msgs::CameraPermit::TOPIC {
+    if named != pai_msgs::CameraPermit::TOPIC {
         SAID.call_once(|| {
             eprintln!(
                 "lamp-voice: {EYES_ENVIRONMENT} names {named:?}, which is no longer used: the camera's grant is said on {} (#10152)",
-                lamp_msgs::CameraPermit::TOPIC
+                pai_msgs::CameraPermit::TOPIC
             );
         });
     }
@@ -591,14 +591,14 @@ pub(crate) type AskedLog = std::sync::Arc<std::sync::Mutex<Vec<u64>>>;
 /// eyes' 1.5 s on a privacy close (#1802). A service killed outright says
 /// nothing more, and the eyes close on that 1.5 s.
 ///
-/// It is said on the bus's `voice/camera_permit` (`lamp_msgs::CameraPermit`,
+/// It is said on the bus's `voice/camera_permit` (`pai_msgs::CameraPermit`,
 /// #10152), whose one writer the eyes take is this service run as root, as
 /// the kernel names each message's sender. Each message is one datagram to
 /// the eyes' subscriber, never waited on, as the eyes' permit socket's was.
 /// A no is said again twice, 10 ms apart, from a thread of its own
 /// ([`NO_TIMES`]), so the caller still never waits.
 pub struct EyesLink {
-    bus: lamp_bus::Bus,
+    bus: pai_bus::Bus,
     /// The grant's publisher and what has been said on it, shared with the
     /// thread that says a no again.
     out: std::sync::Arc<std::sync::Mutex<Grants>>,
@@ -620,7 +620,7 @@ pub struct EyesLink {
 struct Grants {
     /// None while the bus's root could not be used, tried again at each yes
     /// or no.
-    publisher: Option<lamp_bus::Publisher>,
+    publisher: Option<pai_bus::Publisher>,
     /// Said once: the publisher could not be made.
     failed: bool,
     /// Grants said so far: a no's repeat goes only while it is still the
@@ -632,9 +632,9 @@ impl Grants {
     /// The publisher, made now if it is not yet: declared, so the eyes hold
     /// it to its type and lifespan, and stamped with this boot's monotonic
     /// clock, which a step of the wall clock does not move.
-    fn publisher(&mut self, bus: &lamp_bus::Bus) -> Option<&mut lamp_bus::Publisher> {
+    fn publisher(&mut self, bus: &pai_bus::Bus) -> Option<&mut pai_bus::Publisher> {
         if self.publisher.is_none() {
-            use lamp_msgs::CameraPermit;
+            use pai_msgs::CameraPermit;
             match bus.publisher_declared(CameraPermit::TOPIC, &CameraPermit::declaration(), "voice")
             {
                 Ok(mut out) => {
@@ -656,10 +656,10 @@ impl Grants {
 
     /// One grant, never waited on: nobody listening, a full queue or a root
     /// that can't be used are all the same here.
-    fn say(&mut self, bus: &lamp_bus::Bus, grant: &lamp_msgs::CameraPermit) {
+    fn say(&mut self, bus: &pai_bus::Bus, grant: &pai_msgs::CameraPermit) {
         self.said += 1;
         if let Some(out) = self.publisher(bus)
-            && let Err(error) = out.publish_json(lamp_bus::monotonic_us(), grant)
+            && let Err(error) = out.publish_json(pai_bus::monotonic_us(), grant)
         {
             // The bus says a trouble once, not with every message: a root it
             // can't use, or more subscribers than it sends to, which can
@@ -677,13 +677,13 @@ impl EyesLink {
             return None;
         }
         say_old_eyes_setting();
-        let mut link = Self::on(lamp_bus::Bus::from_environment().ok()?);
+        let mut link = Self::on(pai_bus::Bus::from_environment().ok()?);
         link.topic = crate::look_topic::TopicLook::from_environment();
         Some(link)
     }
 
     /// The eyes' grant said on `bus`'s `voice/camera_permit`.
-    pub fn on(bus: lamp_bus::Bus) -> Self {
+    pub fn on(bus: pai_bus::Bus) -> Self {
         let link = Self {
             bus,
             out: std::sync::Arc::default(),
@@ -707,7 +707,7 @@ impl EyesLink {
     /// One grant to the eyes, never waited on. A plain no is said again
     /// twice, 10 ms apart, on a thread of its own, while nothing newer has
     /// been said ([`NO_TIMES`]).
-    fn say(&mut self, grant: lamp_msgs::CameraPermit) {
+    fn say(&mut self, grant: pai_msgs::CameraPermit) {
         let said = {
             let mut grants = self.grants();
             grants.say(&self.bus, &grant);
@@ -727,7 +727,7 @@ impl EyesLink {
                         return;
                     }
                     if let Some(publisher) = grants.publisher(&bus) {
-                        let _ = publisher.publish_json(lamp_bus::monotonic_us(), &grant);
+                        let _ = publisher.publish_json(pai_bus::monotonic_us(), &grant);
                     }
                 }
             });
@@ -760,7 +760,7 @@ impl EyesLink {
         if let Some(topic) = self.topic.as_ref() {
             topic.permit(allowed);
         }
-        self.say(lamp_msgs::CameraPermit {
+        self.say(pai_msgs::CameraPermit {
             allowed,
             close_receipt: None,
         });
@@ -788,7 +788,7 @@ impl EyesLink {
     /// that the camera is shut for this close, once it is (#1802): a no
     /// again, with the close's token.
     pub fn ask_close_receipt(&mut self, close: u64) {
-        self.say(lamp_msgs::CameraPermit {
+        self.say(pai_msgs::CameraPermit {
             allowed: false,
             close_receipt: Some(close),
         });
@@ -887,17 +887,17 @@ mod tests {
     /// A bus of a test's own under `/tmp` (a socket's path must be short),
     /// and the eyes' subscriber on it, taking every grant as the eyes take
     /// the voice's.
-    fn eyes_bus(name: &str) -> (PathBuf, lamp_bus::Bus, lamp_bus::Subscriber) {
+    fn eyes_bus(name: &str) -> (PathBuf, pai_bus::Bus, pai_bus::Subscriber) {
         let root = PathBuf::from(format!("/tmp/lvel-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let bus = lamp_bus::Bus::new(&root)
+        let bus = pai_bus::Bus::new(&root)
             .unwrap()
             .rescan_every(std::time::Duration::ZERO);
         let eyes = bus
             .subscribe_typed(
-                lamp_msgs::CameraPermit::TOPIC,
+                pai_msgs::CameraPermit::TOPIC,
                 "eyes",
-                lamp_msgs::CameraPermit::TYPE,
+                pai_msgs::CameraPermit::TYPE,
             )
             .unwrap();
         (root, bus, eyes)
@@ -915,10 +915,10 @@ mod tests {
 
     /// Every grant the eyes have been told so far, as `(allowed,
     /// close_receipt)`.
-    fn granted(eyes: &mut lamp_bus::Subscriber) -> Vec<(bool, Option<u64>)> {
+    fn granted(eyes: &mut pai_bus::Subscriber) -> Vec<(bool, Option<u64>)> {
         let mut told = Vec::new();
         while let Some(message) = eyes.recv(std::time::Duration::ZERO).unwrap() {
-            let grant: lamp_msgs::CameraPermit = message.parse().unwrap();
+            let grant: pai_msgs::CameraPermit = message.parse().unwrap();
             told.push((grant.allowed, grant.close_receipt));
         }
         told
@@ -928,7 +928,7 @@ mod tests {
     const NO: (bool, Option<u64>) = (false, None);
 
     /// Every grant told once a no's repeats have had their time.
-    fn settled(eyes: &mut lamp_bus::Subscriber) -> Vec<(bool, Option<u64>)> {
+    fn settled(eyes: &mut pai_bus::Subscriber) -> Vec<(bool, Option<u64>)> {
         std::thread::sleep(NO_AGAIN_AFTER * (NO_TIMES + 3));
         granted(eyes)
     }
@@ -970,7 +970,7 @@ mod tests {
     fn a_close_with_no_eyes_listening_neither_waits_nor_fails() {
         let root = PathBuf::from(format!("/tmp/lvel-absent-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let mut link = EyesLink::on(lamp_bus::Bus::new(&root).unwrap());
+        let mut link = EyesLink::on(pai_bus::Bus::new(&root).unwrap());
         link.permit(true, 0);
         let started = std::time::Instant::now();
         assert!(link.close());
@@ -979,7 +979,7 @@ mod tests {
         // waited for a repeat (PERMIT_REPEAT_US), not a loaded runner.
         assert!(started.elapsed() < std::time::Duration::from_micros(PERMIT_REPEAT_US));
         // Nor does a root that can't be used: nothing is said, nothing fails.
-        let mut link = EyesLink::on(lamp_bus::Bus::new("/dev/null/lvel").unwrap());
+        let mut link = EyesLink::on(pai_bus::Bus::new("/dev/null/lvel").unwrap());
         link.permit(true, 0);
         assert!(link.close());
         link.ask_close_receipt(1);
@@ -1020,7 +1020,7 @@ mod tests {
         let waited = std::time::Instant::now();
         while stamps.len() < 4 && waited.elapsed() < std::time::Duration::from_secs(2) {
             if let Some(message) = eyes.recv(std::time::Duration::from_millis(100)).unwrap() {
-                let grant: lamp_msgs::CameraPermit = message.parse().unwrap();
+                let grant: pai_msgs::CameraPermit = message.parse().unwrap();
                 stamps.push((grant.allowed, message.header.at_us));
             }
         }
@@ -1049,7 +1049,7 @@ mod tests {
     /// clock neither ages nor freshens it.
     #[test]
     fn the_grant_is_declared_and_said_as_the_voices() {
-        use lamp_msgs::CameraPermit;
+        use pai_msgs::CameraPermit;
         let (root, bus, mut eyes) = eyes_bus("declared");
         let mut link = EyesLink::on(bus.clone());
         assert_eq!(
@@ -1077,19 +1077,19 @@ mod tests {
     /// without, a side asked or not; the keeper takes the ask and every yes
     /// or no, and the eyes still hear the yes and no.
     fn a_look_from_the_topic_never_asks_the_eyes_and_the_keeper_hears_the_camera() {
-        use lamp_msgs::ImageRef;
+        use pai_msgs::ImageRef;
         let root = std::path::PathBuf::from(format!("/tmp/lt-link-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let (still, image) = (root.join("look.jpg"), root.join("camera.jpg"));
-        let bus = lamp_bus::Bus::new(root.join("bus"))
+        let bus = pai_bus::Bus::new(root.join("bus"))
             .unwrap()
             .rescan_every(std::time::Duration::ZERO);
         let mut eyes = bus
             .subscribe_typed(
-                lamp_msgs::CameraPermit::TOPIC,
+                pai_msgs::CameraPermit::TOPIC,
                 "eyes",
-                lamp_msgs::CameraPermit::TYPE,
+                pai_msgs::CameraPermit::TYPE,
             )
             .unwrap();
         let mut out = bus
@@ -1098,7 +1098,7 @@ mod tests {
         let mut link = EyesLink::on(bus.clone());
         link.topic = Some(
             crate::look_topic::TopicLook::start(
-                lamp_bus::Bus::new(root.join("bus")).unwrap(),
+                pai_bus::Bus::new(root.join("bus")).unwrap(),
                 still.clone(),
                 image.clone(),
             )
@@ -1129,7 +1129,7 @@ mod tests {
                 encoding: "jpeg".into(),
                 stamp,
             };
-            out.publish_json(lamp_ipc::monotonic_us(), &said).unwrap();
+            out.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert_eq!(id(), Some(21));

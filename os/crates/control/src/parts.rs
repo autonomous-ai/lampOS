@@ -2,7 +2,7 @@
 //! (docs/control.md, "Routing"), held to that part's own limits:
 //!
 //! - `gesture` and `move` → the body's mood socket, as lamp-skills sends
-//!   them (`lamp_skills::body_ask`), at `skill` priority with the source
+//!   them (`pai_skills::body_ask`), at `skill` priority with the source
 //!   `control:<client>`. The body plays them with its own move check, reach,
 //!   speed and anti-tip limits, or drops them with why in its journal.
 //!   Each carries `"replace": true`: a computer's new motion interrupts the
@@ -76,7 +76,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use lamp_msgs::{Claim, Light, LightPattern, LightRequest, PatternKind, Priority};
+use pai_msgs::{Claim, Light, LightPattern, LightRequest, PatternKind, Priority};
 use serde_json::{Value, json};
 
 use crate::feelings;
@@ -90,7 +90,7 @@ pub const SAY_EXPIRES_MS: u64 = 30_000;
 /// How long the say socket's answer may take, its turn included.
 pub const SAY_ANSWER_WITHIN: Duration = Duration::from_secs(90);
 /// The line that cancels a say on the connection that asked it: the
-/// voice's `lamp_voice::say::CANCEL_LINE`.
+/// voice's `pai_voice::say::CANCEL_LINE`.
 pub const SAY_CANCEL: &str = r#"{"cancel":true}"#;
 /// Why a say its client stopped is dropped: the voice's own words for it.
 pub const STOPPED_BY_ASKER: &str = "stopped by its asker";
@@ -160,10 +160,10 @@ pub trait LightOut: Send {
     fn publish(&mut self, request: &LightRequest) -> std::io::Result<usize>;
 }
 
-impl LightOut for lamp_bus::Publisher {
+impl LightOut for pai_bus::Publisher {
     fn publish(&mut self, request: &LightRequest) -> std::io::Result<usize> {
         Ok(self
-            .publish_json(lamp_ipc::monotonic_us(), request)?
+            .publish_json(pai_ipc::monotonic_us(), request)?
             .delivered)
     }
 }
@@ -356,7 +356,7 @@ impl Lamp {
             datagram: UnixDatagram::unbound()
                 .and_then(|socket| socket.set_nonblocking(true).map(|()| socket))
                 .ok(),
-            clock: lamp_ipc::monotonic_us,
+            clock: pai_ipc::monotonic_us,
             follow: None,
             camera: None,
             npu: None,
@@ -382,7 +382,7 @@ impl Lamp {
     pub fn telling_tasks(
         mut self,
         dir: PathBuf,
-        subscribers: Vec<(&'static str, lamp_bus::Subscriber)>,
+        subscribers: Vec<(&'static str, pai_bus::Subscriber)>,
     ) -> Self {
         let tasks = crate::agent_tasks::AgentTasks::new(dir);
         let events = self.events.clone();
@@ -415,7 +415,7 @@ impl Lamp {
     /// became of it: `finished`, `cut_short` or `dropped` with the body's
     /// why (#4209). A thread of its own reads it and checks every second
     /// for a motion the body never began or never said the end of.
-    pub fn telling_motions(mut self, mut gestures: lamp_bus::Subscriber) -> Self {
+    pub fn telling_motions(mut self, mut gestures: pai_bus::Subscriber) -> Self {
         let motions: Arc<Mutex<crate::motion_done::Motions>> = Arc::default();
         let kept = motions.clone();
         let events = self.events.clone();
@@ -462,7 +462,7 @@ impl Lamp {
             let told = {
                 let mut motions = motions.lock().expect("motions");
                 let told = motions.sent(client, self.asking, re, name, (self.clock)());
-                motions.marked(client, re, lamp_body::moves::mark(datagram.as_bytes()));
+                motions.marked(client, re, pai_body::moves::mark(datagram.as_bytes()));
                 told
             };
             for (client, done) in told {
@@ -1316,11 +1316,11 @@ impl Lamp {
 }
 
 /// The voice's why for a computer's turn ended by the person beginning to
-/// talk with the lamp in its window (`lamp_voice::control_turn::PERSON_TALKING`).
+/// talk with the lamp in its window (`pai_voice::control_turn::PERSON_TALKING`).
 const PERSON_TALKING: &str = "the person is talking";
 /// The voice's whys a turn's `done` gives as `cut_short`, not `dropped`:
 /// the person began talking in its window, or its own computer's
-/// `turn.end` cut its answer (`lamp_voice::control_turn::CUT_BY_ITS_COMPUTER`).
+/// `turn.end` cut its answer (`pai_voice::control_turn::CUT_BY_ITS_COMPUTER`).
 const CUT_SHORT_WHYS: [&str; 2] = [PERSON_TALKING, "ended by this computer"];
 
 /// Asks the voice for say `number` of `client`, unless its `stop` came
@@ -1641,7 +1641,7 @@ impl Parts for Lamp {
                 let given: Vec<[u8; 3]> = match (rgb, pixels) {
                     (Some(rgb), _) => vec![
                         crate::protocol::hex_rgb(rgb).unwrap_or_default();
-                        lamp_msgs::LightRequest::PIXELS
+                        pai_msgs::LightRequest::PIXELS
                     ],
                     (_, Some(pixels)) => pixels
                         .iter()

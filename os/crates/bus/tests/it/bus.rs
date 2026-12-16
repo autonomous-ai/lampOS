@@ -4,7 +4,7 @@
 //! How much a queue holds is the operating system's business and differs
 //! between the lamp and the machine these run on, so nothing here assumes a
 //! number: a test that needs a full queue fills one until a send is dropped.
-use lamp_bus::{Bus, Declaration, Kind, MOST_BYTES, Notice, Published, Statistics, Topic, Totals};
+use pai_bus::{Bus, Declaration, Kind, MOST_BYTES, Notice, Published, Statistics, Topic, Totals};
 use serde_json::json;
 use std::{
     fs, io,
@@ -101,7 +101,7 @@ fn sockets(subs: &Path) -> Vec<PathBuf> {
 
 /// The first message waiting, which has to be the publisher's first, and
 /// how many bytes it was on the wire.
-fn subscriber_bytes(subscriber: &mut lamp_bus::Subscriber) -> usize {
+fn subscriber_bytes(subscriber: &mut pai_bus::Subscriber) -> usize {
     let message = subscriber.recv(WAIT).unwrap().expect("a held message");
     assert_eq!((message.header.seq, message.gap), (1, 0));
     serde_json::to_vec(&message.header).unwrap().len() + 1 + message.payload.len()
@@ -544,7 +544,7 @@ fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_nex
 fn publishing_to_nobody_succeeds_and_leaves_only_the_latest_value_and_the_publishers_entry() {
     let root = Root::new();
     let bus = root.bus().rescan_every(Duration::ZERO);
-    let entry = |topic: &str, source: &str, publisher: &lamp_bus::Publisher| {
+    let entry = |topic: &str, source: &str, publisher: &pai_bus::Publisher| {
         format!(
             "{topic}/pubs/{source}.{}.{}",
             std::process::id(),
@@ -777,14 +777,14 @@ fn two_publishers_on_one_topic_keep_their_own_count_and_their_own_gaps() {
     // What was published, in order: by whom, with what count, and whether
     // the subscriber's queue took it.
     let mut log: Vec<(&str, u64, bool)> = Vec::new();
-    let mut publish = |publisher: &mut lamp_bus::Publisher, source: &'static str| {
+    let mut publish = |publisher: &mut pai_bus::Publisher, source: &'static str| {
         let outcome = publisher.publish_json(1, &json!({"by": source})).unwrap();
         assert_eq!(outcome.delivered + outcome.dropped, 1);
         log.push((source, publisher.totals().published, outcome.delivered == 1));
         outcome.delivered == 1
     };
     let mut got: Vec<(String, u64, u64)> = Vec::new();
-    let mut read = |subscriber: &mut lamp_bus::Subscriber, wait: Duration| {
+    let mut read = |subscriber: &mut pai_bus::Subscriber, wait: Duration| {
         let Some(message) = subscriber.recv(wait).unwrap() else {
             return false;
         };
@@ -898,7 +898,7 @@ fn a_socket_path_too_long_for_the_system_is_refused_in_plain_words_and_nothing_i
     let root = Root::new();
     let bus = root.bus();
     let topic = ["a".repeat(32), "b".repeat(32), "c".repeat(30)].join("/");
-    assert_eq!(topic.len(), lamp_bus::MOST_TOPIC_BYTES);
+    assert_eq!(topic.len(), pai_bus::MOST_TOPIC_BYTES);
     let error = bus.subscribe(&topic, "follow").err().expect("refused");
     assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
     let text = error.to_string();
@@ -913,7 +913,7 @@ fn a_socket_path_too_long_for_the_system_is_refused_in_plain_words_and_nothing_i
     assert_eq!(publisher.publish_json(1, &1).unwrap(), Published::default());
     assert_eq!(bus.latest(&topic).unwrap().unwrap().header.seq, 1);
     // A topic as long as leaves room for the socket's name is taken.
-    let room = lamp_bus::MOST_SOCKET_PATH_BYTES
+    let room = pai_bus::MOST_SOCKET_PATH_BYTES
         - root.0.as_os_str().len()
         - "/".len()
         - "/subs/".len()
@@ -922,7 +922,7 @@ fn a_socket_path_too_long_for_the_system_is_refused_in_plain_words_and_nothing_i
     let subscriber = bus.subscribe(&fits, "f");
     assert!(subscriber.is_ok(), "{room} bytes of topic");
     let bound = sockets(&root.0.join(&fits).join("subs")).remove(0);
-    assert!(bound.as_os_str().len() <= lamp_bus::MOST_SOCKET_PATH_BYTES);
+    assert!(bound.as_os_str().len() <= pai_bus::MOST_SOCKET_PATH_BYTES);
 }
 
 #[test]
@@ -1162,7 +1162,7 @@ fn a_subscriber_that_is_being_bound_is_not_taken_for_a_dead_one() {
 fn a_publisher_serves_sixty_four_subscribers_and_says_once_that_there_are_more() {
     let root = Root::new();
     let bus = root.bus().rescan_every(Duration::ZERO);
-    let mut subscribers: Vec<_> = (0..=lamp_bus::MOST_SUBSCRIBERS)
+    let mut subscribers: Vec<_> = (0..=pai_bus::MOST_SUBSCRIBERS)
         .map(|_| bus.subscribe("room/state", "s").unwrap())
         .collect();
     let mut publisher = bus.publisher("room/state", Kind::Event, "eyes").unwrap();
@@ -1586,7 +1586,7 @@ fn a_publisher_is_listed_while_it_shows_itself_alive_and_not_after() {
     let mut quiet = bus.publisher("servos", Kind::Event, "voice").unwrap();
     quiet.alive().unwrap();
     let follow = bus.subscribe("servos", "f").unwrap();
-    let names = |sources: Vec<lamp_bus::Source>| {
+    let names = |sources: Vec<pai_bus::Source>| {
         sources
             .into_iter()
             .map(|source| source.name)
@@ -1882,7 +1882,7 @@ fn a_subscriber_that_has_not_read_is_not_told_that_its_topic_went_quiet() {
         let widest = sent.windows(2).map(|pair| pair[1] - pair[0]).max().unwrap();
         (sent[9], widest > 2 * period.as_millis() as u64)
     };
-    let read = |busy: &mut lamp_bus::Subscriber, from: u64| {
+    let read = |busy: &mut pai_bus::Subscriber, from: u64| {
         for seq in from..from + 9 {
             let message = busy.recv(WAIT).unwrap().expect("a waiting message");
             assert_eq!((message.header.seq, message.gap), (seq, 0));
@@ -2143,7 +2143,7 @@ fn a_publisher_whose_sixty_four_died_takes_the_live_newcomer() {
     let bus = root.bus().rescan_every(Duration::ZERO);
     let subs = root.0.join("apps/took/subs");
     fs::create_dir_all(&subs).unwrap();
-    let bound: Vec<_> = (0..lamp_bus::MOST_SUBSCRIBERS)
+    let bound: Vec<_> = (0..pai_bus::MOST_SUBSCRIBERS)
         .map(|pid| UnixDatagram::bind(subs.join(format!("a.{pid}.0.sock"))).unwrap())
         .collect();
     let mut publisher = bus.publisher("apps/took", Kind::Event, "control").unwrap();

@@ -36,7 +36,7 @@ pub const MOST_WORDS: usize = 120;
 pub const FRESH_FOR_MS: u64 = 3_000;
 
 /// The fields of `world/state` this line reads, each optional: counts,
-/// times and states, as `lamp_msgs::WorldState` (#9154) names them.
+/// times and states, as `pai_msgs::WorldState` (#9154) names them.
 /// Anything else in the snapshot is passed over.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WorldView {
@@ -202,7 +202,7 @@ pub fn line(view: &WorldView) -> Option<String> {
 /// when there is none, the bus calls it expired (whether or not it was
 /// kept with a lifetime), or it was kept with none and said more than
 /// [`FRESH_FOR_MS`] ago by the wall clock.
-pub fn now(bus: &lamp_bus::Bus) -> Option<String> {
+pub fn now(bus: &pai_bus::Bus) -> Option<String> {
     let message = bus.latest(TOPIC).ok().flatten()?;
     if message.expired {
         return None;
@@ -232,7 +232,7 @@ fn unix_ms_now() -> u64 {
 /// [`now`] as the second route's system message carries it, after the
 /// other facts: empty with the switch off (no bus given) or nothing to
 /// tell, so the message is byte for byte as before.
-pub fn fact(bus: Option<&lamp_bus::Bus>) -> String {
+pub fn fact(bus: Option<&pai_bus::Bus>) -> String {
     bus.and_then(now)
         .map_or(String::new(), |line| format!("\n\n{line}"))
 }
@@ -375,7 +375,7 @@ mod tests {
         }
     }
 
-    /// `lamp-world`'s own snapshot, every field as `lamp_msgs::WorldState`
+    /// `lamp-world`'s own snapshot, every field as `pai_msgs::WorldState`
     /// (#9154) sends it: told as the one person at the desk.
     #[test]
     fn lamp_worlds_snapshot_is_read_as_it_sends_it() {
@@ -416,14 +416,14 @@ mod tests {
     #[test]
     fn an_expired_snapshot_is_never_told() {
         let root = Root::new("expired");
-        let boot_a = lamp_bus::Bus::new(&root.0).unwrap().boot_id(Some("boot-a"));
+        let boot_a = pai_bus::Bus::new(&root.0).unwrap().boot_id(Some("boot-a"));
         let mut world = boot_a
-            .publisher(TOPIC, lamp_bus::Kind::Latest, "world")
+            .publisher(TOPIC, pai_bus::Kind::Latest, "world")
             .unwrap();
         assert!(world.stamp_monotonic_clock());
         world
             .publish_json(
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
                 &serde_json::json!({"people_in_view": 1}),
             )
             .unwrap();
@@ -431,7 +431,7 @@ mod tests {
             now(&boot_a).as_deref(),
             Some("What you know of the room now: 1 person is in view.")
         );
-        let boot_b = lamp_bus::Bus::new(&root.0).unwrap().boot_id(Some("boot-b"));
+        let boot_b = pai_bus::Bus::new(&root.0).unwrap().boot_id(Some("boot-b"));
         let kept = boot_b.latest(TOPIC).unwrap().unwrap();
         assert!(kept.expired && kept.header.expires_ms.is_none());
         assert!(fresh_at(kept.header.at_unix_ms, unix_ms_now()));
@@ -443,15 +443,15 @@ mod tests {
     #[test]
     fn read_from_the_bus_while_it_lasts() {
         let root = Root::new("bus");
-        let bus = lamp_bus::Bus::new(&root.0).unwrap();
+        let bus = pai_bus::Bus::new(&root.0).unwrap();
         assert_eq!(now(&bus), None);
         let mut world = bus
-            .publisher(TOPIC, lamp_bus::Kind::Latest, "world")
+            .publisher(TOPIC, pai_bus::Kind::Latest, "world")
             .unwrap();
         world.expires_after(Some(Duration::from_secs(3)));
         world
             .publish_json(
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
                 &serde_json::json!({
                     "people_in_view": 1, "known_in_view": 0, "tasks_running": 0,
                 }),
@@ -462,11 +462,11 @@ mod tests {
             "\n\nWhat you know of the room now: 1 person is in view, not known to you."
         );
         let mut forever = bus
-            .publisher(TOPIC, lamp_bus::Kind::Latest, "world")
+            .publisher(TOPIC, pai_bus::Kind::Latest, "world")
             .unwrap();
         forever
             .publish_json(
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
                 &serde_json::json!({"people_in_view": 2}),
             )
             .unwrap();

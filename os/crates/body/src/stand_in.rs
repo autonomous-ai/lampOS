@@ -5,8 +5,8 @@
 //! rising. Read from the topic's kept value at most once a second: a person
 //! asked it, and a second is soon enough.
 
-use lamp_bus::Bus;
-use lamp_msgs::StandAsked;
+use pai_bus::Bus;
+use pai_msgs::StandAsked;
 use std::time::{Duration, Instant};
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);

@@ -1,6 +1,6 @@
 //! Hermes' own settings on the lamp (#5978, part 2): its `config.yaml` and
 //! `.env` under `HERMES_HOME`, merged so Hermes asks the lamp's DeepSeek
-//! through lamp-cloud's loopback forwarder (`lamp_cloud::hermes_llm`), never
+//! through lamp-cloud's loopback forwarder (`pai_cloud::hermes_llm`), never
 //! the relay with the lamp's key.
 //!
 //! What is set, and nothing else:
@@ -73,13 +73,13 @@ pub const MODEL: &str = "deepseek-flash";
 /// Where Hermes' key for `lamp` is read: `.env`'s line, the local token.
 pub const TOKEN_ENV: &str = "LAMP_HERMES_TOKEN";
 /// lamp-cloud's local token for its forwarder
-/// (`lamp_cloud::hermes_llm::TOKEN_FILE` in its state folder), read by
+/// (`pai_cloud::hermes_llm::TOKEN_FILE` in its state folder), read by
 /// lamp-tasks and handed to [`write`].
 pub const TOKEN_PATH: &str = "/var/lib/lampos-cloud/hermes-token";
 /// lamp-cloud's search-only token for its search route, beside
 /// [`TOKEN_PATH`]; read by lamp-tasks and handed to [`write`], and by
 /// OpenClaw's wrapper, which lamp-update writes.
-pub const SEARCH_TOKEN_PATH: &str = lamp_update::openclaw_install::SEARCH_TOKEN;
+pub const SEARCH_TOKEN_PATH: &str = pai_update::openclaw_install::SEARCH_TOKEN;
 /// Where Hermes's bundled SearXNG provider reads its instance URL.
 pub const SEARCH_ENV: &str = "SEARXNG_URL";
 /// Hermes's page reader with a search URL set: Exa, keyless with no key,
@@ -100,7 +100,7 @@ pub const APPROVALS: &str = "manual";
 /// --dir`), given to Hermes in place through `skills.external_dirs`.
 pub const SKILLS_DIR: &str = "/var/lib/lampOS/skills";
 
-/// lamp-update's root-owned file (`lamp_update::hermes_install::RUN_ENV`)
+/// lamp-update's root-owned file (`pai_update::hermes_install::RUN_ENV`)
 /// that puts the lamp's SDK on a skill run's `PYTHONPATH`, given to Hermes
 /// in `terminal.shell_init_files` (#6684).
 pub const RUN_ENV: &str = "/usr/local/lib/lampos/hermes-run-env.sh";
@@ -111,11 +111,11 @@ pub const RUN_ENV: &str = "/usr/local/lib/lampos/hermes-run-env.sh";
 pub const SHELL_DEFAULTS: [&str; 3] = ["~/.profile", "~/.bash_profile", "~/.bashrc"];
 
 /// The lamp's agent's connectors' switch, `on` exactly; off unless set
-/// (`lamp_services::AGENT_SERVICES_ENVIRONMENT`), in lamp-tasks' own unit.
+/// (`pai_services::AGENT_SERVICES_ENVIRONMENT`), in lamp-tasks' own unit.
 pub const AGENT_SERVICES_SWITCH: &str = "LAMP_AGENT_SERVICES";
 /// The lamp's own entry in `mcp_servers`.
 pub const MCP_NAME: &str = "lamp-services";
-/// What it runs (`lamp_services::mcp_server::COMMAND`), with `mcp`.
+/// What it runs (`pai_services::mcp_server::COMMAND`), with `mcp`.
 pub const MCP_COMMAND: &str = "/opt/lampOS/services/current/lamp-services";
 
 /// Whether [`AGENT_SERVICES_SWITCH`] is on in this process.
@@ -898,7 +898,7 @@ pub(crate) fn replace_checked(
     text: &str,
     check: &mut dyn FnMut(&Path) -> Result<(), String>,
 ) -> io::Result<()> {
-    lamp_checked_replace::replace_checked(
+    pai_checked_replace::replace_checked(
         path,
         text.as_bytes(),
         rustix::fs::Mode::from_raw_mode(0o600),
@@ -1046,21 +1046,21 @@ pub fn write_guidance(folder: &Path) -> io::Result<bool> {
 /// `text` in `folder`'s [`GUIDANCE_FILE`], as [`write_guidance`] writes
 /// Hermes' guidance: only when it differs, never through a link.
 pub(crate) fn write_guidance_text(folder: &Path, text: &str) -> io::Result<bool> {
-    let robot = lamp_robot_file::RobotFile::installed()?;
+    let robot = pai_robot_file::RobotFile::installed()?;
     write_project_guidance(folder, text, robot.as_ref())
 }
 
 fn write_project_guidance(
     folder: &Path,
     base: &str,
-    robot: Option<&lamp_robot_file::RobotFile>,
+    robot: Option<&pai_robot_file::RobotFile>,
 ) -> io::Result<bool> {
     let mut text = base.to_owned();
     if let Some(robot) = robot {
         text.push('\n');
         text.push_str(&robot.words);
         text.push('\n');
-        text.push_str(lamp_update::tap_install::ROBOT_POINTER);
+        text.push_str(pai_update::tap_install::ROBOT_POINTER);
         text.push('\n');
     }
     if !fs::symlink_metadata(folder)?.is_dir() {
@@ -1598,7 +1598,7 @@ skills:
         let words = "I am 小灯. See robot.toml for my parts.\n";
         fs::write(&facts, "id='mini'\nname='Mini'\n[voice]\n[limits]\nspeed=2").unwrap();
         fs::write(dir.path().join("ROBOT.md"), words).unwrap();
-        let robot = lamp_robot_file::RobotFile::read(&facts).unwrap();
+        let robot = pai_robot_file::RobotFile::read(&facts).unwrap();
         let path = dir.path().join(GUIDANCE_FILE);
         for base in [
             guidance(),

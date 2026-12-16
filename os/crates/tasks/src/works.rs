@@ -26,7 +26,7 @@
 //! [`MOST_WORKS`] records; one not changed for [`KEPT_MS`] goes. The lock
 //! is held only to read or change the records, never across I/O.
 use crate::{harness::EngineKind, progress::Tracker};
-use lamp_msgs::AgentState;
+use pai_msgs::AgentState;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::VecDeque;

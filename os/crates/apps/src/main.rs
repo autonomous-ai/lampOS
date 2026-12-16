@@ -2,7 +2,7 @@
 //! systemd hands over), one answer line on standard output.
 //! `lamp-apps-manage start-all`: the boot start. Both run only with `LAMP_STORE_APPS=on`
 //! in their own environment (a list excepted).
-use lamp_apps::{
+use pai_apps::{
     ask::{MOST_LINE, Parts, answer, answer_door, build_sequence},
     client::AdminYes,
     effects::RealEffects,
@@ -59,7 +59,7 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
             let Ok(_alive) = Running::shared(&layout.state, Duration::from_secs(4)) else {
-                println!("{}", json!({"refused": lamp_apps::lock::BUSY}));
+                println!("{}", json!({"refused": pai_apps::lock::BUSY}));
                 return ExitCode::FAILURE;
             };
             let mut line = String::new();
@@ -77,9 +77,9 @@ fn main() -> ExitCode {
                 .and_then(|t| build_sequence(&t));
             // The Store's keys as the product has them: the build's, else the factory's.
             let reader = SkillsReader {
-                keys: lamp_skills::package::store_keys(
+                keys: pai_skills::package::store_keys(
                     std::path::Path::new(SKILLS),
-                    std::path::Path::new(lamp_skills::package::STORE_KEY),
+                    std::path::Path::new(pai_skills::package::STORE_KEY),
                 )
                 .unwrap_or_default(),
             };
@@ -116,7 +116,7 @@ fn main() -> ExitCode {
                 eprintln!("lamp-apps-manage: folders takes no argument");
                 return ExitCode::from(2);
             }
-            match lamp_apps::folders::make(&layout, lamp_apps::folders::give_to_lampos) {
+            match pai_apps::folders::make(&layout, pai_apps::folders::give_to_lampos) {
                 Ok(said) => {
                     for line in said {
                         eprintln!("lamp-apps-manage: folders: {line}");
@@ -136,7 +136,7 @@ fn main() -> ExitCode {
                 eprintln!("lamp-apps-manage: run takes exactly an app's name");
                 return ExitCode::from(78);
             };
-            let argv = match lamp_apps::run::argv(&layout, name) {
+            let argv = match pai_apps::run::argv(&layout, name) {
                 Ok(argv) => argv,
                 Err(why) => {
                     eprintln!("lamp-apps-manage: run: {why}");
@@ -159,11 +159,11 @@ fn main() -> ExitCode {
             let mut fx = RealEffects;
             // A cut remove ends with a word to lamp-control, which `Type=simple` may not have
             // bound yet at boot: wait for its socket (30 s at most) only when one is waiting.
-            if lamp_apps::state::marked(&layout.state)
+            if pai_apps::state::marked(&layout.state)
                 .iter()
-                .any(|(_, marks)| marks.contains(&lamp_apps::state::Mark::Removing))
-                && !lamp_apps::client::wait_for_path(
-                    std::path::Path::new(lamp_apps::client::ADMIN),
+                .any(|(_, marks)| marks.contains(&pai_apps::state::Mark::Removing))
+                && !pai_apps::client::wait_for_path(
+                    std::path::Path::new(pai_apps::client::ADMIN),
                     30,
                     || std::thread::sleep(std::time::Duration::from_secs(1)),
                 )

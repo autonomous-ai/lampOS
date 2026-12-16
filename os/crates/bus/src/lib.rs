@@ -12,7 +12,7 @@
 //! and a subscriber is told with each one how many it missed before it.
 //!
 //! ```no_run
-//! use lamp_bus::{Bus, Kind};
+//! use pai_bus::{Bus, Kind};
 //! use std::time::Duration;
 //!
 //! let bus = Bus::from_environment()?;
@@ -32,7 +32,7 @@
 //! outlived its time is not handed over.
 //!
 //! ```no_run
-//! use lamp_bus::{Bus, Declaration, Kind, Notice};
+//! use pai_bus::{Bus, Declaration, Kind, Notice};
 //! use std::time::Duration;
 //!
 //! let bus = Bus::from_environment()?;
@@ -63,7 +63,7 @@
 //! anyone else's message is refused, counted and said once (Linux only):
 //!
 //! ```no_run
-//! use lamp_bus::{Bus, Writer};
+//! use pai_bus::{Bus, Writer};
 //! use std::time::Duration;
 //!
 //! const VOICE: &[Writer] = &[Writer::new("lamp-voice.service", "root")];

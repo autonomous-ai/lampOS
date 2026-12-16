@@ -1,14 +1,14 @@
 //! `lamp-keeper`: watches the lamp's health and, with `--act`, restarts a
 //! part that stays unwell; and one place to ask what runs and to start,
 //! stop or restart a part or the lamp.
-use lamp_bus::{Bus, Publisher};
-use lamp_keeper::{
+use pai_bus::{Bus, Publisher};
+use pai_keeper::{
     Keeper, NAME, Notify, PartState, Rules, STATE,
     package::{self, Answer, Release},
     profile,
     units::{self, Systemctl, Systemd},
 };
-use lamp_msgs::{Diagnostic, Health, Level, Pause, Voice, VoiceState};
+use pai_msgs::{Diagnostic, Health, Level, Pause, Voice, VoiceState};
 use std::{
     path::{Path, PathBuf},
     process::ExitCode,
@@ -112,7 +112,7 @@ fn main() -> ExitCode {
 /// where missing (#2163). Last, the voice's recorded failure lines, where
 /// missing, by install's own fetch and check (#2943). Nothing it prints carries the key: the paths only.
 fn prepare() -> ExitCode {
-    use lamp_update::install;
+    use pai_update::install;
     let mut say = |line: &str| eprintln!("lamp-keeper: prepare: {line}");
     let mut wrote: Vec<String> =
         match install::provision_device_key(Path::new("/"), install::RECORDS, &mut say) {
@@ -151,7 +151,7 @@ fn prepare() -> ExitCode {
     // The voice's recorded failure lines, which the package does not carry,
     // from the product's pins (#2943). Never a refusal: a line missing is a
     // sigh until the next prepare places it.
-    match lamp_update::fetch::Web::new() {
+    match pai_update::fetch::Web::new() {
         Ok(mut channel) => wrote.extend(install::place_moved_notices(
             Path::new("/"),
             &mut channel,
@@ -203,9 +203,9 @@ fn restart_asked() -> ExitCode {
     use std::io::{BufRead, Read, Write};
     let mut line = String::new();
     let _ = std::io::BufReader::new(std::io::stdin().take(4_096)).read_line(&mut line);
-    let records = lamp_update::records::Records::new(PathBuf::from(lamp_update::install::RECORDS));
+    let records = pai_update::records::Records::new(PathBuf::from(pai_update::install::RECORDS));
     // The lock is held to the end, so no update starts under the restart.
-    let (reply, lock) = lamp_keeper::restart::asked(&line, &records);
+    let (reply, lock) = pai_keeper::restart::asked(&line, &records);
     let mut out = std::io::stdout();
     let _ = writeln!(out, "{reply}").and_then(|()| out.flush());
     eprintln!("lamp-keeper: restart asked: {reply}");

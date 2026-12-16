@@ -220,11 +220,11 @@ fn is_test(relative: &Path) -> bool {
     })
 }
 
-/// The module path of a file: `crate::…` in the voice, `lamp_msgs::…`.
+/// The module path of a file: `crate::…` in the voice, `pai_msgs::…`.
 fn module_of(file: &Path, voice: &Path, msgs: &Path) -> String {
     let (root, relative) = match file.strip_prefix(voice) {
         Ok(relative) => ("crate", relative),
-        Err(_) => ("lamp_msgs", file.strip_prefix(msgs).unwrap()),
+        Err(_) => ("pai_msgs", file.strip_prefix(msgs).unwrap()),
     };
     let mut parts = vec![root.to_owned()];
     parts.extend(
@@ -258,7 +258,7 @@ fn paths(code: &str, module: &str) -> Vec<String> {
     code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
         .map(|run| run.trim_matches(':'))
         .filter(|run| {
-            ["crate::", "super::", "lamp_msgs::"]
+            ["crate::", "super::", "pai_msgs::"]
                 .iter()
                 .any(|root| run.starts_with(root))
                 && run
@@ -448,10 +448,10 @@ fn named_functions(
                     name(module, rest[rest.len() - 2], last);
                 }
             }
-            ["lamp_msgs", rest @ ..] if !rest.is_empty() => {
+            ["pai_msgs", rest @ ..] if !rest.is_empty() => {
                 let last = rest[rest.len() - 1];
                 let module = |parts: &[&str]| {
-                    std::iter::once("lamp_msgs")
+                    std::iter::once("pai_msgs")
                         .chain(parts.iter().copied())
                         .collect::<Vec<_>>()
                         .join("::")
@@ -534,8 +534,8 @@ fn census_leaving_out(left_out: &[&str]) -> Census {
         .collect();
     let mut bodies: BTreeMap<Function, Vec<Body>> = BTreeMap::new();
     for (file, module, code) in &sources {
-        // A `lamp_msgs` function is followed too, by its module's path
-        // (`lamp_msgs::consent::noticing_by_default`, #7767: the second
+        // A `pai_msgs` function is followed too, by its module's path
+        // (`pai_msgs::consent::noticing_by_default`, #7767: the second
         // worker read `LAMP_NOTICING_BY_DEFAULT` through it, never passed).
         let (top, relative, brought) = match file.strip_prefix(&voice) {
             Ok(relative) => {
@@ -675,10 +675,10 @@ const THROUGH_HELPERS: &[(&str, &str)] = &[
         "speaking_faces::eyes_from_environment",
     ),
     // Another crate's helper (#7767): `seen_yes::tools` and `run_at`, in
-    // the worker, read it through `lamp_msgs::consent`.
+    // the worker, read it through `pai_msgs::consent`.
     (
         "LAMP_NOTICING_BY_DEFAULT",
-        "lamp_msgs::consent::noticing_by_default",
+        "pai_msgs::consent::noticing_by_default",
     ),
 ];
 
@@ -808,7 +808,7 @@ fn the_census_follows_the_helpers_a_worker_calls_and_sees_their_switches() {
 fn a_helper_left_out_loses_its_switches() {
     // The omission control: not following one helper loses exactly the
     // switches only it reads, so the assertion above would fail.
-    for left_out in ["memory_scope", "speaking_faces", "lamp_msgs::consent"] {
+    for left_out in ["memory_scope", "speaking_faces", "pai_msgs::consent"] {
         let Census { read, helpers } = census_leaving_out(&[left_out]);
         assert!(!helpers.keys().any(|helper| helper.starts_with(left_out)));
         for (switch, helper) in THROUGH_HELPERS {

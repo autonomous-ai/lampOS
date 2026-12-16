@@ -1,12 +1,12 @@
-use lamp_apps::install::{ALREADY, install, installed_record};
-use lamp_apps::layout::Layout;
-use lamp_apps::lock::{AppsLock, BUSY};
-use lamp_apps::package::{AppPackage, AppSpec, SkillFolder, sha256_hex};
-use lamp_apps::remove::{Removed, remove};
-use lamp_apps::state::{Mark, has, set};
-use lamp_apps::sweep::sweep;
-use lamp_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
-use lamp_apps::yes::{Op, YesKey};
+use pai_apps::install::{ALREADY, install, installed_record};
+use pai_apps::layout::Layout;
+use pai_apps::lock::{AppsLock, BUSY};
+use pai_apps::package::{AppPackage, AppSpec, SkillFolder, sha256_hex};
+use pai_apps::remove::{Removed, remove};
+use pai_apps::state::{Mark, has, set};
+use pai_apps::sweep::sweep;
+use pai_apps::testing::{FakeCompanions, FakeEffects, FakeYes, StubReader};
+use pai_apps::yes::{Op, YesKey};
 use std::collections::BTreeMap;
 use std::fs;
 use std::time::Duration;
@@ -15,7 +15,7 @@ use std::time::Duration;
 fn cap() -> String {
     format!(
         "systemctl {}",
-        lamp_apps::effects::APPS_SLICE_LIMIT.join(" ")
+        pai_apps::effects::APPS_SLICE_LIMIT.join(" ")
     )
 }
 
@@ -89,7 +89,7 @@ fn put(
     tag: &str,
     op: Op,
     new_grants: &[&str],
-) -> Result<lamp_apps::install::Installed, String> {
+) -> Result<pai_apps::install::Installed, String> {
     let bytes = bytes_of(tag);
     let mut yes = FakeYes::granting(vec![key(op, package, &bytes, new_grants)]);
     install(

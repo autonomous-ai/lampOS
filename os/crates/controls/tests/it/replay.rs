@@ -1,8 +1,8 @@
-use lamp_controls::{
+use pai_controls::{
     engine::Config,
     replay::{self, Frame, Record},
 };
-use lamp_msgs::{ControlFault, ControlIntent, Gesture};
+use pai_msgs::{ControlFault, ControlIntent, Gesture};
 use std::io::{self, Write};
 
 fn fixture() -> (Config, Vec<Record>) {

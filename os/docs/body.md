@@ -229,7 +229,7 @@ since the head test of 2026-10-12. A change of that byte is.
 It also ends on SIGINT or SIGTERM, after easing back to its home (three
 seconds at most), and prints one JSON report either way. Every thread it
 makes before `main` blocks the two for its signalfd is made with every
-signal blocked (`lamp_ipc::spawn_without_signals`: the log relay, and the
+signal blocked (`pai_ipc::spawn_without_signals`: the log relay, and the
 unplug worker with `LAMP_UNPLUG=on`), or the kernel hands it the stop and
 its default ends the process at once, with no easing back and no report
 (#6834: a customer lamp restarted by systemd printed none;
@@ -1331,7 +1331,7 @@ Always on in the product's body (#4899, after lamp-52e6's runs on #4501;
   one fixed line, said in the owner's language (`language::FIXED_LINES`):
   "I'm a bit warm, so I'll rest a little while." only when it will stand by
   itself, and "I need a rest. Hold my head a second when you'd like me
-  up." otherwise. Never in the quiet hours (`lamp_local_time::quiet_hours`),
+  up." otherwise. Never in the quiet hours (`pai_local_time::quiet_hours`),
   where the seated pose says it; the say service refuses it while muted or
   paused. Asked on a thread of its own, so the body's step never waits;
   the outcome goes to the journal. Nothing more is said until it stands.
@@ -1767,7 +1767,7 @@ A mood datagram with `quiet` in it is refused whole, as any unknown field is.
 
 A person can ask the lamp lower ("get lower",
 "sit down") and back ("back to normal") (#4135). The ask arrives as a share of
-the lamp's own stand on `body/stand_asked` (`lamp_msgs::StandAsked`, kept
+the lamp's own stand on `body/stand_asked` (`pai_msgs::StandAsked`, kept
 like `lamp/pause` until the next ask or until the bus is made again at power-up).
 lamp-body reads it at most once a second (`stand_in.rs`) and takes it in place
 of `--stand-share` for as long as it is kept, never above it: a lamp brought up with `--stand-share 30` stands at most at 30 % whatever is asked (the Reviewer-lead's P2 on #4278), and a bus read that fails keeps the last share read. Anyone the lamp hears may ask, a TV included; an ask only ever lowers the lamp within its own stand, and stays until the next one or power-up. The core skill Pose
@@ -1803,8 +1803,8 @@ lifetime inclusive. With 250 ms declared, 250 ms passes and 251 ms fails.
 There is no 50 ms bus grace here. A same-boot stamp uses monotonic time,
 another boot is refused, and a header without a shared clock uses wall time.
 The declarations are
-`lamp_body::gaze::Seen::declaration()` and
-`lamp_body::targets::MoodCommand::declaration()`.
+`pai_body::gaze::Seen::declaration()` and
+`pai_body::targets::MoodCommand::declaration()`.
 
 | Topic and type | Example | Effect |
 |---|---|---|
@@ -2264,7 +2264,7 @@ stand and listen through its mood socket (a socket of its own for the
 trial, so that the voice's own word of its mood did not mix with it), and
 its head was asked for five dips the way Expression asks: requests on
 `expression/body` every 20 ms, each lasting a fifth of a second, easing
-out to an offset and back (`cargo run -p lamp-body --example
+out to an offset and back (`cargo run -p pai-body --example
 expression_ask`). The joints were recorded from `body/joint_states`, one
 reading every 80 ms.
 
@@ -2763,7 +2763,7 @@ A refused move that names itself (any of the refusals below) is also told on
 `--arbitration on`), so lamp-control answers its asker `done dropped` with
 that why at once, not after its 10 s lapse (#8999). It also carries `mark`,
 the refused datagram's FNV-1a hash as 16 hex digits
-(`lamp_body::moves::mark`), and lamp-control keeps the same mark of each move
+(`pai_body::moves::mark`), and lamp-control keeps the same mark of each move
 it sends, so of two of that name sent the refused one is told, whichever was
 sent first. A datagram of 16 KiB or more,
 or one that is not a move with a name, still has no name to tell, and
@@ -2791,7 +2791,7 @@ A gesture or a move on the mood socket may say who asks: `{"gesture":"nod","sour
 or `"source"` and `"priority"` beside `"move"`. `source` is free text for
 the journal (`skill:<name>`, `voice`); `priority` is one of `person`,
 `safety`, `conversation`, `skill` and `idle`, in that order
-([skills.md](skills.md), `lamp_msgs::Priority`, the same order as the
+([skills.md](skills.md), `pai_msgs::Priority`, the same order as the
 ring's). With neither, it is `conversation`, as every caller was before.
 Any other priority, or any other field, is not read and is dropped as `not
 a mood or a gesture this body has`. Callers may stamp always; each body
@@ -2884,7 +2884,7 @@ The lamp programming protocol's server, `lamp-control`, keeps its own
 leases, clients and the 10-minute cap. The body knows one holder only.
 With `--lease-socket PATH` the body listens there for one stream at a time,
 and lets one in only if the kernel names it `lamp-control.service` run as
-`lampos`, or root (`lamp_ipc::caller`); with `--lease-holder-uid N` (the
+`lampos`, or root (`pai_ipc::caller`); with `--lease-holder-uid N` (the
 virtual lamp's, where nothing runs under systemd; no product unit passes it),
 also any caller running as uid N, whatever its unit. The flag depends on the
 kernel naming the peer (Linux peer credentials): it cannot make an unidentified
@@ -2892,7 +2892,7 @@ caller one, and it does not bypass the socket's filesystem permissions. "For
 the virtual lamp only" is a deployment rule (no product unit passes it), not
 something the body checks. A second, or anyone else, is answered `refused`
 with why and closed. Lines of JSON each way
-(`lamp_body::lease`):
+(`pai_body::lease`):
 
 | Asked | Answered |
 |-------|----------|
@@ -3201,7 +3201,7 @@ It takes the same exclusive ownership of the servo port as
 other owner of the port first.
 
 **`lamp-body-measure`** (#1682) is the factory's per-lamp step: the same
-read-only rest read, made into this lamp's `lamp.env` (`lamp_body::poses`):
+read-only rest read, made into this lamp's `lamp.env` (`pai_body::poses`):
 `--home` and `--folded-arm` as found, `--stand` as lamp-4ace's with this
 lamp's roll and yaw, the default `--pitch-window` checked against the pitch
 servo's limits, `--torque on`, and `--gaze` left for its own measurement.
@@ -4285,7 +4285,7 @@ nods. The raw readings are in
 
 ## Verification without a lamp
 
-Host tests, `cargo test -p lamp-body` (266 passed, 0 failed, on macOS):
+Host tests, `cargo test -p pai-body` (266 passed, 0 failed, on macOS):
 `body::tests` runs the engine against five simulated servos on a simulated
 clock. They show that it writes only the three packets above, byte for byte;
 that over a scripted exchange every goal names servos 5, 4 and 1, stays within
@@ -4372,7 +4372,7 @@ the microphones.
 
 ## A hand on the bus
 
-With `LAMP_BUS=on`, lamp-body says on `body/hand` (`lamp_msgs::Hand`,
+With `LAMP_BUS=on`, lamp-body says on `body/hand` (`pai_msgs::Hand`,
 latest, kept 1 s) whether a hand is pushing it now, with every step it
 passes on (every 80 ms): `pushed` is true while a head or base joint met
 resistance and is held where it gave way, and a hand is on it. A push

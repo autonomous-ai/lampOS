@@ -10,15 +10,15 @@
 //! Local Bus filesystem calls, like Worker kill/reap, have no kernel deadline.
 #![cfg(target_os = "linux")]
 
-use lamp_bus::{Bus, Subscriber};
-use lamp_controls::privacy::selected_bus;
-use lamp_ipc::monotonic_us;
-use lamp_msgs::{
+use pai_bus::{Bus, Subscriber};
+use pai_controls::privacy::selected_bus;
+use pai_ipc::monotonic_us;
+use pai_msgs::{
     ClockStamp, ControlFault, ControlsState, HoldTier, MICROPHONE_PRIVACY_FRESH_US,
     MicrophonePrivacy, PrivacySwitch,
 };
-use lamp_turn_owner::{BootId, Controller, MonoTime, Permission};
-use lamp_voice::{
+use pai_turn_owner::{BootId, Controller, MonoTime, Permission};
+use pai_voice::{
     privacy::REOPEN_STABLE_US,
     privacy_bus::{GAP_RIDE_FLAG, NO_SLIDE_FLAG, ROOT_FLAG, wall_ms},
     privacy_gap::{RIDE_US, STALL_SWITCH},
@@ -162,7 +162,7 @@ const WORKER_HELD_UP: [&str; 3] = [
 /// lease expires. A lapsed granting lease now produces a clean exit with
 /// a privacy_late fault, checked separately below.
 const FAIL_CLOSED: [&str; 5] = [
-    lamp_voice::privacy_bus::UNREADABLE,
+    pai_voice::privacy_bus::UNREADABLE,
     "privacy lease stream lost continuity",
     "privacy worker exited: exit status: 0",
     "privacy worker exited: exit status: 1",
@@ -290,7 +290,7 @@ fn a_worker_held_up_past_its_queue_is_begun_again_and_another_clean_end_fails() 
         format!(
             "Custom {{ kind: Other, error: EndedCleanly(\"privacy worker exited: exit status: 0\") }}; \
              the worker's last word: Fault {{ code: \"{}{word}\" }}",
-            lamp_voice::privacy_bus::UNREADABLE
+            pai_voice::privacy_bus::UNREADABLE
         )
     };
     let attempts = AtomicU64::new(0);
@@ -591,7 +591,7 @@ impl Rig {
     ) -> Self {
         let root = Root::new();
         let bus = selected_bus(Bus::new(root.0.join("bus")).unwrap());
-        let clock = lamp_controls::runtime::clock_id(None).unwrap();
+        let clock = pai_controls::runtime::clock_id(None).unwrap();
         let subscriber = Self::subscribe(&bus);
         let producer = match controls {
             Controls::Steady => Producer::start(&bus, clock.clone(), no_slide),
@@ -913,7 +913,7 @@ impl Rig {
                 Err(error)
                     if error
                         .to_string()
-                        .contains(lamp_voice::privacy_bus::UNREADABLE) =>
+                        .contains(pai_voice::privacy_bus::UNREADABLE) =>
                 {
                     faults.push(error.to_string());
                 }
@@ -967,7 +967,7 @@ impl Rig {
         assert!(
             faults
                 .iter()
-                .all(|fault| fault.contains(lamp_voice::privacy_bus::UNREADABLE)),
+                .all(|fault| fault.contains(pai_voice::privacy_bus::UNREADABLE)),
             "{faults:?}"
         );
         worker
@@ -1109,10 +1109,10 @@ fn before_any_datagram_the_worker_reads_the_kept_value_past_gaps_until_controls_
                 let text = error.to_string();
                 assert!(!text.contains("discontinuous"), "{text}");
                 assert!(
-                    !text.contains("Fault") || text.contains(lamp_voice::privacy_bus::UNREADABLE),
+                    !text.contains("Fault") || text.contains(pai_voice::privacy_bus::UNREADABLE),
                     "a fault other than the switch's: {text}"
                 );
-                if !text.contains(lamp_voice::privacy_bus::UNREADABLE) {
+                if !text.contains(pai_voice::privacy_bus::UNREADABLE) {
                     break;
                 }
             }
@@ -1208,7 +1208,7 @@ fn losing_controls_ends_the_real_worker_cleanly_and_expires_its_lease() {
     let deadline = Instant::now() + WAIT;
     let unreadable_only = |text: &str| {
         assert!(
-            !text.contains("Fault") || text.contains(lamp_voice::privacy_bus::UNREADABLE),
+            !text.contains("Fault") || text.contains(pai_voice::privacy_bus::UNREADABLE),
             "a fault other than the switch's: {text}"
         );
     };
@@ -1220,7 +1220,7 @@ fn losing_controls_ends_the_real_worker_cleanly_and_expires_its_lease() {
             unreadable_only(&error.to_string());
             if error
                 .to_string()
-                .contains(lamp_voice::privacy_bus::UNREADABLE)
+                .contains(pai_voice::privacy_bus::UNREADABLE)
             {
                 continue;
             }
@@ -1567,7 +1567,7 @@ fn allowed_authority_without_a_first_observation_cannot_start_a_gap_ride() {
             .unwrap();
         let check_feedback = |event| match event {
             WorkerEvent::Fault { code } => assert!(
-                code.starts_with(lamp_voice::privacy_bus::UNREADABLE),
+                code.starts_with(pai_voice::privacy_bus::UNREADABLE),
                 "{code}"
             ),
             other => panic!("worker without source evidence sent {other:?}"),

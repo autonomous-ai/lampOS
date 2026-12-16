@@ -9,7 +9,7 @@ const MUSIC: &str = "play_relaxing_music";
 const CALL_ID: &str = "music-policy-original";
 const WORDS: &str = "Please play a quiet recording.";
 
-type AudioCalls = Arc<Mutex<Vec<(lamp_msgs::RequestedAudioContext, lamp_gemini::ToolCall)>>>;
+type AudioCalls = Arc<Mutex<Vec<(pai_msgs::RequestedAudioContext, pai_gemini::ToolCall)>>>;
 
 struct Dispatches {
     ordinary: Calls,
@@ -44,7 +44,7 @@ fn recording_engine(script: Arc<Script>) -> (Engine, Dispatches) {
             }
         })
     });
-    let boot = lamp_turn_owner::BootId::new([77; 16]).unwrap();
+    let boot = pai_turn_owner::BootId::new([77; 16]).unwrap();
     let engine = engine
         .with_memory_scope(
             boot,
@@ -233,7 +233,7 @@ async fn policy_music(verdict: Verdict, delayed: bool, wrapped: bool) {
         );
         assert_eq!(
             context.worker_boot,
-            crate::process::boot_text(lamp_turn_owner::BootId::new([77; 16]).unwrap())
+            crate::process::boot_text(pai_turn_owner::BootId::new([77; 16]).unwrap())
         );
         let offers: Vec<_> = outputs
             .iter()

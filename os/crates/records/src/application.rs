@@ -1,4 +1,4 @@
-use lamp_records::{
+use pai_records::{
     REPORT_SCHEMA_VERSION, RunReport,
     config::{Config, Read as ConfigRead, SCHEMA, absolute_path, invalid},
     json_file::{self, ReportRead},
@@ -282,7 +282,7 @@ fn status_diagnostic(
     cached: &mut Option<RunReport>,
     refusals: &mut RefusedInARow,
     at: u64,
-) -> lamp_msgs::Diagnostic {
+) -> pai_msgs::Diagnostic {
     let fallback;
     // Cleanups in a row refused for an unknown voice worker, counted
     // from the results themselves; a made-up status counts none (#1071).

@@ -3,7 +3,7 @@
 //! (#836) waits on before its still is taken. The voice takes it for the
 //! first `camera/image` frame it keeps for a look (`look_topic`, #10152).
 //! First written for the still the eyes made when asked, which is gone
-//! (#10152); its tests stay with the eyes (`lamp_eyes::full_look`, which
+//! (#10152); its tests stay with the eyes (`pai_eyes::full_look`, which
 //! re-exports it), and the eyes' speaking read takes its speeds.
 //!
 //! The still waits only while the body says the head moves: a head joint

@@ -1,5 +1,5 @@
 [package]
-name = "lamp-gemini"
+name = "pai-gemini"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,7 +1,7 @@
 //! The agents (engines) the lamp's Harness has, for the phone app (#6240;
 //! docs/cloud.md, "The lamp's agents"): said in `update/status`'s
 //! `engines`, and the app's tap to install a missing one, heard on
-//! `update/engine_install` (`lamp_msgs::EngineInstallAsk`).
+//! `update/engine_install` (`pai_msgs::EngineInstallAsk`).
 //!
 //! Hermes ([`HERMES`]) is read from its install's
 //! record ([`crate::hermes_install::record`]) as [`hermes`] maps it. A tap
@@ -54,8 +54,8 @@ use crate::{
     hermes_install::{self, HermesInstall},
     tap_install::{self, TapInstall},
 };
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::{EngineInstall, EngineInstallAsk};
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{EngineInstall, EngineInstallAsk};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -916,7 +916,7 @@ impl Asks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::Publisher;
+    use pai_bus::Publisher;
 
     fn record(install: &str, error: Option<&str>) -> HermesInstall {
         HermesInstall {

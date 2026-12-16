@@ -10,7 +10,7 @@
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use std::sync::Arc;
 
-pub use lamp_turn_end_wire::{SAMPLE_RATE, WINDOW_SAMPLES};
+pub use pai_turn_end_wire::{SAMPLE_RATE, WINDOW_SAMPLES};
 pub const MELS: usize = 80;
 pub const FRAMES: usize = 800;
 const N_FFT: usize = 400;

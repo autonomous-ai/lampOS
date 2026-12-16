@@ -3,7 +3,7 @@
 //! `LAMP_OWNER_PLACE=on`.
 //!
 //! The app sets it through `lamp-cloud` and root's helper, rounded to about
-//! a kilometre, beside the person's name ([`lamp_msgs::owner_place::FILE`]).
+//! a kilometre, beside the person's name ([`pai_msgs::owner_place::FILE`]).
 //! A spoken line whose words need a place ("near me", the weather, opening
 //! hours: [`asks_for_a_place`]) is told it beside its words, as a staff
 //! name's note is told ([`note_for`]); every other line, and every text from
@@ -40,9 +40,9 @@ pub fn on_from_environment() -> bool {
 
 /// The owner's place kept now, with the switch on: read from the file each
 /// time, so a clear holds at once. `None` without the switch.
-pub fn kept_now() -> Option<lamp_msgs::owner_place::Place> {
+pub fn kept_now() -> Option<pai_msgs::owner_place::Place> {
     on_from_environment()
-        .then(|| lamp_msgs::owner_place::read(Path::new(lamp_msgs::owner_place::FILE)))
+        .then(|| pai_msgs::owner_place::read(Path::new(pai_msgs::owner_place::FILE)))
         .flatten()
 }
 
@@ -55,7 +55,7 @@ static TERMS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 /// What speech to text listens for of `place`: each part of its name
 /// between commas ("Thao Dien", "Thu Duc"), or the whole name when it has
 /// none.
-pub fn terms_of(place: &lamp_msgs::owner_place::Place) -> Vec<String> {
+pub fn terms_of(place: &pai_msgs::owner_place::Place) -> Vec<String> {
     place
         .name
         .split(',')
@@ -198,7 +198,7 @@ pub fn asks_for_a_place(heard: &str) -> bool {
 
 /// What the model is told beside a line that needs a place: the area's name
 /// and its rounded position, for this answer only.
-pub fn note(place: &lamp_msgs::owner_place::Place) -> String {
+pub fn note(place: &pai_msgs::owner_place::Place) -> String {
     format!(
         "(For you to know, not to answer: this may need where they are. The owner set the lamp's place in the app: around {}, at about {:.2}, {:.2}, to within a kilometre or so. If they named no place, answer for there: put the area in a search, call the weather with no place, and name the area, never the numbers. If they named a place, answer for theirs.)",
         place.name, place.lat, place.lon
@@ -212,7 +212,7 @@ pub fn note_for(file: &Path, heard: &str) -> Option<String> {
     if !asks_for_a_place(heard) {
         return None;
     }
-    lamp_msgs::owner_place::read(file).map(|place| note(&place))
+    pai_msgs::owner_place::read(file).map(|place| note(&place))
 }
 
 /// What the model is told when the owner's place could not be removed
@@ -236,7 +236,7 @@ pub fn forget_with_everything(
     // The owner by either name they go by, the typed one and the one their
     // face was kept as (`person::owner_ids`, Friday's P2 on #4476).
     forget_if(
-        Path::new(lamp_msgs::owner_place::FILE),
+        Path::new(pai_msgs::owner_place::FILE),
         told,
         lease.admitted_person(),
         &crate::person::owner_ids(),
@@ -280,7 +280,7 @@ pub(crate) fn forget_if(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::owner_place::Place;
+    use pai_msgs::owner_place::Place;
 
     fn hanoi() -> Place {
         Place {
@@ -372,7 +372,7 @@ mod tests {
         let question = "What's a good coffee place near me?";
         // None kept: nothing told, so the model asks where, as before.
         assert_eq!(note_for(&file, question), None);
-        std::fs::write(&file, lamp_msgs::owner_place::text(&hanoi())).unwrap();
+        std::fs::write(&file, pai_msgs::owner_place::text(&hanoi())).unwrap();
         let told = note_for(&file, question).unwrap();
         assert!(told.contains("around Ba Dinh, Hanoi"), "{told}");
         assert!(told.contains("21.04, 105.83"), "{told}");
@@ -404,7 +404,7 @@ mod tests {
         let dir = folder("forget");
         let file = dir.join("place");
         let emptied = || (json!({"forgotten": true, "everything": true}), true);
-        let keep = || std::fs::write(&file, lamp_msgs::owner_place::text(&hanoi())).unwrap();
+        let keep = || std::fs::write(&file, pai_msgs::owner_place::text(&hanoi())).unwrap();
         keep();
         for (admitted, owner) in [
             (Some("p-guest"), Some("p-owner")),
@@ -468,7 +468,7 @@ mod tests {
     fn the_owner_forgets_the_place_by_either_name_they_go_by() {
         let dir = folder("forget-split");
         let file = dir.join("place");
-        std::fs::write(&file, lamp_msgs::owner_place::text(&hanoi())).unwrap();
+        std::fs::write(&file, pai_msgs::owner_place::text(&hanoi())).unwrap();
         let emptied = || (json!({"forgotten": true, "everything": true}), true);
         let owners = ["p-robin-example".to_owned(), "p-robin".to_owned()];
         assert_eq!(
@@ -488,7 +488,7 @@ mod tests {
     fn the_switch_off_the_owners_forget_still_clears_a_kept_place() {
         let dir = folder("forget-off");
         let file = dir.join("place");
-        std::fs::write(&file, lamp_msgs::owner_place::text(&hanoi())).unwrap();
+        std::fs::write(&file, pai_msgs::owner_place::text(&hanoi())).unwrap();
         assert!(!on_from_environment());
         // Off, nothing is told of it.
         assert!(kept_now().is_none());

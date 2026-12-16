@@ -6,7 +6,7 @@
 //! itself after minutes (#763), so the camera keeps being tried, but after
 //! half a minute of tries every 15 s instead of every 5, said once, to keep
 //! its USB and the journal quieter. A stuck camera's USB device is reset, as
-//! an unplug would (`lamp_camera::linux::reset_usb`): at the sixth failure,
+//! an unplug would (`pai_camera::linux::reset_usb`): at the sixth failure,
 //! then at most once in ten minutes while it stays stuck. Never a reboot.
 
 use std::time::Duration;

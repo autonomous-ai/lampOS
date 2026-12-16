@@ -1,6 +1,6 @@
 //! `skills/events`: what a physical skill did and why.
-use lamp_bus::Kind;
-use lamp_msgs::{
+use pai_bus::Kind;
+use pai_msgs::{
     SkillEvent, SkillHolds, SkillStage, SkillTask, SkillTaskStage, SkillTools, declaration_of,
     skills_topics,
 };

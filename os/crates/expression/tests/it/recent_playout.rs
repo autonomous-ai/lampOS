@@ -1,5 +1,5 @@
-use lamp_expression::{Catalogue, Engine, Error, Input, MAX_PLAYOUT_FRAMES, Output, Trigger};
-use lamp_msgs::{
+use pai_expression::{Catalogue, Engine, Error, Input, MAX_PLAYOUT_FRAMES, Output, Trigger};
+use pai_msgs::{
     BodyOffsets, ClockStamp, ExpressionFace, JointState, Light, Room, RoomState, Voice, VoiceEvent,
     VoicePlayout, VoiceProgress, VoiceSound, VoiceTiming,
 };

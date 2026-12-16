@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     hash,
     protocol::*,
     speech::{self, Audio, Transcript},

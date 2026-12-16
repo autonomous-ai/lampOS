@@ -1,5 +1,5 @@
-use lamp_audio::ownership::{MAX_CANCELLED_TAIL_US, PlaybackOwnership, QueueError};
-use lamp_turn_owner::{
+use pai_audio::ownership::{MAX_CANCELLED_TAIL_US, PlaybackOwnership, QueueError};
+use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, BoundaryGuard, CameraGrant, CaptureState, Controller,
     Error, MonoTime, OutputKind, OutputPermit, Permission, TurnOwner, ZeroAuthority,
 };

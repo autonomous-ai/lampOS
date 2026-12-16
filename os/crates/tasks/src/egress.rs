@@ -52,7 +52,7 @@ use std::time::{Duration, Instant};
 /// (`lampos`'s, 0700): made 0700, each socket in it 0600.
 pub const EGRESS_DIR: &str = "/run/lampos-tasks/egress";
 /// The variable naming a run's egress socket to the namespace script
-/// (`lamp_update::hermes_install`'s `TASKS_EDITS`): the run's folder's
+/// (`pai_update::hermes_install`'s `TASKS_EDITS`): the run's folder's
 /// name, `make-<run id>`; the script shows [`EGRESS_DIR`]`/<name>.sock`.
 pub const EGRESS_ENV: &str = "LAMP_NS_EGRESS";
 /// The line lamp-update's namespace script carries when it shows a run's
@@ -76,7 +76,7 @@ pub const NS_SKILL_LINE: &str = "case $LAMP_NS_EGRESS in make-?*|skill-?*) ;;";
 pub const OWN_SKILL_FILE: &str = ".folder";
 /// The line lamp-update's namespace script carries when it shows a run
 /// granted `net` only its own skill's folder ([`OWN_SKILL_FILE`],
-/// `lamp_update::hermes_install::OWN_SKILL_LINES`): without it such a run
+/// `pai_update::hermes_install::OWN_SKILL_LINES`): without it such a run
 /// is refused, as it would see every skill's folder.
 pub const NS_OWN_SKILL_LINE: &str = "O=/run/lampos-tasks/egress/$LAMP_NS_EGRESS.folder N=";
 /// Said when the namespace script has no [`NS_LINE`]: nothing is started.

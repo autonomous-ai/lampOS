@@ -1,8 +1,8 @@
 //! `humans/doing`, `humans/doing_seen` and `humans/posture` (#6543): what
 //! the person at the desk was seen doing and how they sat, from pictures
 //! sent to be labelled. Declared now; `lamp-seen` publishes them later.
-use lamp_bus::Kind;
-use lamp_msgs::{
+use pai_bus::Kind;
+use pai_msgs::{
     DoingSeen, HumanDoing, HumanDoingMore, HumanPosture, declaration_of, doing_topics, first_topics,
 };
 use std::time::Duration;

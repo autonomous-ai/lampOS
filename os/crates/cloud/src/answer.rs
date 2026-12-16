@@ -3,7 +3,7 @@
 //! refused plainly, in V1's shape, so the app shows it.
 use crate::light;
 use crate::wire::not_here;
-use lamp_msgs::{Light, MutedBy};
+use pai_msgs::{Light, MutedBy};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -98,7 +98,7 @@ pub trait Lamp {
     }
     /// Puts `text` on the bus for the voice to answer (`chat/in`), and waits
     /// for its answer from `now_ms`.
-    fn send_text(&mut self, _text: &lamp_msgs::ChatIn, _now_ms: u64) -> Result<(), String> {
+    fn send_text(&mut self, _text: &pai_msgs::ChatIn, _now_ms: u64) -> Result<(), String> {
         Err(not_here("chat.send"))
     }
     /// The `chat.event`s' `data` due at `now_ms`: pieces of answers from
@@ -193,7 +193,7 @@ pub trait Lamp {
 
     /// The setup walk's id and its steps ended, from the voice's
     /// `onboarding/pending` heartbeat (#5979): none without an id.
-    fn onboarding_steps(&self) -> Option<(u64, Vec<lamp_msgs::OnboardingStepEnded>)> {
+    fn onboarding_steps(&self) -> Option<(u64, Vec<pai_msgs::OnboardingStepEnded>)> {
         None
     }
 
@@ -206,7 +206,7 @@ pub trait Lamp {
 
     /// The walk step Lamp asks now (#8871), from the voice's heartbeat,
     /// with [`Self::onboarding_walk_steps`] only.
-    fn onboarding_asking(&self) -> Option<lamp_msgs::OnboardingStepAsked> {
+    fn onboarding_asking(&self) -> Option<pai_msgs::OnboardingStepAsked> {
         None
     }
 
@@ -265,7 +265,7 @@ pub trait Lamp {
 
     /// The lamp's timers and reminders (#2195, `crate::schedule`): none for
     /// a socket path that can't be used.
-    fn schedule(&self) -> Option<&lamp_actions::schedule::Adapter> {
+    fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
         None
     }
 
@@ -309,7 +309,7 @@ pub trait Lamp {
     }
 
     /// lamp-update's kept `update/status`, if it has said one.
-    fn update_status(&self) -> Option<lamp_bus::Message> {
+    fn update_status(&self) -> Option<pai_bus::Message> {
         None
     }
 
@@ -321,7 +321,7 @@ pub trait Lamp {
 
     /// `update/status` as those events read it: fresh, and one lamp-update
     /// could have said.
-    fn update_now(&self) -> Option<lamp_msgs::UpdateStatus> {
+    fn update_now(&self) -> Option<pai_msgs::UpdateStatus> {
         crate::update_events::read(self.update_status())
     }
 
@@ -901,10 +901,10 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
         // The owner's quiet hours, read where the helper writes them, as
         // the parts read them: nothing is asked of it.
         crate::settings::QUIET_GET_KIND if on(lamp, kind) => Ok(Some(crate::settings::quiet_now(
-            std::path::Path::new(lamp_local_time::QUIET_HOURS_FILE),
+            std::path::Path::new(pai_local_time::QUIET_HOURS_FILE),
         ))),
         crate::settings::VOICE_GET_KIND if on(lamp, kind) => {
-            let file = std::path::Path::new(lamp_msgs::chosen_voice::VOICE_FILE);
+            let file = std::path::Path::new(pai_msgs::chosen_voice::VOICE_FILE);
             let dir = file.parent().ok_or_else(|| not_here(kind))?;
             Ok(Some(crate::settings::chosen_now(dir)))
         }
@@ -1202,7 +1202,7 @@ pub mod tests {
         pub texting: bool,
         /// Skills' lines carried with texts not taken (`LAMP_SKILL_MESSAGES`).
         pub skill_lines: bool,
-        pub texts: Vec<lamp_msgs::ChatIn>,
+        pub texts: Vec<pai_msgs::ChatIn>,
         pub to_give: Vec<Value>,
         /// The skills' lines for the phone (`crate::unasked`): those to
         /// give, and those owed back.
@@ -1221,7 +1221,7 @@ pub mod tests {
         /// The other switches `can` reads (#2864).
         pub photos: Option<crate::photos::Place>,
         pub faces: Option<crate::faces::Eyes>,
-        pub schedule: Option<lamp_actions::schedule::Adapter>,
+        pub schedule: Option<pai_actions::schedule::Adapter>,
         pub harness_sign_in: Option<crate::harness_sign_in::Place>,
         /// lamp-tasks' app socket for the default agent (#6492); none is a
         /// path where nothing listens.
@@ -1234,7 +1234,7 @@ pub mod tests {
         pub update_page: bool,
         /// The bus lamp-update's `update/status` is read from (#2194) and
         /// `update.check` asks on, and the checks asked (#4153).
-        pub update_bus: Option<lamp_bus::Bus>,
+        pub update_bus: Option<pai_bus::Bus>,
         pub update_checks: crate::update::Checks,
         /// The setup walk under way, as `onboarding/pending` would say (#7517).
         pub walk: bool,
@@ -1263,11 +1263,11 @@ pub mod tests {
         pub onboarding_done: Option<std::path::PathBuf>,
         pub onboarding_walk: Vec<String>,
         /// What `onboarding_steps` says (#5979).
-        pub onboarding_steps: Option<(u64, Vec<lamp_msgs::OnboardingStepEnded>)>,
+        pub onboarding_steps: Option<(u64, Vec<pai_msgs::OnboardingStepEnded>)>,
         /// The switch's file for the update's events (#6284), and the
         /// `update/status` they read in place of the bus's.
         pub update_events: Option<std::path::PathBuf>,
-        pub update_now: Option<lamp_msgs::UpdateStatus>,
+        pub update_now: Option<pai_msgs::UpdateStatus>,
         /// The `mic.set` clears asked (#9036).
         pub cleared: u32,
     }
@@ -1354,7 +1354,7 @@ pub mod tests {
         fn faces(&self) -> Option<crate::faces::Eyes> {
             self.faces.clone()
         }
-        fn schedule(&self) -> Option<&lamp_actions::schedule::Adapter> {
+        fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
             self.schedule.as_ref()
         }
         fn harness_sign_in(&self) -> Option<crate::harness_sign_in::Place> {
@@ -1366,7 +1366,7 @@ pub mod tests {
         fn onboarding_done(&self) -> Option<std::path::PathBuf> {
             self.onboarding_done.clone()
         }
-        fn onboarding_steps(&self) -> Option<(u64, Vec<lamp_msgs::OnboardingStepEnded>)> {
+        fn onboarding_steps(&self) -> Option<(u64, Vec<pai_msgs::OnboardingStepEnded>)> {
             self.onboarding_steps.clone()
         }
         fn onboarding_walk_steps(&self) -> Vec<String> {
@@ -1414,15 +1414,15 @@ pub mod tests {
         fn update_events(&self) -> Option<std::path::PathBuf> {
             self.update_events.clone()
         }
-        fn update_now(&self) -> Option<lamp_msgs::UpdateStatus> {
+        fn update_now(&self) -> Option<pai_msgs::UpdateStatus> {
             self.update_now
                 .clone()
                 .or_else(|| crate::update_events::read(self.update_status()))
         }
-        fn update_status(&self) -> Option<lamp_bus::Message> {
+        fn update_status(&self) -> Option<pai_bus::Message> {
             self.update_bus
                 .as_ref()?
-                .latest(lamp_msgs::UpdateStatus::TOPIC)
+                .latest(pai_msgs::UpdateStatus::TOPIC)
                 .ok()
                 .flatten()
         }
@@ -1461,7 +1461,7 @@ pub mod tests {
         fn shuts_down(&self) -> bool {
             self.shutdown
         }
-        fn send_text(&mut self, text: &lamp_msgs::ChatIn, _now_ms: u64) -> Result<(), String> {
+        fn send_text(&mut self, text: &pai_msgs::ChatIn, _now_ms: u64) -> Result<(), String> {
             self.texts.push(text.clone());
             Ok(())
         }
@@ -1498,7 +1498,7 @@ pub mod tests {
     /// A stand-in for root's change helper on `socket`: each line's
     /// `consent` made in `folder` as `lamp-setup change` makes it (a
     /// compare-and-set on the key's revision, through
-    /// `lamp_msgs::consent::hold`), and the lines kept; `{"refused": ..}`
+    /// `pai_msgs::consent::hold`), and the lines kept; `{"refused": ..}`
     /// for anything else.
     fn consent_helper(
         socket: &std::path::Path,
@@ -1519,7 +1519,7 @@ pub mod tests {
                 // checked against its mark, never a revision: made as the
                 // helper makes it, against the key's revision now.
                 if let Some(allow) = asked["desk_noticing"].get("allow").cloned() {
-                    let now = lamp_msgs::consent::hold(&folder)
+                    let now = pai_msgs::consent::hold(&folder)
                         .unwrap()
                         .rev("seen_activity")
                         .unwrap();
@@ -1527,10 +1527,10 @@ pub mod tests {
                 }
                 let reply = match asked["consent"].as_object().and_then(|c| c.iter().next()) {
                     Some((key, yes)) => {
-                        let held = lamp_msgs::consent::hold(&folder).unwrap();
+                        let held = pai_msgs::consent::hold(&folder).unwrap();
                         let now = held.rev(key).unwrap();
-                        let file = lamp_msgs::consent::file_in(&folder, key).unwrap();
-                        let before = lamp_msgs::consent::read(&file, key).yes;
+                        let file = pai_msgs::consent::file_in(&folder, key).unwrap();
+                        let before = pai_msgs::consent::read(&file, key).yes;
                         if asked["if"] != now.as_str() {
                             json!({"stale": {key.as_str(): before}, "rev": {key.as_str(): now}})
                         } else {
@@ -1575,11 +1575,11 @@ pub mod tests {
                     let asked: Value = serde_json::from_str(&line).unwrap_or_default();
                     let look = match asked["privacy_light"].as_str() {
                         Some(name) => {
-                            let look = lamp_msgs::privacy_light::Look::named(name).unwrap();
-                            std::fs::write(&file, lamp_msgs::privacy_light::bytes(look)).unwrap();
+                            let look = pai_msgs::privacy_light::Look::named(name).unwrap();
+                            std::fs::write(&file, pai_msgs::privacy_light::bytes(look)).unwrap();
                             look
                         }
-                        None => lamp_msgs::privacy_light::read(&file),
+                        None => pai_msgs::privacy_light::read(&file),
                     };
                     let _ = writeln!(stream, "{}", json!({"done": {"look": look.name()}}));
                 }
@@ -1678,17 +1678,17 @@ pub mod tests {
                    "rev": {"face_expressions": "unknown", "seen_activity": "unknown"}})
         );
         // As the voice's start keeps them on a lamp.
-        lamp_msgs::consent::hold(&folder).unwrap().revs().unwrap();
+        pai_msgs::consent::hold(&folder).unwrap().revs().unwrap();
         let first = get(&mut slide);
         let t0 = first["rev"]["face_expressions"]
             .as_str()
             .unwrap()
             .to_owned();
         assert!(t0.starts_with("gone-"), "{first}");
-        let room0 = lamp_msgs::consent::rev(
+        let room0 = pai_msgs::consent::rev(
             &folder,
             "room_sounds",
-            &lamp_msgs::consent::Revs::read(&folder),
+            &pai_msgs::consent::Revs::read(&folder),
         );
         let set = |lamp: &mut Fake, data: Value| answer(lamp, "consent.set", &data);
         let on = set(&mut slide, json!({"face_expressions": true, "if": t0}))
@@ -1909,7 +1909,7 @@ pub mod tests {
         // as the voice's stop does: the file gone.
         std::fs::write(
             &file,
-            lamp_msgs::consent::bytes("seen_activity", 5, lamp_msgs::consent::BY_VOICE),
+            pai_msgs::consent::bytes("seen_activity", 5, pai_msgs::consent::BY_VOICE),
         )
         .unwrap();
         assert_eq!(get(&mut on), state(true, json!("voice")));
@@ -2396,7 +2396,7 @@ pub mod tests {
                 "skills.install",
                 &json!({"url": "http://x/y.tar"})
             ),
-            Err(lamp_skills::package::NOT_A_STORE_URL.to_owned())
+            Err(pai_skills::package::NOT_A_STORE_URL.to_owned())
         );
         assert_eq!(after["skills"].as_array().unwrap().len(), 1);
         assert_eq!(after["skills"][0]["name"], "dance");
@@ -2716,7 +2716,7 @@ pub mod tests {
                 "schedule",
                 |f| {
                     f.schedule = Some(
-                        lamp_actions::schedule::Adapter::new(std::path::PathBuf::from(
+                        pai_actions::schedule::Adapter::new(std::path::PathBuf::from(
                             "/run/lampos-schedule/call.sock",
                         ))
                         .unwrap(),
@@ -2908,11 +2908,11 @@ pub mod tests {
     #[test]
     fn the_owners_update_now_is_marked_and_asked_once_and_never_during_the_walk() {
         let root = tempfile::tempdir().unwrap();
-        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
         let state = tempfile::tempdir().unwrap();
         let mark = state.path().join("update-now");
         let mut lamp = Fake {
-            update_bus: Some(lamp_bus::Bus::new(root.path()).unwrap()),
+            update_bus: Some(pai_bus::Bus::new(root.path()).unwrap()),
             update_page: true,
             ..lamp()
         };
@@ -2924,9 +2924,9 @@ pub mod tests {
         lamp.update_checks = crate::update::Checks::default().with_now(mark.clone());
         let mut update = bus
             .subscribe_typed(
-                lamp_msgs::UpdateCheck::TOPIC,
+                pai_msgs::UpdateCheck::TOPIC,
                 "update",
-                lamp_msgs::UpdateCheck::TYPE,
+                pai_msgs::UpdateCheck::TYPE,
             )
             .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(250));
@@ -2951,8 +2951,8 @@ pub mod tests {
             .unwrap()
             .expect("one check on the bus");
         assert_eq!(
-            heard.parse::<lamp_msgs::UpdateCheck>().unwrap(),
-            lamp_msgs::UpdateCheck {
+            heard.parse::<pai_msgs::UpdateCheck>().unwrap(),
+            pai_msgs::UpdateCheck {
                 retry: None,
                 now: Some(true)
             }
@@ -2961,18 +2961,18 @@ pub mod tests {
         // the minute; one already asked now is running.
         let mut says = bus
             .publisher_declared(
-                lamp_msgs::UpdateStatus::TOPIC,
-                &lamp_msgs::UpdateStatus::declaration(),
+                pai_msgs::UpdateStatus::TOPIC,
+                &pai_msgs::UpdateStatus::declaration(),
                 "update",
             )
             .unwrap();
-        let mut round = lamp_msgs::UpdateRound {
+        let mut round = pai_msgs::UpdateRound {
             started_at_unix_ms: 1,
             step_started_at_unix_ms: 2,
-            waiting: Some(lamp_msgs::UpdateRound::WAITING_QUIET.into()),
+            waiting: Some(pai_msgs::UpdateRound::WAITING_QUIET.into()),
             ..Default::default()
         };
-        let switching = |round: &lamp_msgs::UpdateRound| lamp_msgs::UpdateStatus {
+        let switching = |round: &pai_msgs::UpdateRound| pai_msgs::UpdateStatus {
             running: None,
             now: "switching".into(),
             last: None,
@@ -2983,7 +2983,7 @@ pub mod tests {
         };
         says.publish_json(0, &switching(&round)).unwrap();
         assert!(answer(&mut lamp, "update.now", &json!({})).is_ok());
-        round.asked = Some(lamp_msgs::UpdateRound::ASKED_NOW.into());
+        round.asked = Some(pai_msgs::UpdateRound::ASKED_NOW.into());
         says.publish_json(0, &switching(&round)).unwrap();
         assert_eq!(
             answer(&mut lamp, "update.now", &json!({})),
@@ -3007,9 +3007,9 @@ pub mod tests {
     #[test]
     fn the_app_asks_for_a_round_now_between_rounds_and_once_a_minute() {
         let root = tempfile::tempdir().unwrap();
-        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
         let mut lamp = Fake {
-            update_bus: Some(lamp_bus::Bus::new(root.path()).unwrap()),
+            update_bus: Some(pai_bus::Bus::new(root.path()).unwrap()),
             ..lamp()
         };
         assert_eq!(
@@ -3025,9 +3025,9 @@ pub mod tests {
         );
         let mut update = bus
             .subscribe_typed(
-                lamp_msgs::UpdateCheck::TOPIC,
+                pai_msgs::UpdateCheck::TOPIC,
                 "update",
-                lamp_msgs::UpdateCheck::TYPE,
+                pai_msgs::UpdateCheck::TYPE,
             )
             .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(250));
@@ -3044,7 +3044,7 @@ pub mod tests {
             .expect("one check on the bus");
         assert_eq!(
             heard.header.type_name.as_deref(),
-            Some(lamp_msgs::UpdateCheck::TYPE)
+            Some(pai_msgs::UpdateCheck::TYPE)
         );
         assert_eq!(
             answer(&mut lamp, "update.check", &json!({})),
@@ -3053,14 +3053,14 @@ pub mod tests {
         // A round under way is said first, whatever the minute.
         let mut says = bus
             .publisher_declared(
-                lamp_msgs::UpdateStatus::TOPIC,
-                &lamp_msgs::UpdateStatus::declaration(),
+                pai_msgs::UpdateStatus::TOPIC,
+                &pai_msgs::UpdateStatus::declaration(),
                 "update",
             )
             .unwrap();
         says.publish_json(
             0,
-            &lamp_msgs::UpdateStatus {
+            &pai_msgs::UpdateStatus {
                 running: None,
                 now: "switching".into(),
                 last: None,
@@ -3095,17 +3095,17 @@ pub mod tests {
     #[test]
     fn a_retry_is_a_whole_number_or_refused() {
         let root = tempfile::tempdir().unwrap();
-        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
         let mut lamp = Fake {
-            update_bus: Some(lamp_bus::Bus::new(root.path()).unwrap()),
+            update_bus: Some(pai_bus::Bus::new(root.path()).unwrap()),
             update_page: true,
             ..lamp()
         };
         let mut update = bus
             .subscribe_typed(
-                lamp_msgs::UpdateCheck::TOPIC,
+                pai_msgs::UpdateCheck::TOPIC,
                 "update",
-                lamp_msgs::UpdateCheck::TYPE,
+                pai_msgs::UpdateCheck::TYPE,
             )
             .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(250));
@@ -3131,8 +3131,8 @@ pub mod tests {
             .unwrap()
             .expect("the retry is on the bus");
         assert_eq!(
-            heard.parse::<lamp_msgs::UpdateCheck>().unwrap(),
-            lamp_msgs::UpdateCheck {
+            heard.parse::<pai_msgs::UpdateCheck>().unwrap(),
+            pai_msgs::UpdateCheck {
                 retry: Some(12226),
                 now: None
             }
@@ -3145,9 +3145,9 @@ pub mod tests {
     #[test]
     fn the_app_installs_a_missing_agent_only_when_lamp_update_says_it_is_missing() {
         let root = tempfile::tempdir().unwrap();
-        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
         let mut lamp = Fake {
-            update_bus: Some(lamp_bus::Bus::new(root.path()).unwrap()),
+            update_bus: Some(pai_bus::Bus::new(root.path()).unwrap()),
             update_page: true,
             ..lamp()
         };
@@ -3164,12 +3164,12 @@ pub mod tests {
         );
         let mut says = bus
             .publisher_declared(
-                lamp_msgs::UpdateStatus::TOPIC,
-                &lamp_msgs::UpdateStatus::declaration(),
+                pai_msgs::UpdateStatus::TOPIC,
+                &pai_msgs::UpdateStatus::declaration(),
                 "update",
             )
             .unwrap();
-        let with = |state: &str| lamp_msgs::UpdateStatus {
+        let with = |state: &str| pai_msgs::UpdateStatus {
             running: None,
             now: "idle".into(),
             last: None,
@@ -3178,7 +3178,7 @@ pub mod tests {
             refused: None,
             engines: Some(std::collections::BTreeMap::from([(
                 "hermes".to_owned(),
-                lamp_msgs::EngineInstall {
+                pai_msgs::EngineInstall {
                     state: state.into(),
                     version: None,
                     reason: (state == "failed").then(|| "no_space".into()),
@@ -3211,9 +3211,9 @@ pub mod tests {
         );
         let mut update = bus
             .subscribe_typed(
-                lamp_msgs::EngineInstallAsk::TOPIC,
+                pai_msgs::EngineInstallAsk::TOPIC,
                 "update",
-                lamp_msgs::EngineInstallAsk::TYPE,
+                pai_msgs::EngineInstallAsk::TYPE,
             )
             .unwrap();
         std::thread::sleep(std::time::Duration::from_millis(250));
@@ -3226,7 +3226,7 @@ pub mod tests {
             .unwrap()
             .expect("one ask on the bus");
         assert_eq!(
-            heard.parse::<lamp_msgs::EngineInstallAsk>().unwrap().engine,
+            heard.parse::<pai_msgs::EngineInstallAsk>().unwrap().engine,
             "hermes"
         );
         says.publish_json(0, &with("failed")).unwrap();
@@ -3259,9 +3259,9 @@ pub mod tests {
             ],
         );
         let root = tempfile::tempdir().unwrap();
-        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
         let mut lamp = Fake {
-            update_bus: Some(lamp_bus::Bus::new(root.path()).unwrap()),
+            update_bus: Some(pai_bus::Bus::new(root.path()).unwrap()),
             update_page: true,
             tasks_app: Some(dir.join("app.sock")),
             ..lamp()
@@ -3297,14 +3297,14 @@ pub mod tests {
         // update.status: the default beside the agents.
         let mut says = bus
             .publisher_declared(
-                lamp_msgs::UpdateStatus::TOPIC,
-                &lamp_msgs::UpdateStatus::declaration(),
+                pai_msgs::UpdateStatus::TOPIC,
+                &pai_msgs::UpdateStatus::declaration(),
                 "update",
             )
             .unwrap();
         says.publish_json(
             0,
-            &lamp_msgs::UpdateStatus {
+            &pai_msgs::UpdateStatus {
                 running: None,
                 now: "idle".into(),
                 last: None,
@@ -3313,7 +3313,7 @@ pub mod tests {
                 refused: None,
                 engines: Some(std::collections::BTreeMap::from([(
                     "hermes".to_owned(),
-                    lamp_msgs::EngineInstall {
+                    pai_msgs::EngineInstall {
                         state: "installed".into(),
                         version: Some("1.0.0".into()),
                         reason: None,

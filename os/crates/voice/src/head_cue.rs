@@ -154,8 +154,8 @@ pub fn breath(dbfs: f64) -> Vec<i16> {
 /// at the sleep's own time and not one sample later. A hand lifted before
 /// then gets a sigh and no sleep.
 pub const BREATH_FROM_US: u64 = 2_000_000;
-/// Controls' hold that puts the lamp to sleep (`lamp_controls::touch`).
-pub const SLEEP_HOLD_US: u64 = lamp_controls::touch::HEAD_SLEEP_US;
+/// Controls' hold that puts the lamp to sleep (`pai_controls::touch`).
+pub const SLEEP_HOLD_US: u64 = pai_controls::touch::HEAD_SLEEP_US;
 /// The latest hand time the breath may begin at: while all but its last
 /// tenth of a second, already fading, fits before the sleep cuts it. A
 /// hand seen later (a busy loop, or a conversation opened late in the hold)

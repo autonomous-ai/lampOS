@@ -6,8 +6,8 @@
 //! nor publication scans records or takes ownership of an active writer.
 
 use crate::{Disk, REPORT_SCHEMA_VERSION as SCHEMA_VERSION, RunReport};
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{Diagnostic, Level};
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{Diagnostic, Level};
 use std::{io, path::Path, time::Instant};
 
 /// An hourly cleanup has missed a complete additional interval after this age.

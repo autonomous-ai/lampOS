@@ -10,9 +10,9 @@ use crate::{
     transport::WorkerChannels,
     wire::{Control, WorkerEvent},
 };
-use lamp_bus::{Bus, Kind, Message, Notice, Subscriber};
-use lamp_msgs::{ClockStamp, ControlsState, MicrophonePrivacy, PrivacySwitch};
-use lamp_turn_owner::{BootId, BoundaryGuard, MonoTime, Permission, Snapshot};
+use pai_bus::{Bus, Kind, Message, Notice, Subscriber};
+use pai_msgs::{ClockStamp, ControlsState, MicrophonePrivacy, PrivacySwitch};
+use pai_turn_owner::{BootId, BoundaryGuard, MonoTime, Permission, Snapshot};
 use std::{
     io,
     path::{Path, PathBuf},
@@ -289,7 +289,7 @@ impl SwitchFence {
     }
 
     /// An accepted state whose header says no clock is said once.
-    fn note_clock(&mut self, header: &lamp_bus::Header) {
+    fn note_clock(&mut self, header: &pai_bus::Header) {
         if header.clock.is_none() && self.unclocked.is_none() {
             let line = unclocked_line(&header.boot);
             eprintln!("{line}");
@@ -548,7 +548,7 @@ impl SwitchFence {
         // stamp names is judged by `at_us`, which a wall clock stepped by a
         // time server does not move; one of another clock has expired; and
         // one that says none, by the wall clock as before.
-        let read_at = lamp_bus::Now {
+        let read_at = pai_bus::Now {
             unix_ms,
             monotonic_us: now_us,
             boot_id: Some(&self.clock),
@@ -557,7 +557,7 @@ impl SwitchFence {
             || h.source != "controls"
             || h.kind != Kind::Latest
             || h.type_name.as_deref() != Some(ControlsState::TYPE)
-            || h.enc != lamp_bus::JSON
+            || h.enc != pai_bus::JSON
             || h.seq == 0
             || h.expires_ms != Some(300)
             || h.boot.len() != 16
@@ -645,7 +645,7 @@ impl CaptureLeaseGate {
         );
     }
 
-    pub fn permitted(&self, state: lamp_turn_owner::Snapshot, now_us: u64) -> bool {
+    pub fn permitted(&self, state: pai_turn_owner::Snapshot, now_us: u64) -> bool {
         !self.mute_seen
             && self.physical.allowed(MonoTime::from_micros(now_us))
             && state.issued_at().as_micros() <= now_us
@@ -687,7 +687,7 @@ fn drain_authority(
             }
             Some(Control::Authority { snapshot }) => {
                 read += 1;
-                match guard.install(MonoTime::from_micros(lamp_ipc::monotonic_us()), snapshot) {
+                match guard.install(MonoTime::from_micros(pai_ipc::monotonic_us()), snapshot) {
                     Ok(()) => {}
                     // Queued while the board was held up, it lapsed in the
                     // queue (#4332): a Denied-only one is skipped, as the
@@ -695,7 +695,7 @@ fn drain_authority(
                     // `LAMP_PRIVACY_RIDES_STALL=on` a granting one too
                     // (#5611); any other still ends. The lease held, older
                     // still, lapsed first.
-                    Err(lamp_turn_owner::Error::ExpiredState)
+                    Err(pai_turn_owner::Error::ExpiredState)
                         if denied_only(snapshot) || lapse.granting =>
                     {
                         // Only the switch rides a granting lapse, so only
@@ -709,7 +709,7 @@ fn drain_authority(
                         }
                     }
                     // An expired snapshot never grants access. Report the timing fault (#9142).
-                    Err(error @ lamp_turn_owner::Error::ExpiredState) => {
+                    Err(error @ pai_turn_owner::Error::ExpiredState) => {
                         return Err(told_late(error));
                     }
                     Err(error) => return Err(error.into()),
@@ -945,11 +945,11 @@ pub struct LeaseReader {
 
 impl LeaseReader {
     pub fn open(root: &Path, name: &str) -> io::Result<Self> {
-        Self::with_clock(root, name, lamp_controls::runtime::clock_id(None)?)
+        Self::with_clock(root, name, pai_controls::runtime::clock_id(None)?)
     }
 
     pub fn with_clock(root: &Path, name: &str, clock: String) -> io::Result<Self> {
-        let bus = lamp_controls::privacy::selected_bus(Bus::new(root)?);
+        let bus = pai_controls::privacy::selected_bus(Bus::new(root)?);
         Ok(Self {
             subscriber: bus.subscribe_typed(
                 MicrophonePrivacy::TOPIC,
@@ -959,7 +959,7 @@ impl LeaseReader {
             clock,
             current: None,
             last_now: None,
-            opened_us: lamp_ipc::monotonic_us(),
+            opened_us: pai_ipc::monotonic_us(),
         })
     }
 
@@ -972,7 +972,7 @@ impl LeaseReader {
     /// time and generation are checked as ever. Before, the first datagram's
     /// gap ended the reader, and the muted ring lost its red at the start.
     pub fn poll(&mut self) -> io::Result<Option<MicrophonePrivacy>> {
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         if self.last_now.is_some_and(|last| now_us < last) {
             return Err(invalid("privacy reader clock regressed"));
         }
@@ -982,10 +982,10 @@ impl LeaseReader {
             let resync = resyncs(
                 self.subscriber.statistics().datagrams,
                 self.opened_us,
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
             );
             let message = self.subscriber.recv(Duration::ZERO)?;
-            let now_us = lamp_ipc::monotonic_us();
+            let now_us = pai_ipc::monotonic_us();
             if before != counters(&self.subscriber) {
                 return Err(invalid("invalid privacy message discarded"));
             }
@@ -1069,7 +1069,7 @@ impl LeaseWatch {
     /// The lease the reader last found, if it is still fresh now, or the
     /// reader's failure. It reads no bus and never waits on one.
     pub fn latest(&self) -> io::Result<Option<MicrophonePrivacy>> {
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         let found = self
             .found
             .lock()
@@ -1335,15 +1335,15 @@ fn serve(
     route: Route,
     ride: bool,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let clock = lamp_controls::runtime::clock_id(None)?;
-    let bus = lamp_controls::privacy::selected_bus(Bus::new(root)?);
+    let clock = pai_controls::runtime::clock_id(None)?;
+    let bus = pai_controls::privacy::selected_bus(Bus::new(root)?);
     let mut publisher = bus.publisher_declared(
         MicrophonePrivacy::TOPIC,
         &MicrophonePrivacy::declaration(),
         "voice",
     )?;
     let mut fence = SwitchFence::for_route(clock.clone(), route);
-    let mut guard = BoundaryGuard::new(controller, MonoTime::from_micros(lamp_ipc::monotonic_us()));
+    let mut guard = BoundaryGuard::new(controller, MonoTime::from_micros(pai_ipc::monotonic_us()));
     let mut gate = CaptureLeaseGate::default();
     let mut gap = SourceGap::new(ride);
     let mut last: Option<Observation> = None;
@@ -1366,7 +1366,7 @@ fn serve(
     // stale first and ended on it, `publisher/clock/order changed`, before
     // its first reading, with fresh ones queued right behind it.
     let mut subscriber = switch_subscriber(&bus)?;
-    let began = lamp_ipc::monotonic_us();
+    let began = pai_ipc::monotonic_us();
     // A test judges only a run in which the host held neither this worker
     // nor its Controls up ([`tests::worker_seen`]).
     #[cfg(test)]
@@ -1378,11 +1378,11 @@ fn serve(
     tests::stall_after_ready();
     loop {
         #[cfg(test)]
-        tests::worker_seen(lamp_ipc::monotonic_us());
+        tests::worker_seen(pai_ipc::monotonic_us());
         if !authority(channels, &mut guard, &mut lapse)? {
             return Ok(());
         }
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         // Expiry wins even if a fresh reading is queued after the deadline.
         gap.check(now)?;
         // A lapsed Denied-only authority is ridden, nothing published, until
@@ -1396,7 +1396,7 @@ fn serve(
             let resync = resyncs(
                 subscriber.statistics().datagrams,
                 began,
-                lamp_ipc::monotonic_us(),
+                pai_ipc::monotonic_us(),
             );
             let message = subscriber.recv(Duration::ZERO).map_err(unreadable)?;
             if before != counters(&subscriber) {
@@ -1406,7 +1406,7 @@ fn serve(
                 empty = true;
                 break;
             };
-            let now = lamp_ipc::monotonic_us();
+            let now = pai_ipc::monotonic_us();
             #[cfg(test)]
             tests::worker_seen(now);
             if resync {
@@ -1477,7 +1477,7 @@ fn serve(
         if !authority(channels, &mut guard, &mut lapse)? {
             return Ok(());
         }
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         gap.check(now)?;
         // Looked at again after the Bus I/O, at the stamp the lease takes: a
         // board stalled since the first look may have lapsed it (#4332).
@@ -1635,10 +1635,10 @@ pub(crate) mod tests {
         at_us: u64,
         microphone: Permission,
         camera: Permission,
-    ) -> (lamp_turn_owner::Controller, BootId) {
+    ) -> (pai_turn_owner::Controller, BootId) {
         let boot = crate::process::new_boot().unwrap();
         let at = MonoTime::from_micros(at_us);
-        let mut controller = lamp_turn_owner::Controller::new(boot, at);
+        let mut controller = pai_turn_owner::Controller::new(boot, at);
         controller
             .set_microphone_permission(at, microphone)
             .unwrap();
@@ -1708,7 +1708,7 @@ pub(crate) mod tests {
         let directory = crate::process::SessionDirectory::create().unwrap();
         let (mut coordinator, mut worker, _input) =
             crate::process::Worker::cooperative_fixture(&directory.path, "privacy");
-        let stalled = lamp_ipc::monotonic_us().saturating_sub(1_200_000);
+        let stalled = pai_ipc::monotonic_us().saturating_sub(1_200_000);
         let (mut denied, boot) = controller(stalled, Permission::Denied, Permission::Denied);
         let mut guard = BoundaryGuard::new(boot, MonoTime::from_micros(stalled));
         let mut lapse = DeniedLapse::default();
@@ -1722,7 +1722,7 @@ pub(crate) mod tests {
             .control
             .send(Control::Authority { snapshot: queued })
             .unwrap();
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         assert!(authority(&mut worker, &mut guard, &mut lapse).unwrap());
         assert_eq!(guard.state(), Some(held), "a lapsed one is never installed");
         assert_eq!(lapse.since_us, Some(held.expires_at().as_micros()));
@@ -1731,7 +1731,7 @@ pub(crate) mod tests {
             Held::Waiting
         );
         let fresh = denied
-            .snapshot(MonoTime::from_micros(lamp_ipc::monotonic_us()))
+            .snapshot(MonoTime::from_micros(pai_ipc::monotonic_us()))
             .unwrap();
         coordinator
             .channels
@@ -1741,7 +1741,7 @@ pub(crate) mod tests {
         assert!(authority(&mut worker, &mut guard, &mut lapse).unwrap());
         assert!(matches!(
             lapse
-                .look(guard.state(), stalled, lamp_ipc::monotonic_us())
+                .look(guard.state(), stalled, pai_ipc::monotonic_us())
                 .unwrap(),
             Held::Rearmed(ms) if ms >= 900
         ));
@@ -1771,7 +1771,7 @@ pub(crate) mod tests {
     /// and each `every_us` after, as the conversation loop issues one every
     /// [`crate::coordinator::AUTHORITY_RENEW_US`] (#8466).
     fn renewals(
-        controller: &mut lamp_turn_owner::Controller,
+        controller: &mut pai_turn_owner::Controller,
         from_us: u64,
         every_us: u64,
         count: u64,
@@ -1811,7 +1811,7 @@ pub(crate) mod tests {
         let directory = crate::process::SessionDirectory::create().unwrap();
         let (mut coordinator, mut worker, _input) =
             crate::process::Worker::cooperative_fixture(&directory.path, "privacy");
-        let stalled = lamp_ipc::monotonic_us().saturating_sub(805_000);
+        let stalled = pai_ipc::monotonic_us().saturating_sub(805_000);
         let (mut granting, boot) = controller(stalled, Permission::Allowed, Permission::Allowed);
         let mut guard = BoundaryGuard::new(boot, MonoTime::from_micros(stalled));
         let mut lapse = DeniedLapse::riding_granting(true);
@@ -1824,7 +1824,7 @@ pub(crate) mod tests {
         assert_eq!(lapse.since_us, Some(held.expires_at().as_micros()));
         assert!(matches!(
             lapse
-                .look(guard.state(), stalled, lamp_ipc::monotonic_us())
+                .look(guard.state(), stalled, pai_ipc::monotonic_us())
                 .unwrap(),
             Held::Rearmed(ms) if ms >= 300
         ));
@@ -1845,7 +1845,7 @@ pub(crate) mod tests {
         let directory = crate::process::SessionDirectory::create().unwrap();
         let (mut coordinator, mut worker, _input) =
             crate::process::Worker::cooperative_fixture(&directory.path, "privacy");
-        let began = lamp_ipc::monotonic_us().saturating_sub(5_000);
+        let began = pai_ipc::monotonic_us().saturating_sub(5_000);
         let (mut denied, boot) = controller(began, Permission::Denied, Permission::Denied);
         let mut guard = BoundaryGuard::new(boot, MonoTime::from_micros(began));
         let mut lapse = DeniedLapse::default();
@@ -1873,7 +1873,7 @@ pub(crate) mod tests {
         let directory = crate::process::SessionDirectory::create().unwrap();
         let (mut coordinator, mut worker, _input) =
             crate::process::Worker::cooperative_fixture(&directory.path, "privacy");
-        let stalled = lamp_ipc::monotonic_us().saturating_sub(810_000);
+        let stalled = pai_ipc::monotonic_us().saturating_sub(810_000);
         let (mut granting, boot) = controller(stalled, Permission::Allowed, Permission::Denied);
         let mut guard = BoundaryGuard::new(boot, MonoTime::from_micros(stalled));
         let mut lapse = DeniedLapse::riding_granting(true);
@@ -1892,7 +1892,7 @@ pub(crate) mod tests {
         let state = guard.state().unwrap();
         assert_eq!(state, mute, "the mute is held, not an Allowed before it");
         assert_eq!(state.microphone_permission(), Permission::Denied);
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let mut gate = CaptureLeaseGate::default();
         let observed = Observation::NoSlide(read_open(&mut gate, now - 100_000, now));
         assert!(
@@ -1913,7 +1913,7 @@ pub(crate) mod tests {
         let directory = crate::process::SessionDirectory::create().unwrap();
         let (mut coordinator, mut worker, _input) =
             crate::process::Worker::cooperative_fixture(&directory.path, "privacy");
-        let stalled = lamp_ipc::monotonic_us().saturating_sub(805_000);
+        let stalled = pai_ipc::monotonic_us().saturating_sub(805_000);
         let (mut granting, boot) = controller(stalled, Permission::Allowed, Permission::Allowed);
         let mut guard = BoundaryGuard::new(boot, MonoTime::from_micros(stalled));
         let mut lapse = DeniedLapse::riding_granting(true);
@@ -1938,7 +1938,7 @@ pub(crate) mod tests {
         let directory = crate::process::SessionDirectory::create().unwrap();
         let (mut coordinator, mut worker, _input) =
             crate::process::Worker::cooperative_fixture(&directory.path, "privacy");
-        let began = lamp_ipc::monotonic_us().saturating_sub(70_000);
+        let began = pai_ipc::monotonic_us().saturating_sub(70_000);
         let (mut granting, boot) = controller(began, Permission::Allowed, Permission::Denied);
         let mut guard = BoundaryGuard::new(boot, MonoTime::from_micros(began));
         let mut lapse = DeniedLapse::riding_granting(true);
@@ -1964,7 +1964,7 @@ pub(crate) mod tests {
     #[test]
     fn the_authority_drain_covers_the_longest_ridden_lapse() {
         use crate::coordinator::AUTHORITY_RENEW_US;
-        use lamp_turn_owner::MAX_AUTHORITY_LEASE_US;
+        use pai_turn_owner::MAX_AUTHORITY_LEASE_US;
         assert_eq!(AUTHORITY_RENEW_US, 20_000);
         assert!(
             AUTHORITY_DRAIN_MOST as u64 * AUTHORITY_RENEW_US
@@ -2114,7 +2114,7 @@ pub(crate) mod tests {
         let directory = crate::process::SessionDirectory::create().unwrap();
         let (mut coordinator, mut worker, _input) =
             crate::process::Worker::cooperative_fixture(&directory.path, "privacy");
-        let stalled = lamp_ipc::monotonic_us().saturating_sub(600_000);
+        let stalled = pai_ipc::monotonic_us().saturating_sub(600_000);
         let (mut granting, boot) = controller(stalled, Permission::Allowed, Permission::Allowed);
         let held = granting.snapshot(MonoTime::from_micros(stalled)).unwrap();
         for on in [false, true] {
@@ -2140,7 +2140,7 @@ pub(crate) mod tests {
             assert!(drained.unwrap());
             assert_eq!(guard.state(), Some(held), "a lapsed one is never installed");
             assert_eq!(lapse.since_us, Some(held.expires_at().as_micros()));
-            let now = lamp_ipc::monotonic_us();
+            let now = pai_ipc::monotonic_us();
             assert_eq!(
                 lapse.look(guard.state(), stalled, now).unwrap(),
                 Held::Waiting
@@ -2150,7 +2150,7 @@ pub(crate) mod tests {
                 None
             );
             let fresh = granting
-                .snapshot(MonoTime::from_micros(lamp_ipc::monotonic_us()))
+                .snapshot(MonoTime::from_micros(pai_ipc::monotonic_us()))
                 .unwrap();
             coordinator
                 .channels
@@ -2160,7 +2160,7 @@ pub(crate) mod tests {
             assert!(authority(&mut worker, &mut guard, &mut lapse).unwrap());
             assert!(matches!(
                 lapse
-                    .look(guard.state(), stalled, lamp_ipc::monotonic_us())
+                    .look(guard.state(), stalled, pai_ipc::monotonic_us())
                     .unwrap(),
                 Held::Rearmed(ms) if ms >= 300
             ));
@@ -2181,7 +2181,7 @@ pub(crate) mod tests {
         let directory = crate::process::SessionDirectory::create().unwrap();
         let (mut coordinator, mut worker, _input) =
             crate::process::Worker::cooperative_fixture(&directory.path, "privacy");
-        let stalled = lamp_ipc::monotonic_us().saturating_sub(600_000);
+        let stalled = pai_ipc::monotonic_us().saturating_sub(600_000);
         let (mut owner, boot) = controller(stalled, Permission::Allowed, Permission::Allowed);
         let mut guard = BoundaryGuard::new(boot, MonoTime::from_micros(stalled));
         let held = owner.snapshot(MonoTime::from_micros(stalled)).unwrap();
@@ -2195,7 +2195,7 @@ pub(crate) mod tests {
         let queued = owner.snapshot(at).unwrap();
         assert!(denied_only(queued));
         let fresh = owner
-            .snapshot(MonoTime::from_micros(lamp_ipc::monotonic_us()))
+            .snapshot(MonoTime::from_micros(pai_ipc::monotonic_us()))
             .unwrap();
         for snapshot in [queued, fresh] {
             coordinator
@@ -2208,7 +2208,7 @@ pub(crate) mod tests {
         assert!(authority(&mut worker, &mut guard, &mut lapse).unwrap());
         assert_eq!(guard.state(), Some(fresh));
         let Held::Rearmed(lapsed_ms) = lapse
-            .look(guard.state(), stalled, lamp_ipc::monotonic_us())
+            .look(guard.state(), stalled, pai_ipc::monotonic_us())
             .unwrap()
         else {
             panic!("not re-armed");
@@ -2659,10 +2659,10 @@ pub(crate) mod tests {
     fn slide_message(at_us: u64, sequence: u64, physical: PrivacySwitch) -> Message {
         let state = slide_state("0123456789abcdef", "boot", at_us, sequence, physical);
         Message {
-            header: lamp_bus::Header {
+            header: pai_bus::Header {
                 topic: ControlsState::TOPIC.into(),
                 kind: Kind::Latest,
-                enc: lamp_bus::JSON.into(),
+                enc: pai_bus::JSON.into(),
                 type_name: Some(ControlsState::TYPE.into()),
                 source: "controls".into(),
                 boot: state.session_id.clone(),
@@ -2695,12 +2695,12 @@ pub(crate) mod tests {
             session_id: session.into(),
             enabled: false,
             ready: false,
-            fault: Some(lamp_msgs::ControlFault::Missing),
+            fault: Some(pai_msgs::ControlFault::Missing),
             buttons: vec![],
             head_active: false,
             base_ready: false,
             base_held_us: None,
-            base_tier: lamp_msgs::HoldTier::None,
+            base_tier: pai_msgs::HoldTier::None,
             latest_stop: None,
             latest_mute: None,
             event_sequence: 0,
@@ -2721,7 +2721,7 @@ pub(crate) mod tests {
             muted,
             // As Controls says a lapsed reading (`Monitor::fault`): no
             // level, and why.
-            fault: muted.is_none().then_some(lamp_msgs::ControlFault::Missing),
+            fault: muted.is_none().then_some(pai_msgs::ControlFault::Missing),
         }
     }
 
@@ -3139,8 +3139,8 @@ pub(crate) mod tests {
             NEXT.fetch_add(1, Ordering::Relaxed)
         )));
         std::fs::create_dir(&root.0).unwrap();
-        let clock = lamp_controls::runtime::clock_id(None).unwrap();
-        let bus = lamp_controls::privacy::selected_bus(Bus::new(&root.0).unwrap());
+        let clock = pai_controls::runtime::clock_id(None).unwrap();
+        let bus = pai_controls::privacy::selected_bus(Bus::new(&root.0).unwrap());
         let mut controls = bus
             .publisher_declared(
                 ControlsState::TOPIC,
@@ -3167,7 +3167,7 @@ pub(crate) mod tests {
             WorkerChannels::bind(&directory.path, "privacy", parent, worker, true).unwrap();
         voice.connect(&directory.path, "privacy", false).unwrap();
         child.connect(&directory.path, "privacy", true).unwrap();
-        let started = lamp_ipc::monotonic_us();
+        let started = pai_ipc::monotonic_us();
         let (mut controller, boot) = controller(started, Permission::Allowed, Permission::Denied);
         let bus_root = root.0.clone();
         let route = RIDE_ROUTE.with(std::cell::Cell::get);
@@ -3177,7 +3177,7 @@ pub(crate) mod tests {
             SETUP_TAKES.with(|setup| setup.set(takes.setup));
             STALL_AFTER_READY.with(|stall| stall.set(takes.after_ready));
             let ended = run(child, boot, &bus_root, route, ride).map_err(|error| error.to_string());
-            let returned_us = lamp_ipc::monotonic_us();
+            let returned_us = pai_ipc::monotonic_us();
             let held_us = worker_held_us();
             let _ = worker_returned.send(());
             if takes.hold_after_return {
@@ -3207,7 +3207,7 @@ pub(crate) mod tests {
             // number of times), so an event behind it is still seen.
             for _ in 0..256 {
                 match voice.control.receive::<WorkerEvent>() {
-                    Ok(Some(event)) => ridden.events.push((lamp_ipc::monotonic_us(), event)),
+                    Ok(Some(event)) => ridden.events.push((pai_ipc::monotonic_us(), event)),
                     Ok(None) => break,
                     Err(error) => {
                         closed |= closed_control(&error);
@@ -3235,7 +3235,7 @@ pub(crate) mod tests {
         let mut worker_ended = false;
         loop {
             let closed = take(&mut voice, &mut lease, &mut ridden);
-            let now = lamp_ipc::monotonic_us();
+            let now = pai_ipc::monotonic_us();
             // Held up since the last state stamped, at Controls' 5 ms pace.
             ridden.controls_held_us = ridden.controls_held_us.max(now.saturating_sub(paced));
             if returned.try_recv().is_ok() {
@@ -3353,7 +3353,7 @@ pub(crate) mod tests {
             // Held up between stamping this state and sending it.
             ridden.controls_held_us = ridden
                 .controls_held_us
-                .max(lamp_ipc::monotonic_us().saturating_sub(now));
+                .max(pai_ipc::monotonic_us().saturating_sub(now));
             paced = now;
             // Controls' own pace, not a wait for the worker.
             thread::sleep(Duration::from_millis(5));
@@ -3734,7 +3734,7 @@ pub(crate) mod tests {
         let directory = crate::process::SessionDirectory::create().unwrap();
         let (mut coordinator, mut worker, _input) =
             crate::process::Worker::cooperative_fixture(&directory.path, "privacy");
-        let stalled = lamp_ipc::monotonic_us().saturating_sub(600_000);
+        let stalled = pai_ipc::monotonic_us().saturating_sub(600_000);
         let (mut granting, boot) = controller(stalled, Permission::Allowed, Permission::Allowed);
         let held = granting.snapshot(MonoTime::from_micros(stalled)).unwrap();
         let mut guard = BoundaryGuard::new(boot, MonoTime::from_micros(stalled));
@@ -3894,12 +3894,12 @@ pub(crate) mod tests {
 
     #[test]
     fn a_receipt_comes_only_with_a_slides_reading() {
-        let stamp = lamp_msgs::ClockStamp {
+        let stamp = pai_msgs::ClockStamp {
             clock_id: "test-clock".into(),
             at_us: 100,
             sequence: 7,
         };
-        let physical = lamp_msgs::PrivacySwitch {
+        let physical = pai_msgs::PrivacySwitch {
             stamp: stamp.clone(),
             reader_session_id: "reader".into(),
             muted: Some(false),
@@ -3929,7 +3929,7 @@ pub(crate) mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             )));
             std::fs::create_dir(&root.0).unwrap();
-            let bus = lamp_controls::privacy::selected_bus(Bus::new(&root.0).unwrap());
+            let bus = pai_controls::privacy::selected_bus(Bus::new(&root.0).unwrap());
             // Use the production endpoint constructors and names. A name rejected
             // by the transport must fail here before a native/device handoff.
             let _switch = switch_subscriber(&bus).unwrap();
@@ -3943,7 +3943,7 @@ pub(crate) mod tests {
                     "voice",
                 )
                 .unwrap();
-            let at = lamp_ipc::monotonic_us();
+            let at = pai_ipc::monotonic_us();
             let lease = MicrophonePrivacy {
                 stamp: ClockStamp {
                     clock_id: "host_fixture".into(),
@@ -3961,7 +3961,7 @@ pub(crate) mod tests {
             };
             publisher.publish_json(at, &lease).unwrap();
             let read = reader.poll();
-            if lamp_ipc::monotonic_us() - at < PRIVACY_FRESH_US {
+            if pai_ipc::monotonic_us() - at < PRIVACY_FRESH_US {
                 assert_eq!(read.unwrap(), Some(lease));
                 return;
             }
@@ -4027,7 +4027,7 @@ pub(crate) mod tests {
                 .unwrap();
             let session = publisher.boot().to_owned();
             let mut lease = |sequence: u64| {
-                let at = lamp_ipc::monotonic_us();
+                let at = pai_ipc::monotonic_us();
                 let lease = MicrophonePrivacy {
                     stamp: ClockStamp {
                         clock_id: "host_fixture".into(),
@@ -4054,7 +4054,7 @@ pub(crate) mod tests {
             lease(2);
             read_on(&mut reader, 2)?;
             if past_first_second {
-                reader.opened_us = lamp_ipc::monotonic_us().saturating_sub(RESYNC_FOR_US);
+                reader.opened_us = pai_ipc::monotonic_us().saturating_sub(RESYNC_FOR_US);
             }
             lease(3);
             lease(4);
@@ -4114,7 +4114,7 @@ pub(crate) mod tests {
             let mut reader =
                 LeaseReader::with_clock(&root.0, INDICATOR_SUBSCRIBER, "host_fixture".into())
                     .unwrap();
-            let bus = lamp_controls::privacy::selected_bus(Bus::new(&root.0).unwrap());
+            let bus = pai_controls::privacy::selected_bus(Bus::new(&root.0).unwrap());
             let mut publisher = bus
                 .publisher_declared(
                     MicrophonePrivacy::TOPIC,
@@ -4124,7 +4124,7 @@ pub(crate) mod tests {
                 .unwrap();
             let session = publisher.boot().to_owned();
             let lease = |sequence: u64| {
-                let at = lamp_ipc::monotonic_us();
+                let at = pai_ipc::monotonic_us();
                 MicrophonePrivacy {
                     stamp: ClockStamp {
                         clock_id: "host_fixture".into(),
@@ -4153,13 +4153,13 @@ pub(crate) mod tests {
                 reader.poll()?;
                 assert!(std::time::Instant::now() < until, "no datagram came");
             }
-            assert!(lamp_ipc::monotonic_us() - reader.opened_us < RESYNC_FOR_US);
+            assert!(pai_ipc::monotonic_us() - reader.opened_us < RESYNC_FOR_US);
             // One a sequence ahead, straight to the reader's socket.
             let ahead = lease(sequence + 2);
-            let header = lamp_bus::Header {
+            let header = pai_bus::Header {
                 topic: MicrophonePrivacy::TOPIC.into(),
                 kind: Kind::Latest,
-                enc: lamp_bus::JSON.into(),
+                enc: pai_bus::JSON.into(),
                 type_name: Some(MicrophonePrivacy::TYPE.into()),
                 source: "voice".into(),
                 boot: session.clone(),
@@ -4221,15 +4221,15 @@ pub(crate) mod tests {
         thread::spawn(move || {
             let socket = std::os::unix::net::UnixDatagram::unbound().unwrap();
             let deadline = std::time::Instant::now() + Duration::from_secs(3);
-            let mut header = lamp_bus::Header {
+            let mut header = pai_bus::Header {
                 topic: MicrophonePrivacy::TOPIC.into(),
                 kind: Kind::Latest,
-                enc: lamp_bus::JSON.into(),
+                enc: pai_bus::JSON.into(),
                 type_name: Some(ControlsState::TYPE.into()),
                 source: "voice".into(),
                 boot: "f".repeat(16),
                 seq: 0,
-                at_us: lamp_ipc::monotonic_us(),
+                at_us: pai_ipc::monotonic_us(),
                 at_unix_ms: 0,
                 expires_ms: None,
                 clock: None,
@@ -4269,7 +4269,7 @@ pub(crate) mod tests {
                 NEXT.fetch_add(1, Ordering::Relaxed)
             )));
             std::fs::create_dir(&root.0).unwrap();
-            let bus = lamp_controls::privacy::selected_bus(Bus::new(&root.0).unwrap());
+            let bus = pai_controls::privacy::selected_bus(Bus::new(&root.0).unwrap());
             let reader =
                 LeaseReader::with_clock(&root.0, INDICATOR_SUBSCRIBER, "host_fixture".into())
                     .unwrap();
@@ -4280,7 +4280,7 @@ pub(crate) mod tests {
                     "voice",
                 )
                 .unwrap();
-            let at = lamp_ipc::monotonic_us();
+            let at = pai_ipc::monotonic_us();
             let lease = MicrophonePrivacy {
                 stamp: ClockStamp {
                     clock_id: "host_fixture".into(),
@@ -4310,7 +4310,7 @@ pub(crate) mod tests {
                 {
                     break true;
                 }
-                if lamp_ipc::monotonic_us() - at >= PRIVACY_FRESH_US {
+                if pai_ipc::monotonic_us() - at >= PRIVACY_FRESH_US {
                     break false;
                 }
                 latest.unwrap();
@@ -4328,7 +4328,7 @@ pub(crate) mod tests {
                 let asked = std::time::Instant::now();
                 let answer = watch.latest();
                 slowest = slowest.max(asked.elapsed());
-                if lamp_ipc::monotonic_us() > lease.expires_at_us + 1_000 {
+                if pai_ipc::monotonic_us() > lease.expires_at_us + 1_000 {
                     stale = Some(answer.as_ref().map(Option::is_some).unwrap_or(false));
                 }
                 thread::sleep(Duration::from_millis(1));

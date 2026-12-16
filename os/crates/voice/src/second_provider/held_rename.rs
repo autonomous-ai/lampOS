@@ -730,15 +730,15 @@ mod tests {
     /// `at(ms)` gives with their mouth reads; the line is the last 0.4 s, a
     /// one-word "yes" spanning two looks.
     fn short_yes_seen(
-        at: &dyn Fn(u64) -> Vec<(&'static str, lamp_msgs::SpeakingState)>,
+        at: &dyn Fn(u64) -> Vec<(&'static str, pai_msgs::SpeakingState)>,
     ) -> (crate::speaking_faces::SpeakingFaces, Instant, Instant) {
         let eyes = crate::speaking_faces::SpeakingFaces::default();
         let start = Instant::now();
         for (seq, ms) in (0..=2000u64).step_by(250).enumerate() {
-            let faces = lamp_msgs::Faces {
+            let faces = pai_msgs::Faces {
                 faces: at(ms)
                     .into_iter()
-                    .map(|(id, state)| lamp_msgs::Face {
+                    .map(|(id, state)| pai_msgs::Face {
                         id: id.to_owned(),
                         xmin: 0.1,
                         ymin: 0.1,
@@ -749,7 +749,7 @@ mod tests {
                         facing: Some(true),
                         pitch: None,
                         looking: None,
-                        speaking: Some(lamp_msgs::Speaking {
+                        speaking: Some(pai_msgs::Speaking {
                             state,
                             score: 0.9,
                             from: None,
@@ -779,7 +779,7 @@ mod tests {
     /// nobody in view, still runs nothing.
     #[test]
     fn a_short_yes_from_the_askers_face_runs_the_rename_with_the_fix() {
-        use lamp_msgs::SpeakingState::{No, Yes};
+        use pai_msgs::SpeakingState::{No, Yes};
         let yes = said("Yes.", ASKED);
         let asker = asker();
         let known = || Some(("Tove".to_owned(), "b/f1".to_owned()));
@@ -876,7 +876,7 @@ mod tests {
     ) -> crate::memory_scope::RequestScope {
         crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([45; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([45; 16]).unwrap(),
                 session: 7,
                 request,
             },

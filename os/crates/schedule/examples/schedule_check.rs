@@ -5,9 +5,9 @@
 //! Calendar/boot timestamps and downtime are authored. Instant measures real
 //! computation, persistence and local IPC on the running host. Nothing here
 //! measures sound, Voice delivery, physical downtime or power-loss survival.
-use lamp_bus::Bus;
-use lamp_msgs::{ClockStamp, ScheduleDue};
-use lamp_schedule::{
+use pai_bus::Bus;
+use pai_msgs::{ClockStamp, ScheduleDue};
+use pai_schedule::{
     engine::{Engine, MAX_ITEMS},
     protocol::{Guard, MAX_PAGE_SIZE, MAX_REPLY_BYTES, Request},
     runtime::{self, Clock, Config},
@@ -712,8 +712,8 @@ fn ipc_checks(root: &Path, warm: usize, cleanup_safe: Arc<AtomicBool>) -> io::Re
         zone: "Etc/UTC".into(),
         utc_offset_minutes: None,
         run_for: None,
-        report_every: lamp_schedule::runtime::REPORT_EVERY,
-        request_deadline: lamp_schedule::runtime::REQUEST_DEADLINE,
+        report_every: pai_schedule::runtime::REPORT_EVERY,
+        request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
     };
     let mut running = Running::start(config, clock.clone(), cleanup_safe)
         .map_err(|error| context("runtime startup", error))?;

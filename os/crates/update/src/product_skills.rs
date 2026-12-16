@@ -95,8 +95,8 @@ fn is_skill_path(path: &str) -> bool {
 }
 
 /// A core pilot's variant beside its `skill.toml`
-/// (`lamp_skills::core_agent::OVERLAY`), and its brief
-/// (`lamp_skills::core_agent::RUN`), which install's settings carry.
+/// (`pai_skills::core_agent::OVERLAY`), and its brief
+/// (`pai_skills::core_agent::RUN`), which install's settings carry.
 const CORE_VARIANT: &str = "agent.toml";
 const CORE_BRIEF: &str = "scripts/agent.py";
 
@@ -988,8 +988,8 @@ mod tests {
         assert_eq!(from_bundle, from_install);
         // The core pilots' briefs (#7862): in the bundle as install writes
         // them, lamp-skills' own words, and in no folder of the repository.
-        assert_eq!(CORE_VARIANT, lamp_skills::core_agent::OVERLAY);
-        assert_eq!(CORE_BRIEF, lamp_skills::core_agent::RUN);
+        assert_eq!(CORE_VARIANT, pai_skills::core_agent::OVERLAY);
+        assert_eq!(CORE_BRIEF, pai_skills::core_agent::RUN);
         let briefs: Vec<&String> = from_bundle
             .keys()
             .filter(|path| path.ends_with(&format!("/{CORE_BRIEF}")))
@@ -997,8 +997,8 @@ mod tests {
         assert_eq!(briefs.len(), 2, "{briefs:?}");
         for path in briefs {
             let name = path.split('/').nth_back(2).unwrap();
-            let pilot = lamp_skills::core_agent::pilot(name).unwrap();
-            assert_eq!(from_bundle[path], lamp_skills::core_agent::script(pilot));
+            let pilot = pai_skills::core_agent::pilot(name).unwrap();
+            assert_eq!(from_bundle[path], pai_skills::core_agent::script(pilot));
             assert!(!skills.join(name).join(CORE_BRIEF).exists(), "{name}");
         }
         assert!(bytes(&made).unwrap().len() < MOST_BYTES as usize);

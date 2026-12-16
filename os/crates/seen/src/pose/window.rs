@@ -34,7 +34,7 @@
 //! forget, the privacy or sleep, or the opt-in goes off; whose face is in
 //! view is never asked).
 use crate::wire::Ergo;
-use lamp_msgs::{HumanPosture, PostureRegion};
+use pai_msgs::{HumanPosture, PostureRegion};
 use std::collections::VecDeque;
 
 /// The window: a minute (the owner, #8377; V1's production

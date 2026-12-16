@@ -2,7 +2,7 @@
 //! Files are staged by the caller; activating a complete generation is a
 //! separate operation. Credentials never belong in a document or status.
 use crate::atomic;
-use lamp_gemini::{Credential, SessionConfig, ThinkingLevel, Timeouts};
+use pai_gemini::{Credential, SessionConfig, ThinkingLevel, Timeouts};
 use serde::{Deserialize, Serialize};
 use std::{fmt, io, path::Path, time::Duration};
 use zeroize::Zeroizing;

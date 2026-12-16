@@ -1,6 +1,6 @@
 //! A skill's `do.task` handed to the lamp's own Hermes (#6306, #6071's
 //! PR 3). lamp-skills sends one line for each run (#6305's
-//! `lamp_skills::task::HandOver::line`):
+//! `pai_skills::task::HandOver::line`):
 //! `{"op":"skill_task","skill","task","run","folder","sha256","grants"}`,
 //! and is answered once the run ends: `{"ok":true,"id":N}`, or a refusal
 //! `{"ok":false,"error","message"}` ([`crate::protocol::refusal`]).
@@ -47,7 +47,7 @@
 //!   state, the run's time and whether its agent was seen to start
 //!   ([`run_line`]).
 use crate::protocol::refusal;
-use lamp_msgs::{SkillTask, SkillTaskStage};
+use pai_msgs::{SkillTask, SkillTaskStage};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -58,13 +58,13 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The lamp's skills, shown read-only inside Hermes's namespace
-/// (`lamp_update::hermes_install::SKILLS`): a skill's folder is one of its
+/// (`pai_update::hermes_install::SKILLS`): a skill's folder is one of its
 /// folders, never another place.
 pub const SKILLS: &str = "/var/lib/lampOS/skills";
-/// The skills the owner's own paired computer pushed (`lamp_skills::PUSHED_DIR`),
+/// The skills the owner's own paired computer pushed (`pai_skills::PUSHED_DIR`),
 /// beside [`SKILLS`] under the same parent: the one other place a skill's
 /// folder may be, shown read-only to a skill's run alone
-/// (`lamp_update::hermes_install::PUSHED`).
+/// (`pai_update::hermes_install::PUSHED`).
 pub const PUSHED: &str = "/var/lib/lampOS/skills-dev";
 /// [`PUSHED`]'s folder name, beside the skills root a check is given.
 pub const PUSHED_NAME: &str = "skills-dev";
@@ -76,13 +76,13 @@ pub const SOCKET_ENV: &str = "LAMP_CONTROL_SOCKET";
 /// The variable a run is given its one-run token in.
 pub const TOKEN_ENV: &str = "LAMP_CONTROL_TOKEN";
 /// The build's own lampos SDK with the `websockets` it needs, one read-only copy for every agent
-/// (`lamp_update::sdk_tree::DIR`, written by lamp-update; #6507): a run has it on `PYTHONPATH`, so
+/// (`pai_update::sdk_tree::DIR`, written by lamp-update; #6507): a run has it on `PYTHONPATH`, so
 /// `from lampos import Lamp` works in whichever Python the engine runs a script with.
 pub const SDK_PYTHONPATH: &str = "/usr/local/lib/lampos/sdk-python";
 /// The variable a run is told [`SDK_PYTHONPATH`] in.
 pub const PYTHONPATH_ENV: &str = "PYTHONPATH";
 /// The variable, [`NET_RUN`] exactly, that has Hermes's wrapper give a run
-/// a network namespace of its own (`lamp_update::hermes_install::NET_ENV`):
+/// a network namespace of its own (`pai_update::hermes_install::NET_ENV`):
 /// only `lo`, out only to [`CONTROL_SOCKET`] and lamp-cloud's model
 /// forwarder through [`crate::net_bridge::MODEL_SOCKET`]. The only opt-in,
 /// and it only takes access away. Harness's own panes never set it.
@@ -199,7 +199,7 @@ pub const TASKS_MAX_LEAST: u64 = 512;
 pub const TASKS_MAX: u64 = 512;
 /// [`TASKS_MAX`] as the unit's line.
 pub const TASKS_MAX_LINE: &str = "TasksMax=512";
-/// The folder a skill's script is in (#6305, `lamp_skills::task::SCRIPTS`).
+/// The folder a skill's script is in (#6305, `pai_skills::task::SCRIPTS`).
 pub const SCRIPTS: &str = "scripts";
 /// The most bytes of a task's words (#6305, `MOST_TASK_BYTES`).
 pub const MOST_TASK_BYTES: usize = 500;
@@ -222,7 +222,7 @@ pub const CONTROL_GRANTS: &[&str] = &[
 ];
 /// The lamp's linked services a run may be granted (#6432), each as
 /// `<code>-read` and `<code>-write`: lamp-services' catalog codes
-/// (`lamp_services::catalog::SERVICES`), a service with two ways in told as
+/// (`pai_services::catalog::SERVICES`), a service with two ways in told as
 /// one (`gmail-app` as `gmail`, `figma-api` as `figma`). The service's
 /// tokens never leave root's store; a grant only names what the run may ask
 /// lamp-services for.
@@ -261,7 +261,7 @@ pub const GATEWAY_NET_SWITCH: &str = "LAMP_TASK_NET_GATEWAY";
 /// The task grant that gives the run the public web: never lamp-control's own,
 /// so never in a one-run token; checked by the owner's yes as any grant.
 pub const NET_GRANT: &str = "net";
-/// An agent skill's `run` (`lamp_voice::upload_agent::INSTRUCTIONS`,
+/// An agent skill's `run` (`pai_voice::upload_agent::INSTRUCTIONS`,
 /// `LAMP_UPLOAD_TO_AGENT`): a file added in the app, kept whole, which
 /// Hermes follows rather than runs.
 pub const AGENT_INSTRUCTIONS: &str = "scripts/SKILL.md";
@@ -521,11 +521,11 @@ fn folder_ok(skill: &str, folder: &Path, skills: &Path) -> Result<(), &'static s
 /// The most bytes of a fixed write's content, as JSON.
 pub const MOST_WRITE_BYTES: usize = 8 * 1024;
 /// The services with two codes, the second named as the first in a run's
-/// grant (`lamp_control::protocol::SERVICE_CODES_FOLDED`).
+/// grant (`pai_control::protocol::SERVICE_CODES_FOLDED`).
 const FOLDED: [(&str, &str); 2] = [("gmail-app", "gmail"), ("figma-api", "figma")];
 
 /// One made skill's fixed write handed over by lamp-skills
-/// (`lamp_skills::service_write::WriteStep::hand_line`): `{"op":
+/// (`pai_skills::service_write::WriteStep::hand_line`): `{"op":
 /// "skill_write", "skill", "folder", "grants": ["<code>-write"], "write"}`,
 /// its content exactly as the skill's file has it. Its run's agent sends it
 /// through `lamp-services mcp`'s `service_write`; lamp-services sends it
@@ -591,7 +591,7 @@ impl WriteHandOver {
     /// and #6879: the words are the agent's argv, `harness new --task` or
     /// `hermes chat -q`, and Harness's transcript): lamp-control gives the
     /// call the skill's write by the run's token
-    /// (`lamp_control::runs::FixedWrite`), and lamp-services sends it only
+    /// (`pai_control::runs::FixedWrite`), and lamp-services sends it only
     /// as the owner's kept yes has it. Never the token.
     pub fn prompt(&self, run: &str) -> String {
         let plain = |key: &str| {
@@ -636,7 +636,7 @@ pub fn pushed_beside(skills: &Path) -> PathBuf {
 /// folder, a file or a link, never followed (`symlink_metadata`). While one
 /// is, the pushed skill of that name is neither handed over nor run, and
 /// lamp-control hashes `skills/<name>` at the mint. The same rule as
-/// `lamp_skills::task::lamp_has_skill_named`, which lamp-skills and
+/// `pai_skills::task::lamp_has_skill_named`, which lamp-skills and
 /// lamp-control use; lamp-tasks does not depend on lamp-skills, so it is
 /// written here again.
 pub fn lamp_has_skill_named(skills: &Path, name: &str) -> bool {
@@ -993,7 +993,7 @@ impl SkillRun {
 /// What a run that tells its answer ([`tells_answer`]) is asked of its
 /// last answer: the lamp says it to the owner word for word, a short
 /// spoken answer (lamp-skills says at most about 400 characters of it,
-/// `lamp_skills::task::MOST_TOLD_CHARS`). One the skill already said
+/// `pai_skills::task::MOST_TOLD_CHARS`). One the skill already said
 /// aloud (through lamp-control's `say`) ends with a lone dash, which
 /// lamp-skills says nothing of, so it is never heard twice.
 pub const TELL_LINE: &str = "Your last answer is said aloud to the owner by the lamp, word for word: \
@@ -1002,9 +1002,9 @@ pub const TELL_LINE: &str = "Your last answer is said aloud to the owner by the 
 
 /// What a watch's run that tells is asked last (#10046, [`HandOver::watch`]):
 /// lamp-skills reads its answer as holding only when it starts with
-/// `holds:` (`lamp_skills::task::HOLDS_HEAD`, said without it); any other
+/// `holds:` (`pai_skills::task::HOLDS_HEAD`, said without it); any other
 /// words are judged ([`HOLDS_FIELD`]) and never told unasked otherwise. A
-/// lone dash (the brief a make writes, `lamp_voice::make_no_cannot::SCRIPT`)
+/// lone dash (the brief a make writes, `pai_voice::make_no_cannot::SCRIPT`)
 /// says it surely doesn't hold now, and clears the watch's told mark; so a
 /// run that couldn't tell (no reading, a rate limit) says so in words with
 /// no head, which leave the mark as it is (the third read's P2: a dash for
@@ -1383,7 +1383,7 @@ pub struct Agent<'a> {
 pub type Judge<'a> = dyn Fn(&str, &str) -> Option<bool> + 'a;
 
 /// The field of a watch's run's answer that says whether its words say the
-/// condition holds (#10046, `lamp_skills::task::HOLDS_FIELD`): `true` or
+/// condition holds (#10046, `pai_skills::task::HOLDS_FIELD`): `true` or
 /// `false` from [`Agent::judge`]; absent when it was unsure or not had.
 pub const HOLDS_FIELD: &str = "holds";
 
@@ -1427,7 +1427,7 @@ pub fn is_service_grant(grant: &str) -> bool {
 /// owner: the agent's results are read freely, not only a linked
 /// service's). Its ended answer then carries the agent's last answer
 /// ([`told_answer`]), which lamp-skills says to the owner as exact words,
-/// as a read's lines are said (`lamp_skills::service_read::tell`), never a
+/// as a read's lines are said (`pai_skills::service_read::tell`), never a
 /// turn for the model. A fixed write's run never tells, nor a run through
 /// a runner that keeps no answer (Hermes's, a make's): their answer is
 /// `{"ok":true,"id":N}` alone, as before. Nothing here knows whether the
@@ -1693,12 +1693,12 @@ pub fn answer_for(
 /// Where a skill's runs are told (`skills/tasks`, #7873): set once by
 /// `serve` with `--progress`, beside `tasks/status`; unset, nothing is
 /// published.
-static RUNS_TOLD: std::sync::OnceLock<std::sync::Mutex<lamp_bus::Publisher>> =
+static RUNS_TOLD: std::sync::OnceLock<std::sync::Mutex<pai_bus::Publisher>> =
     std::sync::OnceLock::new();
 
 /// Tells each skill's run on `out` from now on (#7873): when it began, on
 /// which engine, and how it ended.
-pub fn tell_runs_on(out: lamp_bus::Publisher) {
+pub fn tell_runs_on(out: pai_bus::Publisher) {
     let _ = RUNS_TOLD.set(std::sync::Mutex::new(out));
 }
 
@@ -1748,7 +1748,7 @@ fn tell_run(
     let mut out = out
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Err(error) = out.publish_json(lamp_bus::monotonic_us(), &news) {
+    if let Err(error) = out.publish_json(pai_bus::monotonic_us(), &news) {
         eprintln!("[lamp-tasks] skill task {run}: skills/tasks not published: {error}");
     }
 }
@@ -1852,7 +1852,7 @@ fn run_on_token(
 }
 
 /// The `hermes` Harness finds on `lampos`'s `PATH`, which runs Hermes only
-/// in its namespace (`lamp_update::hermes_install::WRAPPER`, its
+/// in its namespace (`pai_update::hermes_install::WRAPPER`, its
 /// `hermes-ns`): the one way the lamp's Hermes is ever started.
 pub const HERMES: &str = "/usr/local/bin/hermes";
 /// What Harness starts the lamp's Hermes with before its first prompt
@@ -1897,7 +1897,7 @@ pub struct HermesRunner {
 }
 
 /// The lines lamp-update's wrapper carries
-/// (`lamp_update::hermes_install::WRAPPER_TASKS_EDITS`): only with them
+/// (`pai_update::hermes_install::WRAPPER_TASKS_EDITS`): only with them
 /// does [`NET_ENV`] give the run a network namespace of its own. A wrapper
 /// without them (its round not yet run) would
 /// start the run on the lamp's network, so no run starts (Heron's P2 on
@@ -2054,7 +2054,7 @@ impl Runner for HermesRunner {
 }
 
 /// The lines lamp-update's wrappers carry
-/// (`lamp_update::hermes_install::RUN_LINES`, #6510 Part 1 step 2):
+/// (`pai_update::hermes_install::RUN_LINES`, #6510 Part 1 step 2):
 /// only with them does a run Harness starts in its own folder get its
 /// token, read once from its file, and a network namespace of its own. A
 /// wrapper without them would start the run with no token on the lamp's
@@ -2169,21 +2169,21 @@ impl SkillHarness {
 pub const DEFAULT_AGENT_SWITCH: &str = "LAMP_SKILL_DEFAULT_AGENT";
 
 /// The folder lamp-update writes each agent's wrapper in, as `<engine>`
-/// (`lamp_update::agent_ns::wrapper::WRAPPERS`): on `lampos`'s `PATH`,
+/// (`pai_update::agent_ns::wrapper::WRAPPERS`): on `lampos`'s `PATH`,
 /// where Harness finds an engine.
 pub const AGENT_WRAPPERS: &str = "/usr/local/bin";
 
 /// The one namespace script every one run path wrapper runs
-/// (`lamp_update::agent_ns::wrapper::NS`).
+/// (`pai_update::agent_ns::wrapper::NS`).
 pub const AGENT_NS: &str = "/usr/local/lib/lampos/agent-ns";
 
 /// The line after `#!/bin/sh` of lamp-update's one run path wrapper
-/// (`lamp_update::agent_ns::wrapper::ONE_PATH_MARK`): the same for every
+/// (`pai_update::agent_ns::wrapper::ONE_PATH_MARK`): the same for every
 /// agent.
 pub const ONE_PATH_MARK: &str =
     "# lampOS: an agent on the lamp, by the one run path (#6510, #6685). Written by lamp-update.\n";
 
-/// The one run path's network lines (`lamp_update::agent_ns::wrapper::ONE_PATH_RUN`),
+/// The one run path's network lines (`pai_update::agent_ns::wrapper::ONE_PATH_RUN`),
 /// the same for every agent: the caller's token and `LAMP_NS_NET` dropped
 /// first, so only the run lines ([`WRAPPER_RUN_LINES`]) set them; then
 /// `--net` gives a run a network namespace of its own in the one
@@ -2196,11 +2196,11 @@ pub const AGENT_NS_NET_LINES: [&str; 3] = [
 
 /// The line [`AGENT_NS`] has when it shows lamp-control's socket alone and,
 /// to a run held off the network, lamp-tasks' model socket
-/// (`lamp_update::hermes_install`'s `TASKS_EDITS`): without it a run could never reach the lamp.
+/// (`pai_update::hermes_install`'s `TASKS_EDITS`): without it a run could never reach the lamp.
 pub const AGENT_NS_TASKS_LINE: &str = " L=/run/lampos-control/control.sock B=/run/lampos-tasks/model.sock P=/var/lib/lampOS/skills-dev S=/tmp/.lampos-ns\n";
 
 /// The line [`AGENT_NS`] has when it takes the agent's home from the one
-/// run path's wrapper (`lamp_update::agent_ns::wrapper::ONE_PATH_NS_EDITS`):
+/// run path's wrapper (`pai_update::agent_ns::wrapper::ONE_PATH_NS_EDITS`):
 /// without it, the namespace is the older one, which knows only one kind
 /// of home.
 pub const AGENT_NS_HOME_LINE: &str = "\nH=${LAMP_NS_HOME-} ";
@@ -2324,10 +2324,10 @@ fn not_set_up(name: &str, why: &str) -> String {
 }
 
 /// The mark every wrapper lamp-update writes carries in its first
-/// [`WRAPPER_MARK_WITHIN`] bytes (`lamp_update::agent_ns::wrapper::MARK`).
+/// [`WRAPPER_MARK_WITHIN`] bytes (`pai_update::agent_ns::wrapper::MARK`).
 pub const WRAPPER_MARK: &str = "Written by lamp-update.";
 /// How far into a wrapper [`WRAPPER_MARK`] is looked for
-/// (`lamp_update::agent_ns::wrapper::MARK_WITHIN`).
+/// (`pai_update::agent_ns::wrapper::MARK_WITHIN`).
 pub const WRAPPER_MARK_WITHIN: usize = 512;
 
 /// Whether `wrapper` (a wrapper's text) is one lamp-update wrote: a
@@ -2351,7 +2351,7 @@ pub const LOGIN_LOOKUP_WITHIN: Duration = Duration::from_secs(2);
 pub const LOGIN_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 
 /// The command the lookup runs, lamp-update's own
-/// (`lamp_update::agent_ns::wrapper::login_lookup_argv`): how Harness
+/// (`pai_update::agent_ns::wrapper::login_lookup_argv`): how Harness
 /// finds an engine. `engine` is plain (`a-z`, `0-9`, `-`), one word.
 pub fn login_command(engine: &str) -> String {
     format!("command -v {engine}")
@@ -2536,7 +2536,7 @@ pub fn login_finds_wrapper(
 
 /// The argument a skill's run started with no Harness is given, alone
 /// (#6685 PR 3): the one run path wrapper's task entry
-/// (`lamp_update::agent_ns::wrapper::TASK_ENTRY`), the same for every
+/// (`pai_update::agent_ns::wrapper::TASK_ENTRY`), the same for every
 /// agent.
 pub const TASK_ARG: &str = "--lamp-task";
 /// The run's task file in its own folder, the task's words
@@ -2551,12 +2551,12 @@ pub const TASK_ENTRY_LINES: [&str; 2] = [
     "  agent_task \"$Q\"\n",
 ];
 /// The line that begins `agent_task` in an agent's data block
-/// (`lamp_update::agent_ns::wrapper::AGENT_TASK_LINE`), there only for an
+/// (`pai_update::agent_ns::wrapper::AGENT_TASK_LINE`), there only for an
 /// agent that takes a skill's run with no Harness; looked for before
 /// [`ONE_PATH_RUN_LINE`].
 pub const AGENT_TASK_LINE: &str = "\nagent_task() {\n";
 /// The line that ends an agent's data block and begins the run path
-/// (`lamp_update::agent_ns::wrapper::ONE_PATH_RUN_LINE`).
+/// (`pai_update::agent_ns::wrapper::ONE_PATH_RUN_LINE`).
 pub const ONE_PATH_RUN_LINE: &str = "\n# The run path, the same for every agent:\n";
 
 /// Whether `wrapper` (a one run path wrapper's text) takes a skill's run
@@ -2749,7 +2749,7 @@ pub type SkillHarnessSlot = std::sync::Arc<std::sync::OnceLock<SkillHarness>>;
 /// token file is gone, so a run left going holds no way to the lamp.
 pub struct HarnessRunner {
     /// lamp-tasks' Harness project, where each run's folder is made: the
-    /// wrappers' `lamp_update::hermes_install::RUN_FOLDERS` on a lamp.
+    /// wrappers' `pai_update::hermes_install::RUN_FOLDERS` on a lamp.
     pub project: PathBuf,
     /// Where each run's token file is written
     /// ([`crate::run_token_file::RUNS_DIR`] on a lamp).
@@ -2838,7 +2838,7 @@ pub fn lamp_project(home: &Path) -> PathBuf {
 
 /// The one run path wrapper's lines that give a run granted `net` its way
 /// out and its fresh home by its run id
-/// (`lamp_update::agent_ns::wrapper::ONE_PATH_EGRESS_LINES` and
+/// (`pai_update::agent_ns::wrapper::ONE_PATH_EGRESS_LINES` and
 /// `ONE_PATH_EGRESS_GUARD`, held in them by a test): Harness passes the
 /// wrapper none of lamp-tasks' variables (#7200).
 pub const ONE_PATH_EGRESS_LINES: [&str; 3] = [
@@ -2894,7 +2894,7 @@ pub fn net_refused(why: &str) -> String {
 
 /// The one run path wrapper's lines that give a run its keys
 /// (`LAMP_SKILL_SECRETS`, [`SkillRun::env_file`]) by its run id
-/// (`lamp_update::agent_ns::wrapper::ONE_PATH_KEY_LINES`, held in it by a
+/// (`pai_update::agent_ns::wrapper::ONE_PATH_KEY_LINES`, held in it by a
 /// test): Harness passes the wrapper none of lamp-tasks' variables, so the
 /// keys file in the run's own folder, `make-<run id>/.run-env`, is read
 /// once and deleted by the wrapper before the agent starts.
@@ -4680,13 +4680,13 @@ const ACCEPT_TICK: Duration = Duration::from_millis(20);
 
 /// Whether `caller` is [`CALLER_UNIT`] run as `own_uid`; an unknown caller
 /// (none named, or its unit not read) is refused.
-pub fn caller_may(caller: Option<&lamp_ipc::caller::Caller>, own_uid: u32) -> bool {
+pub fn caller_may(caller: Option<&pai_ipc::caller::Caller>, own_uid: u32) -> bool {
     caller
         .is_some_and(|caller| caller.uid == own_uid && caller.unit.as_deref() == Some(CALLER_UNIT))
 }
 
 /// [`caller_may`] with this process's own uid: the check on a lamp.
-pub fn caller_is_lamp_skills(caller: Option<&lamp_ipc::caller::Caller>) -> bool {
+pub fn caller_is_lamp_skills(caller: Option<&pai_ipc::caller::Caller>) -> bool {
     caller_may(caller, rustix::process::geteuid().as_raw())
 }
 
@@ -4696,7 +4696,7 @@ pub fn caller_is_lamp_skills(caller: Option<&lamp_ipc::caller::Caller>) -> bool 
 pub const SKILL_CALLER: &str = "LAMP_TASKS_SKILL_CALLER";
 
 /// [`SKILL_CALLER`]'s check: lamp-tasks' own uid, whatever unit.
-pub fn caller_is_same_user(caller: Option<&lamp_ipc::caller::Caller>) -> bool {
+pub fn caller_is_same_user(caller: Option<&pai_ipc::caller::Caller>) -> bool {
     caller.is_some_and(|caller| caller.uid == rustix::process::geteuid().as_raw())
 }
 
@@ -4704,7 +4704,7 @@ pub fn caller_is_same_user(caller: Option<&lamp_ipc::caller::Caller>) -> bool {
 pub fn skill_caller(
     switch: Option<&str>,
     container: Option<&str>,
-) -> fn(Option<&lamp_ipc::caller::Caller>) -> bool {
+) -> fn(Option<&pai_ipc::caller::Caller>) -> bool {
     if switch == Some("same-user") && container == Some("1") {
         caller_is_same_user
     } else {
@@ -4719,7 +4719,7 @@ pub struct HandOvers {
     pub skills: PathBuf,
     pub tokens: std::sync::Arc<dyn Tokens + Send + Sync>,
     pub runner: std::sync::Arc<dyn Runner + Send + Sync>,
-    pub caller: fn(Option<&lamp_ipc::caller::Caller>) -> bool,
+    pub caller: fn(Option<&pai_ipc::caller::Caller>) -> bool,
     /// With [`NET_SWITCH`] on, the runner a `net` run goes through
     /// ([`Agent::net`]).
     pub net: Option<std::sync::Arc<dyn Runner + Send + Sync>>,
@@ -4886,7 +4886,7 @@ impl HandOvers {
                     continue;
                 }
             };
-            let caller = lamp_ipc::caller::of_stream(&stream);
+            let caller = pai_ipc::caller::of_stream(&stream);
             if !(this.caller)(caller.as_ref()) {
                 // Closed with no answer, as the app's route does.
                 eprintln!(
@@ -6836,7 +6836,7 @@ mod tests {
 
     fn served(
         runner: HeldRunner,
-        caller: fn(Option<&lamp_ipc::caller::Caller>) -> bool,
+        caller: fn(Option<&pai_ipc::caller::Caller>) -> bool,
     ) -> (
         tempfile::TempDir,
         PathBuf,
@@ -6998,7 +6998,7 @@ mod tests {
 
     #[test]
     fn only_lamp_skills_as_the_parts_own_user_may_hand_over() {
-        use lamp_ipc::caller::Caller;
+        use pai_ipc::caller::Caller;
         let caller = |uid, unit: Option<&str>| Caller {
             pid: 10,
             uid,
@@ -9459,11 +9459,11 @@ mod tests {
         assert_eq!(Path::new(crate::skill_make::MAKE_WORK), w.join("lamp"));
         assert!(crate::skill_make::FOLDER_HEAD.starts_with("make-"));
         assert_eq!(
-            lamp_agent_gateway::process::Config::lamp("codex").work_dir,
+            pai_agent_gateway::process::Config::lamp("codex").work_dir,
             Path::new("/var/lib/lampos-codex/work")
         );
         assert_eq!(
-            lamp_agent_gateway::process::Config::lamp("claude").work_dir,
+            pai_agent_gateway::process::Config::lamp("claude").work_dir,
             Path::new("/var/lib/lampos-claude/work")
         );
     }

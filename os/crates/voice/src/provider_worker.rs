@@ -15,13 +15,13 @@ use crate::{
     visual_context::{ContextDelivery, Source as VisualSource, Turn as VisualTurn},
     wire::{Control, WorkerEvent},
 };
-use lamp_gemini::{
+use pai_gemini::{
     BarrierWait, Connect, Context, Discard, Error, Event, Failure, FailureReason, Notice,
     RequestId, SessionConfig, SessionId, Stage, StartRefusal, State, SuccessorStart, Supervisor,
 };
 #[cfg(not(test))]
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{BootId, BoundaryGuard, MonoTime, Permission, Snapshot};
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{BootId, BoundaryGuard, MonoTime, Permission, Snapshot};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
@@ -38,7 +38,7 @@ mod reminder_policy;
 /// system clock. The guard cannot move to another test thread.
 #[cfg(test)]
 pub(crate) mod fixture_capture_clock {
-    use lamp_gemini::testing::CaptureClock;
+    use pai_gemini::testing::CaptureClock;
     use std::{cell::RefCell, marker::PhantomData, rc::Rc, sync::Arc, time::Instant};
 
     thread_local! {
@@ -84,15 +84,15 @@ const OUTPUT_HIGH_WATER: usize = 384;
 // What the tests below set. In production the private configuration decides
 // (`resumption` in the provider configuration; retained unless it says off).
 #[cfg(test)]
-const RESUMPTION: lamp_gemini::Resumption = lamp_gemini::Resumption::Retain;
+const RESUMPTION: pai_gemini::Resumption = pai_gemini::Resumption::Retain;
 /// Until live service probes qualify cancellation ordering, an old response
 /// must settle before a successor is committed. Quiet alone cannot attribute
 /// a late answer. The assumption policy remains explicit in transport tests.
 #[cfg(test)]
-use lamp_gemini::BarrierPolicy;
+use pai_gemini::BarrierPolicy;
 // In production the private configuration decides this too.
 #[cfg(test)]
-use lamp_gemini::RecoveryPolicy;
+use pai_gemini::RecoveryPolicy;
 #[cfg(test)]
 const BARRIER: BarrierPolicy = BarrierPolicy::Require;
 /// Requests in a row the service left unanswered after which the session is
@@ -135,7 +135,7 @@ worker_global! {
 /// on at `now_us`: they will have been played after those before them, or
 /// from now ([`said_until_us`]).
 fn said_through(samples: usize, now_us: u64) {
-    let length_us = samples as u64 * 1_000_000 / u64::from(lamp_gemini::OUTPUT_RATE);
+    let length_us = samples as u64 * 1_000_000 / u64::from(pai_gemini::OUTPUT_RATE);
     let _ = said_until_us().fetch_update(
         std::sync::atomic::Ordering::Relaxed,
         std::sync::atomic::Ordering::Relaxed,
@@ -192,7 +192,7 @@ fn start_cuts_read_back(command: &ProviderInput) -> bool {
 /// look (`eyes`) are two people at the lamp, and the room is busy at once
 /// ([`crate::room_told::RoomTold::two_people`]); said when it turns so, for
 /// `request`.
-fn two_faces_make_it_busy(eyes: Option<&lamp_bus::Bus>, request: u64) {
+fn two_faces_make_it_busy(eyes: Option<&pai_bus::Bus>, request: u64) {
     if name_or_follow_up().load(std::sync::atomic::Ordering::Relaxed)
         && eyes
             .and_then(crate::bus_out::faces_in_view)
@@ -768,7 +768,7 @@ pub enum ProviderInput {
     },
     /// How much of the request's line held speech, by the coordinator's own
     /// speech detector (the same caller, #9697 goal 2): its blocks of
-    /// [`lamp_audio::BLOCK_MS`] scored 0.5 or more, the span from the first
+    /// [`pai_audio::BLOCK_MS`] scored 0.5 or more, the span from the first
     /// of them to the line's last block, and their levels' middle and upper
     /// tenth on the face's scale. Sent just before its End, and only with
     /// that switch set, so a run without it sends what it always sent; the
@@ -1155,8 +1155,8 @@ pub enum ProviderOutput {
     /// names only.
     Cases {
         request: u64,
-        failed: Vec<lamp_msgs::doctor::FailedCall>,
-        proofs: Vec<lamp_msgs::doctor::Proof>,
+        failed: Vec<pai_msgs::doctor::FailedCall>,
+        proofs: Vec<pai_msgs::doctor::Proof>,
     },
     /// A holding answer (a short wait phrase, or a last sentence promising
     /// a check, `holding_answer::holding_only`) with no function call.
@@ -1170,7 +1170,7 @@ pub enum ProviderOutput {
     RequestedAudio {
         request: u64,
         session: u64,
-        offer: lamp_msgs::RequestedAudioOffer,
+        offer: pai_msgs::RequestedAudioOffer,
     },
     /// What was heard for `request` made no sense in the conversation and
     /// its answer is held (#926): the coordinator asks again. Sent before
@@ -1513,7 +1513,7 @@ pub enum Fault {
     /// its bound (lampOS#705). Absent in records from before.
     WriteTimeout {
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        write: Option<lamp_gemini::Write>,
+        write: Option<pai_gemini::Write>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         kib: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1946,7 +1946,7 @@ pub async fn run_with_continuation(
     // A reply claiming a stop of the desk noticing with none called runs it
     // (#7767), with it on by default and its functions declared.
     crate::seen_yes::arm_live(
-        files.tools.seen_activity && lamp_msgs::consent::noticing_by_default(),
+        files.tools.seen_activity && pai_msgs::consent::noticing_by_default(),
     );
     // The watches of the cycle before (a mute or a sleep ended that worker),
     // and the watcher that tells them.
@@ -2002,7 +2002,7 @@ pub async fn run_with_continuation(
     // The desk noticing's state told beside a heard line naming the
     // looking, as the second route tells it (#7767).
     let desk_noticing = (files.tools.seen_activity
-        && lamp_msgs::consent::noticing_by_default())
+        && pai_msgs::consent::noticing_by_default())
     .then(|| {
         eprintln!(
             "lamp-voice provider: a heard line naming the looking is told the desk noticing's state, read then (LAMP_NOTICING_BY_DEFAULT)"
@@ -2146,13 +2146,13 @@ async fn serve_with_visual<C: Connect>(
     let air_bus = BUS_ROOT
         .get()
         .filter(|_| AIR_FACTS.load(std::sync::atomic::Ordering::Relaxed))
-        .and_then(|root| lamp_bus::Bus::new(root).ok());
+        .and_then(|root| pai_bus::Bus::new(root).ok());
     let mut air_told = crate::air_told::AirTold::default();
     // The lamp's health, read from the bus every five seconds when it is told.
     let health_bus = BUS_ROOT
         .get()
         .filter(|_| HEALTH_FACTS.load(std::sync::atomic::Ordering::Relaxed))
-        .and_then(|root| lamp_bus::Bus::new(root).ok());
+        .and_then(|root| pai_bus::Bus::new(root).ok());
     let mut health_told = crate::health_told::HealthTold::default();
     let mut health_read_at: Option<Instant> = None;
     // Someone who asked the lamp to know their face, at the lamp: the eyes'
@@ -2191,11 +2191,11 @@ async fn serve_with_visual<C: Connect>(
         .filter(|_| setup_name.is_some());
     let setup_bus = setup_root
         .as_deref()
-        .and_then(|root| lamp_bus::Bus::new(root).ok());
+        .and_then(|root| pai_bus::Bus::new(root).ok());
     intake.handoff.setup = setup_name.clone().zip(
         setup_root
             .as_deref()
-            .and_then(|root| lamp_bus::Bus::new(root).ok()),
+            .and_then(|root| pai_bus::Bus::new(root).ok()),
     );
     let mut setup_renewal: Option<(SessionId, Instant)> = None;
     if setup_name.is_some() {
@@ -2226,7 +2226,7 @@ async fn serve_with_visual<C: Connect>(
     let faces_bus = BUS_ROOT
         .get()
         .filter(|_| switch_file.is_some() && crate::early_words::on())
-        .and_then(|root| lamp_bus::Bus::new(root).ok());
+        .and_then(|root| pai_bus::Bus::new(root).ok());
     // The name of the one counted at the lamp, for the name note: a face
     // kept under two names is told one, not each in turn (the reviewer on
     // #1100).
@@ -2253,7 +2253,7 @@ async fn serve_with_visual<C: Connect>(
     let ears_bus = BUS_ROOT
         .get()
         .filter(|_| attention_near || addressed)
-        .and_then(|root| lamp_bus::Bus::new(root).ok());
+        .and_then(|root| pai_bus::Bus::new(root).ok());
     let mut ears_levels: VecDeque<(u64, f32)> = VecDeque::new();
     // The newest request whose output came with another in hand, and was
     // so never judged: said once (#829, 17:21).
@@ -2337,14 +2337,14 @@ async fn serve_with_visual<C: Connect>(
                 || spoken_to
                 || name_or_follow_up().load(std::sync::atomic::Ordering::Relaxed)
         })
-        .and_then(|root| lamp_bus::Bus::new(root).ok());
+        .and_then(|root| pai_bus::Bus::new(root).ok());
     // Whether each request was said to the lamp from close to it: the eyes'
     // looks of the last 30 s, and the topic it is published on. A bus that
     // cannot be used is said once; the rule then has no such sign.
     let mut looks = crate::addressed::Looks::default();
     // The request judged last, judged once: as its sound ended or, if its
     // answer began first, then.
-    let mut addressed_said: Option<lamp_msgs::Addressed> = None;
+    let mut addressed_said: Option<pai_msgs::Addressed> = None;
     let mut addressed_out = BUS_ROOT.get().filter(|_| addressed).and_then(|root| {
         crate::addressed::AddressedOut::on(root)
             .map_err(|error| {
@@ -2488,7 +2488,7 @@ async fn serve_with_visual<C: Connect>(
                 // on #1817). One it acted on first is the lamp's.
                 for request in desk.take_declines() {
                     if let Some(out) = turn_out.as_mut() {
-                        out.tell(request, lamp_msgs::TurnVerdict::HeldBack, monotonic_us());
+                        out.tell(request, pai_msgs::TurnVerdict::HeldBack, monotonic_us());
                     }
                 }
                 // A session that has answered nothing for a long run of
@@ -2745,11 +2745,11 @@ async fn serve_with_visual<C: Connect>(
                         .duration_since(std::time::UNIX_EPOCH)
                         .map_or(0, |since| since.as_millis() as u64);
                     if let Some(level) = bus
-                        .latest(lamp_msgs::RoomSound::TOPIC)
+                        .latest(pai_msgs::RoomSound::TOPIC)
                         .ok()
                         .flatten()
                         .filter(|message| now_ms.saturating_sub(message.header.at_unix_ms) < 1_000)
-                        .and_then(|message| message.parse::<lamp_msgs::RoomSound>().ok())
+                        .and_then(|message| message.parse::<pai_msgs::RoomSound>().ok())
                         && !level.own_voice
                         && let Some(floor) = level.floor_db
                     {
@@ -2760,7 +2760,7 @@ async fn serve_with_visual<C: Connect>(
                     }
                     if addressed
                         && let Some(message) = eyes.as_ref().and_then(|eyes| {
-                            eyes.latest(lamp_msgs::Faces::TOPIC).ok().flatten()
+                            eyes.latest(pai_msgs::Faces::TOPIC).ok().flatten()
                         })
                     {
                         looks.read(&message, now);
@@ -2790,7 +2790,7 @@ async fn serve_with_visual<C: Connect>(
                             .filter(|(_, at)| now_ms.saturating_sub(*at) < fresh_ms)
                             .map(|(air, _)| air);
                         let stuffy = air.is_some_and(|air| {
-                            matches!(air.feel, lamp_msgs::AirFeel::Stuffy | lamp_msgs::AirFeel::VeryStuffy)
+                            matches!(air.feel, pai_msgs::AirFeel::Stuffy | pai_msgs::AirFeel::VeryStuffy)
                         });
                         air_told.seen(stuffy, air.and_then(|air| air.co2_ppm), monotonic_us());
                         air_told.now_read(read);
@@ -3605,8 +3605,8 @@ async fn serve_with_visual<C: Connect>(
                                 .unwrap_or_default();
                             if let (Some(out), Some(verdict)) = (turn_out.as_mut(), verdict.as_ref()) {
                                 let told = match verdict {
-                                    crate::attention::Verdict::Hold(_) => lamp_msgs::TurnVerdict::HeldBack,
-                                    _ => lamp_msgs::TurnVerdict::Answered,
+                                    crate::attention::Verdict::Hold(_) => pai_msgs::TurnVerdict::HeldBack,
+                                    _ => pai_msgs::TurnVerdict::Answered,
                                 };
                                 out.tell(request, told, monotonic_us());
                             }
@@ -3873,8 +3873,8 @@ struct Turn {
 /// One of the lamp's actions kept for the turn's decision.
 struct Parked {
     memory: Option<crate::memory_scope::ScopeLease>,
-    lineage: lamp_gemini::Lineage,
-    call: lamp_gemini::ToolCall,
+    lineage: pai_gemini::Lineage,
+    call: pai_gemini::ToolCall,
     turn: Turn,
     called_us: u64,
 }
@@ -3886,7 +3886,7 @@ struct Asked {
     memory: Option<crate::memory_scope::ScopeLease>,
     session: SessionId,
     request: u64,
-    call: lamp_gemini::ToolCall,
+    call: pai_gemini::ToolCall,
     told: serde_json::Value,
     /// Whom it went to, for the journal.
     whom: &'static str,
@@ -3906,7 +3906,7 @@ struct Asked {
     /// The news key a `check_agent_task` answer held, taken out of what the
     /// model is told (#1390).
     news: Option<String>,
-    requested_audio: Option<lamp_msgs::RequestedAudioOffer>,
+    requested_audio: Option<pai_msgs::RequestedAudioOffer>,
 }
 impl ToolDesk {
     fn new(settings: crate::tools::Settings) -> Self {
@@ -3966,8 +3966,8 @@ impl ToolDesk {
     fn called<C: Connect>(
         &mut self,
         provider: &Supervisor<C>,
-        lineage: lamp_gemini::Lineage,
-        call: lamp_gemini::ToolCall,
+        lineage: pai_gemini::Lineage,
+        call: pai_gemini::ToolCall,
         held: bool,
         turn: Option<Turn>,
         memory: Option<crate::memory_scope::ScopeLease>,
@@ -3988,7 +3988,7 @@ impl ToolDesk {
         // model is told, and nothing it says is played.
         if held
             && crate::attention::done_though_held(&call.name)
-            && self.waiting < lamp_gemini::MAX_TOOL_CALLS
+            && self.waiting < pai_gemini::MAX_TOOL_CALLS
             && let Route::ReportsStop(_) = crate::tools::route(&self.settings, &call.name)
         {
             // Kept by `lamp-cloud` as a held line's stop, shown in the app
@@ -4052,7 +4052,7 @@ impl ToolDesk {
                 &crate::tools::route(&self.settings, &call.name),
                 &call.name,
             )
-            && self.parked.len() < lamp_gemini::MAX_TOOL_CALLS
+            && self.parked.len() < pai_gemini::MAX_TOOL_CALLS
         {
             eprintln!(
                 "lamp-voice provider: request {request} asked for {}; waiting for the Policy's decision",
@@ -4260,7 +4260,7 @@ impl ToolDesk {
             | Route::DeskStop
             | Route::Watch
             | Route::SeenActivity(..))
-                if self.waiting < lamp_gemini::MAX_TOOL_CALLS =>
+                if self.waiting < pai_gemini::MAX_TOOL_CALLS =>
             {
                 self.run(provider, lineage, call, route, called_us, memory, false);
             }
@@ -4303,8 +4303,8 @@ impl ToolDesk {
     fn run<C: Connect>(
         &mut self,
         provider: &Supervisor<C>,
-        lineage: lamp_gemini::Lineage,
-        call: lamp_gemini::ToolCall,
+        lineage: pai_gemini::Lineage,
+        call: pai_gemini::ToolCall,
         route: crate::tools::Route,
         called_us: u64,
         memory: Option<crate::memory_scope::ScopeLease>,
@@ -4364,7 +4364,7 @@ impl ToolDesk {
             (Some((spoken, session, privacy_generation)), Some(worker_boot))
                 if spoken == request && session == lineage.session.get() =>
             {
-                Some(lamp_msgs::RequestedAudioContext {
+                Some(pai_msgs::RequestedAudioContext {
                     worker_boot: worker_boot.clone(),
                     provider_session: session,
                     request,
@@ -4557,7 +4557,7 @@ impl ToolDesk {
                         waited.as_millis()
                     );
                     let route = crate::tools::route(&self.settings, &parked.call.name);
-                    if self.waiting < lamp_gemini::MAX_TOOL_CALLS {
+                    if self.waiting < pai_gemini::MAX_TOOL_CALLS {
                         self.run(
                             provider,
                             parked.lineage,
@@ -4731,7 +4731,7 @@ impl ToolDesk {
                 && offer.context.issued_us == done.called_us
                 && sent_us >= offer.issued_us
                 && sent_us < offer.start_before_us
-                && self.requested_audio.len() < lamp_gemini::MAX_TOOL_CALLS
+                && self.requested_audio.len() < pai_gemini::MAX_TOOL_CALLS
             {
                 self.requested_audio.push(ProviderOutput::RequestedAudio {
                     request: done.request,
@@ -4850,7 +4850,7 @@ impl ToolDesk {
 /// Dispatch using the immutable request scope, including detached jobs.
 pub(crate) fn answered_scoped(
     route: &crate::tools::Route,
-    call: &lamp_gemini::ToolCall,
+    call: &pai_gemini::ToolCall,
     request: u64,
     heard: bool,
     scope: &crate::memory_scope::ScopeLease,
@@ -4874,7 +4874,7 @@ fn service_link<C: Connect>(
     if let Some(clock) = clock {
         clock.tick()?;
         if let Some(update) = provider.poll_link() {
-            if let lamp_gemini::LinkUpdateKind::Ready { context, .. } = update.kind {
+            if let pai_gemini::LinkUpdateKind::Ready { context, .. } = update.kind {
                 sign_in_connected(update.session, context);
             }
             pending.observe(clock.convert(update)?, monotonic_us())?;
@@ -4921,7 +4921,7 @@ fn forward_reminder(
 
 /// The request a notice answers: only a committed one is answered, so
 /// what was kept beside it until its commit has been written (#2602).
-fn answered(notice: &Notice) -> Option<lamp_gemini::Lineage> {
+fn answered(notice: &Notice) -> Option<pai_gemini::Lineage> {
     match notice {
         Notice::Settled { lineage, .. }
         | Notice::Event(
@@ -5431,7 +5431,7 @@ impl ProviderIntake {
                         // it lapsed in the queue. The coordinator has sent
                         // fresher ones behind it; wait for those, and let the
                         // heartbeat below end it if none comes.
-                        Err(lamp_turn_owner::Error::ExpiredState) => {
+                        Err(pai_turn_owner::Error::ExpiredState) => {
                             self.skipped_expired = self.skipped_expired.saturating_add(1);
                             continue;
                         }
@@ -5619,7 +5619,7 @@ struct InputHandoff {
     /// The typed name and the bus its lines are judged on, with
     /// `LAMP_PERSON_NAME_OWNER_ONLY=on` (#2602): a line that may not have
     /// it is not put into a session that may hold it.
-    setup: Option<(String, lamp_bus::Bus)>,
+    setup: Option<(String, pai_bus::Bus)>,
     /// Whether a misheard cut-in's next request is told so
     /// ([`crate::misheard_hum`]); when the newest such cut-in was held; and
     /// the request to tell, until the model has been told.
@@ -5691,7 +5691,7 @@ impl InputHandoff {
         &self,
         request: u64,
         session: u64,
-        offer: &lamp_msgs::RequestedAudioOffer,
+        offer: &pai_msgs::RequestedAudioOffer,
         now_us: u64,
     ) -> bool {
         let (Ok(request_id), Ok(session_id)) = (RequestId::new(request), SessionId::new(session))
@@ -5706,7 +5706,7 @@ impl InputHandoff {
             && self.requested_audio_origin(now_us)
                 == Some((request, session, offer.context.privacy_generation))
             && self
-                .memory_lease(lamp_gemini::Lineage {
+                .memory_lease(pai_gemini::Lineage {
                     request: request_id,
                     session: session_id,
                 })
@@ -5766,7 +5766,7 @@ impl InputHandoff {
 
     fn memory_lease(
         &self,
-        lineage: lamp_gemini::Lineage,
+        lineage: pai_gemini::Lineage,
     ) -> Option<crate::memory_scope::ScopeLease> {
         self.memory_scope
             .as_ref()
@@ -5888,11 +5888,11 @@ impl InputHandoff {
                 || self
                     .authority
                     .is_some_and(|old| old.microphone_generation() != state.microphone_generation())
-                || state.microphone_permission() != lamp_turn_owner::Permission::Allowed
+                || state.microphone_permission() != pai_turn_owner::Permission::Allowed
         }) {
             self.memory_scope = None;
         }
-        if state.camera_permission() != lamp_turn_owner::Permission::Allowed
+        if state.camera_permission() != pai_turn_owner::Permission::Allowed
             || self
                 .authority
                 .is_some_and(|old| old.camera_generation() != state.camera_generation())
@@ -6283,7 +6283,7 @@ impl InputHandoff {
                 let age = now_us
                     .checked_sub(read_completed_at_us)
                     .map(Duration::from_micros)
-                    .filter(|age| *age < lamp_gemini::MAX_INPUT_AGE)
+                    .filter(|age| *age < pai_gemini::MAX_INPUT_AGE)
                     .ok_or_else(|| io::Error::other("invalid or stale capture time"))?;
                 #[cfg(test)]
                 let capture_now = fixture_capture_clock::now();
@@ -6422,9 +6422,9 @@ impl InputHandoff {
                         // side of its own, and be larger (#941).
                         let (within, most) = if LOOK_FULL.load(std::sync::atomic::Ordering::Relaxed)
                         {
-                            (crate::sight::FULL_FRESH, lamp_gemini::MAX_LOOK_IMAGE_BYTES)
+                            (crate::sight::FULL_FRESH, pai_gemini::MAX_LOOK_IMAGE_BYTES)
                         } else {
-                            (std::time::Duration::from_secs(1), lamp_gemini::MAX_IMAGE_BYTES)
+                            (std::time::Duration::from_secs(1), pai_gemini::MAX_IMAGE_BYTES)
                         };
                         crate::sight::fresh_up_to(path, std::time::SystemTime::now(), within, most)
                             .inspect_err(|why| {
@@ -6565,8 +6565,8 @@ trait InputSink {
         sequence: u64,
         captured: Instant,
         samples: &[i16],
-    ) -> lamp_gemini::Result<()>;
-    fn end(&self, request: RequestId) -> lamp_gemini::Result<()>;
+    ) -> pai_gemini::Result<()>;
+    fn end(&self, request: RequestId) -> pai_gemini::Result<()>;
     /// A whole request in writing. A sink that has no way to take one
     /// refuses it as a start it could not make.
     fn written(
@@ -6581,7 +6581,7 @@ trait InputSink {
     fn retire(&self, request: RequestId);
     /// A note beside the open request (`try_note`). A sink that sends
     /// nothing to a service has nowhere to put it.
-    fn note(&self, _request: RequestId, _text: &str) -> lamp_gemini::Result<()> {
+    fn note(&self, _request: RequestId, _text: &str) -> pai_gemini::Result<()> {
         Ok(())
     }
     /// Retirement of a request that was given up and not continued. A sink
@@ -6648,17 +6648,17 @@ fn add_note<C: Connect>(
 }
 
 /// `text`, the note for `request` with `part` in it, fitted under the
-/// service's cap (`lamp_gemini::wire::MAX_NOTE_BYTES`): the desk noticing's
+/// service's cap (`pai_gemini::wire::MAX_NOTE_BYTES`): the desk noticing's
 /// state (#7767, [`crate::seen_yes::without_state_note`]) yields its room to
 /// any other note due in the same request, being a few words more, never
 /// the only sign of what was asked. Over the cap with no state in it, as
 /// it is: the service refuses it, as before.
 fn with_room(request: u64, text: String, part: &str) -> String {
-    if text.len() <= lamp_gemini::wire::MAX_NOTE_BYTES {
+    if text.len() <= pai_gemini::wire::MAX_NOTE_BYTES {
         return text;
     }
     match crate::seen_yes::without_state_note(&text)
-        .filter(|fewer| fewer.len() <= lamp_gemini::wire::MAX_NOTE_BYTES && fewer.contains(part))
+        .filter(|fewer| fewer.len() <= pai_gemini::wire::MAX_NOTE_BYTES && fewer.contains(part))
     {
         Some(fewer) => {
             eprintln!(
@@ -6759,13 +6759,13 @@ impl<C: Connect> InputSink for Supervisor<C> {
         sequence: u64,
         captured: Instant,
         samples: &[i16],
-    ) -> lamp_gemini::Result<()> {
+    ) -> pai_gemini::Result<()> {
         self.try_audio(request, sequence, captured, samples)
     }
-    fn note(&self, request: RequestId, text: &str) -> lamp_gemini::Result<()> {
+    fn note(&self, request: RequestId, text: &str) -> pai_gemini::Result<()> {
         self.try_note(request, text)
     }
-    fn end(&self, request: RequestId) -> lamp_gemini::Result<()> {
+    fn end(&self, request: RequestId) -> pai_gemini::Result<()> {
         self.try_end(request)
     }
     fn written(
@@ -6872,7 +6872,7 @@ pub(crate) mod tests {
     mod reminders;
 
     use super::*;
-    use lamp_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller};
+    use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, Controller};
     use std::cell::{Cell, RefCell};
 
     const NOW: u64 = 10_000_000;
@@ -6959,11 +6959,11 @@ pub(crate) mod tests {
             } else {
                 monotonic_us()
             };
-            let offer = lamp_msgs::RequestedAudioOffer {
+            let offer = pai_msgs::RequestedAudioOffer {
                 skills_boot: "skills-test".into(),
                 definition_generation: 1,
                 offer_id: 1,
-                context: lamp_msgs::RequestedAudioContext {
+                context: pai_msgs::RequestedAudioContext {
                     worker_boot: "a".repeat(32),
                     provider_session: 2,
                     request: 7,
@@ -6976,8 +6976,8 @@ pub(crate) mod tests {
                 sha256: "a".repeat(64),
                 frames: 24_000,
                 issued_us,
-                start_before_us: issued_us + lamp_msgs::REQUESTED_AUDIO_START_US,
-                finish_before_us: issued_us + lamp_msgs::REQUESTED_AUDIO_START_US + 1_000_000,
+                start_before_us: issued_us + pai_msgs::REQUESTED_AUDIO_START_US,
+                finish_before_us: issued_us + pai_msgs::REQUESTED_AUDIO_START_US + 1_000_000,
             };
             match refusal {
                 "retired" => desk.spoken = None,
@@ -6988,7 +6988,7 @@ pub(crate) mod tests {
             }
             let scope = crate::memory_scope::RequestScope::new(
                 crate::memory_scope::RequestKey {
-                    worker: lamp_turn_owner::BootId::new(if refusal == "wrong-scope-worker" {
+                    worker: pai_turn_owner::BootId::new(if refusal == "wrong-scope-worker" {
                         [0xbb; 16]
                     } else {
                         [0xaa; 16]
@@ -7012,7 +7012,7 @@ pub(crate) mod tests {
                     memory: (refusal != "missing-scope").then(|| scope.lease()),
                     session: SessionId::new(2).unwrap(),
                     request: 7,
-                    call: lamp_gemini::ToolCall {
+                    call: pai_gemini::ToolCall {
                         id: "call-7".into(),
                         name: "play_relaxing_music".into(),
                         args: serde_json::json!({}),
@@ -7081,7 +7081,7 @@ pub(crate) mod tests {
             memory: None,
             session: SessionId::new(2).unwrap(),
             request,
-            call: lamp_gemini::ToolCall {
+            call: pai_gemini::ToolCall {
                 id: format!("call-{request}"),
                 name: name.into(),
                 args: serde_json::json!({"task": "private words"}),
@@ -7151,7 +7151,7 @@ pub(crate) mod tests {
             memory: None,
             session: SessionId::new(2).unwrap(),
             request,
-            call: lamp_gemini::ToolCall {
+            call: pai_gemini::ToolCall {
                 id: format!("call-{request}"),
                 name: "check_my_work".into(),
                 args: serde_json::json!({}),
@@ -7205,7 +7205,7 @@ pub(crate) mod tests {
             memory: None,
             session: SessionId::new(2).unwrap(),
             request,
-            call: lamp_gemini::ToolCall {
+            call: pai_gemini::ToolCall {
                 id: format!("call-{request}"),
                 name: "check_agent_task".into(),
                 args: serde_json::json!({}),
@@ -7246,7 +7246,7 @@ pub(crate) mod tests {
                 memory: None,
                 session: SessionId::new(2).unwrap(),
                 request: 9,
-                call: lamp_gemini::ToolCall {
+                call: pai_gemini::ToolCall {
                     id: "call-9".into(),
                     name: "check_agent_task".into(),
                     args: serde_json::json!({}),
@@ -7301,9 +7301,9 @@ pub(crate) mod tests {
         *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
         crate::sign_in::keep_said_for_test("48213907", "planted-jarvis@example.invalid");
         crate::sign_in::mark(23);
-        let session = lamp_gemini::SessionId::new(7).unwrap();
-        let lineage = |session: u64, request| lamp_gemini::Lineage {
-            session: lamp_gemini::SessionId::new(session).unwrap(),
+        let session = pai_gemini::SessionId::new(7).unwrap();
+        let lineage = |session: u64, request| pai_gemini::Lineage {
+            session: pai_gemini::SessionId::new(session).unwrap(),
             request: RequestId::new(request).unwrap(),
         };
         let lamp =
@@ -7334,7 +7334,7 @@ pub(crate) mod tests {
         }
         // Resumed after a GoAway, under a new number: the same conversation,
         // so still held (the reviewer's P2 on #2137).
-        sign_in_connected(lamp_gemini::SessionId::new(8).unwrap(), Context::Resumed);
+        sign_in_connected(pai_gemini::SessionId::new(8).unwrap(), Context::Resumed);
         forward(
             lamp(8, 40, "The code was 4 8 2 1, 3 9 0 7.", true),
             &mut output,
@@ -7343,7 +7343,7 @@ pub(crate) mod tests {
         )
         .unwrap();
         // A fresh connection never heard it.
-        sign_in_connected(lamp_gemini::SessionId::new(9).unwrap(), Context::Fresh);
+        sign_in_connected(pai_gemini::SessionId::new(9).unwrap(), Context::Fresh);
         forward(
             lamp(9, 41, "It's 10 past 4.", true),
             &mut output,
@@ -7417,8 +7417,8 @@ pub(crate) mod tests {
         let mut output = VecDeque::new();
         forward(
             Event::Audio {
-                lineage: lamp_gemini::Lineage {
-                    session: lamp_gemini::SessionId::new(7).unwrap(),
+                lineage: pai_gemini::Lineage {
+                    session: pai_gemini::SessionId::new(7).unwrap(),
                     request: RequestId::new(23).unwrap(),
                 },
                 sequence: 1,
@@ -7465,8 +7465,8 @@ pub(crate) mod tests {
         let mut output = VecDeque::new();
         forward(
             Event::InputStarted {
-                lineage: lamp_gemini::Lineage {
-                    session: lamp_gemini::SessionId::new(7).unwrap(),
+                lineage: pai_gemini::Lineage {
+                    session: pai_gemini::SessionId::new(7).unwrap(),
                     request: RequestId::new(23).unwrap(),
                 },
                 waiting_for_barrier: true,
@@ -7656,17 +7656,17 @@ pub(crate) mod tests {
             }
             if self.overrun.replace(false) {
                 self.disconnected.set(true);
-                return Err(StartRefusal::Refused(lamp_gemini::Error::Backpressure));
+                return Err(StartRefusal::Refused(pai_gemini::Error::Backpressure));
             }
             let live = SessionId::new(self.session.get().max(1)).unwrap();
             if live != session {
                 return Err(StartRefusal::SessionMismatch { live });
             }
             if self.reject_start.get() {
-                return Err(StartRefusal::Refused(lamp_gemini::Error::Backpressure));
+                return Err(StartRefusal::Refused(pai_gemini::Error::Backpressure));
             }
             if self.open.get().is_some() || request.get() <= self.retired.get() {
-                return Err(StartRefusal::Refused(lamp_gemini::Error::OverlappingInput));
+                return Err(StartRefusal::Refused(pai_gemini::Error::OverlappingInput));
             }
             self.open.set(Some(request.get()));
             self.calls.borrow_mut().push(Call::Start(request.get()));
@@ -7678,16 +7678,16 @@ pub(crate) mod tests {
             sequence: u64,
             captured: Instant,
             samples: &[i16],
-        ) -> lamp_gemini::Result<()> {
+        ) -> pai_gemini::Result<()> {
             if self.disconnected.get() {
-                return Err(lamp_gemini::Error::NotConnected);
+                return Err(pai_gemini::Error::NotConnected);
             }
             if self.overrun.replace(false) {
                 self.disconnected.set(true);
-                return Err(lamp_gemini::Error::Backpressure);
+                return Err(pai_gemini::Error::Backpressure);
             }
             if self.open.get() != Some(request.get()) || request.get() <= self.retired.get() {
-                return Err(lamp_gemini::Error::StaleRequest);
+                return Err(pai_gemini::Error::StaleRequest);
             }
             self.captured.borrow_mut().push(captured);
             self.calls
@@ -7695,22 +7695,22 @@ pub(crate) mod tests {
                 .push(Call::Audio(request.get(), sequence, samples.to_vec()));
             Ok(())
         }
-        fn end(&self, request: RequestId) -> lamp_gemini::Result<()> {
+        fn end(&self, request: RequestId) -> pai_gemini::Result<()> {
             if self.disconnected.get() {
-                return Err(lamp_gemini::Error::NotConnected);
+                return Err(pai_gemini::Error::NotConnected);
             }
             if self.overrun.replace(false) {
                 self.disconnected.set(true);
-                return Err(lamp_gemini::Error::Backpressure);
+                return Err(pai_gemini::Error::Backpressure);
             }
             if self.reject_end.get() {
                 self.calls
                     .borrow_mut()
                     .push(Call::EndBlocked(request.get()));
-                return Err(lamp_gemini::Error::Backpressure);
+                return Err(pai_gemini::Error::Backpressure);
             }
             if self.open.get() != Some(request.get()) {
-                return Err(lamp_gemini::Error::StaleRequest);
+                return Err(pai_gemini::Error::StaleRequest);
             }
             self.calls.borrow_mut().push(Call::End(request.get()));
             self.open.set(None);
@@ -7733,7 +7733,7 @@ pub(crate) mod tests {
             self.start(session, request)?;
             self.end(request).map_err(StartRefusal::Refused)
         }
-        fn note(&self, request: RequestId, text: &str) -> lamp_gemini::Result<()> {
+        fn note(&self, request: RequestId, text: &str) -> pai_gemini::Result<()> {
             self.calls
                 .borrow_mut()
                 .push(Call::Note(request.get(), text.to_owned()));
@@ -7902,7 +7902,7 @@ pub(crate) mod tests {
         handoff
             .submit(start(request, &handoff), NOW, &sink)
             .unwrap();
-        let lineage = lamp_gemini::Lineage {
+        let lineage = pai_gemini::Lineage {
             session: SessionId::new(1).unwrap(),
             request: RequestId::new(request).unwrap(),
         };
@@ -8001,11 +8001,11 @@ pub(crate) mod tests {
             let lease = handoff.memory_scope.as_ref().unwrap().lease();
             assert!(lease.scope().unwrap().person().is_some());
             let before = handoff.authority.unwrap();
-            let offer = lamp_msgs::RequestedAudioOffer {
+            let offer = pai_msgs::RequestedAudioOffer {
                 skills_boot: "skills-test".into(),
                 definition_generation: 1,
                 offer_id: 1,
-                context: lamp_msgs::RequestedAudioContext {
+                context: pai_msgs::RequestedAudioContext {
                     worker_boot: crate::process::boot_text(lease.key().worker),
                     provider_session: 1,
                     request,
@@ -8018,8 +8018,8 @@ pub(crate) mod tests {
                 sha256: "a".repeat(64),
                 frames: 24_000,
                 issued_us: NOW,
-                start_before_us: NOW + lamp_msgs::REQUESTED_AUDIO_START_US,
-                finish_before_us: NOW + lamp_msgs::REQUESTED_AUDIO_START_US + 1_000_000,
+                start_before_us: NOW + pai_msgs::REQUESTED_AUDIO_START_US,
+                finish_before_us: NOW + pai_msgs::REQUESTED_AUDIO_START_US + 1_000_000,
             };
             let mut flow = OutputSender::default();
             // Completion consumes the initial credit but does not retire the
@@ -8082,7 +8082,7 @@ pub(crate) mod tests {
                     .unwrap();
             }
             let retry_us = if change == "expired" {
-                let deadline = NOW + lamp_msgs::REQUESTED_AUDIO_START_US;
+                let deadline = NOW + pai_msgs::REQUESTED_AUDIO_START_US;
                 // Keep the same microphone owner and both input leases live
                 // throughout the wait. Only the offer's original deadline
                 // expires; a stale input snapshot cannot make this pass.
@@ -10016,7 +10016,7 @@ pub(crate) mod tests {
 
     #[test]
     fn event_eof_preserves_sanitized_peer_close_code() {
-        let error = connection_ended(State::Disconnected(lamp_gemini::Error::PeerClosed {
+        let error = connection_ended(State::Disconnected(pai_gemini::Error::PeerClosed {
             code: Some(4029),
         }));
         assert_eq!(
@@ -10024,7 +10024,7 @@ pub(crate) mod tests {
             "provider connection ended: Gemini Live PeerClosed { code: Some(4029) }"
         );
         assert_eq!(
-            connection_ended(State::Disconnected(lamp_gemini::Error::ServerRejected)).to_string(),
+            connection_ended(State::Disconnected(pai_gemini::Error::ServerRejected)).to_string(),
             "provider connection ended: Gemini Live ServerRejected"
         );
     }
@@ -10046,7 +10046,7 @@ pub(crate) mod tests {
     //
     // The service is scripted in memory; no credential, TLS or cloud request.
     // Authority uses the real monotonic clock because `serve` does.
-    use lamp_gemini::{
+    use pai_gemini::{
         Credential, GOOGLE_ENDPOINT, SessionConfig,
         testing::{Dial, audio as provider_audio, connector},
     };
@@ -10177,7 +10177,7 @@ pub(crate) mod tests {
                 barrier,
                 camera,
                 continuation,
-                lamp_gemini::MAX_WIRE_BYTES * 2,
+                pai_gemini::MAX_WIRE_BYTES * 2,
             )
         }
         /// With this many bytes between the worker and the scripted service.
@@ -10230,7 +10230,7 @@ pub(crate) mod tests {
                 .tools(crate::tools::declared(&options.tools))
                 .unwrap();
             let (dialer, dials) =
-                lamp_gemini::testing::connector_with_capacity(configure(config), capacity);
+                pai_gemini::testing::connector_with_capacity(configure(config), capacity);
             let provider = Supervisor::new(dialer, policy).unwrap();
             let visual = if camera {
                 owner
@@ -10606,7 +10606,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn visual_real_camera_link_reaches_same_input_without_blocking_its_audio_or_end() {
-        use lamp_camera::frames::{FrameMeta, FrameServer, Role};
+        use pai_camera::frames::{FrameMeta, FrameServer, Role};
         let mut rig = LiveRig::start_camera();
         let source = camera_test_source(&rig._directory.path);
         let mut camera = FrameServer::bind(
@@ -10746,7 +10746,7 @@ pub(crate) mod tests {
     fn memory_provider(
         policy: RecoveryPolicy,
     ) -> (
-        Supervisor<lamp_gemini::testing::FakeConnector>,
+        Supervisor<pai_gemini::testing::FakeConnector>,
         UnboundedReceiver<Dial>,
         LinkClock,
         PendingLink,
@@ -11430,8 +11430,8 @@ pub(crate) mod tests {
         // Through the events: the close marks it, and the next request's
         // start ends it. A reminder's close takes the same path without
         // counting as unanswered talk.
-        let lineage = |request| lamp_gemini::Lineage {
-            session: lamp_gemini::SessionId::new(7).unwrap(),
+        let lineage = |request| pai_gemini::Lineage {
+            session: pai_gemini::SessionId::new(7).unwrap(),
             request: RequestId::new(request).unwrap(),
         };
         let mut output = VecDeque::new();
@@ -11955,9 +11955,9 @@ pub(crate) mod tests {
                     .unwrap();
                 let call: serde_json::Value = serde_json::from_str(&line).unwrap();
                 assert_eq!(call["name"], "play_relaxing_music");
-                let context: lamp_msgs::RequestedAudioContext =
+                let context: pai_msgs::RequestedAudioContext =
                     serde_json::from_value(call["requested_audio_context"].clone()).unwrap();
-                let offer = lamp_msgs::RequestedAudioOffer {
+                let offer = pai_msgs::RequestedAudioOffer {
                     skills_boot: "skills-test".into(),
                     definition_generation: 2,
                     offer_id: 3,
@@ -11966,9 +11966,9 @@ pub(crate) mod tests {
                     sha256: "a".repeat(64),
                     frames: 24_000,
                     issued_us: context.issued_us,
-                    start_before_us: context.issued_us + lamp_msgs::REQUESTED_AUDIO_START_US,
+                    start_before_us: context.issued_us + pai_msgs::REQUESTED_AUDIO_START_US,
                     finish_before_us: context.issued_us
-                        + lamp_msgs::REQUESTED_AUDIO_START_US
+                        + pai_msgs::REQUESTED_AUDIO_START_US
                         + 1_000_000,
                     context,
                 };
@@ -12467,7 +12467,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_kept_link_whose_first_connection_fails_reports_no_connection_then_a_fresh_ready() {
         use crate::provider_link::{LinkContext, ProviderLinkState};
-        use lamp_gemini::testing::next_dial;
+        use pai_gemini::testing::next_dial;
         let (mut provider, mut dials, mut clock, mut pending) = memory_provider(kept_policy());
         drop(next_dial(&mut dials).await);
         let down = memory_link(&mut provider, &mut clock, &mut pending).await;
@@ -12510,7 +12510,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn a_kept_link_outlives_a_dropping_connection_and_a_long_outage_with_reports_that_pass() {
         use crate::provider_link::ProviderLinkState;
-        use lamp_gemini::testing::next_dial;
+        use pai_gemini::testing::next_dial;
         let (mut provider, mut dials, mut clock, mut pending) = memory_provider(kept_policy());
         let mut dial = next_dial(&mut dials).await;
         dial.service.accept().await;
@@ -12576,7 +12576,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn audit_delayed_start_selected_on_a_must_not_reach_recovered_b() {
         use crate::provider_link::ProviderLinkState;
-        use lamp_gemini::testing::next_dial;
+        use pai_gemini::testing::next_dial;
         let (mut provider, mut dials, mut clock, mut pending) = memory_provider(quick_policy());
         let mut first = next_dial(&mut dials).await;
         first.service.accept().await;
@@ -12752,7 +12752,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn audit_accepted_start_can_fail_before_started_acknowledgement() {
         use crate::provider_link::ProviderLinkState;
-        use lamp_gemini::testing::next_dial;
+        use pai_gemini::testing::next_dial;
         for ended in [false, true] {
             let (mut provider, mut dials, mut clock, mut pending) =
                 memory_provider(RecoveryPolicy {
@@ -12820,7 +12820,7 @@ pub(crate) mod tests {
 
     async fn resumed_keeps_the_hold() {
         use crate::provider_link::{LinkContext, ProviderLinkState};
-        use lamp_gemini::testing::next_dial;
+        use pai_gemini::testing::next_dial;
         let (mut provider, mut dials, mut clock, mut pending) = memory_provider(quick_policy());
         let mut first = next_dial(&mut dials).await;
         first.service.accept().await;
@@ -12858,7 +12858,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn coordinated_memory_control_reconnects_while_prior_answer_is_unconsumed() {
         use crate::provider_link::{LinkContext, ProviderLinkState};
-        use lamp_gemini::testing::next_dial;
+        use pai_gemini::testing::next_dial;
         let (mut provider, mut dials, mut clock, mut pending) = memory_provider(quick_policy());
         let mut first = next_dial(&mut dials).await;
         first.service.accept().await;
@@ -12923,7 +12923,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn coordinated_memory_blocked_link_send_keeps_latest_source_stamp_and_shutdown() {
         use crate::provider_link::ProviderLinkState;
-        use lamp_gemini::testing::next_dial;
+        use pai_gemini::testing::next_dial;
         let (mut provider, mut dials, mut clock, mut pending) = memory_provider(quick_policy());
         let mut first = next_dial(&mut dials).await;
         first.service.accept().await;
@@ -13008,7 +13008,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn coordinated_memory_terminal_control_does_not_erase_the_answer_or_turn_failure() {
         use crate::provider_link::ProviderLinkState;
-        use lamp_gemini::testing::next_dial;
+        use pai_gemini::testing::next_dial;
         let (mut provider, mut dials, mut clock, mut pending) =
             memory_provider(RecoveryPolicy::DISABLED);
         let mut first = next_dial(&mut dials).await;
@@ -13442,7 +13442,7 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn typed_replaced_session_drops_old_input_without_failing_the_new_connection() {
-        use lamp_gemini::{LinkUpdate, LinkUpdateKind, OutputNotice, testing::next_dial};
+        use pai_gemini::{LinkUpdate, LinkUpdateKind, OutputNotice, testing::next_dial};
 
         async fn link<C: Connect>(provider: &mut Supervisor<C>) -> LinkUpdate {
             tokio::time::timeout(Duration::from_secs(2), async {
@@ -13585,7 +13585,7 @@ pub(crate) mod tests {
         let mut dial = rig.ready().await;
         let request = rig.speak(&mut dial, false, true).await;
         dial.service
-            .send(provider_audio(5, lamp_gemini::MAX_OUTPUT_SAMPLES))
+            .send(provider_audio(5, pai_gemini::MAX_OUTPUT_SAMPLES))
             .await;
         // Consume the two already-reserved packets without returning capacity.
         // Nothing else may be timestamped/sent while playback has no space.
@@ -13891,7 +13891,7 @@ pub(crate) mod tests {
         // Built before anything is on a real-time lease: encoding megabytes of
         // scripted audio must not be what makes this harness miss a heartbeat.
         const MESSAGES: usize = 40;
-        const FRAMES: usize = lamp_gemini::MAX_OUTPUT_SAMPLES;
+        const FRAMES: usize = pai_gemini::MAX_OUTPUT_SAMPLES;
         let burst: Vec<_> = (0..MESSAGES)
             .map(|index| provider_audio(index as i16, FRAMES))
             .collect();
@@ -14025,7 +14025,7 @@ pub(crate) mod tests {
     // every received packet is counted, and capacity is granted from the free
     // space of a reply buffer that drains at 24,000 samples per second.
 
-    const LARGEST: usize = lamp_gemini::MAX_OUTPUT_SAMPLES;
+    const LARGEST: usize = pai_gemini::MAX_OUTPUT_SAMPLES;
     const REPLY_BUFFER: usize = crate::provider_flow::MAX_REPLY_SAMPLES;
 
     /// The coordinator's reply buffer and speaker, reduced to their arithmetic.
@@ -14214,9 +14214,9 @@ pub(crate) mod tests {
     /// playback. Returns how long the writing took, and the service: dropping
     /// it would be a connection loss.
     fn long_answer(
-        mut service: lamp_gemini::testing::FakeService,
+        mut service: pai_gemini::testing::FakeService,
         seconds: u64,
-    ) -> JoinHandle<(Duration, lamp_gemini::testing::FakeService)> {
+    ) -> JoinHandle<(Duration, pai_gemini::testing::FakeService)> {
         tokio::spawn(async move {
             let started = tokio::time::Instant::now();
             let messages = seconds / 2;
@@ -14534,7 +14534,7 @@ pub(crate) mod tests {
         // A write past its bound says which write, its size and its bound
         // (lampOS#705), and a record from before still reads.
         let stalled = Fault::from(Error::WriteTimeout {
-            write: lamp_gemini::Write::Picture,
+            write: pai_gemini::Write::Picture,
             kib: 245,
             deadline_ms: 200,
         });
@@ -15208,7 +15208,7 @@ pub(crate) mod tests {
     /// input at the rate it is spoken and its own capture times.
     mod kept_start {
         use super::*;
-        use lamp_gemini::testing::sent_audio;
+        use pai_gemini::testing::sent_audio;
 
         impl LiveRig {
             fn start_kept() -> Self {

@@ -5,7 +5,7 @@
 //! moment for the app to take it (`apps/took`, from control). All three are
 //! local to the lamp; none carries audio.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

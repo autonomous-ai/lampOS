@@ -122,7 +122,7 @@ Only the air checks may be `not_fitted`, and only on `draft-a-no-air`.
   lamp has spoken for 4 s or more ([selftest.md](selftest.md)). A first-boot
   report leaves those `not_checked` or missing, and an on-demand one has no
   touch by hand, so either run is `incomplete`. Read strictly: a field
-  `lamp_msgs::SelfTest` does not have is refused, and so is a report that
+  `pai_msgs::SelfTest` does not have is refused, and so is a report that
   fails its own check (a verdict that is not the worst of its parts, a fail
   with no reason). The report names the lamp that ran it (`lamp`, below).
 - **The station's answers**, one JSON file for the run:
@@ -406,7 +406,7 @@ never committed to this repository; the tests' inputs are made up.
 A lamp whose hotspot never came up keeps a host name it shares with other
 lamps: the image's `autonomous`, a stock board's `orangepi`, or `lamp-` with
 nothing after it when no serial could be read. Such a name is no lamp's own
-(`lamp_msgs::SelfTest::is_own_name`: a `-` and a suffix after it): the
+(`pai_msgs::SelfTest::is_own_name`: a `-` and a suffix after it): the
 self-test leaves it out of its report, and the station treats a report naming
 it as one that names no lamp, by `selftest_without_lamp` (El on #3073). So two
 such lamps never match each other's reports. `--records` refuses such a name
@@ -422,6 +422,6 @@ reads its input strictly and refuses every report that has `lamp`.
 ## What was not shown
 
 - Nothing ran on a lamp or a station.
-- `cargo test -p lamp-station` on a Mac, every verdict rule and refusal
+- `cargo test -p pai-station` on a Mac, every verdict rule and refusal
   mutation-checked by hand (each broken in turn, a test failing, then
   restored), and one run of the binary on made-up inputs.

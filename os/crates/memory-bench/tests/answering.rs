@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     Result,
     answering::{Answerer, MemoryMode, Turn},
     conversation::Conversation,
@@ -558,13 +558,13 @@ fn malformed_answer_replies_are_recorded_not_fatal() {
 }
 /// A relay whose every call fails with the given error, as preliminary run 6's
 /// dropped connection did at full history's call 288 (2 Nov).
-struct Failing(fn() -> lamp_memory_bench::Error);
+struct Failing(fn() -> pai_memory_bench::Error);
 impl Provider for Failing {
     fn invoke(&mut self, _call: &Call, _deadline: Instant) -> Result<Reply> {
         Err((self.0)())
     }
 }
-fn failing(error: fn() -> lamp_memory_bench::Error) -> Worker {
+fn failing(error: fn() -> pai_memory_bench::Error) -> Worker {
     let client = Client::new(
         Failing(error),
         Prices {
@@ -583,7 +583,7 @@ fn a_call_failed_in_transit_is_a_failed_question_but_a_refusal_ends_the_run() {
     let dir = Directory::new();
     let tail = respond(snapshot("model")) + &respond(recall(vec![]));
     let mut worker =
-        failing(|| lamp_memory_bench::Error::Transport("chat connection or headers failed".into()));
+        failing(|| pai_memory_bench::Error::Transport("chat connection or headers failed".into()));
     let mut runner = setup(&dir, &mut worker, tail);
     let mut recent = Conversation::default();
     let mut logged = Vec::new();
@@ -612,7 +612,7 @@ fn a_call_failed_in_transit_is_a_failed_question_but_a_refusal_ends_the_run() {
 
     let dir = Directory::new();
     let tail = respond(snapshot("model")) + &respond(recall(vec![]));
-    let mut worker = failing(|| lamp_memory_bench::invalid("chat service refused request"));
+    let mut worker = failing(|| pai_memory_bench::invalid("chat service refused request"));
     let mut runner = setup(&dir, &mut worker, tail);
     let mut recent = Conversation::default();
     let refused = Answerer {

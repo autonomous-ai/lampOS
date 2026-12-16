@@ -481,10 +481,10 @@ fn template_values_are_filled_once_and_never_become_slots() {
 fn an_expanded_name_confirmation_fits_one_note_without_cutting_a_name() {
     let definition = parse(SHIPPED).unwrap();
     let fixed = definition.words.who_confirm.len() - "{name}".len();
-    let name = "x".repeat(lamp_gemini::wire::MAX_NOTE_BYTES - fixed);
+    let name = "x".repeat(pai_gemini::wire::MAX_NOTE_BYTES - fixed);
     assert_eq!(
         definition.who_confirm(&name).unwrap().len(),
-        lamp_gemini::wire::MAX_NOTE_BYTES
+        pai_gemini::wire::MAX_NOTE_BYTES
     );
     assert!(definition.who_confirm(&(name + "é")).is_none());
 }

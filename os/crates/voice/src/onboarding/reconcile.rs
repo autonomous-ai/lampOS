@@ -14,8 +14,8 @@ use super::{
     },
     storage,
 };
-use lamp_msgs::required_face::{Authority, Reply};
-use lamp_turn_owner::BootId;
+use pai_msgs::required_face::{Authority, Reply};
+use pai_turn_owner::BootId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use std::{
@@ -159,14 +159,14 @@ pub struct Scrub {
 }
 
 fn load_progress(path: &Path) -> io::Result<(store::Snapshot, Progress)> {
-    let snapshot = lamp_ipc::private_store::load(path, MAX_PROGRESS)?
+    let snapshot = pai_ipc::private_store::load(path, MAX_PROGRESS)?
         .ok_or_else(|| io::Error::other("setup missing"))?;
     let progress: Progress = serde_json::from_slice(&snapshot.bytes).map_err(io::Error::other)?;
     progress.check()?;
     Ok((snapshot, progress))
 }
 fn replace(path: &Path, expected: store::Digest, bytes: &[u8], max: usize) -> io::Result<()> {
-    match lamp_ipc::private_store::replace_fenced(
+    match pai_ipc::private_store::replace_fenced(
         path,
         store::Expected::Digest(expected),
         bytes,
@@ -268,9 +268,9 @@ pub(super) fn scrub_with(
             // private row. Refuse completion instead of guessing another person.
             require_no_unattributed_mailbox(&request.progress)?;
         }
-        lamp_ipc::private_store::cleanup_temps(path)
+        pai_ipc::private_store::cleanup_temps(path)
             .map_err(|_| io::Error::other("checkpoint temp cleanup"))?;
-        lamp_ipc::private_store::cleanup_temps(&request.progress)
+        pai_ipc::private_store::cleanup_temps(&request.progress)
             .map_err(|_| io::Error::other("setup temp cleanup"))?;
         boundary(3)?;
         mark.pending = None;
@@ -278,7 +278,7 @@ pub(super) fn scrub_with(
         replace(path, checkpoint.digest, &bytes, store::MAX_BYTES)?;
         boundary(4)?;
     }
-    lamp_ipc::private_store::cleanup_temps(path)
+    pai_ipc::private_store::cleanup_temps(path)
         .map_err(|_| io::Error::other("checkpoint temp cleanup"))?;
     if progress.walk_v2_face_scrub == Some(mark.erased) {
         if !is_cleared(&progress, mark.erased) {
@@ -295,7 +295,7 @@ pub(super) fn scrub_with(
     {
         return Err(io::Error::other("erased marker setup conflict"));
     }
-    lamp_ipc::private_store::cleanup_temps(&request.progress)
+    pai_ipc::private_store::cleanup_temps(&request.progress)
         .map_err(|_| io::Error::other("setup temp cleanup"))?;
     Ok(progress)
 }
@@ -731,7 +731,7 @@ fn cleanup_setup_copies(
     target: [u8; 32],
 ) -> io::Result<()> {
     let next = progress_path.with_extension("storage-next");
-    if let Some(copy) = lamp_ipc::private_store::load(&next, MAX_PROGRESS)? {
+    if let Some(copy) = pai_ipc::private_store::load(&next, MAX_PROGRESS)? {
         let candidate: Progress = serde_json::from_slice(&copy.bytes).map_err(io::Error::other)?;
         candidate.check()?;
         if candidate.walk_id != progress.walk_id
@@ -749,7 +749,7 @@ fn cleanup_setup_copies(
         super::mailbox_of(progress_path),
         super::mailbox_of(progress_path).with_extension("storage-taking"),
     ] {
-        let Some(copy) = lamp_ipc::private_store::load(&path, MAX_PROGRESS)? else {
+        let Some(copy) = pai_ipc::private_store::load(&path, MAX_PROGRESS)? else {
             continue;
         };
         let lines = std::str::from_utf8(&copy.bytes).map_err(io::Error::other)?;
@@ -761,11 +761,11 @@ fn cleanup_setup_copies(
                 filtered.as_bytes()
             };
             replace(&path, copy.digest, bytes, MAX_PROGRESS)?;
-            lamp_ipc::private_store::cleanup_temps(&path)
+            pai_ipc::private_store::cleanup_temps(&path)
                 .map_err(|_| io::Error::other("mailbox temporary cleanup"))?;
         }
     }
-    lamp_ipc::private_store::cleanup_temps(&next)
+    pai_ipc::private_store::cleanup_temps(&next)
         .map_err(|_| io::Error::other("setup temporary cleanup"))?;
     Ok(())
 }
@@ -775,7 +775,7 @@ fn require_no_unattributed_mailbox(progress: &Path) -> io::Result<()> {
         super::mailbox_of(progress),
         super::mailbox_of(progress).with_extension("storage-taking"),
     ] {
-        let Some(copy) = lamp_ipc::private_store::load(&path, MAX_PROGRESS)? else {
+        let Some(copy) = pai_ipc::private_store::load(&path, MAX_PROGRESS)? else {
             continue;
         };
         let lines = std::str::from_utf8(&copy.bytes).map_err(io::Error::other)?;

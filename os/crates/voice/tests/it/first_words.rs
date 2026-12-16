@@ -3,7 +3,7 @@
 //! marks as a yield begins 200 ms before the earliest speech-like block of
 //! it, never past a block heard without echo evidence. Every other start,
 //! and every start without the switch, keeps its 300 ms.
-use lamp_voice::activity::{
+use pai_voice::activity::{
     Activity, ObservedAudio, PRE_ROLL_BLOCKS, REACH_BACK_BLOCKS, REACH_LEAD_BLOCKS, START_BLOCKS,
     TurnDetector,
 };

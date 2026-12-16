@@ -199,7 +199,7 @@ pub fn catalog(sound: bool, light: bool) -> Vec<Function> {
         ]);
     }
     if light {
-        let names = lamp_msgs::Light::COLOURS;
+        let names = pai_msgs::Light::COLOURS;
         functions.extend([
             plain(
                 "light_on",
@@ -237,7 +237,7 @@ pub fn catalog(sound: bool, light: bool) -> Vec<Function> {
 }
 
 /// The app's calls (#1396), never offered to the model. The voice keeps
-/// the same list (`lamp_voice::tools::APP_CALLS`) and a test of its holds
+/// the same list (`pai_voice::tools::APP_CALLS`) and a test of its holds
 /// the two equal.
 pub const APP_CALLS: [&str; 4] = ["volume_level", "volume_to", "volume_step", "volume_muted"];
 
@@ -508,7 +508,7 @@ mod tests {
         // light white" and "make it whiter" each went to light_brighter.
         let all = catalog(true, true);
         let said = |name: &str| all.iter().find(|f| f.name == name).unwrap().description;
-        for colour in lamp_msgs::Light::COLOURS {
+        for colour in pai_msgs::Light::COLOURS {
             assert!(said("light_colour").contains(colour), "{colour}");
         }
         assert!(said("light_colour").contains("not brightness"));

@@ -5,8 +5,8 @@ use crate::{
     store::{MAX_STATE_BYTES, Store},
     time::{self, ClockSample, Deadline, When},
 };
-use lamp_local_time::LocalTime;
-use lamp_msgs::{ClockStamp, ScheduleDue, ScheduleNotice};
+use pai_local_time::LocalTime;
+use pai_msgs::{ClockStamp, ScheduleDue, ScheduleNotice};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -315,7 +315,7 @@ fn dropped_late_line(timer: bool, id: u64, delivery: u64, late_by_ms: u64) -> St
 
 /// A setter's person id as memory makes them: `p-` and 16 hex digits.
 fn valid_person(person: &str) -> bool {
-    lamp_msgs::known::is_person_id(person) && person.len() <= 64
+    pai_msgs::known::is_person_id(person) && person.len() <= 64
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

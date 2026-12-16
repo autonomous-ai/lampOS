@@ -1,7 +1,7 @@
 //! A complete authored day, not a recorded day or a latency measurement.
 //! All inputs and clock observations are synthetic metadata. No I/O is needed.
 use crate::engine::{Engine, Event, EventKind, FaceTarget, Reject, SECOND_US};
-use lamp_msgs::MoodState;
+use pai_msgs::MoodState;
 use serde::Serialize;
 use std::{collections::BTreeMap, fmt};
 

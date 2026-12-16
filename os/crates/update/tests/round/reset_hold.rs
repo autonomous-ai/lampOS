@@ -96,13 +96,13 @@ fn the_first_minutes_after_the_boot_hold_the_round() {
 /// and be lost; a reset's journal still does.
 #[test]
 fn the_first_update_owed_is_not_held_by_the_boots_grace_but_by_a_reset() {
-    let now = lamp_update::records::unix_ms();
+    let now = pai_update::records::unix_ms();
     let owed = |lamp: &mut Lamp| {
         publish_voice(lamp, 2);
         lamp.config.first_update = true;
         let path = lamp
             .root
-            .join(lamp_msgs::FIRST_UPDATE_FILE.trim_start_matches('/'));
+            .join(pai_msgs::FIRST_UPDATE_FILE.trim_start_matches('/'));
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, format!(r#"{{"at_unix_ms":{now}}}"#)).unwrap();
         let done = lamp.root.join("var/lib/lampos-setup/done");

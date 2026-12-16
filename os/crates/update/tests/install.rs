@@ -4,7 +4,7 @@
 #[path = "../../test-support/repo_file.rs"]
 mod repo_file;
 
-use lamp_update::{
+use pai_update::{
     fetch::{Channel, Fetch},
     install::{self, Host, Install, PRODUCT, SETTINGS},
     manifest::{self, File, Manifest, sha256_hex},
@@ -855,14 +855,14 @@ fn install_prepares_store_off_and_keeps_the_lamps_store_choice() {
             .lines()
             .any(|l| l == "LAMP_SKILLS_STORE=on")
     );
-    assert!(!lamp.on(lamp_skills::package::STORE_KEY).exists());
+    assert!(!lamp.on(pai_skills::package::STORE_KEY).exists());
     for unit in ["lamp-cloud.service", "lamp-skills-manage@.service"] {
         let text = fs::read_to_string(lamp.on(&format!("/etc/systemd/system/{unit}"))).unwrap();
         assert!(section(&text, "Service").contains(&"Environment=LAMP_SKILLS_STORE=on"));
     }
     let helper =
         fs::read_to_string(lamp.on("/etc/systemd/system/lamp-skills-manage@.service")).unwrap();
-    assert!(helper.contains(&format!("--key-file {}", lamp_skills::package::STORE_KEY)));
+    assert!(helper.contains(&format!("--key-file {}", pai_skills::package::STORE_KEY)));
     assert!(!helper.contains("/etc/lampOS/update/key.pub"));
     let cloud = fs::read_to_string(lamp.on("/etc/systemd/system/lamp-cloud.service")).unwrap();
     let helper_drop_in = fs::read_to_string(lamp.on(drop_in)).unwrap();
@@ -873,9 +873,9 @@ fn install_prepares_store_off_and_keeps_the_lamps_store_choice() {
     }
     assert!(section(&helper_drop_in, "Service").contains(&"PrivateNetwork=no"));
     // A round that writes the switch file restarts lamp-cloud, which reads it.
-    assert!(lamp_update::models::reads(
+    assert!(pai_update::models::reads(
         &cloud,
-        lamp_update::manifest::STORE_ENV
+        pai_update::manifest::STORE_ENV
     ));
     assert!(lamp.install().unwrap().changed.is_empty());
     // A deliberate switch or sandbox edit survives reinstall (a lamp that
@@ -891,7 +891,7 @@ fn install_prepares_store_off_and_keeps_the_lamps_store_choice() {
         fs::read_to_string(lamp.on(drop_in)).unwrap(),
         "[Service]\nPrivateNetwork=yes\n"
     );
-    assert!(!lamp.on(lamp_skills::package::STORE_KEY).exists());
+    assert!(!lamp.on(pai_skills::package::STORE_KEY).exists());
     // A build carries the switch file (updater 10), never the drop-in, which
     // stays install's. The factory's key never enters a build manifest; a
     // build ships the Store's key only in the skills folder, where
@@ -901,14 +901,14 @@ fn install_prepares_store_off_and_keeps_the_lamps_store_choice() {
     assert!(
         carried
             .iter()
-            .all(|s| s.path != drop_in && s.path != lamp_skills::package::STORE_KEY)
+            .all(|s| s.path != drop_in && s.path != pai_skills::package::STORE_KEY)
     );
     assert_eq!(
         install::STORE_KEY_SETTING,
         format!(
             "{}/{}",
-            lamp_update::product_skills::FOLDER,
-            lamp_skills::package::BUILD_STORE_KEY
+            pai_update::product_skills::FOLDER,
+            pai_skills::package::BUILD_STORE_KEY
         )
     );
 }
@@ -1298,7 +1298,7 @@ fn records_of(lamp: &Lamp) -> PathBuf {
 /// A round's refresh of the settings writer to `build`, not proved yet: the
 /// copy before kept at PREV, a request still standing, and the record.
 fn refreshed(lamp: &Lamp, build: &str) {
-    use lamp_update::writer_swap::{DONE, Done, PREV, REQUEST};
+    use pai_update::writer_swap::{DONE, Done, PREV, REQUEST};
     fs::write(lamp.on(PREV), b"the copy before\n").unwrap();
     let records = records_of(lamp);
     fs::write(
@@ -1320,7 +1320,7 @@ fn refreshed(lamp: &Lamp, build: &str) {
 
 /// Whether PREV, the request and the record are there, in that order.
 fn writer_records(lamp: &Lamp) -> [bool; 3] {
-    use lamp_update::writer_swap::{DONE, PREV, REQUEST};
+    use pai_update::writer_swap::{DONE, PREV, REQUEST};
     let records = records_of(lamp);
     [
         fs::symlink_metadata(lamp.on(PREV)).is_ok(),
@@ -1337,11 +1337,11 @@ fn an_install_that_changes_the_writer_clears_its_prev_and_refresh_record() {
     let mut newer = newer(&lamp, 189);
     newer.install().unwrap();
     assert_eq!(
-        fs::read(newer.on(lamp_update::own::BACK)).unwrap(),
+        fs::read(newer.on(pai_update::own::BACK)).unwrap(),
         writer_of(189)
     );
     assert_eq!(writer_records(&newer), [false, false, false]);
-    assert!(!lamp_update::writer_swap::unproven(
+    assert!(!pai_update::writer_swap::unproven(
         &newer.root,
         &records_of(&newer)
     ));
@@ -1354,7 +1354,7 @@ fn an_install_that_leaves_the_writer_as_it_is_keeps_its_prev_and_refresh_record(
     refreshed(&lamp, &sha256_hex(&writer_of(188)));
     lamp.install().unwrap();
     assert_eq!(writer_records(&lamp), [true, true, true]);
-    assert!(lamp_update::writer_swap::unproven(
+    assert!(pai_update::writer_swap::unproven(
         &lamp.root,
         &records_of(&lamp)
     ));
@@ -1366,7 +1366,7 @@ fn an_install_cut_before_the_record_went_clears_it_on_the_next_run() {
     lamp.install().unwrap();
     refreshed(&lamp, &sha256_hex(&writer_of(188)));
     // The run of build 189 that wrote the writer was cut before it cleared.
-    fs::write(lamp.on(lamp_update::own::BACK), writer_of(189)).unwrap();
+    fs::write(lamp.on(pai_update::own::BACK), writer_of(189)).unwrap();
     let mut newer = newer(&lamp, 189);
     newer.install().unwrap();
     assert_eq!(writer_records(&newer), [false, false, false]);
@@ -1374,7 +1374,7 @@ fn an_install_cut_before_the_record_went_clears_it_on_the_next_run() {
 
 #[test]
 fn an_install_that_cannot_remove_the_prev_says_so_and_keeps_the_record() {
-    use lamp_update::writer_swap::PREV;
+    use pai_update::writer_swap::PREV;
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
     refreshed(&lamp, &sha256_hex(&writer_of(188)));
@@ -1388,7 +1388,7 @@ fn an_install_that_cannot_remove_the_prev_says_so_and_keeps_the_record() {
 
 #[test]
 fn an_install_over_a_record_with_a_build_put_back_keeps_it_and_that_build_is_still_not_asked() {
-    use lamp_update::writer_swap::{self, DONE, Done};
+    use pai_update::writer_swap::{self, DONE, Done};
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
     let failed = b"a lamp-update whose back failed\n";
@@ -2579,7 +2579,7 @@ fn product_does_not_bypass_skill_questions_or_schedule_elapsed_time_news() {
 /// in the voice alone, such a skill would be refused at install.
 #[test]
 fn the_product_turns_a_said_start_on_in_its_two_units() {
-    let name = lamp_voice::made_skill::SAID_ENVIRONMENT;
+    let name = pai_voice::made_skill::SAID_ENVIRONMENT;
     assert_eq!(name, "LAMP_MADE_SKILL_SAID");
     let owners = ["lamp-voice.service", "lamp-skills-manage@.service"];
     let line = format!("Environment={name}=on");
@@ -2654,7 +2654,7 @@ fn the_product_lets_a_made_skill_write_after_its_owners_yes() {
 /// product unit names it.
 #[test]
 fn the_product_gives_the_lamps_agent_the_linked_services() {
-    let name = lamp_skills::task::AGENT_SERVICES_ENVIRONMENT;
+    let name = pai_skills::task::AGENT_SERVICES_ENVIRONMENT;
     assert_eq!(name, "LAMP_AGENT_SERVICES");
     let switch = format!("Environment={name}=on");
     let owners = [
@@ -2689,7 +2689,7 @@ fn the_product_gives_the_lamps_agent_the_linked_services() {
 /// home whose lamp-tasks unit a round turns on gets the wrappers it checks.
 #[test]
 fn the_product_runs_a_skills_task_on_the_lamps_default_agent() {
-    let name = lamp_update::agent_ns::DEFAULT_AGENT_SWITCH;
+    let name = pai_update::agent_ns::DEFAULT_AGENT_SWITCH;
     assert_eq!(name, "LAMP_SKILL_DEFAULT_AGENT");
     let switch = format!("Environment={name}=on");
     let owners = ["lamp-tasks.service", "lamp-update.service"];
@@ -2800,7 +2800,7 @@ fn the_product_hands_a_make_deepseek_cant_keep_to_the_lamps_agent() {
 #[test]
 fn the_product_turns_the_skill_flows_switch_on_where_it_is_read() {
     let switches: [(&str, &[&str]); 1] = [(
-        lamp_voice::made_skill::ASKS_ENVIRONMENT,
+        pai_voice::made_skill::ASKS_ENVIRONMENT,
         &[
             "lamp-voice.service",
             "lamp-skills.service",
@@ -2851,7 +2851,7 @@ fn the_product_never_sets_the_retired_task_approval_bypass() {
 /// unit fails here.
 #[test]
 fn the_product_turns_offline_rings_on_only_in_lamp_voice() {
-    let name = lamp_voice::offline_rings::ENVIRONMENT;
+    let name = pai_voice::offline_rings::ENVIRONMENT;
     assert_eq!(name, "LAMP_OFFLINE_RINGS");
     let line = format!("Environment={name}=on");
     let owners = ["lamp-voice.service"];
@@ -2939,17 +2939,17 @@ fn the_product_takes_a_line_over_the_answer_as_a_follow_up() {
 fn the_product_turns_the_make_flows_five_switches_on_where_they_are_read() {
     let voice: &[&str] = &["lamp-voice.service"];
     let switches: [(&str, &[&str]); 5] = [
-        (lamp_voice::make_no_cannot::ENVIRONMENT, voice),
+        (pai_voice::make_no_cannot::ENVIRONMENT, voice),
         (
-            lamp_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT,
+            pai_voice::made_skill::CODE_AT_ONCE_ENVIRONMENT,
             &["lamp-voice.service", "lamp-control.service"],
         ),
-        (lamp_voice::make_core_offer::ENVIRONMENT, voice),
+        (pai_voice::make_core_offer::ENVIRONMENT, voice),
         (
-            lamp_voice::second_provider::net::key_terms::SKILL_ENVIRONMENT,
+            pai_voice::second_provider::net::key_terms::SKILL_ENVIRONMENT,
             voice,
         ),
-        (lamp_voice::skill_recurring::ENVIRONMENT, voice),
+        (pai_voice::skill_recurring::ENVIRONMENT, voice),
     ];
     assert_eq!(
         switches.map(|(name, _)| name),
@@ -3148,7 +3148,7 @@ fn the_product_counts_an_app_paired_computers_notes_beside_the_service_records()
 /// The skills page loads skills as lamp-skills does (16 Nov, lamp build
 /// 13329: a connector skill lamp-skills ran was listed "Doesn't load:
 /// grants: \"gmail-read\" is not a grant"). `lamp-cloud` answers
-/// `skills.list` with `lamp_skills::load_each` in its own process, and the
+/// `skills.list` with `pai_skills::load_each` in its own process, and the
 /// loader reads these switches from that process: a `do.task`'s connector
 /// grants (`task::grants_of`), a made skill's own code and an uploaded
 /// agent skill (`task::origin_refuses`), a write step, a made skill's
@@ -3157,12 +3157,12 @@ fn the_product_counts_an_app_paired_computers_notes_beside_the_service_records()
 #[test]
 fn the_skills_page_loads_skills_with_lamp_skills_own_switches() {
     let loading = [
-        lamp_skills::task::AGENT_SERVICES_ENVIRONMENT,
-        lamp_skills::task::MADE_ENVIRONMENT,
-        lamp_skills::service_write::ENVIRONMENT,
-        lamp_voice::made_skill::LOOSE_ENVIRONMENT,
-        lamp_voice::upload_agent::ENVIRONMENT,
-        lamp_voice::made_skill::ASKS_ENVIRONMENT,
+        pai_skills::task::AGENT_SERVICES_ENVIRONMENT,
+        pai_skills::task::MADE_ENVIRONMENT,
+        pai_skills::service_write::ENVIRONMENT,
+        pai_voice::made_skill::LOOSE_ENVIRONMENT,
+        pai_voice::upload_agent::ENVIRONMENT,
+        pai_voice::made_skill::ASKS_ENVIRONMENT,
     ];
     assert_eq!(
         loading,
@@ -3342,8 +3342,8 @@ fn the_voice_tells_a_skills_state_and_its_present_spacing() {
         .1;
     let service = section(voice, "Service");
     for name in [
-        lamp_voice::skill_about::ENVIRONMENT,
-        lamp_voice::skill_about::PRESENT_ENVIRONMENT,
+        pai_voice::skill_about::ENVIRONMENT,
+        pai_voice::skill_about::PRESENT_ENVIRONMENT,
     ] {
         let line = format!("Environment={name}=on");
         assert_eq!(
@@ -3354,8 +3354,8 @@ fn the_voice_tells_a_skills_state_and_its_present_spacing() {
     }
     assert_eq!(
         [
-            lamp_voice::skill_about::ENVIRONMENT,
-            lamp_voice::skill_about::PRESENT_ENVIRONMENT,
+            pai_voice::skill_about::ENVIRONMENT,
+            pai_voice::skill_about::PRESENT_ENVIRONMENT,
         ],
         ["LAMP_SKILL_STATE_TOLD", "LAMP_NUDGES_PRESENT"]
     );
@@ -3376,7 +3376,7 @@ fn the_voice_turns_a_made_skill_off_never_removing_it() {
     let service = section(voice, "Service");
     let line = format!(
         "Environment={}=on",
-        lamp_voice::made_skill::OFF_SAID_ENVIRONMENT
+        pai_voice::made_skill::OFF_SAID_ENVIRONMENT
     );
     assert_eq!(
         service.iter().filter(|set| **set == line).count(),
@@ -3384,7 +3384,7 @@ fn the_voice_turns_a_made_skill_off_never_removing_it() {
         "the voice sets {line} once"
     );
     assert_eq!(
-        lamp_voice::made_skill::OFF_SAID_ENVIRONMENT,
+        pai_voice::made_skill::OFF_SAID_ENVIRONMENT,
         "LAMP_MADE_SKILL_OFF_SAID"
     );
 }
@@ -3911,7 +3911,7 @@ fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
 fn the_product_runs_bedtime_and_morning_with_its_night_caps() {
     let mut lamp = Lamp::new(197, &[]);
     lamp.install().unwrap();
-    let bedtime = lamp_skills::load(&lamp.on("/var/lib/lampOS/skills/bedtime-morning")).unwrap();
+    let bedtime = pai_skills::load(&lamp.on("/var/lib/lampOS/skills/bedtime-morning")).unwrap();
     assert!(bedtime.enabled, "Bedtime and Morning is installed off");
     assert!(bedtime.permissions.output_limits);
     for name in [
@@ -3990,7 +3990,7 @@ fn the_product_takes_a_face_from_the_apps_photo_in_all_three_parts() {
     );
 }
 
-/// `camera/image`'s file (`lamp_eyes::camera_image::PATH`, #10152) is in a
+/// `camera/image`'s file (`pai_eyes::camera_image::PATH`, #10152) is in a
 /// folder of its own the product's tmpfiles make, `lampos`'s, 0700, and every
 /// product unit that runs as a part but the eyes, which write it, has that
 /// folder inaccessible: only a unit that reads the camera is given it, by its
@@ -4171,7 +4171,7 @@ fn only_the_eyes_see_camera_images_folder() {
 }
 
 /// The eyes keep a sitting across a short restart of lamp-eyes
-/// (`lamp_eyes::sitting::PATH`, docs/eyes.md, "A sitting kept across a
+/// (`pai_eyes::sitting::PATH`, docs/eyes.md, "A sitting kept across a
 /// restart") in a folder the product's tmpfiles make: `lampos`'s, 0700, on
 /// tmpfs, and not the eyes' runtime folder, which each start and stop still
 /// empty so no frame outlives the run that wrote it (#10243: the folder
@@ -4872,8 +4872,8 @@ fn the_product_skills_are_exactly_the_core_skills() {
         .unwrap()
         .flatten()
         .filter(|entry| entry.path().join("skill.toml").is_file())
-        .map(|entry| lamp_skills::load(&entry.path()).unwrap())
-        .filter(|skill| skill.kind == lamp_skills::SkillKind::Core)
+        .map(|entry| pai_skills::load(&entry.path()).unwrap())
+        .filter(|skill| skill.kind == pai_skills::SkillKind::Core)
         .map(|skill| skill.name)
         .filter(|name| !PARKED.contains(&name.as_str()))
         .collect();
@@ -4923,18 +4923,18 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
         }
         // A core pilot's brief beside its variant, lamp-skills' own words,
         // which no folder of the repository carries (#7862).
-        if folder.join(lamp_skills::core_agent::OVERLAY).is_file() {
+        if folder.join(pai_skills::core_agent::OVERLAY).is_file() {
             let path = format!(
                 "/var/lib/lampOS/skills/{skill}/{}",
-                lamp_skills::core_agent::RUN
+                pai_skills::core_agent::RUN
             );
             assert!(
-                !folder.join(lamp_skills::core_agent::RUN).exists(),
+                !folder.join(pai_skills::core_agent::RUN).exists(),
                 "{skill}"
             );
             assert_eq!(
                 fs::read_to_string(lamp.on(&path)).unwrap(),
-                lamp_skills::core_agent::script(lamp_skills::core_agent::pilot(skill).unwrap()),
+                pai_skills::core_agent::script(pai_skills::core_agent::pilot(skill).unwrap()),
                 "{path}"
             );
             installed.push(path);
@@ -5038,11 +5038,11 @@ fn a_disabled_core_skill_turned_on_stays_on_through_an_install() {
     let folder = lamp.on("/var/lib/lampOS/skills/smoky-air");
     let toml = folder.join("skill.toml");
     let shipped = fs::read_to_string(&toml).unwrap();
-    assert!(!lamp_skills::load_with(&folder, false).unwrap().enabled);
+    assert!(!pai_skills::load_with(&folder, false).unwrap().enabled);
     fs::write(&toml, shipped.replace("enabled = false", "enabled = true")).unwrap();
 
     lamp.install().unwrap();
-    assert!(lamp_skills::load(&folder).unwrap().enabled);
+    assert!(pai_skills::load(&folder).unwrap().enabled);
     assert_eq!(
         fs::read_to_string(state_dir.join("on")).unwrap(),
         "smoky-air\n"
@@ -5050,7 +5050,7 @@ fn a_disabled_core_skill_turned_on_stays_on_through_an_install() {
     // The choice is the record's, not only the file's.
     fs::remove_file(&toml).unwrap();
     lamp.install().unwrap();
-    assert!(lamp_skills::load(&folder).unwrap().enabled);
+    assert!(pai_skills::load(&folder).unwrap().enabled);
 }
 
 #[test]
@@ -5060,19 +5060,19 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     let root = lamp.on("/var/lib/lampOS/skills");
     let installed: Vec<_> = install::PRODUCT_SKILLS
         .iter()
-        .map(|name| lamp_skills::load(&root.join(name)).unwrap())
+        .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
     // Eight desk and air nudges are now installed only by choice.
     assert_eq!(installed.len(), 31);
     // The four the desk-noticing yes covers (the owner's call, 23 Nov on
     // #7668) are installed, each core and on.
-    for name in lamp_skills::SEEN_PRODUCT {
+    for name in pai_skills::SEEN_PRODUCT {
         let skill = installed
             .iter()
             .find(|skill| skill.name == name)
             .unwrap_or_else(|| panic!("{name} installed"));
         assert!(
-            skill.enabled && skill.kind == lamp_skills::SkillKind::Core,
+            skill.enabled && skill.kind == pai_skills::SkillKind::Core,
             "{name}"
         );
         assert!(install::PRODUCT_SKILLS.contains(&name), "{name}");
@@ -5083,21 +5083,21 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .unwrap();
     assert!(bedtime.enabled);
     assert!(bedtime.tool.is_none());
-    assert_eq!(bedtime.kind, lamp_skills::SkillKind::Core);
+    assert_eq!(bedtime.kind, pai_skills::SkillKind::Core);
     assert_eq!(bedtime.version.as_deref(), Some("1.0.0"));
     assert_eq!(
         bedtime.permissions,
-        lamp_skills::Permissions {
+        pai_skills::Permissions {
             output_limits: true,
             ..Default::default()
         }
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     // Sit back and Posture still share wellbeing_nudges.
-    let inventory = lamp_skills::load_each(&root);
+    let inventory = pai_skills::load_each(&root);
     assert_eq!(inventory.len(), 31);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
-    let listed = lamp_skills::package::list(&root).unwrap();
+    let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
         .lines()
         .find(|line| line.split_whitespace().next() == Some("bedtime-morning"))
@@ -5117,7 +5117,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
             ),
         "{listed}"
     );
-    let (live, errors) = lamp_skills::load_all(&root);
+    let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(live.len(), 26);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
@@ -5126,21 +5126,21 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     for (name, _) in install::PRODUCT_SKILLS_OFF {
         let skill = installed.iter().find(|skill| skill.name == *name).unwrap();
         assert!(!skill.enabled, "{name}");
-        assert_eq!(skill.kind, lamp_skills::SkillKind::Core, "{name}");
+        assert_eq!(skill.kind, pai_skills::SkillKind::Core, "{name}");
         assert!(live.iter().all(|live| live.name != *name), "{name}");
         assert_eq!(
-            lamp_skills::tools_file(std::slice::from_ref(skill)),
+            pai_skills::tools_file(std::slice::from_ref(skill)),
             serde_json::json!({"tools":[]}),
             "{name}"
         );
     }
     assert_eq!(
-        lamp_skills::tools_file(&installed),
-        lamp_skills::tools_file(&live)
+        pai_skills::tools_file(&installed),
+        pai_skills::tools_file(&live)
     );
     // Live, it adds no function of its own.
     assert_eq!(
-        lamp_skills::tools_file(std::slice::from_ref(bedtime)),
+        pai_skills::tools_file(std::slice::from_ref(bedtime)),
         serde_json::json!({"tools":[]})
     );
 }
@@ -5232,17 +5232,17 @@ fn product_routine_state_is_private_persistent_and_its_switches_owned() {
     let caps = Path::new("/var/lib/lampos-output-caps");
     let bus = Path::new("/run/lampos-bus");
     assert!(
-        lamp_actions::caps_service::Config::configured(None, None, None)
+        pai_actions::caps_service::Config::configured(None, None, None)
             .unwrap()
             .is_none()
     );
     assert!(
-        lamp_actions::caps_service::Config::configured(None, Some(caps), Some(bus))
+        pai_actions::caps_service::Config::configured(None, Some(caps), Some(bus))
             .unwrap()
             .is_none()
     );
     assert!(
-        lamp_actions::caps_service::Config::configured(
+        pai_actions::caps_service::Config::configured(
             Some(std::ffi::OsStr::new("on")),
             None,
             Some(bus)
@@ -5476,7 +5476,7 @@ fn the_product_speaks_to_openclaws_gateway_directly() {
             );
         }
     }
-    use lamp_update::openclaw_install::{NS_FLAGS, shown, wrapper_text_for};
+    use pai_update::openclaw_install::{NS_FLAGS, shown, wrapper_text_for};
     assert!(
         !NS_FLAGS.contains(&"--net"),
         "the gateway's namespaces must leave it on the lamp's loopback"
@@ -5494,7 +5494,7 @@ fn the_product_speaks_to_openclaws_gateway_directly() {
 /// open: no network sandbox and the gateway's key folder not hidden from it.
 #[test]
 fn the_product_speaks_to_hermess_gateway_directly() {
-    let gateway = lamp_update::hermes_gateway::SWITCH;
+    let gateway = pai_update::hermes_gateway::SWITCH;
     for (unit, text) in install::PRODUCT {
         let gateway_set = text
             .lines()
@@ -5510,7 +5510,7 @@ fn the_product_speaks_to_hermess_gateway_directly() {
             .count(),
         1
     );
-    assert!(lamp_update::models::file_says_on(
+    assert!(pai_update::models::file_says_on(
         carried.as_bytes(),
         gateway
     ));
@@ -5534,7 +5534,7 @@ fn the_product_speaks_to_hermess_gateway_directly() {
         }
         if set.starts_with("InaccessiblePaths=") || set.starts_with("ReadOnlyPaths=") {
             assert!(
-                !set.contains(lamp_update::hermes_gateway::KEY_DIR),
+                !set.contains(pai_update::hermes_gateway::KEY_DIR),
                 "lamp-tasks: {set}"
             );
         }
@@ -5590,7 +5590,7 @@ fn the_tasks_part_waits_for_harness_rather_than_failing() {
 }
 
 fn sha(bytes: &[u8]) -> String {
-    lamp_update::manifest::sha256_hex(bytes)
+    pai_update::manifest::sha256_hex(bytes)
 }
 
 /// #811, from lamp-06c1: no build carries a model, so install fetches each
@@ -5849,7 +5849,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     assert!(!voice_unit.contains("LAMP_UPDATE_MODELS"));
     assert_eq!(update_unit.matches("LAMP_UPDATE_MODELS").count(), 1);
     assert_eq!(
-        lamp_update::unit::environment(update_unit, lamp_update::models::SWITCH).as_deref(),
+        pai_update::unit::environment(update_unit, pai_update::models::SWITCH).as_deref(),
         Some("on")
     );
     let wire = include_str!("../../turn-end-wire/src/lib.rs");
@@ -6010,7 +6010,7 @@ fn the_product_plays_a_light_show_when_asked() {
         );
     }
     assert!(
-        lamp_skills::load(&lamp.on("/var/lib/lampOS/skills/light-show"))
+        pai_skills::load(&lamp.on("/var/lib/lampOS/skills/light-show"))
             .unwrap()
             .enabled
     );
@@ -6476,9 +6476,9 @@ fn a_lamps_own_pins_on_the_old_guess_get_every_head_line() {
         );
     }
     // Controls takes the two files together.
-    let wiring: lamp_controls::touch_pins::TouchPinsConfig =
+    let wiring: pai_controls::touch_pins::TouchPinsConfig =
         serde_json::from_value(read(&lamp, PINS)).unwrap();
-    let settings: lamp_controls::engine::Config =
+    let settings: pai_controls::engine::Config =
         serde_json::from_value(read(&lamp, CONTROLS)).unwrap();
     wiring.check(&settings).unwrap();
     let (pins, controls) = (
@@ -8282,14 +8282,14 @@ fn lamp_update_back_waits_for_its_binary_rather_than_failing() {
         .1;
     let unit = section(back, "Unit");
     assert!(
-        unit.contains(&format!("ConditionPathExists={}", lamp_update::own::BACK).as_str()),
+        unit.contains(&format!("ConditionPathExists={}", pai_update::own::BACK).as_str()),
         "{unit:?}"
     );
     let exec = section(back, "Service")
         .into_iter()
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
-    assert!(exec.starts_with(&format!("ExecStart={} ", lamp_update::own::BACK)));
+    assert!(exec.starts_with(&format!("ExecStart={} ", pai_update::own::BACK)));
 }
 
 const RESET_PLAN: &str = "/etc/lampOS/setup/reset-plan.json";
@@ -8518,9 +8518,9 @@ fn only_a_dev_lamp_pinning_both_parts_still_names_the_permit_socket() {
             "{lamp}: the voice and the eyes name one socket"
         );
         for (part, text) in [("eyes", &eyes), ("voice", &voice)] {
-            let program = lamp_update::unit::program(text);
+            let program = pai_update::unit::program(text);
             assert!(
-                program.is_some() && lamp_update::unit::linked(text).is_none(),
+                program.is_some() && pai_update::unit::linked(text).is_none(),
                 "{lamp}'s {part} must pin its build while its units name the permit socket"
             );
         }
@@ -8876,7 +8876,7 @@ fn printed(lamp: &Lamp) -> String {
 /// the old lamp-cloud before, and passes the units after.
 #[test]
 fn an_install_over_19_octs_units_writes_each_as_the_build_has_it() {
-    use lamp_update::check_units;
+    use pai_update::check_units;
     let mut lamp = a_lamp_of_19_oct(&[]);
     let before = check_units::check(
         &check_units::embedded(),
@@ -9501,16 +9501,16 @@ fn a_servo_port_not_there_never_fails_a_unit_that_hides_it() {
 fn developer_kit_install_stays_off_and_reinstall_removes_old_shared_links() {
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
-    let paths = lamp_update::developer::Paths::under(&lamp.root);
+    let paths = pai_update::developer::Paths::under(&lamp.root);
     assert!(!paths.flag.exists());
-    for unit in lamp_update::developer::READERS {
+    for unit in pai_update::developer::READERS {
         let path = paths.units.join(format!("{unit}.d/developer-kit.conf"));
         assert!(fs::symlink_metadata(&path).is_err());
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink("../lamp-control.service.d/developer.conf", path).unwrap();
     }
     lamp.install().unwrap();
-    for unit in lamp_update::developer::READERS {
+    for unit in pai_update::developer::READERS {
         assert!(
             fs::symlink_metadata(paths.units.join(format!("{unit}.d/developer-kit.conf"))).is_err()
         );
@@ -9519,7 +9519,7 @@ fn developer_kit_install_stays_off_and_reinstall_removes_old_shared_links() {
 }
 
 /// lamp-control's state folder keeps the owner's yes to a skill's task
-/// (#6305, `lamp_control::task_yes`), from which #6304's one-run token is
+/// (#6305, `pai_control::task_yes`), from which #6304's one-run token is
 /// minted. Every other product unit that runs as `lampos`, as lamp-control
 /// does, can't write it: `ProtectSystem=strict` with no write path over it,
 /// or the folder hidden (`InaccessiblePaths=-/var/lib/lampos-control`, the
@@ -9682,7 +9682,7 @@ const REGION: &str = install::REGION_FILE;
 
 #[test]
 fn the_region_file_is_the_one_the_voice_reads() {
-    assert_eq!(REGION, lamp_voice::second_provider::REGION_FILE);
+    assert_eq!(REGION, pai_voice::second_provider::REGION_FILE);
 }
 
 fn asked(lamp: &Lamp, argv: &str) -> usize {
@@ -10470,7 +10470,7 @@ fn the_apps_folders_unit_is_binary_backed_so_a_round_can_carry_and_add_it() {
         .find(|(name, _)| *name == "lamp-apps-folders.service")
         .expect("in the product's list");
     assert!(
-        lamp_update::unit::linked(text)
+        pai_update::unit::linked(text)
             .is_some_and(|(folder, binary)| folder == "/opt/lampOS/apps-manage/"
                 && binary == "lamp-apps-manage"),
         "{text}"
@@ -10592,7 +10592,7 @@ fn install_robot(lamp: &mut Lamp, path: &Path) -> Result<install::Installed, Str
 
 #[test]
 fn install_selects_and_preserves_the_local_robot_and_reconciles_its_markers() {
-    use lamp_robot_file::{PARTS_DIR, Part, ROBOT_PATH, RobotFile, WORDS_PATH};
+    use pai_robot_file::{PARTS_DIR, Part, ROBOT_PATH, RobotFile, WORDS_PATH};
     let mut lamp = Lamp::new(188, &[]);
     lamp.install().unwrap();
     let markers = lamp.on(PARTS_DIR);
@@ -10652,7 +10652,7 @@ fn reject_bad_robot_inputs_before_installing_product_files() {
     for bad in [
         vec![0xff],
         vec![b' '; 8],
-        vec![b'x'; lamp_robot_file::MAX_WORDS_BYTES + 1],
+        vec![b'x'; pai_robot_file::MAX_WORDS_BYTES + 1],
     ] {
         fs::write(&words, bad).unwrap();
         assert!(

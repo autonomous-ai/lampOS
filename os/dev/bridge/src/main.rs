@@ -2,7 +2,7 @@
 //! (Foxglove's `foxglove.websocket.v1`) and Mirror, the kit's viewer, at
 //! `http://<lamp>:8765/`. See `lib.rs`.
 use lamp_bridge::{Config, PORT, Sockets};
-use lamp_bus::Bus;
+use pai_bus::Bus;
 use std::{
     env, io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
@@ -203,7 +203,7 @@ async fn run(options: Options) -> io::Result<()> {
     let kit_flag = options
         .kit_flag
         .clone()
-        .unwrap_or_else(|| PathBuf::from(lamp_msgs::kit::FLAG));
+        .unwrap_or_else(|| PathBuf::from(pai_msgs::kit::FLAG));
     if let Some(flag) = &options.kit_flag {
         config.kit = lamp_bridge::KitGate::flag(flag.clone());
     }

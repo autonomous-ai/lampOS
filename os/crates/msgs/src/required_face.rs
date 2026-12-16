@@ -8,7 +8,7 @@
 //! A controller must separately fence authority changes and deduplicate receipts.
 //! Deserialization bounds shape and allocation; it does not replace `validate`.
 
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::SeqAccess, ser::SerializeSeq};
 use std::fmt;
 

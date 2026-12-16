@@ -1,7 +1,7 @@
 //! The Wi-Fi changed after setup (#1959), against a fake network manager:
 //! the networks it can see, what each gives, and a clock of its own.
-use lamp_setup::wifi::Host;
-use lamp_setup::wifi_change::{
+use pai_setup::wifi::Host;
+use pai_setup::wifi_change::{
     Asked, BACK_TRIES, BACK_WAIT, CONFIRM_WAIT, Changed, HOTSPOT_LINE_WAIT, JOIN_WAIT, LOST_MOST,
     Mouth, RECORDING_LOST, RESTORE_MOST, Rejoin, Restored, SAY_BACK, SAY_JOINED, SAY_LOST,
     SayService, answer, change, left_to_hotspot, line_for, parse, restore, say_after,
@@ -72,7 +72,7 @@ impl Fake {
     fn new(networks: &[(&str, Network)]) -> Self {
         let mut fake = Self {
             conf: Some(
-                lamp_setup::wifi::wpa_conf("VN", "Old Home", OLD_PASSWORD)
+                pai_setup::wifi::wpa_conf("VN", "Old Home", OLD_PASSWORD)
                     .unwrap()
                     .into_bytes(),
             ),
@@ -273,7 +273,7 @@ fn asked(ssid: &str) -> Asked {
 }
 
 fn old_conf() -> Vec<u8> {
-    lamp_setup::wifi::wpa_conf("VN", "Old Home", OLD_PASSWORD)
+    pai_setup::wifi::wpa_conf("VN", "Old Home", OLD_PASSWORD)
         .unwrap()
         .into_bytes()
 }
@@ -1103,7 +1103,7 @@ impl Host for Twist<'_> {
             ));
         }
         if self.stations_hanging || self.hang_station == Some(self.station_calls) {
-            self.fake.now_ms += lamp_setup::wifi::RADIO_TIMEOUT.as_millis() as u64;
+            self.fake.now_ms += pai_setup::wifi::RADIO_TIMEOUT.as_millis() as u64;
             return Err(io::Error::new(
                 io::ErrorKind::TimedOut,
                 "device-sta-mode hung",
@@ -1284,7 +1284,7 @@ fn p1_a_command_that_hangs_is_killed_at_its_bound() {
     let started = std::time::Instant::now();
     let mut command = std::process::Command::new("sleep");
     command.arg("30");
-    let ran = lamp_setup::wifi::within(&mut command, Duration::from_millis(300));
+    let ran = pai_setup::wifi::within(&mut command, Duration::from_millis(300));
     let error = ran.unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     // A sub-second bound is logged as itself, not as "0 s".
@@ -1292,7 +1292,7 @@ fn p1_a_command_that_hangs_is_killed_at_its_bound() {
     assert!(started.elapsed() < Duration::from_secs(5));
     let mut command = std::process::Command::new("echo");
     command.arg("OK");
-    let (status, out) = lamp_setup::wifi::within(&mut command, Duration::from_secs(5)).unwrap();
+    let (status, out) = pai_setup::wifi::within(&mut command, Duration::from_secs(5)).unwrap();
     assert!(status.success());
     assert_eq!(out, b"OK\n");
 }
@@ -1413,7 +1413,7 @@ fn confirmed_with(
     let reader = BufReader::new(helper_end.try_clone().unwrap());
     let helper = std::thread::spawn(move || {
         let mut out = helper_end;
-        let kept = lamp_setup::wifi_change::confirmed_on(
+        let kept = pai_setup::wifi_change::confirmed_on(
             reader,
             &mut out,
             "New Home",
@@ -1469,7 +1469,7 @@ fn p2_no_link_back_within_its_bound_is_no_confirmation() {
     let started = std::time::Instant::now();
     let helper = std::thread::spawn(move || {
         let mut out = helper_end;
-        lamp_setup::wifi_change::confirmed_on(
+        pai_setup::wifi_change::confirmed_on(
             reader,
             &mut out,
             "New Home",
@@ -1531,7 +1531,7 @@ fn p3_2_the_old_files_write_failing_once_still_ends_on_the_old_network() {
 
 #[test]
 fn p3_3_a_confirmed_change_whose_old_file_will_not_go_cannot_be_undone_by_a_restore() {
-    let new_conf = lamp_setup::wifi::wpa_conf("VN", "New Home", FAKE_PASSWORD)
+    let new_conf = pai_setup::wifi::wpa_conf("VN", "New Home", FAKE_PASSWORD)
         .unwrap()
         .into_bytes();
     // Removed on the second try.
@@ -1665,15 +1665,15 @@ fn followup_1_back_is_the_old_network_joined_not_any_address() {
     assert_eq!(restore(&mut twist, true), Restored::Put);
     // The old network's name, from setup's file and from V1's.
     assert_eq!(
-        lamp_setup::wifi_change::conf_ssid(&old_conf()).as_deref(),
+        pai_setup::wifi_change::conf_ssid(&old_conf()).as_deref(),
         Some("Old Home")
     );
     let v1 = b"ctrl_interface=DIR=/run/wpa_supplicant\nnetwork={\n\tbssid=aa:bb:cc:dd:ee:ff\n\tssid=\"Nh\xc3\xa0 Lan\"\n\tscan_ssid=1\n\tpsk=\"fake-pass-OLD-5678\"\n}\n";
     assert_eq!(
-        lamp_setup::wifi_change::conf_ssid(v1).as_deref(),
+        pai_setup::wifi_change::conf_ssid(v1).as_deref(),
         Some("Nh\u{e0} Lan")
     );
-    assert_eq!(lamp_setup::wifi_change::conf_ssid(b"country=VN\n"), None);
+    assert_eq!(pai_setup::wifi_change::conf_ssid(b"country=VN\n"), None);
 }
 
 /// Follow-up 4: the stop-time restore ends within its bound, well inside the
@@ -1695,7 +1695,7 @@ fn followup_4_the_stop_time_restore_is_bounded_within_the_stop_timeout() {
     assert!(unit.contains("\nTimeoutStopSec=2min\n"));
     // Its bound, a poll's wpa_cli queries past it and put_back's 2 s.
     let worst = RESTORE_MOST
-        + 2 * lamp_setup::wifi::QUERY_TIMEOUT
+        + 2 * pai_setup::wifi::QUERY_TIMEOUT
         + Duration::from_secs(1 + u64::from(BACK_TRIES - 1));
     assert!(worst < Duration::from_secs(120), "{worst:?}");
 }
@@ -1787,8 +1787,8 @@ fn with_recovery_on_the_lost_line_is_left_to_a_hotspot_line_played() {
     std::fs::remove_file(&previous).unwrap();
 
     // `recover` opened and its line was played: its file is kept.
-    let mut policy = lamp_setup::recover::Recovery::default();
-    lamp_setup::recover::say_line(&mut policy, 0, &told, |_| None);
+    let mut policy = pai_setup::recover::Recovery::default();
+    pai_setup::recover::say_line(&mut policy, 0, &told, |_| None);
     assert!(told.exists());
     let mut fake = Fake::new(&[]);
     let started = fake.now_ms;
@@ -1825,8 +1825,8 @@ fn with_recovery_on_a_hotspot_line_never_played_leaves_the_lost_line() {
     let (on, previous, told) = (dir.join("on"), dir.join("previous"), dir.join("told"));
     std::fs::write(&on, "").unwrap();
     // The recording missing: refused, journalled, and its file not kept.
-    let mut policy = lamp_setup::recover::Recovery::default();
-    lamp_setup::recover::say_line(&mut policy, 0, &told, |recording| {
+    let mut policy = pai_setup::recover::Recovery::default();
+    pai_setup::recover::say_line(&mut policy, 0, &told, |recording| {
         Some(format!("{recording} was not played: not_provisioned"))
     });
     assert!(!told.exists());

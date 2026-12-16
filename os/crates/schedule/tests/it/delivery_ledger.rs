@@ -1,6 +1,6 @@
 //! Authored crash/receipt cases with the real in-process Schedule engine.
 //! No socket, provider, speaker, wall-clock change, or lamp is involved.
-use lamp_schedule::{
+use pai_schedule::{
     delivery::{
         AbsentEvidence, AckAttempt, AckEvidence, Correlation, DeliveryKey, DeliveryLedger,
         Evidence, ItemEvidence, MAX_ENTRIES, PendingEvidence, PreparedToken, QualifiedCompletion,

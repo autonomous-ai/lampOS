@@ -6,8 +6,8 @@
 //! names.
 //! Never at first boot or when asked at home: nobody is told to touch then.
 use crate::{Check, listen};
-use lamp_bus::Bus;
-use lamp_msgs::{Health, Level, PartResult, TouchSource, TouchState, Verdict};
+use pai_bus::Bus;
+use pai_msgs::{Health, Level, PartResult, TouchSource, TouchState, Verdict};
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::{Duration, Instant},
@@ -18,7 +18,7 @@ pub const GIVEN: Duration = Duration::from_secs(20);
 /// How often the touch state is read while waiting.
 const LOOK_EVERY: Duration = Duration::from_millis(50);
 /// lamp-controls' item in the lamp's health for the head pads' lines
-/// (#1798, `lamp_controls::touch_pins::HEAD_ITEM`).
+/// (#1798, `pai_controls::touch_pins::HEAD_ITEM`).
 pub const HEAD_PADS_ITEM: &str = "head pads";
 /// The head's touch source, as lamp-controls names it.
 const HEAD: &str = "head";
@@ -282,7 +282,7 @@ mod tests {
     /// own, from its `HeadLines::health`.
     #[test]
     fn a_head_not_felt_that_its_pads_cant_read_fails_and_says_why() {
-        use lamp_controls::touch_pins::{HEAD_ITEM, HeadLines};
+        use pai_controls::touch_pins::{HEAD_ITEM, HeadLines};
         assert_eq!(HEAD_PADS_ITEM, HEAD_ITEM);
         let lines = |wired: &[u32], bare: &[u32], unprobed: &[u32]| HeadLines {
             wired: wired.to_vec(),
@@ -296,7 +296,7 @@ mod tests {
                 value: Health {
                     level: report.level,
                     message: String::new(),
-                    items: vec![lamp_msgs::HealthItem {
+                    items: vec![pai_msgs::HealthItem {
                         name: report.name,
                         level: report.level,
                         message: report.message,

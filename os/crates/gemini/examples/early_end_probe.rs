@@ -5,7 +5,7 @@
 //! line a trial of timings and the service's own words.
 //!
 //! ```sh
-//! cargo run --locked --release -p lamp-gemini --example early_end_probe -- \
+//! cargo run --locked --release -p pai-gemini --example early_end_probe -- \
 //!     /etc/lampOS/voice/provider.json SPEECH_DIR [--dry-run]
 //! ```
 //!
@@ -21,7 +21,7 @@ mod provider;
 #[path = "early_end_probe/trials.rs"]
 mod trials;
 
-use lamp_gemini::{BarrierPolicy, Dialer, Resumption, Timeouts};
+use pai_gemini::{BarrierPolicy, Dialer, Resumption, Timeouts};
 use provider::{Outcome, session, speech, trim};
 use std::{path::Path, time::Duration};
 use trials::{FILES, Probe, Speech, plan};

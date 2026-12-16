@@ -27,8 +27,8 @@ use crate::{
     },
 };
 #[cfg(target_os = "linux")]
-use lamp_audio::device::AlsaCapture;
-use lamp_audio::{
+use pai_audio::device::AlsaCapture;
+use pai_audio::{
     EchoProcessor, RENDER_SAMPLES,
     capture::{
         CaptureConfig, CaptureError, Discontinuity, ErrorKind as CaptureErrorKind, MicrophoneOn,
@@ -37,8 +37,8 @@ use lamp_audio::{
     device::CaptureDevice,
     pcm::{Speaker, Underrun, Written},
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{
     BootId, Error as InteractionError, MonoTime, Permission, Snapshot, TurnOwner,
 };
 use std::{
@@ -163,7 +163,7 @@ fn into_gap<T>(
 /// Whether `errno` is a device gone mid-run (#8269): unplugged or reset
 /// (ENODEV, EBADFD) or suspended (ESTRPIPE).
 fn gone_errno(errno: i32) -> bool {
-    use lamp_audio::device::errno;
+    use pai_audio::device::errno;
     matches!(errno, errno::NODEV | errno::BADFD | errno::STRPIPE)
 }
 
@@ -190,7 +190,7 @@ fn gone(error: &CaptureError) -> Option<Discontinuity> {
 /// it comes back (EBUSY), its authority lapsed meanwhile (the next snapshot
 /// opens it), or a stall. Anything else ends the wait and the worker.
 fn not_back(error: &CaptureError) -> bool {
-    use lamp_audio::device::{OPEN_CALL, errno};
+    use pai_audio::device::{OPEN_CALL, errno};
     gone(error).is_some()
         || stall(error).is_some()
         || matches!(error.kind, CaptureErrorKind::NotPermitted)
@@ -206,7 +206,7 @@ fn not_back(error: &CaptureError) -> bool {
 /// yet named again), or it opened and was found disconnected or suspended.
 /// The gap's own reason for the coordinator, as a read's would be.
 fn gone_on_reopen(error: &CaptureError) -> Option<&'static str> {
-    use lamp_audio::device::{OPEN_CALL, errno};
+    use pai_audio::device::{OPEN_CALL, errno};
     if let Some(reason) = gone(error) {
         return Some(match reason {
             Discontinuity::Suspended => "Suspended",
@@ -397,7 +397,7 @@ impl Recording {
     }
 }
 
-fn discarded_range(range: lamp_audio::ownership::QueuedRange) -> diagnostics::DiscardedRange {
+fn discarded_range(range: pai_audio::ownership::QueuedRange) -> diagnostics::DiscardedRange {
     diagnostics::DiscardedRange {
         playback_epoch: range.epoch,
         retired_through: range.retired_through,
@@ -412,7 +412,7 @@ fn diagnostic_reset(
     dsp_epoch: u64,
     playback_epoch: u64,
     privacy_generation: u64,
-    discarded: Option<lamp_audio::ownership::QueuedRange>,
+    discarded: Option<pai_audio::ownership::QueuedRange>,
 ) {
     if let Some(recording) = recording {
         let _ = recording.recorder.try_reset(ResetMeta {
@@ -470,7 +470,7 @@ pub fn capture_with_noise_suppression(
             noise_suppression,
             ReferenceClock::Fixed,
             ReferenceRecovery::Off,
-            lamp_audio::Reference::AsGiven,
+            pai_audio::Reference::AsGiven,
             Source::Processed,
         );
     }
@@ -484,7 +484,7 @@ pub fn capture_with_noise_suppression(
         noise_suppression,
         ReferenceClock::Fixed,
         ReferenceRecovery::Off,
-        lamp_audio::Reference::AsGiven,
+        pai_audio::Reference::AsGiven,
         Source::Processed,
     )
 }
@@ -559,7 +559,7 @@ pub fn capture_on<D: CaptureDevice>(
     noise_suppression: NoiseSuppression,
     reference_clock: ReferenceClock,
     reference_recovery: ReferenceRecovery,
-    echo_reference: lamp_audio::Reference,
+    echo_reference: pai_audio::Reference,
     stop_words: Source,
 ) -> Result<()> {
     // The worker inherits the unit's RR 20 and all cores; with
@@ -671,7 +671,7 @@ fn capture_loop<D: CaptureDevice>(
     noise_suppression: NoiseSuppression,
     reference_clock: ReferenceClock,
     reference_recovery: ReferenceRecovery,
-    echo_reference: lamp_audio::Reference,
+    echo_reference: pai_audio::Reference,
     hold_blocks: usize,
     // What each frame also carries for the stop words: the block before
     // the canceller (#1047) or the canceller's linear output (#828).
@@ -1667,7 +1667,7 @@ fn open_alsa_speaker(
 ) -> Result<Speaker> {
     let (speaker, waited) = open_waiting_out_busy(
         || Speaker::open_clock(device, controller),
-        lamp_audio::pcm::open_fault,
+        pai_audio::pcm::open_fault,
         || {
             eprintln!(
                 "lamp-voice: speaker: the speaker {device} is busy at start; waiting up to {} s for it, as the microphone waits for its own",
@@ -2102,7 +2102,7 @@ struct SpeakerState {
 /// the discard of the gone device.
 fn speaker_gone(error: &(dyn std::error::Error + Send + Sync + 'static)) -> Option<i32> {
     error
-        .downcast_ref::<lamp_audio::pcm::PcmError>()
+        .downcast_ref::<pai_audio::pcm::PcmError>()
         .map(|error| error.errno())
         .filter(|errno| gone_errno(*errno))
 }
@@ -2111,9 +2111,9 @@ fn speaker_gone(error: &(dyn std::error::Error + Send + Sync + 'static)) -> Opti
 /// gone, not yet named again (ENOENT) or taken for a moment as it comes
 /// back (EBUSY). Anything else ends the wait and the run.
 fn speaker_not_back(error: &(dyn std::error::Error + Send + Sync + 'static)) -> bool {
-    use lamp_audio::device::errno;
+    use pai_audio::device::errno;
     error
-        .downcast_ref::<lamp_audio::pcm::PcmError>()
+        .downcast_ref::<pai_audio::pcm::PcmError>()
         .is_some_and(|error| {
             gone_errno(error.errno()) || matches!(error.errno(), errno::NOENT | errno::BUSY)
         })
@@ -2982,7 +2982,7 @@ fn supersede_speech(
     channels: &mut WorkerChannels,
     speaker: &mut Speaker,
     speech: &mut SpeechPlayback,
-    snapshot: lamp_turn_owner::Snapshot,
+    snapshot: pai_turn_owner::Snapshot,
     microphone_generation: Option<u64>,
     previous_flush_count: u64,
 ) -> Result<()> {
@@ -3261,7 +3261,7 @@ mod peer_stop_speaker_tests {
     use super::*;
     use crate::process::{SessionDirectory, new_boot};
     use crate::wire::PlaybackGapPhase;
-    use lamp_audio::ownership::PlaybackCursor;
+    use pai_audio::ownership::PlaybackCursor;
 
     struct Ends {
         _directory: SessionDirectory,
@@ -3327,8 +3327,8 @@ mod peer_stop_speaker_tests {
         // that drops what it plays.
         #[cfg(not(target_os = "linux"))]
         let speaker = Speaker::with_pcm(
-            Box::new(lamp_audio::soft_pcm::SoftPcm::real_time(|_| {})),
-            lamp_audio::soft_pcm::FORMAT,
+            Box::new(pai_audio::soft_pcm::SoftPcm::real_time(|_| {})),
+            pai_audio::soft_pcm::FORMAT,
             parent_boot,
             true,
         )
@@ -3476,8 +3476,8 @@ mod speaker_chunk_tests {
     use crate::process::{SessionDirectory, new_boot};
     use crate::reference::PRIME_FRAMES;
     use crate::wire::{PreparedPrime, PrimeDisposition, RenderReference};
-    use lamp_audio::soft_pcm::{self, SoftPcm};
-    use lamp_turn_owner::{
+    use pai_audio::soft_pcm::{self, SoftPcm};
+    use pai_turn_owner::{
         AdmissionState, AdmittedInput, CaptureState, Controller, MonoTime, OutputKind, Permission,
     };
     use std::sync::{
@@ -3510,7 +3510,7 @@ mod speaker_chunk_tests {
         started: bool,
         authority_at: Instant,
         /// The turn that speaks, admitted by the first chunk sent, and the last chunk's sequence.
-        speaker_turn: Option<lamp_turn_owner::TurnOwner>,
+        speaker_turn: Option<pai_turn_owner::TurnOwner>,
         last_sequence: u64,
         /// No authority renewal while chunks wait: a renewal bumps the controller's revision, and a
         /// permit issued before it is an old one ("rejected_old_state"): the chunk would be dropped.

@@ -1,8 +1,8 @@
 //! A text from the Autonomous app keeps and reads the room's memory, never
 //! that of the person the eyes see at the lamp (#1673, the reviewer on
 //! #1713). Its own test binary, since the eyes' known file is the process's.
-use lamp_gemini::ToolCall;
-use lamp_voice::tools::{Settings, answer, answer_typed};
+use pai_gemini::ToolCall;
+use pai_voice::tools::{Settings, answer, answer_typed};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
@@ -42,18 +42,18 @@ fn a_text_keeps_and_reads_the_rooms_memory_not_the_person_at_the_lamp() {
     // The memory as it is without the Days switch, whose own client this
     // stand-in doesn't speak.
     assert_ne!(
-        std::env::var(lamp_voice::remember::DAYS_ENVIRONMENT).as_deref(),
+        std::env::var(pai_voice::remember::DAYS_ENVIRONMENT).as_deref(),
         Ok("on"),
         "run without the Days memory switch"
     );
-    lamp_voice::remember::start(socket.clone(), Some(known.clone()));
+    pai_voice::remember::start(socket.clone(), Some(known.clone()));
     let settings = Settings {
         memory: Some(socket.clone()),
         ..Settings::default()
     };
     let keep = ToolCall {
         id: String::new(),
-        name: lamp_voice::remember::REMEMBER.into(),
+        name: pai_voice::remember::REMEMBER.into(),
         args: json!({"text": "the spare key is under the blue mat"}),
     };
     let kept = |asked: &[Value]| -> Vec<Value> {
@@ -81,7 +81,7 @@ fn a_text_keeps_and_reads_the_rooms_memory_not_the_person_at_the_lamp() {
     asked.lock().unwrap().clear();
     let recall = ToolCall {
         id: String::new(),
-        name: lamp_voice::remember::RECALL.into(),
+        name: pai_voice::remember::RECALL.into(),
         args: json!({"about": "the spare key"}),
     };
     answer_typed(&settings, &recall, (1 << 48) + 2);

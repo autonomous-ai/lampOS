@@ -129,9 +129,9 @@ Each row has:
 
 The mentions only help: the words decide.
 
-**Tested here** (`cargo test -p lamp-gemini --example early_end_probe`,
+**Tested here** (`cargo test -p pai-gemini --example early_end_probe`,
 six tests, run by `cargo test` through `test = true`), against
-`lamp_gemini::testing`'s scripted service given a memory: what it was told
+`pai_gemini::testing`'s scripted service given a memory: what it was told
 is kept with each handle it gives, and a session resumed from a handle
 knows what was said up to then and no more.
 - All five trials ran with 15 requests.
@@ -240,7 +240,7 @@ The first builder, on lamp-4ace, smallest first:
    1. Make `rest.wav` beside the five from last time. On a Mac:
       `say -v Daniel -o rest.aiff "Japan?" && afconvert -f WAVE -d LEI16@16000 rest.aiff rest.wav`
       (check that it is not a few milliseconds long).
-   2. Build: `cargo build --locked --release -p lamp-gemini --example early_end_probe`.
+   2. Build: `cargo build --locked --release -p pai-gemini --example early_end_probe`.
    3. As the voice's user, with the voice's own provider file:
       `early_end_probe /etc/lampOS/voice/provider.json DIR --dry-run`, then
       the same without `--dry-run`.

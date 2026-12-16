@@ -3,7 +3,7 @@
 use super::*;
 use crate::reminders::{Probe, RoundtripFixture, ToWorker, receipt_for_test};
 use crate::say::{Answer, Outcome};
-use lamp_audio::ownership::{PlaybackCursor, QueuedRange};
+use pai_audio::ownership::{PlaybackCursor, QueuedRange};
 use std::sync::mpsc;
 
 #[test]
@@ -858,7 +858,7 @@ fn a_user_interrupted_reminder_is_retired_for_retry_after_successor_admission() 
     assert_eq!(proof.correlation, token.correlation);
     assert!(matches!(
         proof.basis,
-        lamp_schedule::delivery::RetirementBasis::OwnerFenced { turn: 1, .. }
+        pai_schedule::delivery::RetirementBasis::OwnerFenced { turn: 1, .. }
     ));
     assert!(matches!(run.answers.as_slice(),
         [Answer::Begun(_), Answer::Done(Outcome::Dropped(reason))]
@@ -1509,7 +1509,7 @@ fn muted_with_a_due_reminder(
     fixture: &mut RoundtripFixture,
     looks: usize,
     between: impl FnMut(&mut RoundtripFixture, usize),
-) -> (Vec<String>, Vec<(lamp_msgs::Level, String, bool)>) {
+) -> (Vec<String>, Vec<(pai_msgs::Level, String, bool)>) {
     waiting_with_a_due_reminder(
         fixture,
         Some(crate::privacy::PrivacyState::Muted),
@@ -1525,9 +1525,9 @@ fn waiting_with_a_due_reminder(
     switch: Option<crate::privacy::PrivacyState>,
     looks: usize,
     mut between: impl FnMut(&mut RoundtripFixture, usize),
-) -> (Vec<String>, Vec<(lamp_msgs::Level, String, bool)>) {
+) -> (Vec<String>, Vec<(pai_msgs::Level, String, bool)>) {
     use crate::service_privacy::WaitOutcome;
-    use lamp_msgs::Diagnostic;
+    use pai_msgs::Diagnostic;
     // Named by a count, not the clock: two tests reached here in the same
     // microsecond, shared one bus and heard each other's reports (#1569).
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1538,7 +1538,7 @@ fn waiting_with_a_due_reminder(
     ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut hears = bus
         .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
         .unwrap();
@@ -1614,14 +1614,14 @@ fn a_reminder_due_while_muted_is_owed_once_and_no_turn_begins() {
     );
     assert_eq!(
         said.first(),
-        Some(&(lamp_msgs::Level::Ok, owed, true)),
+        Some(&(pai_msgs::Level::Ok, owed, true)),
         "{said:?}"
     );
     // The wait ends on the look that read the switch open: the voice is
     // opening, and owes nothing while it does (the reviewer on #1551).
     assert_eq!(
         said.last(),
-        Some(&(lamp_msgs::Level::Ok, String::new(), false)),
+        Some(&(pai_msgs::Level::Ok, String::new(), false)),
         "{said:?}"
     );
     // The same attempt in a later muted wait is not said again.

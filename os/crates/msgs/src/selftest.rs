@@ -2,7 +2,7 @@
 //! part works, checked at the factory, at the first boot after setup and when
 //! asked, with one plain reason for each part.
 use crate::{Invalid, KeyValue};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// What the check found for one part.

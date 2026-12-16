@@ -1,7 +1,7 @@
 //! A glance at a sudden sound (`ears/sudden`): head only, once, its move
 //! read from the startle skill's own file (#2822).
-use lamp_expression::{Behaviour, Catalogue, Engine, Input, Keyframe, Output, Trigger, startle};
-use lamp_msgs::{
+use pai_expression::{Behaviour, Catalogue, Engine, Input, Keyframe, Output, Trigger, startle};
+use pai_msgs::{
     BodyOffsets, ClockStamp, JointState, Light, Room, RoomState, SuddenSound, Voice, VoiceEvent,
     VoiceProgress, VoiceTiming,
 };
@@ -358,7 +358,7 @@ fn someone_beginning_to_speak_does_not_cut_a_glance_short() {
     lamp.sound(300_000, true);
     assert!(lamp.watch(300_000, 500_000).0);
     let stamp = lamp.stamp(550_000);
-    lamp.send(Input::Activity(lamp_msgs::PersonActivity {
+    lamp.send(Input::Activity(pai_msgs::PersonActivity {
         stamp,
         session_id: "voice-one".into(),
         turn: 1,

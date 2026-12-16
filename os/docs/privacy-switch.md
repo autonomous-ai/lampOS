@@ -79,7 +79,7 @@ Controls state of publisher … says no clock`), not refused, since an update
 round can mix builds (queue #3997, C; [bus.md](bus.md)). The boot id is Linux's
 `/proc/sys/kernel/random/boot_id`, and on a Mac the boot session uuid
 (`kern.bootsessionuuid`, read once through `/usr/sbin/sysctl`): one id, from
-`lamp_bus::kernel_boot_id`, that Controls' stamp (`lamp_controls::runtime::clock_id`)
+`pai_bus::kernel_boot_id`, that Controls' stamp (`pai_controls::runtime::clock_id`)
 and the bus both use, so on a Mac the state is judged by CLOCK_MONOTONIC too, and
 a clock step or a sleep cannot make an old state look fresh. The "says no clock"
 line is said on a Mac only when that read failed (then the wall clock judges, as
@@ -625,7 +625,7 @@ the app"). Existing revocation and reset paths still apply.
 
 **One rule for the yeses, and the default (#7767).** The face-expressions
 and room-sounds files above and seen activity's (seen.md) are all read by
-one rule, `lamp_msgs::consent::allowed`: exactly `"yes"` is on, exactly
+one rule, `pai_msgs::consent::allowed`: exactly `"yes"` is on, exactly
 `"no"` is off, a file that can't be read, over 4096 bytes or not JSON is
 off, and a missing file is off unless `LAMP_NOTICING_BY_DEFAULT=on`
 (switches.md, off unless set, on in the product units). Health and crash reports'

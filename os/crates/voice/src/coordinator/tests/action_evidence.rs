@@ -1,9 +1,9 @@
 //! Owner bookkeeping and actual Unix bus reporting; no device/acoustic claims.
 use super::*;
 use crate::action_evidence::{CAPABILITIES, Evidence, HandReports, Ledger};
-use lamp_audio::ownership::PlaybackCursor;
-use lamp_ipc::action_evidence::Reporter;
-use lamp_msgs::{
+use pai_audio::ownership::PlaybackCursor;
+use pai_ipc::action_evidence::Reporter;
+use pai_msgs::{
     ActionCapability, ActionCoverage, ActionDone, ActionDoneV2, ActionEffectKind, ActionServer,
     ActionSpeechContext as Context, ActionStopPhase,
 };
@@ -106,12 +106,12 @@ fn missing_acceptance_and_restart_cannot_age_into_outside_window() {
     assert_eq!(ledger.context(61_000_000), Context::Unknown);
 }
 
-fn bus() -> (SessionDirectory, lamp_bus::Bus) {
+fn bus() -> (SessionDirectory, pai_bus::Bus) {
     let directory = SessionDirectory::create().unwrap();
-    let bus = lamp_bus::Bus::new(directory.path.join("evidence")).unwrap();
+    let bus = pai_bus::Bus::new(directory.path.join("evidence")).unwrap();
     (directory, bus)
 }
-fn evidence(bus: &lamp_bus::Bus) -> Evidence {
+fn evidence(bus: &pai_bus::Bus) -> Evidence {
     Evidence {
         reporter: Reporter::new(bus, ActionServer::Voice, CAPABILITIES).unwrap(),
         ledger: Ledger::default(),
@@ -218,11 +218,7 @@ fn real_bus_cancellation_uses_pre_cancel_context_and_failed_send_has_no_acceptan
             .unwrap();
         let mut evidence = evidence(&bus);
         let (mut owner, current, _) = active_reply();
-        accepted(
-            &mut evidence.ledger,
-            current.owner,
-            lamp_ipc::monotonic_us(),
-        );
+        accepted(&mut evidence.ledger, current.owner, pai_ipc::monotonic_us());
         let mut reply = Some(current);
         let (mut speaker, peer) = pair(&directory, "speaker");
         let mut peer = Some(peer);
@@ -268,15 +264,15 @@ fn real_bus_cancellation_uses_pre_cancel_context_and_failed_send_has_no_acceptan
                 ActionStopPhase::CancellationAccepted
             );
             assert_eq!(
-                evidence.ledger.context(lamp_ipc::monotonic_us()),
+                evidence.ledger.context(pai_ipc::monotonic_us()),
                 Context::Unknown
             );
         }
     }
 }
 
-fn stop_state(at: u64, sequence: u64) -> lamp_msgs::ControlsState {
-    use lamp_msgs::{
+fn stop_state(at: u64, sequence: u64) -> pai_msgs::ControlsState {
+    use pai_msgs::{
         ClockStamp, ControlGesture, ControlIntent, ControlSource, ControlsState, Gesture, HoldTier,
     };
     let stamp = ClockStamp {
@@ -354,11 +350,7 @@ fn pending_receipts_override_known_context_and_hand_buffer_is_bounded() {
         .unwrap();
     let mut evidence = evidence(&bus);
     let (_, current, _) = active_reply();
-    accepted(
-        &mut evidence.ledger,
-        current.owner,
-        lamp_ipc::monotonic_us(),
-    );
+    accepted(&mut evidence.ledger, current.owner, pai_ipc::monotonic_us());
     let mut reports = HandReports::new(evidence.reporter.clone());
     for _ in 0..65 {
         reports.observe(ActionEffectKind::PlaybackTap);
@@ -468,7 +460,7 @@ fn coordinator_validates_pcm_then_drain_and_reset_never_proves_output_stopped() 
         Context::EndedWithin30s
     );
     receipts.0.push_back(WorkerEvent::PlaybackClockReset {
-        previous: lamp_audio::ownership::QueuedRange {
+        previous: pai_audio::ownership::QueuedRange {
             epoch: 1,
             retired_through: 0,
             accepted_through: 240,
@@ -547,7 +539,7 @@ struct LastWordsEvidence {
     trace: SessionState,
 }
 impl LastWordsEvidence {
-    fn new(bus: &lamp_bus::Bus, drained: bool, completed: bool) -> Self {
+    fn new(bus: &pai_bus::Bus, drained: bool, completed: bool) -> Self {
         let (owner, current, permit) = active_reply();
         let turn = current.owner;
         let mut trace = SessionState::default();
@@ -689,7 +681,7 @@ impl LastWordsEvidence {
     }
 }
 
-fn next_effect(hears: &mut lamp_bus::Subscriber) -> lamp_msgs::ActionEffect {
+fn next_effect(hears: &mut pai_bus::Subscriber) -> pai_msgs::ActionEffect {
     let message = hears
         .recv(Duration::from_secs(2))
         .unwrap()

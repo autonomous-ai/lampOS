@@ -1,7 +1,7 @@
 #![cfg(unix)]
 //! The failure-notice directory: what loads, what is refused and why. The
 //! recordings written here are tones. They are test assets, not a voice.
-use lamp_audio::notice::{
+use pai_audio::notice::{
     Approval, MANIFEST, MAX_FRAMES, MAX_MANIFEST_BYTES, MAX_NOTICES, MIN_FRAMES, Missing,
     NoticeKind, Notices, RATE,
 };

@@ -18,7 +18,7 @@
 //! [`RENEW_AT_MOST_EVERY`], so a catalog that comes and goes cannot churn
 //! sessions.
 use crate::tools::{CATALOG_FILE, Settings, declared, every_skills_folder};
-use lamp_gemini::Tool;
+use pai_gemini::Tool;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -329,7 +329,7 @@ pub fn renewal_line(change: &Change, going_on: bool) -> String {
 /// owed), once for a live session, and within the bound. The session then
 /// ends only at a moment nothing is owed on its connection, so never with
 /// a function call open, one the Policy holds included
-/// (`lamp_gemini::InputSender::renew_when_idle`).
+/// (`pai_gemini::InputSender::renew_when_idle`).
 ///
 /// A conversation going on does not hold back a change that brings back
 /// what the session was told it cannot do right now (`ready_again`): the
@@ -731,12 +731,12 @@ mod tests {
         // A session given what the catalog held at the look: nothing stands,
         // and nothing is checked again before the next look.
         let renewed = Given::default();
-        let holds: Vec<lamp_gemini::Tool> = given
+        let holds: Vec<pai_gemini::Tool> = given
             .now()
             .unwrap()
             .iter()
             .chain(&found.added)
-            .map(|name| lamp_gemini::Tool {
+            .map(|name| pai_gemini::Tool {
                 name: name.clone(),
                 description: "Do it.".into(),
                 parameters: None,
@@ -865,7 +865,7 @@ mod tests {
     fn a_record_is_the_workers_own_and_fresh_is_taken_once() {
         let (one, other) = (Given::default(), Given::default());
         assert_eq!(one.now(), None);
-        one.record(&[lamp_gemini::Tool {
+        one.record(&[pai_gemini::Tool {
             name: "light_on".into(),
             description: "On.".into(),
             parameters: None,

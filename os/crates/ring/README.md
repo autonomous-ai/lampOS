@@ -91,8 +91,8 @@ Validation commands after workspace inclusion:
 
 ```sh
 cargo fmt --all -- --check
-cargo test -p lamp-ring
-cargo clippy -p lamp-ring --all-targets -- -D warnings
+cargo test -p pai-ring
+cargo clippy -p pai-ring --all-targets -- -D warnings
 ```
 
 Tests cover all 256 channel encodings in all RGB positions, every ceiling

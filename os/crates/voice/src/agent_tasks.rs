@@ -100,7 +100,7 @@
 //! finished or asks something, and [`CHECK`] answers "how's it going?" from
 //! what was last seen, at once. What the person heard through [`CHECK`] is
 //! kept as told, so it is not told again unasked.
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -154,14 +154,14 @@ pub const ONE_YES_FLAG: &str = "--tasks-one-yes";
 /// (`lamp-tasks serve --reply-named`). Always with the tasks part.
 pub const REPLY_NAMED_FLAG: &str = "--tasks-reply-named";
 /// The longest session words sent, as the tasks part takes them
-/// (`lamp_tasks::harness::MOST_SESSION_BYTES`).
+/// (`pai_tasks::harness::MOST_SESSION_BYTES`).
 const MOST_SESSION_BYTES: usize = 128;
 /// [`START`]'s `session` parameter with [`REPLY_NAMED_FLAG`].
 const SESSION: &str = "Only for earlier work, not new: as said, its name or what it worked on (\"the book program one\"). A change to work handed over in this talk is that work. Sent with no task, it opens it. Never guessed.";
 /// [`CHECK`]'s `session` parameter with [`REPLY_NAMED_FLAG`] (#6274).
 const CHECK_SESSION: &str = "Only when they ask how an earlier session of theirs is going: as they said it, its name or what it worked on, even one you never handed over. Leave it out for the latest work you handed over. Never guessed.";
 /// How long a look at a named session is waited for in all (#6274): the
-/// tasks part's own bound for it (`lamp_tasks::harness::LOOK_BOUND`, its
+/// tasks part's own bound for it (`pai_tasks::harness::LOOK_BOUND`, its
 /// lists of the person's sessions take seconds) and a little more.
 const LOOK_WAIT: Duration = Duration::from_secs(16);
 /// How often a look under way is asked about again.
@@ -263,7 +263,7 @@ pub const CONFIRM_WITHIN: Duration = Duration::from_secs(120);
 /// user's call, room for the make's reading list).
 pub(crate) const MOST_TASK_BYTES: usize = 3_000;
 /// The most a task takes once JSON-escaped in the request line, as the tasks
-/// part bounds it (`lamp_tasks::harness::MAX_ENCODED_PROMPT_BYTES`, P3 on
+/// part bounds it (`pai_tasks::harness::MAX_ENCODED_PROMPT_BYTES`, P3 on
 /// #3239): a control character escapes to 6 bytes.
 pub(crate) const MOST_ENCODED_TASK_BYTES: usize = 2 * MOST_TASK_BYTES;
 
@@ -406,7 +406,7 @@ struct Pending {
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 
 /// Where a hand-over's steps are said (`voice/decision`, #7267).
-pub type Decided = std::sync::Arc<dyn Fn(lamp_msgs::VoiceDecision) + Send + Sync>;
+pub type Decided = std::sync::Arc<dyn Fn(pai_msgs::VoiceDecision) + Send + Sync>;
 
 /// Set once by the worker that has the bus ([`telling_decisions`]).
 #[cfg(not(test))]
@@ -415,7 +415,7 @@ static DECIDED: OnceLock<Decided> = OnceLock::new();
 #[cfg(test)]
 thread_local! {
     /// What this test's thread decided: requests repeat from test to test.
-    static DECIDED_IN_TEST: std::cell::RefCell<Vec<lamp_msgs::VoiceDecision>> =
+    static DECIDED_IN_TEST: std::cell::RefCell<Vec<pai_msgs::VoiceDecision>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -429,8 +429,8 @@ pub fn telling_decisions(told: Decided) {
 }
 
 /// Says task `task`'s step in `request`, if anything listens.
-fn decided(request: u64, task: u64, engine: Option<&str>, stage: lamp_msgs::HandStage) {
-    let decision = lamp_msgs::VoiceDecision::handed(request, task, engine, stage);
+fn decided(request: u64, task: u64, engine: Option<&str>, stage: pai_msgs::HandStage) {
+    let decision = pai_msgs::VoiceDecision::handed(request, task, engine, stage);
     #[cfg(test)]
     DECIDED_IN_TEST.with(|decided| decided.borrow_mut().push(decision));
     #[cfg(not(test))]
@@ -2658,7 +2658,7 @@ pub const MAKE_TOLD: &str = " Making a skill is make_skill's, never this.";
 
 /// `tools`' [`START`] told [`MAKE_TOLD`] after its own words, when the two
 /// still fit `most`, the route's bound for a description (Live's
-/// [`lamp_gemini::MOST_DESCRIPTION_BYTES`], the second route's
+/// [`pai_gemini::MOST_DESCRIPTION_BYTES`], the second route's
 /// [`crate::second_provider::MOST_DESCRIPTION_BYTES`], #8756); one that
 /// would not is left as it was, so the function is never refused for it.
 /// Only while `make_skill` is declared, so it never names a function that
@@ -5187,7 +5187,7 @@ fn let_go(waiting: &Pending, request: u64, why: &str, cancel: impl FnOnce(u64)) 
         request,
         waiting.id,
         waiting.engine.as_deref(),
-        lamp_msgs::HandStage::Declined,
+        pai_msgs::HandStage::Declined,
     );
     cancel(waiting.id);
     waiting.heard.then(|| let_go_note(&label_of(&waiting.text)))
@@ -5262,7 +5262,7 @@ fn declined_with(
         request,
         dropped.id,
         dropped.engine.as_deref(),
-        lamp_msgs::HandStage::Declined,
+        pai_msgs::HandStage::Declined,
     );
     cancel(dropped.id);
     Some(DECLINED_NOTE.to_owned())
@@ -5918,7 +5918,7 @@ fn run_for_asked(
                             request,
                             *old,
                             old_engine.as_deref(),
-                            lamp_msgs::HandStage::Declined,
+                            pai_msgs::HandStage::Declined,
                         );
                         cancel_replaced(
                             place,
@@ -5945,7 +5945,7 @@ fn run_for_asked(
                         request,
                         id,
                         handed_engine.as_deref(),
-                        lamp_msgs::HandStage::Prepared,
+                        pai_msgs::HandStage::Prepared,
                     );
                     // Devin Cloud works in Devin's cloud, not on a computer.
                     let cloud = member.is_some_and(|member| {
@@ -6118,7 +6118,7 @@ fn run_for_asked(
                         request,
                         pending.id,
                         pending.engine.as_deref(),
-                        lamp_msgs::HandStage::Started,
+                        pai_msgs::HandStage::Started,
                     );
                     // Whose yes started it, so a stop by voice is only
                     // theirs (#8995, `task_stop::handed_by`).
@@ -8193,10 +8193,10 @@ pub(crate) mod tests {
     /// The voice and the tasks part bound a task alike.
     #[test]
     fn a_task_is_bounded_as_the_tasks_part_bounds_it() {
-        assert_eq!(MOST_TASK_BYTES, lamp_tasks::harness::MAX_PROMPT_BYTES);
+        assert_eq!(MOST_TASK_BYTES, pai_tasks::harness::MAX_PROMPT_BYTES);
         assert_eq!(
             MOST_ENCODED_TASK_BYTES,
-            lamp_tasks::harness::MAX_ENCODED_PROMPT_BYTES
+            pai_tasks::harness::MAX_ENCODED_PROMPT_BYTES
         );
         for text in [
             "\u{1}".repeat(1334),
@@ -8206,7 +8206,7 @@ pub(crate) mod tests {
         ] {
             assert_eq!(
                 text.len() <= MOST_TASK_BYTES && task_fits(&text),
-                lamp_tasks::harness::prompt_fits(&text),
+                pai_tasks::harness::prompt_fits(&text),
                 "{} bytes",
                 text.len()
             );
@@ -10953,7 +10953,7 @@ pub(crate) mod tests {
             std::env::temp_dir().join(format!("agent-news-routes-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: "call-1".into(),
             name: CHECK.into(),
             args: json!({}),
@@ -10962,7 +10962,7 @@ pub(crate) mod tests {
         let route = crate::tools::Route::Tasks(place);
         let scope = crate::memory_scope::RequestScope::new(
             crate::memory_scope::RequestKey {
-                worker: lamp_turn_owner::BootId::new([9; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([9; 16]).unwrap(),
                 session: 1,
                 request: 1,
             },
@@ -17934,7 +17934,7 @@ pub(crate) mod tests {
         // the lamp's default when none was named.
         let engines: Vec<Option<String>> = decided_here()
             .into_iter()
-            .filter(|decision| decision.stage == Some(lamp_msgs::HandStage::Prepared))
+            .filter(|decision| decision.stage == Some(pai_msgs::HandStage::Prepared))
             .map(|decision| decision.engine)
             .collect();
         assert_eq!(
@@ -18261,7 +18261,7 @@ pub(crate) mod tests {
     }
 
     /// What this test's thread said on `voice/decision` since it last asked.
-    fn decided_here() -> Vec<lamp_msgs::VoiceDecision> {
+    fn decided_here() -> Vec<pai_msgs::VoiceDecision> {
         DECIDED_IN_TEST.with(|decided| std::mem::take(&mut *decided.borrow_mut()))
     }
 
@@ -18305,13 +18305,13 @@ pub(crate) mod tests {
         let (told, _) = run(&place, &call(START), 1, true, PEER_WAIT);
         assert!(told["prepared"] == json!(true), "{told}");
         let handed =
-            |request, stage| lamp_msgs::VoiceDecision::handed(request, 7, Some("claude"), stage);
-        assert_eq!(decided_here(), [handed(1, lamp_msgs::HandStage::Prepared)]);
+            |request, stage| pai_msgs::VoiceDecision::handed(request, 7, Some("claude"), stage);
+        assert_eq!(decided_here(), [handed(1, pai_msgs::HandStage::Prepared)]);
         HEARD_HERE.with(|here| here.set(Some("Yes, go ahead and start it now.")));
         let (told, _) = run(&place, &call(CONFIRM), 2, true, PEER_WAIT);
         HEARD_HERE.with(|here| here.set(None));
         assert!(told["handing_over"] == json!(true), "{told}");
-        assert_eq!(decided_here(), [handed(2, lamp_msgs::HandStage::Started)]);
+        assert_eq!(decided_here(), [handed(2, pai_msgs::HandStage::Started)]);
         // Nothing waits, so a confirm again says nothing more.
         let _ = run(&place, &call(CONFIRM), 3, true, PEER_WAIT);
         assert!(decided_here().is_empty());
@@ -18652,18 +18652,13 @@ pub(crate) mod tests {
         assert_eq!(
             decided_here(),
             [
-                lamp_msgs::VoiceDecision::handed(
+                pai_msgs::VoiceDecision::handed(
                     8,
                     4,
                     Some("claude"),
-                    lamp_msgs::HandStage::Prepared
+                    pai_msgs::HandStage::Prepared
                 ),
-                lamp_msgs::VoiceDecision::handed(
-                    9,
-                    4,
-                    Some("claude"),
-                    lamp_msgs::HandStage::Started
-                ),
+                pai_msgs::VoiceDecision::handed(9, 4, Some("claude"), pai_msgs::HandStage::Started),
             ]
         );
         assert!(PENDING.lock().unwrap().is_none(), "nothing waits after it");
@@ -18770,8 +18765,8 @@ pub(crate) mod tests {
                 .map(|decided| decided.stage)
                 .collect::<Vec<_>>(),
             [
-                Some(lamp_msgs::HandStage::Prepared),
-                Some(lamp_msgs::HandStage::Started)
+                Some(pai_msgs::HandStage::Prepared),
+                Some(pai_msgs::HandStage::Started)
             ]
         );
         // The model's own confirm, or start, after it in that request.
@@ -18847,7 +18842,7 @@ pub(crate) mod tests {
         assert!(
             decided_here()
                 .iter()
-                .any(|decided| decided.stage == Some(lamp_msgs::HandStage::Declined)),
+                .any(|decided| decided.stage == Some(pai_msgs::HandStage::Declined)),
             "task 40 is said as declined"
         );
         *PENDING.lock().unwrap() = None;
@@ -18883,7 +18878,7 @@ pub(crate) mod tests {
                 .iter()
                 .map(|decided| decided.stage)
                 .collect::<Vec<_>>(),
-            [Some(lamp_msgs::HandStage::Declined)]
+            [Some(pai_msgs::HandStage::Declined)]
         );
         assert!(pending_note(10, "Thanks.", later, |_| panic!("cancelled twice")).is_none());
         // The lamp's own line: let go, never said.
@@ -18958,7 +18953,7 @@ pub(crate) mod tests {
         assert!(
             decided_here()
                 .iter()
-                .any(|decided| decided.stage == Some(lamp_msgs::HandStage::Declined)),
+                .any(|decided| decided.stage == Some(pai_msgs::HandStage::Declined)),
             "task 40 is said as declined"
         );
         *PENDING.lock().unwrap() = None;
@@ -19022,11 +19017,11 @@ pub(crate) mod tests {
         // #7267: said declined on the bus, with its task and engine.
         assert_eq!(
             decided_here(),
-            [lamp_msgs::VoiceDecision::handed(
+            [pai_msgs::VoiceDecision::handed(
                 9,
                 4,
                 Some("claude"),
-                lamp_msgs::HandStage::Declined
+                pai_msgs::HandStage::Declined
             )]
         );
         let directory =

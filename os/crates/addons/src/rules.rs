@@ -8,7 +8,7 @@
 //! sleep mute on a lamp without the head's controls), as its parts mean it. Then each add-on is
 //! held to a rate of its own, so the lamp stays a living thing that does
 //! little, not a machine running a partner's loop (rule 8).
-use lamp_msgs::AddonProposal;
+use pai_msgs::AddonProposal;
 use std::collections::{HashMap, VecDeque};
 
 /// One reading off the bus and when it was taken, on the judge's monotonic
@@ -143,7 +143,7 @@ impl Drop {
 pub enum Verdict {
     Kept,
     Dropped(Drop),
-    /// A say past every rule: put to the policy ([`lamp_msgs::AddonAsk`]),
+    /// A say past every rule: put to the policy ([`pai_msgs::AddonAsk`]),
     /// kept or dropped by its answer ([`Judge::answered`]).
     Ask,
 }
@@ -441,7 +441,7 @@ fn holds(proposal: &AddonProposal, s: &Situation, now_us: u64, quiet: Quiet) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{AddonLight, AddonMood};
+    use pai_msgs::{AddonLight, AddonMood};
 
     const NOW: u64 = 10_000_000_000;
 
@@ -883,8 +883,8 @@ mod tests {
     fn say_quiet_begins_at_the_observed_rest_and_includes_its_exact_boundary() {
         for quiet in [200_000, SAY_QUIET_US] {
             let mut watcher = crate::Watcher::default();
-            let resting = lamp_msgs::VoiceState {
-                state: lamp_msgs::Voice::Resting,
+            let resting = pai_msgs::VoiceState {
+                state: pai_msgs::Voice::Resting,
             };
             watcher.voice(&resting, NOW, "voice");
             for elapsed in [quiet - 1, quiet] {

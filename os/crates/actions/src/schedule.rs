@@ -1,7 +1,7 @@
 //! Opt-in model tools for Schedule. One validated call gets one bounded attempt;
 //! a lost mutation reply is unknown, never grounds for a new-guard retry.
 use crate::Function;
-use lamp_schedule::{
+use pai_schedule::{
     client,
     protocol::{Asker, Guard, Request},
     time::{
@@ -104,7 +104,7 @@ pub const JUST_SAID: &str = "A said_recently item with an id was just said and c
 pub const SNOOZE_DEFAULT_SECONDS: u64 = 300;
 
 /// Told when a snooze or cancel names a one-time reminder said longer ago
-/// than `lamp_schedule::engine::SAID_SNOOZABLE_MS`, or already snoozed or
+/// than `pai_schedule::engine::SAID_SNOOZABLE_MS`, or already snoozed or
 /// cancelled since (C68): nothing changed.
 pub const SAID_TOO_LONG_AGO: &str = "That reminder was already said, and it can no longer be snoozed or cancelled: nothing was snoozed or cancelled now. Say so plainly, never that it is snoozed; if they still want it, offer to set it again.";
 
@@ -342,7 +342,7 @@ impl Adapter {
     pub fn forget_person(&self, person: &str) -> Value {
         let deadline = Instant::now() + self.deadline;
         let forgot = (|| {
-            if !lamp_msgs::known::is_person_id(person) {
+            if !pai_msgs::known::is_person_id(person) {
                 return Err(Failure::BadArguments);
             }
             let before = self.ask(&Request::Status {}, deadline)?;
@@ -857,7 +857,7 @@ impl Adapter {
     /// The one-time item `id` just said, from the said record as `asker`'s
     /// line hears it, to snooze (C68): that page, its store and revision,
     /// with `said_delivery`, the delivery said. One said longer ago than
-    /// `lamp_schedule::engine::SAID_SNOOZABLE_MS` is
+    /// `pai_schedule::engine::SAID_SNOOZABLE_MS` is
     /// [`Failure::SaidTooLongAgo`]; none of that id, or an older Schedule,
     /// [`Failure::NotFound`].
     fn said_again(
@@ -1618,7 +1618,7 @@ fn said_recently(
 ) -> Result<(), Failure> {
     let said = said
         .as_array()
-        .filter(|said| said.len() <= lamp_schedule::engine::SAID_KEPT)
+        .filter(|said| said.len() <= pai_schedule::engine::SAID_KEPT)
         .ok_or(Failure::Unavailable)?;
     let day_of = |value: &Value| {
         value

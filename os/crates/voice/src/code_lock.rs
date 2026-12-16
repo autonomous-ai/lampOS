@@ -145,8 +145,8 @@ pub fn line(
 /// ordinary policy at nice 0 (`worker_scheduling::take`), never the
 /// real-time RR 20 it inherits from the voice or a worker, so paging the
 /// code in never takes a core from capture, the speaker or the ring.
-pub const LOCK_SCHEDULING: lamp_voice_processes::Scheduling =
-    lamp_voice_processes::Scheduling::Ordinary;
+pub const LOCK_SCHEDULING: pai_voice_processes::Scheduling =
+    pai_voice_processes::Scheduling::Ordinary;
 
 /// The lock thread's whole work, in order: `lower` first, then the maps
 /// read and the locks. A failed `lower` is a line of its own and the lock
@@ -374,7 +374,7 @@ ffff8a800000-ffff8a900000 r-xp 00000000 b3:02 131000                     /opt/la
 
     #[test]
     fn the_lock_thread_takes_the_ordinary_policy_before_any_lock() {
-        assert_eq!(LOCK_SCHEDULING, lamp_voice_processes::Scheduling::Ordinary);
+        assert_eq!(LOCK_SCHEDULING, pai_voice_processes::Scheduling::Ordinary);
         let order = std::cell::RefCell::new(Vec::new());
         let said = on_its_thread(
             "capture",

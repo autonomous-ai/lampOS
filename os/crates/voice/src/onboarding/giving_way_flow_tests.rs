@@ -128,7 +128,7 @@ fn offer(walk: &mut Onboarding, now: u64) -> u64 {
     }
     let pending = walk.pending();
     let invitation = &pending.invitations[0];
-    assert_eq!(invitation.step, lamp_msgs::OnboardingStep::GivingWay);
+    assert_eq!(invitation.step, pai_msgs::OnboardingStep::GivingWay);
     assert!(invitation.ready, "{pending:?}");
     invitation.invitation
 }
@@ -174,7 +174,7 @@ fn joints(at_ms: u64, yaw: f64, goal: f64) -> Felt {
     Felt::joints(
         at_ms,
         "body",
-        &lamp_msgs::JointState {
+        &pai_msgs::JointState {
             name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
                 .map(str::to_owned)
                 .to_vec(),
@@ -190,7 +190,7 @@ fn hand(at_ms: u64, pushed: bool) -> Felt {
     Felt::hand(
         at_ms,
         "body",
-        &lamp_msgs::Hand {
+        &pai_msgs::Hand {
             pushed,
             since_us: if pushed { 7_000_000 } else { 0 },
         },
@@ -424,7 +424,7 @@ fn a_head_not_moved_far_or_not_held_where_the_hand_put_it_is_not_done() {
     let forged = Felt::hand(
         played.ended_ms + 6_000,
         "someone",
-        &lamp_msgs::Hand {
+        &pai_msgs::Hand {
             pushed: false,
             since_us: 0,
         },
@@ -976,7 +976,7 @@ fn one_joint(at_ms: u64, moved: &str, position: f64, goal: f64) -> Felt {
     Felt::joints(
         at_ms,
         "body",
-        &lamp_msgs::JointState {
+        &pai_msgs::JointState {
             name: names.map(str::to_owned).to_vec(),
             position: at(position),
             velocity: Vec::new(),

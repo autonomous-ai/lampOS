@@ -1,6 +1,6 @@
-use lamp_bus::Bus;
-use lamp_msgs::{AgentState, Diagnostic, Level, Sign, TaskStatus};
-use lamp_tasks::{
+use pai_bus::Bus;
+use pai_msgs::{AgentState, Diagnostic, Level, Sign, TaskStatus};
+use pai_tasks::{
     engine::{CLOSE_RETRY_MS, CLOSE_TRIES, Clock as Sample, START_LOOK_EVERY_MS, WATCH_EARLY_MS},
     follow::{FOLLOW_TRIES, WatchLane},
     harness::{
@@ -149,7 +149,7 @@ struct Counts {
     sign_in_answers: Arc<Mutex<Vec<bool>>>,
     sign_in_starts: AtomicUsize,
     /// How each sign-in was started (#5198): `--code` or `--qr`.
-    sign_in_methods: Mutex<Vec<lamp_tasks::sign_in::Method>>,
+    sign_in_methods: Mutex<Vec<pai_tasks::sign_in::Method>>,
     /// How many times Harness's daemon was started (openharness#1463).
     daemon_starts: AtomicUsize,
     /// How many daemon starts or restarts still fail, `start_failed` or
@@ -193,13 +193,13 @@ struct Counts {
 
 /// In [`Counts::started`], the name the lamp gave its last launch.
 const OWN_NAME: &str = "own-name";
-type SignInRead = Result<lamp_tasks::sign_in::Event, &'static str>;
+type SignInRead = Result<pai_tasks::sign_in::Event, &'static str>;
 /// A sign-in that reads the script's lines and keeps its answers.
 struct ScriptSignIn(
     Arc<Mutex<std::collections::VecDeque<SignInRead>>>,
     Arc<Mutex<Vec<bool>>>,
 );
-impl lamp_tasks::sign_in::Link for ScriptSignIn {
+impl pai_tasks::sign_in::Link for ScriptSignIn {
     fn poll(&mut self) -> Option<SignInRead> {
         self.0.lock().unwrap().pop_front()
     }
@@ -484,7 +484,7 @@ impl Adapter for Script {
         }
         Ok(())
     }
-    fn sign_in_starter(&self) -> Option<lamp_tasks::sign_in::Starter> {
+    fn sign_in_starter(&self) -> Option<pai_tasks::sign_in::Starter> {
         let counts = self.counts.clone();
         Some(Box::new(move |method| {
             counts.sign_in_starts.fetch_add(1, Ordering::SeqCst);
@@ -630,7 +630,7 @@ impl Running {
             // waits a fraction of a second (#1128).
             sign_in_by_code: false,
             app_socket: None,
-            app_caller: lamp_tasks::runtime::app_caller_is_lamp_cloud,
+            app_caller: pai_tasks::runtime::app_caller_is_lamp_cloud,
             report_every: Duration::from_millis(50),
             // A failed daemon start tried again in 50, 100 and 200 ms.
             daemon_retry_after: Duration::from_millis(50),
@@ -1271,9 +1271,9 @@ fn a_start_checked_while_a_launch_is_held_is_not_looked_for_each_round() {
     let serving = Arc::new(AtomicBool::new(false));
     {
         let serving = serving.clone();
-        lamp_tasks::gateway::look_cold_with(Box::new(move || serving.load(Ordering::SeqCst)));
+        pai_tasks::gateway::look_cold_with(Box::new(move || serving.load(Ordering::SeqCst)));
     }
-    lamp_tasks::gateway::asked_for_tests(true);
+    pai_tasks::gateway::asked_for_tests(true);
     let mut s = Running::unstarted(false, true, false, true);
     s.config.targets.insert(
         "claw".into(),
@@ -1308,7 +1308,7 @@ fn a_start_checked_while_a_launch_is_held_is_not_looked_for_each_round() {
     s.wait(&prepared["id"], |_| {
         s.counts.launches.load(Ordering::SeqCst) == 2
     });
-    lamp_tasks::gateway::asked_for_tests(false);
+    pai_tasks::gateway::asked_for_tests(false);
     assert!(looks <= 1, "{looks} looks while the launch was held");
     assert_eq!(s.get(&first)["task"]["dispatch"]["code"], "start_checking");
 }
@@ -1603,7 +1603,7 @@ fn refuse_duplicate_fields_with(input: &str, slow_writer_ms: Option<&str>) {
 /// (`rescan_every`), so a status published just after this subscribed
 /// reaches it only as the topic's kept value, which `recv` reads once its
 /// wait on the socket is over. One 5 s wait then took the whole 5 s.
-fn next_status(watch: &mut lamp_bus::Subscriber) -> TaskStatus {
+fn next_status(watch: &mut pai_bus::Subscriber) -> TaskStatus {
     let until = Instant::now() + Duration::from_secs(5);
     let message = loop {
         if let Some(message) = watch.recv(Duration::from_millis(100)).unwrap() {
@@ -1897,7 +1897,7 @@ fn a_watched_task_whose_reads_fail_is_unread_not_gone_and_after_a_restart_too() 
     let prepared = s.prepare();
     assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
     let id = prepared["id"].as_u64().unwrap();
-    let unread = |watch: &mut lamp_bus::Subscriber| loop {
+    let unread = |watch: &mut pai_bus::Subscriber| loop {
         let status = next_status(watch);
         if status.unread == [id] {
             break status;
@@ -2010,7 +2010,7 @@ fn tasks_now_a_task_told_before_a_restart_stays_told_and_leaves_thirty_minutes_a
     // Thirty minutes after the telling, by the boot clock, across another
     // restart: gone, well before the two hours.
     s.stop();
-    s.clock.0.lock().unwrap().monotonic_ms += lamp_tasks::now::TOLD_KEPT_MS;
+    s.clock.0.lock().unwrap().monotonic_ms += pai_tasks::now::TOLD_KEPT_MS;
     s.start();
     let gone = s.ask(json!({"op":"tasks_now"}));
     assert_eq!(gone["tasks"], json!([]), "{gone}");
@@ -2712,7 +2712,7 @@ fn a_restart_with_its_targets_settles_when_the_machines_answer_not_at_the_next_l
         },
     ];
     // As the last run wrote it: the machines' answer changes nothing.
-    lamp_tasks::runtime::write_targets_from_machines(
+    pai_tasks::runtime::write_targets_from_machines(
         &path,
         &machines,
         EngineKind::Claude,
@@ -2938,8 +2938,8 @@ fn a_remote_default_is_set_on_the_voices_route_kept_across_a_restart_and_cleared
     );
     assert_eq!(targets["targets"], json!([office.clone()]));
     let dir = s.config.dir.clone();
-    assert!(dir.join(lamp_tasks::runtime::REMOTE_DEFAULT_FILE).exists());
-    assert!(!dir.join(lamp_tasks::runtime::ENGINE_DEFAULT_FILE).exists());
+    assert!(dir.join(pai_tasks::runtime::REMOTE_DEFAULT_FILE).exists());
+    assert!(!dir.join(pai_tasks::runtime::ENGINE_DEFAULT_FILE).exists());
     // An agent the office isn't known to have: refused, the default kept.
     let refused = s.trusted(json!({"op":"remote_default","computer":"office","agent":"openclaw"}));
     assert_eq!(refused["error"], "agent_not_there", "{refused}");
@@ -2952,7 +2952,7 @@ fn a_remote_default_is_set_on_the_voices_route_kept_across_a_restart_and_cleared
     let cleared = s.trusted(json!({"op":"remote_default_clear"}));
     assert_eq!(cleared["ok"], true, "{cleared}");
     assert_eq!(cleared["remote_default"], Value::Null);
-    assert!(!dir.join(lamp_tasks::runtime::REMOTE_DEFAULT_FILE).exists());
+    assert!(!dir.join(pai_tasks::runtime::REMOTE_DEFAULT_FILE).exists());
     s.stop();
     s.start();
     assert_eq!(s.ask(json!({"op":"targets"})).get("remote_default"), None);
@@ -3145,7 +3145,7 @@ fn app_chose(s: &Running, engine: EngineKind) {
     fs::create_dir_all(&s.config.dir).unwrap();
     fs::set_permissions(&s.config.dir, fs::Permissions::from_mode(0o700)).unwrap();
     fs::write(
-        s.config.dir.join(lamp_tasks::runtime::ENGINE_DEFAULT_FILE),
+        s.config.dir.join(pai_tasks::runtime::ENGINE_DEFAULT_FILE),
         json!({"version": 1, "engine": engine}).to_string(),
     )
     .unwrap();
@@ -3463,7 +3463,7 @@ fn a_hand_over_while_the_first_daemon_start_is_under_way_waits_for_that_one() {
         );
         thread::sleep(Duration::from_millis(5));
     }
-    assert!(lamp_tasks::harness::DaemonGate::shared().busy());
+    assert!(pai_tasks::harness::DaemonGate::shared().busy());
     let prepared = prepared_for(&s, "lamp", |answer| answer["ok"] == true);
     let id = prepared["id"].clone();
     let confirm = json!({"op":"confirm","guard":s.guard(),"id":id,"prepared_digest":prepared["prepared_digest"],"session_id":s.status()["summary"]["session_id"]});
@@ -3688,7 +3688,7 @@ fn an_engine_harness_does_not_say_is_installed_is_unknown_never_missing() {
             )
         })
         .collect();
-    let rows = lamp_tasks::harness::parse_engines(cli.as_bytes(), &machine).unwrap();
+    let rows = pai_tasks::harness::parse_engines(cli.as_bytes(), &machine).unwrap();
     assert!(
         rows.iter()
             .all(|row| row.installed.is_none() && row.installable == Some(true)),
@@ -3783,7 +3783,7 @@ fn without_engines_from_machines_nothing_is_asked_or_refused() {
 
 #[test]
 fn sign_in_code_claims_share_one_owner_and_keep_legacy_repeats_explicit() {
-    use lamp_tasks::sign_in::Event;
+    use pai_tasks::sign_in::Event;
     let off = Running::new(false);
     assert_eq!(
         off.trusted(json!({"op":"sign_in_take_code","id":1}))["error"],
@@ -3875,7 +3875,7 @@ fn sign_in_code_claims_share_one_owner_and_keep_legacy_repeats_explicit() {
 /// the next id, once done. Without `--sign-in-by-code` it is off.
 #[test]
 fn the_sign_in_by_code_is_the_trusted_routes_from_its_code_to_its_end() {
-    use lamp_tasks::sign_in::{Done, Event};
+    use pai_tasks::sign_in::{Done, Event};
     let off = Running::new(false);
     assert_eq!(
         off.trusted(json!({"op":"sign_in_start"}))["error"],
@@ -4078,7 +4078,7 @@ fn a_changed_env_file_restarts_harnesss_daemon_once_and_never_while_a_task_is_bu
 /// the sign-in finishes first, and then the daemon is started again once.
 #[test]
 fn the_restart_after_a_sign_in_waits_until_no_task_is_busy() {
-    use lamp_tasks::sign_in::{Done, Event};
+    use pai_tasks::sign_in::{Done, Event};
     let mut s = Running::unstarted(false, false, true, false);
     s.config.sign_in_by_code = true;
     s.start();
@@ -4126,7 +4126,7 @@ fn the_restart_after_a_sign_in_waits_until_no_task_is_busy() {
 /// reviewer's P3 2).
 #[test]
 fn after_a_sign_in_the_daemon_is_started_before_a_waiting_hand_over() {
-    use lamp_tasks::sign_in::{Done, Event};
+    use pai_tasks::sign_in::{Done, Event};
     let mut s = Running::new(false);
     s.stop();
     s.config.sign_in_by_code = true;
@@ -4229,7 +4229,7 @@ fn after_a_sign_in_the_daemon_is_started_before_a_waiting_hand_over() {
 /// as before.
 #[test]
 fn a_failed_daemon_start_is_tried_again_before_a_waiting_hand_over() {
-    use lamp_tasks::sign_in::{Done, Event};
+    use pai_tasks::sign_in::{Done, Event};
     let mut s = Running::new(false);
     s.stop();
     s.config.sign_in_by_code = true;
@@ -4571,7 +4571,7 @@ fn the_apps_route_refuses_a_caller_that_is_not_lamp_cloud() {
 /// it. Every change moves `revision`; a read never does.
 #[test]
 fn the_apps_sign_in_is_its_own_routes_and_never_the_voices() {
-    use lamp_tasks::sign_in::{Done, Event, Method};
+    use pai_tasks::sign_in::{Done, Event, Method};
     let push =
         |s: &Running, event: SignInRead| s.counts.sign_in_lines.lock().unwrap().push_back(event);
     let code = || {
@@ -4797,7 +4797,7 @@ fn the_apps_sign_in_is_its_own_routes_and_never_the_voices() {
 /// code's; and a sign-in started by voice afterwards is still by code.
 #[test]
 fn the_apps_qr_sign_in_gives_its_link_once_and_the_voice_keeps_the_code() {
-    use lamp_tasks::sign_in::{Done, Event, Method};
+    use pai_tasks::sign_in::{Done, Event, Method};
     const URL: &str = "https://harness.autonomous.ai/signin#k=hnq_secret0123";
     let push =
         |s: &Running, event: SignInRead| s.counts.sign_in_lines.lock().unwrap().push_back(event);
@@ -4906,7 +4906,7 @@ fn a_sign_in_id_grows_across_a_restart_with_the_clock_gone_back() {
         .dir
         .parent()
         .unwrap()
-        .join(lamp_tasks::runtime::SIGN_IN_ID_FILE);
+        .join(pai_tasks::runtime::SIGN_IN_ID_FILE);
     assert_eq!(fs::read_to_string(&kept).unwrap().trim(), first.to_string());
     s.start();
     let second = s.app(json!({"op":"app_sign_in_start"}))["id"]
@@ -5028,7 +5028,7 @@ fn a_look_at_a_named_session_answers_at_once_and_is_asked_again_for_what_it_foun
     assert_eq!(s.counts.launches.load(Ordering::SeqCst), 0);
 }
 
-/// The work records are one board a process (`lamp_tasks::works`): the
+/// The work records are one board a process (`pai_tasks::works`): the
 /// tests that forget them, or read them, run one at a time, so one's
 /// forget never clears another's record mid-test (Heron's P3 on #8052).
 static WORKS: Mutex<()> = Mutex::new(());
@@ -5145,8 +5145,8 @@ fn forget_sessions_holds_across_a_restart_of_lamp_tasks() {
 fn forget_sessions_removes_the_index_of_the_sessions_the_lamp_started() {
     let _alone = works_alone();
     let s = Running::new(false);
-    let file = s.config.dir.join(lamp_tasks::runtime::SESSION_INDEX_FILE);
-    lamp_tasks::session_index::record(
+    let file = s.config.dir.join(pai_tasks::runtime::SESSION_INDEX_FILE);
+    pai_tasks::session_index::record(
         &file,
         "0123456789abcdef0123456789abcdef",
         "11111111-1111-4111-8111-111111111111",
@@ -5187,14 +5187,14 @@ fn a_task_on_openclaw_is_held_in_the_queue_until_its_gateway_serves() {
     {
         let serving = serving.clone();
         let looked = looked.clone();
-        lamp_tasks::gateway::look_cold_with(Box::new(move || {
+        pai_tasks::gateway::look_cold_with(Box::new(move || {
             looked.fetch_add(1, Ordering::SeqCst);
             serving.load(Ordering::SeqCst)
         }));
     }
     // Asked, with no fresh ask: no pane read starts in the other tests
     // sharing this process.
-    lamp_tasks::gateway::asked_for_tests(true);
+    pai_tasks::gateway::asked_for_tests(true);
     let mut s = Running::unstarted(false, false, false, false);
     s.config.targets.insert(
         "claw".into(),
@@ -5237,7 +5237,7 @@ fn a_task_on_openclaw_is_held_in_the_queue_until_its_gateway_serves() {
     s.wait(&coding["id"], |v| {
         v["task"]["dispatch"]["state"] != "queued"
     });
-    lamp_tasks::gateway::asked_for_tests(false);
+    pai_tasks::gateway::asked_for_tests(false);
     assert_eq!(s.counts.launches.load(Ordering::SeqCst), 2);
     assert_eq!(
         s.counts.launched_on.lock().unwrap()[0].1,

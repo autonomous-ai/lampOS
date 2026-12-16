@@ -11,7 +11,7 @@
 //!
 //! Run with `--nocapture` to retain compact JSON rows, split summaries and the
 //! production report. No external script, provider, device or network is used.
-use lamp_policy::{
+use pai_policy::{
     attention::{self, Answers, Choice, Judgement},
     decide::Decider,
     policy::{

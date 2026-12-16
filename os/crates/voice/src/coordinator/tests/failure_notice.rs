@@ -1,7 +1,7 @@
 //! Production dispatch and receipt handlers with owned local IPC; no audio device.
 use super::*;
 use crate::provider_worker::{FailedStage, Fault};
-use lamp_audio::ownership::PlaybackCursor;
+use pai_audio::ownership::PlaybackCursor;
 
 fn failed_reply(before_started: bool) -> (Controller, Option<Reply>, SessionState) {
     let (mut owner, mut current, _) = active_reply();
@@ -879,13 +879,13 @@ fn offline_reply(speech: bool) -> (Controller, Option<Reply>) {
     (owner, Some(current))
 }
 
-fn selected(reply: &Option<Reply>, kind: lamp_audio::notice::NoticeKind) -> bool {
+fn selected(reply: &Option<Reply>, kind: pai_audio::notice::NoticeKind) -> bool {
     matches!(&reply.as_ref().unwrap().notice, NoticeDelivery::Selected { recording, .. }
         if recording.kind() == Some(kind))
 }
 
 fn selected_offline(reply: &Option<Reply>) -> bool {
-    selected(reply, lamp_audio::notice::NoticeKind::ProviderUnavailable)
+    selected(reply, pai_audio::notice::NoticeKind::ProviderUnavailable)
 }
 
 #[test]
@@ -901,7 +901,7 @@ fn back_online_is_its_own_recording_and_does_not_count_as_the_outages_line() {
         refused: false,
     });
     select_failure_notice_in(&catalog, &mut back, &None, &outage, &mut trace).unwrap();
-    assert!(selected(&back, lamp_audio::notice::NoticeKind::BackOnline));
+    assert!(selected(&back, pai_audio::notice::NoticeKind::BackOnline));
     assert!(!outage.said);
     // Without its recording: silent, as every notice is.
     let (_owner, mut silent) = offline_reply(true);
@@ -933,7 +933,7 @@ fn back_online_is_its_own_recording_and_does_not_count_as_the_outages_line() {
 #[test]
 fn offline_lines_are_said_in_the_owners_language_when_kept_and_english_otherwise() {
     use crate::language::{self, Language};
-    use lamp_audio::notice::NoticeKind;
+    use pai_audio::notice::NoticeKind;
     let dir = std::env::temp_dir().join(format!("lamp-notice-owners-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let cache = || {
@@ -1130,7 +1130,7 @@ fn offline_with_no_recording_is_silent_and_a_local_turn_sends_nothing() {
     let audio = ObservedAudio {
         sequence: 1,
         captured_at_us: monotonic_us(),
-        samples: [0; lamp_audio::CAPTURE_SAMPLES],
+        samples: [0; pai_audio::CAPTURE_SAMPLES],
     };
     queue_input(&mut queue, current, 1, audio, 1).unwrap();
     queue_input_end(&mut queue, current, 1, 1, false, false).unwrap();
@@ -1255,7 +1255,7 @@ fn the_service_line_is_said_once_and_is_not_the_internets() {
     select_failure_notice_in(&catalog, &mut first, &None, &outage, &mut trace).unwrap();
     assert!(selected(
         &first,
-        lamp_audio::notice::NoticeKind::VoiceServiceUnreachable
+        pai_audio::notice::NoticeKind::VoiceServiceUnreachable
     ));
     speaker_took(&mut owner, &mut first);
     outage.note_delivery(&first);
@@ -1359,7 +1359,7 @@ fn a_failed_turn_cut_off_mid_answer_still_says_turn_lost() {
         &mut SessionState::default(),
     )
     .unwrap();
-    assert!(selected(&cut, lamp_audio::notice::NoticeKind::TurnLost));
+    assert!(selected(&cut, pai_audio::notice::NoticeKind::TurnLost));
 }
 
 /// A failed turn with nothing played says `turn_lost`, as before (#4332).
@@ -1373,14 +1373,14 @@ fn a_failed_turn_with_nothing_played_still_says_turn_lost() {
         &mut SessionState::default(),
     )
     .unwrap();
-    assert!(selected(&silent, lamp_audio::notice::NoticeKind::TurnLost));
+    assert!(selected(&silent, pai_audio::notice::NoticeKind::TurnLost));
 }
 
 /// What one local-only turn of a long outage got: a line, by its kind and
 /// words, a sound, or nothing.
 #[derive(Debug, PartialEq, Eq, Clone)]
 enum Heard {
-    Line(lamp_audio::notice::NoticeKind, String),
+    Line(pai_audio::notice::NoticeKind, String),
     Sigh,
     Nothing,
 }
@@ -1440,7 +1440,7 @@ fn outage_cache(dir: &std::path::Path, warm: bool) -> crate::say::tts_cache::Tts
 /// route's "thoughts are slow" from the speech cache.
 #[test]
 fn a_long_outage_says_the_line_of_its_cause_on_every_turn() {
-    use lamp_audio::notice::NoticeKind;
+    use pai_audio::notice::NoticeKind;
     let dir = std::env::temp_dir().join(format!("lamp-notice-8235-out-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let catalog = FailureNotices::synthetic_offline()
@@ -1494,7 +1494,7 @@ fn a_long_outage_says_the_line_of_its_cause_on_every_turn() {
 /// once an outage and nothing after, the cache's lines unread.
 #[test]
 fn without_the_switch_a_long_outage_says_its_line_once_as_before() {
-    use lamp_audio::notice::NoticeKind;
+    use pai_audio::notice::NoticeKind;
     let dir = std::env::temp_dir().join(format!("lamp-notice-8235-off-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let catalog = FailureNotices::synthetic_offline().with_english(outage_cache(&dir, true));
@@ -1517,7 +1517,7 @@ fn without_the_switch_a_long_outage_says_its_line_once_as_before() {
 #[test]
 fn a_lost_provider_turn_says_turn_lost_from_the_speech_cache_with_the_switch() {
     use crate::language;
-    use lamp_audio::notice::NoticeKind;
+    use pai_audio::notice::NoticeKind;
     let dir = std::env::temp_dir().join(format!("lamp-notice-8235-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let cache = || {

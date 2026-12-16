@@ -1,9 +1,9 @@
 //! Authored host sockets and persistence exercise the actual consumer policy.
 //! No provider, speaker, device, or audible-completion claim is involved.
 use super::*;
-use lamp_bus::{Header, JSON};
-use lamp_msgs::{ClockStamp, ScheduleNotice};
-use lamp_schedule::{
+use pai_bus::{Header, JSON};
+use pai_msgs::{ClockStamp, ScheduleNotice};
+use pai_schedule::{
     delivery::{MAX_ENTRIES, QualifiedCompletion, Resolution, RetirementBasis},
     engine::Engine,
     protocol::{Guard, refusal},
@@ -250,7 +250,7 @@ fn begin<P: Persistence>(
     engine: &Arc<Mutex<Engine<Disk>>>,
     socket: &Socket,
 ) -> Offer {
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
     take_offer(consumer)
@@ -447,7 +447,7 @@ fn real_bus_requires_one_live_declared_schedule_publisher() {
     let root = Temp::new();
     let bus = Bus::new(root.0.join("bus")).unwrap();
     let mut freshness = Freshness::default();
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     assert!(freshness.read(&bus, CLOCK, now).is_err());
     let mut owner = bus
         .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
@@ -474,7 +474,7 @@ fn an_offer_is_committed_before_handoff_and_fresh_renewals_keep_the_same_token()
     assert_eq!(first.text, TEXT);
     // Set as a duration from now: Schedule's `kind` is a timer (#7642).
     assert!(first.timer);
-    assert!(first.fresh(lamp_ipc::monotonic_us()));
+    assert!(first.fresh(pai_ipc::monotonic_us()));
     assert_eq!(
         consumer
             .ledger
@@ -504,7 +504,7 @@ fn offered_tuple_must_match_current_private_get_store_delivery_and_revision() {
     for changed in ["delivery", "store", "revision", "not_pending", "id"] {
         let mut engine = prepared_engine(Disk::default(), 1);
         let mut reply = answer(&mut engine, &Request::Get { id: 1 });
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let due = due(&engine, now);
         match changed {
             "delivery" => reply["item"]["delivery"] = json!(2),
@@ -551,7 +551,7 @@ fn cancel_snooze_store_switch_and_missing_due_withdraw_existing_offer() {
             }
             _ => {}
         }
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let mut report = due(&engine, now);
         if change == "store" {
             report.store_id = OTHER_STORE.into();
@@ -692,7 +692,7 @@ fn abandoned_twice_keeps_pending_and_only_a_later_voice_offers_it_again() {
     abandon(&mut first, &offered.token);
     // Given up twice, the same voice holds it.
     first.next_offer_us = 0;
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     first.tick(&socket.path(), Some(&report), now).unwrap();
     no_offer(&first);
@@ -702,7 +702,7 @@ fn abandoned_twice_keeps_pending_and_only_a_later_voice_offers_it_again() {
         "consumer-two".into(),
     );
     // Opening the ledger alone proves nothing: still held.
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     restored.tick(&socket.path(), Some(&report), now).unwrap();
     no_offer(&restored);
@@ -736,7 +736,7 @@ fn abandon_with(
     no_audio: bool,
     stopped: bool,
 ) -> u64 {
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     worker
         .command(
             ToWorker::Abandon {
@@ -762,7 +762,7 @@ fn ticks_offer_nothing(
 ) {
     for _ in 0..times {
         worker.next_offer_us = 0;
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let report = due(&engine.lock().unwrap(), now);
         worker.tick(&socket.path(), Some(&report), now).unwrap();
         no_offer(worker);
@@ -782,7 +782,7 @@ fn cut_in(
     heard_some: bool,
     light_cut: bool,
 ) -> u64 {
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     worker
         .command(
             ToWorker::Retire {
@@ -895,7 +895,7 @@ fn a_reminder_completed_at_its_cut_is_acknowledged_and_not_offered_again() {
     let (engine, socket) = served(1);
     let mut worker = consumer(Disk::default());
     let first = begin(&mut worker, &engine, &socket);
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     worker
         .command(
             ToWorker::Complete {
@@ -1026,7 +1026,7 @@ fn a_stop_for_the_ring_a_cut_in_retired_takes_it_off_the_retry() {
         let (engine, socket) = served(1);
         let mut worker = consumer(Disk::default());
         let first = begin(&mut worker, &engine, &socket);
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         worker
             .command(
                 ToWorker::Retire {
@@ -1287,7 +1287,7 @@ fn an_abandoned_one_completed_or_resolved_is_never_offered_again() {
                 token: second.token.clone(),
                 proof: completion(&second.token),
             },
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
         )
         .unwrap();
     worker.outgoing.clear();
@@ -1353,12 +1353,12 @@ fn prepared_then_a_restart_is_offered_again_said_once_and_acknowledged() {
                 token: again.token.clone(),
                 proof: completion(&again.token),
             },
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
         )
         .unwrap();
     restored.outgoing.clear();
     for _ in 0..3 {
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let report = due(&engine.lock().unwrap(), now);
         restored.tick(&socket.path(), Some(&report), now).unwrap();
         no_offer(&restored);
@@ -1410,7 +1410,7 @@ fn only_exact_qualified_completion_can_change_the_durable_prepared_record() {
                     no_audio: false,
                     stopped: false,
                 },
-                lamp_ipc::monotonic_us()
+                pai_ipc::monotonic_us()
             )
             .is_err()
     );
@@ -1423,7 +1423,7 @@ fn only_exact_qualified_completion_can_change_the_durable_prepared_record() {
                     token: offered.token.clone(),
                     proof
                 },
-                lamp_ipc::monotonic_us()
+                pai_ipc::monotonic_us()
             )
             .is_err()
     );
@@ -1436,7 +1436,7 @@ fn only_exact_qualified_completion_can_change_the_durable_prepared_record() {
                     token: offered.token.clone(),
                     proof
                 },
-                lamp_ipc::monotonic_us()
+                pai_ipc::monotonic_us()
             )
             .is_err()
     );
@@ -1449,7 +1449,7 @@ fn qualified_pre_audio_retirement_retries_once_with_a_new_durable_correlation() 
     let (engine, socket) = served(1);
     let mut consumer = consumer(Disk::default());
     let first = begin(&mut consumer, &engine, &socket);
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let proof = QualifiedRetirement {
         correlation: first.token.correlation.clone(),
         retired_by_session: SESSION.into(),
@@ -1477,7 +1477,7 @@ fn qualified_pre_audio_retirement_retries_once_with_a_new_durable_correlation() 
     no_offer(&consumer);
     // Exercise the retry boundary directly; the separate tick above proves
     // the pacing gate, without spending five host seconds on a fixture wait.
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     consumer
         .offer(
@@ -1516,7 +1516,7 @@ fn interrupted_owner_retry_keeps_old_proof_out_of_the_new_attempt_and_ack() {
     let (engine, socket) = served(1);
     let mut consumer = consumer(Disk::default());
     let first = begin(&mut consumer, &engine, &socket);
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     consumer
         .command(
             ToWorker::Retire {
@@ -1600,7 +1600,7 @@ fn interrupted_owner_retry_keeps_old_proof_out_of_the_new_attempt_and_ack() {
         )
         .unwrap();
     consumer.outgoing.clear();
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
     assert_eq!(engine.lock().unwrap().counts(&sample(1000)), (0, 0, 0));
@@ -1635,7 +1635,7 @@ fn complete_current(
                 token: offered.token.clone(),
                 proof: completion(&offered.token),
             },
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
         )
         .unwrap();
     consumer.outgoing.clear();
@@ -1818,7 +1818,7 @@ fn old_uncertain_item_does_not_starve_the_next_pending_occurrence() {
         DeliveryLedger::open(disk, OTHER_STORE).unwrap(),
         "consumer-two".into(),
     );
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     restored.tick(&socket.path(), Some(&report), now).unwrap();
     let next = take_offer(&mut restored);
@@ -1849,7 +1849,7 @@ fn an_unofferable_oldest_does_not_silence_later_items_and_each_failure_is_journa
         })
     });
     let mut consumer = consumer(Disk::default());
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     assert_eq!(key(&report).id, 1);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
@@ -1914,7 +1914,7 @@ fn a_voice_started_on_a_ledger_ahead_of_the_store_says_a_due_timer() {
     let mut consumer = ahead_of(&engine.lock().unwrap(), true);
     assert_eq!(consumer.ledger.schedule_revision(), Some(store + 4));
     consumer.retire_earlier_voices().unwrap();
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
     assert!(
@@ -1950,7 +1950,7 @@ fn a_ledger_that_cannot_ring_refuses_a_new_timer_and_says_it_is_not_set() {
     let (engine, socket) = served(1);
     let mut consumer = ahead_of(&engine.lock().unwrap(), false);
     consumer.cannot_ring = Some((file.clone(), None));
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
     no_offer(&consumer);
@@ -2019,7 +2019,7 @@ fn a_ledger_refusing_for_a_minute_is_rearmed_and_rings_again() {
     let store = engine.lock().unwrap().revision();
     let mut consumer = ahead_of(&engine.lock().unwrap(), false);
     consumer.cannot_ring = Some((file.clone(), None));
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
     no_offer(&consumer);
@@ -2080,7 +2080,7 @@ fn full_ledger_refuses_new_admission_without_evicting_any_uncertain_delivery() {
     let mut next = original;
     next["item"]["id"] = json!(MAX_ENTRIES as u64 + 1);
     let socket = Socket::new(move |_| Some(next.clone()));
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let mut report = due(&engine, now);
     report.oldest.as_mut().unwrap().id = MAX_ENTRIES as u64 + 1;
     assert!(
@@ -2105,7 +2105,7 @@ fn storage_failure_before_prepare_withholds_the_offer_and_latches_failure() {
     let disk = Disk::default();
     let mut consumer = consumer(disk.clone());
     disk.0.lock().unwrap().fail = true;
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
     assert!(consumer.ledger.failed());
@@ -2129,7 +2129,7 @@ fn slow_get_withdraws_current_authority_without_refreshing_its_observation() {
     let first = begin(&mut consumer, &engine, &socket);
     slow.store(true, Ordering::Release);
     let started = Instant::now();
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
     // This is a generous fixture deadlock bound, not an asserted host or lamp
@@ -2152,13 +2152,13 @@ fn delayed_durable_prepare_cannot_publish_an_already_expired_offer() {
     let disk = Disk::default();
     let mut consumer = consumer(disk.clone());
     disk.0.lock().unwrap().delay = Duration::from_micros(LEASE_US + 50_000);
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
     no_offer(&consumer);
     assert_eq!(consumer.ledger.entries().unwrap().len(), 1);
     let current = consumer.current.as_ref().unwrap();
-    assert!(!current.fresh(lamp_ipc::monotonic_us()));
+    assert!(!current.fresh(pai_ipc::monotonic_us()));
     assert_eq!(current.observed_at_us, now);
     assert!(matches!(
         consumer.outgoing.front(),
@@ -2202,7 +2202,7 @@ fn the_journal_says_what_became_of_each_due_item_once_per_change() {
     let mut said = consumer(Disk::default());
     complete_current(&mut said, &engine, &socket);
     for _ in 0..3 {
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let report = due(&engine.lock().unwrap(), now);
         said.tick(&socket.path(), Some(&report), now).unwrap();
     }
@@ -2234,7 +2234,7 @@ fn the_journal_says_what_became_of_each_due_item_once_per_change() {
         // Past the pacing after a settlement, so each tick reaches `held()`
         // (the reviewer on #1081: without this the check could not fail).
         held.next_offer_us = 0;
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let report = due(&engine.lock().unwrap(), now);
         held.tick(&socket.path(), Some(&report), now).unwrap();
     }
@@ -2629,7 +2629,7 @@ fn a_generic_ring_stays_rung_not_told_and_is_told_once_when_the_link_is_back() {
             ToWorker::RungOffline {
                 token: offered.token.clone(),
             },
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
         )
         .unwrap();
     assert!(matches!(
@@ -2651,13 +2651,13 @@ fn a_generic_ring_stays_rung_not_told_and_is_told_once_when_the_link_is_back() {
     // offline after all, it waits.
     assert!(first.next_offer_us >= PACE_US);
     first.next_offer_us = 0;
-    let paced = lamp_ipc::monotonic_us();
+    let paced = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), paced);
     first.tick(&socket.path(), Some(&report), paced).unwrap();
     no_offer(&first);
     first.outgoing.clear();
     first
-        .command(ToWorker::LinkBack {}, lamp_ipc::monotonic_us())
+        .command(ToWorker::LinkBack {}, pai_ipc::monotonic_us())
         .unwrap();
     first.tick(&socket.path(), Some(&report), paced).unwrap();
     let again = take_offer(&mut first);
@@ -2675,7 +2675,7 @@ fn a_generic_ring_stays_rung_not_told_and_is_told_once_when_the_link_is_back() {
         "consumer-two".into(),
     );
     restarted.retire_earlier_voices().unwrap();
-    let after = lamp_ipc::monotonic_us();
+    let after = pai_ipc::monotonic_us();
     let report = due(&engine.lock().unwrap(), after);
     restarted
         .tick(&socket.path(), Some(&report), after)

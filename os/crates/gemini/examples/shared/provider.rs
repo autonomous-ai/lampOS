@@ -1,7 +1,7 @@
 //! What the service probes share: the private provider file the runtime
 //! uses, read into a session configuration, and a spoken WAV fixture read as
 //! 16 kHz mono. Nothing here prints a credential or a handle.
-use lamp_gemini::{Credential, SessionConfig, ThinkingLevel};
+use pai_gemini::{Credential, SessionConfig, ThinkingLevel};
 use serde::Deserialize;
 use std::{error::Error, fs, os::unix::fs::PermissionsExt, path::Path};
 

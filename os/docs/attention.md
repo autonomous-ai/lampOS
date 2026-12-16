@@ -875,7 +875,7 @@ looking at the robot went with speaking to it 65% of the time
 What it does:
 
 1. **On the bus.** Once for each request, `attention/addressed`
-   (`lamp_msgs::Addressed`, an event): the session and request, when its
+   (`pai_msgs::Addressed`, an event): the session and request, when its
    sound began and ended, the rise, whether near, how many looks, the
    tallest face turned to the lamp, the share of looks with a close one,
    whether that is facing, the name's best score, and `addressed`. A

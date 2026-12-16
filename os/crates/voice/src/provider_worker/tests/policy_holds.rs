@@ -14,7 +14,7 @@ use std::io::{BufRead, Write};
 pub(super) struct Desk {
     home: crate::process::SessionDirectory,
     bus: std::path::PathBuf,
-    decisions: lamp_bus::Publisher,
+    decisions: pai_bus::Publisher,
     pub(super) asked: std::sync::mpsc::Receiver<serde_json::Value>,
 }
 
@@ -50,11 +50,11 @@ impl Desk {
         let bus = std::path::PathBuf::from(format!("/tmp/lph-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&bus);
         std::fs::create_dir_all(&bus).unwrap();
-        let decisions = lamp_bus::Bus::new(&bus)
+        let decisions = pai_bus::Bus::new(&bus)
             .unwrap()
             .publisher_declared(
-                lamp_msgs::Decision::TOPIC,
-                &lamp_msgs::Decision::declaration(),
+                pai_msgs::Decision::TOPIC,
+                &pai_msgs::Decision::declaration(),
                 "policy",
             )
             .unwrap();
@@ -557,7 +557,7 @@ async fn a_kept_action_withdrawn_while_the_output_is_full_is_never_run() {
         BARRIER,
         false,
         Continuation::Off,
-        lamp_gemini::MAX_WIRE_BYTES * 16,
+        pai_gemini::MAX_WIRE_BYTES * 16,
     );
     let (mut rig, mut dial) = parked_volume_on(rig).await;
     // Twenty seconds of sound at 24 kHz, 500 packets: more than the worker

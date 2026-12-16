@@ -5,7 +5,7 @@
 //! instead of into an empty room (#1673). Counts and times only: no
 //! picture, no face and nobody's identity.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

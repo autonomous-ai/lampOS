@@ -7,7 +7,7 @@ call of the tool, as `[[call_tool]]` in `expect.toml` (`docs/skills.md`,
 "tests/").
 
 **Run** with `lamp-skills test os/skills/light-scenes` (or `cargo test
--p lamp-skills`, which runs every skill's cases).
+-p pai-skills`, which runs every skill's cases).
 
 | Case | What it holds | Result (lamp-skills, twelve/scenes-and-aim) |
 |---|---|---|

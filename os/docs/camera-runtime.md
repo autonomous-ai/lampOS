@@ -537,12 +537,12 @@ and [actual frame intervals](https://www.kernel.org/doc/html/latest/userspace-ap
 Run from the lampOS root:
 
 ```text
-cargo +stable test --locked -p lamp-camera -p lamp-turn-owner
-cargo +stable clippy --locked -p lamp-camera -p lamp-turn-owner --all-targets -- -D warnings
-cargo +stable fmt -p lamp-camera -p lamp-turn-owner -- --check
-cargo +stable test --locked -p lamp-voice
-cargo +stable clippy --locked -p lamp-voice --all-targets -- -D warnings
-cargo +stable fmt -p lamp-voice -- --check
+cargo +stable test --locked -p pai-camera -p pai-turn-owner
+cargo +stable clippy --locked -p pai-camera -p pai-turn-owner --all-targets -- -D warnings
+cargo +stable fmt -p pai-camera -p pai-turn-owner -- --check
+cargo +stable test --locked -p pai-voice
+cargo +stable clippy --locked -p pai-voice --all-targets -- -D warnings
+cargo +stable fmt -p pai-voice -- --check
 ```
 
 Synthetic regressions cover closed startup, no readiness without a first frame,

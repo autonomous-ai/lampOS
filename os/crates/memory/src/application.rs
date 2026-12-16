@@ -1,5 +1,5 @@
 // Shared application body; the ordinary binary supplies Reporter::start.
-use lamp_memory::{
+use pai_memory::{
     health::{CountSource, Reporter, State},
     server::Server,
     store::{LocalTime, Options, Store, private_dir},
@@ -185,7 +185,7 @@ fn run(
     // the app's removal answers that memory was kept (the reviewer-lead's
     // P3 on #2563).
     if let Some((socket, group)) = &arguments.forget
-        && let Err(error) = lamp_memory::server::group_named(group)
+        && let Err(error) = pai_memory::server::group_named(group)
             .and_then(|gid| server.open_forget_socket(socket, gid))
     {
         eprintln!("lamp-memory: the forget socket is not open: {error}");
@@ -241,7 +241,7 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
         if server.report_forget_calls(root).is_err() {
             log("forget call reporting could not start");
         }
-        match lamp_memory::forgot::ForgotOut::on(root) {
+        match pai_memory::forgot::ForgotOut::on(root) {
             Ok(out) => server = server.telling_forgets(out),
             Err(_) => log("forgets are not told: the bus could not be opened"),
         }
@@ -257,7 +257,7 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
 
 fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::Result<()> {
     if arguments.memory_days {
-        let mut store = lamp_memory::days::Days::open(
+        let mut store = pai_memory::days::Days::open(
             Options {
                 dir: arguments.dir.clone(),
                 keep_days: arguments.keep_days,
@@ -270,8 +270,8 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         // #9762: word searches rank by match count.
         store.enable_rank_match_first();
         // #9388: about_me answers up to 24 lines, off unless exactly `on`.
-        if lamp_memory::summaries::about_me_more_set(
-            std::env::var(lamp_memory::summaries::ABOUT_ME_MORE_SWITCH)
+        if pai_memory::summaries::about_me_more_set(
+            std::env::var(pai_memory::summaries::ABOUT_ME_MORE_SWITCH)
                 .ok()
                 .as_deref(),
         ) {
@@ -280,8 +280,8 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         }
         // #9774: about_me answers fact and thread lines too, off unless exactly `on`
         // (`about_me_more_set` is the shared exactly-`on` check, not MORE's).
-        if lamp_memory::summaries::about_me_more_set(
-            std::env::var(lamp_memory::summaries::ABOUT_ME_THREADS_SWITCH)
+        if pai_memory::summaries::about_me_more_set(
+            std::env::var(pai_memory::summaries::ABOUT_ME_THREADS_SWITCH)
                 .ok()
                 .as_deref(),
         ) {
@@ -290,7 +290,7 @@ fn serve(arguments: &Arguments, server: Server, health: Option<&State>) -> io::R
         }
         // Meaning search (#9388), off unless LAMP_MEMORY_SEMANTIC=on. One
         // that can't start is said, and memory serves on without it.
-        match lamp_memory::semantic::from_env(|key| std::env::var(key).ok()) {
+        match pai_memory::semantic::from_env(|key| std::env::var(key).ok()) {
             Ok(None) => {}
             Ok(Some(backend)) => {
                 let name = backend.name();
@@ -388,7 +388,7 @@ fn quiet_panics() {
     std::panic::set_hook(Box::new(|info| {
         let line = panic_line(info.location(), std::thread::current().name());
         let _ = writeln!(io::stderr(), "{line}");
-        lamp_ipc::log_relay::finish(Duration::from_millis(300));
+        pai_ipc::log_relay::finish(Duration::from_millis(300));
     }));
 }
 
@@ -396,8 +396,8 @@ fn entrypoint(
     start_reporter: impl FnOnce(PathBuf, CountSource) -> io::Result<Reporter>,
 ) -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     quiet_panics();
     let arguments = match parse(std::env::args_os().skip(1)) {
         Ok(Some(arguments)) => arguments,

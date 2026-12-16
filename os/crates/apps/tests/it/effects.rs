@@ -1,4 +1,4 @@
-use lamp_apps::effects::judge_unit_empty;
+use pai_apps::effects::judge_unit_empty;
 use std::io;
 
 fn events(text: &'static str) -> impl Fn(&str) -> io::Result<String> {
@@ -68,7 +68,7 @@ fn a_path_that_is_not_a_cgroup_path_is_an_error() {
 
 #[test]
 fn the_admin_socket_is_waited_for_and_given_up_on() {
-    use lamp_apps::client::wait_for_path;
+    use pai_apps::client::wait_for_path;
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("admin.sock");
     // Never there: every look is made, a pause between each, then no.

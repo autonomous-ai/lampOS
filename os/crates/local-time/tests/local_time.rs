@@ -1,7 +1,7 @@
 //! #820: the hour and the day across daylight saving, and `--zone system`
 //! following a zone that setup changes under a running reader.
 use jiff::Timestamp;
-use lamp_local_time::{LocalTime, SystemZone};
+use pai_local_time::{LocalTime, SystemZone};
 use std::{fs, os::unix::fs::symlink, path::Path};
 
 fn ms(at: &str) -> u64 {
@@ -264,26 +264,26 @@ fn a_zone_file_handed_in_is_read_past_its_listed_changes() {
         ("2061-07-01T12:00:00Z", -14_400),
     ] {
         assert_eq!(
-            lamp_local_time::offset_seconds_in(new_york, at(when)),
+            pai_local_time::offset_seconds_in(new_york, at(when)),
             Some(offset),
             "{when}"
         );
     }
     for when in ["2026-01-15T12:00:00Z", "2026-07-15T12:00:00Z"] {
         assert_eq!(
-            lamp_local_time::offset_seconds_in(saigon, at(when)),
+            pai_local_time::offset_seconds_in(saigon, at(when)),
             Some(25_200)
         );
     }
-    assert_eq!(lamp_local_time::offset_seconds_in(b"", 0), None);
-    assert_eq!(lamp_local_time::offset_seconds_in(&saigon[..60], 0), None);
+    assert_eq!(pai_local_time::offset_seconds_in(b"", 0), None);
+    assert_eq!(pai_local_time::offset_seconds_in(&saigon[..60], 0), None);
 }
 
 /// The lamp's quiet hours are the owner's setting: off unless kept, never
 /// quiet at any minute then; a kept window holds from the next read.
 #[test]
 fn the_quiet_hours_are_off_unless_the_owner_sets_them() {
-    use lamp_local_time::{QuietWindow, quiet_window_in};
+    use pai_local_time::{QuietWindow, quiet_window_in};
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("quiet-hours");
     assert_eq!(quiet_window_in(&file), None);
@@ -299,15 +299,15 @@ fn the_quiet_hours_are_off_unless_the_owner_sets_them() {
         assert_eq!(quiet_window_in(&file), None, "{junk:?}");
     }
     // Held off for this thread: never quiet, whatever the minute.
-    let _off = lamp_local_time::hold_quiet_window(None);
-    assert!((0..1_440).all(|minute| !lamp_local_time::quiet_hours(minute)));
+    let _off = pai_local_time::hold_quiet_window(None);
+    assert!((0..1_440).all(|minute| !pai_local_time::quiet_hours(minute)));
 }
 
 /// With the owner's window 22:00 to 07:00, its edges (#3504).
 #[test]
 fn the_quiet_hours_are_ten_at_night_to_seven_in_the_morning() {
-    use lamp_local_time::quiet_hours;
-    let _held = lamp_local_time::hold_quiet_window(Some(lamp_local_time::QuietWindow::DEFAULT));
+    use pai_local_time::quiet_hours;
+    let _held = pai_local_time::hold_quiet_window(Some(pai_local_time::QuietWindow::DEFAULT));
     for (minute, quiet) in [
         (21 * 60 + 59, false),
         (22 * 60, true),
@@ -333,7 +333,7 @@ fn the_quiet_hours_are_ten_at_night_to_seven_in_the_morning() {
 /// across midnight and one within a day; bad values refused (#3504).
 #[test]
 fn a_lamps_quiet_window_is_read_from_its_setting() {
-    use lamp_local_time::QuietWindow;
+    use pai_local_time::QuietWindow;
     assert_eq!(
         QuietWindow::parse("22:00-07:00"),
         Ok(Some(QuietWindow::DEFAULT))

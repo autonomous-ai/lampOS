@@ -1,5 +1,5 @@
 [package]
-name = "lamp-cloud"
+name = "pai-cloud"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,13 +8,13 @@ publish.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-lamp-bus = { path = "../bus" }
+pai-bus = { path = "../bus" }
 # The host's monotonic clock, which a light asked for that lapses is on.
-lamp-ipc = { path = "../ipc" }
-lamp-msgs = { path = "../msgs" }
+pai-ipc = { path = "../ipc" }
+pai-msgs = { path = "../msgs" }
 # The lamp's timers and reminders for the app (#2195), through the client the
 # voice's reminder functions use.
-lamp-actions = { path = "../actions" }
+pai-actions = { path = "../actions" }
 # The company broker's MQTT v5 client (#1396, the first builder: a well-used
 # client, not our own). Pinned; TLS through rustls with no provider of its
 # own, the ring one installed here as the other lampOS clients do.
@@ -35,21 +35,21 @@ webpki-roots = "1"
 # The app's skills page (`skills.list`, #1722): the skills read with
 # lamp-skills' own loader, from its folder, as `lamp-skills list` reads them;
 # toml for what a folder that does not load says of itself.
-lamp-skills = { path = "../skills" }
+pai-skills = { path = "../skills" }
 # The apps the owner installs (#7415 piece 4): the name rule and the folders and marks of root's helper, read here.
-lamp-apps = { path = "../apps" }
+pai-apps = { path = "../apps" }
 # An app's manifest, read out of the package for the owner's yes (`apps.install`); the helper checks everything again.
 tar = { version = "0.4", default-features = false }
 # A connector a skill needs, named as a person says it (`skills.list`'s
-# `needs_link`), from lamp-services' own catalogue (`lamp_services::spoken`).
-lamp-services = { path = "../services" }
-lamp-local-time = { path = "../local-time" }
+# `needs_link`), from lamp-services' own catalogue (`pai_services::spoken`).
+pai-services = { path = "../services" }
+pai-local-time = { path = "../local-time" }
 # A photo from the app, base64 in its JSON (`faces.add_photo`, #1968), as the
 # voice decodes a look's picture.
 base64 = "=0.22.1"
 # The app's `system.reboot` and `system.shutdown` (#2193, #3697): the
 # requests setup's change helper takes, without lamp-update (the library only).
-lamp-keeper = { path = "../keeper", default-features = false }
+pai-keeper = { path = "../keeper", default-features = false }
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 # Own the query's process group and drain stdout without a waiting reader thread.
 rustix = { version = "=1.1.5", features = ["fs", "process"] }
@@ -62,22 +62,22 @@ tempfile = "3"
 # The bound on skills' runs read in the forwarder's own test (#7342,
 # `hermes_llm`'s tests): lamp-skills' switches and reading's folder set for
 # the test's thread alone.
-lamp-skills = { path = "../skills", features = ["share-fixture"] }
+pai-skills = { path = "../skills", features = ["share-fixture"] }
 # A real zone for the skill counts' local day (src/reports/skills.rs).
 jiff-tzdb = "0.1"
 # The Skills Store's tests (src/skills.rs): a package signed with a key of
 # their own, fetched from a local server through lamp-update's HTTP code.
-lamp-update = { path = "../update" }
+pai-update = { path = "../update" }
 base64 = "0.22"
 # Setup's own settings and writer, so the account is read where and as setup
 # writes it (tests/it/setup.rs).
-lamp-setup = { path = "../setup" }
+pai-setup = { path = "../setup" }
 # The voice's own ring, so a preview is tried against its arbitration
 # (tests/it/ring.rs, the reviewer on #1464).
-lamp-voice = { path = "../voice" }
-lamp-ipc = { path = "../ipc" }
+pai-voice = { path = "../voice" }
+pai-ipc = { path = "../ipc" }
 # A stand-in lamp-schedule's times, as the store resolves them (#2195).
-lamp-schedule = { path = "../schedule" }
+pai-schedule = { path = "../schedule" }
 # The tests' broker reads and writes with rumqttc's own codec.
 bytes = "1"
 # The app's side of a sealed code, opened in the tests (`crate::seal`): the
@@ -88,3 +88,7 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "lamp-cloud"
+path = "src/main.rs"

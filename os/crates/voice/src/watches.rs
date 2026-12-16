@@ -43,8 +43,8 @@
 //!   keeps watching and is told when the lamp may; an EDGE fact (someone
 //!   came, left, turned) is over and unsaid, since telling it later would be
 //!   wrong.
-use lamp_bus::Bus;
-use lamp_msgs::{AirState, Faces, RoomActivity};
+use pai_bus::Bus;
+use pai_msgs::{AirState, Faces, RoomActivity};
 use serde_json::{Value, json};
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -474,9 +474,9 @@ pub fn is_tool(name: &str) -> bool {
 }
 
 /// The tools.
-pub fn tools() -> Vec<lamp_gemini::Tool> {
+pub fn tools() -> Vec<pai_gemini::Tool> {
     vec![
-        lamp_gemini::Tool {
+        pai_gemini::Tool {
             name: WATCH.into(),
             description: "Call this when the person asks you to tell them when something \
                           happens: \"tell me when the air gets stuffy\", \"let me know when \
@@ -514,7 +514,7 @@ pub fn tools() -> Vec<lamp_gemini::Tool> {
             })),
             silent: false,
         },
-        lamp_gemini::Tool {
+        pai_gemini::Tool {
             name: STOP.into(),
             description: "Call this when the person asks you to stop watching, or to stop \
                           telling them when things happen. It ends every watch. Then say what \
@@ -607,7 +607,7 @@ pub fn parse(
 
 /// The tool's answer: `watch` takes a watch, `stop_watching` ends them all.
 pub fn run(name: &str, args: &Value) -> (Value, bool) {
-    let now_us = lamp_ipc::monotonic_us();
+    let now_us = pai_ipc::monotonic_us();
     if name == STOP {
         let ended = WATCHES
             .lock()
@@ -666,7 +666,7 @@ pub fn ensure_started() -> bool {
     *STARTED.get_or_init(|| {
         let started = Bus::from_environment().and_then(|bus| {
             // The cycle before's watches, before the thread reads any.
-            let kept = restore(lamp_ipc::monotonic_us());
+            let kept = restore(pai_ipc::monotonic_us());
             if kept > 0 {
                 eprintln!("lamp-voice: {kept} watches taken up from the cycle before");
             }
@@ -691,9 +691,9 @@ pub fn start_on(bus: &Bus, say_socket: PathBuf) -> std::io::Result<thread::JoinH
 }
 
 fn run_watcher(
-    mut faces: lamp_bus::Subscriber,
-    mut air: lamp_bus::Subscriber,
-    mut activity: lamp_bus::Subscriber,
+    mut faces: pai_bus::Subscriber,
+    mut air: pai_bus::Subscriber,
+    mut activity: pai_bus::Subscriber,
     bus: Option<Bus>,
     say_socket: PathBuf,
 ) {
@@ -731,7 +731,7 @@ fn run_watcher(
             .map(|since| since.as_millis() as u64)
             .unwrap_or(0);
         readings.push(Reading::Clock { unix_ms });
-        let now_us = lamp_ipc::monotonic_us();
+        let now_us = pai_ipc::monotonic_us();
         // Asked before the lock is taken: the tool's take never waits on it.
         let may = may_speak(bus.as_ref(), now_us);
         let mut told = Vec::new();
@@ -763,7 +763,7 @@ pub fn may_speak(bus: Option<&Bus>, now_us: u64) -> bool {
         return false;
     }
     let asleep = bus
-        .and_then(|bus| bus.latest(lamp_msgs::ExpressionState::TOPIC).ok().flatten())
+        .and_then(|bus| bus.latest(pai_msgs::ExpressionState::TOPIC).ok().flatten())
         .is_some_and(|message| crate::ring_night::asleep_in(&message, now_us));
     !asleep
 }

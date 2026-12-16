@@ -1,5 +1,5 @@
-use lamp_controls::{input::Level, touch::*, touch_receiver::TouchReceiver};
-use lamp_msgs::{ClockStamp, ControlFault, TouchEvent, TouchGesture, TouchIntent, TouchSource};
+use pai_controls::{input::Level, touch::*, touch_receiver::TouchReceiver};
+use pai_msgs::{ClockStamp, ControlFault, TouchEvent, TouchGesture, TouchIntent, TouchSource};
 
 struct Rig {
     engine: TouchEngine,
@@ -1334,7 +1334,7 @@ fn primary_hold(on: bool, held: u64) -> (Vec<TouchEvent>, bool) {
             .iter()
             .find(|source| source.source == TouchSource::Primary)
             .unwrap();
-        warned |= primary.held_us.is_some_and(lamp_msgs::shutdown_hold);
+        warned |= primary.held_us.is_some_and(pai_msgs::shutdown_hold);
     }
     (rig.gpio(50_000 + held + 1, false, false, 0), warned)
 }
@@ -1372,7 +1372,7 @@ fn a_primary_hold_turns_off_in_its_window_only_with_the_switch_on() {
             .collect::<Vec<_>>();
         if wanted == Some(TouchIntent::Shutdown) {
             assert_eq!(requests.len(), 1, "exactly one request");
-            assert_eq!(requests[0].source, lamp_msgs::ShutdownSource::Button);
+            assert_eq!(requests[0].source, pai_msgs::ShutdownSource::Button);
             assert_eq!(requests[0].stamp, events[0].stamp);
             assert!(
                 requests[0]

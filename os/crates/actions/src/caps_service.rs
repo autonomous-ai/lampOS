@@ -6,8 +6,8 @@ use crate::{
     caps,
     sound::{Mixer, Observation, Volume},
 };
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{ClockStamp, OutputCap, OutputCaps};
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{ClockStamp, OutputCap, OutputCaps};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -84,9 +84,9 @@ fn system_moment() -> Moment {
         .duration_since(UNIX_EPOCH)
         .ok()
         .and_then(|time| u64::try_from(time.as_millis()).ok())
-        .filter(|time| lamp_msgs::output_caps_clock_known(*time));
+        .filter(|time| pai_msgs::output_caps_clock_known(*time));
     Moment {
-        at_us: lamp_ipc::monotonic_us(),
+        at_us: pai_ipc::monotonic_us(),
         unix_ms,
     }
 }
@@ -205,7 +205,7 @@ impl Service {
         };
         // A later build's database is set aside by the store, and the caps
         // begin empty: said, as Schedule says it, while the kept one is there.
-        let kept_aside = lamp_schedule::store::kept_aside(&config.directory)
+        let kept_aside = pai_schedule::store::kept_aside(&config.directory)
             .ok()
             .flatten()
             .map(|name| {
@@ -628,7 +628,7 @@ mod tests {
         drop(caps::Controller::open(&config.directory, Some(WALL)).unwrap());
         let later = b"{\"schema\":2,\"entirely_new_state\":true}";
         let store = |bytes: &[u8]| {
-            lamp_schedule::store::Store::open(&config.directory)
+            pai_schedule::store::Store::open(&config.directory)
                 .unwrap()
                 .commit(bytes)
                 .unwrap()
@@ -664,7 +664,7 @@ mod tests {
             (answer["code"].as_str(), answer["error"].as_str()),
             (Some("held_back"), Some(why.as_str()))
         );
-        let kept = lamp_schedule::store::Store::open(&config.directory)
+        let kept = pai_schedule::store::Store::open(&config.directory)
             .unwrap()
             .load()
             .unwrap();

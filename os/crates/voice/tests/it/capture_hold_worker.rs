@@ -12,14 +12,14 @@
 //! the microphone is scripted, the room is a delay and a gain, and the clock
 //! is this host's.
 #![cfg(target_os = "linux")]
-use lamp_audio::{
+use pai_audio::{
     CAPTURE_SAMPLES, RENDER_SAMPLES,
     duplex::Hearing,
     testing::{CaptureControl, HeldCall, ScriptedCapture},
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{BootId, Controller, MonoTime, Permission, TurnOwner};
-use lamp_voice::{
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{BootId, Controller, MonoTime, Permission, TurnOwner};
+use pai_voice::{
     audio_workers::capture_on,
     options::{Microphone, NoiseSuppression, ReferenceClock, ReferenceRecovery},
     process::{SessionDirectory, new_boot},
@@ -244,7 +244,7 @@ impl Rig {
     fn start_gone(device_name: &'static str, gone_opens: usize) -> Self {
         Self::start_failing(
             device_name,
-            (gone_opens, lamp_audio::device::errno::NODEV),
+            (gone_opens, pai_audio::device::errno::NODEV),
             ReferenceRecovery::Off,
             Source::Processed,
         )
@@ -260,7 +260,7 @@ impl Rig {
     ) -> Self {
         Self::start_failing(
             device_name,
-            (busy_opens, lamp_audio::device::errno::BUSY),
+            (busy_opens, pai_audio::device::errno::BUSY),
             recovery,
             stop_words,
         )
@@ -281,7 +281,7 @@ impl Rig {
     fn start_recording(device_name: &'static str) -> Self {
         let mut rig = Self::spawn(
             device_name,
-            (0, lamp_audio::device::errno::BUSY),
+            (0, pai_audio::device::errno::BUSY),
             ReferenceRecovery::Off,
             Source::Processed,
             true,
@@ -344,13 +344,13 @@ impl Rig {
         // is checked here is the worker, not this reader (#5388's ARM64 run).
         parent
             .data
-            .widen_for_a_test_reader(lamp_voice::transport::FIRST_CONTROL_MAX_AGE_US);
+            .widen_for_a_test_reader(pai_voice::transport::FIRST_CONTROL_MAX_AGE_US);
         channels.connect(&directory.path, "capture", true).unwrap();
         let speaker =
             ReferenceChannels::bind(&directory.path, "speaker", speaker_boot, worker_boot).unwrap();
         let device = CaptureControl::register(device_name);
         for _ in 0..failed_opens {
-            device.fail_next(lamp_audio::device::OPEN_CALL, errno);
+            device.fail_next(pai_audio::device::OPEN_CALL, errno);
         }
         let held = hold_configure.then(|| device.hold_next_configure());
         let path = directory.path.clone();
@@ -367,7 +367,7 @@ impl Rig {
                     NoiseSuppression::Off,
                     ReferenceClock::Capture,
                     recovery,
-                    lamp_audio::Reference::AsGiven,
+                    pai_audio::Reference::AsGiven,
                     stop_words,
                 )
                 .map_err(|error| error.to_string())
@@ -696,7 +696,7 @@ impl Rig {
             accepted_at_us: at,
             queue_observed_at_us: at,
             queued_frames: PRIME_FRAMES,
-            discarded: Some(lamp_audio::ownership::QueuedRange {
+            discarded: Some(pai_audio::ownership::QueuedRange {
                 epoch: old,
                 retired_through: 0,
                 accepted_through,
@@ -1222,14 +1222,14 @@ fn a_microphone_gone_for_a_moment_at_start_is_opened_once_it_is_back() {
 /// device was never opened.
 #[test]
 fn a_mute_while_the_microphone_is_waited_for_opens_nothing() {
-    mute_during_the_wait("scripted gone then muted", lamp_audio::device::errno::NODEV);
+    mute_during_the_wait("scripted gone then muted", pai_audio::device::errno::NODEV);
 }
 
 /// The same for a microphone busy at start: its wait (8 s) is the longer
 /// window on the privacy path, and a mute in it opens nothing either.
 #[test]
 fn a_mute_while_a_busy_microphone_is_waited_for_opens_nothing() {
-    mute_during_the_wait("scripted busy then muted", lamp_audio::device::errno::BUSY);
+    mute_during_the_wait("scripted busy then muted", pai_audio::device::errno::BUSY);
 }
 
 fn mute_during_the_wait(device_name: &'static str, errno: i32) {
@@ -1505,7 +1505,7 @@ fn a_stop_is_read_though_the_worker_has_gone_when_authority_falls_due() {
 fn held_in_prepare(device_name: &'static str) -> (Rig, HeldCall) {
     let mut rig = Rig::spawn_holding(
         device_name,
-        (0, lamp_audio::device::errno::BUSY),
+        (0, pai_audio::device::errno::BUSY),
         ReferenceRecovery::Off,
         Source::Processed,
         false,
@@ -1769,7 +1769,7 @@ impl Rig {
     /// November (#8269): its next read fails `ENODEV`, the discard of the
     /// gone device fails the same way, and its next `opens` opens do too.
     fn microphone_gone(&self, opens: usize) {
-        use lamp_audio::device::{OPEN_CALL, errno::NODEV};
+        use pai_audio::device::{OPEN_CALL, errno::NODEV};
         self.device.fail_next("read", NODEV);
         self.device.fail_next("discard", NODEV);
         for _ in 0..opens {
@@ -1944,7 +1944,7 @@ fn a_microphone_gone_mid_run_and_not_back_in_10_s_ends_the_run() {
 /// stall's own 1.5 s. What it hears after is handed on.
 #[test]
 fn a_microphone_gone_during_a_stalls_gap_is_waited_for_and_heard_again() {
-    use lamp_audio::device::{OPEN_CALL, errno::NODEV};
+    use pai_audio::device::{OPEN_CALL, errno::NODEV};
     warm_up();
     let signal = Signal::new(200);
     let mut rig = Rig::start_with("scripted gone in a stall", 0, ReferenceRecovery::Bounded);
@@ -1977,7 +1977,7 @@ fn a_microphone_gone_during_a_stalls_gap_is_waited_for_and_heard_again() {
 /// ends, said as a device not back.
 #[test]
 fn a_microphone_gone_during_a_stalls_gap_and_not_back_in_10_s_ends_the_run() {
-    use lamp_audio::device::{OPEN_CALL, errno::NODEV};
+    use pai_audio::device::{OPEN_CALL, errno::NODEV};
     warm_up();
     let signal = Signal::new(100);
     let mut rig = Rig::start_with(
@@ -2104,7 +2104,7 @@ impl Rig {
             accepted_at_us: at,
             queue_observed_at_us: at,
             queued_frames: PRIME_FRAMES,
-            discarded: Some(lamp_audio::ownership::QueuedRange {
+            discarded: Some(pai_audio::ownership::QueuedRange {
                 epoch: old,
                 retired_through: 0,
                 accepted_through,

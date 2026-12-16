@@ -58,7 +58,7 @@ installed disabled (`install::PRODUCT_SKILLS_OFF`) until then.
 that real smoke is not made for this skill. Smoke, dust, a cooking spike
 and a slow rise, made by hand inside the sensor's range, are in
 `os/crates/skills/tests/fixtures/air-traces/` (its README has their
-numbers), and `cargo test -p lamp-skills air_traces` replays them through
+numbers), and `cargo test -p pai-skills air_traces` replays them through
 this skill as it ships: the smoke speaks once at 230 s; the dust and the
 slow rise say nothing; and **the cooking spike speaks once at 255 s**, the
 one line the design allows for a pan (up to 300 in 90 s, a minute there,

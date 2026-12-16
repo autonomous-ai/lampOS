@@ -5,9 +5,9 @@ use crate::{
     Skill,
     daily::{Moment, Window},
 };
-use lamp_bus::{Bus, Publisher};
-use lamp_local_time::LocalTime;
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher};
+use pai_local_time::LocalTime;
+use pai_msgs::{
     ClockStamp, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
     ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionSleepClaim,
     ExpressionState, Faces, MicrophonePrivacy, MutedBy, Voice, VoiceMute, VoiceState,
@@ -241,7 +241,7 @@ impl Permit {
     }
 
     pub fn check(&self) -> Result<(), String> {
-        self.check_at(lamp_ipc::monotonic_us())
+        self.check_at(pai_ipc::monotonic_us())
     }
 
     fn check_at(&self, now_us: u64) -> Result<(), String> {
@@ -279,7 +279,7 @@ impl RunClient {
             return Err("skill definitions changed".into());
         }
         let (answer, receive) = mpsc::sync_channel(1);
-        let issued_us = lamp_ipc::monotonic_us();
+        let issued_us = pai_ipc::monotonic_us();
         let wait_us = if rest.op == Op::Wake {
             WAKE_US
         } else {
@@ -300,7 +300,7 @@ impl RunClient {
         let response = receive
             .recv_timeout(Duration::from_micros(wait_us))
             .map_err(|_| "rest transition was not confirmed in time".to_owned())?;
-        self.received(response, expires_us, lamp_ipc::monotonic_us())
+        self.received(response, expires_us, pai_ipc::monotonic_us())
     }
 
     fn received(
@@ -1182,8 +1182,8 @@ pub fn private_for_others(bus: &Bus) -> Option<&'static str> {
     private_reading(
         mute.as_ref(),
         lease.as_ref(),
-        lamp_bus::kernel_boot_id(),
-        lamp_bus::monotonic_us(),
+        pai_bus::kernel_boot_id(),
+        pai_bus::monotonic_us(),
     )
 }
 
@@ -1311,7 +1311,7 @@ mod tests {
             controller_boot: "0123456789abcdef0123456789abcdef".into(),
             microphone_generation: 1,
             observed_us: at_us,
-            expires_at_us: at_us + lamp_msgs::MICROPHONE_PRIVACY_FRESH_US,
+            expires_at_us: at_us + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
             permitted,
             physical_muted: Some(!permitted),
             no_slide: false,
@@ -1529,7 +1529,7 @@ mod tests {
         }
     }
     fn next_request(
-        requests: &mut lamp_bus::Subscriber,
+        requests: &mut pai_bus::Subscriber,
         fixture: &Fixture,
         phase: Option<Op>,
         expected: Op,
@@ -1579,13 +1579,13 @@ mod tests {
         struct Probe {
             lifetime_ms: u64,
             declared_ms: Option<u64>,
-            header: lamp_bus::Header,
+            header: pai_bus::Header,
             queued: Request,
             expected: Request,
             active_after: Option<Request>,
             now_us: [u64; 2],
             window_until_us: [u64; 2],
-            totals: [lamp_bus::Totals; 3],
+            totals: [pai_bus::Totals; 3],
             subscribers: usize,
             expired: [u64; 2],
             malformed: u64,
@@ -1593,7 +1593,7 @@ mod tests {
             slept: Duration,
             elapsed: Duration,
             wall_ms: [u64; 3],
-            received: Result<Option<(lamp_bus::Header, Request)>, String>,
+            received: Result<Option<(pai_bus::Header, Request)>, String>,
         }
         let wall_ms = || -> u64 {
             SystemTime::now()
@@ -1624,7 +1624,7 @@ mod tests {
 
             // Peek this subscriber's actual queued frame without consuming
             // it or introducing a second receiver that could race the stall.
-            let mut bytes = vec![0; lamp_bus::MOST_BYTES + 1];
+            let mut bytes = vec![0; pai_bus::MOST_BYTES + 1];
             let (_, length) = rustix::net::recv(
                 requests.as_fd(),
                 &mut bytes[..],
@@ -1693,7 +1693,7 @@ mod tests {
             );
             assert_eq!(probe.declared_ms, Some(500));
             assert_eq!(probe.header.expires_ms, Some(probe.lifetime_ms));
-            assert_eq!(probe.header.kind, lamp_bus::Kind::Event);
+            assert_eq!(probe.header.kind, pai_bus::Kind::Event);
             assert_eq!(probe.header.topic, Request::TOPIC);
             assert_eq!(probe.header.source, Request::SOURCE);
             assert_eq!(probe.header.seq, probe.expected.stamp.sequence);
@@ -3324,7 +3324,7 @@ mod tests {
                     f.now,
                     &VoiceMute {
                         muted: true,
-                        reason: Some(lamp_msgs::MuteReason::Sleep),
+                        reason: Some(pai_msgs::MuteReason::Sleep),
                         muted_by: None,
                         control: false,
                         hears_name: false,

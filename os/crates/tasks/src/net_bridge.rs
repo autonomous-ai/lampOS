@@ -2,7 +2,7 @@
 //! #6443): a skill's run (`skill_task::HermesRunner`) is started with
 //! [`crate::skill_task::NET_ENV`] `run`, so Hermes's wrapper gives it a
 //! network namespace of its own with only `lo`
-//! (`lamp_update::hermes_install::wrapper_text`). No address outside it
+//! (`pai_update::hermes_install::wrapper_text`). No address outside it
 //! resolves or connects. Its two ways out are files its namespace script
 //! shows read-only: lamp-control's `control.sock`, and [`MODEL_SOCKET`],
 //! this module's bridge to lamp-cloud's model forwarder.
@@ -36,9 +36,9 @@ use std::time::{Duration, Instant};
 
 /// The bridge's socket, in lamp-tasks' runtime folder (`lampos`'s, 0700),
 /// 0600: what a skill run's namespace script shows it, read-only
-/// (`lamp_update::hermes_install::MODEL_SOCKET`).
+/// (`pai_update::hermes_install::MODEL_SOCKET`).
 pub const MODEL_SOCKET: &str = "/run/lampos-tasks/model.sock";
-/// lamp-cloud's model forwarder (`lamp_cloud::hermes_llm::PORT`), where
+/// lamp-cloud's model forwarder (`pai_cloud::hermes_llm::PORT`), where
 /// the bridge pipes each connection.
 pub const FORWARDER: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 7741);

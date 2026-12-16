@@ -42,7 +42,7 @@ use crate::skill_words::{
     STOP_NOTHING_RUNNING_LINE, STOP_REMOTE_LINE, STOP_STOPPED_LINE, STOP_UNCONFIRMED_LINE,
     STOP_UNSURE_LINE,
 };
-use lamp_gemini::Tool;
+use pai_gemini::Tool;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},

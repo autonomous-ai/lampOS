@@ -1,7 +1,7 @@
 use super::*;
-use lamp_body::{gesture::Mood, moves::Priority};
-use lamp_bus::{Bus, Subscriber};
-use lamp_msgs::{ActionDone, ActionServer};
+use pai_body::{gesture::Mood, moves::Priority};
+use pai_bus::{Bus, Subscriber};
+use pai_msgs::{ActionDone, ActionServer};
 use std::{
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
@@ -121,9 +121,9 @@ fn move_datagram(step_ms: u32) -> Vec<u8> {
 #[test]
 fn mood_socket_reports_each_accepted_kind_once_without_names_or_content() {
     let mut test = SocketTest::new(ActionServer::BodyMood, true);
-    let moves = lamp_body::moves::Loaded::default();
-    let mut sent = lamp_body::moves::Sent::default();
-    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+    let moves = pai_body::moves::Loaded::default();
+    let mut sent = pai_body::moves::Sent::default();
+    let mut buffer = vec![0; pai_body::moves::MOST_DATAGRAM];
     for (bytes, operation) in [
         (br#"{"mood":"listening","level":3}"#.to_vec(), "mood"),
         (br#"{"quiet":true}"#.to_vec(), "quiet"),
@@ -158,9 +158,9 @@ fn mood_socket_reports_each_accepted_kind_once_without_names_or_content() {
 #[test]
 fn mood_socket_refuses_invalid_unknown_and_unplayable_commands_once() {
     let mut test = SocketTest::new(ActionServer::BodyMood, true);
-    let moves = lamp_body::moves::Loaded::default();
-    let mut sent = lamp_body::moves::Sent::default();
-    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+    let moves = pai_body::moves::Loaded::default();
+    let mut sent = pai_body::moves::Sent::default();
+    let mut buffer = vec![0; pai_body::moves::MOST_DATAGRAM];
     for (bytes, operation) in [
         (PRIVATE.as_bytes().to_vec(), "unknown"),
         (Vec::new(), "unknown"),
@@ -209,9 +209,9 @@ fn mood_socket_refuses_invalid_unknown_and_unplayable_commands_once() {
 #[test]
 fn arbitration_reports_the_actual_intake_choice_and_never_revises_an_earlier_receipt() {
     let mut test = SocketTest::new(ActionServer::BodyMood, true);
-    let moves = lamp_body::moves::Loaded::default();
-    let mut sent = lamp_body::moves::Sent::default();
-    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+    let moves = pai_body::moves::Loaded::default();
+    let mut sent = pai_body::moves::Sent::default();
+    let mut buffer = vec![0; pai_body::moves::MOST_DATAGRAM];
     let mut held = None;
     for (priority, outcome, reason) in [
         ("conversation", ActionOutcome::Done, None),
@@ -285,9 +285,9 @@ fn gaze_socket_reports_each_sight_and_malformed_datagram_once() {
 
 #[test]
 fn observation_off_preserves_socket_intake_without_receipts() {
-    let moves = lamp_body::moves::Loaded::default();
-    let mut sent = lamp_body::moves::Sent::default();
-    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+    let moves = pai_body::moves::Loaded::default();
+    let mut sent = pai_body::moves::Sent::default();
+    let mut buffer = vec![0; pai_body::moves::MOST_DATAGRAM];
     let mut moods = SocketTest::new(ActionServer::BodyMood, false);
     for (bytes, expected) in [
         (
@@ -296,7 +296,7 @@ fn observation_off_preserves_socket_intake_without_receipts() {
         ),
         (
             br#"{"gesture":"nod"}"#,
-            Heard::Gesture(&lamp_body::clips::NOD),
+            Heard::Gesture(&pai_body::clips::NOD),
         ),
     ] {
         moods.send(bytes);
@@ -339,9 +339,9 @@ fn legacy_gaze_truncation_is_not_changed_by_observation() {
 #[test]
 fn an_oversized_mood_is_consumed_and_reported_only_once() {
     let mut test = SocketTest::new(ActionServer::BodyMood, true);
-    let moves = lamp_body::moves::Loaded::default();
-    let mut sent = lamp_body::moves::Sent::default();
-    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+    let moves = pai_body::moves::Loaded::default();
+    let mut sent = pai_body::moves::Sent::default();
+    let mut buffer = vec![0; pai_body::moves::MOST_DATAGRAM];
     test.send(&vec![b' '; buffer.len() + 1]);
     assert!(matches!(
         test.door
@@ -361,9 +361,9 @@ fn an_oversized_mood_is_consumed_and_reported_only_once() {
 #[test]
 fn first_and_repeated_socket_intake_latency() {
     let mut test = SocketTest::new(ActionServer::BodyMood, true);
-    let moves = lamp_body::moves::Loaded::default();
-    let mut sent = lamp_body::moves::Sent::default();
-    let mut buffer = vec![0; lamp_body::moves::MOST_DATAGRAM];
+    let moves = pai_body::moves::Loaded::default();
+    let mut sent = pai_body::moves::Sent::default();
+    let mut buffer = vec![0; pai_body::moves::MOST_DATAGRAM];
     let mut timings = Vec::new();
     for _ in 0..256 {
         test.send(br#"{"mood":"listening","level":3}"#);

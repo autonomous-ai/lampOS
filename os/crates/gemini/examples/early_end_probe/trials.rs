@@ -18,7 +18,7 @@
 //!
 //! Nothing here prints a handle, a credential or the person's own words: a
 //! trial's row holds timings and the service's text.
-use lamp_gemini::{Connect, Connection, Event, RequestId, ResumptionPoint, SessionId};
+use pai_gemini::{Connect, Connection, Event, RequestId, ResumptionPoint, SessionId};
 use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::time::Instant;

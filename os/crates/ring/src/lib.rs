@@ -12,7 +12,7 @@
 //! An owning worker must drain priority control messages before calling `show`
 //! and call `tick` while a cue is displayed so leases expire without new output.
 
-use lamp_turn_owner::{BootId, BoundaryGuard, MonoTime, OutputKind, OutputPermit, Snapshot};
+use pai_turn_owner::{BootId, BoundaryGuard, MonoTime, OutputKind, OutputPermit, Snapshot};
 use std::{fmt, io};
 
 pub mod asleep;
@@ -218,7 +218,7 @@ pub enum BlankReason {
     ExplicitOff,
     Shutdown,
     ControlLost,
-    AuthorityLost(lamp_turn_owner::Error),
+    AuthorityLost(pai_turn_owner::Error),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -267,7 +267,7 @@ impl std::error::Error for WriteFailure {
 
 #[derive(Debug)]
 pub enum Failure {
-    Authority(lamp_turn_owner::Error),
+    Authority(pai_turn_owner::Error),
     Write(WriteFailure),
     Faulted,
     Stopped,
@@ -309,7 +309,7 @@ impl std::error::Error for Error {
 }
 
 fn now() -> MonoTime {
-    MonoTime::from_micros(lamp_ipc::monotonic_us())
+    MonoTime::from_micros(pai_ipc::monotonic_us())
 }
 
 /// Own this in the sole ring process. State starts disarmed and a startup black
@@ -377,7 +377,7 @@ impl Lit {
 struct Fade {
     from: [Rgb; PIXEL_COUNT],
     permit: OutputPermit,
-    reason: lamp_turn_owner::Error,
+    reason: pai_turn_owner::Error,
     started_at: MonoTime,
     written_at: MonoTime,
     steps: u32,
@@ -385,8 +385,8 @@ struct Fade {
 
 /// A cue that ended for one of these fades out ([`FADE_US`]); any other
 /// reason, privacy, input, camera, expiry or a fault among them, blanks it.
-fn fades(reason: lamp_turn_owner::Error) -> bool {
-    use lamp_turn_owner::Error as Denial;
+fn fades(reason: pai_turn_owner::Error) -> bool {
+    use pai_turn_owner::Error as Denial;
     matches!(
         reason,
         Denial::ExpiredPermit | Denial::StaleOwner | Denial::StalePresentation
@@ -550,7 +550,7 @@ impl<S: FrameSink> GuardedRing<S> {
     pub fn lapse(&mut self) -> Result<BlankReceipt, Error> {
         self.ensure_live()?;
         self.blank(BlankReason::AuthorityLost(
-            lamp_turn_owner::Error::ExpiredState,
+            pai_turn_owner::Error::ExpiredState,
         ))
         .map_err(|failure| {
             self.latch_fault();
@@ -705,8 +705,8 @@ impl<S: FrameSink> GuardedRing<S> {
 
     /// Why a resting frame may not be on the strip now. Painting a new one
     /// also needs the lamp to have no owner; keeping the last one does not.
-    fn resting_denial(&self, now: MonoTime, painting: bool) -> Option<lamp_turn_owner::Error> {
-        use lamp_turn_owner::{Error as Denial, Permission};
+    fn resting_denial(&self, now: MonoTime, painting: bool) -> Option<pai_turn_owner::Error> {
+        use pai_turn_owner::{Error as Denial, Permission};
         if self.guard.is_faulted() {
             return Some(Denial::Faulted);
         }
@@ -753,7 +753,7 @@ impl<S: FrameSink> GuardedRing<S> {
     fn write_fault(&mut self, failure: WriteFailure) -> Error {
         self.latch_fault();
         let cleanup_error = self
-            .blank(BlankReason::AuthorityLost(lamp_turn_owner::Error::Faulted))
+            .blank(BlankReason::AuthorityLost(pai_turn_owner::Error::Faulted))
             .err();
         Error {
             cause: Failure::Write(failure),
@@ -766,7 +766,7 @@ impl<S: FrameSink> GuardedRing<S> {
     fn reconcile(&mut self, soft: bool) -> Result<Option<BlankReceipt>, WriteFailure> {
         let reason = if self.guard.is_faulted() {
             self.faulted = true;
-            Some(lamp_turn_owner::Error::Faulted)
+            Some(pai_turn_owner::Error::Faulted)
         } else if let Some(fade) = self.fading {
             let now = (self.clock)();
             match self.fade_denial(fade.permit, now) {
@@ -784,7 +784,7 @@ impl<S: FrameSink> GuardedRing<S> {
         } else {
             None
         };
-        if reason == Some(lamp_turn_owner::Error::ClockRegression) {
+        if reason == Some(pai_turn_owner::Error::ClockRegression) {
             self.latch_fault();
         } else if self.guard.is_faulted() {
             self.faulted = true;
@@ -820,8 +820,8 @@ impl<S: FrameSink> GuardedRing<S> {
         &mut self,
         permit: OutputPermit,
         now: MonoTime,
-    ) -> Option<lamp_turn_owner::Error> {
-        use lamp_turn_owner::Error as Denial;
+    ) -> Option<pai_turn_owner::Error> {
+        use pai_turn_owner::Error as Denial;
         if self.fading.is_some_and(|fade| now < fade.written_at) {
             return Some(Denial::ClockRegression);
         }
@@ -873,7 +873,7 @@ impl<S: FrameSink> GuardedRing<S> {
         Ok(None)
     }
 
-    fn reject(&mut self, reason: lamp_turn_owner::Error) -> Error {
+    fn reject(&mut self, reason: pai_turn_owner::Error) -> Error {
         let cleanup_error = self.reconcile(false).err();
         if cleanup_error.is_some() {
             self.latch_fault();

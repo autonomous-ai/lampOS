@@ -3,7 +3,7 @@
 //! boot). A header that says its `at_us` is this boot's CLOCK_MONOTONIC is
 //! judged by that, so the step makes no silence and ages no value; one that
 //! says nothing is judged by the wall clock, as before.
-use lamp_bus::{Bus, Declaration, Kind, Notice};
+use pai_bus::{Bus, Declaration, Kind, Notice};
 use serde_json::json;
 use std::{
     fs,

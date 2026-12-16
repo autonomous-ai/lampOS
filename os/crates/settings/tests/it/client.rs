@@ -1,5 +1,5 @@
 //! Scripted private Unix sockets only; no settings owner or physical device.
-use lamp_settings::{
+use pai_settings::{
     client::{ErrorKind, exchange, validate_socket},
     protocol::{MAX_REPLY_BYTES, MAX_REQUEST_BYTES},
 };

@@ -5,7 +5,7 @@
 //! text field, so a sentence a person said, a name or a speaker has nowhere
 //! to be put: every string in them is a member of a closed list here.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -273,7 +273,7 @@ pub struct TurnRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build_id: Option<String>,
     /// The kernel's clock was kept by a time client when the turn finished
-    /// (`lamp_ipc::clock_synced`), read with `at_min`.
+    /// (`pai_ipc::clock_synced`), read with `at_min`.
     #[serde(default)]
     pub clock_set: Evidence,
     /// Failed calls and proofs the 16-a-turn cap left out.
@@ -560,7 +560,7 @@ pub const MOST_COUNT: u32 = 100_000;
 /// diagnosis's version are. A number the report carries is bounded to what it
 /// can really be, so it holds little beyond itself; the grants an app that
 /// sends may hold are refused beside the ones that read what a person says
-/// (`lamp_skills::app_package::report_refused`).
+/// (`pai_skills::app_package::report_refused`).
 pub const MOST_REQUEST: u64 = 100_000;
 pub const MOST_WAIT_MS: u32 = 120_000;
 pub const MOST_SOUND_MS: u32 = 600_000;

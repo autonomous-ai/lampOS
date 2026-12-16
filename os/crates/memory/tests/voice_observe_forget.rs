@@ -5,15 +5,15 @@
 //! production Days client against the real socket and store, with a
 //! scripted model that holds the first job until released. All content is
 //! synthetic; no provider, credentials, hardware or network are involved.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Server,
     days::{DATABASE, Days},
     days_protocol,
     protocol::Answer,
     server::{Memory, Stopper},
 };
-use lamp_voice::remember::{DaysClient, FORGET_EVERYTHING, observe_with, switch_forget_all};
+use pai_voice::remember::{DaysClient, FORGET_EVERYTHING, observe_with, switch_forget_all};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use std::{
@@ -88,8 +88,8 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(
-                    lamp_voice::local_time::offset_here().unwrap_or(0) / 60,
+                local: pai_memory::store::LocalTime::Offset(
+                    pai_voice::local_time::offset_here().unwrap_or(0) / 60,
                 ),
             },
             now,

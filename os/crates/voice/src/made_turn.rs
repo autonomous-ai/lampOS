@@ -94,7 +94,7 @@ pub const TURN_OFF_AT_ONCE: &str = "A line asking to turn off, pause or stop a s
      one line to say, with how to undo it.";
 
 /// What the model is told when it calls the function of a skill the person
-/// made or added that is turned off (`lamp_skills::TOOL_TURNED_OFF` is
+/// made or added that is turned off (`pai_skills::TOOL_TURNED_OFF` is
 /// this very text): it ran nothing.
 pub const FUNCTION_OFF: &str = "That skill is turned off, so it did nothing. Say so in a few \
      words: it is off and didn't run, and they can ask to turn it back on. Never turn it on for \
@@ -1426,7 +1426,7 @@ mod tests {
             REMOVE_SAID
         );
         for (key, name) in [(TURN_OFF, "coffee time"), (TURN_ON, "coffee time")] {
-            let call = lamp_gemini::ToolCall {
+            let call = pai_gemini::ToolCall {
                 id: "1".into(),
                 name: made_skill::MAKE.into(),
                 args: json!({ key: name }),
@@ -1647,7 +1647,7 @@ mod tests {
     /// turn nobody spoke: what each path says then is its own, so which
     /// path took the call shows, and nothing on the lamp is read.
     fn answered_unheard(args: Value) -> Value {
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: "1".into(),
             name: made_skill::MAKE.into(),
             args,
@@ -1674,7 +1674,7 @@ mod tests {
     /// reaches [`asked_here`] (this module's [`NOT_ASKED_ALOUD`]), so which
     /// path took the call shows and nothing runs or turns.
     fn answered_unheard_with_skills(args: Value) -> Value {
-        let call = lamp_gemini::ToolCall {
+        let call = pai_gemini::ToolCall {
             id: "1".into(),
             name: made_skill::MAKE.into(),
             args,

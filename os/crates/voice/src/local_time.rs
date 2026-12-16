@@ -12,10 +12,10 @@
 /// (seconds since 1970 UTC): the zone's listed changes, and past them its
 /// closing rule (`lamp-local-time`, #820). Nothing for what is no zone file.
 pub fn offset_at(file: &[u8], now: i64) -> Option<i32> {
-    lamp_local_time::offset_seconds_in(file, now).filter(|offset| offset.abs() < 86_400)
+    pai_local_time::offset_seconds_in(file, now).filter(|offset| offset.abs() < 86_400)
 }
 
-pub(crate) use lamp_local_time::civil;
+pub(crate) use pai_local_time::civil;
 
 /// The count of days since 1970-01-01 of a `YYYY-MM-DD`, as the memory
 /// names a day; nothing for anything else or a day no calendar has.
@@ -537,12 +537,12 @@ fn minute_words(minute: i64) -> String {
 /// `system`, #820): `/etc/localtime`, taken up again when setup changes it,
 /// or the zone `/etc/timezone` names. Opened at its first use, and at each
 /// later one until it opens; nothing while neither can be read.
-pub fn system() -> Option<&'static lamp_local_time::LocalTime> {
-    static SYSTEM: std::sync::OnceLock<lamp_local_time::LocalTime> = std::sync::OnceLock::new();
+pub fn system() -> Option<&'static pai_local_time::LocalTime> {
+    static SYSTEM: std::sync::OnceLock<pai_local_time::LocalTime> = std::sync::OnceLock::new();
     if let Some(zone) = SYSTEM.get() {
         return Some(zone);
     }
-    let zone = lamp_local_time::LocalTime::zone("system").ok()?;
+    let zone = pai_local_time::LocalTime::zone("system").ok()?;
     Some(SYSTEM.get_or_init(|| zone))
 }
 
@@ -576,7 +576,7 @@ pub fn unset(switch: Option<&str>, kernel: Option<bool>) -> bool {
 fn unset_here() -> bool {
     unset(
         std::env::var(KERNEL_CLOCK_ENVIRONMENT).ok().as_deref(),
-        lamp_ipc::clock_synced(),
+        pai_ipc::clock_synced(),
     )
 }
 

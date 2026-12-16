@@ -1,6 +1,6 @@
 //! Whole planned paths use conservative bounds, not just safe keyframes.
 use crate::{Angles, Error, Model, NUMERICAL_RESERVE_M, PoseCheck, invalid};
-use lamp_msgs::BodyOffsets;
+use pai_msgs::BodyOffsets;
 use serde::Serialize;
 
 pub const MAX_STEPS: usize = 10_000;

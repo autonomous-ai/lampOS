@@ -458,7 +458,7 @@ a single-piece transcript and is not speech duration. `voice/heard` can have
 `request: null`, and the current Voice publisher uses that form. Policy's
 existing receipt-time joins discard bus source timestamps; a delayed name
 or face update can therefore attach to the wrong speech. The local
-[`lamp_ipc::monotonic_us`](../crates/ipc/src/lib.rs) clock is host-wide
+[`pai_ipc::monotonic_us`](../crates/ipc/src/lib.rs) clock is host-wide
 `CLOCK_MONOTONIC`: timestamps from that clock are comparable across local
 processes within the same OS boot, not across boots or machines. Record the
 machine, OS boot and clock source; the bus's publisher `boot` nonce identifies

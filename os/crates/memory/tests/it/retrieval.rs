@@ -2,7 +2,7 @@
 //! synthetic, local, and deliberately include assistant-only evidence and
 //! an abstention with the original answer session removed.
 
-use lamp_memory::search::{self, SearchIndex};
+use pai_memory::search::{self, SearchIndex};
 use serde_json::{Value, json};
 use std::{
     fs,

@@ -1,5 +1,5 @@
 use crate::support;
-use lamp_surround::{atomic, release::*, selection::*};
+use pai_surround::{atomic, release::*, selection::*};
 use serde_json::{Value, json};
 use std::{
     fs,

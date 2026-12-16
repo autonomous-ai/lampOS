@@ -2,7 +2,7 @@
 
 [English](../bus-services.md)
 
-Dùng `lamp_bus::service` cho yêu cầu ngắn có một câu trả lời. Ví dụ,
+Dùng `pai_bus::service` cho yêu cầu ngắn có một câu trả lời. Ví dụ,
 `memory/recall` với tên kiểu gốc `lamp_msgs/Recall` khai báo hai sự kiện
 phiên bản 1, `memory/recall/request` kiểu `lamp_msgs/RecallRequest` và
 `memory/recall/reply` kiểu `lamp_msgs/RecallReply`. Mỗi gói gồm cả phần đầu

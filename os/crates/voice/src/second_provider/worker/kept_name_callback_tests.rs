@@ -279,7 +279,7 @@ impl Drop for Memory {
 fn scope(request: u64, snapshot: ScopeSnapshot) -> RequestScope {
     RequestScope::new(
         RequestKey {
-            worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+            worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
             session: 1,
             request,
         },

@@ -1847,7 +1847,7 @@ mod tests {
             ] {
                 assert!(!lower.contains(word), "{word}");
             }
-            assert!(lamp_gemini::wire::encode_context(fact).is_ok());
+            assert!(pai_gemini::wire::encode_context(fact).is_ok());
         }
         assert_eq!(arguments(Some("on")), [FLAG]);
         assert!(arguments(Some("1")).is_empty() && arguments(None).is_empty());

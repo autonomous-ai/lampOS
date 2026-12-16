@@ -5,7 +5,7 @@ use crate::{
     scenario_clock::{self, Phase, Scope},
     wire::{Envelope, encode},
 };
-use lamp_ipc::MAX_DATAGRAM_BYTES;
+use pai_ipc::MAX_DATAGRAM_BYTES;
 use std::{
     sync::mpsc::{self, Receiver, RecvTimeoutError},
     time::{Duration, Instant},

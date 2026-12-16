@@ -46,7 +46,7 @@
 //!   plain words ([`carries_secret`], [`HAS_SECRET`]), the value never
 //!   journaled. With `LAMP_SKILL_SECRETS=on` ([`secrets_on`]) the way in
 //!   is the app's: the file's variables' names are its `secrets`
-//!   ([`lamp_services::skill_secrets::names_in`]), the values are given in
+//!   ([`pai_services::skill_secrets::names_in`]), the values are given in
 //!   the app into root's store, and lamp-tasks writes them into the run's
 //!   environment file, read once; the refusal says to take the value out
 //!   and add it in the app ([`HAS_SECRET_VALUE`]), and the tool's note and
@@ -105,7 +105,7 @@ pub const NEVER_BY_VOICE: &str = " It needs keys added in the app. Never ask for
                                   app, on the skill's page.";
 /// The switch for a skill's keys given in the app, read here as in
 /// lamp-services, lamp-cloud, lamp-skills and lamp-tasks: `on` only.
-pub const SECRETS_ENVIRONMENT: &str = lamp_services::skill_secrets::ENVIRONMENT;
+pub const SECRETS_ENVIRONMENT: &str = pai_services::skill_secrets::ENVIRONMENT;
 
 /// Whether `text` carries a value that looks like a key or a token
 /// ([`looks_secret`]): a run outside a link whole, and in a link or a path
@@ -157,7 +157,7 @@ pub fn secrets_on() -> bool {
     if let Some(on) = SECRETS_HERE.with(std::cell::Cell::get) {
         return on;
     }
-    lamp_services::skill_secrets::on(std::env::var(SECRETS_ENVIRONMENT).ok().as_deref())
+    pai_services::skill_secrets::on(std::env::var(SECRETS_ENVIRONMENT).ok().as_deref())
 }
 
 /// [`secrets_on`] for this test's thread alone: tests only.
@@ -392,7 +392,7 @@ pub fn triggers(card: &str) -> Vec<String> {
 /// `LAMP_MADE_SKILL_ASKS` on, [`made_skill::asks_on`]): lower case, a
 /// curly apostrophe made plain and the marks around its words (commas, a
 /// full stop, an exclamation) taken out, its words one space apart; then
-/// only as lamp-skills takes a skill's asks (`lamp_skills::checked_asks`:
+/// only as lamp-skills takes a skill's asks (`pai_skills::checked_asks`:
 /// 2 to 8 words of letters, digits and apostrophes, never ordinary speech,
 /// `crate::skill_named::ask_refused`). None for a question (a `?`) or any
 /// other: it stays in the tool's note alone, for the model.
@@ -563,7 +563,7 @@ pub fn files_with(card: &str, asks: &[String]) -> Result<(Files, Vec<String>), R
         }));
     }
     // The variables its run needs, by name only (`LAMP_SKILL_SECRETS`).
-    let secrets = lamp_services::skill_secrets::names_in(&card);
+    let secrets = pai_services::skill_secrets::names_in(&card);
     if !secrets.is_empty() && !secrets_on() {
         eprintln!(
             "lamp-voice: an agent skill added from a file was refused: it names a key or token \
@@ -571,7 +571,7 @@ pub fn files_with(card: &str, asks: &[String]) -> Result<(Files, Vec<String>), R
         );
         return Err(Refused::new(NEEDS_SECRETS));
     }
-    if secrets.len() > lamp_services::skill_secrets::MOST_NAMES {
+    if secrets.len() > pai_services::skill_secrets::MOST_NAMES {
         return Err(Refused::new(TOO_MANY_SECRETS));
     }
     let grants = grants_read(&card);
@@ -749,14 +749,14 @@ pub fn capped_with(text: &str, services: bool) -> Result<(String, made_skill::Us
         let mut seen: Vec<&str> = Vec::new();
         for name in names {
             let name = name.as_str().unwrap_or_default();
-            if !lamp_services::skill_secrets::name_ok(name) || seen.contains(&name) {
+            if !pai_services::skill_secrets::name_ok(name) || seen.contains(&name) {
                 return Err(Refused::new(
                     "an agent skill's secrets are its variables' names, once each",
                 ));
             }
             seen.push(name);
         }
-        if !secrets.is_array() || seen.len() > lamp_services::skill_secrets::MOST_NAMES {
+        if !secrets.is_array() || seen.len() > pai_services::skill_secrets::MOST_NAMES {
             return Err(Refused::new(TOO_MANY_SECRETS));
         }
     }
@@ -787,9 +787,9 @@ pub fn capped_with(text: &str, services: bool) -> Result<(String, made_skill::Us
 }
 
 /// The keys' names an agent skill's kept `skill.toml` needs
-/// ([`lamp_services::skill_secrets::needed_of_toml`]).
+/// ([`pai_services::skill_secrets::needed_of_toml`]).
 pub fn secrets_of_toml(toml: &str) -> Vec<String> {
-    lamp_services::skill_secrets::needed_of_toml(toml)
+    pai_services::skill_secrets::needed_of_toml(toml)
 }
 
 /// What the model is told when an agent skill's tool is called while a
@@ -850,7 +850,7 @@ pub const KEYS_DEADLINE: std::time::Duration = std::time::Duration::from_millis(
 
 /// [`keys_missing_with`] on a lamp: the made skills' index, and
 /// lamp-services' tools socket (the voice's own call,
-/// `lamp_services::skill_secrets::NAMES_CALL`).
+/// `pai_services::skill_secrets::NAMES_CALL`).
 pub fn keys_missing(tool: &str) -> Option<Value> {
     if !on() || !secrets_on() {
         return None;
@@ -860,7 +860,7 @@ pub fn keys_missing(tool: &str) -> Option<Value> {
         let told = crate::tools::exchange(
             &Path::new(crate::services::FOLDER).join(crate::tools::CALL_SOCKET),
             &serde_json::json!({"op": "call",
-                "name": lamp_services::skill_secrets::NAMES_CALL,
+                "name": pai_services::skill_secrets::NAMES_CALL,
                 "args": {"skill": skill}}),
             KEYS_DEADLINE,
         )?;

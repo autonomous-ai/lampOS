@@ -1,4 +1,4 @@
-use lamp_controls::base::{
+use pai_controls::base::{
     ALL_PADS, AMBIGUOUS_RELEASE_US, BaseError, BaseGesture, BaseGestureKind, BaseRecognizer,
     CONTACT_DEBOUNCE_US, DOUBLE_TAP_US, LONG_PRESS_US, MAX_SAMPLE_AGE_US, MAX_SAMPLE_GAP_US,
     RELEASE_US,

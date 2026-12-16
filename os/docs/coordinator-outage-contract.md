@@ -160,7 +160,7 @@ These tests do not run the OS process supervisor or real audio/GPIO devices.
 Run the paired cases with:
 
 ```sh
-cargo test --locked --offline -p lamp-voice --lib coordinator::tests::provider_pair -- --test-threads=1
+cargo test --locked --offline -p pai-voice --lib coordinator::tests::provider_pair -- --test-threads=1
 ```
 
 Unix datagram access is required even though no network service is contacted.

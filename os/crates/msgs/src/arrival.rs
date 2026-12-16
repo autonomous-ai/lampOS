@@ -2,7 +2,7 @@
 //! (`voice/arrival`, `docs/speaking-first.md`, "Asking the policy"). Counts
 //! and times only: no picture, no face and nobody's identity.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
 /// A hello is due, and the asker holds it a moment for the policy to say

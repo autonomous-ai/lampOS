@@ -29,8 +29,8 @@
 //! from beside the file at once, and at a close; a removal that fails is
 //! tried again at every turn of the eyes until it works.
 use crate::kept::Kept;
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::ImageRef;
+use pai_bus::{Bus, Publisher};
+use pai_msgs::ImageRef;
 use sha2::{Digest, Sha256};
 
 /// A reader can detect replacement between the atomic rename and publication.
@@ -59,8 +59,8 @@ pub const PATH: &str = "/run/lampos-eyes-image/camera.jpg";
 /// one runs out.
 pub const LASTS: Duration = Duration::from_secs(2);
 /// The largest frame kept: any the camera can give
-/// (`lamp_camera::MAX_FRAME_BYTES`). A 1280 by 960 frame is far smaller.
-pub const MOST_BYTES: usize = lamp_camera::MAX_FRAME_BYTES;
+/// (`pai_camera::MAX_FRAME_BYTES`). A 1280 by 960 frame is far smaller.
+pub const MOST_BYTES: usize = pai_camera::MAX_FRAME_BYTES;
 
 /// The newest frame's file and its topic.
 pub struct CameraImage {
@@ -178,7 +178,7 @@ impl CameraImage {
             captured_us,
             hold,
             held,
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             now_unix_us,
         )
     }
@@ -316,7 +316,7 @@ impl CameraImage {
     }
 }
 
-pub use lamp_camera::jpeg_size;
+pub use pai_camera::jpeg_size;
 
 /// When a frame captured at `captured_us` by the monotonic clock was, in
 /// seconds since 1970: the wall clock now less the frame's
@@ -364,7 +364,7 @@ mod tests {
     struct Place {
         root: PathBuf,
         bus: Bus,
-        follow: lamp_bus::Subscriber,
+        follow: pai_bus::Subscriber,
         folder: PathBuf,
         path: PathBuf,
         beside: PathBuf,
@@ -560,7 +560,7 @@ mod tests {
         }
         let mut at = place("lci-debt");
         // The voice's grant on the test's bus, every message taken.
-        use lamp_msgs::CameraPermit;
+        use pai_msgs::CameraPermit;
         let permits = at
             .bus
             .subscribe_typed(CameraPermit::TOPIC, "eyes_permit", CameraPermit::TYPE)
@@ -573,7 +573,7 @@ mod tests {
         let mut say = |allowed| {
             voice
                 .publish_json(
-                    lamp_bus::monotonic_us(),
+                    pai_bus::monotonic_us(),
                     &CameraPermit {
                         allowed,
                         close_receipt: None,

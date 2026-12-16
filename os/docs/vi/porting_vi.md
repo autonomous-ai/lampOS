@@ -11,5 +11,5 @@ tối đa 4.096 byte và kết thúc bằng `See robot.toml for my parts.`
 Từ thư mục gốc của kho mã, chạy kiểm tra trước khi cài đặt.
 
 ```sh
-(cd os && cargo test --locked -p lamp-selftest --test robots --bin lamp-selftest)
+(cd os && cargo test --locked -p pai-selftest --test robots --bin lamp-selftest)
 ```

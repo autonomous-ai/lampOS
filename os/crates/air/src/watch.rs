@@ -9,7 +9,7 @@
 //! [`QUICK_LOOKS`] times at the reading pace, then once every [`LOOK_EVERY`],
 //! and the journal hears of it twice. A bus that cannot be opened makes no
 //! transaction, so it is looked at again at the reading pace.
-use lamp_msgs::{AirState, Diagnostic, Level};
+use pai_msgs::{AirState, Diagnostic, Level};
 use std::time::Duration;
 
 /// A reading every five seconds, as the sensor makes one a second.
@@ -275,7 +275,7 @@ pub fn run_answered(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::AirFeel;
+    use pai_msgs::AirFeel;
     use std::{cell::Cell, rc::Rc};
 
     /// The time every stand-in reads: it moves only when the loop sleeps.

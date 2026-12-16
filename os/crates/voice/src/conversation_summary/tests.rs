@@ -454,13 +454,13 @@ fn the_job_carries_today_and_the_prompt_asks_for_whole_days() {
     assert!(job.get("today").is_none());
     // The day is the zone's: 23:30 on Saturday 31 October in New York
     // (summer time, UTC-4) is Sunday in UTC.
-    let new_york = lamp_local_time::LocalTime::zone("America/New_York").unwrap();
+    let new_york = pai_local_time::LocalTime::zone("America/New_York").unwrap();
     assert_eq!(
         today_at(&new_york, 1_793_503_800_000),
         "Saturday 2026-10-31"
     );
     assert_eq!(
-        today_at(&lamp_local_time::LocalTime::Offset(0), 1_793_503_800_000),
+        today_at(&pai_local_time::LocalTime::Offset(0), 1_793_503_800_000),
         "Sunday 2026-11-01"
     );
     assert!(PROMPT.contains(
@@ -802,18 +802,18 @@ fn a_forget_from_the_app_drops_the_waiting_write_with_the_summary_off() {
     let root = std::path::PathBuf::from(format!("/tmp/lvs-forgot-w-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut forgot = crate::bus_out::ForgotIn::on(&bus).unwrap();
     let publisher = |source| {
         bus.publisher_declared(
-            lamp_msgs::MemoryForgot::TOPIC,
-            &lamp_msgs::MemoryForgot::declaration(),
+            pai_msgs::MemoryForgot::TOPIC,
+            &pai_msgs::MemoryForgot::declaration(),
             source,
         )
         .unwrap()
     };
     let (mut memory, mut eyes) = (publisher("memory"), publisher("eyes"));
-    let told = |person: Option<&str>| lamp_msgs::MemoryForgot {
+    let told = |person: Option<&str>| pai_msgs::MemoryForgot {
         person: person.map(str::to_owned),
     };
     let waiting = || crate::services::Pending {
@@ -846,12 +846,12 @@ fn a_forget_from_the_app_drops_the_held_service_records_with_the_summary_off() {
     let root = std::path::PathBuf::from(format!("/tmp/lvs-forgot-r-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut forgot = crate::bus_out::ForgotIn::on(&bus).unwrap();
     let mut memory = bus
         .publisher_declared(
-            lamp_msgs::MemoryForgot::TOPIC,
-            &lamp_msgs::MemoryForgot::declaration(),
+            pai_msgs::MemoryForgot::TOPIC,
+            &pai_msgs::MemoryForgot::declaration(),
             "memory",
         )
         .unwrap();
@@ -867,7 +867,7 @@ fn a_forget_from_the_app_drops_the_held_service_records_with_the_summary_off() {
     memory
         .publish_json(
             1,
-            &lamp_msgs::MemoryForgot {
+            &pai_msgs::MemoryForgot {
                 person: Some(person.clone()),
             },
         )
@@ -889,12 +889,12 @@ fn a_forget_from_the_app_ends_the_role_and_planned_contacts_with_the_summary_off
     let root = std::path::PathBuf::from(format!("/tmp/lvs-forgot-role-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut forgot = crate::bus_out::ForgotIn::on(&bus).unwrap();
     let mut memory = bus
         .publisher_declared(
-            lamp_msgs::MemoryForgot::TOPIC,
-            &lamp_msgs::MemoryForgot::declaration(),
+            pai_msgs::MemoryForgot::TOPIC,
+            &pai_msgs::MemoryForgot::declaration(),
             "memory",
         )
         .unwrap();
@@ -920,7 +920,7 @@ fn a_forget_from_the_app_ends_the_role_and_planned_contacts_with_the_summary_off
     memory
         .publish_json(
             1,
-            &lamp_msgs::MemoryForgot {
+            &pai_msgs::MemoryForgot {
                 person: Some(person.clone()),
             },
         )
@@ -943,19 +943,19 @@ fn a_forget_from_the_app_drops_the_notes_and_any_in_the_making() {
     let root = std::path::PathBuf::from(format!("/tmp/lvs-forgot-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut forgot = crate::bus_out::ForgotIn::on(&bus).unwrap();
     let publisher = |source| {
         bus.publisher_declared(
-            lamp_msgs::MemoryForgot::TOPIC,
-            &lamp_msgs::MemoryForgot::declaration(),
+            pai_msgs::MemoryForgot::TOPIC,
+            &pai_msgs::MemoryForgot::declaration(),
             source,
         )
         .unwrap()
     };
     let (mut memory, mut eyes) = (publisher("memory"), publisher("eyes"));
     let tom = crate::remember::person_id("Tom");
-    let told = |person: Option<&str>| lamp_msgs::MemoryForgot {
+    let told = |person: Option<&str>| pai_msgs::MemoryForgot {
         person: person.map(str::to_owned),
     };
     assert!(memory_forgot_talk(None) && memory_forgot_talk(Some("everyone")));

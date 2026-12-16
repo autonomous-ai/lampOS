@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
-/// `lamp-seen`'s diagnostics switch (`lamp_seen::JOURNAL_LABELS`), read
+/// `lamp-seen`'s diagnostics switch (`pai_seen::JOURNAL_LABELS`), read
 /// here too, once: `on` exactly names them. In no unit.
 pub const LABELS: &str = "LAMP_SEEN_JOURNAL_LABELS";
 /// Said in a hidden skill's place.
@@ -21,7 +21,7 @@ pub const NEUTRAL: &str = "a seen reaction";
 /// Said in a reading's place.
 pub const READING: &str = "a reading";
 /// The words that name a kind seen, on a line that names a hidden skill or
-/// `humans/doing_more`: its fields (`lamp_msgs::HumanDoingMore`), longest
+/// `humans/doing_more`: its fields (`pai_msgs::HumanDoingMore`), longest
 /// first, and Seen tired's two trigger names.
 pub const READINGS: [&str; 14] = [
     "desk_work_s_ago",

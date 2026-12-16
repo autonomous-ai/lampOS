@@ -1,4 +1,4 @@
-use lamp_memory_bench::{hash, ledger::*};
+use pai_memory_bench::{hash, ledger::*};
 use serde_json::json;
 use std::{
     fs,

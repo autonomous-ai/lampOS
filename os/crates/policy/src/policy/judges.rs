@@ -9,7 +9,7 @@ use crate::{
     attention::{Answers, Choice, Judgement},
     decide::{Asked, Decider, Failed},
 };
-use lamp_msgs::Decision;
+use pai_msgs::Decision;
 use serde::Serialize;
 use serde_json::json;
 use std::{

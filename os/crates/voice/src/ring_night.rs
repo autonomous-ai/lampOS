@@ -4,16 +4,16 @@
 //! ([`crate::ring_asleep::SleepFace`]); Expression's own sleep at night, by
 //! itself or by the `night-sleep` skill, mutes nothing, so the ring worker
 //! keeps the lamp and here, at rest, eases its face into the same faint warm
-//! glow ([`lamp_ring::asleep::asleep_pixels`]) and back out on waking.
+//! glow ([`pai_ring::asleep::asleep_pixels`]) and back out on waking.
 //!
 //! It shapes the resting frame only: the ring stays the one writer, a cue
 //! paints over it as over any resting frame, and the person's light, on,
 //! wins. As with Mood ([`crate::ring_mood`]), the bus is read by a thread
 //! of its own, never by the ring's loop.
 use crate::ring_asleep::{AFTER, FADE_IN, breath_at};
-use lamp_bus::{Bus, Message};
-use lamp_msgs::ExpressionState;
-use lamp_ring::{PIXEL_COUNT, Rgb, asleep::asleep_pixels};
+use pai_bus::{Bus, Message};
+use pai_msgs::ExpressionState;
+use pai_ring::{PIXEL_COUNT, Rgb, asleep::asleep_pixels};
 use std::{
     io,
     path::Path,
@@ -219,8 +219,8 @@ impl Drop for RingNight {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::Kind;
-    use lamp_msgs::ClockStamp;
+    use pai_bus::Kind;
+    use pai_msgs::ClockStamp;
     use std::sync::atomic::AtomicU64;
 
     const TICK: u64 = 25_000;
@@ -391,9 +391,9 @@ mod tests {
             Ok(())
         }
     }
-    struct Sink(Arc<Mutex<Vec<lamp_ring::EncodedFrame>>>);
-    impl lamp_ring::FrameSink for Sink {
-        fn write_frame(&mut self, frame: &lamp_ring::EncodedFrame) -> io::Result<()> {
+    struct Sink(Arc<Mutex<Vec<pai_ring::EncodedFrame>>>);
+    impl pai_ring::FrameSink for Sink {
+        fn write_frame(&mut self, frame: &pai_ring::EncodedFrame) -> io::Result<()> {
             self.0.lock().unwrap().push(frame.clone());
             Ok(())
         }
@@ -402,9 +402,9 @@ mod tests {
     /// The resting frames the actual ring worker writes, its night sense
     /// long asleep, with Expression saying `asleep` (or nothing) now and
     /// the person's light `lit` or off.
-    fn resting_frames(asleep: Option<bool>, lit: bool) -> Vec<lamp_ring::EncodedFrame> {
-        use lamp_turn_owner::{AdmissionState, CaptureState, Controller, MonoTime, Permission};
-        let now = || MonoTime::from_micros(lamp_ipc::monotonic_us());
+    fn resting_frames(asleep: Option<bool>, lit: bool) -> Vec<pai_ring::EncodedFrame> {
+        use pai_turn_owner::{AdmissionState, CaptureState, Controller, MonoTime, Permission};
+        let now = || MonoTime::from_micros(pai_ipc::monotonic_us());
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let root = std::env::temp_dir().join(format!(
             "rnw-{}-{}",
@@ -416,15 +416,15 @@ mod tests {
             let mut out = bus
                 .publisher(ExpressionState::TOPIC, Kind::Latest, "expression")
                 .unwrap();
-            out.publish_json(lamp_ipc::monotonic_us(), &state(Some(asleep), true))
+            out.publish_json(pai_ipc::monotonic_us(), &state(Some(asleep), true))
                 .unwrap();
         }
         let mut out = bus
-            .publisher(lamp_msgs::Light::TOPICS[0], Kind::Latest, "actions")
+            .publisher(pai_msgs::Light::TOPICS[0], Kind::Latest, "actions")
             .unwrap();
         out.publish_json(
-            lamp_ipc::monotonic_us(),
-            &lamp_msgs::Light::new(lit, "warm", 2).unwrap(),
+            pai_ipc::monotonic_us(),
+            &pai_msgs::Light::new(lit, "warm", 2).unwrap(),
         )
         .unwrap();
         let light = crate::ring_light::RingLight::on(&root).unwrap();
@@ -475,9 +475,9 @@ mod tests {
     fn the_worker_rests_on_the_asleep_face_only_while_expression_sleeps() {
         let pictures: Vec<_> = (0..=1000)
             .map(|step| {
-                lamp_ring::encode(
+                pai_ring::encode(
                     &asleep_pixels(step as f32 / 1000.0),
-                    lamp_ring::ChannelCeiling::new(40).unwrap(),
+                    pai_ring::ChannelCeiling::new(40).unwrap(),
                 )
             })
             .collect();

@@ -42,9 +42,9 @@ inputs, keeping every failed turn. No model-choice speedup has been established.
 Select the model before requesting its thinking level:
 
 ```rust
-use lamp_gemini::{Credential, SessionConfig, ThinkingLevel};
+use pai_gemini::{Credential, SessionConfig, ThinkingLevel};
 
-fn comparison(credential: Credential) -> lamp_gemini::Result<SessionConfig> {
+fn comparison(credential: Credential) -> pai_gemini::Result<SessionConfig> {
     SessionConfig::google(credential)?
         .model("gemini-3.8-live-extended-thinking")?
         .voice("Kore")?
@@ -145,9 +145,9 @@ placement, strict level decoding, bounded language validation, known unsupported
 combinations, model changes and unknown proxy aliases. Run:
 
 ```sh
-cargo fmt --check -p lamp-gemini
-cargo clippy -p lamp-gemini --all-targets --locked --offline -- -D warnings
-cargo test -p lamp-gemini --locked --offline
+cargo fmt --check -p pai-gemini
+cargo clippy -p pai-gemini --all-targets --locked --offline -- -D warnings
+cargo test -p pai-gemini --locked --offline
 ```
 
 These checks use no credentials or provider connection and establish no device
@@ -155,7 +155,7 @@ latency, provider model availability or acoustic acceptance.
 
 ## Private runtime caller JSON
 
-`lamp_voice::config::ProviderConfig::load(path).into_session()` now carries these
+`pai_voice::config::ProviderConfig::load(path).into_session()` now carries these
 options into the same Gemini setup. A private caller file can contain:
 
 ```json
@@ -195,6 +195,6 @@ omitted/null defaults, invalid options, unknown proxy aliases and existing file
 privacy/size/symlink guards without a provider connection:
 
 ```sh
-cargo test -p lamp-voice --test it --locked --offline provider_config::
-cargo clippy -p lamp-voice --all-targets --locked --offline -- -D warnings
+cargo test -p pai-voice --test it --locked --offline provider_config::
+cargo clippy -p pai-voice --all-targets --locked --offline -- -D warnings
 ```

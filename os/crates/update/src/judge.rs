@@ -7,7 +7,7 @@
 //! it was in `lamp/health` before the switch, it is there again, not stale,
 //! and not in error unless it was in error before. A part that never
 //! reported is judged by systemd alone. Pure: it is told the states.
-use lamp_msgs::{Health, Level};
+use pai_msgs::{Health, Level};
 
 /// One unit as `systemctl show` describes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -271,7 +271,7 @@ impl Watch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::HealthItem;
+    use pai_msgs::HealthItem;
 
     fn running(pid: u32, restarts: u32) -> UnitState {
         UnitState {

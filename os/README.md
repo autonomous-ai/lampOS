@@ -42,7 +42,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-For a smaller first check, run `cargo test --locked -p lamp-body --lib` from
+For a smaller first check, run `cargo test --locked -p pai-body --lib` from
 `os/`. macOS can run the portable tests. Linux ARM64 and real hardware
 are needed to verify device behavior.
 
@@ -82,11 +82,11 @@ addressee accuracy, physical privacy controls or motor safety.
 ## Reusable qualification tools
 
 ```sh
-cargo run -p lamp-sound-fixtures -- render .cache/acoustic .cache/render-first.json
-cargo run -p lamp-sound-fixtures -- verify .cache/acoustic
-cargo run --release -p lamp-ipc --bin lamp-ipc-probe -- --samples 1000
-cargo run --release -p lamp-audio -- bench-aec 6000
-cargo run -p lamp-voice-eval -- fake-run --out NEW_RUN_DIRECTORY
+cargo run -p pai-sound-fixtures -- render .cache/acoustic .cache/render-first.json
+cargo run -p pai-sound-fixtures -- verify .cache/acoustic
+cargo run --release -p pai-ipc --bin lamp-ipc-probe -- --samples 1000
+cargo run --release -p pai-audio -- bench-aec 6000
+cargo run -p pai-voice-eval -- fake-run --out NEW_RUN_DIRECTORY
 ```
 
 Keep `.cache/acoustic/` when cleaning build output. Rendering uses installed Mac

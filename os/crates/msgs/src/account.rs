@@ -1,6 +1,6 @@
 //! With services enabled, lamp-cloud reports rejected logins on
 //! `account/state` so the voice can remove the owner's saved voice print.
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

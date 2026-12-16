@@ -1,7 +1,7 @@
 //! The lamp's software update for the app's Lamp 2 page (#2194, Mobile on
 //! #1396).
 //!
-//! lamp-update says it on `update/status` (`lamp_msgs::UpdateStatus`): the
+//! lamp-update says it on `update/status` (`pai_msgs::UpdateStatus`): the
 //! build the lamp runs, what its round is doing now, and how the last one
 //! ended, by the outcome's name only. lamp-cloud never reads lamp-update's
 //! records, which are root's alone; it answers `update.status` from the
@@ -9,7 +9,7 @@
 //!
 //! The app's Check for update (#4153, `update.check`) asks `lamp-update
 //! serve` for its next round now: one `update/check` on the bus
-//! (`lamp_msgs::UpdateCheck`), read between rounds. lamp-cloud only asks; the
+//! (`pai_msgs::UpdateCheck`), read between rounds. lamp-cloud only asks; the
 //! round keeps its own lock and quiet moment, so a tap never installs in
 //! the middle of a conversation.
 //!
@@ -17,11 +17,11 @@
 //! `engines` as it said them, and `engines.install` (`{"engine":
 //! "hermes"}`) asks `lamp-update serve` to install a missing or failed one
 //! at its next round: one `update/engine_install` on the bus
-//! (`lamp_msgs::EngineInstallAsk`), at most one a minute. The install keeps
+//! (`pai_msgs::EngineInstallAsk`), at most one a minute. The install keeps
 //! its own rules: never in lamp-update's first round nor in the setup walk,
 //! its memory and disk floors, and its freeze while someone speaks.
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{EngineInstallAsk, UpdateCheck, UpdateStatus};
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{EngineInstallAsk, UpdateCheck, UpdateStatus};
 use serde_json::{Value, json};
 use std::time::Instant;
 
@@ -73,20 +73,20 @@ pub fn now_from_environment() -> bool {
 /// "idle" | "checking" | "fetching" | "switching" | "watching" | "unknown",
 /// "last": {"outcome", "sequence", "at_unix_ms", "reason"?,
 /// "started_at_unix_ms"?} | null, "stale": flag}`, `last` as lamp-update said
-/// it (`lamp_msgs::UpdateResult`).
+/// it (`pai_msgs::UpdateResult`).
 /// Before lamp-update has said anything, `now` is `unknown` and the rest
 /// null; a value lamp-update could not have said is refused. With
-/// `harness` said (#5197), it is given as `lamp_msgs::HarnessInstall`.
+/// `harness` said (#5197), it is given as `pai_msgs::HarnessInstall`.
 /// While a round runs, `round` (#5473) gives `{"started_at_unix_ms",
 /// "step_started_at_unix_ms", "target"?: {"sequence", "commit"}}`
-/// (`lamp_msgs::UpdateRound`) as lamp-update said it, for the app's
+/// (`pai_msgs::UpdateRound`) as lamp-update said it, for the app's
 /// Software update screen: absent when idle, and left out, not the page
 /// refused, when its step began before its round. With `engines`
 /// (#6240) and lamp-update saying them, `engines`
-/// gives each agent by name as `lamp_msgs::EngineInstall` (`{"state",
+/// gives each agent by name as `pai_msgs::EngineInstall` (`{"state",
 /// "version"?, "reason"?, "at_unix_ms"?}`); one lamp-update could not
 /// have said is left out.
-pub fn status(kept: Option<lamp_bus::Message>, engines: bool) -> Result<Option<Value>, String> {
+pub fn status(kept: Option<pai_bus::Message>, engines: bool) -> Result<Option<Value>, String> {
     let Some(message) = kept else {
         return Ok(Some(json!({
             "running": null,
@@ -110,13 +110,13 @@ pub fn status(kept: Option<lamp_bus::Message>, engines: bool) -> Result<Option<V
     // Harness's install (#5197), only when lamp-update says one (its
     // `LAMP_HARNESS_AT_ONBOARDING=on`): a value it could not have said is
     // left out, not the whole page refused.
-    if let Some(harness) = status.harness.filter(lamp_msgs::HarnessInstall::check) {
+    if let Some(harness) = status.harness.filter(pai_msgs::HarnessInstall::check) {
         reply["harness"] = json!(harness);
     }
     // A refused build (#6266), only one lamp-update could have said: the update
     // that is blocked, its fixed reason, and the app may retry it (`update.check`
     // with `retry` set to `sequence`).
-    if let Some(refused) = status.refused.filter(lamp_msgs::UpdateRefused::check) {
+    if let Some(refused) = status.refused.filter(pai_msgs::UpdateRefused::check) {
         reply["refused"] = json!(refused);
     }
     if let Some(round) = status.round.filter(|round| {
@@ -138,13 +138,13 @@ pub fn status(kept: Option<lamp_bus::Message>, engines: bool) -> Result<Option<V
 
 /// The owner's Auto update (#8769) in `update.status`'s answer: `auto`
 /// true unless the off mark setup's change helper keeps
-/// (`lamp_msgs::AUTO_UPDATE_OFF`, under `root`) is a plain file, as
+/// (`pai_msgs::AUTO_UPDATE_OFF`, under `root`) is a plain file, as
 /// lamp-update reads it. Off, with the last round's end `not-quiet` at a
 /// build newer than the one running (lamp-update gives the build that waits
 /// for Update now), `available` gives `{"sequence"}`, so the app's banner
 /// shows the waiting build.
 pub fn add_auto(status: &mut Value, root: &std::path::Path) {
-    let off = root.join(lamp_msgs::AUTO_UPDATE_OFF.trim_start_matches('/'));
+    let off = root.join(pai_msgs::AUTO_UPDATE_OFF.trim_start_matches('/'));
     let on = !std::fs::symlink_metadata(off).is_ok_and(|meta| meta.is_file());
     status["auto"] = json!(on);
     let running = status["running"]["sequence"].as_u64().unwrap_or(0);
@@ -207,8 +207,8 @@ pub fn may_update_now(status: &Value, walk: bool) -> Result<(), String> {
     }
     let round = &status["round"];
     let waits_for_quiet = status["now"] == "switching"
-        && round["waiting"] == lamp_msgs::UpdateRound::WAITING_QUIET
-        && round["asked"] != lamp_msgs::UpdateRound::ASKED_NOW;
+        && round["waiting"] == pai_msgs::UpdateRound::WAITING_QUIET
+        && round["asked"] != pai_msgs::UpdateRound::ASKED_NOW;
     if waits_for_quiet {
         Ok(())
     } else {
@@ -217,7 +217,7 @@ pub fn may_update_now(status: &Value, walk: bool) -> Result<(), String> {
 }
 
 /// lamp-cloud's mark of the owner's Update now (#7517) at `file`
-/// (`lamp_msgs::UPDATE_NOW_FILE` on a lamp, in this part's 0700 state
+/// (`pai_msgs::UPDATE_NOW_FILE` on a lamp, in this part's 0700 state
 /// folder): `{"at_unix_ms": at}`, written beside and renamed over, 0600.
 /// lamp-update takes the `now` check only with it, at most
 /// `UpdateCheck::NOW_WITHIN` old.
@@ -300,7 +300,7 @@ impl Checks {
             now: Some(true),
         };
         let published = publisher
-            .publish_json(lamp_ipc::monotonic_us(), &check)
+            .publish_json(pai_ipc::monotonic_us(), &check)
             .map_err(|_| NOT_LISTENING.to_owned())?;
         if published.delivered == 0 {
             return Err(NOT_LISTENING.to_owned());
@@ -362,7 +362,7 @@ impl Checks {
             engine: engine.to_owned(),
         };
         let published = publisher
-            .publish_json(lamp_ipc::monotonic_us(), &ask)
+            .publish_json(pai_ipc::monotonic_us(), &ask)
             .map_err(|_| NOT_LISTENING.to_owned())?;
         if published.delivered == 0 {
             return Err(NOT_LISTENING.to_owned());
@@ -390,7 +390,7 @@ impl Checks {
         let bus = bus.ok_or(NOT_LISTENING)?;
         let publisher = self.check_publisher(bus)?;
         let published = publisher
-            .publish_json(lamp_ipc::monotonic_us(), &UpdateCheck { retry, now: None })
+            .publish_json(pai_ipc::monotonic_us(), &UpdateCheck { retry, now: None })
             .map_err(|_| NOT_LISTENING.to_owned())?;
         if published.delivered == 0 {
             return Err(NOT_LISTENING.to_owned());
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(status["auto"], json!(true));
         let off = root
             .path()
-            .join(lamp_msgs::AUTO_UPDATE_OFF.trim_start_matches('/'));
+            .join(pai_msgs::AUTO_UPDATE_OFF.trim_start_matches('/'));
         std::fs::create_dir_all(off.parent().unwrap()).unwrap();
         std::fs::write(&off, "off\n").unwrap();
         add_auto(&mut status, root.path());
@@ -495,7 +495,7 @@ mod tests {
         );
     }
 
-    fn kept(bus: &Bus) -> Option<lamp_bus::Message> {
+    fn kept(bus: &Bus) -> Option<pai_bus::Message> {
         bus.latest(UpdateStatus::TOPIC).unwrap()
     }
 
@@ -508,7 +508,7 @@ mod tests {
         let mut says = bus
             .publisher_declared(UpdateStatus::TOPIC, &UpdateStatus::declaration(), "update")
             .unwrap();
-        let engine = |state: &str, reason: Option<&str>| lamp_msgs::EngineInstall {
+        let engine = |state: &str, reason: Option<&str>| pai_msgs::EngineInstall {
             state: state.into(),
             version: None,
             reason: reason.map(str::to_owned),
@@ -707,7 +707,7 @@ mod tests {
                 last: None,
                 harness: None,
                 round: None,
-                refused: Some(lamp_msgs::UpdateRefused {
+                refused: Some(pai_msgs::UpdateRefused {
                     sequence: 12226,
                     reason: reason.into(),
                     at_unix_ms: 5,
@@ -728,7 +728,7 @@ mod tests {
             ("a path /etc/x", false),
         ] {
             publisher
-                .publish_json(lamp_ipc::monotonic_us(), &said(reason))
+                .publish_json(pai_ipc::monotonic_us(), &said(reason))
                 .unwrap();
             let message = bus
                 .subscribe_typed(UpdateStatus::TOPIC, "cloud", UpdateStatus::TYPE)

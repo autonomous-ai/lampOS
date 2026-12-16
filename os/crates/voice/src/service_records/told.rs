@@ -77,7 +77,7 @@ pub const NOTE_BYTES: usize = 1_900;
 /// The most records a recall is told.
 pub const RECALL_MOST: u64 = 5;
 /// The most bytes of the records a recall is told: a function's answer is
-/// at most `lamp_gemini::MAX_TOOL_JSON_BYTES` (4 KiB) with what memory
+/// at most `pai_gemini::MAX_TOOL_JSON_BYTES` (4 KiB) with what memory
 /// found beside them.
 pub const RECALL_BYTES: usize = 1_500;
 /// The most bytes of the memory's answer of records found.
@@ -294,7 +294,7 @@ fn service_said(code: &str) -> String {
         "gmail" | "gmail-app" => "Gmail".into(),
         "google_calendar" => "Calendar".into(),
         "google_drive" => "Drive".into(),
-        _ => lamp_services::catalog::service(code)
+        _ => pai_services::catalog::service(code)
             .map(|service| service.name.to_owned())
             .unwrap_or_else(|| super::tidy(&code.replace(['_', '-'], " "), 32)),
     }

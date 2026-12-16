@@ -2,7 +2,7 @@
 use super::{
     ChannelCeiling, Error, FrameSink, GuardedRing, PIXEL_COUNT, Rgb, WriteReceipt, encode,
 };
-use lamp_turn_owner::{BootId, Error as Denial, MonoTime, Permission};
+use pai_turn_owner::{BootId, Error as Denial, MonoTime, Permission};
 
 /// A trusted reader has checked the Voice publisher, bus incarnation, sequence
 /// and kernel clock. The ring independently checks the controller incarnation,

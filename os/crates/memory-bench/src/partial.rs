@@ -1,6 +1,6 @@
 //! Store-only diagnostic: no claim of voice memory parity.
 use crate::{Error, Result, arms::MemoryArm, invalid, protocol::*};
-use lamp_memory::{
+use pai_memory::{
     days::{DATABASE, Days},
     days_protocol,
     store::{LocalTime, Options, Person as StorePerson},

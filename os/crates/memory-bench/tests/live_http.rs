@@ -1,4 +1,4 @@
-use lamp_memory_bench::{
+use pai_memory_bench::{
     hash,
     live_http::{Config, Http},
     model::{Call, Client, Prices, Provider, Purpose},
@@ -360,7 +360,7 @@ fn a_stream_cut_inside_a_string_is_a_transit_failure_not_a_credential_echo() {
         .unwrap_err();
     server.finish();
     assert!(
-        matches!(error, lamp_memory_bench::Error::Transport(_)),
+        matches!(error, pai_memory_bench::Error::Transport(_)),
         "{error}"
     );
     let r = &client.receipts()[0];
@@ -560,13 +560,13 @@ fn a_refusal_whose_body_is_cut_short_still_stops_the_run() {
             .unwrap_err();
         server.finish();
         assert_eq!(
-            matches!(error, lamp_memory_bench::Error::Transport(_)),
+            matches!(error, pai_memory_bench::Error::Transport(_)),
             transient,
             "{status}: {error}"
         );
         if !transient {
             assert!(
-                matches!(error, lamp_memory_bench::Error::Invalid(_)),
+                matches!(error, pai_memory_bench::Error::Invalid(_)),
                 "{status}: {error}"
             );
         }
@@ -734,7 +734,7 @@ fn early_only_usage_cannot_refund_the_final_request() {
 }
 #[test]
 fn evidence_failure_keeps_reservation_and_known_overrun_and_stops_campaign() {
-    use lamp_memory_bench::campaign::{Campaign, Plan};
+    use pai_memory_bench::campaign::{Campaign, Plan};
     for output in [3, 10_000] {
         let temp = Temp::new();
         let obstruction = temp.artifacts().join("000001/response.sse");

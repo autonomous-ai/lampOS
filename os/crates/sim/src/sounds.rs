@@ -128,7 +128,7 @@ pub fn body_arguments(sounds_on: bool) -> &'static [&'static str] {
 }
 
 /// The developer's yes to room sounds, in the lamp's own folder (`DIR/consent/room-sounds.json`, mode 0600), as the product's
-/// readers read it (`lamp_msgs::consent`). Given by turning the microphone on, said at start, kept only in that folder. The file's path.
+/// readers read it (`pai_msgs::consent`). Given by turning the microphone on, said at start, kept only in that folder. The file's path.
 pub fn give_yes(dir: &Path) -> std::io::Result<PathBuf> {
     use std::io::Write;
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -139,7 +139,7 @@ pub fn give_yes(dir: &Path) -> std::io::Result<PathBuf> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let bytes = lamp_msgs::consent::bytes(lamp_msgs::consent::ROOM_SOUNDS, now, "developer");
+    let bytes = pai_msgs::consent::bytes(pai_msgs::consent::ROOM_SOUNDS, now, "developer");
     let _ = std::fs::remove_file(&file);
     std::fs::OpenOptions::new()
         .write(true)
@@ -303,16 +303,16 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = give_yes(&dir).unwrap();
         assert_eq!(file, dir.join("consent/room-sounds.json"));
-        assert!(lamp_msgs::consent::allowed(
+        assert!(pai_msgs::consent::allowed(
             &file,
-            lamp_msgs::consent::ROOM_SOUNDS,
+            pai_msgs::consent::ROOM_SOUNDS,
             false
         ));
         // Given again, it is whole again, not appended to.
         assert_eq!(give_yes(&dir).unwrap(), file);
-        assert!(lamp_msgs::consent::allowed(
+        assert!(pai_msgs::consent::allowed(
             &file,
-            lamp_msgs::consent::ROOM_SOUNDS,
+            pai_msgs::consent::ROOM_SOUNDS,
             false
         ));
         use std::os::unix::fs::PermissionsExt;

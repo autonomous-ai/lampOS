@@ -1,9 +1,9 @@
 //! The Tasks section (#7208, step 3): each Harness task the lamp handed
 //! over, from `tasks/status` only, as a card with its engine and state.
-use lamp_msgs::{
+use pai_msgs::{
     AgentState, Sign, SkillTask, SkillTaskStage, TaskProgress, TaskSettled, TaskStatus,
 };
-use lamp_peek::{page, timeline::Timeline};
+use pai_peek::{page, timeline::Timeline};
 
 const NOW: u64 = 1_800_000_000_000;
 
@@ -281,8 +281,8 @@ fn a_skills_answer_held_at_its_gate_shows_why_then_told_or_dropped() {
 /// by each card's own id; a task no turn names has none.
 #[test]
 fn a_tasks_card_links_to_its_turns_in_the_timeline() {
-    use lamp_msgs::{HandStage, VoiceDecision};
-    use lamp_peek::timeline::{Entry, Step};
+    use pai_msgs::{HandStage, VoiceDecision};
+    use pai_peek::timeline::{Entry, Step};
     let turn = |request: u64, at: u64, task: u64, stage| Entry {
         request,
         steps: vec![
@@ -334,8 +334,8 @@ fn a_tasks_card_links_to_its_turns_in_the_timeline() {
 /// mode, names and numbers always; its turn links stay.
 #[test]
 fn a_tasks_card_lists_its_agents_steps_as_its_turn_card_does() {
-    use lamp_msgs::{HandStage, StepKind, TaskStep, VoiceDecision};
-    use lamp_peek::timeline::{Agent, Entry, Step};
+    use pai_msgs::{HandStage, StepKind, TaskStep, VoiceDecision};
+    use pai_peek::timeline::{Agent, Entry, Step};
     let step = |n: u32, kind, tool: &str, args: &str, result: &str| TaskStep {
         task: 1,
         engine: "openclaw".into(),

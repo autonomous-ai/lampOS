@@ -16,7 +16,7 @@ const PINS: &str = include_str!("../../../deploy/product/models.json");
 pub const DETECTOR: &str = "face_detection_yunet_2023mar.onnx";
 pub const MESH: &str = "face_mesh_v2.onnx";
 pub const BLENDSHAPES: &str = "face_blendshapes.onnx";
-pub const SFACE: &str = lamp_eyes::who::MODEL_FILE;
+pub const SFACE: &str = pai_eyes::who::MODEL_FILE;
 /// The voice's same-voice model (CAM++, 3D-Speaker).
 pub const SAME_VOICE: &str = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
 
@@ -153,23 +153,23 @@ mod tests {
         for (name, bytes, sha) in [
             (
                 DETECTOR,
-                lamp_eyes::faces::MODEL_BYTES,
-                lamp_eyes::faces::MODEL_SHA256,
+                pai_eyes::faces::MODEL_BYTES,
+                pai_eyes::faces::MODEL_SHA256,
             ),
             (
                 MESH,
-                lamp_eyes::mesh::MODEL_BYTES,
-                lamp_eyes::mesh::MODEL_SHA256,
+                pai_eyes::mesh::MODEL_BYTES,
+                pai_eyes::mesh::MODEL_SHA256,
             ),
             (
                 BLENDSHAPES,
-                lamp_eyes::blendshapes::MODEL_BYTES,
-                lamp_eyes::blendshapes::MODEL_SHA256,
+                pai_eyes::blendshapes::MODEL_BYTES,
+                pai_eyes::blendshapes::MODEL_SHA256,
             ),
             (
                 SFACE,
-                lamp_eyes::who::MODEL_BYTES,
-                lamp_eyes::who::MODEL_SHA256,
+                pai_eyes::who::MODEL_BYTES,
+                pai_eyes::who::MODEL_SHA256,
             ),
         ] {
             let pin = pin_of(name).unwrap();

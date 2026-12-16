@@ -15,7 +15,7 @@ the skill keeps still from 22:00 to 08:00. Re-recording a case on a lamp,
 with its owner's yes, replaces the written one.
 
 **Run** with `lamp-skills test os/skills/not-feeling-well` (or `cargo
-test -p lamp-skills`, which runs every skill's cases).
+test -p pai-skills`, which runs every skill's cases).
 
 | Case | What it holds | Result (lamp-skills, #1681) |
 |---|---|---|

@@ -15,8 +15,8 @@
 //!   decoding whole-width and one cut to the rows, every crop of every
 //!   second read compared.
 //!
-//! `cargo run --release -p lamp-eyes --example asd_rows_bench -- looks DIR...`
-use lamp_eyes::{
+//! `cargo run --release -p pai-eyes --example asd_rows_bench -- looks DIR...`
+use pai_eyes::{
     asd::{self, Centre, Counts, Cropper, Decoded, FaceBox, Grey, MfccRecord, Sound},
     npu::asd::MFCC,
 };

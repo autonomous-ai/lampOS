@@ -338,8 +338,8 @@ pub async fn listen(path: &Path) -> io::Result<(UnixListener, ListenerGuard)> {
     Ok((listener, guard))
 }
 
-pub fn diagnostic(view: &operator::View, now_us: u64) -> lamp_msgs::Diagnostic {
-    use lamp_msgs::{Diagnostic, Level};
+pub fn diagnostic(view: &operator::View, now_us: u64) -> pai_msgs::Diagnostic {
+    use pai_msgs::{Diagnostic, Level};
     let view = view.at(now_us);
     let (level, message) = if !view.enabled {
         (Level::Warn, "maintenance disabled")

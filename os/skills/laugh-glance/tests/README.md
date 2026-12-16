@@ -10,7 +10,7 @@ first message (`clock`). Re-recording a case on a lamp, with its owner's
 yes, replaces the written one.
 
 **Run** with `lamp-skills test os/skills/laugh-glance` (or `cargo test
--p lamp-skills`, which runs every skill's cases).
+-p pai-skills`, which runs every skill's cases).
 
 | Case | What it holds | Result (lamp-skills, #1669) |
 |---|---|---|

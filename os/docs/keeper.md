@@ -232,7 +232,7 @@ presence's 15 minutes, and a move played on to its end). Its report on
 `diagnostics` says `state` `paused` instead of `ready`.
 
 The voice and Expression read it the same way, with the body's own reader
-(`lamp_body::pause_in`): the kept value at most once a second, a file read
+(`pai_body::pause_in`): the kept value at most once a second, a file read
 and no more; nothing kept, or a bus it cannot reach, is not paused. The
 voice asks once a turn of its loop. Paused, a new sound takes no turn,
 whether or not one is under way (`input_not_taken_paused`, once a pause,
@@ -261,7 +261,7 @@ asleep ([addons.md](addons.md)).
 `lamp-cloud` no longer asks here: a product lamp has no keeper, so the
 app's `system.reboot` and `system.shutdown` go to setup's change helper
 ([cloud.md](cloud.md), "A restart from the app"; setup.md, "Changed after
-setup"), which answers with this helper's code (`lamp_keeper::restart`:
+setup"), which answers with this helper's code (`pai_keeper::restart`:
 the requests, the answers and the update lock, one copy). This helper is
 kept for a lamp that runs the keeper and asks it by hand.
 
@@ -423,7 +423,7 @@ keeps its own:
   opens a hotspot. A lamp with the plan and no marker was put back into setup,
   and prepare writes no marker for it ([setup.md](setup.md), "A lamp moved
   from V1"). A plan that is byte for byte one an earlier build shipped
-  (`lamp_update::install::RESET_PLAN_SHIPPED`, passed to `prepare_with`) is
+  (`pai_update::install::RESET_PLAN_SHIPPED`, passed to `prepare_with`) is
   written over with this build's, so a store added since is wiped too (El
   on #2975); one changed by hand is kept.
 - The runtime directories under `/var/lib` (`lampOS`, the memory's, the

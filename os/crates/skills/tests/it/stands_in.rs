@@ -6,7 +6,7 @@
 //! the mechanism is held here with Quiet focus and Rest your eyes copies put
 //! back in the `[budget]` group "wellbeing" ([`focus`], [`grouped`]).
 //! Replayed from Quiet focus's own case, through the real loader and engine.
-use lamp_skills::{
+use pai_skills::{
     Call, Engine, Pushed, Recorded, Skill, load_each_with, load_with, read_recordings,
 };
 use serde_json::Value;
@@ -59,7 +59,7 @@ fn says_of(skills: Vec<Skill>, messages: &[Recorded]) -> Vec<(String, u64)> {
 
 /// Each run made, with the second it was made from the case's first
 /// message, with these skills loaded.
-fn runs_of(skills: Vec<Skill>, messages: &[Recorded]) -> Vec<(lamp_skills::Run, u64)> {
+fn runs_of(skills: Vec<Skill>, messages: &[Recorded]) -> Vec<(pai_skills::Run, u64)> {
     let mut engine = Engine::new(skills, true);
     let first_us = messages.first().map_or(0, |message| message.header.at_us);
     engine.clock(0, first_us, TEN_O_CLOCK_MS);
@@ -366,7 +366,7 @@ fn stands_in_for_group_goes_with_follows_and_a_budget_group() {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
         std::fs::write(folder.join("skill.toml"), text).unwrap();
-        lamp_skills::load(&folder)
+        pai_skills::load(&folder)
     };
     assert!(with(&toml).is_ok());
     assert!(!toml.contains("stands_in_for ="), "the old key");

@@ -1,6 +1,6 @@
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{ClockStamp, ScheduleDue, ScheduleNotice};
-use lamp_schedule::{protocol::Request, store::Store};
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{ClockStamp, ScheduleDue, ScheduleNotice};
+use pai_schedule::{protocol::Request, store::Store};
 use rustix::net::{RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags, recvmsg};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -313,7 +313,7 @@ impl Fixture {
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
         assert!(parent.is_absolute() && parent.is_dir());
-        let nonce = lamp_voice::process::boot_text(lamp_voice::process::new_boot().unwrap());
+        let nonce = pai_voice::process::boot_text(pai_voice::process::new_boot().unwrap());
         let root = parent.join(format!("vr-{}", &nonce[..12]));
         assert!(root.join("s.sock").as_os_str().as_encoded_bytes().len() <= 103);
         directory(&root);
@@ -363,7 +363,7 @@ impl Fixture {
     fn record(&mut self, mut value: Value) {
         self.events += 1;
         assert!(self.events <= 1024, "bounded fixture transcript");
-        value["at_us"] = lamp_ipc::monotonic_us().into();
+        value["at_us"] = pai_ipc::monotonic_us().into();
         serde_json::to_writer(&mut self.transcript, &value).unwrap();
         self.transcript.write_all(b"\n").unwrap();
     }
@@ -372,7 +372,7 @@ impl Fixture {
             return;
         }
         self.sequence += 1;
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         let due = ScheduleDue {
             stamp: ClockStamp {
                 clock_id: self.clock.clone(),

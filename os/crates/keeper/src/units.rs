@@ -1,7 +1,7 @@
 //! The lamp's units as systemd has them, and how the keeper asks and
 //! commands systemd: through `systemctl`, behind a trait so the tests use
 //! a stand-in.
-use lamp_msgs::Health;
+use pai_msgs::Health;
 use std::process::Command;
 
 /// The unit that is the whole lamp.
@@ -218,7 +218,7 @@ pub fn status_lines(units: &[Unit], health: Option<&Health>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{HealthItem, Level};
+    use pai_msgs::{HealthItem, Level};
 
     /// As systemd 252 on a lamp prints it.
     const SHOW: &str = "\

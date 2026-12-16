@@ -1,6 +1,6 @@
 //! `voice/arrival`, and the arrival a `hello` decision names.
-use lamp_bus::Kind;
-use lamp_msgs::{Decision, VoiceArrival, arrival_topics, declaration_of, first_topics};
+use pai_bus::Kind;
+use pai_msgs::{Decision, VoiceArrival, arrival_topics, declaration_of, first_topics};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 

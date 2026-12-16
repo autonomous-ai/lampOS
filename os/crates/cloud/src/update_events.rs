@@ -11,7 +11,7 @@
 //!   start was told.
 //!
 //! `round` is the round's own `started_at_unix_ms`, the app's key. Built
-//! from `update/status` (`lamp_msgs::UpdateStatus`) with
+//! from `update/status` (`pai_msgs::UpdateStatus`) with
 //! [`crate::update_alerts`]' typing, so nothing that came in rides along:
 //! builds are digits, hex digits and `+` ([`crate::update_alerts::Version`]),
 //! the outcome one of [`crate::update_alerts::outcome_name`]'s fixed names,
@@ -29,7 +29,7 @@
 //! is `on`, with a state folder; `system.info` then says
 //! `update_events_supported`.
 use crate::update_alerts::{Version, outcome_name};
-use lamp_msgs::{UpdateResult, UpdateStatus};
+use pai_msgs::{UpdateResult, UpdateStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -72,7 +72,7 @@ pub fn kept_in() -> Option<PathBuf> {
 
 /// lamp-update's kept `update/status`, if it is fresh and one it could
 /// have said: a stale one (lamp-update stopped saying it) is not believed.
-pub fn read(kept: Option<lamp_bus::Message>) -> Option<UpdateStatus> {
+pub fn read(kept: Option<pai_bus::Message>) -> Option<UpdateStatus> {
     let message = kept.filter(|message| !message.expired)?;
     let status = message.parse::<UpdateStatus>().ok()?;
     UpdateStatus::NOW
@@ -140,7 +140,7 @@ struct Kept {
 }
 
 /// A build as text, only as [`Version`] types it.
-fn build(build: Option<&lamp_msgs::UpdateBuild>) -> Option<String> {
+fn build(build: Option<&pai_msgs::UpdateBuild>) -> Option<String> {
     build.map(|build| Version::running(build).text().to_owned())
 }
 
@@ -281,7 +281,7 @@ impl Events {
                     "at": round.at,
                 });
                 if round.asked_now {
-                    data["asked"] = json!(lamp_msgs::UpdateRound::ASKED_NOW);
+                    data["asked"] = json!(pai_msgs::UpdateRound::ASKED_NOW);
                 }
                 due.push((round.round, Which::Started, data));
             }
@@ -296,7 +296,7 @@ impl Events {
                     "at": end.at,
                 });
                 if round.asked_now {
-                    data["asked"] = json!(lamp_msgs::UpdateRound::ASKED_NOW);
+                    data["asked"] = json!(pai_msgs::UpdateRound::ASKED_NOW);
                 }
                 due.push((round.round, Which::Ended, data));
             }
@@ -354,7 +354,7 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::{UpdateBuild, UpdateRound};
+    use pai_msgs::{UpdateBuild, UpdateRound};
 
     /// The round's start.
     const R: u64 = 1_792_296_000_000;
@@ -552,7 +552,7 @@ mod tests {
         assert!(events.due()[0].2.get("asked").is_none());
         let mut taken = status("switching", 812, BEFORE);
         if let Some(round) = taken.round.as_mut() {
-            round.asked = Some(lamp_msgs::UpdateRound::ASKED_NOW.into());
+            round.asked = Some(pai_msgs::UpdateRound::ASKED_NOW.into());
         }
         events.look(Instant::now() + EVERY, R + 3_000, || Some(taken));
         let due = events.due();

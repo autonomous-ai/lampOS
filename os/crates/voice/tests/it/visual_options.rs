@@ -1,5 +1,5 @@
-use lamp_turn_owner::BootId;
-use lamp_voice::{
+use pai_turn_owner::BootId;
+use pai_voice::{
     camera_config::{CameraConfig, UsbIdentity},
     fixture_provider::FixtureOptions,
     options::SessionOptions,

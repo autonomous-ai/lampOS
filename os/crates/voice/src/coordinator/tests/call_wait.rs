@@ -25,13 +25,13 @@ fn hey_lamp_then_quiet(
     root: &std::path::Path,
     sign: Sign,
 ) -> (u16, Option<u64>, usize) {
-    let bus = lamp_bus::Bus::new(root).unwrap();
+    let bus = pai_bus::Bus::new(root).unwrap();
     let mut rising =
-        crate::bus_out::NameIn::on_topic(root, lamp_msgs::NameHeard::RISING_TOPIC).unwrap();
+        crate::bus_out::NameIn::on_topic(root, pai_msgs::NameHeard::RISING_TOPIC).unwrap();
     let mut says = bus
         .publisher_declared(
-            lamp_msgs::NameHeard::RISING_TOPIC,
-            &lamp_msgs::NameHeard::declaration(),
+            pai_msgs::NameHeard::RISING_TOPIC,
+            &pai_msgs::NameHeard::declaration(),
             "name",
         )
         .unwrap();
@@ -42,10 +42,10 @@ fn hey_lamp_then_quiet(
         captured_at_us: at(sequence),
         samples: [0; 160],
     };
-    let publish = |says: &mut lamp_bus::Publisher| {
+    let publish = |says: &mut pai_bus::Publisher| {
         says.publish_json(
             1,
-            &lamp_msgs::NameHeard {
+            &pai_msgs::NameHeard {
                 score: 0.93,
                 ago_ms: 0,
             },

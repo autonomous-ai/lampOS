@@ -9,7 +9,7 @@
 # "kept": enrolment-like plain crops of 341-410, the kept prints the check
 # compares likeness to.
 #
-# align_dump: lampOS's `cargo build --release -p lamp-eyes --example
+# align_dump: lampOS's `cargo build --release -p pai-eyes --example
 # align_dump` (crates/eyes/examples/align_dump.rs), the eyes' own
 # `Picture::from_rgb` and `who::align`.
 #

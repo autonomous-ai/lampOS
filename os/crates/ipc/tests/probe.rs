@@ -1,4 +1,4 @@
-use lamp_ipc::{Endpoint, MAX_DATAGRAM_BYTES, monotonic_ns};
+use pai_ipc::{Endpoint, MAX_DATAGRAM_BYTES, monotonic_ns};
 use serde_json::Value;
 use std::fs::{self, DirBuilder};
 use std::io::ErrorKind;

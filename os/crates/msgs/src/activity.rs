@@ -4,7 +4,7 @@
 //! person's own sitting, never against a fixed line: states and counts only,
 //! no picture, no box and nobody's identity.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

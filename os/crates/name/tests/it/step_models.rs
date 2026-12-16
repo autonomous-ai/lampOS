@@ -4,12 +4,12 @@
 //! they are installed:
 //!
 //!     LAMP_NAME_MODELS=/opt/lampOS/name/models LAMP_NAME_SOUND=a.wav:b.raw \
-//!         cargo test -p lamp-name --test it step_models:: -- --ignored
+//!         cargo test -p pai-name --test it step_models:: -- --ignored
 //!
 //! Each file is 16 kHz, one channel, 16 bits, raw or WAV, with the lamp's
 //! name in it after two seconds or more, given 20 ms at a time as the
 //! voice sends it.
-use lamp_name::hear::{Hearer, STEP};
+use pai_name::hear::{Hearer, STEP};
 use std::path::Path;
 
 fn samples_of(path: &str) -> Vec<i16> {

@@ -2,8 +2,8 @@
 //! each message is taken, and what a source gone means for the states that
 //! only it says.
 use crate::World;
-use lamp_bus::{Message, Notice, Subscriber, monotonic_us};
-use lamp_msgs::{
+use pai_bus::{Message, Notice, Subscriber, monotonic_us};
+use pai_msgs::{
     Faces, HumanFamiliar, MicrophonePrivacy, NameHeard, RoomPresence, RoomState, SaidLine,
     ScheduleDue, SoundClasses, Speech, TaskStatus, VoiceArrival, VoiceMute, VoicePlayout,
     VoiceState, VoiceTurn,
@@ -100,7 +100,7 @@ pub struct Counts {
 /// monotonic clock a slide reading's lease runs on, and the clocks now.
 #[derive(Clone, Copy, Debug)]
 pub struct Clock<'a> {
-    /// `lamp_bus::kernel_boot_id`, the id the voice's reader checks a lease
+    /// `pai_bus::kernel_boot_id`, the id the voice's reader checks a lease
     /// by. None where it cannot be read: then no reading of the slide is
     /// taken, and it stays unknown.
     pub boot: Option<&'a str>,

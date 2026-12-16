@@ -1,7 +1,7 @@
 //! What the room microphone hears, as levels only (`lamp-ears`,
 //! `docs/ears.md`). No sound is in either message.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 /// The protocol's version, as the path (`/v1`) and `hello` say it.
 pub const VERSION: u32 = 1;
 
-/// The longest `say`, in UTF-8 bytes: the voice's own (`lamp_voice::say`'s
+/// The longest `say`, in UTF-8 bytes: the voice's own (`pai_voice::say`'s
 /// `MOST_WORDS_BYTES`), so a say the voice would refuse is refused here, in
 /// words, never answered `{"to":"voice"}` and then dropped.
 pub const SAY_MAX_BYTES: usize = 900;
@@ -41,16 +41,16 @@ pub fn phrase_words(text: &str) -> Vec<String> {
         .collect()
 }
 /// The longest a light request holds, in ms: as the ring's own light
-/// requests ([`lamp_msgs::LightRequest`]'s claims, ≤ 30 s).
+/// requests ([`pai_msgs::LightRequest`]'s claims, ≤ 30 s).
 pub const HOLD_MAX_MS: u32 = 30_000;
 /// The longest one lease take or renewal asks for, in ms: ten minutes. A
 /// lease renewed in time is held as long as its holder renews (the owner's
 /// "no limits for developers", 30 Oct).
 pub const LEASE_MAX_MS: u32 = 600_000;
-/// A move's step, in ms: the body's own (`lamp_body::moves::check`).
+/// A move's step, in ms: the body's own (`pai_body::moves::check`).
 pub const STEP_MS: std::ops::RangeInclusive<u32> = 40..=1_000;
 /// A move's fewest frames: a start and an end. Its most are the body's own
-/// bound, held by `lamp_body::moves::check` (at most 10 s, so at most 251
+/// bound, held by `pai_body::moves::check` (at most 10 s, so at most 251
 /// frames at the shortest step); the frame's cap bounds the list read.
 pub const FRAMES_MIN: usize = 2;
 /// The longest name a client gives itself at pairing, in characters.
@@ -89,7 +89,7 @@ pub enum Part {
 }
 
 /// The linked services a skill's run may be granted, by the code the person
-/// sees (`lamp_services::catalog::SERVICES`, the second code of a service
+/// sees (`pai_services::catalog::SERVICES`, the second code of a service
 /// folded to its first, [`SERVICE_CODES_FOLDED`]): their grants are
 /// `<code>-read` and `<code>-write` (#6432). One list, which lamp-tasks'
 /// grant check follows; a test holds it to lamp-services' catalog.
@@ -577,7 +577,7 @@ impl Joints {
     }
 }
 
-/// How a light moves: the ring's own three ([`lamp_msgs::PatternKind`]'s
+/// How a light moves: the ring's own three ([`pai_msgs::PatternKind`]'s
 /// breathe, candle and pulse), each at the ring's default period.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1222,12 +1222,12 @@ impl Op {
                     .iter()
                     .map(|frame| frame.map(|counts| i16::try_from(counts).unwrap_or(i16::MAX)))
                     .collect();
-                let file = lamp_body::moves::Move {
+                let file = pai_body::moves::Move {
                     name: "control".to_owned(),
                     step_ms: u16::try_from(*step_ms).unwrap_or(u16::MAX),
                     frames,
                 };
-                lamp_body::moves::check_reach(&file, &lamp_body::moves::door_reach())
+                pai_body::moves::check_reach(&file, &pai_body::moves::door_reach())
                     .map_err(|why| format!("frames: a move this body cannot play: {why}"))?;
             }
             // Any `within_ms`: the body's caps pace each step (the owner's
@@ -1261,18 +1261,17 @@ impl Op {
                     return Err("one of colour, rgb or pixels".to_owned());
                 }
                 if let Some(colour) = colour {
-                    if !lamp_msgs::Light::COLOURS.contains(&colour.as_str()) {
+                    if !pai_msgs::Light::COLOURS.contains(&colour.as_str()) {
                         return Err(format!(
                             "colour: one of {}",
-                            lamp_msgs::Light::COLOURS.join(", ")
+                            pai_msgs::Light::COLOURS.join(", ")
                         ));
                     }
-                    if !level
-                        .is_some_and(|level| (1..=lamp_msgs::Light::BRIGHTEST).contains(&level))
+                    if !level.is_some_and(|level| (1..=pai_msgs::Light::BRIGHTEST).contains(&level))
                     {
                         return Err(format!(
                             "level: from 1 to {}, with colour",
-                            lamp_msgs::Light::BRIGHTEST
+                            pai_msgs::Light::BRIGHTEST
                         ));
                     }
                     if brightness.is_some() {
@@ -1294,10 +1293,10 @@ impl Op {
                     return Err("rgb: #rrggbb".to_owned());
                 }
                 if let Some(pixels) = pixels {
-                    if pixels.len() != lamp_msgs::LightRequest::PIXELS {
+                    if pixels.len() != pai_msgs::LightRequest::PIXELS {
                         return Err(format!(
                             "pixels: {} of them, one per pixel of the ring",
-                            lamp_msgs::LightRequest::PIXELS
+                            pai_msgs::LightRequest::PIXELS
                         ));
                     }
                     if pixels.iter().any(|pixel| hex_rgb(pixel).is_none()) {
@@ -1305,12 +1304,12 @@ impl Op {
                     }
                 }
                 if let Some(fade) = fade_ms
-                    && !lamp_msgs::LightRequest::FADE_MS.contains(fade)
+                    && !pai_msgs::LightRequest::FADE_MS.contains(fade)
                 {
                     return Err(format!(
                         "fade_ms: from {} to {}",
-                        lamp_msgs::LightRequest::FADE_MS.start(),
-                        lamp_msgs::LightRequest::FADE_MS.end()
+                        pai_msgs::LightRequest::FADE_MS.start(),
+                        pai_msgs::LightRequest::FADE_MS.end()
                     ));
                 }
                 held_for(*for_ms, HOLD_MAX_MS)?;
@@ -1575,7 +1574,7 @@ pub fn lease_event(lease: &str, state: LeaseState, why: Option<LeaseWhy>) -> Val
 /// and `-`.
 /// An app's name, as the manifest has it (`^[a-z][a-z0-9-]{0,23}$`).
 fn app_name(name: &str) -> Result<(), String> {
-    if !lamp_skills::app_package::app_name_ok(name) {
+    if !pai_skills::app_package::app_name_ok(name) {
         return Err("name: an app's, a-z first, then up to 23 of a-z, 0-9 and -".to_owned());
     }
     Ok(())
@@ -1807,7 +1806,7 @@ mod tests {
     }
 
     /// A say is held to the voice's own length, 900 UTF-8 bytes
-    /// (`lamp_voice::say::MOST_WORDS_BYTES`), counted in bytes, not
+    /// (`pai_voice::say::MOST_WORDS_BYTES`), counted in bytes, not
     /// characters.
     #[test]
     fn a_say_is_at_most_the_900_bytes_the_voice_takes() {
@@ -1887,7 +1886,7 @@ mod tests {
             r#"{"id":1,"op":"stop","lease":"l_1"}"#.to_owned(),
             r#"{"id":1,"op":"move","step_ms":5,"frames":[[0,0,0,0,0],[0,0,0,0,0]]}"#.to_owned(),
             // What the body would drop: 600 ms, a 20 ms step, too far, too fast
-            // (lamp_body::moves::check; Ten's finding on #3997).
+            // (pai_body::moves::check; Ten's finding on #3997).
             r#"{"id":1,"op":"move","step_ms":200,"frames":[[0,0,0,0,0],[20,0,0,0,0],[20,0,0,0,0],[0,0,0,0,0]]}"#.to_owned(),
             r#"{"id":1,"op":"move","step_ms":20,"frames":[[0,0,0,0,0],[0,0,0,0,0]]}"#.to_owned(),
             r#"{"id":1,"op":"move","step_ms":1000,"frames":[[0,0,0,0,0],[0,0,251,0,0],[0,0,0,0,0]]}"#.to_owned(),
@@ -2174,7 +2173,7 @@ mod tests {
     #[test]
     fn service_grants_are_the_catalogs_codes_read_and_write() {
         let mut folded: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
-        for service in lamp_services::catalog::SERVICES {
+        for service in pai_services::catalog::SERVICES {
             folded.insert(
                 service_grant_code(service.code)
                     .unwrap_or_else(|| panic!("{} has no grant", service.code)),
@@ -2186,7 +2185,7 @@ mod tests {
             "every listed code is the catalog's"
         );
         for (other, code) in SERVICE_CODES_FOLDED {
-            assert!(lamp_services::catalog::service(other).is_some(), "{other}");
+            assert!(pai_services::catalog::service(other).is_some(), "{other}");
             assert!(SERVICE_CODES.contains(&code) && !SERVICE_CODES.contains(&other));
         }
         for code in SERVICE_CODES {

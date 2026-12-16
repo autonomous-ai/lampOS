@@ -39,7 +39,7 @@ const SETS: [&str; 4] = [
     "set_timer",
     "set_reminder",
     "repeat_reminder",
-    lamp_actions::schedule::MOVE,
+    pai_actions::schedule::MOVE,
 ];
 
 /// The reminder calls that read who set each item (the Schedule's
@@ -48,7 +48,7 @@ const READS: [&str; 4] = [
     "list_reminders",
     "cancel_reminder",
     "snooze_reminder",
-    lamp_actions::schedule::MOVE,
+    pai_actions::schedule::MOVE,
 ];
 
 /// `on` exactly; off unless set. The second route's worker reads it.
@@ -128,7 +128,7 @@ pub(crate) fn private_room_record_caller(
 }
 
 /// The caller the executive is told beside `name`'s call, for this line:
-/// `{"asker":{"person","owner"},"setter"}` (`lamp_actions::schedule::Caller`).
+/// `{"asker":{"person","owner"},"setter"}` (`pai_actions::schedule::Caller`).
 pub fn caller(lease: Option<&ScopeLease>, name: &str) -> Value {
     // The private room (`person::private_room`): this line sees every item,
     // as the app's calls do, and what it sets is everyone's.
@@ -220,7 +220,7 @@ mod tests {
     fn scope(snapshot: ScopeSnapshot, request: u64) -> RequestScope {
         RequestScope::new(
             RequestKey {
-                worker: lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+                worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
                 session: 1,
                 request,
             },
@@ -240,7 +240,7 @@ mod tests {
         assert_eq!(
             caller_among(
                 Some(&bo.lease()),
-                lamp_actions::schedule::MOVE,
+                pai_actions::schedule::MOVE,
                 &owners,
                 false
             ),
@@ -250,7 +250,7 @@ mod tests {
         assert_eq!(
             caller_among(
                 Some(&room.lease()),
-                lamp_actions::schedule::MOVE,
+                pai_actions::schedule::MOVE,
                 &owners,
                 false
             ),
@@ -380,7 +380,7 @@ mod tests {
     /// Whose reminders the line's `asker` lets it hear, as the Schedule
     /// reads it: one set by `set_by` (a memory id), or the room's (`None`).
     fn may_see(told: &Value, set_by: Option<&str>) -> bool {
-        serde_json::from_value::<lamp_schedule::protocol::Asker>(told["asker"].clone())
+        serde_json::from_value::<pai_schedule::protocol::Asker>(told["asker"].clone())
             .unwrap()
             .may_see(set_by)
     }
@@ -398,7 +398,7 @@ mod tests {
         for name in READS {
             let told = caller_among(Some(&one_face.lease()), name, &owners, true);
             // A move sets the one moved again, as its mover's (#8840).
-            let setter = (name == lamp_actions::schedule::MOVE).then(|| id("Ann"));
+            let setter = (name == pai_actions::schedule::MOVE).then(|| id("Ann"));
             assert_eq!(
                 told,
                 json!({"asker":{"person":id("Ann"),"owner":false},"setter":setter}),

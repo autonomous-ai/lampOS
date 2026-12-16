@@ -16,7 +16,7 @@ Each case's local time is its `expect.toml`'s `clock`. Re-recording a case
 on a lamp, with its owner's yes, replaces the written one.
 
 **Run** with `lamp-skills test os/skills/quiet-focus` (or `cargo test
--p lamp-skills`, which runs every skill's cases). That it speaks of no body
+-p pai-skills`, which runs every skill's cases). That it speaks of no body
 or break, asks nothing of them, takes no picture, says nothing when the
 focus comes due and is in the wellbeing group, with its shared `[stop]`, is
 `quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture` in

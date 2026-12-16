@@ -351,7 +351,7 @@ Connect SDK có sẵn trong ứng dụng (`control.set`) điều khiển kit. L�
 chung duy nhất là `/etc/systemd/system/lamp-control.service.d/developer.conf`,
 nội dung chính xác `[Service]\nEnvironment=LAMP_CONTROL=on\n`, tệp thường
 thuộc root quyền0644 trong thư mục root0755. Thiếu hoặc sai là tắt.
-`lamp_msgs::kit::on()` kiểm tra chung; Bridge dùng `lamp-setup kit check` chỉ
+`pai_msgs::kit::on()` kiểm tra chung; Bridge dùng `lamp-setup kit check` chỉ
 đọc làm ExecCondition. Root có thể dùng `lamp-setup kit on|off` để đổi cùng
 lựa chọn. Bỏ qua cờ cũ `/etc/lampOS/kit/on` và biến môi trường; không thêm UI
 hay yêu cầu người dùng SSH.
@@ -1271,7 +1271,7 @@ ký ghi rằng có hỏi một cạnh).
 Khi đèn hỏi ảnh tĩnh (cùng các thời điểm như trước), một luồng của giọng nói
 (`look_topic::TopicLook`, đăng ký `camera/image` với tên `voice_look` chỉ
 trong lúc một lần nhìn đang chờ khung hình) chờ đầu đèn đứng yên theo đúng quy
-tắc của mắt (`lamp_msgs::head_settle`, đọc `body/joint_states` cùng mỗi khung
+tắc của mắt (`pai_msgs::head_settle`, đọc `body/joint_states` cùng mỗi khung
 hình đến, 25 lần mỗi giây, và mỗi 50 ms khi không có khung; không có thân đèn
 trên bus thì không chờ), rồi giữ khung hình đầu tiên được **chụp** sau lúc đầu
 đứng yên: chính khung của camera (MJPEG 1280 x 960, trung vị 136 KB), giữ

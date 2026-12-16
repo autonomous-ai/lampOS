@@ -82,7 +82,7 @@ pub struct Decision {
     /// Whether it was said to the lamp from close to it, when that is
     /// judged (addressed, `crate::addressed`). Not in the line
     /// otherwise, so a line without the switch is as it was.
-    pub addressed: Option<lamp_msgs::Addressed>,
+    pub addressed: Option<pai_msgs::Addressed>,
     /// Whether the lamp's own last line before the request was a question
     /// (`crate::thread::Thread::lamp_asked`), as the rule read it: a short
     /// sound with a word in it then answers it (#800, 17 October).
@@ -525,7 +525,7 @@ mod tests {
     #[test]
     fn whether_it_was_said_to_the_lamp_goes_beside_the_decision_only_when_judged() {
         let directory = private_directory("addressed");
-        let said = lamp_msgs::Addressed {
+        let said = pai_msgs::Addressed {
             session: 7,
             request: 5,
             began_us: 1,
@@ -557,7 +557,7 @@ mod tests {
         let line = &lines[1];
         assert_eq!(line["event"], "voice_first_output");
         assert_eq!(
-            serde_json::from_value::<lamp_msgs::Addressed>(line["addressed"].clone()).unwrap(),
+            serde_json::from_value::<pai_msgs::Addressed>(line["addressed"].clone()).unwrap(),
             said
         );
         assert_eq!(line["lamp_asked"], true);

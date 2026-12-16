@@ -28,7 +28,7 @@
 //! one true line: tap, rest a hand, and with head sleep the 3 s hold; a lamp
 //! without head touch is told it has none, and is never told the hold puts
 //! it to sleep ([`NO_SLEEP_AT_ALL`]). Not a function: a line it knows.
-use lamp_gemini::Tool;
+use pai_gemini::Tool;
 
 /// What touching this lamp's head does (#8635): nothing (no
 /// `LAMP_HEAD_TOUCH`), a tap and a resting hand, or those and the 3 s hold's
@@ -101,7 +101,7 @@ pub fn take_head_sleep(flags: &[String]) -> (bool, &[String]) {
 pub const UNPLUG_TOOL: &str = "prepare_to_unplug";
 
 /// The provider worker's flag for `LAMP_SHUTDOWN=on`
-/// ([`lamp_msgs::SHUTDOWN_SWITCH`]): the app's off button turns the lamp
+/// ([`pai_msgs::SHUTDOWN_SWITCH`]): the app's off button turns the lamp
 /// off ([`crate::tools::Settings::shutdown_from_app`]).
 pub const SHUTDOWN_FLAG: &str = "--shutdown-from-app";
 
@@ -339,7 +339,7 @@ mod tests {
             assert!(!told.contains("three seconds"), "{told}");
         }
         for line in [HEAD_SLEEPS, HEAD_TOUCH, HEAD_NONE] {
-            assert!(lamp_gemini::wire::encode_context(line).is_ok());
+            assert!(pai_gemini::wire::encode_context(line).is_ok());
         }
     }
 

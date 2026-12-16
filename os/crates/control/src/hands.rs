@@ -1,4 +1,4 @@
-//! Whether a hand is wanted (`humans/hands/wanted`, `lamp_msgs::HandsWanted`):
+//! Whether a hand is wanted (`humans/hands/wanted`, `pai_msgs::HandsWanted`):
 //! true while a paired computer's `look` at `hand` stands (the
 //! [`Follower`](crate::body_lease::Follower) holds its client), false when it
 //! ends. The eyes look for a hand only while it is true, so with nobody

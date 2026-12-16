@@ -10,10 +10,10 @@
 //!
 //! Everything this prints is about itself: where it listens, how many,
 //! how long, which choice, which kind of failure. What was heard and what
-//! the lamp said are never printed (`lamp_policy::policy::Note`).
+//! the lamp said are never printed (`pai_policy::policy::Note`).
 
-use lamp_bus::Bus;
-use lamp_policy::{
+use pai_bus::Bus;
+use pai_policy::{
     decide::{DEFAULT_DEADLINE, DEFAULT_ENDPOINT, DEFAULT_MODEL, Endpoint, Jev},
     gather::PAUSE,
     hedge::Hedged,
@@ -148,7 +148,7 @@ struct Arguments {
     attention_next: bool,
     /// The kinds of attention decision the rule makes alone (`--rule-decides`,
     /// #705): none unless set.
-    rule_decides: Vec<lamp_policy::replay::Kind>,
+    rule_decides: Vec<pai_policy::replay::Kind>,
     /// A question unanswered this long is asked again on a second
     /// connection (`--hedge-after-ms`, #1522): off unless set.
     hedge_after: Option<Duration>,
@@ -168,7 +168,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
     let mut gate_by_rule = false;
     let (mut addons, mut act_addon) = (false, false);
     let mut attention_next = false;
-    let mut rule_decides: Option<Vec<lamp_policy::replay::Kind>> = None;
+    let mut rule_decides: Option<Vec<pai_policy::replay::Kind>> = None;
     let mut hedge_after = None;
     let mut arguments = arguments;
     while let Some(option) = arguments.next() {
@@ -262,7 +262,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Option<Arguments>, S
             "--rule-decides" => {
                 let kinds: Option<Vec<_>> = value
                     .split(';')
-                    .map(lamp_policy::replay::Kind::parse)
+                    .map(pai_policy::replay::Kind::parse)
                     .collect();
                 let kinds = kinds.filter(|kinds| !kinds.is_empty()).ok_or(
                     "--rule-decides is kinds as lamp-policy-replay --agreement prints them, separated by ';' (busy false false >=0.99)",
@@ -525,8 +525,8 @@ fn run(arguments: &Arguments) -> io::Result<()> {
 
 fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let arguments = match parse(std::env::args().skip(1)) {
         Ok(Some(arguments)) => arguments,
         Ok(None) => {

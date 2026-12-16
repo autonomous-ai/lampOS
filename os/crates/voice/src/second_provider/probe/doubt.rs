@@ -102,7 +102,7 @@ impl Wording {
 
     /// `tools` with `remember`'s own part of its description this
     /// wording's, whichever it was declared with; the rest as they are.
-    pub fn declared(self, mut tools: Vec<lamp_gemini::Tool>) -> Vec<lamp_gemini::Tool> {
+    pub fn declared(self, mut tools: Vec<pai_gemini::Tool>) -> Vec<pai_gemini::Tool> {
         for tool in tools
             .iter_mut()
             .filter(|tool| tool.name == crate::remember::REMEMBER)
@@ -356,7 +356,7 @@ pub async fn run(
         .map_or_else(|| "/run/lampos-actions".into(), std::path::PathBuf::from);
     let tools = super::tools::functions(Some(actions));
     let count = tools.len();
-    let chat = |tools: Vec<lamp_gemini::Tool>| {
+    let chat = |tools: Vec<pai_gemini::Tool>| {
         let declare: net::Declare = Arc::new(move || tools.clone());
         Chat::deepseek_at(&base, model, key.expose(), declare, false).map_err(io::Error::other)
     };

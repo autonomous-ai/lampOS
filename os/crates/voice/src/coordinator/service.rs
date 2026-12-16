@@ -27,10 +27,10 @@ pub(super) fn supervise(
         mailbox: crate::onboarding::mailbox_of(&progress),
         progress,
         // Fourth's consumer reads this fixed path (#753); only setup writes it.
-        near_call: PathBuf::from(lamp_near_call::FILE),
+        near_call: PathBuf::from(pai_near_call::FILE),
         room_sounds: crate::onboarding::ROOM_SOUNDS_PATH.into(),
         room_sounds_group: room_sounds_group(),
-        noticing_by_default: lamp_msgs::consent::noticing_by_default(),
+        noticing_by_default: pai_msgs::consent::noticing_by_default(),
     });
     supervise_with_installed_skill(
         trace,
@@ -376,7 +376,7 @@ mod tests {
     }
     fn pending_privacy_checkpoint(path: PathBuf) -> crate::onboarding::privacy::Checkpoint {
         use crate::onboarding::privacy::{Acquisition, Attempt, Checkpoint, Epoch, Invitation};
-        use lamp_msgs::{ClockStamp, PrivacySwitch};
+        use pai_msgs::{ClockStamp, PrivacySwitch};
         let epoch = Epoch {
             device_boot: "host-boot".into(),
             clock_id: "host-clock".into(),

@@ -471,7 +471,7 @@ impl Publisher {
 
     /// Say that every `at_us` this publisher is given from now on is the
     /// kernel's CLOCK_MONOTONIC ([`crate::monotonic_us`], as
-    /// `lamp_ipc::monotonic_us` reads it), by stamping each header's `clock`
+    /// `pai_ipc::monotonic_us` reads it), by stamping each header's `clock`
     /// with this boot's id. A subscriber of the same boot then judges the
     /// message's age and silence by `at_us`, which a time server setting the
     /// wall clock does not move. Only the caller knows what its `at_us` is,

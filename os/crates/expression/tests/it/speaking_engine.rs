@@ -1,8 +1,8 @@
 //! The lamp's own speech in its head (#933), through the engine with the
 //! alive catalogue: an answer's sound, as the voice's playout says it, with
 //! stressed words and pauses between sentences.
-use lamp_expression::{Catalogue, Engine, Input, Output};
-use lamp_msgs::{
+use pai_expression::{Catalogue, Engine, Input, Output};
+use pai_msgs::{
     ClockStamp, JointState, Light, Room, RoomState, Voice, VoiceEvent, VoicePlayout, VoiceProgress,
     VoiceSound, VoiceTiming,
 };

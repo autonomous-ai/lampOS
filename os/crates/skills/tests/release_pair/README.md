@@ -32,7 +32,7 @@ Use an isolated native Linux ARM64 runner with no network, credentials, device
 mounts, running lamp services, or capture/playback access:
 
 ```sh
-cargo test -p lamp-skills --test release_pair -- --ignored --test-threads=1
+cargo test -p pai-skills --test release_pair -- --ignored --test-threads=1
 ```
 
 All fixture source remains visible to macOS typechecking; executing these

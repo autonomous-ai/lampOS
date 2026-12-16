@@ -12,8 +12,8 @@
 //! moves nothing; it never stands a lamp up. Never at first boot. A move
 //! that fails is reported and not tried again in the run.
 use crate::{Check, Clock, Host, listen};
-use lamp_bus::Bus;
-use lamp_msgs::{
+use pai_bus::Bus;
+use pai_msgs::{
     BodyOffsets, Diagnostic, EXPRESSION_LEASE_US, ExpressionBody, ExpressionLease, Hand,
     JointState, Level, Occasion, PartResult, Verdict,
 };
@@ -543,7 +543,7 @@ fn pushed(bus: &Bus) -> bool {
 
 /// The body's newest report: the first to come within `within`, or with
 /// no time given, the newest of those already come.
-fn body_report(diagnostics: &mut lamp_bus::Subscriber, within: Duration) -> Option<BodyReport> {
+fn body_report(diagnostics: &mut pai_bus::Subscriber, within: Duration) -> Option<BodyReport> {
     let until = Instant::now() + within;
     let mut newest = None;
     loop {
@@ -569,7 +569,7 @@ fn body_report(diagnostics: &mut lamp_bus::Subscriber, within: Duration) -> Opti
 
 /// Asks on `expression/body`, the way Expression does.
 struct Asker {
-    out: lamp_bus::Publisher,
+    out: pai_bus::Publisher,
     clock_id: String,
     session_id: String,
     sequence: u64,
@@ -591,7 +591,7 @@ impl Asker {
         let session_id = format!(
             "selftest-{}-{}",
             std::process::id(),
-            lamp_ipc::monotonic_us()
+            pai_ipc::monotonic_us()
         );
         Ok(Self {
             out,
@@ -602,7 +602,7 @@ impl Asker {
     }
 
     fn ask(&mut self, offsets: BodyOffsets) -> Result<(), String> {
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         self.sequence += 1;
         let request = ExpressionBody {
             lease: ExpressionLease {
@@ -641,8 +641,8 @@ fn ease(share: f64) -> f64 {
 /// request on `expression/body`, so that another asker is seen whenever it
 /// asks, not only if its request is the newest kept.
 struct Watch {
-    diagnostics: lamp_bus::Subscriber,
-    asked: lamp_bus::Subscriber,
+    diagnostics: pai_bus::Subscriber,
+    asked: pai_bus::Subscriber,
 }
 
 impl Watch {
@@ -872,7 +872,7 @@ impl Check for HeadMove<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::KeyValue;
+    use pai_msgs::KeyValue;
 
     fn report(mood: &str, standing: f64, warmest: u32) -> Diagnostic {
         Diagnostic {
@@ -1310,7 +1310,7 @@ mod tests {
                         {
                             folding = true;
                             diagnostics
-                                .publish_json(lamp_ipc::monotonic_us(), &report("resting", 0.6, 40))
+                                .publish_json(pai_ipc::monotonic_us(), &report("resting", 0.6, 40))
                                 .unwrap();
                         }
                         // A lease lasts its length in the body's own steps,
@@ -1327,7 +1327,7 @@ mod tests {
                         }
                     }
                 }
-                let now = lamp_ipc::monotonic_us();
+                let now = pai_ipc::monotonic_us();
                 let wanted = match offsets {
                     Some((o, until)) if until > step && !matches!(fake, Fake::TakesNothing) => [
                         rest[0] + (o.head_pitch * COUNTS_A_RADIAN).clamp(-50.0, 50.0),
@@ -1561,7 +1561,7 @@ mod tests {
                             .to_vec(),
                     };
                     joints
-                        .publish_json(lamp_ipc::monotonic_us(), &state)
+                        .publish_json(pai_ipc::monotonic_us(), &state)
                         .unwrap();
                     std::thread::sleep(STEP);
                 }

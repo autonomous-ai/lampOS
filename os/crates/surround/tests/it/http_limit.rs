@@ -7,7 +7,7 @@ use axum::{
     serve::Listener,
 };
 use futures_util::StreamExt;
-use lamp_surround::http_limit::*;
+use pai_surround::http_limit::*;
 use std::{io, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, DuplexStream},

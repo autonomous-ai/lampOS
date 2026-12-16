@@ -11,7 +11,7 @@
 //! - **Capture-clocked**, opt-in through [`ReferenceAssembly::capture_clocked`].
 //!   Accepted frames wait in a bounded ring and one render block is read from
 //!   it for each capture block, at a rate that follows the difference between
-//!   the clocks within `lamp_audio::drift::MAX_PPM`. Packet order, cursor
+//!   the clocks within `pai_audio::drift::MAX_PPM`. Packet order, cursor
 //!   continuity, privacy, freshness and both bounds fault exactly as before.
 //!
 //! The capture-clocked reference can also be given bounded recovery,
@@ -26,7 +26,7 @@ use crate::wire::{
     ClockPrimed, PreparedPrime, PrimeDisposition, ReferenceDrift, ReferenceFault,
     ReferenceFaultKind as Kind, ReferenceTiming, RenderPayload, RenderReference,
 };
-use lamp_audio::{
+use pai_audio::{
     CAPTURE_RATE, EchoProcessor, RENDER_RATE, RENDER_SAMPLES, RenderBlock,
     drift::{Controller, Resampler, TARGET_FRAMES},
 };
@@ -130,9 +130,9 @@ impl Default for ReferenceAssembly {
 /// Post-write authority checks may physically discard an accepted write. Its
 /// old cursors are evidence of loss, never permission to relabel it after reset.
 pub fn accepted_write_survived(
-    first: lamp_audio::ownership::PlaybackCursor,
-    end: lamp_audio::ownership::PlaybackCursor,
-    current: lamp_audio::ownership::QueuedRange,
+    first: pai_audio::ownership::PlaybackCursor,
+    end: pai_audio::ownership::PlaybackCursor,
+    current: pai_audio::ownership::QueuedRange,
     frames: usize,
 ) -> std::io::Result<bool> {
     if first.epoch == 0
@@ -624,7 +624,7 @@ fn fresh(at: u64, now: u64, maximum: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_audio::ownership::QueuedRange;
+    use pai_audio::ownership::QueuedRange;
 
     /// The diagnostic line a `ReferenceLate` says: the first 32 looks only, in ms from the first
     /// accept, and nothing at all before the first look. It decides nothing.
@@ -648,7 +648,7 @@ mod tests {
 
     #[test]
     fn a_write_discarded_during_its_post_write_check_is_never_new_epoch_reference() {
-        use lamp_audio::ownership::PlaybackCursor;
+        use pai_audio::ownership::PlaybackCursor;
         let first = PlaybackCursor {
             epoch: 1,
             frame: 480,

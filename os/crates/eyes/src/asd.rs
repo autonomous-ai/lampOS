@@ -2662,7 +2662,7 @@ impl AskQueue {
     pub fn take(&self, generation: impl Fn() -> u64, counts: &Mutex<Counts>) -> Option<Ask> {
         let mut asks = self.asks.lock().expect("asks");
         loop {
-            let (cleared, aged) = drop_unfit(&mut asks, generation(), lamp_ipc::monotonic_us());
+            let (cleared, aged) = drop_unfit(&mut asks, generation(), pai_ipc::monotonic_us());
             if cleared + aged > 0 {
                 let mut counts = counts.lock().expect("counts");
                 counts.cleared += cleared;
@@ -2787,7 +2787,7 @@ impl Asd {
                     // read grown past the ring's span while it waited.
                     let gate = ask_generation.clone();
                     let go_on =
-                        || may_ask(&ask, gate.load(Ordering::SeqCst), lamp_ipc::monotonic_us());
+                        || may_ask(&ask, gate.load(Ordering::SeqCst), pai_ipc::monotonic_us());
                     if let Err(stop) = go_on() {
                         let mut counts = ask_counts.lock().expect("counts");
                         match stop {
@@ -2835,7 +2835,7 @@ impl Asd {
                     // each by its own age: every crop, waiting frame and
                     // MFCC captured more than RING_US ago goes, on every
                     // step, frames or none.
-                    let now_us = lamp_ipc::monotonic_us();
+                    let now_us = pai_ipc::monotonic_us();
                     let cutoff = now_us.saturating_sub(RING_US);
                     cropper.drop_before(cutoff);
                     crop_sound.lock().expect("sound").drop_before(cutoff);

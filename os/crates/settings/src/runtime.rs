@@ -6,8 +6,8 @@ use crate::{
     protocol::{MAX_REPLY_BYTES, MAX_REQUEST_BYTES, Request, refusal},
     store::Storage,
 };
-use lamp_bus::Bus;
-use lamp_msgs::{Diagnostic, KeyValue, Level};
+use pai_bus::Bus;
+use pai_msgs::{Diagnostic, KeyValue, Level};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{

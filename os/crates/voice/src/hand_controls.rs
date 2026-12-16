@@ -18,13 +18,13 @@
 //! starts with the person's own mute only ([`released_after_power_cut`]),
 //! and since #9036 a power cut ends that too, and a sleep
 //! ([`ended_by_power_cut`]): only the privacy switch stays across a replug.
-use lamp_bus::{Bus, Kind, Message, Notice, Publisher, Subscriber};
-use lamp_controls::{
+use pai_bus::{Bus, Kind, Message, Notice, Publisher, Subscriber};
+use pai_controls::{
     mute::MuteRecord,
     receiver::Receiver,
     touch_receiver::{LateSleep, TouchReceiver},
 };
-use lamp_msgs::{
+use pai_msgs::{
     ControlGesture, ControlIntent, ControlsState, MuteReason, MutedBy, TouchEvent, TouchGesture,
     TouchSource, TouchState, VoiceMute,
 };
@@ -45,7 +45,7 @@ use std::{
 #[cfg(test)]
 use crate::scenario_clock::monotonic_us;
 #[cfg(not(test))]
-use lamp_ipc::monotonic_us;
+use pai_ipc::monotonic_us;
 
 const QUEUE_CAPACITY: usize = 32;
 const POLL_LIMIT: usize = 16;
@@ -185,7 +185,7 @@ pub struct Observation {
     /// A 2 to 5 s hold of the button asked sleep in this poll, in a
     /// conversation that said it may speak its cue
     /// ([`HandControls::may_say_hold_line`], #9036): the coordinator says the
-    /// sleep line ([`lamp_msgs::SLEEP_LINE`]) and the sleep is owed to it, as
+    /// sleep line ([`pai_msgs::SLEEP_LINE`]) and the sleep is owed to it, as
     /// a hand's hold's is ([`HandControls::hold_line_said`]).
     pub hold_line: bool,
 }
@@ -544,7 +544,7 @@ pub struct HandControls {
     hold_line_asked: Option<u64>,
     /// A replug ended a sleep at this start (#9036,
     /// [`ended_by_power_cut`]): the first conversation says
-    /// [`lamp_msgs::BACK_LINE`], once ([`Self::take_back_line`]).
+    /// [`pai_msgs::BACK_LINE`], once ([`Self::take_back_line`]).
     back_after_cut: bool,
     /// The onboarding walk is under way ([`Self::set_onboarding`]): a hold
     /// on the head asks no sleep.
@@ -830,7 +830,7 @@ impl HandControls {
             now_us,
         )?;
         let released_us = now_us + released_after_us;
-        let stamp = |sequence| lamp_msgs::ClockStamp {
+        let stamp = |sequence| pai_msgs::ClockStamp {
             clock_id: clock_id.into(),
             at_us: released_us,
             sequence,
@@ -845,14 +845,14 @@ impl HandControls {
             head_active: false,
             base_ready: false,
             base_held_us: None,
-            base_tier: lamp_msgs::HoldTier::None,
+            base_tier: pai_msgs::HoldTier::None,
             latest_stop: None,
             latest_mute: Some(ControlGesture {
                 stamp: stamp(1),
                 session_id: "0123456789abcdef".into(),
-                source: lamp_msgs::ControlSource::Button,
+                source: pai_msgs::ControlSource::Button,
                 name: "primary".into(),
-                gesture: lamp_msgs::Gesture::LongPress,
+                gesture: pai_msgs::Gesture::LongPress,
                 intent: ControlIntent::SoftwareMute,
                 duration_us: 3_000_000,
                 released_us,
@@ -976,8 +976,8 @@ impl HandControls {
         if !options.enabled() {
             return Ok(None);
         }
-        let clock_id = lamp_controls::runtime::clock_id(None)?;
-        let now_us = lamp_ipc::monotonic_us();
+        let clock_id = pai_controls::runtime::clock_id(None)?;
+        let now_us = pai_ipc::monotonic_us();
         // The stored record as it is on disk, before a new boot's rebase:
         // what the guard's marker must still match (the reviewer on #997).
         // Read only once `load_noting` has found a private regular file of
@@ -1009,8 +1009,8 @@ impl HandControls {
         let root = options
             .bus_root
             .clone()
-            .or_else(|| std::env::var_os(lamp_bus::ROOT_VARIABLE).map(PathBuf::from))
-            .unwrap_or_else(|| PathBuf::from(lamp_bus::DEFAULT_ROOT));
+            .or_else(|| std::env::var_os(pai_bus::ROOT_VARIABLE).map(PathBuf::from))
+            .unwrap_or_else(|| PathBuf::from(pai_bus::DEFAULT_ROOT));
         let pump_shared = Arc::clone(&self.shared);
         let head_touch = options.head_touch;
         let say_mute = options.says_mute();
@@ -1683,7 +1683,7 @@ impl HandControls {
                         if self.options.stop && effects.stop_requested {
                             observation.stop = true;
                             if let Some(reports) = &mut self.action_reports {
-                                reports.observe(lamp_msgs::ActionEffectKind::Stop);
+                                reports.observe(pai_msgs::ActionEffectKind::Stop);
                             }
                             if let Some(stop) = state.latest_stop {
                                 earlier(&mut observation.acquired_at_us, stop.released_us);
@@ -1982,7 +1982,7 @@ impl HandControls {
             // wins over a computer, and never its own mute through them.
             TouchGesture::Tap => {
                 if let Some(reports) = &mut self.action_reports {
-                    reports.observe(lamp_msgs::ActionEffectKind::PlaybackTap);
+                    reports.observe(pai_msgs::ActionEffectKind::PlaybackTap);
                 }
                 earlier(&mut observation.head_tap_at_us, event.observed_us);
                 earlier(&mut observation.head_tap_began_us, event.began_us);
@@ -2615,7 +2615,7 @@ fn restored_record(path: &Path, clock_id: &str, now_us: u64) -> io::Result<Resto
 /// the marker before it is saved ([`HandControls::mute_chosen`]) and moves
 /// `through_us` on, so a marker that still names the record means no mute
 /// was chosen since. The record's `clock_id` is the boot id
-/// (`lamp_controls::runtime::clock_id`), so another clock is another boot; a
+/// (`pai_controls::runtime::clock_id`), so another clock is another boot; a
 /// marker from a build before this one names its clock the same way. A
 /// guard of this boot (a crash, or a voice that ended before its stop) keeps
 /// its mute: a mute or a privacy change may have been in flight. A press
@@ -2927,10 +2927,10 @@ enum Topic {
     Touch,
 }
 
-/// `now` is the subscriber's clocks ([`lamp_bus::Subscriber::now`]): a
+/// `now` is the subscriber's clocks ([`pai_bus::Subscriber::now`]): a
 /// header that says this boot's monotonic clock is judged by `at_us`, one
 /// that says none by the wall clock, as the bus judges it.
-fn parse(message: Message, topic: Topic, now: &lamp_bus::Now<'_>) -> io::Result<Input> {
+fn parse(message: Message, topic: Topic, now: &pai_bus::Now<'_>) -> io::Result<Input> {
     let header = &message.header;
     let state = topic == Topic::State;
     let (name, type_name, kind, ttl) = match topic {
@@ -2945,13 +2945,13 @@ fn parse(message: Message, topic: Topic, now: &lamp_bus::Now<'_>) -> io::Result<
             TouchState::TOPIC,
             TouchState::TYPE,
             Kind::Latest,
-            lamp_msgs::TOUCH_STATE_TTL_US / 1_000,
+            pai_msgs::TOUCH_STATE_TTL_US / 1_000,
         ),
         Topic::Touch => (
             TouchEvent::TOPIC,
             TouchEvent::TYPE,
             Kind::Event,
-            lamp_msgs::TOUCH_EVENT_TTL_US / 1_000,
+            pai_msgs::TOUCH_EVENT_TTL_US / 1_000,
         ),
     };
     let topic_name = name;
@@ -2959,7 +2959,7 @@ fn parse(message: Message, topic: Topic, now: &lamp_bus::Now<'_>) -> io::Result<
         || header.source != "controls"
         || header.type_name.as_deref() != Some(type_name)
         || header.kind != kind
-        || header.enc != lamp_bus::JSON
+        || header.enc != pai_bus::JSON
         || header.seq == 0
         || header.boot.len() != 16
         || !header.boot.bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -3247,7 +3247,7 @@ impl SaidMute {
         if latch == self.latch && self.at.is_some_and(|at| at.elapsed() < MUTE_SAID_EVERY) {
             return Ok(());
         }
-        publisher.publish_json(lamp_ipc::monotonic_us(), &message)?;
+        publisher.publish_json(pai_ipc::monotonic_us(), &message)?;
         self.latch = latch;
         self.at = Some(std::time::Instant::now());
         Ok(())
@@ -3317,7 +3317,7 @@ pub(crate) fn test_head_touch(clock_id: &str, touched_us: u64) -> (TouchState, V
 /// or off its pad, for tests (#711).
 #[cfg(test)]
 pub(crate) struct TestHead {
-    engine: lamp_controls::touch::TouchEngine,
+    engine: pai_controls::touch::TouchEngine,
     clock_id: String,
     next_us: u64,
     sequence: u64,
@@ -3331,14 +3331,14 @@ impl TestHead {
 
     /// As [`Self::new`], with the pads' short gaps `gap_ms` long when given.
     pub(crate) fn with_gap(clock_id: &str, from_us: u64, gap_ms: Option<u64>) -> Self {
-        let config = lamp_controls::touch::TouchConfig {
+        let config = pai_controls::touch::TouchConfig {
             enabled: true,
             head_pads: vec!["head-1".into()],
             head_gap_ms: gap_ms,
-            ..lamp_controls::touch::TouchConfig::default()
+            ..pai_controls::touch::TouchConfig::default()
         };
         Self {
-            engine: lamp_controls::touch::TouchEngine::new(config, clock_id, "controls").unwrap(),
+            engine: pai_controls::touch::TouchEngine::new(config, clock_id, "controls").unwrap(),
             clock_id: clock_id.into(),
             next_us: from_us,
             sequence: 0,
@@ -3356,8 +3356,8 @@ impl TestHead {
         while self.next_us <= until_us {
             let at = self.next_us;
             self.sequence += 1;
-            let sample = lamp_controls::touch::GpioSample {
-                stamp: lamp_msgs::ClockStamp {
+            let sample = pai_controls::touch::GpioSample {
+                stamp: pai_msgs::ClockStamp {
                     clock_id: self.clock_id.clone(),
                     at_us: at,
                     sequence: self.sequence,
@@ -3365,7 +3365,7 @@ impl TestHead {
                 session_id: "gpio".into(),
                 primary: None,
                 reset: None,
-                head_pads: vec![lamp_controls::input::Level {
+                head_pads: vec![pai_controls::input::Level {
                     name: "head-1".into(),
                     active: on,
                 }],

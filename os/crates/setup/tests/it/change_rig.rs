@@ -2,9 +2,9 @@
 //! binary's `change` module and `tests/update_lock.rs` both use it.
 // Each binary uses part of it, so the rest is unused in that binary.
 #![allow(dead_code)]
-use lamp_setup::change::Ears;
-use lamp_setup::serve::Config;
-use lamp_update::quiet::Heard;
+use pai_setup::change::Ears;
+use pai_setup::serve::Config;
+use pai_update::quiet::Heard;
 use serde_json::json;
 use std::{
     fs,

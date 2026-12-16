@@ -67,7 +67,7 @@ export MOOD_BIN=$T/lamp-mood CGROUP_ROOT=$T/cg SECONDS_EACH=2 SETTLE=0
 # The numbers are lamp-voice-eval's: this workspace's build of it.
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 if [[ -z ${EVAL:-} ]]; then
-  (cd "$ROOT" && cargo build -q -p lamp-voice-eval) || exit 1
+  (cd "$ROOT" && cargo build -q -p pai-voice-eval) || exit 1
   EVAL=${CARGO_TARGET_DIR:-$ROOT/target}/debug/lamp-voice-eval
 fi
 export EVAL

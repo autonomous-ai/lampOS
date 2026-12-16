@@ -4,7 +4,7 @@
 //! without the read-back asking.
 use super::*;
 use crate::services::{Pending, Turn, WRITE, answered, began_in, gate, said_in};
-use lamp_gemini::ToolCall;
+use pai_gemini::ToolCall;
 use serde_json::json;
 use std::time::{Duration, Instant};
 

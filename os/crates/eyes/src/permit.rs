@@ -1,14 +1,14 @@
 //! Whether the camera may be open: the voice's grant on
-//! `voice/camera_permit` (`lamp_msgs::CameraPermit`, #10152), yes at least
+//! `voice/camera_permit` (`pai_msgs::CameraPermit`, #10152), yes at least
 //! every [`STALE`], and a no closes it at once. A no that asks for a receipt
 //! of its close (`close_receipt`, #1802) is kept for the eyes' loop to read
 //! ([`Permit::receipts_asked`]).
 //!
 //! Only the voice service says any of it: the eyes subscribe with the
 //! topic's one writer, `lamp-voice.service` run as root
-//! ([`lamp_msgs::CameraPermit::WRITERS`], `lamp_bus::Bus::subscribe_from`).
+//! ([`pai_msgs::CameraPermit::WRITERS`], `pai_bus::Bus::subscribe_from`).
 //! Each datagram's sender is named by the kernel (`SO_PASSCRED` and
-//! `SCM_CREDENTIALS`, its pid's cgroup read then, `lamp_bus::caller`), and
+//! `SCM_CREDENTIALS`, its pid's cgroup read then, `pai_bus::caller`), and
 //! one from anyone else is passed over before a byte of it is read: it never
 //! opens, keeps or extends the camera, and asks nothing. Each is counted
 //! ([`Permit::refused`]) and each sender said once in the journal, by its
@@ -26,8 +26,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use lamp_bus::{Bus, Header, Now, StampClock, Subscriber};
-use lamp_msgs::CameraPermit;
+use pai_bus::{Bus, Header, Now, StampClock, Subscriber};
+use pai_msgs::CameraPermit;
 
 /// A permission older than this has run out.
 pub const STALE: Duration = CameraPermit::LIFESPAN;
@@ -86,11 +86,11 @@ impl CloseReceipt {
 
     /// The receipt to say now, once, if one is asked and the camera is
     /// shut. With the camera open nothing is said and the ask waits.
-    pub fn due(&mut self, shut: bool) -> Option<lamp_msgs::CameraClosed> {
+    pub fn due(&mut self, shut: bool) -> Option<pai_msgs::CameraClosed> {
         if !shut {
             return None;
         }
-        self.asked.take().map(|close| lamp_msgs::CameraClosed {
+        self.asked.take().map(|close| pai_msgs::CameraClosed {
             close,
             released: self.released,
         })
@@ -260,8 +260,8 @@ impl Permit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::caller::Caller;
-    use lamp_bus::{Bus, Namer, Publisher};
+    use pai_bus::caller::Caller;
+    use pai_bus::{Bus, Namer, Publisher};
 
     /// How long the camera takes to open in these tests, unless said.
     const OPENING: Duration = Duration::from_millis(100);
@@ -303,7 +303,7 @@ mod tests {
     }
 
     fn say(voice: &mut Publisher, allowed: bool, close_receipt: Option<u64>) {
-        say_at(voice, allowed, close_receipt, lamp_bus::monotonic_us());
+        say_at(voice, allowed, close_receipt, pai_bus::monotonic_us());
     }
 
     /// A grant stamped as given at `at_us` on this boot's monotonic clock.
@@ -405,7 +405,7 @@ mod tests {
         if root.bus().this_boot().is_none() {
             return; // no boot id here: no stamp on this clock to age by.
         }
-        let given = lamp_bus::monotonic_us().saturating_sub(1_400_000);
+        let given = pai_bus::monotonic_us().saturating_sub(1_400_000);
         say_at(&mut voice, true, None, given);
         until("taken", || permit.hold.load(Ordering::Relaxed) == 1);
         assert_eq!(permit.refused(), 0);
@@ -425,8 +425,8 @@ mod tests {
     fn a_grant_with_no_monotonic_stamp_is_aged_from_its_reading() {
         let header = |clock: Option<&str>| Header {
             topic: CameraPermit::TOPIC.into(),
-            kind: lamp_bus::Kind::Latest,
-            enc: lamp_bus::JSON.into(),
+            kind: pai_bus::Kind::Latest,
+            enc: pai_bus::JSON.into(),
             type_name: Some(CameraPermit::TYPE.into()),
             source: "voice".into(),
             boot: "0123456789abcdef".into(),
@@ -638,7 +638,7 @@ mod tests {
     /// subscriber checks each sender as a lamp's does (on Linux the kernel's
     /// credentials and the sender's cgroup are read for each). A bench, run by
     /// hand or by the lamp kit:
-    /// `cargo test -p lamp-eyes --lib -- --ignored --exact permit::tests::grant_latency --nocapture`.
+    /// `cargo test -p pai-eyes --lib -- --ignored --exact permit::tests::grant_latency --nocapture`.
     #[test]
     #[ignore = "a bench: run by hand or by the lamp kit"]
     fn grant_latency() {
@@ -699,7 +699,7 @@ mod tests {
         receipt.stopped::<()>(Ok(()));
         assert_eq!(
             receipt.due(true),
-            Some(lamp_msgs::CameraClosed {
+            Some(pai_msgs::CameraClosed {
                 close: 7,
                 released: true
             })
@@ -711,7 +711,7 @@ mod tests {
         receipt.asked(9);
         assert_eq!(
             receipt.due(true),
-            Some(lamp_msgs::CameraClosed {
+            Some(pai_msgs::CameraClosed {
                 close: 9,
                 released: false
             })

@@ -1,12 +1,12 @@
-use lamp_bus::{Declaration, Header, Kind, Message};
-use lamp_mood::{
+use pai_bus::{Declaration, Header, Kind, Message};
+use pai_mood::{
     engine::{Engine, Event, EventKind, FaceTarget, Reject},
     input::{
         BLENDSHAPES_HOLD_US, INPUTS, InputAdapter, InputError, MAX_PAYLOAD_BYTES,
         MAX_REMINDER_IDENTITIES, MAX_RETIRED_PUBLISHERS,
     },
 };
-use lamp_msgs::{
+use pai_msgs::{
     AirFeel, AirState, ClockStamp, ControlGesture, ControlIntent, ControlSource, ControlsState,
     Face, Faces, Gesture, HoldTier, MoodNudge, NameHeard, ScheduleDue, ScheduleNotice, Speech,
     SuddenSound, Voice, VoiceState, VoiceTone,
@@ -928,7 +928,7 @@ fn air_is_a_finite_optional_reading_with_a_fifteen_second_lease() {
 /// seconds, from the eyes only; nobody remembered is an event too.
 #[test]
 fn the_familiar_level_comes_from_the_eyes_with_a_five_second_lease() {
-    use lamp_msgs::{FamiliarLevel, HumanFamiliar};
+    use pai_msgs::{FamiliarLevel, HumanFamiliar};
     for level in [None, Some(FamiliarLevel::New), Some(FamiliarLevel::Close)] {
         let events = adapter()
             .ingest(&message(9, &HumanFamiliar { level }), NOW, WALL)
@@ -1070,7 +1070,7 @@ fn reminder_flood_cannot_expand_history_or_repeat_an_old_delivery() {
 /// Only fresh metadata from the eyes contributes. Uncertain reads have no kind.
 #[test]
 fn how_a_face_seems_is_taken_as_its_kind() {
-    use lamp_msgs::SeemsKind;
+    use pai_msgs::SeemsKind;
     let read = |kind: &str| message(10, &serde_json::json!({"kind": kind, "confidence": 0.8}));
     for (kind, taken) in [
         ("positive", Some(SeemsKind::Positive)),
@@ -1099,7 +1099,7 @@ fn how_a_face_seems_is_taken_as_its_kind() {
 /// V2 has been quiet for `BLENDSHAPES_HOLD_US`.
 #[test]
 fn with_both_face_readers_only_blendshapes_is_taken() {
-    use lamp_msgs::SeemsKind;
+    use pai_msgs::SeemsKind;
     let read = |kind: &str, from: &str, sequence: u64, elapsed_ms: u64| {
         newer(
             message(

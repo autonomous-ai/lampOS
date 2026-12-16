@@ -20,7 +20,7 @@ use crate::{
     faces::Face,
     sight::{Sight, choose},
 };
-use lamp_msgs::Voice;
+use pai_msgs::Voice;
 use std::collections::VecDeque;
 
 /// How far back from the answer's start faces seen speaking count: a line

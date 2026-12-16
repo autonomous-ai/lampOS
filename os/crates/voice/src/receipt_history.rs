@@ -1,6 +1,6 @@
 //! Bounded live receipt lineage, independent of metadata retention or storage.
-use lamp_audio::ownership::{PlaybackCursor, QueuedRange};
-use lamp_turn_owner::TurnOwner;
+use pai_audio::ownership::{PlaybackCursor, QueuedRange};
+use pai_turn_owner::TurnOwner;
 use std::{collections::VecDeque, io};
 
 const MAX_OWNERS: usize = 64;
@@ -299,7 +299,7 @@ impl ReceiptHistory {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_turn_owner::{
+    use pai_turn_owner::{
         AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, Permission,
     };
     fn controller() -> Controller {

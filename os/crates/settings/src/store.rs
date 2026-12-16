@@ -10,7 +10,7 @@
 //! user. Descriptor and pathname checks detect accidental replacement; they
 //! cannot make an uncooperative same-user writer participate in the lock.
 
-use lamp_records::{config::absolute_path, json_file};
+use pai_records::{config::absolute_path, json_file};
 use rustix::fs::{self as unix, AtFlags, FileType, Mode, OFlags};
 use serde_json::value::RawValue;
 use std::{

@@ -1,6 +1,6 @@
 //! Authored cue snapshots illustrating permission differences. These labels
 //! are fixture intentions; they cannot measure accuracy on office speech.
-use lamp_policy::{
+use pai_policy::{
     attention::{self, Answers, Choice},
     decide::Decider,
     policy::{

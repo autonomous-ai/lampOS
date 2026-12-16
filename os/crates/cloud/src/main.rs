@@ -1,7 +1,7 @@
 //! `lamp-cloud [--bus-root ABSOLUTE_DIR] [--control-admin-socket ABSOLUTE_PATH]`: the lamp
 //! on the company broker (#1396). Off unless `LAMP_CLOUD=on`. With
 //! `--control-admin-socket` (lamp-control's admin socket), the app's
-//! developer door is answered (#5299, `lamp_cloud::control`). Its unit hands it, through
+//! developer door is answered (#5299, `pai_cloud::control`). Its unit hands it, through
 //! `LoadCredential=`, setup's account (`account`), the voice's key (`key`)
 //! and `lamp-update`'s state (`build`), so it runs as `lampos` and no file
 //! is widened. A login a ping rotated is kept in its own state folder.
@@ -11,10 +11,10 @@
 //! says of that stop for the reports (#1683), and nothing for a `success`.
 //!
 //! `lamp-cloud face-remove NAME`: the app's Remove of a person entirely,
-//! run by hand as root on the lamp (`lamp_cloud::face_remove`).
-use lamp_cloud::account::{self, Account};
-use lamp_cloud::lamp::{self, Places, Real, Ring, Texts, Wifi};
-use lamp_cloud::{beat, online, ping, reports, signed_out, skills, update_alerts};
+//! run by hand as root on the lamp (`pai_cloud::face_remove`).
+use pai_cloud::account::{self, Account};
+use pai_cloud::lamp::{self, Places, Real, Ring, Texts, Wifi};
+use pai_cloud::{beat, online, ping, reports, signed_out, skills, update_alerts};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -55,7 +55,7 @@ fn exit_note(unit: &str) -> ExitCode {
     let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
         .map(|boot| boot.trim().to_owned())
         .unwrap_or_default();
-    let at_us = lamp_ipc::monotonic_us();
+    let at_us = pai_ipc::monotonic_us();
     let none = BTreeMap::new();
     if reports::exit_note(unit, &result, &code, &status, at_us, &boot, &none).is_none() {
         return ExitCode::SUCCESS;
@@ -96,7 +96,7 @@ fn main() -> ExitCode {
     // socket's group is what lets it in), on a lamp under test.
     if std::env::args().nth(1).as_deref() == Some("make-skill") {
         let rest: Vec<String> = std::env::args().skip(2).collect();
-        let (told, code) = lamp_cloud::make_skill::command(&rest);
+        let (told, code) = pai_cloud::make_skill::command(&rest);
         println!("{told}");
         return ExitCode::from(code);
     }
@@ -105,7 +105,7 @@ fn main() -> ExitCode {
     // memory's sockets, as root (or lampos with memory's narrow socket).
     if std::env::args().nth(1).as_deref() == Some("face-remove") {
         let rest: Vec<String> = std::env::args().skip(2).collect();
-        let (told, code) = lamp_cloud::face_remove::command(&rest);
+        let (told, code) = pai_cloud::face_remove::command(&rest);
         println!("{told}");
         return ExitCode::from(code);
     }
@@ -164,8 +164,8 @@ fn main() -> ExitCode {
     let hermes_key = key.clone();
     let hermes_second = std::fs::read_to_string(credentials.join("second")).ok();
     // Derive movement energy only for saved words without an explicit level.
-    let energy_rater = lamp_cloud::energy_rate::Rater::new(
-        &lamp_cloud::hermes_llm::relay_base(hermes_second.as_deref()),
+    let energy_rater = pai_cloud::energy_rate::Rater::new(
+        &pai_cloud::hermes_llm::relay_base(hermes_second.as_deref()),
         &key,
     )
     .map_err(|why| say(&why))
@@ -173,14 +173,14 @@ fn main() -> ExitCode {
     let hermes_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
     // The person's own model for the agent too (#8735), with LAMP_OWN_KEYS=on:
     // the model service's files the unit hands in, read once.
-    let hermes_own = (std::env::var(lamp_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
-        .then(|| lamp_cloud::hermes_llm::OwnKeys::credentials(&credentials));
+    let hermes_own = (std::env::var(pai_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
+        .then(|| pai_cloud::hermes_llm::OwnKeys::credentials(&credentials));
     let build = std::fs::read_to_string(credentials.join("build"))
         .map(|state| lamp::build(&state))
         .unwrap_or_default();
     let bus = match bus_root {
-        Some(root) => lamp_bus::Bus::new(&root).ok(),
-        None => lamp_bus::Bus::from_environment().ok(),
+        Some(root) => pai_bus::Bus::new(&root).ok(),
+        None => pai_bus::Bus::from_environment().ok(),
     };
     // The build the lamp runs now, for the ping, the app and the reports
     // alike (#8874, #8884): lamp-update's word on the bus, the credential's
@@ -208,17 +208,17 @@ fn main() -> ExitCode {
     let shared_for_alerts = shared.clone();
     // The app told once that setup is done (#5812): with
     // a state folder, where the acked date is kept.
-    lamp_cloud::onboarding_done::switch(
+    pai_cloud::onboarding_done::switch(
         std::env::var_os("STATE_DIRECTORY")
-            .map(|dir| PathBuf::from(dir).join(lamp_cloud::onboarding_done::FILE)),
+            .map(|dir| PathBuf::from(dir).join(pai_cloud::onboarding_done::FILE)),
     );
     // The app told when an update starts and ends (#6284):
     // with a state folder, where what is owed is kept.
-    lamp_cloud::update_events::switch(
+    pai_cloud::update_events::switch(
         std::env::var_os("STATE_DIRECTORY")
-            .map(|dir| PathBuf::from(dir).join(lamp_cloud::update_events::FILE)),
+            .map(|dir| PathBuf::from(dir).join(pai_cloud::update_events::FILE)),
     );
-    let mut login = watches_login(lamp_cloud::services::on_from_environment(), &key).then(|| {
+    let mut login = watches_login(pai_cloud::services::on_from_environment(), &key).then(|| {
         signed_out::Login::open(
             &key,
             std::env::var_os("STATE_DIRECTORY")
@@ -229,7 +229,7 @@ fn main() -> ExitCode {
     let telling = login.as_ref().map(|login| (login.watch(), bus.clone()));
     // The person's own services from the app (Queue #4710): only with
     // LAMP_SERVICES=on; every token wiped once the lamp is signed out.
-    let services = lamp_cloud::services::Services::product(&account, &key);
+    let services = pai_cloud::services::Services::product(&account, &key);
     let wiping = services
         .clone()
         .zip(login.as_ref().map(|login| login.watch()));
@@ -243,22 +243,22 @@ fn main() -> ExitCode {
     // A made skill sent to the Skills Store (fourteen-P13), with the skills
     // page.
     let share = skills::on_from_environment()
-        .then(|| lamp_cloud::share::Store::of(&account, &key))
+        .then(|| pai_cloud::share::Store::of(&account, &key))
         .flatten();
     // A skill added from a file in the owner's app: only with
     // LAMP_SKILL_UPLOAD=on and the skills page. What was in flight before a
     // restart is carried on, so the app is still told.
     let upload_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
-    let upload = (skills::on_from_environment() && lamp_cloud::upload::on_from_environment())
-        .then(|| lamp_cloud::upload::Uploads::product(&account, &key, upload_state.as_deref()))
+    let upload = (skills::on_from_environment() && pai_cloud::upload::on_from_environment())
+        .then(|| pai_cloud::upload::Uploads::product(&account, &key, upload_state.as_deref()))
         .flatten();
     if let Some(upload) = &upload {
         upload.resume();
     }
     // A photo or a text from the owner's app for the spoken turn (#7659):
     // only with LAMP_ATTACHMENTS=on, told on the lamp's bus.
-    let attachments = lamp_cloud::attach::on_from_environment()
-        .then(|| lamp_cloud::attach::Attachments::product(&account, &key, bus.clone()))
+    let attachments = pai_cloud::attach::on_from_environment()
+        .then(|| pai_cloud::attach::Attachments::product(&account, &key, bus.clone()))
         .flatten();
     let mut lamp = Real {
         places: Places::default(),
@@ -268,9 +268,9 @@ fn main() -> ExitCode {
         wifi: Wifi::default(),
         ring: Ring::default(),
         // Skills' lines alone (#1685): only with LAMP_SKILL_MESSAGES=on.
-        texts: Texts::on(lamp_cloud::chat::on_from_environment())
-            .carrying_skill_lines(lamp_cloud::unasked::on_from_environment())
-            .knowing(std::env::var_os(lamp_cloud::lamp::KNOWN_FILE_ENVIRONMENT).map(PathBuf::from)),
+        texts: Texts::on(pai_cloud::chat::on_from_environment())
+            .carrying_skill_lines(pai_cloud::unasked::on_from_environment())
+            .knowing(std::env::var_os(pai_cloud::lamp::KNOWN_FILE_ENVIRONMENT).map(PathBuf::from)),
         reports: shared,
         // The app's skills page (#1722).
         skills: skills::on_from_environment().then(skills::Places::product),
@@ -279,77 +279,77 @@ fn main() -> ExitCode {
         // A person's own keys only with LAMP_OWN_KEYS=on (#2094).
         // The owner's place only with LAMP_OWNER_PLACE=on (#4333).
         // The chosen voice and character only with LAMP_CHOSEN_VOICE=on (#5394).
-        changes: lamp_cloud::settings::on_from_environment().then(|| {
-            lamp_cloud::settings::Changes::product(
-                lamp_cloud::settings::wifi_on_from_environment(),
-                lamp_cloud::settings::keys_on_from_environment(),
+        changes: pai_cloud::settings::on_from_environment().then(|| {
+            pai_cloud::settings::Changes::product(
+                pai_cloud::settings::wifi_on_from_environment(),
+                pai_cloud::settings::keys_on_from_environment(),
             )
-            .taking_the_place(lamp_cloud::settings::place_on_from_environment())
-            .taking_the_voice(lamp_cloud::settings::voice_on_from_environment())
+            .taking_the_place(pai_cloud::settings::place_on_from_environment())
+            .taking_the_voice(pai_cloud::settings::voice_on_from_environment())
         }),
         // A face from the app's photo (#1968): only with LAMP_PHOTO_FACES=on.
-        photos: lamp_cloud::photos::Place::from_environment(),
+        photos: pai_cloud::photos::Place::from_environment(),
         // The faces it knows, and removing one (#2192): where the eyes' request socket is.
-        faces: lamp_cloud::faces::Eyes::from_environment(),
+        faces: pai_cloud::faces::Eyes::from_environment(),
         // The lamp's timers and reminders for the app (#2195).
-        schedule: lamp_cloud::schedule::from_environment(),
+        schedule: pai_cloud::schedule::from_environment(),
         // The lamp's software update for the app (#2194).
         update_page: true,
         // The lamp's agents, a missing one installed from the app (#6240).
         // The owner's Update now (#7517): only with LAMP_UPDATE_NOW=on as well,
         // marked in this part's own state folder for lamp-update.
         update_checks: {
-            let checks = lamp_cloud::update::Checks::with_engines(true);
-            if lamp_cloud::update::now_from_environment() {
-                checks.with_now(lamp_msgs::UPDATE_NOW_FILE.into())
+            let checks = pai_cloud::update::Checks::with_engines(true);
+            if pai_cloud::update::now_from_environment() {
+                checks.with_now(pai_msgs::UPDATE_NOW_FILE.into())
             } else {
                 checks
             }
         },
         // A restart from the app, asked of setup's change helper (#2193).
-        restart: Some(lamp_cloud::settings::SOCKET.into()),
+        restart: Some(pai_cloud::settings::SOCKET.into()),
         // The lamp turned off from the app, asked of setup's change helper (#3697): only with LAMP_SHUTDOWN=on.
-        shutdown: lamp_cloud::lamp::Shutdown::from_environment(),
+        shutdown: pai_cloud::lamp::Shutdown::from_environment(),
         // Harness signed in from the app (#5198): only with LAMP_TASKS_SIGN_IN_APP=on, and the
         // backend there for the code, which never goes on the broker.
-        harness_sign_in: lamp_cloud::harness_sign_in::Place::product(&account, &key),
+        harness_sign_in: pai_cloud::harness_sign_in::Place::product(&account, &key),
         // A skill typed in the app (#2813): only with the skills page.
-        make_skill: skills::on_from_environment().then(|| lamp_cloud::make_skill::SOCKET.into()),
+        make_skill: skills::on_from_environment().then(|| pai_cloud::make_skill::SOCKET.into()),
         share,
         services,
         upload,
         attachments,
         // The developer door from the owner's app (#5299): only with
         // --control-admin-socket, each code sealed to this lamp's device id.
-        control: control_socket.map(|socket| lamp_cloud::control::Door {
+        control: control_socket.map(|socket| pai_cloud::control::Door {
             socket,
             device_id: account.device_id.clone(),
         }),
         // The owner's face expressions and room sounds yeses (#5500): only
         // with LAMP_CLOUD=on; room sounds only with LAMP_PRIVACY_CONTROLS=no-slide.
-        consent: lamp_cloud::consent::Place::from_environment(),
+        consent: pai_cloud::consent::Place::from_environment(),
         // The owner's desk noticing switch (#6543), the yes kept as the
         // spoken one.
-        desk_noticing: lamp_cloud::consent::desk_from_environment(),
-        privacy_light: lamp_cloud::privacy_light::Place::from_environment(),
+        desk_noticing: pai_cloud::consent::desk_from_environment(),
+        privacy_light: pai_cloud::privacy_light::Place::from_environment(),
         // The owner's dev monitor (#5883): only with LAMP_CLOUD=on and
         // LAMP_SETTINGS_CHANGE=on, each link sealed to this lamp's device id.
-        monitor: lamp_cloud::monitor::Place::from_environment(&account.device_id),
+        monitor: pai_cloud::monitor::Place::from_environment(&account.device_id),
         // The owner's desk and Hydrate bottles (#7470): only with LAMP_DEVICES=on.
-        devices: lamp_cloud::devices::on_from_environment().then(Default::default),
-        apps: lamp_cloud::apps::Apps::from_environment().map(std::sync::Arc::new),
+        devices: pai_cloud::devices::on_from_environment().then(Default::default),
+        apps: pai_cloud::apps::Apps::from_environment().map(std::sync::Arc::new),
     };
     // `can` names skills.make only while lamp-voice's maker has a computer (fourteen-P15).
     if let Some(socket) = &lamp.make_skill {
-        lamp_cloud::make_skill::watch(socket.clone());
+        pai_cloud::make_skill::watch(socket.clone());
     }
     // The dev monitor said in the lamp's health while on, and off by itself
     // after its day (#7432).
     if let Some(place) = &lamp.monitor {
-        lamp_cloud::monitor::keep(
+        pai_cloud::monitor::keep(
             place.clone(),
             lamp.bus.clone(),
-            lamp_cloud::settings::SOCKET.into(),
+            pai_cloud::settings::SOCKET.into(),
         );
     }
     let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -479,9 +479,9 @@ fn main() -> ExitCode {
             }
         };
         let energy = async move {
-            match std::path::Path::new(lamp_msgs::chosen_voice::ENERGY_FILE).parent() {
+            match std::path::Path::new(pai_msgs::chosen_voice::ENERGY_FILE).parent() {
                 Some(dir) => {
-                    lamp_cloud::settings::tell_energy(dir.to_path_buf(), energy_bus, energy_rater)
+                    pai_cloud::settings::tell_energy(dir.to_path_buf(), energy_bus, energy_rater)
                         .await
                 }
                 None => std::future::pending().await,
@@ -507,7 +507,7 @@ fn main() -> ExitCode {
         let wiping = async move {
             match wiping {
                 Some((services, since)) => {
-                    lamp_cloud::services::wipe_when_signed_out(since, services, &mut said_wipes)
+                    pai_cloud::services::wipe_when_signed_out(since, services, &mut said_wipes)
                         .await
                 }
                 None => std::future::pending().await,
@@ -526,7 +526,7 @@ fn main() -> ExitCode {
             }
         };
         let forwarding = async move {
-            lamp_cloud::hermes_llm::run(
+            pai_cloud::hermes_llm::run(
                 hermes_state.as_deref(),
                 hermes_second.as_deref(),
                 &hermes_key,

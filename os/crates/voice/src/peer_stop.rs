@@ -22,7 +22,7 @@ use crate::{
     transport::{Channel, WorkerChannels},
     wire::{Control, ReferenceControl},
 };
-use lamp_turn_owner::Permission;
+use pai_turn_owner::Permission;
 use std::{collections::VecDeque, io};
 
 /// The most a look for a queued Stop reads: snapshots come no faster than
@@ -170,10 +170,10 @@ mod tests {
 
     use crate::process::{SessionDirectory, new_boot};
     use crate::transport::ReferenceChannels;
-    use lamp_turn_owner::{Controller, MonoTime};
+    use pai_turn_owner::{Controller, MonoTime};
 
     fn now() -> MonoTime {
-        MonoTime::from_micros(lamp_ipc::monotonic_us())
+        MonoTime::from_micros(pai_ipc::monotonic_us())
     }
 
     /// The coordinator's side and the capture worker's side of the worker
@@ -227,7 +227,7 @@ mod tests {
         let directory = SessionDirectory::create().unwrap();
         let (mut coordinator, mut capture, mut controller) = pair(&directory);
         controller
-            .set_microphone_permission(now(), lamp_turn_owner::Permission::Denied)
+            .set_microphone_permission(now(), pai_turn_owner::Permission::Denied)
             .unwrap();
         let snapshot = controller.snapshot(now()).unwrap();
         coordinator
@@ -274,7 +274,7 @@ mod tests {
             .control
             .send(ReferenceControl::Stopped {
                 playback_epoch: 1,
-                observed_at_us: lamp_ipc::monotonic_us(),
+                observed_at_us: pai_ipc::monotonic_us(),
             })
             .unwrap();
         drop(speaker);
@@ -295,7 +295,7 @@ mod tests {
         let (mut coordinator, mut capture, mut controller) = pair(&directory);
         let unknown = controller.snapshot(now()).unwrap();
         controller
-            .set_microphone_permission(now(), lamp_turn_owner::Permission::Allowed)
+            .set_microphone_permission(now(), pai_turn_owner::Permission::Allowed)
             .unwrap();
         let allowed = controller.snapshot(now()).unwrap();
         for snapshot in [unknown, allowed] {

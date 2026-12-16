@@ -5,7 +5,7 @@
 //!
 //! The eyes' own picture (`picture.rs`: 320x256, planes of blue, green and
 //! red, whole numbers 0 to 255) goes as bytes to lamp-npu's `faces` socket
-//! (`/run/lampos-npu/faces.sock`, `lamp_npu::faces`), which answers with
+//! (`/run/lampos-npu/faces.sock`, `pai_npu::faces`), which answers with
 //! YuNet's twelve raw output tensors. They are read through their own
 //! quantisation, put back in the order the ONNX model gives them (the cut
 //! graph keeps each output's channels apart, `[1, C, H, W]`; the ONNX gives
@@ -373,11 +373,11 @@ pub const NEXT_MS: &str = "next_ms";
 
 /// The `faces` ask's field saying the eyes take a share (`true`, with
 /// [`NEXT_MS`]): they put their next look where the answer's
-/// [`NEXT_AFTER_MS`] says (`lamp_npu::faces::SHARES`).
+/// [`NEXT_AFTER_MS`] says (`pai_npu::faces::SHARES`).
 pub const SHARES: &str = "shares";
 /// lamp-npu's `faces` answer's field giving a share while a line is heard:
 /// the next look no sooner than this many ms after the answer, so that
-/// Light-ASD's visual run fits before it (`lamp_npu::faces::NEXT_AFTER_MS`).
+/// Light-ASD's visual run fits before it (`pai_npu::faces::NEXT_AFTER_MS`).
 pub const NEXT_AFTER_MS: &str = "next_after_ms";
 
 /// [`ask_line`], saying the next look is due `next_ms` after it, if said,

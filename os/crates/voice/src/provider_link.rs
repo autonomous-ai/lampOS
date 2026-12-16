@@ -5,9 +5,9 @@ use crate::provider_worker::Fault;
 // scenario's logical clock, as its worker reads it (#823).
 #[cfg(test)]
 use crate::scenario_clock::monotonic_us;
-use lamp_gemini::{Context, FailureReason, LinkUpdate, LinkUpdateKind};
+use pai_gemini::{Context, FailureReason, LinkUpdate, LinkUpdateKind};
 #[cfg(not(test))]
-use lamp_ipc::monotonic_us;
+use pai_ipc::monotonic_us;
 use serde::{Deserialize, Serialize};
 use std::io;
 use tokio::time::Instant;
@@ -485,7 +485,7 @@ impl PendingLink {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_gemini::{Error, Failure, SessionId};
+    use pai_gemini::{Error, Failure, SessionId};
     use std::time::Duration;
 
     fn unavailable(revision: u64, session: u64, at: u64) -> ProviderLink {

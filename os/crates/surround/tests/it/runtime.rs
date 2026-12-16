@@ -1,4 +1,4 @@
-use lamp_surround::{
+use pai_surround::{
     atomic,
     operator::{ErrorCode, Kind, Operation, Phase, View},
     runtime::*,
@@ -216,9 +216,9 @@ fn readiness_expires_during_slow_work_and_inhibition_never_becomes_listening() {
 #[test]
 fn diagnostic_separates_surround_health_from_lamp_readiness_and_contains_no_paths() {
     let mut view = View::default();
-    assert_eq!(diagnostic(&view, 1).level, lamp_msgs::Level::Warn);
+    assert_eq!(diagnostic(&view, 1).level, pai_msgs::Level::Warn);
     view.enabled = true;
-    assert_eq!(diagnostic(&view, 1).level, lamp_msgs::Level::Ok);
+    assert_eq!(diagnostic(&view, 1).level, pai_msgs::Level::Ok);
     view.operation = Some(Operation {
         schema_version: 1,
         id: "private-operation".into(),
@@ -228,7 +228,7 @@ fn diagnostic_separates_surround_health_from_lamp_readiness_and_contains_no_path
         error: Some(ErrorCode::Unavailable),
     });
     let report = diagnostic(&view, 1);
-    assert_eq!(report.level, lamp_msgs::Level::Warn);
+    assert_eq!(report.level, pai_msgs::Level::Warn);
     assert!(
         !serde_json::to_string(&report)
             .unwrap()

@@ -9,7 +9,7 @@
 //! the keeper sees no marker and starts only setup, and setup finishes the
 //! wipe before anything else (`resume`), with nothing of the lamp running.
 
-use lamp_msgs::{TOUCH_EVENT_TTL_US, TouchEvent, TouchGesture, TouchIntent, TouchSource};
+use pai_msgs::{TOUCH_EVENT_TTL_US, TouchEvent, TouchGesture, TouchIntent, TouchSource};
 use rustix::{
     fd::OwnedFd,
     fs::{AtFlags, Mode, OFlags},
@@ -313,7 +313,7 @@ pub fn accept(event: &TouchEvent, clock_id: &str, now_us: u64) -> Result<(), &'s
 
 /// Whether a `controls/touch` event asks for setup's hotspot now
 /// (`docs/setup.md`, "Setting the Wi-Fi again"): the reset pinhole let go
-/// after 1 to 4 s ([`lamp_msgs::setup_press`]), held to the same as
+/// after 1 to 4 s ([`pai_msgs::setup_press`]), held to the same as
 /// [`accept`]: an enabled Controls, this boot's clock, fresh.
 pub fn accept_setup_press(
     event: &TouchEvent,
@@ -389,11 +389,11 @@ pub trait Effects {
     }
 }
 
-/// The product's skills folder (`lamp_update::product_skills::FOLDER`).
-pub const SKILLS: &str = lamp_update::product_skills::FOLDER;
+/// The product's skills folder (`pai_update::product_skills::FOLDER`).
+pub const SKILLS: &str = pai_update::product_skills::FOLDER;
 
 /// What a skill put on from a package keeps beside it,
-/// `lamp_skills::package::INSTALLED_FROM`, named here so the reset needs no
+/// `pai_skills::package::INSTALLED_FROM`, named here so the reset needs no
 /// skills crate, and with it no voice (Third on the branch, 1 Nov 11:30); a
 /// test holds the two equal.
 pub const INSTALLED_FROM: &str = ".package.json";
@@ -500,8 +500,8 @@ pub struct AgentFolder {
     pub empty: &'static [&'static str],
 }
 
-/// Hermes's (`lamp_update::hermes_install::PLACE`, `HERMES_HOME`) and
-/// OpenClaw's (`lamp_update::openclaw_install::PLACE`, `STATE`) folders,
+/// Hermes's (`pai_update::hermes_install::PLACE`, `HERMES_HOME`) and
+/// OpenClaw's (`pai_update::openclaw_install::PLACE`, `STATE`) folders,
 /// each by what it keeps, never by what it removes (#6343): Hermes keeps
 /// its sessions, memories, keys, databases, pastes and caches under names
 /// that change between its releases, and a name the reset does not know is
@@ -541,7 +541,7 @@ pub struct AgentFolder {
 ///   ([`cut_openclaw_config`]); lamp-tasks merges the rest in at each
 ///   start, so another provider's key, a channel's token and a person's
 ///   skill folders or plugins go;
-/// - Codex's and Claude Code's folders (`lamp_update::codex_install::PLACE`,
+/// - Codex's and Claude Code's folders (`pai_update::codex_install::PLACE`,
 ///   `claude_install::PLACE`, #9646, #9647): `npm` (the program) and
 ///   `home`; in `home`, only the one file lamp-update writes there, Codex's
 ///   `config.toml` and Claude Code's `.claude.json`, each written again as
@@ -799,23 +799,23 @@ pub fn forget_agents_checked(
 }
 
 /// OpenClaw's own check of the reset's cut of `openclaw.json` in `file`
-/// (#7868): lamp-update's ([`lamp_update::openclaw_install::validate_argv`],
+/// (#7868): lamp-update's ([`pai_update::openclaw_install::validate_argv`],
 /// `config validate --json` as `lampos`, with the file's own ids), joined
 /// to OpenClaw's gateway through its wrapper when the gateway's unit has a
 /// `MainPID`, else in OpenClaw's namespace of its own, bounded by
-/// [`lamp_checked_replace::VALIDATE_WITHIN`]. With no
+/// [`pai_checked_replace::VALIDATE_WITHIN`]. With no
 /// OpenClaw namespace script under `root`, OpenClaw can't run and the cut
 /// is written unchecked, said.
 fn openclaw_check(root: &Path, file: &Path) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
-    let ns = lamp_update::openclaw_install::NS;
+    let ns = pai_update::openclaw_install::NS;
     if fs::symlink_metadata(root.join(ns.trim_start_matches('/'))).is_err() {
         eprintln!("lamp-setup: reset: OpenClaw's openclaw.json cut unchecked: no {ns}");
         return Ok(());
     }
     let owner = fs::metadata(file).map_err(|error| format!("{}: {error}", file.display()))?;
-    let joined = lamp_update::openclaw_install::gateway_is_running(
-        &lamp_update::openclaw_install::main_pid_argv(),
+    let joined = pai_update::openclaw_install::gateway_is_running(
+        &pai_update::openclaw_install::main_pid_argv(),
     );
     let argv = cut_check_argv(
         &file.to_string_lossy(),
@@ -823,19 +823,19 @@ fn openclaw_check(root: &Path, file: &Path) -> Result<(), String> {
         &owner.gid().to_string(),
         joined,
     );
-    lamp_checked_replace::validate(
+    pai_checked_replace::validate(
         &argv,
         &[("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")],
-        lamp_checked_replace::VALIDATE_WITHIN,
+        pai_checked_replace::VALIDATE_WITHIN,
     )
 }
 
 /// The command [`openclaw_check`] runs on the cut in `file`, owned by
 /// `uid`:`gid`: `joined` (the gateway's unit has a `MainPID`), through
 /// OpenClaw's wrapper into the running gateway; else in OpenClaw's
-/// namespace of its own (`lamp_update::openclaw_install::validate_argv`).
+/// namespace of its own (`pai_update::openclaw_install::validate_argv`).
 pub fn cut_check_argv(file: &str, uid: &str, gid: &str, joined: bool) -> Vec<String> {
-    lamp_update::openclaw_install::validate_argv(uid, gid, file, joined)
+    pai_update::openclaw_install::validate_argv(uid, gid, file, joined)
 }
 
 /// What [`forget_agents`] would do under `root`, one step an entry, with
@@ -931,8 +931,8 @@ fn walk_agents(
     // The Hermes moved aside, and the one a cut-off pin bump staged with
     // the person's state carried into it (#9305), each removed whole.
     for hermes in [
-        lamp_update::hermes_install::ASIDE,
-        lamp_update::hermes_install::STAGE,
+        pai_update::hermes_install::ASIDE,
+        pai_update::hermes_install::STAGE,
     ] {
         removed += usize::from(remove_whole(root, Path::new(hermes), act, steps)?);
     }
@@ -943,7 +943,7 @@ fn walk_agents(
     }
     let kept = Kept { root, act };
     removed += usize::from(kept.cut(
-        lamp_update::hermes_install::HERMES_HOME,
+        pai_update::hermes_install::HERMES_HOME,
         "config.yaml",
         cut_hermes_config,
         yaml_keys,
@@ -963,7 +963,7 @@ fn walk_agents(
     )?);
     for shell in [".bashrc", ".profile"] {
         removed += usize::from(kept.cut(
-            lamp_update::hermes_install::PLACE,
+            pai_update::hermes_install::PLACE,
             shell,
             |_| Some(HERMES_SHELL_TEXT.as_bytes().to_vec()),
             |_| Vec::new(),
@@ -977,13 +977,13 @@ fn walk_agents(
     // Codex's and Claude Code's one file each, as their install writes it.
     for (folder, name, cut) in [
         (
-            lamp_update::codex_install::HOME,
+            pai_update::codex_install::HOME,
             "config.toml",
-            (|_| Some(lamp_update::codex_install::CONFIG_TEXT.as_bytes().to_vec()))
+            (|_| Some(pai_update::codex_install::CONFIG_TEXT.as_bytes().to_vec()))
                 as fn(&[u8]) -> Option<Vec<u8>>,
         ),
-        (lamp_update::claude_install::HOME, ".claude.json", |_| {
-            Some(lamp_update::claude_install::SEED_TEXT.as_bytes().to_vec())
+        (pai_update::claude_install::HOME, ".claude.json", |_| {
+            Some(pai_update::claude_install::SEED_TEXT.as_bytes().to_vec())
         }),
     ] {
         removed += usize::from(kept.cut(
@@ -1007,7 +1007,7 @@ fn walk_agents(
 pub const HERMES_SHELL_TEXT: &str = "\n# Hermes Agent command\ncase \":$PATH:\" in *\":$HOME/.local/bin:\"*) ;; *) export PATH=\"$HOME/.local/bin:$PATH\" ;; esac\n";
 
 /// The `hermes` command's name in `.local/bin`, the file name of
-/// [`lamp_update::hermes_install::HERMES`] (a test checks they agree).
+/// [`pai_update::hermes_install::HERMES`] (a test checks they agree).
 pub const HERMES_COMMAND: &str = "hermes";
 
 /// OpenClaw's staged trees beside its live home, lamp-update's names
@@ -1018,7 +1018,7 @@ pub const OPENCLAW_NEXT: &str = "/var/lib/lampos-openclaw.next";
 pub const OPENCLAW_INTERRUPTED: &str = "/var/lib/lampos-openclaw.interrupted";
 pub const OPENCLAW_INTERRUPTED_ID: &str = "/var/lib/lampos-openclaw.interrupted-id";
 
-/// OpenClaw's state folder (`lamp_update::openclaw_install::STATE`).
+/// OpenClaw's state folder (`pai_update::openclaw_install::STATE`).
 const OPENCLAW_STATE: &str = "/var/lib/lampos-openclaw/state";
 
 /// A kept settings file larger than this is not read but removed.
@@ -1156,7 +1156,7 @@ impl Kept<'_> {
         // Not had in time, as a check not taken: removed.
         if self.act
             && let Err(error) =
-                lamp_checked_replace::lock(dir.as_fd(), lamp_checked_replace::LOCK_WITHIN)
+                pai_checked_replace::lock(dir.as_fd(), pai_checked_replace::LOCK_WITHIN)
         {
             steps.push(AgentStep::Remove(path));
             remove_at(&dir, name, true)?;
@@ -1204,7 +1204,7 @@ impl Kept<'_> {
             return Ok(true);
         }
         let mut refused = None;
-        let written = lamp_checked_replace::replace_checked_in(
+        let written = pai_checked_replace::replace_checked_in(
             dir.as_fd(),
             &folder,
             OsStr::new(name),
@@ -1236,7 +1236,7 @@ impl Kept<'_> {
 }
 
 /// Hermes's `config.yaml` cut to what the lamp wrote (#6343): the keys of
-/// `lamp_update::hermes_install::CONFIG`, written again with their values,
+/// `pai_update::hermes_install::CONFIG`, written again with their values,
 /// and Harness's own entries of the top-level `hooks:` block
 /// ([`harness_hooks`]). Everything else, a
 /// person's `mcp_servers`, `skills.external_dirs`, personality and the
@@ -1283,7 +1283,7 @@ pub fn cut_hermes_config(text: &[u8]) -> Option<Vec<u8>> {
     }
     let mut out = String::new();
     let mut tops: Vec<&str> = Vec::new();
-    for (key, _) in lamp_update::hermes_install::CONFIG {
+    for (key, _) in pai_update::hermes_install::CONFIG {
         let (top, _) = key.split_once('.')?;
         if !tops.contains(&top) {
             tops.push(top);
@@ -1292,7 +1292,7 @@ pub fn cut_hermes_config(text: &[u8]) -> Option<Vec<u8>> {
     for top in tops {
         out.push_str(top);
         out.push_str(":\n");
-        for (key, value) in lamp_update::hermes_install::CONFIG {
+        for (key, value) in pai_update::hermes_install::CONFIG {
             if let Some((_, sub)) = key.split_once('.').filter(|(at, _)| *at == top) {
                 out.push_str(&format!("  {sub}: {value}\n"));
             }
@@ -1876,7 +1876,7 @@ pub const STARTERS: [&str; 9] = [
 /// which a reboot kept off by its setup condition: a start in place would
 /// leave it holding port 80 from setup's page (#4536); stopped, it is not
 /// started again until the lamp next boots. And OpenClaw's gateway
-/// (`lamp_update::openclaw_install::UNIT`, #6226), always on under
+/// (`pai_update::openclaw_install::UNIT`, #6226), always on under
 /// `multi-user.target` and writing its state as it runs: stopped before
 /// [`forget_agents`] empties that state (#6343), started again by the
 /// lamp's next boot or the updater's next round. Beside them, `lampos`'s own
@@ -1902,8 +1902,8 @@ pub const WRITERS: [&str; 15] = [
 ];
 
 /// The parts' user, whose own systemd manager the reset stops
-/// (`lamp_update::install::USER`).
-pub const AGENT_USER: &str = lamp_update::install::USER;
+/// (`pai_update::install::USER`).
+pub const AGENT_USER: &str = pai_update::install::USER;
 
 /// Where [`Effects::agent_manager`] looks [`AGENT_USER`] up, as setup's
 /// accounts and lamp-update's install do.
@@ -1911,7 +1911,7 @@ pub const PASSWD: &str = "/etc/passwd";
 
 /// [`AGENT_USER`]'s own systemd manager, `user@<uid>.service`, from the text
 /// of `/etc/passwd`; none when there is no such user. On a product lamp it
-/// lingers (`lamp_update::install::harness_at_boot_with`), outside
+/// lingers (`pai_update::install::harness_at_boot_with`), outside
 /// `lampos.target`, and runs Harness's daemon (`harnessd.service`) and the
 /// panes it launched, the lamp's own Hermes among them (#6343, lamp-c0a4,
 /// 13 and 14 Nov: a reset in place left the old daemon running with the
@@ -1944,7 +1944,7 @@ fn agent_manager(effects: &mut impl Effects) -> Option<String> {
     unit
 }
 
-/// OpenClaw's gateway unit (`lamp_update::openclaw_install::UNIT`).
+/// OpenClaw's gateway unit (`pai_update::openclaw_install::UNIT`).
 pub const OPENCLAW_GATEWAY: &str = "lamp-openclaw-gateway.service";
 
 /// Units as [`listed`] gives them: each name, and whether it is active.
@@ -2043,7 +2043,7 @@ fn forget_this_boot(folder: &Path) {
 /// What the lamp says as a reset a person asked for begins (#5929, V1's
 /// "Factory reset starting"), in the owner's language from the voice's
 /// speech cache.
-pub use lamp_msgs::RESET_STARTING;
+pub use pai_msgs::RESET_STARTING;
 
 /// The longest a reset waits for [`RESET_STARTING`] to be played whole: a
 /// cached line plays in under 2 s; a voice that is not there, refuses (the
@@ -2251,18 +2251,18 @@ fn stop_agents(plan: &Plan, effects: &mut impl Effects) -> io::Result<Vec<String
         .collect())
 }
 
-/// For one of the owner's yeses (`lamp_msgs::consent::FILES`, #5500): its
+/// For one of the owner's yeses (`pai_msgs::consent::FILES`, #5500): its
 /// folder held, with its key, for the wipe and the fresh revision after it,
 /// as every change to a yes is made, so a `consent.set` from before the
 /// reset never matches after it, even for a key that read off before and
 /// after. None for any other path, a yes whose folder is not there, or one
 /// that can't be held (said in the journal; the wipe goes on).
-fn consent_held(path: &Path) -> Option<(lamp_msgs::consent::Held, &'static str)> {
+fn consent_held(path: &Path) -> Option<(pai_msgs::consent::Held, &'static str)> {
     let (folder, name) = (path.parent()?, path.file_name()?);
-    let (key, _) = lamp_msgs::consent::FILES
+    let (key, _) = pai_msgs::consent::FILES
         .iter()
         .find(|(_, known)| name == std::ffi::OsStr::new(known))?;
-    match lamp_msgs::consent::hold(folder) {
+    match pai_msgs::consent::hold(folder) {
         Ok(held) => Some((held, key)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         // Never in the wipe's way (the Reviewer-lead's P2 on #8704).

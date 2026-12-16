@@ -180,7 +180,7 @@ fn holding_continuation_requires_fresh_capture_and_no_pending_audio_or_input() {
             crate::activity::Activity::Start(vec![crate::activity::ObservedAudio {
                 sequence: 1,
                 captured_at_us: monotonic_us(),
-                samples: [1; lamp_audio::CAPTURE_SAMPLES],
+                samples: [1; pai_audio::CAPTURE_SAMPLES],
             }]),
             crate::admission::Context {
                 capture,
@@ -272,7 +272,7 @@ fn holding_continuation_counts_speech_even_when_admission_suppresses_it() {
         probability: 0.8,
         echo: None,
         reference: Default::default(),
-        samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+        samples: vec![0; pai_audio::CAPTURE_SAMPLES],
         raw: None,
         linear: None,
     };

@@ -1,6 +1,6 @@
 //! What the eyes say on the lamp's bus (`docs/bus.md`): the faces in view,
 //! each with a passing id, where it is, and whether it is turned to the
-//! lamp. `humans/faces/tracked`, the type `lamp_msgs::Faces`.
+//! lamp. `humans/faces/tracked`, the type `pai_msgs::Faces`.
 //!
 //! This is the sign a person gives, without meaning to, that they are
 //! speaking to the lamp: they look at it. Nothing here decides anything
@@ -22,8 +22,8 @@ use crate::{
     sitting::{self, Keeper, Sitting},
     speaking,
 };
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_msgs::{
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_msgs::{
     CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanFamiliar, HumanSeems, Level,
     RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
 };
@@ -339,8 +339,8 @@ fn message_observed(
             // (`SpeakingFrom::Heard`) is said on the bus as it is, but never
             // counts as seen talking: a TV could be speaking instead.
             if speaking.is_some_and(|speaking| {
-                speaking.state == lamp_msgs::SpeakingState::Yes
-                    && speaking.from != Some(lamp_msgs::SpeakingFrom::Heard)
+                speaking.state == pai_msgs::SpeakingState::Yes
+                    && speaking.from != Some(pai_msgs::SpeakingFrom::Heard)
             }) {
                 ids.talking.push(id);
             }
@@ -564,7 +564,7 @@ impl BusOut {
             bus.publisher_declared(RoomActivity::TOPIC, &RoomActivity::declaration(), SOURCE)?;
         out.expires_after(Some(RoomActivity::LASTS));
         let stood = bus.publisher_declared(StoodUp::TOPIC, &StoodUp::declaration(), SOURCE)?;
-        let (keeper, kept) = sitting::at_start(lamp_ipc::monotonic_us());
+        let (keeper, kept) = sitting::at_start(pai_ipc::monotonic_us());
         self.activity = Some(ActivityOut {
             out,
             stood,
@@ -959,7 +959,7 @@ impl BusOut {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::SeemsKind;
+    use pai_msgs::SeemsKind;
 
     /// A face of this box in a 640 by 480 picture, its nose `nose` eye
     /// distances to the right of the point between its eyes.
@@ -1375,7 +1375,7 @@ mod tests {
             .unwrap();
         let mut out = BusOut::on(&bus).unwrap();
         let mut said = Vec::new();
-        let mut take = |hears: &mut lamp_bus::Subscriber| {
+        let mut take = |hears: &mut pai_bus::Subscriber| {
             while let Some(message) = hears.recv(Duration::ZERO).unwrap() {
                 assert_eq!(message.header.expires_ms, Some(3_000));
                 said.push(message.parse::<RoomPresence>().unwrap());
@@ -1443,8 +1443,8 @@ mod tests {
         );
         assert_eq!(before_voice, 25, "once a second, then at once: {said:?}");
         // What showed someone: the voice first, then the face at 28 s.
-        assert_eq!(said[before_voice].by, Some(lamp_msgs::SeenBy::Voice));
-        assert_eq!(said.last().unwrap().by, Some(lamp_msgs::SeenBy::Face));
+        assert_eq!(said[before_voice].by, Some(pai_msgs::SeenBy::Voice));
+        assert_eq!(said.last().unwrap().by, Some(pai_msgs::SeenBy::Face));
         // Someone from the voice on, for as long as the eyes look.
         assert!(
             said[before_voice..].iter().all(|now| now.someone),
@@ -1511,7 +1511,7 @@ mod tests {
             Some(RoomPresence {
                 someone: true,
                 nobody_s: 0,
-                by: Some(lamp_msgs::SeenBy::Voice),
+                by: Some(pai_msgs::SeenBy::Voice),
             })
         );
         std::fs::remove_dir_all(&root).unwrap();
@@ -1612,7 +1612,7 @@ mod tests {
         assert!(said.len() >= 29, "{said:?}");
         assert!(
             said.iter()
-                .all(|now| now.state == lamp_msgs::Activity::AtDesk && !now.baseline)
+                .all(|now| now.state == pai_msgs::Activity::AtDesk && !now.baseline)
         );
         assert_eq!(said.last().unwrap().sitting_s, 29);
         // Rising out of the chair over a second, then gone.
@@ -1861,8 +1861,8 @@ mod tests {
             assert!(ids.talking.is_empty(), "{look}: {:?}", ids.talking);
         }
         let said = last.unwrap().faces[0].speaking.unwrap();
-        assert_eq!(said.state, lamp_msgs::SpeakingState::Yes);
-        assert_eq!(said.from, Some(lamp_msgs::SpeakingFrom::Heard));
+        assert_eq!(said.state, pai_msgs::SpeakingState::Yes);
+        assert_eq!(said.from, Some(pai_msgs::SpeakingFrom::Heard));
         // Two near faces: nobody is alone, so nothing is guessed.
         let mut two = Ids {
             mouths: Some(speaking::Mouths::heard_for_tests(true)),
@@ -1882,7 +1882,7 @@ mod tests {
             );
             assert!(seen.faces.iter().all(|face| {
                 face.speaking
-                    .is_none_or(|said| said.from != Some(lamp_msgs::SpeakingFrom::Heard))
+                    .is_none_or(|said| said.from != Some(pai_msgs::SpeakingFrom::Heard))
             }));
         }
     }
@@ -1978,7 +1978,7 @@ mod tests {
             for tracked in &seen.faces {
                 // New faces: too few looks to tell yet.
                 let said = tracked.speaking.expect("judged");
-                assert_eq!(said.state, lamp_msgs::SpeakingState::Unknown);
+                assert_eq!(said.state, pai_msgs::SpeakingState::Unknown);
             }
             let text = serde_json::to_string(&seen).unwrap();
             assert_eq!(text.matches("\"speaking\":").count(), 2, "{text}");
@@ -2033,7 +2033,7 @@ mod tests {
         let read = |kind, confidence| HumanSeems {
             kind,
             confidence,
-            from: lamp_msgs::SeemsReader::FerPlus,
+            from: pai_msgs::SeemsReader::FerPlus,
         };
         out.seems(read(SeemsKind::Positive, 0.9), 1_000_000);
         assert!(hears.recv(Duration::ZERO).unwrap().is_none());

@@ -17,7 +17,7 @@
 //! Every other part of the gate stays: the owner there and alone, no voice
 //! for a minute, not private or paused, the lamp's one read turn, and the
 //! night's volume.
-use lamp_services::task_no_yes::{key, read};
+use pai_services::task_no_yes::{key, read};
 use serde_json::Value;
 use std::path::Path;
 
@@ -40,7 +40,7 @@ pub fn on() -> bool {
 /// for an ask. One reader of it, `lamp-services`' (`task_no_yes`), for the
 /// voice and `lamp-services` alike; its times on the boot clock
 /// (`task_no_yes::boot_ms`, #8475), never the wall clock.
-pub use lamp_services::task_no_yes::{SPOKEN_ASKS_FILE, WITHIN_MS, asked_within};
+pub use pai_services::task_no_yes::{SPOKEN_ASKS_FILE, WITHIN_MS, asked_within};
 
 /// Until when a told answer ready at `ready_ms`, of a run the owner asked
 /// for by voice at `asked_ms`, is told in quiet hours: [`WITHIN_MS`] after
@@ -76,7 +76,7 @@ pub fn keep(path: &Path, skill: &str, at_ms: u64) -> Result<(), String> {
 
 /// The owner's spoken ask of the skill whose function the heard words
 /// named (`function`: its tool, or a made skill's own name), at `at_ms` on
-/// the boot clock (`lamp_services::task_no_yes::boot_ms`), kept in `path`
+/// the boot clock (`pai_services::task_no_yes::boot_ms`), kept in `path`
 /// under the function and under the skill's own name beside it, the skill
 /// the lamp's skills folders `skills` name for that tool ([`skill_of`]):
 /// `lamp-services` looks the record up by the run's skill, which is often
@@ -150,7 +150,7 @@ pub const SKILLS_FOLDERS: [&str; 2] = [
 /// #8550): a forget, a stop or a privacy close ends what the owner asked
 /// just now, so no run is sent with no yes on an ask made before it.
 pub fn forget_here() {
-    lamp_services::task_no_yes::forget(Path::new(SPOKEN_ASKS_FILE));
+    pai_services::task_no_yes::forget(Path::new(SPOKEN_ASKS_FILE));
 }
 
 /// How long the say service's ask of a task's first yes, in quiet hours,

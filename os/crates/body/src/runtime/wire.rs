@@ -1,7 +1,7 @@
 //! Strict bounded motor messages. No raw registers or arbitrary byte payloads.
 use crate::command::JointSelection;
 use crate::control::{MotionId, Placement, StopReport};
-use lamp_turn_owner::{BootId, CameraGrant, MonoTime, OutputPermit, Snapshot, TurnOwner};
+use pai_turn_owner::{BootId, CameraGrant, MonoTime, OutputPermit, Snapshot, TurnOwner};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

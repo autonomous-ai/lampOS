@@ -1,7 +1,7 @@
 //! Read-only, bounded audit for #9145. No command is sent, and no payload,
 //! error text, caller label or argument supplied by a publisher is printed.
-use lamp_bus::{Bus, Message, Subscriber};
-use lamp_msgs::{ActionDone, ActionOutcome, ActionServer};
+use pai_bus::{Bus, Message, Subscriber};
+use pai_msgs::{ActionDone, ActionOutcome, ActionServer};
 use serde_json::json;
 use std::{
     io,
@@ -151,11 +151,11 @@ mod tests {
             ] {
                 let receipt = ActionDone {
                     server,
-                    caller: lamp_msgs::ActionCaller::Voice,
+                    caller: pai_msgs::ActionCaller::Voice,
                     operation: operation.into(),
                     outcome,
                     reason: (outcome != ActionOutcome::Done)
-                        .then_some(lamp_msgs::ActionReason::Unavailable),
+                        .then_some(pai_msgs::ActionReason::Unavailable),
                     elapsed_us: 1,
                     request_id: 1,
                 };
@@ -252,7 +252,7 @@ mod tests {
             .unwrap();
         // The bus passes legacy untyped traffic to its reader. Exercise an
         // explicitly wrong declared type, which it discards and counts.
-        let wrong = lamp_bus::Declaration::new("lamp_msgs/OtherType", 1, lamp_bus::Kind::Event);
+        let wrong = pai_bus::Declaration::new("lamp_msgs/OtherType", 1, pai_bus::Kind::Event);
         let mut publisher = bus
             .publisher_declared(ActionDone::TOPIC, &wrong, "bad")
             .unwrap();

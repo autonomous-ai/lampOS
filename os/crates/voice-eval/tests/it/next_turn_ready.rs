@@ -3,7 +3,7 @@
 //! in `runner::occurrence_tests`. No audio, device or cloud is involved.
 use crate::common;
 
-use lamp_voice_eval::{
+use pai_voice_eval::{
     events::EventKind,
     fake::FakeBackend,
     plan::{DEFAULT_PLAN, LoadedPlan, TriggerEvent},
@@ -60,7 +60,7 @@ fn the_fake_runtime_reports_readiness_and_follow_ups_start_on_it() {
     let plan = LoadedPlan::parse(&next_turn_plan().to_string(), &catalog).unwrap();
     let dir = common::Private::new("next-turn");
     let run = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&run).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&run).unwrap();
     let profile = "v2-directed-current";
     let mut backend = FakeBackend::new(
         profile,

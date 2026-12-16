@@ -946,7 +946,7 @@ pub struct Asked {
     /// a standing lamp stays up while it lasts, as with someone in front of
     /// it. It never stands a folded lamp up by itself.
     pub held: bool,
-    /// Where the lease's holder asks the head to look (`lamp_body::lease`,
+    /// Where the lease's holder asks the head to look (`pai_body::lease`,
     /// `{"look":…}`): yaw and pitch, in counts from the pose's own
     /// direction, as the gaze's own look is, already inside the reach the
     /// holder was given. Taken only while `held`, in place of the gaze's.
@@ -1103,7 +1103,7 @@ const GLANCE_LEAD_STILL_STEPS: u8 = 50;
 
 /// A shift at rest and a drift of Expression's rest layer are one layer:
 /// no shift starts this soon after a drift (Expression keeps the same
-/// window after a shift, `lamp_expression::BODY_QUIET_US`).
+/// window after a shift, `pai_expression::BODY_QUIET_US`).
 pub const SHIFT_QUIET: Duration = Duration::from_secs(30);
 /// A drift is told from the breath under it by the rest offsets' average
 /// over about one breath (Expression's is 5.2 s): the breath barely moves

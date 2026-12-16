@@ -13,8 +13,8 @@
 //! Every installed app's name, title and one-line summary are told on
 //! `apps/installed` beside it ([`installed_of`]).
 use crate::server::Shared;
-use lamp_msgs::app_installed::{InstalledApp, InstalledApps};
-use lamp_msgs::{AppHelps, AppTook, AppTrigger, AppTriggers, AppsHelp, AppsTriggers};
+use pai_msgs::app_installed::{InstalledApp, InstalledApps};
+use pai_msgs::{AppHelps, AppTook, AppTrigger, AppTriggers, AppsHelp, AppsTriggers};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -53,7 +53,7 @@ pub fn list_of(apps: &Path, running: &[String]) -> AppTriggers {
 }
 
 /// The help of every installed app under `apps` with one, each language
-/// tidied (`lamp_msgs::app_help::tidy`): an app whose help the voice's topic
+/// tidied (`pai_msgs::app_help::tidy`): an app whose help the voice's topic
 /// would not take is left out whole, and so is every app past the list's
 /// bounds ([`AppHelps::MAX_APPS`], [`AppHelps::MOST_LIST_BYTES`]).
 pub fn helps_of(apps: &Path) -> AppHelps {
@@ -63,14 +63,14 @@ pub fn helps_of(apps: &Path) -> AppHelps {
         let Some(manifest) = crate::app_yes::installed(apps, &name) else {
             continue;
         };
-        if manifest.help.is_empty() || lamp_msgs::app_help::help_ok(&manifest.help).is_err() {
+        if manifest.help.is_empty() || pai_msgs::app_help::help_ok(&manifest.help).is_err() {
             continue;
         }
         let help: Option<std::collections::BTreeMap<String, String>> = manifest
             .help
             .iter()
             .map(|(language, text)| {
-                lamp_msgs::app_help::tidy(text).map(|text| (language.clone(), text))
+                pai_msgs::app_help::tidy(text).map(|text| (language.clone(), text))
             })
             .collect();
         let Some(help) = help else { continue };
@@ -92,7 +92,7 @@ pub fn helps_of(apps: &Path) -> AppHelps {
 
 /// Every installed app under `apps`, started or not: its name, its title
 /// tidied, and its summary from its English help
-/// (`lamp_msgs::app_installed::summary_of`). An app whose title the voice's
+/// (`pai_msgs::app_installed::summary_of`). An app whose title the voice's
 /// topic would not take is left out, and so is every app past
 /// [`InstalledApps::MAX_APPS`]; help the lamp would not take gives no
 /// summary, and the app is still listed.
@@ -105,13 +105,13 @@ pub fn installed_of(apps: &Path) -> InstalledApps {
         let Some(manifest) = crate::app_yes::installed(apps, &name) else {
             continue;
         };
-        let Some(title) = lamp_msgs::app_help::tidy(&manifest.title) else {
+        let Some(title) = pai_msgs::app_help::tidy(&manifest.title) else {
             continue;
         };
-        let summary = lamp_msgs::app_help::help_ok(&manifest.help)
+        let summary = pai_msgs::app_help::help_ok(&manifest.help)
             .ok()
-            .and_then(|()| manifest.help.get(lamp_msgs::app_help::ENGLISH))
-            .and_then(|help| lamp_msgs::app_installed::summary_of(help));
+            .and_then(|()| manifest.help.get(pai_msgs::app_help::ENGLISH))
+            .and_then(|help| pai_msgs::app_installed::summary_of(help));
         let app = InstalledApp {
             app: name,
             title,
@@ -130,7 +130,7 @@ pub fn installed_of(apps: &Path) -> InstalledApps {
 /// Starts the bus side: the list said as it changes and now and then, the
 /// voice's `apps/trigger` offered to the app, and a turn taken told on
 /// `apps/took`. Each part that can't start is said and the rest goes on.
-pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
+pub fn start(bus: &pai_bus::Bus, shared: Arc<Shared>) {
     match bus.publisher_declared(AppTriggers::TOPIC, &AppTriggers::declaration(), "control") {
         Ok(mut publisher) => {
             let shared = shared.clone();
@@ -148,7 +148,7 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
                             None => true,
                         };
                         if due {
-                            match publisher.publish_json(lamp_ipc::monotonic_us(), &list) {
+                            match publisher.publish_json(pai_ipc::monotonic_us(), &list) {
                                 Ok(_) => said = Some((list, now)),
                                 Err(error) => {
                                     eprintln!(
@@ -176,8 +176,7 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
                         // Read from the installed manifests every time: an
                         // app installed or removed is told within 5 s.
                         let list = shared.installed_help();
-                        if let Err(error) = publisher.publish_json(lamp_ipc::monotonic_us(), &list)
-                        {
+                        if let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), &list) {
                             eprintln!("lamp-control: the apps' help was not told: {error}");
                         }
                         std::thread::sleep(SAY_EVERY);
@@ -203,8 +202,7 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
                         // Read from the installed manifests every time: an
                         // app installed or removed is told within 5 s.
                         let list = shared.installed_apps();
-                        if let Err(error) = publisher.publish_json(lamp_ipc::monotonic_us(), &list)
-                        {
+                        if let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), &list) {
                             eprintln!("lamp-control: the installed apps were not told: {error}");
                         }
                         std::thread::sleep(SAY_EVERY);
@@ -225,7 +223,7 @@ pub fn start(bus: &lamp_bus::Bus, shared: Arc<Shared>) {
                     app: app.to_owned(),
                 };
                 if let Ok(mut publisher) = publisher.lock()
-                    && let Err(error) = publisher.publish_json(lamp_ipc::monotonic_us(), &took)
+                    && let Err(error) = publisher.publish_json(pai_ipc::monotonic_us(), &took)
                 {
                     eprintln!(
                         "lamp-control: {app} took turn {turn}, the voice was not told: {error}"

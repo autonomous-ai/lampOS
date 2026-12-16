@@ -7,8 +7,8 @@
 //!
 //! Bounds: a block waits at most [`MOST_AGE`] (200 ms) and a source that goes takes its waiting blocks with it; at most [`QUEUED`] blocks wait (200 ms): a source ahead of the clock loses its OLDEST blocks, so sound is never heard late;
 //! a clock held up by the host (more than 100 ms behind) does not burst to catch up, it starts again from now.
-use lamp_bus::Bus;
-use lamp_msgs::Audio;
+use pai_bus::Bus;
+use pai_msgs::Audio;
 use std::{
     collections::VecDeque,
     io,
@@ -155,7 +155,7 @@ pub fn start(bus: &Bus) -> io::Result<Feed> {
                     .map_err(io::Error::other)
                     .and_then(|bytes| {
                         publisher
-                            .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &bytes)
+                            .publish_bytes(pai_ipc::monotonic_us(), Audio::ENCODING, &bytes)
                             .map_err(io::Error::other)
                     });
                 if let Err(error) = sent {
@@ -229,7 +229,7 @@ mod tests {
     }
 
     /// The sequence of the next block this reader is given, if one comes within `wait`.
-    fn heard(ears: &mut lamp_bus::Subscriber, wait: Duration) -> Option<u64> {
+    fn heard(ears: &mut pai_bus::Subscriber, wait: Duration) -> Option<u64> {
         let message = ears.recv(wait).unwrap()?;
         Some(Audio::split(&message.payload).unwrap().0.sequence)
     }

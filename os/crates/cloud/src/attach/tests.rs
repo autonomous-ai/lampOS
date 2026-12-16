@@ -14,7 +14,7 @@ fn jpeg(len: usize) -> Vec<u8> {
 const TEXT: &str = "Bea's soup: SECRET-WORDS-IN-THE-ATTACHMENT, two carrots.";
 
 fn id_for(bytes: &[u8]) -> String {
-    lamp_skills::package::sha256_hex(bytes)[..16].to_owned()
+    pai_skills::package::sha256_hex(bytes)[..16].to_owned()
 }
 
 /// The backend's message's inner `data` for `bytes`, as the contract says.
@@ -24,7 +24,7 @@ fn data(bytes: &[u8], kind: &str, mime: &str) -> Value {
         "kind": kind,
         "mime": mime,
         "size": bytes.len(),
-        "sha256": lamp_skills::package::sha256_hex(bytes),
+        "sha256": pai_skills::package::sha256_hex(bytes),
         "sent_at_ms": 1_763_000_000_000_u64,
         "content_base64": base64::engine::general_purpose::STANDARD.encode(bytes),
     })
@@ -68,7 +68,7 @@ fn inbox_at(dir: &Path, base: &str) -> Attachments {
     std::fs::create_dir_all(dir.join("inbox")).unwrap();
     let mut attachments = Attachments::new(base, "k-secret", "d-42", &dir.join("inbox"));
     attachments.https_only = false;
-    attachments.bus = Some(lamp_bus::Bus::new(dir.join("bus")).unwrap());
+    attachments.bus = Some(pai_bus::Bus::new(dir.join("bus")).unwrap());
     attachments
 }
 
@@ -98,7 +98,7 @@ fn a_photo_is_fetched_with_the_lamps_key_kept_0600_and_told_by_its_path() {
     let attachments = inbox_at(dir.path(), &base);
     // An older attachment in the folder goes: only the newest is kept.
     std::fs::write(dir.path().join("inbox/fedcba9876543210"), b"older").unwrap();
-    let bus = lamp_bus::Bus::new(dir.path().join("bus")).unwrap();
+    let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
     let mut voice = bus
         .subscribe_typed(AttachRef::TOPIC, "voice", AttachRef::TYPE)
         .unwrap();

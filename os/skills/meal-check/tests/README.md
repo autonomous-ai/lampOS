@@ -13,7 +13,7 @@ are away, and the voice resting. Each case's local time is its
 yes, replaces the written one.
 
 **Run** with `lamp-skills test os/skills/meal-check` (or `cargo test
--p lamp-skills`, which runs every skill's cases). That it names no food and
+-p pai-skills`, which runs every skill's cases). That it names no food and
 takes no picture is `a_meal_check_names_no_food_and_takes_no_picture` in
 `crates/skills/tests/it/skills.rs`.
 

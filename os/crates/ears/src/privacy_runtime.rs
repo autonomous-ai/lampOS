@@ -6,15 +6,15 @@ use alsa::{
     Direction, ValueOr,
     pcm::{Access, Format, HwParams, PCM},
 };
-use lamp_bus::{Bus, Message, Notice, Subscriber};
+use pai_bus::{Bus, Message, Notice, Subscriber};
 #[cfg(target_os = "linux")]
-use lamp_ears::{BLOCK, RATE};
-use lamp_ears::{
+use pai_ears::{BLOCK, RATE};
+use pai_ears::{
     Settings,
     classes::Classified,
     privacy::{Capture, CaptureOwner, Emission, LeaseGate, PublicationGate},
 };
-use lamp_msgs::{
+use pai_msgs::{
     Audio, Diagnostic, Level, MicrophonePrivacy, RoomSound, SoundClasses, SuddenSound, Voice,
     VoiceState,
 };
@@ -38,18 +38,17 @@ const RETRY_US: u64 = 2_000_000;
 enum Device {
     #[cfg(target_os = "linux")]
     Alsa(PCM),
-    Bus(Box<lamp_ears::bus_input::BusInput>),
+    Bus(Box<pai_ears::bus_input::BusInput>),
 }
 
 impl Device {
     fn open(name: &str, bus_root: Option<&Path>) -> io::Result<Self> {
-        if lamp_ears::bus_input::is_bus_device(name) {
+        if pai_ears::bus_input::is_bus_device(name) {
             let bus = match bus_root {
                 Some(root) => Bus::new(root)?,
                 None => Bus::from_environment()?,
             };
-            return lamp_ears::bus_input::BusInput::on(&bus)
-                .map(|input| Self::Bus(Box::new(input)));
+            return pai_ears::bus_input::BusInput::on(&bus).map(|input| Self::Bus(Box::new(input)));
         }
         Self::room(name)
     }
@@ -146,7 +145,7 @@ enum Output {
 
 struct Shared {
     export: bool,
-    pcm: lamp_ears::pcm::SharedMailbox,
+    pcm: pai_ears::pcm::SharedMailbox,
     publication: PublicationGate,
     speaking: AtomicBool,
     stop: AtomicBool,
@@ -156,7 +155,7 @@ impl Shared {
     fn new(export: bool) -> Self {
         Self {
             export,
-            pcm: lamp_ears::pcm::SharedMailbox::new(export),
+            pcm: pai_ears::pcm::SharedMailbox::new(export),
             publication: PublicationGate::default(),
             speaking: AtomicBool::new(false),
             stop: AtomicBool::new(false),
@@ -212,7 +211,7 @@ fn input(
     };
     let previous = gate.epoch();
     let valid = gate
-        .observe(&message, lamp_ipc::monotonic_us(), unix_ms())
+        .observe(&message, pai_ipc::monotonic_us(), unix_ms())
         .is_ok();
     if !valid || previous != gate.epoch() || message.publisher_restarted {
         shared.revoke();
@@ -258,13 +257,13 @@ fn connected(
         None => None,
     };
     let mut audio = None;
-    let mut audio_retry = lamp_ears::pcm::ExportRetry::default();
+    let mut audio_retry = pai_ears::pcm::ExportRetry::default();
     let mut looked = 0;
     loop {
         if shared.stop.load(Ordering::Acquire) {
             return Ok(());
         }
-        let drained = lamp_ears::pcm::drain_privacy(|| input(&mut privacy, gate, sender, shared))?;
+        let drained = pai_ears::pcm::drain_privacy(|| input(&mut privacy, gate, sender, shared))?;
         if !drained {
             gate.close();
             shared.revoke();
@@ -272,20 +271,19 @@ fn connected(
         // Optional export faults must not tear down healthy metadata/capture.
         // Filesystem work precedes PCM access, followed by another bounded
         // privacy drain: a mute queued during slow preparation wins.
-        if shared.export && drained && audio_retry.ready(lamp_ipc::monotonic_us()) {
+        if shared.export && drained && audio_retry.ready(pai_ipc::monotonic_us()) {
             let prepared = (|| {
                 if audio.is_none() {
                     shared.pcm.invalidate(); // No replay across publisher recovery.
-                    audio = Some(lamp_ears::pcm::audio_publisher(bus, NAME)?);
+                    audio = Some(pai_ears::pcm::audio_publisher(bus, NAME)?);
                 }
                 audio.as_mut().expect("created").prepare_guarded_event()
             })();
             let publication = match prepared {
                 Err(error) => Err(error),
                 Ok(()) => {
-                    let drained = lamp_ears::pcm::drain_privacy(|| {
-                        input(&mut privacy, gate, sender, shared)
-                    })?;
+                    let drained =
+                        pai_ears::pcm::drain_privacy(|| input(&mut privacy, gate, sender, shared))?;
                     if !drained {
                         gate.close();
                         shared.revoke();
@@ -294,14 +292,14 @@ fn connected(
                         (|| {
                             if let Some(pcm) = shared
                                 .pcm
-                                .take(&shared.publication, lamp_ipc::monotonic_us())
+                                .take(&shared.publication, pai_ipc::monotonic_us())
                             {
                                 let at_us = pcm.captured_at_us();
                                 if let Some(packet) =
-                                    pcm.pack(&shared.publication, lamp_ipc::monotonic_us())?
+                                    pcm.pack(&shared.publication, pai_ipc::monotonic_us())?
                                     && let Some(bytes) = packet.bytes_if_allowed(
                                         &shared.publication,
-                                        lamp_ipc::monotonic_us(),
+                                        pai_ipc::monotonic_us(),
                                     )
                                 {
                                     match audio.as_mut().expect("prepared").publish_bytes_guarded(
@@ -311,7 +309,7 @@ fn connected(
                                         || {
                                             packet.allows(
                                                 &shared.publication,
-                                                lamp_ipc::monotonic_us(),
+                                                pai_ipc::monotonic_us(),
                                             )
                                         },
                                     ) {
@@ -337,7 +335,7 @@ fn connected(
                 Err(_) => {
                     audio = None;
                     shared.pcm.invalidate();
-                    if audio_retry.failed(lamp_ipc::monotonic_us()) {
+                    if audio_retry.failed(pai_ipc::monotonic_us()) {
                         log(
                             "optional mic1 audio export unavailable; metadata continues; retry in 2 s",
                         );
@@ -360,7 +358,7 @@ fn connected(
                         && shared.publication.allows(
                             emission.permit,
                             fence,
-                            lamp_ipc::monotonic_us(),
+                            pai_ipc::monotonic_us(),
                         )
                     {
                         levels.publish_json(at_us, &level)?;
@@ -369,7 +367,7 @@ fn connected(
                         && shared.publication.allows(
                             emission.permit,
                             fence,
-                            lamp_ipc::monotonic_us(),
+                            pai_ipc::monotonic_us(),
                         )
                     {
                         sudden.publish_json(at_us, &sound)?;
@@ -405,7 +403,7 @@ fn connected(
                 let Ok(classified) = receiver.try_recv() else {
                     break;
                 };
-                let now = lamp_ipc::monotonic_us();
+                let now = pai_ipc::monotonic_us();
                 if classified.publishable(&shared.publication, now) {
                     let at_us = match &classified.classes {
                         SoundClasses::Scored { window, .. } => window.end_us,
@@ -415,7 +413,7 @@ fn connected(
                 }
             }
         }
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         if now.saturating_sub(looked) >= 100_000 {
             looked = now;
             let state = bus.latest(VoiceState::TOPIC)?.and_then(|message| {
@@ -475,24 +473,24 @@ fn start_classes(
     model: Option<String>,
     shared: &Arc<Shared>,
 ) -> io::Result<(
-    Option<lamp_ears::classes::Handoff>,
+    Option<pai_ears::classes::Handoff>,
     Option<Receiver<Classified>>,
 )> {
-    match lamp_ears::classes::start(route, || lamp_ears::classes::room_sounds_yes(room_sounds)) {
-        lamp_ears::classes::Start::NotOnThisRoute => {
+    match pai_ears::classes::start(route, || pai_ears::classes::room_sounds_yes(room_sounds)) {
+        pai_ears::classes::Start::NotOnThisRoute => {
             log("the sound classes need LAMP_PRIVACY_CONTROLS=on or no-slide: no classifier runs");
             return Ok((None, None));
         }
-        lamp_ears::classes::Start::NoYes => {
+        pai_ears::classes::Start::NoYes => {
             log(&format!(
                 "the sound classes on a lamp with no slide: no yes to room sounds in {}, so no classifier runs",
                 room_sounds.display()
             ));
             return Ok((None, None));
         }
-        lamp_ears::classes::Start::Start => {}
+        pai_ears::classes::Start::Start => {}
     }
-    let (handoff, intake) = lamp_ears::classes::handoff();
+    let (handoff, intake) = pai_ears::classes::handoff();
     let (send_classes, receive_classes) = mpsc::sync_channel(4);
     let worker_shared = shared.clone();
     // On a lamp with no slide the yes is asked again while it runs, so a
@@ -502,14 +500,14 @@ fn start_classes(
     thread::Builder::new()
         .name("ears-classes".into())
         .spawn(move || {
-            let model = lamp_ears::classes::model_from(model.as_deref())
+            let model = pai_ears::classes::model_from(model.as_deref())
                 .inspect_err(|error| log(&format!("ears/classes says invalid_model: {error}")))
                 .ok();
-            lamp_ears::classes::serve(
+            pai_ears::classes::serve(
                 intake,
                 &worker_shared.publication,
                 &worker_shared.stop,
-                lamp_ipc::monotonic_us,
+                pai_ipc::monotonic_us,
                 model
                     .as_ref()
                     .map(|model| |features: &[f32]| model.score(features)),
@@ -518,7 +516,7 @@ fn start_classes(
                     let _ = send_classes.try_send(classified);
                 },
                 || {
-                    let yes = !asks_again || lamp_ears::classes::room_sounds_yes(&room_sounds);
+                    let yes = !asks_again || pai_ears::classes::room_sounds_yes(&room_sounds);
                     if !yes {
                         log(&format!(
                             "no yes to room sounds in {} any more: the classifier stops until lamp-ears starts again",
@@ -580,8 +578,8 @@ fn room_sounds_file_given(device: &str, given: Option<std::ffi::OsString>) -> st
         .map(std::path::PathBuf::from)
         .filter(|path| path.is_absolute());
     match given {
-        Some(path) if lamp_ears::bus_input::is_bus_device(device) => path,
-        _ => std::path::PathBuf::from(lamp_ears::classes::ROOM_SOUNDS_FILE),
+        Some(path) if pai_ears::bus_input::is_bus_device(device) => path,
+        _ => std::path::PathBuf::from(pai_ears::classes::ROOM_SOUNDS_FILE),
     }
 }
 
@@ -593,7 +591,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     // The ordinary Bus discovery interval is 200 ms, longer than a privacy
     // lease. This selected reader must find new publishers before 50 ms.
     .rescan_every(Duration::from_millis(5));
-    let clock_id = lamp_bus::kernel_boot_id()
+    let clock_id = pai_bus::kernel_boot_id()
         .ok_or_else(|| io::Error::other("this system's boot id cannot be read"))?
         .to_owned();
     let mut owner = CaptureOwner::<Device>::new(
@@ -603,7 +601,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
             ..Settings::default()
         },
     );
-    let export = lamp_ears::pcm::export_enabled(
+    let export = pai_ears::pcm::export_enabled(
         std::env::var("LAMP_BUS_AUDIO").ok().as_deref(),
         std::env::var("LAMP_PRIVACY_CONTROLS").ok().as_deref(),
     )?;
@@ -664,7 +662,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                         // Malformed input is optional loss, but capture is
                         // mandatory closed until a later fresh valid lease.
                         if owner
-                            .observe(&input.message, lamp_ipc::monotonic_us(), unix_ms())
+                            .observe(&input.message, pai_ipc::monotonic_us(), unix_ms())
                             .is_err()
                         {
                             shared.publication.update(None, seen_fence);
@@ -691,25 +689,25 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 owner.invalidate()?;
                 shared.pcm.invalidate();
             }
-            let permit = owner.maintain(lamp_ipc::monotonic_us())?;
-            if let Some(line) = unpermitted.note(permit.is_some(), lamp_ipc::monotonic_us()) {
+            let permit = owner.maintain(pai_ipc::monotonic_us())?;
+            if let Some(line) = unpermitted.note(permit.is_some(), pai_ipc::monotonic_us()) {
                 log(line);
             }
             shared.publication.update(permit, seen_fence);
             shared
                 .pcm
-                .discard_invalid(&shared.publication, lamp_ipc::monotonic_us());
-            if lamp_ipc::monotonic_us() >= retry_at {
+                .discard_invalid(&shared.publication, pai_ipc::monotonic_us());
+            if pai_ipc::monotonic_us() >= retry_at {
                 // The quiet before this block: the classifier skips a patch
                 // that never rose over it (classes::NEAR_FLOOR_DB).
                 let floor_db = classes.as_ref().and_then(|_| owner.floor_db());
                 match owner.tick_export_while(
-                    lamp_ipc::monotonic_us,
+                    pai_ipc::monotonic_us,
                     || Device::open(&arguments.device, arguments.bus.as_deref()),
                     shared.speaking.load(Ordering::Acquire),
                     || seen_fence == shared.publication.generation(),
                     |samples, permit, sequence, captured_at_us| {
-                        let stamp = lamp_ears::pcm::CaptureStamp {
+                        let stamp = pai_ears::pcm::CaptureStamp {
                             permit,
                             fence: seen_fence,
                             sequence,
@@ -719,7 +717,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                             samples,
                             &shared.publication,
                             stamp,
-                            lamp_ipc::monotonic_us(),
+                            pai_ipc::monotonic_us(),
                         );
                         if let Some(classes) = &classes {
                             classes.offer(
@@ -728,38 +726,38 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                                 stamp,
                                 shared.speaking.load(Ordering::Acquire),
                                 floor_db,
-                                lamp_ipc::monotonic_us(),
+                                pai_ipc::monotonic_us(),
                             );
                         }
                     },
                 ) {
                     Ok(Some(emission)) => {
-                        let permit = owner.maintain(lamp_ipc::monotonic_us())?;
+                        let permit = owner.maintain(pai_ipc::monotonic_us())?;
                         shared.publication.update(permit, seen_fence);
                         if shared.publication.allows(
                             emission.permit,
                             seen_fence,
-                            lamp_ipc::monotonic_us(),
+                            pai_ipc::monotonic_us(),
                         ) {
                             let _ = output.try_send(Output::Sound {
                                 emission,
                                 fence: seen_fence,
-                                at_us: lamp_ipc::monotonic_us(),
+                                at_us: pai_ipc::monotonic_us(),
                             });
                         }
                     }
                     Ok(None) => {}
                     Err(_) => {
                         failures = failures.saturating_add(1);
-                        retry_at = lamp_ipc::monotonic_us().saturating_add(RETRY_US);
+                        retry_at = pai_ipc::monotonic_us().saturating_add(RETRY_US);
                         shared.publication.update(None, seen_fence);
                         owner.invalidate()?;
                         shared.pcm.invalidate();
                     }
                 }
             }
-            if lamp_ipc::monotonic_us().saturating_sub(reported) >= 950_000 {
-                reported = lamp_ipc::monotonic_us();
+            if pai_ipc::monotonic_us().saturating_sub(reported) >= 950_000 {
+                reported = pai_ipc::monotonic_us();
                 let _ = output.try_send(Output::Health {
                     open: owner.is_open(),
                     failures,
@@ -820,7 +818,7 @@ mod tests {
 
     #[test]
     fn the_yes_file_is_the_lamps_own_unless_the_bus_microphone_names_another() {
-        let own = std::path::PathBuf::from(lamp_ears::classes::ROOM_SOUNDS_FILE);
+        let own = std::path::PathBuf::from(pai_ears::classes::ROOM_SOUNDS_FILE);
         let given = || Some(std::ffi::OsString::from("/d/consent/room-sounds.json"));
         assert_eq!(
             room_sounds_file_given("bus:mic1", given()),

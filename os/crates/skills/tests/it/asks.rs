@@ -29,20 +29,20 @@ const BOOTH: &str =
 fn asks_load_and_are_written_beside_the_tool() {
     let toml = format!("asks = [\"take a photo\", \"Take a picture\", \"snap a pic\"]\n{BOOTH}");
     let (_root, dir) = folder("photo-booth", &toml);
-    let mut skill = lamp_skills::load(&dir).unwrap();
+    let mut skill = pai_skills::load(&dir).unwrap();
     skill.enabled = true;
     assert_eq!(skill.asks, ["take a photo", "Take a picture", "snap a pic"]);
-    let file = lamp_skills::tools_file(&[skill]);
+    let file = pai_skills::tools_file(&[skill]);
     assert_eq!(
         file["asks"],
         json!({"photo_booth": ["take a photo", "Take a picture", "snap a pic"]})
     );
     // None given, and the tools file is as before: no `asks`.
     let (_root, dir) = folder("photo-booth", BOOTH);
-    let mut skill = lamp_skills::load(&dir).unwrap();
+    let mut skill = pai_skills::load(&dir).unwrap();
     skill.enabled = true;
     assert!(skill.asks.is_empty());
-    assert!(lamp_skills::tools_file(&[skill]).get("asks").is_none());
+    assert!(pai_skills::tools_file(&[skill]).get("asks").is_none());
 }
 
 /// At most 8 phrases, each 2 to 8 words of letters, digits and apostrophes
@@ -62,13 +62,13 @@ fn asks_out_of_bounds_are_refused() {
         format!("[{}]", nine.join(", ")),
     ] {
         let (_root, dir) = folder("photo-booth", &format!("asks = {asks}\n{BOOTH}"));
-        assert!(lamp_skills::load(&dir).is_err(), "{asks}");
+        assert!(pai_skills::load(&dir).is_err(), "{asks}");
     }
     let (_root, dir) = folder(
         "photo-booth",
         &format!("asks = [\"let's party\", \"it's 4 o'clock\"]\n{BOOTH}"),
     );
-    assert!(lamp_skills::load(&dir).is_ok());
+    assert!(pai_skills::load(&dir).is_ok());
     for toml in [
         // No tool.
         "asks = [\"take a photo\"]\n[trigger]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\"\n[ask]\npolicy = \"nudge\"\n[permissions]\ntopics = [\"voice/state\"]\nspeak = true\n[[do]]\nsay = \"Say: hi.\"\n".to_owned(),
@@ -78,7 +78,7 @@ fn asks_out_of_bounds_are_refused() {
         format!("asks = [\"take a photo\"]\n{BOOTH}[flag]\nname = \"flash\"\nabout = \"With the light.\"\n"),
     ] {
         let (_root, dir) = folder("photo-booth", &toml);
-        assert!(lamp_skills::load(&dir).is_err(), "{toml}");
+        assert!(pai_skills::load(&dir).is_err(), "{toml}");
     }
 }
 
@@ -107,14 +107,14 @@ fn asks_that_are_ordinary_speech_are_refused() {
         "let's go",
     ] {
         let (_root, dir) = folder("photo-booth", &format!("asks = [\"{ask}\"]\n{BOOTH}"));
-        let refused = lamp_skills::load(&dir).err().unwrap_or_default();
+        let refused = pai_skills::load(&dir).err().unwrap_or_default();
         assert!(refused.contains(ask), "{ask}: {refused}");
     }
     let (_root, dir) = folder(
         "photo-booth",
         &format!("asks = [\"take a photo\", \"snap a pic\", \"yes please\"]\n{BOOTH}"),
     );
-    assert!(lamp_skills::load(&dir).is_ok());
+    assert!(pai_skills::load(&dir).is_ok());
 }
 
 /// Thirteen's P2 on #6842: an ask that holds another skill's name, here
@@ -126,17 +126,17 @@ fn an_ask_holding_another_skills_name_is_left_out_of_the_tools_file() {
         "photo-booth",
         &format!("asks = [\"dance for me\", \"take a photo\"]\n{BOOTH}"),
     );
-    let mut booth = lamp_skills::load(&dir).unwrap();
+    let mut booth = pai_skills::load(&dir).unwrap();
     booth.enabled = true;
     let (_dance_root, dance) = folder(
         "dance",
         "tool = \"dance\"\n[permissions]\nspeak = true\n[[do]]\nsay = \"Say: here I go.\"\n",
     );
-    let mut dance = lamp_skills::load(&dance).unwrap();
+    let mut dance = pai_skills::load(&dance).unwrap();
     dance.enabled = true;
-    let file = lamp_skills::tools_file(&[booth.clone(), dance]);
+    let file = pai_skills::tools_file(&[booth.clone(), dance]);
     assert_eq!(file["asks"], json!({"photo_booth": ["take a photo"]}));
-    let file = lamp_skills::tools_file(&[booth]);
+    let file = pai_skills::tools_file(&[booth]);
     assert_eq!(
         file["asks"],
         json!({"photo_booth": ["dance for me", "take a photo"]})

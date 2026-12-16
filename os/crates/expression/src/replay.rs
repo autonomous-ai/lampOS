@@ -3,8 +3,8 @@
 //! it is not evidence of the time a light changed or a motor moved.
 use crate::{Engine, Input, LEASE_US, Output, TICK_US};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use lamp_bus::{Declaration, Header, Kind};
-use lamp_msgs::{BodyOffsets, ClockStamp};
+use pai_bus::{Declaration, Header, Kind};
+use pai_msgs::{BodyOffsets, ClockStamp};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -415,7 +415,7 @@ struct Captured {
 }
 
 fn topic(topic: &str) -> Option<(&'static str, &'static str, Kind, bool)> {
-    use lamp_msgs::{
+    use pai_msgs::{
         ControlGesture, Faces, JointState, Light, NameHeard, PersonActivity, RoomActivity,
         RoomState, ScheduleDue, Speech, SuddenSound, VoicePlayout, VoiceProgress, VoiceSound,
         VoiceState, VoiceTiming,
@@ -438,18 +438,12 @@ fn topic(topic: &str) -> Option<(&'static str, &'static str, Kind, bool)> {
         SuddenSound::TOPIC => ("sudden", SuddenSound::TYPE, Kind::Event, false),
         ControlGesture::TOPIC => ("touch", ControlGesture::TYPE, Kind::Event, false),
         ScheduleDue::TOPIC => ("due", ScheduleDue::TYPE, Kind::Latest, false),
-        lamp_msgs::TouchEvent::TOPIC => (
-            "head_touch",
-            lamp_msgs::TouchEvent::TYPE,
-            Kind::Event,
-            false,
-        ),
-        lamp_msgs::TouchState::TOPIC => (
-            "head_hand",
-            lamp_msgs::TouchState::TYPE,
-            Kind::Latest,
-            false,
-        ),
+        pai_msgs::TouchEvent::TOPIC => {
+            ("head_touch", pai_msgs::TouchEvent::TYPE, Kind::Event, false)
+        }
+        pai_msgs::TouchState::TOPIC => {
+            ("head_hand", pai_msgs::TouchState::TYPE, Kind::Latest, false)
+        }
         _ => return None,
     })
 }
@@ -519,7 +513,7 @@ fn capture(paths: &[PathBuf], bounds: Bounds) -> Result<(Vec<Captured>, Vec<Warn
                 });
                 return Ok(());
             };
-            if header.enc != lamp_bus::JSON
+            if header.enc != pai_bus::JSON
                 || header.kind != kind
                 || header
                     .type_name
@@ -547,7 +541,7 @@ fn capture(paths: &[PathBuf], bounds: Bounds) -> Result<(Vec<Captured>, Vec<Warn
             let payload = STANDARD
                 .decode(encoded)
                 .map_err(|error| Error(format!("payload_b64: {error}")))?;
-            if payload.len() > lamp_bus::MOST_BYTES {
+            if payload.len() > pai_bus::MOST_BYTES {
                 return Err(Error("decoded bus payload exceeds one bus datagram".into()));
             }
             let row = Captured {

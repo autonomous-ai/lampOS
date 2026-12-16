@@ -10,7 +10,7 @@
 //! lifetimes and full delayed-transport wait before actual relay registration.
 use crate::common;
 
-use lamp_voice_eval::{
+use pai_voice_eval::{
     evaluate,
     events::{EventKind, EventSource},
     physical::mac::{FakePlayerFault, LampMode, PhysicalBackend, PhysicalConfig},
@@ -37,7 +37,7 @@ struct Control {
     recorder_args: Vec<&'static str>,
     /// Start the relay this late, like an SSH transport still connecting.
     transport_delay_ms: Option<u32>,
-    runtime_flags: lamp_voice_eval::physical::session::RuntimeFlags,
+    runtime_flags: pai_voice_eval::physical::session::RuntimeFlags,
 }
 
 fn plan_source(steps: Option<usize>) -> String {
@@ -131,7 +131,7 @@ fn run(control: Control) -> AttemptRecord {
         room_independent: false,
         allowance_seconds: 10,
         ring_channel_ceiling: None,
-        stimulus_source: lamp_voice_eval::record::StimulusSource::LoudspeakerSynthetic,
+        stimulus_source: pai_voice_eval::record::StimulusSource::LoudspeakerSynthetic,
         runtime_flags: control.runtime_flags,
     };
     let mut fixture = ClockedServeFixture::new(&dir.path).unwrap();
@@ -143,7 +143,7 @@ fn run(control: Control) -> AttemptRecord {
             .with_fixture_driver(fixture)
             .unwrap();
     let run = dir.join("run");
-    lamp_voice_eval::ledger::create_run_directory(&run).unwrap();
+    pai_voice_eval::ledger::create_run_directory(&run).unwrap();
     let options = SuiteOptions {
         run_id: "serve".into(),
         scenarios: vec![scenario.id.clone()],
@@ -319,7 +319,7 @@ fn normal_eight_turn_conversation_in_one_serve_session() {
     assert_clean_stop(&record);
 }
 
-fn step<'a>(record: &'a AttemptRecord, id: &str) -> &'a lamp_voice_eval::record::StepRecord {
+fn step<'a>(record: &'a AttemptRecord, id: &str) -> &'a pai_voice_eval::record::StepRecord {
     record.steps.iter().find(|s| s.step == id).unwrap()
 }
 
@@ -781,7 +781,7 @@ fn a_declared_capture_end_before_the_next_prompt_and_its_window_withholds_it() {
 
 #[test]
 fn the_runner_forwards_pilot_runtime_settings_through_the_relay() {
-    let mut runtime_flags = lamp_voice_eval::physical::session::RuntimeFlags::default();
+    let mut runtime_flags = pai_voice_eval::physical::session::RuntimeFlags::default();
     for (flag, value) in [
         ("--turn-taking", "duplex"),
         ("--reference-clock", "capture"),

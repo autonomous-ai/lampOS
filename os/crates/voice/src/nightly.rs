@@ -26,7 +26,7 @@
 //! - this night's calls, bytes and tokens are under [`NIGHT_CALLS`],
 //!   [`NIGHT_BYTES`] and [`NIGHT_TOKENS`].
 //!
-//! Only a known person's own scope ([`lamp_msgs::known::is_person_id`]):
+//! Only a known person's own scope ([`pai_msgs::known::is_person_id`]):
 //! never the room, a rules scope or a guest. The people are those the
 //! eyes knew at the lamp ([`Lamp::at_lamp`]) when someone had spoken since
 //! the night thread's last look (every [`LOOK_EVERY`], off the turn's
@@ -61,7 +61,7 @@
 //! journalled: the journal has counts per kind and reason, never text or a
 //! person's id.
 use futures_util::{FutureExt, future::LocalBoxFuture};
-use lamp_local_time::LocalTime;
+use pai_local_time::LocalTime;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -145,11 +145,11 @@ pub const MEMORY_WAIT: Duration = Duration::from_secs(3);
 pub const MOST_PREPARE_BYTES: u64 = 80 * 1024;
 /// A model reply at most: what still fits Days' 64 KiB request line.
 pub const MOST_REPLY_BYTES: usize = 60 * 1024;
-/// Days' request line at most (`lamp_memory::protocol::MOST_LINE_BYTES`).
+/// Days' request line at most (`pai_memory::protocol::MOST_LINE_BYTES`).
 pub const MOST_LINE_BYTES: usize = 64 * 1024;
 /// People and days waiting for a pass at most, and how many days back.
 pub const MOST_PENDING: usize = 32;
-/// Mirrored by `lamp_memory::nightly::DAYS_BACK`, the days a forget marks
+/// Mirrored by `pai_memory::nightly::DAYS_BACK`, the days a forget marks
 /// for the night, and pinned equal by lamp-memory's
 /// `tests/nightly_days_back.rs`.
 pub const DAYS_BACK: i64 = 3;
@@ -208,7 +208,7 @@ static OPEN_AT_US: AtomicU64 = AtomicU64::new(0);
 /// waits for its quiet ([`Bounds::quiet_for`]) again. Off, one load.
 pub fn stir() {
     if ON.load(Ordering::Relaxed) {
-        LAST_STIR_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
+        LAST_STIR_US.store(pai_ipc::monotonic_us(), Ordering::Relaxed);
         STIRS.fetch_add(1, Ordering::Relaxed);
     }
 }
@@ -220,7 +220,7 @@ pub fn privacy(open: bool) {
         return;
     }
     if open {
-        OPEN_AT_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
+        OPEN_AT_US.store(pai_ipc::monotonic_us(), Ordering::Relaxed);
     } else if OPEN_AT_US.swap(0, Ordering::Relaxed) != 0 {
         STIRS.fetch_add(1, Ordering::Relaxed);
     }
@@ -264,12 +264,12 @@ impl Lamp for Told {
         STIRS.load(Ordering::Relaxed)
     }
     fn quiet_for(&self) -> Duration {
-        let since = lamp_ipc::monotonic_us().saturating_sub(LAST_STIR_US.load(Ordering::Relaxed));
+        let since = pai_ipc::monotonic_us().saturating_sub(LAST_STIR_US.load(Ordering::Relaxed));
         Duration::from_micros(since)
     }
     fn open(&self) -> bool {
         let at = OPEN_AT_US.load(Ordering::Relaxed);
-        at != 0 && lamp_ipc::monotonic_us().saturating_sub(at) < OPEN_FRESH.as_micros() as u64
+        at != 0 && pai_ipc::monotonic_us().saturating_sub(at) < OPEN_FRESH.as_micros() as u64
     }
     fn at_lamp(&self) -> Option<String> {
         crate::known_faces::known_from_environment()
@@ -704,13 +704,13 @@ impl<M: Memory, L: Lamp, K: Model> Night<M, L, K> {
     }
 
     /// `person` talked at `at_unix_ms`: their day waits for a pass. Only a
-    /// known person's id ([`lamp_msgs::known::is_person_id`]).
+    /// known person's id ([`pai_msgs::known::is_person_id`]).
     pub fn note(&mut self, person: &str, at_unix_ms: u64) {
         self.note_day(person, self.local.day(at_unix_ms));
     }
 
     fn note_day(&mut self, person: &str, day: i64) {
-        if lamp_msgs::known::is_person_id(person) {
+        if pai_msgs::known::is_person_id(person) {
             self.pending.insert((day, person.to_owned()));
             if self.chapters {
                 self.weeks.insert((monday_of(day), person.to_owned()));
@@ -1219,7 +1219,7 @@ fn start(
     retry_once: bool,
     (any_quiet, quiet): (bool, Duration),
 ) {
-    LAST_STIR_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
+    LAST_STIR_US.store(pai_ipc::monotonic_us(), Ordering::Relaxed);
     ON.store(true, Ordering::Relaxed);
     let mut night = match Night::new(Socket(socket.to_owned()), Told, model, local) {
         Ok(night) => night,

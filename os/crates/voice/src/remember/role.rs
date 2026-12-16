@@ -36,7 +36,7 @@
 //!   was done are unchanged.
 //!
 //! No role name is ever logged.
-use lamp_gemini::Tool;
+use pai_gemini::Tool;
 use serde_json::{Value, json};
 #[cfg(not(test))]
 use std::sync::Mutex;

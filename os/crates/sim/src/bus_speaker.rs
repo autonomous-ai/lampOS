@@ -1,7 +1,7 @@
 //! The real voice's speaker on the bus: lamp-voice with
 //! `--speaker-device bus:speaker1` (lamp-sim passes it when
 //! `LAMP_SIM_VOICE_SPEAKER=bus:speaker1`, Linux only) publishes what it plays on
-//! [`TOPIC`] (`speaker1/play`: `lamp_msgs::Audio` header and `json+pcm`, 24 kHz mono S16LE,
+//! [`TOPIC`] (`speaker1/play`: `pai_msgs::Audio` header and `json+pcm`, 24 kHz mono S16LE,
 //! up to 10 ms a block, one per write the voice's queue takes, at the voice's own real-time pace), the mirror of
 //! `bus:mic1`, and lamp-sim plays it on the host through the stand-in's
 //! player (`paplay`, `aplay`, else `ffplay`). The bus has no back-pressure:
@@ -26,8 +26,8 @@
 //! with one line: its blocks, milliseconds, dropped blocks and gaps.
 //! The code is sim-3's (the local route's speaker), taken alone.
 use crate::voice::{end_player, speaker_player};
-use lamp_bus::Bus;
-use lamp_msgs::Audio;
+use pai_bus::Bus;
+use pai_msgs::Audio;
 use std::{
     io::Write,
     sync::mpsc,
@@ -730,7 +730,7 @@ mod tests {
         for sequence in 0..3 {
             voice
                 .publish_bytes(
-                    lamp_ipc::monotonic_us(),
+                    pai_ipc::monotonic_us(),
                     Audio::ENCODING,
                     &block(24_000, 1, sequence, 2_400),
                 )

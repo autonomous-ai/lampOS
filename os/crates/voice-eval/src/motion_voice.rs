@@ -16,10 +16,10 @@
 //! Levels are the voice's face scale (`ring_face::level_of`): 0 is -48 dBFS
 //! or under, 255 is -14 dBFS or over, 7.5 to a decibel. "Under" is how far
 //! the sound is under the asker, in that scale: the rule keeps a sound when
-//! its upper tenth is at most [`lamp_voice::asker_first::MARGIN`] under.
+//! its upper tenth is at most [`pai_voice::asker_first::MARGIN`] under.
 //! Numbers only: never a word heard.
 
-use lamp_voice::asker_first::{ENOUGH_BLOCKS, MARGIN};
+use pai_voice::asker_first::{ENOUGH_BLOCKS, MARGIN};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 

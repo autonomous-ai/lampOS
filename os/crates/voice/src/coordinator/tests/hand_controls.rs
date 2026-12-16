@@ -3,8 +3,8 @@
 //! physical input detection, device playback, or acoustic silence.
 use super::*;
 use crate::activity::{ConfirmPolicy, START_BLOCKS};
-use lamp_audio::ownership::PlaybackCursor;
-use lamp_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
+use pai_audio::ownership::PlaybackCursor;
+use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{
     cell::RefCell,
     rc::Rc,
@@ -641,7 +641,7 @@ fn a_hand_abandoned_pending_utterance_still_fails_on_physical_privacy_loss() {
 
 #[test]
 fn conversation_sends_hand_stop_before_a_provider_fault_queued_in_the_same_tick() {
-    use lamp_msgs::{
+    use pai_msgs::{
         ClockStamp, ControlGesture, ControlIntent, ControlSource, ControlsState, Gesture, HoldTier,
     };
     let directory = SessionDirectory::create().unwrap();
@@ -1061,7 +1061,7 @@ fn local_hand_stop_dispatch_latency() {
             "measurement":"local_hand_stop_dispatch",
             "host_os":std::env::consts::OS,
             "host_arch":std::env::consts::ARCH,
-            "clock":"actual lamp_ipc::monotonic_us",
+            "clock":"actual pai_ipc::monotonic_us",
             "boundary":"coordinator observation immediately before hand::cancel to clock sampled after successful local speaker Authority datagram send",
             "excludes":["fixture setup and teardown", "bus delivery", "hand gesture detection", "speaker worker scheduling", "device playback", "acoustic silence"],
             "samples":elapsed_us.len(),
@@ -1356,7 +1356,7 @@ impl SteppedPeer {
             })
         {
             cache
-                .warm(&[lamp_msgs::SLEEP_LINE])
+                .warm(&[pai_msgs::SLEEP_LINE])
                 .map_err(io::Error::other)?;
         }
         if self.privacy
@@ -2135,8 +2135,8 @@ fn a_tap_while_muted_gets_the_asleep_face_once() {
     let mut face = TapFace::new(|| {
         starts.set(starts.get() + 1);
         Some(Asleep::tapped_with(
-            || lamp_ring::asleep::AsleepRing::new(DiscardFrames),
-            lamp_ring::ChannelCeiling::new(24).unwrap(),
+            || pai_ring::asleep::AsleepRing::new(DiscardFrames),
+            pai_ring::ChannelCeiling::new(24).unwrap(),
         ))
     });
     let tap = Observation {
@@ -2184,8 +2184,8 @@ fn a_tap_while_muted_gets_the_asleep_face_once() {
     }
     let mut face = TapFace::new(|| {
         Some(Asleep::tapped_with(
-            || lamp_ring::asleep::AsleepRing::new(DiscardFrames),
-            lamp_ring::ChannelCeiling::new(24).unwrap(),
+            || pai_ring::asleep::AsleepRing::new(DiscardFrames),
+            pai_ring::ChannelCeiling::new(24).unwrap(),
         ))
     });
     let mut slid = SessionState::default();
@@ -2230,8 +2230,8 @@ fn the_muted_waits_own_closures_count_the_slide_for_a_taps_face() {
         let reminders = RefCell::new(None);
         let face = TapFace::new(|| {
             Some(Asleep::tapped_with(
-                || lamp_ring::asleep::AsleepRing::new(DiscardFrames),
-                lamp_ring::ChannelCeiling::new(24).unwrap(),
+                || pai_ring::asleep::AsleepRing::new(DiscardFrames),
+                pai_ring::ChannelCeiling::new(24).unwrap(),
             ))
         });
         let mut trace = SessionState::default();
@@ -2381,8 +2381,8 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
     };
     /// A ring that says whether a face has it open.
     struct Opened(Arc<AtomicBool>);
-    impl lamp_ring::FrameSink for Opened {
-        fn write_frame(&mut self, _: &lamp_ring::EncodedFrame) -> io::Result<()> {
+    impl pai_ring::FrameSink for Opened {
+        fn write_frame(&mut self, _: &pai_ring::EncodedFrame) -> io::Result<()> {
             Ok(())
         }
     }
@@ -2411,9 +2411,9 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
             Some(Asleep::tapped_for(
                 move || {
                     flag.store(true, Ordering::SeqCst);
-                    lamp_ring::asleep::AsleepRing::new(Opened(flag))
+                    pai_ring::asleep::AsleepRing::new(Opened(flag))
                 },
-                lamp_ring::ChannelCeiling::new(24).unwrap(),
+                pai_ring::ChannelCeiling::new(24).unwrap(),
                 Duration::from_secs(30),
             ))
         },
@@ -2539,11 +2539,11 @@ fn the_muted_wait_says_the_switch_cannot_be_read_while_workers_end_at_start() {
         crate::scenario_clock::Scope::enter_at(Duration::from_secs(10), 600_000_000).unwrap();
     use crate::privacy::PrivacyState;
     use crate::service_privacy::WaitOutcome;
-    use lamp_msgs::{Diagnostic, Level};
+    use pai_msgs::{Diagnostic, Level};
     let root = std::path::PathBuf::from(format!("/tmp/lvw-unread-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut hears = bus
         .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
         .unwrap();
@@ -2595,18 +2595,18 @@ fn a_hands_sleep_takes_the_persons_light_from_the_bus() {
     let root = std::env::temp_dir().join(format!("lv-sleep-light-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     assert_eq!(sleep_light(Some(&bus)), None, "nothing said");
     let mut ring = bus
         .publisher_declared(
-            lamp_msgs::Light::TOPICS[1],
-            &lamp_msgs::Light::declaration(),
+            pai_msgs::Light::TOPICS[1],
+            &pai_msgs::Light::declaration(),
             crate::ring_light::SOURCE,
         )
         .unwrap();
     ring.publish_json(
         1,
-        &lamp_msgs::Light {
+        &pai_msgs::Light {
             on: true,
             colour: "warm".into(),
             level: 3,
@@ -2890,7 +2890,7 @@ fn a_ridden_gap_gives_the_camera_and_the_eyes_nothing_until_it_reopens() {
     let nobody = std::path::PathBuf::from(format!("/tmp/lvw-eyes-{}", std::process::id()));
     TEST_EYES.with(|eyes| {
         *eyes.borrow_mut() = Some(
-            crate::body_link::EyesLink::on(lamp_bus::Bus::new(&nobody).unwrap())
+            crate::body_link::EyesLink::on(pai_bus::Bus::new(&nobody).unwrap())
                 .logging(said.clone()),
         )
     });
@@ -3399,12 +3399,12 @@ fn a_closed_switch_read_in_a_ridden_gap_is_the_mute() {
 fn the_muted_wait_says_the_microphones_are_off_by_the_switch() {
     use crate::service_privacy::tests::{Script, mock};
     use crate::service_privacy::{WaitOutcome, wait_worker_with_gate};
-    use lamp_msgs::{Diagnostic, Level};
+    use pai_msgs::{Diagnostic, Level};
     use std::sync::{Arc, atomic::AtomicBool};
     let root = std::path::PathBuf::from(format!("/tmp/lvw-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    let bus = lamp_bus::Bus::new(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
     let mut hears = bus
         .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
         .unwrap();
@@ -3457,8 +3457,8 @@ fn the_muted_wait_says_the_microphones_are_off_by_the_switch() {
 
 /// A ring that takes every frame and keeps none.
 struct DiscardFrames;
-impl lamp_ring::FrameSink for DiscardFrames {
-    fn write_frame(&mut self, _: &lamp_ring::EncodedFrame) -> io::Result<()> {
+impl pai_ring::FrameSink for DiscardFrames {
+    fn write_frame(&mut self, _: &pai_ring::EncodedFrame) -> io::Result<()> {
         Ok(())
     }
 }
@@ -3621,7 +3621,7 @@ fn held_run_kept_at(
         );
         let cache = std::sync::Arc::new(cache);
         if kept_after_us.is_none() {
-            cache.warm(&[lamp_msgs::SLEEP_LINE]).unwrap();
+            cache.warm(&[pai_msgs::SLEEP_LINE]).unwrap();
         }
         TEST_SPEECH_CACHE.with(|given| *given.borrow_mut() = Some(cache));
     }
@@ -3955,7 +3955,7 @@ fn button_hold_run(quiet: bool) -> Ran {
         "en",
         Box::new(move |_: &str| Ok(rendered.clone())),
     );
-    cache.warm(&[lamp_msgs::SLEEP_LINE]).unwrap();
+    cache.warm(&[pai_msgs::SLEEP_LINE]).unwrap();
     TEST_SPEECH_CACHE.with(|given| *given.borrow_mut() = Some(std::sync::Arc::new(cache)));
     TEST_QUIET_HOURS.with(|hours| hours.set(quiet));
     let record = directory.join("mute.json");
@@ -4465,7 +4465,7 @@ fn returning_to_sleep_cancels_a_wake_waiting_for_permission() {
     let directory = std::env::temp_dir().join(format!(
         "lv-pending-wake-sleep-{}-{}",
         std::process::id(),
-        lamp_ipc::monotonic_us()
+        pai_ipc::monotonic_us()
     ));
     fs::create_dir(&directory).unwrap();
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
@@ -4738,18 +4738,18 @@ fn a_boot_session_stall_under_the_product_unit_is_ridden_not_an_exit() {
 
 #[test]
 fn action_evidence_real_bus_coordinator_head_stop_is_one_acceptance_and_off_is_empty() {
-    use lamp_msgs::{
+    use pai_msgs::{
         ActionDone, ActionDoneV2, ActionEffectKind, ActionServer, ActionSpeechContext,
         ActionStopPhase,
     };
     for enabled in [false, true] {
         let directory = SessionDirectory::create().unwrap();
-        let bus = lamp_bus::Bus::new(directory.path.join("observations")).unwrap();
+        let bus = pai_bus::Bus::new(directory.path.join("observations")).unwrap();
         let mut hears = bus
             .subscribe_typed(ActionDone::TOPIC, "test", ActionDone::TYPE)
             .unwrap();
         if enabled {
-            let reporter = lamp_ipc::action_evidence::Reporter::new(
+            let reporter = pai_ipc::action_evidence::Reporter::new(
                 &bus,
                 ActionServer::Voice,
                 crate::action_evidence::CAPABILITIES,

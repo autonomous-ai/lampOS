@@ -3,7 +3,7 @@
 //! `tests/fixtures/stores/` and read here as `lamp-controls serve` reads them
 //! at a start. They live in `/etc/lampOS/controls`, so a restart in the same
 //! boot and one after a reboot find the same bytes: both are this read.
-use lamp_controls::{engine::Config, forward, pins::PinsConfig, touch_pins::TouchPinsConfig};
+use pai_controls::{engine::Config, forward, pins::PinsConfig, touch_pins::TouchPinsConfig};
 use std::{
     fs,
     os::unix::fs::DirBuilderExt,

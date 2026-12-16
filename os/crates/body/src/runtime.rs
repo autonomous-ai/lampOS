@@ -14,7 +14,7 @@ pub mod worker;
 #[derive(Clone, Copy)]
 pub struct SystemClock;
 impl crate::control::Clock for SystemClock {
-    fn now(&self) -> lamp_turn_owner::MonoTime {
-        lamp_turn_owner::MonoTime::from_micros(lamp_ipc::monotonic_us())
+    fn now(&self) -> pai_turn_owner::MonoTime {
+        pai_turn_owner::MonoTime::from_micros(pai_ipc::monotonic_us())
     }
 }

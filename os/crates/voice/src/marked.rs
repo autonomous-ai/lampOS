@@ -10,7 +10,7 @@
 //! Behind `LAMP_MARK_WEIRD=on`: without it the function is not declared and
 //! nothing here runs.
 
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -111,7 +111,7 @@ pub fn run(session: &Path, call: &ToolCall, heard: bool) -> (Value, bool) {
         .get("reason")
         .and_then(Value::as_str)
         .unwrap_or("");
-    match mark(session, reason, lamp_ipc::monotonic_us(), SystemTime::now()) {
+    match mark(session, reason, pai_ipc::monotonic_us(), SystemTime::now()) {
         Ok(_) => (json!({"ok": true, "say": THANKS}), true),
         Err(error) => {
             eprintln!("lamp-voice: a mark for review could not be kept: {error}");

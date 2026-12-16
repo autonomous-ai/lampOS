@@ -10,8 +10,8 @@ use crate::{
     view::{self, escape},
     watch::{BodyReport, plain},
 };
-use lamp_bus::Message;
-use lamp_msgs::{
+use pai_bus::Message;
+use pai_msgs::{
     AgentState, DecisionKind, ExpressionBody, Faces, HandStage, Health, JointState, Level, Light,
     RoomPresence, Sign, SkillTaskStage, StepKind, TaskStatus, TaskStep, TurnVerdict, VoiceDecision,
     VoiceExchange, VoiceState,
@@ -826,7 +826,7 @@ fn steps_card(entries: &[Entry], task: u64) -> Option<&Entry> {
 /// line sent, each call with its arguments and result, and the reply, the
 /// words only with `words` (a cut piece says so); then the stages' times.
 fn exchange_lines(exchange: &VoiceExchange, words: bool) -> String {
-    let text = |kept: &Option<lamp_msgs::ExchangeWords>| match kept {
+    let text = |kept: &Option<pai_msgs::ExchangeWords>| match kept {
         Some(kept) if words => format!(
             "{}{}",
             or_dash(&kept.text),

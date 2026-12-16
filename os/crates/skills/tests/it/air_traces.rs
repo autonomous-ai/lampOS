@@ -16,7 +16,7 @@
 //! the dust and the slow rise, every one of them dusty air in V1's terms,
 //! and not on the cooking spike, over 35 for a little over 4 minutes. The
 //! numbers are not changed here and the trace is not bent to hide it.
-use lamp_msgs::AirState;
+use pai_msgs::AirState;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -198,7 +198,7 @@ fn recording(dir: &Path, readings: &[(u64, String)]) -> PathBuf {
 fn does_on(skill: &str, readings: &[(u64, String)]) -> Vec<(u64, String)> {
     let dir = tempfile::tempdir().unwrap();
     let recording = recording(dir.path(), readings);
-    lamp_skills::replay_with(&skills_root().join(skill), &recording, &[], Some("10:00"))
+    pai_skills::replay_with(&skills_root().join(skill), &recording, &[], Some("10:00"))
         .unwrap_or_else(|why| panic!("{skill}: {why}"))
         .iter()
         .map(|made| (made.at_us / 1_000_000, made.call.named().0.to_owned()))

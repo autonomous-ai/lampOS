@@ -5,7 +5,7 @@ use crate::{
         CameraEvent, FrameMetadata, Mode, PROGRESS_DEADLINE_US, PortMetadata, StopReason, Timing,
     },
 };
-use lamp_turn_owner::{BootId, CameraGrant};
+use pai_turn_owner::{BootId, CameraGrant};
 use serde::Serialize;
 use std::io;
 
@@ -216,13 +216,13 @@ impl Observer {
                 if self.opening.is_some()
                     || self.mode.is_some()
                     || grant.is_none()
-                    || at_us.checked_add(lamp_camera::START_BUDGET_US) != Some(*deadline_us)
+                    || at_us.checked_add(pai_camera::START_BUDGET_US) != Some(*deadline_us)
                 {
                     return Err(io::Error::other("invalid/repeated camera opening metadata"));
                 }
                 self.opening = Some(*at_us);
                 self.deadline_us = deadline_us
-                    .checked_add(lamp_camera::POLL_TARGET_US)
+                    .checked_add(pai_camera::POLL_TARGET_US)
                     .ok_or_else(|| io::Error::other("camera deadline overflow"))?;
                 return Ok(());
             }
@@ -246,7 +246,7 @@ impl Observer {
                 {
                     return Err(io::Error::other("invalid camera start lineage/timing"));
                 }
-                valid_timing(*timing, lamp_camera::START_BUDGET_US)?;
+                valid_timing(*timing, pai_camera::START_BUDGET_US)?;
                 check_mode(mode, &report.requested)?;
                 check_identity(port, &report.requested)?;
                 self.mode = Some(mode.clone());
@@ -266,13 +266,13 @@ impl Observer {
                     || frame.dequeue.completed_at_us > frame.published_at_us
                     || now_us
                         .checked_sub(frame.dequeue.completed_at_us)
-                        .is_none_or(|age| age >= lamp_camera::MAX_DEQUEUE_AGE_US)
+                        .is_none_or(|age| age >= pai_camera::MAX_DEQUEUE_AGE_US)
                 {
                     return Err(io::Error::other(
                         "stale or incompatible camera frame metadata",
                     ));
                 }
-                valid_timing(frame.dequeue, lamp_camera::READ_BUDGET_US)?;
+                valid_timing(frame.dequeue, pai_camera::READ_BUDGET_US)?;
                 if let Some(previous) = self.last_driver_sequence {
                     let delta = frame.driver_sequence.wrapping_sub(previous);
                     if delta == 0 || delta >= 1 << 31 {

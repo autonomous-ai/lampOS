@@ -10,7 +10,7 @@
 //!
 //! [`health`] is the whole of the rule and touches nothing: the reports,
 //! the time and what is expected go in, and a `Health` comes out.
-use lamp_msgs::{Diagnostic, Health, HealthItem, Level, Occasion, Online, SelfTest, Verdict};
+use pai_msgs::{Diagnostic, Health, HealthItem, Level, Occasion, Online, SelfTest, Verdict};
 use std::{
     collections::BTreeMap,
     time::{Duration, Instant},
@@ -759,9 +759,9 @@ mod tests {
     }
 
     fn run(parts: &[(&str, Verdict, &str)], started: f64) -> SelfTest {
-        let parts: Vec<lamp_msgs::PartResult> = parts
+        let parts: Vec<pai_msgs::PartResult> = parts
             .iter()
-            .map(|(part, verdict, reason)| lamp_msgs::PartResult {
+            .map(|(part, verdict, reason)| pai_msgs::PartResult {
                 part: (*part).into(),
                 verdict: *verdict,
                 reason: (*reason).into(),
@@ -770,7 +770,7 @@ mod tests {
             })
             .collect();
         SelfTest {
-            occasion: lamp_msgs::Occasion::FirstBoot,
+            occasion: pai_msgs::Occasion::FirstBoot,
             started,
             took: 2.0,
             verdict: SelfTest::verdict_of(&parts),
@@ -1075,7 +1075,7 @@ mod tests {
         // still does.
         let active = |parts: &[(&str, Verdict, &str)], started: f64, build: &str| {
             let mut test = built(parts, started, Some(build));
-            test.occasion = lamp_msgs::Occasion::OnDemand;
+            test.occasion = pai_msgs::Occasion::OnDemand;
             test
         };
         let mut speaker = SelfTests::default();
@@ -1129,7 +1129,7 @@ mod tests {
             50.0,
             None,
         );
-        hand.occasion = lamp_msgs::Occasion::OnDemand;
+        hand.occasion = pai_msgs::Occasion::OnDemand;
         by_hand.take(&hand);
         assert_eq!(by_hand.item(50.0).unwrap().level, Level::Error, "by hand");
         // The same build that could not check it keeps it failed (#1243).
@@ -1820,12 +1820,12 @@ mod tests {
         let mut parts = Parts::new();
         let with = |link: &str, down: Option<&str>| {
             let mut report = report(Level::Ok, "voice", "");
-            report.values.push(lamp_msgs::KeyValue {
+            report.values.push(pai_msgs::KeyValue {
                 key: "link".into(),
                 value: link.into(),
             });
             if let Some(down) = down {
-                report.values.push(lamp_msgs::KeyValue {
+                report.values.push(pai_msgs::KeyValue {
                     key: "down_for_s".into(),
                     value: down.into(),
                 });

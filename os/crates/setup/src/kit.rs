@@ -1,7 +1,7 @@
 //! Organisers can change the same Connect SDK setting without using the app.
 //! Both entry points use the shared updater-locked transition.
 use crate::change::Systemd;
-use lamp_update::{developer, records::Records};
+use pai_update::{developer, records::Records};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Request {

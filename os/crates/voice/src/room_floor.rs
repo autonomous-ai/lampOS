@@ -5,7 +5,7 @@ pub const ECHO_TAIL_US: u64 = 1_500_000;
 /// every 100 ms as the provider worker samples it for `busy-near`, kept 30 s:
 /// whether an utterance was said close to the lamp. Without the bus, never.
 pub struct Rise {
-    bus: Option<lamp_bus::Bus>,
+    bus: Option<pai_bus::Bus>,
     sampled_us: u64,
     rises: std::collections::VecDeque<(u64, f32)>,
 }
@@ -14,15 +14,15 @@ impl Rise {
     pub fn from_environment() -> Self {
         let bus = (std::env::var(crate::bus_out::ENVIRONMENT).ok().as_deref() == Some("on"))
             .then(|| {
-                std::env::var_os(lamp_bus::ROOT_VARIABLE)
+                std::env::var_os(pai_bus::ROOT_VARIABLE)
                     .filter(|root| !root.is_empty())
-                    .unwrap_or_else(|| lamp_bus::DEFAULT_ROOT.into())
+                    .unwrap_or_else(|| pai_bus::DEFAULT_ROOT.into())
             })
-            .and_then(|root| lamp_bus::Bus::new(std::path::Path::new(&root)).ok());
+            .and_then(|root| pai_bus::Bus::new(std::path::Path::new(&root)).ok());
         Self::on(bus)
     }
 
-    fn on(bus: Option<lamp_bus::Bus>) -> Self {
+    fn on(bus: Option<pai_bus::Bus>) -> Self {
         Self {
             bus,
             sampled_us: 0,
@@ -41,11 +41,11 @@ impl Rise {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_millis() as u64);
         if let Some(level) = bus
-            .latest(lamp_msgs::RoomSound::TOPIC)
+            .latest(pai_msgs::RoomSound::TOPIC)
             .ok()
             .flatten()
             .filter(|message| now_ms.saturating_sub(message.header.at_unix_ms) < 1_000)
-            .and_then(|message| message.parse::<lamp_msgs::RoomSound>().ok())
+            .and_then(|message| message.parse::<pai_msgs::RoomSound>().ok())
             .filter(|level| !level.own_voice)
             && let Some(floor) = level.floor_db
         {
@@ -164,23 +164,23 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lvr-rise-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut sound = bus
             .publisher_declared(
-                lamp_msgs::RoomSound::TOPIC,
-                &lamp_msgs::RoomSound::declaration(),
+                pai_msgs::RoomSound::TOPIC,
+                &pai_msgs::RoomSound::declaration(),
                 "test",
             )
             .unwrap();
         let mut say = |level_db: f32, own_voice: bool| {
-            let level = lamp_msgs::RoomSound {
+            let level = pai_msgs::RoomSound {
                 level_db,
                 floor_db: Some(-60.0),
                 own_voice,
             };
             sound.publish_json(1, &level).unwrap();
         };
-        let mut rise = Rise::on(Some(lamp_bus::Bus::new(&root).unwrap()));
+        let mut rise = Rise::on(Some(pai_bus::Bus::new(&root).unwrap()));
         let near = crate::attention::NEAR_RISE_DB;
         say(-60.0 + near, false);
         rise.sample(1_000_000);

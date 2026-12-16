@@ -2,9 +2,9 @@
 //! same milliseconds the trace's `answer_first_audio` records as
 //! `after_decision_ms`, for `lamp-cloud`'s opt-in report counters. A number
 //! only. Publication requires an explicit bus.
-use lamp_msgs::VoiceTurnTime;
+use pai_msgs::VoiceTurnTime;
 
-pub struct TurnTimeOut(Option<lamp_bus::Publisher>);
+pub struct TurnTimeOut(Option<pai_bus::Publisher>);
 
 impl TurnTimeOut {
     /// The voice starts without a publisher.
@@ -13,7 +13,7 @@ impl TurnTimeOut {
     }
 
     /// On `bus`; off when the topic can't be declared.
-    pub fn on(bus: &lamp_bus::Bus) -> Self {
+    pub fn on(bus: &pai_bus::Bus) -> Self {
         Self(
             bus.publisher_declared(
                 VoiceTurnTime::TOPIC,
@@ -28,7 +28,7 @@ impl TurnTimeOut {
     /// decided.
     pub fn told(&mut self, after_ms: u64) {
         if let Some(out) = self.0.as_mut() {
-            let _ = out.publish_json(lamp_ipc::monotonic_us(), &VoiceTurnTime { after_ms });
+            let _ = out.publish_json(pai_ipc::monotonic_us(), &VoiceTurnTime { after_ms });
         }
     }
 }
@@ -43,7 +43,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("lvtt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut taking = bus
             .subscribe_typed(VoiceTurnTime::TOPIC, "cloud", VoiceTurnTime::TYPE)
             .unwrap();

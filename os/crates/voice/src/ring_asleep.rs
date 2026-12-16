@@ -3,12 +3,12 @@
 //! The ring worker lives and dies with each active cycle, and a muted lamp
 //! has none, so its ring was dark: to a person that reads as off, or broken.
 //! While the service waits out a mute or a closed privacy switch, this paints
-//! the ring's asleep face ([`lamp_ring::asleep`]) from a thread of its own: a
+//! the ring's asleep face ([`pai_ring::asleep`]) from a thread of its own: a
 //! faint warm glow at the bottom that breathes slowly. It is black and the
 //! device is closed again before the wait returns, so the next cycle's ring
 //! worker is the only writer.
 
-use lamp_ring::{
+use pai_ring::{
     ChannelCeiling, FrameSink,
     asleep::{AsleepRing, PEAK},
 };
@@ -106,13 +106,13 @@ pub fn guard_around(owed: &Owed, pulses: Pulses, now: Instant) -> Option<f32> {
 /// eased, its red at most the face's own [`PEAK`]; where it and the face
 /// meet the brighter shows. Slow and dim, so it reads as a sleeper stirring,
 /// not an alarm.
-pub fn guard_pixels(breath: f32, around: f32) -> [lamp_ring::Rgb; lamp_ring::PIXEL_COUNT] {
+pub fn guard_pixels(breath: f32, around: f32) -> [pai_ring::Rgb; pai_ring::PIXEL_COUNT] {
     let swell = (std::f32::consts::PI * around.clamp(0.0, 1.0)).sin();
     let top = f32::from(PEAK.red);
     let [red, green, blue] =
         crate::ring_face::OFFLINE_TINT.map(|share| (top * share * swell).round() as u8);
-    lamp_ring::asleep::asleep_pixels(breath).map(|pixel| {
-        lamp_ring::Rgb::new(
+    pai_ring::asleep::asleep_pixels(breath).map(|pixel| {
+        pai_ring::Rgb::new(
             pixel.red.max(red),
             pixel.green.max(green),
             pixel.blue.max(blue),
@@ -159,7 +159,7 @@ pub fn tap_ceiling_at(since: Duration, shows: Duration, ceiling: ChannelCeiling)
 }
 
 /// The longest stopping waits for the painter. A kernel SPI write cannot be
-/// interrupted (`lamp_ring::linux`); a light that is stuck must not keep a
+/// interrupted (`pai_ring::linux`); a light that is stuck must not keep a
 /// healthy voice from waking, so past this the painter is left behind and
 /// the next cycle's ring worker, which is optional, finds the ring busy.
 pub const STOP_DEADLINE: Duration = Duration::from_secs(1);
@@ -201,7 +201,7 @@ impl Asleep {
     #[cfg(target_os = "linux")]
     pub fn start(ceiling: u16) -> Option<Self> {
         let ceiling = ChannelCeiling::new(ceiling).ok()?;
-        Some(Self::start_with(lamp_ring::linux::open_asleep, ceiling))
+        Some(Self::start_with(pai_ring::linux::open_asleep, ceiling))
     }
 
     /// Start painting on whatever `open` gives, after [`AFTER`].
@@ -229,7 +229,7 @@ impl Asleep {
     pub fn sleeping(ceiling: u16, light: Option<crate::ring_face::Lit>) -> Option<Self> {
         let ceiling = ChannelCeiling::new(ceiling).ok()?;
         Some(Self::sleeping_with(
-            lamp_ring::linux::open_asleep,
+            pai_ring::linux::open_asleep,
             ceiling,
             light,
         ))
@@ -278,7 +278,7 @@ impl Asleep {
     #[cfg(target_os = "linux")]
     pub fn tapped(ceiling: u16) -> Option<Self> {
         let ceiling = ChannelCeiling::new(ceiling).ok()?;
-        Some(Self::tapped_with(lamp_ring::linux::open_asleep, ceiling))
+        Some(Self::tapped_with(pai_ring::linux::open_asleep, ceiling))
     }
 
     /// [`Self::tapped`], on whatever `open` gives.
@@ -470,12 +470,12 @@ pub fn light_pixels(
     since: Duration,
     now_us: u64,
     ceiling: ChannelCeiling,
-) -> [lamp_ring::Rgb; lamp_ring::PIXEL_COUNT] {
+) -> [pai_ring::Rgb; pai_ring::PIXEL_COUNT] {
     let share = dip_share(since, lit.step_down_share());
     face.render(crate::ring_face::Mood::Resting, 0, now_us, ceiling.get())
         .map(|pixel| {
             let scale = |channel: u8| (f32::from(channel) * share).round() as u8;
-            lamp_ring::Rgb::new(scale(pixel.red), scale(pixel.green), scale(pixel.blue))
+            pai_ring::Rgb::new(scale(pixel.red), scale(pixel.green), scale(pixel.blue))
         })
 }
 
@@ -485,12 +485,12 @@ pub fn light_pixels(
 /// however old, since the ring stopped saying it at the mute. Off, never
 /// said, said by another part, or not a light the ring can draw: none, and
 /// the sleep shows the asleep face.
-pub fn persons_light(bus: &lamp_bus::Bus) -> Option<crate::ring_face::Lit> {
-    let message = bus.latest(lamp_msgs::Light::TOPICS[1]).ok().flatten()?;
+pub fn persons_light(bus: &pai_bus::Bus) -> Option<crate::ring_face::Lit> {
+    let message = bus.latest(pai_msgs::Light::TOPICS[1]).ok().flatten()?;
     if message.header.source != crate::ring_light::SOURCE {
         return None;
     }
-    let light = message.parse::<lamp_msgs::Light>().ok()?;
+    let light = message.parse::<pai_msgs::Light>().ok()?;
     light
         .on
         .then(|| crate::ring_face::Lit::of(true, &light.colour, light.level))
@@ -504,15 +504,15 @@ pub fn persons_light(bus: &lamp_bus::Bus) -> Option<crate::ring_face::Lit> {
 /// `LAMP_LIGHT_KEEP=on`), so a restart, which empties the bus, keeps the
 /// choice. Never said anywhere: not off, and the asleep face shows as
 /// before.
-pub fn persons_light_off(bus: Option<&lamp_bus::Bus>, kept: &std::path::Path) -> bool {
+pub fn persons_light_off(bus: Option<&pai_bus::Bus>, kept: &std::path::Path) -> bool {
     let said = |topic: &str, ring_only: bool| {
         let message = bus?.latest(topic).ok().flatten()?;
         if ring_only && message.header.source != crate::ring_light::SOURCE {
             return None;
         }
-        message.parse::<lamp_msgs::Light>().ok()
+        message.parse::<pai_msgs::Light>().ok()
     };
-    let [asked, state] = lamp_msgs::Light::TOPICS;
+    let [asked, state] = pai_msgs::Light::TOPICS;
     said(state, true)
         .or_else(|| said(asked, false))
         .or_else(|| crate::ring_light::kept_on_disk(kept))
@@ -542,7 +542,7 @@ fn paint_light<S: FrameSink>(
             &mut face,
             lit,
             began.elapsed(),
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             ceiling,
         );
         if let Err(error) = ring.show_light(&pixels, ceiling) {
@@ -690,7 +690,7 @@ fn wait(length: Duration, stop: &AtomicBool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_ring::EncodedFrame;
+    use pai_ring::EncodedFrame;
 
     #[derive(Clone, Default)]
     struct Frames(Arc<Mutex<Vec<EncodedFrame>>>);
@@ -896,10 +896,10 @@ mod tests {
 
     /// Whether a frame lights a pixel the asleep face never does: a pulse.
     fn pulsing(frame: &EncodedFrame) -> bool {
-        (0..lamp_ring::PIXEL_COUNT)
-            .filter(|index| index.abs_diff(lamp_ring::asleep::BOTTOM) > 2)
+        (0..pai_ring::PIXEL_COUNT)
+            .filter(|index| index.abs_diff(pai_ring::asleep::BOTTOM) > 2)
             .any(|index| {
-                let offset = lamp_ring::PRIMER_BYTES + index * 24;
+                let offset = pai_ring::PRIMER_BYTES + index * 24;
                 frame.bytes()[offset..offset + 24].contains(&0xFC)
             })
     }
@@ -909,11 +909,11 @@ mod tests {
     /// peak in red, and nothing more at its two ends.
     #[test]
     fn the_guards_pulse_swells_the_whole_ring_amber_and_back() {
-        let face = lamp_ring::asleep::asleep_pixels(0.5);
+        let face = pai_ring::asleep::asleep_pixels(0.5);
         assert_eq!(guard_pixels(0.5, 0.0), face, "at its start");
         assert_eq!(guard_pixels(0.5, 1.0), face, "at its end");
         let middle = guard_pixels(0.5, 0.5);
-        let top = lamp_ring::asleep::PEAK;
+        let top = pai_ring::asleep::PEAK;
         for pixel in middle {
             assert!(pixel.red > 0 && pixel.red <= top.red, "{pixel:?}");
             assert!(
@@ -1107,8 +1107,8 @@ mod tests {
         theirs.light(lit);
         let mut now = 1_000_000;
         let mut last = (
-            [lamp_ring::Rgb::BLACK; lamp_ring::PIXEL_COUNT],
-            [lamp_ring::Rgb::BLACK; lamp_ring::PIXEL_COUNT],
+            [pai_ring::Rgb::BLACK; pai_ring::PIXEL_COUNT],
+            [pai_ring::Rgb::BLACK; pai_ring::PIXEL_COUNT],
         );
         for step in 0..120 {
             now += 50_000;
@@ -1141,17 +1141,17 @@ mod tests {
         let root = std::env::temp_dir().join(format!("lamp-voice-light-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         assert_eq!(persons_light(&bus), None, "never said");
-        let said = |on, colour: &str, level| lamp_msgs::Light {
+        let said = |on, colour: &str, level| pai_msgs::Light {
             on,
             colour: colour.into(),
             level,
         };
         let mut ring = bus
             .publisher_declared(
-                lamp_msgs::Light::TOPICS[1],
-                &lamp_msgs::Light::declaration(),
+                pai_msgs::Light::TOPICS[1],
+                &pai_msgs::Light::declaration(),
                 crate::ring_light::SOURCE,
             )
             .unwrap();
@@ -1163,11 +1163,11 @@ mod tests {
         ring.publish_json(2, &said(false, "white", 4)).unwrap();
         assert_eq!(persons_light(&bus), None, "off");
         drop(ring);
-        let other = lamp_bus::Bus::new(&root).unwrap();
+        let other = pai_bus::Bus::new(&root).unwrap();
         let mut actions = other
             .publisher_declared(
-                lamp_msgs::Light::TOPICS[1],
-                &lamp_msgs::Light::declaration(),
+                pai_msgs::Light::TOPICS[1],
+                &pai_msgs::Light::declaration(),
                 "actions",
             )
             .unwrap();
@@ -1187,12 +1187,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let kept = root.join("person.json");
-        let said = |on| lamp_msgs::Light {
+        let said = |on| pai_msgs::Light {
             on,
             colour: "warm".into(),
             level: 1,
         };
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         assert!(!persons_light_off(Some(&bus), &kept), "never said");
         assert!(!persons_light_off(None, &kept), "no bus, nothing kept");
         // A restart: the bus is empty, the disk keeps the choice.
@@ -1204,8 +1204,8 @@ mod tests {
         // The light asked for on the bus comes before the disk.
         let mut asked = bus
             .publisher_declared(
-                lamp_msgs::Light::TOPICS[0],
-                &lamp_msgs::Light::declaration(),
+                pai_msgs::Light::TOPICS[0],
+                &pai_msgs::Light::declaration(),
                 "cloud",
             )
             .unwrap();
@@ -1214,8 +1214,8 @@ mod tests {
         // And the ring's own state before both.
         let mut ring = bus
             .publisher_declared(
-                lamp_msgs::Light::TOPICS[1],
-                &lamp_msgs::Light::declaration(),
+                pai_msgs::Light::TOPICS[1],
+                &pai_msgs::Light::declaration(),
                 crate::ring_light::SOURCE,
             )
             .unwrap();

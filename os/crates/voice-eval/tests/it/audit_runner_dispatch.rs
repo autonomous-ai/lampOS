@@ -1,6 +1,6 @@
 //! Final-drain audit on the production runner using a virtual clock; no audio.
 use crate::common;
-use lamp_voice_eval::{
+use pai_voice_eval::{
     Result,
     events::{ClockDomain, EventKind, EventSource, RuntimeEvent},
     plan::{LoadedPlan, Scenario, Step},
@@ -121,7 +121,7 @@ impl Backend for Rig {
         "audit only".into()
     }
 }
-fn run(mode: Mode) -> (Vec<u64>, Vec<lamp_voice_eval::record::StepRecord>) {
+fn run(mode: Mode) -> (Vec<u64>, Vec<pai_voice_eval::record::StepRecord>) {
     let catalog = StimulusCatalog::load().unwrap();
     let plan = LoadedPlan::default_plan(&catalog).unwrap();
     let name = match mode {

@@ -94,7 +94,7 @@ impl Store {
         if name == "system" {
             return Err(Error::Invalid("memory needs an explicit time zone"));
         }
-        lamp_local_time::LocalTime::zone(name)?;
+        pai_local_time::LocalTime::zone(name)?;
         let populated: bool =
             self.conn
                 .query_row("SELECT EXISTS(SELECT 1 FROM records)", [], |r| r.get(0))?;
@@ -239,7 +239,7 @@ impl Store {
             [],
             |r| r.get(0),
         )?;
-        let cycle = lamp_local_time::LocalTime::zone(&time_zone)?.day(now_ms as u64);
+        let cycle = pai_local_time::LocalTime::zone(&time_zone)?.day(now_ms as u64);
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;

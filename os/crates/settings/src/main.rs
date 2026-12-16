@@ -1,5 +1,5 @@
 //! Local operator CLI; all mutations require an explicit compare-and-set guard.
-use lamp_settings::{
+use pai_settings::{
     client,
     engine::Engine,
     model::{Catalog, Entry, Guard, Mutation},
@@ -145,12 +145,12 @@ fn run() -> Result<bool, String> {
         let socket = dir.join("settings.sock");
         client::validate_socket(&socket).map_err(|e| e.to_string())?;
         if let Some(root) = &bus_root {
-            lamp_bus::Bus::new(root).map_err(|e| e.to_string())?;
+            pai_bus::Bus::new(root).map_err(|e| e.to_string())?;
         }
         // The same hardened bounded reader used by Records. A malformed or
         // unsafe declaration is rejected before the store is opened.
         let catalog: Catalog =
-            lamp_records::json_file::read(&catalog, MAX_STATE_BYTES).map_err(|e| e.to_string())?;
+            pai_records::json_file::read(&catalog, MAX_STATE_BYTES).map_err(|e| e.to_string())?;
         catalog.check()?;
         let store = FileStore::open(&dir).map_err(|e| e.to_string())?;
         let engine = Engine::open(store, catalog).map_err(|e| e.to_string())?;
@@ -204,7 +204,7 @@ fn run() -> Result<bool, String> {
         }
         "apply" => {
             let path = PathBuf::from(arguments.required("--file")?);
-            let mutation = lamp_records::json_file::read(&path, MAX_REQUEST_BYTES)
+            let mutation = pai_records::json_file::read(&path, MAX_REQUEST_BYTES)
                 .map_err(|e| e.to_string())?;
             Request::Set { mutation }
         }
@@ -228,7 +228,7 @@ fn run() -> Result<bool, String> {
         }
     };
     output(&body).map_err(|e| e.to_string())?;
-    Ok(lamp_settings::protocol::confirms(&request, &body))
+    Ok(pai_settings::protocol::confirms(&request, &body))
 }
 
 fn main() -> ExitCode {

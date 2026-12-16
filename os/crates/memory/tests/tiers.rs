@@ -3,14 +3,14 @@
 //! removal reaches the tiers with what the night derived from it, scopes
 //! stay apart, the night runs on its clock, and a failing tiered store
 //! leaves Days answering.
-use lamp_memory::{
+use pai_memory::{
     Options,
     days::Days,
     server::Memory,
     store::LocalTime,
     tiers::{self, Mode, Sleeper, Tally, Tiered},
 };
-use lamp_memory_tiers::SleepInput;
+use pai_memory_tiers::SleepInput;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -433,8 +433,8 @@ fn a_forget_whose_map_cannot_be_read_deletes_the_scopes_store() {
     );
 }
 
-fn person(id: &str) -> lamp_memory::Person {
-    lamp_memory::Person::new(id).unwrap()
+fn person(id: &str) -> pai_memory::Person {
+    pai_memory::Person::new(id).unwrap()
 }
 
 /// The days kept running out removes the exchange from the tiers too.
@@ -543,7 +543,7 @@ fn a_job_taken_and_given_back_makes_the_nights_tiers() {
     let (line, job) = lamp.take_line();
     assert!(!line.contains(P1), "the scope is named: {line}");
     let job = job.expect("a job");
-    assert_eq!(job["system"], lamp_memory_tiers::model::PROMPT);
+    assert_eq!(job["system"], pai_memory_tiers::model::PROMPT);
     let reply = propose(&job["input"]);
     assert_eq!(lamp.give(&job["id"], reply), "applied");
     let view = lamp.view(P1);
@@ -790,11 +790,11 @@ fn jobs_expire_by_morning_and_after_their_lease() {
     assert!(lamp.view(P1).facts.is_empty());
 }
 
-/// End to end with the voice's own night (`lamp_voice::tiers_night`) and a
+/// End to end with the voice's own night (`pai_voice::tiers_night`) and a
 /// fake model: quiet at night, a night makes the tiers' summaries.
 #[test]
 fn the_voices_night_with_a_fake_model_makes_the_tiers() {
-    use lamp_voice::tiers_night::{self as night, Job, Lamp as _};
+    use pai_voice::tiers_night::{self as night, Job, Lamp as _};
     let scratch = Scratch::new("voice-e2e");
     let mut lamp = lamp(&scratch, Mode::Shadow, None);
     lamp.exchange(P1, "I am allergic to peanuts", "I will remember");
@@ -834,7 +834,7 @@ fn the_voices_night_with_a_fake_model_makes_the_tiers() {
     struct Fake;
     impl night::Model for Fake {
         fn ask<'a>(&'a self, system: &'a str, input: &'a str) -> night::Asked<'a> {
-            assert_eq!(system, lamp_memory_tiers::model::PROMPT);
+            assert_eq!(system, pai_memory_tiers::model::PROMPT);
             let reply = propose(&serde_json::from_str(input).unwrap()).to_string();
             Box::pin(async move {
                 Some(night::Reply {

@@ -1,6 +1,6 @@
 //! Authored, no-sleep examples of the update contract. No process, socket,
 //! filesystem, calibration or hardware operation is performed here.
-use lamp_surround::update::{
+use pai_surround::update::{
     Action, ActionKind, Capability, Coordinator, Evidence, Health, Inventory, Outcome, Owner, Part,
     Quiet, Receipt, ReleaseId, Request, RequestKind, State,
 };

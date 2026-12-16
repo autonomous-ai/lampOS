@@ -9,7 +9,7 @@
 //! person's voice.
 //!
 //! ```text
-//! cargo run --release -p lamp-voice --example stop_words_stt_replay -- \
+//! cargo run --release -p pai-voice --example stop_words_stt_replay -- \
 //!     [--second-config /etc/lampOS/voice/second.json] [--sources raw,linear,processed] \
 //!     [--after-ms 1000] [--lamp-words TSV] [--all-sounding] [--words] \
 //!     [--keyterm] [--gain-db N] BUNDLE[:PLAYS] ...
@@ -22,7 +22,7 @@
 //!   ([`StopWords::with_gain`]); the other sources are never raised.
 //!
 //! - `--second-config` is the voice's own second route (default the
-//!   product's, [`lamp_voice::second_config::PRODUCT_PATH`]), read as the
+//!   product's, [`pai_voice::second_config::PRODUCT_PATH`]), read as the
 //!   voice and `lamp-voice stt-check` read it, the voice unit's environment
 //!   (`LAMP_SECOND_SPEECH_MODEL`, the key terms) over it. Its
 //!   speech-to-text credential is the file it names: `deepgram_credential_file`,
@@ -63,7 +63,7 @@
 //!
 //! With `--words`, each result the speech-to-text sent back is printed with
 //! its time and whether it stopped the lamp.
-use lamp_voice::{
+use pai_voice::{
     second_config,
     stop_words::{self, Ears, RelayEars, Source, StopWords},
 };
@@ -350,7 +350,7 @@ struct Block {
 /// `stop_words_replay` dates a sample: its `first_read_started_at_us` and
 /// its samples at the capture rate.
 fn blocks_of(operations: &str, all_sounding: bool) -> Result<Vec<Block>> {
-    let clear = lamp_audio::duplex::Hearing::EVALUATED.clear_after_blocks;
+    let clear = pai_audio::duplex::Hearing::EVALUATED.clear_after_blocks;
     let mut blocks = Vec::new();
     for (number, line) in operations.lines().enumerate() {
         let record: serde_json::Value = serde_json::from_str(line)
@@ -476,7 +476,7 @@ fn drive(
         .with_source(source)
         .with_gain(gain_db);
     let lamp0 = blocks[0].at_us;
-    let live0 = lamp_ipc::monotonic_us();
+    let live0 = pai_ipc::monotonic_us();
     let stamp = |lamp_at: u64| {
         if pace.live {
             live0 + lamp_at.saturating_sub(lamp0)
@@ -497,7 +497,7 @@ fn drive(
     for block in blocks.iter().copied().chain(tail) {
         let captured_at_us = stamp(block.at_us);
         if pace.live {
-            let now = lamp_ipc::monotonic_us();
+            let now = pai_ipc::monotonic_us();
             if captured_at_us > now {
                 std::thread::sleep(Duration::from_micros(captured_at_us - now));
             }

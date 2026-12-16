@@ -8,7 +8,7 @@ use crate::{
         worker::{self, Worker},
     },
 };
-use lamp_turn_owner::{Controller, Permission};
+use pai_turn_owner::{Controller, Permission};
 use std::time::{Duration, Instant};
 
 struct Inert;
@@ -33,7 +33,7 @@ fn inert_child() {
     let own = parse_boot(&std::env::var("LAMP_MOTOR_TEST_WORKER").unwrap()).unwrap();
     let mode = std::env::var("LAMP_MOTOR_TEST_MODE").unwrap();
     if mode == "crash_partial" {
-        let _control = lamp_ipc::Endpoint::bind(directory.join("motor.c.w")).unwrap();
+        let _control = pai_ipc::Endpoint::bind(directory.join("motor.c.w")).unwrap();
         std::process::exit(7);
     }
     let unit = UnitId::new("inert-child").unwrap();
@@ -97,17 +97,17 @@ fn inert_child() {
         impl worker::Link for HangAfterReady {
             fn control(
                 &mut self,
-                now: &mut dyn FnMut() -> io::Result<lamp_turn_owner::MonoTime>,
+                now: &mut dyn FnMut() -> io::Result<pai_turn_owner::MonoTime>,
             ) -> io::Result<Option<Control>> {
                 self.0.control.receive_with(now)
             }
             fn command(
                 &mut self,
-                now: &mut dyn FnMut() -> io::Result<lamp_turn_owner::MonoTime>,
+                now: &mut dyn FnMut() -> io::Result<pai_turn_owner::MonoTime>,
             ) -> io::Result<Option<MotorCommand>> {
                 self.0.data.receive_with(now)
             }
-            fn publish(&mut self, event: &Event, n: lamp_turn_owner::MonoTime) -> io::Result<()> {
+            fn publish(&mut self, event: &Event, n: pai_turn_owner::MonoTime) -> io::Result<()> {
                 self.0.control.send(event, n)?;
                 if matches!(event, Event::Ready { .. }) {
                     loop {
@@ -195,7 +195,7 @@ fn ready(s: &mut Supervisor, c: &mut Controller) {
 fn qualification_rejects_wrong_supervisor_before_any_channel_dispatch() {
     use crate::control::{EncoderReadback, Readback};
     use crate::runtime::qualification::{HeadPlan, HeadQualification, OriginalEvidence, Phase};
-    use lamp_turn_owner::{AdmissionState, AdmittedInput, CaptureState, OutputKind};
+    use pai_turn_owner::{AdmissionState, AdmittedInput, CaptureState, OutputKind};
 
     // The real Supervisor owns a bounded inert child. Its command/control
     // channels are replaced with real socket pairs so each publication is
@@ -214,7 +214,7 @@ fn qualification_rejects_wrong_supervisor_before_any_channel_dispatch() {
         s.ready = true;
         let now = SystemClock.now();
         s.last_observed = now.as_micros();
-        let deadline = lamp_turn_owner::MonoTime::from_micros(now.as_micros() + 500_000);
+        let deadline = pai_turn_owner::MonoTime::from_micros(now.as_micros() + 500_000);
         c.set_capture(now, CaptureState::RetainingUntil(deadline))
             .unwrap();
         c.set_admission(now, AdmissionState::OpenUntil(deadline))

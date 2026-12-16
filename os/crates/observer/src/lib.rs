@@ -96,7 +96,7 @@ pub fn record(options: &RecordOptions) -> Result<Value> {
         "acoustic_boundaries": "not inferred; annotate continuous room audio separately"
     });
     report["scope"] = json!("continuous_observer_capture_integrity_only_not_conversation_score");
-    report["completed_host_monotonic_ns"] = json!(lamp_ipc::monotonic_ns());
+    report["completed_host_monotonic_ns"] = json!(pai_ipc::monotonic_ns());
     attempt.finish(&report)?;
     Ok(report)
 }

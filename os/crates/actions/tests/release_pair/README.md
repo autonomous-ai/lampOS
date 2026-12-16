@@ -28,7 +28,7 @@ Use a disposable native Linux ARM64 runner without lamp services, accounts,
 providers, device mounts, capture or playback:
 
 ```sh
-cargo test --locked --release -p lamp-actions --test release_pair -- --ignored --nocapture --test-threads=1
+cargo test --locked --release -p pai-actions --test release_pair -- --ignored --nocapture --test-threads=1
 ```
 
 The target has exactly two cases:

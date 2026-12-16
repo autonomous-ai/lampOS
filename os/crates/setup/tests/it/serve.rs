@@ -2,7 +2,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use lamp_setup::{
+use pai_setup::{
     http::{Shared, router},
     scan,
     serve::{
@@ -370,7 +370,7 @@ fn setup_saves_a_language_the_lamp_speaks_after_the_zone() {
     body["language"] = json!("ja");
     let accepted = check(&request(body), &config).unwrap();
     let status = Arc::new(Mutex::new(Status::new("lamp-4ace".into())));
-    let mut releasing = lamp_setup::light::ReleasingSave {
+    let mut releasing = pai_setup::light::ReleasingSave {
         save: Saved::default(),
         light: None,
     };
@@ -398,7 +398,7 @@ fn setup_saves_a_language_the_lamp_speaks_after_the_zone() {
         &accepted,
         "VN",
         &mut Lamp::new(true),
-        &mut lamp_setup::serve::NetworkOnly(&mut saved),
+        &mut pai_setup::serve::NetworkOnly(&mut saved),
         || Some("192.168.1.23".into()),
     );
     assert!(saved.calls.is_empty(), "{:?}", saved.calls);
@@ -418,7 +418,7 @@ fn a_recovery_run_joins_the_network_and_saves_nothing_else() {
     let first = || Owning {
         saved: Saved::default(),
         on: true,
-        verdict: lamp_setup::keys::Verdict::Works,
+        verdict: pai_setup::keys::Verdict::Works,
     };
 
     let status = Arc::new(Mutex::new(Status::new("lamp-4ace".into())));
@@ -462,7 +462,7 @@ fn a_recovery_run_joins_the_network_and_saves_nothing_else() {
         &accepted,
         "VN",
         &mut lamp,
-        &mut lamp_setup::serve::NetworkOnly(&mut saved),
+        &mut pai_setup::serve::NetworkOnly(&mut saved),
         || Some("192.168.1.23".into()),
     );
     let status = status.lock().unwrap().clone();
@@ -479,14 +479,14 @@ fn a_recovery_run_joins_the_network_and_saves_nothing_else() {
 fn the_kept_answer_on_reports_is_read_as_kept() {
     let root = Root::new();
     let path = root.config(false).reports;
-    assert!(lamp_setup::serve::kept_share_reports(&path), "missing");
+    assert!(pai_setup::serve::kept_share_reports(&path), "missing");
     for (kept, yes) in [
         (
-            lamp_setup::serve::reports_record(true, std::time::SystemTime::now()),
+            pai_setup::serve::reports_record(true, std::time::SystemTime::now()),
             true,
         ),
         (
-            lamp_setup::serve::reports_record(false, std::time::SystemTime::now()),
+            pai_setup::serve::reports_record(false, std::time::SystemTime::now()),
             false,
         ),
         (json!({"share": "true", "asked": 1}), false),
@@ -496,40 +496,40 @@ fn the_kept_answer_on_reports_is_read_as_kept() {
     ] {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, kept.to_string()).unwrap();
-        assert_eq!(lamp_setup::serve::kept_share_reports(&path), yes, "{kept}");
+        assert_eq!(pai_setup::serve::kept_share_reports(&path), yes, "{kept}");
     }
     fs::write(&path, "not json").unwrap();
-    assert!(!lamp_setup::serve::kept_share_reports(&path));
+    assert!(!pai_setup::serve::kept_share_reports(&path));
 }
 
 /// #7767's rule, with the default given: on, no record is a yes; a kept no
 /// and a record that can't be read stay no either way; off, no record is
-/// no. The product gives on (`lamp_msgs::consent::reports_by_default`).
+/// no. The product gives on (`pai_msgs::consent::reports_by_default`).
 #[test]
 fn no_kept_answer_on_reports_is_the_default_given() {
     let root = Root::new();
     let path = root.config(false).reports;
     assert!(
-        !lamp_setup::serve::kept_share_reports_or(&path, false),
+        !pai_setup::serve::kept_share_reports_or(&path, false),
         "missing, off"
     );
     assert!(
-        lamp_setup::serve::kept_share_reports_or(&path, true),
+        pai_setup::serve::kept_share_reports_or(&path, true),
         "missing, on"
     );
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     for kept in [
-        lamp_setup::serve::reports_record(false, std::time::SystemTime::now()).to_string(),
+        pai_setup::serve::reports_record(false, std::time::SystemTime::now()).to_string(),
         "not json".to_owned(),
         json!({"share": true, "asked": 2}).to_string(),
     ] {
         fs::write(&path, &kept).unwrap();
         assert!(
-            !lamp_setup::serve::kept_share_reports_or(&path, true),
+            !pai_setup::serve::kept_share_reports_or(&path, true),
             "{kept}"
         );
         assert!(
-            !lamp_setup::serve::kept_share_reports_or(&path, false),
+            !pai_setup::serve::kept_share_reports_or(&path, false),
             "{kept}"
         );
     }
@@ -614,7 +614,7 @@ impl Save for Volumed {
 #[test]
 fn a_first_setup_sets_the_first_volume_just_before_the_marker_and_nothing_else_does() {
     let status = || Arc::new(Mutex::new(Status::new("lamp-4ace".into())));
-    let mut releasing = lamp_setup::light::ReleasingSave {
+    let mut releasing = pai_setup::light::ReleasingSave {
         save: Volumed::default(),
         light: None,
     };
@@ -673,14 +673,14 @@ fn a_first_setup_sets_the_first_volume_just_before_the_marker_and_nothing_else_d
         &accepted(),
         "VN",
         &mut Lamp::new(true),
-        &mut lamp_setup::serve::NetworkOnly(&mut recovering),
+        &mut pai_setup::serve::NetworkOnly(&mut recovering),
         || Some("192.168.1.23".into()),
     );
     assert!(recovering.0.calls.is_empty(), "{:?}", recovering.0.calls);
 }
 
 /// The parts `lampos.target` wants and does not run are started just after
-/// the marker (`lamp_setup::parts`): a lamp whose target was
+/// the marker (`pai_setup::parts`): a lamp whose target was
 /// already active when setup finished pulled nothing in again, and
 /// lamp-services, skipped at boot, stayed dead until a reboot. A marker that
 /// cannot be written, a failed join and recovery's network-only run start
@@ -738,7 +738,7 @@ fn the_waiting_parts_start_just_after_the_marker_and_only_after_a_written_one() 
         &accepted(),
         "VN",
         &mut Lamp::new(true),
-        &mut lamp_setup::serve::NetworkOnly(&mut recovering),
+        &mut pai_setup::serve::NetworkOnly(&mut recovering),
         || None,
     );
     assert!(recovering.0.calls.is_empty(), "{:?}", recovering.0.calls);
@@ -807,7 +807,7 @@ fn fixture(text: &str) -> Config {
 #[test]
 fn the_own_page_and_the_product_plan_agree_on_what_setup_saves() {
     let own = fixture(include_str!("../../fixtures/serve-own-page.json"));
-    let plan: lamp_setup::reset::Plan =
+    let plan: pai_setup::reset::Plan =
         serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
     plan.check().unwrap();
     assert_eq!(own.marker, plan.marker);
@@ -837,7 +837,7 @@ fn a_leftover_temporary_key_is_removed() {
     let config = root.config(true);
     let tmp = |path: &std::path::Path| path.with_extension("lamp-setup-tmp");
     assert_eq!(
-        lamp_setup::serve::leftover_temporaries(&config),
+        pai_setup::serve::leftover_temporaries(&config),
         [
             tmp(&config.name),
             tmp(&config.marker),
@@ -979,7 +979,7 @@ fn the_files_are_private_and_the_zone_is_linked_as_v1_does() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_millis() as u64;
-    let west = lamp_local_time::LocalTime::zone("America/New_York")
+    let west = pai_local_time::LocalTime::zone("America/New_York")
         .unwrap()
         .offset_minutes_at(now_ms);
     assert!(west == -300 || west == -240, "{west}");
@@ -1077,7 +1077,7 @@ fn named(list: &[scan::Network]) -> Vec<String> {
 /// or by any scan since, answers when the radio refuses one.
 #[tokio::test(flavor = "current_thread")]
 async fn a_refused_scan_is_answered_with_the_last_list_seen() {
-    use lamp_setup::http::list_networks;
+    use pai_setup::http::list_networks;
     let home = scan::parse("BSS 11:22:33:44:55:66(on wlan0)\n\tSSID: Home\n");
     let (shared, _root) = refusing(1, Some(home));
     assert_eq!(named(&list_networks(&shared).unwrap()), ["Home"]);
@@ -1107,7 +1107,7 @@ async fn a_refused_scan_is_answered_with_the_last_list_seen() {
 /// seen before, and does not count as a warm list.
 #[tokio::test(flavor = "current_thread")]
 async fn an_empty_scan_never_replaces_a_list_seen_before() {
-    use lamp_setup::http::{list_networks, warm};
+    use pai_setup::http::{list_networks, warm};
     let empty = |before: Option<Vec<scan::Network>>| {
         let root = Root::new();
         let shared = Arc::new(Shared {
@@ -1172,7 +1172,7 @@ async fn an_empty_scan_never_replaces_a_list_seen_before() {
 
 #[test]
 fn a_few_scans_before_anyone_asks_warm_the_list() {
-    use lamp_setup::http::warm;
+    use pai_setup::http::warm;
     let (shared, _root) = refusing(2, None);
     assert!(warm(&shared, 3, std::time::Duration::from_millis(1)));
     assert_eq!(
@@ -1205,7 +1205,7 @@ async fn call(app: &axum::Router, method: &str, path: &str, body: Value) -> (Sta
 /// first line, then one a minute later with the count since it.
 #[test]
 fn the_recovery_hotspot_journals_a_refused_key_once_a_minute_with_a_count() {
-    let mut refusals = lamp_setup::http::Refusals::new();
+    let mut refusals = pai_setup::http::Refusals::new();
     let start = Instant::now();
     let lines: Vec<_> = (0..100)
         .filter_map(|i| refusals.refused(start + Duration::from_millis(i * 10)))
@@ -1223,7 +1223,7 @@ async fn the_recovery_hotspot_takes_a_network_only_with_the_lamps_own_key() {
     let (app, status, started, root) = app(false);
     let credential = root.config(false).credential;
     std::fs::write(&credential, "AIza-key_1\n").unwrap();
-    status.lock().unwrap().runtime_phase = lamp_setup::recover::RECOVERING.into();
+    status.lock().unwrap().runtime_phase = pai_setup::recover::RECOVERING.into();
     // The sticker's suffix, another key and no key are all refused.
     for key in ["4ace", "AIza-key_2", ""] {
         let mut request = good();
@@ -1240,11 +1240,11 @@ async fn the_recovery_hotspot_takes_a_network_only_with_the_lamps_own_key() {
     assert_eq!(started.lock().unwrap().len(), 1);
     // A lamp without its key file refuses even a matching one.
     std::fs::remove_file(&credential).unwrap();
-    assert!(!lamp_setup::serve::recovery_key_matches(
+    assert!(!pai_setup::serve::recovery_key_matches(
         "AIza-key_1",
         &credential
     ));
-    assert!(!lamp_setup::serve::recovery_key_matches("", &credential));
+    assert!(!pai_setup::serve::recovery_key_matches("", &credential));
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -1542,7 +1542,7 @@ fn the_link_is_written_root_only_and_whole() {
     assert_eq!(written["mqtt_password"], "s3cret pass");
     assert_eq!(written["fd_channel"], "fd/dev-42");
     assert!(
-        lamp_setup::serve::leftover_temporaries(&config)
+        pai_setup::serve::leftover_temporaries(&config)
             .contains(&config.backend.with_extension("lamp-setup-tmp")),
         "a crashed write's temporary file holds the password: removed at start"
     );
@@ -1725,7 +1725,7 @@ fn the_answer_on_reports_is_kept_and_its_failure_is_no_failed_setup() {
                 .last()
                 .copied()
                 .or(self.before)
-                .unwrap_or_else(lamp_msgs::consent::reports_by_default)
+                .unwrap_or_else(pai_msgs::consent::reports_by_default)
         }
         fn marker(&mut self) -> io::Result<()> {
             Ok(())
@@ -1807,7 +1807,7 @@ impl Save for ReportsOnly<'_> {
 /// what is kept after each.
 #[test]
 fn setup_keeps_only_a_persons_own_answer_on_reports() {
-    use lamp_setup::serve::kept_share_reports;
+    use pai_setup::serve::kept_share_reports;
     let root = Root::new();
     let config = root.config(false);
     let setup = |share: Option<bool>| {
@@ -1884,7 +1884,7 @@ fn the_answer_on_reports_is_written_readable_and_the_reset_removes_it() {
     // lamp-cloud's own record of a later no and the queue, with its folder.
     assert!(wiped("/var/lib/lampos-cloud"));
     assert_eq!(
-        lamp_setup::serve::reports_record(false, std::time::UNIX_EPOCH),
+        pai_setup::serve::reports_record(false, std::time::UNIX_EPOCH),
         json!({"share": false, "asked": 1, "at": "1970-01-01T00:00:00Z"})
     );
 }
@@ -1901,7 +1901,7 @@ fn serve_ahead() -> Value {
 #[test]
 fn a_configuration_one_version_ahead_is_read_and_its_unknown_field_named() {
     let (config, notes) =
-        lamp_setup::serve::read(&serde_json::to_vec(&serve_ahead()).unwrap()).unwrap();
+        pai_setup::serve::read(&serde_json::to_vec(&serve_ahead()).unwrap()).unwrap();
     assert_eq!(
         config,
         fixture(include_str!("../../fixtures/serve-own-page.json"))
@@ -1910,10 +1910,10 @@ fn a_configuration_one_version_ahead_is_read_and_its_unknown_field_named() {
     assert!(notes[0].contains("`hotspot_name`"), "{notes:?}");
     let mut bad = serve_ahead();
     bad["listen"] = json!(80);
-    assert!(lamp_setup::serve::read(&serde_json::to_vec(&bad).unwrap()).is_err());
+    assert!(pai_setup::serve::read(&serde_json::to_vec(&bad).unwrap()).is_err());
     let mut bad = serve_ahead();
     bad["country"] = json!("vietnam");
-    assert!(lamp_setup::serve::read(&serde_json::to_vec(&bad).unwrap()).is_err());
+    assert!(pai_setup::serve::read(&serde_json::to_vec(&bad).unwrap()).is_err());
 }
 
 #[test]
@@ -1933,7 +1933,7 @@ fn setup_starts_with_both_files_one_version_ahead() {
         .arg(&config)
         .arg("--plan")
         .arg(&plan_file)
-        .env(lamp_setup::reset::ROOT_ENV, &root.0)
+        .env(pai_setup::reset::ROOT_ENV, &root.0)
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
@@ -1953,7 +1953,7 @@ fn the_configuration_reader_knows_every_field_of_the_configuration() {
         .map(String::as_str)
         .collect();
     fields.sort_unstable();
-    let mut known = lamp_setup::serve::FIELDS.to_vec();
+    let mut known = pai_setup::serve::FIELDS.to_vec();
     known.sort_unstable();
     assert_eq!(fields, known);
 }
@@ -1963,7 +1963,7 @@ fn the_configuration_reader_knows_every_field_of_the_configuration() {
 struct Owning {
     saved: Saved,
     on: bool,
-    verdict: lamp_setup::keys::Verdict,
+    verdict: pai_setup::keys::Verdict,
 }
 impl Save for Owning {
     fn credential(&mut self, key: &str) -> io::Result<()> {
@@ -1987,7 +1987,7 @@ impl Save for Owning {
     fn own_keys_on(&self) -> bool {
         self.on
     }
-    fn own_key(&mut self, given: &lamp_setup::keys::Given) -> lamp_setup::keys::Verdict {
+    fn own_key(&mut self, given: &pai_setup::keys::Given) -> pai_setup::keys::Verdict {
         self.saved
             .calls
             .push(format!("own_key={}", given.service.id()));
@@ -2001,7 +2001,7 @@ impl Save for Owning {
 /// is checked and the status is as before.
 #[test]
 fn own_keys_are_checked_before_the_marker_and_never_fail_setup() {
-    use lamp_setup::keys::Verdict;
+    use pai_setup::keys::Verdict;
     let planted = "sk-planted-2094-bbbbbbbbbbbb";
     let mut body = good();
     body["deepseek_api_key"] = json!(planted);
@@ -2074,7 +2074,7 @@ fn write_a_reports_answer_fixture() {
     // 21 Oct 2026, 02:40 UTC.
     let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_792_550_400);
     // As `serve`'s `reports` writes it.
-    let mut bytes = serde_json::to_vec(&lamp_setup::serve::reports_record(true, at)).unwrap();
+    let mut bytes = serde_json::to_vec(&pai_setup::serve::reports_record(true, at)).unwrap();
     bytes.push(b'\n');
     std::fs::write(target, bytes).unwrap();
 }
@@ -2084,7 +2084,7 @@ fn write_a_reports_answer_fixture() {
 /// As the setup says, and never in a recovery, which saves the network only.
 #[test]
 fn the_status_says_own_keys_from_the_hotspots_start_but_never_in_a_recovery() {
-    use lamp_setup::{keys::Verdict, serve::takes_own_keys_at_start};
+    use pai_setup::{keys::Verdict, serve::takes_own_keys_at_start};
     for (on, recovering, said) in [
         (true, false, true),
         (false, false, false),

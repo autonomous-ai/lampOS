@@ -1,5 +1,5 @@
 //! Print reproducible, explicitly synthetic JSONL; this never attaches a bus.
-use lamp_mood::replay::{ReplayRecord, run_authored_day};
+use pai_mood::replay::{ReplayRecord, run_authored_day};
 use std::io::{self, BufWriter, Write};
 
 fn write_line(

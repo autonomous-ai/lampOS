@@ -43,7 +43,7 @@
 //! [`privacy`] are one atomic load. The job's words are held only for the
 //! call and never journalled: the journal has counts.
 use futures_util::{FutureExt, future::LocalBoxFuture};
-use lamp_local_time::LocalTime;
+use pai_local_time::LocalTime;
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -111,7 +111,7 @@ static OPEN_AT_US: AtomicU64 = AtomicU64::new(0);
 /// waits for [`QUIET_FOR`] again. Off, one load.
 pub fn stir() {
     if ON.load(Ordering::Relaxed) {
-        LAST_STIR_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
+        LAST_STIR_US.store(pai_ipc::monotonic_us(), Ordering::Relaxed);
         STIRS.fetch_add(1, Ordering::Relaxed);
     }
 }
@@ -123,7 +123,7 @@ pub fn privacy(open: bool) {
         return;
     }
     if open {
-        OPEN_AT_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
+        OPEN_AT_US.store(pai_ipc::monotonic_us(), Ordering::Relaxed);
     } else if OPEN_AT_US.swap(0, Ordering::Relaxed) != 0 {
         STIRS.fetch_add(1, Ordering::Relaxed);
     }
@@ -150,12 +150,12 @@ impl Lamp for Told {
         STIRS.load(Ordering::Relaxed)
     }
     fn quiet_for(&self) -> Duration {
-        let since = lamp_ipc::monotonic_us().saturating_sub(LAST_STIR_US.load(Ordering::Relaxed));
+        let since = pai_ipc::monotonic_us().saturating_sub(LAST_STIR_US.load(Ordering::Relaxed));
         Duration::from_micros(since)
     }
     fn open(&self) -> bool {
         let at = OPEN_AT_US.load(Ordering::Relaxed);
-        at != 0 && lamp_ipc::monotonic_us().saturating_sub(at) < OPEN_FRESH.as_micros() as u64
+        at != 0 && pai_ipc::monotonic_us().saturating_sub(at) < OPEN_FRESH.as_micros() as u64
     }
 }
 
@@ -583,7 +583,7 @@ pub fn start_from_environment() {
 }
 
 fn start(socket: &Path, model: Relay, local: LocalTime) {
-    LAST_STIR_US.store(lamp_ipc::monotonic_us(), Ordering::Relaxed);
+    LAST_STIR_US.store(pai_ipc::monotonic_us(), Ordering::Relaxed);
     ON.store(true, Ordering::Relaxed);
     let night = match Night::new(Socket(socket.to_owned()), Told, model, local) {
         Ok(night) => night,

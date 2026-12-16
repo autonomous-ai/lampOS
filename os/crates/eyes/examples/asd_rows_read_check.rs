@@ -7,14 +7,14 @@
 //! frame, byte for byte, with the time each way spent decoding. Numbers
 //! only: no frame or crop is written or kept.
 //!
-//! `cargo run --release -p lamp-eyes --example asd_rows_read_check -- capture FRAMES_BIN FACES_JSONL`
+//! `cargo run --release -p pai-eyes --example asd_rows_read_check -- capture FRAMES_BIN FACES_JSONL`
 //! (9 Dec's 25-a-second capture: `frames25.bin`, each frame its stamp (u64)
 //! and length (u32), little-endian, then its JPEG; `asd-in/faces.jsonl`, one
 //! line a frame in the same order, boxes in the frame's pixels), or
 //! `... -- looks DIR [DIR..]` (recordings' look frames, `frames/*.jpg` with
 //! `looks.jsonl`: their near faces' boxes, a look every third frame and the
 //! boxes held between, the frames 40 ms apart).
-use lamp_eyes::asd::{
+use pai_eyes::asd::{
     Counts, Cropper, FaceBox, Grey, Sound, decode_for_faces, header_size, jpeg_size, to_pixels,
 };
 use serde_json::Value;
@@ -68,7 +68,7 @@ impl Both {
 
     fn frame(&mut self, frame: Frame) {
         self.tally.frames += 1;
-        if frame.shares.is_empty() || frame.shares.len() > lamp_eyes::asd::MOST_FACES {
+        if frame.shares.is_empty() || frame.shares.len() > pai_eyes::asd::MOST_FACES {
             return;
         }
         self.tally.with_faces += 1;
@@ -263,7 +263,7 @@ fn looks(dir: &str) -> Result<(), String> {
                         .filter_map(|(id, face)| {
                             let n = |k: &str| face[k].as_f64().map(|v| v as f32);
                             let (x, y, w, h) = (n("x")?, n("y")?, n("width")?, n("height")?);
-                            (h >= lamp_eyes::who::NEAR_ENOUGH).then_some((
+                            (h >= pai_eyes::who::NEAR_ENOUGH).then_some((
                                 id as u32 + 1,
                                 FaceBox {
                                     x1: x,
@@ -277,7 +277,7 @@ fn looks(dir: &str) -> Result<(), String> {
                 })
                 .unwrap_or_default();
             near.sort_by(|a, b| (b.1.y2 - b.1.y1).total_cmp(&(a.1.y2 - a.1.y1)));
-            near.truncate(lamp_eyes::asd::MOST_FACES);
+            near.truncate(pai_eyes::asd::MOST_FACES);
             held = near;
         }
         both.frame(Frame {

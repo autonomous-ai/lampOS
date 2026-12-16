@@ -3,10 +3,10 @@
 //! topic's kept value at most once a second. A level outside 1 to 5 or a
 //! message that does not read is not taken; a publisher gone keeps the last
 //! level taken, not 1. Nothing said yet: level 1.
-//! The message is `lamp_msgs::Energy`, said by `lamp-cloud`.
+//! The message is `pai_msgs::Energy`, said by `lamp-cloud`.
 
-use lamp_bus::{Bus, Message};
-use lamp_msgs::Energy;
+use pai_bus::{Bus, Message};
+use pai_msgs::Energy;
 use std::time::{Duration, Instant};
 
 pub const TOPIC: &str = Energy::TOPIC;
@@ -60,7 +60,7 @@ impl EnergyIn {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_bus::Kind;
+    use pai_bus::Kind;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     fn root() -> std::path::PathBuf {
@@ -75,7 +75,7 @@ mod tests {
         root
     }
 
-    /// not a `lamp_msgs::Energy` leaves the last one taken.
+    /// not a `pai_msgs::Energy` leaves the last one taken.
     /// unreadable leaves the last one taken.
     #[test]
     fn a_said_level_is_taken_and_a_bad_one_keeps_the_last() {

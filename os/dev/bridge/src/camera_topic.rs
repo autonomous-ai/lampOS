@@ -16,7 +16,7 @@
 //! whose header says the width and height its message says, and still the
 //! frame its message named (written no later than [`WRITTEN_BY_US`] after
 //! the message was said). These are lamp-control's checks for its fast stream
-//! (`lamp_control::camera_topic`) and the voice's for a look's picture.
+//! (`pai_control::camera_topic`) and the voice's for a look's picture.
 //!
 //! The camera runs at one size whoever reads it (1280 by 960 on the
 //! product), and `camera/jpeg` sends each frame as the camera made it, the
@@ -34,8 +34,8 @@
 //! Mirror's pane, `lamp.thumbnail` and an agent's `"picture": true` get the
 //! full frame (about 104 to 136 kB on the product, where 320 across was 11
 //! to 17.5 kB).
-use lamp_bus::Message;
-use lamp_msgs::ImageRef;
+use pai_bus::Message;
+use pai_msgs::ImageRef;
 use std::{
     ffi::OsStr,
     io::Read as _,
@@ -45,12 +45,12 @@ use std::{
 };
 
 /// The eyes' folder for `camera/image`'s file, under the lamp's `/run`
-/// (`lamp_eyes::camera_image::PATH`'s): made by the product's tmpfiles
+/// (`pai_eyes::camera_image::PATH`'s): made by the product's tmpfiles
 /// (`lampos.conf`), `lampos`'s, 0700.
 pub const FOLDER: &str = "lampos-eyes-image";
 /// The one file in it a `camera/image` message may name.
 pub const FILE: &str = "camera.jpg";
-/// The eyes' name on the bus (`lamp_eyes::bus_out::SOURCE`).
+/// The eyes' name on the bus (`pai_eyes::bus_out::SOURCE`).
 pub const EYES_SOURCE: &str = "eyes";
 /// A frame captured longer ago than this when it is handled is stale, as
 /// lamp-control's fast stream and the voice's look judge it.

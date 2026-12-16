@@ -1,5 +1,5 @@
 #![cfg(unix)]
-use lamp_audio::{
+use pai_audio::{
     EchoProcessor, RENDER_SAMPLES,
     drift::{Controller, Resampler, TARGET_FRAMES},
     replay::{self, HistoricalProcessing, ReplayOptions},
@@ -440,7 +440,7 @@ impl Fixture {
         &self,
         name: &str,
         options: ReplayOptions,
-    ) -> lamp_audio::Result<replay::ReplayReport> {
+    ) -> pai_audio::Result<replay::ReplayReport> {
         replay::replay(&self.root, &self.run, &self.output(name), options)
     }
 }
@@ -546,7 +546,7 @@ fn the_steady_reference_is_replayed_only_when_asked_for_and_says_so() {
         .replay(
             "steady",
             ReplayOptions {
-                reference: Some(lamp_audio::Reference::Steady),
+                reference: Some(pai_audio::Reference::Steady),
                 ..Default::default()
             },
         )

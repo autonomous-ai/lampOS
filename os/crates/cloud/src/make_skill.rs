@@ -1,6 +1,6 @@
 //! A skill typed in the owner's app (#2813; the first builder on #2602,
 //! 22 Oct 10:3x): `skills.make` hands the words to lamp-voice's app-make
-//! socket (`lamp_voice::app_make`), where the lamp's own model makes the
+//! socket (`pai_voice::app_make`), where the lamp's own model makes the
 //! skill from them as the voice's own brief; `skills.made` reads what became of the
 //! app's ask. The skills
 //! page is available through the cloud service. The voice runs in its
@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// lamp-voice's app-make socket, in its own runtime folder
-/// (`lamp_voice::app_make::DEFAULT_SOCKET`, held equal by a test).
+/// (`pai_voice::app_make::DEFAULT_SOCKET`, held equal by a test).
 pub const SOCKET: &str = "/run/lampos-app-make/make.sock";
 
 /// lamp-voice answers at once (the hand-over runs after, on its own
@@ -33,7 +33,7 @@ pub const WAIT: Duration = Duration::from_secs(2);
 pub const UNREACHED: &str = "making a skill can't be reached on the lamp now";
 
 /// The longest words, in characters: the voice's own bound for a skill's
-/// request (`lamp_voice::made_skill::MOST_REQUEST_CHARS`, held equal by a
+/// request (`pai_voice::made_skill::MOST_REQUEST_CHARS`, held equal by a
 /// test). 480 bytes from 6 Nov (180 before); 2,000 bytes since 18 Nov,
 /// when a Vietnamese request, 2 or 3 bytes a letter, was still cut at 160
 /// to 240 letters; 2,000 characters from 19 Nov (#7245), so Vietnamese is
@@ -47,7 +47,7 @@ pub const UNREACHED: &str = "making a skill can't be reached on the lamp now";
 pub const MOST_WORDS_CHARS: usize = 7_500;
 
 /// [`MOST_WORDS_CHARS`] in bytes at most, four a letter
-/// (`lamp_voice::made_skill::MOST_REQUEST_BYTES`): no check of its own,
+/// (`pai_voice::made_skill::MOST_REQUEST_BYTES`): no check of its own,
 /// the characters bound it. Said as [`MOST_WORDS_FIELD`] for an app that
 /// still counts bytes (one from before #7245 holds its box to at most
 /// 2,000 of them whatever a lamp says, so it is never refused for its
@@ -92,7 +92,7 @@ pub const NOT_SAID: &str = "lamp-voice's maker didn't say it's ready";
 
 /// `{"ready": {}}` (fourteen-P15): whether lamp-voice's maker answers
 /// ready, so the app's "Make a skill" can work on this lamp. The lamp makes
-/// the skill with its own model (`lamp_voice::make_skill_local`; no
+/// the skill with its own model (`pai_voice::make_skill_local`; no
 /// computer and no Harness since 3 Nov), so a maker that answers is ready.
 /// Or why not: the voice's own `why`, [`NOT_SAID`] or [`NOT_ANSWERING`].
 pub fn readiness(socket: &Path) -> Result<(), String> {
@@ -235,7 +235,7 @@ pub fn made(socket: &Path, data: &Value) -> Result<Option<Value>, String> {
         return Err(UNREACHED.to_owned());
     }
     if let Some(uses) = told.as_object_mut().and_then(|told| told.remove("uses")) {
-        let permissions = lamp_skills::Permissions {
+        let permissions = pai_skills::Permissions {
             light: uses["light"] == true,
             body: uses["body"] == true,
             speak: uses["speak"] == true,
@@ -374,7 +374,7 @@ mod tests {
     /// lamp-voice's own name, so the two never part.
     #[test]
     fn the_socket_is_lamp_voices() {
-        assert_eq!(SOCKET, lamp_voice::app_make::DEFAULT_SOCKET);
+        assert_eq!(SOCKET, pai_voice::app_make::DEFAULT_SOCKET);
     }
 
     /// The words and the request id go to the voice as one line; its
@@ -453,9 +453,9 @@ mod tests {
     #[test]
     fn the_words_bound_is_lamp_voices_one_safety_bound() {
         assert_eq!(MOST_WORDS_CHARS, 7_500);
-        assert_eq!(MOST_WORDS_CHARS, lamp_voice::made_skill::MOST_REQUEST_CHARS);
+        assert_eq!(MOST_WORDS_CHARS, pai_voice::made_skill::MOST_REQUEST_CHARS);
         assert_eq!(MOST_WORDS_BYTES, 30_000);
-        assert_eq!(MOST_WORDS_BYTES, lamp_voice::made_skill::MOST_REQUEST_BYTES);
+        assert_eq!(MOST_WORDS_BYTES, pai_voice::made_skill::MOST_REQUEST_BYTES);
         assert_eq!(
             past_most_words(),
             "what the skill should do is too long for the lamp to make as one skill: shorten it"
@@ -516,7 +516,7 @@ mod tests {
     }
 
     /// From `skills.make` through lamp-voice's own app-make socket
-    /// (`lamp_voice::app_make::serve`, not a stand-in): 5,000 letters of
+    /// (`pai_voice::app_make::serve`, not a stand-in): 5,000 letters of
     /// Vietnamese, about 6,900 bytes (#8630), pass lamp-cloud's bound and
     /// lamp-voice's, are taken and reach its maker, here with no model to
     /// ask, so not kept, and why (lamp-voice's own tests make one into a
@@ -529,16 +529,16 @@ mod tests {
         // Its own directory: lamp-voice makes it, the voice's alone.
         let socket = PathBuf::from(format!("/tmp/mkvs-{}/make.sock", std::process::id()));
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
-        let keeping = lamp_voice::made_skill::Keeping {
+        let keeping = pai_voice::made_skill::Keeping {
             directory: dir.join("made"),
             program: dir.join("no-pack"),
             manage: dir.join("manage.sock"),
             installed: dir.join("skills"),
         };
-        fn no_model() -> Result<lamp_voice::second_provider::net::Chat, String> {
+        fn no_model() -> Result<pai_voice::second_provider::net::Chat, String> {
             Err("no model here".into())
         }
-        lamp_voice::app_make::serve(&socket, None, keeping, None, no_model, |_| true).unwrap();
+        pai_voice::app_make::serve(&socket, None, keeping, None, no_model, |_| true).unwrap();
         assert_eq!(
             make(
                 &socket,

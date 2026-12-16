@@ -6,15 +6,15 @@
 //! unrelated talk before it nor what was observed of that. All content is
 //! synthetic; the model of the observation pass is scripted; no
 //! provider, credentials, hardware or network are involved.
-use lamp_gemini::ToolCall;
-use lamp_memory::{
+use pai_gemini::ToolCall;
+use pai_memory::{
     Options, Server,
     days::{DATABASE, Days},
     days_protocol,
     protocol::Answer,
     server::{Memory, Stopper},
 };
-use lamp_voice::remember::{
+use pai_voice::remember::{
     DaysClient, FORGET, RECALL, REMEMBER, observe_with, switch_forget_all, switch_link_used,
 };
 use rusqlite::{Connection, OpenFlags};
@@ -81,8 +81,8 @@ impl Fixture {
             Options {
                 dir: root.join("store"),
                 keep_days: 30,
-                local: lamp_memory::store::LocalTime::Offset(
-                    lamp_voice::local_time::offset_here().unwrap_or(0) / 60,
+                local: pai_memory::store::LocalTime::Offset(
+                    pai_voice::local_time::offset_here().unwrap_or(0) / 60,
                 ),
             },
             now,
@@ -348,7 +348,7 @@ fn the_follow_ups_after_a_kept_thing_was_used_go_with_it(fixture: &Fixture) {
     // Request 2 recalls it; its words share none of teal's. With nobody
     // placed, a spoken recall reaches the room's memory only for a line
     // about the room (#4196), so its line is held as the voice holds it.
-    lamp_voice::thread::THREAD
+    pai_voice::thread::THREAD
         .lock()
         .unwrap()
         .line_of(2, "Lamp, what did we pick here?");

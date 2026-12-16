@@ -1,8 +1,8 @@
 //! `lamp-addons serve` on a bus of its own: a proposal written as lamp-skills
 //! writes it, the lamp's state published as its parts publish it, and what the
 //! judge asks of the ring read back.
-use lamp_bus::Bus;
-use lamp_msgs::{
+use pai_bus::Bus;
+use pai_msgs::{
     AddonDecision, AddonLight, AddonMood, AddonProposal, ClockStamp, Decision, Light, LightRequest,
     MicrophonePrivacy, MoodNudge, MoodState, Pause, Priority, Room, RoomState, Voice, VoiceMute,
     VoiceState,
@@ -130,7 +130,7 @@ fn calm(bus: &Bus, persons_light: bool, product: bool) -> Privacy {
         )
         .unwrap();
     let mut say = move |sequence| {
-        let now = lamp_ipc::monotonic_us();
+        let now = pai_ipc::monotonic_us();
         privacy.publish_json(
             now,
             &MicrophonePrivacy {
@@ -164,7 +164,7 @@ fn calm(bus: &Bus, persons_light: bool, product: bool) -> Privacy {
             std::thread::sleep(Duration::from_millis(20));
         }
     });
-    let now = lamp_ipc::monotonic_us();
+    let now = pai_ipc::monotonic_us();
     if !product {
         bus.publisher_declared(Pause::TOPIC, &Pause::declaration(), "keeper")
             .unwrap()
@@ -270,7 +270,7 @@ fn run(
         .publisher_declared(AddonProposal::TOPIC, &AddonProposal::declaration(), source)
         .unwrap();
     skills
-        .publish_json(lamp_ipc::monotonic_us(), &glow(lamp_ipc::monotonic_us()))
+        .publish_json(pai_ipc::monotonic_us(), &glow(pai_ipc::monotonic_us()))
         .unwrap();
     // The judge says its decision on a proposal after the light it asks for
     // it, so once the decision is read the light is there too: waited for,
@@ -285,10 +285,10 @@ fn run(
         )
         .unwrap()
         .publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &AddonProposal {
                 addon: LAST.into(),
-                ..glow(lamp_ipc::monotonic_us())
+                ..glow(pai_ipc::monotonic_us())
             },
         )
         .unwrap();
@@ -428,7 +428,7 @@ fn a_kept_mood_is_said_to_lamp_mood() {
             warmth: Some(0.05),
             for_ms: 600_000,
         }),
-        ..glow(lamp_ipc::monotonic_us())
+        ..glow(pai_ipc::monotonic_us())
     };
     bus.publisher_declared(
         AddonProposal::TOPIC,
@@ -436,7 +436,7 @@ fn a_kept_mood_is_said_to_lamp_mood() {
         "skills",
     )
     .unwrap()
-    .publish_json(lamp_ipc::monotonic_us(), &lift)
+    .publish_json(pai_ipc::monotonic_us(), &lift)
     .unwrap();
     let message = mood.recv(Duration::from_millis(1_500)).unwrap().unwrap();
     assert_eq!(message.header.source, "addons");
@@ -478,7 +478,7 @@ fn moved(quiet_ms: Option<u64>) -> (Option<serde_json::Value>, Vec<AddonDecision
         why: "music".into(),
         light: None,
         gesture: Some("nod".into()),
-        ..glow(lamp_ipc::monotonic_us())
+        ..glow(pai_ipc::monotonic_us())
     };
     bus.publisher_declared(
         AddonProposal::TOPIC,
@@ -486,7 +486,7 @@ fn moved(quiet_ms: Option<u64>) -> (Option<serde_json::Value>, Vec<AddonDecision
         "skills",
     )
     .unwrap()
-    .publish_json(lamp_ipc::monotonic_us(), &nod)
+    .publish_json(pai_ipc::monotonic_us(), &nod)
     .unwrap();
     let mut datagram = [0u8; 512];
     let asked = body
@@ -561,7 +561,7 @@ fn over_a_persons_light_that_rests_a_glow_is_asked_briefly() {
     let asleep = MoodState {
         stamp: ClockStamp {
             clock_id: "test-boot".into(),
-            at_us: lamp_ipc::monotonic_us(),
+            at_us: pai_ipc::monotonic_us(),
             sequence: 1,
         },
         session_id: "s".into(),
@@ -570,14 +570,14 @@ fn over_a_persons_light_that_rests_a_glow_is_asked_briefly() {
         warmth: 0.6,
         asleep: true,
         attention: None,
-        familiarity: lamp_msgs::Familiarity::Unknown,
+        familiarity: pai_msgs::Familiarity::Unknown,
         familiar: None,
         felt: None,
         breath: None,
     };
     bus.publisher_declared(MoodState::TOPIC, &MoodState::declaration(), "mood")
         .unwrap()
-        .publish_json(lamp_ipc::monotonic_us(), &asleep)
+        .publish_json(pai_ipc::monotonic_us(), &asleep)
         .unwrap();
     let mut judge = judge(dir.path(), true);
     wait_for_inputs(
@@ -592,7 +592,7 @@ fn over_a_persons_light_that_rests_a_glow_is_asked_briefly() {
         "skills",
     )
     .unwrap()
-    .publish_json(lamp_ipc::monotonic_us(), &glow(lamp_ipc::monotonic_us()))
+    .publish_json(pai_ipc::monotonic_us(), &glow(pai_ipc::monotonic_us()))
     .unwrap();
     let decision: AddonDecision = said
         .recv(Duration::from_secs(5))
@@ -607,7 +607,7 @@ fn over_a_persons_light_that_rests_a_glow_is_asked_briefly() {
     );
     let request: LightRequest = ring.recv(Duration::ZERO).unwrap().unwrap().parse().unwrap();
     assert_eq!(request.claim.priority, Priority::Idle);
-    let holds_us = request.claim.until_us - lamp_ipc::monotonic_us();
+    let holds_us = request.claim.until_us - pai_ipc::monotonic_us();
     assert!(holds_us <= 5_000_000, "{holds_us}");
 }
 

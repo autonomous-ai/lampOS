@@ -177,7 +177,7 @@ fn play_inner(options: &PlayOptions, prepared: Option<PreparedIo<'_>>) -> Result
         "underflow_visibility": "backend-reported xruns and callback-clock gaps only; unreported hardware/driver faults can be missed",
         "cancellation": "optional sentinel checked outside callbacks; forced termination leaves pending/incomplete artifacts",
         "source_starvation": "source is fully pre-rendered; no streaming producer or refill queue",
-        "started_host_monotonic_ns": lamp_ipc::monotonic_ns()
+        "started_host_monotonic_ns": pai_ipc::monotonic_ns()
     });
     if let Some(wait) = options.prepared_start_ms {
         report["prepared_start"] = json!({
@@ -218,7 +218,7 @@ fn play_inner(options: &PlayOptions, prepared: Option<PreparedIo<'_>>) -> Result
         report["status"] = json!("failed");
         report["error"] = json!(error.to_string());
     }
-    report["completed_host_monotonic_ns"] = json!(lamp_ipc::monotonic_ns());
+    report["completed_host_monotonic_ns"] = json!(pai_ipc::monotonic_ns());
     attempt.finish(&report)?;
     Ok(report)
 }
@@ -776,7 +776,7 @@ struct Renderer {
     shared: Arc<Shared>,
     cursor: usize,
     previous: Option<(Times, usize)>,
-    /// CLOCK_MONOTONIC nanoseconds (`lamp_ipc::monotonic_ns`; injected in
+    /// CLOCK_MONOTONIC nanoseconds (`pai_ipc::monotonic_ns`; injected in
     /// tests). Sampled immediately before a prepared start's first copy.
     clock: fn() -> u64,
 }

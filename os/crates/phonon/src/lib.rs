@@ -2,7 +2,7 @@
 //!
 //! `lamp-phonon serve` is one process with one model: Gradium's Phonon 31m,
 //! English only, Apache 2.0. The voice asks it for a sentence at a time on
-//! [`lamp_msgs::phonon::SOCKET`] and plays the 24 kHz samples as they come;
+//! [`pai_msgs::phonon::SOCKET`] and plays the 24 kHz samples as they come;
 //! closing the connection (a barge-in, a stop) stops the sentence where it
 //! is. Nothing it does needs a key or the cloud, once the model is kept.
 //!
@@ -39,8 +39,8 @@ pub fn threads(value: Option<&str>) -> usize {
 /// The person's choice as its credential's text gives it: the voice's name
 /// when it is one offered, else `None` (not chosen, or nothing this build
 /// offers).
-pub fn chosen(text: Option<&str>) -> Option<lamp_msgs::phonon::Voice> {
-    text.and_then(|text| lamp_msgs::phonon::voice(text.lines().next().unwrap_or("")))
+pub fn chosen(text: Option<&str>) -> Option<pai_msgs::phonon::Voice> {
+    text.and_then(|text| pai_msgs::phonon::voice(text.lines().next().unwrap_or("")))
 }
 
 #[cfg(test)]

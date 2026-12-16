@@ -1,7 +1,7 @@
 //! The speaker's one-shot start barrier, shared by the Linux worker and tests.
 use super::PRIME_FRAMES;
 use crate::wire::{ClockPrimed, PreparedPrime, PrimeDisposition, ReferenceFaultKind as Kind};
-use lamp_audio::ownership::QueuedRange;
+use pai_audio::ownership::QueuedRange;
 
 const MAX_PRIME_US: u64 = 100_000;
 /// The first start after the voice starts (epoch 1) may be held up on a cold

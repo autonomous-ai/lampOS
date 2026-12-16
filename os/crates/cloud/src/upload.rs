@@ -22,7 +22,7 @@
 //!   replaced.
 //!
 //! Then the two files go to lamp-voice's app-make socket
-//! (`lamp_voice::upload_skill`), which holds them to a made skill's checks
+//! (`pai_voice::upload_skill`), which holds them to a made skill's checks
 //! and its own (no trigger, the cap, at most five), keeps it, and asks
 //! aloud; only a spoken yes at the lamp puts it on. The kind's second
 //! reply, which lets the backend delete the file, waits for that: `success`
@@ -124,16 +124,16 @@ impl Pending {
 }
 
 /// The most bytes of each of the two files, lamp-voice's own bound
-/// (`lamp_voice::made_skill`'s 8 KiB).
+/// (`pai_voice::made_skill`'s 8 KiB).
 pub const MOST_FILE_BYTES: usize = 8 * 1_024;
 
 pub const TOO_LONG: &str = "one of its files is longer than 8 KiB";
 /// With [`AGENT_ENVIRONMENT`] on: a bare `SKILL.md` is an agent skill's
-/// file, run by the lamp's agent (`lamp_voice::upload_agent`), at most
+/// file, run by the lamp's agent (`pai_voice::upload_agent`), at most
 /// [`MOST_AGENT_BYTES`].
 pub const AGENT_ENVIRONMENT: &str = "LAMP_UPLOAD_TO_AGENT";
 /// The most bytes of a bare `SKILL.md` with [`AGENT_ENVIRONMENT`] on
-/// (`lamp_voice::upload_agent::MOST_BYTES`).
+/// (`pai_voice::upload_agent::MOST_BYTES`).
 pub const MOST_AGENT_BYTES: usize = 64 * 1_024;
 pub const AGENT_TOO_LONG: &str = "its SKILL.md is longer than 64 KiB";
 pub const FROM_THE_STORE: &str =
@@ -261,8 +261,8 @@ impl Uploads {
                 key,
                 &account.device_id,
                 Path::new("/var/lib/lampOS/skills"),
-                Path::new(lamp_skills::PUSHED_DIR),
-                Path::new(lamp_skills::package::STORE_KEY),
+                Path::new(pai_skills::PUSHED_DIR),
+                Path::new(pai_skills::package::STORE_KEY),
                 Path::new(crate::make_skill::SOCKET),
             );
             uploads.state = state.map(|dir| dir.join(STATE_FILE));
@@ -620,7 +620,7 @@ impl Uploads {
         }
         let kept = reply.get("kept").ok_or(VOICE_UNREACHED)?;
         let uses = &kept["uses"];
-        let permissions = lamp_skills::Permissions {
+        let permissions = pai_skills::Permissions {
             light: uses["light"] == true,
             body: uses["body"] == true,
             topics: uses["topics"]
@@ -842,7 +842,7 @@ pub fn decoded(data: &Value, id: &str) -> Result<(Vec<u8>, String), String> {
         .as_str()
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
-    let actual = lamp_skills::package::sha256_hex(&bytes);
+    let actual = pai_skills::package::sha256_hex(&bytes);
     if bytes.len() as u64 != size
         || actual != sha256
         || data["upload_id"].as_str() != Some(id)
@@ -867,12 +867,12 @@ pub fn files_of(
         let card = String::from_utf8(bytes.to_vec()).map_err(|_| NOT_A_SKILL.to_owned())?;
         return Ok((None, card));
     }
-    let package = lamp_skills::package::read_package_bytes(bytes, None)
-        .map_err(|_| NOT_A_SKILL.to_owned())?;
+    let package =
+        pai_skills::package::read_package_bytes(bytes, None).map_err(|_| NOT_A_SKILL.to_owned())?;
     if package.signature.is_some() {
-        let keys = lamp_skills::package::store_keys(skills, store_key)
-            .map_err(|_| UNCHECKED.to_owned())?;
-        if lamp_skills::package::read_package_bytes(bytes, Some(&keys)).is_ok() {
+        let keys =
+            pai_skills::package::store_keys(skills, store_key).map_err(|_| UNCHECKED.to_owned())?;
+        if pai_skills::package::read_package_bytes(bytes, Some(&keys)).is_ok() {
             return Err(FROM_THE_STORE.into());
         }
     }
@@ -905,7 +905,7 @@ pub fn held(card: &str, skills: &Path, pushed: &Path) -> Option<String> {
         .find_map(|line| line.strip_prefix("name:"))?
         .trim()
         .trim_matches('"');
-    if !lamp_skills::package::skill_name_ok(name) {
+    if !pai_skills::package::skill_name_ok(name) {
         return None;
     }
     let there = |folder: &Path| std::fs::symlink_metadata(folder.join(name)).is_ok();

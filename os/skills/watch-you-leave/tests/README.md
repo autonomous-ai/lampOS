@@ -10,7 +10,7 @@ replaced. Each `expect.toml` sets the local time of the case's first message
 written one.
 
 **Run** with `lamp-skills test os/skills/watch-you-leave` (or `cargo test
--p lamp-skills`, which runs every skill's cases).
+-p pai-skills`, which runs every skill's cases).
 
 | Case | What it holds | Result (lamp-skills, #1669 (e)) |
 |---|---|---|

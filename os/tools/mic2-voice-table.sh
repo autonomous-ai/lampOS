@@ -97,7 +97,7 @@ sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 
 
 pairs=${SAME_VOICE_PAIRS:-}
 if [[ -z $pairs ]]; then
-  (cd "$here" && cargo build -q --release -p lamp-voice-eval --example same_voice_pairs) || exit 1
+  (cd "$here" && cargo build -q --release -p pai-voice-eval --example same_voice_pairs) || exit 1
   # Where cargo put it: CARGO_TARGET_DIR when set, relative to the checkout as cargo takes it (the first
   # builder's 10:36 run kept its builds out of the checkout), else the checkout's own target.
   target=${CARGO_TARGET_DIR:-target}

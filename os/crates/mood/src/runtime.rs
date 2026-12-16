@@ -5,9 +5,9 @@ use crate::{
     input::{INPUTS, InputAdapter},
 };
 use jiff::Timestamp;
-use lamp_bus::{Bus, Publisher, Subscriber};
-use lamp_local_time::LocalTime;
-use lamp_msgs::{ClockStamp, Diagnostic, Level, MoodState};
+use pai_bus::{Bus, Publisher, Subscriber};
+use pai_local_time::LocalTime;
+use pai_msgs::{ClockStamp, Diagnostic, Level, MoodState};
 use serde::Serialize;
 use std::{
     fs::{self, File, OpenOptions},
@@ -47,7 +47,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            bus_root: PathBuf::from(lamp_bus::DEFAULT_ROOT),
+            bus_root: PathBuf::from(pai_bus::DEFAULT_ROOT),
             zone: None,
             clock_id: None,
             run_for: None,

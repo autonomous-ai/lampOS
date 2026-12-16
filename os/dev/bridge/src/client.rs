@@ -14,7 +14,7 @@ use crate::{
     wire::{self, Binary, ClientChannel, ClientOp},
 };
 use futures_util::{Sink, SinkExt, StreamExt};
-use lamp_bus::{Declaration, Kind, Publisher};
+use pai_bus::{Declaration, Kind, Publisher};
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -529,7 +529,7 @@ impl Client {
             return;
         }
         // The eyes' own: what it names is a file the bridge reads and sends.
-        if channel.topic == lamp_msgs::ImageRef::TOPIC {
+        if channel.topic == pai_msgs::ImageRef::TOPIC {
             let why = format!(
                 "{} is the eyes' own topic: no client publishes on it",
                 channel.topic
@@ -540,7 +540,7 @@ impl Client {
         // What stays on the lamp is told by the lamp's own parts alone: one
         // a client wrote would be taken as theirs (the voice's "why did you
         // do that?" reads what the lamp did).
-        if lamp_msgs::STAYS_ON_THE_LAMP.contains(&channel.topic.as_str()) {
+        if pai_msgs::STAYS_ON_THE_LAMP.contains(&channel.topic.as_str()) {
             let why = format!(
                 "{} stays on the lamp: no client publishes on it",
                 channel.topic
@@ -551,7 +551,7 @@ impl Client {
         let bus = self.shared.config.bus.clone();
         // The body takes only typed, short-lived targets. Even a first
         // advertisement must use the product declaration, never ClientJson.
-        use lamp_msgs::body_command;
+        use pai_msgs::body_command;
         let target = match channel.topic.as_str() {
             body_command::GAZE_TOPIC => Some(body_command::gaze()),
             body_command::MOOD_TOPIC => Some(body_command::mood()),
@@ -610,7 +610,7 @@ impl Client {
             // Nor one of the lamp's own topics that isn't on the bus yet
             // (after a boot, or a part that is off): lamp-bus has no
             // undeclare, so its own publisher would be refused for good.
-            && lamp_msgs::declaration_of(&channel.topic).is_none();
+            && pai_msgs::declaration_of(&channel.topic).is_none();
         // Each message reads the topic's subscribers again before it goes
         // (lamp-bus otherwise reads them at most every 200 ms): a reader the
         // bridge bound for any client's subscribe before this message hears
@@ -662,7 +662,7 @@ impl Client {
             Some(publisher) => match serde_json::from_slice::<Value>(payload) {
                 Err(_) => Some(format!("a message on {} is not JSON", publisher.topic())),
                 Ok(value) => publisher
-                    .publish_json(lamp_bus::monotonic_us(), &value)
+                    .publish_json(pai_bus::monotonic_us(), &value)
                     .err()
                     .map(|error| format!("{}: {error}", publisher.topic())),
             },
@@ -820,7 +820,7 @@ mod tests {
         let root = std::path::PathBuf::from(format!("/tmp/lbr-scan-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("bus")).unwrap();
-        let bus = lamp_bus::Bus::new(root.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(root.join("bus")).unwrap();
         let mut config = crate::Config::new(bus, crate::Sockets::under(&root.join("run")));
         // No read but those asked for, while this runs.
         config.rescan = Duration::from_secs(3600);

@@ -161,7 +161,7 @@ pub fn spoken_is_off(value: Option<&str>) -> bool {
 }
 
 /// The variable naming the owner's language file, the voice's own
-/// (`lamp_voice::language::FILE_ENVIRONMENT`, #4473).
+/// (`pai_voice::language::FILE_ENVIRONMENT`, #4473).
 pub const LANGUAGE_FILE: &str = "LAMP_LANGUAGE_FILE";
 
 /// Whether the language file's text is a language the lamp speaks other
@@ -457,7 +457,7 @@ impl Drop for HandRun {
 
 /// Whether the head pads or a button are touched, from `controls/state`'s
 /// payload; None when it cannot be read or the controls are not ready.
-pub fn touched(state: &lamp_msgs::ControlsState) -> Option<bool> {
+pub fn touched(state: &pai_msgs::ControlsState) -> Option<bool> {
     state
         .ready
         .then(|| state.head_active || state.buttons.iter().any(|button| button.pressed))
@@ -465,7 +465,7 @@ pub fn touched(state: &lamp_msgs::ControlsState) -> Option<bool> {
 
 /// Whether the eyes say someone is near: `eyes/near`'s size, the near face's
 /// height as a share of the picture's, said and not run out
-/// ([`lamp_msgs::EyesNear::size_in`]; a file until #10152).
+/// ([`pai_msgs::EyesNear::size_in`]; a file until #10152).
 pub fn near(size: Option<f32>) -> bool {
     size.is_some_and(|share| share >= NEAR_SHARE)
 }
@@ -650,12 +650,12 @@ mod run {
     }
 
     /// The touch now, from the bus's kept `controls/state`.
-    fn touch_now(bus: &lamp_bus::Bus) -> Option<bool> {
-        let message = bus.latest(lamp_msgs::ControlsState::TOPIC).ok().flatten()?;
+    fn touch_now(bus: &pai_bus::Bus) -> Option<bool> {
+        let message = bus.latest(pai_msgs::ControlsState::TOPIC).ok().flatten()?;
         if message.expired {
             return None;
         }
-        let state = message.parse::<lamp_msgs::ControlsState>().ok()?;
+        let state = message.parse::<pai_msgs::ControlsState>().ok()?;
         // Each change of what the controls say, for the journal: which
         // source a yes or a stop came from.
         static SEEN: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
@@ -679,11 +679,11 @@ mod run {
     }
 
     fn near_now(options: &Options) -> bool {
-        let said = lamp_bus::Bus::new(&options.bus_root)
-            .and_then(|bus| bus.latest(lamp_msgs::EyesNear::TOPIC))
+        let said = pai_bus::Bus::new(&options.bus_root)
+            .and_then(|bus| bus.latest(pai_msgs::EyesNear::TOPIC))
             .ok()
             .flatten();
-        near(lamp_msgs::EyesNear::size_in(said.as_ref()))
+        near(pai_msgs::EyesNear::size_in(said.as_ref()))
     }
 
     /// Wait until someone has been near for [`NEAR_FOR_US`].
@@ -739,13 +739,13 @@ mod run {
     /// One ask and its answer: Some(true) for a yes, Some(false) when it
     /// was said and no yes came, None when it was not said (asked again
     /// later, not counted).
-    fn ask_and_wait(options: &Options, bus: &lamp_bus::Bus) -> Option<bool> {
+    fn ask_and_wait(options: &Options, bus: &pai_bus::Bus) -> Option<bool> {
         // What the voice hears, from before the ask: only a line begun
         // after the ask was spoken whole, and its echo's tail, can be its
         // yes, so the lamp's own words never count. Without the bus's \`voice/heard\` (the voice
         // with \`LAMP_BUS=on\`), the touch alone is the yes.
         let mut heard = bus
-            .subscribe_typed(lamp_msgs::Speech::TOPICS[0], SKILL, lamp_msgs::Speech::TYPE)
+            .subscribe_typed(pai_msgs::Speech::TOPICS[0], SKILL, pai_msgs::Speech::TYPE)
             .map_err(|error| {
                 say(&format!(
                     "what the voice hears isn't read ({error}): the touch alone is the yes"
@@ -755,7 +755,7 @@ mod run {
         // What the lamp itself says, so a late echo of it is no yes (El on
         // #3093). Without it, the spoken yes isn't listened for.
         let mut said = heard.as_ref().and_then(|_| {
-            bus.subscribe_typed(lamp_msgs::Speech::TOPICS[1], SKILL, lamp_msgs::Speech::TYPE)
+            bus.subscribe_typed(pai_msgs::Speech::TOPICS[1], SKILL, pai_msgs::Speech::TYPE)
                 .map_err(|error| {
                     say(&format!(
                         "what the lamp says isn't read ({error}): the touch alone is the yes"
@@ -800,7 +800,7 @@ mod run {
                 Ok(Said::Outcome(outcome, _)) if outcome == "spoken" => {
                     say("the ask was spoken");
                     spoken = Some(Instant::now());
-                    spoken_yes.open(lamp_ipc::monotonic_us());
+                    spoken_yes.open(pai_ipc::monotonic_us());
                 }
                 // Not said to its end: no yes is taken for words not heard.
                 Ok(Said::Outcome(outcome, why)) => {
@@ -819,7 +819,7 @@ mod run {
             // the tail runs from the end of what it plays, not from when
             // its text arrived (El on #3093).
             if speaking_now(bus) {
-                spoken_yes.lamp_said(lamp_ipc::monotonic_us());
+                spoken_yes.lamp_said(pai_ipc::monotonic_us());
             }
             let verdict = heard_lines(heard.as_mut(), said.as_mut(), &mut spoken_yes, bus, options);
             let Some(at) = spoken else {
@@ -864,10 +864,10 @@ mod run {
     /// lamp said meanwhile is taken in: the first yes taken, else the last
     /// yes not taken, else nothing.
     fn heard_lines(
-        heard: Option<&mut lamp_bus::Subscriber>,
-        said: Option<&mut lamp_bus::Subscriber>,
+        heard: Option<&mut pai_bus::Subscriber>,
+        said: Option<&mut pai_bus::Subscriber>,
         spoken_yes: &mut SpokenYes,
-        bus: &lamp_bus::Bus,
+        bus: &pai_bus::Bus,
         options: &Options,
     ) -> Heard {
         let (Some(heard), Some(said)) = (heard, said) else {
@@ -878,7 +878,7 @@ mod run {
         }
         let mut verdict = Heard::Nothing;
         while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
-            if let Ok(line) = message.parse::<lamp_msgs::Speech>() {
+            if let Ok(line) = message.parse::<pai_msgs::Speech>() {
                 let at_us = message.header.at_us;
                 match spoken_yes.line(
                     &line.text,
@@ -897,23 +897,23 @@ mod run {
     }
 
     /// Whether the voice says it is speaking now (`voice/state`).
-    fn speaking_now(bus: &lamp_bus::Bus) -> bool {
-        bus.latest(lamp_msgs::VoiceState::TOPIC)
+    fn speaking_now(bus: &pai_bus::Bus) -> bool {
+        bus.latest(pai_msgs::VoiceState::TOPIC)
             .ok()
             .flatten()
             .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<lamp_msgs::VoiceState>().ok())
-            .is_some_and(|voice| voice.state == lamp_msgs::Voice::Speaking)
+            .and_then(|message| message.parse::<pai_msgs::VoiceState>().ok())
+            .is_some_and(|voice| voice.state == pai_msgs::Voice::Speaking)
     }
 
     /// Whether the voice says the room is busy now (`room/state`).
-    fn busy_now(bus: &lamp_bus::Bus) -> bool {
-        bus.latest(lamp_msgs::RoomState::TOPIC)
+    fn busy_now(bus: &pai_bus::Bus) -> bool {
+        bus.latest(pai_msgs::RoomState::TOPIC)
             .ok()
             .flatten()
             .filter(|message| !message.expired)
-            .and_then(|message| message.parse::<lamp_msgs::RoomState>().ok())
-            .is_some_and(|room| room.state == lamp_msgs::Room::Busy)
+            .and_then(|message| message.parse::<pai_msgs::RoomState>().ok())
+            .is_some_and(|room| room.state == pai_msgs::Room::Busy)
     }
 
     /// [`GOING`], waited for a few seconds at most, then the beat.
@@ -983,7 +983,7 @@ mod run {
     /// eases it back and lets it go. A touch while it runs stops it.
     fn body_once(
         options: &Options,
-        bus: &lamp_bus::Bus,
+        bus: &pai_bus::Bus,
         dir: &Path,
         share: Option<(u8, &str)>,
         stop: &mut Touches,
@@ -1081,7 +1081,7 @@ mod run {
     }
 
     /// The stand, from a stopped body to a written `lamp.env`.
-    fn stand(options: &Options, bus: &lamp_bus::Bus, record: &mut Record) -> io::Result<Outcome> {
+    fn stand(options: &Options, bus: &pai_bus::Bus, record: &mut Record) -> io::Result<Outcome> {
         // A new folder, never one already there (create_dir, not _all), in
         // the unit's private /tmp (PrivateTmp=yes), handed to the body's user
         // by id without following a link (the reviewer-lead on #2541).
@@ -1186,7 +1186,7 @@ mod run {
             say("the first stand is confirmed already; nothing to ask");
             return Ok(());
         }
-        let bus = lamp_bus::Bus::new(&options.bus_root)?;
+        let bus = pai_bus::Bus::new(&options.bus_root)?;
         let mut record = Record::read(&options.record);
         if record.may_ask(unix_ms()) {
             thread::sleep(SETTLE);
@@ -1559,18 +1559,18 @@ mod tests {
         let root = PathBuf::from(format!("/tmp/lb-fs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut heard = bus
-            .subscribe_typed(lamp_msgs::Speech::TOPICS[0], SKILL, lamp_msgs::Speech::TYPE)
+            .subscribe_typed(pai_msgs::Speech::TOPICS[0], SKILL, pai_msgs::Speech::TYPE)
             .unwrap();
         let mut voice = bus
             .publisher_declared(
-                lamp_msgs::Speech::TOPICS[0],
-                &lamp_msgs::Speech::declaration(),
+                pai_msgs::Speech::TOPICS[0],
+                &pai_msgs::Speech::declaration(),
                 "voice",
             )
             .unwrap();
-        let line = lamp_msgs::Speech {
+        let line = pai_msgs::Speech {
             text: "yes".into(),
             finished: true,
             locale: None,
@@ -1582,7 +1582,7 @@ mod tests {
             .unwrap()
             .expect("the line");
         assert_eq!(message.header.at_us, 42);
-        assert_eq!(message.parse::<lamp_msgs::Speech>().unwrap().text, "yes");
+        assert_eq!(message.parse::<pai_msgs::Speech>().unwrap().text, "yes");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1685,7 +1685,7 @@ mod tests {
 
     #[test]
     fn controls_not_ready_are_not_known() {
-        let state: lamp_msgs::ControlsState = serde_json::from_value(serde_json::json!({
+        let state: pai_msgs::ControlsState = serde_json::from_value(serde_json::json!({
             "stamp": {"clock_id": "c", "at_us": 1, "sequence": 1},
             "session_id": "s", "enabled": false, "ready": false, "buttons": [],
             "head_active": true, "base_ready": false, "base_tier": "none",
@@ -1693,7 +1693,7 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(touched(&state), None);
-        let ready = lamp_msgs::ControlsState {
+        let ready = pai_msgs::ControlsState {
             ready: true,
             ..state
         };

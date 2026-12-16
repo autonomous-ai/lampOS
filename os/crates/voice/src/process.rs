@@ -5,7 +5,7 @@ use crate::{
     transport::WorkerChannels,
     wire::{Control, WorkerEvent},
 };
-use lamp_turn_owner::BootId;
+use pai_turn_owner::BootId;
 use std::{
     fs,
     io::{self, Read},
@@ -318,8 +318,8 @@ impl RenewalStall {
 /// The voice starts a worker only in a role on its list, the one the records
 /// guard reads too (#1071): a role missing there fails here, on the
 /// builder's machine, never first as a refused cleanup on a lamp.
-pub fn listed(role: &str) -> io::Result<lamp_voice_processes::WorkerRole> {
-    lamp_voice_processes::WorkerRole::parse(role).ok_or_else(|| {
+pub fn listed(role: &str) -> io::Result<pai_voice_processes::WorkerRole> {
+    pai_voice_processes::WorkerRole::parse(role).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("worker role `{role}` is not on the voice's list (lamp-voice-processes)"),
@@ -1574,7 +1574,7 @@ fn worker_command(
 ) -> Command {
     let mut command = Command::new(executable);
     command
-        .arg(lamp_voice_processes::Command::Worker.as_str())
+        .arg(pai_voice_processes::Command::Worker.as_str())
         .arg(role)
         .arg(directory)
         .arg(boot_text(parent))
@@ -1775,7 +1775,7 @@ fn worker_command(
         ))
         .envs(memory_stable_id_worker_environment(
             role,
-            var(lamp_msgs::known::ENVIRONMENT).as_deref(),
+            var(pai_msgs::known::ENVIRONMENT).as_deref(),
         ))
         .envs(kernel_clock_worker_environment(
             role,
@@ -1803,7 +1803,7 @@ fn worker_command(
         ))
         .envs(bus_root_worker_environment(
             role,
-            var(lamp_bus::ROOT_VARIABLE),
+            var(pai_bus::ROOT_VARIABLE),
         ))
         .envs(capture_stages_worker_environment(
             role,
@@ -1844,15 +1844,15 @@ fn worker_command(
         .envs(second_route_worker_environment(role, &var))
         .envs(unplug_worker_environment(
             role,
-            var(lamp_body::unplug::ENVIRONMENT).as_deref(),
+            var(pai_body::unplug::ENVIRONMENT).as_deref(),
         ))
         .envs(shutdown_worker_environment(
             role,
-            var(lamp_msgs::SHUTDOWN_SWITCH).as_deref(),
+            var(pai_msgs::SHUTDOWN_SWITCH).as_deref(),
         ))
         .envs(setup_press_worker_environment(
             role,
-            var(lamp_msgs::SETUP_PRESS_SWITCH).as_deref(),
+            var(pai_msgs::SETUP_PRESS_SWITCH).as_deref(),
         ))
         .envs(ring_update_worker_environment(
             role,
@@ -1932,7 +1932,7 @@ fn worker_command(
         ))
         .envs(noticing_by_default_worker_environment(
             role,
-            var(lamp_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
+            var(pai_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
         ))
         .envs(ledger_refence_worker_environment(
             role,
@@ -1959,7 +1959,7 @@ fn memory_days_worker_environment(
 // Desk noticing on by default (#7767, `LAMP_NOTICING_BY_DEFAULT`): the exact
 // `on`, to the two routes whose functions read it in their own process
 // (`seen_yes::tools`, `look_at_my_desk`, the forget's kept nos), through
-// `lamp_msgs::consent::noticing_by_default`. Without it the second worker on
+// `pai_msgs::consent::noticing_by_default`. Without it the second worker on
 // lamp-06c1 (26 Nov) still offered to look and said noticing was off while
 // bursts ran.
 fn noticing_by_default_worker_environment(
@@ -1967,7 +1967,7 @@ fn noticing_by_default_worker_environment(
     value: Option<&std::ffi::OsStr>,
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((lamp_msgs::consent::NOTICING_BY_DEFAULT, "on"))
+        .then_some((pai_msgs::consent::NOTICING_BY_DEFAULT, "on"))
 }
 
 // Riding the voice's own stall closed (#5611, `LAMP_PRIVACY_RIDES_STALL`):
@@ -2546,7 +2546,7 @@ fn memory_stable_id_worker_environment(
     value: Option<&std::ffi::OsStr>,
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "provider" | "second") && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((lamp_msgs::known::ENVIRONMENT, "on"))
+        .then_some((pai_msgs::known::ENVIRONMENT, "on"))
 }
 
 // A recall's weekly chapters (`LAMP_MEMORY_WEEKLY_CHAPTERS`) and the
@@ -2779,7 +2779,7 @@ fn bus_root_worker_environment(
 ) -> Option<(&'static str, std::ffi::OsString)> {
     value
         .filter(|path| matches!(role, "capture" | "speaker") && Path::new(path).is_absolute())
-        .map(|path| (lamp_bus::ROOT_VARIABLE, path))
+        .map(|path| (pai_bus::ROOT_VARIABLE, path))
 }
 
 // The capture worker's cores (#705), to capture only, as set: the worker
@@ -2906,7 +2906,7 @@ fn second_route_worker_environment(
         crate::second_config::SPEECH_BASE_URL_ENV,
         crate::second_config::LISTENING_BASE_URL_ENV,
         // A test lamp's address for the person's own ElevenLabs voice (#8394).
-        lamp_msgs::own_voice::ENVIRONMENT,
+        pai_msgs::own_voice::ENVIRONMENT,
         // A desktop-only switch (never in a product unit): plain loopback
         // addresses for the two addresses above, checked by the worker.
         crate::second_config::LOOPBACK_SERVICES_ENV,
@@ -2977,7 +2977,7 @@ fn second_route_worker_environment(
         // Listening asks for the stop words as key terms too (#5076).
         crate::stop_words::KEYTERM_ENVIRONMENT,
         // A timer or reminder whose length or time was not heard is asked (#8182).
-        lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
+        pai_actions::schedule::ASKS_HOW_LONG_SWITCH,
         // A claimed action no call made is never said as it is (#5215).
         crate::action_claim::ENVIRONMENT,
         // And one worded its own way (#5215).
@@ -3123,7 +3123,7 @@ fn second_route_worker_environment(
         // with the owner's forget everything (#4333).
         crate::owner_place::ENVIRONMENT,
         // The owner's chosen voice and character words (#5394).
-        lamp_msgs::chosen_voice::ENVIRONMENT,
+        pai_msgs::chosen_voice::ENVIRONMENT,
         // Words of self-harm answered with care and the care line (#7689).
         crate::care_line::ENVIRONMENT,
         crate::care_line::REGION_ENVIRONMENT,
@@ -3147,7 +3147,7 @@ fn unplug_worker_environment(
     value: Option<&std::ffi::OsStr>,
 ) -> Option<(&'static str, &'static str)> {
     (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((lamp_body::unplug::ENVIRONMENT, "on"))
+        .then_some((pai_body::unplug::ENVIRONMENT, "on"))
 }
 
 // The shutdown switch (#3697), the same narrow way: the exact `on`, to the
@@ -3157,7 +3157,7 @@ fn shutdown_worker_environment(
     value: Option<&std::ffi::OsStr>,
 ) -> Option<(&'static str, &'static str)> {
     (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((lamp_msgs::SHUTDOWN_SWITCH, "on"))
+        .then_some((pai_msgs::SHUTDOWN_SWITCH, "on"))
 }
 
 // The reset pinhole's short press (docs/setup.md), the same narrow way: the
@@ -3167,7 +3167,7 @@ fn setup_press_worker_environment(
     value: Option<&std::ffi::OsStr>,
 ) -> Option<(&'static str, &'static str)> {
     (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
-        .then_some((lamp_msgs::SETUP_PRESS_SWITCH, "on"))
+        .then_some((pai_msgs::SETUP_PRESS_SWITCH, "on"))
 }
 
 // An update on the ring (#7516), the same narrow way: the exact `on`, to
@@ -3353,7 +3353,7 @@ mod tests {
             crate::second_provider::name_words::ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
-            lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
+            pai_actions::schedule::ASKS_HOW_LONG_SWITCH,
             crate::action_claim::ENVIRONMENT,
             crate::action_claim::WORDED_ENVIRONMENT,
             crate::made_not_on::ENVIRONMENT,
@@ -3479,7 +3479,7 @@ mod tests {
                 ["second"].as_slice(),
             ),
             (
-                lamp_msgs::known::ENVIRONMENT,
+                pai_msgs::known::ENVIRONMENT,
                 ["provider", "second"].as_slice(),
             ),
             (
@@ -3686,13 +3686,13 @@ mod tests {
                     (boot, boot),
                     &[],
                     |name| {
-                        (name == lamp_msgs::consent::NOTICING_BY_DEFAULT)
+                        (name == pai_msgs::consent::NOTICING_BY_DEFAULT)
                             .then(|| std::ffi::OsString::from(value))
                     },
                 );
                 let given: Vec<_> = command
                     .get_envs()
-                    .filter(|(key, _)| *key == lamp_msgs::consent::NOTICING_BY_DEFAULT)
+                    .filter(|(key, _)| *key == pai_msgs::consent::NOTICING_BY_DEFAULT)
                     .map(|(_, given)| given.map(|given| given.to_owned()))
                     .collect();
                 let expected = if matches!(role, "provider" | "second") && value == "on" {
@@ -4304,7 +4304,7 @@ mod tests {
                     crate::remember::REPLACES_ENVIRONMENT,
                     crate::remember::dates::TOLD_ENVIRONMENT,
                     crate::remember::dates::NEXT_WEEK_ENVIRONMENT,
-                    lamp_msgs::known::ENVIRONMENT,
+                    pai_msgs::known::ENVIRONMENT,
                     crate::follows_face::ENVIRONMENT,
                     crate::reminders::REFENCE_VARIABLE,
                     crate::local_time::KERNEL_CLOCK_ENVIRONMENT,
@@ -4314,9 +4314,9 @@ mod tests {
                     crate::memory_scope::NO_FACE_HOLD_ENVIRONMENT,
                     crate::known_faces::STICKY_ENVIRONMENT,
                     crate::second_provider::worker::SESSION_PERSON_ENVIRONMENT,
-                    lamp_body::unplug::ENVIRONMENT,
-                    lamp_msgs::SHUTDOWN_SWITCH,
-                    lamp_msgs::SETUP_PRESS_SWITCH,
+                    pai_body::unplug::ENVIRONMENT,
+                    pai_msgs::SHUTDOWN_SWITCH,
+                    pai_msgs::SETUP_PRESS_SWITCH,
                     crate::ring_update::ENVIRONMENT,
                     crate::person::OWNER_ONLY_ENVIRONMENT,
                     crate::known_faces::AT_DESK_ENVIRONMENT,
@@ -4356,7 +4356,7 @@ mod tests {
                     || name == crate::second_config::LISTENING_BASE_URL_ENV
                 {
                     "https://near.example.invalid/ai"
-                } else if name == lamp_msgs::own_voice::ENVIRONMENT {
+                } else if name == pai_msgs::own_voice::ENVIRONMENT {
                     "https://relay.example.invalid/api/v1/ai"
                 } else if name == crate::second_config::LOOPBACK_SERVICES_ENV {
                     "on"
@@ -4368,7 +4368,7 @@ mod tests {
                     || name == crate::attention::ONE_AS_LAMP_ENVIRONMENT
                     || name == crate::day_tally::SWITCH
                     || name == crate::stop_words::KEYTERM_ENVIRONMENT
-                    || name == lamp_actions::schedule::ASKS_HOW_LONG_SWITCH
+                    || name == pai_actions::schedule::ASKS_HOW_LONG_SWITCH
                     || name == crate::action_claim::ENVIRONMENT
                     || name == crate::action_claim::WORDED_ENVIRONMENT
                     || name == crate::made_not_on::ENVIRONMENT
@@ -4455,7 +4455,7 @@ mod tests {
                     || name == crate::known_faces::FACE_STICKY_ENVIRONMENT
                     || name == crate::second_config::OWN_KEYS_ENV
                     || name == crate::owner_place::ENVIRONMENT
-                    || name == lamp_msgs::chosen_voice::ENVIRONMENT
+                    || name == pai_msgs::chosen_voice::ENVIRONMENT
                 {
                     "on"
                 } else if name == crate::remember::FORGET_ASKED_ENVIRONMENT {

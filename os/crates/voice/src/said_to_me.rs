@@ -127,7 +127,7 @@ pub const FACING_LOOKS: usize = 2;
 /// and to a made skill's say-back (`crate::skill_write_yes::YES_WITHIN`).
 pub const QUESTION_WAITS: std::time::Duration = crate::services::PENDING_FOR;
 
-/// The head's pitch, in degrees, down positive as `lamp_msgs::Face::pitch`
+/// The head's pitch, in degrees, down positive as `pai_msgs::Face::pitch`
 /// (radians) has it, inside which a face is facing the lamp: a head down to a
 /// phone or a desk is not. The eyes' own window, copied (the voice does not
 /// depend on the eyes): `lamp-eyes` `facing::MAX_PITCH_UP_DEG` (20) up and
@@ -248,7 +248,7 @@ pub struct Line<'a> {
     pub first_after_asked: bool,
     /// A face turned to the lamp through it (the eyes' `facing`, yaw).
     pub turned: bool,
-    /// The pitch, in radians, down positive (`lamp_msgs::Face::pitch`),
+    /// The pitch, in radians, down positive (`pai_msgs::Face::pitch`),
     /// when the eyes give one, over the line: in a conversation's window
     /// the speaker's (`speaking_faces::SpeakingFaces::speaker_pose_between`),
     /// else the turned speaking face's (`turned_pose_between`).

@@ -12,8 +12,8 @@
 //! leaves this run for the next one. A run a person asked for (the
 //! factory's, or on demand) begins at once.
 use crate::listen;
-use lamp_bus::Bus;
-use lamp_msgs::{Voice, VoiceState};
+use pai_bus::Bus;
+use pai_msgs::{Voice, VoiceState};
 use std::time::Duration;
 
 /// How long a passive run waits for a turn to end before it leaves the

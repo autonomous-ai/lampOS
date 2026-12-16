@@ -72,7 +72,7 @@ a trace cannot change without this table.
 
 Each trace replayed in virtual time through the shipped skills, from
 10:00, a face in view and the voice resting (the same test file; `cargo
-test -p lamp-skills air_traces`):
+test -p pai-skills air_traces`):
 
 | Trace | Smoky air | Dusty air | |
 |---|---|---|---|

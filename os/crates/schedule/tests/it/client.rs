@@ -1,5 +1,5 @@
 //! Scripted Unix endpoints only; no lamp or production Schedule service.
-use lamp_schedule::client::{ErrorKind, MAX_BYTES, connect, exchange, exchange_guarded};
+use pai_schedule::client::{ErrorKind, MAX_BYTES, connect, exchange, exchange_guarded};
 use serde_json::{Value, json};
 use std::{
     fs,

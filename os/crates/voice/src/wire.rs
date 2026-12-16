@@ -4,9 +4,9 @@ use crate::{
     diagnostic_control::{DiagnosticFinished, DiagnosticStarted},
     options::NoiseSuppression,
 };
-use lamp_audio::ownership::{PlaybackCursor, QueuedRange};
-use lamp_ipc::MAX_DATAGRAM_BYTES;
-use lamp_turn_owner::{BootId, Error as InteractionError, OutputPermit, Snapshot, TurnOwner};
+use pai_audio::ownership::{PlaybackCursor, QueuedRange};
+use pai_ipc::MAX_DATAGRAM_BYTES;
+use pai_turn_owner::{BootId, Error as InteractionError, OutputPermit, Snapshot, TurnOwner};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::io;
 
@@ -124,7 +124,7 @@ impl OpenWaited {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PrivacyReceipt {
     pub controls_session: String,
-    pub physical: lamp_msgs::PrivacySwitch,
+    pub physical: pai_msgs::PrivacySwitch,
 }
 
 impl PrivacyReceipt {
@@ -153,7 +153,7 @@ impl<'de> Deserialize<'de> for PrivacyReceipt {
         #[serde(deny_unknown_fields)]
         struct Fields {
             controls_session: String,
-            physical: lamp_msgs::PrivacySwitch,
+            physical: pai_msgs::PrivacySwitch,
         }
         let fields = Fields::deserialize(deserializer)?;
         let value = Self {
@@ -449,7 +449,7 @@ pub struct MicrophoneFrame {
     /// cancellation. Absent from a worker that does not report it, and
     /// while the reference is not trusted.
     #[serde(default)]
-    pub echo: Option<lamp_audio::evidence::EchoEvidence>,
+    pub echo: Option<pai_audio::evidence::EchoEvidence>,
     /// How far the echo reference for this block was known. Anything but
     /// `trusted` and `warming` means `samples` did not pass the canceller.
     #[serde(default)]
@@ -956,7 +956,7 @@ mod playback_gap_receipt_tests {
 #[cfg(test)]
 mod privacy_receipt_tests {
     use super::*;
-    use lamp_msgs::{ClockStamp, PrivacySwitch};
+    use pai_msgs::{ClockStamp, PrivacySwitch};
 
     fn receipt() -> PrivacyReceipt {
         PrivacyReceipt {
@@ -1028,7 +1028,7 @@ mod privacy_receipt_tests {
         );
         let mut invalid = receipt();
         invalid.physical.muted = None;
-        invalid.physical.fault = Some(lamp_msgs::ControlFault::Missing);
+        invalid.physical.fault = Some(pai_msgs::ControlFault::Missing);
         assert!(
             serde_json::from_value::<PrivacyReceipt>(serde_json::to_value(invalid).unwrap())
                 .is_err()

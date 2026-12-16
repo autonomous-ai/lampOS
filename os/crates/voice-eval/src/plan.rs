@@ -4,7 +4,7 @@ use crate::{
     Result, invalid,
     stimulus::{StimulusCatalog, TriggerKind},
 };
-use lamp_sound_fixtures::{Trigger as SceneTrigger, hash};
+use pai_sound_fixtures::{Trigger as SceneTrigger, hash};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -1,6 +1,6 @@
 //! A software inhibit belongs to the input/output owner, not to a GPIO reader.
 //! Disk I/O here is explicit and must run outside the owner's urgent stop path.
-use lamp_msgs::MuteReason;
+use pai_msgs::MuteReason;
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, OpenOptions},

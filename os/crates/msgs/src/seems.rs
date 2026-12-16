@@ -2,7 +2,7 @@
 //! `docs/eyes.md`): a kind and a confidence, for measuring how often the
 //! read is wrong before anything acts on it. No name, no face, no picture.
 use crate::Invalid;
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

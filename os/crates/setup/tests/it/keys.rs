@@ -1,7 +1,7 @@
 //! A person's own keys (#2094): root's helper keeps a key only once its
 //! service took it, removes it on "use the lamp's own again", and never says
 //! a key in a reply or a journal line.
-use lamp_setup::{
+use pai_setup::{
     keys::{self, Check, Given, Service, Store, Verdict},
     serve::{self, SetupRequest},
 };
@@ -520,7 +520,7 @@ fn elevenlabs_is_offered_beside_the_model_services() {
             {"service": "gemini", "name": "Gemini", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai", "agent": true},
             {"service": "anthropic", "name": "Anthropic", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://api.anthropic.com/v1", "agent": true},
             {"service": "gemini_voice", "name": "Gemini", "kind": "voice", "models": [], "base_url": false, "fields": ["voice_id"], "voices": keys_voices(), "agent": false},
-            {"service": "phonon", "name": "On this lamp", "kind": "voice", "runs": "lamp", "models": [], "base_url": false, "fields": ["voice_id"], "voices": lamp_msgs::phonon::voice_names(), "agent": false},
+            {"service": "phonon", "name": "On this lamp", "kind": "voice", "runs": "lamp", "models": [], "base_url": false, "fields": ["voice_id"], "voices": pai_msgs::phonon::voice_names(), "agent": false},
         ])
     );
     assert_eq!(which["elevenlabs"], "lamp");
@@ -1993,7 +1993,7 @@ fn a_phonon_choice_that_fails_to_remove_another_voice_leaves_the_old_one_alone()
     // An ElevenLabs key that can't be removed: a folder in the file's place.
     let stuck = store.0.join(Service::ElevenLabs.key_file());
     fs::create_dir_all(stuck.join("held")).unwrap();
-    let freya = lamp_msgs::phonon::voice("Freya").unwrap();
+    let freya = pai_msgs::phonon::voice("Freya").unwrap();
     assert!(store.keep_phonon(freya).is_err());
     assert!(store.phonon().is_none(), "Phonon not chosen beside it");
     assert!(!store.0.join("phonon.voice").exists());

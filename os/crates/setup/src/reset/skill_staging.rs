@@ -1,6 +1,6 @@
 //! The folders a killed skills install or remove leaves behind, including
 //! an install cut before its package mark is written. Keep this classifier
-//! equal to `lamp_skills::package::left_by_a_run` without making skills a
+//! equal to `pai_skills::package::left_by_a_run` without making skills a
 //! runtime dependency of setup.
 
 /// Only `.install-NAME-PID` and `.removed-NAME-PID`, with the same name and
@@ -17,7 +17,7 @@ pub(super) fn left_by_a_run(name: &str) -> bool {
     })
 }
 
-/// `lamp_skills::package::skill_name_ok`: 1 to 64 lowercase ASCII letters,
+/// `pai_skills::package::skill_name_ok`: 1 to 64 lowercase ASCII letters,
 /// digits and hyphens. Its public counterpart is pinned by the test below.
 fn skill_name_ok(name: &str) -> bool {
     (1..=64).contains(&name.len())
@@ -83,7 +83,7 @@ mod tests {
         ] {
             assert_eq!(
                 skill_name_ok(name),
-                lamp_skills::package::skill_name_ok(name),
+                pai_skills::package::skill_name_ok(name),
                 "{name}"
             );
         }
@@ -91,7 +91,7 @@ mod tests {
             let name = "a".repeat(length);
             assert_eq!(
                 skill_name_ok(&name),
-                lamp_skills::package::skill_name_ok(&name)
+                pai_skills::package::skill_name_ok(&name)
             );
         }
     }

@@ -1,4 +1,4 @@
-use lamp_ipc::{Endpoint, MAX_DATAGRAM_BYTES, is_fresh, monotonic_ns, monotonic_us};
+use pai_ipc::{Endpoint, MAX_DATAGRAM_BYTES, is_fresh, monotonic_ns, monotonic_us};
 use std::fs::{self, DirBuilder, Permissions};
 use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt, symlink};

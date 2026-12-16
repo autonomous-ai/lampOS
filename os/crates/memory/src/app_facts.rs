@@ -1,11 +1,11 @@
 //! What a Store app or a paired computer told Lamp to keep (#7415, C166,
-//! `lamp_msgs::app_fact`): a kept thing under one known person, marked with
+//! `pai_msgs::app_fact`): a kept thing under one known person, marked with
 //! its source in `app_facts`, never found by its words. The wording, bounds
-//! and ops are `lamp_msgs::app_fact`'s; this is the store's side.
+//! and ops are `pai_msgs::app_fact`'s; this is the store's side.
 //!
 //! - **Whose.** Only a person the eyes know (`p-` id) that memory already
 //!   holds (something of theirs other than an app's fact): the writer picks
-//!   the lamp's known person (`lamp_msgs::app_fact::whose`), and memory
+//!   the lamp's known person (`pai_msgs::app_fact::whose`), and memory
 //!   refuses any other id, the room, a rules scope and a person it holds
 //!   nothing of (`not_known`; `forgotten` after their forget), so an app's
 //!   words never open a new scope.
@@ -35,7 +35,7 @@ use crate::{
     },
     store::{Day, Person},
 };
-use lamp_msgs::app_fact;
+use pai_msgs::app_fact;
 use rusqlite::{OptionalExtension, params};
 
 /// How far ahead of memory's clock a fact's time may be: a future time
@@ -53,7 +53,7 @@ impl Days {
         at: u64,
         text: &str,
     ) -> Result<u64> {
-        if !lamp_msgs::known::is_person_id(person.as_str()) {
+        if !pai_msgs::known::is_person_id(person.as_str()) {
             return Err(Error::new(
                 "not_known",
                 "an app's fact is kept only for the lamp's known person",
@@ -286,7 +286,7 @@ mod tests {
     ) -> Value {
         send(
             store,
-            json!({"op": lamp_msgs::app_fact::REMEMBER_OP, "person": person, "source": source,
+            json!({"op": pai_msgs::app_fact::REMEMBER_OP, "person": person, "source": source,
                 "name": "Gym Coach", "at_unix_ms": at, "text": text}),
             now,
         )
@@ -457,7 +457,7 @@ mod tests {
         );
         let gone = send(
             &mut store,
-            json!({"op": lamp_msgs::app_fact::FORGET_OP, "source": COACH}),
+            json!({"op": pai_msgs::app_fact::FORGET_OP, "source": COACH}),
             NOW + 4,
         );
         assert_eq!(
@@ -473,7 +473,7 @@ mod tests {
         assert_eq!(
             send(
                 &mut store,
-                json!({"op": lamp_msgs::app_fact::FORGET_OP, "source": COACH}),
+                json!({"op": pai_msgs::app_fact::FORGET_OP, "source": COACH}),
                 NOW + 5
             ),
             json!({"ok":true,"removed":0})
@@ -531,7 +531,7 @@ mod tests {
     fn app_facts_pages_hold_their_answer_bytes_and_say_more() {
         let (_scratch, mut store) = Scratch::new("app-fact-pages");
         talk(&mut store, ANN, NOW);
-        let a_day = u64::from(lamp_msgs::app_fact::MOST_A_DAY);
+        let a_day = u64::from(pai_msgs::app_fact::MOST_A_DAY);
         for n in 0..60 {
             let at = NOW + (n / a_day) * DAY_MS + 10 + n;
             let kept_one = note(&mut store, ANN, COACH, at, "a");
@@ -666,7 +666,7 @@ mod tests {
     fn a_source_keeps_twenty_facts_a_day() {
         let (_scratch, mut store) = Scratch::new("a-day");
         talk(&mut store, ANN, NOW);
-        for n in 0..u64::from(lamp_msgs::app_fact::MOST_A_DAY) {
+        for n in 0..u64::from(pai_msgs::app_fact::MOST_A_DAY) {
             let kept_one = note(&mut store, ANN, COACH, NOW + n, &format!("set {n}"));
             assert_eq!(kept_one["ok"], true, "{n}: {kept_one}");
         }
@@ -703,8 +703,8 @@ mod tests {
             assert_eq!(kept_one["ok"], true, "{kept_one}");
             own.push(text);
         }
-        let most = u64::from(lamp_msgs::app_fact::MOST_KEPT);
-        let a_day = u64::from(lamp_msgs::app_fact::MOST_A_DAY);
+        let most = u64::from(pai_msgs::app_fact::MOST_KEPT);
+        let a_day = u64::from(pai_msgs::app_fact::MOST_A_DAY);
         let mut first = None;
         for n in 0..most {
             let at = NOW + (n / a_day) * DAY_MS + 10 + n;
@@ -731,7 +731,7 @@ mod tests {
         assert_eq!(derived(&store, ANN), 0, "its nightly line went with it");
         // 90 days after the last was kept, every app fact is gone, and her
         // own stay.
-        let later = last + u64::from(lamp_msgs::app_fact::KEPT_DAYS) * DAY_MS;
+        let later = last + u64::from(pai_msgs::app_fact::KEPT_DAYS) * DAY_MS;
         assert!(facts(&mut store, ANN, later).is_empty());
         assert_eq!(kept(&mut store, ANN, later), own);
     }

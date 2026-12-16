@@ -1,6 +1,6 @@
 //! The optional store on a development host: provenance, forgetting, expiry,
 //! snapshots and migration. No model, network connection or lamp is involved.
-use lamp_memory::{
+use pai_memory::{
     Options, Person, Store,
     days::{
         DATABASE, Days, FOLLOW_UP_OFFERS, NOTE_BYTES, PROFILE_BYTES, RECALL_SOURCES, RICH_FACTS,
@@ -42,7 +42,7 @@ impl Scratch {
         Options {
             dir: self.0.clone(),
             keep_days,
-            local: lamp_memory::store::LocalTime::Offset(0),
+            local: pai_memory::store::LocalTime::Offset(0),
         }
     }
 
@@ -1062,7 +1062,7 @@ fn session_and_pending_job_limits_are_bounded_and_released_without_duplicate_wor
     let source = store
         .append(&room, NOW, "Coffee black", "Noted", &[])
         .unwrap();
-    for index in 0..lamp_memory::days::MAX_SESSIONS {
+    for index in 0..pai_memory::days::MAX_SESSIONS {
         store
             .session_open(&room, &format!("session-{index}"), NOTE_BYTES)
             .unwrap();
@@ -1090,25 +1090,22 @@ fn session_and_pending_job_limits_are_bounded_and_released_without_duplicate_wor
         (count, there)
     };
     assert!(store.session_open(&room, "overflow", NOTE_BYTES).is_ok());
-    assert_eq!(
-        sessions("overflow"),
-        (lamp_memory::days::MAX_SESSIONS, true)
-    );
+    assert_eq!(sessions("overflow"), (pai_memory::days::MAX_SESSIONS, true));
     assert!(!sessions("session-0").1);
     assert!(sessions("session-1").1);
     // A session still open is answered as it was, and closes as before.
     assert!(store.session_open(&room, "session-1", NOTE_BYTES).is_ok());
     assert_eq!(
         sessions("session-1"),
-        (lamp_memory::days::MAX_SESSIONS, true)
+        (pai_memory::days::MAX_SESSIONS, true)
     );
     store.session_close(&room, "session-1").unwrap();
     assert_eq!(
         sessions("session-1"),
-        (lamp_memory::days::MAX_SESSIONS - 1, false)
+        (pai_memory::days::MAX_SESSIONS - 1, false)
     );
     let mut jobs = vec![];
-    for index in 0..lamp_memory::days::MAX_PENDING {
+    for index in 0..pai_memory::days::MAX_PENDING {
         jobs.push(
             store
                 .conversation_end(&room, &format!("conversation-{index}"), &[source])
@@ -1210,7 +1207,7 @@ fn a_full_kept_list_refuses_the_next_fact_without_evicting_an_explicit_memory() 
     let mut store = scratch.open(30, NOW);
     let room = Person::everyone();
     let mut ids = vec![];
-    for index in 0..lamp_memory::store::KEPT_ENTRIES {
+    for index in 0..pai_memory::store::KEPT_ENTRIES {
         ids.push(
             store
                 .remember(&room, NOW, &format!("Kept preference {index}"))
@@ -1252,7 +1249,7 @@ fn replaced_kept_versions_do_not_use_the_kept_lists_room() {
             .unwrap();
     }
     assert_eq!(store.kept(&room, 16_384).unwrap().len(), 1);
-    for index in 1..lamp_memory::store::KEPT_ENTRIES - 1 {
+    for index in 1..pai_memory::store::KEPT_ENTRIES - 1 {
         store
             .remember(&room, NOW, &format!("Kept preference {index}"))
             .unwrap();
@@ -1261,7 +1258,7 @@ fn replaced_kept_versions_do_not_use_the_kept_lists_room() {
     store.remember(&room, NOW, "The last that fits").unwrap();
     assert_eq!(
         store.kept(&room, 16_384).unwrap().len(),
-        lamp_memory::store::KEPT_ENTRIES
+        pai_memory::store::KEPT_ENTRIES
     );
     assert_eq!(
         store
@@ -1838,7 +1835,7 @@ fn dated(
     text: &str,
     on: Option<&str>,
     category: Category,
-) -> Result<u64, lamp_memory::days::Error> {
+) -> Result<u64, pai_memory::days::Error> {
     store.maintain(now).unwrap();
     let said = store.append(person, now, text, "Oh, nice", &[]).unwrap();
     let job = store
@@ -3070,7 +3067,7 @@ fn an_empty_result_closes_the_job_with_nothing_kept_and_frees_its_place() {
     let mut store = scratch.open(30, NOW);
     let room = Person::everyone();
     let mut sources = vec![];
-    for n in 0..lamp_memory::days::MAX_PENDING {
+    for n in 0..pai_memory::days::MAX_PENDING {
         let source = store
             .append(&room, NOW, &format!("Hello {n}"), "Hi", &[])
             .unwrap();

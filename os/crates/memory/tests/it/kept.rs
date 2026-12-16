@@ -4,7 +4,7 @@
 //! leaves a person's memories behind (the build row "Updates cover the
 //! whole lamp, V3 to V5"). The ignored writer makes a new day's file from
 //! this build's own code.
-use lamp_memory::{
+use pai_memory::{
     Options, Person,
     days::{DATABASE, Days},
     store::{Ask, LocalTime},

@@ -1,5 +1,5 @@
 //! Opt-in log following through the public CLI and real local bus sockets.
-use lamp_bus::{
+use pai_bus::{
     Bus, Declaration, Kind,
     logging::{Log, LogLevel},
 };

@@ -1,4 +1,4 @@
-use lamp_schedule::runtime::{Config, SystemClock, serve};
+use pai_schedule::runtime::{Config, SystemClock, serve};
 use std::{
     path::PathBuf,
     sync::{Arc, atomic::AtomicBool},
@@ -13,7 +13,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut dir = None;
     let mut socket = None;
     let mut zone = None;
-    let mut bus_root = PathBuf::from(lamp_bus::DEFAULT_ROOT);
+    let mut bus_root = PathBuf::from(pai_bus::DEFAULT_ROOT);
     let mut boot_id = None;
     let mut trust_clock = false;
     let mut kernel_clock = false;
@@ -63,8 +63,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             .ok()
             .and_then(|minutes| minutes.trim().parse().ok()),
         run_for,
-        report_every: lamp_schedule::runtime::REPORT_EVERY,
-        request_deadline: lamp_schedule::runtime::REQUEST_DEADLINE,
+        report_every: pai_schedule::runtime::REPORT_EVERY,
+        request_deadline: pai_schedule::runtime::REQUEST_DEADLINE,
     };
     let clock = SystemClock::new(boot_id.as_deref(), trust_clock)?.with_kernel_clock(kernel_clock);
     let stop = Arc::new(AtomicBool::new(false));
@@ -76,12 +76,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() {
     // Its log lines never block it or end it, and its last ones reach the
-    // journal (`lamp_ipc::log_relay`).
-    let _log = lamp_ipc::log_relay::guard();
+    // journal (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     if let Err(error) = run() {
         eprintln!("schedule: {error}");
         // `exit` runs no destructor, so the guard would not pass the line on.
-        lamp_ipc::log_relay::finish(std::time::Duration::from_millis(500));
+        pai_ipc::log_relay::finish(std::time::Duration::from_millis(500));
         std::process::exit(1);
     }
 }

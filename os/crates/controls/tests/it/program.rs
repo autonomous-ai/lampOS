@@ -1,11 +1,11 @@
-use lamp_bus::Bus;
-use lamp_controls::{
+use pai_bus::Bus;
+use pai_controls::{
     engine::Config,
     input::{Level as PinLevel, Observation},
     replay::{self, Frame, Record, Summary},
     runtime::{MissingPins, Service},
 };
-use lamp_msgs::{ClockStamp, ControlFault, ControlsState, Diagnostic, Level};
+use pai_msgs::{ClockStamp, ControlFault, ControlsState, Diagnostic, Level};
 use std::{
     fs,
     path::PathBuf,
@@ -373,7 +373,7 @@ fn sigterm_reports_bounded_recording_and_releases_the_actual_serve_owner() {
         );
     }
     let mut restarted = Service::new(&bus, Config::default(), MissingPins, CLOCK).unwrap();
-    let after = restarted.step(lamp_ipc::monotonic_us);
+    let after = restarted.step(pai_ipc::monotonic_us);
     assert_ne!(after.state.session_id, before.session_id);
     assert!(!after.state.ready);
 }

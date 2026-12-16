@@ -1,9 +1,9 @@
-//! A skill made by voice (#1685, `lamp_voice::made_skill`), checked by the
+//! A skill made by voice (#1685, `pai_voice::made_skill`), checked by the
 //! real `lamp-skills pack`, the checker an install uses (#1698): what passes
 //! is packed and kept in a 0700 folder with its SHA-256, at most five;
 //! what does more than it declares, or more than a made skill may, is not.
-use lamp_skills::package::{self, asked as asked_helper, install_made, install_made_at};
-use lamp_voice::made_skill::{
+use pai_skills::package::{self, asked as asked_helper, install_made, install_made_at};
+use pai_voice::made_skill::{
     Asked, GOES_ON_WITHIN, KEPT_MOST, Keeping, Made, goes_on, keep, keep_asked,
 };
 use sha2::{Digest, Sha256};
@@ -139,7 +139,7 @@ fn a_made_skill_that_does_more_than_it_declares_or_may_is_not_kept() {
         "light = { dim = 1 }\nbody = { gesture = \"curious\" }",
     );
     let refused = keep(&answer(&gesture, "evening-dim"), false, "s1:8:1", &keeping).unwrap_err();
-    assert_eq!(refused.0, lamp_voice::made_skill::NOT_PASSED);
+    assert_eq!(refused.0, pai_voice::made_skill::NOT_PASSED);
     // The check's own lines come back for a repair (#2813 piece 2).
     assert!(refused.1.is_some_and(|lines| !lines.is_empty()));
     let speaking = TOML.replace("light = true\n", "light = true\nspeak = true\n");
@@ -224,7 +224,7 @@ fn a_made_skill_that_does_more_than_it_declares_or_may_is_not_kept() {
             )
             .replace("light = { dim = 1 }", step);
         let refused = keep(&answer(&asked, "night-ask"), false, "s1:13:1", &keeping).unwrap_err();
-        assert_eq!(refused.0, lamp_voice::made_skill::NOT_PASSED, "{step}");
+        assert_eq!(refused.0, pai_voice::made_skill::NOT_PASSED, "{step}");
         assert!(
             refused.1.is_some_and(|lines| lines.contains("tool")),
             "{step}"
@@ -380,7 +380,7 @@ fn a_made_skill_past_the_cap_or_not_made_here_does_not_go_on() {
         fs::write(folder.join("SKILL.md"), &card).unwrap();
         let packed = package::pack(&folder, &keeping.directory).unwrap();
         let sha256 = package::sha256_hex(&fs::read(&packed).unwrap());
-        let index = keeping.directory.join(lamp_voice::made_skill::INDEX);
+        let index = keeping.directory.join(pai_voice::made_skill::INDEX);
         let mut entries: Vec<serde_json::Value> =
             serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
         entries.push(serde_json::json!({
@@ -426,7 +426,7 @@ fn kept_made(dir: &Path, keeping: &Keeping, name: &str, toml: &str) -> String {
     .unwrap();
     let packed = package::pack(&folder, &keeping.directory).unwrap();
     let sha256 = package::sha256_hex(&fs::read(&packed).unwrap());
-    let index = keeping.directory.join(lamp_voice::made_skill::INDEX);
+    let index = keeping.directory.join(pai_voice::made_skill::INDEX);
     let mut entries: Vec<serde_json::Value> =
         serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
     entries.push(serde_json::json!({
@@ -442,10 +442,10 @@ fn kept_made(dir: &Path, keeping: &Keeping, name: &str, toml: &str) -> String {
 /// "pebble hello", one word of its own ("hello" is said around an ask).
 /// The voice's own install, the helper's `install_made` asked as the voice
 /// asks it, holds it to the made floor the voice read it with
-/// (`lamp_voice::made_skill::put_on_cap`): it goes on.
+/// (`pai_voice::made_skill::put_on_cap`): it goes on.
 #[test]
 fn a_voice_made_one_word_ask_goes_on_through_install_made() {
-    lamp_voice::made_skill::set_asks_here(Some(true));
+    pai_voice::made_skill::set_asks_here(Some(true));
     let dir = tempfile::tempdir().unwrap();
     let keeping = keeping(dir.path());
     let skills = dir.path().join("skills");
@@ -477,21 +477,21 @@ fn a_voice_made_one_word_ask_goes_on_through_install_made() {
         answer["done"].as_str().unwrap().contains("pebble-hello"),
         "{answer}"
     );
-    let on = lamp_skills::load(&skills.join("pebble-hello")).unwrap();
+    let on = pai_skills::load(&skills.join("pebble-hello")).unwrap();
     assert!(on.made_here);
     assert_eq!(on.asks, ["pebble hello"]);
-    lamp_voice::made_skill::set_asks_here(None);
+    pai_voice::made_skill::set_asks_here(None);
 }
 
 /// #8451 (Twelve's P2 on #8469): an ask whose only word of its own is a
 /// short answer, "yes please", is refused by the voice's install of a made
 /// skill with the short-answer rule
-/// (`lamp_voice::skill_named::REFUSED_ANSWER`), and nothing goes on.
+/// (`pai_voice::skill_named::REFUSED_ANSWER`), and nothing goes on.
 /// Asked as the voice asks it, through the helper's one line, as
 /// [`a_voice_made_one_word_ask_goes_on_through_install_made`] is.
 #[test]
 fn a_voice_made_short_answer_ask_is_refused_by_install_made() {
-    lamp_voice::made_skill::set_asks_here(Some(true));
+    pai_voice::made_skill::set_asks_here(Some(true));
     let dir = tempfile::tempdir().unwrap();
     let keeping = keeping(dir.path());
     let skills = dir.path().join("skills");
@@ -521,22 +521,22 @@ fn a_voice_made_short_answer_ask_is_refused_by_install_made() {
     assert!(answer.get("done").is_none(), "{answer}");
     let refused = answer["refused"].as_str().unwrap();
     assert!(
-        refused.contains(lamp_voice::skill_named::REFUSED_ANSWER),
+        refused.contains(pai_voice::skill_named::REFUSED_ANSWER),
         "{refused}"
     );
     assert!(refused.contains("\"yes please\""), "{refused}");
     assert!(!skills.join("yes-glow").exists());
-    lamp_voice::made_skill::set_asks_here(None);
+    pai_voice::made_skill::set_asks_here(None);
 }
 
 /// #8469: the made floor is the voice's install's alone, never a card's
-/// `made: here`. A pushed folder (its `lamp_skills::PUSHED_FROM` record)
+/// `made: here`. A pushed folder (its `pai_skills::PUSHED_FROM` record)
 /// whose card says `made: here` with "pebble hello" and no tool is no
 /// skill made here (`started_by_words` false): its asks are refused as
 /// any skill's with no tool. The same folder with no push record loads.
 #[test]
 fn a_pushed_made_here_card_gets_no_made_floor() {
-    lamp_voice::made_skill::set_asks_here(Some(true));
+    pai_voice::made_skill::set_asks_here(Some(true));
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("pebble-hello");
     fs::create_dir_all(&folder).unwrap();
@@ -546,18 +546,18 @@ fn a_pushed_made_here_card_gets_no_made_floor() {
         card("pebble-hello").replace("---\n\n", "made: here\n---\n\n"),
     )
     .unwrap();
-    assert!(lamp_skills::load(&folder).unwrap().made_here);
+    assert!(pai_skills::load(&folder).unwrap().made_here);
     fs::write(
-        folder.join(lamp_skills::PUSHED_FROM),
+        folder.join(pai_skills::PUSHED_FROM),
         r#"{"computer":"studio laptop"}"#,
     )
     .unwrap();
     // Pushed, it is not made here: its asks are not words that start it,
     // so a card with no trigger and no tool is refused by the load's own
     // shape rule, never taken through the made floor.
-    let refused = lamp_skills::load(&folder).unwrap_err();
+    let refused = pai_skills::load(&folder).unwrap_err();
     assert!(refused.contains("needs a trigger or a tool"), "{refused}");
-    lamp_voice::made_skill::set_asks_here(None);
+    pai_voice::made_skill::set_asks_here(None);
 }
 
 /// A person's own made skill never takes the place of a skill they put on
@@ -609,8 +609,8 @@ fn a_made_skill_never_takes_the_place_of_one_put_on_another_way() {
     // camera for takes that yes away (#3504's piece C).
     let state = dir.path().join("state");
     fs::create_dir_all(&state).unwrap();
-    let camera = state.join(lamp_skills::CAMERA_FILE);
-    lamp_skills::keep_names(&camera, &["evening-dim".to_owned()].into()).unwrap();
+    let camera = state.join(pai_skills::CAMERA_FILE);
+    pai_skills::keep_names(&camera, &["evening-dim".to_owned()].into()).unwrap();
     let replaced = install_made(
         &skills,
         Some(&state),
@@ -632,10 +632,7 @@ fn a_made_skill_never_takes_the_place_of_one_put_on_another_way() {
 /// is the one the voice dials.
 #[test]
 fn a_made_skill_goes_on_through_the_helper_with_no_yes() {
-    assert_eq!(
-        lamp_voice::made_skill::MANAGE_SOCKET,
-        package::MANAGE_SOCKET
-    );
+    assert_eq!(pai_voice::made_skill::MANAGE_SOCKET, package::MANAGE_SOCKET);
     let dir = tempfile::tempdir().unwrap();
     let keeping = keeping(dir.path());
     let skills = dir.path().join("skills");
@@ -658,7 +655,7 @@ fn a_made_skill_goes_on_through_the_helper_with_no_yes() {
         )
         .unwrap()
     });
-    let on = lamp_voice::made_skill::put_on_within(
+    let on = pai_voice::made_skill::put_on_within(
         &keeping.directory,
         &socket,
         &made.sha256,
@@ -679,7 +676,7 @@ fn a_made_skill_goes_on_through_the_helper_with_no_yes() {
     )
     .unwrap_err();
     assert!(refused.contains("didn't mark that made skill"), "{refused}");
-    let again = lamp_voice::made_skill::put_on_within(
+    let again = pai_voice::made_skill::put_on_within(
         &keeping.directory,
         &dir.path().join("nobody.sock"),
         &made.sha256,
@@ -691,7 +688,7 @@ fn a_made_skill_goes_on_through_the_helper_with_no_yes() {
 
 /// End to end (#7445): a made skill turned off and back on by voice is
 /// turned by the real manage helper exactly as the app's switch turns it
-/// (`lamp_voice::made_turn::turned_by_helper`, its own `{"off": NAME}`
+/// (`pai_voice::made_turn::turned_by_helper`, its own `{"off": NAME}`
 /// and `{"on": NAME}`): kept in the state folder's `off`, then taken out
 /// of it, the skill still on the lamp and still made, never removed.
 #[test]
@@ -725,7 +722,7 @@ fn a_made_skill_is_turned_off_and_on_by_voice_as_the_apps_switch() {
             })
             .collect::<Vec<bool>>()
     });
-    let on = lamp_voice::made_skill::put_on_within(
+    let on = pai_voice::made_skill::put_on_within(
         &keeping.directory,
         &socket,
         &made.sha256,
@@ -733,21 +730,21 @@ fn a_made_skill_is_turned_off_and_on_by_voice_as_the_apps_switch() {
         std::time::Duration::from_secs(60),
     );
     assert_eq!(on.as_deref(), Ok("evening-dim"));
-    lamp_voice::made_turn::turned_by_helper(&socket, "evening-dim", true).unwrap();
+    pai_voice::made_turn::turned_by_helper(&socket, "evening-dim", true).unwrap();
     assert_eq!(
-        fs::read_to_string(state.join(lamp_skills::OFF_FILE)).unwrap(),
+        fs::read_to_string(state.join(pai_skills::OFF_FILE)).unwrap(),
         "evening-dim\n"
     );
     assert!(skills.join("evening-dim").join("skill.toml").is_file());
-    lamp_voice::made_turn::turned_by_helper(&socket, "evening-dim", false).unwrap();
+    pai_voice::made_turn::turned_by_helper(&socket, "evening-dim", false).unwrap();
     assert_eq!(
-        fs::read_to_string(state.join(lamp_skills::OFF_FILE)).unwrap(),
+        fs::read_to_string(state.join(pai_skills::OFF_FILE)).unwrap(),
         ""
     );
     assert_eq!(helper.join().unwrap(), [true, true, true]);
     assert!(skills.join("evening-dim").join("skill.toml").is_file());
     assert!(
-        lamp_voice::made_skill::kept_on_named(&keeping.directory, "evening-dim").is_some(),
+        pai_voice::made_skill::kept_on_named(&keeping.directory, "evening-dim").is_some(),
         "still made"
     );
 }
@@ -791,7 +788,7 @@ fn a_made_skill_goes_on_only_within_its_mark() {
     let done = install(&second, later + 1).unwrap();
     assert!(done.contains("morning-glow"), "{done}");
     // Put on, as the voice marks it after the helper's done: never again.
-    let index = keeping.directory.join(lamp_voice::made_skill::INDEX);
+    let index = keeping.directory.join(pai_voice::made_skill::INDEX);
     let mut entries: Vec<serde_json::Value> =
         serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
     for entry in &mut entries {
@@ -803,7 +800,7 @@ fn a_made_skill_goes_on_only_within_its_mark() {
     not_marked(install(&second, later + 2).unwrap_err());
 }
 
-/// A skill added from a file (`lamp_voice::upload_skill`): a bare SKILL.md
+/// A skill added from a file (`pai_voice::upload_skill`): a bare SKILL.md
 /// becomes a written skill the real `lamp-skills pack` takes, trigger-less
 /// and asked for by its function alone; the helper puts it on only once
 /// the voice marked it to go on, held to the added cap, and never in another skill's place,
@@ -814,12 +811,12 @@ fn a_skill_added_from_a_file_is_checked_and_never_takes_a_place() {
     let keeping = keeping(dir.path());
     let skills = dir.path().join("skills");
     fs::create_dir_all(&skills).unwrap();
-    let place = lamp_voice::upload_skill::Place {
+    let place = pai_voice::upload_skill::Place {
         skills: skills.clone(),
         pushed: dir.path().join("pushed"),
     };
     let card = "---\nname: tea-tip\ndescription: Call when someone asks for a tea tip.\n---\n\n# Tea tip\n\nGive one short tip about brewing green tea.\n";
-    let made = lamp_voice::upload_skill::take(&place, &keeping, None, card, now_ms()).unwrap();
+    let made = pai_voice::upload_skill::take(&place, &keeping, None, card, now_ms()).unwrap();
     let bytes = String::from_utf8_lossy(&fs::read(&made.package).unwrap()).into_owned();
     assert!(bytes.contains("made: here") && bytes.contains("added: file"));
     let wait = std::time::Duration::from_millis(200);
@@ -853,7 +850,7 @@ fn a_skill_added_from_a_file_is_checked_and_never_takes_a_place() {
     .unwrap();
     let packed = package::pack(&folder, &keeping.directory).unwrap();
     let sha256 = package::sha256_hex(&fs::read(&packed).unwrap());
-    let index = keeping.directory.join(lamp_voice::made_skill::INDEX);
+    let index = keeping.directory.join(pai_voice::made_skill::INDEX);
     let mut entries: Vec<serde_json::Value> =
         serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
     entries.push(serde_json::json!({
@@ -877,7 +874,7 @@ fn a_skill_added_from_a_file_is_checked_and_never_takes_a_place() {
 #[test]
 fn the_voice_holds_an_upload_for_the_helpers_own_lock_wait() {
     assert_eq!(
-        lamp_voice::upload_skill::HELPER_LOCK_WAIT,
+        pai_voice::upload_skill::HELPER_LOCK_WAIT,
         package::ASKED_LOCK_WAIT
     );
 }
@@ -890,7 +887,7 @@ fn the_voice_holds_an_upload_for_the_helpers_own_lock_wait() {
 /// put on.
 #[test]
 fn a_said_start_passes_the_real_checker_and_loads_as_a_function_with_its_when_line() {
-    lamp_voice::made_skill::set_said_here(Some(true));
+    pai_voice::made_skill::set_said_here(Some(true));
     let dir = tempfile::tempdir().unwrap();
     let keeping = keeping(dir.path());
     let skills = dir.path().join("skills");
@@ -913,20 +910,20 @@ fn a_said_start_passes_the_real_checker_and_loads_as_a_function_with_its_when_li
     );
     let wait = std::time::Duration::from_millis(200);
     mark(&keeping, &made.sha256);
-    lamp_voice::made_skill::set_said_here(Some(false));
+    pai_voice::made_skill::set_said_here(Some(false));
     let refused = install_made(&skills, None, &keeping.directory, &made.sha256, wait).unwrap_err();
     assert!(
         refused.contains("isn't a skill written in the app"),
         "{refused}"
     );
-    lamp_voice::made_skill::set_said_here(Some(true));
+    pai_voice::made_skill::set_said_here(Some(true));
     install_made(&skills, None, &keeping.directory, &made.sha256, wait).unwrap();
-    let skill = lamp_skills::load(&skills.join("busy")).unwrap();
+    let skill = pai_skills::load(&skills.join("busy")).unwrap();
     assert_eq!(skill.tool.as_deref(), Some("written_busy"));
     assert!(skill.triggers.is_empty() && skill.policy.is_empty());
     assert!(skill.permissions.speak && skill.permissions.light && !skill.permissions.body);
     assert!(skill.permissions.topics.is_empty());
-    let tools = lamp_skills::tools_file(std::slice::from_ref(&skill));
+    let tools = pai_skills::tools_file(std::slice::from_ref(&skill));
     assert_eq!(tools["tools"][0]["name"], "written_busy", "{tools}");
     let description = tools["tools"][0]["description"]
         .as_str()
@@ -940,8 +937,8 @@ fn a_said_start_passes_the_real_checker_and_loads_as_a_function_with_its_when_li
         "{tools}"
     );
     // What the voice's `use_skill` tells as a said start (#7448).
-    assert!(lamp_voice::made_skill::is_said(description), "{tools}");
-    lamp_voice::made_skill::set_said_here(None);
+    assert!(pai_voice::made_skill::is_said(description), "{tools}");
+    pai_voice::made_skill::set_said_here(None);
 }
 
 /// A made skill on `trigger` with one body `step`, reading presence and
@@ -959,10 +956,10 @@ fn made_body(trigger: &str, step: &str) -> String {
 /// voice can't name and writes out (#6070, the Reviewer-lead's P3).
 #[test]
 fn a_made_skills_clock_and_presence_are_lamp_skills_own() {
-    use lamp_voice::made_skill::{CLOCK_TOPIC, TOPICS};
-    assert_eq!(CLOCK_TOPIC, lamp_skills::LOCAL_CLOCK_TOPIC);
-    assert!(TOPICS.contains(&lamp_skills::LOCAL_CLOCK_TOPIC));
-    for topic in lamp_skills::PRESENCE_TOPICS {
+    use pai_voice::made_skill::{CLOCK_TOPIC, TOPICS};
+    assert_eq!(CLOCK_TOPIC, pai_skills::LOCAL_CLOCK_TOPIC);
+    assert!(TOPICS.contains(&pai_skills::LOCAL_CLOCK_TOPIC));
+    for topic in pai_skills::PRESENCE_TOPICS {
         assert!(TOPICS.contains(&topic), "{topic}");
     }
 }
@@ -1067,7 +1064,7 @@ fn a_made_evening_dim_runs_at_ten_past_ten() {
         .unwrap();
         let on = skills.join(name);
         let installed = fs::read_to_string(on.join("skill.toml")).unwrap();
-        let mut engine = lamp_skills::Engine::new(vec![lamp_skills::load(&on).unwrap()], true);
+        let mut engine = pai_skills::Engine::new(vec![pai_skills::load(&on).unwrap()], true);
         engine.clock(0, 0, AT_22_10_MS);
         let mut ran = false;
         for at in 0..120u64 {
@@ -1081,7 +1078,7 @@ fn a_made_evening_dim_runs_at_ten_past_ten() {
             ran |= runs.iter().any(|run| {
                 run.events
                     .iter()
-                    .any(|event| event.stage == lamp_msgs::SkillStage::Triggered)
+                    .any(|event| event.stage == pai_msgs::SkillStage::Triggered)
             });
         }
         (ran, installed, made.description)
@@ -1160,7 +1157,7 @@ fn a_made_dim_a_step_at_ten_is_granted_its_clock_and_packed() {
         &keeping,
     )
     .unwrap_err();
-    assert_eq!(refused.0, lamp_voice::made_skill::UNSAID);
+    assert_eq!(refused.0, pai_voice::made_skill::UNSAID);
     let lines = refused.1.unwrap();
     assert!(
         lines.contains(
@@ -1232,7 +1229,7 @@ fn a_made_nod_when_i_stand_up_is_tidied_and_packed() {
         &keeping,
     )
     .unwrap_err();
-    assert_eq!(refused.0, lamp_voice::made_skill::UNSAID);
+    assert_eq!(refused.0, pai_voice::made_skill::UNSAID);
     let lines = refused.1.unwrap();
     assert!(
         lines.contains("colour is one of yellow, red, green") && lines.contains("one kind a"),
@@ -1374,8 +1371,8 @@ fn a_made_face_skill_greets_once_through_a_glance_away() {
         "body = { gesture = \"greeting\" }",
     );
     assert!(!toml.contains("absent_for"));
-    let greetings = |skill: lamp_skills::Skill| {
-        let mut engine = lamp_skills::Engine::new(vec![skill], true);
+    let greetings = |skill: pai_skills::Skill| {
+        let mut engine = pai_skills::Engine::new(vec![skill], true);
         let mut at_s = Vec::new();
         for at in 0..260u64 {
             let faces = match at {
@@ -1392,7 +1389,7 @@ fn a_made_face_skill_greets_once_through_a_glance_away() {
             if runs.iter().any(|run| {
                 run.events
                     .iter()
-                    .any(|event| event.stage == lamp_msgs::SkillStage::Triggered)
+                    .any(|event| event.stage == pai_msgs::SkillStage::Triggered)
             }) {
                 at_s.push(at);
             }
@@ -1423,7 +1420,7 @@ fn a_made_face_skill_greets_once_through_a_glance_away() {
     // With the nudges' manners too (#6066 (a)): the glance back never
     // greets, and its budget lets at most one greeting through here.
     assert!(installed.contains("[budget]") && installed.contains("[rest]"));
-    let mannered = greetings(lamp_skills::load(&on).unwrap());
+    let mannered = greetings(pai_skills::load(&on).unwrap());
     assert!(
         !mannered.contains(&101) && mannered.len() <= 1,
         "{mannered:?}"
@@ -1440,14 +1437,14 @@ fn a_made_face_skill_greets_once_through_a_glance_away() {
     assert!(!floor_only.contains("[budget]") && floor_only.contains("absent_for = \"1m\""));
     fs::write(floor.join("skill.toml"), &floor_only).unwrap();
     fs::write(floor.join("SKILL.md"), card("face-hello")).unwrap();
-    assert_eq!(greetings(lamp_skills::load(&floor).unwrap()), [70, 200]);
+    assert_eq!(greetings(pai_skills::load(&floor).unwrap()), [70, 200]);
     // Unpaced, the same skill greets the glance back at 101 s too.
     let unpaced = dir.path().join("unpaced").join("face-hello");
     fs::create_dir_all(&unpaced).unwrap();
     fs::write(unpaced.join("skill.toml"), &toml).unwrap();
     fs::write(unpaced.join("SKILL.md"), card("face-hello")).unwrap();
     assert_eq!(
-        greetings(lamp_skills::load(&unpaced).unwrap()),
+        greetings(pai_skills::load(&unpaced).unwrap()),
         [70, 101, 200]
     );
 }
@@ -1496,14 +1493,14 @@ struct LooseHere;
 
 impl LooseHere {
     fn set(on: bool) -> Self {
-        lamp_voice::made_skill::set_loose_here(Some(on));
+        pai_voice::made_skill::set_loose_here(Some(on));
         Self
     }
 }
 
 impl Drop for LooseHere {
     fn drop(&mut self) {
-        lamp_voice::made_skill::set_loose_here(None);
+        pai_voice::made_skill::set_loose_here(None);
     }
 }
 
@@ -1534,7 +1531,7 @@ fn loosened_a_key_the_check_refuses_is_left_out_and_told() {
             &request,
         )
         .unwrap_err();
-        assert_eq!(refused.0, lamp_voice::made_skill::NOT_PASSED, "{refused:?}");
+        assert_eq!(refused.0, pai_voice::made_skill::NOT_PASSED, "{refused:?}");
         assert!(refused.1.unwrap().contains("colour"));
     }
     let _on = LooseHere::set(true);
@@ -1615,7 +1612,7 @@ fn loosened_a_step_the_check_refuses_is_left_out_and_nothing_left_is_refused() {
         },
     )
     .unwrap_err();
-    assert_eq!(refused.0, lamp_voice::made_skill::NOT_PASSED, "{refused:?}");
+    assert_eq!(refused.0, pai_voice::made_skill::NOT_PASSED, "{refused:?}");
 }
 
 /// Heron's P2 on #6437: a trigger the check refuses stays refused,
@@ -1650,7 +1647,7 @@ fn loosened_a_trigger_the_check_refuses_is_never_loosened() {
         .unwrap_err();
         assert_eq!(
             refused.0,
-            lamp_voice::made_skill::NOT_PASSED,
+            pai_voice::made_skill::NOT_PASSED,
             "on {on}: {refused:?}"
         );
         assert!(tars(&keeping.directory).is_empty(), "on {on}");
@@ -1680,7 +1677,7 @@ fn folders_to(dir: &Path, mode: u32) {
 /// folders given back to this user), nothing is left in the folder.
 #[test]
 fn a_made_skill_its_remover_cannot_delete_is_refused_and_nothing_is_set_aside() {
-    lamp_voice::made_skill::set_asks_here(Some(true));
+    pai_voice::made_skill::set_asks_here(Some(true));
     let dir = tempfile::tempdir().unwrap();
     let keeping = keeping(dir.path());
     let skills = dir.path().join("skills");
@@ -1707,7 +1704,7 @@ fn a_made_skill_its_remover_cannot_delete_is_refused_and_nothing_is_set_aside() 
     .unwrap();
     assert!(ok, "{}", String::from_utf8_lossy(&answer));
     let made = skills.join("pebble-chime");
-    assert!(lamp_skills::load(&made).unwrap().made_here);
+    assert!(pai_skills::load(&made).unwrap().made_here);
     let names = |skills: &Path| {
         let mut names: Vec<String> = fs::read_dir(skills)
             .unwrap()
@@ -1729,12 +1726,12 @@ fn a_made_skill_its_remover_cannot_delete_is_refused_and_nothing_is_set_aside() 
     assert!(why.contains("manage helper"), "{why}");
     assert!(!why.contains(".removed-"), "{why}");
     assert_eq!(names(&skills), ["pebble-chime"]);
-    assert!(lamp_skills::load(&made).unwrap().made_here);
+    assert!(pai_skills::load(&made).unwrap().made_here);
 
     let said = package::remove(&skills, None, "pebble-chime").unwrap();
     assert!(said.starts_with("removed pebble-chime"), "{said}");
     assert!(names(&skills).is_empty(), "{:?}", names(&skills));
-    lamp_voice::made_skill::set_asks_here(None);
+    pai_voice::made_skill::set_asks_here(None);
 }
 
 /// #8505: the `.removed-*` folders a lamp already has (row-8469's) are
@@ -1811,12 +1808,12 @@ fn the_manage_helper_deletes_what_an_unfinished_remove_left_as_it_starts() {
 /// with no `repeat_reminder` in its `[permissions] actions`. The real
 /// `lamp-skills pack` refuses that step, and loosened it was left out, the
 /// reminder gone. The voice grants the call its own step makes
-/// (`lamp_voice::made_skill::action_granted`) before the check: packed and
+/// (`pai_voice::made_skill::action_granted`) before the check: packed and
 /// kept with its reminder whole, loosened or not; a call no made skill may
 /// hold is never granted.
 #[test]
 fn a_made_water_reminder_is_granted_its_repeat_and_packed() {
-    lamp_voice::made_skill::set_loose_here(Some(true));
+    pai_voice::made_skill::set_loose_here(Some(true));
     let dir = tempfile::tempdir().unwrap();
     let keeping = keeping(dir.path());
     // Started by someone at the desk, as the brief's held trigger is: the
@@ -1845,5 +1842,5 @@ fn a_made_water_reminder_is_granted_its_repeat_and_packed() {
         made.description
     );
     assert_eq!(tars(&keeping.directory).len(), 1);
-    lamp_voice::made_skill::set_loose_here(None);
+    pai_voice::made_skill::set_loose_here(None);
 }

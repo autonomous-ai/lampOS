@@ -100,7 +100,7 @@ impl Line {
 /// was told before `not_replaced`. Then the reply is asked for.
 impl Line {
     pub fn fallback_messages(&self, character: &str, before: bool) -> Vec<Message> {
-        let model = lamp_gemini::ToolCall {
+        let model = pai_gemini::ToolCall {
             id: "call_1".into(),
             name: crate::remember::REMEMBER.into(),
             args: json!({"text": self.corrected, "replaces": KEPT_ID}),

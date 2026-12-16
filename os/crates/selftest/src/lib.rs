@@ -18,7 +18,7 @@
 // Nothing in this library prints; the program prints what it is given.
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
-use lamp_msgs::{Occasion, PartResult, SelfTest, Verdict};
+use pai_msgs::{Occasion, PartResult, SelfTest, Verdict};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub mod hand;

@@ -1,6 +1,6 @@
 //! `tasks/status`: how the work handed over is going, as typed state.
-use lamp_bus::Kind;
-use lamp_msgs::{
+use pai_bus::Kind;
+use pai_msgs::{
     AgentState, Decision, ExchangeCall, ExchangeWords, Sign, StepKind, TASK_STATUS_MOST_TASKS,
     TASK_STEP_MOST_ANSWER_BYTES, TASK_STEP_MOST_RESULT_BYTES, TaskProgress, TaskSettled,
     TaskStatus, TaskStep, VoiceExchange, cut_whole_chars, declaration_of, first_topics,

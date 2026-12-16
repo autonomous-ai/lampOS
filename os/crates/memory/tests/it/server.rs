@@ -1,6 +1,6 @@
 //! The real server on a real socket, in a thread of the test, asked what
 //! another process on the lamp would ask it.
-use lamp_memory::{Options, Person, Server, Store, protocol::MOST_LINE_BYTES, server::Stopper};
+use pai_memory::{Options, Person, Server, Store, protocol::MOST_LINE_BYTES, server::Stopper};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -58,7 +58,7 @@ fn open(scratch: &Scratch) -> Store {
     let options = Options {
         dir: scratch.0.join("store"),
         keep_days: 30,
-        local: lamp_memory::store::LocalTime::Offset(420),
+        local: pai_memory::store::LocalTime::Offset(420),
     };
     Store::open(options, NOON).unwrap()
 }

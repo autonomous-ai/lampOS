@@ -1,6 +1,6 @@
 //! Host-only HTTP admission/status measurements, not lamp or browser timings.
 //!
-//! Run: cargo run --offline -p lamp-surround --example operator_bench
+//! Run: cargo run --offline -p pai-surround --example operator_bench
 //! The local target is 100 ms for status and durable admission. This example
 //! reports samples against that target without asserting a timing threshold.
 //! Router/authentication/atomic persistence are real; maintenance is a fixture.
@@ -10,7 +10,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{HeaderMap, Request, StatusCode},
 };
-use lamp_surround::{
+use pai_surround::{
     atomic::{self, DirectoryLock},
     config::Secret,
     operator::{self, Clock, Kind, Operation, Phase, Shared, Submission},

@@ -317,9 +317,9 @@ Host validation uses Rust 1.96.0 on macOS. Commands from the standalone `lampOS`
 root:
 
 ```text
-cargo +stable fmt -p lamp-body -- --check
-cargo +stable test -p lamp-body --locked
-cargo +stable clippy -p lamp-body --all-targets --locked -- -D warnings
+cargo +stable fmt -p pai-body -- --check
+cargo +stable test -p pai-body --locked
+cargo +stable clippy -p pai-body --all-targets --locked -- -D warnings
 ```
 
 The original read-only host suite had 54 tests. The original 35 cover exhaustive register-window bounds,
@@ -369,7 +369,7 @@ The read-only transport source set
 `ffa861b412380145c72ae0d54636c4130b90f29d5c01c31c2ba972fce52db93b`
 was built in isolated source snapshot
 `aec49f01943060d7c8f7a98b46282b86ab8e172f6a58a4dff08203f7b42723af`
-on lamp-4ace's ARM64 Linux board. `cargo test --locked -p lamp-body` passed
+on lamp-4ace's ARM64 Linux board. `cargo test --locked -p pai-body` passed
 57 tests (0 failed, 0 ignored); package formatting, strict clippy with all targets,
 and the release `lamp-body-inspect` build also passed. This includes the three
 Linux-only policy tests that were absent from the 54-test host run.

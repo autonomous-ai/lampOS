@@ -295,8 +295,8 @@ fn a_refused_build_is_said_by_a_fixed_name_and_the_owners_retry_drops_it() {
     cut_and_recover(&mut lamp, 2);
     assert_eq!(refused(&lamp), vec![2]);
     let said = |lamp: &Lamp| {
-        let state: lamp_update::records::State = serde_json::from_value(lamp.state()).unwrap();
-        lamp_update::status::refused(&state)
+        let state: pai_update::records::State = serde_json::from_value(lamp.state()).unwrap();
+        pai_update::status::refused(&state)
     };
     let refused_now = said(&lamp).expect("the blocked update is said");
     assert_eq!(
@@ -306,17 +306,17 @@ fn a_refused_build_is_said_by_a_fixed_name_and_the_owners_retry_drops_it() {
     assert!(refused_now.check());
     // A round now refuses and says so, as before.
     assert!(matches!(lamp.round(), Outcome::Refused(_)));
-    let records = lamp_update::records::Records::new(lamp.records());
+    let records = pai_update::records::Records::new(lamp.records());
     let mut told = Vec::new();
     // Not refused: a plain check, nothing dropped.
-    lamp_update::app_check::drop_refusals(&records, &[9], &mut |line| told.push(line.to_owned()));
+    pai_update::app_check::drop_refusals(&records, &[9], &mut |line| told.push(line.to_owned()));
     assert_eq!(refused(&lamp), vec![2], "{told:?}");
     assert!(
         told.iter().any(|line| line.contains("not refused")),
         "{told:?}"
     );
     // The owner's retry of build 2: dropped, nothing else.
-    lamp_update::app_check::drop_refusals(&records, &[2], &mut |line| told.push(line.to_owned()));
+    pai_update::app_check::drop_refusals(&records, &[2], &mut |line| told.push(line.to_owned()));
     assert_eq!(refused(&lamp), Vec::<u64>::new());
     assert!(said(&lamp).is_none());
     assert_eq!(lamp.round(), Outcome::Switched(2));
@@ -326,14 +326,14 @@ fn a_refused_build_is_said_by_a_fixed_name_and_the_owners_retry_drops_it() {
 /// is not said.
 #[test]
 fn only_a_refusal_newer_than_the_running_build_is_said() {
-    let mut state = lamp_update::records::State::default();
-    let build = |sequence| lamp_update::records::Build {
+    let mut state = pai_update::records::State::default();
+    let build = |sequence| pai_update::records::Build {
         sequence,
         commit: format!("c{sequence}"),
     };
     state.installed = Some(build(5));
     state.refuse_as(&build(3), "old", Some("other"), None);
-    assert!(lamp_update::status::refused(&state).is_none());
+    assert!(pai_update::status::refused(&state).is_none());
     state.refuse_as(&build(6), "a part", Some("part_unwell"), None);
     state.refuse_as(
         &build(7),
@@ -341,7 +341,7 @@ fn only_a_refusal_newer_than_the_running_build_is_said() {
         None,
         None,
     );
-    let said = lamp_update::status::refused(&state).unwrap();
+    let said = pai_update::status::refused(&state).unwrap();
     // The newest, by its fixed name (read from the text for an entry with none).
     assert_eq!((said.sequence, said.reason.as_str()), (7, "held"));
 }
@@ -424,12 +424,12 @@ fn a_held_refusal_gets_one_more_try_after_a_reboot_or_24_hours() {
 /// refused again is final; and a try that is cut short does not use it up.
 #[test]
 fn the_one_more_try_of_a_held_refusal_is_only_one() {
-    let build = lamp_update::records::Build {
+    let build = pai_update::records::Build {
         sequence: 2,
         commit: "c2".into(),
     };
     let hours = |h: u64| h * 60 * 60 * 1000;
-    let mut state = lamp_update::records::State::default();
+    let mut state = pai_update::records::State::default();
     let held = "lamp-body held, nothing moves: unplug";
     state.refuse_as(&build, held, Some("held"), Some("boot-a"));
     let at = state.refused[0].at_unix_ms;

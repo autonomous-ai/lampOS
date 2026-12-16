@@ -2,7 +2,7 @@
 //! the GPIO/gesture owner. There is no replacement until this owner restarts.
 //! Datagram loss remains sequence loss; cached levels are never re-stamped.
 use crate::{input::InputError, mpr121, touch::StripSample};
-use lamp_msgs::{ClockStamp, ControlFault};
+use pai_msgs::{ClockStamp, ControlFault};
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
@@ -183,7 +183,7 @@ impl Worker {
             .map_err(|error| spawn_failed(Path::new("lamp-controls' own binary"), error))?;
         let mut command = Command::new(own);
         command.arg("mpr-worker").arg("--profile-json").arg(profile);
-        Self::spawn(command, root, clock, session, lamp_ipc::monotonic_us())
+        Self::spawn(command, root, clock, session, pai_ipc::monotonic_us())
     }
 
     /// The command injection is for deterministic worker lifecycle tests.
@@ -486,7 +486,7 @@ pub fn run(config: mpr121::Config, sink: &Path, clock: &str, session: &str) -> i
         let _ = send(
             &socket,
             &Packet::Fault {
-                stamp: stamp(lamp_ipc::monotonic_us(), sequence.saturating_add(1)),
+                stamp: stamp(pai_ipc::monotonic_us(), sequence.saturating_add(1)),
                 session_id: session.into(),
                 detail: bounded_detail(&error.to_string()),
             },
@@ -532,7 +532,7 @@ mod tests {
                 std::hint::spin_loop();
             }
             let worked = cpu_us() - began_cpu;
-            previous = Some((lamp_ipc::monotonic_us(), worked));
+            previous = Some((pai_ipc::monotonic_us(), worked));
             reads += 1;
             Ok(())
         })

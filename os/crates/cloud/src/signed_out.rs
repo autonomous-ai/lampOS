@@ -1,7 +1,7 @@
 //! Count rejected logins for the services' sign-out wipe. Only a rejection
 //! counts. A timeout or failing backend neither counts nor starts the count
 //! again. A successful ping or a new login after restart ends the spell.
-use lamp_msgs::AccountState;
+use pai_msgs::AccountState;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
@@ -186,7 +186,7 @@ pub fn now_s() -> u64 {
 /// name is `[a-z][a-z0-9_]*`: "lamp-cloud", its name before, was refused,
 /// so the state was never said). Without a bus, or a topic it can publish,
 /// it only waits.
-pub async fn tell(mut since: watch::Receiver<Option<u64>>, bus: Option<lamp_bus::Bus>) {
+pub async fn tell(mut since: watch::Receiver<Option<u64>>, bus: Option<pai_bus::Bus>) {
     let publisher = bus.and_then(|bus| {
         bus.publisher_declared(
             AccountState::TOPIC,
@@ -200,7 +200,7 @@ pub async fn tell(mut since: watch::Receiver<Option<u64>>, bus: Option<lamp_bus:
     };
     loop {
         let now = state(*since.borrow_and_update(), now_s());
-        let _ = publisher.publish_json(lamp_ipc::monotonic_us(), &now);
+        let _ = publisher.publish_json(pai_ipc::monotonic_us(), &now);
         if let Ok(Err(_)) = tokio::time::timeout(SAY_EVERY, since.changed()).await {
             return std::future::pending().await;
         }
@@ -340,7 +340,7 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn the_state_is_said_on_the_bus() {
         let folder = tempfile::tempdir().unwrap();
-        let bus = lamp_bus::Bus::new(folder.path().join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(folder.path().join("bus")).unwrap();
         let (_since, watching) = watch::channel(Some(now_s()));
         let told = tokio::spawn(tell(watching, Some(bus.clone())));
         let mut read = None;

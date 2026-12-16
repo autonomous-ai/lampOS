@@ -17,8 +17,8 @@ bench scores, readers and owner's decision.
 
 On macOS with Rust 1.96.0:
 - `cargo fmt --all --check`: passed.
-- `cargo clippy -q -p lamp-memory-tiers --all-targets -- -D warnings`: passed.
-- `cargo test -q -p lamp-memory-tiers`: 32 passed, zero failed.
+- `cargo clippy -q -p pai-memory-tiers --all-targets -- -D warnings`: passed.
+- `cargo test -q -p pai-memory-tiers`: 32 passed, zero failed.
 - `cargo build -q --workspace`: passed, including after rebase.
 - Source-only copy of the crate plus `lamp-local-time` outside the parent
   repository: the same 32 tests passed.

@@ -11,7 +11,7 @@
 //! `rolled-back`, and `self-switched`, `self-confirmed` and `self-put-back` under their own names; and `not-switched`
 //! for a round that began (its `started` was told) and ended with nothing
 //! switched, so no start is left without an end. Each is built
-//! from `update/status` (`lamp_msgs::UpdateStatus`) and a fixed template,
+//! from `update/status` (`pai_msgs::UpdateStatus`) and a fixed template,
 //! and every value in it is typed so that nothing that came in can ride
 //! along: the stage is one of [`Stage`], the running build is digits and
 //! hex digits and `+` as a report's build is, a reason is one of
@@ -30,7 +30,7 @@
 use crate::account::Account;
 use crate::online::Say;
 use crate::reports::{self, Shared};
-use lamp_msgs::{UpdateResult, UpdateStatus};
+use pai_msgs::{UpdateResult, UpdateStatus};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -176,7 +176,7 @@ pub struct Version(String);
 const SHORT_COMMIT: usize = 7;
 
 impl Version {
-    pub fn running(build: &lamp_msgs::UpdateBuild) -> Self {
+    pub fn running(build: &pai_msgs::UpdateBuild) -> Self {
         let commit: String = build.commit.chars().take(SHORT_COMMIT).collect();
         let whole = format!("{}+{}", build.sequence, commit);
         match reports::Build::of(&whole) {
@@ -583,7 +583,7 @@ fn now_ms() -> u64 {
 /// `state` is lamp-cloud's state folder.
 pub async fn run(
     shared: Arc<Shared>,
-    bus: Option<lamp_bus::Bus>,
+    bus: Option<pai_bus::Bus>,
     accounts: watch::Receiver<Option<Account>>,
     key: String,
     state: Option<PathBuf>,
@@ -629,7 +629,7 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lamp_msgs::UpdateBuild;
+    use pai_msgs::UpdateBuild;
     use serde_json::json;
     use std::sync::Mutex;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

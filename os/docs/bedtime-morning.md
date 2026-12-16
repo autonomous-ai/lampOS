@@ -355,7 +355,7 @@ count toward its required duration.
 
 Live daily and windowed triggers, routine admission, and Skills' cap scheduling
 require both a wall time from 2020-01-01 UTC through the end of 2099 and
-positive synchronization evidence from `lamp_ipc::clock_synced()`. On Linux,
+positive synchronization evidence from `pai_ipc::clock_synced()`. On Linux,
 this reads the kernel's synchronization status and error bound without
 changing time. A plausible date alone is insufficient. Missing, negative or
 unavailable synchronization evidence makes scheduled time unknown; losing

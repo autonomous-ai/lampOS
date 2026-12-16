@@ -1,5 +1,5 @@
 [package]
-name = "lamp-sim"
+name = "pai-sim"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,15 +15,15 @@ name = "lamp-sim"
 path = "src/main.rs"
 
 [dependencies]
-lamp-bus = { path = "../bus" }
-lamp-ipc = { path = "../ipc" }
-lamp-msgs = { path = "../msgs" }
+pai-bus = { path = "../bus" }
+pai-ipc = { path = "../ipc" }
+pai-msgs = { path = "../msgs" }
 serde.workspace = true
 getrandom = "0.4"
 serde_json.workspace = true
 # Real faces on request (`--faces`, faces.rs): the eyes' own library, so the detector, the mesh, the speaking judge and the seems reader are the lamp's
 # code (pure Rust ONNX under tract, on x86 and aarch64 alike), and the SHA-256 of a model fetched on first use (models.rs).
-lamp-eyes = { path = "../eyes" }
+pai-eyes = { path = "../eyes" }
 sha2.workspace = true
 # The developer's voice keys file (keys.rs): the workspace's own toml line, as control, skills and voice have it.
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
@@ -52,9 +52,9 @@ objc2-avf-audio = { version = "=0.3.2", default-features = false, features = ["s
 workspace = true
 
 [dev-dependencies]
-lamp-tasks = { path = "../tasks" }
+pai-tasks = { path = "../tasks" }
 # The argv lamp-sim gives `lamp-voice serve` must be one the voice parses (a test of real_voice.rs), and
 # the voice's own names for a look's paths, held to the stand-in eyes' (eyes.rs), and its real keeper taking a
 # stand-in frame: tested against, never linked into lamp-sim. This adds lamp-voice to lamp-sim's test build
-# (`cargo test -p lamp-sim` compiles it); nothing else here depends on it.
-lamp-voice = { path = "../voice" }
+# (`cargo test -p pai-sim` compiles it); nothing else here depends on it.
+pai-voice = { path = "../voice" }

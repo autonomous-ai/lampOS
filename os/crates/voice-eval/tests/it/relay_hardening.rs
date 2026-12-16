@@ -3,7 +3,7 @@
 //! failure; nothing is truncated, lossily repaired or left running.
 use crate::common;
 
-use lamp_voice_eval::physical::{
+use pai_voice_eval::physical::{
     protocol::{MAX_LINE_BYTES, SessionLine},
     session::{SessionOptions, run},
 };
@@ -165,7 +165,7 @@ fn a_cut_off_final_trace_record_is_reported_and_the_digest_covers_the_whole_file
     assert!(error.unwrap().contains("trace closed inside a line"));
     assert_eq!((events, traces(&lines)), (1, 1));
     let bytes = fs::read(dir.join("work/runtime/events.jsonl")).unwrap();
-    assert_eq!(sha.unwrap(), lamp_sound_fixtures::hash(&bytes));
+    assert_eq!(sha.unwrap(), pai_sound_fixtures::hash(&bytes));
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn oversized_or_non_utf8_trace_records_stop_the_trace_explicitly() {
         // relayed as if the trace were whole, but the digest still covers it.
         assert_eq!((events, traces(&lines)), (1, 1), "{label}");
         let bytes = fs::read(dir.join("work/runtime/events.jsonl")).unwrap();
-        assert_eq!(sha.unwrap(), lamp_sound_fixtures::hash(&bytes), "{label}");
+        assert_eq!(sha.unwrap(), pai_sound_fixtures::hash(&bytes), "{label}");
     }
 }
 

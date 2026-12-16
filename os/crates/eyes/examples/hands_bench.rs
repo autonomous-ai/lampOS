@@ -5,7 +5,7 @@
 //! on synthetic numbers (never a picture) and prints times and CPU. Nothing is
 //! published, written or kept.
 //!
-//! `cargo run --release -p lamp-eyes --example hands_bench -- PALM HAND
+//! `cargo run --release -p pai-eyes --example hands_bench -- PALM HAND
 //!  [--runtime PATH_TO_libonnxruntime] [--runs N] [--seconds S]`
 //!
 //! Prints, for each engine: the palm detector (192x192) and the hand
@@ -135,8 +135,8 @@ fn tract_engine(bytes: &[u8], side: usize) -> Result<Engine, Failure> {
 /// The pinned ONNX Runtime, loaded once a process (checked against the voice's
 /// pin first, as the eyes do for their mesh).
 fn ort_environment(runtime: &Path) -> Result<ort::environment::Environment, Failure> {
-    let library = lamp_turn_end::ONNX_RUNTIME.ok_or("no ONNX Runtime is pinned for this target")?;
-    lamp_turn_end::fast::verify_runtime(runtime, &library)
+    let library = pai_turn_end::ONNX_RUNTIME.ok_or("no ONNX Runtime is pinned for this target")?;
+    pai_turn_end::fast::verify_runtime(runtime, &library)
         .map_err(|error| format!("ONNX Runtime library: {error}"))?;
     ort::init_from(runtime)
         .map_err(|error| error.to_string())?

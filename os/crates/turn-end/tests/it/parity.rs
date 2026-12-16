@@ -2,9 +2,9 @@
 //! the real `lamp-turn-end` process behind the core's client.
 //! Model tests are ignored by default: install the pinned model under
 //! `.cache/endpoint/` (or set `LAMP_SMART_TURN_MODEL`), then run
-//! `cargo test -p lamp-turn-end -- --include-ignored`.
-use lamp_turn_end::{FeatureExtractor, SMART_TURN_V3_2, SmartTurn, WINDOW_SAMPLES, reference};
-use lamp_turn_end_wire::{
+//! `cargo test -p pai-turn-end -- --include-ignored`.
+use pai_turn_end::{FeatureExtractor, SMART_TURN_V3_2, SmartTurn, WINDOW_SAMPLES, reference};
+use pai_turn_end_wire::{
     Availability, Classifier, Limits, ProcessClassifier, Submit, Teardown, Token, WorkerCommand,
 };
 use serde_json::Value;

@@ -5,8 +5,8 @@
 //! answer; a bus that can't be written to is said in the journal and tried
 //! again at the next forget.
 use crate::protocol::Forgot;
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::MemoryForgot;
+use pai_bus::{Bus, Publisher};
+use pai_msgs::MemoryForgot;
 use std::{io, path::Path};
 
 /// Memory's source on the bus.
@@ -54,7 +54,7 @@ impl ForgotOut {
             .publisher
             .as_mut()
             .expect("just made")
-            .publish_json(lamp_ipc::monotonic_us(), &message)
+            .publish_json(pai_ipc::monotonic_us(), &message)
             .map(|_| ());
         if result.is_err() {
             // Made again at the next forget, as the health reports' is.

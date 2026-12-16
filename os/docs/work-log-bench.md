@@ -5,8 +5,8 @@
 The `bench` Cargo feature now gates the executable, so a default product
 workspace build does not emit an unclassified deployment binary. All library
 checks remain available by default. Local feature-enabled strict clippy
-(`cargo clippy -q -p lamp-memory-bench --all-targets --features bench -- -D warnings`)
-and tests (`cargo test -q -p lamp-memory-bench --features bench`) pass with the
+(`cargo clippy -q -p pai-memory-bench --all-targets --features bench -- -D warnings`)
+and tests (`cargo test -q -p pai-memory-bench --features bench`) pass with the
 same bounded target/job environment below: 32 passed, zero failed. Formatting
 and the resource-bounded workspace build also pass. Bench-P3 on the Queue
 requests explicit native ARM64/clippy feature coverage alongside Tiers.
@@ -26,8 +26,8 @@ wrong-person probes and an explicit inspection gate. No scored run exists.
 On the Mac with Rust 1.96.0:
 
 - From `os/`, `cargo fmt --all --check`: pass.
-- `CARGO_TARGET_DIR=../.harness/bench-target CARGO_BUILD_JOBS=2 cargo clippy -q -p lamp-memory-bench --all-targets -- -D warnings`: pass.
-- `CARGO_TARGET_DIR=../.harness/bench-target CARGO_BUILD_JOBS=2 cargo test -q -p lamp-memory-bench`: 32 passed, zero failed.
+- `CARGO_TARGET_DIR=../.harness/bench-target CARGO_BUILD_JOBS=2 cargo clippy -q -p pai-memory-bench --all-targets -- -D warnings`: pass.
+- `CARGO_TARGET_DIR=../.harness/bench-target CARGO_BUILD_JOBS=2 cargo test -q -p pai-memory-bench`: 32 passed, zero failed.
 - `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=2 cargo build -q --workspace`: pass on the final source tree. Those profile options bounded local disk use; only this task's target cache was cleaned with Cargo when free space fell below the Queue threshold.
 - Two independent version-2 generations are byte-identical and the committed fixture validates.
 - `target/debug/lamp-memory-bench smoke ../.harness/tiers-smoke-target/debug/lamp-memory-tiers-arm tiers df9af5447f20bb1560ee0c71f0470285122388f4 ../.harness/tiers-v2-smoke-1`: pass, twelve operations, zero model calls, no scores or missed recall/snapshot deadlines. The Tiers source-only copy was built with `--features bench` and that full revision in `LAMP_MEMORY_TIERS_REVISION`.
@@ -61,8 +61,8 @@ append-only run ledgers. No scored arm run or live model call preceded this comm
 Local checks on the Mac, Rust 1.96.0, from `os/`:
 
 - `cargo fmt --all --check`: pass.
-- `CARGO_TARGET_DIR=../.harness/bench-target CARGO_BUILD_JOBS=2 cargo clippy -q -p lamp-memory-bench --all-targets -- -D warnings`: pass.
-- `CARGO_TARGET_DIR=../.harness/bench-target CARGO_BUILD_JOBS=2 cargo test -q -p lamp-memory-bench`: 19 passed, zero failed.
+- `CARGO_TARGET_DIR=../.harness/bench-target CARGO_BUILD_JOBS=2 cargo clippy -q -p pai-memory-bench --all-targets -- -D warnings`: pass.
+- `CARGO_TARGET_DIR=../.harness/bench-target CARGO_BUILD_JOBS=2 cargo test -q -p pai-memory-bench`: 19 passed, zero failed.
 - `CARGO_BUILD_JOBS=2 cargo build -q --workspace`: pass, including the final incremental build.
 - Two independent `generate` runs produced byte-identical files; `validate`
   accepted the committed fixture. JSON examples, local links and whitespace

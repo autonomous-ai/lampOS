@@ -1,7 +1,7 @@
 //! Two private, finite datagram queues. Data never renews control authority.
 use super::config::invalid;
-use lamp_ipc::{Endpoint, MAX_DATAGRAM_BYTES};
-use lamp_turn_owner::{BootId, MonoTime};
+use pai_ipc::{Endpoint, MAX_DATAGRAM_BYTES};
+use pai_turn_owner::{BootId, MonoTime};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs, io,

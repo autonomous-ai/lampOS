@@ -17,7 +17,7 @@
 //! `info` carries it. The backend agreed this shape on #1683 (the topic, the
 //! `id`, `sent_at` set once, `stopped` sent until it is through and once
 //! more), behind [`SCHEMA`].
-use lamp_msgs::{BoardState, Health, Level, Online, SelfTest, Verdict};
+use pai_msgs::{BoardState, Health, Level, Online, SelfTest, Verdict};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::RefCell;
@@ -90,7 +90,7 @@ pub const PARTS: &[&str] = &[
     "cloud",
 ];
 
-/// The parts the self-test names (`lamp_msgs::PartResult::part`).
+/// The parts the self-test names (`pai_msgs::PartResult::part`).
 pub const SELFTEST_PARTS: &[&str] = &[
     "voice_mic",
     "room_mic",
@@ -808,12 +808,12 @@ pub struct Consent {
     pub share: bool,
     pub since: Option<String>,
     /// None for a choice kept before this was.
-    pub by: Option<lamp_msgs::ReportsBy>,
+    pub by: Option<pai_msgs::ReportsBy>,
     pub held: bool,
 }
 
 /// `by` as kept: only the three names.
-fn by_of(value: &Value) -> Option<lamp_msgs::ReportsBy> {
+fn by_of(value: &Value) -> Option<pai_msgs::ReportsBy> {
     serde_json::from_value(value.clone()).ok()
 }
 
@@ -908,7 +908,7 @@ fn unknown_field<'a>(
 }
 
 /// The person's choice: `lamp-cloud`'s own record when there is one, else
-/// setup's, else on (`lamp_msgs::consent::reports_by_default`, the product
+/// setup's, else on (`pai_msgs::consent::reports_by_default`, the product
 /// owner on 25 Nov 2026: health and crash reports are on unless a person
 /// kept a no). Only a JSON `true` is a yes, and setup's only for a wording
 /// no newer than [`ASKED`]. Read at each send, never kept.
@@ -919,10 +919,10 @@ fn unknown_field<'a>(
 /// sharing on here. Such a record is left as it is (a roll forward reads it
 /// again); the line that says so comes back beside the choice.
 fn read_consent(places: &Places) -> (Consent, Option<String>) {
-    read_consent_or(places, lamp_msgs::consent::reports_by_default())
+    read_consent_or(places, pai_msgs::consent::reports_by_default())
 }
 
-/// [`read_consent`] with the default given (#7767), `lamp_msgs::consent`'s
+/// [`read_consent`] with the default given (#7767), `pai_msgs::consent`'s
 /// rule for a `share` boolean: neither record there (both not found) is
 /// `by_default`'s answer, a yes nobody gave (no `by`, no time); a kept
 /// `false`, a later wording, a record that can't be read and a newer
@@ -956,7 +956,7 @@ fn read_consent_or(places: &Places, by_default: bool) -> (Consent, Option<String
             let consent = Consent {
                 share: newer.is_none() && own["share"] == Value::Bool(true),
                 since: when(&own["at"]),
-                held: by == Some(lamp_msgs::ReportsBy::Voice) && own["held"] == Value::Bool(true),
+                held: by == Some(pai_msgs::ReportsBy::Voice) && own["held"] == Value::Bool(true),
                 by,
             };
             let note = newer.map(|what| {
@@ -1003,7 +1003,7 @@ fn read_consent_or(places: &Places, by_default: bool) -> (Consent, Option<String
                     Consent {
                         share: true,
                         since: when(&setup["at"]),
-                        by: Some(lamp_msgs::ReportsBy::Setup),
+                        by: Some(pai_msgs::ReportsBy::Setup),
                         held: false,
                     },
                     None,
@@ -1371,9 +1371,9 @@ impl Reports {
 
     /// What `reports/state` says: whether they are sent, how many wait,
     /// and how and when the newest choice was made.
-    pub fn state(&self) -> lamp_msgs::ReportsState {
+    pub fn state(&self) -> pai_msgs::ReportsState {
         let consent = self.consent();
-        lamp_msgs::ReportsState {
+        pai_msgs::ReportsState {
             share: consent.share,
             queued: self.queue.len() as u32,
             by: consent.by,
@@ -1412,7 +1412,7 @@ impl Reports {
     /// The app's `reports.set`: the person's own choice, from their
     /// account. A no deletes what waits and sends the last word.
     pub fn set(&mut self, share: bool, now_s: u64) -> io::Result<()> {
-        self.choose(share, now_s, lamp_msgs::ReportsBy::App, false)
+        self.choose(share, now_s, pai_msgs::ReportsBy::App, false)
     }
 
     /// A choice kept with who made it and when, and for the voice's stop
@@ -1421,7 +1421,7 @@ impl Reports {
         &mut self,
         share: bool,
         now_s: u64,
-        by: lamp_msgs::ReportsBy,
+        by: pai_msgs::ReportsBy,
         held: bool,
     ) -> io::Result<()> {
         let at = crate::online::rfc3339(UNIX_EPOCH + Duration::from_secs(now_s));
@@ -1469,7 +1469,7 @@ impl Reports {
         if !self.may_share() {
             return Ok(());
         }
-        self.choose(false, now_s, lamp_msgs::ReportsBy::Voice, held)
+        self.choose(false, now_s, pai_msgs::ReportsBy::Voice, held)
     }
 
     /// Everything waiting deleted, its files too, and one `stopped` put in
@@ -1714,7 +1714,7 @@ impl Reports {
     }
 
     /// `update/status` looked at, for `ota_download_s`.
-    pub fn update_seen(&mut self, status: &lamp_msgs::UpdateStatus) {
+    pub fn update_seen(&mut self, status: &pai_msgs::UpdateStatus) {
         if self.counting.is_none() {
             return;
         }
@@ -2041,7 +2041,7 @@ pub trait Sources {
     }
     /// `update/status` now, if it is fresh (report counters); none by
     /// default.
-    fn update_status(&mut self) -> Option<lamp_msgs::UpdateStatus> {
+    fn update_status(&mut self) -> Option<pai_msgs::UpdateStatus> {
         None
     }
     /// The build the lamp runs now, which a health or crash report is filed
@@ -2052,9 +2052,9 @@ pub trait Sources {
     /// Whether the voice is resting (not in a turn); true when unknown.
     fn voice_resting(&mut self) -> bool;
     /// Asks taken from `reports/request` since the last look.
-    fn requests(&mut self) -> Vec<lamp_msgs::ReportsRequest>;
+    fn requests(&mut self) -> Vec<pai_msgs::ReportsRequest>;
     /// Says `reports/state`.
-    fn tell(&mut self, state: &lamp_msgs::ReportsState);
+    fn tell(&mut self, state: &pai_msgs::ReportsState);
 }
 
 /// The driver's clock: when each thing is next due.
@@ -2223,7 +2223,7 @@ const REQUESTS_NAME: &str = "cloud_reports";
 const TURN_TIMES_NAME: &str = "cloud_turn_times";
 
 pub struct Lamp {
-    pub bus: Option<lamp_bus::Bus>,
+    pub bus: Option<pai_bus::Bus>,
     pub systemctl: PathBuf,
     /// How long each systemctl query has: [`SYSTEMCTL_WITHIN`]. A test
     /// whose stand-in shell may take longer on a loaded machine gives it
@@ -2231,20 +2231,20 @@ pub struct Lamp {
     pub systemctl_within: Duration,
     /// [`UPDATE_SELF_ENVIRONMENT`] is `on`.
     pub update_self: bool,
-    requests: Option<lamp_bus::Subscriber>,
+    requests: Option<pai_bus::Subscriber>,
     requests_refused: bool,
-    state: Option<lamp_bus::Publisher>,
+    state: Option<pai_bus::Publisher>,
     units_read: Option<(Instant, UnitStates)>,
     /// Where the skills are counted from; none reads nothing.
     pub skills: Option<skills::Places>,
     /// `voice/turn_time`, taken for the report counters.
-    turn_times: Option<lamp_bus::Subscriber>,
+    turn_times: Option<pai_bus::Subscriber>,
     /// The build the lamp runs now ([`Sources::build`]); none says none.
     pub running: Option<crate::lamp::Running>,
 }
 
 impl Lamp {
-    pub fn new(bus: Option<lamp_bus::Bus>) -> Self {
+    pub fn new(bus: Option<pai_bus::Bus>) -> Self {
         Self {
             bus,
             systemctl: "/usr/bin/systemctl".into(),
@@ -2368,9 +2368,9 @@ impl Sources for Lamp {
         {
             self.turn_times = bus
                 .subscribe_typed(
-                    lamp_msgs::VoiceTurnTime::TOPIC,
+                    pai_msgs::VoiceTurnTime::TOPIC,
                     TURN_TIMES_NAME,
-                    lamp_msgs::VoiceTurnTime::TYPE,
+                    pai_msgs::VoiceTurnTime::TYPE,
                 )
                 .ok();
         }
@@ -2378,7 +2378,7 @@ impl Sources for Lamp {
         if let Some(taking) = self.turn_times.as_mut() {
             // Bounded by the socket's own buffer; a second's worth at most.
             while let Ok(Some(message)) = taking.recv(Duration::ZERO) {
-                if let Ok(turn) = message.parse::<lamp_msgs::VoiceTurnTime>() {
+                if let Ok(turn) = message.parse::<pai_msgs::VoiceTurnTime>() {
                     turns.push(turn.after_ms);
                 }
             }
@@ -2386,19 +2386,19 @@ impl Sources for Lamp {
         turns
     }
 
-    fn update_status(&mut self) -> Option<lamp_msgs::UpdateStatus> {
-        self.latest::<lamp_msgs::UpdateStatus>(lamp_msgs::UpdateStatus::TOPIC)
+    fn update_status(&mut self) -> Option<pai_msgs::UpdateStatus> {
+        self.latest::<pai_msgs::UpdateStatus>(pai_msgs::UpdateStatus::TOPIC)
             .filter(|(_, expired)| !expired)
             .map(|(status, _)| status)
     }
 
     fn voice_resting(&mut self) -> bool {
-        self.latest::<lamp_msgs::VoiceState>(lamp_msgs::VoiceState::TOPIC)
+        self.latest::<pai_msgs::VoiceState>(pai_msgs::VoiceState::TOPIC)
             .filter(|(_, expired)| !expired)
-            .is_none_or(|(state, _)| state.state == lamp_msgs::Voice::Resting)
+            .is_none_or(|(state, _)| state.state == pai_msgs::Voice::Resting)
     }
 
-    fn requests(&mut self) -> Vec<lamp_msgs::ReportsRequest> {
+    fn requests(&mut self) -> Vec<pai_msgs::ReportsRequest> {
         if self.requests.is_none()
             && let Some(bus) = &self.bus
         {
@@ -2406,9 +2406,9 @@ impl Sources for Lamp {
             // and with the error dropped nothing took the voice's "stop
             // sending reports" (lamp-06c1, 19 Oct, #1755's trial).
             self.requests = match bus.subscribe_typed(
-                lamp_msgs::ReportsRequest::TOPIC,
+                pai_msgs::ReportsRequest::TOPIC,
                 REQUESTS_NAME,
-                lamp_msgs::ReportsRequest::TYPE,
+                pai_msgs::ReportsRequest::TYPE,
             ) {
                 Ok(requests) => Some(requests),
                 Err(error) => {
@@ -2416,7 +2416,7 @@ impl Sources for Lamp {
                         self.requests_refused = true;
                         eprintln!(
                             "lamp-cloud reports: can't take {}: {error}",
-                            lamp_msgs::ReportsRequest::TOPIC
+                            pai_msgs::ReportsRequest::TOPIC
                         );
                     }
                     None
@@ -2426,7 +2426,7 @@ impl Sources for Lamp {
         let mut asked = Vec::new();
         if let Some(requests) = self.requests.as_mut() {
             while let Ok(Some(message)) = requests.recv(Duration::ZERO) {
-                if let Ok(request) = message.parse::<lamp_msgs::ReportsRequest>() {
+                if let Ok(request) = message.parse::<pai_msgs::ReportsRequest>() {
                     asked.push(request);
                 }
             }
@@ -2434,20 +2434,20 @@ impl Sources for Lamp {
         asked
     }
 
-    fn tell(&mut self, state: &lamp_msgs::ReportsState) {
+    fn tell(&mut self, state: &pai_msgs::ReportsState) {
         if self.state.is_none()
             && let Some(bus) = &self.bus
         {
             self.state = bus
                 .publisher_declared(
-                    lamp_msgs::ReportsState::TOPIC,
-                    &lamp_msgs::ReportsState::declaration(),
+                    pai_msgs::ReportsState::TOPIC,
+                    &pai_msgs::ReportsState::declaration(),
                     crate::lamp::SOURCE,
                 )
                 .ok();
         }
         if let Some(out) = self.state.as_mut() {
-            let _ = out.publish_json(lamp_ipc::monotonic_us(), state);
+            let _ = out.publish_json(pai_ipc::monotonic_us(), state);
         }
     }
 }
@@ -2455,7 +2455,7 @@ impl Sources for Lamp {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use lamp_msgs::{HealthItem, PartResult};
+    use pai_msgs::{HealthItem, PartResult};
 
     #[test]
     fn failed_units_are_current_allowlisted_and_unambiguous() {
@@ -2532,10 +2532,10 @@ pub(crate) mod tests {
             fn voice_resting(&mut self) -> bool {
                 self.resting
             }
-            fn requests(&mut self) -> Vec<lamp_msgs::ReportsRequest> {
+            fn requests(&mut self) -> Vec<pai_msgs::ReportsRequest> {
                 Vec::new()
             }
-            fn tell(&mut self, _: &lamp_msgs::ReportsState) {}
+            fn tell(&mut self, _: &pai_msgs::ReportsState) {}
         }
 
         let places = places("failed-cache");
@@ -2656,7 +2656,7 @@ pub(crate) mod tests {
         let root = PathBuf::from(format!("/tmp/lcrb-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let places = places("running-build");
         yes(&places);
         let shared = Shared::new(Reports::open(places.clone()));
@@ -2680,13 +2680,13 @@ pub(crate) mod tests {
         });
         // The update switches the lamp to 813 with lamp-cloud running on.
         bus.publisher_declared(
-            lamp_msgs::UpdateStatus::TOPIC,
-            &lamp_msgs::UpdateStatus::declaration(),
+            pai_msgs::UpdateStatus::TOPIC,
+            &pai_msgs::UpdateStatus::declaration(),
             "update",
         )
         .unwrap()
         .publish_json(
-            lamp_ipc::monotonic_us(),
+            pai_ipc::monotonic_us(),
             &json!({"running": {"sequence": 813, "commit": "9f00aa11bb22cc33dd44"}, "now": "idle", "last": null}),
         )
         .unwrap();
@@ -2715,19 +2715,19 @@ pub(crate) mod tests {
         let root = PathBuf::from(format!("/tmp/lcrq-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut lamp = Lamp::new(Some(bus.clone()));
         assert_eq!(lamp.requests(), Vec::new());
         assert!(lamp.requests.is_some(), "lamp-cloud took reports/request");
         let mut out = bus
             .publisher_declared(
-                lamp_msgs::ReportsRequest::TOPIC,
-                &lamp_msgs::ReportsRequest::declaration(),
+                pai_msgs::ReportsRequest::TOPIC,
+                &pai_msgs::ReportsRequest::declaration(),
                 "voice",
             )
             .unwrap();
         let sent = out
-            .publish_json(1, &lamp_msgs::ReportsRequest::default())
+            .publish_json(1, &pai_msgs::ReportsRequest::default())
             .unwrap();
         assert_eq!(sent.delivered, 1);
         let mut asked = Vec::new();
@@ -2738,7 +2738,7 @@ pub(crate) mod tests {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(asked, vec![lamp_msgs::ReportsRequest::default()]);
+        assert_eq!(asked, vec![pai_msgs::ReportsRequest::default()]);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -2750,7 +2750,7 @@ pub(crate) mod tests {
         let root = PathBuf::from(format!("/tmp/lcrs-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let places = places("busno");
         yes(&places);
         let shared = Shared::new(Reports::open(places.clone()));
@@ -2770,8 +2770,8 @@ pub(crate) mod tests {
         // The voice's "stop sending reports", as `reports_stop` sends it.
         let mut out = bus
             .publisher_declared(
-                lamp_msgs::ReportsRequest::TOPIC,
-                &lamp_msgs::ReportsRequest::declaration(),
+                pai_msgs::ReportsRequest::TOPIC,
+                &pai_msgs::ReportsRequest::declaration(),
                 "voice",
             )
             .unwrap();
@@ -2779,7 +2779,7 @@ pub(crate) mod tests {
         let sent = out
             .publish_json(
                 1,
-                &lamp_msgs::ReportsRequest {
+                &pai_msgs::ReportsRequest {
                     share: false,
                     held: true,
                 },
@@ -2800,7 +2800,7 @@ pub(crate) mod tests {
         let state = shared.with(|reports| reports.state());
         assert_eq!(
             (state.by, state.held, state.at_s),
-            (Some(lamp_msgs::ReportsBy::Voice), true, Some(NOW + 1))
+            (Some(pai_msgs::ReportsBy::Voice), true, Some(NOW + 1))
         );
         // The next 15 minutes: no health.
         step(
@@ -2873,7 +2873,7 @@ pub(crate) mod tests {
             fs::write(&alone.setup, setup).unwrap();
             let consent = consent(&alone);
             assert!(consent.share, "{day}");
-            assert_eq!(consent.by, Some(lamp_msgs::ReportsBy::Setup), "{day}");
+            assert_eq!(consent.by, Some(pai_msgs::ReportsBy::Setup), "{day}");
             assert_eq!(
                 consent.since.as_deref(),
                 Some("2026-10-21T02:40:00Z"),
@@ -2906,7 +2906,7 @@ pub(crate) mod tests {
             assert_eq!(reports.new_notes(), Vec::new(), "{day}");
             let consent = reports.consent();
             assert!(consent.share, "{day}");
-            assert_eq!(consent.by, Some(lamp_msgs::ReportsBy::App), "{day}");
+            assert_eq!(consent.by, Some(pai_msgs::ReportsBy::App), "{day}");
             assert_eq!(
                 consent.since.as_deref(),
                 Some("2026-10-21T02:41:00Z"),
@@ -3242,7 +3242,7 @@ pub(crate) mod tests {
         no(&places);
         let root = places.own.parent().unwrap().join("bus");
         fs::create_dir_all(&root).unwrap();
-        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
         let mut lamp = Lamp::new(Some(bus.clone()));
         lamp.systemctl = root.join("no-systemctl");
         lamp.skills = None;
@@ -3262,15 +3262,15 @@ pub(crate) mod tests {
         at(&mut timing, &mut lamp, 0);
         let mut turns = bus
             .publisher_declared(
-                lamp_msgs::VoiceTurnTime::TOPIC,
-                &lamp_msgs::VoiceTurnTime::declaration(),
+                pai_msgs::VoiceTurnTime::TOPIC,
+                &pai_msgs::VoiceTurnTime::declaration(),
                 "voice",
             )
             .unwrap();
         let mut update = bus
             .publisher_declared(
-                lamp_msgs::UpdateStatus::TOPIC,
-                &lamp_msgs::UpdateStatus::declaration(),
+                pai_msgs::UpdateStatus::TOPIC,
+                &pai_msgs::UpdateStatus::declaration(),
                 "update",
             )
             .unwrap();
@@ -3283,24 +3283,24 @@ pub(crate) mod tests {
         // A kept no: the wait is taken off the bus and not counted.
         turns
             .publish_json(
-                lamp_ipc::monotonic_us(),
-                &lamp_msgs::VoiceTurnTime { after_ms: 800 },
+                pai_ipc::monotonic_us(),
+                &pai_msgs::VoiceTurnTime { after_ms: 800 },
             )
             .unwrap();
         assert_eq!(at(&mut timing, &mut lamp, 1), counters::Counts::default());
         yes(&places);
         turns
             .publish_json(
-                lamp_ipc::monotonic_us(),
-                &lamp_msgs::VoiceTurnTime { after_ms: 800 },
+                pai_ipc::monotonic_us(),
+                &pai_msgs::VoiceTurnTime { after_ms: 800 },
             )
             .unwrap();
         update
-            .publish_json(lamp_ipc::monotonic_us(), &status("fetching", 2_000))
+            .publish_json(pai_ipc::monotonic_us(), &status("fetching", 2_000))
             .unwrap();
         at(&mut timing, &mut lamp, 2);
         update
-            .publish_json(lamp_ipc::monotonic_us(), &status("switching", 92_000))
+            .publish_json(pai_ipc::monotonic_us(), &status("switching", 92_000))
             .unwrap();
         let counts = at(&mut timing, &mut lamp, 3);
         assert_eq!(counts.voice_turn_ms, [0, 1, 0, 0, 0, 0, 0]);
@@ -3394,7 +3394,7 @@ pub(crate) mod tests {
                 down_for_s: None,
             }),
             selftest: Some(SelfTest {
-                occasion: lamp_msgs::Occasion::OnDemand,
+                occasion: pai_msgs::Occasion::OnDemand,
                 started: 0.0,
                 took: 1.0,
                 verdict: Verdict::Fail,
@@ -3604,7 +3604,7 @@ pub(crate) mod tests {
             "[permissions]\nbody = true",
         );
         fs::write(&page.off, "alice-s3cret\n").unwrap();
-        let runs_file = page.off.with_file_name(lamp_skills::usage::RUNS_FILE);
+        let runs_file = page.off.with_file_name(pai_skills::usage::RUNS_FILE);
         fs::write(&runs_file, runs.to_string()).unwrap();
         let voice = page.off.with_file_name("v.sock");
         let _ = fs::remove_file(&voice);
@@ -4030,10 +4030,10 @@ pub(crate) mod tests {
     #[test]
     fn the_bus_can_only_turn_reports_off() {
         struct Bus {
-            asked: Vec<lamp_msgs::ReportsRequest>,
-            told: Vec<lamp_msgs::ReportsState>,
+            asked: Vec<pai_msgs::ReportsRequest>,
+            told: Vec<pai_msgs::ReportsState>,
         }
-        let ask = |share, held| lamp_msgs::ReportsRequest { share, held };
+        let ask = |share, held| pai_msgs::ReportsRequest { share, held };
         impl Sources for Bus {
             fn seen(&mut self) -> Seen {
                 Seen::default()
@@ -4041,10 +4041,10 @@ pub(crate) mod tests {
             fn voice_resting(&mut self) -> bool {
                 true
             }
-            fn requests(&mut self) -> Vec<lamp_msgs::ReportsRequest> {
+            fn requests(&mut self) -> Vec<pai_msgs::ReportsRequest> {
                 std::mem::take(&mut self.asked)
             }
-            fn tell(&mut self, state: &lamp_msgs::ReportsState) {
+            fn tell(&mut self, state: &pai_msgs::ReportsState) {
                 self.told.push(*state);
             }
         }
@@ -4069,10 +4069,10 @@ pub(crate) mod tests {
         // and when (#1880).
         assert_eq!(
             bus.told.last(),
-            Some(&lamp_msgs::ReportsState {
+            Some(&pai_msgs::ReportsState {
                 share: false,
                 queued: 1,
-                by: Some(lamp_msgs::ReportsBy::Voice),
+                by: Some(pai_msgs::ReportsBy::Voice),
                 held: true,
                 at_s: Some(NOW + 1),
             })
@@ -4083,7 +4083,7 @@ pub(crate) mod tests {
         assert!(step(&shared, &mut bus, &mut timing, now, NOW + 2));
         assert_eq!(
             bus.told.last().map(|s| (s.by, s.held)),
-            Some((Some(lamp_msgs::ReportsBy::Voice), false))
+            Some((Some(pai_msgs::ReportsBy::Voice), false))
         );
     }
 
@@ -4103,10 +4103,10 @@ pub(crate) mod tests {
         fn voice_resting(&mut self) -> bool {
             true
         }
-        fn requests(&mut self) -> Vec<lamp_msgs::ReportsRequest> {
+        fn requests(&mut self) -> Vec<pai_msgs::ReportsRequest> {
             Vec::new()
         }
-        fn tell(&mut self, _: &lamp_msgs::ReportsState) {}
+        fn tell(&mut self, _: &pai_msgs::ReportsState) {}
         fn forget_skill_counts(&mut self) -> bool {
             let at = (self.now - self.start).as_secs();
             self.asked.push(at);
@@ -4248,7 +4248,7 @@ pub(crate) mod tests {
         assert_eq!(
             (state.by, state.held, state.at_s),
             (
-                Some(lamp_msgs::ReportsBy::Setup),
+                Some(pai_msgs::ReportsBy::Setup),
                 false,
                 seconds_of("2026-10-19T04:00:00Z")
             )
@@ -4260,16 +4260,16 @@ pub(crate) mod tests {
             Consent {
                 share: false,
                 since: Some("2026-10-18T04:00:05Z".into()),
-                by: Some(lamp_msgs::ReportsBy::Voice),
+                by: Some(pai_msgs::ReportsBy::Voice),
                 held: true,
             }
         );
         assert_eq!(
             reports.state(),
-            lamp_msgs::ReportsState {
+            pai_msgs::ReportsState {
                 share: false,
                 queued: 1,
-                by: Some(lamp_msgs::ReportsBy::Voice),
+                by: Some(pai_msgs::ReportsBy::Voice),
                 held: true,
                 at_s: Some(NOW + 5),
             }
@@ -4286,7 +4286,7 @@ pub(crate) mod tests {
         // Kept on flash: read again after a restart.
         drop(reports);
         let mut reports = Reports::open(places.clone());
-        assert_eq!(reports.consent().by, Some(lamp_msgs::ReportsBy::Voice));
+        assert_eq!(reports.consent().by, Some(pai_msgs::ReportsBy::Voice));
         assert!(reports.consent().held);
         // A stop when already off changes nothing: the one that stopped them
         // is kept.
@@ -4299,7 +4299,7 @@ pub(crate) mod tests {
         let state = reports.state();
         assert_eq!(
             (state.by, state.held, state.at_s),
-            (Some(lamp_msgs::ReportsBy::App), false, Some(NOW + 11))
+            (Some(pai_msgs::ReportsBy::App), false, Some(NOW + 11))
         );
         let answer = reports.answer();
         assert_eq!(
@@ -4312,7 +4312,7 @@ pub(crate) mod tests {
             (r#"{"share":false,"at":"2026-10-18T04:00:00Z"}"#, None),
             (
                 r#"{"share":false,"at":"2026-10-18T04:00:00Z","by":"app","held":true}"#,
-                Some(lamp_msgs::ReportsBy::App),
+                Some(pai_msgs::ReportsBy::App),
             ),
             (
                 r#"{"share":false,"at":"2026-10-18T04:00:00Z","by":"someone","held":true}"#,

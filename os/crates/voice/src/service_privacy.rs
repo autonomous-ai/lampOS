@@ -107,8 +107,8 @@ use crate::{
     termination::Termination,
     wire::{Control, WorkerEvent},
 };
-use lamp_ipc::monotonic_us;
-use lamp_turn_owner::{BootId, Controller, MonoTime, Permission};
+use pai_ipc::monotonic_us;
+use pai_turn_owner::{BootId, Controller, MonoTime, Permission};
 use std::{
     fs,
     path::Path,
@@ -305,7 +305,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::privacy::PRIVACY_FRESH_US;
     use crate::transport::WorkerChannels;
-    use lamp_turn_owner::Permission;
+    use pai_turn_owner::Permission;
     use std::{
         cell::Cell,
         sync::{

@@ -517,7 +517,7 @@ pub fn forget_all() {
 /// conversation: a person's memory id, memory's "everyone" (the room's), or
 /// every person's (`None`). A rules scope (`r-`) is no conversation.
 pub fn memory_forgot_talk(person: Option<&str>) -> bool {
-    person.is_none_or(|person| person == "everyone" || lamp_msgs::known::is_person_id(person))
+    person.is_none_or(|person| person == "everyone" || pai_msgs::known::is_person_id(person))
 }
 
 /// Memory's forgets since the last look (`memory/forgot`, asked by the app
@@ -969,7 +969,7 @@ pub fn today_here() -> Option<String> {
 }
 
 /// The day `at_unix_ms` falls on in `zone`, as [`today_here`] says it.
-pub fn today_at(zone: &lamp_local_time::LocalTime, at_unix_ms: u64) -> String {
+pub fn today_at(zone: &pai_local_time::LocalTime, at_unix_ms: u64) -> String {
     let day = zone.day(at_unix_ms);
     let (year, month, date) = crate::local_time::civil(day);
     format!(

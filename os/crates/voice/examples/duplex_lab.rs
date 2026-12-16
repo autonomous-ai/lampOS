@@ -34,11 +34,11 @@
 //! speaking, to take that noise from. `--segment` adds recorded speech to the
 //! microphone from a given block: a synthetic overlap, whatever the speech
 //! was recorded from. How the echo dies away is a model, not a measurement.
-use lamp_audio::{
+use pai_audio::{
     CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES,
     duplex::{Confirmation, Heard, Hearing, Interruption, Margin, Step},
 };
-use lamp_voice::activity::SpeechProbability;
+use pai_voice::activity::SpeechProbability;
 use std::{
     fs,
     io::{self, BufWriter, Write},

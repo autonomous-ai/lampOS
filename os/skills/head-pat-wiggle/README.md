@@ -30,7 +30,7 @@ See `SKILL.md` for what it does and `tests/README.md` for its cases.
   the lift (2 s free and the body's 280–350 ms, the design owner's choice at
   the lamp, #4133), is turning as the line's first sound comes. At most
   64 counts (about 5.6°, at 11.4 counts a degree), under half of
-  `lamp_body::moves::FARTHEST`'s 150 for the base, and at most about 370
+  `pai_body::moves::FARTHEST`'s 150 for the base, and at most about 370
   counts a second, under `FASTEST`'s 1,000. Checked at load by the body's own
   `moves::check` (test `head_pat_wiggle_is_small_quick_and_the_bases_alone`).
   The body's `happy` clip is not used: 4 s of the whole lamp near every cap.

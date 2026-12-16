@@ -3,9 +3,7 @@
 //! tests.
 use crate::gate::{Closed, may_request};
 use crate::watch::Readings;
-use lamp_msgs::{
-    ClockStamp, ExpressionState, Face, Faces, MicrophonePrivacy, RoomPresence, SeenBy,
-};
+use pai_msgs::{ClockStamp, ExpressionState, Face, Faces, MicrophonePrivacy, RoomPresence, SeenBy};
 
 pub(crate) const S: u64 = 1_000_000;
 

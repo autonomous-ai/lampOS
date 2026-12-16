@@ -18,11 +18,11 @@
 //!   ([`RunWrite::note`]) has the model say `lamp-services`' own read-back
 //!   word for word, after the skill's name: "Your <skill> skill wants to
 //!   send: …. Shall I send it?" A read-back too long for one note
-//!   (`lamp_gemini::wire::MAX_NOTE_BYTES`) is never cut: the lamp says only
+//!   (`pai_gemini::wire::MAX_NOTE_BYTES`) is never cut: the lamp says only
 //!   that the skill wanted to send something too long to read out, and
 //!   nothing is sent ([`too_long`]). `lamp-services` refuses such a write
 //!   before it is held, naming the room for the run's agent to shorten it
-//!   and call again (`lamp_services::serve::run_read_back_room`, held to
+//!   and call again (`pai_services::serve::run_read_back_room`, held to
 //!   this note exactly), so this is only the backstop. The line is one
 //!   JSON string after the header, so nothing the run wrote can close it
 //!   or fake a header. A write whose hold ends untold is told once later
@@ -44,7 +44,7 @@
 //!   names the SHA-256 of the read-back the lamp said, which
 //!   `lamp-services` holds to the write it keeps (`serve::RUN_NOT_SAID`).
 //! - **Sent by `lamp-services`**, counted against the skills' write bounds
-//!   (`lamp_services::skill_writes::PER_SKILL`, `PER_SKILL_HOUR` and
+//!   (`pai_services::skill_writes::PER_SKILL`, `PER_SKILL_HOUR` and
 //!   `ALL_SKILLS`); the model is told "sent" only from its answer
 //!   (`services::answered`). A no, a wait, another request answered
 //!   or the two minutes over: nothing is sent.
@@ -95,11 +95,11 @@ fn id_ok(id: &str) -> bool {
 }
 
 fn code_ok(code: &str) -> bool {
-    lamp_services::catalog::service(code).is_some_and(|service| service.code == code)
+    pai_services::catalog::service(code).is_some_and(|service| service.code == code)
 }
 
 fn skill_ok(skill: &str) -> bool {
-    lamp_services::skill_writes::skill_name_ok(skill)
+    pai_services::skill_writes::skill_name_ok(skill)
 }
 
 impl RunWrite {
@@ -141,7 +141,7 @@ impl RunWrite {
             self.skill,
             self.left.as_secs(),
         );
-        if note.len() <= lamp_gemini::wire::MAX_NOTE_BYTES && !note.contains('\0') {
+        if note.len() <= pai_gemini::wire::MAX_NOTE_BYTES && !note.contains('\0') {
             note
         } else {
             too_long(&self.skill)
@@ -205,7 +205,7 @@ pub fn written_with(request: u64, text: &str, now: Instant) -> bool {
     true
 }
 
-/// Whether the lamp's quiet hours hold now (`lamp_local_time::quiet_hours`,
+/// Whether the lamp's quiet hours hold now (`pai_local_time::quiet_hours`,
 /// the one definition skills keep, the owner's setting, off unless set): a
 /// local time not known is quiet while the owner has them set, as a skill's is.
 pub fn quiet_hours_now() -> bool {
@@ -213,8 +213,8 @@ pub fn quiet_hours_now() -> bool {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64);
     crate::local_time::system().map_or_else(
-        || lamp_local_time::quiet_window().is_some(),
-        |zone| lamp_local_time::quiet_hours(zone.minute_of_day(now_ms)),
+        || pai_local_time::quiet_window().is_some(),
+        |zone| pai_local_time::quiet_hours(zone.minute_of_day(now_ms)),
     )
 }
 
@@ -309,7 +309,7 @@ impl Waits {
     /// Asking `lamp-services`' tools folder; the faces in view counted in
     /// this process too, for [`read_back_allowed_now`].
     pub fn from_environment() -> Self {
-        if let Ok(bus) = lamp_bus::Bus::from_environment() {
+        if let Ok(bus) = pai_bus::Bus::from_environment() {
             crate::known_faces::keep_faces_counted(bus);
         }
         Self::new(PathBuf::from(crate::services::FOLDER))
@@ -436,7 +436,7 @@ pub fn due_of(
 mod tests {
     use super::*;
     use crate::services;
-    use lamp_gemini::ToolCall;
+    use pai_gemini::ToolCall;
     use serde_json::json;
 
     const READ_BACK: &str =
@@ -484,7 +484,7 @@ mod tests {
             note.ends_with(&format!("{})", serde_json::to_string(&line).unwrap())),
             "{note}"
         );
-        assert!(note.len() <= lamp_gemini::wire::MAX_NOTE_BYTES);
+        assert!(note.len() <= pai_gemini::wire::MAX_NOTE_BYTES);
         let back = parse(&note).unwrap();
         assert_eq!(back.read_back, READ_BACK);
         assert_eq!(back.left, Duration::from_secs(110));
@@ -525,7 +525,7 @@ mod tests {
     }
 
     /// lamp-services' room for a run's read-back
-    /// (`lamp_services::serve::run_read_back_room`, which refuses a longer
+    /// (`pai_services::serve::run_read_back_room`, which refuses a longer
     /// one before it is held) is this note's exactly: at the room, with the
     /// longest send id and time left, the note is one note to the byte; a
     /// byte more is only said too long.
@@ -538,22 +538,18 @@ mod tests {
             let run = RunWrite {
                 service: service.into(),
                 skill: skill.into(),
-                left: lamp_services::writes::HOLD,
+                left: pai_services::writes::HOLD,
                 ..run()
             };
-            let room = lamp_services::serve::run_read_back_room(skill, service);
+            let room = pai_services::serve::run_read_back_room(skill, service);
             // A line break is two bytes in the note, as lamp-services counts it.
             let fits = format!("x\n{}", "x".repeat(room - 3));
-            assert_eq!(lamp_services::serve::run_read_back_bytes(&fits), room);
+            assert_eq!(pai_services::serve::run_read_back_bytes(&fits), room);
             let at = RunWrite {
                 read_back: fits.clone(),
                 ..run.clone()
             };
-            assert_eq!(
-                at.note().len(),
-                lamp_gemini::wire::MAX_NOTE_BYTES,
-                "{skill}"
-            );
+            assert_eq!(at.note().len(), pai_gemini::wire::MAX_NOTE_BYTES, "{skill}");
             assert_eq!(parse(&at.note()).unwrap().read_back, fits);
             let over = RunWrite {
                 read_back: format!("{fits}x"),
@@ -577,7 +573,7 @@ mod tests {
         };
         let note = run.note();
         assert!(
-            note.len() <= lamp_gemini::wire::MAX_NOTE_BYTES,
+            note.len() <= pai_gemini::wire::MAX_NOTE_BYTES,
             "{}",
             note.len()
         );
@@ -663,7 +659,7 @@ mod tests {
         assert_eq!(
             sent.args,
             json!({"service": "gmail", "send_id": run.send_id, "said": "send",
-                "sha256": lamp_services::serve::read_back_sha256(READ_BACK)})
+                "sha256": pai_services::serve::read_back_sha256(READ_BACK)})
         );
         // Taken: a second send finds nothing.
         assert!(services::with_pending(|pending| pending.is_none()));
@@ -824,7 +820,7 @@ mod tests {
                 services::NOT_SENT_WHY_NEXT,
             ),
             (
-                json!({"error": lamp_services::serve::RUN_NOT_SAID}),
+                json!({"error": pai_services::serve::RUN_NOT_SAID}),
                 services::NOT_SENT_WHY_NEXT,
             ),
             (json!({"sent": false}), services::NOT_SENT_NEXT),

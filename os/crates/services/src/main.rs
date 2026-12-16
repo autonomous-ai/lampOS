@@ -12,7 +12,7 @@
 //! `--run-calls` keeps the last 64 calls across all skill runs, no
 //! content, for the voice's `run_calls_since` (`run_calls`, the linked-service memory plan,
 //! slice 4); off without it.
-use lamp_services::{
+use pai_services::{
     ENVIRONMENT, SKILL_READS_ENVIRONMENT,
     mail::{self, Gmail},
     mcp_server,

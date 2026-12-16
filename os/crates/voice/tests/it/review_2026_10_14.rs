@@ -1,15 +1,15 @@
 //! Review of what changed on the night of 2026-10-14
 //! (`docs/voice-review-2026-10-14.md`): tests only.
 //!
-//! The second look (`lamp_voice::second_look`), the note while the person
-//! is still speaking (`lamp_voice::called`) and the rule for whom the lamp
-//! answers (`lamp_voice::attention`), each with its clock passed in.
+//! The second look (`pai_voice::second_look`), the note while the person
+//! is still speaking (`pai_voice::called`) and the rule for whom the lamp
+//! answers (`pai_voice::attention`), each with its clock passed in.
 //! Worker-level tests of the same night are in
 //! `src/provider_worker/tests/review_2026_10_14.rs`.
 //!
 //! The tests whose names begin `review_` show a fault and fail today. The
 //! ones that begin `review_sound_` are edges that were tried and held.
-use lamp_voice::{
+use pai_voice::{
     attention::{Attention, NAME_BEFORE_US, Verdict},
     called::Called,
     room_told::Room,
@@ -62,7 +62,7 @@ fn review_a_plain_hearing_just_before_a_request_is_not_lost_to_a_fainter_one_aft
 /// second look is what makes it happen in a busy room.
 #[test]
 fn review_the_lamps_own_second_look_does_not_use_up_a_new_sessions_held_requests() {
-    use lamp_voice::attention::own_request;
+    use pai_voice::attention::own_request;
     use std::sync::atomic::Ordering;
     // Request numbers of this test alone: `own_request()` is one for the
     // whole process.

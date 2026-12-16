@@ -734,7 +734,7 @@ pub fn enable() {
 /// removed on a sign-out, in a thread of its own ([`watch_sign_out`]).
 /// Without a bus, it is not, and the journal says so.
 pub fn watch_sign_outs(bus_root: Option<&Path>) {
-    let Some(bus) = bus_root.and_then(|root| lamp_bus::Bus::new(root).ok()) else {
+    let Some(bus) = bus_root.and_then(|root| pai_bus::Bus::new(root).ok()) else {
         eprintln!("lamp-voice: owner print: a sign-out is not watched: no bus");
         return;
     };
@@ -760,7 +760,7 @@ struct SignOut {
 impl SignOut {
     /// Takes what was read: whether a spell begins. A state past its
     /// lifespan, or none, is signed in. A stopped `lamp-cloud` wipes nothing.
-    fn began(&mut self, state: Option<lamp_msgs::AccountState>) -> bool {
+    fn began(&mut self, state: Option<pai_msgs::AccountState>) -> bool {
         let out = state.is_some_and(|state| state.signed_out);
         let began = out && !self.out;
         self.out = out;
@@ -769,8 +769,8 @@ impl SignOut {
 }
 
 /// `account/state` on `bus`, when it is said and not past its lifespan.
-fn account(bus: &lamp_bus::Bus) -> Option<lamp_msgs::AccountState> {
-    bus.latest(lamp_msgs::AccountState::TOPIC)
+fn account(bus: &pai_bus::Bus) -> Option<pai_msgs::AccountState> {
+    bus.latest(pai_msgs::AccountState::TOPIC)
         .ok()
         .flatten()
         .filter(|message| !message.expired)
@@ -781,7 +781,7 @@ fn account(bus: &lamp_bus::Bus) -> Option<lamp_msgs::AccountState> {
 /// sign-out spell that begins, or is under way at start, removes the
 /// owner's print ([`wipe_signed_out`]), as `lamp-cloud` wipes the
 /// services' tokens for it.
-pub fn watch_sign_out(bus: &lamp_bus::Bus, store: &Store, journal: &Journal) -> ! {
+pub fn watch_sign_out(bus: &pai_bus::Bus, store: &Store, journal: &Journal) -> ! {
     let mut spell = SignOut::default();
     loop {
         if spell.began(account(bus)) {
@@ -1331,7 +1331,7 @@ mod tests {
     /// a state past its lifespan, none, or signed in removes nothing.
     #[test]
     fn a_sign_out_wipes_the_owners_print() {
-        use lamp_msgs::AccountState;
+        use pai_msgs::AccountState;
         let dir = folder("sign-out");
         let store = store(&dir);
         let kept = Kept {
@@ -1356,14 +1356,14 @@ mod tests {
             }
         });
         // The state as `lamp-cloud` says it, on a bus of the test's own.
-        let bus = lamp_bus::Bus::new(dir.join("bus")).unwrap();
+        let bus = pai_bus::Bus::new(dir.join("bus")).unwrap();
         let mut spell = SignOut::default();
         assert!(!spell.began(account(&bus)), "none said: signed in");
         let mut publisher = bus
             .publisher_declared(AccountState::TOPIC, &AccountState::declaration(), "cloud")
             .unwrap();
         publisher
-            .publish_json(lamp_ipc::monotonic_us(), &AccountState::default())
+            .publish_json(pai_ipc::monotonic_us(), &AccountState::default())
             .unwrap();
         assert!(!spell.began(account(&bus)), "signed in");
         store.write(&kept).unwrap();
@@ -1373,7 +1373,7 @@ mod tests {
             for_s: 0,
         };
         publisher
-            .publish_json(lamp_ipc::monotonic_us(), &out)
+            .publish_json(pai_ipc::monotonic_us(), &out)
             .unwrap();
         assert!(spell.began(account(&bus)));
         wipe_signed_out(&store, &journal);

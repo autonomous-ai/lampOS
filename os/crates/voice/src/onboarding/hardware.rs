@@ -109,7 +109,7 @@ mod tests {
         let root = Root(std::env::temp_dir().join(format!(
             "lamp-onboarding-hardware-{}-{}",
             std::process::id(),
-            lamp_ipc::monotonic_us()
+            pai_ipc::monotonic_us()
         )));
         fs::create_dir(&root.0).unwrap();
         let profile = root.0.join("hardware.json");

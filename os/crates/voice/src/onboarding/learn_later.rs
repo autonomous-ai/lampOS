@@ -33,7 +33,7 @@
 //!
 //! Effective only with `LAMP_FACE_NO_ASK` and `LAMP_REMEMBER_SPEAKER` on
 //! too ([`switched`]); the three go on together. Off, nothing here runs.
-use lamp_gemini::{Tool, ToolCall};
+use pai_gemini::{Tool, ToolCall};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::Path;

@@ -5,14 +5,14 @@
 //! within one look of the eyes (600 ms) of each other, and the same reflexes
 //! wake both at the same tick. No bus, lamp or wall-clock wait: both
 //! planners and the skills engine are driven by one injected clock.
-use lamp_expression::{Catalogue, Engine as Expression, Input, Output};
-use lamp_msgs::{
+use pai_expression::{Catalogue, Engine as Expression, Input, Output};
+use pai_msgs::{
     ClockStamp, ControlGesture, ControlIntent, ControlSource, ExpressionRestOp as Op,
     ExpressionRestPhase as Phase, ExpressionRestRequest as Request, ExpressionSleepClaim, Face,
     Faces, Gesture, JointState, Light, NameHeard, PersonActivity, Room, RoomState, ScheduleDue,
     ScheduleNotice, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
 };
-use lamp_skills::{Call, Engine as Skills, daily::Window, load};
+use pai_skills::{Call, Engine as Skills, daily::Window, load};
 use std::path::Path;
 
 const CLOCK: &str = "night-sleep-boot";
@@ -565,7 +565,7 @@ fn night_sleep_turned_off_claims_the_night_and_nothing_sleeps() {
 /// The shipped night-sleep folder copied into `dir`: its `skill.toml`.
 fn shipped_night_sleep(dir: &Path) -> String {
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/night-sleep");
-    let folder = dir.join(lamp_skills::routine::NIGHT_SLEEP);
+    let folder = dir.join(pai_skills::routine::NIGHT_SLEEP);
     std::fs::create_dir(&folder).unwrap();
     std::fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
     let text = std::fs::read_to_string(from.join("skill.toml")).unwrap();
@@ -578,7 +578,7 @@ fn shipped_night_sleep(dir: &Path) -> String {
 /// either while it cannot rest, unless a person turned it off (#2744).
 #[test]
 fn the_claim_names_night_sleep_on_or_off_and_nothing_without_it() {
-    use lamp_skills::routine::{NIGHT_SLEEP, NOT_CONNECTED, sleep_claim};
+    use pai_skills::routine::{NIGHT_SLEEP, NOT_CONNECTED, sleep_claim};
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(sleep_claim(dir.path(), false, None), None);
     let text = shipped_night_sleep(dir.path());
@@ -606,11 +606,11 @@ fn the_claim_names_night_sleep_on_or_off_and_nothing_without_it() {
 /// would keep the lamp awake all night.
 #[test]
 fn a_rest_always_refused_gives_the_night_to_the_fallback() {
-    use lamp_skills::routine::{refusal_repeats, sleep_claim};
+    use pai_skills::routine::{refusal_repeats, sleep_claim};
     let dir = tempfile::tempdir().unwrap();
     shipped_night_sleep(dir.path());
     let mut night = Night::new(sleep_claim(dir.path(), false, None), true);
-    night.lag = lamp_msgs::EXPRESSION_REST_FRESH_US;
+    night.lag = pai_msgs::EXPRESSION_REST_FRESH_US;
     night.until(23, 5);
     let state = night.skill_route.rest_state(night.now).unwrap();
     assert_eq!(state.phase, Phase::Refused);
@@ -635,7 +635,7 @@ fn the_sleep_grant_is_core_rest_alone_and_asks_nobody() {
     let dir = tempfile::tempdir().unwrap();
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills/night-sleep");
     let text = std::fs::read_to_string(from.join("skill.toml")).unwrap();
-    let folder = dir.path().join(lamp_skills::routine::NIGHT_SLEEP);
+    let folder = dir.path().join(pai_skills::routine::NIGHT_SLEEP);
     std::fs::create_dir(&folder).unwrap();
     std::fs::copy(from.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
     for (wrong, why) in [
@@ -969,8 +969,8 @@ fn with_the_switch_a_gap_in_the_voice_begins_the_fifteen_minutes_again() {
 #[test]
 fn with_the_switch_a_touch_begins_the_fifteen_minutes_again_and_one_off_does_not() {
     let touch = |enabled: bool| {
-        serde_json::to_value(lamp_msgs::TouchEvent {
-            stamp: lamp_msgs::ClockStamp {
+        serde_json::to_value(pai_msgs::TouchEvent {
+            stamp: pai_msgs::ClockStamp {
                 clock_id: "boot".into(),
                 at_us: 1_100_000,
                 sequence: 1,
@@ -978,12 +978,12 @@ fn with_the_switch_a_touch_begins_the_fifteen_minutes_again_and_one_off_does_not
             session_id: "controls".into(),
             reader_session_id: "gpio".into(),
             enabled,
-            source: lamp_msgs::TouchSource::Head,
+            source: pai_msgs::TouchSource::Head,
             name: "head".into(),
             contact_id: 1,
-            gesture: lamp_msgs::TouchGesture::Touch,
-            when_speaking: lamp_msgs::TouchIntent::Stop,
-            when_quiet: lamp_msgs::TouchIntent::Notice,
+            gesture: pai_msgs::TouchGesture::Touch,
+            when_speaking: pai_msgs::TouchIntent::Stop,
+            when_quiet: pai_msgs::TouchIntent::Notice,
             when_asleep: None,
             began_us: 1_000_000,
             observed_us: 1_100_000,

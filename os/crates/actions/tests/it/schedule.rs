@@ -1,13 +1,13 @@
 //! Real Actions dispatch with scripted sockets and an isolated Schedule service.
 //! Time, storage and endpoint fixtures belong to this host test, never a lamp.
-use lamp_actions::{
+use pai_actions::{
     Executive,
     light::Light,
     schedule::{Adapter, DEADLINE, HIDDEN, MAX_RESULT_BYTES, NAMES, catalog},
     server::{self, CALL_SOCKET, CATALOG_FILE, READY_FILE},
     sound::Mixer,
 };
-use lamp_schedule::{
+use pai_schedule::{
     client,
     runtime::{Clock, Config},
     time::ClockSample,
@@ -48,10 +48,10 @@ impl Light for NoLight {
     fn there(&mut self) -> bool {
         false
     }
-    fn shown(&mut self) -> Option<lamp_msgs::Light> {
+    fn shown(&mut self) -> Option<pai_msgs::Light> {
         None
     }
-    fn ask(&mut self, _: &lamp_msgs::Light) -> bool {
+    fn ask(&mut self, _: &pai_msgs::Light) -> bool {
         panic!("no ring is configured")
     }
 }
@@ -96,7 +96,7 @@ impl Actions {
         let flag = stop.clone();
         let worker = thread::spawn(move || {
             let mut executive = Executive {
-                sound: None::<lamp_actions::sound::Volume<NoMixer>>,
+                sound: None::<pai_actions::sound::Volume<NoMixer>>,
                 light: None::<NoLight>,
             };
             server::serve_reporting_with_schedule(
@@ -194,8 +194,8 @@ fn status() -> Value {
 }
 fn commit(id: u64) -> Value {
     json!({"ok":true,"store_id":STORE,"revision":1,"id":id,"delivery":1,
-        "due_unix_ms":WALL+600_000,"local":lamp_schedule::time::resolve(
-            &lamp_schedule::time::When::After{seconds:600}, &sample(0), "Etc/UTC").unwrap().local})
+        "due_unix_ms":WALL+600_000,"local":pai_schedule::time::resolve(
+            &pai_schedule::time::When::After{seconds:600}, &sample(0), "Etc/UTC").unwrap().local})
 }
 fn sample(ms: u64) -> ClockSample {
     ClockSample {
@@ -233,12 +233,12 @@ impl Schedule {
             zone: "Etc/UTC".into(),
             utc_offset_minutes: None,
             run_for: None,
-            report_every: lamp_schedule::runtime::REPORT_EVERY,
+            report_every: pai_schedule::runtime::REPORT_EVERY,
             request_deadline: REAL_WAIT,
         };
         let worker = {
             let (clock, stop) = (clock.clone(), stop.clone());
-            thread::spawn(move || lamp_schedule::runtime::serve(config, clock, stop))
+            thread::spawn(move || pai_schedule::runtime::serve(config, clock, stop))
         };
         wait(|| socket.exists());
         Self {
@@ -295,7 +295,7 @@ fn all_six_tools_reach_real_schedule_through_the_real_actions_server() {
     let local = timer["result"]["local"].as_str().unwrap();
     assert_eq!(
         timer["result"]["clock"].as_str(),
-        lamp_actions::schedule::clock_of(local).as_deref()
+        pai_actions::schedule::clock_of(local).as_deref()
     );
     let once = actions.call("set_reminder", json!({"text":"Call Ana","time":"09:00","day":"tomorrow","zone":"Asia/Ho_Chi_Minh","fold":"reject"}));
     assert_eq!(once["result"]["id"], 2);
@@ -353,13 +353,13 @@ fn disabled_switch_preserves_the_old_catalog_and_refuses_all_six_names() {
             .unwrap()
             .unwrap()
             .socket(),
-        Path::new(lamp_actions::schedule::DEFAULT_SOCKET)
+        Path::new(pai_actions::schedule::DEFAULT_SOCKET)
     );
     assert!(Adapter::configured(Some(OsStr::new("on")), Some(Path::new("relative"))).is_err());
     let actions = Actions::new(None);
     assert_eq!(
         fs::read_to_string(actions.root.path().join(CATALOG_FILE)).unwrap(),
-        lamp_actions::catalog_file(&lamp_actions::catalog(false, false))
+        pai_actions::catalog_file(&pai_actions::catalog(false, false))
     );
     for name in NAMES {
         assert_eq!(
@@ -1024,7 +1024,7 @@ struct FaultState {
     fail: bool,
     after_commit: bool,
 }
-impl lamp_schedule::engine::Persistence for FaultDisk {
+impl pai_schedule::engine::Persistence for FaultDisk {
     fn load(&self) -> io::Result<Option<Vec<u8>>> {
         Ok(self.0.lock().unwrap().bytes.clone())
     }
@@ -1046,8 +1046,7 @@ fn real_engine_failure_before_or_after_snapshot_commit_is_never_confirmed() {
     for after_commit in [false, true] {
         let disk = FaultDisk::default();
         let mut engine =
-            lamp_schedule::engine::Engine::open(disk.clone(), "Etc/UTC", &sample(0), STORE)
-                .unwrap();
+            pai_schedule::engine::Engine::open(disk.clone(), "Etc/UTC", &sample(0), STORE).unwrap();
         {
             let mut state = disk.0.lock().unwrap();
             state.fail = true;
@@ -1057,7 +1056,7 @@ fn real_engine_failure_before_or_after_snapshot_commit_is_never_confirmed() {
             let request = serde_json::from_value(request.clone()).unwrap();
             match engine.answer(request, &sample(0)) {
                 Ok(value) => value,
-                Err(error) => lamp_schedule::protocol::refusal(error.code, error.message),
+                Err(error) => pai_schedule::protocol::refusal(error.code, error.message),
             }
         });
         let actions = Actions::new(Some(script.adapter()));
@@ -1141,7 +1140,7 @@ fn a_just_set_timer_is_listed_counted_beside_a_due_only_list_and_cancelled_for_g
     let due = actions.call("list_reminders", json!({"pending_only":true}));
     assert_eq!(due["result"]["items"], json!([]), "{due}");
     assert_eq!(due["result"]["not_yet_due"], 1, "{due}");
-    assert_eq!(due["result"]["next"], lamp_actions::schedule::NOT_YET_DUE);
+    assert_eq!(due["result"]["next"], pai_actions::schedule::NOT_YET_DUE);
     assert!(due["result"].to_string().len() <= MAX_RESULT_BYTES);
     assert_eq!(
         actions.call("cancel_reminder", json!({"id":id}))["result"]["cancelled"],
@@ -1273,7 +1272,7 @@ fn a_full_due_only_page_still_fits_its_count_of_what_is_not_yet_due() {
             result.to_string().len()
         );
         assert_eq!(result["not_yet_due"], 1, "{length}: {got}");
-        assert_eq!(result["next"], lamp_actions::schedule::NOT_YET_DUE);
+        assert_eq!(result["next"], pai_actions::schedule::NOT_YET_DUE);
         // What did not fit is said by the cursor, never dropped.
         let shown = result["items"].as_array().unwrap().len() as u64;
         assert!(shown >= 1);
@@ -1289,7 +1288,7 @@ fn a_full_due_only_page_still_fits_its_count_of_what_is_not_yet_due() {
 /// hour and minute, never the minute and second (lamp-4ace, 25 Oct).
 #[test]
 fn the_clock_is_the_local_hour_and_minute() {
-    use lamp_actions::schedule::clock_of;
+    use pai_actions::schedule::clock_of;
     assert_eq!(
         clock_of("2026-10-25T21:07:34.939+07:00[Asia/Ho_Chi_Minh]").as_deref(),
         Some("21:07")
@@ -1411,11 +1410,11 @@ fn list_reminders_is_described_for_questions_about_reminders() {
         .into_iter()
         .find(|f| f.name == "list_reminders")
         .unwrap();
-    assert_eq!(listing.description, lamp_actions::schedule::LIST_DESCRIBED);
+    assert_eq!(listing.description, pai_actions::schedule::LIST_DESCRIBED);
     assert!(
         listing
             .description
-            .starts_with(lamp_actions::schedule::LIST_BEFORE)
+            .starts_with(pai_actions::schedule::LIST_BEFORE)
     );
     for words in [
         "not recall",
@@ -1728,7 +1727,7 @@ fn the_same_timer_asked_for_twice_in_a_moment_is_one() {
         other["result"]["same_words_set"][0]["id"], first["result"]["id"],
         "{other}"
     );
-    assert_eq!(other["result"]["note"], lamp_actions::schedule::SAME_WORDS);
+    assert_eq!(other["result"]["note"], pai_actions::schedule::SAME_WORDS);
     // Past the window, the same again is a new one.
     *schedule.clock.0.lock().unwrap() = sample(3 * 60_000);
     let later = actions.call_as(
@@ -1824,7 +1823,7 @@ fn said_plumber(schedule: &Schedule, actions: &Actions) -> u64 {
     assert_eq!(said["text"], "Call the plumber", "{list}");
     assert_eq!(
         list["result"]["said_note"],
-        lamp_actions::schedule::JUST_SAID,
+        pai_actions::schedule::JUST_SAID,
         "{list}"
     );
     said["id"]
@@ -1969,7 +1968,7 @@ fn the_0130_plumber_sequence_snoozes_then_cancels() {
     let id = list["result"]["said_recently"][0]["id"].as_u64().unwrap();
     let snoozed = actions.call_as(
         "snooze_reminder",
-        json!({"id":id,"seconds":lamp_actions::schedule::SNOOZE_DEFAULT_SECONDS}),
+        json!({"id":id,"seconds":pai_actions::schedule::SNOOZE_DEFAULT_SECONDS}),
         ann.clone(),
     );
     assert_eq!(snoozed["result"]["status"], "committed", "{snoozed}");

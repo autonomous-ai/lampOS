@@ -30,9 +30,9 @@ use crate::{
     },
     stimulus::{AssetIndex, SceneTiming, StimulusCatalog},
 };
-use lamp_ipc::{monotonic_ns, monotonic_us};
-use lamp_observer::playback::GrantInput;
-use lamp_turn_owner::MonoTime;
+use pai_ipc::{monotonic_ns, monotonic_us};
+use pai_observer::playback::GrantInput;
+use pai_turn_owner::MonoTime;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -219,8 +219,8 @@ impl Player for ObserverPlayer {
         report_directory: &Path,
         cancel_file: &Path,
     ) -> Result<JoinHandle<Value>> {
-        lamp_observer::playback::validate_output_name(&self.output_device)?;
-        let options = lamp_observer::playback::PlayOptions {
+        pai_observer::playback::validate_output_name(&self.output_device)?;
+        let options = pai_observer::playback::PlayOptions {
             output_device: self.output_device.clone(),
             wav: wav.to_path_buf(),
             output: report_directory.to_path_buf(),
@@ -228,7 +228,7 @@ impl Player for ObserverPlayer {
             prepared_start_ms: None,
         };
         Ok(thread::spawn(move || {
-            match lamp_observer::playback::play(&options) {
+            match pai_observer::playback::play(&options) {
                 Ok(report) => report,
                 Err(error) => {
                     json!({"valid": false, "status": "failed", "error": error.to_string()})
@@ -249,15 +249,15 @@ impl Player for ObserverPlayer {
         cancel_file: &Path,
         max_wait_ms: u32,
     ) -> Result<Option<Preparing>> {
-        lamp_observer::playback::validate_output_name(&self.output_device)?;
-        let options = lamp_observer::playback::PlayOptions {
+        pai_observer::playback::validate_output_name(&self.output_device)?;
+        let options = pai_observer::playback::PlayOptions {
             output_device: self.output_device.clone(),
             wav: wav.to_path_buf(),
             output: report_directory.to_path_buf(),
             cancel_file: Some(cancel_file.to_path_buf()),
             prepared_start_ms: Some(max_wait_ms),
         };
-        let (grant, inputs) = mpsc::sync_channel(lamp_observer::playback::MAX_GRANT_LINES + 1);
+        let (grant, inputs) = mpsc::sync_channel(pai_observer::playback::MAX_GRANT_LINES + 1);
         let (published, ready) = mpsc::sync_channel(1);
         let handle = thread::spawn(move || {
             let mut publish = |receipt: &Value| {
@@ -265,11 +265,11 @@ impl Player for ObserverPlayer {
                     .try_send(receipt.clone())
                     .map_err(std::io::Error::other)
             };
-            let io = lamp_observer::playback::PreparedIo {
+            let io = pai_observer::playback::PreparedIo {
                 ready: &mut publish,
                 inputs,
             };
-            match lamp_observer::playback::play_prepared(&options, io) {
+            match pai_observer::playback::play_prepared(&options, io) {
                 Ok(report) => report,
                 Err(error) => {
                     json!({"valid": false, "status": "failed", "error": error.to_string()})
@@ -506,7 +506,7 @@ impl FakePreparedRoomPlayer {
         if bytes.len() > ROOM_MAX_BYTES {
             return Err(invalid("stimulus timing exceeds the fake room datagram"));
         }
-        let source_sha256 = lamp_sound_fixtures::hash(&fs::read(wav)?);
+        let source_sha256 = pai_sound_fixtures::hash(&fs::read(wav)?);
         let room = self.room.clone();
         let cancel_file = cancel_file.to_path_buf();
         let attempt_id = format!("fake-{number}-{}", now_ns("attempt ID")?);
@@ -582,7 +582,7 @@ impl FakePreparedRoomPlayer {
                         Some(expires)
                             if expires > received
                                 && expires - received
-                                    <= lamp_observer::playback::MAX_GRANT_HORIZON_NS =>
+                                    <= pai_observer::playback::MAX_GRANT_HORIZON_NS =>
                         {
                             Ok(expires)
                         }
@@ -3448,7 +3448,7 @@ impl Backend for PhysicalBackend<'_> {
     }
     fn reproduce(&self, context: &AttemptContext) -> String {
         format!(
-            "cargo run -p lamp-voice-eval -- physical-run --scenario {} --attempt-seed {} (with the same physical options as run {})",
+            "cargo run -p pai-voice-eval -- physical-run --scenario {} --attempt-seed {} (with the same physical options as run {})",
             context.scenario.id, context.seed, context.run_id
         )
     }

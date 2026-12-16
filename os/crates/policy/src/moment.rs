@@ -28,7 +28,7 @@ use crate::{
     progress::{Choice, LocalTime},
     rules::{Kept, Kind},
 };
-use lamp_msgs::{AddonAsk, Decision, Goals, Rules, SkillAsk};
+use pai_msgs::{AddonAsk, Decision, Goals, Rules, SkillAsk};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
@@ -133,7 +133,7 @@ pub struct Context {
     pub room: Room,
     pub spoke_up_last_hour: u32,
     pub hour: Option<u8>,
-    /// For an add-on's say: why it suggests it ([`lamp_msgs::ADDON_WHYS`]).
+    /// For an add-on's say: why it suggests it ([`pai_msgs::ADDON_WHYS`]).
     /// Its words are never here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub addon_why: Option<String>,
@@ -1149,7 +1149,7 @@ mod tests {
             )
         };
         let rule = || (crate::policy::RULE.to_owned(), Some(Hold::KeptRule));
-        let rules = |hello: lamp_msgs::Unprompted, news: lamp_msgs::Unprompted| Rules {
+        let rules = |hello: pai_msgs::Unprompted, news: pai_msgs::Unprompted| Rules {
             person: "everyone".into(),
             quiet: false,
             quiet_mornings: false,
@@ -1161,10 +1161,10 @@ mod tests {
         // No news before nine: with the lamp's time not known it holds all
         // day, news and anything else alike.
         moment.rules(rules(
-            lamp_msgs::Unprompted::default(),
-            lamp_msgs::Unprompted {
+            pai_msgs::Unprompted::default(),
+            pai_msgs::Unprompted {
                 not_before_minute: Some(9 * 60),
-                ..lamp_msgs::Unprompted::default()
+                ..pai_msgs::Unprompted::default()
             },
         ));
         for (ask, act) in [(1, "news"), (2, "unprompted")] {
@@ -1174,11 +1174,11 @@ mod tests {
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
         // No hello ever: news is asked about and told; anything else waits.
         moment.rules(rules(
-            lamp_msgs::Unprompted {
+            pai_msgs::Unprompted {
                 never: true,
-                ..lamp_msgs::Unprompted::default()
+                ..pai_msgs::Unprompted::default()
             },
-            lamp_msgs::Unprompted::default(),
+            pai_msgs::Unprompted::default(),
         ));
         assert_eq!(
             decide(&mut moment, 3, "news"),
@@ -1199,13 +1199,13 @@ mod tests {
             quiet: true,
             quiet_mornings: true,
             rules: 1,
-            hello: lamp_msgs::Unprompted {
+            hello: pai_msgs::Unprompted {
                 never: true,
-                ..lamp_msgs::Unprompted::default()
+                ..pai_msgs::Unprompted::default()
             },
-            news: lamp_msgs::Unprompted {
+            news: pai_msgs::Unprompted {
                 never: true,
-                ..lamp_msgs::Unprompted::default()
+                ..pai_msgs::Unprompted::default()
             },
             keep_light_on: false,
         }
@@ -1688,10 +1688,10 @@ mod tests {
     #[test]
     fn a_focus_window_holds_the_lamps_own_initiative_but_never_a_reminder_the_person_set() {
         let (mut moment, _) = by_rule();
-        let set = lamp_msgs::GoalSet {
+        let set = pai_msgs::GoalSet {
             op: "set".into(),
             kind: "focus".into(),
-            window: Some(lamp_msgs::GoalWindow {
+            window: Some(pai_msgs::GoalWindow {
                 from_min: 9 * 60,
                 to_min: 12 * 60,
             }),
@@ -1784,7 +1784,7 @@ mod tests {
         };
         let mut moment = Moment::start(decider, options).unwrap();
         moment.goals(Goals {
-            quiet_hours: Some(lamp_msgs::GoalWindow {
+            quiet_hours: Some(pai_msgs::GoalWindow {
                 from_min: 0,
                 to_min: 1_439,
             }),

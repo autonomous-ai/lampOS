@@ -85,7 +85,7 @@ fn admitted_after(matched: Option<Duration>, refreshes: Refreshes) -> (Engine, S
     let runner: ScopedToolRunner =
         Arc::new(|_, _, _, _, _: ScopeLease| Box::pin(async { json!({"ok":true}) }));
     let mut engine = engine.with_memory_scope(
-        lamp_turn_owner::BootId::new([86; 16]).unwrap(),
+        pai_turn_owner::BootId::new([86; 16]).unwrap(),
         cache.clone(),
         runner,
         None,

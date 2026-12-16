@@ -23,7 +23,7 @@
 use std::collections::VecDeque;
 
 /// One microphone block.
-const BLOCK_US: u64 = lamp_audio::BLOCK_MS as u64 * 1_000;
+const BLOCK_US: u64 = pai_audio::BLOCK_MS as u64 * 1_000;
 /// Speech blocks closer than this are one span: a word's own gaps, not a
 /// pause anyone would answer in.
 pub(super) const JOIN_GAP_US: u64 = 250_000;
@@ -133,7 +133,7 @@ mod tests {
         let mut at = from_ms;
         while at <= to_ms {
             line.speech(at * 1_000);
-            at += lamp_audio::BLOCK_MS as u64;
+            at += pai_audio::BLOCK_MS as u64;
         }
     }
 

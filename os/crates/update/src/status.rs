@@ -13,8 +13,8 @@ use crate::{
     records::{Build, Records},
     round::Outcome,
 };
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{UpdateBuild, UpdateResult, UpdateRound, UpdateStatus};
+use pai_bus::{Bus, Publisher};
+use pai_msgs::{UpdateBuild, UpdateResult, UpdateRound, UpdateStatus};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -64,14 +64,14 @@ pub fn status(
 /// its fixed name ([`crate::records::Refusal::reason`]) and never its text: the
 /// update that is blocked, for the app to say and offer a retry of. A refusal
 /// of an older build or the running one blocks nothing and is not said.
-pub fn refused(state: &crate::records::State) -> Option<lamp_msgs::UpdateRefused> {
+pub fn refused(state: &crate::records::State) -> Option<pai_msgs::UpdateRefused> {
     let running = state.installed.as_ref().map_or(0, |build| build.sequence);
     state
         .refused
         .iter()
         .filter(|refusal| refusal.sequence > running)
         .max_by_key(|refusal| (refusal.sequence, refusal.at_unix_ms))
-        .map(|refusal| lamp_msgs::UpdateRefused {
+        .map(|refusal| pai_msgs::UpdateRefused {
             sequence: refusal.sequence,
             reason: refusal.reason().to_owned(),
             at_unix_ms: refusal.at_unix_ms,

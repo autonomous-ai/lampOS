@@ -3,7 +3,7 @@
 //! `lamp-setup watch-reset` acts on, as root, by starting `lamp-setup
 //! shutdown`. No asker runs a root command itself.
 use crate::{ClockStamp, Invalid};
-use lamp_bus::{Declaration, Kind};
+use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

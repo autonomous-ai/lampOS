@@ -20,7 +20,7 @@
 //! less than [`LEAST_EYES_PX`] apart, turned more than [`MOST_TURN_DEG`]
 //! ([`STEADY_MOST_TURN_DEG`] for a meshed window with the switch),
 //! too new, or with jittering marks is `unknown`, never `no`.
-use lamp_msgs::{Speaking, SpeakingFrom, SpeakingState};
+use pai_msgs::{Speaking, SpeakingFrom, SpeakingState};
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 
@@ -230,7 +230,7 @@ pub fn from_environment() -> Option<Mouths> {
 
 /// Whether `body/joint_states` says the camera's aim is turning faster than
 /// [`HEAD_MOVED_RADIANS_A_SECOND`]; a joint whose speed is not said is still.
-pub fn head_moved(joints: &lamp_msgs::JointState) -> bool {
+pub fn head_moved(joints: &pai_msgs::JointState) -> bool {
     crate::full_look::aim_speeds(joints)
         .iter()
         .any(|turning| turning.abs() > HEAD_MOVED_RADIANS_A_SECOND)
@@ -275,7 +275,7 @@ impl JointHistory {
     /// is not kept; the same stamp again is the same reading; one older than
     /// the newest means the clock went back, and starts again), and lets go
     /// of those more than [`JOINT_HISTORY_MS`] older than the newest.
-    pub fn push(&mut self, joints: &lamp_msgs::JointState, at_unix_ms: u64, expired: bool) {
+    pub fn push(&mut self, joints: &pai_msgs::JointState, at_unix_ms: u64, expired: bool) {
         match self.readings.back() {
             _ if expired => return,
             Some(last) if last.0 == at_unix_ms => return,
@@ -1396,7 +1396,7 @@ mod tests {
         assert_eq!(last.from, Some(SpeakingFrom::Corners));
     }
 
-    /// The margins, by face size and jitter: `cargo test -p lamp-eyes
+    /// The margins, by face size and jitter: `cargo test -p pai-eyes
     /// speaking::tests::margins -- --nocapture` prints the share of looks
     /// judged right for a still face and a talking one.
     #[test]
@@ -2348,8 +2348,8 @@ mod steady_tests {
         assert!(said.contains(&SpeakingState::No), "{said:?}");
     }
 
-    fn turning(yaw: f64) -> lamp_msgs::JointState {
-        lamp_msgs::JointState {
+    fn turning(yaw: f64) -> pai_msgs::JointState {
+        pai_msgs::JointState {
             name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
                 .map(str::to_owned)
                 .to_vec(),

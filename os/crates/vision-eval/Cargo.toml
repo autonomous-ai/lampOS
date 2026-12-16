@@ -1,5 +1,5 @@
 [package]
-name = "lamp-vision-eval"
+name = "pai-vision-eval"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,11 @@ publish.workspace = true
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-lamp-ipc = { path = "../ipc" }
+pai-ipc = { path = "../ipc" }
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "lamp-vision-eval"
+path = "src/main.rs"

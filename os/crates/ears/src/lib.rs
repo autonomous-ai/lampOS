@@ -2,7 +2,7 @@
 //! against its own quiet, and sounds that rise suddenly out of it. Nothing
 //! of the sound itself is kept by default. Explicit privacy-gated
 //! `LAMP_BUS_AUDIO=on` can export bounded raw mic1 blocks. See `docs/ears.md`.
-use lamp_msgs::{EARS_SILENCE_DB, RoomSound, SuddenSound};
+use pai_msgs::{EARS_SILENCE_DB, RoomSound, SuddenSound};
 use std::collections::VecDeque;
 
 pub mod bus_input;

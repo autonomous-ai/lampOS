@@ -1,5 +1,5 @@
-use lamp_controls::touch_receiver::TouchReceiver;
-use lamp_msgs::*;
+use pai_controls::touch_receiver::TouchReceiver;
+use pai_msgs::*;
 
 fn event(sequence: u64, began: u64, at: u64) -> TouchEvent {
     TouchEvent {

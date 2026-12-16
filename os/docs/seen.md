@@ -42,7 +42,7 @@ lamp also says once when the opt-in is turned off.
    (`seen_yes::NOT_SPOKEN`). `LAMP_NOTICING_BY_DEFAULT=on` (#7767,
    switches.md; off unless set, on in the product's units) turns a missing
    `seen-activity.json` into a yes nobody gave (`"by":"default"`, no
-   time), by `lamp_msgs::consent::allowed`'s one rule, shared with face
+   time), by `pai_msgs::consent::allowed`'s one rule, shared with face
    expressions, room sounds and health reports (these with their own
    default, on, since 25 Nov 2026): exactly `"yes"` is on,
    exactly `"no"` stays off with the switch on, and a file that can't be
@@ -192,7 +192,7 @@ lamp also says once when the opt-in is turned off.
   `camera/image` message names (its own 2 s `expires_ms`), captured no
   earlier than the request allows (500 ms at most). The file is read only
   in that folder, never through a link, a regular file only, at most
-  `lamp_camera::MAX_FRAME_BYTES`. **A frame is kept only if, once read, it
+  `pai_camera::MAX_FRAME_BYTES`. **A frame is kept only if, once read, it
   is still the same file and the newest message is still good**; otherwise
   it is wiped and dropped. The eyes say `camera/image` only while the camera
   is open under its permission and remove the file the moment it closes, so
@@ -228,10 +228,10 @@ lamp also says once when the opt-in is turned off.
   1b). `Marked` wraps the sink, so `Discard` is gated by it too, and it
   fails closed:
   - Before each request it asks the ring for its mark on `light/mark`
-    (`lamp_msgs::RingMark`): claim source `lamp_seen`, `camera`, a `blink`,
+    (`pai_msgs::RingMark`): claim source `lamp_seen`, `camera`, a `blink`,
     priority `skill`, held 1 s ahead (`mark::HOLD_US`) on the boot's clock
     (`/proc/sys/kernel/random/boot_id`). No frame is asked of the camera
-    until the ring says on `light/mark_drawn` (`lamp_msgs::RingMarkDrawn`,
+    until the ring says on `light/mark_drawn` (`pai_msgs::RingMarkDrawn`,
     only from the ring's own publisher `voice_ring_mark`, for `lamp_seen`,
     on this boot) that it drew the mark at or after that ask. Not drawn
     within 1 s (`mark::WAIT_US`): still no frame, and the mark is asked
@@ -270,10 +270,10 @@ lamp also says once when the opt-in is turned off.
   `/var/lib/lampOS/consent/seen-activity.json` (the folder is
   `--opt-in-folder`), present only while the yes stands:
   `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"|"app"}`,
-  as `lamp_msgs::consent::bytes` writes it.
+  as `pai_msgs::consent::bytes` writes it.
   - **The read rule.** It is a yes only when `seen_activity` is exactly
     `"yes"`. Missing, unreadable, over 4096 bytes, not JSON or anything
-    else is no. It is read with `lamp_msgs::consent::read`, the rule
+    else is no. It is read with `pai_msgs::consent::read`, the rule
     lamp-ears keeps for `room-sounds.json`.
   - **Read again every 2 s** (`opt_in::READ_EVERY`), as lamp-ears asks its
     yes again. Once the file is gone, the gate closes at the next read.
@@ -611,8 +611,8 @@ that one too, aborts a burst under way.
     "make the desk-noticing yes toggle covers these 4 too"), so
     lamp-skills gives `seen-drink`, `seen-eat`, `seen-tired` and
     `seen-celebrate` the topic while `seen-activity.json` holds the yes,
-    read by `lamp_msgs::consent::allowed`'s rule as here, with no
-    `seen_more` line of their own (`lamp_skills::SEEN_PRODUCT`,
+    read by `pai_msgs::consent::allowed`'s rule as here, with no
+    `seen_more` line of their own (`pai_skills::SEEN_PRODUCT`,
     skills.md, "The owner's seen_more yes"). Any other skill still needs
     its own `seen_more` yes. The yes taken back or a forget takes it away.
 - **Health**: with activity on, `diagnostics` also says `sends: activity`,
@@ -1229,7 +1229,7 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN
 
 | Item | What | When |
 |---|---|---|
-| Giving the yes | Built in #6912 (onboarding.md "Seen activity"): the voice's offer naming the server (only with `LAMP_SEEN_VOICE_OFFER=on`, off in the product, where a yes comes from the app or anyone's one spoken ask), counted only when played whole and uncut, then a spoken yes in the very next turn wrote `seen-activity.json` (since the owner's call on #7767, c7210153642, anyone's one spoken ask writes it, with no offer before it); the key in `lamp_msgs::consent::FILES` and `lamp-cloud`'s `consent.set`; removal on every forget and "stop looking" (Fourteen's design on #6543; the PM's wording). Owed: the backend's written retention confirmation behind "deleted once they're checked" | before the switch goes on, with #6912's reads and that confirmation |
+| Giving the yes | Built in #6912 (onboarding.md "Seen activity"): the voice's offer naming the server (only with `LAMP_SEEN_VOICE_OFFER=on`, off in the product, where a yes comes from the app or anyone's one spoken ask), counted only when played whole and uncut, then a spoken yes in the very next turn wrote `seen-activity.json` (since the owner's call on #7767, c7210153642, anyone's one spoken ask writes it, with no offer before it); the key in `pai_msgs::consent::FILES` and `lamp-cloud`'s `consent.set`; removal on every forget and "stop looking" (Fourteen's design on #6543; the PM's wording). Owed: the backend's written retention confirmation behind "deleted once they're checked" | before the switch goes on, with #6912's reads and that confirmation |
 | Posture's on line wording | The posture line (`said_back::POSTURE_ON_LINE`, above) is gated in code but awaits the PM's wording | before `LAMP_SEEN_POSTURE` is on anywhere |
 | The more doings' on line wording | `said_back::MORE_ON_LINE` and `POSTURE_MORE_ON_LINE` (above) are gated in code but await the PM's wording | before `LAMP_SEEN_MORE_DOINGS` is on anywhere |
 | Posture at 320×240 | A slump read on `humans/posture` from frames sent at 320×240 (every frame is, above) against V1's 640×480, to see whether the 3D lifter's scale changes RULA (above) | with the lamp rows |
