@@ -11,11 +11,12 @@ import guest_cuts as cuts
 import guest_inventory as inventory
 import guest_matrix as matrix
 import guest_migration as entry
+import guest_move_catalog as catalog
 import guest_move_gdb as probe
 from guest_migration import require
 from guest_move_ops import DECISIONS
 
-CALL = {"rename": "renameat2", "destination-sync": "fsync", "source-sync": "fsync",
+CALL = {"slot-sync": "fsync", "rename": "renameat2", "destination-sync": "fsync", "source-sync": "fsync",
         "create": "symlinkat", "stage-sync": "fsync", "replace": "renameat", "sync": "fsync"}
 
 
@@ -24,11 +25,13 @@ def parse(case):
     step, edge = tail.rsplit("-", 1)
     require(baseline in map(str, cuts.BASELINES) and direction in DECISIONS
             and edge in ("before", "after"), "unknown guest row")
-    if step in DECISIONS[direction]:
+    if step in DECISIONS[direction] or (direction == "back" and step == "parents-pinned"):
         return int(baseline), direction, edge, ("renameat", "renameat2")
-    match = re.fullmatch(r"(store|link)-(0|[1-9][0-9]*)-([a-z-]+)", step)
-    require(match and match[3] in CALL and (match[1] == "store") ==
-            (match[3] in ("rename", "destination-sync", "source-sync")), "unknown operation")
+    match = re.fullmatch(r"(store|parent|link)-(0|[1-9][0-9]*)-([a-z-]+)", step)
+    require(match and (match[1] != "parent" or direction == "back")
+            and (match[3] != "slot-sync" or match[1] == "parent")
+            and match[3] in CALL and (match[1] != "link") ==
+            (match[3] in ("rename", "destination-sync", "source-sync", "slot-sync")), "unknown operation")
     return int(baseline), direction, edge, (CALL[match[3]],)
 
 
@@ -58,7 +61,8 @@ def recover():
     require(result["ok"] and result["product"]["pending"] is False, "pending recovery")
     matrix.check_product(result["product"], "legacy")
     verify_people(direction == "back")
-    cuts.event("recover", case=case, nonce=nonce, envelope_sha256=pin, baseline=baseline,
+    proof = catalog.returned_proof((probe.PROOF / "proof.key").read_bytes(), Path("/"))
+    cuts.event("recover", stores=proof, case=case, nonce=nonce, envelope_sha256=pin, baseline=baseline,
                boot=boot(), people=True, **result)
 
 
@@ -68,7 +72,7 @@ def seed(folder, stage, fields):
     require(stage in ("cut", "recover") and re.fullmatch("[a-f0-9]{64}", pin)
             and re.fullmatch("[a-f0-9]{32}", nonce), "invalid seed")
     folder.mkdir(mode=0o700)
-    for module in (*matrix.MODULES, "guest_move_ops", "guest_move_gdb", "guest_move_matrix"):
+    for module in (*matrix.MODULES, "guest_move_catalog", "guest_move_ops", "guest_move_gdb", "guest_move_matrix"):
         shutil.copyfile(Path(__file__).with_name(module + ".py"), folder / (module + ".py"))
     cmd = "exec python3 -B /media/seed/guest_move_matrix.py recover"
     if stage == "cut":
@@ -102,6 +106,8 @@ def check(case, evidence, seen):
             and (baseline != 21233 or boundary.get("both_agents") is True), "bad operation")
     require(all(re.fullmatch("[0-9a-f]{32}", row["boot"]) for row in (boundary, recovery))
             and boundary["boot"] != recovery["boot"], "reboot missing")
+    require(re.fullmatch("[0-9a-f]{64}", boundary["stores"])
+            and recovery["stores"] == boundary["stores"], "changed roots or Hermes links")
     require(recovery["baseline"] == baseline and recovery["ok"] is True
             and recovery["people"] is True and recovery["product"]["pending"] is False,
             "recovery incomplete")

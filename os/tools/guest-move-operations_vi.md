@@ -57,3 +57,17 @@ giữ việc quên người đầu và ghi mới của người còn lại. Đ�
 với cả hai biên nhận mỗi dòng. Thiếu biên nhận, đổi thứ tự kho hay sai bản
 thì không tính. Giữ dòng lỗi và kế hoạch gốc. Kiểm kê ngoại tuyến và thử
 lại riêng trước khi kết luận.
+
+## Kiểm kê và tạo lại thư mục cha
+
+Bộ quan sát kiểm tra riêng 63 cặp đường dẫn cố định và các thư mục riêng
+của ứng dụng. Kho được ghi là vắng phải thiếu ở cả hai tên. Nếu bản mới
+đổi danh sách, đối chiếu với crates/update/src/private_stores.rs trước khi
+tính kết quả. Không dùng kế hoạch từ bản sao có thứ tự kho khác.
+
+Nếu thiếu thư mục cha cũ, kiểm tra đồng bộ thư mục tạm, lần ghi Restoring
+thứ hai với định danh đã ghim, đổi tên và đồng bộ cả hai thư mục cha. Nếu
+đã đủ thư mục cha thì chỉ có một lần ghi Restoring. Sau khi khôi phục,
+quét lại tên cũ và đối chiếu mã băm có khóa của từng cặp thiết bị và inode
+cùng liên kết tuyệt đối của Hermes. Còn liên kết tạm, đổi inode hay còn
+tên kho mới đều thất bại. Vẫn cần kiểm kê nội dung riêng.

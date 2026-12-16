@@ -67,3 +67,19 @@ every row. Missing receipts, shape changes, mixed pins, or a stopped run
 leave the affected rows unscored. Retain both the failing row and the
 original plan when isolating a failure. Run the separate offline inventory
 and retry checks before any gate claim.
+
+## Inventory and rebuilt parents
+
+The observer checks the 63 fixed move pairs and any private app directories
+independently of the receipt. Both sides of every planned absence must be
+missing. On a candidate that changes the catalog, reconcile it with
+crates/update/src/private_stores.rs before claiming any results. A sibling
+clone with different rows cannot supply the plan for this one.
+
+A missing legacy parent adds its staging directory sync, a second Restoring
+publication with the pinned parent identities, the parent rename and both
+parent syncs. When all parents already exist, expect one Restoring write.
+During recovery compare the keyed digest of the original device and inode
+pairs and absolute Hermes links with a fresh scan under the old names. Any
+remaining temporary link, replacement inode or new store name fails the row.
+This narrow check does not replace the separate content audit.

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import guest_cuts as cuts
+import guest_move_catalog as catalog
 import guest_migration as entry
 from guest_migration import require
 
@@ -73,8 +74,26 @@ def shape(data):
     return entry.sha(json.dumps([layout, links], sort_keys=True, separators=(",", ":")).encode())
 
 
-def rows(direction, data):
+def slots(seq, parents):
+    for i in range(len(parents)):
+        yield Op(f"parent-{i}-slot-sync", "fsync", (Path(f"/var/lib/.pai-rename-{seq}/parent-{i}"),))
+
+
+def parent_ops(seq, parents):
+    for i, name in enumerate(parents):
+        src = Path(f"/var/lib/.pai-rename-{seq}/parent-{i}")
+        dst = path(name)
+        yield Op(f"parent-{i}-rename", "renameat2", (src, dst))
+        yield Op(f"parent-{i}-destination-sync", "fsync", (dst.parent,))
+        yield Op(f"parent-{i}-source-sync", "fsync", (src.parent,))
+
+
+def rows(direction, data, parents=()):
     names = list(DECISIONS[direction])
+    if direction == "back" and parents:
+        names.extend(op.name for op in slots(data["sequence"], parents))
+        names.append("parents-pinned")
+        names.extend(op.name for op in parent_ops(data["sequence"], parents))
     names.extend(op.name for op in operations(data, direction == "back"))
     return [f"{direction}-{name}-{edge}" for name in names for edge in ("before", "after")]
 
@@ -98,7 +117,10 @@ class Observer:
         self.decisions = list(DECISIONS[direction])
         self.queue, self.items, self.moved = [], [], set()
         self.root, self.active, self.pair = root, None, None
-        self.shape = None
+        self.shape = self.plan = None
+        self.parents = []
+        self.parent_pins = {}
+        self.staged = {}
 
     def begin(self, call, paths, fds):
         require(self.active is None, "unpaired entry")
@@ -106,9 +128,27 @@ class Observer:
             require(paths[0] == STAGED and self.decisions and not self.queue, "unexpected journal")
             data = entry.read(self.root / STAGED.relative_to("/"))
             name = cuts.classify(cuts.DATA, data, *self.identity, self.back)
+            if name == "restoring":
+                pins = data.get("legacy_parents", {})
+                if self.decisions[0] == "parents-pinned":
+                    require(sorted(pins) == self.parents and pins == self.staged,
+                            "missing parent pins")
+                    name = "parents-pinned"
+                    self.parent_pins = pins
+                    self.queue = list(parent_ops(data["sequence"], self.parents))
+                else:
+                    self.parents = catalog.missing(self.root, data["items"])
+                    require(sorted(pins) == self.parents and all(v == [0, 0] for v in pins.values()),
+                            "wrong parent plan")
+                    if self.parents:
+                        self.decisions.insert(1, "parents-pinned")
+                        self.queue = list(slots(data["sequence"], self.parents))
             require(name == self.decisions.pop(0), "wrong decision")
+            if name != "retired":
+                catalog.validate(self.root, data)
+                self.plan = data
+                require(self.shape in (None, shape(data)), "drifting store layout")
             if name in ("moving", "restoring", "withdrawing"):
-                require(self.shape in (None, shape(data)), "changed store order")
                 self.shape = shape(data)
             if name == "restoring":
                 self.items = data["items"]
@@ -118,6 +158,9 @@ class Observer:
             self.active = Op(name, call, paths)
         elif self.queue:
             op = self.queue[0]
+            slot = op.name.endswith("-slot-sync")
+            if slot and call == "fsync" and paths in ((entry.RECORDS,), (Path("/var/lib"),)):
+                return False
             if call == "fsync" and op.call != "fsync":
                 # Journal publication and alias reconciliation also sync parents.
                 return False
@@ -126,7 +169,7 @@ class Observer:
                 self.pair = fds
             elif call == "symlinkat":
                 self.pair = fds
-            elif call == "fsync":
+            elif call == "fsync" and not slot:
                 index = 1 if op.name.endswith("-destination-sync") else 0
                 require(fds == (self.pair[index],), "wrong parent descriptor")
             elif call == "renameat":
@@ -139,10 +182,20 @@ class Observer:
             return False
         require(result == 0, "failed operation")
         op = self.active
-        if op.name in DECISIONS[self.direction]:
+        if op.name in DECISIONS[self.direction] or op.name == "parents-pinned":
             data = entry.read(self.root / DATA.relative_to("/"))
-            require(cuts.classify(cuts.DATA, data, *self.identity, self.back) == op.name,
+            phase = "restoring" if op.name == "parents-pinned" else op.name
+            require((phase == "retired" or self.plan == data)
+                    and cuts.classify(cuts.DATA, data, *self.identity, self.back) == phase,
                     "unpublished journal")
+        elif op.name.endswith("-slot-sync"):
+            parent = self.parents[int(op.name.split("-")[1])]
+            info = (self.root / op.paths[0].relative_to("/")).lstat()
+            self.staged[parent] = [info.st_dev, info.st_ino]
+        elif op.call == "renameat2" and op.name.startswith("parent-"):
+            dst = op.paths[1].relative_to("/")
+            info = (self.root / dst).lstat()
+            require([info.st_dev, info.st_ino] == self.parent_pins[str(dst)], "wrong parent")
         elif op.call == "renameat2":
             self.moved.add(int(op.name.split("-")[1]))
         hit = self.hit("after")
@@ -152,5 +205,7 @@ class Observer:
     def hit(self, edge):
         if not self.active or self.target != f"{self.direction}-{self.active.name}-{edge}":
             return False
+        if self.plan is not None:
+            catalog.validate(self.root, self.plan)
         locations(self.root, self.items, self.moved, self.back)
         return True

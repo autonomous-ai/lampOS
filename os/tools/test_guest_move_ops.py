@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import guest_move_gdb as probe
 import guest_move_matrix as host
@@ -95,7 +95,8 @@ class Tests(unittest.TestCase):
                 obs.end(-1 if mode == "failure" else 0)
                 obs.begin("fsync", obs.queue[0].paths, (3,))
 
-    def test_journal_prefix_and_three_verified_writes(self):
+    @patch.object(ops.catalog, "validate")
+    def test_journal_prefix_and_three_verified_writes(self, validate):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             staged = root / ops.STAGED.relative_to("/")
@@ -147,12 +148,14 @@ class Tests(unittest.TestCase):
             observer.queue = [ops.Op("store-0-source-sync", "fsync", (Path("/var/lib"),))]
             observer.pair = (0, 1)
             with patch.dict("sys.modules", {"gdb": gdb}), patch.object(
+                    probe, "PROOF", MagicMock()), patch.object(
+                    probe.catalog, "expected_proof", return_value=PIN), patch.object(
                     probe, "request", return_value=(["migrate"], observer, {})), patch.object(
                     probe.os, "readlink", return_value="/var/lib"), patch.object(
                     probe.cuts, "event") as event, patch.object(probe.time, "sleep"):
                 with self.assertRaisesRegex(ValueError, "host power cut missed"):
                     probe.run()
-                event.assert_called_once_with("boundary", syscall="fsync", shape=None, edge=edge)
+                event.assert_called_once_with("boundary", syscall="fsync", shape=None, stores=PIN, edge=edge)
                 self.assertEqual(sum(c.args[0] == "continue" for c in gdb.execute.call_args_list),
                                  int(edge == "after"))
 
@@ -169,6 +172,87 @@ class Tests(unittest.TestCase):
             host.verify_people(True)
             self.assertEqual(len(run.call_args.kwargs["input"].splitlines()), 5)
 
+    def test_inventory_and_missing_or_dangling_absences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = sample()
+            for item in data["items"]:
+                (root / item["old"]).mkdir(parents=True)
+            data["moves"]["absent"] = sorted(ops.catalog.fixed().keys()
+                                               - {item["old"] for item in data["items"]})
+            ops.catalog.validate(root, data)
+            for mode in ("empty", "missing", "unlisted", "old", "new"):
+                invalid = deepcopy(data)
+                if mode == "empty":
+                    invalid["items"] = []
+                elif mode == "missing":
+                    invalid["items"].pop()
+                elif mode == "unlisted":
+                    invalid["moves"]["absent"].pop()
+                else:
+                    name = "var/lib/lampos-cloud" if mode == "old" else "var/lib/pai-cloud"
+                    (root / name).symlink_to("missing")
+                with self.assertRaises(ValueError):
+                    ops.catalog.validate(root, invalid)
+                if mode in ("old", "new"):
+                    (root / name).unlink()
+
+    @patch.object(ops.catalog, "validate")
+    def test_restoring_can_pin_and_publish_missing_parents(self, validate):
+        data = sample()
+        data.update(phase="Restoring", legacy_parents={"etc/lampOS/setup": [0, 0]})
+        data["items"].append(dict(old="etc/lampOS/setup/display-name",
+                                  new="etc/pai/setup/display-name"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "var/lib").mkdir(parents=True)
+            (root / "etc/lampOS").mkdir(parents=True)
+            staged = root / ops.STAGED.relative_to("/")
+            staged.parent.mkdir()
+            parents = ops.catalog.missing(root, data["items"])
+            self.assertEqual(parents, ["etc/lampOS/setup"])
+            cases = ops.rows("back", data, parents)
+            self.assertIn("back-parents-pinned-before", cases)
+            self.assertIn("back-parent-0-source-sync-after", cases)
+            for case in cases:
+                host.parse("21434-" + case)
+            obs = ops.Observer("back", "none", ID, root)
+            slot = next(ops.slots(21642, parents))
+            folder = root / slot.paths[0].relative_to("/")
+            folder.mkdir(parents=True)
+            for pin in ([0, 0], [folder.stat().st_dev, folder.stat().st_ino]):
+                if pin != [0, 0]:
+                    obs.begin("fsync", slot.paths, (7,))
+                    obs.end(0)
+                data["legacy_parents"][parents[0]] = pin
+                staged.write_text(json.dumps(data))
+                obs.begin("renameat", (ops.STAGED, ops.DATA), (1, 1))
+                staged.rename(root / ops.DATA.relative_to("/"))
+                obs.end(0)
+            self.assertEqual(obs.queue, list(ops.parent_ops(21642, parents)))
+            self.assertEqual(obs.decisions[0], "withdrawing")
+
+    def test_returned_proof_includes_roots_and_original_absolute_links(self):
+        data = sample()
+        key = b"t" * 32
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for item in data["items"]:
+                folder = root / item["old"]
+                folder.mkdir(parents=True)
+                item["original"] = [folder.stat().st_dev, folder.stat().st_ino]
+            link = root / "var/lib/lampos-hermes/bin/a"
+            link.parent.mkdir()
+            link.symlink_to("/var/lib/lampos-hermes/pkg")
+            expected = ops.catalog.expected_proof(key, data)
+            self.assertEqual(ops.catalog.returned_proof(key, root), expected)
+            link.unlink()
+            link.symlink_to("../pkg")
+            self.assertNotEqual(ops.catalog.returned_proof(key, root), expected)
+            link.with_name(".pai-link-temp").symlink_to("../pkg")
+            with self.assertRaises(ValueError):
+                ops.catalog.returned_proof(key, root)
+
     def test_fd_paths(self):
         regs = {0: 5, 2: 6}
         words = {1: "old", 3: "new"}
@@ -176,9 +260,9 @@ class Tests(unittest.TestCase):
         self.assertEqual((paths, fds), ((Path("/tmp/5/old"), Path("/tmp/6/new")), (5, 6)))
 
     def test_require_real_reboot_same_disk_and_fixture(self):
-        evidence = [[dict(boot=NONCE, both_agents=True, sequence=21642, syscall="fsync", edge="after"),
+        evidence = [[dict(boot=NONCE, stores=PIN, both_agents=True, sequence=21642, syscall="fsync", edge="after"),
                      dict(stage="cut", disk=PIN, offline=True, fresh=True, power_cut=True)],
-                    [dict(boot="c"*32, ok=True, people=True, baseline=21233,
+                    [dict(boot="c"*32, stores=PIN, ok=True, people=True, baseline=21233,
                           product=dict(legacy="active", candidate="inactive", pending=False)),
                      dict(stage="recover", disk=PIN, offline=True)]]
         seen = set()
@@ -187,7 +271,8 @@ class Tests(unittest.TestCase):
             host.check(CASE, evidence, seen)
         for row, index, key, value in ((0, 0, "edge", "before"), (0, 0, "syscall", "renameat"),
                                        (0, 1, "power_cut", False), (1, 0, "boot", NONCE),
-                                       (1, 1, "disk", "d"*64), (1, 0, "people", False)):
+                                       (1, 1, "disk", "d"*64), (1, 0, "people", False),
+                                       (1, 0, "stores", "d"*64)):
             altered = deepcopy(evidence)
             altered[row][index][key] = value
             with self.assertRaises(ValueError):

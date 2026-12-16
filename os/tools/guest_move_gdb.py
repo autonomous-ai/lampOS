@@ -7,6 +7,7 @@ import subprocess
 import time
 
 import guest_cuts as cuts
+import guest_move_catalog as catalog
 import guest_migration as entry
 from guest_migration import require
 from guest_move_ops import Observer, rows, shape
@@ -125,7 +126,9 @@ def run():
             pending = None
             hit = observer.end(reg(0))
         if hit:
-            cuts.event("boundary", syscall=call, shape=observer.shape, edge="before" if pending else "after", **fields)
+            proof = catalog.expected_proof((PROOF / "proof.key").read_bytes(), observer.plan)
+            cuts.event("boundary", syscall=call, shape=observer.shape, stores=proof,
+                       edge="before" if pending else "after", **fields)
             time.sleep(90)
             raise ValueError("host power cut missed")
     raise ValueError("operation missed")
@@ -149,8 +152,10 @@ def plan():
     if baseline == 21233:
         require((PROOF / "both-agents").read_text().strip() == entry.digest(entry.BUILD / entry.ENV),
                 "missing agent evidence")
+    catalog.validate(Path("/"), data)
+    parents = catalog.missing(Path("/"), data["items"])
     cases = [f"{baseline}-{row}" for direction in ("forward", "back")
-             for row in rows(direction, data)]
+             for row in rows(direction, data, parents)]
     print(json.dumps(dict(rows=cases, shape=shape(data), envelope_sha256=pin,
                           sequence=manifest["sequence"])))
 
