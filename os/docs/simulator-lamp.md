@@ -54,7 +54,7 @@ datagram sockets and the bus directory, never hardware. Its flags: `--mood-socke
 gesture/move), `--lease-socket` (body lease, look), `--say-socket` (voice say/sound/stop/
 turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/request` out),
 `--camera-image-folder` (camera: the eyes' `camera/image` frames, their file read from that folder), `--manage-socket` (skills).
-- Real, unchanged, on the host: `pai-control`, `pai-bus`, `lamp-msgs`, `lamp-ipc`
+- Real, unchanged, on the host: `pai-control`, `pai-bus`, `pai-msgs`, `pai-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
 - Real body logic: `pai-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by pai-sim, the V1 map with the virtual lamp's frame), the app's reach and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
@@ -66,7 +66,7 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   channels made non-Linux. Recommend (b) first, (a) if macOS needs it (open question 1).
 - One new process, `pai-sim` (ours), is the hardware edge and owns the rest:
   servo simulator (above); light: reads `light/request`, applies the ring's real ceiling and
-  quiet-hours policy (reuse `lamp-ring` encoding/limits), keeps 32 pixels; voice stand-in on
+  quiet-hours policy (reuse `pai-ring` encoding/limits), keeps 32 pixels; voice stand-in on
   the say socket (answers say/sound/stop with the same `done` outcomes, speaks via host TTS
   or plays the clip, publishes `voice/state`, `speaker/volume`); `camera/image` + frames
   from the host webcam; `mic1/audio` from the host mic; fakes for presence/hand topics
@@ -162,7 +162,7 @@ base to head, fits in a 0.45 m box). Nothing new needs modelling.
 ## 4. Host camera / mic / speaker 
 All three plug in at the bus, so the real consumers (pai-control's `camera.snapshot/
 stream`, `microphone.stream`, privacy rules) run on them unchanged.
-- Camera: `pai-sim` captures the host webcam (v1: Linux V4L2 via the existing `lamp-camera`
+- Camera: `pai-sim` captures the host webcam (v1: Linux V4L2 via the existing `pai-camera`
   Linux backend, macOS AVFoundation, through one small capture helper; or ffmpeg as a child
   process, which is one code path for all OSes) into pai-sim's own picture file (`DIR/sight.jpg`;
   the MuJoCo head camera and the page's camera write there too), and pai-sim's stand-in eyes
@@ -173,7 +173,7 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   `DIR/sight.jpg` but the stand-in eyes: pai-control is given their folder
   (`--camera-image-folder DIR/run/pai-eyes-image`, made before it starts) and takes a snapshot's
   frame and a stream's frames from it as on a lamp (control.md, "The camera"), the real voice its
-  look, the developer kit's bridge `camera/jpeg` (`DIR/kit-run/lampos-eyes-image` leads to the same
+  look, the developer kit's bridge `camera/jpeg` (`DIR/kit-run/pai-eyes-image` leads to the same
   folder; it reads only while the kit's switch pai-sim gives it, pai-control's
   `--kit-flag DIR/kit-switch/on/developer.conf`, is on and the lamp is not private, and sends a frame
   only within a second of the ring stand-in saying it drew the bridge's camera mark, `bridge:camera`,
