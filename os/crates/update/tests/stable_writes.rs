@@ -171,6 +171,15 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             assert!(text.contains(restore), "{name}: control socket restore missing");
             text.replacen(restore, &format!("{restore}{alias}"), 1)
         }
+        "product/pai-bridge.service" => text.replacen(
+            "InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials\n",
+            concat!(
+                "# The updater still uses the old roots. The bridge runs from /opt/pai.\n",
+                "InaccessiblePaths=-/etc/lampOS -/opt/lampOS -/var/lib/lampOS -/var/lib/lampos-skills-state\n",
+                "InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials\n",
+            ),
+            1,
+        ),
         "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
         "product/pai-schedule.service" => {
             text.replacen("--zone ${PAI_ZONE}", "--zone environment", 1)
