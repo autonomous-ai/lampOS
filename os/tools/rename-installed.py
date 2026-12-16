@@ -113,6 +113,10 @@ class Replay:
         text = re.sub(r"(?<![\w@])(?<!\$\$)LAMP_(?!UPDATE_)(?=[A-Z0-9])", self.settings["LAMP_"], text)
 
         def replace(m):
+            # A persisted exit is keyed by the unit at the time of the crash.
+            if (path == "os/crates/cloud/src/reports.rs" and m[0].endswith(".service")
+                    and re.match(r"@\d+\.json", text[m.end():m.end()+32])):
+                return m[0]
             if m[0] == "lamp-voice" and re.search(
                     r'(?:--channel|\bchannel|CHANNEL)["\x27]?[:=,\s"\x27]*$',
                     text[max(0, m.start()-64):m.start()]):

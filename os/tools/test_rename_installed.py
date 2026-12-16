@@ -93,6 +93,13 @@ class Rewrite(unittest.TestCase):
                      "os/deploy/product/lamp-update.service", "os/docs/verification/example.rs"):
             self.assertFalse(tool["selected"](path))
 
+    def test_historical_cloud_exit_and_live_service(self):
+        path = "os/crates/cloud/src/reports.rs"
+        source = (tool["ROOT"] / path).read_text()
+        result = replay.rewrite(path, source)
+        self.assertEqual(result.count("lamp-voice.service@5521000000.json"), 2)
+        self.assertEqual(replay.rewrite(path, "lamp-voice.service"), "pai-voice.service")
+
     def test_product_lifecycle_included_by_updater(self):
         for name in ("sdk/product/lifecycle.rs", "sdk/product/tests.rs"):
             self.assertTrue(tool["selected"](name))
