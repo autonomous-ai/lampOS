@@ -4303,6 +4303,48 @@ fn parts_files(lamp: &Lamp) -> BTreeMap<String, Vec<u8>> {
         .collect()
 }
 
+/// A level-16 product may take the updater, never its first renamed
+/// product. Even a full signed grant cannot substitute for migration.
+#[test]
+fn a_level_16_climb_cannot_open_the_first_product_switch() {
+    let mut lamp = Lamp::installed_switching_itself();
+    let units = lamp.root.join("etc/systemd/system");
+    fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+    lamp.config.updater = 16;
+    let old = lamp.own_build();
+    let parts = parts_files(&lamp);
+    let installed = lamp.state()["installed"].clone();
+    assert!(!installed.is_null());
+    let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+    assert_eq!(build.min_updater, Some(17));
+    let new = sha("lamp-update 2");
+    assert_eq!(
+        lamp.round(),
+        Outcome::Climbs {
+            sequence: 2,
+            needed: 17,
+            from: old,
+            to: new.clone()
+        },
+        "{:?}",
+        lamp.said
+    );
+    assert_eq!(parts_files(&lamp), parts);
+    lamp.config.updater = 17;
+    assert_eq!(lamp.confirm(&new), own::Confirm::Confirmed);
+    for _ in 0..2 {
+        assert_eq!(
+            lamp.round(),
+            Outcome::Refused("first product rename requires the migration job".into()),
+            "{:?}",
+            lamp.said
+        );
+        assert_eq!(lamp.state()["installed"], installed);
+        assert_eq!(parts_files(&lamp), parts);
+        assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
+    }
+}
+
 /// #1680, the first builder's rule: an updater too old for a build takes
 /// the newer lamp-update it carries and nothing else; that one confirms
 /// itself, reads the same build again and takes the rest.
