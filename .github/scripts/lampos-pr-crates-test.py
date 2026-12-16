@@ -104,7 +104,7 @@ class Planning(unittest.TestCase):
             "os/Cargo.lock", "os/crates/leaf/Cargo.toml", "os/.config/nextest.toml",
             "os/deploy/product/a", "skills/x/SKILL.md", "outside.rs",
             "os/crates/msgs/a", "os/crates/bus/a", "os/crates/ipc/a",
-            "dev/bridge/src/lib.rs", *sorted(selector.READ_DOCS)]]
+            "sdk/bridge/src/lib.rs", *sorted(selector.READ_DOCS)]]
         for diff in cases:
             with self.subTest(diff=diff):
                 result, _, calls = self.run_plan(diff=diff)
@@ -113,14 +113,14 @@ class Planning(unittest.TestCase):
 
     def test_bridge_outside_workspace_and_its_shared_inputs(self):
         self.meta["packages"].append(dict(id="bridge", name="lamp-bridge", dependencies=[],
-                                          manifest_path=str(ROOT / "dev/bridge/Cargo.toml")))
+                                          manifest_path=str(ROOT / "sdk/bridge/Cargo.toml")))
         self.meta["workspace_members"].append("bridge")
-        self.assertEqual(selector.workspace(self.meta)[0]["../dev/bridge"], "lamp-bridge")
+        self.assertEqual(selector.workspace(self.meta)[0]["../sdk/bridge"], "lamp-bridge")
         for prefix in selector.SHARED_INPUTS:
             self.assertEqual(selector.whole_reason(prefix + "data"), "shared-input")
             for workflow in (ARM, CLIPPY):
                 self.assertIn("      - '" + prefix + "**'", workflow)
-        with patch.object(selector, "changes", return_value=[("M", ("dev/bridge/src/main.rs",)),
+        with patch.object(selector, "changes", return_value=[("M", ("sdk/bridge/src/main.rs",)),
                                                              ("M", ("os/crates/station/production/matrix-v1.toml",))]), patch.object(
                 selector.subprocess, "check_output", return_value=json.dumps(self.meta)):
             self.assertEqual(list(selector.quick_tests([])),

@@ -21,7 +21,7 @@
 #   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it; it uses 1 compile job per 3 GB of the memory Docker has
 #                  (2 on Docker Desktop's default 6 GB, at most 4); LAMPOS_BUILD_JOBS=N overrides
 #   --full         with --build: the full image, which adds the lamp's agent (OpenClaw, for a lamp with a relay key) and lamp-mcp; without it the lite image is built
-#   --no-kit       leave the developer kit out. Without it `pai` and `import pai` (dev/) work on this lamp with no pairing: `export ROBOT=127.0.0.1:8765`
+#   --no-kit       leave the developer kit out. Without it `pai` and `import pai` (sdk/) work on this lamp with no pairing: `export ROBOT=127.0.0.1:8765`
 #                  (published on 127.0.0.1 only; any program on this computer can use it); LAMPOS_KIT_PORT picks another port. Deploying a program (apps/deploy)
 #                  works only on a lamp with NO relay key (it runs beside it, with no sandbox); with a key set it is refused. `keys set` wants the lamp stopped.
 #   LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT   other ports on this computer when 7731 / 8737 are taken (the same number inside)

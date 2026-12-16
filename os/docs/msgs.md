@@ -595,7 +595,7 @@ topic catalogue. Neither carries any sound.
 `STAYS_ON_THE_LAMP` names the topics whose messages never leave the lamp:
 `ears/body`, a person's body sounds (#7685), and `lamp/did`, what the lamp
 did and why (#7757). A part that carries the bus off the lamp, the developer
-kit's bridge to laptops (`dev/bridge`), never lists or forwards one, whether
+kit's bridge to laptops (`sdk/bridge`), never lists or forwards one, whether
 or not it is switched on.
 
 Levels are dBFS from -120 (digital silence) to 0; `check()` refuses

@@ -27,7 +27,7 @@ run osmesa
 expect 'the servos follow the MuJoCo world'
 # As a developer's program sees it, with no --camera: it listens to camera/jpeg, and the head draws for as long as it does (into lamp-sim's
 # own sight.jpg, which its stand-in eyes say on camera/image, where the bridge reads it).
-PYTHONPATH="$tools/../../dev/python/src:$tools/../../dev/python/vendor" python3 - <<'PY' || { cat "$log"; echo "no head camera picture through the kit" >&2; exit 1; }
+PYTHONPATH="$tools/../../sdk/python/src:$tools/../../sdk/python/vendor" python3 - <<'PY' || { cat "$log"; echo "no head camera picture through the kit" >&2; exit 1; }
 import threading
 from pai import Lamp
 with Lamp("ws://127.0.0.1:8797") as lamp:

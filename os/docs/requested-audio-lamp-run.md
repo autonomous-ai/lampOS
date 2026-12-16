@@ -5,7 +5,7 @@ route. It records no lamp result yet. Run in an authorized device slot after
 the exact candidate's host and ARM64 gates pass. Use the existing services and
 speaker owner; no extra player, device-side renderer, volume boost or motor
 test is part of this check. See [requested audio](requested-audio.md) and the
-[source example](../../examples/relaxing-music/README.md).
+[source example](../../sdk/examples/relaxing-music/README.md).
 
 **Prepare on the build host, from the `lampOS` root at that revision:**
 

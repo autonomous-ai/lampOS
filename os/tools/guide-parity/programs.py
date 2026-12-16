@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-DEV = Path(__file__).resolve().parents[3] / "dev"
+DEV = Path(__file__).resolve().parents[3] / "sdk"
 
 
 @dataclass(frozen=True)
@@ -21,7 +21,7 @@ class Program:
 
     @property
     def cli(self) -> bool:
-        return self.path.startswith("tutorials/cli/")
+        return self.path.startswith("guide/tutorials/cli/")
 
 
 # CLI lines not run: one finds a lamp by its name on the network, one opens a browser (its --no-open twin runs).
@@ -30,38 +30,38 @@ NOT_RUN = ("pai find", "pai mirror")
 
 # Part 3: the lessons.
 PROGRAMS = [
-    Program("py01", "tutorials/01-connect.md"),
-    Program("py02", "tutorials/02-topics.md"),
-    Program("py03", "tutorials/03-services.md"),
-    Program("py04", "tutorials/04-publish.md"),
-    Program("py05", "tutorials/05-reflex.md", timeout=20, scenario="arrive"),
-    Program("py06", "tutorials/06-move.md"),
-    Program("py07", "tutorials/07-camera-and-mic.md"),
-    Program("py08", "tutorials/08-think-fast.md"),
-    Program("py09", "tutorials/09-think-slow.md", timeout=120),
+    Program("py01", "guide/tutorials/01-connect.md"),
+    Program("py02", "guide/tutorials/02-topics.md"),
+    Program("py03", "guide/tutorials/03-services.md"),
+    Program("py04", "guide/tutorials/04-publish.md"),
+    Program("py05", "guide/tutorials/05-reflex.md", timeout=20, scenario="arrive"),
+    Program("py06", "guide/tutorials/06-move.md"),
+    Program("py07", "guide/tutorials/07-camera-and-mic.md"),
+    Program("py08", "guide/tutorials/08-think-fast.md"),
+    Program("py09", "guide/tutorials/09-think-slow.md", timeout=120),
     # Part 1: the CLI pages. The timeout is each line's.
-    Program("cli01", "tutorials/cli/01-at-a-glance.md"),
-    Program("cli02", "tutorials/cli/02-topics.md", scenario="empty-room"),
-    Program("cli03", "tutorials/cli/03-services.md"),
-    Program("cli04", "tutorials/cli/04-your-topic.md"),
-    Program("cli05", "tutorials/cli/05-move-and-light.md"),
-    Program("cli06", "tutorials/cli/06-think-fast.md"),
-    Program("cli07", "tutorials/cli/07-think-slow.md", timeout=120),
-    Program("cli08", "tutorials/cli/08-mirror.md"),
+    Program("cli01", "guide/tutorials/cli/01-at-a-glance.md"),
+    Program("cli02", "guide/tutorials/cli/02-topics.md", scenario="empty-room"),
+    Program("cli03", "guide/tutorials/cli/03-services.md"),
+    Program("cli04", "guide/tutorials/cli/04-your-topic.md"),
+    Program("cli05", "guide/tutorials/cli/05-move-and-light.md"),
+    Program("cli06", "guide/tutorials/cli/06-think-fast.md"),
+    Program("cli07", "guide/tutorials/cli/07-think-slow.md", timeout=120),
+    Program("cli08", "guide/tutorials/cli/08-mirror.md"),
     # Part 4: the full programs.
-    Program("p4-hello-nod", "showcase/hello-nod/main.py", timeout=20, scenario="arrive"),
+    Program("p4-hello-nod", "examples/showcase/hello-nod/main.py", timeout=20, scenario="arrive"),
     Program("p4-new-gesture", "examples/new_gesture.py"),
-    Program("p4-clap-light", "showcase/clap-light/main.py", timeout=15, scenario="claps"),
-    Program("p4-see-you", "showcase/see-you/main.py", scenario="stood-up"),
+    Program("p4-clap-light", "examples/showcase/clap-light/main.py", timeout=15, scenario="claps"),
+    Program("p4-see-you", "examples/showcase/see-you/main.py", scenario="stood-up"),
     Program("p4-sound-light", "examples/sound_light.py", timeout=14, scenario="room-noise"),
     Program("p4-sitting-nudge", "examples/sitting_nudge.py", timeout=60, scenario="present", args=("--minutes", "0.1")),
     Program("p4-turn-to-face", "examples/turn_to_face.py", timeout=12, scenario="face-right", tick=0.5,
             edge="call body/gaze"),  # its own `now - last >= .5` on 0.1 s messages: 0.50 or 0.6 s a call
     Program("p4-record-replay", "examples/record_replay.py", timeout=75, scenario="present",
             steps=(("record", "m.json", "room/presence"), ("replay", "m.json"))),
-    Program("p4-little-dance", "showcase/little-dance/main.py", timeout=22, scenario="music"),
-    Program("p4-plan-evening", "showcase/plan-evening/main.py", timeout=360),
-    Program("p4-focus-buddy", "showcase/focus-buddy/main.py", timeout=175, scenario="round", tick=1.0),
+    Program("p4-little-dance", "examples/showcase/little-dance/main.py", timeout=22, scenario="music"),
+    Program("p4-plan-evening", "examples/showcase/plan-evening/main.py", timeout=360),
+    Program("p4-focus-buddy", "examples/showcase/focus-buddy/main.py", timeout=175, scenario="round", tick=1.0),
 ]
 
 # Rows `pai sim` is known to differ on, each with why. Listed in every report; they do not fail an pai sim run.

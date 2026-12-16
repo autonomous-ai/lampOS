@@ -29,7 +29,7 @@ ExecCondition=/opt/lampOS/setup/current/lamp-setup kit check
 # so it can read every camera frame the eyes write while the camera is open, at full size (1280 by 960), where before
 # it could read only the eyes' sight file, 320 across. The bridge reads one frame only while a client subscribes to
 # camera/jpeg, at most 5 a second, sent as the camera made it, and holds to the ruling's three conditions, at every
-# look (dev/bridge/src/feeds.rs):
+# look (sdk/bridge/src/feeds.rs):
 #  (a) it reads camera/image only while the kit is on: the Connect SDK switch this unit's condition reads, checked
 #      before anything else, so off reads, sends and asks nothing (feeds test
 #      with_the_kit_off_no_frame_is_opened_or_sent_and_no_mark_asked_until_it_is_on);

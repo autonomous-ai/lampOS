@@ -1,7 +1,7 @@
 # An agent drives the lamp: five minutes
 
 A model chooses what the lamp says, where it looks and what colour it glows.
-The lamp is the body; `lamp-mcp` is the wire. This is the SDK that pairs with a code (`sdk/`), not the developer kit (`dev/`). Two ways in, pick one:
+The lamp is the body; `lamp-mcp` is the wire. This is the SDK that pairs with a code (`sdk/`), not the developer kit (`sdk/`). Two ways in, pick one:
 
 - **Your own program** (below, `sdk/examples/agent-mcp/agent.py`, one file, any
   OpenAI-compatible model: DeepSeek, Qwen, OpenAI, a local server).

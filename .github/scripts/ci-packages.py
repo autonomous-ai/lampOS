@@ -37,7 +37,7 @@ def check(root):
             if path.name == "lampos-publish-artifact.py" and not line.startswith("EXAMPLES ="):
                 continue
             names = re.findall(r"""(?:["']|binary_id\(|-p )(lamp-[\w-]+)""", line)
-            if not line.lstrip().startswith("#") and any(name not in packages and not (name == "lamp-school" and "lamp-school/" in line) for name in names):
+            if not line.lstrip().startswith("#") and any(name not in packages and not (name == "lamp-school" and "sdk/apps/lamp-school/" in line) for name in names):
                 yield f"{path.relative_to(root)}:{number}: stale package selector"
 
 

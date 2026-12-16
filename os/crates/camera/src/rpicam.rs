@@ -323,7 +323,7 @@ mod tests {
         let mut port = RpicamPort::new(config().source);
         let mut cmd = Command::new("/bin/sh");
         cmd.current_dir(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../dev/python/tests/jpeg"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../sdk/python/tests/jpeg"),
         )
         .args(["-c", script]);
         port.replay = Some(cmd);
@@ -396,7 +396,7 @@ mod tests {
                 assert_eq!(frame.driver_sequence, 2);
                 assert_eq!(
                     &dst[..frame.bytes_used],
-                    include_bytes!("../../../../dev/python/tests/jpeg/restarts-320x240-420.jpg")
+                    include_bytes!("../../../../sdk/python/tests/jpeg/restarts-320x240-420.jpg")
                 );
                 break;
             }
@@ -426,7 +426,7 @@ mod tests {
                     assert_eq!(
                         &dst[..frame.bytes_used],
                         include_bytes!(
-                            "../../../../dev/python/tests/jpeg/restarts-320x240-420.jpg"
+                            "../../../../sdk/python/tests/jpeg/restarts-320x240-420.jpg"
                         )
                     );
                     count += 1;

@@ -16,9 +16,9 @@ on:
     branches: [lamp-voice, main]
     paths:
       - 'skills/**'
-      - 'dev/bridge/**'
-      - 'dev/product/**'
-      - 'dev/python/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/python/**'
       - 'models/**'
       - 'os/crates/sim/**'
       - 'os/crates/body/**'
@@ -37,9 +37,9 @@ on:
     branches: [lamp-voice, main]
     paths:
       - 'skills/**'
-      - 'dev/bridge/**'
-      - 'dev/product/**'
-      - 'dev/python/**'
+      - 'sdk/bridge/**'
+      - 'sdk/product/**'
+      - 'sdk/python/**'
       - 'models/**'
       - 'os/crates/sim/**'
       - 'os/crates/body/**'
