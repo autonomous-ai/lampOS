@@ -551,8 +551,10 @@ pub struct AgentFolder {
 ///   emptied;
 /// - Gemini CLI's folder (`gemini_install::PLACE`, #10676), as theirs:
 ///   `npm` and `home` kept, `home` only with its system settings
-///   `settings.json` written again as the install's text (a person's
-///   sign-in, history and anything else go), `work` kept, emptied.
+///   `settings.json` written again as the install's text (no sign-in is
+///   kept there: Gemini CLI signs in with the forwarder token its
+///   namespace gives it, #10688, its home a fresh tmpfs each run; anything
+///   else goes), `work` kept, emptied.
 ///
 /// Beside them, the Hermes a pin change moved aside
 /// (`hermes_install::ASIDE`, kept until a new Hermes runs) is removed

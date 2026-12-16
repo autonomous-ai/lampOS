@@ -162,8 +162,7 @@ pub struct Engine {
     /// The namespace script the wrapper runs: [`ns_text`], root's, 0755.
     pub ns: &'static str,
     /// The variable the agent reads the forwarder's token from (Gemini
-    /// CLI's `GEMINI_API_KEY`, the forwarder's route #10688), `""` for none:
-    /// its namespace then reads no token.
+    /// CLI's `GEMINI_API_KEY`, the forwarder's route #10688).
     pub token_env: &'static str,
     /// A folder shown read-only beside the agent's own, `""` for none:
     /// Codex's and Gemini CLI's Node, OpenClaw's.
@@ -483,27 +482,12 @@ pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
     let (name, place, home) = (engine.name, engine.place, engine.home);
     let token = hermes_install::TOKEN;
     let token_env = engine.token_env;
-    let tmp = "mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n";
-    // No token: the forwarder's is never read.
-    let (reads_token, given) = if token_env.is_empty() {
-        ("no forwarder token".to_owned(), String::new())
-    } else {
-        (
-            "the forwarder token before /var/lib is hidden".to_owned(),
-            format!(
-                "T=$(cat {token} 2>/dev/null) && [ -n \"$T\" ] || fail \"no forwarder token at {token}\"\n\
-                 {token_env}=$T\n\
-                 export {token_env}\n\
-                 unset T\n"
-            ),
-        )
-    };
     [
         (
             "# lampOS: Hermes on the lamp, inside the namespace /usr/local/bin/hermes makes (#5978; os/docs/install.md,\n".to_owned(),
             format!(
                 "# lampOS: {name}-ns, {title} for lamp-tasks' direct runs (#9646 #9647), as Hermes's gateway's namespace. It reads\n\
-                 # {reads_token}, shows {place} and lamp-tasks' work folder, lamp-tasks'\n\
+                 # the forwarder token before /var/lib is hidden, shows {place} and lamp-tasks' work folder, lamp-tasks'\n\
                  # skill-start socket folder /run/lampos-skill-start read-only and puts skill-start first on PATH; the rest as\n\
                  # Hermes's own, inside the namespace /usr/local/bin/{name} makes (#5978; os/docs/install.md,\n",
                 title = engine.title
@@ -524,7 +508,16 @@ pub fn ns_edits(engine: &Engine) -> [(String, String); 11] {
             "S=/tmp/.lampos-ns\n".to_owned(),
             format!("S=/tmp/.lampos-ns\nQ={START_DIR}\nN={}\n", engine.reads),
         ),
-        (tmp.to_owned(), format!("{given}{tmp}")),
+        (
+            "mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n".to_owned(),
+            format!(
+                "T=$(cat {token} 2>/dev/null) && [ -n \"$T\" ] || fail \"no forwarder token at {token}\"\n\
+                 {token_env}=$T\n\
+                 export {token_env}\n\
+                 unset T\n\
+                 mount -t tmpfs -o size=256m,mode=1777,nosuid,nodev none /tmp || fail \"no /tmp\"\n"
+            ),
+        ),
         (
             "if [ -d \"$K\" ]; then mount --bind \"$K\" \"$S/k\" || fail \"no $K\"; else K=; fi\n".to_owned(),
             "if [ -d \"$K\" ]; then mount --bind \"$K\" \"$S/k\" || fail \"no $K\"; else K=; fi\n\

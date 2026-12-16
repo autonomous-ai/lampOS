@@ -391,7 +391,9 @@ lamp-setup reset-now`). That unit, in this order:
    spoken turn's folder, #9671) is kept, emptied. Gemini CLI's
    (`/var/lib/lampos-gemini`, #10676) the same, `home` keeping only its
    system settings `settings.json`, written again as the install's text
-   (a person's sign-in under `home/.gemini` goes). The Hermes a pin
+   (no sign-in is kept there: Gemini CLI signs in with the forwarder token
+   its namespace gives it, #10688, and its home is a fresh tmpfs each run;
+   anything else under `home` goes). The Hermes a pin
    change moved aside (`/var/lib/lampos-hermes.old`,
    `hermes_install::ASIDE`), with the old Hermes's sessions, memories and
    keys, is removed whole, and so is the Hermes a pin bump cut off before

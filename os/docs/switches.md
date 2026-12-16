@@ -689,8 +689,10 @@ round: `@google/gemini-cli` 0.73.0 and `@lydell/node-pty-linux-arm64` 1.1.0 by
 `npm ci` from the build's lockfile (SHA-256 and sha512 checked) into
 `/var/lib/lampos-gemini`, with `/usr/local/bin/gemini` running it only inside
 its own namespace `/usr/local/lib/lampos/gemini-ns`. No round installs it on
-its own. It is given no forwarder token: the person signs in with their own
-Google account or key. A round takes it out only when lamp-update has no
+its own. It signs in through the lamp's forwarder with no personal key
+(#10688): its namespace reads the forwarder token, as Codex's and Claude
+Code's, and gives it as `GEMINI_API_KEY`; its home is a fresh tmpfs each
+run. A round takes it out only when lamp-update has no
 Harness (Harness off, or before the person's sign-in), as only then is
 OpenClaw off; on a signed-in lamp nothing takes it out, and a factory reset
 keeps its program (`npm/`) and settings. A Remove in the app

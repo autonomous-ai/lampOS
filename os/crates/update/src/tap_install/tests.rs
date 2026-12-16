@@ -433,17 +433,16 @@ fn the_lockfiles_pin_each_package_by_its_integrity() {
 }
 
 /// The model route: the lamp's forwarder, with the token only in the
-/// wrapper's environment, never in a file the install writes (Gemini CLI,
-/// #10676: no token read at all, the person signs in); npm runs as
+/// namespace's environment, never in a file the install writes (Gemini
+/// CLI's too, #10676, through the forwarder's route #10688); npm runs as
 /// `lampos` with no install scripts, by OpenClaw's Node, bounded as a long
 /// step.
 #[test]
 fn the_agents_run_on_the_forwarder_with_no_key_in_a_file() {
     let base = "http://127.0.0.1:7741/v1/deepseek";
     for engine in ENGINES {
-        assert_eq!(
+        assert!(
             ns_text(engine, Shown::default()).contains(hermes_install::TOKEN),
-            !engine.token_env.is_empty(),
             "{}",
             engine.name
         );
@@ -855,9 +854,7 @@ fn the_wrapper_execs_only_the_agents_namespace() {
                 "\nH={} W=/var/lib/lampos-tasks/harnesses/lamp-tasks ",
                 engine.place
             )));
-            if !engine.token_env.is_empty() {
-                assert!(at("cat /var/lib/lampos-cloud/hermes-token") < at("none /var/lib ||"));
-            }
+            assert!(at("cat /var/lib/lampos-cloud/hermes-token") < at("none /var/lib ||"));
             assert!(
                 at(
                     "unset HERMES_YOLO_MODE LAMP_NS_HOME LAMP_NS_NET LAMP_NS_EGRESS LAMP_CONTROL_TOKEN LAMP_CONTROL_SOCKET\n"
@@ -1284,6 +1281,40 @@ fn robot_guidance_in_fresh_homes_only_with_installed_files() {
         assert_eq!(
             fs::read_to_string(file).unwrap(),
             format!("{words}\n{ROBOT_POINTER}\n")
+        );
+    }
+}
+
+/// #10676: adding Gemini CLI leaves Codex's and Claude Code's namespace
+/// scripts byte for byte as on lamp-voice before it, under every `Shown`:
+/// SHA-256 of the eight texts joined, as computed on origin/lamp-voice at
+/// fe764bf0a6.
+#[test]
+fn codex_and_claude_namespaces_are_unchanged_by_gemini() {
+    for (engine, sha) in [
+        (
+            &codex_install::ENGINE,
+            "f961db2a7bf7e5de5b24db8a42360a6dc33333f110cf1e554f6ea75c57840a82",
+        ),
+        (
+            &claude_install::ENGINE,
+            "a531b3ff710f072363702c361c91870473e067f3a18e788b38ce298a5749cd84",
+        ),
+    ] {
+        let mut all = String::new();
+        for bits in 0..8u8 {
+            let shown = Shown {
+                skills: bits & 1 != 0,
+                tasks: bits & 2 != 0,
+                one_path: bits & 4 != 0,
+            };
+            all += &ns_text(engine, shown);
+        }
+        assert_eq!(
+            crate::manifest::sha256_hex(all.as_bytes()),
+            sha,
+            "{}",
+            engine.name
         );
     }
 }
