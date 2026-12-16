@@ -1,0 +1,36 @@
+{
+    "Inputs": {
+        "eyes_89_0": {
+            "name": "eyes_0",
+            "shape": [
+                1,
+                3,
+                60,
+                120
+            ],
+            "format": "nchw",
+            "dtype": "uint8"
+        }
+    },
+    "Outputs": {
+        "attach_eye_features/out0_0": {
+            "name": "attach_eye_features/out0",
+            "shape": [
+                1,
+                512,
+                1,
+                1
+            ],
+            "format": "nchw",
+            "quantizer": "asymmetric_affine",
+            "quantize": {
+                "qtype": "u8",
+                "max_value": 14.90112018585205,
+                "min_value": -15.295087814331055,
+                "scale": 0.11841650307178497,
+                "zero_point": 129
+            }
+        }
+    },
+    "Recurrent_connections": {}
+}

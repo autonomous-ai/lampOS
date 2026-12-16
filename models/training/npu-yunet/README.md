@@ -379,7 +379,7 @@ from float's, the fingers' rules the same on 100 of 100 (`check_report.md`,
 attached to the pre-release `lampos-rows-10791`). Not yet measured on a lamp
 when recorded.
 
-## Intel's gaze (`gaze-adas`, prepared, not converted)
+## Intel's gaze (`gaze-adas`, `eyes` converted, not yet on a lamp)
 
 Intel's `gaze-estimation-adas-0002` from the Open Model Zoo is under Apache-2.0 and was trained on Intel's own
 data. It is the gaze model a sold lamp may use for "is the person looking at the lamp". It replaces the ETH-XGaze
@@ -398,6 +398,9 @@ How the conversion is set up:
     corners. It uses generated faces only.
   - `convert_gaze_adas.sh` makes uint8 and int16 builds of each graph.
   - `compare_gaze_adas.py` checks each simulation against the float model.
-- **Not yet in the folder.** `gaze-adas/README.md` has the licence, the provenance and the hashes, the input and
-  output conventions (checked with numbers), the proxy numbers and what is left to measure. The `SHA256SUMS`,
-  `SIZES` and `.nbg_meta.json` files come from the real run on the x86-64 host.
+- **Converted, 16 Dec.** `eyes` was converted on the x86-64 host, as uint8 (1.35 MB) and int16 (3.0 MB). Against
+  float, the gaze moved at p95 by 1.14 degrees (uint8) and 0.024 (int16).
+- **What `gaze-adas/` holds:**
+  - the conversion's record: `SHA256SUMS`, `SIZES` and the `.nbg_meta.json` files;
+  - `README.md`: the licence, the provenance and the hashes, the input and output conventions (checked with
+    numbers), the proxy numbers, and what is left to measure (time on the lamp, and real people).

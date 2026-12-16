@@ -1,13 +1,33 @@
-# Intel's gaze-estimation-adas-0002 for the A733's NPU (prepared, not converted)
+# Intel's gaze-estimation-adas-0002 for the A733's NPU (`eyes` converted, not yet on a lamp)
 
 The commercially clean gaze model for "is the person looking at the lamp": Intel's
 `gaze-estimation-adas-0002` from the Open Model Zoo, Apache-2.0, trained on Intel's
 own data. It replaces ptgaze's ETH-XGaze ResNet-18 (`../gaze/README.md`), whose
 ETH-XGaze and MPIIFaceGaze training data are CC BY-NC-SA (non-commercial).
 
-Everything here is **prepared, not converted**. ACUITY 6.30.22 runs only on the
-x86-64 Linux host. `SHA256SUMS`, `SIZES` and the `.nbg_meta.json` files are not
-in this folder: the real conversion writes them (`../convert_gaze_adas.sh`, "Run it").
+**Converted (16 Dec 2026):** the `eyes` graph, as uint8 and as int16. It ran with
+ACUITY 6.30.22 on the x86-64 host (`../convert_gaze_adas.sh`, "Run it").
+- `SHA256SUMS`, `SIZES` and the two `.nbg_meta.json` files are its record.
+- The `.nb` files and the tail are not committed. They are kept in the vision
+  evals' `models/gaze-adas/npu/`.
+- `3in` did not convert: its quantisation could not read the head-angle samples
+  (below). It needs a three-input `vip.rs` anyway.
+- Nothing has run on a lamp yet.
+
+| `.nb` | Bytes | Against float, 140 held-out generated faces |
+|---|---:|---|
+| `gaze_adas_eyes_60x120_uint8.nb` | 1,351,384 | gaze p50 0.42°, p95 1.14°, max 2.12°; the angle to the camera p95 0.77°; 1 of 140 crossed the 15° line |
+| `gaze_adas_eyes_60x120_int16.nb` | 2,968,792 | gaze p50 0.011°, p95 0.024°, max 0.037°; 0 crossed the 15° line |
+
+Both are 60x120 u8 B, G, R planes in, and `eye_features [1, 512, 1, 1]` out:
+- uint8: asymmetric affine, scale 0.1184, zero point 129;
+- int16: dynamic fixed point;
+- see the `.nbg_meta.json` files.
+
+**Which to use.** int16 is the first choice. It is about float, and the file is
+only 3 MB. uint8 is half the size. Its error, about 1° at p95, is small against
+the model's own 7° but moves 1 sample in 140 across the line. Time them on the
+lamp (`vpm_run`) before choosing.
 
 ## The model and its licence
 
@@ -237,22 +257,22 @@ models/training/npu-yunet/convert_gaze_adas.sh <work dir> <onnx dir> <sets dir>
   - the `.nbg_meta.json` and `.quantize` files, `SHA256SUMS`, and the tail.
 - **Dry run:** on the Mac, against a stand-in for pegasus, the script's own
   steps ran end to end (port order, dataset lines, dump parsing, compare).
-  ACUITY itself has not run on these graphs.
+- **The real run, 16 Dec, ubuntu-4gpu, about 3 minutes:**
+  - `eyes` imported, quantised on 659 calibration samples, simulated on 140
+    held-out samples (all 140 input dumps equal to the files fed), compared and
+    exported, as uint8 and as int16 (the table above).
+  - `3in` imported (ports `left_eye_image`, `right_eye_image`,
+    `head_pose_angles`, in that order), but its quantisation stopped with
+    `cannot reshape array of size 1 into shape (1,3,1,1)` on the head-angle
+    port's samples.
 
 ## What is still to measure
 
-- **The conversion itself:**
-  - that ACUITY imports both graphs;
-  - the lids it gives the inputs (the script expects them to start with the
-    ONNX input names);
-  - for `3in`, that a multi-input TEXT line is read in port order (the
-    input-dump check stops the run otherwise);
-  - the head port's type;
-  - the quantised error against float, and how many held-out samples cross the
-    15° line. For uint8, the head angles and the fc1 inputs share one
-    concatenated tensor, so their ranges matter.
-- **The `.nb` on the lamp:** time (`vpm_run`), the error on the lamp's own
-  crops, and then `SHA256SUMS`, `SIZES` and `nbg_meta.json` for this folder.
+- **`3in`:** the head-angle samples need a format ACUITY's TEXT dataset
+  reads for a `[1, 3, 1, 1]` port. That is only worth doing with a three-input
+  `vip.rs`.
+- **The `.nb` on the lamp:** time (`vpm_run`), and the error on the lamp's own
+  crops.
 - **The eyes' side:**
   - a Rust port of the eye squares and the tail;
   - three-input support in `vip.rs`, if `3in` is wanted.
