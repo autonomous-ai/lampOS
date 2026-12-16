@@ -105,6 +105,25 @@ impl Fence {
         Ok(path)
     }
 
+    pub(super) fn released(&self) -> Result<bool, String> {
+        Ok(!exists(&self.dir()?.join(MARK), &self.marker)?)
+    }
+
+    pub(super) fn armed(&self) -> Result<PathBuf, String> {
+        let dir = self.dir()?;
+        if !exists(&dir.join(MARK), &self.marker)? {
+            return Err("unit migration requires its barrier".into());
+        }
+        for unit in &self.units {
+            let folder = dir.join(format!("{unit}.d"));
+            directory(&folder)?;
+            if !exists(&folder.join(DROP), TEXT)? {
+                return Err("unit migration condition missing".into());
+            }
+        }
+        Ok(dir)
+    }
+
     // Missing drop-ins can be completed after a cut. Never overwrite a local override.
     fn install(&self) -> Result<(), String> {
         let dir = self.dir()?;
@@ -181,6 +200,10 @@ impl Fence {
         self.release(manager)
     }
 
+    pub(super) fn check_direction(&self, forward: bool) -> Result<(), String> {
+        transaction::check_direction(&self.root, self.sequence, forward)
+    }
+
     /// The outer journal must first make the selected graph bootable.
     /// Finish the durable data decision before removing any condition.
     pub fn finish(&self, forward: bool, manager: &mut dyn Systemd) -> Result<(), String> {
@@ -226,11 +249,11 @@ impl Fence {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::judge::UnitState;
     #[derive(Default)]
-    struct Manager {
+    pub(crate) struct Manager {
         stops: Vec<String>,
         fault: u8,
     }

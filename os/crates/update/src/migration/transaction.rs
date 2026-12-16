@@ -78,7 +78,7 @@ fn rooted(root: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn publish(from: &Path, to: &Path) -> Result<(), String> {
+pub(super) fn publish(from: &Path, to: &Path) -> Result<(), String> {
     let parent = |p: &Path| -> Result<File, String> {
         unix::open(
             p.parent().ok_or("missing parent")?,
@@ -317,6 +317,18 @@ pub(super) fn before_copy(root: &Path, sequence: u64) -> Result<(), String> {
         }
         Err(_) => Err("cannot check migration receipt".into()),
     }
+}
+
+pub(super) fn check_direction(root: &Path, sequence: u64, forward: bool) -> Result<(), String> {
+    let phase = Journal::load(root, sequence)?.phase;
+    let allowed = if forward {
+        matches!(phase, Phase::Verified | Phase::Committed)
+    } else {
+        phase != Phase::Committed
+    };
+    allowed
+        .then_some(())
+        .ok_or_else(|| "unit switch conflicts with data decision".into())
 }
 
 /// Only a durable final decision allows resuming interrupted barrier cleanup.
