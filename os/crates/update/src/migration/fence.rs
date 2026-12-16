@@ -1,0 +1,355 @@
+//! The first renamed switch holds both graphs behind one persistent condition.
+//! The update lock spans this operation. A crash never releases the barrier.
+//! Recovery supplies the same reviewed graph and sequence from its own journal.
+use super::transaction;
+use crate::{records, regular_file, world::Systemd};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+const DIR: &str = "etc/systemd/system";
+const MARK: &str = ".lampos-rename-fence";
+const DROP: &str = "zzzz-lampos-rename-fence.conf";
+const TEXT: &[u8] = b"[Unit]\nConditionPathExists=!/etc/systemd/system/.lampos-rename-fence\n";
+
+/// Both canonical names of every installed product writer and trigger, including
+/// optional units. Templates also need their running instances enumerated.
+pub struct Fence {
+    sequence: u64,
+    root: PathBuf,
+    units: BTreeSet<String>,
+    marker: Vec<u8>,
+}
+
+fn safe(name: &str) -> bool {
+    let Some((stem, kind)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(kind, "target" | "service" | "socket" | "path" | "timer")
+        && (stem == "lampos"
+            || stem == "pai"
+            || ["lamp-", "lampos-", "pai-"]
+                .iter()
+                .any(|p| stem.starts_with(p)))
+        && !["lamp-update", "lampos-update", "pai-update"]
+            .iter()
+            .any(|p| stem.starts_with(p))
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"@._-".contains(&b))
+        && !name.contains("..")
+}
+
+fn exists(path: &Path, bytes: &[u8]) -> Result<bool, String> {
+    match regular_file::read(path, bytes.len() as u64) {
+        Ok(found) if found == bytes => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        _ => Err("unexpected migration barrier file".into()),
+    }
+}
+
+fn directory(path: &Path) -> Result<(), String> {
+    if !fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) {
+        return Err("invalid migration barrier directory".into());
+    }
+    Ok(())
+}
+
+impl Fence {
+    pub fn new(
+        root: &Path,
+        sequence: u64,
+        aliases: &BTreeMap<String, String>,
+    ) -> Result<Self, String> {
+        if sequence == 0 || !root.is_absolute() || aliases.is_empty() {
+            return Err("missing migration graph".into());
+        }
+        let mut units = BTreeSet::new();
+        for (old, new) in aliases {
+            let expected = if old == "lampos.target" {
+                "pai.target".into()
+            } else {
+                let suffix = old
+                    .strip_prefix("lamp-")
+                    .or_else(|| old.strip_prefix("lampos-"))
+                    .ok_or("invalid legacy unit")?;
+                format!("pai-{suffix}")
+            };
+            if !safe(old)
+                || !safe(new)
+                || *new != expected
+                || !units.insert(old.clone())
+                || !units.insert(new.clone())
+            {
+                return Err("invalid migration pair".into());
+            }
+        }
+        let marker =
+            serde_json::to_vec(&(sequence, aliases)).map_err(|_| "invalid migration graph")?;
+        Ok(Self {
+            sequence,
+            root: root.to_owned(),
+            units,
+            marker,
+        })
+    }
+
+    fn dir(&self) -> Result<PathBuf, String> {
+        let mut path = self.root.clone();
+        for part in DIR.split('/') {
+            path.push(part);
+            directory(&path)?;
+        }
+        Ok(path)
+    }
+
+    // Missing drop-ins can be completed after a cut. Never overwrite a local override.
+    fn install(&self) -> Result<(), String> {
+        let dir = self.dir()?;
+        let mark = dir.join(MARK);
+        let armed = exists(&mark, &self.marker)?;
+        for unit in &self.units {
+            let folder = dir.join(format!("{unit}.d"));
+            match fs::create_dir(&folder) {
+                Ok(()) => {
+                    records::sync_folder(&dir).map_err(|_| "cannot persist barrier folder")?
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => directory(&folder)?,
+                Err(_) => return Err("cannot create barrier folder".into()),
+            }
+            let path = folder.join(DROP);
+            if !exists(&path, TEXT)? {
+                if armed {
+                    return Err("armed barrier lost a condition".into());
+                }
+                records::write_whole(&path, TEXT, 0o644)
+                    .map_err(|_| "cannot write barrier condition")?;
+            }
+        }
+        if !armed {
+            records::write_whole(&mark, &self.marker, 0o600).map_err(|_| "cannot arm barrier")?;
+        }
+        Ok(())
+    }
+
+    /// Stop activation sources before writers. A successful stop call alone
+    /// does not prove inactivity. Never treat a missing status as stopped.
+    fn hold(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+        self.install()?;
+        manager.reload()?;
+        let concrete: Vec<_> = self
+            .units
+            .iter()
+            .filter(|u| !u.contains("@."))
+            .cloned()
+            .collect();
+        let trigger = |unit: &String| !unit.ends_with(".service");
+        for unit in concrete
+            .iter()
+            .filter(|u| trigger(u))
+            .chain(concrete.iter().filter(|u| !trigger(u)))
+        {
+            manager.stop(unit)?;
+        }
+        let mut missing: BTreeSet<_> = concrete.iter().collect();
+        for state in manager.states(&concrete)? {
+            if !missing.remove(&state.unit)
+                || state.pid != 0
+                || !matches!(state.active.as_str(), "inactive" | "failed")
+                || state.sub == "auto-restart"
+            {
+                return Err("product writer or trigger not stopped".into());
+            }
+        }
+        if !missing.is_empty() {
+            return Err("incomplete product stop evidence".into());
+        }
+        Ok(())
+    }
+
+    pub fn prepare(&self, reserve: u64, manager: &mut dyn Systemd) -> Result<(), String> {
+        self.hold(manager)?;
+        transaction::prepare(&self.root, self.sequence, reserve)
+    }
+
+    /// A failed stop, space check or inventory scan can leave a barrier
+    /// without a data receipt. Only the original graph may be resumed here.
+    pub fn cancel_before_copy(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+        transaction::before_copy(&self.root, self.sequence)?;
+        self.release(manager)
+    }
+
+    /// The outer journal must first make the selected graph bootable.
+    /// Finish the durable data decision before removing any condition.
+    pub fn finish(&self, forward: bool, manager: &mut dyn Systemd) -> Result<(), String> {
+        let dir = self.dir()?;
+        let mark = dir.join(MARK);
+        let armed = exists(&mark, &self.marker)?;
+        let sequence = self.sequence;
+        if !armed {
+            transaction::completed(&self.root, sequence, forward)?;
+        } else {
+            if forward {
+                transaction::commit(&self.root, sequence)?;
+            } else {
+                transaction::put_back(&self.root, sequence)?;
+            }
+        }
+        self.release(manager)
+    }
+
+    fn release(&self, manager: &mut dyn Systemd) -> Result<(), String> {
+        let dir = self.dir()?;
+        let mark = dir.join(MARK);
+        if exists(&mark, &self.marker)? {
+            fs::remove_file(&mark)
+                .and_then(|()| records::sync_folder(&dir))
+                .map_err(|_| "cannot release barrier")?;
+        }
+        for unit in &self.units {
+            let folder = dir.join(format!("{unit}.d"));
+            if fs::symlink_metadata(&folder).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+                continue;
+            }
+            directory(&folder)?;
+            let path = folder.join(DROP);
+            if exists(&path, TEXT)? {
+                fs::remove_file(&path)
+                    .and_then(|()| records::sync_folder(&folder))
+                    .map_err(|_| "cannot withdraw condition")?;
+            }
+        }
+        manager.reload()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::judge::UnitState;
+    #[derive(Default)]
+    struct Manager {
+        stops: Vec<String>,
+        fault: u8,
+    }
+    impl Systemd for Manager {
+        fn self_recovery_ready(&mut self) -> Result<(), String> {
+            unreachable!()
+        }
+        fn restart(&mut self, _: &str) -> Result<(), String> {
+            unreachable!()
+        }
+        fn last_line(&mut self, _: &str) -> Option<String> {
+            None
+        }
+        fn reload(&mut self) -> Result<(), String> {
+            if self.fault == 1 {
+                Err("reload".into())
+            } else {
+                Ok(())
+            }
+        }
+        fn stop(&mut self, unit: &str) -> Result<(), String> {
+            self.stops.push(unit.into());
+            if self.fault == 2 {
+                Err("stop".into())
+            } else {
+                Ok(())
+            }
+        }
+        fn states(&mut self, names: &[String]) -> Result<Vec<UnitState>, String> {
+            let mut states: Vec<_> = names
+                .iter()
+                .map(|unit| UnitState {
+                    unit: unit.clone(),
+                    active: "inactive".into(),
+                    ..Default::default()
+                })
+                .collect();
+            match self.fault {
+                3 => states.clear(),
+                4 => states[0].pid = 12,
+                5 => states[0].active = "deactivating".into(),
+                6 => states[0].sub = "auto-restart".into(),
+                _ => {}
+            }
+            Ok(states)
+        }
+    }
+    fn fixture() -> (tempfile::TempDir, Fence) {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        for path in [DIR, "var/lib/lampos-update", "var/lib/lampos-control"] {
+            fs::create_dir_all(root.join(path)).unwrap();
+        }
+        let pairs = BTreeMap::from([
+            ("lamp-control.service".into(), "pai-control.service".into()),
+            ("lamp-control.socket".into(), "pai-control.socket".into()),
+        ]);
+        (tmp, Fence::new(&root, 17, &pairs).unwrap())
+    }
+    #[test]
+    fn a_cut_or_incomplete_stop_evidence_keeps_both_graphs_fenced() {
+        for fault in 1..=6 {
+            let (_dir, job) = fixture();
+            let mut m = Manager {
+                fault,
+                ..Default::default()
+            };
+            assert!(job.prepare(0, &mut m).is_err());
+            assert!(job.dir().unwrap().join(MARK).exists());
+            for name in &job.units {
+                assert_eq!(
+                    fs::read(job.dir().unwrap().join(format!("{name}.d/{DROP}"))).unwrap(),
+                    TEXT
+                );
+            }
+            assert!(!job.root.join("var/lib/pai-control").exists());
+            m = Manager::default();
+            job.prepare(0, &mut m).unwrap();
+            assert!(m.stops[..2].iter().all(|u| u.ends_with(".socket")));
+            let forward = fault % 2 == 0;
+            job.finish(forward, &mut m).unwrap();
+            job.finish(forward, &mut m).unwrap();
+            assert!(job.finish(!forward, &mut m).is_err());
+            assert!(!job.dir().unwrap().join(MARK).exists());
+            assert_eq!(job.root.join("var/lib/pai-control").exists(), forward);
+        }
+    }
+    #[test]
+    fn cancellation_before_the_first_copy_cannot_bypass_rollback() {
+        let (_dir, job) = fixture();
+        let mut m = Manager {
+            fault: 2,
+            ..Default::default()
+        };
+        assert!(job.prepare(0, &mut m).is_err());
+        m.fault = 0;
+        job.cancel_before_copy(&mut m).unwrap();
+        job.cancel_before_copy(&mut m).unwrap();
+        assert!(!job.dir().unwrap().join(MARK).exists());
+        job.prepare(0, &mut m).unwrap();
+        assert!(job.cancel_before_copy(&mut m).is_err());
+        assert!(job.dir().unwrap().join(MARK).exists());
+        job.finish(false, &mut m).unwrap();
+    }
+
+    #[test]
+    fn updater_units_and_local_overrides_are_never_touched() {
+        let (_dir, job) = fixture();
+        for stem in ["update", "update-back", "update-writer", "../other"] {
+            let aliases = BTreeMap::from([(
+                format!("lamp-{stem}.service"),
+                format!("pai-{stem}.service"),
+            )]);
+            assert!(Fence::new(&job.root, 17, &aliases).is_err());
+        }
+        let dir = job.dir().unwrap().join("lamp-control.service.d");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(DROP), b"local").unwrap();
+        assert!(job.hold(&mut Manager::default()).is_err());
+        assert_eq!(fs::read(dir.join(DROP)).unwrap(), b"local");
+    }
+}

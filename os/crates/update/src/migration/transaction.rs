@@ -298,6 +298,42 @@ fn stage(
     journal.save(root)
 }
 
+/// No writes to stores precede the synchronized receipt. Reject a lost
+/// receipt if a staging tree is present, even an empty one.
+pub(super) fn before_copy(root: &Path, sequence: u64) -> Result<(), String> {
+    if id(&scratch(root, sequence))?.is_some() {
+        return Err("migration staging exists".into());
+    }
+    match regular_file::read(&journal_path(root), MAX_RECORD) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Ok(bytes) => {
+            let old: Journal =
+                serde_json::from_slice(&bytes).map_err(|_| "invalid prior migration")?;
+            if old.version == 1 && old.phase == Phase::Reversed && old.sequence < sequence {
+                Ok(())
+            } else {
+                Err("migration receipt already exists".into())
+            }
+        }
+        Err(_) => Err("cannot check migration receipt".into()),
+    }
+}
+
+/// Only a durable final decision allows resuming interrupted barrier cleanup.
+pub(super) fn completed(root: &Path, sequence: u64, forward: bool) -> Result<(), String> {
+    let journal = Journal::load(root, sequence)?;
+    if journal.phase
+        != if forward {
+            Phase::Committed
+        } else {
+            Phase::Reversed
+        }
+    {
+        return Err("missing barrier before durable decision".into());
+    }
+    Ok(())
+}
+
 /// The outer switch calls this only after product checks, before opening writes.
 pub fn commit(root: &Path, sequence: u64) -> Result<(), String> {
     let mut journal = Journal::load(root, sequence)?;
