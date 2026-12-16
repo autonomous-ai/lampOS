@@ -1,6 +1,5 @@
 """S3 only. Build on the offline signer, run on a disposable kept S1 clone."""
 import base64
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,38 +10,17 @@ import sys
 import tempfile
 import time
 
-ROOT = Path("/opt/pai-bench")
+from guest_migration import (
+    ENV, GRANT, RECORDS, ROOT, UPDATER, candidate, committed, digest, inputs, read, require, sha,
+)
+
 OUT = ROOT / "s3"
 URL = OUT.as_uri() + "/"
-RECORDS = Path("/var/lib/lampos-update")
 UNIT = "lamp-update.service"
-UPDATER = Path("/opt/lampOS/update/current/lamp-update")
 SKILLS = Path("/var/lib/pai/skills")
 PIN = Path("/opt/pai/s3/stop.onnx")
-ENV = "lampos-manifest.json"
 BUNDLE = "lamp-product-skills"
-GRANT = "lampos-rollout.json"
-FIRST = 21436
-SECOND = 21437
-COMMIT = "41c43dc4b3efa72484ea5a9aef96b0a1371677b0"
 NAMES = ["s3-east", "s3-west"]
-
-
-def require(ok, why):
-    if not ok:
-        raise ValueError(why)
-
-
-def read(path):
-    return json.loads(path.read_bytes())
-
-
-def sha(data):
-    return hashlib.sha256(data).hexdigest()
-
-
-def digest(path):
-    return sha(path.read_bytes())
 
 
 def run(*argv):
@@ -78,14 +56,26 @@ say = {{ text = "{name}." }}
     return dict(format="lampos-skills/1", skills=NAMES, files=files)
 
 
-def build(first, key, lamp, output, signer):
+def successor(prior):
+    sequence = prior["sequence"] + 1
+    require(sequence < 2**64, "no next sequence")
+    return dict(sequence=sequence, commit=prior["commit"])
+
+
+def cold_model(model, sequence):
+    # ModelProto.metadata_props entry (field 14). Both lengths fit one byte.
+    value = str(sequence).encode("ascii")
+    entry = b"\x0a\x02s3\x12" + bytes([len(value)]) + value
+    return model + b"\x72" + bytes([len(entry)]) + entry
+
+
+def build(first, pin, key, lamp, output, signer):
     repo = Path(__file__).resolve().parents[2]
     rollout = runpy.run_path(str(repo / ".github/scripts/lampos-rollout.py"))
     encode = rollout["encoded"]
     gate = rollout["gate_id"](lamp)
-    prior = unpack(first)
-    require(prior["sequence"] == FIRST and prior["commit"] == COMMIT
-            and prior["files_url"] == (ROOT / "build").as_uri() + "/", "wrong S1 release")
+    prior = candidate(first, pin)
+    next_build = successor(prior)
     output.mkdir()
     binaries = {f["name"]: f for f in prior["files"]}
     for name in ["lamp-update", "pai-skills"]:
@@ -94,14 +84,12 @@ def build(first, key, lamp, output, signer):
     model = (repo / "models/stop/stop.onnx").read_bytes()
     require(sha(model) == "5fe07569e3d7c5adcdf496770deb306701b057ab8adce1d03ce901db3ce72d41",
             "wrong stop model")
-    # A distinct ModelProto.metadata_props entry (field 14) forces a cold
-    # store fetch without changing the model graph or an active model link.
-    model += b"\x72\x0b\x0a\x02s3\x12\x0521437"
+    model = cold_model(model, next_build["sequence"])
     (output / PIN.name).write_bytes(model)
     (output / BUNDLE).write_bytes(encode(skills()))
     files = [dict(name=p.name, size=p.stat().st_size, sha256=digest(p))
              for p in (output / n for n in ("lamp-update", "pai-skills", BUNDLE))]
-    manifest = dict(schema=1, channel="lamp-voice", sequence=SECOND, commit=COMMIT,
+    manifest = dict(schema=1, channel="lamp-voice", **next_build,
                     files_url=URL, files=files, units=[], min_updater=17, rollout_bps=1000,
                     models=[dict(path=str(PIN), url=URL + PIN.name, bytes=len(model), sha256=sha(model))])
     with tempfile.TemporaryDirectory() as tmp:
@@ -124,7 +112,7 @@ def build(first, key, lamp, output, signer):
 
         now = int(time.time())
         h = digest(output / ENV)
-        grant = rollout["grant"](public, sign, channel="lamp-voice", sequence=SECOND,
+        grant = rollout["grant"](public, sign, channel="lamp-voice", sequence=next_build["sequence"],
                                  github_envelope_sha256=h, cdn_envelope_sha256=h,
                                  audience="gate", gate_ids=[gate], revision=1, share_bps=10000,
                                  not_before=now-300, expires_at=now+21600)
@@ -137,7 +125,7 @@ def props(name):
 
 
 def verify(state, prior, hashes, model, root=Path("/")):
-    require(state["installed"] == dict(sequence=SECOND, commit=COMMIT)
+    require(state["installed"] == successor(prior)
             and state["previous"] == prior, "wrong release transition")
     for path, wanted in hashes.items():
         installed = root / path.relative_to("/")
@@ -151,17 +139,10 @@ def verify(state, prior, hashes, model, root=Path("/")):
 
 
 def guest(first, second):
-    require(sys.platform == "linux" and os.uname().machine == "aarch64"
-            and os.uname().nodename == "m3-trusted-test" and os.getuid() == 0
-            and Path("/run/pai-guest-rollback").read_text().strip() == "synthetic stores only",
-            "requires a disposable synthetic ARM64 guest")
-    run("systemd-detect-virt", "--quiet")
-    require(digest(ROOT / "build" / ENV) == first and digest(OUT / ENV) == second,
-            "release pin mismatch")
-    migration = read(RECORDS / "rename-data.json")
-    require(migration["phase"] == "Committed" and migration["sequence"] == FIRST
-            and not os.path.lexists("/etc/systemd/system/.lampos-rename-fence")
-            and Path("/etc/systemd/system/pai.target").is_file(), "S1 not committed")
+    release, host = inputs(first)
+    next_build = successor(release)
+    require(digest(OUT / ENV) == second, "release pin mismatch")
+    committed(release, first)
     require(props("ProtectSystem") == "strict" and props("User") == "root", "wrong sandbox")
     control = Path("/etc/systemd/system/lamp-update.service.d/90-pai-product.conf")
     base = Path(props("FragmentPath"))
@@ -170,8 +151,7 @@ def guest(first, second):
             and digest(Path("/opt/pai/skills/current/pai-skills")) == digest(OUT / "pai-skills"),
             "wrong S1 programs")
     prior = read(RECORDS / "state.json")["installed"]
-    require(prior == dict(sequence=FIRST, commit=COMMIT), "not the S1 clone")
-    host = Path("/etc/hostname").read_text().strip()
+    require(prior == {k: release[k] for k in ("sequence", "commit")}, "not the S1 clone")
     authorization = json.loads(base64.b64decode(read(OUT / GRANT)["authorization"]))
     require(authorization["gate_ids"] == [sha(b"lampos-rollout/1\0" + host.encode())],
             "synthetic gate identity mismatch")
@@ -179,7 +159,8 @@ def guest(first, second):
         require(read(RECORDS / "rollout.json")["id"] == sha(host.encode()),
                 "existing rollout belongs to another identity")
     data = unpack(OUT)
-    require(data["sequence"] == SECOND and data["files_url"] == URL, "wrong S3 release")
+    require(data["sequence"] == next_build["sequence"] and data["commit"] == next_build["commit"]
+            and data["files_url"] == URL, "wrong S3 release")
     model = data["models"][0]["sha256"]
     hashes = {SKILLS / f["path"]: sha(f["text"].encode()) for f in skills()["files"]}
     for path in [*hashes, PIN, Path("/opt/pai/models") / model, RECORDS / "journal.json"]:
@@ -189,7 +170,7 @@ def guest(first, second):
     override.parent.mkdir(exist_ok=True)
     with override.open("x") as f:
         f.write(f"[Service]\nExecStart=\nExecStart={UPDATER} serve --channel-url {URL} "
-                f"--channel lamp-voice --key-file {ROOT}/key.pub --apply on\n")
+                f"--channel lamp-voice --apply on\n")
     try:
         run("systemctl", "daemon-reload")
         run("systemctl", "restart", UNIT)
@@ -213,7 +194,7 @@ def guest(first, second):
         while time.monotonic() < end:
             require(int(props("MainPID")) == pid, "service restarted during S3")
             state = read(RECORDS / "state.json")
-            if (state.get("installed") or {}).get("sequence") == SECOND and not (RECORDS / "journal.json").exists():
+            if (state.get("installed") or {}).get("sequence") == next_build["sequence"] and not (RECORDS / "journal.json").exists():
                 break
             time.sleep(delay)
             delay = min(5, delay * 2)
@@ -221,7 +202,7 @@ def guest(first, second):
             raise RuntimeError("no kept second update within 240s, inspect the updater journal")
         verify(state, prior, hashes, model)
         receipt = read(RECORDS / "rollout.json")["receipt"]
-        require(receipt["sequence"] == SECOND and receipt["github_envelope_sha256"] == second,
+        require(receipt["sequence"] == next_build["sequence"] and receipt["github_envelope_sha256"] == second,
                 "wrong grant receipt")
         require(int(props("MainPID")) == pid and props("ProtectSystem") == "strict"
                 and original == (digest(base), digest(control), digest(UPDATER), props("ReadWritePaths")),
@@ -237,10 +218,10 @@ def guest(first, second):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 7 and sys.argv[1] == "build":
-        _, _, folder, key, host, out, signer = sys.argv
-        build(Path(folder), Path(key), host, Path(out), signer)
+    if len(sys.argv) == 8 and sys.argv[1] == "build":
+        _, _, folder, pin, key, host, out, signer = sys.argv
+        build(Path(folder), pin, Path(key), host, Path(out), signer)
     elif len(sys.argv) == 4 and sys.argv[1] == "guest":
         guest(*sys.argv[2:])
     else:
-        sys.exit("build S1_DIR GUEST_KEY LAMP_ID NEW_DIR LAMP_UPDATE | guest S1_SHA S3_SHA")
+        sys.exit("build S1_DIR S1_SHA GUEST_KEY LAMP_ID NEW_DIR LAMP_UPDATE | guest S1_SHA S3_SHA")

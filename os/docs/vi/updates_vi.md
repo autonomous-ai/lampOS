@@ -97,6 +97,8 @@ thử lại sau khi bị ngắt. Giữ cả hai bản sao và tiếp tục chặ
 đối chiếu lại và xác minh dữ liệu đã đồng bộ trước khi khôi phục. Chỉ
 khớp số lượng theo từng người chưa đủ để cho phép quay lại.
 
+Phép thử cũ chỉ dành cho công cụ phụ, không tính vào S6.
+
 Trên bản sao máy khách dùng một lần vừa chuyển thành công, trước khi
 các tiến trình ghi chạy, gọi `guest-forward restore-cut`. Sau khi đổi tên
 cả hai tệp quy tắc khởi động, mã thoát phải là 86, hàng rào vẫn bật và
@@ -347,6 +349,61 @@ LAMPOS_RENAME_GATE_PASS = PASS <rename_gate_pass> <promote_sequence> <commit> <s
 ```
 
 [Stable promotion](../updates.md#selecting-a-published-build-for-the-stable-feed)
+
+### S1–S7 qua trình cập nhật đã cài
+
+Chỉ chạy trên máy ảo ARM64 systemd mới, cách ly và chỉ chứa dữ liệu giả.
+Giữ khóa riêng trên máy ký ngoại tuyến. Trước khi tự nâng cấp, đặt tên máy
+và /etc/hostname thành `lamp-f3a7`, cài khóa công khai thử nghiệm tại
+`/etc/lampOS/update/key.pub` và hoàn tất thiết lập. Xác nhận trình cập nhật
+mới và bộ hẹn giờ khôi phục. Gắn bản thử có `lampos-manifest.json` và
+`lampos-rollout.json` đã ký cho đúng một máy vào `/opt/pai-bench/build/`.
+Không dùng ảnh máy khách hàng, khóa phát hành hay bản 21525.
+
+Đặt hai tệp Python từ `os/tools` trên đĩa chỉ đọc. Trong check.sh, chạy với
+quyền root bên ngoài dịch vụ cập nhật. PIN là SHA-256 của tệp kê khai đã ký,
+được kiểm tra độc lập. Mỗi lượt dùng máy mới. Dừng ngay khi gặp lỗi.
+
+```sh
+set -eu
+printf '%s\n' 'synthetic stores only' > /run/pai-guest-rollback
+python3 /media/seed/guest_migration.py "$LEG" --channel-url file:///opt/pai-bench/build/ --release-sha256 "$PIN"
+```
+
+Công cụ gọi `migration-check` rồi `migrate` với cùng tham số, kiểm tra biên
+nhận của trình cập nhật và chỉ in thông tin bản dựng. Lưu cùng kết quả.
+Phải so sánh độc lập trước và sau khi chuyển.
+
+Với mỗi lỗi, máy chủ phải xác minh điểm ngắt, danh tính bản sao và toàn bộ
+dữ liệu đã phục hồi trước khi khởi động lại chính máy khách đó để thử lại.
+Đặt `guest_retry.py` cạnh `guest_migration.py` trên đĩa mồi. Tạo lại dấu máy
+thử và gắn cùng bản dựng đã ký. Chạy
+`python3 /media/seed/guest_retry.py "$BASELINE" "$PIN" "$CASE_ID"`.
+Dùng 21233 hoặc 21434 và mã gồm chữ thường ASCII, chữ số hoặc dấu gạch nối.
+Tách stdout khỏi stderr. Chỉ nhận một biên nhận JSON khớp với `ok` bằng
+true khi mã thoát bằng 0. Thiếu biên nhận hoàn tác hoặc trạng thái thay đổi
+sẽ chặn lần thử lại. Lưu bằng chứng của máy chủ cùng biên nhận.
+
+- S1 so sánh sức khỏe cùng thời điểm sau khi khởi động lại, tác nhân và quyền ghi.
+- S2 tạo dữ liệu trước rồi so sánh số lượng, mã băm và liên kết khuôn mặt từng người ở cả hai cây.
+- S3 dùng bản sao sau khi chuyển. Trên máy ký ngoại tuyến chạy
+  `python3 os/tools/guest_s3.py build S1_DIR "$PIN" GUEST_KEY lamp-f3a7 NEW_DIR LAMP_UPDATE`.
+  Gắn NEW_DIR vào `/opt/pai-bench/s3`. Trên bản sao chạy
+  `python3 /media/seed/guest_s3.py guest "$PIN" "$SECOND_PIN"` để cập nhật lần hai
+  theo cách thông thường. SECOND_PIN là mã băm của tệp kê khai mới đã ký.
+- S4 dùng hai bản sao riêng cho đặt lại và quên từng người. Kiểm tra cả hai cây và thử lại.
+- S5 tạo liên kết và ứng dụng trước khi chuyển, so sánh kết quả chạy và tệp giữ lại.
+- S6 chạy ngoại tuyến `python3 /media/seed/guest_migration.py S6-back --release-sha256 "$PIN"`
+  sau khi chuyển. Kiểm tra dữ liệu sau khi khởi động lại. Dùng bản sao riêng
+  cho ngắt tiến trình và ghi mới. Nếu bị từ chối thì chưa đạt.
+- S7 ghi lại quá trình tự nâng cấp và khởi động lại. Chạy **từng** lượt từ cả
+  21233 đã cài hai tác nhân và 21434. Kiểm tra riêng bốn bản cũ hơn.
+  Chính trình cập nhật phải từ chối khi thiếu giấy phép, hết hạn, sai bản
+  hoặc máy ngoài danh sách. Ghi mã thoát và thông báo. Lỗi công cụ thử
+  không đủ làm bằng chứng. Chạy lại sau khi thành công và đối chiếu trạng thái.
+
+Các ví dụ dưới đây chỉ dùng để chẩn đoán bản cũ. Không dùng thay cho
+lệnh sản phẩm khi gặp lỗi hoặc làm bằng chứng cho S1–S7.
 
 ### Buộc quay lui trong máy ảo ARM64 dùng một lần
 

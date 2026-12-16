@@ -4531,6 +4531,8 @@ blocks retry. Keep both copies and the writer fence in place. A fresh
 comparison and verified reconciliation are required before recovery.
 Matching person counts alone never authorize rollback.
 
+Historical helper-only drill, excluded from S6.
+
 On a fresh disposable committed clone before writers start, run
 `guest-forward restore-cut`. Require exit 86 after both boot rule renames,
 the fence still armed and the candidate still recorded. Run
@@ -4721,6 +4723,62 @@ renamed `/opt/pai/<part>/…/pai-*` paths. An updater program stays under
 `/opt/lampOS/update`. A trigger and its owner must use the same layout.
 Startup dependencies recognize the old and new spelling of one owner, and
 reject a graph containing both owners or a cycle across their names.
+
+### S1–S7 through the installed updater
+
+Run only inside a fresh isolated ARM64 systemd VM with synthetic stores. Keep
+the private key on the offline signer. Before the normal updater climb, set
+the guest hostname and /etc/hostname to `lamp-f3a7`, install the disposable
+public key at `/etc/lampOS/update/key.pub` and complete setup. Confirm the
+new updater and recovery timer. Mount the bench build with its signed
+`lampos-manifest.json` and single-guest Gate `lampos-rollout.json` under
+`/opt/pai-bench/build/`. Never use a customer image, release key or 21525.
+
+Put both Python files from `os/tools` on the read-only seed. In check.sh as
+root outside the updater service, use the independently reviewed envelope
+SHA-256 as PIN. Run one leg per fresh guest. Stop on any failure.
+
+```sh
+set -eu
+printf '%s\n' 'synthetic stores only' > /run/pai-guest-rollback
+python3 /media/seed/guest_migration.py "$LEG" --channel-url file:///opt/pai-bench/build/ --release-sha256 "$PIN"
+```
+
+The runner calls `migration-check` then `migrate` on the installed updater
+with identical arguments. It checks the production receipt and prints only
+build metadata. Keep the output with the leg results. A commit alone does
+not pass a leg. Preserve independent before and after checks.
+
+For each fault case, the host must verify the cut, clone identity and full
+restored inventory before rebooting the same guest for retry. Include
+`guest_retry.py` beside `guest_migration.py` on the seed. Recreate the
+synthetic marker and mount the same signed build. Run
+`python3 /media/seed/guest_retry.py "$BASELINE" "$PIN" "$CASE_ID"`.
+Use 21233 or 21434 and a lowercase case ID with letters, digits or hyphens.
+Keep stdout separate from diagnostics on stderr. Accept one matching JSON
+receipt with `ok` true only after a zero exit. A missing reversal or a changed
+state blocks retry. Keep the host evidence alongside the receipt.
+
+- S1 compares matched reboot health, agents and mount permissions.
+- S2 seeds people first and compares per-person digests, counts and face links in both trees.
+- S3 uses a kept clone. On the offline signer run
+  `python3 os/tools/guest_s3.py build S1_DIR "$PIN" GUEST_KEY lamp-f3a7 NEW_DIR LAMP_UPDATE`.
+  Mount NEW_DIR at `/opt/pai-bench/s3`. Run
+  `python3 /media/seed/guest_s3.py guest "$PIN" "$SECOND_PIN"` on the clone
+  for the ordinary second update. Use the new envelope digest as SECOND_PIN.
+- S4 uses independent clones for reset and selective forget. Check both copies and retry.
+- S5 seeds links and apps before switching and compares launches and retained files.
+- S6 runs `python3 /media/seed/guest_migration.py S6-back --release-sha256 "$PIN"`
+  offline on the switched guest. Check restored data after reboot. Use separate
+  clones for interruption and later writes. A refusal leaves recovery open.
+- S7 records the stock climb and restart. Run **every** leg from both 21233
+  with both agents installed and 21434. Keep the four older baseline checks
+  separate. Missing, expired, mismatched and unlisted grants must fail in
+  the updater itself. Capture its exit and diagnostic. A runner error proves
+  nothing. Repeat after success and compare the unchanged installed state.
+
+The examples below are historical diagnostics only. Never substitute them
+for a failed production entry or count them as S1–S7 evidence.
 
 ### Forced rollback in the disposable ARM64 guest
 
