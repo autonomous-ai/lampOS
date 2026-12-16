@@ -2675,8 +2675,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         // pixels a detector pixel is.
                         let mouth_frame = full_frame.as_ref().filter(|_| full_mouth);
                         let mesh_scale = mouth_frame.map_or(1.0, |frame| 1.0 / frame.scale);
+                        // None from a lifted look: its crop would be the
+                        // plain picture's, near black (`mesh::face_to_mesh`).
                         if let Some(mesh) = mesh.as_mut()
-                            && let Some(index) = pai_eyes::mesh::largest_face(&heights)
+                            && let Some(index) = pai_eyes::mesh::face_to_mesh(&heights, lifted_look)
                         {
                             let face = &faces[index];
                             // A face under MESH_LEAST_EYES_PX can be skipped rather than meshed on the CPU.

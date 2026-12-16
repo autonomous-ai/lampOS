@@ -159,6 +159,21 @@ pub fn largest_face(heights: &[f32]) -> Option<usize> {
         .map(|(index, _)| index)
 }
 
+/// The face a look meshes for its mouth ([`largest_face`]), or none from a
+/// lifted look (`dark::Looked::Lifted`). A lifted look's faces were found in
+/// the dark picture lifted, but the mouth's crop is cut from the look's plain
+/// picture ([`crop_of`]), near black there: its points would say what the
+/// dark does, and `opens` drives `speaking` on `humans/faces/tracked` and the
+/// face the voice turns to. So a lifted look's faces get no mouth read, as a
+/// face too small to mesh gets none (`opens` stays `None`), and no
+/// Blendshape V2 points either.
+pub fn face_to_mesh(heights: &[f32], lifted: bool) -> Option<usize> {
+    if lifted {
+        return None;
+    }
+    largest_face(heights)
+}
+
 /// A voice line is heard until [`AFTER_LINE_US`] past its end. A line
 /// whose end never comes is let go [`LINE_MOST_US`] after its last words.
 /// With `LAMP_EYES_SPEAKING_HEARD` the speaking read asks [`Heard::speech`],
@@ -418,6 +433,15 @@ mod tests {
             height: side,
             marks: [eyes[0], eyes[1], (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)],
         }
+    }
+
+    #[test]
+    fn a_lifted_looks_faces_get_no_mouth_mesh() {
+        // A lifted look's crop would be the plain picture's, near black.
+        assert_eq!(face_to_mesh(&[40.0, 90.0], true), None);
+        // The same faces on a plain look: the largest is meshed.
+        assert_eq!(face_to_mesh(&[40.0, 90.0], false), Some(1));
+        assert_eq!(face_to_mesh(&[], false), None);
     }
 
     #[test]

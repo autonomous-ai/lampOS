@@ -935,8 +935,11 @@ second row and column. In office light the camera holds it near 120.
   the looks go on lifting; one that finds none hands back to the plain
   picture.
   - A face found in the lifted picture is the look's, in the same picture's
-    places: the body's aim, `eyes/near`, the mesh and the hold take it as
-    any face. No print is made from a lifted look: no recognition check, no
+    places: the body's aim, `eyes/near` and the hold take it as any face.
+    No mouth mesh is made from it (`mesh::face_to_mesh`): the mouth's crop is
+    cut from the plain picture, near black there, so its `opens` stays none,
+    as for a face too small to mesh, and no speaking is read from its mouth.
+    No print is made from a lifted look: no recognition check, no
     remembering (`taking`) and no sitter's print. A lifted dark crop is not
     the face its person is known by, and "remember me" in the dark would
     keep a dark print. Nor is a lifted look's face read for how it seems
