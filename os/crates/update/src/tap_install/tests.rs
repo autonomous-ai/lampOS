@@ -1278,6 +1278,7 @@ fn robot_guidance_in_fresh_homes_only_with_installed_files() {
     for (engine, name) in [
         (&codex_install::ENGINE, "AGENTS.md"),
         (&claude_install::ENGINE, "CLAUDE.md"),
+        (&gemini_install::ENGINE, ".gemini/GEMINI.md"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("home");
@@ -1319,17 +1320,17 @@ fn robot_guidance_in_fresh_homes_only_with_installed_files() {
 /// #10676: adding Gemini CLI leaves Codex's and Claude Code's namespace
 /// scripts byte for byte as on lamp-voice before it, under every `Shown`:
 /// SHA-256 of the eight texts joined, as computed on origin/lamp-voice at
-/// fe764bf0a6.
+/// 8647c45149.
 #[test]
 fn codex_and_claude_namespaces_are_unchanged_by_gemini() {
     for (engine, sha) in [
         (
             &codex_install::ENGINE,
-            "f961db2a7bf7e5de5b24db8a42360a6dc33333f110cf1e554f6ea75c57840a82",
+            "b2314cf4563d01038dfb69cf9626d8e11a6a73e4efde482577dc32f51f8c94aa",
         ),
         (
             &claude_install::ENGINE,
-            "a531b3ff710f072363702c361c91870473e067f3a18e788b38ce298a5749cd84",
+            "0b20e7a7b71d983a3a554985f197b069b0d68ae2500910846f6912c8c9deb6dc",
         ),
     ] {
         let mut all = String::new();
