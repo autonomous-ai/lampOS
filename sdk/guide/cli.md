@@ -344,6 +344,23 @@ pai doctor
 pai pub ears/sudden '{"short": true, "peak_db": -20, "floor_db": -60}'
 ```
 
+**Change the room (rc5 checkout, macOS and Linux).** Open `pai mirror` and run these
+in another terminal. Only the local simulator changes. If several are running, use
+`pai sim status` and add the port, for example `pai sim air stuffy --port 51234`.
+
+```sh
+pai sim people 0
+pai sim people 1
+pai sim touch pet
+pai sim hear clap
+pai sim air stuffy
+pai sim air fresh
+```
+
+Read `room/presence`, `air/state` and `ears/level` at any time. Start listening to
+`controls/touch`, `controls/pet` or `ears/sudden` before the pet or clap. These events
+happen once. Mirror keeps the last touch and sudden sound on screen.
+
 It has the robot's topics and services with made-up answers, and `pai deploy` works on it; nothing
 moves or speaks. Its body holds a move to the robot's reach, as a lamp does: one past it is
 dropped, in the body's words (`pai move` says why). So is a gesture the body doesn't have.

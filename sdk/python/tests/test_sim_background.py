@@ -166,3 +166,61 @@ def test_only_one_live_sim_is_a_default_for_the_cli_and_python(tmp_path, monkeyp
         assert robots.default() == ("chosen.local", "environment")
     finally:
         run_cli(tmp_path, "sim", "stop")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="simulator status needs file locks")
+def test_sim_room_changes_state_and_delivers_one_contact_and_clap(tmp_path):
+    port = free_port()
+    address = f"127.0.0.1:{port}"
+
+    def change(*words):
+        result = run_cli(tmp_path, "sim", *words, "--json")
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)
+
+    assert run_cli(tmp_path, "sim", "touch", "pet").returncode != 0
+    try:
+        started = run_cli(tmp_path, "sim", "--background", "--fast", "--port", str(port))
+        assert started.returncode == 0, started.stderr
+        with pai.connect(address) as robot:
+            fresh = robot.latest("air/state")
+            assert fresh == {"co2_ppm": 612, "feel": "fresh", "humidity": 46.0, "temperature": 24.5,
+                             "pm1_0": 3.6, "pm2_5": 5.2, "pm4_0": 5.8, "pm10": 6.4}
+            assert change("air", "stuffy") == {"sense": "air", "value": "stuffy"}
+            assert robot.latest("air/state")["co2_ppm"] == 1520
+            assert robot.latest("air/state")["feel"] == "stuffy"
+            assert run_cli(tmp_path, "sim", "air", "fog").returncode != 0
+            change("air", "fresh", "--port", str(port))
+            assert robot.latest("air/state") == fresh
+            change("people", "0")
+            assert robot.latest("room/presence")["someone"] is False
+            change("people", "1")
+            assert robot.latest("room/presence") == {"someone": True, "nobody_s": 0, "by": "face"}
+            with robot.listen("controls/touch", timeout=5) as touches, robot.listen("controls/pet", timeout=5) as pets:
+                change("touch", "pet")
+                touch, pet = next(touches), next(pets)
+                assert touch["source"] == "head" and touch["gesture"] == "touch"
+                assert touch["contact_id"] == pet["contact_id"] > 0
+                assert pet["began_us"] <= pet["petted_us"] <= pet["observed_us"]
+            with robot.listen("ears/level", timeout=5) as levels, robot.listen("ears/sudden", timeout=5) as sounds:
+                quiet = next(levels)
+                assert quiet["level_db"] == -58
+                change("hear", "clap")
+                sound = next(sounds)
+                assert sound["short"] and sound["peak_db"] == next(levels)["level_db"] == -18
+                assert next(levels) == quiet
+    finally:
+        run_cli(tmp_path, "sim", "stop")
+
+
+def test_senses_require_a_single_registered_local_simulator(monkeypatch, capsys):
+    from pai import cli, sim_background
+
+    monkeypatch.setenv("ROBOT", "example.invalid")
+    monkeypatch.setattr(sim_background, "running", lambda port: [{"robot": "example.invalid:8765"}])
+    assert cli.main(["sim", "people", "1"]) == 2
+    assert "invalid local simulator" in capsys.readouterr().err
+    monkeypatch.setattr(sim_background, "running", lambda port: [
+        {"robot": "127.0.0.1:8888"}, {"robot": "127.0.0.1:9999"}])
+    assert cli.main(["sim", "hear", "clap"]) == 2
+    assert "--port" in capsys.readouterr().err

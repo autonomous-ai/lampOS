@@ -159,3 +159,12 @@ pre.json { margin: 0; padding: 8px 12px 10px; font: 12px/1.5 var(--mono); color:
 @media (max-width: 760px) {
   #grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(340px, 55vh) auto auto auto; }
 }
+
+#sim-room:not([hidden]) {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 8px; margin: 10px 10px 0;
+}
+#sim-room div { background: var(--pane); border-radius: 8px; padding: 8px 12px; }
+#sim-room b { display: block; color: var(--said); }
+#sim-room code { display: inline-block; font: 11px var(--mono); color: var(--muted); }
+#sim-room span:last-of-type::after { content: ''; display: block; }
