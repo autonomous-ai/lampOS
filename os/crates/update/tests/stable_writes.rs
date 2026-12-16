@@ -159,10 +159,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
             "bee8dc4d35b655a0f5bc14e2a269776546ad7d8cdf0346836c1c86c7877cd4a2",
         )),
+        // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "9a8e61f962999d4aeae5e4587cf427c15b7720a7c4c9fe7153e9d1a45d19a135",
+            "14987d80bd70a1f52fb029ea2d6e7556f8a23ba2c533b479209a61a714acc481",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
@@ -221,13 +222,46 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             assert!(text.contains(restore), "{name}: control socket restore missing");
             text.replacen(restore, &format!("{restore}{alias}"), 1)
         }
-        "product/pai-bridge.service" => text.replacen(
-            "InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials\n",
-            concat!(
-                "# The updater still uses the old roots. The bridge runs from /opt/pai.\n",
-                "InaccessiblePaths=-/etc/lampOS -/opt/lampOS -/var/lib/lampOS -/var/lib/lampos-skills-state\n",
+        // #11176 keeps the setup check and removes the opt-in file condition.
+        "product/pai-bridge.service" => text
+            .replacen(
+                "# Connect SDK is the kit switch; the organiser CLI writes the same setting.\n",
+                "# After setup the kit is on unless the owner disables it in the app or CLI.\n",
+                1,
+            )
+            .replacen(
+                "ConditionPathExists=/etc/systemd/system/pai-control.service.d/developer.conf\n",
+                "",
+                1,
+            )
+            .replacen("runs as lampos", "runs as pai", 2)
+            .replacen(
                 "InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials\n",
+                concat!(
+                    "# The updater still uses the old roots. The bridge runs from /opt/pai.\n",
+                    "InaccessiblePaths=-/etc/lampOS -/opt/lampOS -/var/lib/lampOS -/var/lib/lampos-skills-state\n",
+                    "InaccessiblePaths=-/etc/pai -/etc/wpa_supplicant -/run/credentials\n",
+                ),
+                1,
             ),
+        // #11176 documents the new default.
+        "product/pai-control.service" => text.replacen(
+            concat!(
+                "# installed and enabled on every lamp, and off unless the owner's developer setting in the app writes\n",
+                "#   [Service]\n",
+                "#   Environment=PAI_CONTROL=on\n",
+                "# as a drop-in and restarts it. Off, the network door closes; product local sockets stay up.\n",
+            ),
+            concat!(
+                "# After setup the LAN listener defaults on. The owner's Connect SDK choice or pai-setup kit off\n",
+                "# closes it via the shared drop-in and restart. Local sockets stay up. Clients here still pair.\n",
+            ),
+            1,
+        ),
+        // #11176 documents the new default.
+        "sdk-python/lampos/errors.py" => text.replacen(
+            "    \"off\": \"Developer access is off on this lamp: the owner turns it on in the app. For `pose`, the lamp's NPU service is off (its LAMP_NPU switch).\",\n",
+            "    \"off\": \"Check whether the owner disabled Connect SDK. For `pose`, check the lamp's NPU service.\",\n",
             1,
         ),
         "product/pai-peek.service" => text.replacen("$$LAMP_PEEK", "$${PAI_PEEK-$$LAMP_PEEK}", 1),
